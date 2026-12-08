@@ -43,6 +43,7 @@ def _claim(
     (repo / "operator" / "runners" / "jobs" / ".venv" / "bin").mkdir(parents=True)
     if adapters:
         _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
+        (repo / "operator" / "workrunner_adapters" / "worker_cli.py").write_text("no_subscription\n")
     if python is not None:
         _exe(repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python", python)
     _exe(fake / "ops-finisher-claim", f'echo "$@" >> {root}/claim.log')
@@ -52,7 +53,7 @@ def _claim(
 
 
 def _run(root: Path, **extra: str) -> list[str]:
-    env = {**extra, "PATH": f"{root / 'bin'}:{os.environ['PATH']}", "HOME": str(root / "home"), "OPS_REPO": str(root / "repo"),
+    env = {**extra, "PATH": f"{root / 'bin'}:{os.environ['PATH']}", "HOME": str(root / "home"), "OPS_WORKRUNNER_AGENT": "true", "OPS_REPO": str(root / "repo"),
            "OPS_FINISHER_BIN": str(root / "bin")}  # fmt: skip
     subprocess.run([str(BIN / "ops-workrunner-run"), JOB, "1"], env=env, check=True, timeout=60)  # noqa: S603 - the script under test and a fixed job id
     return (root / "claim.log").read_text().split()[3:]

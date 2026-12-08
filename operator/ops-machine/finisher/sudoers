@@ -16,10 +16,12 @@ Defaults!FINISHER_SETTLE env_reset
 ops ALL=(finisher) NOPASSWD: FINISHER_SESSION
 #  * ops starts one work run of the work runner's agent (bin/workrunner-agent):
 #    the wrapper copies the run's inputs from /home/ops/workrunner/ into the
-#    finisher's job dir and runs the agent AS finisher, handing it the tool key
-#    and nothing else; it checks every argument itself.
+#    finisher's job dir and runs the agent AS finisher on one of SMD's Claude
+#    subscription accounts, reading that account's token itself; it keeps
+#    nothing from ops's environment (no API key reaches it) and checks every
+#    argument itself.
 Cmnd_Alias WORKRUNNER_AGENT = /opt/ops/bin/workrunner-agent *
-Defaults!WORKRUNNER_AGENT env_reset, env_keep = "ANTHROPIC_API_KEY"
+Defaults!WORKRUNNER_AGENT env_reset
 ops ALL=(root) NOPASSWD: WORKRUNNER_AGENT
 ops ALL=(root) NOPASSWD: FINISHER_SETTLE
 finisher ALL=(root) NOPASSWD: FINISHER_SEAT

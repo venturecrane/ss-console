@@ -36,9 +36,11 @@ def test_an_attempt_is_stopped_at_the_wall_with_everything_it_started(tmp_path: 
         '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
     )  # a checkout the run brings to main
     _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
+    (repo / "operator" / "workrunner_adapters" / "worker_cli.py").write_text("no_subscription\n")
     env = {
         "PATH": f"{fake}:{os.environ['PATH']}",
         "HOME": str(home),
+        "OPS_WORKRUNNER_AGENT": "true",
         "OPS_REPO": str(repo),
         "OPS_FINISHER_BIN": str(fake),
         "OPS_WORKRUNNER_WALL_SECONDS": "1",
@@ -87,6 +89,7 @@ def test_a_work_runner_hold_with_a_filing_on_the_matter_is_mailed_do_not_finish_
         "PATH": f"{tmp_path / 'path'}:{os.environ['PATH']}",
         "HOME": str(home),
         "OPS_WORKSPACES_JSON": str(tmp_path / "ws.json"),
+        "OPS_WORKRUNNER_AGENT": "true",
         "OPS_REPO": str(tmp_path / "repo"),
         "OPS_FINISHER_SLEEP": "0",
     }

@@ -15,7 +15,7 @@ job (seat_take.py) and lays out its inputs; this module is what every lane share
   asks is never sent to the firm (its answer cannot be read by code yet) but held for SMD,
   ``needs_smd:<code>``, the take kept with its last note; a true could-not ends the seat row failed with
   its code and the cost (``<lane>_end``);
-- inputs that could not be laid out: the take given back to wait only when nothing was paid and nothing
+- inputs that could not be laid out: the take given back to wait only when no work was done and nothing
   approved, else kept (held ``no_space``, or ``continue`` at the next tick).
 
 Each lane names its seat ops by its prefix (``<lane>_progress``, ``_release``, ``_end``: seat_chron.py) and its progress marker (``marker``).
@@ -23,6 +23,7 @@ Each lane names its seat ops by its prefix (``<lane>_progress``, ``_release``, `
 
 from __future__ import annotations
 
+import json
 import math
 import re
 import time
@@ -30,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner.core import drain, spend, store, work
+from workrunner.ports.worker import NOTIONAL
 from workrunner.core.registry import Registry
 from workrunner.core.runner import Runner
 from workrunner.standins.clock import SystemClock
@@ -88,7 +90,8 @@ class Sitting:
         return store.Store(self.state_dir(unit) / "state.db")
 
     def cents(self) -> int:
-        """The job's recorded cost so far, in cents, every runner job together."""
+        """The job's recorded cost so far, in cents, every runner job together: metered spend only, so 0 for
+        runs on SMD's subscription (what those would have cost stays on the runner's own record)."""
         return math.ceil(sum(self.spent(str(u["unit"])) for u in self.units) / 10_000)
 
     def spent(self, unit: str) -> int:
@@ -97,6 +100,31 @@ class Sitting:
             return sum(spend.spend_of(st.conn, int(r[0])) for r in st.conn.execute("SELECT id FROM jobs"))
         finally:
             st.conn.close()
+
+    def ran_metered(self) -> bool:
+        """Whether any runner job settled a work run on a metered key: one that kept no notional
+        figure (``workrunner.ports.worker.NOTIONAL``), the mark of a run on the subscription."""
+        for u in self.units:
+            st = self.store_of(str(u["unit"]))
+            try:
+                for (reply,) in st.conn.execute("SELECT reply_json FROM calls WHERE settled IS NOT NULL"):
+                    usage = (json.loads(reply or "{}") or {}).get("usage") or {}
+                    if usage.get(work.WORK_RUN) and NOTIONAL not in usage:
+                        return True
+            finally:
+                st.conn.close()
+        return False
+
+    def worked(self) -> bool:
+        """Whether any runner job has a settled paid call: work done, metered or on the subscription."""
+        for u in self.units:
+            st = self.store_of(str(u["unit"]))
+            try:
+                if st.conn.execute("SELECT 1 FROM calls WHERE settled IS NOT NULL LIMIT 1").fetchone():
+                    return True
+            finally:
+                st.conn.close()
+        return False
 
     def marker(self, st: store.Store, job_id: int) -> str:
         """The job's progress as the seat's stage note and the ``continue:`` line keep it."""
@@ -158,10 +186,10 @@ def ending(s: Sitting, st: store.Store, job_id: int) -> str:
 
 def not_laid_out(s: Sitting, why: str) -> str:
     """The inputs could not be laid out (a pull or a full volume). Given back to wait on the seat only when
-    nothing was paid and nothing approved (a take that was never runnable); otherwise the take is kept, so
-    an approval and paid work are never lost: held ``no_space``, or continued at the next tick."""
-    paid = s.cents() > 0
-    if not paid and not int(s.facts.get("approved_pages") or 0):
+    no work was done and nothing approved (a take that was never runnable); otherwise the take is kept, so
+    an approval and work done are never lost: held ``no_space``, or continued at the next tick. Work done,
+    not cents: a run on SMD's subscription costs nothing metered and is work all the same."""
+    if not s.worked() and not int(s.facts.get("approved_pages") or 0):
         s.seat(f"{s.lane}_release", {"job": s.job_id})
         return why
     return why if why == "no_space" else f"continue:{as_marker(why)}"

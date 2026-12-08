@@ -13,9 +13,18 @@ window learn of a used-up account from each other:
 
 A run is pinned to one account by ``OPS_CLAUDE_ACCOUNT_ORDER=<acct>``, the shim's own setting.
 
-The walled agent (bin/workrunner-agent) does not run through the shim: it runs the real program as
-the unix user ``finisher`` on the client's own metered key, with no subscription token in reach (the
-finisher's fence), so it has no account order and nothing here applies to it.
+The walled agent (bin/workrunner-agent) runs on the same subscription accounts, never the client's
+metered key (the Captain, 2026-12-07: "The Operator uses the API key, ops workspace uses the
+subscription"). It does not run through the shim: the root wrapper runs the real program as the unix
+user ``finisher``, handing it the one account token it is told to use. ``WallAccounts`` asks the wrapper
+which accounts it holds a token for (``workrunner-agent --accounts``, names only, in the Machine's
+order), and picks and marks them with ``ops-claude-accounts`` as the shim and the watcher do, so a
+window and a walled run learn of a used-up account from each other. Only lettered accounts: the stored
+``/login`` is a refreshing login the wall cannot share without handing over ops's own credentials.
+
+Until a workspace runs an image with that wrapper, its installed wrapper is the metered one, which answers
+``--accounts`` with its own usage line; ``probe_wall`` tells the two apart, so the runner runs that image's
+agent exactly as before rather than leave the firm's request waiting on SMD's release.
 """
 
 from __future__ import annotations
@@ -23,6 +32,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+from collections.abc import Sequence
 from typing import Protocol
 
 ACCOUNTS_TOOL = "ops-claude-accounts"
@@ -46,7 +56,7 @@ class Accounts(Protocol):
 
 
 class MachineAccounts:
-    def __init__(self, order: list[str], tool: str) -> None:
+    def __init__(self, order: list[str], tool: str | None) -> None:
         self.order, self.tool = order, tool
 
     @classmethod
@@ -71,6 +81,8 @@ class MachineAccounts:
         left = [a for a in self.order if a not in tried]
         if not left:
             return None
+        if self.tool is None:
+            return left[0]  # no memory of used-up accounts on this Machine: the order alone
         done = subprocess.run(  # noqa: S603 - the Machine's own account tool and account names; no shell
             [self.tool, "pick", *left], capture_output=True, text=True, timeout=TIMEOUT_S, check=False
         )
@@ -78,9 +90,57 @@ class MachineAccounts:
         return picked if done.returncode == 0 and picked in left else None  # exit 3: every one is used up
 
     def mark(self, account: str, text: str) -> None:
+        if self.tool is None:
+            return
         subprocess.run(  # noqa: S603 - the Machine's own account tool, an account name and the limit message
             [self.tool, "mark", account, text[:400]], capture_output=True, timeout=TIMEOUT_S, check=False
         )
 
     def env(self, account: str) -> dict[str, str]:
         return {**os.environ, "OPS_CLAUDE_ACCOUNT_ORDER": account}
+
+
+#: Every account a token can be handed over for: one capital letter (``CLAUDE_OAUTH_TOKEN_<letter>``).
+def lettered(names: Sequence[str]) -> list[str]:
+    return [a for a in names if len(a) == 1 and "A" <= a <= "Z"]
+
+
+#: The only variables a walled run's caller hands on: none is a credential, whatever else its own
+#: environment holds (the client's metered key is in ops's environment on a workspace).
+KEEP = ("PATH", "HOME", "LANG", "LC_ALL", "TZ", "USER", "LOGNAME")
+
+
+#: What the installed wrapper is, as ``--accounts`` shows it. SUBSCRIPTION: it answers with the accounts
+#: it holds a token for (none is still this kind). METERED: the wrapper of an image from before 2026-12-07,
+#: which refuses ``--accounts`` with its usage line naming a dollar budget, and runs the agent on the
+#: client's key. UNKNOWN: no answer either way (sudo refused, the wrapper absent, a timeout).
+SUBSCRIPTION, METERED, UNKNOWN = "subscription", "metered", "unknown"
+#: The refusal the pre-subscription wrapper gives any argument list it does not take: its usage line.
+METERED_USAGE = "<budget_usd> <timeout_s>"
+
+
+class WallAccounts(MachineAccounts):
+    """The subscription accounts the walled agent may run on: those the root wrapper holds a token for."""
+
+    @classmethod
+    def probe_wall(cls, agent: Sequence[str]) -> tuple[str, WallAccounts | None]:
+        """What the installed wrapper ``agent`` (its sudo command) is, and on SUBSCRIPTION the accounts it
+        lists, in order (None when it lists none)."""
+        try:
+            listed = subprocess.run(  # noqa: S603 - the root wrapper through its one sudo rule; no shell
+                [*agent, "--accounts"], capture_output=True, text=True, timeout=TIMEOUT_S, check=False
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return UNKNOWN, None
+        if listed.returncode == 2 and METERED_USAGE in listed.stdout:
+            return METERED, None
+        if listed.returncode != 0:
+            return UNKNOWN, None
+        lines = listed.stdout.strip().splitlines()
+        order = lettered(lines[-1].split()) if lines else []
+        return SUBSCRIPTION, (cls(order, shutil.which(ACCOUNTS_TOOL)) if order else None)
+
+    def env(self, account: str) -> dict[str, str]:
+        """``KEEP`` from the caller's environment and nothing else: sudo keeps none of it either, and the
+        wrapper takes the account from its argument, never from here."""
+        return {k: v for k, v in os.environ.items() if k in KEEP}

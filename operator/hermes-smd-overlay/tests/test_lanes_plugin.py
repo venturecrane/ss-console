@@ -359,6 +359,9 @@ def test_medchron_jobs_runtime_read_projects_rows(broker):
     assert "work_digest" in runtime_read._MEDCHRON_JOBS_COLUMNS
     # A redo's pages are left out of the firm's use by this column.
     assert "redo_of" in runtime_read._MEDCHRON_JOBS_COLUMNS
+    # A delivery recorded to debit its pages at any cents: without it the console would leave a
+    # subscription chronology's pages out of the firm's use.
+    assert "pages_debit" in runtime_read._MEDCHRON_JOBS_COLUMNS
     sent(broker.requests, "medchron_job_list")
 
 

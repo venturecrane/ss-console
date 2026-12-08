@@ -117,9 +117,10 @@ def test_a_failed_job_becomes_delivered_with_the_record_the_next_update_reads(tm
     _deliver(d)
     assert [(s, sorted(f)) for _, s, f in broker.records] == [
         ("running", []),
-        ("delivered", ["cents", "covered", "delivery", "documents", "folder_id", "pages", "run"]),
+        ("delivered", ["cents", "covered", "delivery", "documents", "folder_id", "pages", "pages_debit", "run"]),
     ]
     fields = broker.records[-1][2]
+    assert fields["pages_debit"] is True  # every delivery recorded from 2026-12-07 debits its pages
     assert fields["folder_id"] == "folder-7" and fields["covered"] == RECORD["covered"]
     assert fields["delivery"]["files"][0]["file_id"] == "file-new"
     assert fields["delivery"]["replaced"] == {"file_id": "file-old"}

@@ -91,6 +91,8 @@ Keyed on creation, not on the month the cents landed. A month-of-charge key need
 - [ ] (runtime) On a live seat, a matter over the CYCLE page allowance is held at zero spend, a matter merely larger than any former per-matter line runs, and a job whose cap is reached mid-stage stops within one paid call; `crane_verify` ids in the rollout PR.
 - [ ] (runtime) The admin chronology page shows the month's pages against the authored allowance on `admin.smd.services`; `crane_verify` id.
 
+**Amended 2026-12-07: a delivery recorded from now on debits its pages at any cents.** The firm's workspace reads a chronology on SMD's Claude subscription, never the firm's metered key (Captain, 2026-12-07), so its delivery carries 0 cents. Cents stay the firm's metered money only, and pages no longer ride on them for a new delivery: the delivery recorder (`jobs.medchron.deliver_by_smd`) sets `pages_debit` on each delivery it records, and a row debits when it recorded cents, in any state, or carries `pages_debit` (`medchron_ledger._DEBITS_SQL`, the console's `monthTotals`). The column is added by the ledger's own migration (`medchron_update.ADDED_COLUMNS`) at 0 on every existing row, so no row recorded before counts any differently: whether an earlier 0-cent delivery's pages count is the Captain's decision about past work. A hold or failure never carries the flag.
+
 ## Amendment, 2026-09-10 (Captain): the per-matter page gate is removed; the cycle allowance is the only page limit
 
 `single_matter_page_threshold` is deleted from the runner's closed key set, from
