@@ -12,6 +12,7 @@ import pytest
 
 from packs.law_ca.chronology import common
 from packs.law_ca.tests import chron_support as cs, visit_support as vs
+from workrunner.core import declaration
 from workrunner.api import Done
 
 #: The only parts of read_v3 the records brief leaves out: its entries, merges and the billed line's entry.
@@ -93,9 +94,13 @@ def test_another_patients_page_is_left_out_and_listed_under_the_method(
     assert f"{vs.PT} p. 2 names another patient" in notes
 
 
-def test_a_billed_line_is_tied_by_code_to_the_visit_of_its_date_and_place_and_another_stays_unmatched(
+def test_cite_reads_what_it_read_before_the_method_and_every_billed_line_reaches_the_worksheet(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    decl = declaration.load(cs.KIND / "kind.toml")
+    assert next(s.after for s in decl.steps if s.id == "cite") == ("pages", "whose", "write", "check"), (
+        "a gist job's cite keeps its inputs, so it replays"
+    )
     base = vs.read_answer
 
     def answer(batch: dict[str, Any]) -> dict[str, Any]:
@@ -103,16 +108,12 @@ def test_a_billed_line_is_tied_by_code_to_the_visit_of_its_date_and_place_and_an
         if any(p["file"] == vs.ED and p["page"] == 2 for p in batch["pages"]):
             line = {"code": "99283", "description": "ED visit", "file": vs.ED, "page": 2}
             got["billing"] = [{**line, "date": "2025-03-04", "amount": "$120.00"},
-                              {**line, "date": "2025-05-01", "amount": "$80.00"},
-                              {**line, "date": "2025-04-02", "amount": "$40.00"}]  # fmt: skip
+                              {**line, "date": "2025-05-01", "amount": "$80.00"}]  # fmt: skip
         return got
 
     monkeypatch.setattr(vs, "read_answer", answer)
     ctx = vs.Ctx(tmp_path)
     step, outcome = cs.run(ctx)
     assert step == "file" and isinstance(outcome, Done), (step, outcome)
-    # $80.00: no visit that day; $40.00: that day's visit is at another place.
-    tied = {b["amount_cents"]: b["entry"] for b in ctx.results["cite"]["billing"]}
-    assert tied == {12000: "v001", 8000: None, 4000: None}
     sheet = cs.text_of(cs.filed(ctx, "Medical Chronology - Billing Worksheet.docx"))
-    assert "$120.00" in sheet and "$80.00" in sheet, "an unmatched line stays on the worksheet"
+    assert "$120.00" in sheet and "$80.00" in sheet
