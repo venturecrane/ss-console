@@ -1,0 +1,12 @@
+===== page 1 =====
+EXAMPLE LAW GROUP
+200 Sample Street, Exampletown | pat@firmlaw.example
+September 1, 2026
+VIA EMAIL ONLY
+Sample Mutual Insurance Company
+Attn: Ann Adjuster
+Re: Example Claimant; Claim EX-0001
+Dear Ms. Adjuster:
+Our client demands $100,000 to settle all claims arising from this collision.
+Very truly yours,
+Pat Lawyer
