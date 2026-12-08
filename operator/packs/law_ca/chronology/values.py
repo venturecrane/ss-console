@@ -1,9 +1,11 @@
 """Dates, numbers, amounts and names as code compares them: each read the same way wherever it was written.
 
-A record prints a date as 03/04/2025, 3/4/25, 2025-03-04 or March 4, 2025; an amount as $385.00 or
-385.00; a name as "Dana Whitcombe" or "WHITCOMBE, DANA M." Code compares values, never spellings, so
-every comparison in the chronology goes through these readers. A value they cannot read is None, and
-None never agrees with anything.
+A record prints a date as 03/04/2025, 3/4/25, 2025-03-04, March 4, 2025, 4th March 2025, 04-Mar-2025,
+04-Mar-25, 04Mar2025, OCR's 3/ 4/ 2025 or a date run into a time (04-Mar-202502:15 PM); an amount as
+$385.00 or 385.00; a name as "Dana Whitcombe" or "WHITCOMBE, DANA M." Code compares values, never
+spellings, so every comparison in the chronology goes through these readers, the visit cut's included
+(``cut.signals``): every date spelling has its one home here. A value they cannot read is None, and None
+never agrees with anything.
 """
 
 from __future__ import annotations
@@ -36,9 +38,17 @@ _MONTH = "|".join(sorted(_MONTHS, key=len, reverse=True))
 #: Every way a date is spelled that code reads, each a named group set.
 _DATES = (
     re.compile(r"(?<!\d)(?P<y>\d{4})-(?P<m>\d{1,2})-(?P<d>\d{1,2})(?!\d)"),
-    re.compile(r"(?<![\d/.-])(?P<m>\d{1,2})[/.-](?P<d>\d{1,2})[/.-](?P<y>\d{4}|\d{2})(?![\d/])"),
+    re.compile(r"(?<![\d/.-])(?P<m>\d{1,2})[/.-](?P<d>\d{1,2})[/.-](?P<y>\d{4})(?![\d/])"),
+    # A two-digit year only with slashes or hyphens: 12.5.10 is a dose or a version, never a date.
+    re.compile(r"(?<![\d/.-])(?P<m>\d{1,2})[/-](?P<d>\d{1,2})[/-](?P<y>\d{2})(?![\d/])"),
+    # 8/ 16/ 2025: an OCR space after each slash, digits on both sides of both.
+    re.compile(r"(?<![\d/-])(?P<m>\d{1,2})/ +(?P<d>\d{1,2})/ +(?P<y>\d{4}|\d{2})(?![\d/-])"),
     re.compile(rf"(?i)\b(?P<mn>{_MONTH})\.?\s+(?P<d>\d{{1,2}})(?:st|nd|rd|th)?,?\s+(?P<y>\d{{4}})\b"),
-    re.compile(rf"(?i)\b(?P<d>\d{{1,2}})\s+(?P<mn>{_MONTH})\.?,?\s+(?P<y>\d{{4}})\b"),
+    re.compile(rf"(?i)\b(?P<d>\d{{1,2}})(?:st|nd|rd|th)?\s+(?P<mn>{_MONTH})\.?,?\s+(?P<y>\d{{4}})\b"),
+    # 14-Jan-2026, 14-Jan-26, 14Jan2026, 14JAN26: one separator (a hyphen or none) on both sides of the month.
+    re.compile(rf"(?i)(?<![\w/-])(?P<d>\d{{1,2}})(?P<s>-?)(?P<mn>{_MONTH})(?P=s)(?P<y>\d{{4}}|\d{{2}})(?![\w/-])"),
+    # The same with a time run into its four-digit year (14-Jun-202502:15 PM).
+    re.compile(rf"(?i)(?<![\w/-])(?P<d>\d{{1,2}})(?P<s>-?)(?P<mn>{_MONTH})(?P=s)(?P<y>\d{{4}})(?=\d{{1,2}}:\d{{2}})"),
 )
 _NUMBER = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?")
 _AMOUNT = re.compile(r"(?<![\w.])\$?\s?(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?!\d)")
@@ -62,12 +72,19 @@ def _of(match: re.Match[str]) -> str | None:
     return _iso(found["y"], month, found["d"])
 
 
+def date_spans(text: str) -> list[tuple[int, int, str]]:
+    """Every date printed in ``text`` as (start, end, ISO date), in order of appearance."""
+    return sorted((m.start(), m.end(), iso) for pattern in _DATES for m in pattern.finditer(text) if (iso := _of(m)))
+
+
 def dates_in(text: str) -> set[str]:
     """Every date printed in ``text``, as ISO dates."""
-    out: set[str] = set()
-    for pattern in _DATES:
-        out |= {iso for m in pattern.finditer(text) if (iso := _of(m))}
-    return out
+    return {iso for _, _, iso in date_spans(text)}
+
+
+def dates_listed(text: str) -> list[str]:
+    """Every date printed in ``text``, as ISO dates, each once, in order of appearance."""
+    return list(dict.fromkeys(iso for _, _, iso in date_spans(text)))
 
 
 def date_of(value: object) -> str | None:
