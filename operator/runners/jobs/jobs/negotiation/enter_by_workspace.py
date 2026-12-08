@@ -1,0 +1,120 @@
+"""The seat enters what the firm's workspace read for one negotiation watch run: dry run, then confirm.
+
+    python -m jobs.negotiation.enter_by_workspace <job_id> <record.json> --by workrunner --dry-run
+    python -m jobs.negotiation.enter_by_workspace <job_id> <record.json> --by workrunner --confirm <digest> --plan <plan>
+
+The record (``enter_record``) is what the workspace's three reads named in each document of the run
+``plan_by_workspace`` gave it. The seat takes no read's word: it works the run out again, fetches each file
+again and checks its bytes, and decides every event in code (``enter_plan``); then it writes the rows, moves
+each matter's cursor only past what was handled, sends the firm one email per notice and ends the job
+delivered (``enter_apply``). Every lane's seat writer rule holds (``jobs.workspace_write``): the plan is
+saved before the first write, a repeat of the same confirm finishes it and never re-plans, one record per
+job. A dry run and a confirm print ``outcomes``: one object per decided event, in decide order
+(``place.Outcome.to_json``).
+
+A HOLD-AND-CHECK RUN of given documents has no job: ``<job_id>`` is a name that is not a job id (such as
+``dry-sitting-negotiation-1``), ``--dry-run`` only, and the record's documents are files of any matter
+(``plan_by_workspace --files`` or ``--held``). It prints ``digest`` and ``outcomes`` and writes nothing.
+
+EXIT: 0 done, a dry run printed, or already entered; 2 refused (nothing written: SMD looks); 3 a write
+failed partway or a read failed for now (the same command again finishes it); 5 the seat changed since the
+workspace read it (a file's bytes, the tabs, the run's documents): nothing written, it reads again.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from .. import hand_delivery, workspace_take, workspace_write
+from ..broker_client import BrokerError
+from ..hand_delivery import Refused
+from ..workspace_write import Changed, Transient
+from . import enter_apply, enter_plan, enter_record
+from .workspace_job import BINDING, build
+
+_ULID = re.compile(r"\A[0-9A-HJKMNP-TV-Z]{26}\Z")
+_DRY_NAME = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
+
+
+def outcomes(plan: dict[str, Any]) -> list[dict[str, Any]]:
+    return [o for mp in plan["matters"] for o in mp["outcomes"]]
+
+
+def shown(plan: dict[str, Any]) -> dict[str, Any]:
+    """What would be written, in counts, and every decided event (``outcomes``)."""
+    groups = [g for mp in plan["matters"] for g in mp["groups"]]
+    return {
+        "matters": len(plan["matters"]),
+        "files_with_rows": len(groups),
+        "rows": sum(len(g["entries"]) for g in groups),
+        "notices": sum(len(mp["notices"]) for mp in plan["matters"]),
+        "held": sum(len(mp["held"]) for mp in plan["matters"]),
+        "kept_new": sum(len((mp["retrying"] or {}).get("files") or {}) for mp in plan["matters"]),
+        "outcomes": outcomes(plan),
+    }
+
+
+WRITER = workspace_write.Writer(
+    binding=BINDING,
+    parse=enter_record.parse,
+    digest=enter_record.digest,
+    plan=enter_plan.plan,
+    apply=enter_apply.apply,
+    shown=shown,
+    verb="enter",
+)
+
+
+def dry_given(lane: Any, name: str, rec: Any, by: str) -> int:
+    """A hold-and-check run of given documents: decided, printed, nothing written."""
+    try:
+        if by != workspace_write.WORKRUNNER:
+            raise Refused(f"only the work runner writes this way (--by {workspace_write.WORKRUNNER})")
+        if lane is None:
+            raise Refused(f"this seat runs no {BINDING.noun} lane")
+        fields = enter_record.parse({**rec, "job": name} if isinstance(rec, dict) else rec, name, {})
+        with tempfile.TemporaryDirectory(prefix=f"ws-enter-{name}-", dir=lane.run_dir) as tmp:
+            plan = enter_plan.dry_given(lane, fields["documents"], Path(tmp))
+    except Changed as exc:
+        print(json.dumps({"ok": False, "changed": True, "reason": str(exc)}))
+        return workspace_write.CHANGED
+    except Transient as exc:
+        print(json.dumps({"ok": False, "retry": True, "reason": str(exc)}))
+        return workspace_write.PARTWAY
+    except (Refused, OSError, ValueError, BrokerError) as exc:
+        print(json.dumps({"ok": False, "refused": str(exc)}))
+        return workspace_write.REFUSED
+    digest = hand_delivery.digest({"given": name, "documents": fields["documents"]})
+    print(json.dumps({"dry_run": True, "job_id": name, "digest": digest, "outcomes": outcomes(plan)}))
+    return workspace_write.DONE
+
+
+def main(argv: list[str] | None = None) -> int:
+    prog, about = "jobs.negotiation.enter_by_workspace", (__doc__ or "").split("\n\n")[0]
+    args = list(sys.argv[1:] if argv is None else argv)
+    a = workspace_write.parser(prog, about).parse_args(args)
+    if _ULID.match(a.job_id):
+        return workspace_write.main(args, WRITER, build, prog, about)
+    if not a.dry_run or not _DRY_NAME.match(a.job_id):
+        print(json.dumps({"ok": False, "refused": "a name that is not a job id is a hold-and-check dry run only"}))
+        return workspace_write.REFUSED
+    workspace_write.exit_on_signals()
+    workspace_take.daemon_env(BINDING)
+    try:
+        rec = hand_delivery.read_record(a.record)
+    except (OSError, ValueError) as exc:
+        print(json.dumps({"ok": False, "refused": f"the record cannot be read: {exc}"}))
+        return workspace_write.REFUSED
+    return dry_given(build(), a.job_id, rec, a.by.strip())
+
+
+__all__ = ["WRITER", "dry_given", "main", "outcomes", "shown"]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

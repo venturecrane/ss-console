@@ -114,6 +114,41 @@ def cron_row_live(path: str | Path) -> bool:
     )
 
 
+def firm_domains(path: str | Path) -> list[str]:
+    """The firm's own mail domains: the whole-domain grants of its organization roster
+    (``scope.inbound_allow_from``, ADR 0055: ``@<the firm's domain>``), sorted. The seat decides by
+    them whose message makes an offer (``jobs.negotiation.decide``: the firm's, or the other side's).
+    A person's address on the roster (an SMD operator's) is not the firm's domain. Unreadable or
+    unauthored is empty, and the seat's writer then refuses to decide whose any message is."""
+    from .recipient_policy import split_authored
+
+    try:
+        scope = _load(path).get("scope") or {}
+    except Exception:  # noqa: BLE001 - unreadable is empty; the seat refuses on it, never guesses
+        return []
+    _exact, domains = split_authored(scope.get("inbound_allow_from") if isinstance(scope, dict) else None)
+    return sorted(domains)
+
+
+def firm_names(path: str | Path) -> list[str]:
+    """The firm's own names as the seat authors them (``customer_name`` and ``firm_identity.name``), each a
+    phrase of two words or more: a letter shows no mail address, so the seat tells the firm's letterhead and
+    a letter addressed to the firm by these (``jobs.negotiation.decide.Firm``). A one-word name is dropped,
+    never matched inside another name. Unreadable or unauthored is empty."""
+    try:
+        doc = _load(path)
+    except Exception:  # noqa: BLE001 - unreadable is empty; a letter is then surfaced, never entered
+        return []
+    raw_ident = doc.get("firm_identity")
+    ident: dict[str, Any] = raw_ident if isinstance(raw_ident, dict) else {}
+    out: list[str] = []
+    for raw in (doc.get("customer_name"), ident.get("name")):
+        name = " ".join(str(raw or "").split())
+        if len(name.split()) >= 2 and len(name) <= 120 and name not in out:
+            out.append(name)
+    return out
+
+
 def negotiation_design(path: str | Path) -> str:
     try:
         block = _load(path).get("smokeball_layouts") or {}
@@ -126,6 +161,8 @@ def negotiation_design(path: str | Path) -> str:
 __all__ = [
     "SKILL_NAME",
     "cron_row_live",
+    "firm_domains",
+    "firm_names",
     "firm_words",
     "matter_statuses",
     "negotiation_design",

@@ -16,7 +16,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from workspace_broker.audit_ledger import LedgerWriter
-from workspace_broker.negotiation_ledger import NegotiationLedger
+from workspace_broker.negotiation_ledger import EnvelopeError, NegotiationLedger, validate_envelope
 from workspace_broker.negotiation_verbs import NegotiationVerbs, slot_ref
 from workspace_broker.server import Broker
 
@@ -108,6 +108,24 @@ def test_the_cron_submits_one_job_per_slot_with_the_authored_settings(seat):
     assert audit_types(db) == ["NEGOTIATION_JOB_SUBMITTED"]
     again = submit(broker)
     assert again["accepted"] is False and again["job_id"] == out["job_id"]
+
+
+def test_the_run_carries_the_firms_own_mail_domains_from_its_roster(seat):
+    """The seat decides whose message makes an offer by the firm's own domains: the whole-domain grants
+    of the organization roster, never a person's address on it (an SMD operator's)."""
+    broker, _db, yaml_path, queue = seat
+    names = "customer_name: 'Example Law Group LLP'\nfirm_identity:\n  name: 'EXAMPLE LAW GROUP, LLP'\n"
+    roster = "scope:\n  inbound_allow_from:\n    - '@FirmLaw.example'\n    - ops@smd.example\n"
+    yaml_path.write_text(names + _yaml().replace("scope:\n", roster))
+    env = json.loads((queue / f"{submit(broker)['job_id']}.json").read_text())
+    assert env["firm_domains"] == ["firmlaw.example"]
+    # A letter shows no address: the firm's authored names ride the run too, each two words or more.
+    assert env["firm_names"] == ["Example Law Group LLP", "EXAMPLE LAW GROUP, LLP"]
+    with pytest.raises(EnvelopeError):
+        validate_envelope({**{k: v for k, v in env.items() if k not in ("kind", "job_id")}, "firm_names": ["Example"]})
+    bad = {k: v for k, v in env.items() if k not in ("kind", "job_id")}
+    with pytest.raises(EnvelopeError):
+        validate_envelope({**bad, "firm_domains": ["not a domain"]})
 
 
 def test_one_job_at_a_time(seat):
@@ -208,3 +226,37 @@ def test_record_and_resume_are_root_only(seat):
         call(broker, "negotiation_job_record", job_id=job, state="running", fields={})
     with pytest.raises(PermissionError):
         call(broker, "negotiation_job_resume", job_id=job, reason="x")
+
+
+def test_the_wait_note_and_the_workspaces_progress_get_rows_of_their_own(seat):
+    """The ops machine's pickup reads a waiting run and a running take from audit rows: the lane gate's
+    same-state note and a progress note each write one; any other same-state record writes none."""
+    broker, db, _y, _q = seat
+    job = submit(broker)["job_id"]
+    call(
+        broker,
+        "negotiation_job_record",
+        uid=0,
+        job_id=job,
+        state="queued",
+        fields={"reason": "lane_unproven: negotiation"},
+    )
+    call(broker, "negotiation_job_record", uid=0, job_id=job, state="running",
+         fields={"reason": "workrunner: taken by the firm's workspace (negotiation)"})  # fmt: skip
+    call(broker, "negotiation_job_record", uid=0, job_id=job, state="running", fields={"stage": "reading", "cents": 40})
+    call(broker, "negotiation_job_record", uid=0, job_id=job, state="running", fields={"wake": {"pending": False}})
+    assert audit_types(db)[1:] == ["NEGOTIATION_JOB_LANE_HELD", "NEGOTIATION_JOB_RUNNING", "NEGOTIATION_JOB_PROGRESS"]
+
+
+def test_roots_status_carries_the_seats_settings_for_a_run_with_no_job(seat):
+    broker, _db, yaml_path, _q = seat
+    yaml_path.write_text(_yaml().replace("scope:\n", "scope:\n  inbound_allow_from:\n    - '@FirmLaw.example'\n"))
+    assert "settings" not in call(broker, "negotiation_job_status", uid=0)
+    out = call(broker, "negotiation_job_status", uid=0, settings=True)
+    assert out["settings"] == {
+        "firm_domains": ["firmlaw.example"],
+        "firm_names": [],
+        "negotiation_design": DESIGN,
+        "matter_statuses": ["Open"],
+    }
+    assert "settings" not in call(broker, "negotiation_job_status", pid=GATEWAY_PID, settings=True)

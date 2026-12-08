@@ -1,0 +1,170 @@
+"""One saved document as the seat reads it for the firm's workspace, at no cost: its bytes fetched by id, their
+sha256, and its text by the negotiation watch's own reader (``text.text_of``), never a model.
+
+A page with no text layer is a scan. The seat transcribes nothing: a scan's text is each transcription of it
+the seat already keeps (the store of paid page text, ``matter/store``, keyed by the file's bytes and the way
+the page was read), one whole-document text per way every scanned page was read. ``decide`` enters an event
+from a scan only when two such transcriptions agree on its sentence; with fewer, the scan's events are
+surfaced, never entered.
+
+The plan prints this for the workspace (``plan_by_workspace``) and the seat writer reads it again before it
+writes (``enter_plan``): the same function both times, so the text the reads numbered messages in is the
+text code decides on.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import sys
+from pathlib import Path
+from dataclasses import dataclass
+from typing import Any
+
+from ..matter import paid as matter_paid, pull as matter_pull, store as page_store_mod
+from ..stages.base import read_jsonl
+from ..text_rules import ExtractFailure
+from ..workspace_write import Transient
+from . import decide, scan as scan_mod, text as text_mod
+
+LANE = "negotiation"
+
+
+class Unreadable(Exception):
+    """The file is there but gives no text (an empty file, a format with no reader, a locked PDF)."""
+
+
+class _Missing(Exception):
+    """A scanned page this way of reading never read."""
+
+
+def fetch(seat: Any, mid: str, f: dict[str, Any], scratch: Path) -> Path:
+    """The file's bytes as the firm has them now, fetched by id (a content duplicate resolves to its
+    original). A fetch that fails now is ``Transient``: the same command again goes on."""
+    mdir = scratch / "m" / mid
+    try:
+        matter_pull.fetch_all(seat, mid, [matter_pull.target(f)], mdir, lambda m: print(m, file=sys.stderr))
+    except Exception as exc:
+        raise Transient(f"a document could not be fetched now ({type(exc).__name__})") from exc
+    path = matter_pull.resolve({r["id"]: r for r in read_jsonl(mdir / "pulled.jsonl")}, str(f["id"]))
+    if path is None:
+        raise Transient(f"document {f['id']} could not be fetched now")
+    return path
+
+
+class _Probe:
+    """A store that serves every page as empty and records which files' pages were scans."""
+
+    def __init__(self) -> None:
+        self.shas: set[str] = set()
+        self.pages = 0
+
+    def get(self, sha: str, n: int, method: str, matter: str = "") -> str:
+        self.shas.add(str(sha))
+        self.pages += 1
+        return ""
+
+    def missed(self) -> None:
+        self.pages += 1
+
+    def put(self, *a: Any, **k: Any) -> None:
+        return None
+
+
+class _Kept:
+    """The seat's kept page text, read only, every page read ONE way (``method``)."""
+
+    def __init__(self, store: Any) -> None:
+        self.store = store
+
+    def get(self, sha: str, n: int, method: str, matter: str = "") -> str:
+        got = self.store.get(sha, n, method, matter)
+        if got is None:
+            raise _Missing(method)
+        return got
+
+    def missed(self) -> None:
+        raise _Missing("no page named")
+
+    def put(self, *a: Any, **k: Any) -> None:
+        return None
+
+
+@dataclass(frozen=True)
+class _Way(matter_paid.Method):
+    """One way a page was read, named by the version the store keeps it under."""
+
+    way: str = ""
+
+    @property
+    def version(self) -> str:
+        return self.way
+
+
+def _read_with(path: Path, ext: str, store: Any, method: str) -> str:
+    way = _Way(None, "", "", 0, "", way=method)
+
+    def ocr(_png: bytes) -> str:
+        return matter_paid.stored(store, lambda _r: way, _never)
+
+    return text_mod.text_of(path, ext, ocr)[0]
+
+
+def _never() -> tuple[str, str]:
+    raise _Missing("not kept")
+
+
+def _methods(root: Path | None, shas: set[str]) -> list[str]:
+    if root is None:
+        return []
+    out: set[str] = set()
+    for sha in shas:
+        d = root / page_store_mod.PAGES / sha
+        if d.is_dir():
+            out |= {p.name for p in d.iterdir() if p.is_dir()}
+    return sorted(out)
+
+
+def store_root() -> Path | None:
+    raw = os.environ.get(page_store_mod.ENV, "").strip()
+    return Path(raw) if raw else None
+
+
+def read(seat: Any, mid: str, f: dict[str, Any], scratch: Path, root: Path | None) -> dict[str, Any]:
+    """``{file_id, matter_id, name, ext, saved, sha256, text, transcriptions}``: ``transcriptions`` empty
+    unless the file is a scan, then one whole text per way its every scanned page is kept, the first being
+    ``text``. Raises ``Unreadable`` or ``Transient``."""
+    path = fetch(seat, mid, f, scratch)
+    meta = scan_mod.doc_of(f)
+    probe = _Probe()
+    try:
+        with matter_paid.for_matter(mid):
+            text = _read_with(path, meta["ext"], probe, "probe0000000")
+            trans = []
+            if probe.pages:
+                kept = _Kept(page_store_mod.PageStore(root, lane=LANE, read_only=True, log=lambda _m: None))
+                for method in _methods(root, probe.shas):
+                    try:
+                        trans.append(_read_with(path, meta["ext"], kept, method))
+                    except _Missing:
+                        continue
+    except ExtractFailure as exc:
+        raise Unreadable(exc.problem.split(":")[0]) from None
+    sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    return {
+        **meta,
+        "matter_id": mid,
+        "sha256": sha,
+        "text": trans[0] if trans else text,
+        "scan": bool(probe.pages),
+        "transcriptions": trans,
+    }
+
+
+def as_doc(d: dict[str, Any]) -> decide.Doc:
+    return decide.Doc(
+        d["file_id"], d["name"], d["ext"], d["text"], saved=d["saved"], transcriptions=tuple(d["transcriptions"])
+    )
+
+
+__all__ = ["Unreadable", "as_doc", "fetch", "read", "store_root"]
