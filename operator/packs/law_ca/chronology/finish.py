@@ -18,7 +18,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import cites, common, exhibits, pages, values, visit_steps
+from packs.law_ca.chronology import cites, common, exhibits, pages, values
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
 
@@ -201,7 +201,7 @@ def cite_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
         return NeedHelp(first["code"], tried=f"{len(holds)} rows; row {first['row']} names {first['entries']}")
     billing = [
         {**line, "check": plan_value(src, "amount", line["amount_cents"], line) | {"line_date": line.get("date")}}
-        for line in visit_steps.bills_to_visits(ctx, held["billing"])
+        for line in held["billing"]
     ]
     src.read_images()
     checks = [_judged(src, c) for c in checks]

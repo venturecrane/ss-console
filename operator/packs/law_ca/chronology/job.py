@@ -14,7 +14,7 @@ Steps (kind.toml declares them; this module and its neighbours run them):
    For the visit-facts method no gist is read: each batch is a records run instead (key ``records:<n>``,
    brief ``records``, read's words with its entries and merges removed), reporting only each page's patient
    and birth date, for ``whose``, and the billed lines, for the worksheet. Any entry or merge it returns anyway
-   is not kept; ``cite`` ties each billed line to its visit by code (``visit_steps.bills_to_visits``).
+   is not kept.
 4. ``whose`` (code): whose each page is, what is kept, which merges stand (whose.py).
    ``labels``, ``visits``, ``facts`` and ``merge`` run only for a job planned with the ``visit_facts`` method
    (the ``method`` input, recorded at ``inventory``): the client's pages labelled and cut into visits by code,
