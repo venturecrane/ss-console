@@ -1,7 +1,8 @@
-"""A matter with more than one plaintiff: an event is entered only when the reads name its plaintiff and code
-matches that name to exactly one tab, the first plaintiff's (the only one the seat writes); every other event
-is surfaced, never entered (jobs/negotiation/plaintiff.py, enter_outcomes ``_reads``). Each test was seen
-failing with the rule switched off. Made-up matters, names and words only (``negotiation_ws_kit``)."""
+"""A matter with more than one plaintiff: an event goes on the tab whose plaintiff two of the three reads name
+(code matches each name to exactly one tab, jobs/negotiation/plaintiff.py), or, when two say it is for all of
+them, on the first tab marked joint; every other event is surfaced, never entered (jobs/negotiation/joint.py).
+Each tab keeps its own row numbers. Each test was seen failing with the rule switched off. Made-up matters,
+names and words only (``negotiation_ws_kit``)."""
 
 from __future__ import annotations
 
@@ -53,12 +54,10 @@ def test_an_event_the_reads_place_on_the_first_plaintiff_by_name_is_entered_on_t
 @pytest.mark.parametrize(
     ("names", "why"),
     [
-        ((None, None, None), enter_outcomes.UNNAMED_PLAINTIFF),  # whose it is not said: never the first tab
-        (("Sam Example",) * 3, enter_outcomes.OTHER_PLAINTIFF),  # the second plaintiff's: not written here
         (("Example",) * 3, enter_outcomes.UNNAMED_PLAINTIFF),  # a surname both share: not exactly one tab
         (("Jordan Nobody",) * 3, enter_outcomes.UNNAMED_PLAINTIFF),  # no tab's plaintiff
     ],
-    ids=["unnamed", "second_plaintiff", "shared_surname", "no_such_plaintiff"],
+    ids=["shared_surname", "no_such_plaintiff"],
 )
 def test_every_other_event_on_a_joint_matter_is_surfaced_and_nothing_is_written(
     tmp_path, monkeypatch, capsys, names: tuple[Any, Any, Any], why: str
@@ -67,6 +66,35 @@ def test_every_other_event_on_a_joint_matter_is_surfaced_and_nothing_is_written(
     out = _run(seat, capsys, names)
     assert [(o["status"], o["reason"]) for o in out] == [("surfaced", why)]
     assert _rows(seat, 0) == [] and _rows(seat, 1) == []
+
+
+def test_an_event_the_reads_place_on_the_second_plaintiff_is_entered_on_that_plaintiffs_own_tab(
+    tmp_path, monkeypatch, capsys
+):
+    seat = _joint(tmp_path, monkeypatch)
+    out = _run(seat, capsys, ("Sam Example", "Mr. Sam Example", "SAM"))
+    assert [o["status"] for o in out] == ["enter"]
+    assert _rows(seat, 0) == [] and [r["offer_amount"] for r in _rows(seat, 1)] == ["15000"]
+    (notice,) = seat.notices(seat.ledger.recent()[0]["id"])
+    assert "Entered in Negotiation Details for Sam Example, row 1." in notice["text"]
+
+
+def test_an_event_two_reads_say_is_for_all_plaintiffs_goes_on_the_first_tab_marked_joint(tmp_path, monkeypatch, capsys):
+    seat = _joint(tmp_path, monkeypatch)
+    out = _run(seat, capsys, (None, None, "Sam Example"))
+    assert [o["status"] for o in out] == ["enter"] and _rows(seat, 1) == []
+    (row,) = _rows(seat, 0)
+    assert row["offer_amount"] == "15000" and row["note"].startswith("Joint, all plaintiffs. Sample Mutual offer")
+    (notice,) = seat.notices(seat.ledger.recent()[0]["id"])
+    assert "Entered in Negotiation Details for all plaintiffs, row 1." in notice["text"]
+
+
+def test_each_plaintiffs_tab_keeps_its_own_row_numbers(tmp_path, monkeypatch, capsys):
+    seat = _joint(tmp_path, monkeypatch)
+    seat.sb.tabs[M1][1]["rows"][0] = {"demand_amount": "50000", "demand_date": "2026-09-01", "note": "Our demand"}
+    seat.sb.tabs[M1][1]["details"] = "Entered 9/1/26 from the offer letters and emails saved in this file."
+    out = _run(seat, capsys, ("Sam Example",) * 3)
+    assert [(o["status"], o["row"]) for o in out] == [("enter", 1)] and _rows(seat, 0) == []
 
 
 def test_one_read_naming_the_first_plaintiff_is_not_two(tmp_path, monkeypatch, capsys):

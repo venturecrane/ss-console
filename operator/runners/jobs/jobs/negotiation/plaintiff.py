@@ -1,11 +1,9 @@
 """Whose an event is on a matter with more than one plaintiff: the name a read gives, matched by code to
 exactly one plaintiff's Negotiation Details tab. Pure: no I/O.
 
-WHY (2026-12-08). The seat writes only the first plaintiff's tab (``enter_outcomes``). Before this, an event
-no read placed on another plaintiff was entered on that first tab, so an offer to the second plaintiff of a
-joint matter could land on the first plaintiff's row. Now, on such a matter, an event is entered only when a
-read names its plaintiff and that name matches exactly one tab, the first one; anything else is surfaced,
-never entered. A name matches a tab when one's words (honorifics left out) all appear in the other's, so
+WHY (2026-12-08). Before this, an event no read placed on another plaintiff was entered on the first
+plaintiff's tab, so an offer to the second plaintiff of a joint matter could land on the first plaintiff's
+row. Now each event goes on the tab two of the three reads name (``joint``). A name matches a tab when one's words (honorifics left out) all appear in the other's, so
 "Ms. Garcia" or "Maria Garcia" matches the tab of Maria Garcia, and a surname two plaintiffs share matches
 both, which is not exactly one.
 """

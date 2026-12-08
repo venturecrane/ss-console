@@ -29,17 +29,14 @@ from pathlib import Path
 from typing import Any
 
 from .. import arrivals
-from . import decide, messages as msgs, notice as notice_mod, plaintiff as plaintiff_mod, rows as rows_mod
+from . import decide, joint, messages as msgs, notice as notice_mod, rows as rows_mod
 from . import scan as scan_mod, state as state_mod
 from .place import FIRM_EMAIL, Outcome
 
 GAVE_UP = "the Operator could not read it after three tries"
 NO_TAB = "this file has no Negotiation Details tab"
-OTHER_PLAINTIFF = "the read names a plaintiff other than the first; only the first plaintiff's tab is written"
-UNNAMED_PLAINTIFF = (
-    "on a matter with more than one plaintiff an event is entered only when the reads name its plaintiff"
-    " and the name matches one plaintiff's tab"
-)
+#: Why an event on a matter with more than one plaintiff is surfaced: the reads did not agree on its tab.
+UNNAMED_PLAINTIFF = joint.SPLIT
 
 
 @dataclass
@@ -54,30 +51,6 @@ class Context:
     def attempts(self) -> dict[str, int]:
         got = state_mod.load(self.state / state_mod.ATTEMPTS, {})
         return got if isinstance(got, dict) else {}
-
-
-def _reads(
-    rd: dict[str, Any], host: dict[str, Any], tabs: list[dict[str, Any]], multi: bool
-) -> tuple[list[list[decide.Named]], dict[int, str]]:
-    """All three reads as ``decide`` takes them (``decide.named_from_json``), and on a matter with more than
-    one plaintiff's tab why each message a read named was set aside. There a naming is kept only when its
-    ``plaintiff`` names exactly one tab and that tab is the first (the only one written: plaintiff.py), so
-    ``decide``'s two of three counts only reads that placed the event on that tab. A message set aside is
-    surfaced, never entered on the wrong tab (``matter_plan``)."""
-    aside: dict[int, str] = {}
-    kept = []
-    for read in rd["reads"]:
-        keep = []
-        for n in read:
-            if multi:
-                tab = plaintiff_mod.tab_of(n.get("plaintiff"), tabs)
-                if tab is None or tab.get("plaintiff_index") != host.get("plaintiff_index"):
-                    if isinstance(n.get("message"), int):
-                        aside.setdefault(n["message"], OTHER_PLAINTIFF if tab is not None else UNNAMED_PLAINTIFF)
-                    continue
-            keep.append(n)
-        kept.append(keep)
-    return decide.named_from_json(kept), aside
 
 
 def _event(o: Outcome, rd: dict[str, Any], doc: decide.Doc) -> dict[str, Any]:
@@ -109,7 +82,6 @@ class _Matter:
 
     ctx: Context
     m: scan_mod.Matter
-    tab: dict[str, Any]
     multi: bool
     attempts: dict[str, int | None] = field(default_factory=dict)
     groups: list[dict[str, Any]] = field(default_factory=list)
@@ -166,21 +138,22 @@ class _Matter:
         if theirs and ev["kind"] in rows_mod.NOTICE_KINDS:
             self.counts["offers_held_final"] += 1
 
-    def enter(self, o: Outcome, meta: dict[str, Any], plaintiff: str) -> None:
-        """A row code entered: its group's entry, and its notice when it is the other side's."""
-        key = f"{self.m.id}:{o.file_id}"
+    def enter(self, o: Outcome, meta: dict[str, Any], tab: dict[str, Any], is_joint: bool) -> None:
+        """A row code entered on ``tab``: its group's entry (one group per file and tab, so each tab keeps
+        its own row numbers), and its notice when it is the other side's."""
+        pidx = int(tab.get("plaintiff_index") or 0)
+        key = f"{self.m.id}:{o.file_id}:{pidx}"
         group = next((g for g in self.groups if g["key"] == key), None)
         if group is None:
-            details = rows_mod.details_for(self.tab, self.ctx.today) if not self.groups else ""
-            group = {
-                "key": key,
-                "file_id": o.file_id,
-                "pidx": self.tab.get("plaintiff_index", 0),
-                "details": details,
-                "entries": [],
-            }
+            first = not any(g["pidx"] == pidx for g in self.groups)
+            details = rows_mod.details_for(tab, self.ctx.today) if first else ""
+            group = {"key": key, "file_id": o.file_id, "pidx": pidx, "details": details, "entries": []}
             self.groups.append(group)
-        group["entries"].append({"row": o.row, "fields": dict(o.fields)})
+        fields = dict(o.fields)
+        if is_joint and "note" in fields:
+            fields["note"] = joint.joint_note(str(fields["note"]), rows_mod.NOTE_MAX)
+        group["entries"].append({"row": o.row, "fields": fields})
+        plaintiff = "" if not self.multi else "all plaintiffs" if is_joint else str(tab.get("name") or "")
         entry = len(group["entries"]) - 1
         if o.file_id in self.m.quiet:
             self.counts["seed_offers_entered"] += 1
@@ -231,15 +204,52 @@ def _failed(pm: _Matter, fid: str, meta: dict[str, Any]) -> None:
     )
 
 
-def _plaintiff(pm: _Matter, rd: dict[str, Any], o: Outcome) -> str:
-    # On a matter with more than one plaintiff an entered event was matched to the first plaintiff's tab.
-    return str(pm.tab.get("name") or "") if pm.multi else ""
-
-
 def _no_tab(o: Outcome) -> Outcome:
     if o.status == "enter":
         o.status, o.reason, o.channel = "surfaced", NO_TAB, FIRM_EMAIL if o.side == "theirs" else "triage"
     return o
+
+
+def _decided(
+    ctx: Context,
+    tabs: list[dict[str, Any]],
+    by_fid: dict[str, dict[str, Any]],
+    docs: dict[str, decide.Doc],
+    other: decide.Other,
+) -> tuple[list[Outcome], dict[int, tuple[dict[str, Any], bool]]]:
+    """Every event decided, in decide order, and for each one entered the tab it goes on and whether it is
+    joint. One tab: every event on it. Several: each tab decided on its own plan with the events two of the
+    three reads place there (``joint``); an event they do not agree on is surfaced, never entered."""
+    ordered = sorted(tabs, key=lambda t: int(t.get("plaintiff_index") or 0))
+    if len(ordered) < 2:
+        tab = ordered[0] if ordered else {}
+        reads: dict[str, Sequence[Sequence[decide.Named]]] = {
+            fid: decide.named_from_json(by_fid[fid]["reads"]) for fid in docs
+        }
+        _plan, outs = decide.decide_batch(list(docs.values()), reads, tab, ctx.firm, other)
+        outs = [o if ordered else _no_tab(o) for o in outs]
+        return outs, {id(o): (tab, False) for o in outs}
+    routed = {fid: joint.routes(by_fid[fid]["reads"], ordered) for fid in docs}
+    outcomes: list[Outcome] = []
+    where: dict[int, tuple[dict[str, Any], bool]] = {}
+    for tab in ordered:
+        # One plan per tab: its own events and the joint ones it holds are placed together, so no two rows of
+        # one tab are given the same row.
+        pidx = int(tab.get("plaintiff_index") or 0)
+        cut_reads: dict[str, Sequence[Sequence[decide.Named]]] = {}
+        for fid, rs in routed.items():
+            keep = {m for m, r in rs.items() if r.pidx == pidx}
+            cut_reads[fid] = decide.named_from_json(joint.only(by_fid[fid]["reads"], keep))
+        if not any(any(r) for r in cut_reads.values()):
+            continue
+        _plan, outs = decide.decide_batch(list(docs.values()), cut_reads, tab, ctx.firm, other)
+        outcomes += outs
+        where.update({id(o): (tab, routed[o.file_id][o.message].joint) for o in outs})
+    for fid, rs in routed.items():
+        for m, r in sorted(rs.items()):
+            if r.pidx is None:
+                outcomes.append(Outcome("surfaced", fid, m, reason=UNNAMED_PLAINTIFF, channel="triage"))
+    return outcomes, where
 
 
 def matter_plan(
@@ -251,26 +261,10 @@ def matter_plan(
     other: decide.Other,
 ) -> dict[str, Any]:
     """One matter's writes, notices, state and cursor (JSON)."""
-    host = min(tabs, key=lambda t: int(t.get("plaintiff_index") or 0)) if tabs else {}
-    pm = _Matter(ctx, m, host, len(tabs) > 1)
+    pm = _Matter(ctx, m, len(tabs) > 1)
     pm.counts["matters_seeded"] += int(m.seed)
     by_fid = {d["file_id"]: d for d in rm["docs"]}
-    reads: dict[str, Sequence[Sequence[decide.Named]]] = {}
-    aside: dict[str, dict[int, str]] = {}
-    for fid, doc in docs.items():
-        reads[fid], aside[fid] = _reads(by_fid[fid], host, tabs, pm.multi)
-    _plan, outcomes = decide.decide_batch(list(docs.values()), reads, host, ctx.firm, other)
-    # A message set aside is surfaced once, with that reason: in place of decide's own reason when decide
-    # surfaced it too (fewer than two reads were left), never when it was entered or already present.
-    for fid, why in aside.items():
-        for mi in sorted(why):
-            same = [o for o in outcomes if (o.file_id, o.message) == (fid, mi)]
-            if not same:
-                outcomes.append(Outcome("surfaced", fid, mi, reason=why[mi], channel="triage", votes=0))
-            for o in same:
-                if o.status == "surfaced":
-                    o.reason, o.channel = why[mi], "triage"
-    outcomes = [o if tabs else _no_tab(o) for o in outcomes]
+    outcomes, where = _decided(ctx, tabs, by_fid, docs, other)
     listed = {str(f["id"]): f for f in m.files}
     # Oldest saved first, as ``decide.decide_batch`` placed them: a file's rows are written before a later one's.
     for fid in sorted(by_fid, key=lambda f: (str(scan_mod.doc_of(listed[f])["saved"]), f)):
@@ -283,7 +277,8 @@ def matter_plan(
         outs = [o for o in outcomes if o.file_id == fid]
         for o in outs:
             if o.status == "enter":
-                pm.enter(o, meta, _plaintiff(pm, by_fid[fid], o))
+                tab, is_joint = where[id(o)]
+                pm.enter(o, meta, tab, is_joint)
         for o in _retry(pm, fid, outs):
             pm.surface(o, by_fid[fid], docs[fid], meta)
     return {**_finish(pm, rm), "outcomes": [o.to_json() for o in outcomes]}
@@ -315,4 +310,4 @@ def _finish(pm: _Matter, rm: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-__all__ = ["GAVE_UP", "NO_TAB", "OTHER_PLAINTIFF", "Context", "matter_plan"]
+__all__ = ["GAVE_UP", "NO_TAB", "UNNAMED_PLAINTIFF", "Context", "matter_plan"]
