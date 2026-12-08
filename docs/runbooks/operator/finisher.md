@@ -138,7 +138,13 @@ plain (not editable) install of the operator project or a wheel leaves such
 copies (`workrunner`, `packs` and the rest that `operator/pyproject.toml`
 builds); they are stale from the next pull, and a child started without the
 runner's PYTHONPATH would run them. A refresh removes each one, by its
-distribution where one owns it (`lane_python.py --copies` lists them).
+distribution where that is one of our projects, else its folder
+(`lane_python.py --copies` lists them). A copy another distribution owns (a
+third party's folder that shares one of our names) is never removed. Anything
+left, or a removal that failed, stops the refresh before it installs, naming
+it, and the job waits `needs_smd:workrunner_stale_install`: as ops, read the
+`installed copies remain` lines in the run's log and remove or uninstall what
+they name by hand.
 
 Before the driver starts, `bin/ops-workrunner-run`:
 

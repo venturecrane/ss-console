@@ -21,12 +21,12 @@ from workrunner_adapters import lane_python
 
 BIN = Path(__file__).resolve().parents[2] / "bin"
 OPERATOR = Path(__file__).resolve().parents[3]
-PROJECTS = {  # (pyproject folder under operator, its package): the projects a checkout declares
-    ".": ["workrunner", "workrunner_adapters", "packs"],
-    "runners/jobs": ["jobs"],
-    "connectors/_sdk": ["operator_connector_sdk"],
-    "connectors/_contract": ["records_contract"],
-    "connectors/smokeball": ["smokeball_connector"],
+PROJECTS = {  # pyproject folder under operator: (its distribution's name, its packages), as a checkout declares
+    ".": ("smd-operator", ["workrunner", "workrunner_adapters", "packs"]),
+    "runners/jobs": ("jobs", ["jobs"]),
+    "connectors/_sdk": ("operator-connector-sdk", ["operator_connector_sdk"]),
+    "connectors/_contract": ("operator-records-contract", ["records_contract"]),
+    "connectors/smokeball": ("smokeball-connector", ["smokeball_connector"]),
 }
 
 
@@ -43,11 +43,12 @@ def _checkout(tmp: Path, site: Path) -> Path:
     imports."""
     op = tmp / "repo" / "operator"
     roots = []
-    for folder, packages in PROJECTS.items():
+    for folder, (dist, packages) in PROJECTS.items():
         root = op / folder
         root.mkdir(parents=True, exist_ok=True)
         listed = ", ".join(f'"{p}"' for p in packages)
-        (root / "pyproject.toml").write_text(f"[tool.hatch.build.targets.wheel]\npackages = [{listed}]\n")
+        wheel = f"[tool.hatch.build.targets.wheel]\npackages = [{listed}]\n"
+        (root / "pyproject.toml").write_text(f'[project]\nname = "{dist}"\n\n{wheel}')
         for package in packages:
             (root / package).mkdir(exist_ok=True)
             (root / package / "__init__.py").write_text("")
@@ -61,7 +62,7 @@ def _checkout(tmp: Path, site: Path) -> Path:
     (venv / lane_python.PINS_STAMP).write_text(hashlib.sha256(pins.read_bytes()).hexdigest() + "\n")
     (site / "_ours_editable.pth").write_text("\n".join(roots) + "\n")
     for name in {n.split(".")[0] for lane in lane_python.NEEDED.values() for n in lane} - {
-        p for ps in PROJECTS.values() for p in ps
+        p for _, ps in PROJECTS.values() for p in ps
     }:
         (site / name).mkdir()
         (site / name / "__init__.py").write_text("")
@@ -110,6 +111,13 @@ def test_a_shadowed_copy_of_ours_fails_the_lane_check_naming_it(tmp_path: Path) 
 
 
 def _jobs_venv(tmp: Path, venv: Path, op: Path) -> str:
+    """ops-jobs-venv on the real venv, which must succeed; what it printed."""
+    done = jobs_venv_run(tmp, venv, op)
+    assert done.returncode == 0, done.stdout + done.stderr
+    return done.stdout
+
+
+def jobs_venv_run(tmp: Path, venv: Path, op: Path) -> subprocess.CompletedProcess[str]:
     """ops-jobs-venv on the real venv; uv stands in for installs, and uninstalls with the real one."""
     real = shutil.which("uv")
     if real is None:
@@ -122,8 +130,7 @@ def _jobs_venv(tmp: Path, venv: Path, op: Path) -> str:
     (fake / "uv").chmod(0o755)
     env = {"PATH": f"{fake}:{os.environ['PATH']}", "OPS_JOBS_VENV": str(venv), "HOME": str(tmp)}
     argv = [str(BIN / "ops-jobs-venv"), str(op.parent)]
-    done = subprocess.run(argv, env=env, capture_output=True, text=True, check=True)  # noqa: S603 - the script under test
-    return done.stdout
+    return subprocess.run(argv, env=env, capture_output=True, text=True, check=False)  # noqa: S603 - the script under test
 
 
 @pytest.mark.parametrize("owned", [False, True], ids=["a-loose-folder", "an-installed-distribution"])

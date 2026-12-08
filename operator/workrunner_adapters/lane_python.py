@@ -29,6 +29,7 @@ import hashlib
 import importlib
 import importlib.metadata
 import json
+import re
 import sys
 import sysconfig
 import tomllib
@@ -60,17 +61,46 @@ def lane_of_kind(kind: str) -> str:
     return LANE_OF_KIND.get(kind, "drafting")
 
 
-def our_packages() -> set[str]:
-    """Every package this checkout's projects build (their ``[tool.hatch.build.targets.wheel] packages``)."""
+def _norm(name: str) -> str:
+    """A distribution's name as packaging compares names (PEP 503)."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _at(data: object, *keys: str) -> object:
+    """``data[k1][k2]...``, or None where a level is missing or not a table."""
+    for key in keys:
+        if not isinstance(data, dict):
+            return None
+        data = data.get(key)
+    return data
+
+
+def our_projects() -> tuple[set[str], set[str]]:
+    """What this checkout's projects build: their packages (``[tool.hatch.build.targets.wheel] packages``, each a
+    plain importable name) and their distribution names (``[project] name``, normalised). A project file that
+    cannot be read or parsed, or says something else there, adds nothing."""
+    packages: set[str] = set()
     names: set[str] = set()
     for pattern in PROJECTS:
         for project in OPERATOR.glob(pattern):
             try:
-                wheel = tomllib.loads(project.read_text())["tool"]["hatch"]["build"]["targets"]["wheel"]
-            except (OSError, KeyError, tomllib.TOMLDecodeError):
+                data = tomllib.loads(project.read_text(encoding="utf-8"))
+            except (OSError, ValueError, TypeError):  # ValueError covers bad TOML and bad UTF-8
                 continue
-            names.update(Path(n).name for n in wheel.get("packages") or [])
-    return names
+            name = _at(data, "project", "name")
+            if isinstance(name, str) and name:
+                names.add(_norm(name))
+            listed = _at(data, "tool", "hatch", "build", "targets", "wheel", "packages")
+            for entry in listed if isinstance(listed, list) else []:
+                leaf = Path(entry).name if isinstance(entry, str) else ""
+                if leaf.isidentifier():  # never "", "." or a path: each names one folder
+                    packages.add(leaf)
+    return packages, names
+
+
+def our_packages() -> set[str]:
+    """Every package this checkout's projects build."""
+    return our_projects()[0]
 
 
 def _sites() -> list[Path]:
@@ -80,39 +110,69 @@ def _sites() -> list[Path]:
 
 def installed_copies() -> list[tuple[str, Path]]:
     """Copies of our packages installed in this python's own site-packages (a plain ``pip install`` of the
-    operator project or a wheel), each (package, path): read or not, they are not this checkout. An editable
-    install puts no package folder there, so it never shows here."""
+    operator project or a wheel), each (package, path): read or not, they are not this checkout. Only a direct
+    child of site-packages is listed (its parent resolved, never the leaf, so a link is a link), and a link into
+    the checkout is not a copy. An editable install puts no package folder there, so it never shows here."""
     ours = our_packages()
     found: list[tuple[str, Path]] = []
     for site in _sites():
         for name in sorted(ours):
             for path in (site / name, site / f"{name}.py"):
-                if path.exists() and OPERATOR not in path.resolve().parents:
+                if not (path.exists() or path.is_symlink()) or path.parent.resolve() != site.resolve():
+                    continue
+                if OPERATOR not in path.resolve().parents:
                     found.append((name, path))
     return found
 
 
-def copy_owners() -> list[str]:
-    """For removal (ops-jobs-venv ``--copies``): ``dist <name>`` for an installed distribution, not editable,
-    that holds a copy, and ``path <path>`` for a copy no distribution owns."""
+def _editable(dist: importlib.metadata.Distribution) -> bool:
+    try:
+        info = json.loads(dist.read_text("direct_url.json") or "{}")
+        return bool(info.get("dir_info", {}).get("editable"))
+    except (ValueError, TypeError, AttributeError):
+        return False  # unreadable: not shown to be editable, so its files are looked at
+
+
+def _owners() -> list[tuple[str, Path, str | None]]:
+    """Each copy (package, path) with the installed distribution, not editable, whose files hold it, or None."""
     copies = installed_copies()
-    owned: set[Path] = set()
-    out: list[str] = []
+    if not copies:
+        return []  # nothing to own: the installed distributions are not read
+    owner: dict[Path, str] = {}
     for dist in importlib.metadata.distributions(path=[str(s) for s in _sites()]):
-        url = dist.read_text("direct_url.json")
-        if url and json.loads(url).get("dir_info", {}).get("editable"):
+        name = dist.metadata["Name"] if dist.metadata else None
+        if not isinstance(name, str) or not name or _editable(dist):
             continue
-        tops = {Path(str(f)).parts[0] for f in dist.files or []}
-        held = [path for name, path in copies if path.name in tops]
-        if held:
-            owned.update(held)
-            out.append(f"dist {dist.metadata['Name']}")
-    out += [f"path {path}" for _, path in copies if path not in owned]
+        tops = {Path(str(f)).parts[0] for f in dist.files or [] if Path(str(f)).parts}
+        for _, path in copies:
+            if path.name in tops:
+                owner.setdefault(path, name)
+    return [(pkg, path, owner.get(path)) for pkg, path in copies]
+
+
+def copy_owners() -> list[str]:
+    """For removal (ops-jobs-venv ``--copies``), one line per thing to do: ``dist <name>`` for one of OUR
+    distributions (a project of this checkout) that holds a copy, ``path <path>`` for a copy no distribution
+    owns, and ``conflict <path> <distribution>`` for a copy another distribution owns: never removed (it may be
+    a third party's folder that shares one of our names), so it stays listed and the refresh stops on it."""
+    _, names = our_projects()
+    out: list[str] = []
+    for _, path, dist in _owners():
+        if dist is None:
+            out.append(f"path {path}")
+        elif _norm(dist) in names:
+            out.append(f"dist {dist}")
+        else:
+            out.append(f"conflict {path} {dist}")
     return list(dict.fromkeys(out))
 
 
 def _copies_missing() -> list[str]:
-    return [f"{name} (a copy installed at {path}, not this checkout)" for name, path in installed_copies()]
+    out = []
+    for name, path, dist in _owners():
+        whose = f", owned by the distribution {dist}" if dist else ""
+        out.append(f"{name} (a copy installed at {path}{whose}, not this checkout)")
+    return out
 
 
 def _copied(name: str, module: object) -> bool:

@@ -4,10 +4,10 @@
 # client workspace by bin/ops-bootstrap and, when a job's lane check fails, by bin/ops-workrunner-run under
 # its venv lock before it would hold the job.
 #
-# The same install CI's jobs-runner env makes (.github/workflows/operator-substrate.yml, the jobs runner's
-# tests): the pinned third-party set with its hashes (operator/requirements/jobs.txt, --require-hashes),
-# then our own packages with no dependencies of their own (connectors/_sdk, connectors/_contract,
-# connectors/smokeball, runners/jobs). Ours are EDITABLE here, so a `git pull` of the checkout keeps the
+# The pinned third-party set with its hashes (operator/requirements/jobs.txt, --require-hashes), then our own
+# packages with no dependencies of their own (connectors/_sdk, connectors/_contract, connectors/smokeball,
+# runners/jobs): the set CI's jobs-runner env installs (.github/workflows/operator-substrate.yml), though CI
+# installs ours as copies, for a run that never pulls. Ours are EDITABLE here, so a `git pull` of the checkout keeps the
 # venv current with no reinstall; only a changed pin set needs this run again, and the sha256 of the pin
 # file it installed is written beside the venv (.jobs-pins.sha256) so a change is seen
 # (workrunner_adapters/lane_python.py). A work-runner step runs in a child that sees only this python's own
@@ -66,13 +66,30 @@ rm -f "$stamp"
 [ -x "$venv/bin/python" ] || uv venv -q --python 3.13 "$venv"
 # A copy of one of our packages installed in the venv (not editable: a plain install of the operator
 # project or a wheel) is stale from the next pull on, and a child started without the runner's PYTHONPATH
-# would run it. Each goes, by its distribution where one owns it, else its folder (lane_python --copies).
-"$venv/bin/python" -I "$op/workrunner_adapters/lane_python.py" --copies | while read -r what where; do
+# would run it. Each goes, by its distribution where it is one of ours, else its folder; a second look
+# removes what an uninstall left (a file its record did not list). A copy another distribution owns is never
+# removed (lane_python --copies says "conflict"). Anything still listed stops this run before it installs or
+# stamps, named, so the job waits and SMD is told; nothing is swallowed.
+copies() { "$venv/bin/python" -I "$op/workrunner_adapters/lane_python.py" --copies; }
+listed=$(copies) || { echo "could not list installed copies in $venv" >&2; exit 1; }
+while read -r what where; do
   case "$what" in
-    dist) uv pip uninstall -q --python "$venv/bin/python" "$where" && echo "removed installed copy: $where" ;;
-    path) rm -rf -- "$where" && echo "removed installed copy: $where" ;;
+    dist) uv pip uninstall -q --python "$venv/bin/python" "$where" && echo "removed installed copy: $where" \
+      || echo "could not remove installed copy: $where" ;;
+    path) rm -rf -- "$where" && echo "removed installed copy: $where" || echo "could not remove installed copy: $where" ;;
   esac
-done
+done <<<"$listed"
+listed=$(copies) || { echo "could not list installed copies in $venv" >&2; exit 1; }
+while read -r what where; do
+  if [ "$what" = path ]; then
+    rm -rf -- "$where" && echo "removed installed copy: $where" || echo "could not remove installed copy: $where"
+  fi
+done <<<"$listed"
+listed=$(copies) || { echo "could not list installed copies in $venv" >&2; exit 1; }
+if [ -n "$listed" ]; then
+  printf 'installed copies remain in %s, not refreshed:\n%s\n' "$venv" "$listed" >&2
+  exit 1
+fi
 uv pip install -q --python "$venv/bin/python" --no-config --require-hashes -r "$pins"
 uv pip install -q --python "$venv/bin/python" --no-deps \
   -e "$op/connectors/_sdk" -e "$op/connectors/_contract" -e "$op/connectors/smokeball" -e "$op/runners/jobs"
