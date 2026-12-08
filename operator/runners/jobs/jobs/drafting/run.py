@@ -570,6 +570,7 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
         self._close_request()
         if self.cls in COURT_CLASSES:
             self._stage("caption", self._caption)
+        firm_wording.refresh(self.data, self._state())  # a rule recorded since the job froze, before it drafts
         self._finish(digest)
         return self._file()
 

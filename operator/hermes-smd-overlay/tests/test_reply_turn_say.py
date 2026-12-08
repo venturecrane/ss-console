@@ -413,3 +413,13 @@ def test_the_refusal_lead_is_one_string_in_both_places(mod: Any) -> None:  # noq
 
     assert turn_says.REFUSAL_LEAD == mod.notice.SAY_REFUSAL_LEAD
     assert turn_says.refusal("x").startswith(mod.notice.SAY_REFUSAL_LEAD)
+
+
+def test_a_rule_turns_promise_hold_rides_the_propose_result_to_the_relay(mod: Any) -> None:  # noqa: F811
+    """A stated rule that was not recorded: the propose result carries ``forbid: {promise: true}`` and the
+    relay holds a reply that promises later work. FALSIFIER: without the relay noting the promise entry
+    the promising body goes out."""
+    origin = _email("For special interrogatories, never duplicate the form interrogatories.")
+    _note(mod, "establish_propose", {"say": "none", "forbid": {"promise": True}})
+    assert not _check(mod, origin, "Hi,\n\nWe'll do it that way from now on.\n\nThanks,")
+    assert _check(mod, origin, "Hi,\n\nThe sets are started.\n\nThanks,")  # True: it goes out

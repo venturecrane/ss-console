@@ -2189,13 +2189,12 @@ def _propose(args: dict[str, Any], **kwargs: Any) -> str:
     records the readback against the session, so :func:`_containment_gate`
     can hold the reply to it (critique point 1).
 
-    On a ``rules_by_hand`` seat (stopgap, 2026-11-20) nothing is proposed: the
-    result is one fixed sentence and SMD is owed the rule (``shared.rules_by_hand``).
+    On a ``rules_by_hand`` seat a firm administrator's rule is recorded in the
+    person's own words and installed in this turn, with no read-back, before the
+    one fixed sentence is said (``shared.stated_rules``).
     """
     if rules_by_hand.on():
-        return json.dumps(
-            rules_by_hand.propose_answer(kwargs.get("session_id")), ensure_ascii=False
-        )
+        return rules_by_hand.propose_tool(args, kwargs, _ADMIN_STASH, _broker_request, _load_config)
     reach_on = wording_rules.switched_on()
     stash_key = provenance.resolve_session(kwargs.get("session_id"))
     subject = rule_reach.subject_for_broker(
