@@ -42,6 +42,10 @@ import subprocess
 from typing import Any
 
 from workrunner_adapters.seat_errors import SeatUnreachable
+from workrunner_adapters.seat_take import BY as BY
+from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, confirmed_answer, take_argv
+from workrunner_adapters.seat_take import answer_of as answer_of
+from workrunner_adapters.seat_take import cents_args as cents_args
 
 #: Run on the seat in the jobs venv (``JOBS_PYTHON``), root, read only. Prints one JSON document after
 #: the sentinel. The broker refuses nothing read here to root.
@@ -115,45 +119,28 @@ print("@@SEAT@@" + json.dumps({"ok": True, "clients": out}))
 """
 
 
-#: The seat's commands for a job the workspace holds (runners/jobs/jobs/medchron/workspace_job.py).
-CHRON_VERBS = ("take", "progress", "hold-allowance", "release", "end", "approved")
-#: Who every line names (``--by``): the work runner, the same on every command.
-BY = "workrunner"
-#: Exit codes: 0 done, 4 already so (nothing written), 2 refused (nothing written), 3 failed partway (the same
-#: command again finishes it).
-DONE, REFUSED, PARTWAY, ALREADY = 0, 2, 3, 4
+#: The chronology lane's take (runners/jobs/jobs/medchron/workspace_job.py): every lane's verbs, its wait for
+#: SMD's approval of pages past the allowance, and the pages SMD approved.
+CHRON_VERBS = (*TAKE_VERBS, "hold-allowance", "approved")
 #: A progress marker as the seat keeps it (workspace_job.py ``MARKER``).
 MARKER = re.compile(r"\A[a-z][a-z0-9_]{0,59}\Z")
+CHRON = Lane(
+    module="jobs.medchron.workspace_job",
+    verbs=CHRON_VERBS,
+    marker=MARKER,
+    queue="JOBS_QUEUE",
+    job_dir="{JOBS_RUN}/jobs/{job}/envelope.json",
+)
 
 
 def chron_argv(layout: dict[str, str], verb: str, job: str, *args: str) -> list[str]:
-    """THE ONE PLACE the seat's command lines for a chronology the workspace holds are written, root, in the
-    jobs venv: ``take``, ``progress <marker>``, ``hold-allowance <pages> <left> <over>``, ``release``,
-    ``end could-not <reason_code>``, and ``approved`` (the pages SMD approved past the allowance, an integer),
-    each ``--by workrunner``."""
-    if verb not in CHRON_VERBS:
-        raise ValueError(f"not a chronology verb: {verb}")
-    return [layout["JOBS_PYTHON"], "-m", "jobs.medchron.workspace_job", verb, job, *args, "--by", BY]
+    """The chronology's command lines (seat_take ``take_argv``): ``take``, ``progress <marker>``,
+    ``hold-allowance <pages> <left> <over>``, ``release``, ``end could-not <reason_code>``, and ``approved``
+    (the pages SMD approved past the allowance, an integer), each ``--by workrunner``."""
+    return take_argv(layout, CHRON, verb, job, *args)
 
 
-def cents_args(cents: int | None) -> list[str]:
-    """``--cents N``: the job's recorded cost so far, on a progress note or a could-not (optional)."""
-    return [] if cents is None else ["--cents", str(max(int(cents), 0))]
-
-
-def answer_of(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any]:
-    """The one JSON line a command printed, or {}."""
-    for line in reversed(done.stdout.decode("utf-8", "replace").splitlines()):
-        try:
-            value = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(value, dict):
-            return value
-    return {}
-
-
-class ChronOps:
+class ChronOps(TakeOps):
     """The chronology's seat ops; mixed into RealSeat, which supplies ``_root``, ``_read_file``,
     ``_payload``, ``_placed``, ``_ssh_seat``, ``layout`` and ``slug``."""
 
@@ -161,13 +148,7 @@ class ChronOps:
     slug: str
 
     def op_chron_envelope(self, job: str) -> dict[str, Any]:
-        data = self._read_file(f"{self.layout['JOBS_QUEUE']}/{job}.json")  # type: ignore[attr-defined]
-        if data is None:
-            # A job already run keeps its envelope in its job dir until that is wiped (a dry sitting's case).
-            data = self._read_file(f"{self.layout['JOBS_RUN']}/jobs/{job}/envelope.json")  # type: ignore[attr-defined]
-        if data is None:
-            return {"ok": False, "error": "not_queued"}
-        return {"ok": True, "job": json.loads(data)}
+        return self.lane_envelope(CHRON, job)
 
     def op_chron_facts(
         self, job: str, matter_id: str, request_ref: str = "", cap_usd: float | None = None
@@ -185,39 +166,20 @@ class ChronOps:
             raise SeatUnreachable("no facts from the seat")
         return got
 
-    def op_matter_listing(self, matter_id: str) -> dict[str, Any]:
-        rows = [f for f in self._ssh_seat().list_files(matter_id) if not f.get("deleted")]  # type: ignore[attr-defined]
-        keep = ("id", "name", "ext", "size", "folderId", "updated")
-        return {"ok": True, "files": [{k: r.get(k) for k in keep} for r in rows]}
-
-    def _chron(self, verb: str, job: str, *args: str) -> dict[str, Any]:
-        argv = chron_argv(self.layout, verb, job, *args)
-        done = self._root(argv)  # type: ignore[attr-defined]
-        if done.returncode == PARTWAY:
-            done = self._root(argv)  # type: ignore[attr-defined] - the same command finishes a write cut short
-        got = answer_of(done)
-        if done.returncode in (DONE, ALREADY):
-            return {**got, "ok": True}
-        why = "refused" if done.returncode == REFUSED else f"exit_{done.returncode}"
-        return {"ok": False, "error": f"{verb.replace('-', '_')}_{why}"}
-
     def op_chron_take(self, job: str) -> dict[str, Any]:
-        return self._chron("take", job)
+        return self.lane_take(CHRON, job)
 
     def op_chron_progress(self, job: str, marker: str, cents: int | None = None) -> dict[str, Any]:
-        """The stage note, with the job's recorded cost so far (the month budget sees a running job)."""
-        if not MARKER.match(marker):
-            return {"ok": False, "error": "progress_not_a_marker"}  # never sent: the seat would refuse it
-        return self._chron("progress", job, marker, *cents_args(cents))
+        return self.lane_progress(CHRON, job, marker, cents)
 
     def op_chron_release(self, job: str) -> dict[str, Any]:
-        return self._chron("release", job)
+        return self.lane_release(CHRON, job)
 
     def op_chron_end(self, job: str, code: str, cents: int | None = None) -> dict[str, Any]:
-        return self._chron("end", job, "could-not", code, *cents_args(cents))
+        return self.lane_end(CHRON, job, code, cents)
 
     def op_chron_hold_allowance(self, job: str, pages: int, left: int, over: int) -> dict[str, Any]:
-        return self._chron("hold-allowance", job, str(int(pages)), str(int(left)), str(int(over)))
+        return self.lane_call(CHRON, "hold-allowance", job, str(int(pages)), str(int(left)), str(int(over)))
 
     def op_client_names(self, matter_id: str) -> dict[str, Any]:
         """Each client of the matter: its name and the other names its contact card holds."""
@@ -262,15 +224,13 @@ class ChronOps:
 
 def delivered_answer(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any]:
     """The recorder's answer: its digest on a dry run, ``ok`` on a confirm, ``already_delivered`` when the
-    record is already the job's (exit 0 with "Nothing was written", or a refusal saying so)."""
-    out = done.stdout.decode("utf-8", "replace")
+    record is already the job's (seat_take ``confirmed_answer``)."""
     if done.returncode != 0 and b"over_allowance_unapproved" in done.stdout + done.stderr:
         return {"ok": False, "error": "over_allowance_unapproved"}  # the allowance wait, never a hard failure
-    if done.returncode != 0:
-        already = b"already delivered" in done.stderr or b"already recorded" in done.stderr
-        return {"ok": already, "error": "already_delivered" if already else f"deliver_exit_{done.returncode}"}
-    if "Nothing was written: job" in out and "already recorded" in out:
-        return {"ok": True, "error": "already_delivered"}
+    shared = confirmed_answer(done, ("already delivered", "already recorded"))
+    if shared is not None:
+        return shared
+    out = done.stdout.decode("utf-8", "replace")
     try:
         plan = json.loads(out.split("\nEMAIL:")[0].split("\nNothing was written")[0])
     except ValueError:
