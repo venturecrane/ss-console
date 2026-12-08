@@ -1,0 +1,64 @@
+# The negotiation watch's one slot: the law pack's negotiation job (packs/law_ca/negotiation/job.py). Three
+# independent read runs only name the message that makes each offer, demand, counter or acceptance and its
+# sentence; the kind stages them, and the seat's writer decides on the seat what is entered
+# (runners/jobs/jobs/negotiation/decide.py), enters it and emails the firm (workrunner_adapters/
+# negotiation_sitting.py). A scheduled job: a declared stop ends it failed and the next slot runs
+# (lane_sitting ``stops_end_failed``).
+kind = "negotiation_offers"
+version = 1
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+
+# The seat's job id: every read the doorway serves is this job's.
+[inputs.job]
+type = "str"
+
+# What the job may still spend, in micros, as the lane's sitting passes it at submit (lane_sitting ``sit``).
+[inputs.cap_left_micros]
+type = "int"
+required = false
+
+# Ten dollars a job, as the old lane's per-job cap; the seat passes the firm's own when lower.
+[cost]
+cap_micros = 10000000
+
+[help]
+max_round_trips = 1
+time_limit_s = 86400
+step_in_limit_s = 172800
+
+[stops.work_failed]
+text = "A reading run did not finish: it ran out of time or budget, failed, or left no usable result twice. Nothing was entered; the next slot reads the same documents again."
+
+[effects.stage_record]
+text = "stage the three reads of the slot's documents for the seat's writer, which decides and enters"
+
+[stops.brief_version_unknown]
+text = "The job was planned on instructions from a later release than the one now running (it was taken back). Its instructions are not in this release, so nothing was run."
+
+# Code, unpaid: the slot's new documents as the seat planned them, each split into its numbered messages.
+[[step]]
+id = "documents"
+mode = "code"
+reads = ["job"]
+timeout_s = 600
+
+# Three independent runs, each under its own ceiling, that only name each event's making message.
+[[step]]
+id = "read"
+mode = "agent"
+paid = true
+after = ["documents"]
+check = true
+timeout_s = 14400
+
+# Code, unpaid: the reads staged for the seat's writer, which admits a row only when its four checks pass on
+# a message two of the three reads name.
+[[step]]
+id = "stage"
+mode = "code"
+reads = ["job"]
+after = ["documents", "read"]
+effects = ["stage_record"]
+timeout_s = 600

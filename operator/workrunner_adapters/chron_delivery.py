@@ -18,25 +18,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from workrunner_adapters import chron_records, seat_job
+from workrunner_adapters.sitting import results_of
 from workrunner_adapters.chron_doorway import receipts_of
 from workrunner_adapters.seat_home import keep_as_delivered, write_whole
 
 if TYPE_CHECKING:
     from workrunner_adapters.seat_chron_job import Sitting
-
-
-def results_of(s: Sitting, unit: str) -> dict[str, Any]:
-    """The settled step results of one client's runner job, by step (the newest generation's)."""
-    st = s.store_of(unit)
-    try:
-        rows = st.conn.execute(
-            "SELECT r.step, r.result_json FROM step_results r JOIN jobs j ON j.id = r.job_id "
-            "WHERE j.submit_key = ? ORDER BY r.generation",
-            (s.submit_key(unit),),
-        ).fetchall()
-    finally:
-        st.conn.close()
-    return {str(step): json.loads(value) for step, value in rows}
 
 
 def record_of(s: Sitting) -> dict[str, Any] | str:

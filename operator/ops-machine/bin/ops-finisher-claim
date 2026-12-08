@@ -50,8 +50,10 @@
 # ONE AT A TIME (ONE_AT_A_TIME): a kind in one of its groups runs one claim at a time per
 # workspace. While another claim of the same group is live (running, continuing, pending
 # or retrying; not asked or waiting), `start` prints "WAIT <job> <group> <other job>" and
-# claims nothing (a kind in no group is not counted and not held back). Today one group:
-# chronology, the two chronology kinds (CHRON), which take hours and many runs.
+# claims nothing (a kind in no group is not counted and not held back). Two groups:
+# chronology, the two chronology kinds (CHRON), which take hours and many runs; and
+# negotiation, the negotiation watch's slot (NEGOTIATION): each slot reads the documents
+# saved since the last one handled, so two at once would read and enter the same offers.
 #
 # A MEDICAL CHRONOLOGY (kind medical_chronology or revise_medical_chronology,
 # CHRON) has one more rule:
@@ -143,9 +145,12 @@ MAX_ATTEMPTS=2
 now="${OPS_FINISHER_NOW:-$(date +%s)}"
 # The chronology's kinds, and how many `continue` endings with the same progress marker hold it.
 CHRON='^(revise_)?medical_chronology$'
+# The negotiation watch's kind.
+NEGOTIATION='^negotiation_offers$'
 # The kinds that run one claim at a time per workspace: "<group> <kind pattern>" per line, and the only place
 # a group is written. A kind matching no pattern runs beside anything.
-ONE_AT_A_TIME="chronology $CHRON"
+ONE_AT_A_TIME="chronology $CHRON
+negotiation $NEGOTIATION"
 STALLS=3
 WR_HOME="${OPS_WORKRUNNER_HOME:-$HOME/workrunner}"
 # This boot of the Machine: a claim started under another one lost its run to a restart. Empty when it
