@@ -17,7 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import pages, paper, update, values
+from packs.law_ca.chronology import finish, pages, paper, update, values
 from packs.law_ca.chronology.table import TableError
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
@@ -42,7 +42,7 @@ def _label(cells: list[str], spec: dict[str, Any]) -> str:
 
 def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
     """Everything the review notes list, in code's values; paper.py puts the kind's sentences to them."""
-    held, written = ctx.result_of("whose"), ctx.result_of("write")
+    held, written = ctx.result_of("whose"), finish.written(ctx)
     cited, checked, made = ctx.result_of("cite"), ctx.result_of("check"), ctx.result_of("exhibits")
     by_id = {e["id"]: e for e in held["entries"]}
     unconfirmed = [
@@ -101,7 +101,7 @@ def _duplicates(planned: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _chronology(ctx: Ctx, words: dict[str, str]) -> tuple[bytes, str, str | None]:
     """The chronology's bytes, its name, and the delivered file it is a new version of (None when new)."""
-    written, rows = ctx.result_of("write"), ctx.result_of("cite")["rows"]
+    written, rows = finish.written(ctx), ctx.result_of("cite")["rows"]
     columns = written["columns"]
     if ctx.inputs().get("revise") is not True:
         name = words["chronology_file"].format(client=ctx.inputs()["client_name"])
@@ -132,7 +132,8 @@ def _email(f: dict[str, Any]) -> dict[str, Any]:
 
 
 def _usage(ctx: Ctx) -> int:
-    return sum(int(ctx.result_of(s).get("usage_micros") or 0) for s in ("read", "write", "check", "cite"))
+    steps = ("read", "labels", "facts", "write", "revise", "check", "cite")
+    return sum(int(ctx.result_of(s).get("usage_micros") or 0) for s in steps)
 
 
 def file_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
