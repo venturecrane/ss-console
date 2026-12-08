@@ -264,10 +264,13 @@ class Ctx:
             "client_name": KEY["client"]["name"],
             "client_birth_date": KEY["client"]["birth_date"],
             "pages_left": 1000,
-            # the gist method's own tests name it: a new chronology that names none is made by visit_facts
-            **({"revise": True} if case == "update" else {"method": "gist"}),
+            # This fixture's agents answer the gist method's runs, so its jobs name it: a chronology that names
+            # none, new or an update, is made by visit_facts. An input given as None is left out.
+            "method": "gist",
+            **({"revise": True} if case == "update" else {}),
         }
         self.inputs_all.update(over.pop("inputs", {}))
+        self.inputs_all = {k: v for k, v in self.inputs_all.items() if v is not None}
         self.read_answer = over.pop("reader", reader(case))
         self.write_answer = over.pop("writer", writer(case))
         self.check_answer: Any = over.pop("check", {"findings": []})

@@ -89,7 +89,7 @@ text = "The firm's request names a file that could not be opened, and its answer
 text = "The job was planned on instructions from a later release than the one now running (it was taken back). Its instructions are not in this release, so nothing was run: run it on the release it was planned on, or start it again."
 
 [stops.method_unknown]
-text = "The job names a way of making the chronology this release does not know, or one that cannot yet add to a delivered chronology, so nothing was read."
+text = "The job names a way of making the chronology this release does not know, so nothing was read."
 
 [stops.entry_held]
 text = "An entry of the chronology still states something its visit's pages do not, after one correction, so nothing was filed. The reason names the visit and what was not found."
