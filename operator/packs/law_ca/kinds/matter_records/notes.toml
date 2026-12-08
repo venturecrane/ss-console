@@ -1,0 +1,6 @@
+# The one note code adds to the select agent's second brief when its first answer was refused. The reply
+# the firm reads is written on the seat from the send's values, in the words records_contract fixes; none
+# of it is here. {why} is code's own reason.
+
+[words]
+select_refused = "\n\nYour earlier answer could not be used: {why}. Answer again, from this matter's listing only, with each item's asked copied exactly from the request."

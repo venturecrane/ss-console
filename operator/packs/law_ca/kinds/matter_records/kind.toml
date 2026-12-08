@@ -1,0 +1,78 @@
+# Documents from one matter's file, sent to the firm member who asked: the law pack's records job
+# (packs/law_ca/records/job.py). One agent chooses files from the matter's own listing, a second separate
+# agent checks the choice (advice only); code holds every choice to the request and the listing, decides
+# what is sent and every word of the reply, and stages one send of values. The seat fetches, cuts and
+# sends, to the envelope's requester only.
+kind = "matter_records"
+version = 1
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+
+# The envelope's one matter: only its own listing is read.
+[inputs.matter]
+type = "str"
+
+# The request as the firm member wrote it: every item's words are held to it.
+[inputs.ask]
+type = "str"
+
+# What this job may spend in all, as the seat gives it from the firm's records-firm.yaml at submit: the
+# smaller of the firm's per-job cap and what is left of its month. Code never plans past it: searching a
+# combined file for a date's pages starts only when every run it needs fits (records/narrow.py).
+[inputs.cap_left_micros]
+type = "int"
+
+# A ceiling on what one job may spend; the seat passes the firm's own at submit.
+[cost]
+cap_micros = 10000000
+
+[help]
+max_round_trips = 2
+time_limit_s = 86400
+step_in_limit_s = 172800
+
+[stops.listing_unreadable]
+text = "The matter's listing could not be read, so nothing was selected or sent."
+
+[stops.work_failed]
+text = "The selecting run did not finish: it ran out of time or budget, failed, or left no result."
+
+[stops.selection_unusable]
+text = "The selection could not be held to the request and the matter's listing twice, so nothing was sent."
+
+[effects.send_records]
+text = "send the documents asked for from the matter to the person who asked"
+
+[[step]]
+id = "inventory"
+mode = "code"
+fresh = true
+reads = ["matter", "ask"]
+timeout_s = 300
+
+[[step]]
+id = "select"
+mode = "agent"
+paid = true
+reads = ["matter", "ask", "cap_left_micros"]
+after = ["inventory"]
+check = true
+timeout_s = 3600
+
+[[step]]
+id = "check"
+mode = "agent"
+paid = true
+reads = ["matter"]
+after = ["inventory", "select"]
+check = true
+timeout_s = 3600
+
+[[step]]
+id = "send"
+mode = "code"
+reads = ["matter"]
+after = ["inventory", "select", "check"]
+effects = ["send_records"]
+timeout_s = 300

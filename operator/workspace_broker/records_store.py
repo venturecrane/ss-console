@@ -14,9 +14,11 @@ from typing import Any
 
 from .audit_ledger import _iso_utc, _ulid
 from .lane_ledger import RecentJobs, ReplyOnce, SpendMeter
+from .lane_take import guard_release, release_table
 from .records_ledger import (
     ADDED_COLUMNS,
     ALLOWED_NEXT,
+    RELEASE_EDGE,
     CLOSE_REF,
     CLOSED_REASON,
     CREATE_INDEXES,
@@ -48,6 +50,16 @@ HOLD_SQL = (
 )
 
 
+#: Every open job, for the seat's runtime read (``records_job_list``): never the requester, the matter,
+#: the request or the review.
+OPEN_JOBS_SQL = (
+    "SELECT job_id, created_at, updated_at, state, reason FROM records_jobs"
+    " WHERE state IN ('queued', 'running', 'held', 'review') ORDER BY created_at, job_id"
+)
+if not all(f"'{s}'" in OPEN_JOBS_SQL for s in LIVE_STATES):  # one list of live states, records_ledger's
+    raise RuntimeError("OPEN_JOBS_SQL must list every records_ledger.LIVE_STATES state")
+
+
 def queue_dir_from_env() -> str:
     return os.environ.get(QUEUE_DIR_ENV, "").strip() or DEFAULT_QUEUE_DIR
 
@@ -64,7 +76,7 @@ class RecordsLedger(ReplyOnce, RecentJobs, SpendMeter):
     SPEND = "records_spend"
 
     def _next(self) -> dict[str, set[str]]:
-        return ALLOWED_NEXT
+        return release_table(ALLOWED_NEXT, RELEASE_EDGE)  # a workspace take's release (``lane_take``)
 
     def _create(self, conn: sqlite3.Connection) -> None:
         for sql in (CREATE_SQL, CREATE_LINES_SQL, *CREATE_INDEXES):
@@ -88,6 +100,14 @@ class RecordsLedger(ReplyOnce, RecentJobs, SpendMeter):
         conn = self._connect()
         try:
             return [dict(r) for r in conn.execute(REVIEW_CARD_SQL)]
+        finally:
+            conn.close()
+
+    def open_jobs(self) -> list[dict[str, Any]]:
+        """Every job not delivered or failed, oldest first: its id, times, state and reason only."""
+        conn = self._connect()
+        try:
+            return [dict(r) for r in conn.execute(OPEN_JOBS_SQL)]
         finally:
             conn.close()
 
@@ -164,6 +184,7 @@ class RecordsLedger(ReplyOnce, RecentJobs, SpendMeter):
 
     def _guard(self, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
         self._closed_guard(job_id, cur, state)
+        guard_release(job_id, cur, state, fields, RELEASE_EDGE)
 
     def _apply(
         self, conn: sqlite3.Connection, job_id: str, cur: sqlite3.Row, state: str, f: dict[str, Any], now: str

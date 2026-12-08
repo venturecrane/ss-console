@@ -1,0 +1,58 @@
+# A stand-in for the law pack's matter_records (packs/law_ca/kinds/matter_records), with its inputs, its
+# reads (listing, firm_marks, matter_files), one paid selecting run and its one effect, so the seat driver
+# is tested on the driver's own behaviour. What it selects is the test's (RECORDS_STANDIN_PLAN).
+kind = "matter_records"
+version = 1
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+
+[inputs.matter]
+type = "str"
+
+[inputs.ask]
+type = "str"
+
+[inputs.cap_left_micros]
+type = "int"
+
+[cost]
+cap_micros = 10000000
+
+[help]
+max_round_trips = 2
+time_limit_s = 86400
+step_in_limit_s = 172800
+
+[stops.selection_unusable]
+text = "The selection could not be held to the request and the matter's listing twice, so nothing was sent."
+
+[stops.work_failed]
+text = "The selecting run did not finish."
+
+[effects.send_records]
+text = "send the documents asked for from the matter to the person who asked"
+
+[[step]]
+id = "inventory"
+mode = "code"
+fresh = true
+reads = ["matter", "ask"]
+timeout_s = 60
+
+[[step]]
+id = "select"
+mode = "agent"
+paid = true
+reads = ["matter", "ask"]
+after = ["inventory"]
+check = true
+timeout_s = 60
+
+[[step]]
+id = "send"
+mode = "code"
+reads = ["matter"]
+after = ["inventory", "select"]
+effects = ["send_records"]
+timeout_s = 60

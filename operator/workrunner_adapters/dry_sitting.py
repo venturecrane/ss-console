@@ -48,13 +48,18 @@ from workrunner.core import spend, store
 from workrunner_adapters import chron_records
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_calls import SeatCall
-from workrunner_adapters.seat_chron import chron_argv
+from workrunner_adapters.seat_chron import CHRON
+from workrunner_adapters.seat_records import RECORDS, SEND_MODULE
+from workrunner_adapters.seat_take import take_argv
 
 #: The ops that only read the seat: passed through. Every other op is a write and never sent.
 READ_OPS = frozenset(
     {"envelope", "chron_envelope", "chron_facts", "chron_approved", "chron_approval_file", "client_names",
-     "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha"}
+     "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha",
+     "records_envelope", "records_listing", "records_limits", "records_pull", "records_send_dry"}
 )  # fmt: skip
+#: Each lane's take, by the prefix of its seat ops (seat_take.py).
+LANES = {"chron": CHRON, "records": RECORDS}
 #: Why a record was not checked by the recorder's code in this process (written to record-check.txt).
 NOT_CHECKED: list[str] = []
 #: A synthetic job (built from --matter): no row on the seat to read an approval of.
@@ -79,6 +84,8 @@ class DrySeat:
         self.last_listing: list[dict[str, Any]] = []
         self.listing_at_pull: list[dict[str, Any]] | None = None
         self.read_shas: dict[str, str] = {}
+        #: A document job's envelope as the seat answered it (a chronology keeps its own in the job home).
+        self.envelope_seen: dict[str, Any] | None = None
         #: Called with the record when the delivery would be confirmed (the score is taken then).
         self.on_record: Callable[[dict[str, Any]], None] | None = None
         out.mkdir(parents=True, exist_ok=True)
@@ -96,6 +103,10 @@ class DrySeat:
                 self.listing_at_pull = list(self.last_listing)
             if op == "pull_files" and got.get("ok"):
                 self.read_shas.update(got.get("sha256") or {})
+            if op == "envelope" and got.get("ok"):
+                self.envelope_seen = dict(got["job"])
+            if op == "records_send_dry":
+                self.keep_send(args["record"], got)
             return got
         line = self.would_send(op, args)
         self.writes.append(line)
@@ -124,18 +135,30 @@ class DrySeat:
 
     # -- what it would have sent ----------------------------------------------------------------------
 
+    def keep_send(self, record: dict[str, Any], got: dict[str, Any]) -> None:
+        """A records job's send as the seat's own dry run answered it: the record, what would be sent, and the
+        reply's words, in the out folder (the seat ran ``--dry-run`` only)."""
+        (self.out / "record.json").write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
+        (self.out / "send-dry-run.json").write_text(json.dumps(got, indent=1, sort_keys=True), encoding="utf-8")
+        (self.out / "reply.txt").write_text(str(got.get("reply_text") or ""), encoding="utf-8")
+
     def would_send(self, op: str, args: dict[str, Any]) -> str:
         job = str(args.get("job") or "")
         verbs: dict[str, list[str]] = {
-            "chron_take": ["take"],
-            "chron_progress": ["progress", str(args.get("marker")), *cents(args)],
-            "chron_hold_allowance": ["hold-allowance", *(str(args.get(k)) for k in ("pages", "left", "over"))],
-            "chron_release": ["release"],
-            "chron_end": ["end", "could-not", str(args.get("code")), *cents(args)],
+            "take": ["take"],
+            "progress": ["progress", str(args.get("marker")), *cents(args)],
+            "hold_allowance": ["hold-allowance", *(str(args.get(k)) for k in ("pages", "left", "over"))],
+            "release": ["release"],
+            "end": ["end", "could-not", str(args.get("code")), *cents(args)],
         }
-        if op in verbs:
-            verb, *rest = verbs[op]
-            return shlex.join(chron_argv(self.layout, verb, job, *rest))
+        lane, _, verb_of = op.partition("_")
+        if lane in LANES and verb_of in verbs:
+            verb, *rest = verbs[verb_of]
+            return shlex.join(take_argv(self.layout, LANES[lane], verb, job, *rest))
+        if op == "records_send":
+            argv = [self.layout["JOBS_PYTHON"], "-m", SEND_MODULE, job, str(self.out / "record.json")]
+            sure = ["--confirm", str(args.get("confirm")), "--plan", str(args.get("plan"))]
+            return shlex.join([*argv, "--by", "workrunner", *sure])
         if op == "chron_deliver":
             argv = [
                 self.layout["JOBS_PYTHON"],
@@ -179,6 +202,17 @@ class DrySeat:
         size, sha = self._keep(path, Path(path).name, filing)
         return {"ok": True, "folder_id": "dry-delivered-folder", "file_id": file_id, "name": Path(path).name,
                 "bytes": size, "sha256": sha}  # fmt: skip
+
+    def dry_deliver(self, job: str, record: dict[str, Any], confirm: str | None) -> dict[str, Any]:
+        """A document job's delivery (jobs.drafting.deliver_by_smd): its record kept, answered as recorded."""
+        (self.out / "record.json").write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
+        return {"ok": True, "digest": "dry"} if confirm is None else {"ok": True}
+
+    def dry_records_send(self, job: str, record: dict[str, Any], confirm: str, plan: str) -> dict[str, Any]:
+        """A records job's send, confirmed: never sent (the dry run's answer is in the out folder)."""
+        if self.on_record is not None:
+            self.on_record(record)
+        return {"ok": True}
 
     def dry_chron_deliver(self, job: str, record: dict[str, Any], update: bool, confirm: str | None) -> dict[str, Any]:
         (self.out / "record.json").write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
@@ -286,7 +320,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], tools: Any = None) -> dict[str, Any]:
     """One dry sitting. Returns {"ending", "writes", "score"}; writes nothing to the seat."""
-    from workrunner_adapters import seat_chron_job, seat_job
+    from workrunner_adapters import seat_chron_job, seat_job, seat_records_job
 
     started = time.monotonic()
     out = Path(a.out)
@@ -319,7 +353,12 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
         (out / "record-check.txt").write_text(NOT_CHECKED[-1] + "\n", encoding="utf-8")
         NOT_CHECKED.clear()
     if a.job_id is not None and str(ending).startswith("delivered"):
-        write_finish_manifest(out, job_id, home, dry)
+        if (home / "envelope.json").is_file():
+            write_finish_manifest(out, job_id, home, dry)
+        elif seat_records_job.is_records(home):
+            write_records_manifest(out, job_id, home)
+        elif dry.envelope_seen is not None:
+            write_document_manifest(out, job_id, dry)
     line = {"ending": ending, "writes": len(dry.writes), "filed": dry.filed, "score": score}
     if supplied is not None:
         line["approved_pages_supplied"] = supplied
@@ -353,11 +392,56 @@ def write_finish_manifest(out: Path, job_id: str, home: Path, dry: DrySeat) -> N
     (out / FINISH).write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
 
 
+def write_records_manifest(out: Path, job_id: str, home: Path) -> None:
+    """The finish's manifest for a records job (``lane: records``): the job, its matter as the seat resolved
+    it, the request's thread, the record's sha256, and the digest the seat's own dry run printed for it (the
+    finish sends that exact record, and only if the seat's dry run prints the same digest again)."""
+    from workrunner_adapters.seat_records_job import ENVELOPE
+
+    env = json.loads((home / ENVELOPE).read_text())
+    dry_run = json.loads((out / "send-dry-run.json").read_text())
+    manifest = {
+        "lane": "records",
+        "job_id": job_id,
+        "matter_id": json.loads((out / "record.json").read_text())["matter_id"],
+        "message_ref": str(env.get("message_ref") or ""),
+        "record_sha256": hashlib.sha256((out / "record.json").read_bytes()).hexdigest(),
+        "digest": str(dry_run.get("digest") or ""),
+        "plan": str(dry_run.get("plan") or ""),
+        "filings": [],
+    }
+    (out / FINISH).write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
+
+
+def write_document_manifest(out: Path, job_id: str, dry: DrySeat) -> None:
+    """The finish's manifest for a document job (a first draft or a revision, ``lane: drafting``): the job,
+    its matter, request and class, its revision's delivered folder, every filing in order (a revision's new
+    version with the bytes it was read at), and the record's sha256."""
+    env = dry.envelope_seen or {}
+    revise = env.get("revise") if isinstance(env.get("revise"), dict) else None
+    manifest = {
+        "lane": "drafting",
+        "job_id": job_id,
+        "matter_id": str(env.get("matter_id") or ""),
+        "message_ref": str(env.get("message_ref") or ""),
+        "document_class": str(env.get("document_class") or ""),
+        "revise_folder_id": str((revise or {}).get("folder_id") or ""),
+        "filings": dry.filings,
+        "record_sha256": hashlib.sha256((out / "record.json").read_bytes()).hexdigest(),
+    }
+    (out / FINISH).write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
+
+
 def main(argv: list[str]) -> int:
     if "--finish-from" in argv:  # file a checked dry run for real (finish_from.py)
         from workrunner_adapters import finish_from
 
         return finish_from.main(argv)
+    # The lane is known only once the seat's queues are read: a python that cannot run it ends the sitting
+    # ``stale_install:<lane>`` before anything is taken (sitting_lanes ``run_lane``, lane_python.py).
+    from workrunner_adapters.lane_python import check_lanes
+
+    check_lanes()
     from workrunner_adapters import seat_job
     from workrunner_adapters.seat_calls import RealSeat
     from workrunner_adapters.worker_cli import CliWorker, walled

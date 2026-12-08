@@ -62,7 +62,7 @@ REVIEW_MAX_TOKENS = 6_000
 SYSTEM = """You are checking rows that are about to be entered in a personal-injury law firm's settlement-negotiation record, against the ONE document they were read from. Another reader proposed them; your job is to find where they are wrong. You never add rows.
 
 For each proposed row, answer these numbered checks:
-1. Side and direction. For an offer, counter-offer, 998 offer or policy-limits tender TO the firm: does this document make it, FROM the paying side (an insurer, a defendant, or their counsel) TO the firm or its client? A letter the firm wrote (to anyone), a letter to or from a lienholder, medical provider, court or funding company, or a document that only recites an earlier offer second-hand, fails. For the firm's own demand, counter or 998 offer: does this document state it as the firm's figure to the paying side?
+1. Side and direction. For an offer, counter-offer, 998 offer or policy-limits tender TO the firm: does this document make it, FROM the paying side (an insurer, a defendant, or their counsel) TO the firm or its client? A document from the paying side that itself transmits, encloses, accepts or confirms the offer or settlement makes it, on its own date: a letter sending a policy-limits tender with a release, a written confirmation of a settlement reached by phone. A letter the firm wrote (to anyone), a letter to or from a lienholder, medical provider, court or funding company, or a document that only refers back to an earlier offer in passing (an email quoting an old offer, a follow-up restating it) without making, sending, accepting or confirming it, fails. For the firm's own demand, counter or 998 offer: does this document state it as the firm's figure to the paying side?
 2. Amount. Does the proposed amount appear in the document AND refer to this offer (not a policy limit, a medical bill, a lien, a prior offer, or the other side's figure)?
 3. Date. Is the proposed date the date this offer or demand was made (the letter's date or the email's sent date for the document that makes it), not a date it recites, a deadline, or a date of injury?
 4. Kind. Is the kind right? A CCP 998 offer is never a demand or a plain offer; a policy-limits tender is not a counter-offer; a counter-offer answers a figure.
@@ -104,12 +104,39 @@ def writes_row(e: dict[str, Any], tokens: set[str]) -> bool:
     return _amount(e) is not None or dated is not None
 
 
+#: The short ways a negotiation letter writes an amount, which ``checks.money_in_sources`` (shared by the
+#: lanes that check a figure THEY wrote) does not read: "15k", "$15K", "15 k"; "1.5M", "$1.5 million",
+#: "1.5 mil"; thousands set off by a space, "15 000". WHY (2026-12-07): a carrier's "15k" for $15,000.00
+#: held a real offer as "not printed". Each form carries its own value, so "150k" and "1.5k" never pass
+#: $15,000; a figure glued to a letter or digit ("15 kg", "15kb") is no amount.
+_SHORT_K = re.compile(r"(?<![\d.,])\$?\s?(\d{1,3}(?:\.\d{1,3})?)\s?[kK](?![A-Za-z0-9])")
+_SHORT_M = re.compile(r"(?<![\d.,])\$?\s?(\d{1,4}(?:\.\d{1,3})?)\s?(?:MM|M|(?i:mil|million))(?![A-Za-z0-9])")
+_SPACED = re.compile(r"(?<![\d.,])(\d{1,3}(?:[   ]\d{3})+)(?:\.(\d{2}))?(?![\d,])")
+
+
+def _times(figure: str, scale: int) -> int:
+    """``figure`` (at most three decimals) x ``scale`` (a thousand or a million) dollars, in cents: exact."""
+    whole, _, frac = figure.partition(".")
+    thousandths = int(whole) * 1000 + int((frac + "000")[:3])
+    return thousandths * scale // 1000 * 100
+
+
+def short_money(text: str) -> set[int]:
+    """Every amount the text writes the short way (``_SHORT_K``, ``_SHORT_M``, ``_SPACED``), in cents."""
+    out = {_times(m.group(1), 1_000) for m in _SHORT_K.finditer(text or "")}
+    out |= {_times(m.group(1), 1_000_000) for m in _SHORT_M.finditer(text or "")}
+    for m in _SPACED.finditer(text or ""):
+        out.add(int(re.sub(r"\D", "", m.group(1))) * 100 + int(m.group(2) or 0))
+    return out
+
+
 def code_reasons(e: dict[str, Any], text: str, sent: str | None) -> list[str]:
     """Why code holds the row, or nothing. Facts only: the amount is printed
-    in the text, the date is printed there or is the email's Date header."""
+    in the text (any spelling, the short ones included), the date is printed
+    there or is the email's Date header."""
     out: list[str] = []
     amt = _amount(e)
-    if amt is not None and int(round(amt * 100)) not in checks.money_in_sources(text):
+    if amt is not None and int(round(amt * 100)) not in checks.money_in_sources(text) | short_money(text):
         out.append(f"the amount {checks.fmt_cents(int(round(amt * 100)))} is not printed in the document")
     d = rows_mod.real_date(e.get("date"))
     if d and d != sent and dt.date.fromisoformat(d) not in set(checks.dates(text)):
@@ -258,5 +285,6 @@ __all__ = [
     "remember",
     "render",
     "screen",
+    "short_money",
     "writes_row",
 ]

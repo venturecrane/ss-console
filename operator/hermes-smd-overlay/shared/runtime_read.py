@@ -65,6 +65,7 @@ SUPPORTED_KINDS: frozenset[str] = frozenset(
         "entitlements",
         "usage_export",
         "medchron_jobs",
+        "records_jobs",
         "smd_owed",
     }
 )
@@ -78,6 +79,7 @@ _REAL_KINDS: frozenset[str] = frozenset(
         "entitlements",
         "usage_export",
         "medchron_jobs",
+        "records_jobs",
         "smd_owed",
     }
 )
@@ -109,6 +111,13 @@ _MEDCHRON_JOBS_COLUMNS: tuple[str, ...] = (
     # leaves them out of the cycle's use the way the broker's debit does.
     "redo_of",
 )
+
+# The records lane's jobs not yet ended (2026-12-07), for the ops machine's work runner (operator/ops-machine/
+# finisher/candidates.py ``LANES``): which the firm's workspace holds (a take) and which wait at the lane gate
+# (``lane_unproven: <key>``), of any age. The broker gives the reason only where it is that bookkeeping
+# (``records_job_list``); the gate pins the columns again. Never the requester, the matter, the request's
+# words or a file name.
+_RECORDS_JOBS_COLUMNS: tuple[str, ...] = ("id", "created_at", "updated_at", "state", "reason")
 
 # SMD's page credits against the allowance (2026-10-29), carried beside the
 # jobs in the same ``medchron_jobs`` payload. Counts, times and ids only; the
@@ -427,6 +436,22 @@ def _read_medchron_jobs() -> dict[str, Any]:
     return {"entries": entries, "cursor": None, "credits": credits}
 
 
+def _read_records_jobs() -> dict[str, Any]:
+    """The records lane's open jobs as the ``records_jobs`` kind. One page; an unreachable or unconfigured
+    broker is an honest empty page."""
+    from shared.jobs_client import JobsBrokerClient, JobsBrokerError
+
+    try:
+        rows = JobsBrokerClient().records_list()
+    except JobsBrokerError:
+        return {"entries": [], "cursor": None}
+    entries = [
+        {**{col: row.get(col) for col in _RECORDS_JOBS_COLUMNS}, "id": row.get("job_id")}
+        for row in rows
+    ]
+    return {"entries": entries, "cursor": None}
+
+
 def _read_smd_owed() -> dict[str, Any]:
     from shared import smd_owed
 
@@ -436,6 +461,7 @@ def _read_smd_owed() -> dict[str, Any]:
 _SOCKET_READS = {
     "jobs": _read_jobs,
     "medchron_jobs": _read_medchron_jobs,
+    "records_jobs": _read_records_jobs,
     "smd_owed": _read_smd_owed,
 }
 

@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.chronology import pages, paper, update, values
-from packs.law_ca.chronology.table import TableError
+from packs.law_ca.wordxml import WordError
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
 
@@ -142,7 +142,7 @@ def file_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
         data, name, revises = _chronology(ctx, words)
     except update.Unchanged as exc:
         return NeedHelp("chronology_rows_changed", tried=str(exc))
-    except (TableError, OSError) as exc:
+    except (WordError, OSError) as exc:  # a TableError is a WordError
         return NeedHelp("chronology_unreadable", tried=str(exc)[:300])
     suffix = "_update" if revising else ""
     documents = [{**dict(ctx.keep(name, data)), **({"revises": revises} if revises else {})}]

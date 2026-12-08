@@ -439,7 +439,7 @@ def test_a_delivered_reply_already_claimed_is_refused(seat):
         (lambda r: r["files"][0].pop("bytes"), "size in bytes"),
         (lambda r: r["files"][1].pop("file_id"), "file_id"),
         (lambda r: r["files"][0].pop("name"), "name"),
-        (lambda r: r["files"][0].update(role="exhibit"), "role"),
+        (lambda r: r["files"][0].update(role="summary"), "role"),
         (lambda r: [f.update(role="attorney_notes") for f in r["files"]], "at least one filed draft"),
         (lambda r: r["files"][1].update(file_id="file-set-one"), "twice"),
     ],
@@ -452,6 +452,49 @@ def test_an_incomplete_file_triple_is_refused(seat, change, match):
     with pytest.raises(dbs.Refused, match=match):
         dbs.plan(lane, jid, rec, quiet=False)
     assert _row(broker, jid)["state"] == "failed"
+
+
+def test_exhibits_are_recorded_as_exhibits_and_a_change_to_them_is_smds_not_too_many_sets(seat):
+    """The second review, 2026-12-07: the work runner files code-cut exhibit PDFs beside
+    the responses, and the recorder took only draft and attorney_notes, so they were
+    recorded as drafts. A change request then counted every exhibit part as a set to
+    revise: 26 parts and two responses are 28 units, about the most a revision takes
+    (30), so the reply was refused as too many sets, and the broker's own exhibit rule
+    (``drafting_route._exhibits_by_smd``, role "exhibit") never saw them.
+    FALSIFIER: drop "exhibit" from ``ROLES`` and this record is refused."""
+    broker, _client, lane, _db, _queue = seat
+    jid = _ended(seat, "stopped")
+    rec = _rec()
+    rec["files"] += [
+        {"file_id": f"file-ex-{i:02d}", "name": f"Exhibit {i}.pdf", "bytes": 9000 + i, "sha256": "c" * 64,
+         "role": "exhibit"}
+        for i in range(1, 27)
+    ]  # fmt: skip
+    dbs.apply(lane, dbs.plan(lane, jid, rec, quiet=True))
+    stored = json.loads(_row(broker, jid)["delivery_json"])["files"]
+    assert [f["role"] for f in stored] == ["draft", "draft"] + ["exhibit"] * 26
+    change = validate_envelope(_envelope(REPLY, "Please apply the new rules to the responses."))
+    assert broker.drafting._route(change, "", GATEWAY_PID).code == "prior_exhibits_by_smd"
+
+
+def test_an_exhibit_index_filed_as_its_own_document_is_accepted(seat):
+    """The old lane's name for a filed exhibit index (``exhibit_change``): accepted, never a set."""
+    broker, _client, lane, _db, _queue = seat
+    jid = _ended(seat, "stopped")
+    rec = _rec()
+    rec["files"].append(
+        {
+            "file_id": "file-index",
+            "name": "Exhibit Index.docx",
+            "bytes": 700,
+            "sha256": "d" * 64,
+            "role": "exhibit_index",
+        }
+    )
+    dbs.apply(lane, dbs.plan(lane, jid, rec, quiet=True))
+    change = validate_envelope(_envelope(REPLY, "Please apply the new rules to the responses."))
+    rev = broker.drafting._route(change, "", GATEWAY_PID)
+    assert [u["file_id"] for u in rev["units"]] == ["file-set-one", "file-set-two"]
 
 
 def test_after_it_a_two_draft_hand_delivery_is_revised_in_every_document(seat):

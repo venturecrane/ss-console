@@ -68,18 +68,17 @@ DEFAULT_SPOOL_DIR = "/opt/data/outbound-file-spool"
 SPOOL_TTL_SECONDS = 2 * 60 * 60
 TOKEN_RE = re.compile(r"^[0-9a-f]{32}$")
 
-#: Files one request may stage, and the bytes per file and in all. The fleet's
-#: per-MESSAGE cap is 3 files and 25 MiB (Exchange Online's default message
-#: limit is 35 MB, and base64 inflates a file by a third); the reply plugin
-#: splits a larger set into up to three replies in the same thread.
-MAX_FILES = 9
-MAX_FILE_BYTES = 25 * 1024 * 1024
-MAX_TOTAL_BYTES = 75 * 1024 * 1024
-#: The largest source this connector will fetch to cut pages from (a 2,310-page
-#: discovery set ran 413 MB on the miss). Streamed to disk, never held in memory.
-MAX_SOURCE_BYTES = 600 * 1024 * 1024
-#: Pages one extract may carry. A record request names a few pages of a set.
-MAX_EXTRACT_PAGES = 200
+#: Files one request may stage, the bytes per file and in all, the largest
+#: source to cut from, and the pages one extract may carry: the records
+#: contract's one copy (records_contract.limits), shared with the records lane
+#: and the work runner's matter_records kind.
+from records_contract.limits import (  # noqa: E402 - beside the constants it replaces, for the reader
+    MAX_EXTRACT_PAGES,
+    MAX_FILE_BYTES,
+    MAX_FILES,
+    MAX_SOURCE_BYTES,
+    MAX_TOTAL_BYTES,
+)
 
 _PAGE = 500
 #: 60 pages of 500: 30,000 files. Past that the result says the search is partial.

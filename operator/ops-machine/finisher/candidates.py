@@ -53,6 +53,13 @@ far longer than the usual window. Its kind comes from the take row's lane key,
 Its reason code is ``workrunner_queued``, the same as a drafting job's. With
 neither chronology kind listed, nothing here changes what is printed.
 
+And, the same way, each RECORDS job (kind ``records``; rows ``RECORDS_JOB_*``,
+lane key ``matter-records``) noted by the lane gate (a ``RECORDS_JOB_LANE_HELD``
+or ``RECORDS_JOB_RELEASED`` row, or the note on its ``records_jobs`` ledger
+row), or already the workspace's; one with no note is the old route's. Both
+lanes are one table (``LANES``); with no kind of either listed, nothing
+printed changes. docs/runbooks/operator/finisher.md says the rest.
+
     CAND <workspace> <app> <job_id> <kind> <reason code>
     UNREAD <workspace> <why>          (a seat this run could not read; never "none")
 
@@ -69,6 +76,7 @@ import argparse
 import json
 import re
 import sys
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
@@ -93,19 +101,60 @@ STATE_ROW = re.compile(r"^DRAFTING_JOB_(SUBMITTED|QUEUED|RUNNING|DELIVERED|HELD|
 REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
 ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 KIND = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
-#: The chronology lane's state rows (no QUEUED: a waiting chronology stays SUBMITTED).
-CHRON_ROW = re.compile(r"^MEDCHRON_JOB_(SUBMITTED|RUNNING|DELIVERED|HELD|FAILED)$")
 #: The note the seat's runner writes on a job whose lane proof is absent (lane_proof.HOLD_PREFIX).
 LANE_HOLD = "lane_unproven: "
+#: The reason on a seat row the workspace's driver moved to RUNNING while it holds the job.
+WORKSPACE_RUNNING = "workrunner"
+
+
+@dataclass(frozen=True)
+class TakenLane:
+    """A lane the firm's workspace takes jobs from (runners/jobs/jobs/workspace_take.py): its state rows, its
+    lane keys and the work runner's kind for each, the seat ledger read that lists its open takes of any age
+    (None: its takes are short, the audit read's window holds them), the metadata key its first SUBMITTED
+    row carries, and the row its lane gate writes for a hold note on a job in the same state (None: the
+    note rides a state row of its own)."""
+
+    row: re.Pattern[str]
+    lane_keys: dict[str, str]
+    ledger_read: Optional[str]
+    first: str
+    held: Optional[str]
+    take_key: re.Pattern[str]
+
+    @property
+    def kinds(self) -> frozenset[str]:
+        return frozenset(self.lane_keys.values())
+
+
+def taken_lane_waiting(
+    prefix: str, lane_keys: dict[str, str], ledger_read: Optional[str], *, first: str, held: Optional[str] = None
+) -> TakenLane:
+    """The binding of one lane the workspace takes from: its rows ``<prefix>_<STATE>``, and its take row's lane
+    key in brackets (``workrunner: taken by the firm's workspace (<lane key>)``)."""
+    keys = "|".join(re.escape(k) for k in sorted(lane_keys, key=len, reverse=True))
+    return TakenLane(
+        row=re.compile(rf"^{re.escape(prefix)}_(SUBMITTED|RELEASED|PROGRESS|RUNNING|REVIEW|DELIVERED|HELD|FAILED)$"),
+        lane_keys=dict(lane_keys),
+        ledger_read=ledger_read,
+        first=first,
+        held=held,
+        take_key=re.compile(rf"\(({keys})\)"),
+    )
+
+
 #: The chronology's lane keys (lane_proof.lane_key) -> the work runner's kind for each.
 CHRON_KINDS = {
     "medical-chronology-maintainer": "medical_chronology",
     "medical-chronology-maintainer.update_delivered": "revise_medical_chronology",
 }
-#: The reason on a seat row the workspace's driver moved to RUNNING while it holds the job.
-WORKSPACE_RUNNING = "workrunner"
-#: The lane key a take row names in brackets (jobs.medchron.workspace_job TAKEN).
-TAKE_KEY = re.compile(r"\((medical-chronology-maintainer(?:\.[a-z_]{1,40})?)\)")
+#: The chronology (no QUEUED: a waiting one stays SUBMITTED; first row carries ``units``) and records (first
+#: row carries ``requested_by``); each gate note is its own ``*_LANE_HELD`` row (an old SUBMITTED note still reads).
+CHRON = taken_lane_waiting("MEDCHRON_JOB", CHRON_KINDS, "medchron_jobs", first="units", held="MEDCHRON_JOB_LANE_HELD")
+RECORDS = taken_lane_waiting(
+    "RECORDS_JOB", {"matter-records": "records"}, "records_jobs", first="requested_by", held="RECORDS_JOB_LANE_HELD"
+)
+LANES = (CHRON, RECORDS)
 DEFAULT_WORKSPACES = Path(__file__).resolve().parents[1] / "workspaces.json"
 
 
@@ -199,47 +248,85 @@ def queued(rows: list[dict[str, Any]], kinds: frozenset[str], now: datetime) -> 
     return sorted(out)
 
 
-def chron_jobs(rows: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """job_id -> {kind, state, at, reason, submitted, redo} from the chronology's state rows, in ledger
-    order. ``submitted``: its first SUBMITTED row (the one carrying ``units``) was read; ``redo``: any of
-    its rows names ``redo_of``; ``kind``: from its newest lane-hold note's lane key (None for a key this
-    file does not know); ``reason``: the newest row's whole reason."""
+def lane_jobs(rows: Iterable[dict[str, Any]], lane: TakenLane = CHRON) -> dict[str, dict[str, Any]]:
+    """job_id -> {kind, state, at, reason, submitted, redo, noted} from a lane's state rows, in ledger order.
+    ``submitted``: its first SUBMITTED row (the one carrying the lane's ``first`` key) was read; ``redo``: any
+    of its rows names ``redo_of``; ``kind``: from its newest lane-hold note's or take row's lane key (None
+    for a key this file does not know); ``reason``: the newest row's whole reason; ``noted``: the newest row
+    carries a lane note or a take."""
     out: dict[str, dict[str, Any]] = {}
     for row in rows:
-        m = CHRON_ROW.match(str(row.get("action_type") or ""))
-        if not m:
+        action = str(row.get("action_type") or "")
+        m = lane.row.match(action)
+        if not m and not (lane.held and action == lane.held):
             continue
         md = _meta(row)
         job_id = md.get("job_id")
         if not isinstance(job_id, str) or not ULID.match(job_id):
             continue
+        if not m:
+            _held_note(out.get(job_id), md, lane, row)  # the gate's note on the job's current state
+            continue
         job = out.setdefault(
             job_id, {"kind": None, "state": None, "at": None, "reason": "", "submitted": False, "redo": False}
         )
         reason = md["reason"] if isinstance(md.get("reason"), str) else ""
-        if m.group(1) == "SUBMITTED" and "units" in md and "state" not in md:
+        if m.group(1) == "SUBMITTED" and lane.first in md and "state" not in md:
             job["submitted"] = True
         if md.get("redo_of"):
             job["redo"] = True
         if reason.startswith(LANE_HOLD):
-            job["kind"] = CHRON_KINDS.get(reason[len(LANE_HOLD) :].strip())
-        elif reason.startswith(WORKSPACE_RUNNING) and (key := TAKE_KEY.search(reason)):
+            job["kind"] = lane.lane_keys.get(reason[len(LANE_HOLD) :].strip())
+        elif reason.startswith(WORKSPACE_RUNNING) and (key := lane.take_key.search(reason)):
             # The take row names the lane key: "workrunner: taken by the firm's workspace (<key>)".
-            job["kind"] = CHRON_KINDS.get(key.group(1))
-        job["state"] = m.group(1)
+            job["kind"] = lane.lane_keys.get(key.group(1))
+        if m.group(1) == "PROGRESS" and not reason.startswith(WORKSPACE_RUNNING):
+            continue  # a stage note on a job's own state: changes nothing
+        # A take given back (``<prefix>_RELEASED``, running -> the lane's waiting state, noted lane_unproven)
+        # is the job waiting again, read exactly as the release's SUBMITTED row is; a re-take writes a
+        # PROGRESS row with a ``workrunner`` reason, which is the workspace holding it again (RUNNING).
+        state = m.group(1)
+        job["state"] = {"RELEASED": "SUBMITTED", "PROGRESS": "RUNNING"}.get(state, state)
         job["at"] = _ts(row.get("ts"))
         job["reason"] = reason
     return out
 
 
-def chron_waiting(rows: list[dict[str, Any]], kinds: frozenset[str], now: datetime) -> list[tuple[str, str, str]]:
-    """(job_id, kind, ``workrunner_queued``) for each chronology the work runner may take or go on with:
-    held unrun on the seat by its lane proof, or already the workspace's; never a redo, never one the old
-    route runs, holds or ended, never one whose first row was not read."""
-    if not kinds & frozenset(CHRON_KINDS.values()):
+def _held_note(job: Optional[dict[str, Any]], md: dict[str, Any], lane: TakenLane, row: dict[str, Any]) -> None:
+    """A lane-held row: the gate's note on the job in its current state, read as a SUBMITTED note is (its key
+    says the kind; an empty one clears it). A job with no state row read has nothing for it to note."""
+    reason = md["reason"] if isinstance(md.get("reason"), str) else ""
+    if job is None or (reason and not reason.startswith(LANE_HOLD)):
+        return
+    if reason:
+        job["kind"] = lane.lane_keys.get(reason[len(LANE_HOLD) :].strip())
+    job["at"] = _ts(row.get("ts"))
+    job["reason"] = reason
+
+
+def chron_jobs(rows: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The chronology's jobs (``lane_jobs`` of CHRON)."""
+    return lane_jobs(rows, CHRON)
+
+
+def lane_waiting(
+    rows: list[dict[str, Any]],
+    kinds: frozenset[str],
+    now: datetime,
+    lane: TakenLane = CHRON,
+    notes: Optional[dict[str, str]] = None,
+) -> list[tuple[str, str, str]]:
+    """(job_id, kind, ``workrunner_queued``) for each job of a lane the work runner may take or go on with:
+    held unrun on the seat (noted by its lane proof, in the audit or on the lane's own ledger row,
+    ``notes``), or already the workspace's; never a redo, never one the old route runs, holds or ended,
+    never one whose first row was not read."""
+    if not kinds & lane.kinds:
         return []
     out = []
-    for job_id, job in chron_jobs(rows).items():
+    for job_id, job in lane_jobs(rows, lane).items():
+        key = (notes or {}).get(job_id)
+        if job["state"] == "SUBMITTED" and key in lane.lane_keys and not job["reason"].startswith(LANE_HOLD):
+            job["kind"], job["reason"] = lane.lane_keys[key], f"{LANE_HOLD}{key}"  # the ledger's own note
         if not job["submitted"] or job["redo"] or job["kind"] not in kinds or job["at"] is None:
             continue
         if job["state"] == "SUBMITTED" and job["reason"].startswith(LANE_HOLD):
@@ -251,11 +338,21 @@ def chron_waiting(rows: list[dict[str, Any]], kinds: frozenset[str], now: dateti
     return sorted(out)
 
 
+def chron_waiting(rows: list[dict[str, Any]], kinds: frozenset[str], now: datetime) -> list[tuple[str, str, str]]:
+    """The chronology's waiting jobs (``lane_waiting`` of CHRON)."""
+    return lane_waiting(rows, kinds, now, CHRON)
+
+
+#: A lane ledger's states for a job still waiting on the seat (the chronology's ``submitted``, records' ``queued``).
+WAITING_STATES = ("submitted", "queued")
+
+
 def open_takes(entries: Iterable[dict[str, Any]]) -> list[str]:
-    """The job ids of chronologies the workspace holds now, of ANY age, from the seat's chronology ledger
-    (the ``medchron_jobs`` read): running with a reason that starts ``workrunner``, and not a redo. A take can
-    wait on SMD for weeks (a page-allowance approval held to the next cycle, or an answer only SMD gives),
-    far past the audit read's window; these ids move that window back so the job is still found."""
+    """The job ids the workspace holds or may take now, of ANY age, from each lane's own ledger (the
+    ``medchron_jobs`` and ``records_jobs`` reads): running with a reason that starts ``workrunner`` (a take),
+    or still waiting with the lane gate's note (``ledger_notes``); never a redo. A take can wait on SMD for
+    weeks (a page-allowance approval, a full volume settled days later), and a job held at the gate can wait
+    longer still, far past the audit read's window; these ids move that window back so the job is found."""
     out = []
     for e in entries:
         job_id, reason = e.get("id"), e.get("reason")
@@ -263,7 +360,22 @@ def open_takes(entries: Iterable[dict[str, Any]]) -> list[str]:
             continue
         if e.get("state") == "running" and isinstance(reason, str) and reason.startswith(WORKSPACE_RUNNING):
             out.append(job_id)
+        elif job_id in ledger_notes([e]):
+            out.append(job_id)
     return sorted(out)
+
+
+def ledger_notes(entries: Iterable[dict[str, Any]]) -> dict[str, str]:
+    """job_id -> lane key of each job a lane's ledger shows waiting with the gate's note on its row: one noted
+    before its audit carried the note (the ``*_LANE_HELD`` rows, 2026-12-07; noted once) is still found."""
+    out = {}
+    for e in entries:
+        job_id, reason = e.get("id"), e.get("reason")
+        if not isinstance(job_id, str) or not ULID.match(job_id) or e.get("redo_of"):
+            continue
+        if e.get("state") in WAITING_STATES and isinstance(reason, str) and reason.startswith(LANE_HOLD):
+            out[job_id] = reason[len(LANE_HOLD) :].strip()
+    return out
 
 
 def ulid_time(ulid: str) -> datetime:
@@ -294,9 +406,38 @@ def _seam_client(slug: str) -> Any:
     return client
 
 
-def _seam_takes(slug: str) -> list[str]:
-    page = _seam_client(slug).read_page("medchron_jobs")
-    return open_takes(e for e in page.get("entries") or [] if isinstance(e, dict))
+def _seam_ledger(slug: str, waiting: frozenset[str]) -> list[dict[str, Any]]:
+    """The rows of each lane's own ledger, for every lane with a kind switched on. A seat on a release that
+    does not serve a lane's read yet answers "unknown kind" (404): that lane is read from its audit rows
+    alone, and the tick says so once a day (``_not_served``), never ``UNREAD`` every tick."""
+    import urllib.error
+
+    out: list[dict[str, Any]] = []
+    for lane in LANES:
+        if lane.ledger_read and waiting & lane.kinds:
+            try:
+                page = _seam_client(slug).read_page(lane.ledger_read)
+            except urllib.error.HTTPError as exc:
+                if exc.code != 404:
+                    raise
+                _not_served(slug, lane.ledger_read)
+                continue
+            out += [e for e in page.get("entries") or [] if isinstance(e, dict)]
+    return out
+
+
+def _not_served(slug: str, kind: str, now: Optional[datetime] = None) -> None:
+    """One stderr line a day per seat and read: that seat does not serve the read yet."""
+    day = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%d")
+    mark = Path.home() / "finisher" / f".unserved-{slug}-{kind}-{day}"
+    if mark.exists():
+        return
+    try:
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.touch()
+    except OSError:
+        pass  # saying it again tomorrow-or-sooner is better than not reading the seat
+    print(f"LEDGER_NOT_SERVED {slug} {kind}: read from its audit rows alone", file=sys.stderr)
 
 
 def _seam_rows(slug: str, since: datetime) -> list[dict[str, Any]]:
@@ -335,17 +476,20 @@ def main(argv: Optional[list[str]] = None) -> int:
     now = _ts(a.now) if a.now else datetime.now(timezone.utc)
     assert now is not None
     for name, app, slug, kinds, waiting in enabled(workspaces):
+        ledger: list[dict[str, Any]] = []
         try:
             if a.rows_dir:
                 rows = json.loads((Path(a.rows_dir) / f"{slug}.json").read_text(encoding="utf-8"))
             else:
-                # Only a workspace with a chronology kind on reads the chronology ledger for open takes.
-                takes = _seam_takes(slug) if waiting & frozenset(CHRON_KINDS.values()) else []
-                rows = _seam_rows(slug, read_since(now, a.hours, bool(waiting), takes))
+                # Only a workspace with a kind of a lane on reads that lane's ledger (its takes and notes).
+                ledger = _seam_ledger(slug, waiting)
+                rows = _seam_rows(slug, read_since(now, a.hours, bool(waiting), open_takes(ledger)))
         except Exception as exc:  # noqa: BLE001 - an unread seat is a line, never "nothing to do"
             print(f"UNREAD\t{name}\t{type(exc).__name__}")
             continue
-        found = candidates(rows, kinds, now, a.hours) + queued(rows, waiting, now) + chron_waiting(rows, waiting, now)
+        found = candidates(rows, kinds, now, a.hours) + queued(rows, waiting, now)
+        notes = ledger_notes(ledger) if not a.rows_dir else {}
+        found += [c for lane in LANES for c in lane_waiting(rows, waiting, now, lane, notes)]
         for job_id, kind, reason in found:
             print(f"CAND\t{name}\t{app}\t{job_id}\t{kind}\t{reason}")
     return 0

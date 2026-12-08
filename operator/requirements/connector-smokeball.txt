@@ -875,3 +875,4 @@ uvicorn==0.53.0 \
 
 # The following packages were excluded from the output:
 # operator-connector-sdk
+# operator-records-contract

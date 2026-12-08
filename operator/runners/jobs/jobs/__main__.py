@@ -637,7 +637,7 @@ def _tree() -> tuple[argparse.ArgumentParser, "argparse._SubParsersAction[argpar
     ls.add_argument("rest", nargs=argparse.REMAINDER)
     ls.set_defaults(fn=_cmd_later)
     lk = sub.add_parser(
-        "library-stock", help="make a firm's discovery or demand library file from its own papers", **_LATER
+        "library-stock", help="make a firm's discovery, demand or chronology library file from its own papers", **_LATER
     )
     lk.add_argument("rest", nargs=argparse.REMAINDER)
     lk.set_defaults(fn=_cmd_later)

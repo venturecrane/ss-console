@@ -1,0 +1,350 @@
+"""The firm's workspace takes a waiting job from the seat, and gives it back: any lane.
+
+Each lane binds this once (``jobs.<lane>.workspace_job``, a ``Binding``), and its
+command lines are the same everywhere:
+
+    python -m jobs.<lane>.workspace_job take <job_id> --by workrunner
+    python -m jobs.<lane>.workspace_job progress <job_id> <marker> --by workrunner [--cents N]
+    python -m jobs.<lane>.workspace_job release <job_id> --by workrunner
+    python -m jobs.<lane>.workspace_job end <job_id> could-not <reason_code> --by workrunner [--cents N]
+
+Root only, on the seat, with the jobs venv's python. Each prints one JSON line and
+exits 0 (done), 4 (already so: an idempotent repeat, nothing written), 2 (refused,
+nothing written) or 3 (a write failed partway; the same command again finishes it).
+
+WHY (2026-12-07). The chronology moved first onto the rebuilt job runner in the
+firm's workspace (``jobs.medchron.workspace_job``), then the records kind; this is
+what both share, lifted out so there is one rule and no copies. While the workspace
+works a job the seat shows it running there with a progress line a status question
+reads, and the seat's own route never runs it too, even if its lane proof is
+re-opened by a rollback.
+
+THE TAKE, in this order: the daemon state ``workrunner``
+(``lane_proof.WORKSPACE_STATE``: ``admits`` never admits it, and with ``claimed``
+false no restart resumes it and no wipe ends it); the queued envelope renamed into
+the job dir (the daemon's claim makes the same atomic rename, ``claim_move``, so of
+two at once exactly one wins); a copy of it back at ``<queue>/<job>.json`` (written
+as a dotfile the daemon's scan skips, then renamed), so the envelope read keeps
+finding it until the job ends; the lane-hold marker beside it; then the ledger
+``running`` with the reason ``workrunner: taken by the firm's workspace (<lane key>)``.
+Every row an open take writes keeps the ``workrunner`` prefix: the ops machine's
+pickup offers a job again only on such a row or on the waiting note.
+
+PROGRESS is a stage note (the marker the workspace's ``continue:`` line names), and
+with ``--cents`` the job's cost so far on its row, so the month's budget counts a
+running job's spend. RELEASE puts the row back to the lane's waiting state with its
+``lane_unproven: <key>`` note (the broker admits that move only off a ``workrunner``
+reason, ``workspace_broker/lane_take``), keeps what SMD decided and what was spent
+(the binding names it), and removes the rest of the job dir. END records ``failed``
+with the workspace's code (and its cost) and sets the envelope aside.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+from dataclasses import dataclass, field
+from typing import Any, Callable, Optional
+
+from . import hand_delivery, lane_proof, run_record, smd_stop
+from .broker_client import BrokerError
+from .hand_delivery import Refused
+
+STATE = lane_proof.WORKSPACE_STATE
+#: Every row an open take writes starts with this (``workspace_broker/lane_take.WORKRUNNER_PREFIX``).
+PREFIX = "workrunner"
+TAKEN = "workrunner: taken by the firm's workspace ({key})"
+HOLD_NAME = "lane-hold.json"
+#: Dates a work-runner job's spend on its row (``workspace_broker/lane_take.DEBIT_NOW``).
+DEBIT_NOW = "debit_now"
+_CODE = re.compile(r"\A[a-z][a-z0-9_]{0,47}\Z")
+#: Exit codes.
+DONE, REFUSED, PARTWAY, ALREADY = 0, 2, 3, 4
+
+
+class Already(Exception):
+    """The act is already so; nothing was written."""
+
+
+@dataclass(frozen=True)
+class Binding:
+    """What one lane is: its words, its waiting state, what a release keeps."""
+
+    #: The job's noun in a refusal ("chronology", "records").
+    noun: str
+    #: The ledger state a waiting job holds, and a release returns it to.
+    waiting: str
+    #: The longest marker the lane's stage column keeps.
+    marker_max: int
+    #: Whether a record of spend dates the row's debit (``lane_take.DEBIT_NOW``).
+    debit_now: bool
+    #: The daemon fields a release keeps: what SMD decided and what was spent.
+    keep_fields: tuple[str, ...] = ("attempts", "cents")
+    #: The job-dir files a release keeps.
+    keep_files: tuple[str, ...] = ()
+    #: A taken job whose row this says should run again: the take records it once more.
+    retake: Optional[Callable[[dict[str, Any]], bool]] = None
+    #: The daemon environment names the lane's CLI needs (``hand_delivery.daemon_env``).
+    env: tuple[str, ...] = field(default_factory=tuple)
+    #: Why a taken job may be neither released nor ended now ("" when it may), read from its
+    #: daemon state: a lane's delivery cut short after an irreversible write (records: a reply row
+    #: written, maybe approved, with the ledger not yet moved) is finished by its own command.
+    busy: Optional[Callable[[dict[str, Any]], str]] = None
+
+    def held_by(self, st: dict[str, Any]) -> None:
+        """Refuse a release or an end while :attr:`busy` says the job is mid-delivery."""
+        why = self.busy(st) if self.busy is not None else ""
+        if why:
+            raise Refused(why)
+
+    def marker(self) -> re.Pattern[str]:
+        return re.compile(rf"\A[a-z][a-z0-9_]{{0,{self.marker_max - 1}}}\Z")
+
+
+def envelope(d: Any, job_id: str) -> dict[str, Any]:
+    for p in (d.job_dir(job_id) / "envelope.json", d.queue / f"{job_id}.json"):
+        try:
+            env = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        return env if isinstance(env, dict) else {}
+    return {}
+
+
+def row_of(d: Any, job_id: str, b: Binding) -> dict[str, Any]:
+    row = d.broker.status(job_id)
+    if row is None:
+        raise Refused(f"there is no {b.noun} job {job_id}")
+    return row
+
+
+def mine(d: Any, job_id: str, by: str, b: Binding) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The ledger row and daemon state of a job ``by`` has taken."""
+    row, st = row_of(d, job_id, b), d._daemon_state(job_id)
+    if st.get("state") != STATE or st.get("taken_by") != by:
+        raise Refused(f"job {job_id} is not taken by {by} (its daemon state reads {st.get('state')})")
+    return row, st
+
+
+def ours(row: dict[str, Any]) -> bool:
+    return row.get("state") == "running" and str(row.get("reason") or "").startswith(PREFIX)
+
+
+def take(d: Any, job_id: str, *, by: str, b: Binding) -> dict[str, Any]:
+    st = d._daemon_state(job_id)
+    if st.get("state") == STATE:
+        if st.get("taken_by") != by:
+            raise Refused(f"job {job_id} is already taken by {st.get('taken_by')}")
+        row = row_of(d, job_id, b)
+        if ours(row) and b.retake is not None and b.retake(row):
+            return _record_take(d, job_id, st["lane_key"])
+        if ours(row):
+            raise Already(f"job {job_id} is already taken by {by}")
+        if row.get("state") != b.waiting:
+            raise Refused(f"job {job_id} is {row.get('state')}")
+        return _record_take(d, job_id, st["lane_key"])  # the ledger move did not land last time
+    row = row_of(d, job_id, b)
+    queued = d.queue / f"{job_id}.json"
+    if row.get("state") != b.waiting or not queued.is_file() or st.get("claimed"):
+        raise Refused(f"job {job_id} is {row.get('state')} and not waiting in the queue; only a waiting job is taken")
+    key = lane_proof.lane_key(d.LANE, envelope(d, job_id))
+    jd = d.job_dir(job_id)
+    jd.mkdir(parents=True, exist_ok=True, mode=0o700)
+    d._write_state(job_id, state=STATE, claimed=False, taken_by=by, taken_at=d.clock(), lane_key=key)
+    if not lane_proof.claim_move(queued, jd / "envelope.json"):
+        if not d._daemon_state(job_id).get("claimed"):
+            (jd / "daemon.json").unlink(missing_ok=True)
+        raise Refused(f"the seat's own route claimed job {job_id} first; nothing was taken")
+    tmp = d.queue / f".{job_id}.json.take"
+    shutil.copy2(jd / "envelope.json", tmp)
+    os.replace(tmp, queued)
+    lane_proof.set_aside_hold(d, job_id, jd / HOLD_NAME)
+    return _record_take(d, job_id, key)
+
+
+def _record_take(d: Any, job_id: str, key: str) -> dict[str, Any]:
+    fields = {"reason": TAKEN.format(key=key), "run": run_record.block("start", by="code", with_release=True)}
+    d.broker.record(job_id, "running", fields)
+    return {"ok": True, "job_id": job_id, "lane_key": key}
+
+
+def cents_ok(cents: Optional[int]) -> None:
+    if cents is not None and (isinstance(cents, bool) or not isinstance(cents, int) or cents < 0):
+        raise Refused("--cents must be a whole number of cents, 0 or more")
+
+
+def _spend(b: Binding, cents: int) -> dict[str, Any]:
+    return {"cents": cents, **({DEBIT_NOW: True} if b.debit_now else {})}
+
+
+def progress(d: Any, job_id: str, *, by: str, marker: str, b: Binding, cents: Optional[int] = None) -> dict[str, Any]:
+    """The stage note, and with ``cents`` the job's cost so far on its row: the month's
+    budget counts a running job's spend; never its pages."""
+    if not b.marker().match(marker):
+        raise Refused(f"the marker must be a-z, 0-9 and _, from a letter, at most {b.marker_max} characters")
+    cents_ok(cents)
+    row, st = mine(d, job_id, by, b)
+    if not ours(row):
+        raise Refused(f"job {job_id} is {row.get('state')}; progress lands only while the workspace runs it")
+    spend = cents is not None and cents != int(row.get("cents") or 0)
+    if st.get("progress") == marker and row.get("stage") == marker and not spend:
+        raise Already(f"job {job_id} already shows {marker}")
+    d.broker.record(job_id, "running", {"stage": marker})
+    if spend and cents is not None:
+        d._write_state(job_id, cents=cents)  # first: the recorder reads it as the work runner's own cost
+        d.broker.record(job_id, "running", _spend(b, cents))
+    d._write_state(job_id, progress=marker)
+    return {"ok": True, "job_id": job_id, "marker": marker, **({"cents": cents} if cents is not None else {})}
+
+
+def release(d: Any, job_id: str, *, by: str, b: Binding) -> dict[str, Any]:
+    st = d._daemon_state(job_id)
+    row = row_of(d, job_id, b)
+    if st.get("state") != STATE:
+        if row.get("state") == b.waiting and str(row.get("reason") or "").startswith(lane_proof.HOLD_PREFIX):
+            raise Already(f"job {job_id} is already waiting")
+        raise Refused(f"job {job_id} is not taken by a workspace")
+    row, st = mine(d, job_id, by, b)
+    b.held_by(st)
+    waiting = f"{lane_proof.HOLD_PREFIX}{st.get('lane_key') or lane_proof.lane_key(d.LANE, envelope(d, job_id))}"
+    if ours(row):
+        d.broker.record(job_id, b.waiting, {"reason": waiting})
+    elif not (row.get("state") == b.waiting and row.get("reason") == waiting):
+        raise Refused(f"job {job_id} is {row.get('state')}; only a job the workspace runs is released")
+    jd = d.job_dir(job_id)
+    if (jd / HOLD_NAME).is_file():
+        os.replace(jd / HOLD_NAME, lane_proof._hold_path(d, job_id))
+    queued = d.queue / f"{job_id}.json"
+    if not queued.is_file() and (jd / "envelope.json").is_file():
+        os.replace(jd / "envelope.json", queued)
+    keep_only(d, job_id, st, b)
+    return {"ok": True, "job_id": job_id, "waiting": waiting}
+
+
+def keep_only(d: Any, job_id: str, st: dict[str, Any], b: Binding) -> None:
+    """Remove from the job dir what a fresh take rebuilds; keep what the binding names
+    (what SMD decided and what was spent). A later take merges into it."""
+    jd = d.job_dir(job_id)
+    for p in list(jd.iterdir()) if jd.is_dir() else []:
+        if p.name in b.keep_files:
+            continue
+        if p.is_dir():
+            shutil.rmtree(p, ignore_errors=True)
+        else:
+            p.unlink(missing_ok=True)
+    kept = {k: st[k] for k in b.keep_fields if k in st}
+    if kept:
+        (jd / "daemon.json").write_text(json.dumps(kept, indent=1), encoding="utf-8")
+    elif jd.is_dir() and not any(jd.iterdir()):
+        jd.rmdir()
+
+
+def end(d: Any, job_id: str, *, by: str, code: str, b: Binding, cents: Optional[int] = None) -> dict[str, Any]:
+    """The workspace could not finish it: ``failed`` with its reason code, and with ``cents``
+    its cost so far, which stays on the ledger (the month's budget keeps counting it)."""
+    if not _CODE.match(code):
+        raise Refused("the reason must be a code: a-z, 0-9 and _, from a letter, at most 48 characters")
+    cents_ok(cents)
+    row, st = mine(d, job_id, by, b) if d._daemon_state(job_id).get("state") == STATE else (row_of(d, job_id, b), {})
+    if row.get("state") == "failed" and str(row.get("reason") or "").startswith(f"{code}:"):
+        raise Already(f"job {job_id} already ended: {code}")
+    b.held_by(st)
+    if not ours(row):
+        raise Refused(f"job {job_id} is {row.get('state')}; only a job the workspace runs is ended")
+    run = run_record.block("stop", by="code", code=code, with_release=True)
+    fields: dict[str, Any] = {"reason": f"{code}: the firm's workspace could not finish it", "run": run}
+    if cents is not None:
+        fields.update(_spend(b, cents))
+    d.broker.record(job_id, "failed", fields)
+    d._write_state(job_id, state="failed", reason=code, finished_at=d.clock())
+    queued = d.queue / f"{job_id}.json"
+    if queued.is_file():
+        smd_stop.set_aside(d, queued, job_id, f"the firm's workspace ended it ({code})")
+    return {"ok": True, "job_id": job_id, "ended": code}
+
+
+def run(d: Any, act: Callable[[Any], Any], b: Binding) -> int:
+    """One act, one line: JSON, or an integer a lane's read returns."""
+    try:
+        if d is None:
+            raise Refused(f"this seat has no {b.noun} lane running; nothing was written")
+        out = act(d)
+    except Already as exc:
+        print(json.dumps({"ok": True, "already": True, "why": str(exc)}))
+        return ALREADY
+    except (Refused, ValueError) as exc:
+        print(json.dumps({"ok": False, "error": "refused", "why": str(exc)}))
+        return REFUSED
+    except (BrokerError, OSError) as exc:
+        print(json.dumps({"ok": False, "error": "partway", "why": str(exc)}))
+        return PARTWAY
+    print(out if isinstance(out, int) else json.dumps(out, default=str))
+    return DONE
+
+
+#: The verbs every lane has.
+VERBS = ("take", "progress", "release", "end")
+
+
+def parser(prog: str, description: str, extra: tuple[str, ...] = ()) -> tuple[argparse.ArgumentParser, dict[str, Any]]:
+    """The shared command line, and its sub-parsers by verb (a lane adds its own ``extra``)."""
+    ap = argparse.ArgumentParser(prog=prog, description=description)
+    sub = ap.add_subparsers(dest="verb", required=True)
+    verbs = {v: sub.add_parser(v) for v in (*VERBS, *extra)}
+    for p in verbs.values():
+        p.add_argument("job_id")
+        p.add_argument("--by", required=True, help="the workspace (the work runner passes 'workrunner')")
+    verbs["progress"].add_argument("marker")
+    for v in ("progress", "end"):
+        verbs[v].add_argument("--cents", type=int, default=None, help="the job's recorded cost so far, in cents")
+    verbs["end"].add_argument("could_not", choices=["could-not"])
+    verbs["end"].add_argument("reason")
+    return ap, verbs
+
+
+def acts(a: argparse.Namespace, b: Binding) -> dict[str, Callable[[Any], Any]]:
+    """The shared verbs' acts for parsed arguments."""
+    j, by = a.job_id, a.by.strip()
+    cents = getattr(a, "cents", None)
+    return {
+        "take": lambda d: take(d, j, by=by, b=b),
+        "progress": lambda d: progress(d, j, by=by, marker=getattr(a, "marker", ""), b=b, cents=cents),
+        "release": lambda d: release(d, j, by=by, b=b),
+        "end": lambda d: end(d, j, by=by, code=getattr(a, "reason", ""), b=b, cents=cents),
+    }
+
+
+def daemon_env(b: Binding) -> None:
+    """The names the lane's CLI needs, from the running daemon's environment when the
+    shell does not set them (a bare root shell on the seat)."""
+    for k, v in hand_delivery.daemon_env([n for n in b.env if not os.environ.get(n)]).items():
+        os.environ[k] = v
+
+
+__all__ = [
+    "ALREADY",
+    "Already",
+    "Binding",
+    "DONE",
+    "PARTWAY",
+    "PREFIX",
+    "REFUSED",
+    "Refused",
+    "STATE",
+    "acts",
+    "daemon_env",
+    "end",
+    "envelope",
+    "keep_only",
+    "mine",
+    "ours",
+    "parser",
+    "progress",
+    "release",
+    "row_of",
+    "run",
+    "take",
+]

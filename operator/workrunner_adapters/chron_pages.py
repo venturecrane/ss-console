@@ -60,19 +60,41 @@ def cut_pages(records: Path, dest_dir: Path, file: str, pages: list[int], tools:
     if found is None:
         raise KeyError("no such file in the records")
     row, path = found
-    count = int(row["page_count"])
-    if not pages or any(not isinstance(p, int) or isinstance(p, bool) or not 1 <= p <= count for p in pages):
-        raise KeyError("pages outside the file")
     if path.suffix.lower() in IMAGES:
         raise KeyError("a photo is one page and is not cut")
-    key = hashlib.sha256(json.dumps([_key(row), pages]).encode()).hexdigest()[:24]
+    return cut_pieces([(path, list(pages), int(row["page_count"]))], dest_dir, tools)
+
+
+def cut_pieces(pieces: list[tuple[Path, list[int], int]], dest_dir: Path, tools: PdfTools) -> Path:
+    """THE one cut: a PDF of the given pages of each file, files one after another, pages copied as they are
+    (poppler's pdfseparate and pdfunite: never rendered), made once per request and kept in ``dest_dir``.
+
+    ``pieces``: (file, its pages to take, its page count). Raises KeyError for a page outside its file, and
+    NoSpace when the volume would pass its spare, before anything is cut.
+    """
+    for path, pages, count in pieces:
+        if not pages or any(not isinstance(p, int) or isinstance(p, bool) or not 1 <= p <= count for p in pages):
+            raise KeyError(f"pages outside the file {path.name}")
+    key = hashlib.sha256(json.dumps([[str(p), pages] for p, pages, _c in pieces]).encode()).hexdigest()[:24]
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / f"cut-{key}.pdf"
     if dest.is_file():
         return dest
-    ensure_room(dest_dir, path.stat().st_size if path.is_file() else 0)
+    ensure_room(dest_dir, sum(p.stat().st_size for p, _pg, _c in pieces if p.is_file()))
     partial = dest_dir / f".cut-{key}.pdf"
-    tools.cut(path, list(pages), partial)
+    if len(pieces) == 1:
+        tools.cut(pieces[0][0], list(pieces[0][1]), partial)
+    else:
+        parts = []
+        for n, (path, pages, _count) in enumerate(pieces):
+            part = dest_dir / f".cut-{key}-{n}.pdf"
+            tools.cut(path, list(pages), part)
+            parts.append(part)
+        try:
+            tools.join(parts, partial)
+        finally:
+            for part in parts:
+                part.unlink(missing_ok=True)
     partial.replace(dest)
     return dest
 

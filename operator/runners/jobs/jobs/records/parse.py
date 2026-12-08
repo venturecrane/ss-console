@@ -27,12 +27,14 @@ import os
 import re
 from pathlib import Path
 from typing import Any, Callable
+from records_contract.asked import MAX_ITEMS, own_words
+from records_contract.asked import norm as _norm
+
 from .. import seat_layout
 
 #: 2: one item per record the sender wrote, ``hints.dates``, the fragment merge.
 #: 3 (2026-11-24): ``every`` per record (a named file is decided in code, ``rank.names_whole``).
 PARSE_VERSION = 3
-MAX_ITEMS = 20
 MAX_TOKENS = 4000
 STATE_ENV = "JOBS_RECORDS_STATE_DIR"
 DEFAULT_STATE_DIR = seat_layout.RECORDS_STATE
@@ -104,10 +106,6 @@ def cache_key(request_text: str, model: str) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def _norm(text: str) -> str:
-    return " ".join(str(text or "").casefold().split())
-
-
 def _clip(value: Any, n: int = 200) -> str:
     return " ".join(str(value or "").split())[:n]
 
@@ -122,13 +120,12 @@ def check(raw: Any, request_text: str) -> list[dict[str, Any]]:
         raise ParseRefused("the parse answer carried no list of records")
     if len(items) > MAX_ITEMS:
         raise ParseRefused(f"the request names more than {MAX_ITEMS} records")
-    words = _norm(request_text)
     out: list[dict[str, Any]] = []
     for item in items:
         if not isinstance(item, dict):
             raise ParseRefused("a parsed record is not an object")
         asked = " ".join(str(item.get("asked") or "").split())
-        if not asked or _norm(asked) not in words:
+        if not own_words(asked, request_text):
             raise ParseRefused("a parsed record is not in the request's own words")
         raw_hints = item.get("hints")
         hints: dict[str, Any] = raw_hints if isinstance(raw_hints, dict) else {}

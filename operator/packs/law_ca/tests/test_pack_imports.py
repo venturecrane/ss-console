@@ -21,6 +21,9 @@ import pytest
 
 PACK = Path(__file__).resolve().parents[1]
 ALLOWED_PREFIXES = ("packs.law_ca",)
+# The matter-records contract: stdlib only by its own rule, the one home of the rules a records selection
+# is held to and the reply's sentences, read by the records lane, the overlay and the seat's send alike.
+ALLOWED_PREFIXES += ("records_contract",)
 ALLOWED_EXACT = ("workrunner.api",)
 
 

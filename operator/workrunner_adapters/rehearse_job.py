@@ -41,6 +41,7 @@ from workrunner.core.runtime import Runtime
 from workrunner.ports.errors import NotSupported
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
+from workrunner_adapters import doc_pages
 from workrunner_adapters.accounts import MachineAccounts
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.worker_cli import CliWorker
@@ -131,6 +132,15 @@ class FolderDoorway:
     def read(self, target: str, query: dict[str, Any]) -> Any:
         if target == "library" and query.get("matter") == self.matter:
             return library_counts(self.folders)
+        if target in doc_pages.TARGETS and query.get("matter") == self.matter:
+            # A revision's exhibit pages, cut as the seat's doorway cuts them (doc_pages.py).
+            tools = getattr(self, "tools", None) or doc_pages.default_tools()
+            return doc_pages.serve(target, query, self.folders, self.filed.parent / "cuts", tools)
+        if target == "delivered_unchanged" and query.get("matter") == self.matter and "delivered" in self.folders:
+            # A rehearsal's delivered files are the folder it was given, which nothing changes while it runs:
+            # only a name the folder lacks is unknown (documents/job.py ``_file`` reads this before filing).
+            have = {p.name for p in self.folders["delivered"].iterdir() if p.is_file()}
+            return {"changed": [], "unknown": [n for n in query.get("files") or [] if n not in have]}
         if query.get("matter") != self.matter or target not in self.folders:
             raise KeyError(f"no read {target!r} for matter {query.get('matter')!r}")
         return {"path": str(self.folders[target])}
@@ -223,7 +233,24 @@ def report(conn: Any, job_id: int, started: float, laid_out: dict[str, Any]) -> 
         "usage_micros": spend.spend_of(conn, job_id),
         "wall_s": round(time.monotonic() - started, 1),
         "matter_laid_out": laid_out,
+        **({"revision": revision_report(results)} if json.loads(row["inputs_json"]).get("revise") else {}),
     }
+
+
+def revision_report(results: dict[str, Any]) -> dict[str, Any]:
+    """A revision's report, codes and counts only, from the revise path's own step results: each change made
+    (its file, target and part, from a result's ``changes``), the proof that nothing else changed (a result's
+    ``proof``), and the delivered exhibits touched (a result's ``touched``, documents/revise/exhibits.py)."""
+    changed, proof, touched = [], None, []
+    for result in results.values():
+        if not isinstance(result, dict):
+            continue
+        for c in result.get("changes") or []:
+            if isinstance(c, dict):
+                changed.append({k: c.get(k) for k in ("file", "target", "part", "kind")})
+        proof = result.get("proof", proof)
+        touched += [str(x) for x in result.get("touched") or []]
+    return {"changed": changed, "proof": proof, "exhibits_touched": sorted(set(touched))}
 
 
 def run_job(args: argparse.Namespace) -> dict[str, Any]:
@@ -298,6 +325,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv if argv is not None else sys.argv[1:])
     if args.case:
         from workrunner_adapters import case_folder  # the chronology's case, scored; nothing filed anywhere
+        from workrunner_adapters.lane_python import refused_here
+
+        if refused_here("chron"):  # never a run in a python the kind cannot load in
+            return 2
 
         line = case_folder.run_case(args)
         print(json.dumps(line, sort_keys=True))
@@ -305,6 +336,10 @@ def main(argv: list[str] | None = None) -> int:
     missing = [f"--{k}" for k in ("src", "base", "rules", "ask", "matter") if getattr(args, k) is None]
     if missing:
         parser.error(f"the arguments are required without --case: {', '.join(missing)}")
+    from workrunner_adapters.lane_python import refused_here
+
+    if refused_here("drafting"):  # never a run in a python the kind cannot load in
+        return 2
     line = run_job(args)
     print(json.dumps(line, sort_keys=True))
     if line["matter_laid_out"]["msg_skipped"]:

@@ -5,7 +5,8 @@
 # Node and Python environments. Idempotent: an existing clone is fetched.
 #
 # smd-ops gets every repo and the /ss Infisical wiring. A client workspace
-# (/etc/smd-ops-workspace) gets ss-console, engagements and crane-console, a
+# (/etc/smd-ops-workspace) gets ss-console, engagements and crane-console, the
+# jobs runner's venv the work runner runs in (ops-jobs-venv), a
 # tools venv for the engagements chronology/drafting tools, and the crane MCP
 # server registered for Claude, and no Infisical at all: its secrets are its own
 # Fly secrets (~/.ops-secrets).
@@ -36,9 +37,15 @@ export NODE_AUTH_TOKEN
 # The operator Python tooling (work-health, reconcilers, seat scripts) runs from
 # one venv, first on PATH via ss-env and .bashrc.
 uv venv -q --allow-existing "$HOME/.venvs/ops"
-VIRTUAL_ENV="$HOME/.venvs/ops" uv pip install -q pyyaml pytest -e ss-console/operator && echo "python env ready"
+# The records contract (stdlib only) beside it, editable, for the operator tooling and its tests that read
+# it. The work runner never runs in this venv: it runs only in the jobs runner's own (below, ops-jobs-venv),
+# and bin/ops-workrunner-run holds a job rather than fall back to any other python.
+VIRTUAL_ENV="$HOME/.venvs/ops" uv pip install -q pyyaml pytest -e ss-console/operator -e ss-console/operator/connectors/_contract && echo "python env ready"
 
 if [ -n "$workspace" ]; then
+  # The jobs runner's venv the work runner runs every job in (ss-console/operator/runners/jobs/.venv): the
+  # pinned set with its hashes, and our own packages editable so a pull keeps them current.
+  /opt/ops/bin/ops-jobs-venv "$HOME/dev/ss-console"
   # The engagements tools (chronology, drafting, file review) and their pins.
   uv venv -q --allow-existing "$HOME/.venvs/tools"
   VIRTUAL_ENV="$HOME/.venvs/tools" uv pip install -q -r "engagements/operator/customers/$workspace/tools/requirements.txt" && echo "tools env ready"

@@ -87,6 +87,8 @@ class CaseDoorway(FolderDoorway):
                 self.tools,
             )
             return {"path": str(got)}
+        if target == "delivered_unchanged":
+            return super().read(target, query)  # the rehearsal's own answer (rehearse_job.FolderDoorway)
         if target not in self.folders:
             raise KeyError(f"no read {target!r} for matter {self.matter!r}")
         return {"path": str(self.folders[target])}

@@ -9,6 +9,9 @@ asserts at import that its records rows and ``VERBS`` below agree.
                           which alone may say ``ack: "none"``)
     records_job_status    gateway PID, agent uid, or uid 0 (root: the full
                           row, and with no job id the Pacific month's spend)
+    records_job_list      gateway PID, agent uid, or uid 0: every open job's
+                          id, times and state, and its reason only when it is
+                          the code's lane bookkeeping (the seat's runtime read)
     records_job_record    uid 0 only (the runner daemon)
     records_job_resume    uid 0 only
     records_job_close     uid 0 only (SMD ends a held or in-review job: only
@@ -41,6 +44,7 @@ from typing import Any, Callable
 
 
 from . import hold_class, msgraph_lookup, seat_layout
+from .lane_take import WAITING_PREFIX, WORKRUNNER_PREFIX
 from .broker_context import BrokerContext
 from .litigation_intake import initiation_allows
 from .litigation_verbs import month_window
@@ -48,6 +52,7 @@ from .records_ledger import (
     CLOSE_REF,
     CLOSED_REASON,
     MAX_REQUEST_TEXT,
+    RELEASE_EDGE,
     SKILL_NAME,
     _UUID,
     EnvelopeError,
@@ -69,6 +74,15 @@ AUDIT_TYPES = {
     "failed": "RECORDS_JOB_FAILED",
 }
 RESUME_AUDIT_TYPE = "RECORDS_JOB_RESUME_REQUESTED"
+#: A queued records job's lane-gate note, ``lane_unproven: <key>`` (``jobs/lane_proof.py``), written
+#: in the same state: no transition, so without this row nothing in the ledger tells a noted waiting
+#: job from an un-noted one (the ops machine's pickup, ``finisher/candidates.py``). The drafting
+#: lane's twin is ``drafting_lane_held.LANE_HELD_AUDIT_TYPE``. The job id, its state and the note only.
+LANE_HELD_AUDIT_TYPE = "RECORDS_JOB_LANE_HELD"
+#: The firm's workspace handed a job back to the lane gate's wait (``RELEASE_EDGE``, running -> queued).
+#: Never the waiting state's own SUBMITTED type: that is the job's submission, and a second one with no
+#: request on it blanked the job's request in the hourly miss collector (``bin/lib/miss_derive.py``).
+RELEASED_AUDIT_TYPE = "RECORDS_JOB_RELEASED"
 FIRM_CONFIG_ENV = "SMD_RECORDS_FIRM_CONFIG"
 DEFAULT_FIRM_CONFIG = seat_layout.RECORDS_BROKER_FIRM_YAML
 #: Where root writes review decisions (records_contract.review_row; same env and default).
@@ -78,6 +92,7 @@ CONFIG_BLOCK = "matter_file_delivery"
 VERBS = (
     "records_job_submit",
     "records_job_status",
+    "records_job_list",
     "records_job_record",
     "records_job_resume",
     "records_job_close",
@@ -92,6 +107,13 @@ VERBS = (
 NO_FILES = ("withdrawn", "redone_by_operator", "none_to_send", "delivered_outside_thread")
 NOT_STAFF = "records requests come from the firm's staff addresses; nothing was queued"
 BUDGET_SPENT = "the firm's records budget for this month is spent; nothing was queued"
+
+
+def _bookkeeping(reason: Any) -> str | None:
+    """A reason ``records_job_list`` may pass on: the lane gate's note or the workspace's take, both
+    written by code. Any other reason (a hold SMD wrote) stays in the broker."""
+    text = reason if isinstance(reason, str) else ""
+    return text if text.startswith((WAITING_PREFIX, WORKRUNNER_PREFIX)) else None
 
 
 def acknowledgement(matter: str | None) -> str:
@@ -284,6 +306,8 @@ class RecordsVerbs:
             raise ValueError("records ledger not configured on this broker")
         if action == "records_job_status":
             return self._status(request, full=peer_uid == 0)
+        if action == "records_job_list":
+            return {"ok": True, "jobs": [{**r, "reason": _bookkeeping(r.get("reason"))} for r in self._db.open_jobs()]}
         if action == "records_job_submit":
             return self._submit(request, peer_uid=peer_uid, from_gateway=from_gateway)
         if action == "records_job_record":
@@ -377,9 +401,14 @@ class RecordsVerbs:
         row = self._db.record(job_id, report)
         projected = RecordsLedger.project(row)
         if row.get("prev_state") == row["state"]:
+            reason = str(report.get("reason") or "")
+            if reason.startswith(WAITING_PREFIX):
+                held = {"job_id": job_id, "state": row["state"], "reason": reason[:120]}
+                self._audit(LANE_HELD_AUDIT_TYPE, held)  # the lane gate's hold note; no matter on it
             return {"ok": True, "job": projected}
+        released = (row.get("prev_state"), row["state"]) == RELEASE_EDGE
         self._audit(
-            AUDIT_TYPES[row["state"]],
+            RELEASED_AUDIT_TYPE if released else AUDIT_TYPES[row["state"]],
             {"job_id": job_id, "state": row["state"], "prev_state": row["prev_state"], "cents": row["cents"],
              "stage": row["stage"], "reason": row["reason"], "review_id": row["review_id"]},
         )  # fmt: skip
@@ -511,4 +540,14 @@ def records_dispatch(
     return verbs.handle(action, request, peer_uid, from_gateway=pid == broker.gateway_pid)
 
 
-__all__ = ["AUDIT_TYPES", "NO_FILES", "VERBS", "RecordsVerbs", "acknowledgement", "records_dispatch", "staff_list"]
+__all__ = [
+    "AUDIT_TYPES",
+    "LANE_HELD_AUDIT_TYPE",
+    "RELEASED_AUDIT_TYPE",
+    "NO_FILES",
+    "VERBS",
+    "RecordsVerbs",
+    "acknowledgement",
+    "records_dispatch",
+    "staff_list",
+]

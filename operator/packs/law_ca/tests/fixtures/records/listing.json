@@ -1,0 +1,165 @@
+{
+ "matter": "24-118",
+ "files": [
+  {
+   "file_id": "f01",
+   "name": "Police Report.pdf",
+   "folder": "Investigation",
+   "size": 420000,
+   "page_count": 6,
+   "ext": "pdf"
+  },
+  {
+   "file_id": "f02",
+   "name": "ER Records - Mercy.pdf",
+   "folder": "Medical/Mercy",
+   "size": 3145728,
+   "page_count": 41,
+   "ext": "pdf"
+  },
+  {
+   "file_id": "f03",
+   "name": "MRI Report - Lumbar.pdf",
+   "folder": "Medical/Imaging",
+   "size": 600000,
+   "page_count": 3,
+   "ext": "pdf"
+  },
+  {
+   "file_id": "f04",
+   "name": "MRI Report - Cervical.pdf",
+   "folder": "Medical/Imaging",
+   "size": 500000,
+   "page_count": 2,
+   "ext": "pdf"
+  },
+  {
+   "file_id": "f05",
+   "name": "Discovery Responses - Defendant.pdf",
+   "folder": "Discovery",
+   "size": 2097152,
+   "page_count": 30,
+   "ext": "pdf"
+  },
+  {
+   "file_id": "f06",
+   "name": "Attorney Notes re MRI.pdf",
+   "folder": "Medical/Imaging",
+   "size": 90000,
+   "page_count": 2,
+   "ext": "pdf"
+  },
+  {
+   "file_id": "f07",
+   "name": "Case Strategy.pdf",
+   "folder": "Internal",
+   "size": 150000,
+   "page_count": 4,
+   "ext": "pdf"
+  },
+  {
+   "file_id": "f08",
+   "name": "Full Hospital Chart - Mercy.pdf",
+   "folder": "Medical/Mercy",
+   "size": 62914560,
+   "page_count": 1800,
+   "ext": "pdf"
+  },
+  {
+   "file_id": "f09",
+   "name": "PT Notes 01.pdf",
+   "folder": "Medical/Palo Verde PT",
+   "size": 200000,
+   "page_count": 3,
+   "ext": "pdf"
+  },
+  {
+   "file_id": "f10",
+   "name": "PT Notes 02.pdf",
+   "folder": "Medical/Palo Verde PT",
+   "size": 200000,
+   "page_count": 3,
+   "ext": "pdf"
+  },
+  {
+   "file_id": "f11",
+   "name": "PT Notes 03.pdf",
+   "folder": "Medical/Palo Verde PT",
+   "size": 200000,
+   "page_count": 3,
+   "ext": "pdf"
+  },
+  {
+   "file_id": "f12",
+   "name": "PT Notes 04.pdf",
+   "folder": "Medical/Palo Verde PT",
+   "size": 200000,
+   "page_count": 3,
+   "ext": "pdf"
+  },
+  {
+   "file_id": "f13",
+   "name": "PT Notes 05.pdf",
+   "folder": "Medical/Palo Verde PT",
+   "size": 200000,
+   "page_count": 3,
+   "ext": "pdf"
+  },
+  {
+   "file_id": "f14",
+   "name": "PT Notes 06.pdf",
+   "folder": "Medical/Palo Verde PT",
+   "size": 200000,
+   "page_count": 3,
+   "ext": "pdf"
+  },
+  {
+   "file_id": "f15",
+   "name": "PT Notes 07.pdf",
+   "folder": "Medical/Palo Verde PT",
+   "size": 200000,
+   "page_count": 3,
+   "ext": "pdf"
+  },
+  {
+   "file_id": "f16",
+   "name": "PT Notes 08.pdf",
+   "folder": "Medical/Palo Verde PT",
+   "size": 200000,
+   "page_count": 3,
+   "ext": "pdf"
+  },
+  {
+   "file_id": "f17",
+   "name": "PT Notes 09.pdf",
+   "folder": "Medical/Palo Verde PT",
+   "size": 200000,
+   "page_count": 3,
+   "ext": "pdf"
+  },
+  {
+   "file_id": "f18",
+   "name": "PT Notes 10.pdf",
+   "folder": "Medical/Palo Verde PT",
+   "size": 200000,
+   "page_count": 3,
+   "ext": "pdf"
+  },
+  {
+   "file_id": "f19",
+   "name": "PT Notes 11.pdf",
+   "folder": "Medical/Palo Verde PT",
+   "size": 200000,
+   "page_count": 3,
+   "ext": "pdf"
+  },
+  {
+   "file_id": "f20",
+   "name": "Scene Photo.jpg",
+   "folder": "Investigation",
+   "size": 2097152,
+   "page_count": null,
+   "ext": "jpg"
+  }
+ ]
+}

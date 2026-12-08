@@ -321,6 +321,7 @@ VERBS: tuple[Verb, ...] = (
     # are the runner daemon's and SMD's, root only.
     Verb("records_job_submit", GATEWAY_OR_ROOT, records_verbs.records_dispatch),
     Verb("records_job_status", GATEWAY_ROOT_OR_AGENT, records_verbs.records_dispatch),
+    Verb("records_job_list", GATEWAY_ROOT_OR_AGENT, records_verbs.records_dispatch),
     Verb("records_job_record", _only(ROOT), records_verbs.records_dispatch),
     Verb("records_job_resume", _only(ROOT), records_verbs.records_dispatch),
     Verb("records_job_close", _only(ROOT), records_verbs.records_dispatch),

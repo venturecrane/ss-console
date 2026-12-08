@@ -56,6 +56,21 @@ class _FakeBroker:
                 "remaining": 40,
                 "authored": True,
             },
+            "records_job_list": {
+                "ok": True,
+                "jobs": [
+                    {
+                        "job_id": "R1",
+                        "created_at": "1",
+                        "updated_at": "2",
+                        "state": "queued",
+                        "reason": "lane_unproven: matter-records",
+                        "requester": "a@firm.example",
+                        "matter_id": "24-118",
+                        "request_text": "the police report",
+                    },
+                ],
+            },
             "medchron_job_list": {
                 "ok": True,
                 "jobs": [
@@ -575,3 +590,29 @@ def test_a_seat_with_no_lane_registers_no_lane_tool(monkeypatch, tmp_path):
 def test_an_unreadable_config_registers_no_lane_tool(monkeypatch, tmp_path):
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(tmp_path / "absent.yaml"))
     assert _tools() == {}
+
+
+def test_records_jobs_kind_is_supported_and_real():
+    assert "records_jobs" in runtime_read.SUPPORTED_KINDS
+    assert "records_jobs" in runtime_read._REAL_KINDS
+
+
+def test_records_jobs_runtime_read_projects_ids_states_and_the_lanes_note_only(broker):
+    """2026-12-07: the ops machine's work runner finds a records job held at the lane gate, or taken by the
+    firm's workspace, of any age. Only the pinned columns leave the seat: never who asked, the matter or the
+    request's words, even if the broker sent them."""
+    result = runtime_read.read_runtime("records_jobs", db_path=None)
+    assert result == {
+        "entries": [{"id": "R1", "created_at": "1", "updated_at": "2", "state": "queued",
+                     "reason": "lane_unproven: matter-records"}],
+        "cursor": None,
+    }  # fmt: skip
+    sent(broker.requests, "records_job_list")
+
+
+def test_records_jobs_runtime_read_fails_safe_when_broker_unreachable(monkeypatch):
+    monkeypatch.delenv(SOCKET_ENV, raising=False)
+    assert runtime_read.read_runtime("records_jobs", db_path=None) == {
+        "entries": [],
+        "cursor": None,
+    }

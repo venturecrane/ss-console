@@ -47,7 +47,7 @@ from typing import Any
 
 from .. import seat_layout
 from ..firm_config import FirmConfigError, FirmFile
-from .rank import Marks, phrase
+from records_contract.internal import Marks, phrase
 
 ENV_DIR = "JOBS_RECORDS_INPUTS_DIR"
 DEFAULT_DIR = seat_layout.RECORDS_INPUTS

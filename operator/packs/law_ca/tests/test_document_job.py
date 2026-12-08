@@ -12,6 +12,7 @@ from typing import Any
 
 from packs.law_ca.discovery import companion
 from packs.law_ca.documents import briefs, job
+from packs.law_ca.tests import exhibit_support
 from workrunner.api import MAX_KEPT_BYTES
 
 KINDS = Path(__file__).resolve().parents[1] / "kinds"
@@ -31,20 +32,15 @@ FLAGGED = {"documents": [{"file": "Memo.docx", "document_findings": [{"code": "r
 class Ctx:
     """The runner's Ctx as the job uses it: each work run answers with the files the test scripted."""
 
-    def __init__(
-        self, *, runs: dict[str, dict[str, Any]], tmp: Path, revise: bool = False, delivered: tuple[str, ...] = ()
-    ) -> None:
-        self.runs, self.tmp, self.revise = runs, tmp, revise
+    def __init__(self, *, runs: dict[str, dict[str, Any]], tmp: Path) -> None:
+        self.runs, self.tmp = runs, tmp
         self.blobs: dict[str, bytes] = {}
         self.effects: list[dict[str, Any]] = []
         self.results: dict[str, Any] = {}
-        (tmp / "delivered").mkdir(exist_ok=True)
-        for name in delivered:
-            (tmp / "delivered" / name).write_bytes(b"the firm's copy")
         (tmp / "rules.txt").write_text("1. [layout] Use the caption.\n")
 
     def inputs(self) -> dict[str, Any]:
-        return {"matter": "M-1", "ask": "draft it", **({"revise": True} if self.revise else {})}
+        return {"matter": "M-1", "ask": "draft it"}
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
         return {"path": str(self.tmp / ("rules.txt" if target == "rules" else target))}
@@ -109,19 +105,17 @@ def test_1_a_fresh_drafts_note_is_filed_as_the_attorneys_notes(tmp_path: Path) -
     assert next(p for p in ctx.effects if p["name"] == companion.NAME)["role"] == "attorney_notes"
 
 
-def test_2_on_a_revision_codes_note_replaces_the_firms_and_a_drafters_file_of_that_name_is_dropped(
-    tmp_path: Path,
-) -> None:
+def test_2_a_drafters_file_named_as_codes_note_is_dropped_and_codes_note_is_filed_once(tmp_path: Path) -> None:
+    """A first draft's note is code's to write: a file the drafter names after it is never filed. (A
+    revision takes its own path, documents/revise/flow.py, and carries the firm's note forward:
+    test_revise_flow.py.)"""
     drafted = {**MEMO, companion.NAME: b"PK the drafter's own"}
-    # The drafter also names the firm's note as the file its memo replaces: it replaces its own name instead.
-    listed = [{"file": "Memo.docx", "revises": companion.NAME}, {"file": companion.NAME}]
-    drafted["result.json"] = {"documents": listed}
-    ctx = Ctx(runs=_runs(drafted, FLAGGED), tmp=tmp_path, revise=True, delivered=("Memo.docx", companion.NAME))
+    drafted["result.json"] = {"documents": [{"file": "Memo.docx"}, {"file": companion.NAME}]}
+    ctx = Ctx(runs=_runs(drafted, FLAGGED), tmp=tmp_path)
     _through(GENERAL, ctx)
     notes = [p for p in ctx.effects if p["name"] == companion.NAME]
-    assert len(notes) == 1 and notes[0]["revises"] == companion.NAME
+    assert len(notes) == 1 and "revises" not in notes[0]
     assert ctx.blobs[notes[0]["sha256"]] != b"PK the drafter's own"
-    assert next(p for p in ctx.effects if p["name"] == "Memo.docx")["revises"] == "Memo.docx"
 
 
 def test_3_a_check_that_leaves_a_listed_document_out_is_unchecked_not_clean(tmp_path: Path) -> None:
@@ -169,19 +163,37 @@ def test_7_a_word_file_result_json_leaves_out_is_never_filed(tmp_path: Path) -> 
     assert [p["name"] for p in ctx.effects] == ["Memo.docx"]
 
 
+class PdfCtx(exhibit_support.Pdfs, Ctx):
+    """The stand-in Ctx with the Doorway's two PDF reads (exhibit_support.py)."""
+
+    def __init__(self, **kw: Any) -> None:
+        super().__init__(**kw)
+        self.pdfs_setup(self.tmp)
+
+
 def test_8_an_unusable_first_check_still_gives_a_missing_exhibit_its_one_revision(tmp_path: Path) -> None:
-    listed = {"documents": [{"file": "Set.docx", "requests": ["1"], "exhibits": ["Ex 1.pdf"]}]}
+    # The first draft names Exhibit A and lists no pages for it; the revision lists them and code cuts it.
+    named = {"documents": [{"file": "Set.docx", "requests": ["1"], "exhibits": ["A"]}]}
+    pages = [
+        {
+            "exhibit": "A",
+            "title": "MEDICAL RECORDS",
+            "documents": [{"file": "102 Mesa Clinic Bill.pdf", "pages": [1, 2]}],
+        }
+    ]
     ok = {"documents": [{"file": "Set.docx", "requests": [{"request": "1", "verdict": "ok"}]}]}
     runs = {
-        "draft": {"Set.docx": b"PK", "result.json": listed},
+        "draft": {"Set.docx": b"PK", "result.json": named},
         "check": {},  # no check.json: unusable
-        "redraft": {"Set.docx": b"PK", "Ex 1.pdf": b"%PDF", "result.json": listed},
+        "redraft": {"Set.docx": b"PK", "result.json": {**named, "exhibits": pages}},
         "recheck": {"check.json": ok},
     }
-    ctx = Ctx(runs=runs, tmp=tmp_path)
+    ctx = PdfCtx(runs=runs, tmp=tmp_path)
     checked = _through(RESPONSES, ctx, "discovery_responses")
     assert isinstance(checked, job.Done) and checked.result["revised"] is True
-    assert sorted(p["name"] for p in ctx.effects) == ["Ex 1.pdf", "Set.docx"]
+    filed = sorted(p["name"] for p in ctx.effects)
+    assert filed == [companion.NAME, "Exhibit A - MEDICAL RECORDS.pdf", "Set.docx"]
+    assert {f["code"] for f in checked.result["noted"]} == {"exhibit_index_missing"}  # Set.docx has no index
 
 
 def test_9_rule_true_is_no_rule_number(tmp_path: Path) -> None:
@@ -204,18 +216,6 @@ def test_a_listed_document_saved_under_another_name_holds_the_job_and_files_noth
     ctx = Ctx(runs=_runs(drafted, {"documents": []}), tmp=tmp_path)
     outcome = job.Job(RESPONSES, KINDS / "discovery_responses").run_step("draft", ctx)
     assert isinstance(outcome, job.NeedHelp) and outcome.tried == "listed_not_made" and ctx.effects == []
-
-
-def test_a_clean_revision_files_a_new_version_of_the_firms_note_saying_nothing_is_left(tmp_path: Path) -> None:
-    import tomllib
-
-    clean = {"documents": [{"file": "Memo.docx", "document_findings": []}]}
-    ctx = Ctx(runs=_runs(MEMO, clean), tmp=tmp_path, revise=True, delivered=("Memo.docx", companion.NAME))
-    _through(GENERAL, ctx)
-    notes = [p for p in ctx.effects if p["name"] == companion.NAME]
-    assert len(notes) == 1 and notes[0]["revises"] == companion.NAME and notes[0]["role"] == "attorney_notes"
-    sentence = tomllib.loads((KINDS / "legal_memo" / "notes.toml").read_text())["clean"]["text"]
-    assert sentence in _note(ctx)
 
 
 COUNTED = job.general(briefs.Kind(words="set", needs="the parties", questions={}, counted=True))
