@@ -9,7 +9,7 @@ from typing import Any
 
 #: The brief version a job is planned with; recorded in the ``pages`` result and used for the whole job,
 #: so a release that adds read_v2.txt never changes a running job's requests (named risk 2).
-BRIEFS = "v2"
+BRIEFS = "v3"
 BRIEF_DIR = Path(__file__).resolve().parent / "briefs"
 
 #: One read batch's own ceiling (about 150 text pages or 40 image pages): it reserves this, never the
