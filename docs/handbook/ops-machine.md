@@ -145,7 +145,7 @@ Delivered work is kept 30 days after delivery, then deleted (Captain, 2026-10-17
 
 ## Monitoring
 
-Once a day (`ops-workspace-sweep`) GitHub starts each workspace, runs retention and the selftest over SSH, and pings that workspace's healthchecks.io check (`ops-<slug>`, daily, 6 hours grace). A failed or missing run pages. The sweep also fails 30 days before any of the workspace's tokens expire, naming the command that renews them.
+Once a day (`ops-workspace-sweep`) GitHub starts each workspace, runs retention and the selftest over SSH, and pings that workspace's healthchecks.io check (`ops-<slug>`, daily, 6 hours grace). A failed or missing run pages. The sweep also fails 30 days before any of the workspace's tokens expire, naming the command that renews them. It fails, too, when the workspace's disk has under 8 GB free: twice the 4 GB under which the work runner stops starting jobs, so the warning comes first. A run someone starts by hand does not check that limit, so the daily sweep is where a filling disk shows.
 
 ## The honest limits
 
