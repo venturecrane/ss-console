@@ -264,6 +264,10 @@ def test_the_takes_envelope_left_readable_in_the_queue_is_set_aside_at_delivery(
         ({"cents": 0}, "recorded cost"),
         ({"files": [{**RECORD["files"][0], "sha256": ""}]}, "sha256"),
         ({"read": None}, "record.read"),
+        ({"covered_unread": ["d2"]}, "which record.read lists read"),
+        ({"covered_unread": ["d3"]}, "read but not covered: d3"),
+        ({"covered_unread": "d2"}, "covered_unread must list file ids"),
+        ({"covered_unread": ["d2", "d2"]}, "covered_unread must list file ids"),
     ],
 )  # fmt: skip
 def test_what_the_work_runners_record_refuses(tmp_path, over, match):
@@ -272,6 +276,20 @@ def test_what_the_work_runners_record_refuses(tmp_path, over, match):
     with pytest.raises(dbs.Refused, match=match):
         dbs.plan(d, JOB, rec, update=False, by=dbs.WORKRUNNER)
     assert broker.records == []
+
+
+def test_a_covered_file_no_page_of_which_could_be_read_is_recorded_when_named_and_debits_nothing(tmp_path):
+    # The third review (2026-12-08): a file every page of which the workspace could not render is covered
+    # (it fails every time), with no page read. Named in covered_unread it is recorded covered, so the next
+    # update does not read it again, and debits nothing; a covered file merely missing its reading is still
+    # refused (above, "covered with no pages read").
+    d, broker = _seat(tmp_path)
+    rec = _rec(covered={"covered": ["d1", "d2", "d4"], "uncovered": ["d3"], "pulled": 4}, covered_unread=["d4"])
+    dbs.apply(d, dbs.plan(d, JOB, rec, update=False, by=dbs.WORKRUNNER))
+    fields = broker.records[-1][2]
+    assert fields["pages"] == 5 and fields["delivery"]["pages_read"] == {"d1": 3, "d2": 2}
+    assert fields["delivery"]["covered_unread"] == ["d4"]
+    assert json.loads(broker.rows[JOB]["covered_json"])["covered"] == ["d1", "d2", "d4"]
 
 
 def test_the_row_carries_the_pages_read_and_the_runs_cost(tmp_path):

@@ -26,6 +26,7 @@ files go in the client's own folder, named as the firm names it.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -84,26 +85,28 @@ class ChronDoorway(SeatDoorway):
             return {"path": str(self._fetch_delivered())}
         try:
             return self._made(target, query)
-        except chron_records.NoSpace:
-            # Not the step's failure and not an attempt: the job goes back to the queue where it is, the
-            # sitting ends held no_space, and the next sitting goes on once SMD frees the volume.
-            self.no_space = True
-            raise WorkDeferred("no_space") from None
+        except WorkDeferred:
+            self.no_space = True  # a full volume (chron_pages ``made``): the driver ends the sitting no_space
+            raise
 
     def _made(self, target: str, query: dict[str, Any]) -> Any:
         """A read that makes a file: pages cut, or a page's picture."""
+        records, file = self.folders["records"], str(query.get("file") or "")
         if target == "cut_pages":
             pages = [int(p) for p in query.get("pages") or []]
-            cut = chron_pages.cut_pages(
-                self.folders["records"], self.home / "cuts", str(query.get("file") or ""), pages, self.tools
+            return chron_pages.made(
+                lambda: chron_pages.cut_pages(records, self.cuts_of_unit(), file, pages, self.tools)
             )
-            return {"path": str(cut)}
         if target == "page_image":
-            got = chron_pages.page_image(
-                self.folders["records"], self.home / "cuts", str(query.get("file") or ""), query.get("page"), self.tools
-            )
-            return {"path": str(got)}
+            page = query.get("page")
+            return chron_pages.made(lambda: chron_pages.page_image(records, self.home / "cuts", file, page, self.tools))
         raise KeyError(f"no read {target!r} for this job's matter")
+
+    def cuts_of_unit(self) -> Path:
+        """This client's own cuts, under the job's one cuts folder: the client's exhibits step removes a cut
+        once its exhibit is kept, so a cut is never shared with another client's step that may still need it
+        (one job's clients share the job's home). Removed with the rest after delivery (chron_delivery)."""
+        return self.home / "cuts" / ("unit-" + re.sub(r"[^A-Za-z0-9_-]", "_", self.unit)[:60])
 
     def _kept_delivered(self) -> dict[str, Any] | None:
         path = self.home / f"delivered-{self.unit}.json"

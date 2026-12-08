@@ -93,7 +93,13 @@ def pages_step(ctx: Ctx) -> Outcome:
         return held
     folder = Path(str(ctx.read("records", {"matter": _matter(ctx)})["path"]))
     flat = [p for f in read for p in f["pages"]]
-    batches = [plan.keep_batch(ctx, folder, n, b) for n, b in enumerate(plan.batches(flat))]
+    batches: list[dict[str, Any]] = []
+    unshown: list[dict[str, Any]] = []
+    for planned_batch in plan.batches(flat):
+        made = plan.keep_batch(ctx, folder, len(batches), planned_batch)
+        unshown += made.pop("unshown")
+        if made["pages"]:
+            batches.append(made)
     return Done(
         {
             "briefs": listed["briefs"],
@@ -105,6 +111,7 @@ def pages_step(ctx: Ctx) -> Outcome:
             "words": sorting.word_notes(listed["words"], ctx.result_of("sort")["sorted"]),
             "duplicates": listed["duplicates"],
             "batches": batches,
+            "unshown": unshown,
             "pages": count,
             "pages_left": ctx.inputs()["pages_left"],
         }
@@ -190,7 +197,13 @@ def whose_step(ctx: Ctx) -> Outcome:
     reported: dict[str, dict[str, Any]] = {}
     for batch in read["batches"]:
         reported.update(batch["pages"])
-    files = [{"file": f["file"], "pages": f["pages"]} for f in planned["files"]]
+    # A page the seat could not render was never read: the notes name it apart, never as a page whose
+    # reader named no one.
+    unshown = {pages.key(u["file"], u["page"]) for u in planned.get("unshown") or []}
+    files = [
+        {"file": f["file"], "pages": [p for p in f["pages"] if pages.key(f["file"], p["page"]) not in unshown]}
+        for f in planned["files"]
+    ]
     inputs = ctx.inputs()
     client = {"name": inputs["client_name"], "birth_date": inputs.get("client_birth_date")}
     client["other_names"] = inputs.get("client_other_names") or []

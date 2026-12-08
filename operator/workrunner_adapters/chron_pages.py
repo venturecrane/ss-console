@@ -4,6 +4,17 @@ The kind asks for each picture it needs (the ``page_image`` read) and for the pa
 (``cut_pages``); both are made from the laid-out file (chron_records.py, its ``.index.json``), once, and kept
 under the job's home. Each first checks the volume keeps its spare (chron_records ``ensure_room``): a full
 volume raises NoSpace before anything is written.
+
+A cut is weighed twice. Before: the room it needs is its pages' share of the source times CUT_FACTOR plus
+CUT_FLOOR, never the whole source (the volume's spare covers a page heavier than its share). After: a cut
+larger than what its pages carry times CUT_MARGIN plus CUT_FLOOR is removed and refused (``CutRefused``,
+``cut_oversize``); a cut that size copied what its pages never use, and kept, it filled the volume
+(2026-12-07). A heavy page (a colour photograph of an injury, its scan lossless) is not refused for being
+heavier than its share of the file. What pages carry is the larger of their weight (``PdfTools.weighs``:
+their contents, the images they draw, their fonts and forms, each once) and their share of the file, since
+the weighing does not see an image drawn through a Pattern, a Shading or a Type3 font. A cut is the step's
+to remove once it
+has kept the exhibit (packs/law_ca/chronology/exhibits.py); asked again on a resume, it is cut again.
 """
 
 from __future__ import annotations
@@ -14,15 +25,25 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workrunner.ports.errors import WorkDeferred
 from workrunner_adapters.chron_records import (
+    CUT_FACTOR,
+    CUT_FLOOR,
+    CUT_MARGIN,
     IMAGE_ESTIMATE,
     IMAGES,
     INDEX,
     MANIFEST,
+    UNREADABLE,
+    UNRENDERABLE,
+    CutRefused,
     NoSpace,
     PdfTools,
+    Piece,
+    ReadRefused,
     ToolFailed,
     ensure_room,
+    named,
     no_space,
 )
 
@@ -62,9 +83,21 @@ def photo_pdf(image: Path, dest: Path) -> None:
     try:
         with pymupdf.open(str(image)) as picture:
             data = picture.convert_to_pdf()
-    except (RuntimeError, ValueError, OSError, pymupdf.mupdf.FzErrorBase) as exc:
+    except Exception as exc:  # the PDF library raises many types: every one is this photo's, never the job's
         raise ToolFailed("the photo could not be read") from exc
     dest.write_bytes(data)
+
+
+def made(make: Callable[[], Path]) -> dict[str, str]:
+    """The read's reply, ``{"path": ...}``, for a page's picture or a cut that ``make`` writes. A full volume
+    (NoSpace) is the runner's WorkDeferred ``no_space``: the step defers without counting an attempt, the
+    sitting ends held ``no_space``, and the next sitting goes on from the same step once SMD frees the
+    volume. Every Doorway that makes these files serves them through here: a practice case folder's let
+    NoSpace end its run instead (2026-12-07)."""
+    try:
+        return {"path": str(make())}
+    except NoSpace:
+        raise WorkDeferred("no_space") from None
 
 
 def cut_pages(
@@ -75,37 +108,142 @@ def cut_pages(
     tools: PdfTools,
     photo: Callable[[Path, Path], None] = photo_pdf,
 ) -> Path:
-    """A PDF of just ``pages`` of one laid-out file, cut once per (file, pages) and kept in ``dest_dir``.
-
-    A photo is one page: its PDF is that picture on a page of its own (``photo``), so a photographed
-    record can stand in an exhibit beside the pages cut from PDFs. Raises KeyError for a file the manifest
-    does not hold or a page it does not have, before anything is cut.
-    """
+    """A PDF of just ``pages`` of one laid-out file, cut once per (file, pages) and kept in ``dest_dir``: the
+    one-file case of ``cut_pieces``. Raises KeyError for a file the manifest does not hold or a page it does
+    not have, before anything is cut."""
     found = _row(records, file)
     if found is None:
         raise KeyError("no such file in the records")
     row, path = found
-    count = int(row["page_count"])
-    if not pages or any(not isinstance(p, int) or isinstance(p, bool) or not 1 <= p <= count for p in pages):
-        raise KeyError("pages outside the file")
     key = hashlib.sha256(json.dumps([_key(row), pages]).encode()).hexdigest()[:24]
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / f"cut-{key}.pdf"
     if dest.is_file():
         return dest
-    ensure_room(dest_dir, path.stat().st_size if path.is_file() else 0)
-    partial = dest_dir / f".cut-{key}.pdf"
-    if path.suffix.lower() in IMAGES:
-        photo(path, partial)
-    else:
-        tools.cut(path, list(pages), partial)
+    return _cut([(path, pages, int(row["page_count"]))], dest, tools, photo)
+
+
+def cut_pieces(
+    pieces: list[Piece], dest: Path, tools: PdfTools, photo: Callable[[Path, Path], None] = photo_pdf
+) -> Path:
+    """One exhibit PDF of pages from several files, in order: each piece is a file and its pages, as given.
+
+    One output document, never a join of separate cuts. The room asked is the sum of each piece's share
+    (``cut_bound``); after the cut, the most it may weigh is what every piece's pages really carry
+    (``PdfTools.weighs``) times CUT_MARGIN plus CUT_FLOOR, else it is removed and refused ``cut_oversize``.
+    A piece that cannot be read is refused ``cut_unreadable`` naming its pages. A photo is a page of its own
+    (``photo``). Raises KeyError for a page a file does not have, before anything is cut."""
+    counted = []
+    for path, pages in pieces:
+        if path.suffix.lower() in IMAGES:
+            counted.append((path, pages, 1))
+            continue
+        try:
+            counted.append((path, pages, tools.page_count(path)))
+        except ToolFailed as exc:
+            raise CutRefused(UNREADABLE, f"{named([(path, pages)])} could not be counted ({exc})") from exc
+    return _cut(counted, dest, tools, photo)
+
+
+def _cut(
+    counted: list[tuple[Path, list[int], int]], dest: Path, tools: PdfTools, photo: Callable[[Path, Path], None]
+) -> Path:
+    """Each (file, pages, its page count) into ``dest``, room asked first and the cut weighed after."""
+    for _path, pages, count in counted:
+        if not pages or any(not isinstance(p, int) or isinstance(p, bool) or not 1 <= p <= count for p in pages):
+            raise KeyError("pages outside the file")
+    pieces: list[Piece] = [(path, list(pages)) for path, pages, _count in counted]
+    bound = sum(
+        cut_bound(_size(path), len(pages), count, photo=path.suffix.lower() in IMAGES) for path, pages, count in counted
+    )
+    ensure_room(dest.parent, bound)  # what the cut may weigh at most, never the whole sources
+    partial = dest.parent / f".{dest.name}.part"
+    try:
+        _write(pieces, partial, tools, photo)
+    except OSError as exc:
+        partial.unlink(missing_ok=True)
+        if no_space(exc):
+            raise NoSpace("a cut could not be written") from exc
+        raise
+    except CutRefused:
+        partial.unlink(missing_ok=True)
+        raise
+    except ToolFailed as exc:  # a tool's own failure: the pages', never the job's
+        partial.unlink(missing_ok=True)
+        raise CutRefused(UNREADABLE, f"{named(pieces)}: {exc}") from exc
+    made = partial.stat().st_size
+    limit = int(sum(_carried(tools, path, pages, count) for path, pages, count in counted) * CUT_MARGIN) + CUT_FLOOR
+    if made > limit:
+        partial.unlink(missing_ok=True)
+        raise CutRefused("cut_oversize", f"{named(pieces)} came out at {made} bytes, past {limit}")
     partial.replace(dest)
     return dest
 
 
+def _write(pieces: list[Piece], partial: Path, tools: PdfTools, photo: Callable[[Path, Path], None]) -> None:
+    """The cut written to ``partial``: a photo alone is its own page's PDF; else every piece, a photo made a
+    one-page PDF beside it first, cut into one document by ``tools``."""
+    if len(pieces) == 1 and pieces[0][0].suffix.lower() in IMAGES:
+        _photo(photo, pieces[0], partial)
+        return
+    made: list[Path] = []
+    try:
+        cut: list[Piece] = []
+        for k, (path, pages) in enumerate(pieces):
+            if path.suffix.lower() in IMAGES:
+                one = partial.with_name(f"{partial.name}.photo-{k}.pdf")
+                made.append(one)
+                _photo(photo, (path, pages), one)
+                cut.append((one, [1]))
+            else:
+                cut.append((path, pages))
+        tools.cut(cut, partial)
+    finally:
+        for one in made:
+            one.unlink(missing_ok=True)
+
+
+def _photo(photo: Callable[[Path, Path], None], piece: Piece, dest: Path) -> None:
+    try:
+        photo(piece[0], dest)
+    except ToolFailed as exc:
+        dest.unlink(missing_ok=True)
+        raise CutRefused(UNREADABLE, f"{named([piece])}: {exc}") from exc
+
+
+def _size(path: Path) -> int:
+    return path.stat().st_size if path.is_file() else 0
+
+
+def _carried(tools: PdfTools, path: Path, pages: list[int], count: int) -> int:
+    """What ``pages`` of ``path`` may carry: a photo, its picture; a PDF, the larger of its pages' own objects
+    as weighed and their share of the file. The weighing misses what a page draws through a Pattern, a
+    Shading or a Type3 font (a 12 MB scan drawn through a Pattern weighed 42 bytes and was refused, second
+    review 2026-12-08); the share still allows it, and a pooled file's cut is still far past both."""
+    if path.suffix.lower() in IMAGES:
+        return _size(path)
+    share = _size(path) * len(pages) // max(count, 1)
+    try:
+        return max(tools.weighs(path, pages), share)
+    except ToolFailed:
+        return _size(path)  # unweighable: no larger than the file itself, plus the margin
+
+
+def cut_bound(source: int, asked: int, count: int, *, photo: bool = False) -> int:
+    """The room a cut of ``asked`` of ``count`` pages asks before it is made: its share of the source times
+    CUT_FACTOR plus CUT_FLOOR, never more than the source itself, give or take a twentieth for a PDF's own
+    framing. A photo's PDF is the picture on a page: the picture's size plus CUT_FLOOR, which also bounds it
+    after."""
+    if photo:
+        return source + CUT_FLOOR
+    share = source * asked // max(count, 1)
+    return min(share * CUT_FACTOR + CUT_FLOOR, source + max(source // 20, 256 * 1024))
+
+
 def page_image(records: Path, dest_dir: Path, file: str, page: Any, tools: PdfTools) -> Path:
     """One page's image (the ``page_image`` read) of ANY page, text layer or not, rendered when first asked
-    for and kept in ``dest_dir``; a photo's is the photo. Raises KeyError for a page the records lack."""
+    for and kept in ``dest_dir``; a photo's is the photo. Raises KeyError for a page the records lack, and
+    ReadRefused (``page_unrenderable``) for a page the renderer fails on."""
     found = _row(records, file)
     if found is None:
         raise KeyError("no such file in the records")
@@ -124,8 +262,12 @@ def page_image(records: Path, dest_dir: Path, file: str, page: Any, tools: PdfTo
         try:
             tools.render(path, page, partial)
         except OSError as exc:
+            partial.unlink(missing_ok=True)
             if no_space(exc):
                 raise NoSpace("a page picture could not be written") from exc
             raise
+        except ToolFailed as exc:  # the page's own failure, never the job's: the step leaves it out, named
+            partial.unlink(missing_ok=True)
+            raise ReadRefused(UNRENDERABLE, f"the page could not be rendered ({exc})") from exc
         partial.replace(dest)
     return dest
