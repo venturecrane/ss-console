@@ -18,7 +18,6 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.chronology import common
 from packs.law_ca.tests import chron_support as kind
 from workrunner_adapters import dry_sitting, seat_chron_job, seat_job
 from workrunner_adapters.tests.chron_fakes import JOB, ChronSeat, FakeTools, FakeWorker
@@ -127,10 +126,6 @@ def test_the_real_kind_dry_on_the_fixture_writes_nothing_and_files_what_the_real
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(seat_chron_job.chron_records, "Poppler", FixtureTools)
-    # This fixture's stand-in agents answer the gist method's runs, so its jobs name gist (a seat job names no
-    # method and is made by the visit-facts method, whose own runs: packs/law_ca/tests/test_chronology_visit_*).
-    unit_inputs = seat_chron_job.unit_inputs
-    monkeypatch.setattr(seat_chron_job, "unit_inputs", lambda *a: {**unit_inputs(*a), "method": common.GIST})
     real = FixtureSeat()
     assert _real(tmp_path, real, lambda: KindAgents("new")) == "delivered"
     seen = FixtureSeat()

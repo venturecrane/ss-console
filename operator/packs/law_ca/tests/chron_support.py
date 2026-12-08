@@ -2,8 +2,10 @@
 
 Each step runs in declared order through the kind's own plugin, seeing only the inputs its ``reads``
 declare and the results of the steps in its ``after``, and every result goes through JSON as the runner
-sends it. The agents are stand-ins answering from the answer key (key.json) as a correct reader, writer,
-checker and image reader would; a test changes one answer to show what code does with it.
+sends it. The agents are stand-ins: the records run answers from the answer key (key.json), and the visit
+runs (transcribe, labels, facts, gap, form, write, revise, repair) read the page text they are given as a
+correct transcriber, labeller, fact reader and writer would; a test changes one answer to show what code does
+with it.
 """
 
 from __future__ import annotations
@@ -30,7 +32,10 @@ CHRONOLOGY = "Medical Chronology - Dana Whitcombe.docx"
 
 
 def provider_code(name: str) -> str:
-    return next(code for code, full in PROVIDERS.items() if values.provider_key(full) == values.provider_key(name))
+    """The key's code for a provider: its full name, or the practice its letterhead names (the cut's facility)."""
+    key = values.provider_key(name)
+    return next(code for code, full in PROVIDERS.items() if values.provider_key(full) == key
+                or values.provider_key(full.split("(")[0]) == key)  # fmt: skip
 
 
 def table_docx(rows: list[list[str]]) -> bytes:
@@ -52,24 +57,9 @@ def _printed(case: str) -> dict[str, tuple[Any, Any]]:
 
 # -- the stand-in agents ---------------------------------------------------------------------------------
 
-LIONEL = {"id": "L1", "date": "2025-03-11", "provider": PROVIDERS["ortho"], "gist": "Right knee consult."}
-LIONEL["cites"] = [{"file": "Saguaro_Valley_Ortho_Notes.pdf", "page": 4}]
-FACTS = {
-    "E3": [{"value": "115", "file": "Palo_Verde_PT_Records.pdf", "page": 1}],
-    "E4": [{"value": "150", "file": "Saguaro_Valley_Ortho_Notes.pdf", "page": 3}],
-}
-
-
-def key_entries(case: str) -> list[dict[str, Any]]:
-    if case == "new":
-        return [
-            {**e, "provider": PROVIDERS[e["provider"]], "facts": FACTS.get(e["id"], [])} for e in KEY["new"]["entries"]
-        ]
-    return [{**e, "provider": PROVIDERS[e["provider"]], "facts": []} for e in KEY["update"]["new_rows"]]
-
 
 def reader(case: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
-    """A correct reader: every page's printed name and birth date, the key's entries, merges and billing."""
+    """A correct records run: every page's printed name and birth date, and the billed lines."""
     printed = _printed(case)
 
     def read(batch: dict[str, Any]) -> dict[str, Any]:
@@ -77,45 +67,84 @@ def reader(case: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
         pages = [{"file": k.rsplit("#", 1)[0], "page": int(k.rsplit("#", 1)[1])} for k in sorted(given)]
         pages = [{**p, "patient": printed[f"{p['file']}#{p['page']}"][0]} for p in pages]
         pages = [{**p, "birth_date": printed[f"{p['file']}#{p['page']}"][1]} for p in pages]
-        within = [
-            e for e in [*key_entries(case), LIONEL] if all(f"{c['file']}#{c['page']}" in given for c in e["cites"])
-        ]
         billing = [
             {
                 **{k: b[k] for k in ("date", "code", "description", "file", "page")},
                 "amount": values.money(b["amount_cents"]),
             }
-            | {"entry": b["matches_entry"]}
             for b in (KEY["new"]["billing"]["lines"] if case == "new" else [])
             if f"{b['file']}#{b['page']}" in given
         ]
-        return {"pages": pages, "entries": within, "merges": [["E1", "E2"], ["E1", "E4"]], "billing": billing}
+        return {"pages": pages, "billing": billing}
 
     return read
 
 
-def writer(case: str, dates: dict[str, str] | None = None) -> Callable[[dict[str, Any]], dict[str, Any]]:
-    """A correct writer: one row per visit (a group is one row), cells in the key's columns."""
+#: The firm's form for FX-0412: the key's columns, one heading, its word for the incident.
+FORM = {"columns": COLUMNS, "date_column": 0, "provider_column": 1, "summary_column": 2, "source_column": 3,
+        "headings": ["Findings"], "incident": "the incident"}  # fmt: skip
+_PAGE = re.compile(r"(?ms)^\[p\.(\d+)\]\n(.*?)(?=^\[p\.\d+\]|^=== FILE:|\Z)")
+_FILE = re.compile(r"(?ms)^=== FILE: (.+?) \(fileId [^)]*\) ===\n(.*?)(?=^=== FILE:|\Z)")
+_DATE = re.compile(r"(?im)^date(?: of service)?:\s*(\d{1,2}/\d{1,2}/\d{4})")
+#: Lines that are the page's furniture, never a fact: the letterhead, the patient, date and provider lines, a
+#: title in capitals, a signature, an account line; and a billed line (a bill's lines are billing, not facts).
+_FURNITURE = re.compile(r"(?i:.*\|.*|patient:.*|date.*|provider:.*|therapist:.*|guarantor:.*|insurance:.*|"
+                        r"statement date:.*|.*signed:.*|in-office radiographs.*|\[.*\]|.*\$\d.*)|[A-Z0-9 ,()&.-]+")  # fmt: skip
 
-    def write(entries: dict[str, Any]) -> dict[str, Any]:
-        grouped = {i for g in entries["groups"] for i in g}
-        units = [list(g) for g in entries["groups"]] + [[e["id"]] for e in entries["entries"] if e["id"] not in grouped]
-        by_id = {e["id"]: e for e in entries["entries"]}
-        rows = []
-        for ids in units:
-            first = by_id[ids[0]]
-            short = first["id"].split(".", 1)[1]
-            when = (dates or {}).get(short, first["date"])
-            gist = " ".join(by_id[i]["gist"] for i in ids)
-            facts = [f for i in ids for f in by_id[i]["facts"]]
-            rows.append({"entries": ids, "cells": [values.us_date(when), first["provider"], gist, ""], "facts": facts})
-        out: dict[str, Any] = {"columns": COLUMNS, "date_column": 0, "summary_column": 2, "source_column": 3}
-        out["rows"] = rows
-        if case == "update":
-            out["revises"] = CHRONOLOGY
-        return out
 
-    return write
+def label_answer(pages_txt: str) -> dict[str, Any]:
+    """A correct labeller: each page's date of service and the facility its letterhead names."""
+    rows = []
+    for m in _PAGE.finditer(pages_txt):
+        text = m.group(2)
+        head = text.strip().splitlines()[0] if text.strip() else ""
+        facility = head.split("|")[0].strip() if "|" in head else ""
+        dates = [{"d": d, "r": "service"} for d in _DATE.findall(text)]
+        rows.append({"page": int(m.group(1)), "dates": dates, "facility": facility,
+                     "starts": "continued" not in text and "(page" not in text})  # fmt: skip
+    return {"pages": rows}
+
+
+def facts_answer(pages_txt: str) -> dict[str, Any]:
+    """A correct fact reader: every line of the chunk's pages that is not furniture, one row each."""
+    rows: list[dict[str, Any]] = []
+    for fm in _FILE.finditer(pages_txt):
+        for pm in _PAGE.finditer(fm.group(2)):
+            for line in (x.strip() for x in pm.group(2).splitlines()):
+                if line and not _FURNITURE.fullmatch(line):
+                    rows.append({"cat": "exam", "fact": line.rstrip("."), "concept": "", "site": "", "side": "",
+                                 "status": "present", "value": "", "when": "", "neg": False,
+                                 "file": fm.group(1), "p": int(pm.group(1))})  # fmt: skip
+    return {"rows": rows, "codes": [], "billing": [], "conflicts": [], "left_out": []}
+
+
+def write_answer(request: dict[str, Any]) -> dict[str, Any]:
+    """A correct writer: every row's fact as its own sentence, under the form's one heading."""
+    text = " ".join(r["fact"][0].upper() + r["fact"][1:] + "." for r in request["rows"])
+    return {"paragraphs": [{"heading": "Findings", "text": text, "rows": [r["id"] for r in request["rows"]]}]}
+
+
+def visit_answer(call_key: str, kept: dict[str, bytes]) -> dict[str, Any] | None:
+    """The visit runs' answers, or None for a run that is not one of them."""
+    if call_key.startswith("transcribe:"):
+        listed = json.loads(kept["pages.json"])
+        return {"transcripts.json": {"pages": [{"file": p["file"], "page": p["page"], "handwriting": "no",
+                                                "text": kept[p["image"]].decode()} for p in listed]}}  # fmt: skip
+    if call_key.startswith("labels:"):
+        return {"labels.json": label_answer(kept["pages.txt"].decode())}
+    if call_key.startswith("gap:"):
+        return {"rows.json": {"rows": []}}
+    if call_key.startswith("facts:"):
+        return {"rows.json": facts_answer(kept["pages.txt"].decode())}
+    if call_key.startswith("form"):
+        return {"form.json": FORM, "chronology.docx": table_docx([["x"] * len(COLUMNS)])}
+    if call_key.startswith("write:"):
+        return {"write.json": write_answer(json.loads(kept["request.json"]))}
+    if call_key.startswith("revise:"):
+        return {"additions.json": {"additions": []}}
+    if call_key.startswith("repair:"):
+        return {"repair.json": {"replace": [], "add": [], "drop": []}}
+    return None
 
 
 #: Invented files that are not medical records, added to a copy of the manifest by a test (never the fixture).
@@ -264,16 +293,11 @@ class Ctx:
             "client_name": KEY["client"]["name"],
             "client_birth_date": KEY["client"]["birth_date"],
             "pages_left": 1000,
-            # This fixture's agents answer the gist method's runs, so its jobs name it: a chronology that names
-            # none, new or an update, is made by visit_facts. An input given as None is left out.
-            "method": "gist",
             **({"revise": True} if case == "update" else {}),
         }
         self.inputs_all.update(over.pop("inputs", {}))
         self.inputs_all = {k: v for k, v in self.inputs_all.items() if v is not None}
         self.read_answer = over.pop("reader", reader(case))
-        self.write_answer = over.pop("writer", writer(case))
-        self.check_answer: Any = over.pop("check", {"findings": []})
         self.image_answer: Callable[[dict[str, bytes]], Any] = over.pop("images", images_reader)
         self.sort_answer: Callable[[dict[str, Any]], Any] = over.pop("sorter", sorter())
         self.answers: dict[str, str] = over.pop("answers", {})
@@ -289,6 +313,7 @@ class Ctx:
         self.step = ""
         self.allowed_inputs: tuple[str, ...] = ()
         self.allowed_after: tuple[str, ...] = ()
+        self.given: dict[str, dict[str, bytes]] = {}
         self.scratch_dir = tmp / "scratch"
         self.scratch_dir.mkdir()
         (tmp / "delivered").mkdir()
@@ -343,20 +368,16 @@ class Ctx:
         if call_key in self.raises:
             raise self.raises[call_key]
         kept = {r["name"]: self.blobs[r["sha256"]] for r in reads if "sha256" in r}
+        self.given[call_key] = kept
         made = self._made(call_key, kept)
         files = [self.keep(n, d if isinstance(d, bytes) else json.dumps(d).encode()) for n, d in made.items()]
         return {"ok": True, "files": files, "usage_micros": 1000}
 
     def _made(self, call_key: str, kept: dict[str, bytes]) -> dict[str, Any]:
-        if call_key.startswith(("read:", "records:")):
+        if call_key.startswith("records:"):
             return {"read.json": self.read_answer(json.loads(kept["batch.json"]))}
-        if call_key == "write":
-            made: dict[str, Any] = {"rows.json": self.write_answer(json.loads(kept["entries.json"]))}
-            if self.case == "new":
-                made["chronology.docx"] = table_docx([["x", "x", "x", "x"]])
-            return made
-        if call_key.startswith("check"):
-            return {"check.json": self.check_answer} if self.check_answer is not None else {}
+        if (visit := visit_answer(call_key, kept)) is not None:
+            return visit
         if call_key.startswith("sort:"):
             return {"sort.json": self.sort_answer(json.loads(kept["files.json"]))}
         if call_key.startswith("images:"):
@@ -381,7 +402,7 @@ class Ctx:
         self.effects.append({"key": key, "target": target, **payload})
 
     def should_pause(self) -> bool:
-        reads = sum(1 for k, _ in self.calls if k.startswith("read:"))
+        reads = sum(1 for k, _ in self.calls if k.startswith("records:"))
         return self.pause_after is not None and self.step == "read" and reads >= self.pause_after
 
     def now(self) -> float:

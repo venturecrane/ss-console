@@ -36,14 +36,14 @@ def test_a_job_planned_on_newer_briefs_goes_to_help_and_pays_for_nothing(
 def test_a_version_at_or_below_the_codes_own_still_falls_back(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(common, "BRIEFS", "v3")
     assert common.brief("image", "v2") != common.brief("image", "v1")  # v2's own image brief
-    assert common.brief("read", "v2") == common.brief("read", "v1")  # read had no v2: v1 serves it
+    assert common.brief("sort", "v2") == common.brief("sort", "v1")  # sort had no v2: v1 serves it
 
 
 def test_the_code_refuses_only_what_is_newer_than_it(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(common, "BRIEFS", "v2")
     with pytest.raises(common.BriefTooNew):
-        common.brief("read", "v3")
-    assert common.brief("read", "v2")
+        common.brief("sort", "v3")
+    assert common.brief("sort", "v2")
 
 
 def test_the_stop_is_declared_so_the_runner_opens_help_not_a_kind_defect() -> None:

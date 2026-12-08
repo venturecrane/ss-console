@@ -1,5 +1,5 @@
-"""The visit-facts method's review notes: the pages its chronology does not hold are listed, as the gist method
-lists the pages it leaves out, and a visit with no date of service reads as one. Every file, name and date here
+"""The visit-facts method's review notes: the pages its chronology does not hold are listed, as the pages whose
+leaves out are, and a visit with no date of service reads as one. Every file, name and date here
 is invented.
 """
 
@@ -81,7 +81,6 @@ def test_the_cuts_residual_pages_but_bills_and_failed_transcriptions_are_the_met
         {"file": "a.pdf", "page": 3, "code": "undated"},
         {"file": "a.pdf", "page": 4, "code": "partial"},
     ]
-    assert visit_steps.left_out(_Held(common.GIST, ["b.pdf#1"], RESIDUAL)) == []
 
 
 def test_each_left_out_reason_has_its_line_and_an_undated_visit_reads_as_one() -> None:

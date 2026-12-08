@@ -4,7 +4,7 @@ The records: an emergency department note of 03/04/2025 over two text pages, a p
 prints two sessions (04/02/2025 and 04/09/2025), and a page with no text layer that continues the second
 session. Every name, date and value is invented. The stand-ins answer as a correct transcriber, labeller,
 fact reader, form maker and writer would; a test changes one answer to show what code does with it. The
-gist steps' agents (sort, read, image reads) are chron_support's.
+other steps' agents (sort, records, image reads) are chron_support's.
 """
 
 from __future__ import annotations
@@ -77,7 +77,7 @@ def page_text(file: str, page: int) -> str:
 
 
 def read_answer(batch: dict[str, Any]) -> dict[str, Any]:
-    """The gist read step's stand-in: every page names the client; no entry (the method writes from facts)."""
+    """The records run's stand-in: every page names the client; no billed line."""
     listed = [{"file": p["file"], "page": p["page"], "patient": CLIENT["name"], "birth_date": "05/21/1979"}
               for p in batch["pages"]]  # fmt: skip
     return {"pages": listed, "entries": [], "merges": [], "billing": []}
@@ -128,9 +128,8 @@ def write_answer(request: dict[str, Any]) -> dict[str, Any]:
 class Ctx(cs.Ctx):
     """chron_support's stand-in runner over the made-up three-visit matter, with the visit-facts agents."""
 
-    def __init__(self, tmp: Path, method: str | None = "visit_facts", **over: Any) -> None:
+    def __init__(self, tmp: Path, **over: Any) -> None:
         inputs = {"matter": "FX-0907", "client_name": CLIENT["name"], "client_birth_date": CLIENT["birth_date"]}
-        inputs["method"] = method  # None: the job names no method, as a real request does
         super().__init__(tmp, inputs={**inputs, **over.pop("inputs", {})}, reader=read_answer, **over)
         (self.records / "records").unlink()
         lay_out(self.records)

@@ -172,17 +172,13 @@ def _judged(src: Pages, planned: dict[str, Any]) -> dict[str, Any]:
 
 
 def written(ctx: Ctx) -> dict[str, Any]:
-    """The table's rows as written: the ``write`` result, or for the visit-facts method the ``check`` result
-    (its page check may have repaired an entry)."""
-    method = common.method(ctx.result_of("pages"))
-    return ctx.result_of("check" if method == common.VISIT_FACTS else "write")
+    """The table's rows as written: the ``check`` result (its page check may have repaired a prose entry)."""
+    return ctx.result_of("check")
 
 
-def _entries(ctx: Ctx, held: dict[str, Any], rows_from: dict[str, Any]) -> tuple[list[dict[str, Any]], list[Any]]:
-    """The entries the rows are written from and the groups that may share a row: ``whose``'s, or for the
-    visit-facts method one entry per visit, written by code."""
-    source = rows_from if common.method(ctx.result_of("pages")) == common.VISIT_FACTS else held
-    return source["entries"], source["groups"]
+def _entries(rows_from: dict[str, Any]) -> tuple[list[dict[str, Any]], list[Any]]:
+    """The entries the rows are written from, one per visit, written by code, and the groups (none)."""
+    return rows_from["entries"], rows_from["groups"]
 
 
 def _earliest(dates: list[str | None]) -> str | None:
@@ -192,7 +188,7 @@ def _earliest(dates: list[str | None]) -> str | None:
 
 def cite_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
     planned, held, written_rows = ctx.result_of("pages"), ctx.result_of("whose"), written(ctx)
-    entries, groups = _entries(ctx, held, written_rows)
+    entries, groups = _entries(written_rows)
     by_id = {e["id"]: e for e in entries}
     client = {k for k, v in held["verdicts"].items() if v["verdict"] == "client"}
     src = Pages(ctx, planned["inventory"], planned["briefs"])
