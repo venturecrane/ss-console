@@ -7,6 +7,13 @@ and replays a settled run's reply after a kill, so a finished run is never run
 twice. The task names a folder of inputs the runner laid out and an empty
 folder for the work; everything the program leaves in ``out_dir`` comes back
 as kept files.
+
+A worker whose runs are billed to no metered key says so with ``metered =
+False`` (an agent on a subscription rather than a key billed per use). The runner then reserves nothing for its
+runs and settles each at 0 metered micros: the job's cost cap and the month
+allowance neither count nor stop them. What such a run reported it would have
+cost is kept beside it as information (``NOTIONAL``), never as spend. A worker
+that says nothing is metered, as every worker was before.
 """
 
 from __future__ import annotations
@@ -27,9 +34,25 @@ class WorkTask(TypedDict):
     limits: WorkLimits
 
 
-# usage_limit and no_time_left: the run did no work (every account at its limit, or no time to start one);
+# usage_limit, no_time_left, no_subscription and worker_unavailable: the run did no work (every account at
+# its limit, no time to start one, no subscription login to run it on, or the worker's program not reachable);
 # the runner defers the job rather than keeping the reply as the run's answer (core/work.py).
-ERROR_CODES = ("timeout", "budget", "no_output", "bad_exit", "usage_limit", "no_time_left")
+# credential_in_output: the run's output held a credential, and nothing of it came back.
+ERROR_CODES = (
+    "timeout",
+    "budget",
+    "no_output",
+    "bad_exit",
+    "usage_limit",
+    "no_time_left",
+    "no_subscription",
+    "worker_unavailable",
+    "credential_in_output",
+)
+
+#: On a settled work run's reply (its usage and its content): what a run on no metered key reported it
+#: would have cost, in micros. Information only: never counted against a cap, an allowance or a bill.
+NOTIONAL = "subscription_notional_micros"
 
 
 @dataclass(frozen=True)
@@ -54,3 +77,8 @@ class WorkerReply:
 
 class Worker(Protocol):
     def run(self, idem_key: str, task: WorkTask) -> WorkerReply: ...
+
+
+def metered(worker: object) -> bool:
+    """Whether ``worker``'s runs are paid from a metered key: True unless it says ``metered = False``."""
+    return getattr(worker, "metered", True) is not False

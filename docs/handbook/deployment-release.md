@@ -1047,6 +1047,18 @@ spec than the published pointer 15 minutes after it was written. A published
 config reaches the seat on its next boot; fields the seat applies live are
 picked up sooner by the ADR 0044 poller.
 
+### A change that crosses the seat and the firm's workspace
+
+A firm's ops workspace (`operator/ops-machine/`) runs its own image, released by
+`bin/ops-workspace update <slug>`, and the work runner's code from its checkout of
+main. A change whose seat half must be live before the workspace half acts names
+the order in its commit message and here. The one standing case (2026-12-07):
+the workspace's agent on SMD's Claude subscription.
+
+**Release order: the seat before the workspaces.** The seat half (the image, for the chronology ledger's page debit in `operator/workspace_broker/medchron_ledger.py`, and the jobs bundle, for `deliver_by_smd`) is released to a firm's seat BEFORE that firm's workspace gets the image with the subscription wrapper (`bin/ops-workspace update <slug>`). A workspace on the subscription delivers a chronology at 0 cents; an older seat refuses that record after the chronology is filed on the matter, so the firm gets no reply and the delivery goes unrecorded. Check the seat first: it reports the release that carries the change (`fleet status`), and only then update the workspace. On the seat, the image (which adds the `pages_debit` column) lands no later than the jobs bundle: a delivery recorded by the new bundle on an older image loses its flag and counts by its cents only.
+
+**Rollback.** Never revert the ledger and console half (`_DEBITS_SQL` in `medchron_ledger.py`, `monthTotals` in `src/lib/admin/medchron-jobs-read.ts`, and the recorder's `pages_debit`) on its own: that drops the pages of every new 0-cent delivery from the firm's debit and lets later deliveries escape the overage check. To roll back, revert the workspace half (`workrunner-agent`, `worker_cli.py`, `accounts.py`), or put the workspaces back on an image with the metered wrapper; the seat half stays.
+
 ### Driving the shadow firm (a runtime change's `(runtime)` proof)
 
 The shadow firm (`operator/rehearsal/`, runbook `docs/runbooks/operator/shadow-firm.md`)

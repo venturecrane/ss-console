@@ -48,6 +48,7 @@ def _workspace(tmp: Path, case: str) -> tuple[Path, Path, Path]:
     _git(root, "init", "-q", "--bare", "-b", "main", str(origin))
     _git(root, "clone", "-q", str(origin), str(seed))
     _commit(seed, "operator/workrunner_adapters/lane_python.py", "")
+    _commit(seed, "operator/workrunner_adapters/worker_cli.py", "no_subscription\n")
     _commit(seed, ".gitignore", "operator/runners/jobs/.venv/\noperator/runners/jobs/.venv.lock\n")
     _git(seed, "push", "-q", "origin", "main")
     _git(root, "clone", "-q", str(origin), str(repo))
@@ -63,7 +64,8 @@ def _workspace(tmp: Path, case: str) -> tuple[Path, Path, Path]:
 def _ran(root: Path, **extra: str) -> list[str]:
     """One run of the script under test, as the claim starts it; the claim's ending as (state, reason)."""
     env = {**GIT_ENV, **extra, "PATH": f"{root / 'bin'}:{os.environ['PATH']}", "HOME": str(root / "home"),
-           "OPS_REPO": str(root / "repo"), "OPS_FINISHER_BIN": str(root / "bin")}  # fmt: skip
+           "OPS_REPO": str(root / "repo"), "OPS_FINISHER_BIN": str(root / "bin"),
+           "OPS_WORKRUNNER_AGENT": "true", **extra}  # fmt: skip
     subprocess.run([str(BIN / "ops-workrunner-run"), JOB, "1"], env=env, check=True, timeout=120)  # noqa: S603 - the script under test and a fixed job id
     return (root / "claim.log").read_text().splitlines()[-1].split()[3:]  # this run's ending
 
@@ -166,3 +168,35 @@ def test_the_good_fetch_mark_is_made_with_a_git_older_than_path_format(tmp_path:
     _break_origin(repo)
     assert _ran(root)[0] == "held"
     assert "fetch failed, running on" in _log(root)
+
+
+def _agent(root: Path, passes: bool) -> str:
+    """A stand-in for the walled agent's wrapper: its canary passes (and is marked) only when ``passes``."""
+    mark, calls = root / "canary-passed", root / "agent.log"
+    on_canary = f"touch {mark}; echo PASS" if passes else "echo FAIL workrunner-agent: canary"
+    _exe(
+        root / "bin" / "agent",
+        f'echo "$1" >> {calls}\ncase "$1" in --canary-passed) [ -f {mark} ] ;; --canary) {on_canary} ;; esac',
+    )
+    return str(root / "bin" / "agent")
+
+
+def test_no_job_runs_until_the_walled_agents_canary_has_passed_on_this_image(tmp_path: Path) -> None:
+    root, _, _ = _workspace(tmp_path, "canary-fails")
+    failed = _ran(root, OPS_WORKRUNNER_AGENT=_agent(root, passes=False))
+    assert failed == ["waiting", "needs_smd:workrunner_canary_failed"]
+    assert (root / "agent.log").read_text().split() == ["--canary-passed", "--canary", "--canary-passed"]
+    assert "FAIL workrunner-agent" in _log(root)  # the canary's own lines are in the run's log
+    root, _, _ = _workspace(tmp_path, "canary-passes")
+    assert _ran(root, OPS_WORKRUNNER_AGENT=_agent(root, passes=True))[0] == "held"  # it ran the driver
+    assert _ran(root, OPS_WORKRUNNER_AGENT=_agent(root, passes=True))[0] == "held"
+    calls = (root / "agent.log").read_text().split()
+    assert calls == ["--canary-passed", "--canary", "--canary-passed", "--canary-passed"]  # run once, then kept
+
+
+def test_a_checkout_whose_worker_predates_the_subscription_wrapper_waits(tmp_path: Path) -> None:
+    root, _, seed = _workspace(tmp_path, "old-worker")
+    _commit(seed, "operator/workrunner_adapters/worker_cli.py", "def walled_command(task): ...\n")
+    _git(seed, "push", "-q", "origin", "main")
+    assert _ran(root) == STUCK
+    assert "older than this image's subscription wrapper" in _log(root)

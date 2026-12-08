@@ -50,6 +50,10 @@ export interface MedchronJobRow {
    * row. A redo's pages are never the firm's: they count 0 toward the cycle's
    * use, as in the seat's `_DEBITS_SQL`; its cents still count. */
   redoOf: string | null
+  /** Whether this delivery was recorded to debit its pages at any cents (2026-12-07, the seat's
+   * `pages_debit`). False on every row recorded before, and on a seat or overlay that does not yet carry
+   * it: those count by their cents, exactly as they did. */
+  pagesDebit: boolean
 }
 
 export interface MedchronMonthTotals {
@@ -162,6 +166,7 @@ export function parseJobRow(raw: unknown): MedchronJobRow | null {
     folderId: asText(r['folder_id']),
     workDigest: asText(r['work_digest']),
     redoOf: asText(r['redo_of']),
+    pagesDebit: r['pages_debit'] === 1,
   }
 }
 
@@ -203,7 +208,9 @@ export function monthTotals(
   // window and is excluded.
   const inMonth = jobs.filter((j) => j.createdAt >= window.start && j.createdAt < window.end)
   const delivered = inMonth.filter((j) => j.state === 'delivered')
-  const debited = groupedDebits(inMonth.filter((j) => j.cents > 0))
+  // The seat's debit rule (medchron_ledger `_DEBITS_SQL`): a row that recorded cents, in any state, or a
+  // delivery recorded to debit its pages at any cents (a chronology read on SMD's subscription).
+  const debited = groupedDebits(inMonth.filter((j) => j.cents > 0 || j.pagesDebit))
   // The seat's rule: used = debited minus credited in the window, floored at 0.
   const credited = credits
     .filter((c) => c.appliesAt >= window.start && c.appliesAt < window.end)

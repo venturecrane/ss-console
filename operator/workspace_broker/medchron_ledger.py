@@ -50,7 +50,8 @@ from .audit_ledger import _iso_utc, _ulid
 from .cycle_window import Window, cycle_window, resolve_anchor, resolve_effective_from
 from . import medchron_credits
 from .lane_ledger import ReplyOnce, StateRecord
-from .medchron_update import ADDED_COLUMNS, client_keys, update_block
+from .medchron_debits import _DEBITS_SQL, _DEBITS_SQL_EXCLUDING
+from .medchron_update import ADDED_COLUMNS, client_keys, pages_debit_sets, update_block
 from .medchron_redo import headroom
 from .medchron_coverage import parse_covered, parse_why, union_coverage, validate_covered
 from . import medchron_progress, seat_config
@@ -162,76 +163,7 @@ _ACTIVE_TWIN_SQL = (
 #: past it cannot resume, so it is not work a resubmission would duplicate.
 HELD_STALE_AFTER = timedelta(hours=24 * 7)
 
-# ONE debit rule for pages, documents and cents: a job DEBITS THE MONTH IT WAS
-# CREATED IN whenever it recorded cents, in whatever state it ended. Two halves:
-#
-# * `cents > 0`, any state. Counting delivered jobs only (the rule before
-#   2026-09-09) let a run that read thousands of pages and spent real money
-#   leave no mark, because it held or failed after the money had moved. A hold
-#   at zero cents is not a debit: nothing was read and nothing was spent.
-# * Keyed on `created_at`, NOT on the period the cents landed in. A period-of-
-#   charge key was tried first and reverted the same day: `month_charged` is not
-#   in PROJECTION, and PROJECTION's shape is pinned by the overlay's
-#   `_MEDCHRON_JOBS_COLUMNS` this release, so the console could never see it.
-#   A job created on the last day of a period whose cents land on the first day
-#   of the next would then be debited to the new period on the seat and shown in
-#   the old one on the console -- the two surfaces disagreeing about the same
-#   period, which is the one thing this rule exists to prevent. Created-time
-#   keying is a figure every surface can compute from a column every surface
-#   already has. Period-of-charge keying was queued for "the next OVERLAY_REF
-#   bump" on 2026-09-11 and has not been built through five bumps since; it
-#   stays on ADR 0087's open list, and no bump is promised for it here.
-#
-# Since 2026-09-11 the period is the firm's BILLING CYCLE when one is authored
-# (`cycle_window.py`), and the calendar month when none is. The predicate is a
-# half-open range rather than a `substr(...)` prefix, which also lets it use
-# `idx_medchron_jobs_created` -- the prefix form could not.
-#
-# Since 2026-09-16 a piece of WORK is debited once per window, however many
-# launches it took (ADR 0087 amendment 2026-09-16). One chronology on the first
-# client seat sat in the ledger as three `cents > 0` rows (a launch that died
-# on a lost vendor document, then two relaunches while the runner's gates were
-# fixed), so the month read 10,704 pages used for one 3,568-page package. The
-# firm buys the chronology, not our launches. Rows group by `work_digest` (the
-# matter, units, incident, injuries and selection of the envelope), with a row
-# that predates the digest column standing as its own group -- never guessed
-# into someone else's. Pages and documents take the group's MAX: the work read
-# the file once, and the largest attempt is the one that read it. Cents SUM:
-# every launch moved real money and SMD's cost telemetry must see all of it.
-# An UPDATE (a different `selection`) is a different digest, so it debits its
-# own pages and no more, which is what Exhibit A promises.
-#
-# The excluding form drops the whole work group of the named job, not one id:
-# a resume of attempt two must not be metered against attempt one's pages any
-# more than against its own.
-#
-# Both forms are written out in full rather than composed: a query built by
-# concatenation reads as an injection risk to every scanner and every reviewer,
-# even when every part is a literal.
-#
-# A redo's pages are never the firm's (2026-12-02, ``medchron_redo``): a row
-# with ``redo_of`` set counts 0 pages and 0 documents in the allowance's debit
-# from its submit on, whatever its ending; its cents stay in SMD's spend.
-_DEBITS_SQL = (
-    "SELECT COALESCE(SUM(p), 0) AS pages, COALESCE(SUM(d), 0) AS documents, "
-    "COALESCE(SUM(c), 0) AS cents FROM ("
-    "SELECT MAX(CASE WHEN redo_of IS NULL THEN pages ELSE 0 END) AS p, "
-    "MAX(CASE WHEN redo_of IS NULL THEN documents ELSE 0 END) AS d, "
-    "SUM(cents) AS c FROM medchron_jobs "
-    "WHERE cents > 0 AND created_at >= ? AND created_at < ? "
-    "GROUP BY COALESCE(work_digest, id))"
-)
-_DEBITS_SQL_EXCLUDING = (
-    "SELECT COALESCE(SUM(p), 0) AS pages, COALESCE(SUM(d), 0) AS documents, "
-    "COALESCE(SUM(c), 0) AS cents FROM ("
-    "SELECT MAX(CASE WHEN redo_of IS NULL THEN pages ELSE 0 END) AS p, "
-    "MAX(CASE WHEN redo_of IS NULL THEN documents ELSE 0 END) AS d, "
-    "SUM(cents) AS c FROM medchron_jobs "
-    "WHERE cents > 0 AND created_at >= ? AND created_at < ? "
-    "AND COALESCE(work_digest, id) NOT IN "
-    "(SELECT COALESCE(work_digest, id) FROM medchron_jobs WHERE id = ?) "
-    "GROUP BY COALESCE(work_digest, id))"
-)
+# The ONE debit rule and its history: ``medchron_debits`` (``_DEBITS_SQL``, ``_DEBITS_SQL_EXCLUDING``).
 
 # The console projection (the ``medchron_jobs`` runtime-read kind and the
 # agent's status verb both read this): counts and states, never the envelope.
@@ -267,6 +199,10 @@ PROJECTION = (
     # way ``_DEBITS_SQL`` does; byte-pinned to the overlay's
     # `_MEDCHRON_JOBS_COLUMNS`.
     "redo_of",
+    # 2026-12-07: a delivery recorded to debit its pages at any cents (0 or 1).
+    # The console debits as ``_DEBITS_SQL`` does; byte-pinned to the overlay's
+    # `_MEDCHRON_JOBS_COLUMNS`.
+    "pages_debit",
 )
 
 
@@ -692,8 +628,8 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         `delivered_coverage` ignores them by state.
 
         `pages`, `cents` and `documents` are all zero, so the row is invisible to
-        the meter twice over: `_DEBITS_SQL` counts only rows with `cents > 0`, and
-        `created_at` is the REAL delivery date, which puts these rows outside the
+        the meter twice over: `_DEBITS_SQL` counts only rows with `cents > 0`
+        or `pages_debit`, and `created_at` is the REAL delivery date, which puts these rows outside the
         current billing cycle's window entirely. The firm is not billed for
         history being written down.
         """
@@ -906,6 +842,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
             if col in fields:
                 sets.append(f"{col}=?")
                 vals.append(medchron_progress.check_note(col, fields[col]))
+        sets += pages_debit_sets(fields, state)
         if "folder_id" in fields:
             sets.append("folder_id=?")
             vals.append(str(fields["folder_id"] or "") or None)

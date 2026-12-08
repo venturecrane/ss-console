@@ -17,25 +17,33 @@ machine that holds no client papers):
 - ``--add-dir <inputs> <out>``, the working folder a fresh scratch folder.
 - ``--strict-mcp-config`` with no config: no MCP server. ``--no-session-persistence``.
 
-``walled_command``: on a client workspace the agent runs the way the finisher
+``WalledWorker``: on a client workspace the agent runs the way the finisher
 does, through ``sudo -n /opt/ops/bin/workrunner-agent`` (ops-machine/bin): as
-the unix user ``finisher``, on the client's metered tool key, with the
-finisher's proven flags (print mode, ``--permission-mode default`` with
-path-scoped allow-lists, the finisher's settings), under the wrapper's own wall
-clock, turn cap and the budget given. That wrapper runs as root, which this
-process cannot kill, so its own wall clock is the one that ends a run; this
-side waits ``WALLED_GRACE_S`` longer.
+the unix user ``finisher``, on SMD's Claude subscription (one of the Machine's
+lettered accounts, named on the command line; the wrapper hands the agent that
+account's token and never an API key), with the finisher's proven flags (print
+mode, ``--permission-mode default`` with path-scoped allow-lists, the
+finisher's settings), under the wrapper's own wall clock and turn cap. It is
+bounded by those and by the account's usage limit, never by dollars: its runs
+are ``metered = False`` and the runner settles them at 0 (workrunner/ports/
+worker.py). With no account the wrapper holds a token for, nothing is started
+and the reply is ``no_subscription``: the job waits on SMD, never runs on the
+client's metered key. That wrapper runs as root, which this process cannot
+kill, so its own wall clock is the one that ends a run; this side waits
+``WALLED_GRACE_S`` longer.
 
-The command comes from one injectable builder (``default_command``,
-``walled_command``, or a fixed command line). A run past its time limit is
-killed with its whole process group. Error codes: ``timeout``, ``budget``, ``no_output``,
-``bad_exit``, ``usage_limit``. Files are what the run left in the out folder; the runner keeps
-them.
+The command comes from one injectable builder (``default_command`` or a fixed
+command line), or ``WalledWorker``'s ``walled_command``. A run past its time
+limit is killed with its whole process group. Error codes: ``timeout``,
+``budget``, ``no_output``, ``bad_exit``, ``usage_limit``, ``no_subscription``.
+Files are what the run left in the out folder; the runner keeps them.
 
 Given the Machine's accounts (accounts.py), a run that ends ``usage_limit`` marks its account used up
 and runs again on the next one, from an empty out folder, inside this one ``run``: the frame sees one
 reply, so its never-run-twice rule is untouched. The reply's usage is every try's. When every
-account is used up the reply is ``usage_limit``.
+account is used up the reply is ``usage_limit``. An account the walled wrapper holds no token for (taken
+away since the list was read) is passed over unmarked; when that is every account tried, the reply is
+``no_subscription``.
 """
 
 from __future__ import annotations
@@ -48,6 +56,7 @@ import shlex
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 from collections.abc import Callable, Sequence
@@ -55,20 +64,32 @@ from pathlib import Path
 from typing import Any, cast
 
 from workrunner.ports.worker import WorkerReply, WorkTask
-from workrunner_adapters.accounts import Accounts
+from workrunner_adapters.accounts import METERED, SUBSCRIPTION, UNKNOWN, Accounts, WallAccounts
 
 Builder = Callable[[WorkTask], list[str]]
 PROGRAM = ("claude", "-p")
 WALLED_AGENT = ("sudo", "-n", "/opt/ops/bin/workrunner-agent")
-WALLED_MAX_USD = 50.0
 WALLED_GRACE_S = 180
+#: The pre-subscription wrapper's own ceiling on the budget it is given (``metered_walled_command``).
+WALLED_MAX_USD = 50.0
 #: The least time left in which an agent run is started: 20 minutes, the shortest real run measured on
 #: real matters on 2026-12-06 (a check took 1,092 s, a draft 1,505 s or longer), rounded up. Less than
 #: that, the run would be cut before it could finish and its spend would buy nothing.
 MIN_RUN_S = 1200
 TOOLS = "Read,Glob,Grep,Write,Edit,Bash"
 #: What the agent program answers when its account has no usage left.
-USAGE_LIMIT = re.compile(r"hit your [a-z0-9 -]*limit|usage limit", re.IGNORECASE)
+USAGE_LIMIT = re.compile(r"hit your [a-z0-9 -]*limit|usage limit|limit reached", re.IGNORECASE)
+#: What the agent program answers when the account's own credential does not work (a token revoked, expired
+#: or mistyped): that account is passed over, never marked used up, and never the job's answer.
+ACCOUNT_REFUSED = re.compile(
+    r"authentication_error|invalid (api |x-api-)?key|invalid bearer|oauth|/login|token (has )?expired"
+    r"|unauthori[sz]ed|\b401\b",
+    re.IGNORECASE,
+)
+#: The walled wrapper's own first word when the run's output held a credential: nothing was copied back.
+CREDENTIAL_IN_OUTPUT = "CREDENTIAL_IN_OUTPUT"
+#: The walled wrapper's own first word when it refused for want of the account's token (exit 2, nothing run).
+NO_SUBSCRIPTION = "NO_SUBSCRIPTION"
 #: The no-network runner: a fixed script that runs one of ``BASH_OFFLINE`` in a new user and network
 #: namespace with loopback only. Not ``unshare -rn`` itself: the agent program refuses every command that
 #: starts with ``unshare``, whatever the allow-list says (measured on a real matter, 2026-12-06).
@@ -106,7 +127,7 @@ def bash_rules(offline: str = OFFLINE) -> list[str]:
 
 def default_command(task: WorkTask) -> list[str]:
     """The agent as the caller's own user. Write and Edit are fenced to the out folder; what an allowed
-    program writes is fenced only by the unix user, so a client run uses ``walled_command``."""
+    program writes is fenced only by the unix user, so a client run uses ``WalledWorker``."""
     out = task["out_dir"]
     allowed = ["Read", "Glob", "Grep", f"Write(/{out}/**)", f"Edit(/{out}/**)", *bash_rules()]
     budget = max(task["limits"]["max_cost_micros"], 0) / 1_000_000
@@ -133,10 +154,19 @@ def default_command(task: WorkTask) -> list[str]:
     ]
 
 
-def walled_command(task: WorkTask) -> list[str]:
-    """The agent as the finisher user, through the root wrapper that copies its folders in and out."""
+def metered_walled_command(task: WorkTask) -> list[str]:
+    """The command line of the wrapper an image from before 2026-12-07 installed: the agent on the client's
+    metered key (handed through sudo), under the dollar budget the runner reserved. Used only while that is
+    the installed wrapper (``WalledWorker``); it goes with the image."""
     budget = min(max(task["limits"]["max_cost_micros"], 0) / 1_000_000, WALLED_MAX_USD)
     return [*WALLED_AGENT, task["inputs_dir"], task["out_dir"], f"{budget:.2f}", str(task["limits"]["timeout_s"])]
+
+
+def walled_command(task: WorkTask, account: str) -> list[str]:
+    """The agent as the finisher user on subscription ``account``, through the root wrapper that copies
+    its folders in and out. No dollar budget: the run is bounded by its wall clock, its turn cap and the
+    account's usage limit."""
+    return [*WALLED_AGENT, task["inputs_dir"], task["out_dir"], account, str(task["limits"]["timeout_s"])]
 
 
 #: Written in a brief where a result file's path goes: the prompt puts the run's own out folder there, so the
@@ -195,7 +225,8 @@ class CliWorker:
         #: A monotonic time no run may outlive (the claim's wall, less the time to deliver), or None.
         self.deadline = deadline
 
-    def argv(self, task: WorkTask) -> Sequence[str]:
+    def argv(self, task: WorkTask, account: str | None = None) -> Sequence[str]:
+        """The command line: given an account, the shim pins it through the environment (``Accounts.env``)."""
         return self.command if self.command is not None else self.builder(task)
 
     def run(self, idem_key: str, task: WorkTask) -> WorkerReply:
@@ -207,17 +238,26 @@ class CliWorker:
         if self.accounts is None:
             return self._once(task, None)[0]
         tried: list[str] = []
+        tokenless = 0
         spent = 0
         while (account := self.accounts.next(tried)) is not None:
-            reply, said = self._once(task, self.accounts.env(account))
+            reply, said = self._once(task, account)
             spent += reply.usage_micros
+            tried.append(account)
+            if reply.error_code == "no_subscription" or (
+                reply.error_code == "bad_exit" and ACCOUNT_REFUSED.search(said)
+            ):
+                # No token for it now, or one that does not work: passed over, not marked used up.
+                tokenless += 1
+                _empty(Path(task["out_dir"]))
+                continue
             if reply.error_code != "usage_limit":
                 return WorkerReply(reply.ok, reply.files, reply.result, spent, reply.error_code)
             self.accounts.mark(account, said)
-            tried.append(account)
             _empty(Path(task["out_dir"]))  # the next account starts from nothing, as a killed run does
-        # Every account is used up (or none was free to start on): nothing was made.
-        return WorkerReply(ok=False, files=[], result={}, usage_micros=spent, error_code="usage_limit")
+        # Every account is used up (or none was free to start on), or none had a token: nothing was made.
+        code = "no_subscription" if tried and tokenless == len(tried) else "usage_limit"
+        return WorkerReply(ok=False, files=[], result={}, usage_micros=spent, error_code=code)
 
     def _held_to_deadline(self, task: WorkTask) -> WorkTask | None:
         """The task with its timeout cut to the time left, or None when less than MIN_RUN_S is left.
@@ -235,15 +275,21 @@ class CliWorker:
             return task
         return cast(WorkTask, {**task, "limits": {**task["limits"], "timeout_s": left}})
 
-    def _once(self, task: WorkTask, env: dict[str, str] | None) -> tuple[WorkerReply, str]:
+    def _once(self, task: WorkTask, account: str | None) -> tuple[WorkerReply, str]:
         """One run of the program: its reply, and what it said (the limit message, when it hit one)."""
         wait = task["limits"]["timeout_s"] + self.grace_s
+        env = self.accounts.env(account) if self.accounts is not None and account is not None else None
         with tempfile.TemporaryDirectory(prefix="work-scratch-") as scratch:
-            code, stdout = _execute(self.argv(task), prompt(task, self.offline), scratch, wait, env)
+            code, stdout = _execute(self.argv(task, account), prompt(task, self.offline), scratch, wait, env)
         report = _report(stdout)
         usage = int(round(float(report.get("total_cost_usd") or 0) * 1_000_000))
         files = _files(Path(task["out_dir"]))
-        error = _error(code, report, files)
+        if code == 2 and stdout.strip().startswith(NO_SUBSCRIPTION):
+            error: str | None = "no_subscription"
+        elif code == 4 and stdout.strip().startswith(CREDENTIAL_IN_OUTPUT):
+            error = "credential_in_output"  # nothing came back; the job is held for SMD
+        else:
+            error = _error(code, report, files)
         result = {k: report[k] for k in ("subtype", "num_turns", "duration_ms") if k in report}
         result["refused"] = refusals(report, task["out_dir"])
         reply = WorkerReply(ok=error is None, files=files, result=result, usage_micros=usage, error_code=error)
@@ -294,10 +340,81 @@ def _inside(path: str, folder: str) -> bool:
     return Path(os.path.normpath(path)).is_relative_to(Path(os.path.normpath(folder)))
 
 
-def walled(deadline: float | None = None) -> CliWorker:
-    """The worker a client workspace runs: the walled agent, waited on past its own wall clock, each run
-    held to the time left before ``deadline``."""
-    return CliWorker(builder=walled_command, grace_s=WALLED_GRACE_S, offline=WALLED_OFFLINE, deadline=deadline)
+class WalledWorker(CliWorker):
+    """The walled agent, run the way the installed wrapper runs it.
+
+    The installed wrapper is asked once, at the first question about a run and never when the worker is
+    made (``WallAccounts.probe_wall``):
+
+    - the subscription wrapper: the agent runs on the Machine's subscription accounts and on nothing else.
+      Its runs bill no metered key (``metered`` is False: the runner reserves nothing and settles each at
+      0). With no account it holds a token for, nothing is started and the reply is ``no_subscription``:
+      the job waits on SMD, never a fall-back to the client's key;
+    - the wrapper of an image from before the subscription path: the agent runs exactly as it did, on the
+      client's key through sudo and metered, with one line in the run's log saying so. So a firm's request
+      never waits on the order SMD releases an image in;
+    - neither answered, twice: nothing is started (``worker_unavailable``); the sitting ends to be taken
+      again, and the next run asks again.
+
+    An account whose token does not work is passed over unmarked, as one with no token is; a run whose
+    output held a credential comes back ``credential_in_output`` with nothing copied back.
+    """
+
+    def __init__(self, *, accounts: Accounts | None = None, deadline: float | None = None) -> None:
+        super().__init__(grace_s=WALLED_GRACE_S, accounts=accounts, offline=WALLED_OFFLINE, deadline=deadline)
+        self._wall: str | None = SUBSCRIPTION if accounts is not None else None
+
+    def wall(self) -> str:
+        """What the installed wrapper is: asked once, and once more when it gives no answer. A wrapper that
+        answers neither way is not kept as a verdict: the next question asks again."""
+        if self._wall is not None:
+            return self._wall
+        for _ in range(2):
+            wall, accounts = WallAccounts.probe_wall(WALLED_AGENT)
+            if wall != UNKNOWN:
+                break
+        if wall == UNKNOWN:
+            return UNKNOWN
+        self._wall, self.accounts = wall, accounts
+        if wall == METERED:
+            print(
+                "workrunner-agent: this workspace's image has the metered wrapper, so the agent runs on the "
+                "firm's key as before; the image with the subscription wrapper moves it onto the subscription",
+                file=sys.stderr,
+            )
+        return wall
+
+    @property
+    def metered(self) -> bool:  # type: ignore[override]
+        """Whether its runs bill a metered key: only on the pre-subscription wrapper."""
+        return self.wall() == METERED
+
+    def argv(self, task: WorkTask, account: str | None = None) -> Sequence[str]:
+        if account is not None:
+            return walled_command(task, account)
+        if self.wall() == METERED:
+            return metered_walled_command(task)
+        raise ValueError("a walled run on the subscription is always on a named account")
+
+    def run(self, idem_key: str, task: WorkTask) -> WorkerReply:
+        wall = self.wall()
+        if wall == METERED:
+            return super().run(idem_key, task)  # no accounts: one run, as the wrapper always ran it
+        if wall == UNKNOWN:
+            # The wrapper gave no answer twice (sudo, a timeout): nothing is started, and the sitting ends to
+            # be taken again, not held for SMD (``worker_unavailable``).
+            return WorkerReply(ok=False, files=[], result={}, usage_micros=0, error_code="worker_unavailable")
+        if self.accounts is None:
+            # No account the wrapper holds a token for: nothing is started, nothing is spent, and the job
+            # waits on SMD. Never a fall-back to the client's metered key.
+            return WorkerReply(ok=False, files=[], result={}, usage_micros=0, error_code="no_subscription")
+        return super().run(idem_key, task)
+
+
+def walled(deadline: float | None = None, accounts: Accounts | None = None) -> WalledWorker:
+    """The worker a client workspace runs: the walled agent on the Machine's subscription accounts, waited
+    on past its own wall clock, each run held to the time left before ``deadline``."""
+    return WalledWorker(accounts=accounts, deadline=deadline)
 
 
 def _error(code: int | None, report: dict[str, Any], files: list[dict[str, Any]]) -> str | None:

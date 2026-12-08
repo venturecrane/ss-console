@@ -80,6 +80,9 @@ def record_of(s: Sitting) -> dict[str, Any] | str:
         "covered": {"covered": cov["covered"], "uncovered": cov["uncovered"], "pulled": cov["pulled"]},
         "read": cov["read"],
         "cents": cents,
+        # Whether any of the job's agent runs billed the firm's key (the wrapper of an image from before the
+        # subscription path): the seat then requires its cost, as it always did.
+        "metered": s.ran_metered(),
     }
     if cov["covered_unread"]:
         # Covered with no page read (every page the seat could not render): named, so the seat can tell them

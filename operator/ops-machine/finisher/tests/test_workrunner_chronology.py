@@ -328,6 +328,7 @@ def _checkout_on_main(repo: Path, fake: Path) -> None:
         '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
     )
     _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
+    (repo / "operator" / "workrunner_adapters" / "worker_cli.py").write_text("no_subscription\n")
 
 
 def test_the_run_reads_continue_from_the_drivers_last_line(tmp_path: Path) -> None:
@@ -343,6 +344,7 @@ def test_the_run_reads_continue_from_the_drivers_last_line(tmp_path: Path) -> No
     env = {
         "PATH": f"{fake}:{os.environ['PATH']}",
         "HOME": str(home),
+        "OPS_WORKRUNNER_AGENT": "true",
         "OPS_REPO": str(repo),
         "OPS_FINISHER_BIN": str(fake),
     }
@@ -373,6 +375,7 @@ def test_a_chronology_held_for_no_progress_is_mailed_as_a_chronology(tmp_path: P
         "PATH": f"{tmp_path / 'path'}:{os.environ['PATH']}",
         "HOME": str(home),
         "OPS_WORKSPACES_JSON": str(tmp_path / "ws.json"),
+        "OPS_WORKRUNNER_AGENT": "true",
         "OPS_REPO": str(tmp_path / "repo"),
         "OPS_FINISHER_SLEEP": "0",
     }
@@ -462,6 +465,7 @@ def _run_with_line(tmp_path: Path, line: str) -> list[str]:
     env = {
         "PATH": f"{fake}:{os.environ['PATH']}",
         "HOME": str(home),
+        "OPS_WORKRUNNER_AGENT": "true",
         "OPS_REPO": str(repo),
         "OPS_FINISHER_BIN": str(fake),
     }
@@ -499,6 +503,7 @@ def _tick(tmp_path: Path, report: str) -> tuple[str, str, str]:
         "PATH": f"{tmp_path / 'path'}:{os.environ['PATH']}",
         "HOME": str(home),
         "OPS_WORKSPACES_JSON": str(tmp_path / "ws.json"),
+        "OPS_WORKRUNNER_AGENT": "true",
         "OPS_REPO": str(tmp_path / "repo"),
         "OPS_FINISHER_SLEEP": "0",
     }
@@ -713,6 +718,7 @@ def _tick_calls(tmp_path: Path, candidates_out: str) -> str:
         "PATH": f"{tmp_path / 'path'}:{os.environ['PATH']}",
         "HOME": str(home),
         "OPS_WORKSPACES_JSON": str(tmp_path / "ws.json"),
+        "OPS_WORKRUNNER_AGENT": "true",
         "OPS_REPO": str(tmp_path / "repo"),
         "OPS_FINISHER_SLEEP": "0",
     }

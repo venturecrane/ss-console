@@ -216,6 +216,10 @@ def run_runner(home: Path, kind: str, job: dict[str, Any], doorway: SeatDoorway,
     return ending(st.conn, job_id, first)
 
 
+#: The worker's error code for a run whose output held a credential (worker_cli): the job is held for SMD.
+CREDENTIAL_IN_OUTPUT = "credential_in_output"
+
+
 def ending(conn: Any, job_id: int, first_marker: str | None = None) -> str:
     row = store.job(conn, job_id)
     state = str(row["state"])
@@ -226,10 +230,13 @@ def ending(conn: Any, job_id: int, first_marker: str | None = None) -> str:
         return deferred
     wait = conn.execute("SELECT code FROM waits WHERE job_id = ? AND state = 'open'", (job_id,)).fetchone()
     helped = conn.execute(
-        "SELECT stop_code FROM help_requests WHERE job_id = ? AND state = 'open'", (job_id,)
+        "SELECT stop_code, tried FROM help_requests WHERE job_id = ? AND state = 'open'", (job_id,)
     ).fetchone()
     if wait is not None:
         return f"needs_firm:{wait[0]}"
+    if helped is not None and CREDENTIAL_IN_OUTPUT in str(helped[1] or ""):
+        # A run's output held a credential: nothing of it came back. Named, so the held claim's mail says so.
+        return f"help_{CREDENTIAL_IN_OUTPUT}"
     if helped is not None:
         return f"help_{helped[0]}"
     return f"{state}_{row['reason_code'] or 'none'}"

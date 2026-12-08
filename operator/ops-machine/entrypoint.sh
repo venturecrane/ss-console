@@ -97,8 +97,10 @@ if [ -n "$oauth_vars" ]; then
   umask 077
   {
     for v in $oauth_vars; do
-      # an if, not &&: an unset last token must not end the group non-zero under set -e
-      if [ -n "${!v:-}" ]; then printf 'export %s=%q\n' "$v" "${!v}"; fi
+      # an if, not &&: an unset last token must not end the group non-zero under set -e. A token copied out
+      # of a terminal can carry the line it wrapped at: whitespace is taken out as it is staged.
+      t="${!v:-}"; t="${t//[$'\r\n\t ']/}"
+      if [ -n "$t" ]; then printf 'export %s=%q\n' "$v" "$t"; fi
     done
   } > "$HOME_DIR/.claude-oauth"
   umask 022

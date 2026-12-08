@@ -108,6 +108,9 @@ _MEDCHRON_JOBS_COLUMNS: tuple[str, ...] = (
     # rebuilds, an id only. A redo's pages are never the firm's: the console
     # leaves them out of the cycle's use the way the broker's debit does.
     "redo_of",
+    # 2026-12-07 (ss-console ADR 0087 amendment): 1 on a delivery recorded to debit its pages at any
+    # cents, 0 on every other row. The console debits as the broker does.
+    "pages_debit",
 )
 
 # SMD's page credits against the allowance (2026-10-29), carried beside the

@@ -84,11 +84,51 @@ def test_a_record_the_recorder_would_refuse_is_caught_in_the_dry_sitting(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _recorder()
+    from jobs.hand_delivery import Refused
+    from jobs.medchron import deliver_by_smd
+
+    def refuse(rec: Any, covered: Any) -> Any:
+        raise Refused("record.read: a covered file with no pages read")
+
+    monkeypatch.setattr(seat_job, "PACK_KINDS", STAND_IN)
+    monkeypatch.setattr(seat_chron_job.chron_records, "Poppler", FakeTools)
+    monkeypatch.setattr(deliver_by_smd, "_read_pages", refuse)
+    line = dry_sitting.run(_args(tmp_path / "dry"), ChronSeat(), FakeWorker)
+    assert line["ending"] == "deliver_refused_locally"  # the seat's recorder would refuse it
+    assert "no pages read" in (tmp_path / "dry" / "record-refused.txt").read_text()
+
+
+def test_a_sitting_on_the_subscription_records_its_pages_at_no_cost(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The workspace's agent runs on SMD's subscription: the record carries 0 cents and its pages, and the
+    # seat's recorder takes it (and flags it ``pages_debit``, so its pages debit at 0 cents).
+    _recorder()
+    monkeypatch.setattr(seat_job, "PACK_KINDS", STAND_IN)
+    monkeypatch.setattr(seat_chron_job.chron_records, "Poppler", FakeTools)
+    line = dry_sitting.run(_args(tmp_path / "dry"), ChronSeat(), lambda: _subscription(FakeWorker(cost=4_000_000)))
+    assert line["ending"] == "delivered", line
+    record = json.loads((tmp_path / "dry" / "record.json").read_text())
+    assert record["cents"] == 0 and record["metered"] is False and sum(len(r["pages"]) for r in record["read"]) == 5
+
+
+def test_a_metered_sitting_that_reports_no_cost_is_refused_as_before(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The release window: a workspace still on the metered wrapper, a run that reported no cost. Its pages
+    # were read on the firm's key with the cost unreported: the seat's recorder refuses it, as it always did.
+    _recorder()
     monkeypatch.setattr(seat_job, "PACK_KINDS", STAND_IN)
     monkeypatch.setattr(seat_chron_job.chron_records, "Poppler", FakeTools)
     line = dry_sitting.run(_args(tmp_path / "dry"), ChronSeat(), lambda: FakeWorker(cost=0))
-    assert line["ending"] == "deliver_refused_locally"  # pages read at no recorded cost: the seat would refuse
-    assert "cents" in (tmp_path / "dry" / "record-refused.txt").read_text()
+    assert line["ending"] == "deliver_refused_locally", line
+    assert json.loads((tmp_path / "dry" / "record.json").read_text())["metered"] is True
+    assert "metered run" in (tmp_path / "dry" / "record-refused.txt").read_text()
+
+
+def _subscription(worker: FakeWorker) -> FakeWorker:
+    worker.metered = False  # type: ignore[attr-defined]  # the walled agent: settled at 0 metered micros
+    return worker
 
 
 # -- the real kind on the shared fictional matter -----------------------------------------------------

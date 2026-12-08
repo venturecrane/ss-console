@@ -175,14 +175,19 @@ What differs from SMD's hand delivery:
   The row's `pages` is the total of `read` (a `pages` given must agree), and
   `documents`, when absent, is the number of files read. The row's pages are
   what move the firm's cycle allowance: they count against the cycle the job
-  was created in once the row carries cents, and one piece of work counts once
+  was created in: every delivery this records carries `pages_debit`, so its pages count at any cents (a
+  row recorded before 2026-12-07 counts by its cents, as it always did), and one piece of work counts once
   (`medchron_ledger._DEBITS_SQL`). An update lists only the files it read; one
   an earlier delivery on the matter already covers is refused, because its
   pages would be debited twice.
-- **Cost.** `cents` is the run's own recorded cost, written once as the row's
+- **Cost.** `cents` is the run's own metered cost, written once as the row's
   cost (set, never added), and counted against the firm's month budget. A job
-  that already carries a cost from the seat's own run is refused, and so is a
-  record with pages read and no cost (its pages would never debit the cycle).
+  that already carries a cost from the seat's own run is refused. The
+  workspace's agent runs on SMD's Claude subscription, so its cost is 0 and the
+  month budget is untouched; its pages debit the cycle all the same. The record's
+  `metered` says how the agent ran (true, the default, on the firm's key; false
+  on the subscription) and is kept on the delivery; a metered record with pages
+  read at 0 cents is still refused, because its cost went unreported.
 - **Once.** `--confirm` is required, and the digest is of the record, not of the
   row's state. If the answer to the confirm is lost and the same confirm is
   sent again, a delivery cut short is finished (the proof row and the daemon
