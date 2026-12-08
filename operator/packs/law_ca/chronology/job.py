@@ -167,7 +167,11 @@ class Chronology:
     def run_step(self, step_id: str, ctx: Ctx) -> Outcome:
         if ctx.should_pause():
             return Retry()
-        return self.steps[step_id](ctx)
+        try:
+            return self.steps[step_id](ctx)
+        except common.BriefTooNew as exc:
+            # Every step reads its brief before its first paid run, so nothing is paid on the way here.
+            return NeedHelp(common.BRIEF_TOO_NEW, tried=str(exc))
 
     def check_step(self, step_id: str, ctx: Ctx, result: Any) -> CheckVerdict:
         """The runner checks nothing an agent read: the separate check run and code's own checks are the check."""
