@@ -29,6 +29,7 @@ Source cell written by ``cite`` from the visit's cited pages.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 from packs.law_ca.chronology import common, repeats, table, values, visit_prose as VP
@@ -152,6 +153,23 @@ class _Writer:
         return True
 
 
+def delivered(ctx: Ctx, form: dict[str, Any]) -> str:
+    """An update's chronology as it stands on the matter: the one Word file of the delivered folder whose table
+    has the firm's form's header and a row under it (``update.insert`` shapes the new rows on its last). The
+    new rows go into it and it is filed as its new version; ``Failed`` when no file, or more than one, is it."""
+    folder = Path(str(ctx.read("delivered", _matter(ctx))["path"]))
+    found = []
+    for path in sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ".docx"):
+        try:
+            if table.find(table.read_xml(path.read_bytes()), form["columns"]).data():
+                found.append(path.name)
+        except table.TableError:
+            continue
+    if len(found) != 1:
+        raise Failed("delivered", f"{len(found)} delivered chronologies have the firm's form's table, not one")
+    return found[0]
+
+
 def write_visits(ctx: Ctx) -> Outcome:
     planned, cut, merged = ctx.result_of("pages"), ctx.result_of("visits"), ctx.result_of("merge")
     runs = Runs(ctx, planned["briefs"])
@@ -160,6 +178,7 @@ def write_visits(ctx: Ctx) -> Outcome:
     packets = packets_of(ctx, cut)
     try:
         form, document = _form(ctx, runs)
+        revises = delivered(ctx, form) if ctx.inputs().get("revise") is True else None
         w = _Writer(ctx, runs, form, planned["briefs"])
         no_fact = []
         for v in cut["visits"]:
@@ -175,7 +194,8 @@ def write_visits(ctx: Ctx) -> Outcome:
         return NeedHelp("work_failed", tried=f"visit {v['vid']}: {exc}")
     if not w.entries:
         return NeedHelp("no_entries", tried=f"{len(cut['visits'])} visits, none with a fact row")
-    done = {"method": common.VISIT_FACTS, "form": form, "document": document, "revises": None}
+    # An update's rows go into the delivered chronology (``revises``), never into the form's new file.
+    done = {"method": common.VISIT_FACTS, "form": form, "document": None if revises else document, "revises": revises}
     done |= {"entries": w.entries, "groups": [], "entry_texts": w.texts, "written": w.stats}
     by_vid = {v["vid"]: v for v in cut["visits"]}
     left = [n for n in merged["no_row"] if n["vid"] not in w.texts]
@@ -263,7 +283,8 @@ def check_visits(ctx: Ctx) -> Outcome:
     form = written["form"]
     rows = [_row(e, final[e["id"]], form) for e in written["entries"]]
     spec = {k: form[k] for k in ("columns", "date_column", "summary_column", "source_column")}
-    done = {**spec, "rows": rows, "document": written["document"], "revises": None, "entries": written["entries"]}
+    done = {**spec, "rows": rows, "document": written["document"], "revises": written["revises"]}
+    done["entries"] = written["entries"]
     done |= {"groups": [], "entry_texts": final, "checked": checked, "findings": [], "no_row": written["no_row"]}
     return Done({**done, "method": common.VISIT_FACTS, "usage_micros": runs.spent})
 

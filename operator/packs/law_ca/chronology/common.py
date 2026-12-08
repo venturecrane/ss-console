@@ -14,10 +14,10 @@ from typing import Any
 BRIEFS = "v4"
 
 #: How a chronology is made. ``visit_facts`` cuts the client's pages into visits by code and reads each visit's
-#: facts as a list (visit_steps.py, visit_write.py): every new chronology is made this way unless the ``method``
-#: input names another. ``gist`` reads each batch into entries and writes the table from them: every job planned
-#: before v4 keeps it (a job resumes on the method it recorded), an update of a delivered chronology uses it, and
-#: the practice tool can name it for comparison.
+#: facts as a list (visit_steps.py, visit_write.py): every chronology, new or an update of a delivered one, is made
+#: this way unless the ``method`` input names another. ``gist`` reads each batch into entries and writes the table
+#: from them: every job planned before v4 keeps it (a job resumes on the method it recorded), and the practice
+#: tool can name it for comparison.
 GIST, VISIT_FACTS = "gist", "visit_facts"
 METHODS = (VISIT_FACTS, GIST)
 BRIEF_DIR = Path(__file__).resolve().parent / "briefs"

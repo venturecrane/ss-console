@@ -82,23 +82,20 @@ def _words(folder: Path, covered: set[str]) -> list[dict[str, Any]]:
     return out
 
 
-def _method(ctx: Ctx, revising: bool) -> tuple[str | None, Outcome | None]:
-    """The method the job is planned with: ``visit_facts`` for a new chronology and ``gist`` for an update,
-    unless the ``method`` input names another; a name the kind does not know, or a method that cannot yet add to
-    a delivered chronology, goes to a person."""
+def _method(ctx: Ctx) -> tuple[str | None, Outcome | None]:
+    """The method the job is planned with: ``visit_facts``, new chronology or update, unless the ``method``
+    input names another; a name the kind does not know goes to a person."""
     named = ctx.inputs().get("method")
     if named is None:
-        return (common.GIST if revising else common.VISIT_FACTS), None
+        return common.VISIT_FACTS, None
     if named not in common.METHODS:
         return None, NeedHelp("method_unknown", tried=f"method {str(named)[:40]!r}")
-    if revising and named != common.GIST:
-        return None, NeedHelp("method_unknown", tried=f"method {named!r} does not add to a delivered chronology")
     return str(named), None
 
 
 def inventory_step(ctx: Ctx) -> Outcome:
     revising = ctx.inputs().get("revise") is True
-    method, refused = _method(ctx, revising)
+    method, refused = _method(ctx)
     if refused is not None:
         return refused
     folder = Path(str(ctx.read("records", _matter(ctx))["path"]))

@@ -130,8 +130,7 @@ class Ctx(cs.Ctx):
 
     def __init__(self, tmp: Path, method: str | None = "visit_facts", **over: Any) -> None:
         inputs = {"matter": "FX-0907", "client_name": CLIENT["name"], "client_birth_date": CLIENT["birth_date"]}
-        if method is not None:
-            inputs["method"] = method
+        inputs["method"] = method  # None: the job names no method, as a real request does
         super().__init__(tmp, inputs={**inputs, **over.pop("inputs", {})}, reader=read_answer, **over)
         (self.records / "records").unlink()
         lay_out(self.records)

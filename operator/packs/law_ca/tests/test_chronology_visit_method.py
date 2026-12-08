@@ -65,23 +65,22 @@ class Recording(cs.Ctx):
 
 def test_a_new_chronology_naming_no_method_is_planned_with_visit_facts(tmp_path: Path) -> None:
     ctx = vs.Ctx(tmp_path, method=None)
-    ctx.inputs_all.pop("method", None)  # the gist helper names gist; a real request names none
+    assert "method" not in ctx.inputs_all
     step, outcome = cs.run(ctx)
     assert ctx.results["inventory"]["method"] == common.VISIT_FACTS
     assert step == "file" and isinstance(outcome, Done), (step, outcome)
 
 
-def test_an_update_naming_no_method_is_planned_with_gist(tmp_path: Path) -> None:
-    ctx = cs.Ctx(tmp_path, case="update")
-    assert "method" not in ctx.inputs_all
-    cs.run(ctx)
-    assert ctx.results["inventory"]["method"] == common.GIST
-
-
-def test_an_update_naming_visit_facts_goes_to_a_person(tmp_path: Path) -> None:
-    ctx = cs.Ctx(tmp_path, case="update", inputs={"method": "visit_facts"})
-    step, outcome = cs.run(ctx)
-    assert step == "inventory" and isinstance(outcome, NeedHelp) and outcome.stop_code == "method_unknown"
+def test_an_update_naming_no_method_is_planned_on_visit_facts_and_one_naming_gist_on_gist(tmp_path: Path) -> None:
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    plain = cs.Ctx(tmp_path / "a", case="update", inputs={"method": None})
+    assert "method" not in plain.inputs_all
+    cs.run(plain, until="inventory")
+    assert plain.results["inventory"]["method"] == common.VISIT_FACTS
+    named = cs.Ctx(tmp_path / "b", case="update")
+    cs.run(named, until="inventory")
+    assert named.results["inventory"]["method"] == common.GIST
 
 
 def test_a_job_on_the_gist_method_runs_no_run_of_visit_facts_and_sends_the_v3_briefs_word_for_word(
