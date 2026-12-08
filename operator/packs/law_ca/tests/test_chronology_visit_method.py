@@ -336,3 +336,28 @@ def test_a_fact_entry_stating_a_paragraph_twice_is_filed_with_it_once(
     entry = ctx.results["write"]["entry_texts"]["v002"]
     assert entry.count("Neck pain 6 of 10.") == 1 and "Diagnoses" not in entry
     assert ctx.results["write"]["written"]["v002"]["repeats_dropped"] == 1
+
+
+def test_a_gap_run_empty_twice_adds_no_row_and_the_job_goes_on(tmp_path: Path) -> None:
+    ctx = vs.Ctx(tmp_path)
+    ctx.over["gap:v002:0.0"] = {"rows.json": {"none": True}}  # and its :again
+    step, outcome = cs.run(ctx)
+    assert step == "file" and isinstance(outcome, Done), (step, outcome)
+    assert ctx.results["facts"]["empty"] == ["gap:v002:0.0"]
+    assert "Therapeutic exercise 25 minutes" in ctx.results["write"]["entry_texts"]["v002"]
+
+
+PROSE_LINE = "Neck pain after a rear-end collision. (FILE: Northgate_ED_Record.pdf, p. 1)"
+
+
+def test_a_prose_entry_is_page_checked_with_its_one_repair_though_entries_from_rows_are_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vs.no_rows_for_the_ed(monkeypatch)
+    ctx = vs.Ctx(tmp_path)
+    wrong = "Neck pain after a rear-end collision. Temperature 103.9. (FILE: Northgate_ED_Record.pdf, p. 1)"
+    ctx.over["prose:"] = {"map.md": vs.PROSE_ED.replace(PROSE_LINE, wrong).encode()}
+    step, outcome = cs.run(ctx)
+    assert step == "check" and isinstance(outcome, NeedHelp) and outcome.stop_code == "entry_held", (step, outcome)
+    assert "visit v001" in outcome.tried and "103.9" in outcome.tried
+    assert [k for k, _ in ctx.calls if k.startswith("repair:")] == ["repair:v001"], "the prose entry's one repair"
