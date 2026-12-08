@@ -32,7 +32,7 @@ REQUIREMENTS = OPERATOR / "requirements"
 
 #: Our own packages, resolved from the tree and installed with --no-deps; they
 #: are deliberately absent from the requirement files (a path has no hash).
-LOCAL_PACKAGES = {"operator-connector-sdk", "smokeball-connector", "jobs"}
+LOCAL_PACKAGES = {"operator-connector-sdk", "operator-records-contract", "smokeball-connector", "jobs"}
 
 PIN_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s\\]+)")
 RANGE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\s*(>=|<=|~=|!=|<|>)")

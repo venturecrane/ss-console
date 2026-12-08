@@ -55,6 +55,7 @@ trap 'rm -f "${overrides}"' EXIT
 {
   echo "operator-connector-sdk @ file://${OPERATOR}/connectors/_sdk"
   echo "smokeball-connector @ file://${OPERATOR}/connectors/smokeball"
+  echo "operator-records-contract @ file://${OPERATOR}/connectors/_contract"
 } > "${overrides}"
 
 compile() {
@@ -63,6 +64,7 @@ compile() {
     --override "${overrides}" \
     --no-emit-package operator-connector-sdk \
     --no-emit-package smokeball-connector \
+    --no-emit-package operator-records-contract \
     --generate-hashes \
     --python-version "${PY}" \
     --python-platform "${PLATFORM}" \
@@ -76,7 +78,7 @@ compile() {
 compile broker.txt operator/requirements/broker.in
 for cdir in operator/connectors/*/; do
   name="$(basename "${cdir}")"
-  [ "${name}" = "_sdk" ] && continue
+  case "${name}" in _sdk|_contract) continue ;; esac  # libraries the venvs install, not connectors
   [ -f "${cdir}pyproject.toml" ] || continue
   compile "connector-${name}.txt" "${cdir}pyproject.toml"
 done

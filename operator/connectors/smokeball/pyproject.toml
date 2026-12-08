@@ -5,6 +5,9 @@ description = "Author-built MCP connector for the Smokeball practice-management 
 requires-python = ">=3.11"
 dependencies = [
     "operator-connector-sdk",
+    # The records contract (ADR 0102, stdlib only): the one home for the records limits, which
+    # matter_files keeps its own copy of until it is moved onto it.
+    "operator-records-contract",
     "httpx>=0.27",
     # read_document text extraction (PDF + DOCX); both pure-Python.
     "pypdf>=4",
@@ -24,6 +27,9 @@ dependencies = [
 # this connector's venv: /opt/connectors/smokeball/.venv/bin/smokeball-mcp).
 [project.scripts]
 smokeball-mcp = "smokeball_connector.__main__:main"
+
+[tool.uv.sources]
+operator-records-contract = { path = "../_contract" }
 
 [build-system]
 requires = ["hatchling"]

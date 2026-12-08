@@ -321,16 +321,31 @@ def _exe(path: Path, text: str) -> None:
     path.chmod(0o755)
 
 
+def _checkout_on_main(repo: Path, fake: Path) -> None:
+    """A checkout the run can bring to main (its pull lands) and that holds the lane check."""
+    _exe(
+        fake / "git",
+        '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
+    )
+    _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
+
+
 def test_the_run_reads_continue_from_the_drivers_last_line(tmp_path: Path) -> None:
     home, repo, fake = tmp_path / "home", tmp_path / "repo", tmp_path / "bin"
     home.mkdir()
     (home / ".ops-secrets").write_text("ANTHROPIC_API_KEY=k\nFLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
     _exe(
         repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python",
-        f"#!/bin/sh\necho 'WORKRUNNER_END {NEW} continue:batches_12_of_35 not_read=0'\nexit 1\n",
+        f"#!/bin/sh\ncase \"$*\" in *--check-kind*) exit 0 ;; esac\necho 'WORKRUNNER_END {NEW} continue:batches_12_of_35 not_read=0'\nexit 1\n",
     )
     _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
-    env = {"PATH": os.environ["PATH"], "HOME": str(home), "OPS_REPO": str(repo), "OPS_FINISHER_BIN": str(fake)}
+    _checkout_on_main(repo, fake)
+    env = {
+        "PATH": f"{fake}:{os.environ['PATH']}",
+        "HOME": str(home),
+        "OPS_REPO": str(repo),
+        "OPS_FINISHER_BIN": str(fake),
+    }
     subprocess.run([str(BIN / "ops-workrunner-run"), NEW, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test
     assert (tmp_path / "claim.log").read_text().split() == ["end", NEW, "1", "continue", "continue:batches_12_of_35"]
 
@@ -438,9 +453,18 @@ def _run_with_line(tmp_path: Path, line: str) -> list[str]:
     home, repo, fake = tmp_path / "home", tmp_path / "repo", tmp_path / "bin"
     home.mkdir(parents=True)
     (home / ".ops-secrets").write_text("ANTHROPIC_API_KEY=k\nFLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
-    _exe(repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python", f"#!/bin/sh\necho '{line}'\nexit 1\n")
+    _exe(
+        repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python",
+        f"#!/bin/sh\ncase \"$*\" in *--check-kind*) exit 0 ;; esac\necho '{line}'\nexit 1\n",
+    )
     _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
-    env = {"PATH": os.environ["PATH"], "HOME": str(home), "OPS_REPO": str(repo), "OPS_FINISHER_BIN": str(fake)}
+    _checkout_on_main(repo, fake)
+    env = {
+        "PATH": f"{fake}:{os.environ['PATH']}",
+        "HOME": str(home),
+        "OPS_REPO": str(repo),
+        "OPS_FINISHER_BIN": str(fake),
+    }
     subprocess.run([str(BIN / "ops-workrunner-run"), NEW, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test
     return (tmp_path / "claim.log").read_text().split()
 
