@@ -15,13 +15,16 @@ A copy of the old route's page-head rules (``jobs.medchron.visits.sections`` and
 from __future__ import annotations
 
 import re
-from typing import Protocol
+from typing import Protocol, Sequence
 
 from packs.law_ca.chronology.cut import signals as S
 
 
 class PageLike(Protocol):
-    text: str
+    """Anything with a page's text; read only, so a frozen page (``sections.Page``) is one."""
+
+    @property
+    def text(self) -> str: ...
 
 
 EDGE, REPEAT = 3, 3
@@ -50,7 +53,7 @@ def top_lines(text: str) -> list[str]:
     return lines[: max(1, int(len(lines) * OWN_SHARE))]
 
 
-def masthead(pages: list[PageLike]) -> frozenset[str]:
+def masthead(pages: Sequence[PageLike]) -> frozenset[str]:
     seen: dict[str, int] = {}
     for pg in pages:
         for ln in {t.strip() for t in pg.text.split("\n") if t.strip()}:
@@ -82,7 +85,7 @@ def new_document(title: str | None, running: str | None, dated: bool) -> bool:
     )
 
 
-def furniture(pages: list[PageLike]) -> frozenset[str]:
+def furniture(pages: Sequence[PageLike]) -> frozenset[str]:
     seen: dict[str, int] = {}
     for pg in pages:
         for ln in set(S.letterhead(pg.text)[:EDGE]):
