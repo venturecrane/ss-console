@@ -17,8 +17,7 @@
           "discovery_response",
           "mediation_brief",
           "memo",
-          "medical_chronology",
-          "revise_medical_chronology"
+          "medical_chronology"
         ]
       }
     }
