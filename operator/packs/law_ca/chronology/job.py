@@ -100,11 +100,16 @@ def pages_step(ctx: Ctx) -> Outcome:
 #: that left no result is settled as its key's answer (it replays as a failure), so the one more run needs
 #: a key of its own; it is a new paid run inside the job's cap, and it too replays once settled.
 READ_KEYS = ("read:{n}", "read:{n}:again")
+#: The reply the one more run gets when the job's cap has no room for it (workrunner/core/executor.py), and
+#: the help stop that answers it (kind.toml [stops]).
+OVER_CAP = "over_cap"
+OVER_CAP_STOP = "read_again_over_cap"
 
 
 def _empty(ctx: Ctx, reply: dict[str, Any]) -> bool:
-    """A run that left no result file: the agent finished without writing read.json (``no_output``), or
-    wrote other files but not it. A run that failed otherwise (time, budget, its own exit) is not retried."""
+    """A run that left no usable read.json: the agent finished without writing it (``no_output``), or wrote
+    one that is cut short, null or not kept, or other files but not it. A run that failed otherwise (time,
+    budget, its own exit) is not run again."""
     if not reply.get("ok"):
         return reply.get("error_code") == "no_output"
     return common.json_out(ctx, reply, "read.json") is None
@@ -112,7 +117,11 @@ def _empty(ctx: Ctx, reply: dict[str, Any]) -> bool:
 
 def read_batch(ctx: Ctx, n: int, brief: str, reads: list[Any]) -> tuple[dict[str, Any], int, bool]:
     """Batch ``n``'s run: its reply, what its runs cost, and whether it was run a second time. At most two
-    runs, bounded by ``READ_KEYS``: a second empty run is the batch's answer and goes to help as before."""
+    runs, bounded by ``READ_KEYS``: a second empty run is the batch's answer and goes to help as before.
+
+    The one more run is asked with ``reply_at_cap``: when the job's cap has no room for it, the reply says
+    ``over_cap`` and the step goes to help (``read_again_over_cap``), never to the firm's cost question, since
+    the cause was our own empty run. The first run, and the allowance, ask the firm as they always have."""
     spent, again = 0, False
     for key in READ_KEYS:
         reply = ctx.work(
@@ -121,6 +130,7 @@ def read_batch(ctx: Ctx, n: int, brief: str, reads: list[Any]) -> tuple[dict[str
             reads=reads,
             timeout_s=common.READ_TIMEOUT_S,
             max_cost_micros=common.READ_CEILING_MICROS,
+            reply_at_cap=again,
         )
         spent += common.usage(reply)
         if not _empty(ctx, reply) or key == READ_KEYS[-1]:
@@ -144,6 +154,10 @@ def read_step(ctx: Ctx) -> Outcome:
         spent += cost
         if ran_again:
             again.append(n)
+        if ran_again and reply.get("error_code") == OVER_CAP:
+            return NeedHelp(
+                OVER_CAP_STOP, tried=f"read batch {n + 1}: its run left no result, and the cap has no room for one more"
+            )
         if not reply.get("ok"):
             return NeedHelp("work_failed", tried=f"read batch {n + 1}: {reply.get('error_code') or 'failed'}")
         try:

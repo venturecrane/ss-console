@@ -77,6 +77,9 @@ text = "The firm's request names a file that could not be opened, and its answer
 [stops.work_failed]
 text = "A reading, writing or checking run did not finish: it ran out of time or budget, failed, or left no usable result."
 
+[stops.read_again_over_cap]
+text = "A reading run left no result, and the job's cost limit has no room to run it once more. The cause was our own run, not the records: the firm is not asked to raise the limit."
+
 [stops.records_unreadable]
 text = "The matter's records could not be listed page by page, so nothing was read."
 

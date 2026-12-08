@@ -332,7 +332,14 @@ class Ctx:
 
     # the paid runs
     def work(
-        self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int, max_cost_micros: int | None = None
+        self,
+        call_key: str,
+        brief: str,
+        *,
+        reads: list[Any],
+        timeout_s: int,
+        max_cost_micros: int | None = None,
+        reply_at_cap: bool = False,
     ) -> dict[str, Any]:
         self.calls.append((call_key, max_cost_micros))
         self.briefs[call_key] = brief

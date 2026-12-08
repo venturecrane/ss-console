@@ -72,3 +72,39 @@ def test_a_run_that_failed_otherwise_is_not_run_again(tmp_path: Path) -> None:
 
 def test_the_keys_bound_the_runs_of_one_batch() -> None:
     assert len(job.READ_KEYS) == 2 and job.READ_KEYS[0].format(n=3) == "read:3"
+
+
+def test_the_one_more_run_with_no_room_at_the_cap_goes_to_help_not_to_the_firm(tmp_path: Path) -> None:
+    """Only the one more run is asked to be told at the cap (the runner's half: workrunner/tests/
+    test_work_reply_at_cap.py); told, the step stops at help with its own code."""
+    asked: dict[str, bool] = {}
+
+    class NoRoom(Ctx):
+        def work(self, call_key: str, brief: str, **kw: Any) -> dict[str, Any]:
+            asked[call_key] = bool(kw.get("reply_at_cap"))
+            if call_key == "read:0":
+                self.calls.append((call_key, kw.get("max_cost_micros")))
+                return dict(EMPTY)
+            if call_key == "read:0:again":
+                self.calls.append((call_key, kw.get("max_cost_micros")))
+                return {"ok": False, "error_code": job.OVER_CAP, "files": [], "usage_micros": 0}
+            return super().work(call_key, brief, **kw)
+
+    ctx = NoRoom(tmp_path)
+    step, outcome = run(ctx, until="read")
+    assert isinstance(outcome, NeedHelp) and outcome.stop_code == "read_again_over_cap", outcome
+    assert asked["read:0"] is False and asked["read:0:again"] is True
+
+
+def test_a_read_json_cut_short_is_no_usable_result_and_is_read_once_more(tmp_path: Path) -> None:
+    class CutShort(Ctx):
+        def work(self, call_key: str, brief: str, **kw: Any) -> dict[str, Any]:
+            if call_key == "read:0":
+                self.calls.append((call_key, kw.get("max_cost_micros")))
+                return {"ok": True, "files": [self.keep("read.json", b'{"pages": [')], "usage_micros": 700}
+            return super().work(call_key, brief, **kw)
+
+    ctx = CutShort(tmp_path)
+    step, outcome = run(ctx, until="read")
+    assert not isinstance(outcome, NeedHelp), outcome
+    assert _read_keys(ctx)[:2] == ["read:0", "read:0:again"]
