@@ -252,9 +252,9 @@ def test_a_document_the_seat_could_not_read_goes_back_failed_and_is_never_read(t
 def test_on_a_joint_matter_the_readers_see_its_plaintiffs_and_each_reads_name_goes_to_the_seat(
     tmp_path: Path, said: tuple[str | None, ...]
 ) -> None:
-    """Whose an event is, read by read, staged as each read named it: the seat's writer enters it only when the
-    reads' name matches exactly one tab, the first plaintiff's, and surfaces everything else
-    (runners/jobs/jobs/negotiation/plaintiff.py; tests/test_negotiation_joint_matter.py)."""
+    """Whose an event is, read by read, staged as each read named it: the seat's writer enters it on the tab
+    two of the three reads' names match, or on the first tab marked joint when two name no one, and surfaces
+    everything else (runners/jobs/jobs/negotiation/joint.py; tests/test_negotiation_joint_matter.py)."""
     two = {**PLAN["matters"][0]}
     two["tabs"] = [{**two["tabs"][0], "plaintiff_index": 0, "name": "Pat Client"},
                    {**two["tabs"][0], "plaintiff_index": 1, "name": "Sam Client", "rows": []}]  # fmt: skip
