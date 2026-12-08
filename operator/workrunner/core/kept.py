@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import errno
 import hashlib
 import os
 import re
@@ -37,7 +38,26 @@ from pathlib import Path
 from typing import Any
 
 from workrunner.core.runtime import CtxRefused, Runtime, StepRun
+from workrunner.ports.errors import WorkDeferred
 from workrunner.ports.kept import MAX_KEPT_BYTES, MAX_WORK_FILE_BYTES, PIECE_BYTES
+
+#: What a step's keep leaves free on the volume. A keep that would pass it, or that meets a full disk while
+#: it writes, is never a refused call the step fails on: the job goes back to the queue (``no_space``), the
+#: sitting ends, and nothing is half written (a chronology's exhibits filled a workspace volume, 2026-12-07,
+#: and the keep failed as "could not be stored: OSError").
+KEEP_SPARE_BYTES = 1024**3
+NO_SPACE = "no_space"
+
+
+def _room(rt: Runtime, need: int) -> None:
+    """Defer the job (``no_space``) unless the state directory's volume keeps its spare after ``need`` bytes."""
+    if shutil.disk_usage(rt.state_dir).free < need + KEEP_SPARE_BYTES:
+        raise WorkDeferred(NO_SPACE)
+
+
+def _full(exc: OSError) -> bool:
+    return exc.errno == errno.ENOSPC
+
 
 MAX_NAME_CHARS = 256
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -178,6 +198,7 @@ def ctx_keep(
         return _finish_part(rt, run, name, part, offset, decode(data_b64))
     data = decode(data_b64)
     sha = hashlib.sha256(data).hexdigest()
+    _room(rt, len(data))
     try:
         with _job_dir(rt.state_dir, run.job_id) as job:
             try:
@@ -187,8 +208,10 @@ def ctx_keep(
             if held is None or hashlib.sha256(held).hexdigest() != sha:
                 _write_at(job, sha, data)
     except OSError as exc:
-        # A full disk or a link where a directory should be: the step sees an error and its
-        # attempt fails as any refused call does. It must never reach the runner's loop.
+        # A link where a directory should be: the step sees an error and its attempt fails as any
+        # refused call does. A full disk defers the job. Neither may reach the runner's loop.
+        if _full(exc):
+            raise WorkDeferred(NO_SPACE) from exc
         raise CtxRefused(f"kept file {sha[:12]} could not be stored: {type(exc).__name__}") from exc
     return {"name": name, "sha256": sha, "size": len(data)}
 
@@ -225,15 +248,19 @@ def _write_piece(job: int, part: str, offset: int, data: bytes) -> int:
 def ctx_keep_piece(rt: Runtime, run: StepRun, part: str, offset: int, data_b64: str) -> int:
     """One piece, not the last, of a keep larger than one piece. Returns the part's size so far."""
     name, data = _part_name(part), decode(data_b64)
+    _room(rt, len(data))
     try:
         with _job_dir(rt.state_dir, run.job_id) as job:
             return _write_piece(job, name, int(offset), data)
     except OSError as exc:
+        if _full(exc):
+            raise WorkDeferred(NO_SPACE) from exc
         raise CtxRefused(f"kept file part could not be stored: {type(exc).__name__}") from exc
 
 
 def _finish_part(rt: Runtime, run: StepRun, name: str, part: str, offset: int, data: bytes) -> dict[str, Any]:
     tmp = _part_name(part)
+    _room(rt, len(data))
     try:
         with _job_dir(rt.state_dir, run.job_id) as job:
             try:
@@ -249,6 +276,8 @@ def _finish_part(rt: Runtime, run: StepRun, name: str, part: str, offset: int, d
                 _unlink_quietly(tmp, job)  # a refused or failed keep leaves no part behind
                 raise
     except OSError as exc:
+        if _full(exc):
+            raise WorkDeferred(NO_SPACE) from exc
         raise CtxRefused(f"kept file could not be stored: {type(exc).__name__}") from exc
     return {"name": name, "sha256": sha, "size": size}
 
@@ -362,6 +391,7 @@ def ctx_keep_file(rt: Runtime, run: StepRun, name: str, file: str) -> dict[str, 
         with os.fdopen(fd, "rb") as fh:
             if os.fstat(fh.fileno()).st_size > MAX_KEPT_BYTES:
                 raise CtxRefused(f"a kept file is at most {MAX_KEPT_BYTES} bytes")
+            _room(rt, os.fstat(fh.fileno()).st_size)  # before a byte is copied
             sha, size = _sha_of_open(fh)
             if size > MAX_KEPT_BYTES:  # it grew while it was read
                 raise CtxRefused(f"a kept file is at most {MAX_KEPT_BYTES} bytes")
@@ -369,6 +399,8 @@ def ctx_keep_file(rt: Runtime, run: StepRun, name: str, file: str) -> dict[str, 
             with _job_dir(rt.state_dir, run.job_id) as job:
                 _copy_open(job, sha, fh)
     except OSError as exc:
+        if _full(exc):
+            raise WorkDeferred(NO_SPACE) from exc
         raise CtxRefused(f"kept file could not be stored: {type(exc).__name__}") from exc
     finally:
         os.close(dir_fd)

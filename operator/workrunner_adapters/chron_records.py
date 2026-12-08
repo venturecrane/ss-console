@@ -48,7 +48,12 @@ The matter's files are pulled into the job's home on the workspace volume
 Nothing holds a matter in memory: one file is read at a time, a PDF's text is
 written by ``pdftotext`` to disk and split page by page from there, a file is
 hashed in pieces. The tools are the poppler programs the workspace image
-already carries (ops-machine/Dockerfile ``poppler-utils``).
+already carries (ops-machine/Dockerfile ``poppler-utils``), and for cutting pages
+the PDF library the jobs environment carries (``cut_pdf``): poppler's
+``pdfseparate`` copies every resource a page's dictionary names into that
+page, so on a scanned set whose pages share one resource dictionary each page
+cut weighed nearly the whole file, and ``pdfunite`` kept every copy (a real
+three-client matter's cuts reached 41 GB, 2026-12-07).
 """
 
 from __future__ import annotations
@@ -83,6 +88,11 @@ IMAGE_ESTIMATE = 512 * 1024
 SPARE_BYTES = 1024**3
 TOOL_TIMEOUT_S = 900
 CHUNK = 1 << 20
+#: A cut is never larger than its source, nor than its pages' share of the source times CUT_FACTOR plus
+#: CUT_FLOOR (room for a page's own large image, or a font every page uses): past that it is refused
+#: (``CutRefused``, ``cut_oversize``), never kept.
+CUT_FACTOR = 4
+CUT_FLOOR = 8 * 1024**2
 #: The reason codes a file is listed unread under, beside the pull's own (seat_errors ``why_not_read``).
 NOT_A_RECORD = "not_a_record_format"
 UNREADABLE_PDF = "pdf_unreadable"
@@ -104,6 +114,15 @@ class PdfTools(Protocol):
 
 class ToolFailed(RuntimeError):
     """A poppler program failed on a file: the file is listed unread, the rest go on."""
+
+
+class CutRefused(ToolFailed, ValueError):
+    """A cut that cannot be made as asked (``code``): the step is told, the cut is never kept. A ValueError
+    too, so the runner hands it to the step as a refused read, never as its own failure."""
+
+    def __init__(self, code: str, why: str) -> None:
+        super().__init__(f"{code}: {why}")
+        self.code = code
 
 
 class NoSpace(Exception):
@@ -175,21 +194,34 @@ class Poppler:
             raise ToolFailed("pdftoppm wrote no image")
 
     def cut(self, pdf: Path, pages: list[int], dest: Path) -> None:
-        work = dest.parent / f".cut-{dest.stem}"
-        shutil.rmtree(work, ignore_errors=True)
-        work.mkdir(parents=True)
-        try:
-            parts = []
+        cut_pdf(pdf, pages, dest)
+
+
+def cut_pdf(pdf: Path, pages: list[int], dest: Path) -> None:
+    """A PDF of ``pages`` of ``pdf`` in that order, sized to those pages: each page copied with the resources
+    it uses and no other (saved with ``clean``, which drops what a page's dictionary names and its contents
+    never draw, and ``garbage`` 4, which keeps one copy of a shared object and drops every unreferenced one).
+    Raises ToolFailed when the PDF library is absent or the file cannot be read; NoSpace when the volume
+    fills mid-write."""
+    try:
+        import pymupdf  # the adapters import without the PDF library; only a cut or a photo needs it
+    except ImportError as exc:
+        raise ToolFailed("no PDF library to cut pages") from exc
+    try:
+        with pymupdf.open(str(pdf)) as source, pymupdf.open() as out:
             for n in pages:
-                part = work / f"p{n}.pdf"
-                self._run(["pdfseparate", "-f", str(n), "-l", str(n), str(pdf), str(part)])
-                parts.append(str(part))
-            if len(parts) == 1:
-                shutil.copyfile(parts[0], dest)
-            else:
-                self._run(["pdfunite", *parts, str(dest)])
-        finally:
-            shutil.rmtree(work, ignore_errors=True)
+                out.insert_pdf(source, from_page=n - 1, to_page=n - 1)
+            out.save(str(dest), garbage=4, deflate=True, clean=True)
+    except OSError as exc:
+        dest.unlink(missing_ok=True)
+        if no_space(exc):
+            raise NoSpace("a cut could not be written") from exc
+        raise ToolFailed(type(exc).__name__) from exc
+    except (RuntimeError, ValueError, pymupdf.mupdf.FzErrorBase) as exc:
+        dest.unlink(missing_ok=True)
+        if "No space left" in str(exc):
+            raise NoSpace("a cut could not be written") from exc
+        raise ToolFailed("the file could not be cut") from exc
 
 
 def split_id(laid_name: str) -> tuple[str, str]:
