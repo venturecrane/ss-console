@@ -8,15 +8,26 @@ Steps (kind.toml declares them; this module and its neighbours run them):
    ``pages`` (code, unpaid): the allowance check on the records' and bills' pages, then the batch plan
    (plan.py). Over the allowance the declared question is asked and nothing is read until a plain yes; a
    no or anything else goes to a person. The plan and the brief version are saved in the result.
-3. ``read`` (agent): one run per batch under its own ceiling, key ``read:<n>``, values only (reading.py).
-   A settled batch replays free; the runner is asked before every batch whether to pause. A run that left
-   no result is run once more, key ``read:<n>:again`` (``read_batch``); only a second empty one goes to help.
-4. ``whose`` (code): whose each page is, what is kept, which merges stand (whose.py).
-5. ``write`` and 6. ``check`` (agents): write_check.py.
+3. ``read`` (agent): one records run per batch under its own ceiling, key ``records:<n>`` (brief ``records``),
+   reporting only each page's patient and birth date, for ``whose``, and the billed lines, for the worksheet
+   (reading.py). A settled batch replays free; the runner is asked before every batch whether to pause. A run
+   that left no result is run once more, key ``records:<n>:again`` (``read_batch``); only a second empty one
+   goes to help.
+4. ``whose`` (code): whose each page is, and the bills on the client's pages (whose.py).
+   ``labels``, ``visits``, ``facts`` and ``merge``: the client's pages labelled and cut into visits by code,
+   each visit's facts read as a list and merged (visit_steps.py, visit_facts.py).
+5. ``write``, ``revise`` and 6. ``check``: the firm's form and each visit's entry from its rows (or from the
+   prose writer for a visit with no row); the measured reviser reads each entry written from rows again
+   against the chunks its facts were read from, its additions checked and inserted by code (visit_revise.py);
+   ``check`` runs the page check on prose entries and builds the table's rows (visit_write.py).
 7. ``cite``, 8. ``exhibits``, 9. ``file`` (code; ``cite`` pays for its image reads): finish.py.
 
 An update (input ``revise``) plans only the files the covered record lacks and inserts its rows into the
 chronology as it stands on the matter (update.py).
+
+ONE METHOD. The inventory records ``visit_facts``. A job a seat planned on the retired gist method (or before
+methods were recorded) goes to a person at its next step after planning (``method_retired``): this code has
+no other way to make it.
 """
 
 from __future__ import annotations
@@ -26,7 +37,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import common, filing, finish, pages, plan, reading, sorting, whose, write_check
+from packs.law_ca.chronology import common, filing, finish, pages, plan, reading, sorting, whose
+from packs.law_ca.chronology import visit_facts, visit_revise, visit_steps, visit_write
 from workrunner.api import Ask, CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
 
@@ -70,7 +82,8 @@ def pages_step(ctx: Ctx) -> Outcome:
     """The records and bills to read (sorting.py), the allowance check on their pages, the batch plan."""
     listed = ctx.result_of("inventory")
     todo = [{**f, "pages": [pages.from_json(p) for p in f["pages"]]} for f in listed["todo"]]
-    read, aside = sorting.split(todo, ctx.result_of("sort")["sorted"])
+    judged = ctx.result_of("sort")["sorted"]
+    read, aside = sorting.split(todo, judged)
     if not read:
         return NeedHelp("no_records", tried=f"{len(aside)} files, none of them medical records or bills")
     count = pages.page_count(read)
@@ -79,17 +92,26 @@ def pages_step(ctx: Ctx) -> Outcome:
         return held
     folder = Path(str(ctx.read("records", {"matter": _matter(ctx)})["path"]))
     flat = [p for f in read for p in f["pages"]]
-    batches = [plan.keep_batch(ctx, folder, n, b) for n, b in enumerate(plan.batches(flat))]
+    batches: list[dict[str, Any]] = []
+    unshown: list[dict[str, Any]] = []
+    for planned_batch in plan.batches(flat):
+        made = plan.keep_batch(ctx, folder, len(batches), planned_batch)
+        unshown += made.pop("unshown")
+        if made["pages"]:
+            batches.append(made)
     return Done(
         {
             "briefs": listed["briefs"],
+            "method": common.method(listed),
             "inventory": listed["inventory"],
             "files": sorting.listed(read),
             "set_aside": aside,
+            "bills": sorting.bills(read, judged),
             "not_read": listed["not_read"],
             "words": sorting.word_notes(listed["words"], ctx.result_of("sort")["sorted"]),
             "duplicates": listed["duplicates"],
             "batches": batches,
+            "unshown": unshown,
             "pages": count,
             "pages_left": ctx.inputs()["pages_left"],
         }
@@ -99,7 +121,7 @@ def pages_step(ctx: Ctx) -> Outcome:
 #: The keys a batch's runs go under: its first, and the one more run a run that left no result gets. A run
 #: that left no result is settled as its key's answer (it replays as a failure), so the one more run needs
 #: a key of its own; it is a new paid run inside the job's cap, and it too replays once settled.
-READ_KEYS = ("read:{n}", "read:{n}:again")
+RECORDS_KEYS = ("records:{n}", "records:{n}:again")
 
 
 def _empty(ctx: Ctx, reply: dict[str, Any]) -> bool:
@@ -113,12 +135,12 @@ def _empty(ctx: Ctx, reply: dict[str, Any]) -> bool:
 
 def read_batch(ctx: Ctx, n: int, brief: str, reads: list[Any]) -> tuple[dict[str, Any], int, bool]:
     """Batch ``n``'s run: its reply, what its runs cost, and whether it was run a second time. At most two
-    runs, bounded by ``READ_KEYS``: a second empty run is the batch's answer and goes to help as before.
+    runs, bounded by ``RECORDS_KEYS``: a second empty run is the batch's answer and goes to help as before.
 
     The one more run reserves under the job's cap like any other: when the cap has no room for it, the firm is
     asked the cost question, as for any run the cap refuses (test_real_kind_case.py pins this)."""
     spent, again = 0, False
-    for key in READ_KEYS:
+    for key in RECORDS_KEYS:
         reply = ctx.work(
             key.format(n=n),
             brief,
@@ -127,7 +149,7 @@ def read_batch(ctx: Ctx, n: int, brief: str, reads: list[Any]) -> tuple[dict[str
             max_cost_micros=common.READ_CEILING_MICROS,
         )
         spent += common.usage(reply)
-        if not _empty(ctx, reply) or key == READ_KEYS[-1]:
+        if not _empty(ctx, reply) or key == RECORDS_KEYS[-1]:
             return reply, spent, again
         again = True
     raise AssertionError("unreachable: the last key returns")
@@ -136,7 +158,7 @@ def read_batch(ctx: Ctx, n: int, brief: str, reads: list[Any]) -> tuple[dict[str
 def read_step(ctx: Ctx) -> Outcome:
     """One saved run per batch. A pause between batches is not an attempt; a usage limit is the runner's."""
     planned = ctx.result_of("pages")
-    brief = common.brief("read", planned["briefs"])
+    brief = common.brief("records", planned["briefs"])
     out: list[dict[str, Any]] = []
     spent = 0
     again: list[int] = []
@@ -163,7 +185,13 @@ def whose_step(ctx: Ctx) -> Outcome:
     reported: dict[str, dict[str, Any]] = {}
     for batch in read["batches"]:
         reported.update(batch["pages"])
-    files = [{"file": f["file"], "pages": f["pages"]} for f in planned["files"]]
+    # A page the seat could not render was never read: the notes name it apart, never as a page whose
+    # reader named no one.
+    unshown = {pages.key(u["file"], u["page"]) for u in planned.get("unshown") or []}
+    files = [
+        {"file": f["file"], "pages": [p for p in f["pages"] if pages.key(f["file"], p["page"]) not in unshown]}
+        for f in planned["files"]
+    ]
     inputs = ctx.inputs()
     client = {"name": inputs["client_name"], "birth_date": inputs.get("client_birth_date")}
     client["other_names"] = inputs.get("client_other_names") or []
@@ -180,6 +208,12 @@ def whose_step(ctx: Ctx) -> Outcome:
     return Done({**done, "unnamed_files": whose.unnamed_files(verdicts)})
 
 
+#: The steps after planning: a job planned on a method this code no longer has goes to a person at the first.
+AFTER_PLANNING = frozenset(
+    {"read", "whose", "labels", "visits", "facts", "merge", "write", "revise", "check", "cite", "file"}
+)
+
+
 class Chronology:
     """The kind's steps, with its words from the kind's folder."""
 
@@ -192,8 +226,13 @@ class Chronology:
             "pages": pages_step,
             "read": read_step,
             "whose": whose_step,
-            "write": write_check.write_step,
-            "check": write_check.check_step,
+            "labels": visit_steps.labels_step,
+            "visits": visit_steps.visits_step,
+            "facts": visit_facts.facts_step,
+            "merge": visit_facts.merge_step,
+            "write": visit_write.write_visits,
+            "revise": visit_revise.revise_step,
+            "check": visit_write.check_visits,
             "cite": lambda ctx: finish.cite_step(ctx, self.words),
             "exhibits": lambda ctx: finish.exhibits_step(ctx, self.words),
             "file": lambda ctx: filing.file_step(ctx, self.words),
@@ -202,6 +241,8 @@ class Chronology:
     def run_step(self, step_id: str, ctx: Ctx) -> Outcome:
         if ctx.should_pause():
             return Retry()
+        if step_id in AFTER_PLANNING and (planned := common.method(ctx.result_of("pages"))) != common.VISIT_FACTS:
+            return NeedHelp(common.METHOD_RETIRED, tried=f"planned on the {planned} method")
         try:
             return self.steps[step_id](ctx)
         except common.BriefTooNew as exc:

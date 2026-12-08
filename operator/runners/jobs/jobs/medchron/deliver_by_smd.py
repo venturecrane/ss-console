@@ -19,7 +19,8 @@ writes as SMD's hand delivery, with four differences, each a gate of the move:
   per file, pages, cost), never the row's state, so a lost answer's repeat
   finishes a delivery cut short, or finds it already recorded (exit 0, nothing
   written, no second wake, no second reply).
-* PAGES: ``read`` lists each covered file's pages; one with none is refused. The
+* PAGES: ``read`` lists each covered file's pages; one with none is refused
+  unless ``covered_unread`` names it (no page of it could be rendered). The
   row's ``pages`` is their total, and THAT debits the cycle allowance
   (``medchron_ledger._DEBITS_SQL``: a delivery recorded with ``pages_debit``, at any cents, in its
   job's cycle, once per piece of work). An update lists only what it read; a
@@ -143,13 +144,29 @@ def _page_list(pages: Any) -> bool:
     )
 
 
+def _covered_unread(rec: dict[str, Any]) -> set[str]:
+    """``covered_unread``: the covered files none of whose pages could be read
+    (the seat's renderer failed on every page; the review notes name each page
+    to be read by hand). Optional; each a file id, once."""
+    raw = rec.get("covered_unread", [])
+    ids = [str(x).strip() for x in raw] if isinstance(raw, list) and all(isinstance(x, str) for x in raw) else None
+    if ids is None or not all(ids) or len(set(ids)) != len(ids):
+        raise Refused(
+            "record.covered_unread must list file ids, each once: covered files none of whose pages could be read"
+        )
+    return set(ids)
+
+
 def _read_pages(rec: dict[str, Any], covered: list[Any]) -> dict[str, int]:
     """``read``: the pages read of each covered file, as ``{file id: pages}``.
 
-    Every covered file is read on at least one page, and every file read is
-    covered: a covered file with no pages would be skipped by the next update
-    with none of it read, and pages read of a file the record does not cover
-    would be paid for and read again."""
+    Every covered file is read on at least one page or named in
+    ``covered_unread``, and every file read is covered: a covered file with no
+    pages and no such name would be skipped by the next update with none of it
+    read, and pages read of a file the record does not cover would be paid for
+    and read again. A file whose every page could not be read is named, so the
+    next update does not read it again (third review, 2026-12-08)."""
+    unread = _covered_unread(rec)
     raw = rec.get("read")
     if not isinstance(raw, list):
         raise Refused("record.read must list each covered file with the pages read: [{file_id, pages}]")
@@ -163,11 +180,13 @@ def _read_pages(rec: dict[str, Any], covered: list[Any]) -> dict[str, int]:
         if not _page_list(item.get("pages")):
             raise Refused(f"record.read file {fid} must list the pages read: page numbers from 1, each once")
         out[fid] = len(item["pages"])
+    if unread & set(out):
+        raise Refused(f"record.covered_unread names file {sorted(unread & set(out))[0]}, which record.read lists read")
     want = {str(x).strip() for x in covered}
-    if set(out) != want:
-        missing, extra = sorted(want - set(out)), sorted(set(out) - want)
+    if set(out) | unread != want:
+        missing, extra = sorted(want - set(out) - unread), sorted((set(out) | unread) - want)
         raise Refused(
-            "record.read and record.covered.covered must name the same files"
+            "record.read and record.covered_unread must name the files record.covered.covered names"
             + (f"; covered with no pages read: {missing[0]}" if missing else "")
             + (f"; read but not covered: {extra[0]}" if extra else "")
         )
@@ -233,6 +252,9 @@ def parse_record(rec: Any, *, workrunner: bool = False) -> dict[str, Any]:
         raise Refused("record.cents is 0 with pages read on a metered run: the run's recorded cost is required")
     delivery["metered"] = metered
     delivery["pages_read"] = read
+    unread = _covered_unread(rec)
+    if unread:
+        delivery["covered_unread"] = sorted(unread)
     # The review notes' counts the reply states (``delivered_matter.medchron``), each
     # optional: counts only, never a row or a file name.
     counts = {k: _int(rec, k) for k in NOTE_COUNTS if k in rec}

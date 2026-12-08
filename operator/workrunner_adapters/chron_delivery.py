@@ -2,9 +2,10 @@
 
 The record (seat_chron ``chron_deliver``, runners/jobs/jobs/medchron/deliver_by_smd.py ``--by workrunner``):
 the folder and every file filed and read back (its id, size and sha256), the exhibits among them, the
-covered set (a file counts as covered only when the kind's file step says every page of it is in a settled
-batch), the pages read of each covered file (what the cycle allowance is debited), and the run's own cost in
-cents. Dry run first, then the digest confirmed; a lost answer is asked again with the same digest, which
+covered set (a file counts as covered only when the kind's file step says every page of it is settled: read
+in a settled batch, or one the seat could not render), the pages read of each covered file (what the cycle
+allowance is debited), the covered files none of whose pages was read (``covered_unread``), and the run's
+own cost in cents. Dry run first, then the digest confirmed; a lost answer is asked again with the same digest, which
 the seat finds already recorded, so nothing is recorded or sent twice.
 """
 
@@ -71,22 +72,22 @@ def record_of(s: Sitting) -> dict[str, Any] | str:
         for key, value in note_counts(results).items():
             counts[key] += value
     records = s.home / "inputs" / "records"
-    rows, uncovered, pulled = matter_rows(records, s.facts.get("covered") if s.update else [], covered, read)
+    cov = matter_rows(records, s.facts.get("covered") if s.update else [], covered, read)
     cents = math.ceil(sum(s.spent(str(u["unit"])) for u in s.units) / 10_000)
     record: dict[str, Any] = {
         "folder_id": folder,
         "files": files,
-        "covered": {
-            "covered": [r["file_id"] for r in rows],
-            "uncovered": uncovered,
-            "pulled": pulled,
-        },
-        "read": rows,
+        "covered": {"covered": cov["covered"], "uncovered": cov["uncovered"], "pulled": cov["pulled"]},
+        "read": cov["read"],
         "cents": cents,
         # Whether any of the job's agent runs billed the firm's key (the wrapper of an image from before the
         # subscription path): the seat then requires its cost, as it always did.
         "metered": s.ran_metered(),
     }
+    if cov["covered_unread"]:
+        # Covered with no page read (every page the seat could not render): named, so the seat can tell them
+        # from a covered file whose reading went missing, which it refuses.
+        record["covered_unread"] = cov["covered_unread"]
     if exhibits:
         record["exhibits"] = exhibits
     record |= counts  # the reply states each, pointing to the review notes (deliver_by_smd ``NOTE_COUNTS``)
@@ -113,15 +114,19 @@ def note_counts(results: dict[str, Any]) -> dict[str, int]:
     }
 
 
-def matter_rows(
-    records: Path, prior: Any, covered: set[str], read: dict[str, set[int]]
-) -> tuple[list[dict[str, Any]], list[str], int]:
-    """The record's read rows, uncovered ids and count, by the MATTER's file ids.
+def matter_rows(records: Path, prior: Any, covered: set[str], read: dict[str, set[int]]) -> dict[str, Any]:
+    """The record's coverage by the MATTER's file ids: ``covered`` (every member covered), ``read`` (the
+    debit rows: each covered member with the pages read of it), ``covered_unread`` (covered members none of
+    whose pages was read), ``uncovered`` and ``pulled`` (how many members).
 
     A file of the records laid out from a saved email (``parent_file_id``) is the email's: the email is
     covered only when every file laid out from it is, and its pages are counted after each file's
-    ``page_offset``. A file counts as covered only when the kind's file step says every page of it is in a
-    settled batch; pages read of a file not covered are not debited, and it stays for the next update.
+    ``page_offset``. A file counts as covered when the kind's file step says so: every page of it read in a
+    settled batch, or one the seat could not render (which fails every time). Pages read of a file not
+    covered are not debited, and it stays for the next update. A member is covered from its files alone,
+    whether or not any page of it was read: an email whose readable attachment was read and debited, and
+    whose other attachment no page of could be rendered, is covered, so the next update neither reads nor
+    debits it again (third review, 2026-12-08).
     """
     manifest = json.loads((records / chron_records.MANIFEST).read_text(encoding="utf-8"))
     before = set(chron_records.expand_covered(records, list(prior or [])))
@@ -129,7 +134,7 @@ def matter_rows(
     for f in manifest["files"]:
         if f.get("file_id") and int(f["page_count"]) and f["file_id"] not in before:
             members.setdefault(str(f.get("parent_file_id") or f["file_id"]), []).append(f)
-    rows = []
+    rows, unread = [], []
     for mid in sorted(members):
         kids = members[mid]
         if not all(f["file_id"] in covered for f in kids):
@@ -137,8 +142,16 @@ def matter_rows(
         pages = {int(f.get("page_offset") or 0) + p for f in kids for p in read.get(f["file_id"], set())}
         if pages:
             rows.append({"file_id": mid, "pages": sorted(pages)})
-    done = {r["file_id"] for r in rows}
-    return rows, sorted(set(members) - done), len(members)
+        else:
+            unread.append(mid)
+    done = {r["file_id"] for r in rows} | set(unread)
+    return {
+        "covered": sorted(done),
+        "read": rows,
+        "covered_unread": unread,
+        "uncovered": sorted(set(members) - done),
+        "pulled": len(members),
+    }
 
 
 def deliver(s: Sitting) -> str:

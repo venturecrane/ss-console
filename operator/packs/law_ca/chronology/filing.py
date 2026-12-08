@@ -17,7 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import pages, paper, update, values
+from packs.law_ca.chronology import finish, pages, paper, update, values, visit_steps
 from packs.law_ca.chronology.table import TableError
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
@@ -42,9 +42,8 @@ def _label(cells: list[str], spec: dict[str, Any]) -> str:
 
 def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
     """Everything the review notes list, in code's values; paper.py puts the kind's sentences to them."""
-    held, written = ctx.result_of("whose"), ctx.result_of("write")
-    cited, checked, made = ctx.result_of("cite"), ctx.result_of("check"), ctx.result_of("exhibits")
-    by_id = {e["id"]: e for e in held["entries"]}
+    held, written = ctx.result_of("whose"), finish.written(ctx)
+    cited, made = ctx.result_of("cite"), ctx.result_of("exhibits")
     unconfirmed = [
         {**_where(c), "field": c["field"], "written": _shown(c["field"], c["written"])}
         | ({"matched": c["matched"]} if c.get("matched") else {})
@@ -57,17 +56,6 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
         for b in cited["billing"]
         if b["unconfirmed"]
     ]
-    refused = []
-    for r in held["refused"]:
-        a, b = by_id.get(r["a"]), by_id.get(r["b"])
-        if a and b:
-            dates = {"date_a": values.us_date(a["date"]), "date_b": values.us_date(b["date"])}
-            refused.append({"code": r["code"], **dates, "provider_a": a["provider"], "provider_b": b["provider"]})
-    rows = written["rows"]
-    checker = [
-        {"code": f["code"], "row": _label(rows[f["row"] - 1]["cells"], written) if f["row"] else ""}
-        for f in checked["findings"]
-    ]
     return {
         "unconfirmed": unconfirmed,
         "from_image": [
@@ -75,22 +63,40 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
             for r in cited["rows"]
             if r["from_image"]
         ],
-        "left_out": [{**_where(f), "code": f["code"]} for f in held["left_out"]],
+        "left_out": [{**_where(f), "code": f["code"]} for f in held["left_out"]]
+        + [{**_where(u), "code": "unrenderable"} for u in ctx.result_of("pages").get("unshown") or []]
+        + visit_steps.left_out(ctx),
         "unnamed_files": [{"file": f} for f in held["unnamed_files"]],
         "unreported_kept": held["unreported_kept"],
         "co_clients": [
             {"name": name, "pages": sum(len(f["pages"]) for f in files)}
             for name, files in held["co_client_pages"].items()
         ],
-        "refused_merges": refused,
-        "not_written": [{"date": values.us_date(m["date"]), "provider": m["provider"]} for m in cited["not_written"]],
-        "checker": checker,
+        "not_written": [_visit(m, words) for m in cited["not_written"]],
+        "empty_reads": [_visit(m, words) for m in visit_steps.empty_reads(ctx)],
+        "unshown": _unshown(ctx),
         "exhibits_too_large": made["too_large"],
         "set_aside": ctx.result_of("pages")["set_aside"],
         "not_read": ctx.result_of("pages")["not_read"],
         "words": ctx.result_of("pages")["words"],
         "duplicates": _duplicates(ctx.result_of("pages")),
     }
+
+
+def _unshown(ctx: Ctx) -> list[dict[str, Any]]:
+    """Each page read whose picture could not be made to check its entries against (cite, check), once."""
+    out: list[dict[str, Any]] = []
+    for step in ("cite", "check"):
+        for u in ctx.result_of(step).get("unshown") or []:
+            page = {"file": u["file"], "page": u["page"]}
+            if page not in out:
+                out.append(page)
+    return out
+
+
+def _visit(m: dict[str, Any], words: dict[str, str]) -> dict[str, str]:
+    """A visit as a notes line names it: its date as written ('' when it has none) and its provider."""
+    return {"date": values.us_date(m["date"]) if m["date"] else "", "provider": m["provider"] or words["no_facility"]}
 
 
 def _duplicates(planned: dict[str, Any]) -> list[dict[str, Any]]:
@@ -101,7 +107,7 @@ def _duplicates(planned: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _chronology(ctx: Ctx, words: dict[str, str]) -> tuple[bytes, str, str | None]:
     """The chronology's bytes, its name, and the delivered file it is a new version of (None when new)."""
-    written, rows = ctx.result_of("write"), ctx.result_of("cite")["rows"]
+    written, rows = finish.written(ctx), ctx.result_of("cite")["rows"]
     columns = written["columns"]
     if ctx.inputs().get("revise") is not True:
         name = words["chronology_file"].format(client=ctx.inputs()["client_name"])
@@ -113,13 +119,23 @@ def _chronology(ctx: Ctx, words: dict[str, str]) -> tuple[bytes, str, str | None
 
 
 def _covered(planned: dict[str, Any], read: dict[str, Any]) -> list[dict[str, Any]]:
-    """Each planned file whose every page is in a settled batch, with the pages read of it."""
-    settled = {pages.key(p["file"], p["page"]) for b in planned["batches"] for p in b["pages"]}
-    settled = settled if len(read["batches"]) == len(planned["batches"]) else set()
+    """Each planned file whose every page is settled, with the pages read of it (what is debited).
+
+    A page is settled when it is in a settled batch, or when the seat could not render it (``unshown``): such
+    a page fails every time, and leaving its file uncovered had every later update read the file's other
+    pages again, paid for, and insert their visits twice (second review, 2026-12-08). It is never debited:
+    ``pages`` lists only the pages read. The notes name it to be read by hand. A file every page of which is
+    unshown is covered with no page read (``pages`` empty): nothing of it is debited, and no later update
+    plans it again, nor counts its pages against the allowance (third review, 2026-12-08).
+    """
+    done = len(read["batches"]) == len(planned["batches"])
+    was_read = {pages.key(p["file"], p["page"]) for b in planned["batches"] for p in b["pages"]} if done else set()
+    unshown = {pages.key(u["file"], u["page"]) for u in planned.get("unshown") or []} if done else set()
     out = []
     for f in planned["files"]:
-        numbers = [p["page"] for p in f["pages"]]
-        if all(pages.key(f["file"], n) in settled for n in numbers):
+        keys = {p["page"]: pages.key(f["file"], p["page"]) for p in f["pages"]}
+        numbers = [n for n, k in keys.items() if k in was_read]
+        if all(k in was_read or k in unshown for k in keys.values()):
             out.append({"file": f["file"], "file_id": f["file_id"], "pages": numbers} | _email(f))
     return out
 
@@ -132,7 +148,8 @@ def _email(f: dict[str, Any]) -> dict[str, Any]:
 
 
 def _usage(ctx: Ctx) -> int:
-    return sum(int(ctx.result_of(s).get("usage_micros") or 0) for s in ("read", "write", "check", "cite"))
+    steps = ("read", "labels", "facts", "write", "revise", "check", "cite")
+    return sum(int(ctx.result_of(s).get("usage_micros") or 0) for s in steps)
 
 
 def file_step(ctx: Ctx, words: dict[str, str]) -> Outcome:

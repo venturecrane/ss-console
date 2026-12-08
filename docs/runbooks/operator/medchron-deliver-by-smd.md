@@ -167,6 +167,11 @@ What differs from SMD's hand delivery:
 - **Pages, and what debits the cycle.** The record adds `read`, one entry per
   covered file: `{"file_id": "<id>", "pages": [1, 2, 3]}`. A covered file with
   no pages, a page listed twice, or a file read that is not covered is refused.
+  The one exception is a covered file none of whose pages the workspace could
+  render: the record names it in `covered_unread` (a list of file ids, none of
+  them in `read`), it is recorded covered so no later update reads it again,
+  and it debits nothing. The review notes name each of its pages to be read by
+  hand.
   The row's `pages` is the total of `read` (a `pages` given must agree), and
   `documents`, when absent, is the number of files read. The row's pages are
   what move the firm's cycle allowance: they count against the cycle the job

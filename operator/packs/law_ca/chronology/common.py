@@ -8,8 +8,16 @@ from pathlib import Path
 from typing import Any
 
 #: The brief version a job is planned with; recorded in the ``pages`` result and used for the whole job,
-#: so a release that adds read_v2.txt never changes a running job's requests (named risk 2).
-BRIEFS = "v3"
+#: so a release that adds a brief never changes a running job's requests (named risk 2).
+BRIEFS = "v4"
+
+#: How a chronology is made: ONE method, ``visit_facts``, cuts the client's pages into visits by code and reads
+#: each visit's facts as a list (visit_steps.py, visit_write.py), for a new chronology and an update alike. The
+#: inventory records it. ``gist``, the retired method (each batch read into short entries), is named only to
+#: recognise a job a seat planned on it before it was removed: that job goes to a person (METHOD_RETIRED).
+GIST, VISIT_FACTS = "gist", "visit_facts"
+#: The help stop of a job planned on a method this code no longer has (kind.toml [stops]).
+METHOD_RETIRED = "method_retired"
 BRIEF_DIR = Path(__file__).resolve().parent / "briefs"
 
 #: One read batch's own ceiling (about 150 text pages or 40 image pages): it reserves this, never the
@@ -23,6 +31,15 @@ SORT_TIMEOUT_S = 1800
 IMAGE_CEILING_MICROS = 3_000_000
 WRITE_CEILING_MICROS = 60_000_000
 CHECK_CEILING_MICROS = 40_000_000
+
+#: The visit-facts method's runs: a label run of 10 pages, a transcription of about 20 page pictures, a facts or
+#: gap run of at most 12 pages, one entry's write, repair or shorten, the page check's repair, the firm's form.
+LABEL_CEILING_MICROS = 3_000_000
+TRANSCRIBE_CEILING_MICROS = 4_000_000
+FACTS_CEILING_MICROS = 4_000_000
+VISIT_WRITE_CEILING_MICROS = 4_000_000
+REPAIR_CEILING_MICROS = 4_000_000
+FORM_CEILING_MICROS = 6_000_000
 
 READ_TIMEOUT_S = 3600
 IMAGE_TIMEOUT_S = 1800
@@ -45,7 +62,7 @@ def _number(version: str) -> int:
 
 def brief(name: str, version: str) -> str:
     """A brief's text as it stood at the version the job was planned with: the brief of that version, or
-    of the latest version before it when that brief did not change (image_v2 came with v2; read_v1 did not).
+    of the latest version before it when that brief did not change (image_v2 came with v2; sort_v1 did not change at v2).
 
     A version newer than ``BRIEFS`` raises BriefTooNew, never a quiet older brief: the requests it settled
     were made with that version's words, and running another would change every one and pay for each again.
@@ -55,7 +72,8 @@ def brief(name: str, version: str) -> str:
     held = sorted(
         (_number(p.stem.rsplit("_", 1)[1]), p)
         for p in BRIEF_DIR.glob(f"{name}_v*.txt")
-        if p.stem.rsplit("_", 1)[1][1:].isdigit()
+        # The glob for "write" also finds write_visit_v4: only this brief's own versions count.
+        if p.stem.rsplit("_", 1)[0] == name and p.stem.rsplit("_", 1)[1][1:].isdigit()
     )
     usable = [p for n, p in held if n <= _number(version)]
     if not usable:
@@ -95,3 +113,9 @@ def keep_json(ctx: Any, name: str, value: Any) -> dict[str, Any]:
 def usage(reply: dict[str, Any]) -> int:
     value = reply.get("usage_micros")
     return value if type(value) is int and value > 0 else 0
+
+
+def method(planned: dict[str, Any]) -> str:
+    """The method a job was planned with (its ``inventory`` or ``pages`` result); a job planned before methods
+    were recorded is ``gist``."""
+    return str(planned.get("method") or GIST)

@@ -175,7 +175,7 @@ def judge_seen(
         return judge(field, written, has_text, text_values, None if seen is None else numbers)
     if field == "date":
         ok = written is not None and written in service_dates(seen)
-        matched = None if ok else other_dates(seen).get(written)
+        matched = None if ok or written is None else other_dates(seen).get(written)
     else:
         ok = any(c == written and (d is None or line_date is None or d == line_date) for c, d in charges(seen))
         matched = None if ok else other_amounts(seen).get(written)

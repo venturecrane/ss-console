@@ -44,6 +44,15 @@ left_out_other_patient = "{where} names another patient (a different name or bir
 left_out_unnamed_page = "{where} names no patient and follows a page of another patient (or nothing in its file names the client), so it was left out."
 left_out_name_unclear = "{where} names the patient too partly to tell whose it is and was left out."
 left_out_not_reported = "{where} could not be read for whose it is and was left out."
+left_out_unrenderable = "{where} could not be opened as a picture, so it was not read. Read this page by hand."
+
+heading_unshown = "Pages not checked against their picture"
+unshown_line = "{where} could not be opened as a picture, so its entries were not checked against the page image."
+
+left_out_transcription_failed = "{where} has no text layer and could not be read from its image, so it is in no entry. Read it by hand."
+left_out_nonrecord = "{where} is not a medical record page (one of the firm's non-record pages, such as a cover sheet), so it is in no entry."
+left_out_undated = "{where} names no date of service and no visit took it, so it is in no entry. Check whether it belongs."
+left_out_partial = "{where}: some of its lines belong to no visit, so they are in no entry. Check whether they belong."
 
 heading_unnamed_files = "No patient name printed"
 unnamed_file_line = "{file} prints no patient name on any page; it was read as the client's records. Confirm it is hers."
@@ -54,24 +63,18 @@ unreported_kept_line = "{where}: the reader did not report a patient name for th
 heading_co_clients = "The other client's records"
 co_client_line = "{pages} pages are {name}'s records and are in that client's chronology, not this one."
 
-heading_refused_merges = "Entries kept apart"
-merge_different_dates = "Two entries were kept as separate visits because their dates differ ({date_a} and {date_b})."
-merge_different_providers = "Two entries of {date_a} were kept as separate visits because their providers differ ({provider_a}; {provider_b})."
-
 heading_not_written = "Visits not in the chronology"
 not_written_line = "A visit of {date} ({provider}) was read from the records but is not in the chronology; check whether it belongs."
+not_written_undated_line = "A visit with no date of service ({provider}) was read from the records but is not in the chronology; check whether it belongs."
+no_facility = "no facility named"
 
-heading_checker = "From the independent check"
-check_not_on_page = "The entry of {row} may state something its pages do not show."
-check_wrong_date = "The entry of {row} may carry the wrong date."
-check_wrong_provider = "The entry of {row} may name the wrong provider."
-check_another_patient = "The entry of {row} may cite a page of another person's record."
-check_misleading = "The entry of {row} may leave out something on its pages that changes its meaning."
-check_unclassified = "The independent check raised a concern about the entry of {row}; read it against its pages."
-check_could_not_read = "The independent check did not finish; review the chronology against its pages by hand."
+heading_empty_reads = "Readings that returned nothing"
+empty_read_line = "The visit of {date} ({provider}): its second read returned nothing; check that this visit is complete."
+empty_read_undated_line = "The visit with no date of service ({provider}): its second read returned nothing; check that this visit is complete."
 
 heading_exhibits_too_large = "Exhibits not made"
 exhibit_too_large_line = "{where} is too large a page to make into an exhibit; it is cited in the chronology."
+exhibit_unreadable_line = "{where} could not be cut from its file to make into an exhibit; it is cited in the chronology."
 
 heading_set_aside = "Files not read"
 set_aside_correspondence = "{file} was not read: it looks like correspondence, not a medical record or bill."
