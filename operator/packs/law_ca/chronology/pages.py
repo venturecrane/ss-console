@@ -111,14 +111,33 @@ def own_delivery(folder: Path) -> list[str]:
     return names
 
 
-def picture(ctx: Any, folder: Path, page: Page) -> tuple[bytes, str]:
-    """A page's picture and its extension: the file itself for a picture, else rendered by the seat on request."""
+#: The words of the seat's refusal of a page it cannot make a picture of (workrunner_adapters chron_pages).
+UNRENDERABLE = "page_unrenderable"
+
+
+def picture(ctx: Any, folder: Path, page: Page) -> tuple[bytes, str] | None:
+    """A page's picture and its extension: the file itself for a picture, else rendered by the seat on request.
+
+    None when the seat refuses to render it (``page_unrenderable``): the page's own failure, never the
+    job's. The caller leaves the page out of what it shows and records it (``unshown``); the review notes
+    name it (review, 2026-12-07: the failure set the whole job aside).
+    """
     if page.image is not None:
         path = folder / page.image
     else:
         query = {"matter": ctx.inputs()["matter"], "file": page.file, "page": page.page}
-        path = Path(str(ctx.read("page_image", query)["path"]))
+        try:
+            path = Path(str(ctx.read("page_image", query)["path"]))
+        except Exception as exc:  # a refused read reaches the step as an error of the pipe's own type
+            if UNRENDERABLE not in str(exc):
+                raise
+            return None
     return path.read_bytes(), path.suffix or ".img"
+
+
+def where(page: Page) -> dict[str, Any]:
+    """A page as the review notes name it."""
+    return {"file": page.file, "page": page.page}
 
 
 def inventory(folder: Path) -> list[dict[str, Any]]:

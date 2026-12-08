@@ -41,6 +41,8 @@ class Pages:
         self.seen: dict[str, dict[str, Any]] = {}
         self.spent = 0
         self.runs = 0
+        #: Pages wanted whose picture the seat could not make: read as nothing seen, and named in the notes.
+        self.unshown: list[dict[str, Any]] = []
 
     def text(self, k: str) -> str | None:
         page = self.pages[k]
@@ -50,17 +52,27 @@ class Pages:
         if k not in self.wanted:
             self.wanted.append(k)
 
-    def _image(self, k: str, n: int) -> dict[str, Any]:
-        """The page's picture kept for a run, under images/<n>; the seat renders one on request."""
-        data, suffix = pages.picture(self.ctx, self.folder, self.pages[k])
-        return dict(self.ctx.keep(f"images/{n:05d}{suffix}", data))
+    def _shown(self, wanted: list[str]) -> list[tuple[str, dict[str, Any]]]:
+        """Each wanted page's picture kept under images/<n>, the seat rendering one on request; a page it
+        cannot render is seen as nothing (which confirms nothing) and listed unshown."""
+        out: list[tuple[str, dict[str, Any]]] = []
+        for k in wanted:
+            shown = pages.picture(self.ctx, self.folder, self.pages[k])
+            if shown is None:
+                self.seen[k] = {}
+                self.unshown.append(pages.where(self.pages[k]))
+                continue
+            out.append((k, dict(self.ctx.keep(f"images/{len(out):05d}{shown[1]}", shown[0]))))
+        return out
 
     def read_images(self) -> None:
         """One run per group of wanted pages, in page order; what each saw, by page."""
         order = sorted(self.wanted, key=lambda k: (self.pages[k].file, self.pages[k].page))
         for g in range(0, len(order), IMAGE_GROUP):
-            group = order[g : g + IMAGE_GROUP]
-            refs = [self._image(k, n) for n, k in enumerate(group)]
+            kept = self._shown(order[g : g + IMAGE_GROUP])
+            if not kept:
+                continue
+            group, refs = [k for k, _ in kept], [r for _, r in kept]
             listed = [
                 {"file": self.pages[k].file, "page": self.pages[k].page, "image": r["name"]}
                 | {"numbers_too": not self.pages[k].has_text}
@@ -193,7 +205,15 @@ def cite_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
     written_ids = {e for r in rows for e in r["entries"]}
     missing = [{"date": e["date"], "provider": e["provider"]} for e in held["entries"] if e["id"] not in written_ids]
     done = {"rows": finished, "checks": checks, "billing": billing, "not_written": missing}
-    return Done({**done, "image_reads": len(src.seen), "image_runs": src.runs, "usage_micros": src.spent})
+    return Done(
+        {
+            **done,
+            "image_reads": len(src.seen),
+            "image_runs": src.runs,
+            "unshown": src.unshown,
+            "usage_micros": src.spent,
+        }
+    )
 
 
 def exhibits_step(ctx: Ctx, words: dict[str, str]) -> Outcome:

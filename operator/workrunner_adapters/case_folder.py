@@ -72,21 +72,13 @@ class CaseDoorway(FolderDoorway):
             raise KeyError(f"no read {target!r} for matter {query.get('matter')!r}")
         if target == "library":
             return library_counts(self.folders)
+        records, cuts, file = self.folders["records"], self.filed.parent / "cuts", str(query.get("file") or "")
         if target == "cut_pages":
             pages = [int(p) for p in query.get("pages") or []]
-            cut = chron_pages.cut_pages(
-                self.folders["records"], self.filed.parent / "cuts", str(query.get("file") or ""), pages, self.tools
-            )
-            return {"path": str(cut)}
+            return chron_pages.made(lambda: chron_pages.cut_pages(records, cuts, file, pages, self.tools))
         if target == "page_image":
-            got = chron_pages.page_image(
-                self.folders["records"],
-                self.filed.parent / "cuts",
-                str(query.get("file") or ""),
-                query.get("page"),
-                self.tools,
-            )
-            return {"path": str(got)}
+            page = query.get("page")
+            return chron_pages.made(lambda: chron_pages.page_image(records, cuts, file, page, self.tools))
         if target not in self.folders:
             raise KeyError(f"no read {target!r} for matter {self.matter!r}")
         return {"path": str(self.folders[target])}

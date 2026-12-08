@@ -9,7 +9,7 @@ from typing import Any
 
 #: The brief version a job is planned with; recorded in the ``pages`` result and used for the whole job,
 #: so a release that adds read_v2.txt never changes a running job's requests (named risk 2).
-BRIEFS = "v2"
+BRIEFS = "v3"
 BRIEF_DIR = Path(__file__).resolve().parent / "briefs"
 
 #: One read batch's own ceiling (about 150 text pages or 40 image pages): it reserves this, never the
@@ -30,13 +30,28 @@ WRITE_TIMEOUT_S = 3600
 CHECK_TIMEOUT_S = 3600
 
 
+class BriefTooNew(ValueError):
+    """The job was planned on brief versions newer than this code knows (it ran on a later release, which was
+    then taken back). Its briefs are not here, and an older one would change every request it settled."""
+
+
+#: The help stop a job planned on briefs newer than this code goes to (kind.toml [stops]).
+BRIEF_TOO_NEW = "brief_version_unknown"
+
+
 def _number(version: str) -> int:
     return int(version.lstrip("v"))
 
 
 def brief(name: str, version: str) -> str:
     """A brief's text as it stood at the version the job was planned with: the brief of that version, or
-    of the latest version before it when that brief did not change (image_v2 came with v2; read_v1 did not)."""
+    of the latest version before it when that brief did not change (image_v2 came with v2; read_v1 did not).
+
+    A version newer than ``BRIEFS`` raises BriefTooNew, never a quiet older brief: the requests it settled
+    were made with that version's words, and running another would change every one and pay for each again.
+    """
+    if _number(version) > _number(BRIEFS):
+        raise BriefTooNew(f"planned on briefs {version}; this code has briefs up to {BRIEFS}")
     held = sorted(
         (_number(p.stem.rsplit("_", 1)[1]), p)
         for p in BRIEF_DIR.glob(f"{name}_v*.txt")

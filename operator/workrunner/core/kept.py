@@ -31,9 +31,10 @@ import errno
 import hashlib
 import os
 import re
+import shutil
+import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +58,15 @@ def _room(rt: Runtime, need: int) -> None:
 
 def _full(exc: OSError) -> bool:
     return exc.errno == errno.ENOSPC
+
+
+def _held(job: int, sha: str, size: int) -> bool:
+    """Whether the job already keeps a file of this sha256 and size (a regular file, never a link)."""
+    try:
+        st = os.stat(sha, dir_fd=job, follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    return stat.S_ISREG(st.st_mode) and st.st_size == size
 
 
 MAX_NAME_CHARS = 256
@@ -198,7 +208,6 @@ def ctx_keep(
         return _finish_part(rt, run, name, part, offset, decode(data_b64))
     data = decode(data_b64)
     sha = hashlib.sha256(data).hexdigest()
-    _room(rt, len(data))
     try:
         with _job_dir(rt.state_dir, run.job_id) as job:
             try:
@@ -206,6 +215,7 @@ def ctx_keep(
             except OSError:
                 held = None  # a link or something unreadable in its place: the rename below replaces it
             if held is None or hashlib.sha256(held).hexdigest() != sha:
+                _room(rt, len(data))
                 _write_at(job, sha, data)
     except OSError as exc:
         # A link where a directory should be: the step sees an error and its attempt fails as any
@@ -313,7 +323,12 @@ def _copy_at(dir_fd: int, name: str, source: Path) -> None:
 def keep_path(rt: Runtime, run: StepRun, name: str, source: Path) -> dict[str, Any]:
     """Keep a file a work run left on disk, copied in pieces and never held whole; returns its reference.
 
-    The runner's own call, for ``work``: the bytes cross no pipe, so the ceiling is the work file's.
+    The runner's own call, for ``work``: the bytes cross no pipe, so the ceiling is the work file's. A
+    file the volume has no room for (past the spare, or a full disk mid-copy) is moved beside the kept
+    files as ``.pending-<sha256>``, which takes no new space, and its reference returned all the same:
+    the run is paid for and its reply settles (2026-12-06), and ``work`` defers the step ``no_space``
+    until ``keep_pending`` has kept it (review, 2026-12-07: the file was refused and the kind failed on
+    a missing file).
     """
     if not name or len(name) > MAX_NAME_CHARS:
         raise CtxRefused(f"a kept file's name is 1 to {MAX_NAME_CHARS} characters")
@@ -322,10 +337,61 @@ def keep_path(rt: Runtime, run: StepRun, name: str, source: Path) -> dict[str, A
             raise CtxRefused(f"a work file is at most {MAX_WORK_FILE_BYTES} bytes")
         sha, size = _sha_of(source)
         with _job_dir(rt.state_dir, run.job_id) as job:
-            _copy_at(job, sha, source)
+            if not _held(job, sha, size):
+                _copy_or_set_pending(rt, job, sha, size, source)
     except OSError as exc:
         raise CtxRefused(f"work file could not be stored: {type(exc).__name__}") from exc
     return {"name": name, "sha256": sha, "size": size}
+
+
+_PENDING = ".pending-"
+
+
+def _copy_or_set_pending(rt: Runtime, job: int, sha: str, size: int, source: Path) -> None:
+    if shutil.disk_usage(rt.state_dir).free >= size + KEEP_SPARE_BYTES:
+        try:
+            _copy_at(job, sha, source)
+            return
+        except OSError as exc:
+            if not _full(exc):
+                raise
+    os.rename(str(source), _PENDING + sha, dst_dir_fd=job)  # the same volume: a move, no new bytes
+
+
+def unkept(state_dir: Path, job_id: int, refs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The references among ``refs`` whose file this job does not keep yet."""
+    with _existing(state_dir, job_id) as dirs:
+        if dirs is None:
+            return list(refs)
+        return [r for r in refs if not _held(dirs[1], str(r["sha256"]), int(r["size"]))]
+
+
+def keep_pending(rt: Runtime, run: StepRun, refs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep each work file of ``refs`` that waits as pending (``keep_path``); returns those with no pending
+    file left to keep (lost meanwhile). Defers the job (``no_space``) while the volume still has no room."""
+    lost = []
+    with _job_dir(rt.state_dir, run.job_id) as job:
+        for ref in refs:
+            sha, size = str(ref["sha256"]), int(ref["size"])
+            if not _SHA256.fullmatch(sha):
+                lost.append(ref)
+                continue
+            try:
+                fd = os.open(_PENDING + sha, os.O_RDONLY | _NO_LINK, dir_fd=job)
+            except FileNotFoundError:
+                lost.append(ref)
+                continue
+            try:
+                with os.fdopen(fd, "rb") as fh:
+                    if not _held(job, sha, size):
+                        _room(rt, size)
+                        _copy_open(job, sha, fh)
+            except OSError as exc:
+                if _full(exc):
+                    raise WorkDeferred(NO_SPACE) from exc
+                raise CtxRefused(f"work file could not be stored: {type(exc).__name__}") from exc
+            _unlink_quietly(_PENDING + sha, job)
+    return lost
 
 
 # -- a step's scratch folder, and keeping a file from it by name -------------------------------------
@@ -391,13 +457,14 @@ def ctx_keep_file(rt: Runtime, run: StepRun, name: str, file: str) -> dict[str, 
         with os.fdopen(fd, "rb") as fh:
             if os.fstat(fh.fileno()).st_size > MAX_KEPT_BYTES:
                 raise CtxRefused(f"a kept file is at most {MAX_KEPT_BYTES} bytes")
-            _room(rt, os.fstat(fh.fileno()).st_size)  # before a byte is copied
             sha, size = _sha_of_open(fh)
             if size > MAX_KEPT_BYTES:  # it grew while it was read
                 raise CtxRefused(f"a kept file is at most {MAX_KEPT_BYTES} bytes")
-            fh.seek(0)
             with _job_dir(rt.state_dir, run.job_id) as job:
-                _copy_open(job, sha, fh)
+                if not _held(job, sha, size):  # kept already (a resume keeps its parts again): nothing to copy
+                    _room(rt, size)  # before a byte is copied
+                    fh.seek(0)
+                    _copy_open(job, sha, fh)
     except OSError as exc:
         if _full(exc):
             raise WorkDeferred(NO_SPACE) from exc

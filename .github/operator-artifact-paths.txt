@@ -48,3 +48,7 @@ operator/workrunner/**
 operator/workrunner_adapters/**
 operator/packs/**
 operator/ops-machine/finisher/**
+# The client workspaces' own scripts (operator/ops-machine/bin): installed on a workspace by
+# bin/ops-workspace update, never in a seat image. Listed for their tests (operator-substrate-paths.txt);
+# here so a change to one builds no seat image.
+operator/ops-machine/bin/**

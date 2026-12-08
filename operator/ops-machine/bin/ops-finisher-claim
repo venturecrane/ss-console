@@ -328,9 +328,16 @@ cmd_end() {
   fi
   if [ "$ending" = waiting ]; then
     [[ "$reason" =~ $WAITING_RE ]] || die "a waiting reason is waiting_allowance:<n>_pages,<n>_left,<n>_approved, needs_smd:<code> or waiting_usage:<marker>"
-    # What is mailed once per job: the allowance wait as one code whatever its counts, each needs_smd
-    # code by itself. `mailed` (set by `ack` once the tick's email is away) is kept across re-offers.
-    code="$reason"; [[ "$reason" == waiting_allowance:* ]] && code=waiting_allowance
+    # What is mailed once per job: the allowance wait as one code whatever its counts, the workspace's
+    # own checkout and python waits (bin/ops-workrunner-run) as one family whichever cause an offer
+    # meets, and each other needs_smd code by itself; the reason, which the mail shows, keeps the cause.
+    # `mailed` (set by `ack` once the tick's email is away) is kept across re-offers.
+    code="$reason"
+    case "$reason" in
+      waiting_allowance:*) code=waiting_allowance ;;
+      needs_smd:workrunner_checkout_stuck|needs_smd:workrunner_no_jobs_venv|needs_smd:workrunner_stale_install|needs_smd:workrunner_lock_timeout)
+        code=needs_smd:workrunner_environment ;;
+    esac
     # When this wait began: kept while the same wait repeats, so its age in the reminders is true.
     since=$(field "$job" waiting_since)
     [ "$(field "$job" wait_code)" = "$code" ] && [ -n "$since" ] || since="$now"

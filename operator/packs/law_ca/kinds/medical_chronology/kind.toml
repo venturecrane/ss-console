@@ -74,6 +74,9 @@ text = "a file your request names: it is on the matter, but we could not open it
 [stops.named_file_not_read]
 text = "The firm's request names a file that could not be opened, and its answer was not a plain yes to going ahead without it."
 
+[stops.brief_version_unknown]
+text = "The job was planned on instructions from a later release than the one now running (it was taken back). Its instructions are not in this release, so nothing was run: run it on the release it was planned on, or start it again."
+
 [stops.work_failed]
 text = "A reading, writing or checking run did not finish: it ran out of time or budget, failed, or left no usable result."
 

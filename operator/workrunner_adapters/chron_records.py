@@ -64,7 +64,7 @@ import json
 import os
 import shutil
 import subprocess
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -88,11 +88,13 @@ IMAGE_ESTIMATE = 512 * 1024
 SPARE_BYTES = 1024**3
 TOOL_TIMEOUT_S = 900
 CHUNK = 1 << 20
-#: A cut is never larger than its source, nor than its pages' share of the source times CUT_FACTOR plus
-#: CUT_FLOOR (room for a page's own large image, or a font every page uses): past that it is refused
-#: (``CutRefused``, ``cut_oversize``), never kept.
+#: Before a cut, the room it asks: its pages' share of the source times CUT_FACTOR plus CUT_FLOOR, at most the
+#: source. After, a cut past what its pages really carry times CUT_MARGIN plus CUT_FLOOR is refused
+#: (``CutRefused``, ``cut_oversize``), never kept (chron_pages ``cut_pages``).
 CUT_FACTOR = 4
 CUT_FLOOR = 8 * 1024**2
+#: After the cut: what the cut's pages really carry (``referenced_bytes``) times this, plus CUT_FLOOR.
+CUT_MARGIN = 1.25
 #: The reason codes a file is listed unread under, beside the pull's own (seat_errors ``why_not_read``).
 NOT_A_RECORD = "not_a_record_format"
 UNREADABLE_PDF = "pdf_unreadable"
@@ -105,24 +107,49 @@ WORD_READER_MISSING = "word_reader_missing"
 ATTACHMENT_UNREADABLE = "attachment_unreadable"
 
 
+#: Some pages of one file, in the order they are wanted: (the file, its page numbers from 1).
+Piece = tuple[Path, list[int]]
+
+
+def named(pieces: Sequence[Piece]) -> str:
+    """Pieces as a refusal names them: "Ortho.pdf pages 2, 3; Scan.pdf page 1"."""
+    return "; ".join(
+        f"{pdf.name} {'page' if len(pages) == 1 else 'pages'} {', '.join(map(str, pages))}" for pdf, pages in pieces
+    )
+
+
 class PdfTools(Protocol):
     def page_count(self, pdf: Path) -> int: ...
     def page_texts(self, pdf: Path, count: int, work: Path) -> Iterable[str]: ...
     def render(self, pdf: Path, page: int, dest: Path) -> None: ...
-    def cut(self, pdf: Path, pages: list[int], dest: Path) -> None: ...
+    def cut(self, pieces: Sequence[Piece], dest: Path) -> None: ...
+    def weighs(self, pdf: Path, pages: list[int]) -> int: ...
 
 
 class ToolFailed(RuntimeError):
     """A poppler program failed on a file: the file is listed unread, the rest go on."""
 
 
-class CutRefused(ToolFailed, ValueError):
-    """A cut that cannot be made as asked (``code``): the step is told, the cut is never kept. A ValueError
-    too, so the runner hands it to the step as a refused read, never as its own failure."""
+#: A cut refused because its file could not be cut (not a PDF, cut short, no PDF library): the step names
+#: the pages in the review notes, as it does a page too large (``cut_oversize``, chron_pages).
+UNREADABLE = "cut_unreadable"
+#: A page's picture refused because the page could not be rendered: the step leaves the page out and the
+#: review notes name it (packs law_ca chronology ``pages.picture``).
+UNRENDERABLE = "page_unrenderable"
+
+
+class ReadRefused(ToolFailed, ValueError):
+    """A file the Doorway cannot make as asked (``code``): the step is told and names the page. A ValueError
+    too, so the runner hands it to the step as a refused read, never as its own failure (which set the whole
+    job aside, review 2026-12-07)."""
 
     def __init__(self, code: str, why: str) -> None:
         super().__init__(f"{code}: {why}")
         self.code = code
+
+
+class CutRefused(ReadRefused):
+    """A cut that cannot be made as asked: the cut is never kept."""
 
 
 class NoSpace(Exception):
@@ -193,35 +220,110 @@ class Poppler:
         if not dest.is_file():
             raise ToolFailed("pdftoppm wrote no image")
 
-    def cut(self, pdf: Path, pages: list[int], dest: Path) -> None:
-        cut_pdf(pdf, pages, dest)
+    def cut(self, pieces: Sequence[Piece], dest: Path) -> None:
+        cut_pdf(pieces, dest)
+
+    def weighs(self, pdf: Path, pages: list[int]) -> int:
+        return referenced_bytes(pdf, pages)
 
 
-def cut_pdf(pdf: Path, pages: list[int], dest: Path) -> None:
-    """A PDF of ``pages`` of ``pdf`` in that order, sized to those pages: each page copied with the resources
-    it uses and no other (saved with ``clean``, which drops what a page's dictionary names and its contents
-    never draw, and ``garbage`` 4, which keeps one copy of a shared object and drops every unreferenced one).
-    Raises ToolFailed when the PDF library is absent or the file cannot be read; NoSpace when the volume
-    fills mid-write."""
+def cut_pdf(pieces: Sequence[Piece], dest: Path) -> None:
+    """One PDF of each piece's pages, pieces in order and each piece's pages in the order given, sized to
+    those pages: one output document, each page copied into it with the resources it uses and no other
+    (saved with ``clean``, which drops what a page's dictionary names and its contents never draw, and
+    ``garbage`` 4, which keeps one copy of a shared object and drops every unreferenced one). No join of
+    separate cuts: pdfunite kept every page's whole resource pool (2026-12-07).
+
+    NoSpace when the volume fills mid-write; every other failure (the PDF library absent, a file cut short
+    or not a PDF at all) is CutRefused ``cut_unreadable`` naming the piece's pages, a refused read the step
+    names them for, never a failure of the job (review, 2026-12-07: a plain ToolFailed set the job aside)."""
     try:
         import pymupdf  # the adapters import without the PDF library; only a cut or a photo needs it
     except ImportError as exc:
-        raise ToolFailed("no PDF library to cut pages") from exc
+        raise CutRefused(UNREADABLE, f"no PDF library to cut {named(pieces)}") from exc
     try:
-        with pymupdf.open(str(pdf)) as source, pymupdf.open() as out:
+        with pymupdf.open() as out:
+            for piece in pieces:
+                _insert(pymupdf, out, piece)
+            # no_new_id: the same pages give the same bytes on every cut, so a resume that cuts again keeps
+            # nothing twice (kept files are named by their sha256; review, 2026-12-07).
+            out.save(str(dest), garbage=4, deflate=True, clean=True, no_new_id=True)
+    except (CutRefused, NoSpace):
+        dest.unlink(missing_ok=True)
+        raise
+    except Exception as exc:  # the PDF library raises many types: every one is the cut's, never the job's
+        dest.unlink(missing_ok=True)
+        if _full(exc):
+            raise NoSpace("a cut could not be written") from exc
+        raise CutRefused(UNREADABLE, f"{named(pieces)}: the cut could not be written ({type(exc).__name__})") from exc
+
+
+def _insert(pymupdf: Any, out: Any, piece: Piece) -> None:
+    """One piece's pages appended to ``out``; a piece that cannot be read is refused by its own pages."""
+    pdf, pages = piece
+    try:
+        with pymupdf.open(str(pdf)) as source:
             for n in pages:
                 out.insert_pdf(source, from_page=n - 1, to_page=n - 1)
-            out.save(str(dest), garbage=4, deflate=True, clean=True)
-    except OSError as exc:
-        dest.unlink(missing_ok=True)
-        if no_space(exc):
+    except Exception as exc:  # the PDF library raises many types: every one is this piece's, never the job's
+        if _full(exc):
             raise NoSpace("a cut could not be written") from exc
-        raise ToolFailed(type(exc).__name__) from exc
-    except (RuntimeError, ValueError, pymupdf.mupdf.FzErrorBase) as exc:
-        dest.unlink(missing_ok=True)
-        if "No space left" in str(exc):
-            raise NoSpace("a cut could not be written") from exc
-        raise ToolFailed("the file could not be cut") from exc
+        raise CutRefused(UNREADABLE, f"{named([piece])} could not be cut ({type(exc).__name__})") from exc
+
+
+def _full(exc: BaseException) -> bool:
+    return (isinstance(exc, OSError) and no_space(exc)) or "No space left" in str(exc)
+
+
+def _ref(value: str) -> int:
+    """The object number of an indirect reference ("12 0 R"), or 0."""
+    head = value.split()
+    return int(head[0]) if len(head) == 3 and head[0].isdigit() and head[2] == "R" else 0
+
+
+def referenced_bytes(pdf: Path, pages: list[int]) -> int:
+    """What ``pages`` of ``pdf`` really carry: the stored length of each page's contents, every image it
+    DRAWS (with its soft mask), its fonts' programs and its form objects, each object counted once. Not what
+    a page's resource dictionary merely names: a scanner's pages may all name one pool of every page's
+    images (the real file of 2026-12-07 named 842 images per page and drew 2). A cut larger than this, past a
+    margin (chron_pages ``cut_bound``), copied what its pages never use. Raises ToolFailed without the PDF
+    library or when the file cannot be read."""
+    try:
+        import pymupdf
+    except ImportError as exc:
+        raise ToolFailed("no PDF library to weigh pages") from exc
+    try:
+        with pymupdf.open(str(pdf)) as doc:
+            return _weigh(doc, pages)
+    except Exception as exc:  # the PDF library raises many types: unweighable, the cut is bounded by its size
+        raise ToolFailed("the file could not be weighed") from exc
+
+
+def _weigh(doc: Any, pages: list[int]) -> int:
+    seen: set[int] = set()
+    total = 0
+
+    def stored(xref: int) -> int:
+        if xref <= 0 or xref in seen:
+            return 0
+        seen.add(xref)
+        raw = doc.xref_stream_raw(xref) if doc.xref_is_stream(xref) else None
+        return len(raw) if raw is not None else len(doc.xref_object(xref))
+
+    for n in pages:
+        page = doc[n - 1]
+        total += sum(stored(x) for x in page.get_contents())
+        for info in page.get_image_info(xrefs=True):
+            xref = int(info.get("xref") or 0)
+            total += stored(xref)
+            if xref > 0:
+                total += stored(_ref(doc.xref_get_key(xref, "SMask")[1]))
+        for font in page.get_fonts(full=True):
+            if font[0] > 0 and font[0] not in seen:
+                seen.add(font[0])
+                total += len(doc.extract_font(font[0])[3] or b"") + len(doc.xref_object(font[0]))
+        total += sum(stored(int(x[0])) for x in page.get_xobjects())
+    return total
 
 
 def split_id(laid_name: str) -> tuple[str, str]:

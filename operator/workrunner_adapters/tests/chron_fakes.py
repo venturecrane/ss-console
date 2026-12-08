@@ -75,9 +75,12 @@ class FakeTools:
         self.rendered.append((pdf.name, page))
         dest.write_bytes(b"\x89PNG fake " + str(page).encode())
 
-    def cut(self, pdf: Path, pages: list[int], dest: Path) -> None:
-        texts = self._pages(pdf)
-        dest.write_bytes(fake_pdf(*(texts[p - 1] for p in pages)))
+    def cut(self, pieces: Any, dest: Path) -> None:
+        dest.write_bytes(fake_pdf(*(self._pages(pdf)[p - 1] for pdf, pages in pieces for p in pages)))
+
+    def weighs(self, pdf: Path, pages: list[int]) -> int:
+        """What the pages carry: their share of the file."""
+        return pdf.stat().st_size * len(pages) // max(len(self._pages(pdf)), 1)
 
 
 class FakeWorker:

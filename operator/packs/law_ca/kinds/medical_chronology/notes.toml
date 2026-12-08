@@ -44,6 +44,10 @@ left_out_other_patient = "{where} names another patient (a different name or bir
 left_out_unnamed_page = "{where} names no patient and follows a page of another patient (or nothing in its file names the client), so it was left out."
 left_out_name_unclear = "{where} names the patient too partly to tell whose it is and was left out."
 left_out_not_reported = "{where} could not be read for whose it is and was left out."
+left_out_unrenderable = "{where} could not be opened as a picture, so it was not read. Read this page by hand."
+
+heading_unshown = "Pages not checked against their picture"
+unshown_line = "{where} could not be opened as a picture, so its entries were not checked against the page image."
 
 heading_unnamed_files = "No patient name printed"
 unnamed_file_line = "{file} prints no patient name on any page; it was read as the client's records. Confirm it is hers."
@@ -72,6 +76,7 @@ check_could_not_read = "The independent check did not finish; review the chronol
 
 heading_exhibits_too_large = "Exhibits not made"
 exhibit_too_large_line = "{where} is too large a page to make into an exhibit; it is cited in the chronology."
+exhibit_unreadable_line = "{where} could not be cut from its file to make into an exhibit; it is cited in the chronology."
 
 heading_set_aside = "Files not read"
 set_aside_correspondence = "{file} was not read: it looks like correspondence, not a medical record or bill."

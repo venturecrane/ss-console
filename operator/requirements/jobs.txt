@@ -291,7 +291,9 @@ et-xmlfile==2.0.0 \
 extract-msg==0.56.1 \
     --hash=sha256:3690ee28cbc5a8affa9c07d5e902464743949fcf2033f24b926d7c08485b42a9 \
     --hash=sha256:de94121cf5503377d932d503280293837baf630cd51ce36de901936b3172c43a
-    # via jobs (operator/runners/jobs/pyproject.toml)
+    # via
+    #   jobs (operator/runners/jobs/pyproject.toml)
+    #   smokeball-connector
 fonttools==4.65.0 \
     --hash=sha256:04f73dd01005752a6e75cf4a8dc6b70dc724d1d4bc34cc89522153f4a2f07680 \
     --hash=sha256:05595385ae99f4b9626cebb973bf171b8fe38a8f40708e6e42abba0ed7537778 \
@@ -1550,3 +1552,4 @@ uvicorn==0.53.0 \
 # The following packages were excluded from the output:
 # operator-connector-sdk
 # smokeball-connector
+# operator-records-contract
