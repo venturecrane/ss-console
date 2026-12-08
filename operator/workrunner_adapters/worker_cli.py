@@ -139,9 +139,16 @@ def walled_command(task: WorkTask) -> list[str]:
     return [*WALLED_AGENT, task["inputs_dir"], task["out_dir"], f"{budget:.2f}", str(task["limits"]["timeout_s"])]
 
 
+#: Written in a brief where a result file's path goes: the prompt puts the run's own out folder there, so the
+#: brief names the exact path the fence allows a write to (``Write(<out>/**)``). The walled wrapper then
+#: rewrites that folder to its copy, as it does every mention of it.
+OUT_DIR = "{out_dir}"
+
+
 def prompt(task: WorkTask, offline: str = OFFLINE) -> str:
+    brief = task["brief"].replace(OUT_DIR, task["out_dir"].rstrip("/"))
     return (
-        f"{task['brief']}\n\nYour inputs folder: {task['inputs_dir']}\n"
+        f"{brief}\n\nYour inputs folder: {task['inputs_dir']}\n"
         f"Your out folder (write only here): {task['out_dir']}\n{how_to(offline)}"
     )
 

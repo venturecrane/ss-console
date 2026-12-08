@@ -135,6 +135,28 @@ def test_an_update_on_the_fixture_reads_and_debits_only_the_new_file(tmp_path: P
     assert exhibits and all(n.startswith("Exhibit 4 ") for n in exhibits)  # numbered on from the delivered Exhibit 3
 
 
+class EmptyOnce(KindAgents):
+    """The first run of read batch 1 leaves nothing (as an agent that never wrote its file does); every
+    other run answers. Through the real runner: the one more run is settled under its own key."""
+
+    def run(self, idem_key: str, task: WorkTask) -> WorkerReply:
+        if ":".join(idem_key.split(":")[3:-1]) == "read:0":
+            self.runs += 1
+            return WorkerReply(ok=False, error_code="no_output", usage_micros=1_000)
+        return super().run(idem_key, task)
+
+
+def test_a_read_batch_that_left_nothing_is_read_once_more_and_the_chronology_finishes(tmp_path: Path) -> None:
+    args = rehearse_job.build_parser().parse_args(
+        ["--kind", "medical_chronology", "--case", str(_case(tmp_path, "new")), "--out", str(tmp_path / "out"),
+         "--state", str(tmp_path / "state"), "--pages-left", "1000", "--cap-usd", "450"]
+    )  # fmt: skip
+    agents = EmptyOnce("new")
+    score = case_folder.run_case(args, tools=FixtureTools(), worker=agents)
+    assert score["ending"] == {"state": "finished", "question": None, "help": None}, score["ending"]
+    assert score["rows"] == len(KEY["new"]["visits"])
+
+
 @pytest.fixture(autouse=True)
 def _real_kind(monkeypatch: pytest.MonkeyPatch) -> None:
     from workrunner_adapters import rehearse_job as rj

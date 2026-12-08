@@ -9,7 +9,8 @@ Steps (kind.toml declares them; this module and its neighbours run them):
    (plan.py). Over the allowance the declared question is asked and nothing is read until a plain yes; a
    no or anything else goes to a person. The plan and the brief version are saved in the result.
 3. ``read`` (agent): one run per batch under its own ceiling, key ``read:<n>``, values only (reading.py).
-   A settled batch replays free; the runner is asked before every batch whether to pause.
+   A settled batch replays free; the runner is asked before every batch whether to pause. A run that left
+   no result is run once more, key ``read:<n>:again`` (``read_batch``); only a second empty one goes to help.
 4. ``whose`` (code): whose each page is, what is kept, which merges stand (whose.py).
 5. ``write`` and 6. ``check`` (agents): write_check.py.
 7. ``cite``, 8. ``exhibits``, 9. ``file`` (code; ``cite`` pays for its image reads): finish.py.
@@ -95,31 +96,61 @@ def pages_step(ctx: Ctx) -> Outcome:
     )
 
 
-def read_step(ctx: Ctx) -> Outcome:
-    """One saved run per batch. A pause between batches is not an attempt; a usage limit is the runner's."""
-    planned = ctx.result_of("pages")
-    brief = common.brief("read", planned["briefs"])
-    out: list[dict[str, Any]] = []
-    spent = 0
-    for n, batch in enumerate(planned["batches"]):
-        if ctx.should_pause():
-            return Retry()
-        reads = [common.ref(batch["input"], "batch.json"), *(common.ref(i) for i in batch["images"])]
+#: The keys a batch's runs go under: its first, and the one more run a run that left no result gets. A run
+#: that left no result is settled as its key's answer (it replays as a failure), so the one more run needs
+#: a key of its own; it is a new paid run inside the job's cap, and it too replays once settled.
+READ_KEYS = ("read:{n}", "read:{n}:again")
+
+
+def _empty(ctx: Ctx, reply: dict[str, Any]) -> bool:
+    """A run that left no result file: the agent finished without writing read.json (``no_output``), or
+    wrote other files but not it. A run that failed otherwise (time, budget, its own exit) is not retried."""
+    if not reply.get("ok"):
+        return reply.get("error_code") == "no_output"
+    return common.json_out(ctx, reply, "read.json") is None
+
+
+def read_batch(ctx: Ctx, n: int, brief: str, reads: list[Any]) -> tuple[dict[str, Any], int, bool]:
+    """Batch ``n``'s run: its reply, what its runs cost, and whether it was run a second time. At most two
+    runs, bounded by ``READ_KEYS``: a second empty run is the batch's answer and goes to help as before."""
+    spent, again = 0, False
+    for key in READ_KEYS:
         reply = ctx.work(
-            f"read:{n}",
+            key.format(n=n),
             brief,
             reads=reads,
             timeout_s=common.READ_TIMEOUT_S,
             max_cost_micros=common.READ_CEILING_MICROS,
         )
         spent += common.usage(reply)
+        if not _empty(ctx, reply) or key == READ_KEYS[-1]:
+            return reply, spent, again
+        again = True
+    raise AssertionError("unreachable: the last key returns")
+
+
+def read_step(ctx: Ctx) -> Outcome:
+    """One saved run per batch. A pause between batches is not an attempt; a usage limit is the runner's."""
+    planned = ctx.result_of("pages")
+    brief = common.brief("read", planned["briefs"])
+    out: list[dict[str, Any]] = []
+    spent = 0
+    again: list[int] = []
+    for n, batch in enumerate(planned["batches"]):
+        if ctx.should_pause():
+            return Retry()
+        reads = [common.ref(batch["input"], "batch.json"), *(common.ref(i) for i in batch["images"])]
+        reply, cost, ran_again = read_batch(ctx, n, brief, reads)
+        spent += cost
+        if ran_again:
+            again.append(n)
         if not reply.get("ok"):
             return NeedHelp("work_failed", tried=f"read batch {n + 1}: {reply.get('error_code') or 'failed'}")
         try:
             out.append(reading.parse(n, common.json_out(ctx, reply, "read.json"), batch["pages"]))
         except reading.ReadError as exc:
             return NeedHelp("work_failed", tried=f"read batch {n + 1}: {exc}")
-    return Done({"batches": out, "usage_micros": spent})
+    return Done({"batches": out, "usage_micros": spent, "read_again": again})
 
 
 def whose_step(ctx: Ctx) -> Outcome:
