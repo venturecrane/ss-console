@@ -198,6 +198,31 @@ def test_a_write_begun_holds_the_take_until_its_confirm_finishes(tmp_path, capsy
     BINDING.held_by(lane._daemon_state(JOB))  # finished: a release or an end may go on
 
 
+def test_a_lane_whose_apply_ends_the_job_is_finished_by_the_same_confirm_after_a_crash(tmp_path, capsys) -> None:
+    """A lane's apply may record the job delivered (its daemon state no longer the take's) and then die before
+    ``written`` is saved: the same confirm finishes it, the lane's apply running once more, idempotently."""
+    lane = _taken(tmp_path)
+    dry = _dry(lane, capsys)
+    real = WRITER.apply
+    calls: list[int] = []
+
+    def ends_then_dies(lane_: Lane, job_id: str, plan: dict[str, Any]) -> None:
+        calls.append(1)
+        real(lane_, job_id, plan)
+        lane_._write_state(job_id, state="delivered")
+        lane_.broker.rows[job_id] = {"state": "delivered", "reason": ""}
+        if len(calls) == 1:
+            raise OSError("killed after the delivered record")
+
+    w = ww.Writer(**{**WRITER.__dict__, "apply": ends_then_dies})
+    code = ww.run(lane, JOB, REC, w, dry_run=False, confirm=dry["digest"], by=ww.WORKRUNNER, plan_seen=dry["plan"])
+    assert code == ww.PARTWAY and ww.WRITTEN not in lane.states[JOB]
+    code = ww.run(lane, JOB, REC, w, dry_run=False, confirm=dry["digest"], by=ww.WORKRUNNER, plan_seen=dry["plan"])
+    assert code == ww.DONE and len(calls) == 2 and lane.written == [3, 4, 5]
+    assert lane.states[JOB][ww.WRITTEN] == dry["digest"]
+    capsys.readouterr()
+
+
 def test_a_read_that_fails_for_now_asks_for_the_same_command_again(tmp_path, capsys) -> None:
     lane = _taken(tmp_path)
     lane.seat_base = -1
