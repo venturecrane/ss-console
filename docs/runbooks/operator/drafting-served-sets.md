@@ -271,6 +271,22 @@ Any reply to a delivery that filed exhibits is held for SMD
 until the change lane applies `jobs.drafting.exhibit_change`: make the change
 to the responses, the exhibits and the Index by hand.
 
+A change asked in a NEW email (not a reply in a delivery's thread) revises the
+one request whose filed documents the email names: the kind of set and its
+number ("form interrogatories, set two", "2nd set"), read from the part of the
+email before what the change rests on ("based on the amended RFA responses").
+When the matter's deliveries came in several requests and the email names
+none, or several alike, it is held for SMD (`prior_which_delivery`, an owed
+item; the firm hears "Let me look into that."). It is never drafted afresh:
+make the change to the filed document by hand, or ask the attorney to reply
+in that delivery's thread, which revises it in place.
+
+A change that names kinds of paper ("correct all RFP, RFA and SROG", or "all
+the discovery") reaches every filed paper of those kinds on the matter, each by
+its file id, whichever request filed it and in whichever thread, SMD's hand
+deliveries included. They are added to the thread's own documents; a change
+that names no kind revises the thread's delivery as before.
+
 A delivered form set's answers are kept in the lane's store,
 `<run dir>/drafting-form-answers/<job id>.json`, so a change request revises
 them. A delivered response job's served sets (the requests as served) and what
