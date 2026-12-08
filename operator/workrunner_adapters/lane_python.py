@@ -142,8 +142,9 @@ def _installed() -> list[tuple[str, importlib.metadata.Distribution]]:
     out = []
     for dist in importlib.metadata.distributions(path=[str(s) for s in _sites()]):
         meta = dist.metadata
-        # .get, never [...]: from Python 3.15 a missing field raises KeyError, and a nameless one is passed over
-        name = meta.get("Name") if meta is not None else None
+        # Asked with `in` first: from Python 3.15 a missing field raises KeyError, and a nameless one is passed
+        # over (PackageMetadata declares no .get before 3.12, the version the type check reads).
+        name = meta["Name"] if meta is not None and "Name" in meta else None
         if isinstance(name, str) and name:
             out.append((name, dist))
     return out
