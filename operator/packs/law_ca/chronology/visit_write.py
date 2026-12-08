@@ -1,6 +1,6 @@
 """The visit-facts method's writing and page check: the firm's form, each visit's entry from its rows, then
 every entry checked against its pages by code. The ``write`` and ``check`` steps run these for a job of that
-method (job.py); a gist job runs write_check.py as before.
+method (job.py), the chronology's one method.
 
 ``write`` (agent, then code):
 
@@ -22,7 +22,7 @@ pages and its word ceiling (``pagecheck.words``: the firm's levers at the old ro
 setting reaches the kind), with at most one repair run (key ``repair:<vid>``, brief ``repair``). An entry the check still holds
 stops the job at help with ``entry_held``, naming the visit and what was not found on its pages: nothing is
 filed. The result is the table's rows in the write step's shape, so ``cite``, ``exhibits`` and ``file`` read
-them as they read the gist method's: one row per visit, its summary the entry's headings and paragraphs, its
+them: one row per visit, its summary the entry's headings and paragraphs, its
 Source cell written by ``cite`` from the visit's cited pages.
 """
 
@@ -285,7 +285,7 @@ def check_visits(ctx: Ctx) -> Outcome:
     spec = {k: form[k] for k in ("columns", "date_column", "summary_column", "source_column")}
     done = {**spec, "rows": rows, "document": written["document"], "revises": written["revises"]}
     done["entries"] = written["entries"]
-    done |= {"groups": [], "entry_texts": final, "checked": checked, "findings": [], "no_row": written["no_row"]}
+    done |= {"groups": [], "entry_texts": final, "checked": checked, "no_row": written["no_row"]}
     return Done({**done, "method": common.VISIT_FACTS, "usage_micros": runs.spent})
 
 

@@ -1,11 +1,12 @@
 # A medical chronology from a matter's records, or new records added to one: the law pack's chronology job
-# (packs/law_ca/chronology/job.py). One agent reads the records batch by batch and writes, a second separate
-# agent checks; code decides whose each page is, which merges stand, every citation, every date and number
-# against its page, the billing totals, the exhibits, what counts as read, and files once.
+# (packs/law_ca/chronology/job.py), by its one method: the client's pages cut into visits by code, each visit's
+# facts read as a list and written as its entry. Code decides whose each page is, every citation, every date
+# and number against its page, the billing totals, the exhibits, what counts as read, and files once.
 kind = "medical_chronology"
 # Version 2 adds the visit-facts method's steps (labels, visits, facts, merge, revise). A job of version 1 goes on
 # under it; one already past ``whose`` when it lands goes to help, as the frame refuses new steps behind a
-# job's place (workrunner/core/versions.py).
+# job's place (workrunner/core/versions.py). A job planned on the retired gist method goes to help at its
+# next step after planning (method_retired).
 version = 2
 resumes_from = [1]
 plugin = "plugin.py"
@@ -54,13 +55,6 @@ required = false
 type = "bool"
 required = false
 
-# How the chronology is made: "visit_facts" cuts the client's pages into visits by code and reads each visit's
-# facts as a list (packs/law_ca/chronology/visit_steps.py). Only the practice tool passes it until the method
-# meets the accuracy bar; a job without it is made as before. Any other value goes to a person.
-[inputs.method]
-type = "str"
-required = false
-
 # A ceiling on what one job may spend; the seat passes the firm's own at submit.
 [cost]
 cap_micros = 450000000
@@ -88,8 +82,8 @@ text = "The firm's request names a file that could not be opened, and its answer
 [stops.brief_version_unknown]
 text = "The job was planned on instructions from a later release than the one now running (it was taken back). Its instructions are not in this release, so nothing was run: run it on the release it was planned on, or start it again."
 
-[stops.method_unknown]
-text = "The job names a way of making the chronology this release does not know, so nothing was read."
+[stops.method_retired]
+text = "This chronology was planned on a way of making chronologies that has been retired, so nothing more was read or filed. It needs to be asked for again."
 
 [stops.entry_held]
 text = "An entry of the chronology still states something its visit's pages do not, after one correction, so nothing was filed. The reason names the visit and what was not found."
@@ -143,7 +137,7 @@ timeout_s = 60
 [[step]]
 id = "inventory"
 mode = "code"
-reads = ["matter", "ask", "revise", "method"]
+reads = ["matter", "ask", "revise"]
 after = ["library"]
 asks = ["no_new_records", "named_file_not_read"]
 timeout_s = 1800
@@ -167,7 +161,7 @@ after = ["inventory", "sort"]
 asks = ["over_page_allowance"]
 timeout_s = 1800
 
-# One saved run per batch, each under its own ceiling.
+# One records run per batch, each under its own ceiling: who each page is of, and its billed lines.
 [[step]]
 id = "read"
 mode = "agent"
@@ -183,8 +177,7 @@ reads = ["client_name", "client_birth_date", "client_other_names", "co_clients"]
 after = ["pages", "read"]
 timeout_s = 600
 
-# The visit-facts method's steps (visit_steps.py, visit_facts.py); a job of any other method passes each at no
-# cost. Labels: page pictures transcribed, then every record page of the client's labelled, 10 pages a run.
+# The method's steps (visit_steps.py, visit_facts.py). Labels: page pictures transcribed, then every record page of the client's labelled, 10 pages a run.
 [[step]]
 id = "labels"
 mode = "agent"
@@ -227,7 +220,7 @@ check = true
 timeout_s = 28800
 
 # The visit-facts method's reviser (visit_revise.py): each entry written from rows read again against the
-# chunks its facts were read from, its additions checked and inserted by code. A gist job passes at no cost.
+# chunks its facts were read from, its additions checked and inserted by code.
 [[step]]
 id = "revise"
 mode = "agent"

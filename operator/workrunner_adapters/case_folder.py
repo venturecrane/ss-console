@@ -27,14 +27,14 @@ The score (``<out>/score.json``, also printed): counts and codes only, never
 record text:
 
 - pages: files, pages, pages with a text layer, image pages, files unread by code;
-- pages_read, entries kept (the kind's ``whose`` result) and rows written, and how many rows came from a
+- pages_read, entries written (one per visit, the kind's ``check`` result) and rows written, and how many rows came from a
   page image (its ``cite`` result);
 - left_out: pages left out, by code (the kind's ``whose`` result);
 - value_checks: by outcome (the kind's ``cite`` result);
 - citations: how many the rows make and how many resolve to a file and page in the records;
 - cost and wall seconds, in all and per page read.
 
-A run of the visit-facts method (``--method visit_facts``) also writes ``<out>/visits.json``: each visit the
+A run also writes ``<out>/visits.json``: each visit the
 cut made (id, date, facility), every page it reads and every page a citation of it may name, as [file, page],
 and its entry as checked, so a scorer matches the key's visits by their pages, never by an id.
 """
@@ -161,7 +161,7 @@ def client_inputs(client: dict[str, Any], others: list[dict[str, Any]]) -> dict[
 
 
 def visits_record(results: dict[str, Any]) -> list[dict[str, Any]]:
-    """Each visit the cut made, its pages and its entry as checked (``visits.json``); [] for a gist run."""
+    """Each visit the cut made, its pages and its entry as checked (``visits.json``)."""
     cut = results.get("visits") or {}
     texts = (results.get("check") or {}).get("entry_texts") or {}
     return [
@@ -205,7 +205,6 @@ def score(records: Path, results: dict[str, Any], counts: dict[str, Any], usage:
     pages_of = {(f["file"], p["page"]) for f in manifest["files"] for p in f["pages"]}
     pages_of |= {(f["file_id"], p["page"]) for f in manifest["files"] for p in f["pages"] if f.get("file_id")}
     whose = results.get("whose") or {}
-    entries = [e for e in whose.get("entries") or [] if isinstance(e, dict)]
     rows = _rows(results)
     cites = [c for r in rows for c in r.get("cites") or [] if isinstance(c, dict)]
     resolving = sum(1 for c in cites if (str(c.get("file")), c.get("page")) in pages_of)
@@ -216,7 +215,7 @@ def score(records: Path, results: dict[str, Any], counts: dict[str, Any], usage:
         "pages": {**counts, "text_pages": counts["pages"] - counts["image_pages"]},
         "unread_by_code": _by(list(manifest.get("not_read") or []), "why"),
         "pages_read": read,
-        "entries": len(entries),
+        "entries": len((results.get("check") or {}).get("entries") or []),
         "rows": len(rows),
         "rows_from_images": sum(1 for r in rows if r.get("from_image")),
         "left_out": _by(list(whose.get("left_out") or []), "code"),
@@ -254,8 +253,6 @@ def run_case(args: argparse.Namespace, tools: Any = None, worker: Worker | None 
         "pages_left": int(args.pages_left),
         **client_inputs(one, others),
     }
-    if getattr(args, "method", None):
-        inputs["method"] = args.method
     if int(getattr(args, "approved_pages", 0) or 0) > 0:
         inputs["allowance_approved_pages"] = int(args.approved_pages)
     if "delivered" in folders:
@@ -292,8 +289,7 @@ def run_case(args: argparse.Namespace, tools: Any = None, worker: Worker | None 
         ),
     }
     (out / "score.json").write_text(json.dumps(line, indent=1, sort_keys=True), encoding="utf-8")
-    if getattr(args, "method", None):
-        record = visits_record(_results(st.conn, job_id))
-        (out / "visits.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
+    record = visits_record(_results(st.conn, job_id))
+    (out / "visits.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
     shutil.rmtree(out / "cuts", ignore_errors=True)
     return line

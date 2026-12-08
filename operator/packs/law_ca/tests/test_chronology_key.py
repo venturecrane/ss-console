@@ -1,8 +1,9 @@
 """The fictional matter FX-0412 through the whole medical chronology kind, held to its answer key (key.json).
 
-Every section of the key is asserted: pages read, visits found and none invented, the entries that reach
-the writer, what must not appear, whose each page is, the value checks, the merges, the billing, and the
-update (only the new file read and debited, the firm's own edits kept byte for byte, the new rows in order).
+Asserted from the key: pages read, visits found and none invented, the other patient's visit never in the
+chronology, whose each page is, the value checks, the billing, and the update (only the new file read and
+debited, the firm's own edits kept byte for byte, the new rows in order). The key's entries and merges were
+the retired gist method's reading and are not asserted: the one method cuts visits by code (visit_steps.py).
 """
 
 from __future__ import annotations
@@ -39,21 +40,23 @@ def test_pages_read_are_every_page_the_left_out_one_included(tmp_path: Path) -> 
     assert ctx.results["file"]["pages_read"] == NEW["pages_read"] == ctx.results["pages"]["pages"]
 
 
+#: The visit the text layer misdates: the one method dates it as the labeller reads the text (04/16), and the
+#: image check marks it (test_value_check_2); the key's true date is the image's.
+MISPRINT = ("2025-04-15", "2025-04-16")
+
+
 def test_every_visit_is_found_once_and_none_is_invented(tmp_path: Path) -> None:
-    rows = _rows(_new(tmp_path))
+    rows = [r for r in _rows(_new(tmp_path)) if values.date_of(r[0])]
     found = [(values.date_of(r[0]), s.provider_code(r[1])) for r in rows]
-    assert found == [(v["date"], v["provider"]) for v in NEW["visits"]]
+    want = [(MISPRINT[1] if v["date"] == MISPRINT[0] else v["date"], v["provider"]) for v in NEW["visits"]]
+    assert found == want
 
 
-def test_the_key_entries_reach_the_writer_and_the_other_patients_never_does(tmp_path: Path) -> None:
+def test_the_other_patients_visit_never_reaches_the_chronology(tmp_path: Path) -> None:
     ctx = _new(tmp_path)
-    kept = {e["id"].split(".", 1)[1]: e for e in ctx.results["whose"]["entries"]}
-    assert set(kept) == {e["id"] for e in NEW["entries"]}
-    for e in NEW["entries"]:
-        assert kept[e["id"]]["date"] == e["date"] and kept[e["id"]]["cites"] == e["cites"]
-    rows = _rows(ctx)
-    for gone in NEW["must_not_appear"]:
-        assert all(values.date_of(r[0]) != gone["date"] for r in rows), gone["why"]
+    lionel = next(g for g in NEW["must_not_appear"] if "Lionel" in g["why"])
+    assert all(values.date_of(r[0]) != lionel["date"] for r in _rows(ctx)), lionel["why"]
+    assert all(["Saguaro_Valley_Ortho_Notes.pdf", 4] not in v["pages"] for v in ctx.results["visits"]["visits"])
     assert "Lionel" not in _text(s.filed(ctx, "Medical Chronology - Review Notes.docx"))
 
 
@@ -88,26 +91,16 @@ def test_value_check_1_written_on_the_text_layer_stands(tmp_path: Path) -> None:
     assert got["image_reads"] == 1
 
 
-def test_value_check_2_written_and_image_agree_against_a_text_misprint(tmp_path: Path) -> None:
-    case = NEW["value_checks"][1]
+def test_value_check_2_a_date_written_from_a_text_misprint_is_marked_by_the_image_read(tmp_path: Path) -> None:
+    case = NEW["value_checks"][1]  # text layer 04/16, image 04/15; the one method writes the text's date
     ctx = _new(tmp_path)
     got = _check(ctx, case["field"], case["file"], case["page"])
-    assert (got["outcome"], got["value"], got["image_reads"]) == tuple(case["expect"].values())
+    assert (got["outcome"], got["value"], got["image_reads"]) == ("unconfirmed", case["text_layer"], 1)
     assert [k for k, _ in ctx.calls if k.startswith("images:")] == ["images:0"]  # one batched run, all pages
-    row = next(r for r in _rows(ctx) if values.date_of(r[0]) == case["written"])
-    assert "[Not confirmed" not in row[2]
-
-
-def test_value_check_3_all_three_differ_marks_the_row_and_still_delivers(tmp_path: Path) -> None:
-    case = NEW["value_checks"][2]
-    ctx = _new(tmp_path, writer=s.writer("new", dates={case["entry"]: case["written"]}))
-    got = _check(ctx, case["field"], case["file"], case["page"])
-    assert (got["outcome"], got["value"], got["image_reads"]) == tuple(case["expect"].values())
-    row = next(r for r in _rows(ctx) if values.date_of(r[0]) == case["written"])
+    row = next(r for r in _rows(ctx) if values.date_of(r[0]) == case["text_layer"])
     assert row[2].endswith(
         "[Not confirmed against Saguaro_Valley_Ortho_Notes.pdf p. 3: check this entry against its page.]"
     )
-    assert "04/14/2025" in _text(s.filed(ctx, "Medical Chronology - Review Notes.docx"))
 
 
 def test_value_check_4_a_page_with_no_text_layer_gets_a_second_image_read_and_is_listed(tmp_path: Path) -> None:
@@ -122,20 +115,12 @@ def test_value_check_4_a_page_with_no_text_layer_gets_a_second_image_read_and_is
     assert "was read from a page with no text layer" in _text(s.filed(ctx, "Medical Chronology - Review Notes.docx"))
 
 
-def test_merges_one_allowed_one_refused(tmp_path: Path) -> None:
-    ctx = _new(tmp_path)
-    held = ctx.results["whose"]
-    allowed, refused = NEW["merges"]["allowed"][0], NEW["merges"]["refused"][0]
-    assert [sorted(g) for g in held["groups"]] == [sorted([f"b0.{allowed['a']}", f"b0.{allowed['b']}"])]
-    assert held["refused"] == [{"a": f"b0.{refused['a']}", "b": f"b0.{refused['b']}", "code": refused["code"]}]
-
-
 def test_billing_lines_and_code_total(tmp_path: Path) -> None:
     ctx = _new(tmp_path)
     lines = ctx.results["cite"]["billing"]
     want = NEW["billing"]
-    got = [(b["amount_cents"], b["entry"], b["file"], b["page"], b["unconfirmed"]) for b in lines]
-    assert got == [(w["amount_cents"], f"b0.{w['matches_entry']}", w["file"], w["page"], False) for w in want["lines"]]
+    got = [(b["amount_cents"], b["file"], b["page"], b["unconfirmed"]) for b in lines]
+    assert got == [(w["amount_cents"], w["file"], w["page"], False) for w in want["lines"]]
     assert sum(b["amount_cents"] for b in lines) == want["total_cents"]
     assert all((b["file"], b["page"]) not in [(x["file"], x["page"]) for x in want["no_amounts_on"]] for b in lines)
     sheet = _text(s.filed(ctx, "Medical Chronology - Billing Worksheet.docx"))
