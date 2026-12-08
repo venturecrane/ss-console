@@ -104,7 +104,7 @@ def _case(tmp: Path, case: str) -> Path:
 def _run(tmp: Path, case: str) -> dict[str, Any]:
     args = rehearse_job.build_parser().parse_args(
         ["--kind", "medical_chronology", "--case", str(_case(tmp, case)), "--out", str(tmp / "out"),
-         "--state", str(tmp / "state"), "--pages-left", "1000", "--cap-usd", "450"]
+         "--state", str(tmp / "state"), "--pages-left", "1000", "--cap-usd", "450", "--method", "gist"]
     )  # fmt: skip
     return case_folder.run_case(args, tools=FixtureTools(), worker=KindAgents(case))
 
@@ -159,7 +159,7 @@ class EmptyOnce(KindAgents):
 def test_a_read_batch_that_left_nothing_is_read_once_more_and_the_chronology_finishes(tmp_path: Path) -> None:
     args = rehearse_job.build_parser().parse_args(
         ["--kind", "medical_chronology", "--case", str(_case(tmp_path, "new")), "--out", str(tmp_path / "out"),
-         "--state", str(tmp_path / "state"), "--pages-left", "1000", "--cap-usd", "450"]
+         "--state", str(tmp_path / "state"), "--pages-left", "1000", "--cap-usd", "450", "--method", "gist"]
     )  # fmt: skip
     agents = EmptyOnce("new")
     score = case_folder.run_case(args, tools=FixtureTools(), worker=agents)
@@ -176,7 +176,7 @@ def test_a_read_again_the_cap_has_no_room_for_asks_the_firm_as_any_refused_run_d
     # first has spent 30 cents.
     args = rehearse_job.build_parser().parse_args(
         ["--kind", "medical_chronology", "--case", case, "--out", str(tmp_path / "out"),
-         "--state", str(tmp_path / "state"), "--pages-left", "1000", "--cap-usd", "8.2"]
+         "--state", str(tmp_path / "state"), "--pages-left", "1000", "--cap-usd", "8.2", "--method", "gist"]
     )  # fmt: skip
     agents = EmptyOnce("new", cost=300_000)
     score = case_folder.run_case(args, tools=FixtureTools(), worker=agents)

@@ -90,8 +90,22 @@ def _words(folder: Path, covered: set[str]) -> list[dict[str, Any]]:
     return out
 
 
+def _method(ctx: Ctx) -> tuple[str | None, Outcome | None]:
+    """The method the job is planned with: ``visit_facts``, new chronology or update, unless the ``method``
+    input names another; a name the kind does not know goes to a person."""
+    named = ctx.inputs().get("method")
+    if named is None:
+        return common.VISIT_FACTS, None
+    if named not in common.METHODS:
+        return None, NeedHelp("method_unknown", tried=f"method {str(named)[:40]!r}")
+    return str(named), None
+
+
 def inventory_step(ctx: Ctx) -> Outcome:
     revising = ctx.inputs().get("revise") is True
+    method, refused = _method(ctx)
+    if refused is not None:
+        return refused
     folder = Path(str(ctx.read("records", _matter(ctx))["path"]))
     try:
         covered = _covered(ctx) if revising else set()
@@ -111,7 +125,8 @@ def inventory_step(ctx: Ctx) -> Outcome:
     shown = todo + words
     groups = [_keep_group(ctx, folder, n, shown[i : i + GROUP]) for n, i in enumerate(range(0, len(shown), GROUP))]
     groups = [g for g in groups if g["files"]]  # a group with no file shown asks the sorter nothing
-    done = {"briefs": common.BRIEFS, "inventory": listed(files), "todo": listed(todo), "groups": groups}
+    done = {"briefs": common.BRIEFS, "method": method, "inventory": listed(files), "todo": listed(todo)}
+    done["groups"] = groups
     plain = [{k: w[k] for k in ("file", "file_id")} for w in words]
     return Done({**done, "not_read": unread, "words": plain, "duplicates": pages.duplicates(folder)})
 

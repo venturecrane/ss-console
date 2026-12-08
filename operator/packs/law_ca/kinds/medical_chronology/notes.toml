@@ -49,6 +49,11 @@ left_out_unrenderable = "{where} could not be opened as a picture, so it was not
 heading_unshown = "Pages not checked against their picture"
 unshown_line = "{where} could not be opened as a picture, so its entries were not checked against the page image."
 
+left_out_transcription_failed = "{where} has no text layer and could not be read from its image, so it is in no entry. Read it by hand."
+left_out_nonrecord = "{where} is not a medical record page (one of the firm's non-record pages, such as a cover sheet), so it is in no entry."
+left_out_undated = "{where} names no date of service and no visit took it, so it is in no entry. Check whether it belongs."
+left_out_partial = "{where}: some of its lines belong to no visit, so they are in no entry. Check whether they belong."
+
 heading_unnamed_files = "No patient name printed"
 unnamed_file_line = "{file} prints no patient name on any page; it was read as the client's records. Confirm it is hers."
 
@@ -64,6 +69,12 @@ merge_different_providers = "Two entries of {date_a} were kept as separate visit
 
 heading_not_written = "Visits not in the chronology"
 not_written_line = "A visit of {date} ({provider}) was read from the records but is not in the chronology; check whether it belongs."
+not_written_undated_line = "A visit with no date of service ({provider}) was read from the records but is not in the chronology; check whether it belongs."
+no_facility = "no facility named"
+
+heading_empty_reads = "Readings that returned nothing"
+empty_read_line = "The visit of {date} ({provider}): its second read returned nothing; check that this visit is complete."
+empty_read_undated_line = "The visit with no date of service ({provider}): its second read returned nothing; check that this visit is complete."
 
 heading_checker = "From the independent check"
 check_not_on_page = "The entry of {row} may state something its pages do not show."

@@ -11,8 +11,21 @@ Steps (kind.toml declares them; this module and its neighbours run them):
 3. ``read`` (agent): one run per batch under its own ceiling, key ``read:<n>``, values only (reading.py).
    A settled batch replays free; the runner is asked before every batch whether to pause. A run that left
    no result is run once more, key ``read:<n>:again`` (``read_batch``); only a second empty one goes to help.
+   For the visit-facts method no gist is read: each batch is a records run instead (key ``records:<n>``,
+   brief ``records``, read's words with its entries and merges removed), reporting only each page's patient
+   and birth date, for ``whose``, and the billed lines, for the worksheet. Any entry or merge it returns anyway
+   is not kept.
 4. ``whose`` (code): whose each page is, what is kept, which merges stand (whose.py).
-5. ``write`` and 6. ``check`` (agents): write_check.py.
+   ``labels``, ``visits``, ``facts`` and ``merge`` run only for a job planned with the ``visit_facts`` method
+   (the ``method`` input, recorded at ``inventory``): the client's pages labelled and cut into visits by code,
+   each visit's facts read as a list and merged (visit_steps.py, visit_facts.py). Any other job passes them at
+   no cost.
+5. ``write`` and 6. ``check`` (agents): write_check.py; for the visit-facts method, the firm's form and each
+   visit's entry from its rows (or from the prose writer for a visit with no row), with ``revise`` between
+   them: each entry written from rows read again by the measured reviser against the chunks its facts were
+   read from, its additions checked and inserted by code (visit_revise.py). ``check`` runs the page check on
+   prose entries (and on every entry only if ``visit_write.PAGE_CHECK`` is turned on) and builds the
+   table's rows (visit_write.py).
 7. ``cite``, 8. ``exhibits``, 9. ``file`` (code; ``cite`` pays for its image reads): finish.py.
 
 An update (input ``revise``) plans only the files the covered record lacks and inserts its rows into the
@@ -27,6 +40,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.chronology import common, filing, finish, pages, plan, reading, sorting, whose, write_check
+from packs.law_ca.chronology import visit_facts, visit_revise, visit_steps, visit_write
 from workrunner.api import Ask, CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
 
@@ -89,6 +103,7 @@ def pages_step(ctx: Ctx) -> Outcome:
     return Done(
         {
             "briefs": listed["briefs"],
+            "method": common.method(listed),
             "inventory": listed["inventory"],
             "files": sorting.listed(read),
             "set_aside": aside,
@@ -107,6 +122,8 @@ def pages_step(ctx: Ctx) -> Outcome:
 #: that left no result is settled as its key's answer (it replays as a failure), so the one more run needs
 #: a key of its own; it is a new paid run inside the job's cap, and it too replays once settled.
 READ_KEYS = ("read:{n}", "read:{n}:again")
+#: The batch runs of a visit-facts job: who each page is of and the billed lines, never a gist.
+RECORDS_KEYS = ("records:{n}", "records:{n}:again")
 
 
 def _empty(ctx: Ctx, reply: dict[str, Any]) -> bool:
@@ -118,14 +135,14 @@ def _empty(ctx: Ctx, reply: dict[str, Any]) -> bool:
     return common.json_out(ctx, reply, "read.json") is None
 
 
-def read_batch(ctx: Ctx, n: int, brief: str, reads: list[Any]) -> tuple[dict[str, Any], int, bool]:
+def read_batch(ctx: Ctx, n: int, brief: str, reads: list[Any], keys: tuple[str, str] = READ_KEYS) -> tuple[dict[str, Any], int, bool]:  # fmt: skip
     """Batch ``n``'s run: its reply, what its runs cost, and whether it was run a second time. At most two
     runs, bounded by ``READ_KEYS``: a second empty run is the batch's answer and goes to help as before.
 
     The one more run reserves under the job's cap like any other: when the cap has no room for it, the firm is
     asked the cost question, as for any run the cap refuses (test_real_kind_case.py pins this)."""
     spent, again = 0, False
-    for key in READ_KEYS:
+    for key in keys:
         reply = ctx.work(
             key.format(n=n),
             brief,
@@ -134,7 +151,7 @@ def read_batch(ctx: Ctx, n: int, brief: str, reads: list[Any]) -> tuple[dict[str
             max_cost_micros=common.READ_CEILING_MICROS,
         )
         spent += common.usage(reply)
-        if not _empty(ctx, reply) or key == READ_KEYS[-1]:
+        if not _empty(ctx, reply) or key == keys[-1]:
             return reply, spent, again
         again = True
     raise AssertionError("unreachable: the last key returns")
@@ -143,7 +160,8 @@ def read_batch(ctx: Ctx, n: int, brief: str, reads: list[Any]) -> tuple[dict[str
 def read_step(ctx: Ctx) -> Outcome:
     """One saved run per batch. A pause between batches is not an attempt; a usage limit is the runner's."""
     planned = ctx.result_of("pages")
-    brief = common.brief("read", planned["briefs"])
+    records = common.method(planned) == common.VISIT_FACTS
+    brief = common.brief("records" if records else "read", planned["briefs"])
     out: list[dict[str, Any]] = []
     spent = 0
     again: list[int] = []
@@ -151,17 +169,26 @@ def read_step(ctx: Ctx) -> Outcome:
         if ctx.should_pause():
             return Retry()
         reads = [common.ref(batch["input"], "batch.json"), *(common.ref(i) for i in batch["images"])]
-        reply, cost, ran_again = read_batch(ctx, n, brief, reads)
+        reply, cost, ran_again = read_batch(ctx, n, brief, reads, RECORDS_KEYS if records else READ_KEYS)
         spent += cost
         if ran_again:
             again.append(n)
         if not reply.get("ok"):
             return NeedHelp("work_failed", tried=f"read batch {n + 1}: {reply.get('error_code') or 'failed'}")
         try:
-            out.append(reading.parse(n, common.json_out(ctx, reply, "read.json"), batch["pages"]))
+            answer = common.json_out(ctx, reply, "read.json")
+            out.append(reading.parse(n, _records_only(answer) if records else answer, batch["pages"]))
         except reading.ReadError as exc:
             return NeedHelp("work_failed", tried=f"read batch {n + 1}: {exc}")
     return Done({"batches": out, "usage_micros": spent, "read_again": again})
+
+
+def _records_only(answer: Any) -> Any:
+    """A records run's answer as read takes it: its pages and billed lines, and no entry or merge."""
+    if not isinstance(answer, dict):
+        return answer
+    billing = [{**b, "entry": None} if isinstance(b, dict) else b for b in reading.as_list(answer.get("billing"))]
+    return {"pages": answer.get("pages"), "billing": billing, "entries": [], "merges": []}
 
 
 def whose_step(ctx: Ctx) -> Outcome:
@@ -193,6 +220,11 @@ def whose_step(ctx: Ctx) -> Outcome:
     return Done({**done, "unnamed_files": whose.unnamed_files(verdicts)})
 
 
+def _by_method(ctx: Ctx, gist: Callable[[Ctx], Outcome], visit_facts: Callable[[Ctx], Outcome]) -> Outcome:
+    """The step as the job's method makes it (common.method): a job planned without one is the gist's."""
+    return visit_facts(ctx) if common.method(ctx.result_of("pages")) == common.VISIT_FACTS else gist(ctx)
+
+
 class Chronology:
     """The kind's steps, with its words from the kind's folder."""
 
@@ -205,8 +237,13 @@ class Chronology:
             "pages": pages_step,
             "read": read_step,
             "whose": whose_step,
-            "write": write_check.write_step,
-            "check": write_check.check_step,
+            "labels": visit_steps.labels_step,
+            "visits": visit_steps.visits_step,
+            "facts": visit_facts.facts_step,
+            "merge": visit_facts.merge_step,
+            "write": lambda ctx: _by_method(ctx, write_check.write_step, visit_write.write_visits),
+            "revise": visit_revise.revise_step,
+            "check": lambda ctx: _by_method(ctx, write_check.check_step, visit_write.check_visits),
             "cite": lambda ctx: finish.cite_step(ctx, self.words),
             "exhibits": lambda ctx: finish.exhibits_step(ctx, self.words),
             "file": lambda ctx: filing.file_step(ctx, self.words),
