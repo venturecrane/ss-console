@@ -6,6 +6,8 @@ One page. Rewritten 2026-12-05 on the Captain's order to redesign and rebuild th
 
 Any client, in any trade, asks for any kind of work and the Operator finishes it, correctly, with nobody at SMD involved. The runner carries no code for one client or one kind of work. When the Operator is stuck, the client's ops workspace clears the obstacle and hands the job back; the Operator finishes. Every obstacle is recorded and fixed. "My only objective is quality product": nothing already built is kept because it was built.
 
+**The design, confirmed by the Captain 2026-12-08** (it governs where the sentences above say otherwise): the firm's seat takes the request and acknowledges it. The firm's workspace does the whole job. The work goes back through the seat, which files it on the matter and replies to the firm as the Operator. The firm only ever deals with the Operator. A job that gets stuck pauses where it is, is helped in the workspace, and the same job carries on.
+
 ## The mission, confirmed by the Captain 2026-12-06
 
 What works today is the agent in the client's ops workspace doing the whole job. What needed a person was three things, and the runner replaces exactly those:
