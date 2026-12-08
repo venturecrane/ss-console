@@ -12,7 +12,14 @@ Steps (kind.toml declares them; this module and its neighbours run them):
    A settled batch replays free; the runner is asked before every batch whether to pause. A run that left
    no result is run once more, key ``read:<n>:again`` (``read_batch``); only a second empty one goes to help.
 4. ``whose`` (code): whose each page is, what is kept, which merges stand (whose.py).
-5. ``write`` and 6. ``check`` (agents): write_check.py.
+   ``labels``, ``visits``, ``facts`` and ``merge`` run only for a job planned with the ``visit_facts`` method
+   (the ``method`` input, recorded at ``inventory``): the client's pages labelled and cut into visits by code,
+   each visit's facts read as a list and merged (visit_steps.py, visit_facts.py). Any other job passes them at
+   no cost.
+5. ``write`` and 6. ``check`` (agents): write_check.py; for the visit-facts method, the firm's form, each
+   visit's entry from its rows and the page check of every entry (visit_write.py), with ``revise`` between
+   them: each entry read again against its pages and rows by a reviser, then checked by code
+   (visit_revise.py; its brief is still a placeholder, so a job reaching it goes to a person).
 7. ``cite``, 8. ``exhibits``, 9. ``file`` (code; ``cite`` pays for its image reads): finish.py.
 
 An update (input ``revise``) plans only the files the covered record lacks and inserts its rows into the
@@ -27,6 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.chronology import common, filing, finish, pages, plan, reading, sorting, whose, write_check
+from packs.law_ca.chronology import visit_facts, visit_revise, visit_steps, visit_write
 from workrunner.api import Ask, CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
 
@@ -83,6 +91,7 @@ def pages_step(ctx: Ctx) -> Outcome:
     return Done(
         {
             "briefs": listed["briefs"],
+            "method": common.method(listed),
             "inventory": listed["inventory"],
             "files": sorting.listed(read),
             "set_aside": aside,
@@ -180,6 +189,11 @@ def whose_step(ctx: Ctx) -> Outcome:
     return Done({**done, "unnamed_files": whose.unnamed_files(verdicts)})
 
 
+def _by_method(ctx: Ctx, gist: Callable[[Ctx], Outcome], visit_facts: Callable[[Ctx], Outcome]) -> Outcome:
+    """The step as the job's method makes it (common.method): a job planned without one is the gist's."""
+    return visit_facts(ctx) if common.method(ctx.result_of("pages")) == common.VISIT_FACTS else gist(ctx)
+
+
 class Chronology:
     """The kind's steps, with its words from the kind's folder."""
 
@@ -192,8 +206,13 @@ class Chronology:
             "pages": pages_step,
             "read": read_step,
             "whose": whose_step,
-            "write": write_check.write_step,
-            "check": write_check.check_step,
+            "labels": visit_steps.labels_step,
+            "visits": visit_steps.visits_step,
+            "facts": visit_facts.facts_step,
+            "merge": visit_facts.merge_step,
+            "write": lambda ctx: _by_method(ctx, write_check.write_step, visit_write.write_visits),
+            "revise": visit_revise.revise_step,
+            "check": lambda ctx: _by_method(ctx, write_check.check_step, visit_write.check_visits),
             "cite": lambda ctx: finish.cite_step(ctx, self.words),
             "exhibits": lambda ctx: finish.exhibits_step(ctx, self.words),
             "file": lambda ctx: filing.file_step(ctx, self.words),

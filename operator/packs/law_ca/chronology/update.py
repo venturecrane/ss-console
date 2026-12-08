@@ -23,7 +23,7 @@ class Unchanged(ValueError):
 
 
 def _sorted(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return sorted(rows, key=lambda r: r["date"])
+    return sorted(rows, key=lambda r: (r["date"] is None, r["date"] or ""))  # an undated entry last
 
 
 def render_new(docx: bytes, columns: list[str], rows: list[dict[str, Any]]) -> bytes:

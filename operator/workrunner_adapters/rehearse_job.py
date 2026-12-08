@@ -279,6 +279,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--pages-left", type=int, default=100_000, help="a chronology's pages left in the cycle")
     ap.add_argument("--approved-pages", type=int, default=0, help="a chronology's overage pages SMD approved")
     ap.add_argument("--kind", default=KIND, help="the law pack's kind to rehearse (packs/law_ca/kinds/<kind>)")
+    ap.add_argument("--method", default=None, help="a chronology's method (visit_facts); none: as today")
+    ap.add_argument("--client", default=None, help="a chronology case's client to run, on a joint matter")
     ap.add_argument("--delivered", default=None, help="a revision: the documents the firm already has")
     ap.add_argument("--examples", default=None, help="a folder of the firm's finished documents of the kind")
     ap.add_argument("--rules", default=None, help="the firm's recorded rules, as a text file")

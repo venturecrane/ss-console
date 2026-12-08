@@ -1,0 +1,265 @@
+"""The visit-facts method's writing and page check: the firm's form, each visit's entry from its rows, then
+every entry checked against its pages by code. The ``write`` and ``check`` steps run these for a job of that
+method (job.py); a gist job runs write_check.py as before.
+
+``write`` (agent, then code):
+
+1. The firm's form (key ``form``, brief ``form``): the firm's base and examples made into the chronology's Word
+   file with its table's header and one row, and ``form.json``: the columns, which is the date, provider,
+   summary and source column, the headings an entry is written under and the firm's word for the incident. A
+   form that names no heading goes to help: code never invents a format.
+2. Each visit's entry from its rows (``facts.finish.write_rows``): one write run per heading group (key
+   ``write:<vid>.g<n>.write``, brief ``write_visit``), a repair run for rows left out or stated wrongly
+   (``.repair``) and a shorten run for an entry over 1.1 times its ceiling (``.shorten``), with the code checks
+   and endings between them; the entry in the house form (``facts.write.entry``), every citation written by
+   code from the pages of its rows. A visit with no row whose pages carry care is written by the old route's
+   prose writer instead (``visit_prose``, key ``prose:<vid>.<part>``). Either way a paragraph an earlier one
+   of the visit already holds is removed by code (``repeats``), as the old route's assembly did.
+
+``check`` (agent, then code): each entry through the page check (``pagecheck.run_visit``) against its visit's
+pages and its word ceiling (``pagecheck.words``: the firm's levers at the old route's defaults, as no firm
+setting reaches the kind), with at most one repair run (key ``repair:<vid>``, brief ``repair``). An entry the check still holds
+stops the job at help with ``entry_held``, naming the visit and what was not found on its pages: nothing is
+filed. The result is the table's rows in the write step's shape, so ``cite``, ``exhibits`` and ``file`` read
+them as they read the gist method's: one row per visit, its summary the entry's headings and paragraphs, its
+Source cell written by ``cite`` from the visit's cited pages.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from packs.law_ca.chronology import common, repeats, table, values, visit_prose as VP
+from packs.law_ca.chronology.facts import briefs as FB, check as FC, finish as FF, write as FW
+from packs.law_ca.chronology.facts import visit as FV
+from packs.law_ca.chronology.facts.numbers import CITES, cites_of
+from packs.law_ca.chronology.pagecheck import check as PC
+from packs.law_ca.chronology.pagecheck.entry import Entry, VisitPages
+from packs.law_ca.chronology.visit_facts import packets_of, row_of
+from packs.law_ca.chronology.visit_runs import Failed, Runs
+from packs.law_ca.chronology.visit_steps import texts_of
+from workrunner.api import Ctx, Done, NeedHelp, Outcome, Retry
+
+#: The words a date cell holds for an entry of undated pages.
+NO_DATE = "Date not stated"
+
+
+def _matter(ctx: Ctx) -> dict[str, Any]:
+    return {"matter": ctx.inputs()["matter"]}
+
+
+def _strings(value: Any) -> list[str] | None:
+    return [str(x) for x in value] if isinstance(value, list) and all(isinstance(x, str) for x in value) else None
+
+
+def form_shape(raw: Any) -> tuple[dict[str, Any] | None, str]:
+    """form.json as code uses it, or None and why it cannot be used."""
+    if not isinstance(raw, dict) or not (columns := _strings(raw.get("columns"))):
+        return None, "form.json names no columns"
+    picks = [raw.get(k) for k in ("date_column", "summary_column", "source_column")]
+    if any(type(p) is not int or not 0 <= p < len(columns) for p in picks) or len(set(picks)) != 3:
+        return None, "form.json's date, summary and source columns are not three of its columns"
+    provider = raw.get("provider_column")
+    if provider is not None and (type(provider) is not int or not 0 <= provider < len(columns) or provider in picks):
+        return None, "form.json's provider column is not another of its columns"
+    headings = _strings(raw.get("headings"))
+    if not headings:
+        return None, "form.json names no heading an entry is written under"
+    incident = raw.get("incident") if isinstance(raw.get("incident"), str) and raw["incident"].strip() else None
+    if incident is None:
+        return None, "form.json names no word for the incident"
+    out = {"columns": columns, "date_column": picks[0], "summary_column": picks[1], "source_column": picks[2]}
+    return {**out, "provider_column": provider, "headings": headings, "incident": incident.strip()}, ""
+
+
+def _form(ctx: Ctx, runs: Runs) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The firm's form and its Word file; ``Failed`` when two runs left none usable."""
+    reads = [{"source": s, "query": _matter(ctx), "as": n} for s, n in (("firm_base", "base"), ("examples", "examples"), ("rules", "rules.txt"))]  # fmt: skip
+    why = ""
+    for key in ("form", "form:again"):
+        reply = ctx.work(key, common.brief("form", runs.version), reads=reads, timeout_s=common.WRITE_TIMEOUT_S,
+                         max_cost_micros=common.FORM_CEILING_MICROS)  # fmt: skip
+        runs.spent += common.usage(reply)
+        form, why = form_shape(common.json_out(ctx, reply, "form.json"))
+        made = next((f for f in reply.get("files") or [] if f.get("name") == "chronology.docx"), None)
+        if form is not None and made is not None:
+            try:
+                found = table.find(table.read_xml(ctx.kept(made)), form["columns"])
+                if found.data():
+                    return form, common.ref(made)
+                why = "the form's table has no row under its header"
+            except table.TableError as exc:
+                why = str(exc)[:300]
+        why = why or "no chronology.docx"
+        if not reply.get("ok") and reply.get("error_code") != "no_output":
+            break
+    raise Failed("form", why)
+
+
+def _facts(rows: list[Any]) -> list[dict[str, Any]]:
+    """The values a row's summary may state, each with the first page its row was read from (cite checks them)."""
+    out = []
+    for r in rows:
+        for v in (r.value, r.when):
+            if v and r.cites:
+                out.append({"value": v, "file": r.cites[0][1], "page": r.cites[0][2]})
+    return out
+
+
+class _Writer:
+    """The write step's state: the form, the runs, each visit's entry as it is written."""
+
+    def __init__(self, ctx: Ctx, runs: Runs, form: dict[str, Any], version: str) -> None:
+        self.ctx, self.runs, self.form = ctx, runs, form
+        self.hd = FW.Headings(tuple(form["headings"]))
+        brief = FB.write_visit(version, self.hd, form["incident"])
+        self.ask = runs.asker("write", "request.json", brief, FB.WRITE, common.VISIT_WRITE_CEILING_MICROS)
+        self.prose_brief = VP.brief(version, form["headings"], form["incident"])
+        self.entries: list[dict[str, Any]] = []
+        self.texts: dict[str, str] = {}
+        self.stats: dict[str, dict[str, Any]] = {}
+
+    def _entry(self, v: dict[str, Any], cites: list[tuple[str, int]], facts: list[dict[str, Any]]) -> None:
+        self.entries.append({"id": v["vid"], "date": v["date"], "provider": v["facility"],
+                             "cites": [{"file": f, "page": p} for f, p in cites], "facts": facts})  # fmt: skip
+
+    def facts(self, v: dict[str, Any], rows: list[Any]) -> None:
+        """The visit's entry from its rows (``facts.finish.write_rows``)."""
+        iso = v["date"] or ""
+        date = values.us_date(iso) if iso else NO_DATE
+        w = FF.write_rows(self.ask, rows, self.hd, v["vid"], FC.WORDS_PER_ROW, [date, iso] if iso else [])
+        facility = v["facility"] or "the facility named in the record"
+        self.texts[v["vid"]], dropped = repeats.entry_without_repeats(
+            FW.entry(date, facility, w.paras, {r.id: r for r in rows})
+        )
+        self._entry(v, list(dict.fromkeys((c[1], c[2]) for r in rows for c in r.cites)), _facts(rows))
+        self.stats[v["vid"]] = {"words": w.words, "ceiling": w.ceiling, "calls": w.calls, "repaired": w.repaired,
+                                "shortened": w.shortened, "appended": len(w.appended), "absent": len(w.absent),
+                                "repeats_dropped": dropped}  # fmt: skip
+
+    def prose(self, v: dict[str, Any], packets: list[str]) -> bool:
+        """The visit's entry from the prose writer (``visit_prose``); False when it found no medical fact."""
+        text = VP.write(self.ctx, self.runs, v, packets, self.prose_brief, NO_DATE)
+        if text is None:
+            return False
+        self.texts[v["vid"]] = text
+        found = set(cites_of(text))
+        cited = sorted({(str(f), int(p)) for f, p in v["cited"] if (f, p) in found})
+        self._entry(v, cited or [(str(f), int(p)) for f, p in v["pages"]], [])
+        self.stats[v["vid"]] = {"prose": True}
+        return True
+
+
+def write_visits(ctx: Ctx) -> Outcome:
+    planned, cut, merged = ctx.result_of("pages"), ctx.result_of("visits"), ctx.result_of("merge")
+    runs = Runs(ctx, planned["briefs"])
+    rows_of = {vid: [row_of(r) for r in rs] for vid, rs in json.loads(ctx.kept(merged["rows"])).items()}
+    prose = {n["vid"] for n in merged["no_row"] if n["why"] == FV.PROSE}
+    packets = packets_of(ctx, cut)
+    try:
+        form, document = _form(ctx, runs)
+        w = _Writer(ctx, runs, form, planned["briefs"])
+        no_fact = []
+        for v in cut["visits"]:
+            if ctx.should_pause():
+                return Retry()
+            if rows_of.get(v["vid"]):
+                w.facts(v, rows_of[v["vid"]])
+            elif v["vid"] in prose and not w.prose(v, packets[v["vid"]]):
+                no_fact.append(v["vid"])
+    except Failed as exc:
+        return NeedHelp("work_failed", tried=f"{exc.key}: {exc.why}")
+    except VP.Held as exc:
+        return NeedHelp("work_failed", tried=f"visit {v['vid']}: {exc}")
+    if not w.entries:
+        return NeedHelp("no_entries", tried=f"{len(cut['visits'])} visits, none with a fact row")
+    done = {"method": common.VISIT_FACTS, "form": form, "document": document, "revises": None}
+    done |= {"entries": w.entries, "groups": [], "entry_texts": w.texts, "written": w.stats}
+    by_vid = {v["vid"]: v for v in cut["visits"]}
+    left = [n for n in merged["no_row"] if n["vid"] not in w.texts]
+    done["no_row"] = [{"date": by_vid[n["vid"]]["date"], "provider": by_vid[n["vid"]]["facility"],
+                       "why": FV.NO_FACT if n["vid"] in no_fact else n["why"]} for n in left]  # fmt: skip
+    return Done({**done, "usage_micros": runs.spent})
+
+
+def summary(entry: str) -> str:
+    """An entry's summary cell: its first heading, its further headings and paragraphs; the date and facility
+    lines and every citation out (the Source cell carries the pages)."""
+    blocks = entry.split("\n\n")
+    head = blocks[0].splitlines()[1].split("|", 1)[1].strip() if blocks and len(blocks[0].splitlines()) > 1 else ""
+    body = [" ".join(CITES.sub("", b).split()) for b in blocks[1:]]
+    return "\n".join(x for x in [head, *body] if x)
+
+
+def _visit_pages(v: dict[str, Any], texts: dict[str, str], near: list[list[Any]]) -> VisitPages:
+    read = {(f, p) for f, p in v["pages"]}
+    vp = VisitPages(v["vid"], v["date"] or "", v["facility"] or "", words=int(v.get("words") or 0))
+    vp.pages = {(f, p): texts.get(f"{f}#{p}", "") for f, p in read}
+    vp.names = {(f, p): f for f, p in read}
+    vp.also = {(f, p) for f, p in v["cited"] if (f, p) not in read}
+    vp.near = {(f, p): texts.get(f"{f}#{p}", "") for f, p in near}
+    return vp
+
+
+def _held_reason(v: dict[str, Any], r: Any) -> str:
+    where = (
+        f"visit {v['vid']} ({values.us_date(v['date']) if v['date'] else 'no date'}, {v['facility'] or 'no facility'})"
+    )
+    items = [f"{p['kind']}: {p['item']}" for p in r.problems if p["kind"] in PC.DEFAULT_HOLD]
+    return f"{where}: not found on its pages after one repair: " + "; ".join(items[:6])
+
+
+def _row(e: dict[str, Any], text: str, form: dict[str, Any]) -> dict[str, Any]:
+    cells = [""] * len(form["columns"])
+    cells[form["date_column"]] = values.us_date(e["date"]) if e["date"] else NO_DATE
+    if form["provider_column"] is not None:
+        cells[form["provider_column"]] = e["provider"] or ""
+    cells[form["summary_column"]] = summary(text)
+    return {"entries": [e["id"]], "cells": cells, "facts": e["facts"]}
+
+
+#: The page check in the visit-facts flow. OFF: the measured method (the workspace's copy B, 0.58% of key facts
+#: missing) ran no page check after the reviser, so this flow runs none; its code and tests stay, to be turned
+#: on only if a practice run shows it helps.
+PAGE_CHECK = False
+
+
+def _page_check(ctx: Ctx, runs: Runs, cut: dict[str, Any], written: dict[str, Any]) -> tuple[dict[str, str], dict[str, Any]] | Outcome:  # fmt: skip
+    """Each entry through the page check with its one repair run; help on an entry it still holds."""
+    texts = texts_of(ctx, ctx.result_of("labels"))
+    ask = runs.asker("repair", "request.json", FB.repair(runs.version), FB.REPAIR, common.REPAIR_CEILING_MICROS)
+    by_vid = {v["vid"]: v for v in cut["visits"]}
+    final, checked = {}, {}
+    for vid, text in written["entry_texts"].items():
+        v = by_vid[vid]
+        e = Entry(text.split("\n\n"), vid, vid)
+        r = PC.run_visit(e, _visit_pages(v, texts, cut["near"].get(vid, [])), {}, ask, vid)
+        if PC.held(r, PC.DEFAULT_HOLD, 0):
+            return NeedHelp("entry_held", tried=_held_reason(v, r))
+        final[vid] = e.text
+        checked[vid] = {"repaired": r.repaired, "widened": r.widened, "problems": len(r.problems)}
+    return final, checked
+
+
+def check_visits(ctx: Ctx) -> Outcome:
+    planned, cut, written = ctx.result_of("pages"), ctx.result_of("visits"), ctx.result_of("revise")
+    runs = Runs(ctx, planned["briefs"])
+    final, checked = dict(written["entry_texts"]), {}
+    if PAGE_CHECK:
+        try:
+            got = _page_check(ctx, runs, cut, written)
+        except Failed as exc:
+            return NeedHelp("work_failed", tried=f"{exc.key}: {exc.why}")
+        if not isinstance(got, tuple):
+            return got
+        final, checked = got
+    form = written["form"]
+    rows = [_row(e, final[e["id"]], form) for e in written["entries"]]
+    spec = {k: form[k] for k in ("columns", "date_column", "summary_column", "source_column")}
+    done = {**spec, "rows": rows, "document": written["document"], "revises": None, "entries": written["entries"]}
+    done |= {"groups": [], "entry_texts": final, "checked": checked, "findings": [], "no_row": written["no_row"]}
+    return Done({**done, "method": common.VISIT_FACTS, "usage_micros": runs.spent})
+
+
+__all__ = ["NO_DATE", "check_visits", "form_shape", "summary", "write_visits"]
