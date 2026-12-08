@@ -12,11 +12,12 @@ import shutil
 import subprocess
 import threading
 from pathlib import Path
-from typing import Any
 
 from workrunner_adapters import lane_python
 
 BIN = Path(__file__).resolve().parents[2] / "bin"
+#: A checkout on main whose fetch and fast-forward land; --git-path names a file under HOME.
+GIT_ON_MAIN = 'case "$*" in *symbolic-ref*) echo main ;; *--git-path*) echo "$HOME/git-mark" ;; *) echo abc1234 ;; esac'
 JOB = "01HRJJJJJJJJJJJJJJJJJJJJJJ"
 
 
@@ -27,14 +28,12 @@ def _exe(path: Path, body: str) -> None:
 
 
 def _claim(
-    tmp: Path, case: str, *, python: str | None, venv_fix: str, kind: str = "records", branch: str = "main",
-    fetch_ok: bool = True, ff_ok: bool = True, dirty: bool = False, adapters: bool = True,
+    tmp: Path, case: str, *, python: str | None, venv_fix: str, kind: str = "records", adapters: bool = True
 ) -> Path:  # fmt: skip
     """A workspace for one job whose claim names ``kind``: ``python`` the venv's (None: no venv), ``venv_fix``
-    what ops-jobs-venv does (a shell line); the checkout on ``branch`` (empty: a detached HEAD), whose fetch
-    of origin lands or fails (``fetch_ok``), whose fast-forward lands or is blocked (``ff_ok``), with changes
-    not committed when ``dirty``, holding workrunner_adapters/lane_python.py when ``adapters``. Every git
-    call is logged to git.log. Returns the case folder."""
+    what ops-jobs-venv does (a shell line), ``adapters`` whether the checkout holds
+    workrunner_adapters/lane_python.py, on a checkout the run brings to main (a stand-in git: the checkout's
+    own cases are proven on real git in test_workrunner_checkout.py). Returns the case folder."""
     root = tmp / case
     home, repo, fake = root / "home", root / "repo", root / "bin"
     (home / "finisher" / "claims").mkdir(parents=True)
@@ -47,21 +46,7 @@ def _claim(
         _exe(repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python", python)
     _exe(fake / "ops-finisher-claim", f'echo "$@" >> {root}/claim.log')
     _exe(fake / "ops-jobs-venv", f"echo ran >> {root}/venv.log; {venv_fix}")
-
-    # git as the runner calls it: the branch, a fetch, a fast-forward, whether the tree is clean, a commit.
-    # A pull, which the runner must never use (it would bring a feature branch up to its own upstream),
-    # lands, so only the runner's own refusal can make such a checkout wait.
-    def answer(ok: bool) -> str:
-        return "exit 0" if ok else "echo refusing >&2; exit 1"
-
-    head = f"echo {branch}; exit 0" if branch else "exit 1"
-    _exe(
-        fake / "git",
-        # The subcommand, not the whole line, is matched: the checkout's path is the test's own name.
-        f'[ "$1" = -C ] && shift 2\necho "$*" >> {root}/git.log\ncase "$1" in\n  symbolic-ref) {head} ;;\n'
-        f"  fetch) {answer(fetch_ok)} ;;\n  merge) {answer(ff_ok)} ;;\n  diff) {answer(not dirty)} ;;\n"
-        "  pull) exit 0 ;;\nesac\necho abc1234",
-    )
+    _exe(fake / "git", GIT_ON_MAIN)
     return root
 
 
@@ -97,46 +82,6 @@ def test_the_check_asks_about_this_jobs_own_kind(tmp_path: Path) -> None:
     python = f'case "$*" in *--check-kind*) echo "$*" >> {asked}; exit 0 ;; esac'
     _run(_claim(tmp_path, "chron", python=python, venv_fix="exit 1", kind="medical_chronology"))
     assert asked.read_text().split()[-1] == "medical_chronology"
-
-
-def test_a_checkout_that_cannot_be_brought_to_main_runs_nothing_and_waits(tmp_path: Path) -> None:
-    """A checkout on another branch (even one whose own pull would land), a fast-forward blocked by changes, a
-    failed fetch on a changed tree or off main, or one without the lane check (older than this change), is
-    never run on: the job waits needs_smd:workrunner_checkout_stuck, and neither the venv nor the driver is
-    touched."""
-    ran = tmp_path / "driver-ran"
-    python = f'case "$*" in *--check-kind*) exit 0 ;; esac\ntouch {ran}'
-    cases: dict[str, dict[str, Any]] = {
-        "feature": {"branch": "wip-revisions"},  # its upstream would pull cleanly: still not main
-        "detached": {"branch": ""},
-        "blocked": {"ff_ok": False},
-        "offline-dirty": {"fetch_ok": False, "dirty": True},
-        "offline-feature": {"fetch_ok": False, "branch": "wip-revisions"},
-        "older": {"adapters": False},
-    }
-    for case, how in cases.items():
-        root = _claim(tmp_path, case, python=python, venv_fix="exit 0", **how)
-        assert _run(root) == ["waiting", "needs_smd:workrunner_checkout_stuck"], case
-        assert not (root / "venv.log").exists(), case
-        assert "pull" not in (root / "git.log").read_text(), case
-    assert not ran.exists()
-
-
-def test_main_is_fetched_and_fast_forwarded_and_a_failed_fetch_on_a_clean_main_runs_on_its_commit(
-    tmp_path: Path,
-) -> None:
-    """On main the checkout takes origin's main by a fetch and a fast-forward. A fetch that fails (the network,
-    GitHub) on a clean main does not stop the job: it runs on the commit it has, and the log says so."""
-    python = 'case "$*" in *--check-kind*) exit 0 ;; esac'
-    online = _claim(tmp_path, "online", python=python, venv_fix="exit 1")
-    assert _run(online)[0] == "held"  # the driver ran (it printed no ending)
-    calls = (online / "git.log").read_text()
-    assert "fetch -q origin main" in calls and "merge --ff-only -q origin/main" in calls
-    offline = _claim(tmp_path, "offline", python=python, venv_fix="exit 1", fetch_ok=False)
-    assert _run(offline)[0] == "held"
-    assert "merge" not in (offline / "git.log").read_text()
-    log = next((offline / "home" / "logs").glob("workrunner-*.log")).read_text()
-    assert "fetch failed, running on abc1234" in log
 
 
 def test_two_claims_check_refresh_and_check_again_under_one_lock(tmp_path: Path) -> None:
@@ -319,9 +264,11 @@ def test_a_healthy_venv_is_never_touched_and_a_changed_pin_or_a_copy_is_refreshe
     assert "-e" in (tmp_path / "b" / "uv.log").read_text()
 
 
-def test_the_venv_lock_is_ignored_so_it_never_reads_as_a_change_in_the_checkout() -> None:
-    """The lock file sits in the checkout beside the venv; ignored by git, it is never a change that keeps the
-    checkout from being brought to main, nor one a person could commit."""
-    operator = BIN.parents[1]
-    argv = ["git", "-C", str(operator), "check-ignore", "-q", "runners/jobs/.venv.lock"]
-    assert subprocess.run(argv, check=False).returncode == 0  # noqa: S603 - git on this checkout, fixed arguments
+def test_the_venv_lock_is_ignored_so_it_never_reads_as_a_change_in_the_checkout(tmp_path: Path) -> None:
+    """The lock file sits in the checkout beside the venv; ignored by git (operator/.gitignore, read here in a
+    throwaway repo so this holds wherever the suite runs), it is never a change a person could commit."""
+    (tmp_path / "operator").mkdir()
+    shutil.copy2(BIN.parents[1] / ".gitignore", tmp_path / "operator" / ".gitignore")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)  # noqa: S603 - git init of a throwaway repo, fixed arguments
+    argv = ["git", "-C", str(tmp_path), "check-ignore", "-q", "operator/runners/jobs/.venv.lock"]
+    assert subprocess.run(argv, check=False).returncode == 0  # noqa: S603 - git on a throwaway repo, fixed arguments

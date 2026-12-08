@@ -64,31 +64,58 @@ if [ -z "${ANTHROPIC_API_KEY:-}" ]; then end held no_tool_key; exit 0; fi
 if [ -z "${FLY_API_TOKEN:-}" ] || [ -z "${OPS_SEAT_APP:-}" ]; then end held no_seat_token; exit 0; fi
 export ANTHROPIC_API_KEY FLY_API_TOKEN
 
-# The driver and the pack run from this checkout, so it takes main's newest commit first: on main only
-# (a checkout on any other branch runs nothing, even one whose own pull would land), fetched from origin
-# and fast-forwarded, so a checkout a person is working in is left as it is. When the fetch itself fails
-# (the network, GitHub), a clean main that holds the lane check runs on the commit it has, logged as
-# such: a passing outage does not stop the firm's job, and that commit is one main had. Anything else (off
-# main, a fast-forward blocked by changes, a failed fetch on a changed tree, a checkout older than the
-# lane check) is never run on: the job waits for SMD (needs_smd:workrunner_checkout_stuck), mailed once
-# and offered again hourly, each offer trying again. The commit run is logged.
+# The driver and the pack run from this checkout, so it takes main's newest commit first, and runs only on a
+# commit main had: on main (a checkout on any other branch runs nothing, even one whose own pull would land),
+# with no tracked file changed (untracked files do not count), and no commit of its own (its HEAD an
+# ancestor of origin/main). Then it fetches origin's main, bounded (a stalled transfer after a minute, the
+# whole fetch after OPS_WORKRUNNER_FETCH_SECONDS, 300), and fast-forwards to it. When the fetch fails (the
+# network, GitHub), the job runs on the commit it has, logged as such, but only while the last fetch that
+# worked is under a day old: a fetch that fails on every offer becomes a wait, so it is seen. The runner
+# records a good fetch itself (.git/smd-workrunner-fetched, touched after one): git rewrites FETCH_HEAD on a
+# fetch that fails too, so its age says nothing about the last one that worked. Anything else is never run on: the job waits for SMD (needs_smd:workrunner_checkout_stuck), mailed
+# once and offered again hourly, each offer trying again; the run's log says which check stopped it.
 stamp() { date -u +%FT%TZ; }
+stuck() { echo "$(stamp) $1" >> "$log"; return 1; }
+fetch_origin() { # 0 when origin's main was fetched inside the bound
+  python3 -c '
+import os, signal, subprocess, sys
+argv = ["git", "-C", sys.argv[1], "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60",
+        "fetch", "-q", "origin", "main"]
+run = subprocess.Popen(argv, start_new_session=True, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+try:
+    sys.exit(run.wait(timeout=int(sys.argv[2])))
+except subprocess.TimeoutExpired:
+    os.killpg(run.pid, signal.SIGKILL)
+    run.wait()
+    print(f"fetch stopped after {sys.argv[2]}s", file=sys.stderr)
+    sys.exit(124)
+' "$REPO" "${OPS_WORKRUNNER_FETCH_SECONDS:-300}" 2>>"$log"
+}
+fetched_mark() { git -C "$REPO" rev-parse --path-format=absolute --git-path smd-workrunner-fetched 2>/dev/null; }
+fetched_within_a_day() {
+  local mark
+  mark=$(fetched_mark) || return 1
+  python3 -c 'import os, sys, time; sys.exit(0 if time.time() - os.path.getmtime(sys.argv[1]) < 86400 else 1)' \
+    "$mark" 2>/dev/null
+}
+on_mains_history() { git -C "$REPO" merge-base --is-ancestor HEAD origin/main 2>>"$log"; }
 checkout_to_main() {
   local branch
   branch=$(git -C "$REPO" symbolic-ref -q --short HEAD 2>/dev/null)
-  if [ "$branch" != main ]; then
-    echo "$(stamp) checkout is on ${branch:-a detached HEAD}, not main" >> "$log"; return 1
-  fi
-  if git -C "$REPO" fetch -q origin main 2>>"$log"; then
+  [ "$branch" = main ] || { stuck "checkout is on ${branch:-a detached HEAD}, not main"; return 1; }
+  git -C "$REPO" diff --quiet HEAD 2>>"$log" || { stuck "checkout has changes to tracked files"; return 1; }
+  if fetch_origin; then
+    touch "$(fetched_mark)"
+    on_mains_history || { stuck "main has commits origin/main does not"; return 1; }
     git -C "$REPO" merge --ff-only -q origin/main >>"$log" 2>&1 \
-      || { echo "$(stamp) main could not be fast-forwarded to origin/main" >> "$log"; return 1; }
-  elif git -C "$REPO" diff --quiet HEAD 2>>"$log"; then
-    echo "$(stamp) fetch failed, running on $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null)" >> "$log"
+      || { stuck "main could not be fast-forwarded to origin/main"; return 1; }
   else
-    echo "$(stamp) fetch failed and the checkout has changes" >> "$log"; return 1
+    fetched_within_a_day || { stuck "fetch failed, and no fetch has worked for a day"; return 1; }
+    on_mains_history || { stuck "fetch failed, and main has commits origin/main does not"; return 1; }
+    echo "$(stamp) fetch failed, running on $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null)" >> "$log"
   fi
   [ -f "$REPO/operator/workrunner_adapters/lane_python.py" ] \
-    || { echo "$(stamp) checkout has no lane check (older than it)" >> "$log"; return 1; }
+    || { stuck "checkout has no lane check (older than it)"; return 1; }
 }
 if ! checkout_to_main; then
   end waiting needs_smd:workrunner_checkout_stuck

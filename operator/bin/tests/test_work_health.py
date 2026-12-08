@@ -1518,6 +1518,25 @@ def test_a_chronology_the_workspace_delivered_is_not_a_hand_step():
     assert _kinds(open_lane) == [wh.HAND_HELPED] and "held for SMD's lane proof" in open_lane[0].what
 
 
+@pytest.mark.parametrize("note", ["MEDCHRON_JOB_LANE_HELD", "MEDCHRON_JOB_SUBMITTED"])
+def test_a_cleared_lane_note_ends_the_hold(note):
+    """Sequence D: an old-route chronology noted at its lane gate, the note cleared (reason "", the kind
+    proven again), then run. FALSIFIER: look past the clearing and the running job reads as held at the
+    lane gate, never as running or stuck."""
+
+    def rows(started: datetime) -> list[dict]:
+        return [
+            _job("MEDCHRON", "SUBMITTED", started - timedelta(minutes=20), job_id="M6"),
+            _row(note, started - timedelta(minutes=15), job_id="M6", state="submitted",
+                 reason=f"lane_unproven: {CHRON}"),
+            _row(note, started - timedelta(minutes=10), job_id="M6", state="submitted", reason=""),
+            _row("MEDCHRON_JOB_RUNNING", started, job_id="M6", state="running", reason=None),
+        ]  # fmt: skip
+
+    assert wh.job_items(SEAT, rows(NOW - timedelta(minutes=30)), CFG, NOW, revoked=set()) == []
+    assert _kinds(wh.job_items(SEAT, rows(NOW - timedelta(hours=13)), CFG, NOW, revoked=set())) == ["job_stuck"]
+
+
 def test_the_seats_authored_revocations_are_read_from_the_checkout(tmp_path):
     from bin.lib import work_health_revoked as rv
 
