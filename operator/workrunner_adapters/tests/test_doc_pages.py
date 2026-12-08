@@ -1,0 +1,188 @@
+"""``cut_pages`` and ``pdf_facts`` on the document jobs' Doorways (the seat's and the rehearsal's): one cut."""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from workrunner.ports.errors import WorkDeferred
+from workrunner_adapters import chron_pages, chron_records, doc_pages
+from workrunner_adapters.rehearse_job import FolderDoorway
+from workrunner_adapters.seat_doorway import SeatDoorway
+from workrunner_adapters.tests.chron_fakes import FakeTools, fake_pdf
+from workrunner_adapters.tests.test_chron_records import _pdf
+
+
+def _folders(tmp: Path) -> dict[str, Path]:
+    matter, delivered = tmp / "matter", tmp / "delivered"
+    matter.mkdir()
+    delivered.mkdir()
+    (matter / "f1 Ortho Records.pdf").write_bytes(fake_pdf("one", "two", "three"))
+    (delivered / "Exhibit 3.pdf").write_bytes(fake_pdf("ex one", "ex two"))
+    (delivered / "Responses SI 1.docx").write_bytes(b"PK")
+    return {"matter_files": matter, "delivered": delivered}
+
+
+def _seat(tmp: Path) -> SeatDoorway:
+    door = SeatDoorway(
+        seat=lambda op, args: {"ok": False}, matter="M-1", matter_id="m-1", folders=_folders(tmp), home=tmp
+    )
+    door.tools = FakeTools()  # type: ignore[attr-defined]
+    return door
+
+
+def test_the_seats_document_doorway_cuts_pages_by_the_name_the_inputs_show(tmp_path: Path) -> None:
+    door = _seat(tmp_path)
+    assert door.read("pdf_facts", {"matter": "M-1", "file": "Ortho Records.pdf"})["pages"] == 3
+    cut = Path(door.read("cut_pages", {"matter": "M-1", "file": "f1 Ortho Records.pdf", "pages": [3, 1]})["path"])
+    assert json.loads(cut.read_bytes())["pages"] == ["three", "one"] and cut.parent == tmp_path / "cuts"
+
+
+def test_a_delivered_exhibit_and_new_pages_are_joined_in_one_cut(tmp_path: Path) -> None:
+    door = _seat(tmp_path)
+    pieces = [{"file": "Exhibit 3.pdf", "pages": [1, 2]}, {"file": "Ortho Records.pdf", "pages": [2]}]
+    cut = Path(door.read("cut_pages", {"matter": "M-1", "pieces": pieces})["path"])
+    assert json.loads(cut.read_bytes())["pages"] == ["ex one", "ex two", "two"]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        {"matter": "M-2", "file": "Ortho Records.pdf", "pages": [1]},  # another matter
+        {"matter": "M-1", "file": "../outside.pdf", "pages": [1]},  # out of the inputs
+        {"matter": "M-1", "file": "Ortho Records.pdf", "pages": [4]},  # a page it lacks
+        {"matter": "M-1", "file": "Nobody.pdf", "pages": [1]},
+    ],
+)
+def test_anything_but_a_page_of_the_jobs_own_files_is_refused(tmp_path: Path, query: dict) -> None:
+    with pytest.raises(KeyError):
+        _seat(tmp_path).read("cut_pages", query)
+
+
+def test_the_rehearsals_doorway_cuts_the_same_way(tmp_path: Path) -> None:
+    door = FolderDoorway(matter="M-1", folders=_folders(tmp_path), filed=tmp_path / "out" / "filed", state_dir=tmp_path)
+    door.tools = FakeTools()  # type: ignore[attr-defined]
+    cut = Path(door.read("cut_pages", {"matter": "M-1", "file": "Ortho Records.pdf", "pages": [2]})["path"])
+    assert json.loads(cut.read_bytes())["pages"] == ["two"] and cut.parent == tmp_path / "out" / "cuts"
+
+
+def test_a_matter_files_text_is_served_for_code_to_confirm_a_copied_value(tmp_path: Path) -> None:
+    door = _seat(tmp_path)
+    got = Path(door.read("file_text", {"matter": "M-1", "file": "Ortho Records.pdf"})["path"])
+    assert got.read_text() == "one\ftwo\fthree"  # each page's text layer, pages split by a form feed
+    (tmp_path / "matter" / "f2 Intake.txt").write_text("Case No. 24-118")
+    assert (
+        Path(door.read("file_text", {"matter": "M-1", "file": "Intake.txt"})["path"]).read_text() == "Case No. 24-118"
+    )
+    with pytest.raises(KeyError):
+        door.read("file_text", {"matter": "M-1", "file": "../elsewhere.pdf"})
+
+
+def _fake_cover(letter: str, dest: Path) -> Path:
+    dest.mkdir(parents=True, exist_ok=True)
+    out = dest / f"cover-{letter}.pdf"
+    out.write_bytes(fake_pdf(f"EXHIBIT {letter}"))
+    return out
+
+
+def test_an_exhibits_cover_opens_its_cut_on_both_doorways(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(doc_pages, "exhibit_cover", _fake_cover)
+    (tmp_path / "seat").mkdir()
+    seat = _seat(tmp_path / "seat")
+    rehearsal = FolderDoorway(
+        matter="M-1", folders=_folders(tmp_path), filed=tmp_path / "out" / "filed", state_dir=tmp_path
+    )
+    rehearsal.tools = FakeTools()  # type: ignore[attr-defined]
+    pieces = [{"cover": "b"}, {"file": "Ortho Records.pdf", "pages": [2, 3]}]
+    for door in (seat, rehearsal):
+        assert Path(door.read("exhibit_cover", {"matter": "M-1", "exhibit": "B", "title": "BILLS"})["path"]).is_file()
+        cut = Path(door.read("cut_pages", {"matter": "M-1", "pieces": pieces})["path"])
+        assert json.loads(cut.read_bytes())["pages"] == ["EXHIBIT B", "two", "three"]
+
+
+def test_a_cover_for_anything_but_an_exhibits_letter_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(KeyError):
+        _seat(tmp_path).read("exhibit_cover", {"matter": "M-1", "exhibit": "../x", "title": ""})
+
+
+def test_the_cover_is_the_drafting_lanes_own(tmp_path: Path) -> None:
+    pytest.importorskip("pymupdf", reason="the cover maker's library is the jobs venv's")
+    first = doc_pages.exhibit_cover("B", tmp_path)
+    assert first.read_bytes().startswith(b"%PDF") and doc_pages.exhibit_cover("B", tmp_path) == first  # made once
+
+
+def test_a_drafting_read_is_answered_as_before(tmp_path: Path) -> None:
+    door = _seat(tmp_path)
+    assert door.read("delivered", {"matter": "M-1"}) == {"path": str(tmp_path / "delivered")}
+
+
+@pytest.mark.skipif(not shutil.which("pdfinfo"), reason="poppler")
+def test_the_real_cut_copies_pages_and_never_renders_them(tmp_path: Path) -> None:
+    pytest.importorskip("pymupdf", reason="the cut's library is the jobs venv's")
+    source = tmp_path / "source.pdf"
+    source.write_bytes(_pdf(["first page text"] * 40))
+    other = tmp_path / "other.pdf"
+    other.write_bytes(_pdf(["second file"] * 3))
+    joined = doc_pages.cut([(source, [1, 2, 3]), (other, [2])], tmp_path / "cuts", chron_records.Poppler())
+    info = subprocess.run(["pdfinfo", str(joined)], capture_output=True, text=True, check=True).stdout  # noqa: S603 - pdfinfo on a file of this test
+    assert re.search(r"^Pages:\s+4$", info, re.MULTILINE)
+    # Four pages copied weigh about four of the sources' pages, nowhere near a rendered picture's.
+    assert joined.stat().st_size < (source.stat().st_size + other.stat().st_size)
+    assert doc_pages.TARGETS == ("cut_pages", "pdf_facts", "file_text", "exhibit_cover")
+
+
+def test_a_revisions_rehearsal_reports_what_changed_the_proof_and_the_exhibits_touched() -> None:
+    from workrunner_adapters.rehearse_job import revision_report
+
+    results = {
+        "apply": {
+            "changes": [
+                {
+                    "file": "Responses SI 1.docx",
+                    "target": "7",
+                    "part": "objections",
+                    "kind": "shorten",
+                    "text": "never reported",
+                }
+            ]
+        },  # fmt: skip
+        "prove": {"proof": {"ok": True, "outside_targets": "identical"}},
+        "exhibits": {"touched": ["Exhibit 3.pdf"]},
+    }
+    assert revision_report(results) == {
+        "changed": [{"file": "Responses SI 1.docx", "target": "7", "part": "objections", "kind": "shorten"}],
+        "proof": {"ok": True, "outside_targets": "identical"},
+        "exhibits_touched": ["Exhibit 3.pdf"],
+    }
+
+
+def test_the_same_pages_are_cut_once_and_a_full_volume_defers_the_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A resumed revision asks for its exhibit again: the kept cut is the answer, not a second cut. A full
+    volume is the runner's ``no_space`` deferral, as the chronology's cuts are (chron_pages ``made``)."""
+    door = _seat(tmp_path)
+    cuts: list[Path] = []
+    real = FakeTools.cut
+
+    def counted(self: FakeTools, pieces: object, dest: Path) -> None:
+        cuts.append(dest)
+        real(self, pieces, dest)
+
+    monkeypatch.setattr(FakeTools, "cut", counted)
+    query = {"matter": "M-1", "file": "Ortho Records.pdf", "pages": [2]}
+    first = door.read("cut_pages", query)["path"]
+    assert door.read("cut_pages", query)["path"] == first and len(cuts) == 1
+    assert door.read("cut_pages", {**query, "pages": [3]})["path"] != first and len(cuts) == 2
+
+    def full(*_args: object) -> None:
+        raise chron_records.NoSpace("full")
+
+    monkeypatch.setattr(chron_pages, "ensure_room", full)
+    with pytest.raises(WorkDeferred):
+        door.read("cut_pages", {**query, "pages": [1]})

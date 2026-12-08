@@ -31,20 +31,15 @@ FLAGGED = {"documents": [{"file": "Memo.docx", "document_findings": [{"code": "r
 class Ctx:
     """The runner's Ctx as the job uses it: each work run answers with the files the test scripted."""
 
-    def __init__(
-        self, *, runs: dict[str, dict[str, Any]], tmp: Path, revise: bool = False, delivered: tuple[str, ...] = ()
-    ) -> None:
-        self.runs, self.tmp, self.revise = runs, tmp, revise
+    def __init__(self, *, runs: dict[str, dict[str, Any]], tmp: Path) -> None:
+        self.runs, self.tmp = runs, tmp
         self.blobs: dict[str, bytes] = {}
         self.effects: list[dict[str, Any]] = []
         self.results: dict[str, Any] = {}
-        (tmp / "delivered").mkdir(exist_ok=True)
-        for name in delivered:
-            (tmp / "delivered" / name).write_bytes(b"the firm's copy")
         (tmp / "rules.txt").write_text("1. [layout] Use the caption.\n")
 
     def inputs(self) -> dict[str, Any]:
-        return {"matter": "M-1", "ask": "draft it", **({"revise": True} if self.revise else {})}
+        return {"matter": "M-1", "ask": "draft it"}
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
         return {"path": str(self.tmp / ("rules.txt" if target == "rules" else target))}
@@ -109,19 +104,17 @@ def test_1_a_fresh_drafts_note_is_filed_as_the_attorneys_notes(tmp_path: Path) -
     assert next(p for p in ctx.effects if p["name"] == companion.NAME)["role"] == "attorney_notes"
 
 
-def test_2_on_a_revision_codes_note_replaces_the_firms_and_a_drafters_file_of_that_name_is_dropped(
-    tmp_path: Path,
-) -> None:
+def test_2_a_drafters_file_named_as_codes_note_is_dropped_and_codes_note_is_filed_once(tmp_path: Path) -> None:
+    """A first draft's note is code's to write: a file the drafter names after it is never filed. (A
+    revision takes its own path, documents/revise/flow.py, and carries the firm's note forward:
+    test_revise_flow.py.)"""
     drafted = {**MEMO, companion.NAME: b"PK the drafter's own"}
-    # The drafter also names the firm's note as the file its memo replaces: it replaces its own name instead.
-    listed = [{"file": "Memo.docx", "revises": companion.NAME}, {"file": companion.NAME}]
-    drafted["result.json"] = {"documents": listed}
-    ctx = Ctx(runs=_runs(drafted, FLAGGED), tmp=tmp_path, revise=True, delivered=("Memo.docx", companion.NAME))
+    drafted["result.json"] = {"documents": [{"file": "Memo.docx"}, {"file": companion.NAME}]}
+    ctx = Ctx(runs=_runs(drafted, FLAGGED), tmp=tmp_path)
     _through(GENERAL, ctx)
     notes = [p for p in ctx.effects if p["name"] == companion.NAME]
-    assert len(notes) == 1 and notes[0]["revises"] == companion.NAME
+    assert len(notes) == 1 and "revises" not in notes[0]
     assert ctx.blobs[notes[0]["sha256"]] != b"PK the drafter's own"
-    assert next(p for p in ctx.effects if p["name"] == "Memo.docx")["revises"] == "Memo.docx"
 
 
 def test_3_a_check_that_leaves_a_listed_document_out_is_unchecked_not_clean(tmp_path: Path) -> None:
@@ -204,18 +197,6 @@ def test_a_listed_document_saved_under_another_name_holds_the_job_and_files_noth
     ctx = Ctx(runs=_runs(drafted, {"documents": []}), tmp=tmp_path)
     outcome = job.Job(RESPONSES, KINDS / "discovery_responses").run_step("draft", ctx)
     assert isinstance(outcome, job.NeedHelp) and outcome.tried == "listed_not_made" and ctx.effects == []
-
-
-def test_a_clean_revision_files_a_new_version_of_the_firms_note_saying_nothing_is_left(tmp_path: Path) -> None:
-    import tomllib
-
-    clean = {"documents": [{"file": "Memo.docx", "document_findings": []}]}
-    ctx = Ctx(runs=_runs(MEMO, clean), tmp=tmp_path, revise=True, delivered=("Memo.docx", companion.NAME))
-    _through(GENERAL, ctx)
-    notes = [p for p in ctx.effects if p["name"] == companion.NAME]
-    assert len(notes) == 1 and notes[0]["revises"] == companion.NAME and notes[0]["role"] == "attorney_notes"
-    sentence = tomllib.loads((KINDS / "legal_memo" / "notes.toml").read_text())["clean"]["text"]
-    assert sentence in _note(ctx)
 
 
 COUNTED = job.general(briefs.Kind(words="set", needs="the parties", questions={}, counted=True))

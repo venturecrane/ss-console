@@ -57,7 +57,9 @@ FRAME = ("workrunner", "workrunner_adapters")
 PROJECTS = ("pyproject.toml", "runners/*/pyproject.toml", "connectors/*/pyproject.toml")
 COMMON = ("jobs", "smokeball_connector")
 NEEDED: dict[str, tuple[str, ...]] = {
-    "drafting": (*COMMON, "docx"),
+    # The document kinds: a revision's new exhibit is checked against the request's words by the contract's
+    # own rule (packs/law_ca/documents/revise/pairing.py).
+    "drafting": (*COMMON, "docx", "records_contract", "records_contract.relate"),
     "chron": (*COMMON, "docx", "olefile", "extract_msg"),
 }
 #: The work runner's kinds that are not a document class (seat_job KIND_OF): their lanes.

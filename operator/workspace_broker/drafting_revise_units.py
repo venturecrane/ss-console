@@ -104,4 +104,32 @@ def collect(
     return block, ""
 
 
-__all__ = ["MAX_JOBS", "MAX_UNITS", "SET_CLASS", "SET_CLASSES", "collect", "set_type_of"]
+#: A filed file that is not a set's document: an exhibit PDF and the old lane's index of them.
+EXHIBIT_ROLES = ("exhibit", "exhibit_index")
+
+
+def exhibit_files(db: Any, delivered: list[dict[str, Any]], job_ids: set[str]) -> list[dict[str, Any]]:
+    """Every exhibit file the named deliveries filed, by file id, the newest proof of each
+    kept (``delivered`` is newest first), for a revision the firm's workspace makes: it lays
+    them out with the sets and changes them and their index itself (``seat_revise``)."""
+    out: dict[str, dict[str, Any]] = {}
+    for row in delivered:
+        if str(row["id"]) not in job_ids:
+            continue
+        for f in db.proven_files(row["id"]) or []:
+            if f.get("role") in EXHIBIT_ROLES and f["file_id"] not in out:
+                keep = {k: f[k] for k in ("file_id", "name", "size", "sha256", "role")}
+                out[f["file_id"]] = keep | {"prior_job_id": str(row["id"]), "folder_id": str(row["folder_id"])}
+    return list(out.values())
+
+
+__all__ = [
+    "EXHIBIT_ROLES",
+    "MAX_JOBS",
+    "MAX_UNITS",
+    "SET_CLASS",
+    "SET_CLASSES",
+    "collect",
+    "exhibit_files",
+    "set_type_of",
+]

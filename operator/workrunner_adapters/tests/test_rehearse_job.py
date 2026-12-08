@@ -12,6 +12,7 @@ import sys
 import time
 from pathlib import Path
 
+from packs.law_ca.tests import revise_support
 from workrunner_adapters import rehearse_job
 from workrunner_adapters.worker_cli import OFFLINE, CliWorker, default_command
 
@@ -21,14 +22,27 @@ from pathlib import Path
 task = sys.stdin.read()
 out = Path(re.search(r"Your out folder \\(write only here\\): (.+)", task).group(1).strip())
 mode = os.environ.get("FAKE_MODE", "ok")
-if "a first draft of a" in task:  # a kind with no numbered requests (packs/law_ca/documents/briefs.py)
+if "You are making a change a law firm asked for" in task:  # a revision: changes as values
+    ask = re.search(r"The firm's request, in the requester's own words: (.+)", task).group(1).strip().rstrip(".")
+    changes = []
+    for block in re.split(r"\\n(?=- file )", task.split("and only these.", 1)[1].split("Your inputs folder")[0]):
+        m = re.match(r"\\s*- file (.+?), target (\\S+), part (\\w+) \\(", block)
+        if m:
+            words = " ".join(ln.strip()[2:] for ln in block.splitlines() if ln.strip().startswith("| ")).split()
+            changes.append({"quote": ask, "file": m.group(1), "target": m.group(2), "part": m.group(3),
+                            "kind": "shorten", "text": " ".join(words[:-1]) or words[0]})
+    (out / "changes.json").write_text(json.dumps({"changes": changes}))
+elif "You are checking changes made to documents" in task:  # a revision's check: only the changed parts
+    ids = [int(i) for i in re.findall(r"- id (\\d+):", task)]
+    (out / "check.json").write_text(json.dumps({"changes": [{"id": i, "verdict": "met"} for i in ids]}))
+elif "a first draft of a" in task:  # a kind with no numbered requests (packs/law_ca/documents/briefs.py)
     if "You are checking" in task:
         found = [{"code": "states_something_not_in_file", "say": "The file gives the date."}] if mode == "notes" else []
         doc = {"file": "Draft.docx", "requests": [], "document_findings": found}
         (out / "check.json").write_text(json.dumps({"documents": [doc]}))
     else:
         (out / "Draft.docx").write_bytes(b"PK fake word file")
-        doc = {"file": "Draft.docx", **({"revises": "Draft.docx"} if "This is a revision" in task else {})}
+        doc = {"file": "Draft.docx"}
         (out / "result.json").write_text(json.dumps({"documents": [doc], "need": None}))
 elif "You are checking" in task:
     state = Path(sys.argv[1]) / "checks"
@@ -62,7 +76,15 @@ print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "to
 """
 
 
-def _job(tmp: Path, mode: str, *, examples: bool = True, kind: str | None = None, delivered: bool = False) -> dict:
+def _job(
+    tmp: Path,
+    mode: str,
+    *,
+    examples: bool = True,
+    kind: str | None = None,
+    delivered: bool = False,
+    ask: str = "responses to the discovery",
+) -> dict:
     (tmp / "src").mkdir()
     (tmp / "src" / "Special Interrogatories.pdf").write_bytes(b"%PDF fake")
     (tmp / "base.docx").write_bytes(b"PK base")
@@ -73,13 +95,13 @@ def _job(tmp: Path, mode: str, *, examples: bool = True, kind: str | None = None
     (tmp / "fake.py").write_text(FAKE)
     if delivered:
         (tmp / "delivered").mkdir()
-        (tmp / "delivered" / "Draft.docx").write_bytes(b"PK the firm's copy")
+        (tmp / "delivered" / "Draft.docx").write_bytes(revise_support.brief())  # a Word file as the firm has it
     os.environ["FAKE_MODE"] = mode
     args = rehearse_job.build_parser().parse_args(
         [
             "--src", str(tmp / "src"), "--base", str(tmp / "base.docx"), "--rules", str(tmp / "rules.txt"),
             "--examples", str(tmp / "examples"),
-            "--ask", "responses to the discovery", "--matter", "M-1", "--out", str(tmp / "out"),
+            "--ask", ask, "--matter", "M-1", "--out", str(tmp / "out"),
             "--state", str(tmp / "state"), "--worker-cmd", f"{sys.executable} {tmp / 'fake.py'} {tmp}",
             "--timeout-s", "60", *(["--kind", kind] if kind else []),
             *(["--delivered", str(tmp / "delivered")] if delivered else []),
@@ -321,13 +343,17 @@ def test_an_account_out_of_usage_is_told_apart_from_a_failed_run() -> None:
     assert _error(1, {"is_error": True, "result": "something else broke"}, []) == "bad_exit"
 
 
-def test_a_revision_files_each_document_over_the_delivered_one_it_replaces_and_the_note_as_notes(
-    tmp_path: Path,
-) -> None:
+def test_a_revision_files_the_changed_document_over_the_delivered_one_and_nothing_else(tmp_path: Path) -> None:
+    """The revision path (documents/revise/flow.py): the agent proposes the change as a value, code writes it
+    into the firm's file and files it as a new version of it; with no note of the firm's to carry, none."""
     import json
 
-    line = _job(tmp_path, "notes", kind="legal_memo", delivered=True)
-    assert line["ending"]["state"] == "finished" and line["filed"] == 2
-    receipts = sorted(json.loads((tmp_path / "out" / "filed" / "receipts.json").read_text()).values(), key=str)
-    assert {"name": "Draft.docx", "revises": "Draft.docx"} in receipts
-    assert {"name": "Check before serving.docx", "role": "attorney_notes"} in receipts
+    from packs.law_ca.documents.revise import units
+
+    line = _job(tmp_path, "ok", kind="legal_memo", delivered=True, ask="Please shorten the Damages section.")
+    assert line["ending"]["state"] == "finished" and line["filed"] == 1, line
+    receipts = list(json.loads((tmp_path / "out" / "filed" / "receipts.json").read_text()).values())
+    assert receipts == [{"name": "Draft.docx", "revises": "Draft.docx"}]
+    after = units.read((tmp_path / "out" / "filed" / "Draft.docx").read_bytes())
+    assert after.unit("section:3").parts["whole"] == "Plaintiff's medical bills total"
+    assert after.unit("section:2").parts == units.read(revise_support.brief()).unit("section:2").parts

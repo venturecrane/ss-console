@@ -1,0 +1,502 @@
+"""The revision path of the document job (documents/job.py routes ``draft`` and ``check`` here on ``revise``).
+
+No redraft exists on this path. In order:
+
+``draft`` (one paid run): READ each delivered Word file as units (units.py; code, unpaid); PIN the targets
+the request names (named.py; one it cannot pin holds the job for SMD under its declared stop, before any
+paid work); PROPOSE: one agent run on the request, the pinned parts' current text, the matter and the rules,
+which returns changes.json; ADMIT each change against the request (changes.py); APPLY them into the firm's
+own files (apply.py) and PROVE nothing else moved (prove.py). An exhibit change is cut by code from the pages
+named (exhibits.py) and gets its index line.
+
+``check`` (one paid run, one re-ask): a separate checker sees only each change's part before and after, the
+request, the matter and the rules, and gives each a verdict; code adds its own mode check (changes.py). A
+failed change is asked for again once, that change alone, and checked again; still failing, the job is held
+(``revise_check_failed``) and NOTHING is filed: a revision files all its changes or none.
+
+THE NOTE beside the documents is carried forward: the firm's own "Check before serving" note keeps every
+line it had except those about a part this revision changed, which are dropped (they were about the text the
+change replaced). A note with no such line is not filed again. On 2026-12-07 the job replaced the firm's note
+with a clean one after every revision, losing its points about parts the revision never touched.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+from packs.law_ca.discovery import companion
+from packs.law_ca.documents import briefs
+from packs.law_ca.documents.revise import apply as apply_mod
+from packs.law_ca.documents.revise import changes as ch
+from packs.law_ca.documents.revise import exhibits, implied, named, pairing, prove, units as units_mod
+from packs.law_ca.wordxml import WordError, read_xml, spans, text_of, with_xml
+from workrunner.api import Ctx, Done, NeedHelp, Outcome
+
+RUN_TIMEOUT_S = 3600
+#: Every agent run a revision's step may make, by its call key (job.py DRAFT_RUNS for why): the check step
+#: makes the revision itself when its draft step ran on an earlier version ("propose"), checks twice when the
+#: first check gives no usable verdict, and asks a failed change once more and checks it again; the propose
+#: run is asked once more when code reads a different exhibit pairing from the request (pairing.py).
+REVISE_DRAFT_RUNS = ("propose", "propose_again")
+REVISE_CHECK_RUNS = ("propose", "propose_again", "check", "check_again", "repropose", "recheck")
+#: The declared stops of this path, beside named.STOPS (each in every document kind's kind.toml).
+STOPS = (
+    *named.STOPS,
+    ch.CHANGE_REFUSED,
+    ch.CHECK_FAILED,
+    ch.UNPROVEN,
+    exhibits.STOP_TOO_LARGE,
+    exhibits.STOP_NO_SOURCE,
+    exhibits.STOP_LABEL_TAKEN,
+)
+_TEXT_FILES = (".txt", ".md", ".text")
+
+
+# ---- reading what the firm has ----------------------------------------------------------------------------
+
+
+def _matter(ctx: Ctx) -> str:
+    return str(ctx.inputs()["matter"])
+
+
+def _delivered_dir(ctx: Ctx) -> Path:
+    return Path(str(ctx.read("delivered", {"matter": _matter(ctx)})["path"]))
+
+
+def delivered_documents(folder: Path) -> dict[str, bytes]:
+    """The delivered Word files by name, the firm's note left out (it is carried forward, never revised)."""
+    out: dict[str, bytes] = {}
+    for p in sorted(folder.iterdir()) if folder.is_dir() else []:
+        if p.is_file() and p.suffix.lower() == ".docx" and p.name != companion.NAME:
+            out[p.name] = p.read_bytes()
+    return out
+
+
+def read_units(documents: dict[str, bytes]) -> dict[str, Any]:
+    """Each delivered document as units; raises UnitsError for one code cannot read."""
+    return {name: units_mod.read(data) for name, data in documents.items()}
+
+
+def _reads(ctx: Ctx, *, delivered: bool) -> list[dict[str, Any]]:
+    matter = {"matter": _matter(ctx)}
+    out = [
+        {"source": "matter_files", "query": matter, "as": "matter"},
+        {"source": "rules", "query": matter, "as": "rules.txt"},
+    ]
+    if delivered:
+        out.append({"source": "delivered", "query": matter, "as": "delivered"})
+    return out
+
+
+def _target_rows(pinned: list[named.Target], docs: dict[str, Any], exhibit: str = "") -> list[dict[str, Any]]:
+    """What the propose run is shown for each pinned target: its current text (an append: the last item's; an
+    exhibit: the exhibits the firm has and the label code gives a new one)."""
+    rows = []
+    for t in pinned:
+        units = docs[t.file]
+        if t.unit == named.EXHIBIT:
+            rows.append({"file": t.file, "target": t.unit, "part": "whole", "label": "an exhibit", "text": exhibit})
+            continue
+        unit = units.unit(t.unit)
+        if unit is None:  # an append: shown the last item, whose parts the new one takes
+            last = units.items()[-1]
+            parts = apply_mod.writable_parts(units, last.id)
+            text = "\n".join(f"[{p}] {last.parts.get(p, '')}" for p in parts)
+            rows.append(
+                {"file": t.file, "target": t.unit, "part": "whole", "label": f"new item after {last.id}", "text": text}
+            )
+            continue
+        text = unit.parts.get(t.part) if t.part in unit.parts else unit.parts.get("whole", "")
+        rows.append({"file": t.file, "target": t.unit, "part": t.part, "label": unit.label, "text": text or ""})
+    return rows
+
+
+def exhibit_note(
+    pinned: list[named.Target], folder: Path, exhibits_allowed: bool, came: dict[str, Any]
+) -> str | NeedHelp:
+    """What the propose run is told about exhibits, "" when the request asks for none; or the hold."""
+    if not any(t.unit == named.EXHIBIT for t in pinned):
+        return ""
+    if not exhibits_allowed:
+        return NeedHelp(named.NOT_PINNED, tried="the request asks for an exhibit, and this kind carries none")
+    document = next(t.file for t in pinned if t.unit == named.EXHIBIT)
+    planned = implied.plan(folder, came, document)
+    return planned if isinstance(planned, NeedHelp) else implied.plan_text(*planned)
+
+
+def _json_reply(ctx: Ctx, reply: dict[str, Any], name: str) -> Any:
+    ref = next((f for f in reply.get("files") or [] if f.get("name") == name), None)
+    if ref is None:
+        return None
+    try:
+        return json.loads(ctx.kept(ref))
+    except (ValueError, UnicodeDecodeError):
+        return None
+
+
+# ---- the matter's text, for a value a change cites ----------------------------------------------------------
+
+
+def cited_text(ctx: Ctx):
+    """file name -> that matter file's text, or None when it is not on the matter or code cannot read it.
+    A Word or text file is read here; any other (a PDF) through the Doorway's ``file_text`` read when it
+    serves one."""
+    try:
+        folder = Path(str(ctx.read("matter_files", {"matter": _matter(ctx)})["path"]))
+    except Exception:  # noqa: BLE001 - no matter folder: nothing cited can be confirmed
+        folder = None
+    cache: dict[str, str | None] = {}
+
+    def read(file: str) -> str | None:
+        if file in cache:
+            return cache[file]
+        got: str | None = None
+        path = (folder / file) if folder is not None and "/" not in file and file not in ("", ".", "..") else None
+        if path is not None and path.is_file():
+            if path.suffix.lower() == ".docx":
+                try:
+                    got = text_of(read_xml(path.read_bytes()))
+                except WordError:
+                    got = None
+            elif path.suffix.lower() in _TEXT_FILES:
+                got = path.read_text(encoding="utf-8", errors="replace")
+            else:
+                try:
+                    found = ctx.read("file_text", {"matter": _matter(ctx), "file": file})
+                    got = (
+                        str(found["text"]) if "text" in found else Path(str(found["path"])).read_text(encoding="utf-8")
+                    )
+                except Exception:  # noqa: BLE001 - no text read served for this file: unconfirmed
+                    got = None
+        cache[file] = got
+        return got
+
+    return read
+
+
+# ---- the steps ------------------------------------------------------------------------------------------------
+
+
+def draft(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
+    ask = str(ctx.inputs()["ask"])
+    folder = _delivered_dir(ctx)
+    documents = delivered_documents(folder)
+    try:
+        docs = read_units(documents)
+    except units_mod.UnitsError as exc:
+        return NeedHelp(named.NOT_PINNED, tried=f"a delivered document cannot be read as parts: {exc}"[:300])
+    try:
+        pinned = named.pin(ask, docs)
+    except named.Unpinned as exc:
+        return NeedHelp(exc.code, tried=exc.why[:300])
+    note = exhibit_note(pinned, folder, exhibits_allowed, exhibits.deliveries(ctx, _matter(ctx)))
+    if isinstance(note, NeedHelp):
+        return note
+    brief = briefs.propose(ask=ask, targets=_target_rows(pinned, docs, note), exhibits=exhibits_allowed)
+    reply = ctx.work("propose", brief, reads=_reads(ctx, delivered=True), timeout_s=RUN_TIMEOUT_S)
+    if not reply.get("ok"):
+        return NeedHelp("work_failed", tried=str(reply.get("error_code") or "failed"))
+    raw = _json_reply(ctx, reply, "changes.json")
+    admitted = _admitted(ctx, raw, docs, pinned, exhibits_allowed)
+    if isinstance(admitted, ch.Refused) and admitted.reask:
+        # One re-ask, the whole reply, for what the run can correct (an exhibit's pairing with its responses).
+        again: list[dict[str, object]] = [{"file": "", "target": "exhibit", "part": "whole", "why": admitted.why}]
+        brief = briefs.propose(
+            ask=ask, targets=_target_rows(pinned, docs, note), exhibits=exhibits_allowed, again=again
+        )
+        reply = ctx.work("propose_again", brief, reads=_reads(ctx, delivered=True), timeout_s=RUN_TIMEOUT_S)
+        if not reply.get("ok"):
+            return NeedHelp("work_failed", tried=str(reply.get("error_code") or "failed"))
+        admitted = _admitted(ctx, _json_reply(ctx, reply, "changes.json"), docs, pinned, exhibits_allowed)
+    if isinstance(admitted, ch.Refused):
+        ctx.save({"refused": admitted.why})
+        return NeedHelp(admitted.code, tried=admitted.why[:300])
+    built = build(ctx, kind_dir, admitted, documents, folder)
+    if isinstance(built, NeedHelp):
+        return built
+    built["pinned"] = [{"file": t.file, "unit": t.unit, "part": t.part} for t in pinned]
+    built["usage_micros"] = reply.get("usage_micros", 0)
+    return Done(built)
+
+
+def _admitted(
+    ctx: Ctx, raw: Any, docs: dict[str, Any], pinned: list[named.Target], exhibits_allowed: bool
+) -> list[ch.Proposed] | ch.Refused:
+    ask = str(ctx.inputs()["ask"])
+    try:
+        admitted = ch.admit(ch.parse(raw), ask, docs, pinned)
+        if not exhibits_allowed and any(p.kind == "exhibit_add" for p in admitted):
+            raise ch.Refused(ch.CHANGE_REFUSED, "this kind of document carries no exhibits")
+    except ch.Refused as exc:
+        return exc
+    return admitted
+
+
+def _number(target: str) -> int:
+    tail = target.split(":", 1)[1] if ":" in target else ""
+    return int(tail) if tail.isdigit() else 0
+
+
+def write_proven(data: bytes, edits: list[apply_mod.Change], appends: list[apply_mod.Change]) -> bytes:
+    """The document with every change in it, proven: the edits in one pass, then each appended item on its
+    own, in number order, each step proven against the one before (prove.py admits one appended item at a
+    time, after a plainly numbered last item). Raises ApplyError or Unproven."""
+    now = data
+    if edits:
+        after = apply_mod.apply(now, edits)
+        prove.prove(now, after, edits)
+        now = after
+    for add in sorted(appends, key=lambda c: _number(c.target)):
+        after = apply_mod.apply(now, [add])
+        prove.prove(now, after, [add])
+        now = after
+    return now
+
+
+def _rows(mine: list[ch.Proposed], changes: list[apply_mod.Change], units: Any, after: bytes) -> list[dict[str, Any]]:
+    """Each change as the check reads it: its part before, and as the written document now says it."""
+    written = units_mod.read(after)
+    rows = []
+    for p, c in zip(mine, changes):
+        now = written.unit(p.target)
+        text = str(now.parts.get(c.part, "")) if now is not None and c.kind != "append_item" else ch.after_text(p, c)
+        row = {**ch.as_json(p), "id": p.n, "before": ch.before_text(p, units), "after": text}
+        if p.kind == "append_item":  # the item it follows: words a new item may take from it
+            row["context"] = "\n".join(str(v) for v in units.items()[-1].parts.values())
+        rows.append(row)
+    return rows
+
+
+def _document(
+    ctx: Ctx, name: str, data: bytes, units: Any, mine: list[ch.Proposed], extra: list[str]
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]]] | NeedHelp:
+    """One delivered document with its changes written, proven and kept; (None, []) when none touch it."""
+    changes = [ch.compose(p, units) for p in mine]
+    edits = [c for c in changes if c.kind != "append_item"]
+    if extra:
+        index = implied.index_change(units, name, extra)
+        if isinstance(index, NeedHelp):
+            return index
+        edits.append(index)
+    appends = [c for c in changes if c.kind == "append_item"]
+    counts = implied.stated_counts(units, len(appends))
+    if isinstance(counts, NeedHelp):
+        return counts
+    edits += counts
+    if not edits and not appends:
+        return None, []
+    try:
+        after = write_proven(data, edits, appends)
+    except apply_mod.ApplyError as exc:
+        return NeedHelp(ch.UNPROVEN, tried=f"{name}: {exc.code}: {exc.why}"[:300])
+    except prove.Unproven as exc:
+        return NeedHelp(ch.UNPROVEN, tried=f"{name}: {exc.code}: {exc.why}"[:300])
+    held = implied.set_checks(name, units, after, len(appends))
+    if held is not None:
+        return held
+    return {**dict(ctx.keep(name, after)), "revises": name}, _rows(mine, changes, units, after)
+
+
+def build(
+    ctx: Ctx, kind_dir: Path, admitted: list[ch.Proposed], documents: dict[str, bytes], folder: Path
+) -> dict[str, Any] | NeedHelp:
+    """Every admitted change written into the firm's files and proven, each file kept; or the hold."""
+    docs = read_units(documents)
+    ask = str(ctx.inputs()["ask"])
+    exhibit_changes = [p for p in admitted if p.kind == "exhibit_add" and not pairing.is_new(p.raw)]
+    exhibit_changes += pairing.ordered([p for p in admitted if p.kind == "exhibit_add" and pairing.is_new(p.raw)], ask)
+    came = exhibits.deliveries(ctx, _matter(ctx))
+    made = implied.cut(ctx, exhibit_changes, folder, docs, came)
+    if isinstance(made, NeedHelp):
+        return made
+    made_exhibits, touched, index_lines, known = made
+    out_docs: list[dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
+    for name, data in documents.items():
+        mine = [p for p in admitted if p.file == name and p.kind != "exhibit_add"]
+        one = _document(ctx, name, data, docs[name], mine, index_lines.get(name) or [])
+        if isinstance(one, NeedHelp):
+            return one
+        doc, its_rows = one
+        if doc is not None:
+            role = came.get(name, {}).get("role")
+            out_docs.append({**doc, "role": role} if role == "exhibit_index" else doc)
+            rows += its_rows
+    unknown = implied.unknown_label(rows, known) or implied.misnamed(admitted, folder, ask, came)
+    if unknown:
+        return NeedHelp(ch.CHANGE_REFUSED, tried=unknown[:300])
+    for e in made_exhibits:
+        out_docs.append({k: e[k] for k in ("name", "sha256", "size", "revises", "beside") if k in e})
+    rows += implied.exhibit_rows(exhibit_changes, made_exhibits, docs)
+    return {
+        "revision": True,
+        "result": {"documents": [{"file": d["name"]} for d in out_docs]},
+        "documents": out_docs,
+        "changes": rows,
+        # For the rehearsal report: each document proven to have moved nowhere but its changes, and the
+        # delivered exhibits a change touched.
+        "proof": [{"file": d["name"], "proven": True} for d in out_docs if d["name"] in documents],
+        "touched": touched,
+    }
+
+
+def _failures(ctx: Ctx, call_key: str, ask: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+    """Each change that fails, with why (the checker's verdict or code's mode check); None when the check run
+    gave no usable verdict for every change."""
+    if not rows:
+        return []
+    brief = briefs.check_changes(ask=ask, changes=rows)
+    opened = [r["exhibit_file"] for r in rows if r.get("exhibit_file")]
+    reply = ctx.work(call_key, brief, reads=_reads(ctx, delivered=False) + opened, timeout_s=RUN_TIMEOUT_S)
+    raw = _json_reply(ctx, reply, "check.json") if reply.get("ok") else None
+    verdicts = ch.verdicts(raw, (r["id"] for r in rows))
+    if verdicts is None:
+        return None
+    cited = cited_text(ctx)
+    docs = read_units(delivered_documents(_delivered_dir(ctx)))
+    ordinary = ch.openers(*(str(v) for u in docs.values() for unit in u.units for v in unit.parts.values()))
+    failed = []
+    for r in rows:
+        p = ch.from_json(r)
+        context = str(r.get("context") or "")
+        why = (
+            ch.mode_problem(p, str(r["before"]), str(r["after"]), cited, context, ordinary)
+            if p.kind != "exhibit_add"
+            else ""
+        )
+        got = verdicts[r["id"]]
+        if not why and r.get("exhibit_file") and not got["say"].strip():
+            # Whether a new exhibit IS what the request names is judged from its pages, never assumed.
+            why = "the check did not say what the exhibit's pages show"
+        if not why and got["verdict"] != "met":
+            why = f"the check found it {got['verdict'].replace('_', ' ')}" + (f": {got['say']}" if got["say"] else "")
+        if why:
+            failed.append({"id": r["id"], "file": r["file"], "target": r["target"], "part": r["part"], "why": why})
+    return failed
+
+
+def check(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
+    drafted = ctx.result_of("draft")
+    if not isinstance(drafted, dict) or not drafted.get("revision"):
+        # A revision whose draft step ran on an earlier version of the kind (the old redraft): its result is
+        # no set of changes. The firm's files are read fresh, so it is made on this path here, once.
+        again = draft(ctx, kind_dir, exhibits_allowed)
+        if not isinstance(again, Done):
+            return again
+        drafted = again.result
+    ask = str(ctx.inputs()["ask"])
+    failed = _failures(ctx, "check", ask, drafted["changes"])
+    if failed is None:
+        failed = _failures(ctx, "check_again", ask, drafted["changes"])
+        if failed is None:
+            return NeedHelp(ch.CHECK_FAILED, tried="the check gave no verdict for every change, twice")
+    reasked = False
+    if failed:
+        again = reask(ctx, kind_dir, exhibits_allowed, drafted, failed)
+        if isinstance(again, NeedHelp):
+            return again
+        drafted, reasked = again, True
+    note = carried_note(ctx, drafted["changes"])
+    documents = list(drafted["documents"]) + ([note] if note else [])
+    return Done({**drafted, "documents": documents, "findings": [], "noted": [], "revised": reasked})
+
+
+def reask(
+    ctx: Ctx, kind_dir: Path, exhibits_allowed: bool, drafted: dict[str, Any], failed: list[dict[str, Any]]
+) -> dict[str, Any] | NeedHelp:
+    """The failed changes asked for once more, those alone; all the changes written again from the firm's files
+    and the new ones checked again. Any still failing holds the job: nothing is filed."""
+    ask = str(ctx.inputs()["ask"])
+    folder = _delivered_dir(ctx)
+    documents = delivered_documents(folder)
+    docs = read_units(documents)
+    pinned = [named.Target(t["file"], t["unit"], t["part"]) for t in drafted.get("pinned") or []]
+    wanted = {(f["file"], f["target"]) for f in failed}
+    note = exhibit_note(pinned, folder, exhibits_allowed, exhibits.deliveries(ctx, _matter(ctx)))
+    if isinstance(note, NeedHelp):
+        return note
+    targets = [r for r in _target_rows(pinned, docs, note) if (r["file"], r["target"]) in wanted]
+    brief = briefs.propose(ask=ask, targets=targets, exhibits=exhibits_allowed, again=failed)
+    reply = ctx.work("repropose", brief, reads=_reads(ctx, delivered=True), timeout_s=RUN_TIMEOUT_S)
+    if not reply.get("ok"):
+        return NeedHelp("work_failed", tried=str(reply.get("error_code") or "failed"))
+    kept = [ch.from_json(r) for r in drafted["changes"] if (r["file"], r["target"]) not in wanted]
+    try:
+        new = [p for p in ch.parse(_json_reply(ctx, reply, "changes.json"))]
+        if {(p.file, p.target) for p in new} != wanted:
+            raise ch.Refused(ch.CHANGE_REFUSED, "the re-asked reply changes other parts than the ones refused")
+        top = max((p.n for p in kept), default=0)
+        new = [ch.Proposed(**{**p.__dict__, "n": top + i}) for i, p in enumerate(new, 1)]
+        admitted = ch.admit(kept + new, ask, docs, pinned)
+    except ch.Refused as exc:
+        return NeedHelp(exc.code, tried=exc.why[:300])
+    built = build(ctx, kind_dir, admitted, documents, folder)
+    if isinstance(built, NeedHelp):
+        return built
+    renewed = [r for r in built["changes"] if (r["file"], r["target"]) in wanted]
+    still = _failures(ctx, "recheck", ask, renewed)
+    if still is None or still:
+        why = "no usable verdict" if still is None else "; ".join(f"{f['target']}: {f['why']}" for f in still)
+        return NeedHelp(ch.CHECK_FAILED, tried=f"after its one re-ask: {why}"[:300])
+    return {**built, "pinned": drafted.get("pinned"), "usage_micros": drafted.get("usage_micros", 0)}
+
+
+# ---- the note, carried forward ---------------------------------------------------------------------------------
+
+_REQUEST_LINE = re.compile(r"^\s*Request\s+(\S+?)\s*:")
+_BOLD = re.compile(r"<w:b(?:\s+w:val=\"(?:1|true|on)\")?\s*/>")
+
+
+def carry_note(note: bytes, changed: dict[str, set[str]]) -> bytes | None:
+    """The firm's note without its lines about the items this revision changed (``changed``: document name ->
+    item numbers); a document heading left with no line under it goes with them. None when nothing is dropped:
+    the note stays as the firm has it, never filed again."""
+    xml = read_xml(note)
+    paras = spans(xml, "w:p")
+    bold = [bool(_BOLD.search(xml[sp.start : sp.end])) for sp in paras]
+    texts = [text_of(xml[sp.start : sp.end]).strip() for sp in paras]
+    drop: set[int] = set()
+    under: dict[int, list[int]] = {}  # a document heading -> the lines under it
+    heading: int | None = None
+    for i, text in enumerate(texts):
+        if bold[i]:
+            heading = i
+            under[i] = []
+            continue
+        if heading is None:
+            continue
+        under[heading].append(i)
+        m = _REQUEST_LINE.match(text)
+        if m and m.group(1).rstrip(".") in changed.get(texts[heading], set()):
+            drop.add(i)
+    if not drop:
+        return None
+    # A heading whose every line goes, goes with them (the title has the lead under it, which stays).
+    drop |= {h for h, lines in under.items() if lines and set(lines) <= drop}
+    out, at = [], 0
+    for i in sorted(drop):
+        out.append(xml[at : paras[i].start])
+        at = paras[i].end
+    out.append(xml[at:])
+    return with_xml(note, "".join(out))
+
+
+def carried_note(ctx: Ctx, rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The firm's note carried forward as a new version of it, or None when it has no line to drop."""
+    path = _delivered_dir(ctx) / companion.NAME
+    if not path.is_file():
+        return None
+    changed: dict[str, set[str]] = {}
+    for r in rows:
+        if str(r.get("target", "")).startswith("item:"):
+            changed.setdefault(str(r["file"]), set()).add(str(r["target"]).split(":", 1)[1])
+    try:
+        data = carry_note(path.read_bytes(), changed)
+    except WordError:
+        return None
+    if data is None:
+        return None
+    return {**dict(ctx.keep(companion.NAME, data)), "revises": companion.NAME}
