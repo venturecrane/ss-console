@@ -454,8 +454,9 @@ describe("a chronology the firm's workspace runs shows the firm one building lin
     expect(records.length).toBe(7)
     for (const a of records) {
       expect(clientSummaryFor(entry(a)), a).toBeNull()
-      expect(mod.SUPPRESSED_ACTION_REASONS[a]).toBe(
-        'not shown to the firm before; unchanged by this fix'
+      // Its recorded ground first (activity-language-producers.test.ts), then the fact.
+      expect(mod.SUPPRESSED_ACTION_REASONS[a]).toMatch(
+        /^(NEEDS COPY|INTERNAL|INSTRUMENT)\. not shown to the firm before; unchanged by this fix$/
       )
     }
   })
