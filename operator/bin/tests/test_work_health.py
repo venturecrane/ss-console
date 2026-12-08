@@ -1483,6 +1483,41 @@ def test_the_chronologys_lane_note_is_read_in_either_shape(note):
     assert _kinds(items) == ["job_held"] and "waiting on SMD's proof run" in items[0].what
 
 
+def _retaken(at_take: datetime, delivered: bool) -> list[dict]:
+    """Submitted, the lane note, the take, a release, the take again (a PROGRESS row from submitted,
+    workspace_broker/medchron_take.py), and the delivery when ``delivered``."""
+    took = f"workrunner: taken by the firm's workspace ({CHRON})"
+    note = f"lane_unproven: {CHRON}"
+    rows = [
+        _job("MEDCHRON", "SUBMITTED", at_take - timedelta(hours=1), job_id="M5"),
+        _row("MEDCHRON_JOB_LANE_HELD", at_take - timedelta(minutes=50), job_id="M5", state="submitted", reason=note),
+        _row("MEDCHRON_JOB_RUNNING", at_take - timedelta(minutes=40), job_id="M5", state="running", reason=took),
+        _row("MEDCHRON_JOB_RELEASED", at_take - timedelta(minutes=30), job_id="M5", state="submitted",
+             prev_state="running", reason=note),
+        _row("MEDCHRON_JOB_PROGRESS", at_take, job_id="M5", state="running", prev_state="submitted", reason=took),
+    ]  # fmt: skip
+    if delivered:
+        rows.append(_row("MEDCHRON_JOB_DELIVERED", at_take + timedelta(minutes=30), job_id="M5", state="delivered"))
+    return rows
+
+
+def test_a_chronology_taken_again_after_a_release_reads_as_running():
+    """FALSIFIER: read the re-take's PROGRESS row as a moment only and the job reads as waiting for the
+    work runner while it runs, and is never flagged when it runs past its lane's limit."""
+    assert wh.job_items(SEAT, _retaken(NOW - timedelta(minutes=10), False), CFG, NOW, revoked={CHRON}) == []
+    late = wh.job_items(SEAT, _retaken(NOW - timedelta(hours=13), False), CFG, NOW, revoked={CHRON})
+    assert _kinds(late) == ["job_stuck"]
+
+
+def test_a_chronology_the_workspace_delivered_is_not_a_hand_step():
+    """The wait at a lane the seat closed FOR the workspace is the route, not a person stepping in. FALSIFIER:
+    count it and every chronology the workspace delivers reads "only after a person stepped in"."""
+    rows = _retaken(NOW - timedelta(hours=1), True)
+    assert wh.job_items(SEAT, rows, CFG, NOW, revoked={CHRON}) == []
+    open_lane = wh.job_items(SEAT, rows, CFG, NOW, revoked=set())  # a lane waiting on SMD's proof: a step
+    assert _kinds(open_lane) == [wh.HAND_HELPED] and "held for SMD's lane proof" in open_lane[0].what
+
+
 def test_the_seats_authored_revocations_are_read_from_the_checkout(tmp_path):
     from bin.lib import work_health_revoked as rv
 

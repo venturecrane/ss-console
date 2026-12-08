@@ -51,11 +51,6 @@ _CLOSED_REASONS = frozenset({"superseded", "closed", "cancelled", "canceled", "s
 IN_FLIGHT = {"SUBMITTED": "queued", "QUEUED": "queued", "RELEASED": "queued", "RUNNING": "running"}
 #: A running job's progress row: not a state, the instant it last moved (``Job.moved``).
 PROGRESS = "PROGRESS"
-#: The lane gate's note row. The chronology wrote it as a same-state SUBMITTED row until 2026-12-07
-#: (``medchron_take.LANE_HELD_AUDIT_TYPE``), and a job still waiting on a seat carries that shape; its
-#: LANE_HELD row is read as that note was. Another lane's LANE_HELD row is read from its card, as before.
-LANE_NOTE = "LANE_HELD"
-NOTE_AS_SUBMITTED = frozenset({"medchron"})
 ENDED_BAD = {"HELD": "held", "FAILED": "failed"}
 #: A state that is neither in flight nor ended: the records lane's reply waiting
 #: on SMD's review (``RECORDS_JOB_REVIEW``). Not graded as stuck; the lane's own
@@ -352,9 +347,7 @@ def jobs_from_rows(rows: list[dict]) -> list[Job]:
         match = _JOB_TYPE.match(str(row.get("action_type") or ""))
         if not match:
             continue
-        state = match.group(2)
-        if state == LANE_NOTE and LANE_PREFIXES[match.group(1)] in NOTE_AS_SUBMITTED:
-            state = "SUBMITTED"  # read exactly as the same-state SUBMITTED note it replaced
+        state = work_health_revoked.row_state(LANE_PREFIXES[match.group(1)], match.group(2), meta(row))
         if state == PROGRESS:
             md = meta(row)
             if isinstance(md.get("job_id"), str) and md["job_id"]:
@@ -395,16 +388,17 @@ def jobs_from_rows(rows: list[dict]) -> list[Job]:
     return [job for job in jobs.values() if job.events]
 
 
-def hand_steps(job: Job) -> list[str]:
+def hand_steps(job: Job, closed: frozenset[str] | set[str] = frozenset()) -> list[str]:
     """Each point a person had to step in before this job delivered, in ledger
     order: a hold or failure it came back from (only a person releases a held
     job or resumes a failed one), and every resume a person asked for. Empty for
-    a job that ran straight through."""
+    a job that ran straight through. ``closed``: the lane keys the seat closed FOR
+    the firm's workspace; a wait at one is the route to it, not a person's step."""
     steps: list[tuple[datetime, str]] = []
     for ts, state, reason in job.events[:-1]:
         if state in ENDED_BAD:
             steps.append((ts, f"{ENDED_BAD[state]}{f' ({reason})' if reason else ''} {hhmm(ts)}"))
-        elif reason and reason.startswith("lane_unproven"):
+        elif reason and reason.startswith("lane_unproven") and job.lane_note not in closed:
             steps.append((ts, f"held for SMD's lane proof {hhmm(ts)}"))
     steps += [(ts, f"resumed by hand {hhmm(ts)}") for ts in job.resumes]
     return [text for _ts, text in sorted(steps, key=lambda pair: pair[0])]
@@ -561,7 +555,7 @@ def job_items(
                 continue
             out.append(_waiting_on_smd(seat, job, name, state, reason) or _ended_item(seat, job, name))
         elif state == "DELIVERED":
-            out += [i for i in (_noted_item(seat, job, name, cfg, now), _hand_step_item(seat, job, name, cfg, now))
+            out += [i for i in (_noted_item(seat, job, name, cfg, now), _hand_step_item(seat, job, name, cfg, now, closed_lanes))
                     if i is not None]  # fmt: skip
     return out
 
@@ -613,14 +607,16 @@ def _noted_item(seat: str, job: Job, name: str, cfg: Config, now: datetime) -> O
 HAND_HELPED = "job_hand_helped"
 
 
-def _hand_step_item(seat: str, job: Job, name: str, cfg: Config, now: datetime) -> Optional[Item]:
+def _hand_step_item(
+    seat: str, job: Job, name: str, cfg: Config, now: datetime, closed: frozenset[str] | set[str] = frozenset()
+) -> Optional[Item]:
     """Delivered, but only because a person stepped in: the requester got the
     work, and the cause of the hand step is still in the code. Every manual fix
     becomes code, so this is work too, not a success."""
     ts = job.last[0]
     if now - ts > timedelta(hours=cfg.ended_job_hours):
         return None
-    steps = hand_steps(job)
+    steps = hand_steps(job, closed)
     if not steps:
         return None
     return item(

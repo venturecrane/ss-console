@@ -241,7 +241,68 @@ def test_the_old_shape_note_is_never_a_miss_as_on_main(reg):
     assert md.Deriver(reg).feed(rows).misses() == []
 
 
-def test_the_collector_reads_the_seats_workspace_lanes_from_its_lane_proofs():
+def _collector():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("miss_collect_script", OPERATOR / "bin" / "miss-collect.py")
+    mod = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _seat_file(tmp_path, monkeypatch, revoked: str | None) -> None:
     from bin.lib import work_health_revoked as rv
 
-    assert KEY in rv.revoked_keys("ashton-price")  # the firm's own file, this checkout
+    seat = tmp_path / "seat-a"
+    seat.mkdir()
+    if revoked is not None:
+        (seat / "lane-proofs.yaml").write_text(
+            f"schema: 1\nlanes: {{}}\nrevoked:\n  - key: {revoked}\n    why: closed\n    taken_by: workrunner\n"
+        )
+    monkeypatch.setattr(rv, "CUSTOMERS", tmp_path)
+
+
+def test_the_hourly_collector_reads_the_seats_workspace_lanes(tmp_path, monkeypatch, reg):
+    """FALSIFIER: build the hourly Deriver without the seat's keys and a delivered workspace chronology is a
+    held-at-the-lane-gate miss."""
+    _seat_file(tmp_path, monkeypatch, KEY)
+    assert _collector()._seat_misses("seat-a", _whole("MEDCHRON_JOB_LANE_HELD"), reg, {}).misses == []
+
+
+def test_without_the_seats_lane_proofs_the_wait_is_a_miss(tmp_path, monkeypatch, reg):
+    _seat_file(tmp_path, monkeypatch, None)
+    (miss,) = _collector()._seat_misses("seat-a", _whole("MEDCHRON_JOB_LANE_HELD"), reg, {}).misses
+    assert (miss.event, miss.stage, miss.code) == ("held", "lane_gate", "lane_unproven")
+
+
+def test_the_history_proof_reads_the_named_seats_workspace_lanes(tmp_path, monkeypatch):
+    _seat_file(tmp_path, monkeypatch, KEY)
+    assert _collector().workspace_keys(["seat-a"]) == frozenset({KEY})
+    assert _collector().workspace_keys([]) == frozenset()
+
+
+def test_the_attribution_proof_reads_the_workspace_lanes_too(reg):
+    from bin.lib import miss_attribute as ma
+
+    v = next(x for x in ma.VARIANTS if x.name == "now")
+    req = [mh_request("r1", [J1])]
+    without = ma.run(v, reg, _whole("MEDCHRON_JOB_LANE_HELD"), req, lambda d, m: [])
+    with_keys = ma.run(v, reg, _whole("MEDCHRON_JOB_LANE_HELD"), req, lambda d, m: [], WORKSPACE)
+    assert any(s.code == "lane_unproven" for sigs in without.sigs.values() for s in sigs.values())
+    assert not any(s.code == "lane_unproven" for sigs in with_keys.sigs.values() for s in sigs.values())
+
+
+def mh_request(rid: str, jobs: list[str]):
+    from bin.lib import miss_history as mh
+
+    return mh.Request(rid, jobs, hand={"c01"})
+
+
+@pytest.mark.parametrize(
+    "key,sub",
+    [(KEY, "fresh"), (f"{KEY}.update_delivered", "revise")],
+)
+def test_a_chronology_lane_key_has_its_sub(reg, key, sub):
+    """The chronology's keys carry no class: the bare skill is a first chronology, .update_delivered an update."""
+    assert mx.derive(reg, "lane_unproven", f"lane_unproven: {key}") == sub
