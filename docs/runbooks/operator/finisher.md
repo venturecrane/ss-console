@@ -141,9 +141,9 @@ it, and it stays off until its hold-and-check bar is met at no cost.
   (`jobs/negotiation/decide.py`), enters it and emails the firm. A declared
   stop (a read that did not finish) ends the slot failed on the seat and its
   claim held, mailed once; the next slot reads the same documents again.
-- **The hold-and-check.** `python -m workrunner_adapters.seat_job --dry
-  --negotiation --held --seat-app hermes-<slug> --repo <checkout> --out <dir>`
-  runs the real slot's code over the seat's held documents in slots of whole
+- **The hold-and-check.** Run
+  `python -m workrunner_adapters.seat_job --dry --negotiation --held --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
+  It runs the real slot's code over the seat's held documents in slots of whole
   matters (at most twenty documents, a larger matter alone), the seat's writer
   deciding in its own dry run, writing nothing. `<out>/outcomes.json` holds
   every slot's decided outcomes and `<out>/slots.json` each slot's files and
