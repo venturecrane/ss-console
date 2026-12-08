@@ -12,7 +12,9 @@ matter can be gigabytes, and a copy per run filled a small disk twice
 agent reads its own copy. The reply, with those
 files as kept references, is settled in the calls table like a model reply:
 a run that settled is replayed from there after a kill, a retry, a pause or a
-clearance, never run again. The one exception is the run whose ending sent the
+clearance, never run again. A file the volume had no room for waits beside the
+kept files and the step defers ``no_space``; the replay that resumes it keeps
+the file before the kind sees the reply. The one exception is the run whose ending sent the
 step to help: when help opens, that run is set aside (``set_aside_last_run``),
 so after a clearance it runs anew while the step's other settled runs replay
 (a check that could not read its inputs replayed its failure after every
@@ -112,7 +114,32 @@ def ctx_work(
         raise WorkDeferred(str(wire["content"].get("error_code")))
     if ran and wire["content"].get("ok") is True:
         _progressed(rt, run)
-    return wire
+    return _files_kept(rt, run, wire, again=not ran)
+
+
+def _files_kept(rt: Runtime, run: StepRun, wire: dict[str, Any], *, again: bool) -> dict[str, Any]:
+    """The settled reply once every file it names is kept, so a kind never acts on a missing file.
+
+    A file the volume had no room for waits as pending (``kept.keep_path``): the step defers ``no_space``
+    and the sitting ends. On the replay that resumes it the file is kept first, or the step defers again
+    while there is still no room. A pending file gone meanwhile is named in ``files_refused``, as any work
+    file that could not be kept is.
+    """
+    content = wire["content"]
+    waiting = kept.unkept(rt.state_dir, run.job_id, list(content.get("files") or []))
+    if not waiting:
+        return wire
+    if not again:
+        raise WorkDeferred(kept.NO_SPACE)  # the run that just came back: its files wait for room
+    lost = kept.keep_pending(rt, run, waiting)
+    if not lost:
+        return wire
+    gone = {(f["name"], f["sha256"]) for f in lost}
+    refused = [
+        {"name": f["name"], "size": f["size"], "why": "work file was lost before it could be kept"} for f in lost
+    ]
+    files = [f for f in content["files"] if (f["name"], f["sha256"]) not in gone]
+    return {**wire, "content": {**content, "files": files, "files_refused": [*content["files_refused"], *refused]}}
 
 
 def _progressed(rt: Runtime, run: StepRun) -> None:
@@ -206,9 +233,10 @@ def _requeue(rt: Runtime, conn: sqlite3.Connection, run: StepRun, code: str, cou
     """Inside on_deferred's transaction: back to the queue at the same step, not as an attempt."""
     conn.execute("UPDATE attempts SET ended_at = ?, outcome = 'deferred' WHERE id = ?", (now, run.attempt_id))
     run_after = None
-    if code == "no_time_left":
-        # This sitting has no time for a run: the runner does not claim the job again in this
-        # process, so a driver near its wall ends the sitting rather than spin (see ``deferral``).
+    if code in ("no_time_left", "no_space"):
+        # This sitting has no time for a run, or no room on the volume for what the step keeps: the
+        # runner does not claim the job again in this process, so a driver ends the sitting rather than
+        # spin (see ``deferral``). The next sitting claims it at once (after SMD frees the volume).
         rt.out_of_time.add(run.job_id)
     if code == "usage_limit":
         met = _limited_since(conn, run, None, now)
@@ -251,7 +279,7 @@ def _limit_to_help(rt: Runtime, conn: sqlite3.Connection, run: StepRun, count: i
 def deferral(conn: sqlite3.Connection, job_id: int) -> dict[str, Any] | None:
     """Why a queued job is waiting on a deferred work run, for a driver to end its sitting on.
 
-    ``{"code": "no_time_left" | "usage_limit", "step": ..., "run_after": <time or None>}`` when the job is
+    ``{"code": "no_time_left" | "usage_limit" | "no_space", "step": ..., "run_after": <time or None>}`` when the job is
     queued and its newest event is ``step_deferred``; else None. After ``no_time_left`` this runner process
     never claims the job again (``Runtime.out_of_time``); after ``usage_limit`` no runner claims it before
     ``run_after``. Either way a driver gains nothing by waiting in this sitting.

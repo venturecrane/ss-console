@@ -10,6 +10,7 @@ import pytest
 
 from workrunner.core import cli, kept, steps
 from workrunner.core.runtime import CtxRefused, Runtime, StepRun
+from workrunner.ports.errors import WorkDeferred
 from workrunner.tests._support import claim, submit
 
 _INPUTS = {"wanted": "w", "turns": ["finish"], "note": "n"}
@@ -53,13 +54,23 @@ def test_kept_files_refuse_another_job_changed_bytes_and_a_link(rt: Runtime) -> 
 
 
 def test_a_failed_write_leaves_no_partial_file(rt: Runtime, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Review F1: a disk that fills mid-write is refused and leaves nothing behind under the job."""
+    """Review F1: a disk that fills mid-write leaves nothing behind under the job. Since 2026-12-07 it defers
+    the job (``no_space``, test_kept_room.py) rather than failing the step's call; any other write error is
+    still a refused call."""
     run = _run(rt)
 
     def full(fd: int) -> None:
         raise OSError(28, "No space left on device")
 
     monkeypatch.setattr(kept.os, "fsync", full)
+    with pytest.raises(WorkDeferred, match="no_space"):
+        kept.ctx_keep(rt, run, "a.txt", _b64(b"bytes"))
+    assert list((rt.state_dir / "kept" / str(run.job_id)).iterdir()) == []
+
+    def denied(fd: int) -> None:
+        raise OSError(13, "Permission denied")
+
+    monkeypatch.setattr(kept.os, "fsync", denied)
     with pytest.raises(CtxRefused, match="could not be stored"):
         kept.ctx_keep(rt, run, "a.txt", _b64(b"bytes"))
     assert list((rt.state_dir / "kept" / str(run.job_id)).iterdir()) == []

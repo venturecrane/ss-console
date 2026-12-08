@@ -20,12 +20,15 @@ def marker(conn: Any, job_id: int) -> str:
 
 
 def deferred_ending(conn: Any, job_id: int, now_marker: str, first_marker: str | None) -> str | None:
-    """A sitting that ends on a deferred work run (workrunner/core/work.py ``deferral``): ``continue:<marker>``
+    """A sitting that ends on a deferred work run (workrunner/core/work.py ``deferral``): ``no_space`` when
+    what a step keeps found the volume full; ``continue:<marker>``
     after no time left (the next sitting claims it at once) or a usage limit met after progress;
     ``waiting_usage:<marker>`` when every account was at its limit and nothing moved this sitting."""
     d = work.deferral(conn, job_id)
     if d is None:
         return None
+    if d.get("code") == "no_space":
+        return "no_space"  # held: SMD frees the volume; the next sitting goes on from the same place
     if d.get("code") == "usage_limit" and now_marker == first_marker:
         return f"waiting_usage:{now_marker}"
     return f"continue:{now_marker}"
