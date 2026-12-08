@@ -4,9 +4,12 @@
 # (started by `ops-finisher-claim start <job> <kind> workrunner`, detached).
 #
 # It runs operator/workrunner_adapters/seat_job.py from this workspace's
-# checkout (OPS_REPO, default ~/dev/ss-console) with the jobs runner's venv when
-# the checkout has one (the driver reads the matter through the jobs runner's own
-# ssh seat), reaching the seat with the workspace's seat token and handing the
+# checkout (OPS_REPO, default ~/dev/ss-console), brought to main first (else it
+# waits needs_smd:workrunner_checkout_stuck), with the jobs runner's venv, which
+# must hold every module the job's lane imports (made or refreshed by
+# ops-jobs-venv under a lock, else it waits needs_smd:workrunner_no_jobs_venv,
+# needs_smd:workrunner_stale_install or needs_smd:workrunner_lock_timeout; the driver reads the matter through the
+# jobs runner's own ssh seat), reaching the seat with the workspace's seat token and handing the
 # agent the client's own metered tool key (both from ~/.ops-secrets). The agent
 # itself runs walled, as the unix user finisher, through bin/workrunner-agent.
 #
@@ -44,9 +47,22 @@
 #   no line at all              -> held "crash_rc<N>"
 # Codes only in its log (~/logs/workrunner-<job>-a<attempt>.log).
 set -uo pipefail
+# The bounds on one attempt, each written once. Before the driver: the fetch, the wait for the venv lock and
+# the check with any refresh; then the wall and the kill after it. The claim takes the job again once its
+# wall plus GRACE has passed since it started (ops-finisher-claim), so the three before the driver plus
+# KILL_AFTER must stay inside GRACE (test_workrunner_python.py checks it from --bounds).
+FETCH_S="${OPS_WORKRUNNER_FETCH_SECONDS:-300}"
+LOCK_S="${OPS_WORKRUNNER_LOCK_SECONDS:-900}"
+REFRESH_S="${OPS_WORKRUNNER_REFRESH_SECONDS:-600}"
+WALL="${OPS_WORKRUNNER_WALL_SECONDS:-25200}"
+KILL_AFTER="${OPS_WORKRUNNER_KILL_AFTER_SECONDS:-60}"
+if [ "${1:-}" = --bounds ]; then
+  echo "fetch=$FETCH_S lock=$LOCK_S refresh=$REFRESH_S wall=$WALL kill_after=$KILL_AFTER"
+  exit 0
+fi
 job="${1:-}"; attempt="${2:-}"
 [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] && [[ "$attempt" =~ ^[12]$ ]] \
-  || { echo "usage: ops-workrunner-run <job> <attempt 1|2>" >&2; exit 2; }
+  || { echo "usage: ops-workrunner-run <job> <attempt 1|2> | --bounds" >&2; exit 2; }
 BIN="${OPS_FINISHER_BIN:-/opt/ops/bin}"
 REPO="${OPS_REPO:-$HOME/dev/ss-console}"
 log="$HOME/logs/workrunner-$job-a$attempt.log"
@@ -61,22 +77,139 @@ if [ -z "${ANTHROPIC_API_KEY:-}" ]; then end held no_tool_key; exit 0; fi
 if [ -z "${FLY_API_TOKEN:-}" ] || [ -z "${OPS_SEAT_APP:-}" ]; then end held no_seat_token; exit 0; fi
 export ANTHROPIC_API_KEY FLY_API_TOKEN
 
-# The driver and the pack run from this checkout, so it takes main's newest commit first, the way a
-# session start does (bin/ops-start, bin/ops-session): fast-forward only, so a checkout a person is
-# working in (another branch, or changes not committed) is left as it is. The commit run is logged.
-git -C "$REPO" pull -q --ff-only 2>/dev/null || true
-echo "$(date -u +%FT%TZ) checkout $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)" >> "$log"
+# The driver and the pack run from this checkout, so it takes main's newest commit first, and runs only on a
+# commit main had: on main (a checkout on any other branch runs nothing, even one whose own pull would land),
+# with no tracked file changed (untracked files do not count), and no commit of its own (its HEAD an
+# ancestor of origin/main). Then it fetches origin's main, bounded (a stalled transfer after a minute, the
+# whole fetch after OPS_WORKRUNNER_FETCH_SECONDS, 300), and fast-forwards to it. When the fetch fails (the
+# network, GitHub), the job runs on the commit it has, logged as such, but only while the last fetch that
+# worked is under a day old: a fetch that fails on every offer becomes a wait, so it is seen. The runner
+# records a good fetch itself (.git/smd-workrunner-fetched, touched after one): git rewrites FETCH_HEAD on a
+# fetch that fails too, so its age says nothing about the last one that worked. Anything else is never run on: the job waits for SMD (needs_smd:workrunner_checkout_stuck), mailed
+# once and offered again hourly, each offer trying again; the run's log says which check stopped it.
+stamp() { date -u +%FT%TZ; }
+stuck() { echo "$(stamp) $1" >> "$log"; return 1; }
+fetch_origin() { # 0 when origin's main was fetched inside the bound
+  python3 -c '
+import os, signal, subprocess, sys
+argv = ["git", "-C", sys.argv[1], "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60",
+        "fetch", "-q", "origin", "main"]
+run = subprocess.Popen(argv, start_new_session=True, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+try:
+    sys.exit(run.wait(timeout=int(sys.argv[2])))
+except subprocess.TimeoutExpired:
+    os.killpg(run.pid, signal.SIGKILL)
+    run.wait()
+    print(f"fetch stopped after {sys.argv[2]}s", file=sys.stderr)
+    sys.exit(124)
+' "$REPO" "$FETCH_S" 2>>"$log"
+}
+# The mark sits in the checkout's git directory. `rev-parse --git-dir` (every git) and not
+# `--path-format=absolute` (git 2.31+): an older git echoes an option it does not know and exits 0, so the
+# newer form would name no file there and the mark would never be made.
+fetched_mark() {
+  local dir
+  dir=$(git -C "$REPO" rev-parse --git-dir 2>/dev/null) || return 1
+  case "$dir" in /*) ;; *) dir="$REPO/$dir" ;; esac
+  echo "$dir/smd-workrunner-fetched"
+}
+fetched_within_a_day() {
+  local mark
+  mark=$(fetched_mark) || return 1
+  python3 -c 'import os, sys, time; sys.exit(0 if time.time() - os.path.getmtime(sys.argv[1]) < 86400 else 1)' \
+    "$mark" 2>/dev/null
+}
+on_mains_history() { git -C "$REPO" merge-base --is-ancestor HEAD origin/main 2>>"$log"; }
+checkout_to_main() {
+  local branch
+  branch=$(git -C "$REPO" symbolic-ref -q --short HEAD 2>/dev/null)
+  [ "$branch" = main ] || { stuck "checkout is on ${branch:-a detached HEAD}, not main"; return 1; }
+  git -C "$REPO" diff --quiet HEAD 2>>"$log" || { stuck "checkout has changes to tracked files"; return 1; }
+  if fetch_origin; then
+    touch "$(fetched_mark)"
+    on_mains_history || { stuck "main has commits origin/main does not"; return 1; }
+    git -C "$REPO" merge --ff-only -q origin/main >>"$log" 2>&1 \
+      || { stuck "main could not be fast-forwarded to origin/main"; return 1; }
+  else
+    fetched_within_a_day || { stuck "fetch failed, and no fetch has worked for a day"; return 1; }
+    on_mains_history || { stuck "fetch failed, and main has commits origin/main does not"; return 1; }
+    echo "$(stamp) fetch failed, running on $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null)" >> "$log"
+  fi
+  [ -f "$REPO/operator/workrunner_adapters/lane_python.py" ] \
+    || { stuck "checkout has no lane check (older than it)"; return 1; }
+}
+if ! checkout_to_main; then
+  end waiting needs_smd:workrunner_checkout_stuck
+  exit 0
+fi
+echo "$(stamp) checkout $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)" >> "$log"
 
+# THE PYTHON. The jobs runner's venv, and nothing else: a step runs in a child that sees only this python's
+# own site-packages (workrunner/core/executor.py CHILD_ENV), so every module the job's lane imports must be
+# installed in it, read from this checkout, at the checkout's pins (workrunner_adapters/lane_python.py, per
+# lane: a chronology is never held for the records contract). Check, refresh and check again happen under
+# one lock beside the venv, so a second claim re-checks there and never refreshes under another's job.
+# Absent, or not right for this job's lane: ops-jobs-venv makes or refreshes it (a healthy venv is never
+# touched). Still not right (a refresh that failed: a package index or the disk), the job waits for SMD,
+# needs_smd:workrunner_no_jobs_venv or needs_smd:workrunner_stale_install: no attempt counted, mailed once,
+# offered again hourly, and every offer tries the refresh again, so it recovers on its own. These waits and
+# the checkout's are one family to the claim (ops-finisher-claim, workrunner_environment): a cause that
+# changes between offers is not mailed again, and the mail and this log say which cause it is.
 PY="$REPO/operator/runners/jobs/.venv/bin/python"
-[ -x "$PY" ] || PY=python3
+kind=$(sed -n 's/.*"kind": *"\([a-z_]*\)".*/\1/p' "$HOME/finisher/claims/$job.json" 2>/dev/null | head -1)
+# The check sees the venv exactly as a step's child does: PYTHONPATH the operator tree alone
+# (workrunner/core/executor.py CHILD_ENV), so the jobs runner it reads is the venv's own install.
+lane_ok() {
+  [ -x "$PY" ] && (cd "$REPO/operator" && PYTHONPATH="$REPO/operator" \
+    "$PY" -m workrunner_adapters.lane_python --check-kind "${kind:-unknown}") >/dev/null 2>>"$log"
+}
+venv_ready() {
+  lane_ok && return 0
+  "$BIN/ops-jobs-venv" "$REPO" >>"$log" 2>&1 || echo "$(date -u +%FT%TZ) ops-jobs-venv failed" >> "$log"
+  [ -x "$PY" ] || return 1
+  lane_ok || return 2
+}
+mkdir -p "$REPO/operator/runners/jobs"
+# The lock is the kernel's (fcntl.flock on a file beside the venv), held by python3 while bash runs the
+# check: one code path on the workspace and on a laptop's tests. A lock not had in 15 minutes
+# (OPS_WORKRUNNER_LOCK_SECONDS, 900) is its own wait, needs_smd:workrunner_lock_timeout: another claim's
+# refresh has held it that long, which says nothing about this job's install.
+# The check and any refresh are bounded too (OPS_WORKRUNNER_REFRESH_SECONDS, 600): this runs before the
+# wall's watchdog, so an unbounded refresh could outlive the claim's wall and grace. Past the bound the
+# whole process group is killed and the job waits, as for a refresh that failed.
+export -f lane_ok venv_ready
+export PY kind REPO BIN log
+python3 -c '
+import fcntl, os, signal, subprocess, sys
+def no_lock(*_):
+    sys.exit(5)
+signal.signal(signal.SIGALRM, no_lock)
+signal.alarm(int(sys.argv[3]))
+with open(sys.argv[1], "w") as fh:
+    fcntl.flock(fh, fcntl.LOCK_EX)
+    signal.alarm(0)
+    run = subprocess.Popen(["bash", "-c", "venv_ready"], start_new_session=True)
+    try:
+        sys.exit(run.wait(timeout=int(sys.argv[2])))
+    except subprocess.TimeoutExpired:
+        os.killpg(run.pid, signal.SIGKILL)
+        run.wait()
+        sys.exit(4)
+' "$REPO/operator/runners/jobs/.venv.lock" "$REFRESH_S" "$LOCK_S"
+ready=$?
+case "$ready" in
+  0) ;;
+  1) end waiting needs_smd:workrunner_no_jobs_venv; exit 0 ;;
+  5) echo "$(stamp) the jobs venv lock was not had in ${LOCK_S}s" >> "$log"
+     end waiting needs_smd:workrunner_lock_timeout; exit 0 ;;
+  *) end waiting needs_smd:workrunner_stale_install; exit 0 ;;
+esac
 # THE WALL. The claim takes this job again as attempt 2 once WALL plus its grace has passed
 # (bin/ops-finisher-claim, WR_WALL and GRACE, the same setting), so this attempt must be over by then:
 # at WALL the driver and every process it started (its own process group) are stopped, TERM and then KILL
 # after KILL_AFTER, well inside the grace. A run stopped there ends held "workrunner_wall_clock", which
 # the tick mails as a filing that may be on the matter. The driver itself stops taking steps half an hour
 # before WALL, counted from its own start (seat_job.py WALL_S), so a normal run delivers inside it.
-WALL="${OPS_WORKRUNNER_WALL_SECONDS:-25200}"
-KILL_AFTER="${OPS_WORKRUNNER_KILL_AFTER_SECONDS:-60}"
 outf="$HOME/workrunner/.out-$job-a$attempt"
 walled="$HOME/workrunner/.wall-$job-a$attempt"
 rm -f "$outf" "$walled"
