@@ -67,7 +67,8 @@ fi
 # project or a wheel) is stale from the next pull on, and a child started without the runner's PYTHONPATH
 # would run it. Each goes, by its distribution where it is one of ours, else its folder; a second look
 # removes what an uninstall left (a file its record did not list). A copy another distribution owns is never
-# removed (lane_python --copies says "conflict"). Anything still listed stops this run before it installs or
+# removed, nor is one of ours whose listed files reach outside this venv (a folder replaced by a link: the
+# uninstall would delete through it); lane_python --copies says "conflict" for both. Anything still listed stops this run before it installs or
 # stamps, named, so the job waits and SMD is told; nothing is swallowed.
 copies() { "$venv/bin/python" -I "$op/workrunner_adapters/lane_python.py" --copies; }
 listed=$(copies) || { echo "could not list installed copies in $venv" >&2; exit 1; }

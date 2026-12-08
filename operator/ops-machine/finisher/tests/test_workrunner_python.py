@@ -196,7 +196,10 @@ def _venv_repo(tmp: Path, *, outside: str = "", uv_rc: int = 0) -> tuple[Path, P
     ours = {"jobs": "runners/jobs", "smokeball_connector": "connectors/smokeball",
             "records_contract": "connectors/_contract", "operator_connector_sdk": "connectors/_sdk"}  # fmt: skip
     paths = [str(site)]
+    (op / "pyproject.toml").write_text('[tool.hatch.build.targets.wheel]\npackages = ["workrunner_adapters"]\n')
     for pkg, where in ours.items():
+        (op / where).mkdir(parents=True, exist_ok=True)  # each project declares its package, as a checkout does
+        (op / where / "pyproject.toml").write_text(f'[tool.hatch.build.targets.wheel]\npackages = ["{pkg}"]\n')
         base = tmp / "elsewhere" if pkg == outside else op / where
         (base / pkg).mkdir(parents=True)
         (base / pkg / "__init__.py").write_text("")

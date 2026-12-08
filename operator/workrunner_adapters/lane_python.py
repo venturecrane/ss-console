@@ -21,10 +21,11 @@ THE PINS. ops-jobs-venv writes the sha256 of the pin file it installed (operator
 beside the venv; a venv whose pins are not this checkout's is stale too, so a new pinned dependency is
 installed before a job needs it, not discovered at an import inside a step.
 
-THE CHECKOUT'S OWN SOURCE is a file inside the operator tree and outside any installed-packages folder
-(``in_checkout``). The jobs venv itself lives in the operator tree (runners/jobs/.venv), so "inside the tree"
-alone would take every copy installed in it for the checkout's own code: on the firm's workspace
-(2026-12-08) that hid real copies of workrunner and workrunner_adapters from every check.
+THE CHECKOUT'S OWN SOURCE is the folder a project of this checkout builds a package from (``our_sources``,
+e.g. operator/workrunner, operator/connectors/smokeball/smokeball_connector), never merely a path under the
+checkout: the jobs venv itself lives in the operator tree (runners/jobs/.venv), so "under the checkout" took
+every copy installed in it for the checkout's own code, and on the firm's workspace (2026-12-08) hid real
+copies of workrunner and workrunner_adapters from every check (``in_checkout``).
 
 tests/test_lane_python.py derives each lane's contract modules from the pack's own imports, so NEEDED is the
 one place they are written.
@@ -82,27 +83,42 @@ def _at(data: object, *keys: str) -> object:
     return data
 
 
-def our_projects() -> tuple[set[str], set[str]]:
-    """What this checkout's projects build: their packages (``[tool.hatch.build.targets.wheel] packages``, each a
-    plain importable name) and their distribution names (``[project] name``, normalised). A project file that
-    cannot be read or parsed, or says something else there, adds nothing."""
-    packages: set[str] = set()
-    names: set[str] = set()
+def _projects() -> list[tuple[Path, object, list[str]]]:
+    """Each project file of this checkout that parses: its folder, its ``[project] name`` as written, and the
+    package entries its wheel lists whose last part is a plain identifier (never "", ".", ".." or a path that
+    names no folder). A project file that cannot be read or parsed, or says something else there, adds
+    nothing."""
+    out: list[tuple[Path, object, list[str]]] = []
     for pattern in PROJECTS:
         for project in OPERATOR.glob(pattern):
             try:
                 data = tomllib.loads(project.read_text(encoding="utf-8"))
             except (OSError, ValueError, TypeError):  # ValueError covers bad TOML and bad UTF-8
                 continue
-            name = _at(data, "project", "name")
-            if isinstance(name, str) and name:
-                names.add(_norm(name))
             listed = _at(data, "tool", "hatch", "build", "targets", "wheel", "packages")
-            for entry in listed if isinstance(listed, list) else []:
-                leaf = Path(entry).name if isinstance(entry, str) else ""
-                if leaf.isidentifier():  # never "", "." or a path: each names one folder
-                    packages.add(leaf)
+            entries = [e for e in (listed if isinstance(listed, list) else []) if isinstance(e, str)]
+            out.append(
+                (project.parent, _at(data, "project", "name"), [e for e in entries if Path(e).name.isidentifier()])
+            )
+    return out
+
+
+def our_projects() -> tuple[set[str], set[str]]:
+    """What this checkout's projects build: their packages (``[tool.hatch.build.targets.wheel] packages``, each a
+    plain importable name) and their distribution names (``[project] name``, normalised)."""
+    packages: set[str] = set()
+    names: set[str] = set()
+    for _, name, entries in _projects():
+        if isinstance(name, str) and name:
+            names.add(_norm(name))
+        packages.update(Path(entry).name for entry in entries)
     return packages, names
+
+
+def our_sources() -> set[Path]:
+    """The folders this checkout's projects build their packages from (each project's folder joined with a
+    package entry, resolved): the only places the checkout's own source of a package is."""
+    return {(folder / entry).resolve() for folder, _, entries in _projects() for entry in entries}
 
 
 def our_packages() -> set[str]:
@@ -115,18 +131,24 @@ def _sites() -> list[Path]:
     return list(dict.fromkeys(Path(paths[k]) for k in ("purelib", "platlib")))
 
 
-#: A folder of installed packages: whatever sits below one is an install, wherever the venv lives.
-INSTALL_DIRS = ("site-packages", "dist-packages")
+#: Where the checkout's own source is (``our_sources``) and where this python installs (its site-packages),
+#: both resolved: read once, before any module is imported, and handed to ``in_checkout``.
+Places = tuple[set[Path], set[Path]]
 
 
-def in_checkout(path: Path) -> bool:
-    """Whether ``path`` (resolved, so a link counts as what it points at) is this checkout's own source: inside
-    the operator tree and below no site-packages there. The jobs venv lives inside the tree
-    (runners/jobs/.venv), so what is installed in it is inside the tree too, and is still not the checkout."""
+def places() -> Places:
+    return our_sources(), {site.resolve() for site in _sites()}
+
+
+def in_checkout(path: Path, where: Places | None = None) -> bool:
+    """Whether ``path`` (resolved, so a link counts as what it points at) is this checkout's own source: one of
+    ``our_sources`` or under one, and under none of this python's site-packages. Being under the checkout is not
+    enough: the jobs venv lives inside it (runners/jobs/.venv), and what is installed there is a copy."""
+    sources, sites = places() if where is None else where
     resolved = path.resolve()
-    if OPERATOR not in resolved.parents:
+    if any(site == resolved or site in resolved.parents for site in sites):
         return False
-    return not any(part in INSTALL_DIRS for part in resolved.relative_to(OPERATOR).parts)
+    return any(src == resolved or src in resolved.parents for src in sources)
 
 
 def installed_copies() -> list[tuple[str, Path]]:
@@ -138,13 +160,14 @@ def installed_copies() -> list[tuple[str, Path]]:
     a folder in a venv that itself lives in the checkout is. An editable install puts no package folder there,
     so it never shows here."""
     ours = our_packages()
+    where = places()
     found: list[tuple[str, Path]] = []
     for site in _sites():
         for name in sorted(ours):
             for path in (site / name, site / f"{name}.py"):
                 if not (path.exists() or path.is_symlink()):
                     continue
-                if not in_checkout(path):
+                if not in_checkout(path, where):
                     found.append((name, path))
     return found
 
@@ -181,22 +204,46 @@ def _tops(dist: importlib.metadata.Distribution) -> set[str] | None:
     return {Path(str(f)).parts[0] for f in files if Path(str(f)).parts}
 
 
-def _owners() -> list[tuple[str, Path, str | None]]:
-    """Each copy (package, path) with the installed distribution, not editable, whose files hold it, or None.
-    A distribution whose record cannot be read is taken to own every copy, so the copy lists as that
-    distribution's (a conflict unless it is one of ours) rather than as a loose folder to delete."""
+def _owning() -> list[tuple[str, Path, tuple[str, importlib.metadata.Distribution] | None]]:
+    """Each copy (package, path) with the installed distribution, not editable, whose files hold it (its name
+    and itself), or None. A distribution whose record cannot be read is taken to own every copy, so the copy
+    lists as that distribution's (a conflict unless it is one of ours) rather than as a loose folder to
+    delete."""
     copies = installed_copies()
     if not copies:
         return []  # nothing to own: the installed distributions are not read
-    owner: dict[Path, str] = {}
+    owner: dict[Path, tuple[str, importlib.metadata.Distribution]] = {}
     for name, dist in _installed():
         if _editable(dist):
             continue
         tops = _tops(dist)
         for _, path in copies:
             if tops is None or path.name in tops:
-                owner.setdefault(path, name)
+                owner.setdefault(path, (name, dist))
     return [(pkg, path, owner.get(path)) for pkg, path in copies]
+
+
+def _owners() -> list[tuple[str, Path, str | None]]:
+    """Each copy (package, path) with the name of the distribution that holds it, or None."""
+    return [(pkg, path, held[0] if held else None) for pkg, path, held in _owning()]
+
+
+def _reaches_out(dist: importlib.metadata.Distribution) -> bool:
+    """Whether uninstalling ``dist`` could delete anything but this venv's own install: a file its record lists
+    resolves into the checkout's source or outside this python's prefix (a folder of it replaced by a link, at
+    any depth: an uninstall deletes each listed file through the link). A record that cannot be read could list
+    anything, so it reaches out too."""
+    try:
+        files = dist.files or []
+    except TypeError:
+        return True
+    prefix = Path(sys.prefix).resolve()
+    where = places()
+    for listed in files:
+        real = Path(str(dist.locate_file(listed))).resolve()
+        if not (real == prefix or prefix in real.parents) or in_checkout(real, where):
+            return True
+    return False
 
 
 def pin_collisions() -> list[tuple[str, str]]:
@@ -223,16 +270,20 @@ def copy_owners() -> list[str]:
     """For removal (ops-jobs-venv ``--copies``), one line per thing to do: ``dist <name>`` for one of OUR
     distributions (a project of this checkout) that holds a copy, ``path <path>`` for a copy no distribution
     owns, and ``conflict <path> <distribution>`` for a copy another distribution owns: never removed (it may be
-    a third party's folder that shares one of our names), so it stays listed and the refresh stops on it."""
+    a third party's folder that shares one of our names), so it stays listed and the refresh stops on it. One of
+    ours whose files reach outside this venv's install (``_reaches_out``) is a conflict too: its uninstall would
+    delete through the link, the checkout's own source among what it reaches."""
     _, names = our_projects()
     out: list[str] = []
-    for _, path, dist in _owners():
-        if dist is None:
+    for _, path, held in _owning():
+        if held is None:
             out.append(f"path {path}")
-        elif _norm(dist) in names:
-            out.append(f"dist {dist}")
+        elif _norm(held[0]) not in names:
+            out.append(f"conflict {path} {held[0]}")
+        elif _reaches_out(held[1]):
+            out.append(f"conflict {path} {held[0]} (its files reach outside site-packages)")
         else:
-            out.append(f"conflict {path} {dist}")
+            out.append(f"dist {held[0]}")
     return list(dict.fromkeys(out))
 
 
@@ -244,14 +295,14 @@ def _copies_missing() -> list[str]:
     return out
 
 
-def _copied(name: str, module: object) -> bool:
-    """Whether one of our own packages was read from outside this checkout (an installed copy)."""
+def _copied(name: str, module: object, where: Places) -> bool:
+    """Whether one of our own packages was read from outside this checkout's source (an installed copy)."""
     if name.split(".")[0] not in (*OURS, *FRAME):
         return False
     path = getattr(module, "__file__", None)
     if not isinstance(path, str):
         return False  # a namespace or a stand-in: nothing on disk to compare
-    return not in_checkout(Path(path))
+    return not in_checkout(Path(path), where)
 
 
 def pins_current(prefix: Path | None = None) -> bool:
@@ -272,6 +323,7 @@ def missing(lane: str) -> list[str]:
 
 def modules_missing(names: tuple[str, ...]) -> list[str]:
     """Of ``names``, those this python cannot import, or reads from an installed copy of ours."""
+    where = places()  # before any import: an import must not change what the checkout is
     out = []
     for name in names:
         try:
@@ -279,7 +331,7 @@ def modules_missing(names: tuple[str, ...]) -> list[str]:
         except ImportError:
             out.append(name)
             continue
-        if _copied(name, module):
+        if _copied(name, module, where):
             out.append(f"{name} (an installed copy, not this checkout)")
     return out
 
