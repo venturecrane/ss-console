@@ -55,7 +55,7 @@
 #   not counted and not held back);
 # * a Machine restart is not a failure: the claim records the Machine's boot id
 #   (BOOT) when it starts, and a running chronology claim whose boot id is not
-#   this boot's, with nothing filed (no filed.json or delivered.json in the job's
+#   this boot's, with nothing filed (no filed.json, finish-filed.json or delivered.json in the job's
 #   work-runner home, seat_doorway.py writes filed.json before its first
 #   filing), is started again at once, same attempt, and `report` never ends it
 #   stale. With a filing begun it is left to expire as today, and is mailed
@@ -186,7 +186,8 @@ restarted() {
   local boot
   boot=$(field "$1" boot)
   [ -n "$BOOT" ] && [ -n "$boot" ] && [ "$boot" != "$BOOT" ] \
-    && [ ! -e "$WR_HOME/$1/filed.json" ] && [ ! -e "$WR_HOME/$1/delivered.json" ]
+    && [ ! -e "$WR_HOME/$1/filed.json" ] && [ ! -e "$WR_HOME/$1/finish-filed.json" ] \
+    && [ ! -e "$WR_HOME/$1/delivered.json" ]
 }
 
 # start_again <job> <kind> continue|resume|waiting: the same attempt run again, no attempt counted. The

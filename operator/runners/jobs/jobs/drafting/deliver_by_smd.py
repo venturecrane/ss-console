@@ -92,7 +92,12 @@ RECORDABLE_FROM = frozenset({"failed"})
 #: Daemon states of a job that has ended (the stop's own is `stopped_by_smd`).
 ENDED_DAEMON = frozenset({"failed", "stopped_by_smd"})
 #: The roles the lane files under (`drafting/finish.py`); the revise path keys on them.
-ROLES = ("draft", "attorney_notes")
+#: An exhibit PDF and an exhibit index filed beside the responses (2026-12-07: the work
+#: runner cuts them in code) keep their own roles, as the lane's own build files them
+#: (``exhibit_stage``, ``exhibit_change``): a change request's units are its drafts only
+#: (``drafting_revise_units.collect``), and the broker holds a change to a delivery
+#: with exhibits for SMD (``drafting_route._exhibits_by_smd``).
+ROLES = ("draft", "attorney_notes", "exhibit", "exhibit_index")
 QUIET = hand_notify.NO_WAKE
 #: What the tool needs from the daemon's environment (`daemon.build`, `drafting_lane.build_lane`).
 #: The rate card is one of them: without it a job's spend is priced from a path the seat does not

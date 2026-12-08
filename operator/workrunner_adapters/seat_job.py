@@ -393,6 +393,8 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
     marker = home / "delivered.json"
     if marker.exists():
         return "already_delivered"
+    if (home / "finish-filed.json").exists():
+        return "finish_in_progress"  # a finish from a dry run is filing this job: a sitting never files beside it
     from workrunner_adapters import seat_chron_job  # a chronology's driver, which builds on this one
 
     if seat_chron_job.is_chronology(home):

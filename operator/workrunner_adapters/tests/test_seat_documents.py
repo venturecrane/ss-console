@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from packs.law_ca.tests import revise_support
 from workrunner_adapters import seat_job
 from workrunner_adapters.tests.test_seat_job import JOB, REF, FakeSeat, _run
 
@@ -57,36 +58,48 @@ class _Revise(FakeSeat):
         self.revise = revise or REVISE
         self.versioned: list[dict[str, Any]] = []
         self.filed_new: list[dict[str, Any]] = []
+        #: A delivered file's bytes now, where the firm changed it since the revision read it (by file id).
+        self.now: dict[str, str] = {}
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         if op == "pull_files":
             self.ops.append(op)
             for name in args["files"].values():
-                (Path(args["dest"]) / name).write_bytes(b"PK as the firm has it")
+                (Path(args["dest"]) / name).write_bytes(revise_support.responses())  # a Word file as the firm has it
             return {"ok": True, "sha256": {fid: "sha-now" for fid in args["files"]}}
+        if op == "read_sha":
+            self.ops.append(op)
+            return {"ok": True, "sha256": self.now.get(args["file_id"], "sha-now"), "folder_id": "fo-prior"}
         if op == "file_version":
             self.ops.append(op)
-            self.versioned.append(args)
             data = Path(args["path"]).read_bytes()
+            self.versioned.append({**args, "data": data})  # the bytes as filed: the spooled file is removed after
             got = {"ok": True, "folder_id": "fo-moved", "file_id": args["file_id"], "name": "SI renamed by staff.docx"}
             return {**got, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
         got = super().__call__(op, args)
         if op == "envelope":
             got["job"]["revise"] = self.revise
-            got["job"]["request_text"] = "Please shorten the objections to 3."
+            got["job"]["request_text"] = "Please shorten the objections to 2."
         if op == "file":
             self.filed_new.append(args)
         return got
 
 
-def test_a_revision_files_a_new_version_of_the_delivered_file_and_its_note_beside_it(tmp_path: Path) -> None:
+def test_a_revision_files_a_new_version_of_the_delivered_file_with_only_the_change_in_it(tmp_path: Path) -> None:
+    """The revision path (packs/law_ca/documents/revise/flow.py): the change is written into the firm's own
+    file by code and filed as a new version of it by its id; nothing else is filed, and the firm had no note."""
+    from packs.law_ca.documents.revise import units
+
     seat = _Revise()
-    assert _run(tmp_path, seat, "notes") == "delivered"
+    assert _run(tmp_path, seat, "ok") == "delivered"
     assert seat.ops[:2] == ["envelope", "pull_files"] and seat.ops.count("file_version") == 1
     assert seat.versioned[0]["file_id"] == "fi-si" and seat.versioned[0]["base_sha256"] == "sha-now"
-    # The findings note is a new file in the delivered folder, never a version of the firm's document.
-    assert [a["folder_id"] for a in seat.filed_new] == ["fo-prior"]
+    assert seat.filed_new == []
     assert seat.ops[-3:] == ["stop", "deliver:dry", "deliver:confirm"]
+    after = units.read(seat.versioned[0]["data"])
+    before = units.read(revise_support.responses())
+    assert after.unit("item:2").parts["objections"] != before.unit("item:2").parts["objections"]
+    assert all(after.unit(u.id).parts == u.parts for u in before.units if u.id != "item:2")
 
 
 def test_two_filed_copies_under_one_name_are_each_revised_in_place_by_their_own_id(

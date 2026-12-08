@@ -1,0 +1,253 @@
+"""Proof that a revised Word file differs from the delivered one only by the admitted changes.
+
+``prove`` reads both files itself, never trusting what apply.py did, and refuses (``Unproven``) unless:
+
+- every part of the package other than ``word/document.xml`` is byte for byte the same (styles, numbering,
+  settings, headers, footers, the relationships);
+- every byte of ``word/document.xml`` outside the changed parts' paragraphs is the same (the caption, the
+  untouched items and sections, the signature table, the section properties: line numbering, spacing);
+- inside a changed part, every paragraph's properties and every run's formatting is one the part already
+  had, and any table between its paragraphs is unchanged;
+- the revised file's units are the delivered file's, in order, with the same ids, kinds, numbers and
+  labels, and the same text in every part no change names; plus, for an appended item, that one item, last.
+
+A change to an item's objections or answer changes its whole; a change to its whole changes both.
+"""
+
+from __future__ import annotations
+
+import difflib
+import re
+from collections import Counter
+from collections.abc import Sequence
+
+from packs.law_ca.documents.revise import runs
+from packs.law_ca.documents.revise import units as units_mod
+from packs.law_ca.documents.revise.apply import Change
+from packs.law_ca.documents.revise.units import Unit, Units
+from packs.law_ca.wordxml import DOCUMENT, Span, WordError, first, outside_unchanged, parts_of, spans, text_of
+
+_RPR = re.compile(r"<w:rPr>.*?</w:rPr>|<w:rPr/>", re.S)
+
+
+class Unproven(ValueError):
+    def __init__(self, code: str, why: str) -> None:
+        super().__init__(f"{code}: {why}")
+        self.code, self.why = code, why
+
+
+def prove(before: bytes, after: bytes, changes: Sequence[Change]) -> None:
+    try:
+        was, now = parts_of(before), parts_of(after)
+    except WordError as exc:
+        raise Unproven("unreadable", str(exc)) from exc
+    _same_parts(was, now)
+    ub = units_mod.read_document_xml(was[DOCUMENT].decode("utf-8"))
+    ua = units_mod.read_document_xml(now[DOCUMENT].decode("utf-8"))
+    appended = _appended(ub, changes)
+    changed = _changed(changes)
+    _same_units(ub, ua, changed, appended)
+    pairs = _regions(ub, ua, changes, appended)
+    if not outside_unchanged(ub.xml, ua.xml, [(b, a) for b, a, _ in pairs]):
+        raise Unproven("outside_changed", "the document changed outside the paragraphs the changes name")
+    for b, a, model in pairs:
+        _same_formatting(ub.xml, ua.xml, model or b, a)
+        if model is None:
+            _nothing_lost(ub.xml[b.start : b.end], ua.xml[a.start : a.end])
+
+
+#: What a changed part may never lose: what is not words (review 2026-12-07: a rewrite flattened italics
+#: away, left a footnote's reference out, accepted a tracked insertion, and this proof did not notice).
+_KEPT = re.compile(
+    r"<w:(footnoteReference|endnoteReference|ins|del|moveFrom|moveTo|hyperlink|fldSimple|fldChar|instrText"
+    r"|bookmarkStart|bookmarkEnd|commentRangeStart|commentRangeEnd|commentReference|sdt|drawing|object|pict"
+    r"|tab|br)\b"
+)
+
+
+def _nothing_lost(was: str, now: str) -> None:
+    """Every element of ``was`` that is not plain words is still in ``now``, as many times; and each changed
+    paragraph kept its words' formatting (``_paragraph_kept``). Paragraphs are paired by their words (a
+    withdrawn objection removes one, a multi-line answer adds some), and only a pair is compared."""
+    before, after = Counter(_KEPT.findall(was)), Counter(_KEPT.findall(now))
+    lost = sorted(k for k, n in before.items() if after[k] < n)
+    if lost:
+        raise Unproven("content_lost", f"a changed part lost {', '.join(lost)} it had")
+    for old, new in _paired(was, now):
+        if old != new:
+            _paragraph_kept(old, new)
+
+
+def _paired(was: str, now: str) -> list[tuple[str, str]]:
+    """The paragraphs of ``was`` and ``now`` that are one paragraph before and after: the same words, or one
+    of a run of changed paragraphs as many before as after, in order."""
+    olds = [was[p.start : p.end] for p in spans(was, "w:p")]
+    news = [now[p.start : p.end] for p in spans(now, "w:p")]
+    matcher = difflib.SequenceMatcher(None, [text_of(p) for p in olds], [text_of(p) for p in news], autojunk=False)
+    out = []
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal" or (tag == "replace" and i2 - i1 == j2 - j1):
+            out += list(zip(olds[i1:i2], news[j1:j2]))
+    return out
+
+
+def _paragraph_kept(old: str, new: str) -> None:
+    """One changed paragraph against what it was (runs.py's reading): its elements that are not plain words
+    the same, in the same order, each after the same character it followed; every unchanged word in the
+    formatting it had; every replacing word in the formatting of the words it replaced; and an insertion in
+    the formatting runs.py gives it (``_inserted_format``)."""
+    try:
+        was_words, was_fmt = runs.formats(old)
+        now_words, now_fmt = runs.formats(new)
+        was_marks, now_marks = runs.anchors(old), runs.anchors(new)
+    except runs.Locked as exc:
+        raise Unproven("content_lost", f"a changed paragraph: {exc}") from exc
+    codes = runs.opcodes(was_words, now_words)
+    if [b for b, _, _ in was_marks] != [b for b, _, _ in now_marks] or any(
+        _moved(codes, at, now_at, (len(was_words), len(now_words)), tag)
+        for (_, at, tag), (_, now_at, _) in zip(was_marks, now_marks)
+    ):
+        raise Unproven("content_lost", "a changed paragraph's footnotes, fields, links or marks moved or went")
+    for tag, i1, i2, j1, j2 in codes:
+        if tag == "equal":
+            ok = was_fmt[i1:i2] == now_fmt[j1:j2]
+        elif tag == "replace":
+            ok = set(now_fmt[j1:j2]) <= set(was_fmt[i1:i2])
+        elif tag == "insert":
+            ok = set(now_fmt[j1:j2]) == {_inserted_format(was_fmt, i1, now_words[j1:j2])}
+        else:
+            ok = True  # a deletion leaves nothing to format
+        if not ok:
+            raise Unproven("formatting_changed", "a changed paragraph's words are not in the formatting they had")
+
+
+def _moved(codes: list[tuple[str, int, int, int, int]], at: int, now_at: int, lens: tuple[int, int], tag: str) -> bool:
+    """Whether a mark ``at`` characters in (now ``now_at``) left the character it belongs to: the character
+    after it for a range's start, the one before it for every other mark. That character must be unchanged
+    and stand right beside the mark now; a mark at the paragraph's edge stays at that edge. A comment's
+    marks may instead stand exactly at the edges of a change made wholly inside the commented words."""
+    start = runs.is_start(tag)
+    near = at if start else at - 1
+    if near < 0:
+        return now_at != 0
+    if near >= lens[0]:
+        return now_at != lens[1]
+    for code, i1, i2, j1, j2 in codes:
+        if i1 <= near < i2:
+            if code != "equal" and runs.is_comment(tag):
+                return not ((start and at == i1 and now_at == j1) or (not start and at == i2 and now_at == j2))
+            return code != "equal" or now_at != j1 + at - i1
+    return True
+
+
+def _inserted_format(fmt: list[str | None], at: int, words: str) -> str | None:
+    """The formatting inserted words take: a prefix of the next word (ending in a space) at a boundary of two
+    formattings takes the following word's; any other insertion the preceding word's (the following word's at
+    the start, or after something that is not plain words)."""
+    before = fmt[at - 1] if at > 0 else None
+    after = fmt[at] if at < len(fmt) else None
+    if words[-1:].isspace() and after is not None and before != after:
+        return after
+    return before if before is not None else after
+
+
+def _same_parts(was: dict[str, bytes], now: dict[str, bytes]) -> None:
+    if set(was) != set(now):
+        raise Unproven("part_changed", f"the package's parts differ: {sorted(set(was) ^ set(now))}")
+    for name, data in was.items():
+        if name != DOCUMENT and now[name] != data:
+            raise Unproven("part_changed", f"{name} changed")
+
+
+def _changed(changes: Sequence[Change]) -> set[tuple[str, str]]:
+    out: set[tuple[str, str]] = set()
+    for c in changes:
+        out.add((c.target, c.part))
+        if c.part in ("objections", "answer", "request"):
+            out.add((c.target, "whole"))
+        if c.part == "whole":
+            out.update({(c.target, "objections"), (c.target, "answer"), (c.target, "request")})
+    return out
+
+
+def _appended(ub: Units, changes: Sequence[Change]) -> str | None:
+    adds = [c for c in changes if c.kind == "append_item"]
+    if not adds:
+        return None
+    items = ub.items()
+    if len(adds) > 1 or not items or not (items[-1].number or "").isdigit():
+        raise Unproven("renumbered", "only one item is appended, after a plainly numbered last item")
+    want = f"item:{int(items[-1].number or 0) + 1}"
+    if adds[0].target != want:
+        raise Unproven("renumbered", f"an appended item is {want}, not {adds[0].target}")
+    return want
+
+
+def _key(u: Unit) -> tuple[str, str, str | None]:
+    """What must match unit for unit: a paragraph's number may move when a change adds lines above it."""
+    return ("paragraph" if u.kind == "paragraph" else u.id, u.kind, u.number)
+
+
+def _same_units(ub: Units, ua: Units, changed: set[tuple[str, str]], appended: str | None) -> None:
+    after = list(ua.units)
+    if appended is not None:
+        at = [i for i, u in enumerate(after) if u.id == appended]
+        last_item = max((i for i, u in enumerate(after) if u.kind == "item"), default=-1)
+        if len(at) != 1 or at[0] != last_item:
+            raise Unproven("renumbered", f"{appended} is not the one new item at the end of the items")
+        del after[at[0]]
+    if [_key(u) for u in ub.units] != [_key(u) for u in after]:
+        raise Unproven("units_changed", "the document's items, sections or paragraphs are not the ones it had")
+    for b, a in zip(ub.units, after, strict=True):
+        if b.label != a.label and (b.id, "heading") not in changed:
+            raise Unproven("units_changed", f"{b.id}'s heading changed")
+        if set(b.parts) != set(a.parts):
+            raise Unproven("units_changed", f"{b.id}'s parts changed")
+        for part, text in b.parts.items():
+            if a.parts[part] != text and (b.id, part) not in changed:
+                raise Unproven("unasked_change", f"{b.id}'s {part} changed and no change names it")
+
+
+def _region(doc: Units, unit_id: str, part: str) -> Span:
+    found = doc.pieces(unit_id, part)
+    if not found:
+        raise Unproven("units_changed", f"{unit_id} has no {part}")
+    return Span(found[0].span.start, found[-1].span.end)
+
+
+def _regions(
+    ub: Units, ua: Units, changes: Sequence[Change], appended: str | None
+) -> list[tuple[Span, Span, Span | None]]:
+    """(the changed region before, after, the region whose formatting the after one must keep), in order."""
+    pairs: list[tuple[Span, Span, Span | None]] = []
+    for c in changes:
+        if c.kind == "append_item":
+            continue
+        part = c.part
+        if part in ("objections", "answer", "request") and not ua.pieces(c.target, part):
+            part = "whole"  # a part the change emptied (objections withdrawn): proven over the item's whole
+        pairs.append((_region(ub, c.target, part), _region(ua, c.target, part), None))
+    if appended is not None:
+        last = ub.items()[-1]
+        end = ub.region(last.id).end
+        pairs.append((Span(end, end), ua.region(appended), ub.region(last.id)))
+    pairs.sort(key=lambda p: p[0].start)
+    for (a, _, _), (b, _, _) in zip(pairs, pairs[1:]):
+        if b.start < a.end:
+            raise Unproven("overlapping", "two changes name the same paragraphs")
+    return pairs
+
+
+def _same_formatting(before: str, after: str, model: Span, region: Span) -> None:
+    was, now = before[model.start : model.end], after[region.start : region.end]
+    p_prs = {first(was[p.start : p.end], "w:pPr") for p in spans(was, "w:p")}
+    r_prs = set(_RPR.findall(was)) | {""}
+    for p in spans(now, "w:p"):
+        p_xml = now[p.start : p.end]
+        if first(p_xml, "w:pPr") not in p_prs:
+            raise Unproven("formatting_changed", "a changed paragraph's properties are not the ones it had")
+        for r in spans(p_xml, "w:r"):
+            if first(p_xml[r.start : r.end], "w:rPr") not in r_prs:
+                raise Unproven("formatting_changed", "a changed run's formatting is not one the part had")
+    if [was[t.start : t.end] for t in spans(was, "w:tbl")] != [now[t.start : t.end] for t in spans(now, "w:tbl")]:
+        raise Unproven("outside_changed", "a table inside a changed part changed")

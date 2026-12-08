@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from packs.law_ca import wordxml
 from packs.law_ca.chronology import table, values
 
 
@@ -90,5 +91,5 @@ def _prove(xml: str, found: table.Table, out: str, columns: list[str], kept: lis
     # from, a check that could never fail.
     was = table.Span(found.rows[found.header].end, found.rows[-1].end)
     now = table.Span(again.rows[again.header].end, again.rows[-1].end)
-    if not table.outside_unchanged(xml, out, [(was, now)]):
+    if not wordxml.outside_unchanged(xml, out, [(was, now)]):
         raise Unchanged("the document outside the chronology's new rows changed")
