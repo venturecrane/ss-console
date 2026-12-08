@@ -133,7 +133,12 @@ first, so an install stopped part way reads as stale). It changes nothing in a
 venv that is already right: the pins the checkout's, our own packages read from
 the checkout, and every module any lane imports importable, the pinned
 third-party ones too (the lists are `lane_python.py`'s `NEEDED`, the one place
-they are written).
+they are written), and no copy of a package of ours in its site-packages. A
+plain (not editable) install of the operator project or a wheel leaves such
+copies (`workrunner`, `packs` and the rest that `operator/pyproject.toml`
+builds); they are stale from the next pull, and a child started without the
+runner's PYTHONPATH would run them. A refresh removes each one, by its
+distribution where one owns it (`lane_python.py --copies` lists them).
 
 Before the driver starts, `bin/ops-workrunner-run`:
 
@@ -152,8 +157,10 @@ Before the driver starts, `bin/ops-workrunner-run`:
   (`~/logs/workrunner-<job>-a<n>.log`) says which check stopped it;
 - asks the jobs venv whether it can run the claimed job's own lane
   (`python -m workrunner_adapters.lane_python --check-kind <kind>`): every
-  module the lane imports, our own packages read from the checkout, and the
-  pins the checkout's. A chronology is never held for the records contract.
+  module the lane imports, our own packages read from the checkout (the runner
+  itself too), no copy of ours installed in the venv even where the checkout
+  shadows it, and the pins the checkout's. A chronology is never held for the
+  records contract.
   If not, it runs `ops-jobs-venv`, all under one lock beside the venv
   (`.venv.lock`, ignored by git), so a second claim checks again there and
   never refreshes under another job's check. Still not right, the job waits

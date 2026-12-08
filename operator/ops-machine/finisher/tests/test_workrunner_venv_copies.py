@@ -1,0 +1,139 @@
+"""No copy of our own packages may sit in the jobs venv: found by the lane check, removed by ops-jobs-venv.
+
+On the firm's workspace (2026-12-07) the jobs venv held real, NOT editable copies of workrunner and
+workrunner_adapters in its site-packages, older than the checkout. The runner's PYTHONPATH puts the checkout
+first, so they were shadowed, but a child started without it would have run the old code, and nothing said
+so. A plain install of the operator project (operator/pyproject.toml builds workrunner, packs and the rest)
+leaves exactly that. These tests use a real venv (python -m venv) with a stale copy planted in it."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from workrunner_adapters import lane_python
+
+BIN = Path(__file__).resolve().parents[2] / "bin"
+OPERATOR = Path(__file__).resolve().parents[3]
+PROJECTS = {  # (pyproject folder under operator, its package): the projects a checkout declares
+    ".": ["workrunner", "workrunner_adapters", "packs"],
+    "runners/jobs": ["jobs"],
+    "connectors/_sdk": ["operator_connector_sdk"],
+    "connectors/_contract": ["records_contract"],
+    "connectors/smokeball": ["smokeball_connector"],
+}
+
+
+def _venv(tmp: Path) -> tuple[Path, Path]:
+    venv = tmp / "venv"
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv)], check=True)  # noqa: S603 - this python, fixed arguments
+    site = next((venv / "lib").glob("python3*/site-packages"))
+    return venv, site
+
+
+def _checkout(tmp: Path, site: Path) -> Path:
+    """A checkout whose projects declare our packages, read by the venv as editable installs read them (one
+    .pth line per source folder), with the real lane check and a stand-in for every other module a lane
+    imports."""
+    op = tmp / "repo" / "operator"
+    roots = []
+    for folder, packages in PROJECTS.items():
+        root = op / folder
+        root.mkdir(parents=True, exist_ok=True)
+        listed = ", ".join(f'"{p}"' for p in packages)
+        (root / "pyproject.toml").write_text(f"[tool.hatch.build.targets.wheel]\npackages = [{listed}]\n")
+        for package in packages:
+            (root / package).mkdir(exist_ok=True)
+            (root / package / "__init__.py").write_text("")
+        if folder != ".":
+            roots.append(str(root))
+    shutil.copy2(lane_python.__file__, op / "workrunner_adapters" / "lane_python.py")
+    (op / "requirements").mkdir()
+    pins = op / "requirements" / "jobs.txt"
+    pins.write_text("pyyaml==6.0.2 --hash=sha256:aa\n")
+    venv = site.parents[2]
+    (venv / lane_python.PINS_STAMP).write_text(hashlib.sha256(pins.read_bytes()).hexdigest() + "\n")
+    (site / "_ours_editable.pth").write_text("\n".join(roots) + "\n")
+    for name in {n.split(".")[0] for lane in lane_python.NEEDED.values() for n in lane} - {
+        p for ps in PROJECTS.values() for p in ps
+    }:
+        (site / name).mkdir()
+        (site / name / "__init__.py").write_text("")
+    return op
+
+
+def _plant(site: Path, owned: bool) -> Path:
+    """A stale copy of workrunner in site-packages; ``owned`` puts it under an installed distribution's record,
+    as a plain install of the operator project does."""
+    stale = site / "workrunner"
+    stale.mkdir()
+    (stale / "__init__.py").write_text("")
+    (stale / "api.py").write_text("OLD = True\n")
+    if owned:
+        info = site / "smd_operator-0.0.0.dist-info"
+        info.mkdir()
+        (info / "METADATA").write_text("Metadata-Version: 2.1\nName: smd-operator\nVersion: 0.0.0\n")
+        (info / "RECORD").write_text(
+            "workrunner/__init__.py,,\nworkrunner/api.py,,\nsmd_operator-0.0.0.dist-info/RECORD,,\n"
+        )
+        (info / "INSTALLER").write_text("pip\n")
+    return stale
+
+
+def _check(venv: Path, op: Path, *args: str, child: bool = False) -> subprocess.CompletedProcess[str]:
+    """The lane check as the runner runs it (child: PYTHONPATH the operator tree, the checkout first), or as
+    ops-jobs-venv does (isolated, by file)."""
+    py = str(venv / "bin" / "python")
+    if child:
+        env = {"PATH": os.environ["PATH"], "PYTHONPATH": str(op)}
+        argv = [py, "-m", "workrunner_adapters.lane_python", *args]
+        return subprocess.run(argv, cwd=op, env=env, capture_output=True, text=True, check=False)  # noqa: S603 - the venv's python, fixed arguments
+    argv = [py, "-I", str(op / "workrunner_adapters" / "lane_python.py"), *args]
+    return subprocess.run(argv, capture_output=True, text=True, check=False)  # noqa: S603 - the venv's python, fixed arguments
+
+
+def test_a_shadowed_copy_of_ours_fails_the_lane_check_naming_it(tmp_path: Path) -> None:
+    venv, site = _venv(tmp_path)
+    op = _checkout(tmp_path, site)
+    assert _check(venv, op, "--check-kind", "medical_chronology", child=True).returncode == 0
+    stale = _plant(site, owned=False)
+    done = _check(venv, op, "--check-kind", "medical_chronology", child=True)  # the checkout comes first
+    assert done.returncode == 1
+    assert f"workrunner (a copy installed at {stale}" in done.stderr
+    assert f"workrunner (a copy installed at {stale}" in _check(venv, op, "--check-all").stderr
+
+
+def _jobs_venv(tmp: Path, venv: Path, op: Path) -> str:
+    """ops-jobs-venv on the real venv; uv stands in for installs, and uninstalls with the real one."""
+    real = shutil.which("uv")
+    if real is None:
+        pytest.skip("uv is not on PATH")  # CI's substrate job sets it up; the workspace has it
+    fake = tmp / "bin"
+    fake.mkdir(exist_ok=True)
+    (fake / "uv").write_text(
+        f'#!/bin/sh\necho "$@" >> {tmp}/uv.log\ncase "$*" in *"pip uninstall"*) exec {real} "$@" ;; esac\n'
+    )
+    (fake / "uv").chmod(0o755)
+    env = {"PATH": f"{fake}:{os.environ['PATH']}", "OPS_JOBS_VENV": str(venv), "HOME": str(tmp)}
+    argv = [str(BIN / "ops-jobs-venv"), str(op.parent)]
+    done = subprocess.run(argv, env=env, capture_output=True, text=True, check=True)  # noqa: S603 - the script under test
+    return done.stdout
+
+
+@pytest.mark.parametrize("owned", [False, True], ids=["a-loose-folder", "an-installed-distribution"])
+def test_ops_jobs_venv_removes_a_copy_and_a_healthy_venv_with_one_is_not_current(tmp_path: Path, owned: bool) -> None:
+    venv, site = _venv(tmp_path)
+    op = _checkout(tmp_path, site)
+    assert "jobs venv current" in _jobs_venv(tmp_path, venv, op)  # healthy: nothing touched
+    stale = _plant(site, owned)
+    said = _jobs_venv(tmp_path, venv, op)
+    assert "jobs venv ready" in said and "removed installed copy" in said  # not "current" with a copy in it
+    assert not stale.exists()
+    assert _check(venv, op, "--copies").stdout.strip() == ""
+    assert _check(venv, op, "--check-kind", "medical_chronology", child=True).returncode == 0

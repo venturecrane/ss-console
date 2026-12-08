@@ -16,6 +16,16 @@ from workrunner_adapters import lane_python
 
 OPERATOR = Path(__file__).resolve().parents[2]
 PACK = OPERATOR / "packs" / "law_ca"
+
+
+@pytest.fixture(autouse=True)
+def _only_the_stood_in_imports(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests stand in for imports; whatever the python running them has installed, and where its runner
+    is read from, are the real-venv tests' subject (ops-machine/finisher/tests/test_workrunner_venv_copies.py)."""
+    monkeypatch.setattr(lane_python, "installed_copies", lambda: [])
+    monkeypatch.setattr(lane_python, "FRAME", ())
+
+
 #: Each lane's own code in the pack; every other file of the pack (shared modules, the document kinds) is
 #: the drafting lane's, and a shared top-level module is every lane's.
 OWN = {

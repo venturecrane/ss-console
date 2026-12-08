@@ -27,7 +27,11 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import importlib.metadata
+import json
 import sys
+import sysconfig
+import tomllib
 from pathlib import Path
 
 #: This checkout's operator tree: where our own packages must be read from.
@@ -37,6 +41,11 @@ PINS = OPERATOR / "requirements" / "jobs.txt"
 PINS_STAMP = ".jobs-pins.sha256"
 #: Our own packages: never a copy installed beside the checkout.
 OURS = ("jobs", "smokeball_connector", "records_contract")
+#: The runner itself, as a step's child imports it (PYTHONPATH the operator tree): read from the checkout.
+FRAME = ("workrunner", "workrunner_adapters")
+#: Where this checkout's distributables declare their packages: the operator project and each runner and
+#: connector beside it. A package any of them builds is ours, and no copy of it belongs in a venv.
+PROJECTS = ("pyproject.toml", "runners/*/pyproject.toml", "connectors/*/pyproject.toml")
 COMMON = ("jobs", "smokeball_connector")
 NEEDED: dict[str, tuple[str, ...]] = {
     "drafting": (*COMMON, "docx"),
@@ -51,9 +60,64 @@ def lane_of_kind(kind: str) -> str:
     return LANE_OF_KIND.get(kind, "drafting")
 
 
+def our_packages() -> set[str]:
+    """Every package this checkout's projects build (their ``[tool.hatch.build.targets.wheel] packages``)."""
+    names: set[str] = set()
+    for pattern in PROJECTS:
+        for project in OPERATOR.glob(pattern):
+            try:
+                wheel = tomllib.loads(project.read_text())["tool"]["hatch"]["build"]["targets"]["wheel"]
+            except (OSError, KeyError, tomllib.TOMLDecodeError):
+                continue
+            names.update(Path(n).name for n in wheel.get("packages") or [])
+    return names
+
+
+def _sites() -> list[Path]:
+    paths = sysconfig.get_paths()
+    return list(dict.fromkeys(Path(paths[k]) for k in ("purelib", "platlib")))
+
+
+def installed_copies() -> list[tuple[str, Path]]:
+    """Copies of our packages installed in this python's own site-packages (a plain ``pip install`` of the
+    operator project or a wheel), each (package, path): read or not, they are not this checkout. An editable
+    install puts no package folder there, so it never shows here."""
+    ours = our_packages()
+    found: list[tuple[str, Path]] = []
+    for site in _sites():
+        for name in sorted(ours):
+            for path in (site / name, site / f"{name}.py"):
+                if path.exists() and OPERATOR not in path.resolve().parents:
+                    found.append((name, path))
+    return found
+
+
+def copy_owners() -> list[str]:
+    """For removal (ops-jobs-venv ``--copies``): ``dist <name>`` for an installed distribution, not editable,
+    that holds a copy, and ``path <path>`` for a copy no distribution owns."""
+    copies = installed_copies()
+    owned: set[Path] = set()
+    out: list[str] = []
+    for dist in importlib.metadata.distributions(path=[str(s) for s in _sites()]):
+        url = dist.read_text("direct_url.json")
+        if url and json.loads(url).get("dir_info", {}).get("editable"):
+            continue
+        tops = {Path(str(f)).parts[0] for f in dist.files or []}
+        held = [path for name, path in copies if path.name in tops]
+        if held:
+            owned.update(held)
+            out.append(f"dist {dist.metadata['Name']}")
+    out += [f"path {path}" for _, path in copies if path not in owned]
+    return list(dict.fromkeys(out))
+
+
+def _copies_missing() -> list[str]:
+    return [f"{name} (a copy installed at {path}, not this checkout)" for name, path in installed_copies()]
+
+
 def _copied(name: str, module: object) -> bool:
     """Whether one of our own packages was read from outside this checkout (an installed copy)."""
-    if name.split(".")[0] not in OURS:
+    if name.split(".")[0] not in (*OURS, *FRAME):
         return False
     path = getattr(module, "__file__", None)
     if not isinstance(path, str):
@@ -74,7 +138,7 @@ def missing(lane: str) -> list[str]:
     """The modules a run of ``lane`` needs that this python cannot import, or reads from an installed copy, and
     the pins when the venv was installed from other ones."""
     out = [] if pins_current() else ["requirements/jobs.txt (the venv's pins are not this checkout's)"]
-    return out + modules_missing(NEEDED[lane])
+    return out + modules_missing((*FRAME, *NEEDED[lane])) + _copies_missing()
 
 
 def modules_missing(names: tuple[str, ...]) -> list[str]:
@@ -95,7 +159,8 @@ def every_lane_missing() -> list[str]:
     """What any lane would find missing, the pins aside: ops-jobs-venv reads this (``--check-all``) to decide
     whether the venv already is what it would make, so a module a lane needs, ours or a pinned one, is
     installed by a refresh rather than reported current."""
-    return modules_missing(tuple(dict.fromkeys(name for lane in NEEDED.values() for name in lane)))
+    lanes = modules_missing(tuple(dict.fromkeys(name for lane in NEEDED.values() for name in lane)))
+    return lanes + _copies_missing()
 
 
 def not_runnable_here(lane: str) -> str | None:
@@ -104,7 +169,7 @@ def not_runnable_here(lane: str) -> str | None:
     gone = missing(lane)
     if not gone:
         return None
-    return f"cannot run {lane} in {sys.executable}: {', '.join(gone)} not importable; run it with the jobs venv"
+    return f"cannot run {lane} in {sys.executable}: {', '.join(gone)}; run it with the jobs venv, refreshed"
 
 
 def refused_here(lane: str) -> bool:
@@ -117,14 +182,18 @@ def refused_here(lane: str) -> bool:
 
 def main(argv: list[str]) -> int:
     """``--check-kind <kind>``: exit 0 when this python can run a job of that kind, else 1 with the one line.
-    ``--check-all``: exit 0 when it holds every lane's modules (the pins aside), else 1 with what is missing."""
+    ``--check-all``: exit 0 when it holds every lane's modules (the pins aside), else 1 with what is missing.
+    ``--copies``: what holds a copy of our packages in this python's site-packages, one line each."""
+    if argv == ["--copies"]:
+        print("\n".join(copy_owners()))
+        return 0
     if argv == ["--check-all"]:
         gone = every_lane_missing()
         if gone:
             print(f"missing for some lane in {sys.executable}: {', '.join(gone)}", file=sys.stderr)
         return 1 if gone else 0
     if len(argv) != 2 or argv[0] != "--check-kind":
-        print("usage: python -m workrunner_adapters.lane_python --check-kind <kind> | --check-all")
+        print("usage: python -m workrunner_adapters.lane_python --check-kind <kind> | --check-all | --copies")
         return 2
     return 1 if refused_here(lane_of_kind(argv[1])) else 0
 
