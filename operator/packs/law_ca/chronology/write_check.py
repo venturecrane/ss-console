@@ -127,9 +127,12 @@ def _views(ctx: Ctx, written: dict[str, Any], held: dict[str, Any]) -> tuple[lis
     return rows, cited
 
 
-def _pages_view(ctx: Ctx, planned: dict[str, Any], cited: set[str]) -> tuple[list[dict[str, Any]], list[Any]]:
+def _pages_view(
+    ctx: Ctx, planned: dict[str, Any], cited: set[str]
+) -> tuple[list[dict[str, Any]], list[Any], list[dict[str, Any]]]:
+    """The cited pages as the check sees them: text, or picture; and those whose picture could not be made."""
     folder = Path(str(ctx.read("records", _matter(ctx))["path"]))
-    listed, images = [], []
+    listed, images, unshown = [], [], []
     for f in planned["inventory"]:
         for raw in f["pages"]:
             page = pages.from_json(raw)
@@ -138,11 +141,14 @@ def _pages_view(ctx: Ctx, planned: dict[str, Any], cited: set[str]) -> tuple[lis
             if page.has_text:
                 listed.append({"file": page.file, "page": page.page, "text": pages.text(folder, page)})
                 continue
-            data, suffix = pages.picture(ctx, folder, page)
-            name = f"images/{len(images):05d}{suffix}"
-            images.append(common.ref(dict(ctx.keep(name, data))))
+            shown = pages.picture(ctx, folder, page)
+            if shown is None:
+                unshown.append(pages.where(page))  # the check does not see it; the notes name it
+                continue
+            name = f"images/{len(images):05d}{shown[1]}"
+            images.append(common.ref(dict(ctx.keep(name, shown[0]))))
             listed.append({"file": page.file, "page": page.page, "image": name})
-    return listed, images
+    return listed, images, unshown
 
 
 def _findings(raw: Any, count: int) -> list[dict[str, Any]]:
@@ -161,7 +167,7 @@ def check_step(ctx: Ctx) -> Outcome:
     held = ctx.result_of("whose")
     planned = ctx.result_of("pages")
     rows, cited = _views(ctx, written, held)
-    listed, images = _pages_view(ctx, planned, cited)
+    listed, images, unshown = _pages_view(ctx, planned, cited)
     reads = [
         common.ref(common.keep_json(ctx, "rows.json", rows)),
         common.ref(common.keep_json(ctx, "pages.json", listed)),
@@ -176,5 +182,6 @@ def check_step(ctx: Ctx) -> Outcome:
         spent += common.usage(reply)
         verdict = common.json_out(ctx, reply, "check.json")
         if isinstance(verdict, dict) and isinstance(verdict.get("findings"), list):
-            return Done({"findings": _findings(verdict["findings"], len(rows)), "usage_micros": spent})
-    return Done({"findings": [{"row": None, "code": "could_not_read"}], "usage_micros": spent})
+            findings = _findings(verdict["findings"], len(rows))
+            return Done({"findings": findings, "unshown": unshown, "usage_micros": spent})
+    return Done({"findings": [{"row": None, "code": "could_not_read"}], "unshown": unshown, "usage_micros": spent})

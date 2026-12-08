@@ -60,7 +60,10 @@ def _keep_group(ctx: Ctx, folder: Path, n: int, group: list[dict[str, Any]]) -> 
             if page.has_text:
                 firsts.append({"page": page.page, "text": pages.text(folder, page)})
                 continue
-            data, suffix = pages.picture(ctx, folder, page)
+            shown_page = pages.picture(ctx, folder, page)
+            if shown_page is None:
+                continue  # sorted from its other first pages; the read meets the page again and names it
+            data, suffix = shown_page
             name = f"images/{len(images):05d}{suffix}"
             images.append(dict(ctx.keep(name, data)))
             firsts.append({"page": page.page, "image": name})

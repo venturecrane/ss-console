@@ -32,6 +32,11 @@ from workrunner.core.runtime import Claim, Next, Runtime, StepRun
 ACT_OBSTACLES = ("effect_unknown", "readback_mismatch")
 # The runner's own stop codes that are the step's ending (its attempts used up, its check failed twice).
 STEP_ENDINGS = ("attempts_exhausted", "check_failed")
+# A kind's stops that say the step could not run at all, not that a run's answer was wrong: help sets nothing
+# aside for them, so after a clearance every settled run replays and none is paid twice. brief_version_unknown:
+# a job planned on brief versions newer than the release running it, met after a release is taken back; its
+# settled runs were made with the right words and stand.
+SETS_NOTHING_ASIDE = ("brief_version_unknown",)
 
 
 def _limits(rt: Runtime, row: sqlite3.Row) -> dict[str, int]:
@@ -87,7 +92,11 @@ def open_help(
         ),
     )
     help_id = int(cur.lastrowid or 0)
-    if step is not None and (stop_code not in states.RUNNER_STOP_CODES or stop_code in STEP_ENDINGS):
+    if (
+        step is not None
+        and stop_code not in SETS_NOTHING_ASIDE
+        and (stop_code not in states.RUNNER_STOP_CODES or stop_code in STEP_ENDINGS)
+    ):
         # The step's own ending sent it here: the run behind that ending is asked anew after a clearance.
         work.set_aside_last_run(conn, job_id, step)
     conn.execute(

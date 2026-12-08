@@ -13,8 +13,9 @@ Nothing is kept twice: a cut is laid into the step's scratch folder as a link to
 only where a link cannot be made), and once the exhibit part is kept the cut is removed, as is a cut too
 large to keep once its halves are asked for (a real matter's cuts filled a workspace volume, 2026-12-07). A
 resume asks for the cuts again and the Doorway makes them again: no paid call, the pages' copying alone. A
-cut the Doorway refuses (one that came out larger than its pages can weigh) is halved like one too large to
-keep, and a single page refused is named in the review notes as too large.
+cut the Doorway refuses (one that came out larger than its pages can weigh, or a file that could not be cut:
+not a PDF, cut short) is halved like one too large to keep, and a single page refused is named in the review
+notes with its reason; the job goes on.
 """
 
 from __future__ import annotations
@@ -45,23 +46,32 @@ def first_number(delivered_names: list[str]) -> int:
     return max(found, default=0) + 1
 
 
-#: The words of the Doorway's refusal of a cut that came out larger than its pages can weigh.
-REFUSED_CUT = "cut_oversize"
+#: The codes of the Doorway's refusals of a cut, and the reason each gives a page the notes name: a cut
+#: that came out larger than its pages can weigh, and a file that could not be cut (not a PDF, cut short).
+REFUSED_CUTS = {"cut_oversize": "too_large", "cut_unreadable": "unreadable"}
 
 
-def _cut(ctx: Any, matter: str, file: str, pages: list[int]) -> list[tuple[list[int], Path | None]]:
-    """The PDF parts of ``pages``, each within the keep ceiling; a single page over it, or one the Doorway
-    refuses to cut, comes back alone (with no file for a refused one). A cut halved is removed first."""
+def _refusal(exc: Exception) -> str | None:
+    """The reason of a refused cut, or None for any other refused read."""
+    return next((reason for code, reason in REFUSED_CUTS.items() if code in str(exc)), None)
+
+
+def _cut(ctx: Any, matter: str, file: str, pages: list[int]) -> list[tuple[list[int], Path | None, str]]:
+    """The PDF parts of ``pages``, each within the keep ceiling, as (pages, file, reason). A single page
+    over it, or one the Doorway refuses to cut, comes back alone with its reason (and no file for a refused
+    one). A cut halved is removed first."""
+    reason = "too_large"
     try:
         got: Path | None = Path(str(ctx.read("cut_pages", {"matter": matter, "file": file, "pages": pages})["path"]))
     except Exception as exc:  # a refused read reaches the step as an error of the pipe's own type
-        if REFUSED_CUT not in str(exc):
+        refused = _refusal(exc)
+        if refused is None:
             raise
-        got = None
+        got, reason = None, refused
     if got is not None and (got.stat().st_size <= MAX_KEPT_BYTES or len(pages) == 1):
-        return [(pages, got)]
+        return [(pages, got, reason)]
     if len(pages) == 1:
-        return [(pages, None)]
+        return [(pages, None, reason)]
     if got is not None:
         got.unlink(missing_ok=True)  # too large to keep: its halves are cut instead, and it is never used
     half = len(pages) // 2
@@ -82,16 +92,22 @@ def make(ctx: Any, matter: str, rows: list[dict[str, Any]], names: dict[str, str
     made: list[dict[str, Any]] = []
     too_large: list[dict[str, Any]] = []
     scratch = Path(str(ctx.scratch()))
-    for n, (file, pages) in enumerate(cited_pages(rows).items(), start=start):
-        parts = _cut(ctx, matter, file, pages)
-        for k, (part_pages, path) in enumerate(parts, start=1):
+    n = start - 1
+    for file, pages in cited_pages(rows).items():
+        usable: list[tuple[list[int], Path]] = []
+        for part_pages, path, reason in _cut(ctx, matter, file, pages):
             if path is None or path.stat().st_size > MAX_KEPT_BYTES:
-                too_large.append({"file": file, "page": part_pages[0]})
+                too_large.append({"file": file, "page": part_pages[0], "reason": reason})
                 if path is not None:
                     path.unlink(missing_ok=True)
-                continue
+            else:
+                usable.append((part_pages, path))
+        if not usable:
+            continue  # no page of it could be made: it takes no exhibit number, and the notes name its pages
+        n += 1  # numbers and parts run over what was made: never Exhibit 2 then 4, never part 1 then 3
+        for k, (part_pages, path) in enumerate(usable, start=1):
             stem = Path(file).stem
-            label = names["exhibit"] if len(parts) == 1 else names["exhibit_part"]
+            label = names["exhibit"] if len(usable) == 1 else names["exhibit_part"]
             name = label.format(number=n, file=stem, part=k)
             local = f"exhibit-{n}-{k}.pdf"  # a plain name in scratch; the exhibit's own may hold any character
             _lay(path, scratch / local)

@@ -9,7 +9,8 @@ Steps (kind.toml declares them; this module and its neighbours run them):
    (plan.py). Over the allowance the declared question is asked and nothing is read until a plain yes; a
    no or anything else goes to a person. The plan and the brief version are saved in the result.
 3. ``read`` (agent): one run per batch under its own ceiling, key ``read:<n>``, values only (reading.py).
-   A settled batch replays free; the runner is asked before every batch whether to pause.
+   A settled batch replays free; the runner is asked before every batch whether to pause. A run that left
+   no result is run once more, key ``read:<n>:again`` (``read_batch``); only a second empty one goes to help.
 4. ``whose`` (code): whose each page is, what is kept, which merges stand (whose.py).
 5. ``write`` and 6. ``check`` (agents): write_check.py.
 7. ``cite``, 8. ``exhibits``, 9. ``file`` (code; ``cite`` pays for its image reads): finish.py.
@@ -78,7 +79,13 @@ def pages_step(ctx: Ctx) -> Outcome:
         return held
     folder = Path(str(ctx.read("records", {"matter": _matter(ctx)})["path"]))
     flat = [p for f in read for p in f["pages"]]
-    batches = [plan.keep_batch(ctx, folder, n, b) for n, b in enumerate(plan.batches(flat))]
+    batches: list[dict[str, Any]] = []
+    unshown: list[dict[str, Any]] = []
+    for planned_batch in plan.batches(flat):
+        made = plan.keep_batch(ctx, folder, len(batches), planned_batch)
+        unshown += made.pop("unshown")
+        if made["pages"]:
+            batches.append(made)
     return Done(
         {
             "briefs": listed["briefs"],
@@ -89,10 +96,48 @@ def pages_step(ctx: Ctx) -> Outcome:
             "words": sorting.word_notes(listed["words"], ctx.result_of("sort")["sorted"]),
             "duplicates": listed["duplicates"],
             "batches": batches,
+            "unshown": unshown,
             "pages": count,
             "pages_left": ctx.inputs()["pages_left"],
         }
     )
+
+
+#: The keys a batch's runs go under: its first, and the one more run a run that left no result gets. A run
+#: that left no result is settled as its key's answer (it replays as a failure), so the one more run needs
+#: a key of its own; it is a new paid run inside the job's cap, and it too replays once settled.
+READ_KEYS = ("read:{n}", "read:{n}:again")
+
+
+def _empty(ctx: Ctx, reply: dict[str, Any]) -> bool:
+    """A run that left no usable read.json: the agent finished without writing it (``no_output``), or wrote
+    one that is cut short, null or not kept, or other files but not it. A run that failed otherwise (time,
+    budget, its own exit) is not run again."""
+    if not reply.get("ok"):
+        return reply.get("error_code") == "no_output"
+    return common.json_out(ctx, reply, "read.json") is None
+
+
+def read_batch(ctx: Ctx, n: int, brief: str, reads: list[Any]) -> tuple[dict[str, Any], int, bool]:
+    """Batch ``n``'s run: its reply, what its runs cost, and whether it was run a second time. At most two
+    runs, bounded by ``READ_KEYS``: a second empty run is the batch's answer and goes to help as before.
+
+    The one more run reserves under the job's cap like any other: when the cap has no room for it, the firm is
+    asked the cost question, as for any run the cap refuses (test_real_kind_case.py pins this)."""
+    spent, again = 0, False
+    for key in READ_KEYS:
+        reply = ctx.work(
+            key.format(n=n),
+            brief,
+            reads=reads,
+            timeout_s=common.READ_TIMEOUT_S,
+            max_cost_micros=common.READ_CEILING_MICROS,
+        )
+        spent += common.usage(reply)
+        if not _empty(ctx, reply) or key == READ_KEYS[-1]:
+            return reply, spent, again
+        again = True
+    raise AssertionError("unreachable: the last key returns")
 
 
 def read_step(ctx: Ctx) -> Outcome:
@@ -101,25 +146,22 @@ def read_step(ctx: Ctx) -> Outcome:
     brief = common.brief("read", planned["briefs"])
     out: list[dict[str, Any]] = []
     spent = 0
+    again: list[int] = []
     for n, batch in enumerate(planned["batches"]):
         if ctx.should_pause():
             return Retry()
         reads = [common.ref(batch["input"], "batch.json"), *(common.ref(i) for i in batch["images"])]
-        reply = ctx.work(
-            f"read:{n}",
-            brief,
-            reads=reads,
-            timeout_s=common.READ_TIMEOUT_S,
-            max_cost_micros=common.READ_CEILING_MICROS,
-        )
-        spent += common.usage(reply)
+        reply, cost, ran_again = read_batch(ctx, n, brief, reads)
+        spent += cost
+        if ran_again:
+            again.append(n)
         if not reply.get("ok"):
             return NeedHelp("work_failed", tried=f"read batch {n + 1}: {reply.get('error_code') or 'failed'}")
         try:
             out.append(reading.parse(n, common.json_out(ctx, reply, "read.json"), batch["pages"]))
         except reading.ReadError as exc:
             return NeedHelp("work_failed", tried=f"read batch {n + 1}: {exc}")
-    return Done({"batches": out, "usage_micros": spent})
+    return Done({"batches": out, "usage_micros": spent, "read_again": again})
 
 
 def whose_step(ctx: Ctx) -> Outcome:
@@ -128,7 +170,13 @@ def whose_step(ctx: Ctx) -> Outcome:
     reported: dict[str, dict[str, Any]] = {}
     for batch in read["batches"]:
         reported.update(batch["pages"])
-    files = [{"file": f["file"], "pages": f["pages"]} for f in planned["files"]]
+    # A page the seat could not render was never read: the notes name it apart, never as a page whose
+    # reader named no one.
+    unshown = {pages.key(u["file"], u["page"]) for u in planned.get("unshown") or []}
+    files = [
+        {"file": f["file"], "pages": [p for p in f["pages"] if pages.key(f["file"], p["page"]) not in unshown]}
+        for f in planned["files"]
+    ]
     inputs = ctx.inputs()
     client = {"name": inputs["client_name"], "birth_date": inputs.get("client_birth_date")}
     client["other_names"] = inputs.get("client_other_names") or []
@@ -167,7 +215,11 @@ class Chronology:
     def run_step(self, step_id: str, ctx: Ctx) -> Outcome:
         if ctx.should_pause():
             return Retry()
-        return self.steps[step_id](ctx)
+        try:
+            return self.steps[step_id](ctx)
+        except common.BriefTooNew as exc:
+            # Every step reads its brief before its first paid run, so nothing is paid on the way here.
+            return NeedHelp(common.BRIEF_TOO_NEW, tried=str(exc))
 
     def check_step(self, step_id: str, ctx: Ctx, result: Any) -> CheckVerdict:
         """The runner checks nothing an agent read: the separate check run and code's own checks are the check."""

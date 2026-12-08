@@ -12,7 +12,9 @@ matter can be gigabytes, and a copy per run filled a small disk twice
 agent reads its own copy. The reply, with those
 files as kept references, is settled in the calls table like a model reply:
 a run that settled is replayed from there after a kill, a retry, a pause or a
-clearance, never run again. The one exception is the run whose ending sent the
+clearance, never run again. A file the volume had no room for waits beside the
+kept files and the step defers ``no_space``; the replay that resumes it keeps
+the file before the kind sees the reply. The one exception is the run whose ending sent the
 step to help: when help opens, that run is set aside (``set_aside_last_run``),
 so after a clearance it runs anew while the step's other settled runs replay
 (a check that could not read its inputs replayed its failure after every
@@ -112,7 +114,32 @@ def ctx_work(
         raise WorkDeferred(str(wire["content"].get("error_code")))
     if ran and wire["content"].get("ok") is True:
         _progressed(rt, run)
-    return wire
+    return _files_kept(rt, run, wire, again=not ran)
+
+
+def _files_kept(rt: Runtime, run: StepRun, wire: dict[str, Any], *, again: bool) -> dict[str, Any]:
+    """The settled reply once every file it names is kept, so a kind never acts on a missing file.
+
+    A file the volume had no room for waits as pending (``kept.keep_path``): the step defers ``no_space``
+    and the sitting ends. On the replay that resumes it the file is kept first, or the step defers again
+    while there is still no room. A pending file gone meanwhile is named in ``files_refused``, as any work
+    file that could not be kept is.
+    """
+    content = wire["content"]
+    waiting = kept.unkept(rt.state_dir, run.job_id, list(content.get("files") or []))
+    if not waiting:
+        return wire
+    if not again:
+        raise WorkDeferred(kept.NO_SPACE)  # the run that just came back: its files wait for room
+    lost = kept.keep_pending(rt, run, waiting)
+    if not lost:
+        return wire
+    gone = {(f["name"], f["sha256"]) for f in lost}
+    refused = [
+        {"name": f["name"], "size": f["size"], "why": "work file was lost before it could be kept"} for f in lost
+    ]
+    files = [f for f in content["files"] if (f["name"], f["sha256"]) not in gone]
+    return {**wire, "content": {**content, "files": files, "files_refused": [*content["files_refused"], *refused]}}
 
 
 def _progressed(rt: Runtime, run: StepRun) -> None:

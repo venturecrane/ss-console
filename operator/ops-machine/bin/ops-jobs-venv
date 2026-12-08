@@ -1,0 +1,99 @@
+#!/bin/bash
+# ops-jobs-venv [<repo>]: create, or bring up to date, the jobs runner's venv the work runner runs in
+# (<repo>/operator/runners/jobs/.venv; repo default OPS_REPO, else ~/dev/ss-console), as run as ops on a
+# client workspace by bin/ops-bootstrap and, when a job's lane check fails, by bin/ops-workrunner-run under
+# its venv lock before it would hold the job.
+#
+# The pinned third-party set with its hashes (operator/requirements/jobs.txt, --require-hashes), then our own
+# packages with no dependencies of their own (connectors/_sdk, connectors/_contract, connectors/smokeball,
+# runners/jobs): the set CI's jobs-runner env installs (.github/workflows/operator-substrate.yml), though CI
+# installs ours as copies, for a run that never pulls. Ours are EDITABLE here, so a `git pull` of the checkout keeps the
+# venv current with no reinstall; only a changed pin set needs this run again, and the sha256 of the pin
+# file it installed is written beside the venv (.jobs-pins.sha256) so a change is seen
+# (workrunner_adapters/lane_python.py). A work-runner step runs in a child that sees only this python's own
+# site-packages (workrunner/core/executor.py CHILD_ENV), so whatever a kind imports must be installed here,
+# never on a PYTHONPATH.
+#
+# A HEALTHY VENV IS NEVER TOUCHED: when the pins written there are the checkout's and our four packages
+# already resolve inside the checkout, this changes nothing and says so. uv reinstalls editables on every
+# run, which would replace packages under a job whose steps are starting.
+#
+# OPS_JOBS_VENV names another venv path (tests). Exit nonzero when the install fails.
+set -euo pipefail
+REPO="${1:-${OPS_REPO:-$HOME/dev/ss-console}}"
+op="$REPO/operator"
+venv="${OPS_JOBS_VENV:-$op/runners/jobs/.venv}"
+pins="$op/requirements/jobs.txt"
+stamp="$venv/.jobs-pins.sha256"
+
+# The sha256 of a file, by the venv's own python when there is one, else the system's.
+sha_of() {
+  local py="$venv/bin/python"
+  [ -x "$py" ] || py=python3
+  "$py" -I -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1"
+}
+
+# Whether the venv already is what this would make: its pins the checkout's, our four packages read from
+# the checkout, and every module any lane imports importable, the pinned third-party ones too (the lists
+# are workrunner_adapters/lane_python.py's NEEDED, read from the checkout, so they have one home), and no
+# copy of a package of ours installed in it: a venv that lost a module or holds a copy is repaired here,
+# never reported current.
+healthy() {
+  [ -x "$venv/bin/python" ] && [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$(sha_of "$pins")" ] || return 1
+  "$venv/bin/python" -I -c '
+import sys
+from pathlib import Path
+root = Path(sys.argv[1]).resolve()
+import jobs, smokeball_connector, records_contract, operator_connector_sdk
+for m in (jobs, smokeball_connector, records_contract, operator_connector_sdk):
+    if root not in Path(m.__file__).resolve().parents:
+        sys.exit(1)
+import importlib.util
+spec = importlib.util.spec_from_file_location("lane_python", root / "workrunner_adapters" / "lane_python.py")
+lane_python = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(lane_python)
+sys.exit(lane_python.main(["--check-all"]))
+' "$op" 2>/dev/null
+}
+
+if healthy; then
+  echo "jobs venv current: $venv"
+  exit 0
+fi
+[ -x "$venv/bin/python" ] || uv venv -q --python 3.13 "$venv"
+# A copy of one of our packages installed in the venv (not editable: a plain install of the operator
+# project or a wheel) is stale from the next pull on, and a child started without the runner's PYTHONPATH
+# would run it. Each goes, by its distribution where it is one of ours, else its folder; a second look
+# removes what an uninstall left (a file its record did not list). A copy another distribution owns is never
+# removed (lane_python --copies says "conflict"). Anything still listed stops this run before it installs or
+# stamps, named, so the job waits and SMD is told; nothing is swallowed.
+copies() { "$venv/bin/python" -I "$op/workrunner_adapters/lane_python.py" --copies; }
+listed=$(copies) || { echo "could not list installed copies in $venv" >&2; exit 1; }
+while read -r what where; do
+  case "$what" in
+    dist) uv pip uninstall -q --python "$venv/bin/python" "$where" && echo "removed installed copy: $where" \
+      || echo "could not remove installed copy: $where" ;;
+    path) rm -rf -- "$where" && echo "removed installed copy: $where" || echo "could not remove installed copy: $where" ;;
+  esac
+done <<<"$listed"
+listed=$(copies) || { echo "could not list installed copies in $venv" >&2; exit 1; }
+while read -r what where; do
+  if [ "$what" = path ]; then
+    rm -rf -- "$where" && echo "removed installed copy: $where" || echo "could not remove installed copy: $where"
+  fi
+done <<<"$listed"
+listed=$(copies) || { echo "could not list installed copies in $venv" >&2; exit 1; }
+if [ -n "$listed" ]; then
+  printf 'installed copies remain in %s, not refreshed:\n%s\n' "$venv" "$listed" >&2
+  exit 1
+fi
+# The stamp goes just before the installs: an install stopped part way (a failed index, the disk, a kill at
+# the run's bound) must not leave a stamp that says these pins are installed. Removing copies above never
+# changes which pins are installed, so a run stopped there keeps it, and the lane check names the copy, not
+# the pins.
+rm -f "$stamp"
+uv pip install -q --python "$venv/bin/python" --no-config --require-hashes -r "$pins"
+uv pip install -q --python "$venv/bin/python" --no-deps \
+  -e "$op/connectors/_sdk" -e "$op/connectors/_contract" -e "$op/connectors/smokeball" -e "$op/runners/jobs"
+sha_of "$pins" > "$stamp"
+echo "jobs venv ready: $venv"

@@ -65,7 +65,7 @@ def test_a_cut_the_doorway_refuses_is_halved_and_a_refused_page_is_named(tmp_pat
     ctx = Ctx(tmp_path, refuse=(3,))
     got = exhibits.make(ctx, "M-1", ROWS, NAMES, 1)
     assert [e["pages"] for e in got["exhibits"]] == [[1, 2], [4]]
-    assert got["too_large"] == [{"file": "Ortho.pdf", "page": 3}]
+    assert got["too_large"] == [{"file": "Ortho.pdf", "page": 3, "reason": "too_large"}]
 
 
 def test_any_other_refused_read_is_not_taken_for_a_large_cut(tmp_path: Path) -> None:
@@ -75,3 +75,66 @@ def test_any_other_refused_read_is_not_taken_for_a_large_cut(tmp_path: Path) -> 
 
     with pytest.raises(RuntimeError, match="pages outside"):
         exhibits.make(Broken(tmp_path), "M-1", ROWS, NAMES, 1)
+
+
+def test_parts_are_numbered_over_the_cuts_made_and_a_file_with_none_takes_no_exhibit_number(tmp_path: Path) -> None:
+    # Review 2026-12-07: a refusal inside a split left "(part 1)" and "(part 3)" with no part 2, and a file
+    # whose only cited page was refused still used a number, so the firm saw Exhibit 2 then Exhibit 4.
+    rows = [
+        {"cites": [{"file": "Ortho.pdf", "page": p} for p in (6, 7, 8)]},
+        {"cites": [{"file": "Photo.pdf", "page": 9}]},
+        {"cites": [{"file": "Bill.pdf", "page": 1}]},
+    ]
+
+    class Refusing(Ctx):
+        def read(self, target: str, query: dict[str, Any]) -> dict[str, Any]:
+            if query["file"] in ("Ortho.pdf", "Photo.pdf") and {7, 9} & set(query["pages"]):
+                raise RuntimeError("ValueError: cut_oversize: came out past its pages")
+            return super().read(target, query)
+
+    got = exhibits.make(Refusing(tmp_path), "M-1", rows, NAMES, 1)
+    assert [e["name"] for e in got["exhibits"]] == [
+        "Exhibit 1 - Ortho (part 1).pdf",
+        "Exhibit 1 - Ortho (part 2).pdf",
+        "Exhibit 2 - Bill.pdf",
+    ]
+    assert [(e["file"], e["pages"]) for e in got["exhibits"]] == [
+        ("Ortho.pdf", [6]),
+        ("Ortho.pdf", [8]),
+        ("Bill.pdf", [1]),
+    ]
+    assert got["too_large"] == [
+        {"file": "Ortho.pdf", "page": 7, "reason": "too_large"},
+        {"file": "Photo.pdf", "page": 9, "reason": "too_large"},
+    ]
+
+
+def test_a_split_with_one_part_made_is_named_as_a_whole_exhibit(tmp_path: Path) -> None:
+    rows = [{"cites": [{"file": "Ortho.pdf", "page": p} for p in (6, 7)]}]
+
+    class Refusing(Ctx):
+        def read(self, target: str, query: dict[str, Any]) -> dict[str, Any]:
+            if 7 in query["pages"]:
+                raise RuntimeError("ValueError: cut_oversize: came out past its pages")
+            return super().read(target, query)
+
+    assert [e["name"] for e in exhibits.make(Refusing(tmp_path), "M-1", rows, NAMES, 3)["exhibits"]] == [
+        "Exhibit 3 - Ortho.pdf"
+    ]
+
+
+def test_the_notes_say_why_each_page_was_not_made_into_an_exhibit() -> None:
+    from packs.law_ca.chronology import paper
+    from packs.law_ca.tests import chron_support
+
+    found = {
+        "exhibits_too_large": [
+            {"file": "Ortho.pdf", "page": 7, "reason": "too_large"},
+            {"file": "Scan.pdf", "page": 2, "reason": "unreadable"},
+            {"file": "Old.pdf", "page": 4},  # a step saved before reasons were given
+        ]
+    }
+    text = chron_support.text_of(paper.review_notes(chron_support.load_words(), found))
+    assert "Ortho.pdf p. 7 is too large a page to make into an exhibit" in text
+    assert "Scan.pdf p. 2 could not be cut from its file to make into an exhibit" in text
+    assert "Old.pdf p. 4 is too large a page to make into an exhibit" in text

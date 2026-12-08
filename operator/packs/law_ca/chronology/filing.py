@@ -75,7 +75,8 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
             for r in cited["rows"]
             if r["from_image"]
         ],
-        "left_out": [{**_where(f), "code": f["code"]} for f in held["left_out"]],
+        "left_out": [{**_where(f), "code": f["code"]} for f in held["left_out"]]
+        + [{**_where(u), "code": "unrenderable"} for u in ctx.result_of("pages").get("unshown") or []],
         "unnamed_files": [{"file": f} for f in held["unnamed_files"]],
         "unreported_kept": held["unreported_kept"],
         "co_clients": [
@@ -85,12 +86,24 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
         "refused_merges": refused,
         "not_written": [{"date": values.us_date(m["date"]), "provider": m["provider"]} for m in cited["not_written"]],
         "checker": checker,
+        "unshown": _unshown(ctx),
         "exhibits_too_large": made["too_large"],
         "set_aside": ctx.result_of("pages")["set_aside"],
         "not_read": ctx.result_of("pages")["not_read"],
         "words": ctx.result_of("pages")["words"],
         "duplicates": _duplicates(ctx.result_of("pages")),
     }
+
+
+def _unshown(ctx: Ctx) -> list[dict[str, Any]]:
+    """Each page read whose picture could not be made to check its entries against (cite, check), once."""
+    out: list[dict[str, Any]] = []
+    for step in ("cite", "check"):
+        for u in ctx.result_of(step).get("unshown") or []:
+            page = {"file": u["file"], "page": u["page"]}
+            if page not in out:
+                out.append(page)
+    return out
 
 
 def _duplicates(planned: dict[str, Any]) -> list[dict[str, Any]]:

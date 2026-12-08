@@ -14,6 +14,7 @@ import html
 import io
 import re
 import zipfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 DOCUMENT = "word/document.xml"
@@ -30,6 +31,21 @@ class Span:
     end: int
 
 
+def outside_unchanged(before: str, after: str, pairs: Sequence[tuple[Span, Span]]) -> bool:
+    """Whether ``after`` is ``before`` with only the paired spans changed.
+
+    ``pairs`` are (span in before, span in after), in document order and not overlapping. Every byte between
+    consecutive spans, before the first and after the last, must be identical; what is inside them is the
+    caller's to judge.
+    """
+    b = a = 0
+    for was, now in pairs:
+        if was.start < b or now.start < a or before[b : was.start] != after[a : now.start]:
+            return False
+        b, a = was.end, now.end
+    return before[b:] == after[a:]
+
+
 def _opens(xml: str, tag: str, at: int) -> bool:
     nxt = xml[at + len(tag) + 1 : at + len(tag) + 2]
     return nxt in (">", " ", "/", "\t", "\n", "\r")
@@ -44,7 +60,11 @@ def spans(xml: str, tag: str, start: int = 0, end: int | None = None) -> list[Sp
     while True:
         o = xml.find(opener, here, end)
         c = xml.find(closer, here, end)
-        if o != -1 and not _opens(xml, tag, o):
+        if o != -1 and (c == -1 or o < c) and not _opens(xml, tag, o):
+            # Another tag that starts with this one's name (<w:pPr> or <w:proofErr> for <w:p>). Skipped only
+            # when it comes before the next closer: skipping one that comes after it skipped the closer too,
+            # and lost the element (the body's last paragraph before <w:pgMar>; a cell's paragraphs on each
+            # side of a proofing mark, read as one line).
             here = o + len(opener)
             continue
         if c == -1 and o == -1:
