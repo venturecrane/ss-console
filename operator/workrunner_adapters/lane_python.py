@@ -21,6 +21,11 @@ THE PINS. ops-jobs-venv writes the sha256 of the pin file it installed (operator
 beside the venv; a venv whose pins are not this checkout's is stale too, so a new pinned dependency is
 installed before a job needs it, not discovered at an import inside a step.
 
+THE CHECKOUT'S OWN SOURCE is a file inside the operator tree and outside any installed-packages folder
+(``in_checkout``). The jobs venv itself lives in the operator tree (runners/jobs/.venv), so "inside the tree"
+alone would take every copy installed in it for the checkout's own code: on the firm's workspace
+(2026-12-08) that hid real copies of workrunner and workrunner_adapters from every check.
+
 tests/test_lane_python.py derives each lane's contract modules from the pack's own imports, so NEEDED is the
 one place they are written.
 """
@@ -110,13 +115,28 @@ def _sites() -> list[Path]:
     return list(dict.fromkeys(Path(paths[k]) for k in ("purelib", "platlib")))
 
 
+#: A folder of installed packages: whatever sits below one is an install, wherever the venv lives.
+INSTALL_DIRS = ("site-packages", "dist-packages")
+
+
+def in_checkout(path: Path) -> bool:
+    """Whether ``path`` (resolved, so a link counts as what it points at) is this checkout's own source: inside
+    the operator tree and below no site-packages there. The jobs venv lives inside the tree
+    (runners/jobs/.venv), so what is installed in it is inside the tree too, and is still not the checkout."""
+    resolved = path.resolve()
+    if OPERATOR not in resolved.parents:
+        return False
+    return not any(part in INSTALL_DIRS for part in resolved.relative_to(OPERATOR).parts)
+
+
 def installed_copies() -> list[tuple[str, Path]]:
     """Copies of our packages installed in this python's own site-packages (a plain ``pip install`` of the
     operator project or a wheel), each (package, path): read or not, they are not this checkout. Only a direct
     child of site-packages is ever listed: each name comes from ``our_projects``, which keeps only a plain
-    identifier (never "", ".", ".." or a path), and the path is built as ``site / name``. A link into the
-    checkout is not a copy (the leaf is resolved only for that). An editable install puts no package folder
-    there, so it never shows here."""
+    identifier (never "", ".", ".." or a path), and the path is built as ``site / name``. Whether a
+    distribution owns it does not matter. A link into the checkout's source is not a copy (``in_checkout``);
+    a folder in a venv that itself lives in the checkout is. An editable install puts no package folder there,
+    so it never shows here."""
     ours = our_packages()
     found: list[tuple[str, Path]] = []
     for site in _sites():
@@ -124,7 +144,7 @@ def installed_copies() -> list[tuple[str, Path]]:
             for path in (site / name, site / f"{name}.py"):
                 if not (path.exists() or path.is_symlink()):
                     continue
-                if OPERATOR not in path.resolve().parents:
+                if not in_checkout(path):
                     found.append((name, path))
     return found
 
@@ -231,7 +251,7 @@ def _copied(name: str, module: object) -> bool:
     path = getattr(module, "__file__", None)
     if not isinstance(path, str):
         return False  # a namespace or a stand-in: nothing on disk to compare
-    return OPERATOR not in Path(path).resolve().parents
+    return not in_checkout(Path(path))
 
 
 def pins_current(prefix: Path | None = None) -> bool:
