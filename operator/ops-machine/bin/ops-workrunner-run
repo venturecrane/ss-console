@@ -47,9 +47,22 @@
 #   no line at all              -> held "crash_rc<N>"
 # Codes only in its log (~/logs/workrunner-<job>-a<attempt>.log).
 set -uo pipefail
+# The bounds on one attempt, each written once. Before the driver: the fetch, the wait for the venv lock and
+# the check with any refresh; then the wall and the kill after it. The claim takes the job again once its
+# wall plus GRACE has passed since it started (ops-finisher-claim), so the three before the driver plus
+# KILL_AFTER must stay inside GRACE (test_workrunner_python.py checks it from --bounds).
+FETCH_S="${OPS_WORKRUNNER_FETCH_SECONDS:-300}"
+LOCK_S="${OPS_WORKRUNNER_LOCK_SECONDS:-900}"
+REFRESH_S="${OPS_WORKRUNNER_REFRESH_SECONDS:-600}"
+WALL="${OPS_WORKRUNNER_WALL_SECONDS:-25200}"
+KILL_AFTER="${OPS_WORKRUNNER_KILL_AFTER_SECONDS:-60}"
+if [ "${1:-}" = --bounds ]; then
+  echo "fetch=$FETCH_S lock=$LOCK_S refresh=$REFRESH_S wall=$WALL kill_after=$KILL_AFTER"
+  exit 0
+fi
 job="${1:-}"; attempt="${2:-}"
 [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] && [[ "$attempt" =~ ^[12]$ ]] \
-  || { echo "usage: ops-workrunner-run <job> <attempt 1|2>" >&2; exit 2; }
+  || { echo "usage: ops-workrunner-run <job> <attempt 1|2> | --bounds" >&2; exit 2; }
 BIN="${OPS_FINISHER_BIN:-/opt/ops/bin}"
 REPO="${OPS_REPO:-$HOME/dev/ss-console}"
 log="$HOME/logs/workrunner-$job-a$attempt.log"
@@ -89,7 +102,7 @@ except subprocess.TimeoutExpired:
     run.wait()
     print(f"fetch stopped after {sys.argv[2]}s", file=sys.stderr)
     sys.exit(124)
-' "$REPO" "${OPS_WORKRUNNER_FETCH_SECONDS:-300}" 2>>"$log"
+' "$REPO" "$FETCH_S" 2>>"$log"
 }
 # The mark sits in the checkout's git directory. `rev-parse --git-dir` (every git) and not
 # `--path-format=absolute` (git 2.31+): an older git echoes an option it does not know and exits 0, so the
@@ -182,13 +195,12 @@ with open(sys.argv[1], "w") as fh:
         os.killpg(run.pid, signal.SIGKILL)
         run.wait()
         sys.exit(4)
-' "$REPO/operator/runners/jobs/.venv.lock" "${OPS_WORKRUNNER_REFRESH_SECONDS:-600}" \
-  "${OPS_WORKRUNNER_LOCK_SECONDS:-900}"
+' "$REPO/operator/runners/jobs/.venv.lock" "$REFRESH_S" "$LOCK_S"
 ready=$?
 case "$ready" in
   0) ;;
   1) end waiting needs_smd:workrunner_no_jobs_venv; exit 0 ;;
-  5) echo "$(stamp) the jobs venv lock was not had in ${OPS_WORKRUNNER_LOCK_SECONDS:-900}s" >> "$log"
+  5) echo "$(stamp) the jobs venv lock was not had in ${LOCK_S}s" >> "$log"
      end waiting needs_smd:workrunner_lock_timeout; exit 0 ;;
   *) end waiting needs_smd:workrunner_stale_install; exit 0 ;;
 esac
@@ -198,8 +210,6 @@ esac
 # after KILL_AFTER, well inside the grace. A run stopped there ends held "workrunner_wall_clock", which
 # the tick mails as a filing that may be on the matter. The driver itself stops taking steps half an hour
 # before WALL, counted from its own start (seat_job.py WALL_S), so a normal run delivers inside it.
-WALL="${OPS_WORKRUNNER_WALL_SECONDS:-25200}"
-KILL_AFTER="${OPS_WORKRUNNER_KILL_AFTER_SECONDS:-60}"
 outf="$HOME/workrunner/.out-$job-a$attempt"
 walled="$HOME/workrunner/.wall-$job-a$attempt"
 rm -f "$outf" "$walled"

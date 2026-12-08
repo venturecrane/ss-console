@@ -274,25 +274,17 @@ def test_the_venv_lock_is_ignored_so_it_never_reads_as_a_change_in_the_checkout(
     assert subprocess.run(argv, check=False).returncode == 0  # noqa: S603 - git on a throwaway repo, fixed arguments
 
 
-def test_the_bounds_before_the_driver_leave_the_wall_inside_the_claims_grace() -> None:
+def test_the_bounds_before_the_driver_leave_the_wall_inside_the_claims_grace(tmp_path: Path) -> None:
     """The claim takes a job again as attempt 2 once its wall plus GRACE has passed since the claim started
     (ops-finisher-claim), but the runner's wall starts only after the fetch, the venv lock and the refresh,
-    and stops the driver KILL_AFTER past it. Their bounds together, with a margin, must stay under GRACE, or
-    a slow start runs attempt 1 into attempt 2."""
-    import re
-
-    run = (BIN / "ops-workrunner-run").read_text()
-    claim = (BIN / "ops-finisher-claim").read_text()
-
-    def default(name: str) -> int:
-        found = {int(v) for v in re.findall(rf"\$\{{{name}:-(\d+)\}}", run)}
-        assert len(found) == 1, (name, found)  # one default however often it is written
-        return found.pop()
-
-    grace = re.search(r"^GRACE=\$\(\(([\d +]+)\)\)$", claim, re.M)
-    assert grace, "GRACE in ops-finisher-claim"
-    before_driver = sum(default(f"OPS_WORKRUNNER_{n}_SECONDS") for n in ("FETCH", "LOCK", "REFRESH"))
-    margin = 120  # the checks between the bounds (git, the claim's own writes), a minute or two at most
-    assert before_driver + default("OPS_WORKRUNNER_KILL_AFTER_SECONDS") + margin < sum(
-        int(x) for x in grace.group(1).split("+")
-    )
+    and stops the driver KILL_AFTER past it. So at the latest moment attempt 1 can still be running, with a
+    margin, the claim must still answer BUSY, never start attempt 2 beside it."""
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path)}
+    argv = [str(BIN / "ops-workrunner-run"), "--bounds"]
+    said = subprocess.run(argv, env=env, capture_output=True, text=True, check=True)  # noqa: S603 - the script under test
+    b = {k: int(v) for k, v in (pair.split("=") for pair in said.stdout.split())}
+    margin = 120  # the steps between the bounds (git, the claim's own writes): a minute or two at most
+    latest = b["fetch"] + b["lock"] + b["refresh"] + b["wall"] + b["kill_after"] + margin
+    t = 1_000_000
+    assert _real_claim(tmp_path, "start", JOB, "discovery_response", "workrunner", now=t).startswith("STARTED")
+    assert _real_claim(tmp_path, "start", JOB, "discovery_response", "workrunner", now=t + latest).split()[0] == "BUSY"
