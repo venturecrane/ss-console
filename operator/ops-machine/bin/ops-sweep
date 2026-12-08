@@ -11,8 +11,18 @@
 # every file, so coverage and "did we already have this page" checks still work
 # with the content gone. Directories with no .DELIVERED are never touched.
 # ~/inbox handoff notes older than RETENTION_DAYS are deleted too.
+#
+# THE VOLUME. Under OPS_SWEEP_DISK_FLOOR_MB free (8192), the check fails. That is twice the claim's own
+# floor (ops-finisher-claim, OPS_FINISHER_DISK_FLOOR_MB, 4096), under which a work-runner job is skipped, so
+# the page comes before jobs stop starting. A run started by hand skips the claim's floor; the sweep is what
+# sees the volume it fills (2026-12-07: practice runs filled a firm's workspace volume overnight). Free MB is
+# read as the claim reads it (df -Pk on $HOME, the available column); OPS_SWEEP_FREE_MB stands in for it
+# in tests, as OPS_FINISHER_FREE_MB does for the claim. OPS_FINISHER_BIN names the installed scripts'
+# folder (tests).
 set -uo pipefail
 RETENTION_DAYS="${RETENTION_DAYS:-30}"
+FLOOR="${OPS_SWEEP_DISK_FLOOR_MB:-8192}"
+BIN="${OPS_FINISHER_BIN:-/opt/ops/bin}"
 [ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
 mkdir -p "$HOME/ledger" "$HOME/state"
 echo "$(date +%s)" > "$HOME/state/last-busy"   # the sweep itself is activity
@@ -45,6 +55,11 @@ if [ -n "${OPS_SEAT_TOKEN_EXPIRES:-}" ]; then
   else echo "seat token: ${left}d left"; fi
 fi
 
-/opt/ops/bin/ops-selftest || fail=1
-df -h "$HOME" | awk 'NR==2 {print "volume: " $3 " used of " $2 " (" $5 ")"}'
+"$BIN/ops-selftest" || fail=1
+free="${OPS_SWEEP_FREE_MB:-$(df -Pk "$HOME" | awk 'NR == 2 {print int($4 / 1024)}')}"
+if [ "${free:-0}" -lt "$FLOOR" ]; then
+  echo "FAIL volume: ${free:-0}MB free, under ${FLOOR}MB"; fail=1
+else
+  df -h "$HOME" | awk -v free="$free" 'NR==2 {print "volume: " $3 " used of " $2 " (" $5 "), " free "MB free"}'
+fi
 exit "$fail"
