@@ -44,9 +44,12 @@ Dates in the key are ISO; providers are `ortho` and `pt`, spelled out under
   included: it was read to learn whose it is).
 - `visits`: the (date, provider) pairs a correct chronology finds; a scorer
   counts found and invented against these.
-- `entries`: what a correct chronology holds before any merge, each with its
-  one-line gist, citations and whether it was read from a page image.
-  `must_not_appear`: the other patient's visit and the misprinted date.
+- `entries`: what the retired gist method's reader returned, each with its
+  one-line gist, citations and whether it was read from a page image (kept for
+  the key's record; the one method cuts visits by code and does not read them).
+  `must_not_appear`: the other patient's visit and the misprinted date (the one
+  method dates that visit as the text layer misprints it and the image read marks
+  it unconfirmed: test_chronology_key.py).
 - `whose`: the page left out (code `other_patient`, and why), the page that
   inherits its neighbours, and every client page.
 - `value_checks`: inputs and outcome for code's three-way comparison of a value

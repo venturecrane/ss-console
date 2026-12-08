@@ -49,7 +49,7 @@ class KindAgents:
 
     def __init__(self, case: str) -> None:
         self.case, self.runs = case, 0
-        self.read, self.write, self.sort = kind.reader(case), kind.writer(case), kind.sorter()
+        self.read, self.sort = kind.reader(case), kind.sorter()
 
     def run(self, idem_key: str, task: WorkTask) -> WorkerReply:
         self.runs += 1
@@ -63,15 +63,10 @@ class KindAgents:
         return WorkerReply(ok=True, usage_micros=1_000)
 
     def _made(self, call_key: str, kept: dict[str, bytes]) -> dict[str, Any]:
-        if call_key.startswith("read:"):
+        if call_key.startswith("records:"):
             return {"read.json": self.read(json.loads(kept["batch.json"]))}
-        if call_key == "write":
-            made: dict[str, Any] = {"rows.json": self.write(json.loads(kept["entries.json"]))}
-            if self.case == "new":
-                made["chronology.docx"] = kind.table_docx([["x", "x", "x", "x"]])
-            return made
-        if call_key.startswith("check"):
-            return {"check.json": {"findings": []}}
+        if (visit := kind.visit_answer(call_key, kept)) is not None:
+            return visit
         if call_key.startswith("sort:"):
             return {"sort.json": self.sort(json.loads(kept["files.json"]))}
         if call_key.startswith("images:"):
@@ -104,7 +99,7 @@ def _case(tmp: Path, case: str) -> Path:
 def _run(tmp: Path, case: str) -> dict[str, Any]:
     args = rehearse_job.build_parser().parse_args(
         ["--kind", "medical_chronology", "--case", str(_case(tmp, case)), "--out", str(tmp / "out"),
-         "--state", str(tmp / "state"), "--pages-left", "1000", "--cap-usd", "450", "--method", "gist"]
+         "--state", str(tmp / "state"), "--pages-left", "1000", "--cap-usd", "450"]
     )  # fmt: skip
     return case_folder.run_case(args, tools=FixtureTools(), worker=KindAgents(case))
 
@@ -115,12 +110,12 @@ def test_a_new_chronology_on_the_fixture_is_scored_to_its_answer_key(tmp_path: P
     new = KEY["new"]
     assert score["pages_read"] == new["pages_read"]
     assert score["rows"] == len(new["visits"])
-    assert score["entries"] == len(new["entries"])
+    assert score["entries"] == len(new["visits"]), "one entry per visit"
     assert score["left_out"] == {w["code"]: 1 for w in new["whose"]["left_out"]}
     assert score["citations"]["made"] == score["citations"]["resolve"] > 0
-    # A correct writer writes the true values: every value checked stands (the misprinted text layer is
-    # outvoted by the image read), and the one visit read from a page image is a row read from an image.
-    assert set(score["value_checks"]) == {"stands"} and score["value_checks"]["stands"] >= len(new["visits"])
+    # Every value checked stands but the one date the text layer misprints, which the image read marks; the one
+    # visit read from a page image is a row read from an image.
+    assert score["value_checks"]["unconfirmed"] == 1 and score["value_checks"]["stands"] >= len(new["visits"]) - 1
     assert score["rows_from_images"] == sum(1 for e in new["entries"] if e.get("from_image"))
     assert score["exhibits"] > 0 and score["filed"] >= 3
     assert score["pages"]["image_pages"] == sum(
@@ -150,7 +145,7 @@ class EmptyOnce(KindAgents):
     def run(self, idem_key: str, task: WorkTask) -> WorkerReply:
         key = ":".join(idem_key.split(":")[3:-1])
         self.keys.append(key)
-        if key == "read:0":
+        if key == "records:0":
             self.runs += 1
             return WorkerReply(ok=False, error_code="no_output", usage_micros=self.cost)
         return super().run(idem_key, task)
@@ -159,7 +154,7 @@ class EmptyOnce(KindAgents):
 def test_a_read_batch_that_left_nothing_is_read_once_more_and_the_chronology_finishes(tmp_path: Path) -> None:
     args = rehearse_job.build_parser().parse_args(
         ["--kind", "medical_chronology", "--case", str(_case(tmp_path, "new")), "--out", str(tmp_path / "out"),
-         "--state", str(tmp_path / "state"), "--pages-left", "1000", "--cap-usd", "450", "--method", "gist"]
+         "--state", str(tmp_path / "state"), "--pages-left", "1000", "--cap-usd", "450"]
     )  # fmt: skip
     agents = EmptyOnce("new")
     score = case_folder.run_case(args, tools=FixtureTools(), worker=agents)
@@ -176,13 +171,13 @@ def test_a_read_again_the_cap_has_no_room_for_asks_the_firm_as_any_refused_run_d
     # first has spent 30 cents.
     args = rehearse_job.build_parser().parse_args(
         ["--kind", "medical_chronology", "--case", case, "--out", str(tmp_path / "out"),
-         "--state", str(tmp_path / "state"), "--pages-left", "1000", "--cap-usd", "8.2", "--method", "gist"]
+         "--state", str(tmp_path / "state"), "--pages-left", "1000", "--cap-usd", "8.2"]
     )  # fmt: skip
     agents = EmptyOnce("new", cost=300_000)
     score = case_folder.run_case(args, tools=FixtureTools(), worker=agents)
     assert score["ending"] == {"state": "waiting_client", "question": "cost_limit", "help": None}, score["ending"]
-    reads = [k for k in agents.keys if k.startswith("read:")]
-    assert reads == ["read:0"]  # the one more run was refused before it ran: one read paid
+    reads = [k for k in agents.keys if k.startswith("records:")]
+    assert reads == ["records:0"]  # the one more run was refused before it ran: one read paid
 
 
 @pytest.fixture(autouse=True)

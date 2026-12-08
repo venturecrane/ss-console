@@ -1,7 +1,6 @@
 """The visit-facts method's first two steps: every page of the client's labelled, then cut into visits by code.
 
-Both run only for a job planned with the ``visit_facts`` method (common.method); a job of any other method
-passes through them at no cost, holding only its method, and reads nothing.
+They are the method's first two steps after ``whose`` (job.py).
 
 ``labels`` (agent), over the pages ``whose`` gave the client, in file and page order:
 
@@ -48,16 +47,14 @@ def _matter(ctx: Ctx) -> dict[str, Any]:
     return {"matter": ctx.inputs()["matter"]}
 
 
-def passing(ctx: Ctx) -> Outcome | None:
-    """Done holding only the method for a job not planned with visit_facts; None for one that is."""
-    method = common.method(ctx.result_of("pages"))
-    return None if method == common.VISIT_FACTS else Done({"method": method})
-
-
 def client_pages(planned: dict[str, Any], held: dict[str, Any]) -> list[pages.Page]:
-    """The pages ``whose`` gave the client, in file and page order."""
+    """The pages ``whose`` gave the client, in file and page order, but a bill's (``pages``' ``bills``: a file
+    the sorter called a medical bill is read for its billed lines only, never cut into visits)."""
     mine = {k for k, v in held["verdicts"].items() if v["verdict"] == "client"}
-    return [p for f in planned["files"] for p in map(pages.from_json, f["pages"]) if p.key in mine]
+    bills = set(planned.get("bills") or [])
+    return [
+        p for f in planned["files"] if f["file"] not in bills for p in map(pages.from_json, f["pages"]) if p.key in mine
+    ]
 
 
 def _transcribed(raw: dict[str, Any]) -> str:
@@ -85,7 +82,7 @@ def _transcribe(ctx: Ctx, runs: Runs, folder: Path, images: list[pages.Page]) ->
         for i, page in enumerate(group):
             shown = pages.picture(ctx, folder, page)
             if shown is None:
-                continue  # the seat could not render it: no transcript, so the notes name it to be read by hand
+                continue  # its picture cannot be made: it reads as a failed transcription, named in the notes
             data, suffix = shown
             refs.append(common.ref(dict(ctx.keep(f"images/{i:05d}{suffix}", data))))
             listed.append({"file": page.file, "page": page.page, "image": refs[-1]["name"]})
@@ -151,8 +148,6 @@ class _Pause(Exception):
 
 
 def labels_step(ctx: Ctx) -> Outcome:
-    if (passed := passing(ctx)) is not None:
-        return passed
     planned = ctx.result_of("pages")
     mine = client_pages(planned, ctx.result_of("whose"))
     folder = Path(str(ctx.read("records", _matter(ctx))["path"]))
@@ -176,9 +171,7 @@ def labels_step(ctx: Ctx) -> Outcome:
 def left_out(ctx: Ctx) -> list[dict[str, Any]]:
     """The client's pages the method's chronology does not hold, for the review notes' "Pages left out", each
     {"file", "page", "code"}: a page whose transcription failed, then the cut's residual pages (a non-record or
-    undated page no visit holds, a page with lines no visit holds), never a billing page. Nothing for a gist job."""
-    if common.method(ctx.result_of("pages")) != common.VISIT_FACTS:
-        return []
+    undated page no visit holds, a page with lines no visit holds), never a billing page."""
     failed = list(ctx.result_of("labels").get("failed_pages") or [])
     out = [{"file": k.rpartition("#")[0], "page": int(k.rpartition("#")[2]), "code": "transcription_failed"}
            for k in failed]  # fmt: skip
@@ -189,9 +182,7 @@ def left_out(ctx: Ctx) -> list[dict[str, Any]]:
 
 def empty_reads(ctx: Ctx) -> list[dict[str, Any]]:
     """The visits a gap run or a reviser run of which came back with no usable answer twice (the job went on
-    without it), in visit order, each {"date", "provider"}, for the review notes. Nothing for a gist job."""
-    if common.method(ctx.result_of("pages")) != common.VISIT_FACTS:
-        return []
+    without it), in visit order, each {"date", "provider"}, for the review notes."""
     vids = {k.split(":")[1] for k in ctx.result_of("facts").get("empty") or []}
     vids |= {vid for vid, c in (ctx.result_of("revise").get("additions") or {}).items() if c.get("empty")}
     return [
@@ -213,8 +204,6 @@ def _visit_json(v: CUT.Visit, ctx: Ctx) -> dict[str, Any]:
 
 
 def visits_step(ctx: Ctx) -> Outcome:
-    if (passed := passing(ctx)) is not None:
-        return passed
     planned, labelled = ctx.result_of("pages"), ctx.result_of("labels")
     texts = texts_of(ctx, labelled)
     mine = client_pages(planned, ctx.result_of("whose"))

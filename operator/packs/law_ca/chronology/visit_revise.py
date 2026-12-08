@@ -51,7 +51,6 @@ from packs.law_ca.chronology.pagecheck import reading as PR
 from packs.law_ca.chronology.facts.rows import Row
 from packs.law_ca.chronology.visit_facts import packets_of, row_of
 from packs.law_ca.chronology.visit_runs import Failed, Runs
-from packs.law_ca.chronology.visit_steps import passing
 from workrunner.api import Ctx, Done, NeedHelp, Outcome, Retry
 
 ANSWER = "additions.json"
@@ -166,8 +165,6 @@ def _cited(entries: list[dict[str, Any]], added: dict[str, list[tuple[str, int]]
 
 
 def revise_step(ctx: Ctx) -> Outcome:
-    if (passed := passing(ctx)) is not None:
-        return passed
     planned, cut, merged, written = (ctx.result_of(s) for s in ("pages", "visits", "merge", "write"))
     runs = Runs(ctx, planned["briefs"])
     rows_of = {vid: [row_of(r) for r in rs] for vid, rs in json.loads(ctx.kept(merged["rows"])).items()}
