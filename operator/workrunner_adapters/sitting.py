@@ -23,6 +23,7 @@ Each lane names its seat ops by its prefix (``<lane>_progress``, ``_release``, `
 
 from __future__ import annotations
 
+import json
 import math
 import re
 import time
@@ -110,6 +111,20 @@ class Sitting:
     def note(self, marker: str) -> None:
         """The seat's stage note with the job's cost so far: never blocks (an answer refused is logged)."""
         self.seat(f"{self.lane}_progress", {"job": self.job_id, "marker": marker, "cents": self.cents()})
+
+
+def results_of(s: Sitting, unit: str) -> dict[str, Any]:
+    """The settled step results of one runner job of the sitting, by step (the newest generation's)."""
+    st = s.store_of(unit)
+    try:
+        rows = st.conn.execute(
+            "SELECT r.step, r.result_json FROM step_results r JOIN jobs j ON j.id = r.job_id "
+            "WHERE j.submit_key = ? ORDER BY r.generation",
+            (s.submit_key(unit),),
+        ).fetchall()
+    finally:
+        st.conn.close()
+    return {str(step): json.loads(value) for step, value in rows}
 
 
 def drive(s: Sitting, runner: Runner, st: store.Store, job_id: int, pause_at: float) -> None:

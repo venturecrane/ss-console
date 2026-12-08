@@ -1,0 +1,394 @@
+"""The negotiation watch's slot through the real kind and the real runner, on a made-up matter: the seat stood in
+(its take, plan and writer), the three readers stood in (each answers its run from a script), and the seat's
+own deciding code (jobs/negotiation/decide.py) deciding. Every fixture is made up.
+
+What is held here: a row is planned only when code's checks pass on a message two of three reads name; a
+read alone, or reads code rejects, are surfaced, never entered; the planned outcomes are what the seat writer
+is given (dry run, then the digest confirmed); a declared stop ends the slot failed with its code and the next
+slot runs."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from workrunner.ports.worker import WorkerReply, WorkTask
+from workrunner_adapters import negotiation_sitting, sitting_lanes
+
+# The seat's deciding code reads the connector's layout of a Negotiation Details tab (pure modules).
+_CONNECTOR = str(Path(__file__).resolve().parents[2] / "connectors" / "smokeball")
+if _CONNECTOR not in sys.path:
+    sys.path.append(_CONNECTOR)
+
+JOB = "01HZZZZZZZZZZZZZZZZZZZNEGO"
+NEXT = "01HZZZZZZZZZZZZZZZZZZZNEG2"
+MATTER = "24-0007"
+OFFER_15 = "After review, Sample Mutual offers $15,000.00 to resolve all claims of your client."
+OFFER_TEXT = f"""From: Ann Adjuster <ann.adjuster@samplemutual.example>
+To: Pat Lawyer <pat@firmlaw.example>
+Date: Mon, 05 Oct 2026 15:12:00 -0700
+Subject: Claim EX-0001
+
+Pat,
+
+{OFFER_15}
+
+Ann Adjuster
+Sample Mutual
+"""
+LIEN_LETTER = """Example Law Group
+100 Main Street, Phoenix AZ
+
+October 6, 2026
+
+Sample Medical Liens
+200 Side Street
+
+Re: our client
+
+Sample Mutual has offered $15,000.00 to resolve the claim; we ask that you reduce your lien.
+
+Pat Lawyer
+"""
+DEMAND = {
+    "row": 0,
+    "demand_amount": "100000",
+    "demand_date": "2026-09-01",
+    "note": "Our demand, per 'Demand.pdf' letter",
+}
+
+
+def matter(matter_id: str, *rows: dict[str, Any]) -> dict[str, Any]:
+    """A matter as the seat's plan gives it (plan_by_workspace): its tabs, one per plaintiff."""
+    tab = {"plaintiff_index": 0, "name": "Pat Client", "rows": list(rows), "details": "Entered from the letters."}
+    return {"matter_id": matter_id, "number": matter_id, "title": "Client v. Example", "seed": False,
+            "tabs": [tab], "may_add": [], "other_side": {"names": ["Sample Mutual"], "domains": ["samplemutual.example"]}}  # fmt: skip
+
+
+#: The seat's plan of a slot (plan_by_workspace), in its shape.
+PLAN = {
+    "ok": True,
+    "seen": "5e" * 16,
+    "documents": [
+        {"file_id": "f-offer", "matter_id": MATTER, "name": "Offer 10-05.eml", "ext": ".eml",
+         "saved": "2026-10-05T23:00:00Z", "sha256": "a" * 64, "scan": False, "transcriptions": [], "text": OFFER_TEXT},
+        {"file_id": "f-lien", "matter_id": MATTER, "name": "Lien letter.pdf", "ext": ".pdf",
+         "saved": "2026-10-06T23:00:00Z", "sha256": "b" * 64, "scan": False, "transcriptions": [], "text": LIEN_LETTER},
+    ],
+    "matters": [matter(MATTER, DEMAND)],
+    "firm": {"domains": ["firmlaw.example"]},
+    "not_found": [],
+}  # fmt: skip
+ENVELOPE = {"kind": "negotiation", "job_id": JOB, "per_job_cap_usd": 10, "monthly_budget_usd": 100}
+
+
+def offer(**kw: Any) -> dict[str, Any]:
+    return {"message": 0, "sentence": OFFER_15, "kind": "offer", "amount": 15000, "by": "Sample Mutual", **kw}
+
+
+#: The lien letter recites the carrier's offer: the firm's own letter to a lienholder, never the carrier's offer.
+RECITED = {"message": 0, "sentence": "Sample Mutual has offered $15,000.00 to resolve the claim; we ask that you reduce your lien.",
+           "kind": "offer", "amount": 15000, "by": "Sample Mutual"}  # fmt: skip
+
+
+def seat_decides(plan: dict[str, Any], record: dict[str, Any]) -> list[dict[str, Any]]:
+    """What the seat writer's dry run decides on a staged record, as nego-seat's enter_by_workspace does: the
+    seat's own deciding code (jobs/negotiation/decide.py) on the plan's documents, matter by matter, each
+    document's three reads as the record carries them."""
+    from jobs.negotiation import decide as d
+
+    firm = d.Firm(frozenset(plan["firm"]["domains"]), ("Example Law Group", "Pat Lawyer"), frozenset())
+    reads = {doc["file_id"]: d.named_from_json(doc["reads"]) for doc in record["documents"] if "reads" in doc}
+    staged = [doc for doc in plan["documents"] if doc["file_id"] in reads]
+    tabs = {m["matter_id"]: m["tabs"][0] for m in plan["matters"]}
+    sides = {m["matter_id"]: m["other_side"] for m in plan["matters"]}
+    out: list[dict[str, Any]] = []
+    for mid in sorted({doc["matter_id"] for doc in staged}):
+        docs = [
+            d.Doc(x["file_id"], x["name"], x["ext"], x.get("text", ""), x["saved"])
+            for x in staged
+            if x["matter_id"] == mid
+        ]
+        other = d.Other(tuple(sides[mid]["names"]), frozenset(sides[mid]["domains"]))
+        _tab, outcomes = d.decide_batch(docs, reads, tabs[mid], firm, other)
+        out.extend({**o.to_json(), "matter": mid} for o in outcomes)
+    return out
+
+
+class Seat:
+    """The firm's seat, stood in: the lane's ops answered, every call kept in order; its writer decides on a
+    dry run (``seat_decides``) and keeps what a confirm would enter."""
+
+    def __init__(self, plan: dict[str, Any] | None = None) -> None:
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.plan = plan or PLAN
+        self.entered: list[dict[str, Any]] = []
+        self.decided: list[dict[str, Any]] = []
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        self.calls.append((op, args))
+        if op == "negotiation_plan":
+            return json.loads(json.dumps(self.plan))
+        if op == "negotiation_enter":
+            if args["confirm"] is None:
+                self.decided = seat_decides(self.plan, args["record"])
+                return {"ok": True, "digest": "d" * 64, "plan": "p" * 64, "outcomes": self.decided}
+            assert (args["confirm"], args["plan"]) == ("d" * 64, "p" * 64)
+            self.entered.append({"record": args["record"], "outcomes": self.decided})
+            return {"ok": True}
+        return {"ok": True}
+
+    def ops(self) -> list[str]:
+        return [op for op, _ in self.calls]
+
+
+class Readers:
+    """The three readers behind the worker port: run ``r`` of batch ``b`` writes ``script[r]`` (doc number ->
+    its events), or fails when ``script[r]`` is a string."""
+
+    def __init__(self, script: dict[int, Any]) -> None:
+        self.script = script
+        self.keys: list[str] = []
+        self.seen: list[dict[str, str]] = []
+
+    def run(self, idem_key: str, task: WorkTask) -> WorkerReply:
+        key = ":".join(idem_key.split(":")[3:-1])
+        self.keys.append(key)
+        r = int(key.split(":")[1])
+        inputs = Path(task["inputs_dir"])
+        self.seen.append({p.name: p.read_text() for p in inputs.rglob("*") if p.is_file()})
+        said = self.script[r]
+        if isinstance(said, str):
+            return WorkerReply(ok=False, usage_micros=1_000, error_code=said)
+        index = json.loads((inputs / "index.json").read_text())
+        docs = [{"doc": d["doc"], "events": said.get(d["doc"], [])} for d in index]
+        out = Path(task["out_dir"]) / "events.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps({"documents": docs}))
+        return WorkerReply(ok=True, usage_micros=1_000)
+
+
+def _lane() -> Any:
+    return next(lane for lane in sitting_lanes.LANE_JOBS if lane.lane == "negotiation")
+
+
+def _run(tmp: Path, seat: Seat, readers: Readers, job: str = JOB) -> str:
+    return _lane().run(
+        job, home=tmp / job, seat=seat, make_worker=lambda: readers, cap_usd=50.0, envelope={**ENVELOPE, "job_id": job}
+    )
+
+
+def _entered(seat: Seat) -> list[dict[str, Any]]:
+    (record,) = seat.entered
+    return record["outcomes"]
+
+
+def test_an_offer_all_three_reads_name_is_planned_and_entered_and_the_lien_letter_reciting_it_is_not(
+    tmp_path: Path,
+) -> None:
+    script = {r: {1: [offer()], 2: [RECITED]} for r in (1, 2, 3)}
+    seat, readers = Seat(), Readers(script)
+    assert _run(tmp_path, seat, readers) == "delivered"
+    outcomes = _entered(seat)
+    planned = [o for o in outcomes if o["status"] == "enter"]
+    assert [(o["file_id"], o["matter"], o["kind"], o["row"], o["cents"], o["date"]) for o in planned] == [
+        ("f-offer", MATTER, "offer", 1, 1_500_000, "2026-10-05")
+    ]
+    assert planned[0]["fields"]["offer_amount"] == "15000"
+    (lien,) = [o for o in outcomes if o["file_id"] == "f-lien"]
+    assert lien["status"] == "surfaced"  # the firm's letter reciting an offer is never the carrier's offer
+    # Three independent runs, each saw the messages split and numbered by the seat's code.
+    assert readers.keys == ["read:1:1", "read:2:1", "read:3:1"]
+    assert all("=== MESSAGE 0 |" in s["doc-1.txt"] for s in readers.seen)
+    # The writer was given the staged record (each document's id, the sha256 read and the three reads, never a
+    # decision): a dry run, then its digest confirmed; the take, then the notes.
+    assert seat.ops()[:2] == ["negotiation_take", "negotiation_plan"]
+    enters = [a["confirm"] for op, a in seat.calls if op == "negotiation_enter"]
+    assert enters == [None, "d" * 64]
+    (staged,) = seat.entered
+    assert staged["record"]["job"] == JOB
+    assert [(d["file_id"], d["sha256"], len(d["reads"])) for d in staged["record"]["documents"]] == [
+        ("f-offer", "a" * 64, 3),
+        ("f-lien", "b" * 64, 3),
+    ]
+    assert staged["record"]["documents"][0]["reads"][0] == [offer(amount=15000.0)]
+    assert set(staged["record"]) == {"job", "seen", "cents", "documents"}
+    # The seat writer's own reading of a record takes it (runners/jobs/jobs/negotiation/enter_record.py).
+    from jobs.negotiation import enter_record
+
+    assert len(enter_record.parse(staged["record"], JOB, {})["documents"]) == 2
+    assert not (tmp_path / JOB / "inputs").exists()  # what was laid out left the workspace
+
+
+def test_a_document_the_seat_could_not_read_goes_back_failed_and_is_never_read(tmp_path: Path) -> None:
+    lost = {
+        "file_id": "f-lost",
+        "matter_id": MATTER,
+        "name": "Scan.pdf",
+        "ext": ".pdf",
+        "saved": "x",
+        "unreadable": "no_text",
+    }
+    seat, readers = (
+        Seat({**PLAN, "documents": [*PLAN["documents"], lost]}),
+        Readers({r: {1: [offer()]} for r in (1, 2, 3)}),
+    )
+    assert _run(tmp_path, seat, readers) == "delivered"
+    assert all("doc-3.txt" not in seen for seen in readers.seen)  # two documents read, the lost one not
+    (staged,) = seat.entered
+    assert staged["record"]["documents"][-1] == {"file_id": "f-lost", "failed": "no_text"}
+    assert staged["record"]["seen"] == PLAN["seen"] and staged["record"]["cents"] >= 0
+
+
+def test_two_of_three_reads_are_needed_one_read_alone_is_surfaced_never_entered(tmp_path: Path) -> None:
+    alone = {1: {1: [offer()]}, 2: {}, 3: {}}
+    seat = Seat()
+    assert _run(tmp_path, seat, Readers(alone)) == "delivered"
+    (o,) = [o for o in _entered(seat) if o["file_id"] == "f-offer"]
+    assert (o["status"], o["votes"], o["channel"]) == ("surfaced", 1, "triage")
+    two = {1: {1: [offer()]}, 2: {1: [offer()]}, 3: {}}
+    seat = Seat()
+    assert _run(tmp_path / "two", seat, Readers(two)) == "delivered"
+    (o,) = [o for o in _entered(seat) if o["file_id"] == "f-offer"]
+    assert (o["status"], o["votes"]) == ("enter", 2)
+
+
+def test_reads_naming_a_message_code_rejects_are_surfaced_not_entered(tmp_path: Path) -> None:
+    # Two reads name the offer but quote a sentence the message does not hold: code's check fails on each.
+    bad = offer(sentence="Sample Mutual offers fifteen thousand dollars today.")
+    seat = Seat()
+    assert _run(tmp_path, seat, Readers({1: {1: [bad]}, 2: {1: [bad]}, 3: {}})) == "delivered"
+    (o,) = [o for o in _entered(seat) if o["file_id"] == "f-offer"]
+    assert (o["status"], o["channel"]) == ("surfaced", "firm_email")  # the firm's "not entered, please check"
+    assert "not in the message" in o["reason"]
+    # A naming of a message the document does not hold counts for nothing either.
+    seat = Seat()
+    nowhere = offer(message=7)
+    assert _run(tmp_path / "x", seat, Readers({r: {1: [nowhere]} for r in (1, 2, 3)})) == "delivered"
+    (o,) = [o for o in _entered(seat) if o["file_id"] == "f-offer"]
+    assert o["status"] == "surfaced" and "no message" in o["reason"]
+
+
+def test_a_declared_stop_ends_the_slot_failed_and_the_next_slot_runs(tmp_path: Path) -> None:
+    seat = Seat()
+    failing = Readers({1: {1: [offer()]}, 2: "agent_failed", 3: {1: [offer()]}})
+    assert _run(tmp_path, seat, failing) == "could_not_work_failed"
+    ends = [a for op, a in seat.calls if op == "negotiation_end"]
+    assert [(a["job"], a["code"]) for a in ends] == [(JOB, "work_failed")]
+    assert seat.entered == [] and "negotiation_enter" not in seat.ops()  # nothing entered on a stop
+    assert "read:3:1" not in failing.keys  # the slot stopped at the failed read
+    # The next slot is its own job: it runs, reads and delivers.
+    nxt = Seat()
+    assert _run(tmp_path, nxt, Readers({r: {1: [offer()]} for r in (1, 2, 3)}), job=NEXT) == "delivered"
+    assert [o["status"] for o in _entered(nxt) if o["file_id"] == "f-offer"] == ["enter"]
+
+
+def test_a_read_that_left_nothing_usable_is_run_once_more_under_its_own_key(tmp_path: Path) -> None:
+    class Once(Readers):
+        def run(self, idem_key: str, task: WorkTask) -> WorkerReply:
+            key = ":".join(idem_key.split(":")[3:-1])
+            if key == "read:2:1":
+                self.keys.append(key)
+                return WorkerReply(ok=True, usage_micros=1_000)  # finished, wrote nothing
+            return super().run(idem_key, task)
+
+    seat, readers = Seat(), Once({r: {1: [offer()]} for r in (1, 2, 3)})
+    assert _run(tmp_path, seat, readers) == "delivered"
+    assert readers.keys == ["read:1:1", "read:2:1", "read:2:1:again", "read:3:1"]
+
+
+def test_a_slot_with_no_new_documents_still_delivers_so_the_seat_moves_on(tmp_path: Path) -> None:
+    seat, readers = Seat({**PLAN, "documents": []}), Readers({})
+    assert _run(tmp_path, seat, readers) == "delivered"
+    assert readers.keys == [] and _entered(seat) == []
+
+
+@pytest.mark.parametrize("at", ["dry_run", "confirm"])
+def test_a_tab_that_moved_since_the_plan_ends_the_slot_failed_with_nothing_written(tmp_path: Path, at: str) -> None:
+    class Moved(Seat):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            if op == "negotiation_enter" and (at == "dry_run" or args["confirm"] is not None):
+                self.calls.append((op, args))
+                return {"ok": False, "error": "tab_changed"}
+            return super().__call__(op, args)
+
+    seat = Moved()
+    assert _run(tmp_path, seat, Readers({r: {1: [offer()]} for r in (1, 2, 3)})) == "could_not_tab_changed"
+    assert [a["code"] for op, a in seat.calls if op == "negotiation_end"] == ["tab_changed"]
+
+
+@pytest.mark.parametrize(("own", "cap"), [(4, 4_000_000), (25, 10_000_000), (None, 10_000_000)])
+def test_the_firms_own_cap_lowers_the_kinds_ten_dollars_and_never_raises_it(
+    tmp_path: Path, own: float | None, cap: int
+) -> None:
+    from workrunner_adapters.lane_sitting import LaneSitting
+
+    s = LaneSitting(_lane(), JOB, tmp_path, Seat(), {**ENVELOPE, "per_job_cap_usd": own}, {})
+    s.cap_micros = 10_000_000  # the kind's (kind.toml [cost]), as the driver sets it before the check
+    assert negotiation_sitting.before_take(s, s.cap_micros) is None and s.cap_micros == cap
+
+
+# -- the hold-and-check: a dry sitting over the seat's held documents -------------------------------------------
+
+
+def held_plan() -> dict[str, Any]:
+    """The seat's held set: the offer and the lien letter on one matter, and 19 letters on another, saved later."""
+    other = [
+        {**PLAN["documents"][1], "file_id": f"g-{n:02d}", "matter_id": "24-0099", "saved": f"2026-10-07T{n:02d}:00:00Z"}
+        for n in range(19)
+    ]
+    return {**PLAN, "documents": [*PLAN["documents"], *other], "matters": [*PLAN["matters"], matter("24-0099")]}
+
+
+class HeldSeat(Seat):
+    """A seat whose plan answers the held set, and exactly the documents a slot names."""
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "negotiation_plan" and ("held" in args or "files" in args):
+            self.calls.append((op, args))
+            docs = self.plan["documents"]
+            if "files" in args:
+                docs = [d for f in args["files"] for d in docs if d["file_id"] == f]
+            return json.loads(json.dumps({**self.plan, "documents": docs}))
+        return super().__call__(op, args)
+
+
+def test_a_hold_and_check_reads_the_held_set_by_whole_matters_and_writes_nothing(tmp_path: Path) -> None:
+    from workrunner_adapters import dry_sitting, negotiation_check
+
+    seat = HeldSeat(held_plan())
+    out = tmp_path / "out"
+    dry = dry_sitting.DrySeat(seat, out, layout={"JOBS_PYTHON": "/py"})
+    readers = Readers({r: {1: [offer()]} for r in (1, 2, 3)})
+    check = negotiation_check.hold_and_check(dry, out, lambda: readers, cap_usd=50.0)
+    # 21 documents: the first matter's two, then the other matter's 19 in a slot of their own (never split).
+    slots = json.loads((out / "slots.json").read_text())
+    assert [len(s["files"]) for s in slots] == [2, 19] and slots[0]["files"] == ["f-offer", "f-lien"]
+    assert [s["ending"] for s in slots] == ["delivered", "delivered"] and check["documents"] == 21
+    # outcomes.json: every slot's dry-run outcomes as the seat's writer decided them, in slot order.
+    outcomes = json.loads((out / "outcomes.json").read_text())
+    assert [(o["file_id"], o["status"]) for o in outcomes if o["status"] == "enter"] == [("f-offer", "enter")]
+    assert outcomes[0]["file_id"] == "f-offer" and {o["file_id"] for o in outcomes[2:]} <= {
+        f"g-{n:02d}" for n in range(19)
+    }
+    # The seat was read (the plan, the writer's dry run) and never written: every write logged as its command.
+    assert {op for op, _ in seat.calls} == {"negotiation_plan", "negotiation_enter"}
+    assert all(a["confirm"] is None for op, a in seat.calls if op == "negotiation_enter") and seat.entered == []
+    writes = (out / "seat-writes.log").read_text().splitlines()
+    assert writes[0] == "/py -m jobs.negotiation.workspace_job take dry-sitting-negotiation-1 --by workrunner"
+    assert any("jobs.negotiation.enter_by_workspace" in w and "--confirm" in w for w in writes)
+
+
+def test_whole_matters_fill_a_slot_to_twenty_and_a_larger_matter_is_never_split() -> None:
+    from workrunner_adapters.negotiation_check import slots_of
+
+    def docs(m: str, n: int, day: int) -> list[dict[str, Any]]:
+        return [{"file_id": f"{m}-{i:02d}", "matter_id": m, "saved": f"2026-10-{day:02d}T{i:02d}"} for i in range(n)]
+
+    got = slots_of([*docs("c", 3, 3), *docs("a", 12, 1), *docs("b", 9, 2), *docs("d", 25, 4)])
+    assert [len(s) for s in got] == [12, 12, 25]  # a; b and c together; d alone, whole
+    assert got[1][:9] == [f"b-{i:02d}" for i in range(9)] and got[1][9:] == [f"c-{i:02d}" for i in range(3)]

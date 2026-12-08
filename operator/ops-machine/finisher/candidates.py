@@ -28,7 +28,7 @@ and unrun on the seat, lane_proof.py), of a kind in the workspace's
 ``workrunner_queued``.
 
 And, for the work runner, each MEDICAL CHRONOLOGY waiting on the seat
-(``chron_waiting``), of ``medical_chronology`` (a new one) or
+(``lane_waiting`` with ``CHRON``), of ``medical_chronology`` (a new one) or
 ``revise_medical_chronology`` (an update to a delivered one) in the workspace's
 ``workrunner.enabled_kinds``. The chronology lane writes its own rows
 (``MEDCHRON_JOB_*``, workspace_broker/medchron_verbs.py) and has no QUEUED
@@ -53,6 +53,15 @@ far longer than the usual window. Its kind comes from the take row's lane key,
 Its reason code is ``workrunner_queued``, the same as a drafting job's. With
 neither chronology kind listed, nothing here changes what is printed.
 
+And, for the work runner, each NEGOTIATION WATCH slot waiting on the seat
+(``lane_waiting`` with ``NEGOTIATION``), of ``negotiation_offers`` in the
+workspace's ``workrunner.enabled_kinds``, read the same way from the lane's own
+rows (``NEGOTIATION_JOB_*``, workspace_broker/negotiation_verbs.py; its queued
+state is written SUBMITTED): its first SUBMITTED row (the broker's submission,
+which carries ``trigger``) read, and a lane-hold note ``lane_unproven:
+negotiation-watch`` on it, or a take of it already the workspace's. With
+``negotiation_offers`` not listed, nothing is offered for the lane.
+
     CAND <workspace> <app> <job_id> <kind> <reason code>
     UNREAD <workspace> <why>          (a seat this run could not read; never "none")
 
@@ -71,6 +80,7 @@ import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional
 
 OPERATOR = Path(__file__).resolve().parents[2]
@@ -93,25 +103,61 @@ STATE_ROW = re.compile(r"^DRAFTING_JOB_(SUBMITTED|QUEUED|RUNNING|DELIVERED|HELD|
 REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
 ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 KIND = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
-#: The chronology lane's state rows (no QUEUED: a waiting chronology stays SUBMITTED), and since
-#: 2026-12-07 three rows of their own (workspace_broker/medchron_take.py): LANE_HELD, the lane gate's
-#: note in the job's same state (it was a SUBMITTED row before, and a job noted then still carries one);
-#: RELEASED, the workspace handing the job back to that wait (read as SUBMITTED); PROGRESS, a note while
-#: the workspace runs it and its take after a release (read as RUNNING).
-CHRON_ROW = re.compile(r"^MEDCHRON_JOB_(SUBMITTED|RUNNING|DELIVERED|HELD|FAILED|LANE_HELD|RELEASED|PROGRESS)$")
-#: A row read as the state it returns the job to.
-CHRON_AS = {"RELEASED": "SUBMITTED", "PROGRESS": "RUNNING"}
 #: The note the seat's runner writes on a job whose lane proof is absent (lane_proof.HOLD_PREFIX).
 LANE_HOLD = "lane_unproven: "
-#: The chronology's lane keys (lane_proof.lane_key) -> the work runner's kind for each.
-CHRON_KINDS = {
-    "medical-chronology-maintainer": "medical_chronology",
-    "medical-chronology-maintainer.update_delivered": "revise_medical_chronology",
-}
 #: The reason on a seat row the workspace's driver moved to RUNNING while it holds the job.
 WORKSPACE_RUNNING = "workrunner"
-#: The lane key a take row names in brackets (jobs.medchron.workspace_job TAKEN).
-TAKE_KEY = re.compile(r"\((medical-chronology-maintainer(?:\.[a-z_]{1,40})?)\)")
+
+
+@dataclass(frozen=True)
+class WaitingLane:
+    """A lane with its own state rows whose waiting jobs the work runner takes (``lane_waiting``)."""
+
+    #: Its state rows. Since 2026-12-07 each such lane has three rows of its own beside its states
+    #: (workspace_broker/medchron_take.py and its twins): LANE_HELD, the lane gate's note in the job's same
+    #: state; RELEASED, the workspace handing the job back to that wait (read as its waiting state);
+    #: PROGRESS, a note while the workspace runs it and its take after a release (read as RUNNING).
+    row: re.Pattern[str]
+    #: The row its waiting state is written as.
+    waiting: str
+    #: Its lane keys (lane_proof.lane_key) -> the work runner's kind for each.
+    kinds: dict[str, str]
+    #: The lane key a take row names in brackets (``workspace_take.TAKEN``).
+    take_key: re.Pattern[str]
+    #: A metadata key only the job's FIRST waiting row carries (the broker's submission row).
+    first: str
+    #: A row read as the state it returns the job to.
+    read_as: dict[str, str] = field(default_factory=dict)
+
+
+def _lane_row(prefix: str, states: str) -> re.Pattern[str]:
+    """``<prefix>_(<states>|LANE_HELD|RELEASED|PROGRESS)``: a lane's states and its three take rows."""
+    return re.compile(rf"^{prefix}_({states}|LANE_HELD|RELEASED|PROGRESS)$")
+
+
+#: The chronology (no QUEUED: a waiting chronology stays SUBMITTED; a job noted before its LANE_HELD row
+#: existed still carries a SUBMITTED note). Its first SUBMITTED row carries ``units``.
+CHRON = WaitingLane(
+    row=_lane_row("MEDCHRON_JOB", "SUBMITTED|RUNNING|DELIVERED|HELD|FAILED"),
+    waiting="SUBMITTED",
+    kinds={
+        "medical-chronology-maintainer": "medical_chronology",
+        "medical-chronology-maintainer.update_delivered": "revise_medical_chronology",
+    },
+    take_key=re.compile(r"\((medical-chronology-maintainer(?:\.[a-z_]{1,40})?)\)"),
+    first="units",
+    read_as={"RELEASED": "SUBMITTED", "PROGRESS": "RUNNING"},
+)
+#: The negotiation watch's slot (workspace_broker/negotiation_ledger.py: its queued state is written
+#: SUBMITTED). Its first SUBMITTED row is the broker's submission, which carries ``trigger``.
+NEGOTIATION = WaitingLane(
+    row=_lane_row("NEGOTIATION_JOB", "SUBMITTED|RUNNING|DELIVERED|FAILED"),
+    waiting="SUBMITTED",
+    kinds={"negotiation-watch": "negotiation_offers"},
+    take_key=re.compile(r"\((negotiation-watch)\)"),
+    first="trigger",
+    read_as={"RELEASED": "SUBMITTED", "PROGRESS": "RUNNING"},
+)
 DEFAULT_WORKSPACES = Path(__file__).resolve().parents[1] / "workspaces.json"
 
 
@@ -205,14 +251,14 @@ def queued(rows: list[dict[str, Any]], kinds: frozenset[str], now: datetime) -> 
     return sorted(out)
 
 
-def chron_jobs(rows: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """job_id -> {kind, state, at, reason, submitted, redo} from the chronology's state rows, in ledger
-    order. ``submitted``: its first SUBMITTED row (the one carrying ``units``) was read; ``redo``: any of
-    its rows names ``redo_of``; ``kind``: from its newest lane-hold note's lane key (None for a key this
-    file does not know); ``reason``: the newest row's whole reason."""
+def lane_jobs(rows: Iterable[dict[str, Any]], lane: WaitingLane) -> dict[str, dict[str, Any]]:
+    """job_id -> {kind, state, at, reason, submitted, redo} from a lane's state rows, in ledger order.
+    ``submitted``: its first waiting row (the one carrying ``lane.first``) was read; ``redo``: any of its
+    rows names ``redo_of``; ``kind``: from its newest lane-hold note's lane key (None for a key this file
+    does not know); ``reason``: the newest row's whole reason."""
     out: dict[str, dict[str, Any]] = {}
     for row in rows:
-        m = CHRON_ROW.match(str(row.get("action_type") or ""))
+        m = lane.row.match(str(row.get("action_type") or ""))
         if not m:
             continue
         md = _meta(row)
@@ -225,35 +271,38 @@ def chron_jobs(rows: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
             job_id, {"kind": None, "state": None, "at": None, "reason": "", "submitted": False, "redo": False}
         )
         reason = md["reason"] if isinstance(md.get("reason"), str) else ""
-        if m.group(1) == "SUBMITTED" and "units" in md and "state" not in md:
+        if m.group(1) == lane.waiting and lane.first in md and "state" not in md:
             job["submitted"] = True
         if md.get("redo_of"):
             job["redo"] = True
         if reason.startswith(LANE_HOLD):
-            job["kind"] = CHRON_KINDS.get(reason[len(LANE_HOLD) :].strip())
-        elif reason.startswith(WORKSPACE_RUNNING) and (key := TAKE_KEY.search(reason)):
+            job["kind"] = lane.kinds.get(reason[len(LANE_HOLD) :].strip())
+        elif reason.startswith(WORKSPACE_RUNNING) and (key := lane.take_key.search(reason)):
             # The take row names the lane key: "workrunner: taken by the firm's workspace (<key>)".
-            job["kind"] = CHRON_KINDS.get(key.group(1))
+            job["kind"] = lane.kinds.get(key.group(1))
         if m.group(1) == "PROGRESS" and not reason.startswith(WORKSPACE_RUNNING):
             continue  # a note on a job's own state that names no take: changes nothing
         if m.group(1) != "LANE_HELD":  # the note leaves the job in the state it is in
-            job["state"] = CHRON_AS.get(m.group(1), m.group(1))
+            job["state"] = lane.read_as.get(m.group(1), m.group(1))
         job["at"] = _ts(row.get("ts"))
         job["reason"] = reason
     return out
 
 
-def chron_waiting(rows: list[dict[str, Any]], kinds: frozenset[str], now: datetime) -> list[tuple[str, str, str]]:
-    """(job_id, kind, ``workrunner_queued``) for each chronology the work runner may take or go on with:
+def lane_waiting(
+    rows: list[dict[str, Any]], kinds: frozenset[str], now: datetime, lane: WaitingLane
+) -> list[tuple[str, str, str]]:
+    """(job_id, kind, ``workrunner_queued``) for each job of ``lane`` the work runner may take or go on with:
     held unrun on the seat by its lane proof, or already the workspace's; never a redo, never one the old
-    route runs, holds or ended, never one whose first row was not read."""
-    if not kinds & frozenset(CHRON_KINDS.values()):
+    route runs, holds or ended, never one whose first row was not read. Nothing for a lane none of whose
+    kinds the workspace switched on."""
+    if not kinds & frozenset(lane.kinds.values()):
         return []
     out = []
-    for job_id, job in chron_jobs(rows).items():
+    for job_id, job in lane_jobs(rows, lane).items():
         if not job["submitted"] or job["redo"] or job["kind"] not in kinds or job["at"] is None:
             continue
-        if job["state"] == "SUBMITTED" and job["reason"].startswith(LANE_HOLD):
+        if job["state"] == lane.waiting and job["reason"].startswith(LANE_HOLD):
             if now - job["at"] < timedelta(minutes=QUEUED_MINUTES):
                 continue
         elif not (job["state"] == "RUNNING" and job["reason"].startswith(WORKSPACE_RUNNING)):
@@ -351,12 +400,13 @@ def main(argv: Optional[list[str]] = None) -> int:
                 rows = json.loads((Path(a.rows_dir) / f"{slug}.json").read_text(encoding="utf-8"))
             else:
                 # Only a workspace with a chronology kind on reads the chronology ledger for open takes.
-                takes = _seam_takes(slug) if waiting & frozenset(CHRON_KINDS.values()) else []
+                takes = _seam_takes(slug) if waiting & frozenset(CHRON.kinds.values()) else []
                 rows = _seam_rows(slug, read_since(now, a.hours, bool(waiting), takes))
         except Exception as exc:  # noqa: BLE001 - an unread seat is a line, never "nothing to do"
             print(f"UNREAD\t{name}\t{type(exc).__name__}")
             continue
-        found = candidates(rows, kinds, now, a.hours) + queued(rows, waiting, now) + chron_waiting(rows, waiting, now)
+        found = candidates(rows, kinds, now, a.hours) + queued(rows, waiting, now)
+        found += lane_waiting(rows, waiting, now, CHRON) + lane_waiting(rows, waiting, now, NEGOTIATION)
         for job_id, kind, reason in found:
             print(f"CAND\t{name}\t{app}\t{job_id}\t{kind}\t{reason}")
     return 0

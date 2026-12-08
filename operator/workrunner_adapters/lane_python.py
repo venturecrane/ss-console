@@ -59,9 +59,16 @@ COMMON = ("jobs", "smokeball_connector")
 NEEDED: dict[str, tuple[str, ...]] = {
     "drafting": (*COMMON, "docx"),
     "chron": (*COMMON, "docx", "olefile", "extract_msg"),
+    # The negotiation watch: its kind is stdlib only; its sitting splits messages and decides with the
+    # jobs runner's own code (negotiation_sitting.py).
+    "negotiation": COMMON,
 }
 #: The work runner's kinds that are not a document class (seat_job KIND_OF): their lanes.
-LANE_OF_KIND = {"medical_chronology": "chron", "revise_medical_chronology": "chron"}
+LANE_OF_KIND = {
+    "medical_chronology": "chron",
+    "revise_medical_chronology": "chron",
+    "negotiation_offers": "negotiation",
+}
 
 
 def lane_of_kind(kind: str) -> str:
