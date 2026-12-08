@@ -83,9 +83,15 @@ def _transcribe(ctx: Ctx, runs: Runs, folder: Path, images: list[pages.Page]) ->
         group = images[g : g + TRANSCRIBE]
         refs, listed = [], []
         for i, page in enumerate(group):
-            data, suffix = pages.picture(ctx, folder, page)
+            shown = pages.picture(ctx, folder, page)
+            if shown is None:
+                continue  # the seat could not render it: no transcript, so the notes name it to be read by hand
+            data, suffix = shown
             refs.append(common.ref(dict(ctx.keep(f"images/{i:05d}{suffix}", data))))
             listed.append({"file": page.file, "page": page.page, "image": refs[-1]["name"]})
+        if not listed:
+            out |= {p.key: FAILED_PAGE for p in group}
+            continue
         reads = [common.ref(common.keep_json(ctx, "pages.json", listed), "pages.json"), *refs]
         got = runs.run(f"transcribe:{n}", brief, reads, "transcripts.json", common.TRANSCRIBE_CEILING_MICROS,
                        valid=_valid_transcripts)  # fmt: skip

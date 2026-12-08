@@ -5,6 +5,7 @@ is invented.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,36 @@ def test_a_page_whose_transcription_failed_is_listed_in_the_notes(tmp_path: Path
     assert step == "file" and isinstance(outcome, Done), (step, outcome)
     notes = cs.text_of(cs.filed(ctx, NOTES))
     assert f"{vs.PT} p. 2 has no text layer and could not be read from its image" in notes
+
+
+class _Refused(vs.Ctx):
+    """The method's matter with its picture page left for the seat to render, which it refuses
+    (``page_unrenderable``)."""
+
+    def __init__(self, tmp: Path) -> None:
+        super().__init__(tmp)
+        manifest = json.loads((self.records / "manifest.json").read_text())
+        for f in manifest["files"]:
+            for page in f["pages"]:
+                if page.get("image"):
+                    page["image"] = None
+        (self.records / "manifest.json").write_text(json.dumps(manifest))
+
+    def read(self, target: str, query: dict[str, Any]) -> Any:
+        if target == "page_image":
+            raise RuntimeError("ReadRefused: page_unrenderable: the page could not be rendered (pdftoppm exit 1)")
+        return super().read(target, query)
+
+
+def test_a_picture_page_the_seat_cannot_render_is_never_sent_to_transcribe_and_is_named_in_the_notes(
+    tmp_path: Path,
+) -> None:
+    ctx = _Refused(tmp_path)
+    step, outcome = cs.run(ctx)
+    assert step == "file" and isinstance(outcome, Done), (step, outcome)
+    assert not [k for k, _ in ctx.calls if k.startswith("transcribe:")], "an empty transcription run is never paid"
+    notes = cs.text_of(cs.filed(ctx, NOTES))
+    assert f"{vs.PT} p. 2 could not be opened as a picture, so it was not read" in notes
 
 
 class _Held:
