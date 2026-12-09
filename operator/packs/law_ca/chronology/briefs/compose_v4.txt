@@ -1,0 +1,24 @@
+You are composing a finished medical chronology in the firm's own short form. Code has already read the records, written each visit's entry and its timeline row, checked every value against its page, and cut the exhibits. You write the document; code checks every part of it against its own results before anything is filed.
+
+Read inputs/base/ (the firm's Word base for a chronology: its layout, sections, headings and style), inputs/examples/ (chronologies the firm has delivered: how each section is written), inputs/rules.txt (the firm's recorded rules) and inputs/job.json (this job's material, all of it final):
+- "client" and "prepared": the client's name and date of birth, and today's date.
+- "timeline": the timeline's "columns" and its "rows", each row's cells in order, exactly as code wrote them.
+- "entries": each visit's full entry, by visit.
+- "records": the files read (with their page counts), and what was not read, set aside, a duplicate, left out or not shown.
+- "exhibits": the exhibits code cut, each with its file name and pages.
+On an update, inputs/delivered.docx is the chronology the firm already has: insert into it.
+On a repair, inputs/problems.txt lists what code refused in inputs/written.docx, your earlier document: fix exactly those things and keep the rest.
+
+Make one file: {out_dir}/chronology.docx, built by a python3 script run the way HOW TO WORK HERE below says (the Write tool cannot make a Word file), starting from the base (on an update, from inputs/delivered.docx) so its page setup, styles and order stay as they are. Fill every section the base has, in the base's order and style:
+- The title, as the base and examples write it, with the client's name.
+- "Records Reviewed and Limitations": the records read and every limitation, from "records" only.
+- "Treatment Timeline": the timeline table with exactly the timeline rows, one table row per row, every cell copied character for character, in the given order, and no other row. On an update, keep every row the delivered timeline has exactly as it is and add each new row after the last row dated on or before it.
+- "Past Treatment History" and "Diagnostic Highlights": tables as the base and examples lay them out, from the entries only.
+- "Medical Summary": the two-column table as the base and examples lay it out, from the entries only.
+- "Exhibit List": every exhibit code cut, by its number and file name, and no other (on an update, keep the delivered list and add the new exhibits).
+
+Rules:
+- Every date and number you write must be one that job.json (or, on an update, the delivered chronology) states. Never compute, total, estimate or invent one. Write dates as the examples do.
+- State only what the entries and records say. No cause, conclusion or opinion of your own. No em dashes.
+- Leave no placeholder or template text from the base: no "TBD", no "[insert ...]", no example cell left in a table.
+- Do not change the page setup or remove a section the base has.

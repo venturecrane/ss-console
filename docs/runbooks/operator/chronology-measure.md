@@ -29,6 +29,25 @@ or replied until the chronology meets the bar, or a person at SMD has checked it
 
 A clearance never re-rolls the check. A hold's counts are what the notes report.
 
+## The short form, composed and checked
+
+After the check, one agent run writes the whole chronology in the firm's short form from its Document
+Library (`operator/packs/law_ca/chronology/compose.py`): title, Records Reviewed and Limitations, Treatment
+Timeline, Past Treatment History, Diagnostic Highlights, the two-column Medical Summary, and Exhibit List.
+Code checks it before anything is filed (`compose_check.py`):
+
+- every section is present, in order, as the form requires;
+- the timeline is exactly code's rows. On an update, every row the delivered chronology had stays unchanged and
+  in order, with the new rows placed by date;
+- the exhibit list is exactly the exhibits code cut;
+- every date and number in the other sections is one the job's own records, entries or client state;
+- no placeholder text is left.
+
+A refused document gets one repair run, which is told what was refused. A second refusal holds
+`layout_refused`, and the reason names what was refused. Correct the chronology by hand from the
+job's results, or fix the cause, then re-run the job. Code cannot vouch for a sentence that states
+no date or number (for example "no prior neck complaints"): check those by reading.
+
 ## A job that was running when the check was released
 
 The kind's version 3 adds the `measure` step after `check`. A job already past `check` when the release

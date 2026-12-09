@@ -159,7 +159,35 @@ def visit_answer(call_key: str, kept: dict[str, bytes]) -> dict[str, Any] | None
         return {"repair.json": {"replace": [], "add": [], "drop": []}}
     if call_key.startswith("measure:"):
         return {"measure.json": measure_answer(kept, facts_answer)}
+    if call_key.startswith("compose"):
+        return {"chronology.docx": compose_answer(kept)}
     return None
+
+
+def compose_answer(kept: dict[str, bytes]) -> bytes:
+    """A correct composer: the short form's sections, the timeline exactly code's rows (an update: the delivered
+    rows kept, the new placed by date), the exhibits code cut, and nothing a record of the job does not state."""
+    from packs.law_ca.chronology import compose_check as CC, update as UP, values as VA
+
+    job = json.loads(kept["job.json"])
+    columns, rows = job["timeline"]["columns"], job["timeline"]["rows"]
+    listed = [x["name"] for x in job["exhibits"]]
+    if "delivered.docx" in kept:
+        old = UP.existing_rows(kept["delivered.docx"], columns)
+        placed = UP._placed([(tuple(c), VA.date_of(c[0])) for c in old],
+                            [(tuple(c), VA.date_of(c[0]) or "") for c in rows])  # fmt: skip
+        rows = [list(c) for c, _ in placed]
+        listed = [f"Exhibit {n} - {f}" for n, f in CC.listed_exhibits(kept["delivered.docx"])] + listed
+    return paper.docx([
+        ("title", f"Medical Chronology: {job['client']['name']}"),
+        ("heading", "Records Reviewed and Limitations"),
+        *(("line", f"{r['file']}, {r['pages']} pages") for r in job["records"]["read"]),
+        ("heading", "Treatment Timeline"), ("table", [columns, *rows]),
+        ("heading", "Past Treatment History"), ("table", [["Provider", "Treatment"], ["None", "None stated"]]),
+        ("heading", "Diagnostic Highlights"), ("table", [["Study", "Finding"], ["None", "None stated"]]),
+        ("heading", "Medical Summary"), ("table", [["Client", "Summary"], [job["client"]["name"], "As in the timeline"]]),
+        ("heading", "Exhibit List"), *(("line", name) for name in listed),
+    ])  # fmt: skip
 
 
 _LABEL = re.compile(r"^S(\d+): (.*)$")

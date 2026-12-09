@@ -74,7 +74,7 @@ def test_a_job_planned_on_the_retired_method_goes_to_a_person_at_its_next_step(
 
 def test_a_held_job_of_version_one_resumes_unless_it_stood_past_whose(tmp_path: Path) -> None:
     decl = declaration.load(cs.KIND / "kind.toml")
-    assert decl.version == 3 and decl.resumes_from == (1, 2)
+    assert decl.version == 4 and decl.resumes_from == (1, 2, 3)
     st = store.Store(tmp_path / "state.db")
     registry = Registry([cs.KIND.parent])
     inputs = {"matter": "FX-0412", "ask": "a chronology", "client_name": "Dana Whitcombe", "pages_left": 10}

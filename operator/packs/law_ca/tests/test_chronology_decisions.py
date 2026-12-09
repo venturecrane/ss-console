@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.chronology import cites, common, exhibits, filing, finish, pages, person, plan, update, whose
+from packs.law_ca.chronology import cites, common, exhibits, filing, finish, pages, person, plan, whose
 from packs.law_ca.tests import chron_support as s
 from workrunner.api import Ask, NeedHelp, Retry, WorkDeferred
 
@@ -415,14 +415,16 @@ def test_a_file_is_covered_only_when_every_page_is_in_a_settled_batch() -> None:
 def test_an_insertion_that_would_change_a_firms_row_is_refused_and_nothing_filed(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
+    """The composer loses the firm's first row, twice: code's check refuses it and nothing is filed."""
     rows = {r["id"]: r["cells"] for r in s.KEY["update"]["must_stay_byte_identical"]}
     ctx = s.Ctx(tmp_path, "update")
     (tmp_path / "delivered" / s.CHRONOLOGY).write_bytes(s.table_docx([rows["R1"], rows["R3"]]))
-    real = update._placed
-    monkeypatch.setattr(update, "_placed", lambda old, new: real(old[1:], new))  # loses the firm's first row
+    real = s.compose_answer
+    monkeypatch.setattr(s, "compose_answer", lambda kept: real({**kept, "delivered.docx": s.table_docx([rows["R3"]])}))
     step, outcome = s.run(ctx)
-    assert step == "file" and isinstance(outcome, NeedHelp) and outcome.stop_code == "chronology_rows_changed"
-    assert ctx.effects == []
+    assert step == "compose" and isinstance(outcome, NeedHelp) and outcome.stop_code == "layout_refused", outcome
+    assert "Treatment Timeline" in outcome.tried and ctx.effects == []
+    assert [k for k, _ in ctx.calls if k.startswith("compose")] == ["compose", "compose:repair"]
 
 
 def test_an_update_with_no_new_records_asks_for_them(tmp_path: Path) -> None:
