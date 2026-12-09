@@ -46,7 +46,26 @@
     "wire": []
   },
   {
-    "audit": [],
+    "audit": [
+      {
+        "action_type": "NEGOTIATION_JOB_LANE_HELD",
+        "actor": "workspace-broker",
+        "matter_ref": null,
+        "metadata": {
+          "cents": 0,
+          "docs_failed": null,
+          "docs_read": null,
+          "job_id": "<ULID1>",
+          "matters_seeded": null,
+          "matters_total": null,
+          "notices": 0,
+          "reason": "lane_unproven: negotiation-watch",
+          "stage": null,
+          "state": "queued"
+        },
+        "skill": "negotiation-watch"
+      }
+    ],
     "cgroup": {},
     "children": [],
     "daemon": {},
