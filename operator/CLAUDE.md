@@ -124,3 +124,10 @@ creation stamp>]`, e.g. `[SMD-PROBE 2026-08-18T17:00Z] drafting prove-out`.
    pre_run pulls exclude them too. The match is position-anchored — only a
    subject that STARTS with the marker is a probe — so real work cannot be
    hidden by quoting it. Never widen the match.
+
+## Medical chronologies: the short form and the bar
+
+Before any work on a medical chronology (the kind, a hand build, a review), read
+[docs/runbooks/operator/chronology-short-form.md](../docs/runbooks/operator/chronology-short-form.md):
+what the firm's short form is, the bar every chronology meets (under 1% of key facts missing, under 1% of
+sentences wrong) and how it is scored. The Captain settled both on 2026-12-08.

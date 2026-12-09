@@ -85,6 +85,8 @@ class CaseDoorway(FolderDoorway):
         if target == "page_image":
             page = query.get("page")
             return chron_pages.made(lambda: chron_pages.page_image(records, cuts, file, page, self.tools))
+        if target == "delivered_unchanged":
+            return super().read(target, query)  # the rehearsal's own answer (rehearse_job.FolderDoorway)
         if target not in self.folders:
             raise KeyError(f"no read {target!r} for matter {self.matter!r}")
         return {"path": str(self.folders[target])}

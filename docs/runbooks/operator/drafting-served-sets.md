@@ -269,7 +269,13 @@ file it with the built exhibits.
 Any reply to a delivery that filed exhibits is held for SMD
 (`prior_exhibits_by_smd`, an owed item; the firm hears "Let me look into that.")
 until the change lane applies `jobs.drafting.exhibit_change`: make the change
-to the responses, the exhibits and the Index by hand.
+to the responses, the exhibits and the Index by hand. On a seat whose firm's
+workspace takes the class's revisions (the seat closes
+`document-drafter.revise_<class>` with `taken_by: workrunner`,
+`workspace_broker/lane_takers.py`), the reply is instead queued as a revision
+for the workspace, with the filed exhibits and the Index beside the sets by
+file id and role (`revise.files`); so is a reply on more filed sets than the
+old runner revises at once (`prior_several_drafts` elsewhere).
 
 A change asked in a NEW email (not a reply in a delivery's thread) revises the
 one request whose filed documents the email names: the kind of set and its
