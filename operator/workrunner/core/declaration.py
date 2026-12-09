@@ -35,8 +35,13 @@ TOP_KEYS = frozenset(
     }
 )
 COST_KEYS = frozenset({"cap_micros"})
-HELP_KEYS = frozenset({"max_round_trips", "time_limit_s", "step_in_limit_s"})
+HELP_KEYS = frozenset(
+    {"max_round_trips", "time_limit_s", "step_in_limit_s", "second_rounds", "second_cost_micros", "second_timeout_s"}
+)
 TEXT_KEYS = frozenset({"text"})
+# A kind's stop may say ``second = true``: before it goes to help, the runner consults the second agent
+# (core/second.py), which may send the step back to run again with a note.
+STOP_KEYS = TEXT_KEYS | {"second"}
 INPUT_KEYS = frozenset({"type", "required"})
 # "list": a JSON array; inputs travel as JSON, so a kind that takes several values says so here.
 INPUT_TYPES = {"str": str, "int": int, "bool": bool, "list": list}
@@ -45,6 +50,8 @@ TABLES_OF_TEXT = ("questions", "reasons", "stops", "effects")
 
 DEFAULT_RETRY_BACKOFF_S = 30
 DEFAULT_HELP = {"max_round_trips": 2, "time_limit_s": 86_400, "step_in_limit_s": 172_800}
+# The second agent's defaults: rounds per step and generation, one consult's ceiling and its time limit.
+DEFAULT_SECOND = {"second_rounds": 2, "second_cost_micros": 1_500_000, "second_timeout_s": 900}
 
 
 class DeclarationError(ValueError):
@@ -94,6 +101,10 @@ class KindDecl:
     effects: dict[str, str]
     steps: tuple[StepDecl, ...]
     order: tuple[str, ...]
+    second_stops: tuple[str, ...] = ()
+    second_rounds: int = DEFAULT_SECOND["second_rounds"]
+    second_cost_micros: int = DEFAULT_SECOND["second_cost_micros"]
+    second_timeout_s: int = DEFAULT_SECOND["second_timeout_s"]
 
     def step(self, step_id: str) -> StepDecl:
         for s in self.steps:
@@ -137,7 +148,8 @@ def check_closed_keys(raw: dict[str, Any]) -> None:
     _unknown("[help]", _table(raw, "help"), HELP_KEYS)
     for table in TABLES_OF_TEXT:
         for code, entry in _table(raw, table).items():
-            _unknown(f"[{table}.{code}]", _require_table(entry, f"[{table}.{code}]"), TEXT_KEYS)
+            allowed = STOP_KEYS if table == "stops" else TEXT_KEYS
+            _unknown(f"[{table}.{code}]", _require_table(entry, f"[{table}.{code}]"), allowed)
     for name, entry in _table(raw, "inputs").items():
         _unknown(f"[inputs.{name}]", _require_table(entry, f"[inputs.{name}]"), INPUT_KEYS)
     for i, step in enumerate(_steps(raw)):
@@ -210,7 +222,11 @@ def _build(raw: dict[str, Any]) -> KindDecl:
     steps = tuple(_step(s) for s in _steps(raw))
     if not steps:
         raise DeclarationError("invalid_value", "a kind needs at least one [[step]]")
-    help_ = {**DEFAULT_HELP, **_table(raw, "help")}
+    help_ = {**DEFAULT_HELP, **DEFAULT_SECOND, **_table(raw, "help")}
+    stops = _table(raw, "stops")
+    for code, entry in stops.items():
+        if not isinstance(entry.get("second", False), bool):
+            raise DeclarationError("invalid_value", f"[stops.{code}] second must be true or false")
     inputs = {n: InputSpec(str(e["type"]), bool(e.get("required", True))) for n, e in _table(raw, "inputs").items()}
     for name, spec in inputs.items():
         if spec.type not in INPUT_TYPES:
@@ -236,6 +252,10 @@ def _build(raw: dict[str, Any]) -> KindDecl:
         effects={c: _str(e["text"]) for c, e in _table(raw, "effects").items()},
         steps=steps,
         order=_topo_order(_steps(raw)),
+        second_stops=tuple(c for c, e in stops.items() if e.get("second") is True),
+        second_rounds=_int(help_["second_rounds"]),
+        second_cost_micros=_int(help_["second_cost_micros"]),
+        second_timeout_s=_int(help_["second_timeout_s"]),
     )
 
 

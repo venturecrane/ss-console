@@ -153,6 +153,14 @@ class Ctx(Protocol):
         """What the helper said when it cleared this step's obstacle, if it did."""
         ...
 
+    def second_note(self) -> dict[str, Any] | None:
+        """The second agent's note for this step, while its newest clearance is the second agent's.
+
+        ``{"note": <words for the step's next run>, "held": [<kept files the runs it set aside left>]}``,
+        or None (no clearance, or a person's: a person's words never reach a brief this way).
+        """
+        ...
+
     def saved(self) -> Any:
         """What this step saved on an earlier attempt in this generation, or None."""
         ...

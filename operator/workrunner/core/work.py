@@ -71,6 +71,11 @@ USAGE_LIMIT_HELP = "usage_limit_help"
 WORK_RUN = "work_run"
 # On a settled reply, the ceiling the run was asked under: one batch of a many-run step.
 CEILING = "ceiling"
+# Marks a settled reply as the second agent's consult (core/second.py): never the step's run, so help never
+# sets it aside and it is never taken for the run whose ending sent the step to help. A plug-in may not ask a
+# key in its space.
+SECOND_RUN = "second_run"
+SECOND_KEY = "second-"
 
 
 def keeps(reply: ModelReply) -> bool:
@@ -90,6 +95,8 @@ def ctx_work(
 ) -> dict[str, Any]:
     if max_cost_micros is not None and (isinstance(max_cost_micros, bool) or int(max_cost_micros) <= 0):
         raise CtxRefused("a work run's ceiling is a positive number of micros")
+    if call_key.startswith(SECOND_KEY):
+        raise CtxRefused(f"a work run's key may not start {SECOND_KEY!r}: those are the runner's own")
     request: dict[str, Any] = {"brief": brief, "reads": reads, "timeout_s": int(timeout_s)}
     if max_cost_micros is not None:
         # Only when given, so a run asked without one hashes as it always did and still replays.
@@ -327,7 +334,7 @@ def _limited_since(conn: sqlite3.Connection, run: StepRun, call_key: str | None,
     return met if now < met + DEFER_USAGE_LIMIT_S else None
 
 
-def set_aside_last_run(conn: sqlite3.Connection, job_id: int, step: str) -> None:
+def set_aside_last_run(conn: sqlite3.Connection, job_id: int, step: str) -> list[int]:
     """Inside the caller's transaction (help opening at ``step``): set aside the runs whose ending sent the
     step to help, so after a clearance they run anew while the step's other settled runs replay.
 
@@ -340,15 +347,22 @@ def set_aside_last_run(conn: sqlite3.Connection, job_id: int, step: str) -> None
       redraft would only check the same draft again and be held again, every clearance.
 
     A newest call that is a model turn sets nothing aside, as a clearance never re-asked one; a row
-    already set aside is left alone.
+    already set aside is left alone. Returns the calls set aside.
     """
+    ids = runs_to_set_aside(conn, job_id, step)
+    for call_id in ids:
+        _aside(conn, call_id)
+    return ids
+
+
+def runs_to_set_aside(conn: sqlite3.Connection, job_id: int, step: str) -> list[int]:
+    """The calls ``set_aside_last_run`` would set aside now, changing nothing (the second agent prices them)."""
     newest = _newest_answer(conn, job_id, step)
     if newest is None:
-        return
+        return []
     row, reply = newest
     if reply.usage.get(CEILING) is not None:
-        _aside(conn, int(row["id"]))
-        return
+        return [int(row["id"])]
     mark = conn.execute(
         "SELECT call_mark FROM checkpoints WHERE job_id = ? AND step = ? AND input_hash = ?",
         (job_id, step, row["step_input_hash"]),
@@ -359,12 +373,14 @@ def set_aside_last_run(conn: sqlite3.Connection, job_id: int, step: str) -> None
         "AND settled IS NOT NULL AND id > ? ORDER BY id",
         (job_id, step, row["step_input_hash"], after),
     ).fetchall()
+    out = []
     for each in rows:
         if str(each["request_hash"]).endswith(spend.ASIDE):
             continue
         answer = ModelReply.from_wire(json.loads(each["reply_json"]))
         if answer.usage.get(WORK_RUN) and keeps(answer):
-            _aside(conn, int(each["id"]))
+            out.append(int(each["id"]))
+    return out
 
 
 def _newest_answer(conn: sqlite3.Connection, job_id: int, step: str) -> tuple[sqlite3.Row, ModelReply] | None:
@@ -378,6 +394,8 @@ def _newest_answer(conn: sqlite3.Connection, job_id: int, step: str) -> tuple[sq
         if str(row["request_hash"]).endswith(spend.ASIDE):
             return None
         reply = ModelReply.from_wire(json.loads(row["reply_json"]))
+        if reply.usage.get(SECOND_RUN):
+            continue  # the second agent's consult is never the step's run
         if not reply.usage.get(WORK_RUN):
             return None
         if keeps(reply):
