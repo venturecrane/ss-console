@@ -67,3 +67,56 @@ def test_a_job_with_no_exhibit_list_says_so(tmp_path: Path, capsys: pytest.Captu
     assert cut_proof.main([JOB, "--home", str(tmp_path)]) == cut_proof.NO_PLAN
     assert capsys.readouterr().out.strip() == "no_exhibit_list"
     assert os.listdir(tmp_path) == []
+
+
+def test_against_source_a_correct_cut_is_the_same_with_no_old_path(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(a) The workspace's Exhibit A could not be cut by the old path at all (2026-12-09): the new cut is
+    compared with its source pages instead, and a correct cut is the same."""
+    home = _home(tmp_path)
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[2]))
+    code = cut_proof.main([JOB, "--home", str(home), "--against-source", "--new-only", "--cap-mb", CAP])
+    lines = capsys.readouterr().out.splitlines()
+    ex = dict(f.split("=") for f in lines[0].split())
+    whole = dict(f.split("=") for f in lines[-1].split())
+    assert ex["pages"] == "20" and ex["mismatched"] == "0" and ex["same"] == "yes"
+    assert whole["mismatched"] == "0" and whole["same"] == "yes" and whole["pass"] == "yes" and code == 0
+    assert "peak_old_mb" not in "\n".join(lines)
+
+
+def _source(tmp_path: Path) -> Path:
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    source = tmp_path / "pooled.pdf"
+    _pooled(pymupdf, source, 12, 806, 283)
+    return source
+
+
+def test_against_source_a_cut_with_two_pages_swapped_differs(tmp_path: Path) -> None:
+    """(b) A cut whose pages are out of the order asked is told from its sources, page by page."""
+    from workrunner_adapters import chron_records
+
+    source = _source(tmp_path)
+    asked = [(source, [3, 4, 5, 6])]
+    right, swapped = tmp_path / "right.pdf", tmp_path / "swapped.pdf"
+    chron_records.cut_pdf(asked, right)
+    chron_records.cut_pdf([(source, [3, 5, 4, 6])], swapped)
+    assert cut_proof.source_mismatches(right, asked) == (4, 0)
+    assert cut_proof.source_mismatches(swapped, asked) == (4, 2)
+
+
+def test_against_source_a_cut_with_a_page_blanked_differs(tmp_path: Path) -> None:
+    """(b) A cut page that came out blank is told from its source."""
+    import pymupdf
+
+    from workrunner_adapters import chron_records
+
+    source = _source(tmp_path)
+    asked = [(source, [2, 7, 9])]
+    cut, blanked = tmp_path / "cut.pdf", tmp_path / "blanked.pdf"
+    chron_records.cut_pdf(asked, cut)
+    with pymupdf.open(str(cut)) as doc:
+        doc.delete_page(1)
+        doc.new_page(pno=1, width=doc[0].rect.width, height=doc[0].rect.height)
+        doc.save(str(blanked))
+    assert cut_proof.source_mismatches(blanked, asked) == (3, 1)

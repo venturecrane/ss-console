@@ -17,8 +17,15 @@ as file bytes. One line per exhibit, then the whole:
     exhibit=B pages=24 peak_old_mb=5940 peak_new_mb=135 same=yes
     pages=24 peak_old_mb=5940 peak_new_mb=135 same=yes pass=yes
 
-``pass`` is yes when every exhibit was cut by the new path, its peak is under PASS_MB, and (old path run)
-every page is the same. The cuts are made under ``<home>/<job>/cut-proof`` and removed after.
+``--against-source`` needs no old path (the old one may not fit in memory at all): each page of the new cut
+is compared with the source page it was cut from, drawn in gray at SIGNATURE_DPI and hashed with its text,
+one page at a time, in a process of its own under ``--cap-mb``. Its line adds ``mismatched=<n>``, and
+``same`` is yes only when no page differs:
+
+    python -m workrunner_adapters.cut_proof <job id> --against-source --new-only
+
+``pass`` is yes when every exhibit was cut by the new path, its peak is under PASS_MB, and (when compared, with
+the old path or the source) every page is the same. The cuts are made under ``<home>/<job>/cut-proof`` and removed after.
 """
 
 from __future__ import annotations
@@ -34,6 +41,8 @@ from pathlib import Path
 from typing import Any
 
 PASS_MB = 1024
+#: The DPI a page is drawn at to be compared: enough to tell a page from another, a small picture.
+SIGNATURE_DPI = 36
 NO_PLAN = 3
 
 
@@ -84,9 +93,7 @@ def one(path_old: str, pieces_file: Path, out: Path, cap_mb: int) -> int:
     """In its own process: one cut, by the old or the new path, under an address-space cap."""
     from workrunner_adapters import chron_records
 
-    if cap_mb > 0:
-        cap = cap_mb * 2**20
-        resource.setrlimit(resource.RLIMIT_AS, (cap, resource.getrlimit(resource.RLIMIT_AS)[1]))
+    _cap(cap_mb)
     pieces = [(Path(p), [int(n) for n in pages]) for p, pages in json.loads(pieces_file.read_text())]
     try:
         chron_records.cut_pdf(pieces, out, prune=path_old != "old")
@@ -100,35 +107,112 @@ def one(path_old: str, pieces_file: Path, out: Path, cap_mb: int) -> int:
     return 0
 
 
-def _run_one(which: str, pieces_file: Path, out: Path, cap_mb: int) -> tuple[str, int]:
+def _cap(cap_mb: int) -> None:
+    if cap_mb > 0:
+        resource.setrlimit(resource.RLIMIT_AS, (cap_mb * 2**20, resource.getrlimit(resource.RLIMIT_AS)[1]))
+
+
+def _child(args: list[str]) -> list[str]:
+    """This module run once more in a process of its own; its one result line's fields."""
     done = subprocess.run(  # noqa: S603 - this interpreter and this module; no shell
-        [sys.executable, "-m", "workrunner_adapters.cut_proof", "--one", which, "--pieces", str(pieces_file),
-         "--out", str(out), "--cap-mb", str(cap_mb)],
-        capture_output=True, text=True, check=False,
-    )  # fmt: skip
+        [sys.executable, "-m", "workrunner_adapters.cut_proof", *args], capture_output=True, text=True, check=False
+    )
     for line in done.stdout.splitlines():
-        if line.startswith("CUT "):
-            _, status, peak = line.split()
-            return status, int(peak)
-    return f"crash_rc{done.returncode}", 0
+        if line.startswith(("CUT ", "CMP ")):
+            return line.split()[1:]
+    return [f"crash_rc{done.returncode}"]
+
+
+def _run_one(which: str, pieces_file: Path, out: Path, cap_mb: int) -> tuple[str, int]:
+    got = _child(["--one", which, "--pieces", str(pieces_file), "--out", str(out), "--cap-mb", str(cap_mb)])
+    return (got[0], int(got[1])) if len(got) == 2 else (got[0], 0)
+
+
+def page_signature(page: Any) -> str:
+    """One page as drawn (grayscale at a fixed DPI) and as text, hashed; the picture is dropped at once."""
+    import pymupdf
+
+    pix = page.get_pixmap(dpi=SIGNATURE_DPI, colorspace=pymupdf.csGRAY)
+    h = hashlib.sha256(pix.samples)
+    del pix
+    h.update(str(page.get_text()).encode("utf-8"))
+    return h.hexdigest()
 
 
 def page_signatures(pdf: Path) -> list[str]:
-    """Each page as drawn and as text, hashed: the same pages give the same list whatever the object order."""
+    """Each page's signature: the same pages give the same list whatever the object order."""
     import pymupdf
 
-    out = []
     with pymupdf.open(str(pdf)) as doc:
-        for page in doc:
-            pix = page.get_pixmap(dpi=36, colorspace=pymupdf.csGRAY)
-            h = hashlib.sha256(pix.samples)
-            h.update(str(page.get_text()).encode("utf-8"))
-            out.append(h.hexdigest())
-    return out
+        return [page_signature(page) for page in doc]
+
+
+def source_mismatches(cut: Path, pieces: list[tuple[Path, list[int]]]) -> tuple[int, int]:
+    """(pages compared, pages that differ): each page of ``cut`` against the source page it was cut from, in
+    the pieces' order, one page at a time. A cut page with no source page, or a source page the cut lacks,
+    differs."""
+    import pymupdf
+
+    k = mismatched = 0
+    with pymupdf.open(str(cut)) as made:
+        for path, pages in pieces:
+            with pymupdf.open(str(path)) as source:
+                for n in pages:
+                    if k >= made.page_count or page_signature(made[k]) != page_signature(source[n - 1]):
+                        mismatched += 1
+                    k += 1
+        mismatched += max(made.page_count - k, 0)
+    return k, mismatched
+
+
+def compare(pieces_file: Path, out: Path, cap_mb: int) -> int:
+    """In its own process: the cut against its sources, under the cap."""
+    _cap(cap_mb)
+    pieces = [(Path(p), [int(n) for n in pages]) for p, pages in json.loads(pieces_file.read_text())]
+    try:
+        pages, mismatched = source_mismatches(out, pieces)
+        print(f"CMP ok {pages} {mismatched} {_peak_bytes()}", flush=True)
+    except MemoryError:
+        print("CMP capped", flush=True)
+    return 0
 
 
 def _mb(status: str, peak: int) -> str:
     return str(peak // 2**20) if status == "ok" else status
+
+
+def _exhibit(args: argparse.Namespace, n: int, pieces: list[list[Any]], work: Path) -> dict[str, Any]:
+    """One exhibit cut and compared: its fields, codes only."""
+    spec, new = work / f"pieces-{n}.json", work / f"new-{n}.pdf"
+    spec.write_text(json.dumps(pieces))
+    new_status, new_peak = _run_one("new", spec, new, args.cap_mb)
+    got: dict[str, Any] = {"new_status": new_status, "new_peak": new_peak, "old_peak": 0, "same": "not_compared"}
+    if not args.new_only:
+        old_status, got["old_peak"] = _run_one("old", spec, work / f"old-{n}.pdf", args.old_cap_mb)
+        got["old_status"] = old_status
+        if new_status == "ok" and old_status == "ok":
+            alike = page_signatures(work / f"old-{n}.pdf") == page_signatures(new)
+            got["same"] = got["same_old"] = "yes" if alike else "no"
+    if args.against_source and new_status == "ok":
+        cmp = _child(["--compare-source", "--pieces", str(spec), "--out", str(new), "--cap-mb", str(args.cap_mb)])
+        if cmp[0] == "ok":
+            got["mismatched"] = int(cmp[2])
+            got["same"] = "yes" if got["mismatched"] == 0 else "no"
+        else:
+            got["same"] = f"compare_{cmp[0]}"
+    return got
+
+
+def _line(ex: Any, pages: int, missing: int, got: dict[str, Any], args: argparse.Namespace) -> str:
+    line = f"exhibit={ex.letter} pages={pages} missing={missing}"
+    if not args.new_only:
+        line += f" peak_old_mb={_mb(got['old_status'], got['old_peak'])}"
+    line += f" peak_new_mb={_mb(got['new_status'], got['new_peak'])}"
+    if args.against_source:
+        line += f" mismatched={got.get('mismatched', 'not_compared')}"
+        if "same_old" in got:
+            line += f" same_old={got['same_old']}"
+    return f"{line} same={got['same']}"
 
 
 def prove(args: argparse.Namespace) -> int:
@@ -142,7 +226,9 @@ def prove(args: argparse.Namespace) -> int:
     work = home / job / "cut-proof"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
-    total_pages, worst_old, worst_new, all_same, all_new_ok = 0, 0, 0, True, True
+    compared = args.against_source or not args.new_only
+    total_pages = total_mismatched = worst_old = worst_new = 0
+    all_same = all_new_ok = True
     try:
         for n, ex in enumerate(exhibits, start=1):
             pieces, missing = pieces_of(ex, folders)
@@ -150,31 +236,22 @@ def prove(args: argparse.Namespace) -> int:
             if not pieces:
                 print(f"exhibit={ex.letter} pages=0 missing={missing} same=not_cut")
                 continue
-            spec = work / f"pieces-{n}.json"
-            spec.write_text(json.dumps(pieces))
-            new_status, new_peak = _run_one("new", spec, work / f"new-{n}.pdf", args.cap_mb)
-            line = f"exhibit={ex.letter} pages={pages} missing={missing}"
-            if not args.new_only:
-                old_status, old_peak = _run_one("old", spec, work / f"old-{n}.pdf", args.old_cap_mb)
-                line += f" peak_old_mb={_mb(old_status, old_peak)}"
-                worst_old = max(worst_old, old_peak)
-            line += f" peak_new_mb={_mb(new_status, new_peak)}"
-            same = "not_compared"
-            if new_status == "ok" and not args.new_only and old_status == "ok":
-                same = (
-                    "yes" if page_signatures(work / f"old-{n}.pdf") == page_signatures(work / f"new-{n}.pdf") else "no"
-                )
-            print(f"{line} same={same}", flush=True)
+            got = _exhibit(args, n, pieces, work)
+            print(_line(ex, pages, missing, got, args), flush=True)
             total_pages += pages
-            worst_new = max(worst_new, new_peak)
-            all_new_ok = all_new_ok and new_status == "ok"
-            all_same = all_same and same in ("yes", "not_compared") and (args.new_only or same == "yes")
+            total_mismatched += int(got.get("mismatched") or 0)
+            worst_old, worst_new = max(worst_old, got["old_peak"]), max(worst_new, got["new_peak"])
+            all_new_ok = all_new_ok and got["new_status"] == "ok"
+            all_same = all_same and (got["same"] == "yes" or not compared)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     passed = all_new_ok and all_same and worst_new < PASS_MB * 2**20
-    old = "" if args.new_only else f" peak_old_mb={worst_old // 2**20}"
-    same_all = "not_compared" if args.new_only else ("yes" if all_same else "no")
-    print(f"pages={total_pages}{old} peak_new_mb={worst_new // 2**20} same={same_all} pass={'yes' if passed else 'no'}")
+    line = f"pages={total_pages}"
+    line += "" if args.new_only else f" peak_old_mb={worst_old // 2**20}"
+    line += f" peak_new_mb={worst_new // 2**20}"
+    line += f" mismatched={total_mismatched}" if args.against_source else ""
+    same_all = "not_compared" if not compared else ("yes" if all_same else "no")
+    print(f"{line} same={same_all} pass={'yes' if passed else 'no'}")
     return 0 if passed else 1
 
 
@@ -186,7 +263,13 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--new-only", action="store_true", help="never run the old path")
     ap.add_argument("--cap-mb", type=int, default=2048, help="the new cut's address-space cap")
     ap.add_argument("--old-cap-mb", type=int, default=4096, help="the old cut's address-space cap")
+    ap.add_argument(
+        "--against-source",
+        action="store_true",
+        help="compare each cut page with the source page it was cut from, one page at a time, under --cap-mb",
+    )
     ap.add_argument("--one", choices=("old", "new"), help=argparse.SUPPRESS)
+    ap.add_argument("--compare-source", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--pieces", help=argparse.SUPPRESS)
     ap.add_argument("--out", help=argparse.SUPPRESS)
     return ap
@@ -196,6 +279,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.one:
         return one(args.one, Path(args.pieces), Path(args.out), args.cap_mb)
+    if args.compare_source:
+        return compare(Path(args.pieces), Path(args.out), args.cap_mb)
     if not args.job_id:
         build_parser().error("a job id")
     return prove(args)
