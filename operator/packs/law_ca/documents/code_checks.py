@@ -40,18 +40,20 @@ COUNT_SAY = (
 )
 
 
-def markup_in(data: bytes) -> bool:
-    """True when a Word file's visible text, paragraph by paragraph, holds Word markup. A file that is not
-    a readable Word file is the checker's to read, not this check's."""
+def paragraphs(data: bytes) -> list[str] | None:
+    """A Word file's visible text, one string per paragraph (table cells included), or None when it is not
+    a readable Word file."""
     try:
         xml = zipfile.ZipFile(io.BytesIO(data)).read("word/document.xml").decode("utf-8", "replace")
     except (zipfile.BadZipFile, KeyError, OSError):
-        return False
-    for paragraph in xml.split("</w:p>"):
-        text = html.unescape("".join(_RUN_TEXT.findall(paragraph)))
-        if any(mark in text for mark in MARKUP):
-            return True
-    return False
+        return None
+    return [html.unescape("".join(_RUN_TEXT.findall(paragraph))) for paragraph in xml.split("</w:p>")]
+
+
+def markup_in(data: bytes) -> bool:
+    """True when a Word file's visible text, paragraph by paragraph, holds Word markup. A file that is not
+    a readable Word file is the checker's to read, not this check's."""
+    return any(any(mark in text for mark in MARKUP) for text in paragraphs(data) or [])
 
 
 def markup_findings(documents: list[dict[str, Any]], read: Any) -> list[dict[str, Any]]:

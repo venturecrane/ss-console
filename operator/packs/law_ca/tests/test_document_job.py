@@ -31,27 +31,16 @@ FLAGGED = {"documents": [{"file": "Memo.docx", "document_findings": [{"code": "r
 class Ctx:
     """The runner's Ctx as the job uses it: each work run answers with the files the test scripted."""
 
-    def __init__(
-        self,
-        *,
-        runs: dict[str, dict[str, Any]],
-        tmp: Path,
-        revise: bool = False,
-        delivered: tuple[str, ...] = (),
-        second: dict[str, Any] | None = None,
-    ) -> None:
-        self.runs, self.tmp, self.revise, self.second = runs, tmp, revise, second
+    def __init__(self, *, runs: dict[str, dict[str, Any]], tmp: Path, second: dict[str, Any] | None = None) -> None:
+        self.runs, self.tmp, self.second = runs, tmp, second
         self.blobs: dict[str, bytes] = {}
-        self.briefs: dict[str, str] = {}
+        self.brief_of: dict[str, str] = {}
         self.effects: list[dict[str, Any]] = []
         self.results: dict[str, Any] = {}
-        (tmp / "delivered").mkdir(exist_ok=True)
-        for name in delivered:
-            (tmp / "delivered" / name).write_bytes(b"the firm's copy")
         (tmp / "rules.txt").write_text("1. [layout] Use the caption.\n")
 
     def inputs(self) -> dict[str, Any]:
-        return {"matter": "M-1", "ask": "draft it", **({"revise": True} if self.revise else {})}
+        return {"matter": "M-1", "ask": "draft it"}
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
         return {"path": str(self.tmp / ("rules.txt" if target == "rules" else target))}
@@ -67,7 +56,7 @@ class Ctx:
         return self.blobs[ref["sha256"]]
 
     def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int) -> dict[str, Any]:
-        self.briefs[call_key] = brief
+        self.brief_of[call_key] = brief
         made = self.runs[call_key]
         files = [self.keep(n, d if isinstance(d, bytes) else json.dumps(d).encode()) for n, d in made.items()]
         return {"ok": True, "files": files, "usage_micros": 0}
@@ -126,19 +115,17 @@ def test_1_a_fresh_drafts_note_is_filed_as_the_attorneys_notes(tmp_path: Path) -
     assert next(p for p in ctx.effects if p["name"] == companion.NAME)["role"] == "attorney_notes"
 
 
-def test_2_on_a_revision_codes_note_replaces_the_firms_and_a_drafters_file_of_that_name_is_dropped(
-    tmp_path: Path,
-) -> None:
+def test_2_a_drafters_file_named_as_codes_note_is_dropped_and_codes_note_is_filed_once(tmp_path: Path) -> None:
+    """A first draft's note is code's to write: a file the drafter names after it is never filed. (A
+    revision takes its own path, documents/revise/flow.py, and carries the firm's note forward:
+    test_revise_flow.py.)"""
     drafted = {**MEMO, companion.NAME: b"PK the drafter's own"}
-    # The drafter also names the firm's note as the file its memo replaces: it replaces its own name instead.
-    listed = [{"file": "Memo.docx", "revises": companion.NAME}, {"file": companion.NAME}]
-    drafted["result.json"] = {"documents": listed}
-    ctx = Ctx(runs=_runs(drafted, FLAGGED), tmp=tmp_path, revise=True, delivered=("Memo.docx", companion.NAME))
+    drafted["result.json"] = {"documents": [{"file": "Memo.docx"}, {"file": companion.NAME}]}
+    ctx = Ctx(runs=_runs(drafted, FLAGGED), tmp=tmp_path)
     _through(GENERAL, ctx)
     notes = [p for p in ctx.effects if p["name"] == companion.NAME]
-    assert len(notes) == 1 and notes[0]["revises"] == companion.NAME
+    assert len(notes) == 1 and "revises" not in notes[0]
     assert ctx.blobs[notes[0]["sha256"]] != b"PK the drafter's own"
-    assert next(p for p in ctx.effects if p["name"] == "Memo.docx")["revises"] == "Memo.docx"
 
 
 def test_3_a_check_that_leaves_a_listed_document_out_is_unchecked_not_clean(tmp_path: Path) -> None:
@@ -223,18 +210,6 @@ def test_a_listed_document_saved_under_another_name_holds_the_job_and_files_noth
     assert isinstance(outcome, job.NeedHelp) and outcome.tried == "listed_not_made" and ctx.effects == []
 
 
-def test_a_clean_revision_files_a_new_version_of_the_firms_note_saying_nothing_is_left(tmp_path: Path) -> None:
-    import tomllib
-
-    clean = {"documents": [{"file": "Memo.docx", "document_findings": []}]}
-    ctx = Ctx(runs=_runs(MEMO, clean), tmp=tmp_path, revise=True, delivered=("Memo.docx", companion.NAME))
-    _through(GENERAL, ctx)
-    notes = [p for p in ctx.effects if p["name"] == companion.NAME]
-    assert len(notes) == 1 and notes[0]["revises"] == companion.NAME and notes[0]["role"] == "attorney_notes"
-    sentence = tomllib.loads((KINDS / "legal_memo" / "notes.toml").read_text())["clean"]["text"]
-    assert sentence in _note(ctx)
-
-
 COUNTED = job.general(briefs.Kind(words="set", needs="the parties", questions={}, counted=True))
 MARKED = companion.docx([], {}, {}, lead='<w:t xml:space="preserve">Special Interrogatory No. 1</w:t>')
 CLEAN_SET = {"documents": [{"file": "Set.docx", "document_findings": []}]}
@@ -246,7 +221,7 @@ def test_word_markup_shown_as_text_gets_its_revisions_then_holds_the_job_unfiled
     checked = _through(GENERAL, ctx)
     assert isinstance(checked, job.NeedHelp) and checked.stop_code == "markup_in_text" and ctx.effects == []
     assert ctx.saved["findings"][0]["code"] == "markup_in_text"  # it was sent back before holding
-    assert "markup_in_text" in ctx.briefs["holdfix"]  # the code-written round, from code's own findings
+    assert "markup_in_text" in ctx.brief_of["holdfix"]  # the code-written round, from code's own findings
 
 
 def test_a_hold_code_still_finds_after_the_revision_gets_one_more_code_written_revision(tmp_path: Path) -> None:
@@ -255,7 +230,7 @@ def test_a_hold_code_still_finds_after_the_revision_gets_one_more_code_written_r
     ctx = Ctx(runs={**_runs(marked, CLEAN_SET), "holdfix": fixed}, tmp=tmp_path)
     checked = _through(GENERAL, ctx)
     assert isinstance(checked, job.Done) and [p["name"] for p in ctx.effects] == ["Set.docx"]
-    assert set(ctx.briefs) == {"draft", "check", "redraft", "recheck", "holdfix"}  # no agent asked about it
+    assert set(ctx.brief_of) == {"draft", "check", "redraft", "recheck", "holdfix"}  # no agent asked about it
 
 
 NOTE = {"note": "Save each document with python-docx before writing result.json.", "held": []}
@@ -264,15 +239,15 @@ NOTE = {"note": "Save each document with python-docx before writing result.json.
 def test_the_second_agents_note_reaches_the_draft_and_revision_briefs_never_a_check(tmp_path: Path) -> None:
     ctx = Ctx(runs=_runs(MEMO, FLAGGED), tmp=tmp_path, second=NOTE)
     _through(GENERAL, ctx)
-    assert NOTE["note"] in ctx.briefs["draft"] and NOTE["note"] in ctx.briefs["redraft"]
-    assert NOTE["note"] not in ctx.briefs["check"] and NOTE["note"] not in ctx.briefs["recheck"]
+    assert NOTE["note"] in ctx.brief_of["draft"] and NOTE["note"] in ctx.brief_of["redraft"]
+    assert NOTE["note"] not in ctx.brief_of["check"] and NOTE["note"] not in ctx.brief_of["recheck"]
 
 
 def test_with_no_second_note_the_brief_is_as_it_was(tmp_path: Path) -> None:
     ctx = Ctx(runs=_runs(MEMO, FLAGGED), tmp=tmp_path)
     _through(GENERAL, ctx)
-    want = GENERAL.draft_brief(ask="draft it", answers={}, findings=[], revising=False)
-    assert ctx.briefs["draft"] == want
+    want = GENERAL.draft_brief(ask="draft it", answers={}, findings=[])
+    assert ctx.brief_of["draft"] == want
 
 
 def _held(ctx: Ctx, result: dict[str, Any]) -> dict[str, Any]:

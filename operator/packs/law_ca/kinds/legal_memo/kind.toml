@@ -1,11 +1,14 @@
 # A memo: the law pack's document job (packs/law_ca/documents/job.py). One agent drafts the
 # whole document from the matter's file on the firm's base, after the firm's finished example of the same
 # kind; a second, separate agent checks it; code files it once with a note of what the check left.
-# Version 2: a failed run may get a second look, and code's own hold one more revision; the steps and
+# Version 2: a revision takes its own path (changes as values, code writes and proves them, only the
+# changed parts are checked); a version 1 job goes on here, and a revision drafted on version 1
+# is made again on the new path at its check step.
+# Version 3: a failed run may get a second look, and code's own hold one more revision; the steps and
 # their results are unchanged, so a job of an earlier version goes on here.
 kind = "legal_memo"
-version = 2
-resumes_from = [1]
+version = 3
+resumes_from = [1, 2]
 plugin = "plugin.py"
 max_attempts = 2
 retry_backoff_s = 0
@@ -48,6 +51,43 @@ text = "After a second look sent the run back with a note, the new run named few
 [stops.markup_in_text]
 text = "After its revisions a document still shows Word markup as visible text, so it was not filed."
 
+# The revision path (documents/revise/flow.py): each a hold for SMD, nothing filed, no question to the firm.
+[stops.revise_not_pinned]
+text = "The revision request does not name, in words code can read, which part of the delivered document to change (an item number, a section heading, quoted words, the caption or an item added at the end), so nothing was changed or filed."
+
+[stops.revise_which_document]
+text = "The revision request could mean more than one of the delivered documents, so nothing was changed or filed: say which document or set it is about."
+
+[stops.revise_no_such_number]
+text = "The revision request names an item number the delivered document does not have, so none of the changes was made or filed."
+
+[stops.revise_renumbers]
+text = "The revision request asks for an item placed among the others, which renumbers them; only an item added at the end is made by code, so nothing was filed."
+
+[stops.revise_not_a_revision]
+text = "The request asks for the document again rather than a change to it, so the delivered document was left as it is and nothing was filed."
+
+[stops.revise_change_refused]
+text = "The proposed changes touched something the revision request did not name, or left a part it named unchanged, so nothing was filed."
+
+[stops.revise_check_failed]
+text = "A change did not pass the check, and did not pass it when asked for again, so none of the changes was filed."
+
+[stops.revise_unproven]
+text = "Code could not write the changes into the firm's document, or could not prove that nothing else in it moved, so nothing was filed."
+
+[stops.revise_exhibit_too_large]
+text = "The exhibit the revision asks for would be larger than can be filed in one piece, so nothing was cut or filed."
+
+[stops.revise_exhibit_no_source]
+text = "The exhibit change names no matter file and pages to cut it from, or an exhibit the firm does not have, so nothing was filed."
+
+[stops.revise_exhibit_label_taken]
+text = "The new exhibit's next letter or number in its own document's set of exhibits is already an exhibit's elsewhere on the matter, so nothing was cut or filed; say which label it takes."
+
+[stops.revise_delivered_changed]
+text = "A delivered document the revision replaces was changed by the firm after the revision read it, so nothing was filed: the revision must be made again on the document as it is now."
+
 [effects.file_document]
 text = "file the draft memo on the matter"
 
@@ -69,7 +109,7 @@ reads = ["matter", "ask", "revise"]
 after = ["library"]
 check = true
 asks = ["example_needed", "question_needed"]
-timeout_s = 7200
+timeout_s = 9000
 
 [[step]]
 id = "check"
@@ -79,7 +119,7 @@ reads = ["matter", "ask", "revise"]
 after = ["draft"]
 check = true
 asks = ["example_needed", "question_needed"]
-timeout_s = 14400
+timeout_s = 23400
 
 [[step]]
 id = "file"

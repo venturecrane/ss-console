@@ -349,14 +349,22 @@ def picked_up(seat: SeatCall, home: Path, job: dict[str, Any]) -> str | None:
     return None
 
 
-def record_problem(files: list[dict[str, Any]]) -> str | None:
+def record_problem(files: list[dict[str, Any]], *, revision: bool = False) -> str | None:
     """Why the delivery record could not be recorded, before the seat job is stopped for it: every file
-    read back (a file id, its sha256), and a draft among them (deliver_by_smd ``parse_record``)."""
+    read back (a file id, its sha256), and a draft among them (deliver_by_smd ``parse_record``). A
+    revision that changed only exhibits files no draft: there every filing is a new version of a delivered
+    file (``revises``), and the recorder accepts that for a revision alone."""
     if any(not f.get("file_id") or not SHA256.fullmatch(str(f.get("sha256") or "")) for f in files):
         return "deliver_unproven_filing"
-    if not any(f["role"] == "draft" for f in files):
-        return "deliver_no_draft"
-    return None
+    if any(f["role"] == "draft" for f in files) or (revision and all(f.get("revises") for f in files)):
+        return None
+    return "deliver_no_draft"
+
+
+def _with_revises(receipt: dict[str, Any]) -> dict[str, Any]:
+    """A receipt with the delivered document it is a new version of, as its payload named it (``echo``)."""
+    named = receipt.get("revises") or (receipt.get("echo") or {}).get("revises")
+    return {**receipt, "revises": named} if named else receipt
 
 
 def deliver(seat: SeatCall, job_id: str, receipts: dict[str, Any], folder_id: str = "") -> str:
@@ -372,12 +380,13 @@ def deliver(seat: SeatCall, job_id: str, receipts: dict[str, Any], folder_id: st
             "bytes": r.get("bytes"),
             "sha256": r.get("sha256"),
             "role": r.get("role") or "draft",
+            **({"revises": r["revises"]} if r.get("revises") else {}),
         }
-        for r in receipts.values()
+        for r in (_with_revises(r) for r in receipts.values())
     ]
     if not files:
         return "nothing_filed"
-    unproven = record_problem(files)
+    unproven = record_problem(files, revision=bool(folder_id))
     if unproven:
         return unproven  # the seat job is left waiting, nothing stopped: a filing may be on the matter
     stopped = seat("stop", {"job": job_id})
@@ -400,6 +409,8 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
     marker = home / "delivered.json"
     if marker.exists():
         return "already_delivered"
+    if (home / "finish-filed.json").exists():
+        return "finish_in_progress"  # a finish from a dry run is filing this job: a sitting never files beside it
     from workrunner_adapters.sitting_lanes import run_lane  # a chronology's and a records request's drivers
 
     lane_end, got = run_lane(job_id, home=home, seat=seat, make_worker=make_worker, cap_usd=cap_usd)
