@@ -153,7 +153,9 @@ def _gates(broker: BrokerContext, p: dict[str, Any]) -> tuple[str, str] | None:
     if p["mode"] != "reply":
         return None
     try:
-        job = note_hand_filing.waiting(broker.audit_db_path, thread, note_filed.mailbox_thread(note_verbs._ops(broker)))
+        job = note_hand_filing.waiting(
+            broker.audit_db_path, thread, note_hand_filing.conversations(note_verbs._ops(broker))
+        )
     except note_hand_filing.Unreadable as exc:
         return "hand_filing_unreadable", note_hand_filing.unreadable(str(exc))
     return None if job is None else ("hand_filing_unrecorded", note_hand_filing.refusal(job))
@@ -278,7 +280,7 @@ def for_send(broker: BrokerContext, p: dict[str, Any]) -> dict[str, Any]:
         try:
             ops = note_verbs._ops(broker)
             job = note_hand_filing.waiting(
-                broker.audit_db_path, str(p.get("conversation_id") or ""), note_filed.mailbox_thread(ops)
+                broker.audit_db_path, str(p.get("conversation_id") or ""), note_hand_filing.conversations(ops)
             )
         except note_hand_filing.Unreadable as exc:
             out["hand_filing"] = {"unreadable": note_hand_filing.unreadable(str(exc))}

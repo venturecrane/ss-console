@@ -343,13 +343,65 @@ def test_a_mailbox_that_cannot_place_the_stopped_job_refuses_never_passes(tmp_pa
     assert (out["outcome"], out["code"]) == ("refused", "hand_filing_unreadable") and nv._notes(broker) == []
 
 
+#: Each request a reply could not be sent to, which says nothing about its thread.
+_NOT_A_REPLY_TARGET = {
+    "reply_to_elsewhere": {"replyTo": [{"emailAddress": {"address": rb.STRANGER}}]},
+    "sent_by_this_mailbox": {"from": {"emailAddress": {"address": rb.MAILBOX}}},
+    "outside_the_inbox": {"parentFolderId": "SENTITEMSFOLDER"},
+}
+
+
+def _odd_stopped_job(broker, box, thread: str, kind: str) -> None:
+    """A stopped job in ``thread`` whose request email no reply could be bound to (``kind``)."""
+    _stopped_job(broker, thread=thread)
+    if kind == "disagreeing_copies":
+        box.requests[-1]["internetMessageId"] = "<req-odd@firm.example>"
+        box.requests.append({**box.requests[-1], "id": "AAMkCOPY=", "from": {"emailAddress": {"address": rb.ADMIN}}})
+        conn = sqlite3.connect(broker.audit_db_path)
+        try:
+            conn.execute("UPDATE drafting_jobs SET request_ref='<req-odd@firm.example>' WHERE id=?", (HAND_JOB,))
+            conn.commit()
+        finally:
+            conn.close()
+    else:
+        box.requests[-1].update(_NOT_A_REPLY_TARGET[kind])
+
+
+@pytest.mark.parametrize("kind", [*_NOT_A_REPLY_TARGET, "disagreeing_copies"])
+def test_a_stopped_job_in_another_thread_holds_nothing_however_odd_its_request(tmp_path: Path, kind: str) -> None:
+    """FALSIFIER (review fix 2): read the stopped job's request as a reply target, and one job whose request
+    has a replyTo elsewhere, was sent by this mailbox or has disagreeing Inbox copies refuses every reply
+    note on the seat as hand_filing_unreadable until that unrelated job is settled."""
+    broker, box = nv._seat(tmp_path)
+    _odd_stopped_job(broker, box, "CONV-OTHER", kind)
+    out = _send(broker)
+    assert out["outcome"] == "sent", out
+    assert len(_posts(box)) == 1
+
+
+@pytest.mark.parametrize("kind", [*_NOT_A_REPLY_TARGET, "disagreeing_copies"])
+def test_a_stopped_job_in_this_thread_holds_the_note_however_odd_its_request(tmp_path: Path, kind: str) -> None:
+    """The thread is read without vetting, so an odd request in this thread still holds the note back."""
+    broker, box = nv._seat(tmp_path)
+    _odd_stopped_job(broker, box, "CONV-1", kind)
+    out = _send(broker)
+    assert (out["outcome"], out["code"]) == ("refused", "hand_filing_unrecorded") and _posts(box) == []
+
+
+def test_a_stopped_job_whose_request_the_mailbox_does_not_hold_holds_nothing(tmp_path: Path) -> None:
+    broker, box = nv._seat(tmp_path)
+    _stopped_job(broker, thread="CONV-OTHER")
+    box.requests.clear()  # Graph answers 404
+    assert _send(broker)["outcome"] == "sent"
+
+
 def test_an_unreadable_audit_log_refuses_the_gate(tmp_path: Path) -> None:
     from workspace_broker import note_hand_filing
 
     bad = tmp_path / "not-a-db"
     bad.write_bytes(b"not sqlite at all, " * 50)
     with pytest.raises(note_hand_filing.Unreadable):
-        note_hand_filing.waiting(str(bad), "CONV-1", lambda _ref: "CONV-1")
+        note_hand_filing.waiting(str(bad), "CONV-1", lambda _ref: frozenset({"CONV-1"}))
 
 
 def test_the_preview_for_send_reports_the_wait_and_is_not_refused(tmp_path: Path) -> None:
