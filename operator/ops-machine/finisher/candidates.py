@@ -158,6 +158,10 @@ NEGOTIATION = WaitingLane(
     first="trigger",
     read_as={"RELEASED": "SUBMITTED", "PROGRESS": "RUNNING"},
 )
+#: Every lane with its own state rows the work runner takes waiting jobs from, in the order they are read.
+WAITING_LANES = (CHRON, NEGOTIATION)
+#: Every such lane's keys -> the work runner's kind for each (the two-switch check reads it).
+LANE_KINDS = {key: kind for lane in WAITING_LANES for key, kind in lane.kinds.items()}
 DEFAULT_WORKSPACES = Path(__file__).resolve().parents[1] / "workspaces.json"
 
 
@@ -406,7 +410,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(f"UNREAD\t{name}\t{type(exc).__name__}")
             continue
         found = candidates(rows, kinds, now, a.hours) + queued(rows, waiting, now)
-        found += lane_waiting(rows, waiting, now, CHRON) + lane_waiting(rows, waiting, now, NEGOTIATION)
+        found += [c for lane in WAITING_LANES for c in lane_waiting(rows, waiting, now, lane)]
         for job_id, kind, reason in found:
             print(f"CAND\t{name}\t{app}\t{job_id}\t{kind}\t{reason}")
     return 0
