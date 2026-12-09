@@ -54,6 +54,13 @@ def _fold(name: Any) -> str:
     return " ".join(str(name or "").split()).casefold()
 
 
+def roster_path() -> str:
+    """Where the seat installs the firm's roster: the roster module's own directory and file name."""
+    from jobs.attorneys import roster  # pyright: ignore[reportMissingImports] - the jobs runner, stdlib only
+
+    return f"{roster.DEFAULT_DIR}/{roster.FILE_NAME}"
+
+
 def attorney_of(roster_json: bytes, email: str | None) -> str | None:
     """The roster's attorney whose email is ``email``, by name; None when there is no such one to be sure of."""
     from jobs.attorneys import roster  # pyright: ignore[reportMissingImports] - the jobs runner, stdlib only

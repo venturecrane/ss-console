@@ -97,8 +97,6 @@ READ_PAUSE_S = 10.0
 
 TIMEOUT_S = 900
 SPECS = "/var/lib/smd-config/specs"
-#: The firm's attorney roster on the seat (jobs/attorneys/roster.py DEFAULT_DIR and FILE_NAME).
-ROSTER = "/var/lib/smd-config/attorneys/attorneys.json"
 CONNECTOR_PYTHON = "/opt/connectors/smokeball/.venv/bin/python3"
 SENTINEL = "@@SEAT@@"
 BY = "workrunner"
@@ -230,7 +228,7 @@ class RealSeat(ChronOps, NegotiationOps):
         stores = {}
         for name in ("wording", "layout"):
             stores[name] = self._read_file(f"{SPECS}/classes/work_product/{name}.json") or b""
-        who = firm_rules.attorney_of(self._read_file(ROSTER) or b"", requester) if requester else None
+        who = firm_rules.attorney_of(self._read_file(firm_rules.roster_path()) or b"", requester) if requester else None
         text, count = firm_rules.compose(kind, stores["wording"], stores["layout"], who, firm_rules.reader_of(kind))
         Path(dest).write_text(text, encoding="utf-8")
         return {"ok": True, "rules": count}

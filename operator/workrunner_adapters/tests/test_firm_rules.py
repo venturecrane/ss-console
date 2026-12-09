@@ -142,8 +142,8 @@ def test_the_seat_reads_the_roster_and_writes_the_requesters_rules(monkeypatch: 
     from workrunner_adapters import seat_calls
 
     seat = seat_calls.RealSeat("hermes-example", Path(__file__).resolve().parents[3], log=lambda _line: None)
-    files = {"wording.json": json.dumps(SCOPED).encode(), "attorneys.json": json.dumps(ROSTER).encode()}
-    seat._read_file = lambda path: files.get(Path(path).name)  # type: ignore[method-assign]
+    files = {"wording.json": json.dumps(SCOPED).encode(), firm_rules.roster_path(): json.dumps(ROSTER).encode()}
+    seat._read_file = lambda path: files.get(path) or files.get(Path(path).name)  # type: ignore[method-assign]
     dest = Path(str(tmp_path)) / "rules.txt"
     got = seat("rules", {"kind": "discovery_response", "dest": str(dest), "requester": "pat@firm.example"})
     text = dest.read_text(encoding="utf-8")
