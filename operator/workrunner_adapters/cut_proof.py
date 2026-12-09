@@ -24,6 +24,11 @@ one page at a time, in a process of its own under ``--cap-mb``. Its line adds ``
 
     python -m workrunner_adapters.cut_proof <job id> --against-source --new-only
 
+A page is the same as its source when its text is equal and at most SAME_PIXELS_PERMILLE pixels in a
+thousand differ (a re-encoded page differs by none). ``--detail`` adds one line of codes per page that is not.
+``--page A:260 --both`` cuts that one page of the exhibit by the old path and the new, each capped, and
+prints each one's text length and pixel difference against the source page.
+
 ``pass`` is yes when every exhibit was cut by the new path, its peak is under PASS_MB, and (when compared, with
 the old path or the source) every page is the same. The cuts are made under ``<home>/<job>/cut-proof`` and removed after.
 """
@@ -45,6 +50,9 @@ PASS_MB = 1024
 SIGNATURE_DPI = 36
 #: For pixel_diff_permille (--detail): a pixel differs past this many gray levels.
 DIFF_LEVELS = 32
+#: A cut page is the same as its source when its text is equal and at most this many pixels in a thousand
+#: differ: the real job's 451 re-encoded pages differed by 0, its one changed page by 12 (2026-12-09).
+SAME_PIXELS_PERMILLE = 1
 NO_PLAN = 3
 
 
@@ -164,6 +172,13 @@ def _diff_permille(a: bytes, b: bytes) -> int:
     return sum(1 for x, y in zip(a, b, strict=True) if abs(x - y) > DIFF_LEVELS) * 1000 // len(a)
 
 
+def pages_same(source: Any, made: Any) -> bool:
+    """The pass rule: equal text, and at most SAME_PIXELS_PERMILLE pixels in a thousand differing."""
+    if str(source.get_text()) != str(made.get_text()):
+        return False
+    return _diff_permille(_drawn(source), _drawn(made)) <= SAME_PIXELS_PERMILLE
+
+
 def page_detail(source: Any, made: Any) -> str:
     """Why a cut page differs from its source page, as codes: never a word of either page."""
     src_text, cut_text = str(source.get_text()), str(made.get_text())
@@ -200,7 +215,7 @@ def source_mismatches(cut: Path, pieces: list[tuple[Path, list[int]]], detail: s
             ordinal = ordinals.setdefault(path, len(ordinals) + 1)
             with pymupdf.open(str(path)) as source:
                 for n in pages:
-                    if k < made.page_count and page_signature(made[k]) == page_signature(source[n - 1]):
+                    if k < made.page_count and pages_same(source[n - 1], made[k]):
                         k += 1
                         continue
                     mismatched += 1
@@ -304,6 +319,66 @@ def prove(args: argparse.Namespace) -> int:
     return 0 if passed else 1
 
 
+def locate(pieces: list[list[Any]], cut_index: int) -> tuple[Path, int, int] | None:
+    """(source file, its ordinal among the exhibit's files, source page) of the cut's page ``cut_index``."""
+    k, ordinals = 0, {}
+    for path, pages in pieces:
+        ordinal = ordinals.setdefault(path, len(ordinals) + 1)
+        if cut_index <= k + len(pages):
+            return Path(path), ordinal, int(pages[cut_index - k - 1])
+        k += len(pages)
+    return None
+
+
+def page_codes(cut: Path, source: Path, page: int, cap_mb: int) -> int:
+    """In its own process: the one cut page against its source page, codes only."""
+    import pymupdf
+
+    _cap(cap_mb)
+    with pymupdf.open(str(cut)) as made, pymupdf.open(str(source)) as src:
+        a, b = src[page - 1], made[0]
+        diff = _diff_permille(_drawn(a), _drawn(b))
+        print(f"CMP {len(str(a.get_text()))} {len(str(b.get_text()))} {diff}", flush=True)
+    return 0
+
+
+def page_both(args: argparse.Namespace) -> int:
+    """``--page A:260 --both``: that one cut page made by the old path and the new, each against its source."""
+    home, job = Path(args.home).expanduser(), args.job_id
+    letter, _, index = str(args.page).partition(":")
+    exhibits = plan_from(home, job, Path(args.plan) if args.plan else None) or []
+    ex = next((e for e in exhibits if e.letter == letter.upper()), None)
+    inputs = home / job / "inputs"
+    pieces = pieces_of(ex, {"matter_files": inputs / "matter", "delivered": inputs / "delivered"})[0] if ex else []
+    found = locate(pieces, int(index)) if index.isdigit() and int(index) > 0 else None
+    if found is None:
+        print("no_such_page")
+        return NO_PLAN
+    source, ordinal, page = found
+    work = home / job / "cut-proof"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    line = f"exhibit={letter.upper()} cut_index={index} source_file_ordinal={ordinal} source_page={page}"
+    try:
+        spec = work / "page.json"
+        spec.write_text(json.dumps([[str(source), [page]]]))
+        codes: dict[str, list[str]] = {}
+        for which, cap in (("old", args.old_cap_mb), ("new", args.cap_mb)):
+            status, peak = _run_one(which, spec, work / f"{which}.pdf", cap)
+            got = ["page-codes", "--out", str(work / f"{which}.pdf"), "--pieces", str(source), "--cap-mb", str(cap)]
+            codes[which] = _child([f"--{got[0]}", *got[1:], "--source-page", str(page)]) if status == "ok" else [status]
+            line += f" peak_{which}_mb={_mb(status, peak)}"
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    old, new = codes["old"], codes["new"]
+    src_len = new[0] if len(new) == 3 else (old[0] if len(old) == 3 else "not_read")
+    line += f" text_len_src={src_len}"
+    line += f" text_len_old={old[1] if len(old) == 3 else old[0]} text_len_new={new[1] if len(new) == 3 else new[0]}"
+    line += f" pixel_diff_permille_old={old[2] if len(old) == 3 else old[0]}"
+    print(f"{line} pixel_diff_permille_new={new[2] if len(new) == 3 else new[0]}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.cut_proof")
     ap.add_argument("job_id", nargs="?")
@@ -321,7 +396,11 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--detail", action="store_true", help="with --against-source: one line of codes per page that differs"
     )
+    ap.add_argument("--page", help="with --both: one cut page, as <exhibit>:<cut index>, e.g. A:260")
+    ap.add_argument("--both", action="store_true", help="with --page: cut that page by the old path and the new")
     ap.add_argument("--compare-source", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--page-codes", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--source-page", type=int, help=argparse.SUPPRESS)
     ap.add_argument("--exhibit", help=argparse.SUPPRESS)
     ap.add_argument("--pieces", help=argparse.SUPPRESS)
     ap.add_argument("--out", help=argparse.SUPPRESS)
@@ -334,8 +413,12 @@ def main(argv: list[str] | None = None) -> int:
         return one(args.one, Path(args.pieces), Path(args.out), args.cap_mb)
     if args.compare_source:
         return compare(Path(args.pieces), Path(args.out), args.cap_mb, args.exhibit)
+    if args.page_codes:
+        return page_codes(Path(args.out), Path(args.pieces), args.source_page, args.cap_mb)
     if not args.job_id:
         build_parser().error("a job id")
+    if args.page:
+        return page_both(args)
     return prove(args)
 
 

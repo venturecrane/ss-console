@@ -140,3 +140,36 @@ def test_detail_names_each_differing_page_by_codes_only(tmp_path: Path, capsys: 
     for key in ("text_equal", "image_equal_noannots", "mediabox_equal", "annots_src", "annots_cut"):
         assert key in first
     assert "pooled" not in "\n".join(lines)
+
+
+def test_one_page_by_both_paths_shows_the_old_path_moving_text_off_and_the_new_keeping_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--page A:2 --both: the cut's second page, cut alone by each path and compared with its source."""
+    from workrunner_adapters.tests.test_pdf_prune import _quoted
+
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    home = tmp_path / "workrunner"
+    matter = home / JOB / "inputs" / "matter"
+    matter.mkdir(parents=True)
+    _quoted(pymupdf, matter / "9 made-up letters.pdf")
+    kept = home / JOB / "state" / "kept" / "1"
+    kept.mkdir(parents=True)
+    plan = {"exhibits": [{"exhibit": "A", "documents": [{"file": "made-up letters.pdf", "pages": [2, 1]}]}]}
+    (kept / ("c" * 64)).write_text(json.dumps(plan))
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[2]))
+    args = [JOB, "--home", str(home), "--page", "A:2", "--both", "--cap-mb", CAP, "--old-cap-mb", "0"]
+    assert cut_proof.main(args) == 0
+    out = capsys.readouterr().out.strip()
+    got = dict(f.split("=") for f in out.split())
+    assert got["exhibit"] == "A" and got["cut_index"] == "2" and got["source_page"] == "1"
+    assert got["source_file_ordinal"] == "1"
+    assert got["text_len_new"] == got["text_len_src"] and got["pixel_diff_permille_new"] == "0"
+    assert int(got["text_len_old"]) < int(got["text_len_src"])
+    assert "made-up" not in out and not (home / JOB / "cut-proof").exists()
+
+
+def test_a_page_past_the_exhibit_is_named_so(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    home = _home(tmp_path)
+    assert cut_proof.main([JOB, "--home", str(home), "--page", "A:21", "--both"]) == cut_proof.NO_PLAN
+    assert capsys.readouterr().out.strip() == "no_such_page"
