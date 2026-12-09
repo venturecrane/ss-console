@@ -110,10 +110,10 @@ class DemandJob(documents.Job):
         laid = ctx.result_of("layout")
         values = dict(laid["record"])
         docs, report = [], None
+        name = laid["names"]["demand"]
         for doc in drafted["documents"]:
-            if doc["name"] != laid["names"]["demand"]:
-                docs.append(doc)
-                continue
+            if doc["name"] != name:
+                continue  # only the letter goes on: any other file the drafter made had none of code's checks
             try:
                 data, report = fill.fill(ctx.kept(_ref(doc)), values)
             except (wordxml.WordError, RuntimeError) as exc:
@@ -121,7 +121,11 @@ class DemandJob(documents.Job):
             docs.append({**dict(ctx.keep(doc["name"], data)), **{k: v for k, v in doc.items() if k not in ("sha256", "size")}})  # fmt: skip
         notes = [_note("record_field_blank", fill.FIELD_WORDS[f]) for f in (report or {}).get("blank") or []]
         notes += [_note("bill_amount_disputed", _charge(r)) for r in ctx.result_of("bills")["charges"] if not r["agreed"]]  # fmt: skip
-        return Done({**drafted, "documents": docs, "fill": report, "code_notes": notes})
+        result = dict(drafted["result"])
+        result["documents"] = [
+            d for d in result.get("documents") or [] if isinstance(d, dict) and d.get("file") == name
+        ]
+        return Done({**drafted, "result": result, "documents": docs, "fill": report, "code_notes": notes})
 
     def _code(self, ctx: Ctx, drafted: dict[str, Any]) -> list[dict[str, Any]]:
         """The shared job's own findings, and the demand's (packs/law_ca/demand/checks.py)."""

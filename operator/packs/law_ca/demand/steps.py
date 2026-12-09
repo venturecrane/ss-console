@@ -112,6 +112,8 @@ def transcribe_step(ctx: Ctx) -> Outcome:
         return NeedHelp(WORK_FAILED, tried=f"transcribe: {reply.get('error_code') or 'failed'}")
     made = {str(f.get("name")): f for f in reply.get("files") or []}
     files = {t["id"]: dict(made[f"{t['id']}.txt"]) for t in todo if f"{t['id']}.txt" in made}
+    if len(files) < len(todo):  # a page left untranscribed would be read as blank, by the bills and the gap audit
+        return NeedHelp(WORK_FAILED, tried=f"transcribe: no text for {len(todo) - len(files)} of {len(todo)} files")
     return Done({"files": files, "usage_micros": common.usage(reply)})
 
 

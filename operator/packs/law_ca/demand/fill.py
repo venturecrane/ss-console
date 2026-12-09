@@ -85,14 +85,23 @@ def _one_run(run: str, text: str, values: dict[str, str | None]) -> str:
 
 
 def _many_texts(run: str, values: dict[str, str | None]) -> str:
-    """A run of several texts (a tab or a break between them): each token replaced in place, a blank unmarked."""
-
-    def one(m: re.Match[str]) -> str:
+    """A run of several texts (a tab or a break between them, as python-docx writes "Re:\\t..."): the run is cut
+    at each text holding a token, that text written as :func:`_one_run` writes it (a blank yellow), and every
+    other child (the other texts, the tab, the break) kept in a run of the run's own properties."""
+    inner = _RPR.sub("", run[run.index(">") + 1 : -len("</w:r>")], count=1)
+    plain = _rpr(run, False)
+    out, at = [], 0
+    for m in _T.finditer(inner):
         text = html.unescape(m.group(1))
-        filled = _ANY.sub(lambda t: values.get(_FIELD_OF[t.group(0)]) or BLANK, text)
-        return f'<w:t xml:space="preserve">{html.escape(filled, quote=False)}</w:t>'
-
-    return _T.sub(one, run)
+        if not _ANY.search(text):
+            continue
+        if inner[at : m.start()]:
+            out.append(f"<w:r>{plain}{inner[at : m.start()]}</w:r>")
+        out.append(_one_run(run, text, values))
+        at = m.end()
+    if inner[at:]:
+        out.append(f"<w:r>{plain}{inner[at:]}</w:r>")
+    return "".join(out)
 
 
 def fill_xml(xml: str, values: dict[str, str | None]) -> tuple[str, Counter[str]]:

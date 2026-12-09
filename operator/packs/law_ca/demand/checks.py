@@ -103,9 +103,10 @@ def amounts(text: str) -> set[int]:
 
 def amount_findings(file: str, letter: str, charges: list[dict[str, Any]], figure: str, kept: list[str]) -> list[dict[str, Any]]:  # fmt: skip
     """The letter's amounts held to code's: admitted bills, their total, the demand, the kept documents' own."""
-    allowed = {int(r["amount"]) for r in bills.admitted(charges)} | {bills.total(charges)} | amounts(figure)
-    allowed |= set().union(*(amounts(k) for k in kept)) if kept else set()
-    allowed -= bills.disputed_amounts(charges) - {int(r["amount"]) for r in bills.admitted(charges)}
+    codes = {int(r["amount"]) for r in bills.admitted(charges)} | {bills.total(charges)} | amounts(figure)
+    allowed = set().union(*(amounts(k) for k in kept)) if kept else set()
+    # A disputed amount never comes from the file; code's own amounts (admitted, total, the demand) always stand.
+    allowed = (allowed - bills.disputed_amounts(charges)) | codes
     stray = sorted(amounts(letter) - allowed)
     out = []
     if stray:

@@ -209,3 +209,33 @@ def test_the_draft_and_check_steps_cover_their_most_runs() -> None:
     limits = {s["id"]: s["timeout_s"] for s in _declared()["step"]}
     assert limits["draft"] >= documents.RUN_TIMEOUT_S + documents.STEP_MARGIN_S
     assert limits["check"] >= len(documents.CHECK_RUNS) * documents.RUN_TIMEOUT_S + documents.STEP_MARGIN_S
+
+
+def test_a_document_the_drafter_makes_beyond_the_letter_is_never_checked_or_filed(tmp_path: Path) -> None:
+    """Only the letter, under the name code gave it, goes on: an extra Word file the drafter lists has had none of
+    code's checks (the wall, the amounts, the fields), so it is neither handed to the check nor filed."""
+    ds.lay_out(tmp_path)
+    runs = _runs()
+    extra = ds.letter("A summary quoting the client: the pain kept her awake every single night for weeks.")
+    for key in ("draft", "redraft", "holdfix"):
+        runs[key] = {
+            ds.NAMES["demand"]: ds.good_letter(), "Summary.docx": extra,
+            "result.json": {"documents": [{"file": ds.NAMES["demand"]}, {"file": "Summary.docx"}]},
+        }  # fmt: skip
+    ctx = ds.Ctx(tmp_path, runs)
+    assert isinstance(ds.run_all(ctx, _job()), Done)
+    assert "Summary.docx" not in _filed(ctx)
+    assert "Summary.docx" not in ctx.briefs["check"]
+    assert all(r.get("name") != "draft/Summary.docx" for r in ctx.reads_of["check"])
+
+
+def test_a_transcription_that_leaves_out_a_file_stops_before_any_page_goes_unread(tmp_path: Path) -> None:
+    """A page with no text layer that the run did not transcribe would be read as blank: the bills and the gap
+    audit would pass over it with nothing said. So a file missing from the run stops the job for SMD."""
+    ds.lay_out(tmp_path)
+    runs = _runs()
+    runs["transcribe"] = {"other.txt": b"[p.1]\nsomething\n"}
+    ctx = ds.Ctx(tmp_path, runs)
+    out = ds.run_all(ctx, _job())
+    assert isinstance(out, NeedHelp) and out.stop_code == steps.WORK_FAILED and ctx.calls == ["transcribe"]
+    assert ctx.effects == []

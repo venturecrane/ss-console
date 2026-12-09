@@ -113,6 +113,21 @@ def test_the_highlight_goes_before_an_underline_in_the_runs_properties() -> None
     assert '<w:b/><w:highlight w:val="yellow"/><w:u w:val="single"/>' in filled
 
 
+def test_a_blank_in_a_run_with_a_tab_is_highlighted_and_the_rest_of_the_run_is_not() -> None:
+    """python-docx writes "Re:\\tClaim No. [CLAIM NUMBER]" as one run of two texts around a tab: the claim
+    number's blank is still a yellow blank, and the label and the tab keep the run's own properties."""
+    xml = (
+        '<w:p><w:r w:rsidR="1"><w:rPr><w:b/></w:rPr><w:t>Re:</w:t><w:tab/>'
+        "<w:t>Claim No. [CLAIM NUMBER] for [CLIENT]</w:t></w:r></w:p>"
+    )
+    filled, placed = fill.fill_xml(xml, {"claim_number": None, "client": "Example Client"})
+    assert placed == {"[CLAIM NUMBER]": 1, "[CLIENT]": 1}
+    assert wordxml.text_of(filled) == f"Re:Claim No. {fill.BLANK} for Example Client"  # text_of writes no tab
+    assert filled.count("<w:highlight") == 1
+    assert f'<w:rPr><w:b/><w:highlight w:val="yellow"/></w:rPr><w:t xml:space="preserve">{fill.BLANK}</w:t>' in filled
+    assert "<w:tab/>" in filled and "<w:t>Re:</w:t>" in filled
+
+
 def test_a_token_cut_across_runs_is_left_and_named() -> None:
     xml = "<w:p><w:r><w:t>[CLI</w:t></w:r><w:r><w:t>ENT]</w:t></w:r></w:p>"
     filled, placed = fill.fill_xml(xml, {"client": "Example Client"})
@@ -184,3 +199,17 @@ def test_a_gap_line_contradicting_the_bills_holds() -> None:
     rows = [{"provider": "Example PT", "named_in": [F], "found": False}]
     found = checks.gap_findings(rows, [_row("Example PT", "$5.00")])
     assert [f["code"] for f in found] == [checks.GAP_CONTRADICTS_BILLS]
+
+
+def test_the_demand_figure_passes_even_when_a_disputed_charge_was_read_at_the_same_amount() -> None:
+    """A disputed amount is never allowed as a charge, but the figure the request names and code's own total
+    are code's, and stay allowed whatever a read said about some charge."""
+    charges = bills.agree(
+        [_row("Example PT", "$40.00"), _row("Example Spine", "$15,000.00", "02/01/2026")],
+        [_row("Example PT", "$40.00"), _row("Example Spine", "$15,040.00", "02/01/2026")],
+    )
+    text = "Example PT billed $40.00. Total $40.00. We demand $15,000.00."
+    assert checks.amount_findings("L", text, charges, "$15,000.00", []) == []
+    # The disputed amount as a charge still holds the letter.
+    held = checks.amount_findings("L", text + " Example Spine billed $15,040.00.", charges, "$15,000.00", [])
+    assert [f["code"] for f in held] == [checks.AMOUNT_NOT_ADMITTED]
