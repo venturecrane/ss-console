@@ -163,6 +163,10 @@ WORD_WRITERS = {
         "drops the font files Word saved inside a library file (`jobs library-stock`), the font names kept; "
         "it writes the library file, never a document made from one"
     ),
+    f"{JOBS}/library_setup/links.py": (
+        "drops the links that leave a library file (`jobs library-stock`), the linked text kept; "
+        "it writes the library file, never a document made from one"
+    ),
     f"{JOBS}/firmbase/base.py": "repackages a firm base's document part",
     f"{JOBS}/stages/render.py": "a record product (the chronology), which reads no library file",
     f"{JOBS}/stages/billing_docx.py": "a record product (the billing summary)",
