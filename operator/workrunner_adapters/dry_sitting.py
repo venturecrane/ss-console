@@ -181,6 +181,10 @@ class DrySeat:
             ]
             argv += ["--by", "workrunner", "--notify", *(["--update"] if args.get("update") else [])]
             return shlex.join(argv + (["--confirm", str(args["confirm"])] if args.get("confirm") else ["--dry-run"]))
+        if op == "crossed":  # what a job under the seat's limits: proceed went past (seat_calls ``op_crossed``)
+            argv = [self.layout["JOBS_PYTHON"], "-m", "jobs.limit_report", str(args["lane"]), job]
+            figures = json.dumps(args["figures"], sort_keys=True)
+            return shlex.join([*argv, "--month", str(args["month"]), "--figures", figures])
         if op == "file":
             return (
                 f"file {shlex.quote(str(args['name']))} on matter {args['matter_id']} into folder "

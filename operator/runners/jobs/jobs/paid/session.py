@@ -51,9 +51,12 @@ class Caps:
     allowance_month: str | None = None
     allowance_cycle_label: str | None = None
     cap_label: str = "the job's cost cap"
+    #: None: as the daemon started this child (``limits.env_lifted``).
+    lifted: bool | None = None
 
     def limits(self) -> limits_mod.Limits:
-        return limits_mod.Limits(
+        """The job's limits; a lifted job's are kept as they stood (``limits.keep``)."""
+        made = limits_mod.Limits(
             cap_usd=self.cap_usd,
             monthly_budget_usd=self.monthly_budget_usd,
             usd_per_scanned_page=self.usd_per_scanned_page,
@@ -63,7 +66,10 @@ class Caps:
             allowance_month=self.allowance_month,
             allowance_cycle_label=self.allowance_cycle_label,
             cap_label=self.cap_label,
+            lifted=limits_mod.env_lifted() if self.lifted is None else self.lifted,
         )
+        limits_mod.keep(made)
+        return made
 
 
 @dataclass

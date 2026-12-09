@@ -62,7 +62,7 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
-from workrunner_adapters import chron_delivery, chron_records, seat_job, sitting
+from workrunner_adapters import chron_delivery, chron_records, chron_waits, limits_crossed, seat_job, sitting
 from workrunner_adapters.chron_waits import (
     GATE_STEPS,
     allowance_gate,
@@ -218,6 +218,7 @@ def runner_for(
         int(s.facts["limits"]["monthly_budget_usd"] * 1_000_000) - int(s.facts["limits"]["month_cents_used"]) * 10_000
     )
     spend.set_allowance(st, max(month_left - others, 0))
+    spend.set_proceed(st, chron_waits.overage_proceeds(s))  # the seat's limits: proceed (its facts' overage)
     drain.clear(st)  # a sitting that paused for its wall left the flag; this one runs
     cap = int(float(s.facts["limits"]["cap_usd"]) * 1_000_000) // max(len(s.units), 1)
     job_id = intake.submit(
@@ -284,10 +285,29 @@ def run_chron(
     if why:
         return sitting.not_laid_out(s, why)
     end = sit(s, make_worker, tools, pause_at)
+    if chron_waits.overage_proceeds(s):
+        report_crossed(s)
     if not end.startswith(("delivered", "could_not_")):
         # Held, waiting or continued: the seat row carries the job's cost as it stands (the month budget).
         s.note(s.last_marker or "start")
     return end
+
+
+def report_crossed(s: Sitting) -> dict[str, Any] | None:
+    """What this chronology has gone past so far under the seat's ``limits: proceed``, recorded on the seat:
+    its spend over the seat's per-job cap and over what was left of the month's budget, and its pages over the
+    cycle allowance (limits_crossed.py). Reported again at a later sitting, the broker keeps the larger."""
+    limits = s.facts["limits"]
+    spent = sum(s.spent(str(u["unit"])) for u in s.units)
+    month_left = int(float(limits["monthly_budget_usd"]) * 1_000_000) - int(limits["month_cents_used"]) * 10_000
+    got = limits_crossed.figures(
+        spent,
+        cap_micros=int(float(limits["cap_usd"]) * 1_000_000),
+        month_left_micros=month_left,
+        pages=s.pages_read if s.pages_read is not None else chron_waits.read_pages(s),
+        pages_left=int(limits["pages_left"]),
+    )
+    return limits_crossed.report(s.seat, "medchron", s.job_id, got)
 
 
 def sit(s: Sitting, make_worker: Callable[[], Worker], tools: chron_records.PdfTools, pause_at: float | None) -> str:

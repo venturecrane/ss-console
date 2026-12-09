@@ -30,6 +30,32 @@ def set_allowance(st: store.Store, limit_micros: int | None) -> None:
         conn.execute("UPDATE allowance SET limit_micros = ? WHERE id = 1", (limit_micros,))
 
 
+def set_proceed(st: store.Store, on: bool) -> None:
+    """The seat's ``limits: proceed`` for this store's jobs: on, no reservation is refused for the job's
+    cap or the month's allowance (``_limit_hit``), a work run given no ceiling is given one cap's worth
+    however much is spent (``room``), and what the job went past is read with ``crossed``."""
+    with st.tx() as conn:
+        conn.execute("UPDATE allowance SET proceed = ? WHERE id = 1", (1 if on else 0,))
+
+
+def proceeds(conn: sqlite3.Connection) -> bool:
+    return bool(conn.execute("SELECT proceed FROM allowance WHERE id = 1").fetchone()[0])
+
+
+def crossed(conn: sqlite3.Connection, job_id: int) -> dict[str, int]:
+    """What a job went past, in micros: its spend beyond its cap and grants (each generation's own), and
+    this store's spend beyond the month's allowance as it was set. Zero for a limit not passed."""
+    over_cap = 0
+    for run in conn.execute("SELECT * FROM runs WHERE job_id = ?", (job_id,)):
+        used = int(run["spent"]) + int(run["presumed"])
+        over_cap += max(0, used - int(run["cost_cap"]) - int(run["cost_granted"]))
+    allowance = conn.execute("SELECT * FROM allowance WHERE id = 1").fetchone()
+    over_month = 0
+    if allowance["limit_micros"] is not None:
+        over_month = max(0, int(allowance["spent"]) - int(allowance["limit_micros"]))
+    return {"over_cap_micros": over_cap, "over_month_micros": over_month}
+
+
 def spend_of(conn: sqlite3.Connection, job_id: int) -> int:
     """What the job has cost across generations, presumed (crash) spend included (D21)."""
     row = conn.execute("SELECT COALESCE(SUM(spent + presumed), 0) FROM runs WHERE job_id = ?", (job_id,)).fetchone()
@@ -147,7 +173,10 @@ def room(rt: Runtime, run: StepRun) -> int:
         "SELECT * FROM runs WHERE job_id = ? AND generation = ?", (run.job_id, run.claim.generation)
     ).fetchone()
     used = int(row["spent"]) + int(row["reserved"]) + int(row["presumed"])
-    return max(0, int(row["cost_cap"]) + int(row["cost_granted"]) - used)
+    left = max(0, int(row["cost_cap"]) + int(row["cost_granted"]) - used)
+    if proceeds(rt.store.conn):
+        return max(left, int(row["cost_cap"]) + int(row["cost_granted"]))  # one cap's worth, past the cap
+    return left
 
 
 def _call_row(conn: sqlite3.Connection, run: StepRun, call_key: str, rhash: str) -> sqlite3.Row | None:
@@ -227,6 +256,8 @@ def _presume(rt: Runtime, run: StepRun, row: sqlite3.Row) -> None:
 
 
 def _limit_hit(conn: sqlite3.Connection, job_id: int, generation: int, price: int) -> str | None:
+    if proceeds(conn):
+        return None  # the seat's limits: proceed; what the job passes is read by ``crossed``
     run = conn.execute("SELECT * FROM runs WHERE job_id = ? AND generation = ?", (job_id, generation)).fetchone()
     used = int(run["spent"]) + int(run["reserved"]) + int(run["presumed"])
     if used + price > int(run["cost_cap"]) + int(run["cost_granted"]):

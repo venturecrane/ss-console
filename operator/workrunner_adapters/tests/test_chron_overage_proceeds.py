@@ -1,4 +1,4 @@
-"""A seat whose chronology settings carry ``chronology_package_page_overage: proceed`` never waits on the page
+"""A seat whose customer.yaml carries ``limits: proceed`` never waits on the page
 allowance (the Captain's standing rule for one firm, 2026-12-08): past it, the workspace records the setting's
 approval of exactly the pages past the allowance on the seat, once, and the job goes on in the same sitting.
 Without the setting it waits for SMD as before. The seat's own side: runners/jobs/tests/
@@ -107,3 +107,27 @@ def test_the_seats_facts_carry_the_setting_the_broker_reads(
     exec(compile(seat_chron.FACTS_SCRIPT, "facts", "exec"), {})  # noqa: S102 - the seat's own script, stubbed seat
     out = json.loads(capsys.readouterr().out.split("@@SEAT@@", 1)[1])
     assert out["limits"]["overage"] == (overage or "")
+
+
+def _crossed(seat: ChronSeat) -> list[dict]:
+    return [a for op, a in seat.calls if op == "crossed"]
+
+
+def test_with_the_setting_the_pages_and_dollars_past_the_limits_are_recorded_on_the_seat(tmp_path: Path) -> None:
+    """The Captain, 2026-12-08: "track them so we can price/charge for them." The sitting reports the pages
+    past the allowance and the cost past the job's cap and the month's budget, as the limits stood."""
+    seat = ChronSeat(pages_left=2)
+    seat.overage = "proceed"
+    seat.cap_usd, seat.budget_usd, seat.cents_used = 0.0, 0.0, 0
+    assert _run(tmp_path, seat, FakeWorker()) == "delivered"
+    (got,) = _crossed(seat)
+    assert (got["lane"], got["job"]) == ("medchron", JOB) and len(got["month"]) == 7
+    figures = got["figures"]
+    assert (figures["pages"], figures["pages_over"]) == (5, 3)
+    assert figures["cents_over_cap"] == figures["cents"] == figures["cents_over_month"]
+
+
+def test_without_the_setting_nothing_is_recorded(tmp_path: Path) -> None:
+    seat = ChronSeat(pages_left=100)
+    assert _run(tmp_path, seat, FakeWorker()) == "delivered"
+    assert _crossed(seat) == []

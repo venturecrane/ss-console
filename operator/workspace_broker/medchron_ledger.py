@@ -54,7 +54,7 @@ from .medchron_debits import _DEBITS_SQL, _DEBITS_SQL_EXCLUDING
 from .medchron_update import ADDED_COLUMNS, client_keys, pages_debit_sets, update_block
 from .medchron_redo import headroom
 from .medchron_coverage import parse_covered, parse_why, union_coverage, validate_covered
-from . import medchron_progress, seat_config
+from . import limit_crossings, medchron_progress, seat_config
 from .medchron_take import DEBIT_NOW, WORKRUNNER_PREFIX, WorkspaceRelease
 
 # Re-exported: `validate_covered` moved to medchron_coverage at ss#2834 when this
@@ -102,12 +102,11 @@ SKILL_NAME = "medical-chronology-maintainer"
 # the document key reads as unauthored and submits nothing, which is the
 # fail-closed answer, and the refusal names the key the firm has to author.
 ALLOWANCE_KEY = "chronology_package_page_allowance_per_month"
-#: What a chronology does past the cycle's page allowance: absent (today's rule), it waits for SMD's
-#: approval; ``proceed`` (the firm's standing instruction), it goes on and the pages past the allowance are
-#: approved by the setting itself and billed as an approval SMD records is (jobs.medchron.allowance
-#: ``approve-standing``). Any other value is read as absent: the job waits, never proceeds on a guess.
-OVERAGE_KEY = "chronology_package_page_overage"
-OVERAGE_PROCEED = "proceed"
+#: What a chronology does past the cycle's page allowance follows the seat's one limits setting
+#: (``limit_crossings``: top-level ``limits: proceed``): absent, it waits for SMD's approval; set, it
+#: goes on and the pages past the allowance are approved by the setting itself and billed as an
+#: approval SMD records is (jobs.medchron.allowance ``approve-standing``).
+OVERAGE_PROCEED = limit_crossings.PROCEED
 INCIDENT_SOURCES = frozenset({"matter_layout", "intake_document", "administrator_request", "record_citation"})
 _DOB_RE = re.compile(r"^\d{2}/\d{2}/\d{4}$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -394,10 +393,8 @@ def cycle_from_customer_yaml(path: str | Path) -> tuple[int | None, str | None]:
 
 
 def overage_from_customer_yaml(path: str | Path) -> str | None:
-    """``proceed`` when the firm's chronology skill carries the standing overage instruction, else None."""
-    settings = _medchron_skill_settings(path)
-    value = (settings or {}).get(OVERAGE_KEY)
-    return OVERAGE_PROCEED if isinstance(value, str) and value.strip().lower() == OVERAGE_PROCEED else None
+    """``proceed`` when the seat's customer.yaml lifts its limits (``limits: proceed``), else None."""
+    return OVERAGE_PROCEED if limit_crossings.lifted(path) else None
 
 
 def allowance_from_customer_yaml(path: str | Path) -> int | None:

@@ -29,7 +29,7 @@ what is the chronology's own:
   one email; the seat pages nobody. A take of a job in that wait puts it back
   running (a new cycle or a raised allowance may have freed it; the recorder still
   checks the pages);
-* on a seat whose firm set ``chronology_package_page_overage: proceed``, a job past the
+* on a seat whose customer.yaml sets ``limits: proceed``, a job past the
   allowance never waits: ``approve-standing`` writes the approval SMD's ``approve`` writes,
   attributed to the setting (``allowance.approve_standing``);
 * a RELEASE keeps SMD's approval file and the attempts, decision, hold figures and

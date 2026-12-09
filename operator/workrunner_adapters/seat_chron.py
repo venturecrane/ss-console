@@ -125,7 +125,7 @@ print("@@SEAT@@" + json.dumps({"ok": True, "clients": out}))
 
 #: The chronology lane's take (runners/jobs/jobs/medchron/workspace_job.py): every lane's verbs, its wait for
 #: SMD's approval of pages past the allowance, the pages approved, and the approval the firm's standing
-#: setting writes (``chronology_package_page_overage: proceed``).
+#: setting writes (``limits: proceed``).
 CHRON_VERBS = (*TAKE_VERBS, "hold-allowance", "approved", "approve-standing")
 #: A progress marker as the seat keeps it (workspace_job.py ``MARKER``).
 MARKER = re.compile(r"\A[a-z][a-z0-9_]{0,59}\Z")

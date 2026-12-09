@@ -58,6 +58,7 @@ from pathlib import Path
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
+from . import limit_crossings
 from . import delivery_proof, drafting_additions, drafting_finish, drafting_progress, library_setup_verbs
 from . import drafting_lane_held, drafting_waiting, page_store_meta, smd_owed
 from .audit_ledger import _iso_utc
@@ -459,7 +460,7 @@ class DraftingVerbs:
             envelope = drafting_additions.with_carried_words(envelope, self._db.read(revise["prior_job_id"]))
         # A revision is the delivered draft finished as asked: no draft is
         # counted, so a spent allowance never blocks it (its spend is capped).
-        if revise is None and state["remaining"] <= 0:
+        if revise is None and state["remaining"] <= 0 and not limit_crossings.lifted():
             return refused(
                 f"this cycle's drafting allowance is spent ({state['used']} of {state['allowance']} in "
                 f"{state['cycle']}); nothing was queued",

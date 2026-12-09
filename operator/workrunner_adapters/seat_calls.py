@@ -429,6 +429,18 @@ class RealSeat(ChronOps, NegotiationOps):
         finally:
             self._root(["rm", "-f", path])
 
+    def op_crossed(self, lane: str, job: str, month: str, figures: dict[str, Any]) -> dict[str, Any]:
+        """What a job under the seat's ``limits: proceed`` went past, recorded on the seat (limits_crossed.py)."""
+        argv = [self.layout["JOBS_PYTHON"], "-m", "jobs.limit_report", lane, job, "--month", month]
+        done = self._root([*argv, "--figures", json.dumps(figures, sort_keys=True)])
+        try:
+            got = json.loads(done.stdout.decode("utf-8", "replace").strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            got = {}
+        if done.returncode == 0 and isinstance(got, dict) and got.get("ok"):
+            return {"ok": True, "written": bool(got.get("written"))}
+        return {"ok": False, "error": f"crossed_exit_{done.returncode}"}
+
     def op_deliver(self, job: str, record: dict[str, Any], confirm: str | None) -> dict[str, Any]:
         path = f"/tmp/workrunner-record-{job}.json"
         with self._placed(path, json.dumps(record).encode()) as placed:

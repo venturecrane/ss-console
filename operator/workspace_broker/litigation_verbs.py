@@ -84,6 +84,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from . import limit_crossings
 from . import delivery_proof, hold_class, litigation_allowance, page_store_meta
 from .broker_context import BrokerContext
 from .litigation_intake import (
@@ -465,7 +466,7 @@ class LitigationVerbs:
         if budget is None:
             raise _Refused("the firm's litigation status budget is not authored on this seat; nothing was queued")
         month, cents = self.month_cents()
-        if spends and cents >= budget:
+        if spends and cents >= budget and not limit_crossings.lifted():  # the seat's limits: proceed
             raise _Refused(f"this month's litigation status budget is spent ({month}); nothing was queued")
         return firm, cents
 

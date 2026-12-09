@@ -323,7 +323,7 @@ class MedchronVerbs:
             anchor_day=anchor,
             effective_from=effective_from,
         )
-        # The firm's standing instruction past the allowance (``OVERAGE_KEY``): None waits for SMD.
+        # The seat's limits setting past the allowance (``limit_crossings``): None waits for SMD.
         return {**state, "overage": overage_from_customer_yaml(self.customer_yaml)}
 
     def handle(self, action: str, request: dict[str, Any], peer_pid: int, peer_uid: int | None) -> dict[str, Any]:

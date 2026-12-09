@@ -42,6 +42,8 @@ import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from types import ModuleType
+
+from . import limit_crossings
 from typing import Any, ClassVar
 
 _IDENT = re.compile(r"^[a-z_]+$")
@@ -152,7 +154,11 @@ class LaneLedger:
 
     # -- the queue file ----------------------------------------------------
     def _write_queue(self, job_id: str, record: dict[str, Any]) -> None:
-        """The runner's job file, written whole or not at all (tmp, then rename)."""
+        """The runner's job file, written whole or not at all (tmp, then rename).
+        Under the seat's ``limits: proceed`` the file says so, and the runner on
+        either route reads that, not the setting again (limit_crossings.py)."""
+        if limit_crossings.lifted():
+            record = {**record, **limit_crossings.STAMP}
         self.queue_dir.mkdir(parents=True, exist_ok=True)
         tmp = self.queue_dir / f".{job_id}.json.tmp"
         tmp.write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")

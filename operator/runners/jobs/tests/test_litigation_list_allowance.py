@@ -43,6 +43,7 @@ class FakeClient:
         self.row = row or {}
         self.records: list[tuple[str, str, dict]] = []
         self.alerts: list[str] = []
+        self.crossed: list[dict] = []
 
     def _request(self, req: dict) -> dict:
         a = req["action"]
@@ -56,6 +57,9 @@ class FakeClient:
         if a == "litigation_job_record":
             self.records.append((req["job_id"], req["state"], req["fields"]))
             return {"ok": True}
+        if a == "limits_crossed_record":
+            self.crossed.append(req)
+            return {"ok": True, "written": True}
         if a == "delivery_proof_alert":
             self.alerts.append(req["code"])
             return {"ok": True}
@@ -121,6 +125,19 @@ def test_a_list_at_the_allowance_holds_without_running_or_spending(tmp_path):
     task = lane._daemon_state(JOB)["wake"]["task"]
     assert "Outcome: held." in task and "Reason: stopped at allowance." in task
     assert "Hold class: smd_finishing." in task and "40" not in task.split("Outcome")[1]
+
+
+def test_a_list_at_the_allowance_runs_under_the_seats_limits_proceed_and_is_recorded_past_the_count(tmp_path):
+    """The Captain, 2026-12-08: "we are lifting all of the limits for now. track them so we can price/charge
+    for them." A list queued under the seat's ``limits: proceed`` runs past the cycle's included lists, and
+    the list past the count is recorded for billing (``limit_report.counted``); nobody is paged."""
+    client = FakeClient(AT_CAP)
+    lane = _lane(tmp_path, client, DELIVERS)
+    _queue(lane, limits="proceed")
+    assert lane.tick() == "delivered"
+    assert [s for _j, s, _f in client.records] == ["running", "delivered"]
+    assert [(c["lane"], c["job_id"], c["count_over"]) for c in client.crossed] == [("litigation", JOB, 1)]
+    assert client.alerts == []
 
 
 def test_an_unset_allowance_never_holds(tmp_path):

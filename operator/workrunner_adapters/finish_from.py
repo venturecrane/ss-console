@@ -45,6 +45,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workrunner_adapters import limits_crossed
 from workrunner_adapters.dry_sitting import FINISH
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_doorway import NOTHING_SENT
@@ -148,9 +149,19 @@ def limits_refusal(seat: SeatCall, job_id: str, env: dict[str, Any], record: dic
         seat("chron_hold_allowance", {"job": job_id, "pages": pages, "left": max(left, 0), "over": over})
         return f"waiting_allowance:{pages}_pages,{left}_left,{extra}_approved"
     cents = int(record.get("cents") or 0)
-    if cents > round(float(limits["cap_usd"]) * 100):
+    cap_cents = round(float(limits["cap_usd"]) * 100)
+    month_left = round(float(limits["monthly_budget_usd"]) * 100) - int(limits["month_cents_used"])
+    if limits.get("overage") == "proceed":
+        # The seat's limits: proceed: the finish files, and what the job went past is recorded on the seat.
+        got = limits_crossed.figures(
+            cents * 10_000, cap_micros=cap_cents * 10_000, month_left_micros=month_left * 10_000,
+            pages=pages, pages_left=left,
+        )  # fmt: skip
+        limits_crossed.report(seat, "medchron", job_id, got)
+        return None
+    if cents > cap_cents:
         return "cost_limit:per_job_cap"
-    if cents > round(float(limits["monthly_budget_usd"]) * 100) - int(limits["month_cents_used"]):
+    if cents > month_left:
         return "cost_limit:monthly_budget"
     return None
 

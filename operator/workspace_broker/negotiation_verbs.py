@@ -33,6 +33,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from . import limit_crossings
 from . import delivery_proof, page_store_meta, run_meta
 from .broker_context import BrokerContext
 from .lane_take import WAITING_PREFIX, WORKRUNNER_PREFIX
@@ -294,7 +295,7 @@ class NegotiationVerbs:
         if monthly is None:
             raise _Refused("the negotiation watch's monthly budget is not authored on this seat; nothing was queued")
         month, cents = self.month_cents()
-        if cents >= int(round(monthly * 100)):
+        if cents >= int(round(monthly * 100)) and not limit_crossings.lifted():  # the seat's limits: proceed
             raise _Refused(f"this month's negotiation watch budget is spent ({month}); nothing was queued")
         return monthly, cents
 

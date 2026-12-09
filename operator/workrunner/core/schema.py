@@ -246,10 +246,22 @@ CREATE VIEW obstacles AS
     FROM help_requests;
 """
 
-# One entry per schema version; entry i takes user_version i to i + 1.
-MIGRATIONS: tuple[str, ...] = (_V1, _V2, _V3)
+# The seat's ``limits: proceed`` (Captain, 2026-12-08; core/spend.py ``set_proceed``): set, no reservation
+# is refused for the job's cap or the month's allowance, and what the job went past is read off its rows
+# (``spend.crossed``). 0 on every file made before it: every limit binds, as it did.
+_V4 = """
+ALTER TABLE allowance ADD COLUMN proceed INTEGER NOT NULL DEFAULT 0;
+"""
 
-_VERSION_SET: tuple[str, ...] = ("PRAGMA user_version=1", "PRAGMA user_version=2", "PRAGMA user_version=3")
+# One entry per schema version; entry i takes user_version i to i + 1.
+MIGRATIONS: tuple[str, ...] = (_V1, _V2, _V3, _V4)
+
+_VERSION_SET: tuple[str, ...] = (
+    "PRAGMA user_version=1",
+    "PRAGMA user_version=2",
+    "PRAGMA user_version=3",
+    "PRAGMA user_version=4",
+)
 
 
 def migrate(conn: sqlite3.Connection) -> int:

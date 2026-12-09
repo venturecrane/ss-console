@@ -76,6 +76,16 @@ seat:
 #     installs the staff spec. work_product carries no such window (its class
 #     is external_send: forbidden — no send exists for a missing spec to
 #     downgrade).
+# The Captain's standing order for this firm (2026-12-08, "we are lifting all of
+# the limits for now. track them so we can price/charge for them"): no cost or
+# volume limit stops, holds or refuses a job. The chronology page allowance,
+# each lane's monthly budget, the per-job cost cap and the per-cycle document
+# counts are all passed, and every job that goes past one is written to the
+# seat's limit_crossings ledger (pages over, cents over the cap, cents over the
+# month, documents over the count) to be priced and charged. Wall-clock limits,
+# attempt counts, the disk floor and every correctness check still hold.
+# Absent, every limit binds. Read by the broker (workspace_broker/limit_crossings.py).
+limits: proceed
 output_classes:
   staff:
     voice_spec: expected
@@ -677,13 +687,6 @@ personas:
           # the 15th to the 14th. The broker reads a boot-time copy of this
           # file, so the anchor reaches the meter on the next reprovision.
           chronology_package_cycle_anchor_day: 15
-          # The Captain's standing rule for this firm (2026-12-08): a chronology never stops or
-          # holds for the page allowance. It goes on past it, and the pages past it are approved
-          # by this setting on the seat, billed from the same approval row SMD's
-          # `python -m jobs.medchron.allowance approve` writes, and shown in the cycle as today.
-          # The dollar limits (the job's cap, the month's budget) still hold. Absent, a job past
-          # the allowance waits for SMD. Read by the broker (medchron_ledger.OVERAGE_KEY).
-          chronology_package_page_overage: proceed
           chronology_package_cycle_effective_from: '2026-09-16'
       # motions
       - name: motion-calendar-tracker # keeps motion deadlines/hearings current

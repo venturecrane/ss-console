@@ -43,7 +43,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from . import job_lanes, job_notes, spend, verdict as verdict_mod
+from . import job_lanes, job_notes, limit_report, spend, verdict as verdict_mod
 from .broker_client import BrokerClient, BrokerError
 from .firm_inputs import pin_env
 from .matter import store as page_store_mod
@@ -201,6 +201,10 @@ class LitigationLane(DraftingLane):
             )
         used, allowance = int(state.get("used") or 0), int(state.get("allowance") or 0)
         if used < allowance:
+            return None
+        if limit_report.lifted(self.job_dir(job_id)):
+            # Under the seat's limits: proceed the list runs, recorded as past the count.
+            limit_report.counted(self, job_id)
             return None
         return (
             f"list_allowance: {used} of the {allowance} status lists included in {state.get('cycle') or 'this cycle'} "

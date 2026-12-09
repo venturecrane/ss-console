@@ -1,4 +1,4 @@
-"""A firm whose chronology settings carry ``chronology_package_page_overage: proceed`` never waits on the page
+"""A firm whose customer.yaml carries ``limits: proceed`` never waits on the page
 allowance (the Captain's standing rule for one firm, 2026-12-08): the workspace's ``approve-standing`` writes the
 approval SMD's ``allowance approve`` writes, for the job's pages past the allowance, attributed to the setting,
 once. Without the setting it is refused and the job waits as before.
@@ -16,18 +16,15 @@ from lifecycle_matrix import Life
 from test_medchron_workspace_job import BY, REC, _billed, _fill, _newest, _scene, _waiting
 
 from jobs.medchron import allowance, deliver_by_smd as dbs, workspace_job as wj
-from workspace_broker.medchron_ledger import OVERAGE_KEY, SKILL_NAME
+from workspace_broker.limit_crossings import KEY
 
 
 def _set_overage(life: Life, value: str | None) -> None:
     path = life.run.seat.root / "customer.yaml"
     doc = yaml.safe_load(path.read_text(encoding="utf-8"))
-    for persona in doc["personas"]:
-        for skill in persona["skills"]:
-            if skill["name"] == SKILL_NAME:
-                settings = dict(skill.get("settings") or {})
-                settings.pop(OVERAGE_KEY, None)
-                skill["settings"] = {**settings, **({OVERAGE_KEY: value} if value else {})}
+    doc.pop(KEY, None)
+    if value:
+        doc[KEY] = value
     path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
 
 
