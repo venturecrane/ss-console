@@ -1,0 +1,330 @@
+"""Whether a drafted response keeps the firm's own formatting: code's check, never an agent's judgment.
+
+WHY (2026-12-09). The first live discovery responses on the workspace route came back from the attorney:
+some paragraphs were not double spaced where required, and the headings were not underlined. The drafter
+builds the Word file itself on the firm's base, and a paragraph added with python-docx's default takes the
+Normal style, so it loses the line spacing and underline the base set on the paragraph itself. Nothing
+checked it.
+
+WHAT IT CHECKS. Each body paragraph (tables, the caption and signature, are left out) is given a role by
+code: a request's heading ("REQUEST FOR PRODUCTION NO. 3:"), a response's heading ("RESPONSE TO ..."), the
+request's text under its heading, and the response's paragraphs under theirs, up to the closing ("DATED",
+the verification, the proof of service or the index of exhibits). For each, its effective line spacing in
+lines (direct formatting, then the paragraph style and the styles it is based on, then the document's
+defaults) and for a heading whether its words are underlined (the run, its character style, the paragraph
+style, the defaults). The firm's examples give each role's values the same way: each example's
+own most common value for the role is one the firm uses. A drafted paragraph whose value is none the firm
+uses is a finding, named by the item it is under and the firm's value. A role the firm's files never show
+is not checked. A firm whose examples are single spaced passes single spaced.
+
+THE EXAMPLES ARE THE REFERENCE, NOT THE BASE (measured on the firm's workspace, 2026-12-09): the base for
+responses is a frame (caption and frame, no request or response items, its headings not underlined), and
+the firm's finished examples are double spaced where required with underlined headings. So each role's
+value is the one most of the examples use; examples split evenly on a role hold the job before any paid run
+(documents/job.py, the library step), never a guess.
+
+The standard library only: the pack may not import python-docx (code_checks.py).
+"""
+
+from __future__ import annotations
+
+import io
+import re
+import zipfile
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+from xml.etree import ElementTree
+
+CODE = "format_differs"
+#: The examples split evenly on a role: held before any paid run (the library step).
+UNSETTLED = "format_unsettled"
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+#: Word's single line, in twentieths of a point.
+SINGLE = 240
+#: A request's or a response's heading, at the start of its paragraph.
+HEADING = re.compile(
+    r"^\s*(RESPONSE\s+TO\s+)?((SPECIAL|FORM|SUPPLEMENTAL)\s+)?"
+    r"(INTERROGATOR(?:Y|IES)|REQUESTS?\s+FOR\s+(?:PRODUCTION|ADMISSION|INSPECTION)(?:\s+OF\s+DOCUMENTS)?"
+    r"|DEMAND\s+FOR\s+(?:PRODUCTION|INSPECTION))"
+    r"\s*(?:NO\.?|NUMBER)\s*[\d.]*\d\s*:?",
+    re.IGNORECASE,
+)
+#: Where the items end: nothing after these is given a role.
+CLOSING = re.compile(r"^\s*(DATED|VERIFICATION|PROOF\s+OF\s+SERVICE|INDEX\s+OF\s+EXHIBITS)\b", re.IGNORECASE)
+REQUEST_HEADING, RESPONSE_HEADING, REQUEST_TEXT, RESPONSE_TEXT = (
+    "request headings",
+    "response headings",
+    "request text",
+    "response paragraphs",
+)
+HEADINGS = (REQUEST_HEADING, RESPONSE_HEADING)
+SPACING, UNDERLINE = "spacing", "underline"
+#: How many items a say names before "and N more".
+NAMED = 4
+FIX = (
+    " Give every item paragraph the paragraph properties (pPr) and run properties (rPr) of the same kind of "
+    "paragraph in the firm's example in examples/ (the base gives only the caption and frame); never add a "
+    "paragraph in python-docx's default style."
+)
+#: The most of one XML part code reads: a model-written file is untrusted (a part far past any real
+#: document's is refused rather than read).
+MAX_PART_BYTES = 64 * 1024 * 1024
+#: A declaration that could expand into more than the file holds: refused before parsing, as the overlay
+#: does without defusedxml (hermes-smd-overlay/establish_intake/safe_package.py), which the jobs venv does
+#: not carry.
+_DECLARED = re.compile(rb"<!(?:DOCTYPE|ENTITY)", re.IGNORECASE)
+
+
+@dataclass
+class Para:
+    role: str
+    item: str  # the heading of the item it is under, as written
+    spacing: float
+    underline: bool | None  # a heading's words underlined; None for any other role
+
+
+@dataclass
+class Styles:
+    by_id: dict[str, ElementTree.Element] = field(default_factory=dict)
+    p_default: ElementTree.Element | None = None
+    r_default: ElementTree.Element | None = None
+    para_default: str | None = None
+
+
+def _xml(parts: zipfile.ZipFile, name: str) -> ElementTree.Element | None:
+    """One part of an untrusted Word file, or None: too large, or declaring a DOCTYPE or an entity, is refused
+    before expat reads it (expat resolves no external entity)."""
+    try:
+        if parts.getinfo(name).file_size > MAX_PART_BYTES:
+            return None
+        data = parts.read(name)
+    except (KeyError, zipfile.BadZipFile, OSError):
+        return None
+    if _DECLARED.search(data):
+        return None
+    try:
+        return ElementTree.fromstring(data)  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
+    except ElementTree.ParseError:
+        return None
+
+
+def _styles(root: ElementTree.Element | None) -> Styles:
+    out = Styles()
+    if root is None:
+        return out
+    defaults = root.find(f"{_W}docDefaults")
+    if defaults is not None:
+        out.p_default = defaults.find(f"{_W}pPrDefault/{_W}pPr")
+        out.r_default = defaults.find(f"{_W}rPrDefault/{_W}rPr")
+    for style in root.findall(f"{_W}style"):
+        sid = style.get(f"{_W}styleId")
+        if sid:
+            out.by_id[sid] = style
+            if style.get(f"{_W}type") == "paragraph" and style.get(f"{_W}default") in ("1", "true", "on"):
+                out.para_default = sid
+    return out
+
+
+def _chain(styles: Styles, sid: str | None) -> Iterator[ElementTree.Element]:
+    """A style and every style it is based on, nearest first; a loop ends the chain."""
+    seen: set[str] = set()
+    while sid and sid not in seen and sid in styles.by_id:
+        seen.add(sid)
+        style = styles.by_id[sid]
+        yield style
+        based = style.find(f"{_W}basedOn")
+        sid = based.get(f"{_W}val") if based is not None else None
+
+
+def _val(el: ElementTree.Element | None, tag: str, attr: str) -> str | None:
+    found = el.find(f"{_W}{tag}") if el is not None else None
+    return found.get(f"{_W}{attr}") if found is not None else None
+
+
+def _para_style(p: ElementTree.Element, styles: Styles) -> str | None:
+    return _val(p.find(f"{_W}pPr"), "pStyle", "val") or styles.para_default
+
+
+def spacing_of(p: ElementTree.Element, styles: Styles) -> float:
+    """A paragraph's line spacing in lines, to the half line (an exact 24 point line is two at 12 point)."""
+    layers = [p.find(f"{_W}pPr")] + [s.find(f"{_W}pPr") for s in _chain(styles, _para_style(p, styles))]
+    for layer in [*layers, styles.p_default]:
+        line = _val(layer, "spacing", "line")
+        if line is not None and line.lstrip("-").isdigit():
+            return round(abs(int(line)) / SINGLE * 2) / 2
+    return 1.0
+
+
+def _underlined(r: ElementTree.Element, p: ElementTree.Element, styles: Styles) -> bool:
+    r_pr = r.find(f"{_W}rPr")
+    layers = [r_pr, *(s.find(f"{_W}rPr") for s in _chain(styles, _val(r_pr, "rStyle", "val")))]
+    layers += [s.find(f"{_W}rPr") for s in _chain(styles, _para_style(p, styles))]
+    for layer in [*layers, styles.r_default]:
+        u = layer.find(f"{_W}u") if layer is not None else None
+        if u is not None:
+            return (u.get(f"{_W}val") or "single") not in ("none", "0", "false", "off")
+    return False
+
+
+def _runs(p: ElementTree.Element) -> list[tuple[ElementTree.Element, str]]:
+    return [(r, "".join(t.text or "" for t in r.iter(f"{_W}t"))) for r in p.iter(f"{_W}r")]
+
+
+def _heading_underlined(p: ElementTree.Element, styles: Styles, end: int) -> bool:
+    """Whether every run carrying the heading's words (its first ``end`` characters) is underlined."""
+    at, words = 0, []
+    for r, text in _runs(p):
+        if at < end and text.strip():
+            words.append(_underlined(r, p, styles))
+        at += len(text)
+    return bool(words) and all(words)
+
+
+def _body_paragraphs(el: ElementTree.Element) -> Iterator[ElementTree.Element]:
+    """The body's paragraphs in order, outside tables (a content control's are its own)."""
+    for child in el:
+        if child.tag == f"{_W}p":
+            yield child
+        elif child.tag != f"{_W}tbl":
+            yield from _body_paragraphs(child)
+
+
+def paragraphs(data: bytes) -> list[Para] | None:
+    """Each body paragraph that has a role, in order; None when ``data`` is not a readable Word file."""
+    try:
+        parts = zipfile.ZipFile(io.BytesIO(data))
+    except (zipfile.BadZipFile, OSError):
+        return None
+    root = _xml(parts, "word/document.xml")
+    body = root.find(f"{_W}body") if root is not None else None
+    if body is None:
+        return None
+    styles = _styles(_xml(parts, "word/styles.xml"))
+    out: list[Para] = []
+    item, under = "", ""
+    for p in _body_paragraphs(body):
+        text = "".join(t for _r, t in _runs(p))
+        if not text.strip():
+            continue
+        if CLOSING.match(text):
+            break
+        head = HEADING.match(text)
+        if head:
+            item = " ".join(head.group(0).split()).rstrip(":")
+            role = RESPONSE_HEADING if head.group(1) else REQUEST_HEADING
+            under = RESPONSE_TEXT if head.group(1) else REQUEST_TEXT
+            out.append(Para(role, item, spacing_of(p, styles), _heading_underlined(p, styles, head.end())))
+        elif under:
+            out.append(Para(under, item, spacing_of(p, styles), None))
+    return out
+
+
+def _uses(paras: list[Para]) -> dict[tuple[str, str], Any]:
+    """One document's own most common value for each role and property; a document tied within itself on
+    one has no value for it."""
+    counts: dict[tuple[str, str], Counter[Any]] = {}
+    for para in paras:
+        counts.setdefault((para.role, SPACING), Counter())[para.spacing] += 1
+        if para.underline is not None:
+            counts.setdefault((para.role, UNDERLINE), Counter())[para.underline] += 1
+    return {key: top for key, counter in counts.items() if (top := _majority(counter)) is not None}
+
+
+def _majority(counter: Counter[Any]) -> Any:
+    """The one value counted more than any other, or None when two share the most."""
+    ranked = counter.most_common(2)
+    if not ranked or (len(ranked) == 2 and ranked[0][1] == ranked[1][1]):
+        return None
+    return ranked[0][0]
+
+
+@dataclass(frozen=True)
+class Firm:
+    """What the firm's examples settle for each role and property, and what they leave unsettled."""
+
+    settled: dict[tuple[str, str], Any]
+    unsettled: tuple[tuple[str, str], ...]
+
+
+def firm_uses(examples: Iterable[bytes]) -> Firm:
+    """Each role's value as the firm's examples give it: the value most of them use (each example's own most
+    common one). Examples split evenly on a role leave it unsettled: never a guess."""
+    votes: dict[tuple[str, str], Counter[Any]] = {}
+    for data in examples:
+        for key, value in _uses(paragraphs(data) or []).items():
+            votes.setdefault(key, Counter())[value] += 1
+    settled = {key: top for key, counter in votes.items() if (top := _majority(counter)) is not None}
+    return Firm(settled, tuple(sorted(k for k in votes if k not in settled)))
+
+
+def unsettled_why(firm: Firm) -> str:
+    """The roles the examples disagree on, in words, for a job held before any paid run."""
+    said = ", ".join(f"{prop} of the {role}" for role, prop in firm.unsettled)
+    return f"the firm's examples disagree on the {said}, with no majority"
+
+
+def _spacing(value: float) -> str:
+    return {1.0: "single", 1.5: "one and a half", 2.0: "double"}.get(value, f"{value:g}-line") + " spacing"
+
+
+def _say(role: str, prop: str, items: list[str], firm: Any) -> str:
+    named = list(dict.fromkeys(items))
+    more = f" and {len(named) - NAMED} more" if len(named) > NAMED else ""
+    where = "; ".join(named[:NAMED]) + more
+    if prop == UNDERLINE:
+        firm_does = "underline them" if firm else "do not underline them"
+        wrong = "are not underlined" if firm else "are underlined"
+        return f"The {role} at {where} {wrong}; the firm's finished examples {firm_does}.{FIX}"
+    return (
+        f"The {role} under {where} do not use the firm's line spacing: its finished examples use {_spacing(firm)}.{FIX}"
+    )
+
+
+def findings(file: str, data: bytes, firm: Firm) -> list[dict[str, Any]]:
+    """One finding per role and property of a drafted Word file that differs from what the examples settle."""
+    off: dict[tuple[str, str], list[str]] = {}
+    for para in paragraphs(data) or []:
+        for prop, value in ((SPACING, para.spacing), (UNDERLINE, para.underline)):
+            want = firm.settled.get((para.role, prop))
+            if value is not None and want is not None and value != want:
+                off.setdefault((para.role, prop), []).append(para.item or "the opening")
+    return [
+        {
+            "file": file,
+            "request": None,
+            "code": CODE,
+            "rule": None,
+            "say": _say(role, prop, items, firm.settled[(role, prop)]),
+        }
+        for (role, prop), items in off.items()
+    ]
+
+
+def references(*folders: Path | None) -> list[bytes]:
+    """The Word files in the given folders (the firm's examples); a folder that cannot be read gives none."""
+    out = []
+    for folder in folders:
+        try:
+            files = sorted(folder.iterdir()) if folder is not None else []
+        except OSError:
+            continue
+        out += [p.read_bytes() for p in files if p.suffix.lower() == ".docx" and p.is_file()]
+    return out
+
+
+def document_findings(
+    documents: list[dict[str, Any]], read: Callable[[dict[str, Any]], bytes], examples: list[bytes]
+) -> list[dict[str, Any]]:
+    """Code's findings on every made Word file, against the firm's examples; ``read(ref)`` gives a file's bytes."""
+    firm = firm_uses(examples)
+    if not firm.settled:
+        return []
+    return [
+        f
+        for d in documents
+        if str(d.get("name", "")).lower().endswith(".docx")
+        for f in findings(str(d["name"]), read(d), firm)
+    ]
