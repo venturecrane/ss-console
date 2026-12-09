@@ -428,14 +428,14 @@ def test_whole_matters_fill_a_slot_to_twenty_and_a_larger_matter_is_never_split(
 def test_past_the_firms_cap_the_slot_goes_on_only_under_the_seats_limits_proceed(tmp_path: Path, stamp: dict) -> None:
     """The Captain, 2026-12-08: "we are lifting all of the limits for now. track them so we can price/charge
     for them." Three reads of $0.001 against a $0.002 cap: the queue file's ``limits: proceed`` lets the slot
-    go on to its delivery and records the cost past the cap on the seat; without it the slot stops at the cap."""
+    go on to its delivery; without it the slot stops at the cap. Either way its cap goes on its row."""
     script = {r: {1: [offer()], 2: [RECITED]} for r in (1, 2, 3)}
     seat, readers = Seat(), Readers(script)
     env = {**ENVELOPE, "per_job_cap_usd": 0.002, **stamp}
     end = _lane().run(JOB, home=tmp_path / JOB, seat=seat, make_worker=lambda: readers, cap_usd=50.0, envelope=env)
-    crossed = [a for op, a in seat.calls if op == "crossed"]
+    measured = [(a["lane"], a["job"], a["limits"]) for op, a in seat.calls if op == "measures"]
+    assert measured == [("negotiation", JOB, {"cap_cents": 0})]  # $0.002, in whole cents
     if stamp:
         assert end == "delivered" and len(readers.keys) == 3
-        assert [(c["lane"], c["job"], c["figures"]["cents_over_cap"]) for c in crossed] == [("negotiation", JOB, 1)]
     else:
-        assert end != "delivered" and crossed == []
+        assert end != "delivered"

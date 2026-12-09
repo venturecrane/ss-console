@@ -246,9 +246,9 @@ CREATE VIEW obstacles AS
     FROM help_requests;
 """
 
-# The seat's ``limits: proceed`` (Captain, 2026-12-08; core/spend.py ``set_proceed``): set, no reservation
-# is refused for the job's cap or the month's allowance, and what the job went past is read off its rows
-# (``spend.crossed``). 0 on every file made before it: every limit binds, as it did.
+# The seat's ``limits.mode: proceed`` (Captain, 2026-12-08; core/spend.py ``set_proceed``): set, no reservation
+# is refused for the job's cap or the month's allowance, and what the job went past is read on the seat
+# (workspace_broker/job_measures.py). 0 on every file made before it: every limit binds, as it did.
 _V4 = """
 ALTER TABLE allowance ADD COLUMN proceed INTEGER NOT NULL DEFAULT 0;
 """

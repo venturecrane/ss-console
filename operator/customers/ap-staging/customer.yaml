@@ -49,9 +49,20 @@ firm_identity:
 seat:
   kind: preprod
   product: operator
-# Its client's standing order (2026-12-08): no cost or volume limit stops a job;
-# every crossing is recorded. Carried here so the release is rehearsed first.
-limits: proceed
+# The twin carries its client's limits setting (2026-12-08), so the release that
+# turns it on is rehearsed here first.
+# The Captain's standing order for the firm this seat twins (2026-12-08, "we are lifting all of
+# the limits for now. track them so we can price/charge for them"): no cost or
+# volume limit stops, holds or refuses a job. The chronology page allowance,
+# each lane's monthly budget, the per-job cost cap and the per-cycle document
+# counts are all passed. Every job's row keeps its measurements and the limits
+# it ran under, so what it went past is read and charged
+# (python3 -m workspace_broker.job_measures --month YYYY-MM). Wall-clock limits,
+# attempt counts, the disk floor, the seat's daily cost stop and every
+# correctness check still hold. Absent, every limit binds. Read by the broker
+# (workspace_broker/job_measures.py).
+limits:
+  mode: proceed
 output_classes:
   staff:
     voice_spec: expected

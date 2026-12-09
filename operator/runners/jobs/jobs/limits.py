@@ -27,15 +27,14 @@ Page counts are fine: they are the metered unit and the firm authored the
 allowance. The figures themselves live where a person can read them: the run's
 state file, ``log-<stage>.txt``, and the job's console row.
 
-LIFTED (Captain, 2026-12-08: "we are lifting all of the limits for now. track
-them so we can price/charge for them"). A job queued under the seat's
-``limits: proceed`` (the broker's ``limit_crossings``) runs with ``JOBS_LIMITS``
-set to ``proceed`` by the daemon. Its limits are then ``lifted``: none of the
-three raises. They are written instead, as they stood when the job ran, to the
-file the daemon names in ``JOBS_LIMITS_FILE`` (:func:`keep`), with the pages a
-lifted page check let through; the daemon prices the job's final spend against
-them and records what it went past (``limit_report``). Without the variable,
-every limit binds exactly as before.
+KEPT AND LIFTED (Captain, 2026-12-08: "we are lifting all of the limits for
+now. track them so we can price/charge for them"). Every job keeps its limits as
+they stood, and the pages its page check counted, in the file the daemon names
+in ``JOBS_LIMITS_FILE`` (:func:`keep`); the daemon puts them on the job's row
+(``job_measures``), where the seat's read derives what a job went past. A job
+queued under the seat's ``limits.mode: proceed`` also runs with ``JOBS_LIMITS``
+set to ``proceed``: its limits are ``lifted`` and none of the three raises.
+Without that variable every limit binds exactly as before.
 """
 
 from __future__ import annotations
@@ -52,12 +51,12 @@ CAP_SETTING = "per_job_cap_usd"
 #: The child's variable that lifts the limits, and its one value.
 LIFT_ENV = "JOBS_LIMITS"
 LIFT = "proceed"
-#: The child's variable naming the file its lifted limits are kept in.
+#: The child's variable naming the file its limits are kept in.
 FILE_ENV = "JOBS_LIMITS_FILE"
 
 
 def env_lifted() -> bool:
-    """True only when the daemon started this child under the seat's ``limits: proceed``."""
+    """True only when the daemon started this child under the seat's ``limits.mode: proceed``."""
     return os.environ.get(LIFT_ENV) == LIFT
 
 
@@ -108,18 +107,16 @@ class Limits:
     #: ``per_job_cap_usd`` says so; the setting name still leads the reason, so
     #: every reader that keys on it (hold_class, work-health) reads it unchanged.
     cap_label: str = "the job's cost cap"
-    #: Under the seat's ``limits: proceed``: no check raises (module docstring).
+    #: Under the seat's ``limits.mode: proceed``: no check raises (module docstring).
     lifted: bool = False
 
     def stood(self) -> dict[str, Any]:
-        """The limits as they stood for this job, in cents (what a lifted job is priced against)."""
+        """The limits as they stood for this job, in cents and pages (``job_measures``)."""
         out: dict[str, Any] = {
             "cap_cents": _cents(self.cap_usd),
             "budget_cents": _cents(self.monthly_budget_usd),
             "month_cents_used": int(self.month_cents_used or 0),
         }
-        if self.allowance_month:
-            out["month"] = str(self.allowance_month)[:7]
         if self.allowance_remaining_pages is not None:
             out["pages_left"] = int(self.allowance_remaining_pages)
         return out
@@ -178,9 +175,8 @@ class Limits:
         the two cost limits below bind exactly as they always did."""
         if self.allowance_remaining_pages is not None:
             remaining = self.allowance_remaining_pages
-            if pages > remaining + approved_pages and self.lifted:
-                keep(self, pages=pages)
-            elif pages > remaining + approved_pages:
+            keep(self, pages=pages)
+            if pages > remaining + approved_pages and not self.lifted:
                 raise LimitHold(
                     ALLOWANCE_SETTING,
                     f"{ALLOWANCE_SETTING}: the matter's file is {pages:,} pages and {remaining:,} pages "
@@ -248,11 +244,10 @@ class Limits:
 
 
 def keep(limits: Limits, *, pages: int | None = None) -> None:
-    """Write a lifted job's limits as they stood (and the pages a lifted page
-    check let through, the largest seen) to ``JOBS_LIMITS_FILE``. Nothing
-    without that variable or when the limits bind."""
+    """Write the job's limits as they stood (and the pages its page check
+    counted, the largest seen) to ``JOBS_LIMITS_FILE``; nothing without it."""
     path = os.environ.get(FILE_ENV)
-    if not limits.lifted or not path:
+    if not path:
         return
     target = Path(path)
     try:

@@ -1,4 +1,4 @@
-"""A firm whose customer.yaml carries ``limits: proceed`` never waits on the page
+"""A firm whose customer.yaml carries ``limits.mode: proceed`` never waits on the page
 allowance (the Captain's standing rule for one firm, 2026-12-08): the workspace's ``approve-standing`` writes the
 approval SMD's ``allowance approve`` writes, for the job's pages past the allowance, attributed to the setting,
 once. Without the setting it is refused and the job waits as before.
@@ -16,7 +16,7 @@ from lifecycle_matrix import Life
 from test_medchron_workspace_job import BY, REC, _billed, _fill, _newest, _scene, _waiting
 
 from jobs.medchron import allowance, deliver_by_smd as dbs, workspace_job as wj
-from workspace_broker.limit_crossings import KEY
+from workspace_broker.job_measures import KEY, MODE
 
 
 def _set_overage(life: Life, value: str | None) -> None:
@@ -24,7 +24,7 @@ def _set_overage(life: Life, value: str | None) -> None:
     doc = yaml.safe_load(path.read_text(encoding="utf-8"))
     doc.pop(KEY, None)
     if value:
-        doc[KEY] = value
+        doc[KEY] = {MODE: value}
     path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
 
 

@@ -154,6 +154,9 @@ const EXPECTED_VERBS = [
   'job_idem_complete',
   'job_list',
   'job_list_claimable',
+  // Every job's measurements and the limits it ran under, on its lane's row
+  // (job_measures.py, Captain 2026-12-08). Root only: the daemon and the workspace.
+  'job_measures_record',
   // A code-sent job's reply sent by the broker for the runner daemon
   // (job_notes.py): a held, failed or waiting drafting job's note. Root only.
   'job_note_send',
@@ -169,9 +172,6 @@ const EXPECTED_VERBS = [
   'library_setup_accept_submit',
   'library_setup_choose',
   'library_setup_submit',
-  // What a job under the seat's limits: proceed went past (limit_crossings.py,
-  // Captain 2026-12-08). Root only: the runner daemon and the workspace route.
-  'limits_crossed_record',
   // The litigation status job's request edge (litigation_verbs.py): submit's
   // table gate admits gateway, agent and root because it has two forms (the
   // handler pins a request to gateway-or-root and a scheduled run to the cron

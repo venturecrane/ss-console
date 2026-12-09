@@ -116,7 +116,7 @@ def test_pages_past_what_the_seat_now_allows_wait_and_nothing_is_filed(tmp_path:
     seat = ChronSeat(pages_left=2)
     assert _finish(tmp_path, seat, dry) == "waiting_allowance:5_pages,2_left,0_approved"
     assert "file" not in seat.ops and seat.delivered is None
-    # A seat whose customer.yaml sets ``limits: proceed``: the setting approves, the finish files.
+    # A seat whose customer.yaml sets ``limits.mode: proceed``: the setting approves, the finish files.
     standing = ChronSeat(pages_left=2)
     standing.overage = "proceed"
     assert _finish(tmp_path, standing, dry) == "delivered"
@@ -129,17 +129,16 @@ def test_pages_past_what_the_seat_now_allows_wait_and_nothing_is_filed(tmp_path:
 def test_a_finish_past_the_cost_limits_files_under_the_setting_and_records_what_it_passed(
     tmp_path: Path, dry: Path
 ) -> None:
-    """Without the seat's ``limits: proceed`` a finish over the job's cap is held (``cost_limit:``); with it the
-    finish files and what it passed is recorded on the seat (the Captain, 2026-12-08)."""
+    """Without the seat's ``limits.mode: proceed`` a finish over the job's cap is held (``cost_limit:``); with it the
+    finish files, and its limits as they stood go on its row (the Captain, 2026-12-08)."""
     held = ChronSeat(cap_usd=0.0)
     assert _finish(tmp_path, held, dry) == "cost_limit:per_job_cap"
     lifted = ChronSeat(cap_usd=0.0, budget_usd=0.0)
     lifted.overage = "proceed"
     assert _finish(tmp_path, lifted, dry) == "delivered"
-    (crossed,) = [a for op, a in lifted.calls if op == "crossed"]
-    assert crossed["lane"] == "medchron" and crossed["job"] == JOB
-    figures = crossed["figures"]
-    assert figures["cents"] > 0 and figures["cents_over_cap"] == figures["cents_over_month"] == figures["cents"]
+    (got,) = [a for op, a in lifted.calls if op == "measures"]
+    assert (got["lane"], got["job"], got["measures"]) == ("medchron", JOB, {"pages": 5})
+    assert got["limits"]["cap_cents"] == 0 and got["limits"]["budget_cents"] == 0
 
 
 def test_the_command_line_hands_a_finish_to_finish_from(monkeypatch: pytest.MonkeyPatch) -> None:

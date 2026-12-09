@@ -80,7 +80,7 @@ import sqlite3
 from typing import Any
 
 from .audit_ledger import _iso_utc, _ulid
-from . import limit_crossings
+from . import job_measures
 from . import drafting_attachments, drafting_new_ask, drafting_progress, drafting_waiting
 from .cycle_window import cycle_window
 from .lane_ledger import RecentJobs, ReplyOnce, SpendMeter, StateRecord, require_cents
@@ -539,14 +539,14 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         try:
             conn.execute("BEGIN IMMEDIATE")
             self._collisions(conn, env, klass, revise)
-            over = False
+            counted: dict[str, int] | None = None
             if allowance is not None and revise is None:
                 window = cycle_window(now, anchor_day, effective_from)
                 used = self._used(conn, window.start, window.end)
-                # Under the seat's ``limits: proceed`` a draft past the count is
-                # queued and written as a crossing (limit_crossings.py).
-                over = used >= allowance and limit_crossings.lifted()
-                if used >= allowance and not over:
+                # The count as it stood goes on the job's row (job_measures.py); under the
+                # seat's ``limits.mode: proceed`` a draft past it is queued all the same.
+                counted = {"count_allowance": allowance, "count_used": used}
+                if used >= allowance and not job_measures.lifted():
                     conn.rollback()
                     raise SubmitRefused(
                         f"this cycle's drafting allowance is spent ({used} of {allowance} in {window.label})"
@@ -571,8 +571,8 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                 ),
             )
             drafting_new_ask.record(conn, job_id, env["request_text"])
-            if over:
-                limit_crossings.write(conn, limit_crossings.counted("drafting", job_id, now), now)
+            if counted is not None:
+                job_measures.write(conn, "drafting", job_id, None, counted)
             conn.commit()
         finally:
             conn.close()

@@ -50,7 +50,7 @@ from .matter.store import ENV as PAGE_STORE_ENV
 from .seat_probes import CGROUP_ROOT, memory_cap_mode, sticky_level
 
 from . import child as child_mod, job_lanes, lane_proof, proof_run, quiesce, requeue, rewake, smd_stop, wake_grace
-from . import limit_report, release_drain, resume as resume_mod, retention, run_record, spend, verdict as verdict_mod
+from . import job_measures, release_drain, resume as resume_mod, retention, run_record, spend, verdict as verdict_mod
 from .back_off import BackOff
 from .proof import watch as proof_watch
 from . import seat_layout
@@ -356,7 +356,7 @@ class Daemon(BackOff):
             self._after_ending(job_id)
             return "interrupted"
         state = self._report(job_id, code, out or "")
-        limit_report.send(self, job_id, jd)  # what a job under the seat's limits: proceed went past
+        job_measures.send(self, job_id, jd)  # the job's measurements and limits, on its row
         self._after_ending(job_id)
         return state
 
@@ -385,7 +385,7 @@ class Daemon(BackOff):
         (smokeball_connector/write_record.py)."""
         out = {k: v for k, v in os.environ.items() if k in CHILD_ENV_PASS or k in self.ENV_PASS}
         out.update(self.child_env, JOBS_DAEMON_JOB_ID=str(job_id))
-        out.update({**self._lane_env(job_id), **limit_report.child_env(jd)})  # limit_report: limits: proceed
+        out.update({**self._lane_env(job_id), **job_measures.child_env(jd)})  # its limits kept (and lifted)
         out.setdefault("JOBS_SEAT", "client")
         out.setdefault("PATH", "/usr/bin:/bin")
         out.setdefault("HOME", str(jd))

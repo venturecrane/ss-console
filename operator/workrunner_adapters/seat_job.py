@@ -77,7 +77,7 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
-from workrunner_adapters import limits_crossed
+from workrunner_adapters import job_measures
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.sitting_end import deferred_ending, marker
 from workrunner_adapters.seat_doorway import SeatDoorway as SeatDoorway
@@ -207,8 +207,7 @@ def run_runner(home: Path, kind: str, job: dict[str, Any], doorway: SeatDoorway,
         submit_key=str(job["job_id"]),
         cost_cap_micros=int(cap_usd * 1_000_000),
     )
-    lifted = limits_crossed.lifted(job)
-    spend.set_proceed(st, lifted)  # the seat's limits: proceed, as the queue file carries it
+    spend.set_proceed(st, job_measures.lifted(job))  # the seat's limits.mode: proceed, as the queue file carries it
     runner = Runner(Runtime(st, registry, ports, state), slots=1)
     runner.start()
     try:
@@ -216,8 +215,7 @@ def run_runner(home: Path, kind: str, job: dict[str, Any], doorway: SeatDoorway,
         _drive(runner, st, job_id, STARTED + WALL_S - DELIVER_MARGIN_S)
     finally:
         runner.close()
-    if lifted:
-        limits_crossed.report(doorway.seat, "drafting", str(job["job_id"]), limits_crossed.of_store(st, job_id))
+    job_measures.report(doorway.seat, "drafting", str(job["job_id"]), limits={"cap_cents": job_measures.cents(cap_usd)})
     return ending(st.conn, job_id, first)
 
 

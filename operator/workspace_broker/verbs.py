@@ -64,7 +64,7 @@ from . import (
     delivery_proof,
     help_signals,
     job_notes,
-    limit_crossings,
+    job_measures,
     mailbox_keeper_verbs,
     msgraph_drafts,
     note_verbs,
@@ -181,8 +181,8 @@ VERBS: tuple[Verb, ...] = (
     Verb("config_write_append", _only(ROOT), audit_verbs.config_write_append),
     # SMD records that a stopped drafting job gets no hand filing, and why (2026-12-02).
     Verb("hand_filing_none_append", _only(ROOT), audit_verbs.hand_filing_none_append),
-    # Every job that went past a limit under the seat's ``limits: proceed`` (limit_crossings.py).
-    Verb("limits_crossed_record", _only(ROOT), limit_crossings.record_verb),
+    # Every job's measurements and the limits it ran under (job_measures.py).
+    Verb("job_measures_record", _only(ROOT), job_measures.record_verb),
     Verb("escalation_event_append", _only(AGENT), _escalation),
     # Case-manager casework ledger (proposals, verdicts, task writes).
     Verb("casework_event_append", _only(AGENT), casework_verbs.append_casework_event),

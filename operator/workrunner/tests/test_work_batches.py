@@ -114,7 +114,6 @@ print(json.dumps({
     "result": json.loads(row[0]) if row else None,
     "events": reasons,
     "spent": spend.spend_of(st.conn, 1),
-    "crossed": spend.crossed(st.conn, 1),
     "deferral": work.deferral(st.conn, 1),
 }))
 """

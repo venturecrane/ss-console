@@ -429,17 +429,20 @@ class RealSeat(ChronOps, NegotiationOps):
         finally:
             self._root(["rm", "-f", path])
 
-    def op_crossed(self, lane: str, job: str, month: str, figures: dict[str, Any]) -> dict[str, Any]:
-        """What a job under the seat's ``limits: proceed`` went past, recorded on the seat (limits_crossed.py)."""
-        argv = [self.layout["JOBS_PYTHON"], "-m", "jobs.limit_report", lane, job, "--month", month]
-        done = self._root([*argv, "--figures", json.dumps(figures, sort_keys=True)])
+    def op_measures(
+        self, lane: str, job: str, limits: dict[str, Any], measures: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """A job's limits as they stood (and measurements), on its seat row (job_measures.py)."""
+        argv = [self.layout["JOBS_PYTHON"], "-m", "jobs.job_measures", lane, job]
+        argv += ["--limits", json.dumps(limits, sort_keys=True)]
+        done = self._root(argv + (["--measures", json.dumps(measures, sort_keys=True)] if measures else []))
         try:
             got = json.loads(done.stdout.decode("utf-8", "replace").strip().splitlines()[-1])
         except (ValueError, IndexError):
             got = {}
         if done.returncode == 0 and isinstance(got, dict) and got.get("ok"):
             return {"ok": True, "written": bool(got.get("written"))}
-        return {"ok": False, "error": f"crossed_exit_{done.returncode}"}
+        return {"ok": False, "error": f"measures_exit_{done.returncode}"}
 
     def op_deliver(self, job: str, record: dict[str, Any], confirm: str | None) -> dict[str, Any]:
         path = f"/tmp/workrunner-record-{job}.json"

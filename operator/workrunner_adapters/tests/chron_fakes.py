@@ -231,8 +231,10 @@ class ChronSeat:
         self.approved = max(self.approved, need)
         return {"ok": True, **({"already": True} if already else {"approved_pages": self.approved})}
 
-    def op_crossed(self, lane: str, job: str, month: str, figures: dict[str, Any]) -> dict[str, Any]:
-        """What a job under the seat's limits: proceed went past (seat_calls ``op_crossed``), as recorded."""
+    def op_measures(
+        self, lane: str, job: str, limits: dict[str, Any], measures: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """A job's limits and measurements on its seat row (seat_calls ``op_measures``), as recorded."""
         return {"ok": True, "written": True}
 
     def op_pull_matter(self, matter_id: str, dest: str) -> dict[str, Any]:

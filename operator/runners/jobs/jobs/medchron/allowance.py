@@ -400,9 +400,9 @@ def _plan_workspace_approve(
     }
 
 
-#: Who approved an overage the firm's standing setting approved (``limit_crossings``): the
+#: Who approved an overage the firm's standing setting approved (``workspace_broker.job_measures``): the
 #: setting, never a person, on the approval file and the billing row.
-STANDING_BY = "standing setting limits: proceed"
+STANDING_BY = "standing setting limits.mode: proceed"
 
 
 def approve_standing(d: Any, job_id: str, *, need: int, pages: int, left: int) -> dict[str, Any]:
@@ -417,7 +417,7 @@ def approve_standing(d: Any, job_id: str, *, need: int, pages: int, left: int) -
     from . import workspace_job
 
     if (d.broker.allowance(exclude_job_id=job_id) or {}).get("overage") != "proceed":
-        raise Refused("this seat's chronology does not carry limits: proceed")
+        raise Refused("this seat's chronology does not carry limits.mode: proceed")
     if not isinstance(need, int) or isinstance(need, bool) or need <= 0:
         raise Refused("the pages past the allowance must be a positive integer")
     if approved_pages(d.job_dir(job_id)) >= need:

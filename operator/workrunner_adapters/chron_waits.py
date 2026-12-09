@@ -7,7 +7,7 @@ progress line), and with the same ending every sitting until its cause is gone (
 - ``over_page_allowance``: the seat row is held on the allowance with its page counts, once for those
   figures (``hold_allowance``), and the sitting ends ``waiting_allowance:<pages>_pages,<left>_left,
   <approved>_approved``. An approval SMD records, or a new cycle, re-runs the job with the new figures.
-  On a seat whose customer.yaml sets ``limits: proceed`` it never waits: the setting's
+  On a seat whose customer.yaml sets ``limits.mode: proceed`` it never waits: the setting's
   approval of exactly the pages past the allowance is recorded on the seat (``approve_standing``), billed
   as SMD's would be, and the job goes on in the same sitting. The dollar limits still hold.
 - ``example_needed``: ``needs_smd:example_needed`` until the firm's library holds a base and an example.
@@ -146,12 +146,12 @@ def saved_counts(s: Sitting) -> dict[str, Any]:
     return {}
 
 
-#: The firm's standing instruction past the allowance (workspace_broker/limit_crossings.py).
+#: The seat's limits setting as the chronology's facts carry it (workspace_broker/job_measures.py).
 OVERAGE_PROCEED = "proceed"
 
 
 def overage_proceeds(s: Sitting) -> bool:
-    """Whether the seat's chronology carries ``limits: proceed``."""
+    """Whether the seat's chronology carries ``limits.mode: proceed``."""
     return str(s.facts["limits"].get("overage") or "") == OVERAGE_PROCEED
 
 

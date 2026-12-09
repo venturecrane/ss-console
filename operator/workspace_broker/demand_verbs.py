@@ -43,7 +43,7 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 from typing import Any
 
-from . import limit_crossings
+from . import job_measures
 from . import delivery_proof, page_store_meta, review_findings_meta
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
@@ -294,7 +294,7 @@ class DemandVerbs:
                 "a demand is filed on the matter it reads, or on the firm's own authored "
                 "library matter for a rehearsal; that filing target is neither, so nothing was queued"
             )
-        if state["remaining"] <= 0 and not limit_crossings.lifted():  # the seat's limits: proceed
+        if state["remaining"] <= 0 and not job_measures.lifted():  # the seat's limits.mode: proceed
             return refused(
                 f"this cycle's demand allowance is spent ({state['used']} of {state['allowance']} in "
                 f"{state['cycle']}); nothing was queued"

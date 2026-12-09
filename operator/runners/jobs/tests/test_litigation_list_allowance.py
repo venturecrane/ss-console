@@ -43,7 +43,7 @@ class FakeClient:
         self.row = row or {}
         self.records: list[tuple[str, str, dict]] = []
         self.alerts: list[str] = []
-        self.crossed: list[dict] = []
+        self.measured: list[dict] = []
 
     def _request(self, req: dict) -> dict:
         a = req["action"]
@@ -57,8 +57,8 @@ class FakeClient:
         if a == "litigation_job_record":
             self.records.append((req["job_id"], req["state"], req["fields"]))
             return {"ok": True}
-        if a == "limits_crossed_record":
-            self.crossed.append(req)
+        if a == "job_measures_record":
+            self.measured.append(req)
             return {"ok": True, "written": True}
         if a == "delivery_proof_alert":
             self.alerts.append(req["code"])
@@ -109,6 +109,8 @@ def test_a_list_under_the_allowance_runs(tmp_path):
     _queue(lane)
     assert lane.tick() == "delivered"
     assert [s for _j, s, _f in client.records] == ["running", "delivered"]
+    # every list's row carries the count as it stood (workspace_broker/job_measures.py)
+    assert client.measured[0]["limits"] == {"count_allowance": 40, "count_used": 39}
 
 
 def test_a_list_at_the_allowance_holds_without_running_or_spending(tmp_path):
@@ -129,14 +131,15 @@ def test_a_list_at_the_allowance_holds_without_running_or_spending(tmp_path):
 
 def test_a_list_at_the_allowance_runs_under_the_seats_limits_proceed_and_is_recorded_past_the_count(tmp_path):
     """The Captain, 2026-12-08: "we are lifting all of the limits for now. track them so we can price/charge
-    for them." A list queued under the seat's ``limits: proceed`` runs past the cycle's included lists, and
-    the list past the count is recorded for billing (``limit_report.counted``); nobody is paged."""
+    for them." A list queued under the seat's ``limits.mode: proceed`` runs past the cycle's included lists, and
+    the count it ran past goes on its row (``job_measures.counted``), as every list's does; nobody is paged."""
     client = FakeClient(AT_CAP)
     lane = _lane(tmp_path, client, DELIVERS)
     _queue(lane, limits="proceed")
     assert lane.tick() == "delivered"
     assert [s for _j, s, _f in client.records] == ["running", "delivered"]
-    assert [(c["lane"], c["job_id"], c["count_over"]) for c in client.crossed] == [("litigation", JOB, 1)]
+    counted = [(c["lane"], c["job_id"], c["limits"]) for c in client.measured if "count_allowance" in c["limits"]]
+    assert counted == [("litigation", JOB, {"count_allowance": 40, "count_used": 40})]
     assert client.alerts == []
 
 
