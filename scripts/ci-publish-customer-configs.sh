@@ -3,6 +3,11 @@
 #   vaults/<slug>/customer.yaml           the object the seat boots from
 #   fleet/specs/<slug>/<sha256>.json      the compiled seat spec, content-addressed
 #   vaults/<slug>/spec-pointer.json       names that spec and signs its bytes
+#   vaults/<slug>/lane-proofs.yaml        the kinds of job the seat's own route
+#                                         runs (scripts/lib/lane-proofs-publish.sh,
+#                                         shared with the provisioner), validated by
+#                                         python -m jobs.lane_proof first, written
+#                                         before the spec that names its sha256
 # Nothing else writes these keys. The nightly reconciler
 # (ci-reconcile-r2-customer-configs.sh) only reads them and pages; provisioning
 # writes customer.yaml through the same compiler, unsigned.
@@ -18,7 +23,8 @@
 # customer.yaml as before; the spec is verified and reported, not applied.
 #
 # WHICH SEATS, each push:
-#   - every slug whose customer.yaml changed in BEFORE_SHA..AFTER_SHA, and
+#   - every slug whose customer.yaml or lane-proofs.yaml changed in
+#     BEFORE_SHA..AFTER_SHA, and
 #   - every other seat at AFTER_SHA, converged: its customer.yaml republished if
 #     R2's bytes differ from git, its spec republished if what this commit
 #     compiles differs from the published spec in anything but compiled_from.
@@ -46,6 +52,15 @@
 #     A lane whose image validates firm inputs against another schema refuses
 #     the spec only.
 #   PROOF. Every write is read back and compared byte for byte.
+#   NEWEST ONLY. Before a seat's first write and again before its customer.yaml
+#     and spec, the publisher fetches origin/main and stops, writing nothing
+#     more, when AFTER is no longer its head: a newer run publishes the newer
+#     commit, and an older run that reached R2 after it would otherwise put the
+#     older bytes back (a seat adopts lane-proofs.yaml within a poll, so a
+#     revoked kind of job would reopen). deploy.yml also runs one publisher at a
+#     time (concurrency group publish-customer-configs). A fetch that fails
+#     stops the run and fails it: whether this commit is still the newest is
+#     unknown.
 #   SIGNING. SEAT_SPEC_SIGNING_KEY absent: customer.yaml publishes as before and
 #     the spec is NOT published, with a loud warning, so main stays deployable
 #     until the environment exists.
@@ -76,7 +91,7 @@ fi
 changed=()
 while IFS= read -r _line; do
   _dir=$(seat_dir_of_path "$_line") && changed+=("$_dir")
-done < <(git diff --name-only "$BEFORE" "$AFTER" -- 'operator/customers/*/customer.yaml' || true)
+done < <(git diff --name-only "$BEFORE" "$AFTER" -- 'operator/customers/*/customer.yaml' 'operator/customers/*/lane-proofs.yaml' || true)
 seats=()
 while IFS= read -r _line; do
   case "$_line" in */customer.yaml) _dir=$(seat_dir_of_path "$_line") && seats+=("$_dir") ;; esac
@@ -111,6 +126,8 @@ assert_spec_key() {
 
 # shellcheck source=lib/seat-spec-inputs.sh
 source "${SCRIPT_DIR}/lib/seat-spec-inputs.sh"
+# shellcheck source=lib/lane-proofs-publish.sh
+source "${SCRIPT_DIR}/lib/lane-proofs-publish.sh"
 
 work_dir=$(mktemp -d)
 trap 'rm -rf "${work_dir}"' EXIT
@@ -132,6 +149,25 @@ put_and_prove() {
     return 1
   fi
   rm -f "$back"
+}
+
+# still_main_head: 0 when AFTER is still origin/main's head. Otherwise sets
+# stop_run (and fail, when origin/main could not be read) and returns 1, and
+# the caller writes nothing more.
+still_main_head() {
+  local head
+  if ! git fetch --quiet origin main; then
+    echo "::error::could not fetch origin/main to confirm ${AFTER} is still its head; publishing nothing more"
+    stop_run=1
+    fail=1
+    return 1
+  fi
+  head="$(git rev-parse FETCH_HEAD)"
+  if [[ "$head" != "$(git rev-parse "${AFTER}^{commit}")" ]]; then
+    echo "::notice::main moved on to ${head} after this run's ${AFTER}; the newer run publishes it, so this run publishes nothing more"
+    stop_run=1
+    return 1
+  fi
 }
 
 is_changed() {
@@ -178,7 +214,7 @@ publish_customer_yaml() {
 }
 
 publish_seat() {
-  local slug="$1" cfg skip head_err inputs out rc
+  local slug="$1" cfg skip head_err inputs out rc lp_rc
   cfg="operator/customers/${slug}/customer.yaml"
   # Scaffolds and decommissioned tombstones are not seats (scripts/lib/seat-dir.sh),
   # and carry placeholder values that fail validation: skipped first.
@@ -215,6 +251,22 @@ publish_seat() {
     fail=1
     return 0
   fi
+  # Lane proofs before the spec, which names their sha256, and before the
+  # image guard: a revocation closes a route, and no image can be unable to run
+  # one. A file the validator refuses holds the whole seat, so the vault never
+  # carries a spec naming bytes it does not hold.
+  still_main_head || return 0
+  lp_rc=0
+  lane_proofs_publish "$slug" "operator/customers/${slug}/lane-proofs.yaml" "$work_dir" | sed "s/^/${slug}: /" || lp_rc=$?
+  if [[ "$lp_rc" -eq 2 ]]; then
+    echo "::error::${slug}: lane-proofs.yaml upload state is unknown: it was sent but not verified (above), so the seat may adopt it; nothing else published for this seat"
+    fail=1
+    return 0
+  elif [[ "$lp_rc" -ne 0 ]]; then
+    echo "::error::${slug}: lane-proofs.yaml was not published (above); nothing else published for this seat"
+    fail=1
+    return 0
+  fi
   inputs="${work_dir}/${slug}.in"
   out="${work_dir}/${slug}.out"
   if ! seat_spec_inputs "$slug" "$inputs"; then
@@ -245,6 +297,7 @@ publish_seat() {
       return 0
       ;;
   esac
+  still_main_head || return 0
   publish_customer_yaml "$slug" "$cfg" "$key" "${inputs}/published.yaml" || fail=1
   if [[ "$rc" -eq 3 ]]; then
     refusal "$slug" "the seat spec is refused (above); the published spec stays as it was"
@@ -256,11 +309,13 @@ publish_seat() {
 }
 
 fail=0
+stop_run=0
 done_list=" "
 for slug in ${changed[@]+"${changed[@]}"} ${seats[@]+"${seats[@]}"}; do
   case "$done_list" in *" ${slug} "*) continue ;; esac
   done_list="${done_list}${slug} "
   publish_seat "$slug"
+  if [[ "$stop_run" -eq 1 ]]; then break; fi
 done
 
 exit "$fail"

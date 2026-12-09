@@ -10,21 +10,22 @@
 # operator/customers/<slug>/lane-proofs.yaml in THIS repo (lane keys, dates and
 # evidence ids only; reviewed in a PR like any config) is validated against
 # this checkout's runner (python -m jobs.lane_proof) and copied to
-# vaults/<slug>/lane-proofs.yaml; entrypoint-lane-proofs.sh fetches it into the
-# root-owned medchron tree every boot. No file: the vault copy is REMOVED (gone
-# means gone); a seat keeps the copy it last fetched (fail-static), so a lane
-# is un-proven by a revocation, never by deleting this file.
-# >>> lane-proofs-stage
-LANE_PROOFS_FILE="${REPO_ROOT}/operator/customers/${SLUG}/lane-proofs.yaml"
-if [ -f "${LANE_PROOFS_FILE}" ]; then
-  PYTHONPATH="${REPO_ROOT}/operator/runners/jobs" \
-    uv run --quiet --with pyyaml python3 -m jobs.lane_proof "${LANE_PROOFS_FILE}" \
-    || die "${LANE_PROOFS_FILE} does not validate (see the line above); not uploading it"
-  r2 s3 cp "${LANE_PROOFS_FILE}" "$(r2_uri "vaults/${SLUG}/lane-proofs.yaml")" --only-show-errors \
-    || die "R2 upload of lane-proofs.yaml failed"
-  log "R2 upload OK (lane-proofs.yaml)"
+# vaults/<slug>/lane-proofs.yaml by scripts/lib/lane-proofs-publish.sh, the
+# same helper every merge to main runs (scripts/ci-publish-customer-configs.sh).
+# A merged change therefore reaches a running seat without this script: the
+# seat's root config applier adopts the object live (config_applier.lane_proofs,
+# also the boot fetch). Provisioning stages it here because a new seat's first
+# boot reads it before any merge has published it. No file: the vault copy is
+# REMOVED (gone means gone); a seat keeps the copy it last adopted
+# (fail-static), so a lane is un-proven by a revocation, never by deleting
+# this file.
+# shellcheck source=../../../scripts/lib/lane-proofs-publish.sh
+source "${REPO_ROOT}/scripts/lib/lane-proofs-publish.sh"
+_LP_WORK="$(mktemp -d)"
+if lane_proofs_publish "${SLUG}" "${REPO_ROOT}/operator/customers/${SLUG}/lane-proofs.yaml" "${_LP_WORK}"; then
+  rm -rf "${_LP_WORK}"
+  log "lane-proofs.yaml staged for ${SLUG}"
 else
-  r2 s3 rm "$(r2_uri "vaults/${SLUG}/lane-proofs.yaml")" --only-show-errors 2>/dev/null || true
-  log "No lane-proofs.yaml for ${SLUG}: every job on this seat waits for a proof run"
+  rm -rf "${_LP_WORK}"
+  die "lane-proofs.yaml for ${SLUG} was not staged (see the line above)"
 fi
-# <<< lane-proofs-stage

@@ -216,6 +216,14 @@ jobs:
     # customer.yaml exactly as before (the spec is skipped with a warning).
     # tests/deploy-seat-spec-gate.test.ts pins the gate.
     environment: ${{ vars.SEAT_SPEC_ENABLED == 'true' && 'seat-spec' || '' }}
+    # One publisher at a time, never cancelled mid-publish: two runs writing the
+    # same seat's objects out of order would leave the older commit's bytes in
+    # R2, and a seat adopts lane-proofs.yaml within a poll. A queued run whose
+    # commit is no longer main's head writes nothing (the publisher's NEWEST ONLY
+    # guard); tests/config-publish-guards.test.ts pins this block.
+    concurrency:
+      group: publish-customer-configs
+      cancel-in-progress: false
     permissions:
       contents: read
       packages: read
@@ -240,6 +248,13 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm ci
+
+      # Each seat's lane-proofs.yaml is validated by the jobs runner's own
+      # validator (python -m jobs.lane_proof, run through uv with pyyaml) before
+      # it is written to the vault the seat adopts it from
+      # (scripts/lib/lane-proofs-publish.sh).
+      - name: Set up uv (the lane-proofs validator)
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
 
       - name: Publish customer configs and seat specs to R2
         env:

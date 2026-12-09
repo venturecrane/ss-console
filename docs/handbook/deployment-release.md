@@ -984,7 +984,9 @@ every push to main it compiles each seat's config into a **signed seat spec**
 (`scripts/compile-seat-spec.ts`): one canonical description of what the seat is
 configured to run (the `customer.yaml` digest, the lane-proofs seed, each lane's
 firm-input manifest digest, the skills release) and what that requires of the
-seat's image. It writes `vaults/<slug>/customer.yaml`, the spec at
+seat's image. It writes `vaults/<slug>/lane-proofs.yaml` (validated first by
+`python -m jobs.lane_proof`; a refused file holds the whole seat and fails the
+job), `vaults/<slug>/customer.yaml`, the spec at
 `fleet/specs/<slug>/<sha256>.json`, and last the pointer
 `vaults/<slug>/spec-pointer.json`, which carries an Ed25519 signature over the
 spec's bytes. The signing key is a secret of the protected `seat-spec` GitHub
@@ -992,7 +994,14 @@ environment and of nothing else, read only when the repository variable
 `SEAT_SPEC_ENABLED` is `true`; without it the publisher still publishes
 `customer.yaml` and skips the spec with a warning. Seats whose `customer.yaml`
 did not change in the push are converged too, so a push range that was never
-processed is healed by the next one.
+processed is healed by the next one. The seat's root config applier adopts a
+changed `lane-proofs.yaml` within a poll interval
+(`config_applier/lane_proofs.py`), so a merged revocation or proof reaches the
+lane-proof gate with no restart or release; before 2026-12-09 only the
+provisioner wrote that object, and PR #4475's revocations reached no seat. One
+publisher runs at a time, and a run whose commit is no longer main's head when
+it reaches a seat writes nothing more, so an older merge never puts its bytes
+back over a newer one.
 
 A push compiles each spec against the image the seat runs at that moment, which
 for a schema-changing release is still the older image. So after any release

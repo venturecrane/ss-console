@@ -79,6 +79,8 @@ function makeFixture(): Fixture {
   const root = mkdtempSync(join(tmpdir(), 'r2-config-reconcile-'))
   fixtures.push(root)
   git(root, ['init', '-q', '-b', 'main'])
+  // The publisher's stale-run guard fetches origin/main; the fixture is its own origin.
+  git(root, ['remote', 'add', 'origin', root])
   writeFileSync(join(root, '.gitignore'), '.fakebin/\n.bucket/\n*.log\n*.pub\nkeys/\n')
   writeConfig(root, 'seat-alpha', 'customer_id: seat-alpha\nformat_spec: none\n')
   writeConfig(root, 'seat-beta', configBody('seat-beta'))
