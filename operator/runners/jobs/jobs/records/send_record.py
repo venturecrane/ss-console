@@ -1,17 +1,19 @@
-"""The record the firm's workspace sends the seat for one records request, checked: ids, hashes, page ranges
+"""The record the firm's workspace sends the seat for one records request, checked: ids, hashes
 and outcome tokens per item, and nothing else. Pure.
 
     {"job": <job id>, "matter": <the matter number the plan named>, "cents"?: <spend so far, whole cents>,
      "whole"?: <a whole-request code>,
-     "items": [{"n", "asked", "outcome", "agree"?, "files": [{"id", "sha256", "pages"}],
-                "refused": [{"id", "why", "pages"}], "candidates": [id], "related": [id], "also": [id],
+     "items": [{"n", "asked", "outcome", "agree"?, "files": [{"id", "sha256"}],
+                "refused": [{"id", "why"}], "candidates": [id], "related": [id], "also": [id],
                 "count"?, "over"?}],
-     "attach": [{"id", "sha256", "pages"}]}
+     "attach": [{"id", "sha256"}]}
 
 It is the kind's staged record (``packs/law_ca/matter_documents/job.py`` ``stage_step``) with the job named.
-The workspace supplies no recipient, no byte to send and no sentence: ``asked`` is checked again on the seat
-to be a run of the request's own words, every file is fetched again by id, and every word of the reply is
-code's (``send_plan``).
+The workspace supplies no recipient, no byte to send, no sentence and no page range (review item 2,
+2026-12-09: a record's pages were cut whatever the words asked): ``asked`` is checked again on the seat to be
+a run of the request's own words, the pages are read from those words on the seat
+(``send_plan.pages_of``), every file is fetched again by id, and every word of the reply is code's
+(``send_plan``).
 """
 
 from __future__ import annotations
@@ -24,8 +26,6 @@ from ..hand_delivery import Refused
 
 _ID = re.compile(r"\A[A-Za-z0-9_-]{1,80}\Z")
 _SHA = re.compile(r"\A[0-9a-f]{64}\Z")
-#: A stated range as the kind settles it (``records_contract.picks._prepared``): "3-11,15", or "" for whole.
-_PAGES = re.compile(r"\A(?:\d{1,5}(?:-\d{1,5})?(?:,\d{1,5}(?:-\d{1,5})?)*)?\Z")
 _NUMBER = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63}\Z")
 #: Each item's one outcome (``records_contract.picks``).
 OUTCOMES = frozenset(
@@ -51,18 +51,18 @@ def _ids(raw: Any, what: str) -> list[str]:
 
 
 def _file(raw: Any, *, refused: bool) -> dict[str, Any]:
-    keys = {"id", "why", "pages"} if refused else {"id", "sha256", "pages"}
+    keys = {"id", "why"} if refused else {"id", "sha256"}
     if not isinstance(raw, dict) or set(raw) != keys:
         raise Refused(f"each {'refused file' if refused else 'file'} carries exactly {sorted(keys)}")
-    if not _ID.match(str(raw["id"])) or not isinstance(raw["pages"], str) or not _PAGES.match(raw["pages"]):
-        raise Refused('a file is its listed id and its stated pages ("3-11,15", or "" for the whole file)')
+    if not _ID.match(str(raw["id"])):
+        raise Refused("a file is its listed id")
     if refused:
         if raw["why"] not in _refused_whys():
             raise Refused("a refused file names why by its token")
-        return {"id": raw["id"], "why": raw["why"], "pages": raw["pages"]}
+        return {"id": raw["id"], "why": raw["why"]}
     if not isinstance(raw["sha256"], str) or not _SHA.match(raw["sha256"]):
         raise Refused("a file to send carries the sha256 of the bytes the workspace read")
-    return {"id": raw["id"], "sha256": raw["sha256"], "pages": raw["pages"]}
+    return {"id": raw["id"], "sha256": raw["sha256"]}
 
 
 def _item(raw: Any) -> dict[str, Any]:

@@ -3,12 +3,12 @@
     python -m jobs.records.send_by_workspace <job_id> <record.json> --by workrunner --dry-run
     python -m jobs.records.send_by_workspace <job_id> <record.json> --by workrunner --confirm <digest> --plan <plan>
 
-The record (``send_record``) is ids, hashes, page ranges and outcome tokens per item: what the workspace's
+The record (``send_record``) is ids, hashes and outcome tokens per item: what the workspace's
 reads named and code settled (``records_contract.picks``). The seat takes none of it on its word: it reads
-the request's matter again, checks the person who asked, every item's words and every file (``send_plan``),
-cuts the attachments through the connector's one preparation path, writes every word of the reply in
-code, and sends it once (``send_apply``). Every lane's seat writer rule holds (``jobs.workspace_write``):
-the plan is saved before the first write, a repeat of the same confirm finishes it and never re-plans, one
+the request's matter again, checks the person who asked, every item's words and every file, reads the
+pages from the words (``send_plan``), cuts the attachments through the connector's one preparation path,
+writes every word of the reply in code, and sends it once (``send_apply``). Every lane's seat writer rule
+holds (``jobs.workspace_write``): the plan is saved before the first write, a repeat of the same confirm finishes it and never re-plans, one
 record per job, ever.
 
 EXIT: 0 done, a dry run printed, or already sent; 2 refused (nothing written: SMD looks); 3 a write failed

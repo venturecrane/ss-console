@@ -9,7 +9,8 @@ For every file the record attaches, in order:
    (exit 5 "changed": nothing written, the workspace reads again).
 3. THE CUT. A PDF goes whole exactly as the matter holds it when it may (``named.as_stored``), else through
    ``matter_files.prepare_local``, the one preparation path; a saved email (``.msg``) is rendered to a PDF
-   with its internal attachments left out (``emails.to_pdf``). Pages the request states are cut, one
+   with its internal attachments left out (``emails.to_pdf``). The pages the seat read from the item's own
+   words (``send_plan.pages_of``, never the record's) are cut, one
    attachment per stated range, each named by ``matter_files.attachment_name`` (which carries "pp. 3-11").
 4. THE LIMITS. One attachment within ``MAX_FILE_BYTES``, all within ``MAX_FILES`` and ``MAX_TOTAL_BYTES``
    and the replies one request can carry (``records_contract.batches``); a cut within
@@ -49,13 +50,12 @@ def page_count(path: Path) -> int:
         raise Refused(f"a file's pages could not be counted ({type(exc).__name__})") from exc
 
 
-def spans(pages: str) -> list[tuple[int, int]]:
-    """``"3-11,15"`` as ``[(3, 11), (15, 15)]``; ``""`` (the whole file) as ``[]``."""
-    out = []
-    for part in [p for p in pages.split(",") if p]:
-        start, _, end = part.partition("-")
-        out.append((int(start), int(end or start)))
-    return out
+def spans(pages: str, count: int) -> list[tuple[int, int]]:
+    """The pages the seat read from an item's words (``send_plan.pages_of``: ``"3-11,15"``, ``"12-end"``) as
+    first and last page, "end" as the file's last (``count``); ``""`` (the whole file) as ``[]``."""
+    from records_contract import pages as pages_mod
+
+    return pages_mod.spans(pages, count) if pages else []
 
 
 def _fetch(seat: Any, mid: str, fid: str, dest: Path, cap: int) -> None:
@@ -119,7 +119,7 @@ def cuts_of(seat: Any, mid: str, f: dict[str, Any], row: dict[str, Any], marks: 
 
     source, as_held = source_pdf(seat, mid, f, marks, out / "sources")
     count = page_count(source)
-    parts = spans(f["pages"])
+    parts = spans(f["pages"], count)
     if any(s < 1 or e < s or e > count for s, e in parts):
         raise Refused(f"file {f['id']} has {count} pages; the pages the record cuts are not in it")
     if sum(e - s + 1 for s, e in parts) > MAX_EXTRACT_PAGES:

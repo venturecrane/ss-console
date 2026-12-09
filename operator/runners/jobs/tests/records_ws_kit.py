@@ -170,9 +170,7 @@ class Seat:
             "matter": plan["matter"]["number"],
             "items": [staged(i) for i in settled["items"]],
         }
-        rec["attach"] = [
-            {"id": f["id"], "sha256": f["sha256"], "pages": f.get("pages") or ""} for f in settled["attach"]
-        ]
+        rec["attach"] = [{"id": f["id"], "sha256": f["sha256"]} for f in settled["attach"]]
         return rec
 
     def send(self, job: str, rec: dict[str, Any], capsys: Any, *, dry: dict | None = None) -> tuple[int, dict]:
@@ -220,8 +218,8 @@ def _pages(blob: bytes) -> int:
 def staged(item: dict[str, Any]) -> dict[str, Any]:
     """An item as the kind stages it (``packs/law_ca/matter_documents/job.py`` ``_staged``)."""
     out = {k: item[k] for k in ("n", "asked", "outcome", "agree") if k in item}
-    out["files"] = [{"id": f["id"], "sha256": f.get("sha256"), "pages": f.get("pages") or ""} for f in item["files"]]
-    out["refused"] = [{"id": f["id"], "why": f["why"], "pages": f.get("pages") or ""} for f in item["refused"]]
+    out["files"] = [{"id": f["id"], "sha256": f.get("sha256")} for f in item["files"]]
+    out["refused"] = [{"id": f["id"], "why": f["why"]} for f in item["refused"]]
     for key in ("candidates", "related", "also"):
         out[key] = [f["id"] for f in item.get(key) or []]
     out.update({k: item[k] for k in ("count", "over") if k in item})

@@ -332,30 +332,72 @@ def test_an_internal_paper_the_words_do_not_name_is_never_attached(tmp_path, mon
     seat = _seat(tmp_path, monkeypatch)
     job, _plan, rec = _both(seat, capsys)
     sha = hashlib.sha256(seat.sb.blobs[f"https://s3/{_fid(3)}"]).hexdigest()
-    rec["items"][0]["files"] = [{"id": _fid(3), "sha256": sha, "pages": ""}]
-    rec["attach"][0] = {"id": _fid(3), "sha256": sha, "pages": ""}
+    rec["items"][0]["files"] = [{"id": _fid(3), "sha256": sha}]
+    rec["attach"][0] = {"id": _fid(3), "sha256": sha}
     code, out = seat.send(job, rec, capsys)
     assert code == REFUSED and "internal paper" in out["refused"] and seat.rows() == []
 
 
 def test_pages_are_cut_only_where_the_words_state_them(tmp_path, monkeypatch, capsys):
+    """Review item 2 (2026-12-09): the record carries no pages; the seat reads them from the item's own
+    words. FALSIFIER: take the pages from the record and a record naming none sends the whole file."""
     seat = _seat(tmp_path, monkeypatch)
     text = f"Matter {NUMBER}: pages 2-3 of the Police Report"
     job, plan = _ready(seat, capsys, text)
     rec = seat.record(job, plan, ["pages 2-3 of the Police Report"], two(n1=[_fid(1)]))
-    assert rec["attach"][0]["pages"] == "2-3"
+    assert "pages" not in rec["attach"][0] and "pages" not in rec["items"][0]["files"][0]
     code, out = seat.send(job, rec, capsys)
     assert code == DONE, out
     (row,) = seat.rows()
     (f,) = [f for b in row["batches"] for f in b]
-    assert f["name"] == "Police Report pp. 2-3.pdf" and f["page_count"] == 2
+    assert f["name"] == "Police Report pp. 2-3.pdf" and f["page_count"] == 2 and f["pages"] == "2-3"
     job2 = seat.submit(ASK, ref="AAMkAGraphMessageIdRecords0002")
     seat.take(job2)
-    plan2 = seat.plan(job2, capsys)
-    rec2 = seat.record(job2, plan2, ["the Police Report"], two(n1=[_fid(1)]))
-    rec2["items"][0]["files"][0]["pages"] = rec2["attach"][0]["pages"] = "2-3"
+    rec2 = seat.record(job2, seat.plan(job2, capsys), ["the Police Report"], two(n1=[_fid(1)]))
     code, out = seat.send(job2, rec2, capsys)
-    assert code == REFUSED and "pages its own words do not state" in out["refused"]
+    assert code == DONE, out
+    (f,) = [f for r in seat.rows() if r["session_id"] == f"records:{job2}" for b in r["batches"] for f in b]
+    assert f["name"] == "Police Report.pdf" and f["page_count"] == 6 and f["pages"] == ""
+
+
+def test_a_record_that_names_pages_is_refused(tmp_path, monkeypatch, capsys):
+    """Review item 2: asked "pp. 3-11", a record saying 40-60 sent 40-60; now a record carries no pages."""
+    seat = _seat(tmp_path, monkeypatch)
+    text = f"Matter {NUMBER}: pages 2-3 of the Police Report"
+    job, plan = _ready(seat, capsys, text)
+    rec = seat.record(job, plan, ["pages 2-3 of the Police Report"], two(n1=[_fid(1)]))
+    rec["items"][0]["files"][0]["pages"] = rec["attach"][0]["pages"] = "4-6"
+    code, out = seat.send(job, rec, capsys)
+    assert code == REFUSED and "exactly" in out["refused"] and seat.rows() == []
+
+
+def test_a_file_the_words_name_whole_goes_whole_though_its_name_carries_pages(tmp_path, monkeypatch, capsys):
+    """Review item 2: the whole-name exception (``picks._whole_named``) holds on the seat too."""
+    seat = _seat(tmp_path, monkeypatch)
+    seat.sb.file(4, "Responses pp. 2-3.pdf", pdf(5))
+    text = f"Matter {NUMBER}: the Responses pp. 2-3 please"
+    job, plan = _ready(seat, capsys, text)
+    rec = seat.record(job, plan, ["the Responses pp. 2-3"], two(n1=[_fid(4)]))
+    code, out = seat.send(job, rec, capsys)
+    assert code == DONE, out
+    (row,) = seat.rows()
+    (f,) = [f for b in row["batches"] for f in b]
+    assert f["page_count"] == 5 and f["pages"] == ""
+
+
+def test_stated_pages_on_more_than_one_file_are_refused(tmp_path, monkeypatch, capsys):
+    """Review item 2: "stated pages with more than one file" stays ambiguous; the seat refuses a record
+    that attaches two files to one item whose words state pages."""
+    seat = _seat(tmp_path, monkeypatch)
+    seat.sb.file(4, "Police Report supplement.pdf", pdf(5))
+    text = f"Matter {NUMBER}: pages 1-2 of the police reports"
+    job, plan = _ready(seat, capsys, text)
+    rec = seat.record(job, plan, ["pages 1-2 of the police reports"], two(n1=[_fid(1)]))
+    sha = hashlib.sha256(seat.sb.blobs[f"https://s3/{_fid(4)}"]).hexdigest()
+    rec["items"][0]["files"].append({"id": _fid(4), "sha256": sha})
+    rec["attach"].append({"id": _fid(4), "sha256": sha})
+    code, out = seat.send(job, rec, capsys)
+    assert code == REFUSED and "more than one file" in out["refused"] and seat.rows() == []
 
 
 def test_the_attachments_are_exactly_the_items_files(tmp_path, monkeypatch, capsys):
@@ -389,7 +431,10 @@ def test_pages_the_file_does_not_have_are_refused(tmp_path, monkeypatch, capsys)
     text = f"Matter {NUMBER}: pages 2-3 of the Police Report"
     job, plan = _ready(seat, capsys, text)
     rec = seat.record(job, plan, ["pages 2-3 of the Police Report"], two(n1=[_fid(1)]))
-    rec["items"][0]["files"][0]["pages"] = rec["attach"][0]["pages"] = "7-9"
+    env_path = seat.lane.job_dir(job) / "envelope.json"
+    env = json.loads(env_path.read_text())
+    env_path.write_text(json.dumps({**env, "request_text": f"Matter {NUMBER}: pages 7-9 of the Police Report"}))
+    rec["items"][0]["asked"] = "pages 7-9 of the Police Report"
     code, out = seat.send(job, rec, capsys)
     assert code == REFUSED and "are not in it" in out["refused"] and seat.rows() == []
 
@@ -424,14 +469,15 @@ def test_a_send_cut_short_after_its_record_is_finished_without_a_second_record(t
     [
         ({"items": [{"n": 2, "asked": "x", "outcome": "not_found"}]}, "numbered 1, 2, 3"),
         ({"items": [{"n": 1, "asked": "x", "outcome": "sent_anyway"}]}, "one outcome"),
-        ({"attach": [{"id": "../../etc", "sha256": "0" * 64, "pages": ""}]}, "listed id"),
-        ({"attach": [{"id": "f1", "sha256": "0" * 64, "pages": "", "to": "someone@else.example"}]}, "exactly"),
+        ({"attach": [{"id": "../../etc", "sha256": "0" * 64}]}, "listed id"),
+        ({"attach": [{"id": "f1", "sha256": "0" * 64, "to": "someone@else.example"}]}, "exactly"),
+        ({"attach": [{"id": "f1", "sha256": "0" * 64, "pages": "40-60"}]}, "exactly"),
         ({"to": "someone@else.example"}, "carries only"),
         ({"whole": "send_it_all"}, "whole-request code"),
     ],
-    ids=["numbering", "outcome", "id", "extra-file-key", "a-recipient", "whole"],
+    ids=["numbering", "outcome", "id", "extra-file-key", "pages", "a-recipient", "whole"],
 )
-def test_the_record_carries_ids_hashes_pages_and_tokens_only(change, why):
+def test_the_record_carries_ids_hashes_and_tokens_only(change, why):
     from jobs.records import send_record
 
     rec = {"job": "J1", "matter": NUMBER, "items": [], "attach": [], **change}

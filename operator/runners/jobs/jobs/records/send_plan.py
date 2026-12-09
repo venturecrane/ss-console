@@ -14,8 +14,11 @@ In this order, each refusal writing nothing:
    seat's own (no matter number, two of them, one not open).
 3. THE ITEMS. Each item's words are a run of the request's own words; every file id an item or the
    attachments name is on THIS matter's listing; no internal paper is attached unless its item's own words
-   name it (``records_contract.internal``); pages are cut only where the item's own words state them
-   (``records_contract.pages.stated``); the attachments are exactly the items' files, each document once.
+   name it (``records_contract.internal``); the attachments are exactly the items' files, each document once.
+   THE PAGES are the seat's to read, never the record's (review item 2, 2026-12-09): each attached file's are
+   what the item's own words state (``records_contract.pages.stated``), the whole file where they state
+   none or where the words name the file whole (``records_contract.picks._whole_named``), and stated pages
+   on more than one file are refused, as ``picks`` settles them ambiguous (``pages_of``).
 4. THE FILES. Fetched again by id, each one's own record naming this matter, its bytes the workspace's
    (else ``Changed``), cut through the one preparation path, within the limits (``send_files``).
 5. THE WORDS. Every word of the reply is code's (``records_contract.replies``), headed by the matter's number
@@ -91,8 +94,25 @@ def _ids(item: dict[str, Any]) -> list[str]:
     return files + [*item["candidates"], *item["related"], *item["also"]]
 
 
+def pages_of(item: dict[str, Any], row: dict[str, Any]) -> str:
+    """The pages of ``row`` an item asks for, read from its own words by code: "" for the whole file (no pages
+    stated, or the words name the file whole), else the stated ranges ("3-11,15", "12-end"). Words whose page
+    phrase code cannot read to its end, or stated pages on more than one file, are refused: ``picks`` never
+    attaches either."""
+    from records_contract import pages, picks
+
+    if not picks.plural(item["asked"]) and picks._whole_named(item["asked"], [row]):
+        return ""
+    stated = pages.stated(item["asked"])
+    if stated is None:
+        raise Refused(f"item {item['n']}'s page words cannot be read to their end; nothing is cut")
+    if stated and len(item["files"]) > 1:
+        raise Refused(f"item {item['n']} states pages but attaches more than one file")
+    return stated
+
+
 def _item_ok(item: dict[str, Any], v: seat_view.View, marks: Any) -> None:
-    from records_contract import asked, internal, pages
+    from records_contract import asked, internal
 
     if not asked.own_words(item["asked"], v.request):
         raise Refused(f"item {item['n']} is not the request's own words")
@@ -101,37 +121,49 @@ def _item_ok(item: dict[str, Any], v: seat_view.View, marks: Any) -> None:
             raise Refused(f"file {fid} is not on matter {v.named.number}; nothing is sent")
     if item["files"] and item["outcome"] != "attached":
         raise Refused(f"item {item['n']} attaches files but is not answered attached")
-    stated = pages.stated(item["asked"])
     for f in item["files"]:
         row = v.index[f["id"]]
         if internal.internal(row["name"], {"asked": item["asked"]}, marks, row["folder"]):
             raise Refused(f"file {f['id']} is an internal paper item {item['n']}'s words do not name")
         if row["type"] not in send_files.SENDABLE:
             raise Refused(f"file {f['id']} is not a PDF or a saved email")
-        if f["pages"] and not stated:
-            raise Refused(f"item {item['n']} cuts pages its own words do not state")
 
 
-def _attach_ok(fields: dict[str, Any]) -> None:
+def wanted(fields: dict[str, Any], v: seat_view.View) -> list[dict[str, Any]]:
+    """What the reply attaches, each document once in item order: the attached items' files with the pages the
+    seat read for each (``pages_of``). The record's ``attach`` must be exactly these files, else refused."""
     want, seen = [], set()
-    for f in (f for i in fields["items"] for f in i["files"]):
-        if (f["sha256"], f["pages"]) not in seen:
-            seen.add((f["sha256"], f["pages"]))
-            want.append(f)
-    if want != fields["attach"]:
+    for item in (i for i in fields["items"] if i["outcome"] == "attached"):
+        for f in item["files"]:
+            key = (f["sha256"], pages_of(item, v.index[f["id"]]))
+            if key not in seen:
+                seen.add(key)
+                want.append({"id": f["id"], "sha256": f["sha256"], "pages": key[1]})
+    if [{"id": f["id"], "sha256": f["sha256"]} for f in want] != fields["attach"]:
         raise Refused("the attachments are not exactly the items' files, each document once")
+    return want
 
 
 def _named(fid: str, v: seat_view.View, **extra: Any) -> dict[str, Any]:
     return {"name": v.index[fid]["name"], "folder": v.index[fid]["folder"], **extra}
 
 
+def _stated(item: dict[str, Any]) -> str:
+    from records_contract import pages
+
+    return pages.stated(item["asked"]) or ""
+
+
 def _for_reply(item: dict[str, Any], v: seat_view.View, cuts: list[dict[str, Any]]) -> dict[str, Any]:
-    """An item as ``records_contract.replies`` renders it: each id as the matter's own file name and folder."""
+    """An item as ``records_contract.replies`` renders it: each id as the matter's own file name and folder,
+    and each attached file's pages as the seat cut them."""
     out = {k: item[k] for k in ("n", "asked", "outcome", "count", "over") if k in item}
-    count = {c["file_id"]: c["page_count"] for c in cuts}
-    out["files"] = [_named(f["id"], v, pages=f["pages"], page_count=count.get(f["id"])) for f in item["files"]]
-    out["refused"] = [_named(f["id"], v, why=f["why"], pages=f["pages"]) for f in item["refused"]]
+    out["files"] = []
+    for f in item["files"]:
+        mine = [c for c in cuts if c["file_id"] == f["id"]]
+        cut = ",".join(c["pages"] for c in mine if c["pages"])
+        out["files"].append(_named(f["id"], v, pages=cut, page_count=sum(int(c["page_count"]) for c in mine) or None))
+    out["refused"] = [_named(f["id"], v, why=f["why"], pages=_stated(item)) for f in item["refused"]]
     for key in ("candidates", "related", "also"):
         out[key] = [_named(fid, v) for fid in item[key]]
     return out
@@ -168,8 +200,7 @@ def plan(lane: Any, job_id: str, env: dict[str, Any], fields: dict[str, Any], sc
         marks = Marks(words=v.words, folders=v.folders)
         for item in fields["items"]:
             _item_ok(item, v, marks)
-        _attach_ok(fields)
-        cuts = send_files.prepare(seat, v.named.id, fields["attach"], v.index, marks, scratch)
+        cuts = send_files.prepare(seat, v.named.id, wanted(fields, v), v.index, marks, scratch)
     text = text_of(fields, v, cuts, whole)
     told = bool(whole)  # every whole-request answer tells the asker why nothing was looked for
     return {
@@ -186,4 +217,4 @@ def plan(lane: Any, job_id: str, env: dict[str, Any], fields: dict[str, Any], sc
     }
 
 
-__all__ = ["STAGE", "html_of", "plan", "recipient", "staff", "text_of"]
+__all__ = ["STAGE", "html_of", "pages_of", "plan", "recipient", "staff", "text_of", "wanted"]
