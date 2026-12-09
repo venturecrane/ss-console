@@ -153,7 +153,7 @@ def given_view(
     tabs, read_tabs = reader(seat, env)
     want, found, matters, skipped = set(ids), [], {}, []
     for mid, row in rows.items():
-        if not want - {fid for _, fid in found}:
+        if not want - {str(f["id"]) for _, f in found}:
             break
         try:
             files = arrivals.list_files(seat, mid)
