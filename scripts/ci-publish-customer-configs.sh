@@ -3,6 +3,11 @@
 #   vaults/<slug>/customer.yaml           the object the seat boots from
 #   fleet/specs/<slug>/<sha256>.json      the compiled seat spec, content-addressed
 #   vaults/<slug>/spec-pointer.json       names that spec and signs its bytes
+#   vaults/<slug>/lane-proofs.yaml        the kinds of job the seat's own route
+#                                         runs (scripts/lib/lane-proofs-publish.sh,
+#                                         shared with the provisioner), validated by
+#                                         python -m jobs.lane_proof first, written
+#                                         before the spec that names its sha256
 # Nothing else writes these keys. The nightly reconciler
 # (ci-reconcile-r2-customer-configs.sh) only reads them and pages; provisioning
 # writes customer.yaml through the same compiler, unsigned.
@@ -18,7 +23,8 @@
 # customer.yaml as before; the spec is verified and reported, not applied.
 #
 # WHICH SEATS, each push:
-#   - every slug whose customer.yaml changed in BEFORE_SHA..AFTER_SHA, and
+#   - every slug whose customer.yaml or lane-proofs.yaml changed in
+#     BEFORE_SHA..AFTER_SHA, and
 #   - every other seat at AFTER_SHA, converged: its customer.yaml republished if
 #     R2's bytes differ from git, its spec republished if what this commit
 #     compiles differs from the published spec in anything but compiled_from.
@@ -76,7 +82,7 @@ fi
 changed=()
 while IFS= read -r _line; do
   _dir=$(seat_dir_of_path "$_line") && changed+=("$_dir")
-done < <(git diff --name-only "$BEFORE" "$AFTER" -- 'operator/customers/*/customer.yaml' || true)
+done < <(git diff --name-only "$BEFORE" "$AFTER" -- 'operator/customers/*/customer.yaml' 'operator/customers/*/lane-proofs.yaml' || true)
 seats=()
 while IFS= read -r _line; do
   case "$_line" in */customer.yaml) _dir=$(seat_dir_of_path "$_line") && seats+=("$_dir") ;; esac
@@ -111,6 +117,8 @@ assert_spec_key() {
 
 # shellcheck source=lib/seat-spec-inputs.sh
 source "${SCRIPT_DIR}/lib/seat-spec-inputs.sh"
+# shellcheck source=lib/lane-proofs-publish.sh
+source "${SCRIPT_DIR}/lib/lane-proofs-publish.sh"
 
 work_dir=$(mktemp -d)
 trap 'rm -rf "${work_dir}"' EXIT
@@ -212,6 +220,15 @@ publish_seat() {
     fi
     echo "::error::$slug: could not read $(r2_uri "${key}") (not a 404); refusing to guess whether the seat is provisioned"
     sed 's/^/    /' "$head_err"
+    fail=1
+    return 0
+  fi
+  # Lane proofs before the spec, which names their sha256, and before the
+  # image guard: a revocation closes a route, and no image can be unable to run
+  # one. A file the validator refuses holds the whole seat, so the vault never
+  # carries a spec naming bytes it does not hold.
+  if ! lane_proofs_publish "$slug" "operator/customers/${slug}/lane-proofs.yaml" "$work_dir" | sed "s/^/${slug}: /"; then
+    echo "::error::${slug}: lane-proofs.yaml was not published (above); nothing else published for this seat"
     fail=1
     return 0
   fi

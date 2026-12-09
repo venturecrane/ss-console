@@ -96,17 +96,42 @@ def _closed(entry: dict) -> dict[str, str]:
     }
 
 
+def _parse(text: str) -> tuple[dict, dict, list]:
+    """The authored document, its ``lanes`` and its ``revoked``, as the gate reads
+    them; ValueError (or a YAML error) when it cannot read them."""
+    import yaml
+
+    doc = yaml.safe_load(text) or {}
+    if not isinstance(doc, dict):
+        raise ValueError("shape")
+    lanes, revoked = doc.get("lanes") or {}, doc.get("revoked") or []
+    if not isinstance(lanes, dict) or not isinstance(revoked, list):
+        raise ValueError("shape")
+    return doc, lanes, revoked
+
+
+def authored_problems(data: bytes) -> list[str]:
+    """Why these bytes cannot be ADOPTED as the seat's ``lane-proofs.yaml``, or []
+    when they can (the root adopter, ``config_applier.lane_proofs``, keeps the
+    copy it has on any). The full check, ``python -m jobs.lane_proof``, runs
+    before anything is published; this is the seat's guard against a torn or
+    garbled fetch, read the way the gate reads the file, and stricter in one
+    respect: a document with no ``lanes`` key or not ``schema: 1`` is refused,
+    because reading it would un-prove every lane at once."""
+    try:
+        doc, _lanes, _revoked = _parse(data.decode("utf-8"))
+    except Exception as exc:  # noqa: BLE001 - every unreadable shape is one refusal
+        return [f"{AUTHORED_NAME} unreadable: {type(exc).__name__}"]
+    problems = [] if doc.get("schema") == 1 else ["schema must be 1"]
+    return problems + ([] if "lanes" in doc else ["no lanes mapping"])
+
+
 def _authored(path: Path, out: Proofs) -> dict[str, dict[str, Any]]:
     if not path.is_file():
         out.problems.append(f"{AUTHORED_NAME} absent")
         return {}
     try:
-        import yaml
-
-        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        lanes, revoked = doc.get("lanes") or {}, doc.get("revoked") or []
-        if not isinstance(lanes, dict) or not isinstance(revoked, list):
-            raise ValueError("shape")
+        _doc, lanes, revoked = _parse(path.read_text(encoding="utf-8"))
     except Exception as exc:  # noqa: BLE001 - see the module note
         out.problems.append(f"{AUTHORED_NAME} unreadable: {type(exc).__name__}")
         return {}
@@ -156,4 +181,4 @@ def held_key(reason: object) -> str | None:
     return key if KEY_RE.match(key) else None
 
 
-__all__ = ["DIR_ENV", "HOLD_PREFIX", "KEY_RE", "Proofs", "held_key", "load"]
+__all__ = ["DIR_ENV", "HOLD_PREFIX", "KEY_RE", "Proofs", "authored_problems", "held_key", "load"]

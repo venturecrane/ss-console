@@ -241,6 +241,13 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm ci
 
+      # Each seat's lane-proofs.yaml is validated by the jobs runner's own
+      # validator (python -m jobs.lane_proof, run through uv with pyyaml) before
+      # it is written to the vault the seat adopts it from
+      # (scripts/lib/lane-proofs-publish.sh).
+      - name: Set up uv (the lane-proofs validator)
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+
       - name: Publish customer configs and seat specs to R2
         env:
           # No R2_* secrets: the R2 S3 credentials are derived from these two

@@ -22,7 +22,15 @@
  */
 import { execFileSync } from 'node:child_process'
 import { createHash, createPublicKey, verify } from 'node:crypto'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -85,8 +93,27 @@ if [ "$1" = "s3" ] && [ "$2" = "cp" ]; then
   esac
 fi
 
+if [ "$1" = "s3" ] && [ "$2" = "rm" ]; then
+  key="\${3#s3://}"; key="\${key#*/}"
+  rm -f "\${BUCKET_DIR}/\${key}"
+  exit 0
+fi
+
 echo "unexpected aws invocation: $*" >&2
 exit 99
+`
+
+// Stand-in for `uv run ... python3 -m jobs.lane_proof <file>` (the lane-proofs
+// validator, scripts/lib/lane-proofs-publish.sh). The real validator has its
+// own suite (operator/runners/jobs/tests/test_lane_proof.py); here what matters
+// is that the publisher gates the upload on its exit code. A file holding the
+// word INVALID is refused, as the real one refuses a bad lane key.
+const FAKE_UV = `#!/usr/bin/env bash
+echo "$*" >> "\${FAKE_UV_LOG}"
+file=""
+for a in "$@"; do file="$a"; done
+if grep -q INVALID "\${file}"; then echo "\${file}: lane key 'INVALID' is not a lane key" >&2; exit 1; fi
+exit 0
 `
 
 const FAKE_NPX = `#!/usr/bin/env bash
@@ -107,6 +134,7 @@ interface Fixture {
   bucketDir: string
   awsLog: string
   npxLog: string
+  uvLog: string
   before: string
   after: string
 }
@@ -154,15 +182,18 @@ function git(root: string, args: string[]): string {
  * A throwaway repo whose HEAD commit changes `customer.yaml` for each of
  * `slugs`, so the publisher's push-range diff has something to find.
  */
-function makeFixture(slugs: string[], opts: { deleted?: string[] } = {}): Fixture {
+function makeFixture(
+  slugs: string[],
+  opts: { deleted?: string[]; unchanged?: string[]; laneProofs?: Record<string, string> } = {}
+): Fixture {
   const root = mkdtempSync(join(tmpdir(), 'config-publish-'))
   fixtures.push(root)
 
   git(root, ['init', '-q'])
   // A baseline commit so BEFORE..AFTER is a real range. Pre-create any config
-  // the test wants DELETED in the second commit.
+  // the test wants DELETED in the second commit, or left UNCHANGED by it.
   writeFileSync(join(root, 'README.md'), 'fixture\n')
-  for (const slug of opts.deleted ?? []) {
+  for (const slug of [...(opts.deleted ?? []), ...(opts.unchanged ?? [])]) {
     mkdirSync(join(root, 'operator', 'customers', slug), { recursive: true })
     writeFileSync(join(root, 'operator', 'customers', slug, 'customer.yaml'), configBody(slug))
   }
@@ -177,6 +208,9 @@ function makeFixture(slugs: string[], opts: { deleted?: string[] } = {}): Fixtur
   for (const slug of opts.deleted ?? []) {
     rmSync(join(root, 'operator', 'customers', slug, 'customer.yaml'))
   }
+  for (const [slug, body] of Object.entries(opts.laneProofs ?? {})) {
+    writeFileSync(join(root, 'operator', 'customers', slug, 'lane-proofs.yaml'), body)
+  }
   git(root, ['add', '-A'])
   // --allow-empty: the no-op case below deliberately commits nothing.
   git(root, ['commit', '-q', '--allow-empty', '-m', 'change configs'])
@@ -186,8 +220,10 @@ function makeFixture(slugs: string[], opts: { deleted?: string[] } = {}): Fixtur
   mkdirSync(binDir)
   writeFileSync(join(binDir, 'aws'), FAKE_AWS)
   writeFileSync(join(binDir, 'npx'), FAKE_NPX)
+  writeFileSync(join(binDir, 'uv'), FAKE_UV)
   chmodSync(join(binDir, 'aws'), 0o755)
   chmodSync(join(binDir, 'npx'), 0o755)
+  chmodSync(join(binDir, 'uv'), 0o755)
 
   const bucketDir = join(root, '.bucket')
   mkdirSync(bucketDir)
@@ -198,6 +234,7 @@ function makeFixture(slugs: string[], opts: { deleted?: string[] } = {}): Fixtur
     bucketDir,
     awsLog: join(root, 'aws.log'),
     npxLog: join(root, 'npx.log'),
+    uvLog: join(root, 'uv.log'),
     before,
     after,
   }
@@ -216,6 +253,7 @@ interface RunResult {
   stderr: string
   awsCalls: string[]
   npxCalls: string[]
+  uvCalls: string[]
 }
 
 function runPublisher(fx: Fixture, env: Record<string, string> = {}): RunResult {
@@ -243,6 +281,7 @@ function runPublisher(fx: Fixture, env: Record<string, string> = {}): RunResult 
     R2_ENDPOINT_URL: 'https://example.invalid',
     FAKE_AWS_LOG: fx.awsLog,
     FAKE_NPX_LOG: fx.npxLog,
+    FAKE_UV_LOG: fx.uvLog,
     FAKE_AWS_BUCKET_DIR: fx.bucketDir,
     ...env,
   }
@@ -271,7 +310,12 @@ function runPublisher(fx: Fixture, env: Record<string, string> = {}): RunResult 
       return []
     }
   }
-  return { ...outcome, awsCalls: readLog(fx.awsLog), npxCalls: readLog(fx.npxLog) }
+  return {
+    ...outcome,
+    awsCalls: readLog(fx.awsLog),
+    npxCalls: readLog(fx.npxLog),
+    uvCalls: readLog(fx.uvLog),
+  }
 }
 
 /** The three keys the publisher may write, as an upload's destination. */
@@ -442,6 +486,67 @@ describe('ci-publish-customer-configs: validation and template dirs', () => {
     expect(res.code).toBe(0)
     expect(res.awsCalls).toHaveLength(0)
     expect(res.stdout).toContain('nothing to publish')
+  })
+})
+
+// A seat's lane-proofs.yaml rides the same publish as its customer.yaml
+// (2026-12-09: PR #4475's six merged revocations reached no seat, because only
+// the provisioner wrote vaults/<slug>/lane-proofs.yaml).
+describe('ci-publish-customer-configs: lane proofs reach the vault on merge', () => {
+  const PROOFS_KEY = 'vaults/ashton-price/lane-proofs.yaml'
+  const REVOKED =
+    'schema: 1\nlanes: {}\nrevoked:\n  - key: document-drafter.memo\n    why: the workspace takes it\n    taken_by: workrunner\n'
+
+  it('publishes a merged lane-proofs.yaml when it is the only file the merge changed', () => {
+    const fx = makeFixture([], {
+      unchanged: ['ashton-price'],
+      laneProofs: { 'ashton-price': REVOKED },
+    })
+    seedObject(fx, 'vaults/ashton-price/customer.yaml', configBody('ashton-price'))
+    seedObject(fx, PROOFS_KEY, 'schema: 1\nlanes: {}\nrevoked: []\n')
+
+    const res = runPublisher(fx)
+
+    expect(res.code).toBe(0)
+    expect(readFileSync(join(fx.bucketDir, PROOFS_KEY), 'utf8')).toBe(REVOKED)
+    // Validated by the jobs runner's own validator, on the authored file, first.
+    expect(res.uvCalls).toHaveLength(1)
+    expect(res.uvCalls[0]).toMatch(
+      /python3 -m jobs\.lane_proof operator\/customers\/ashton-price\/lane-proofs\.yaml$/
+    )
+    expect(uploads(res.awsCalls).filter((c) => c.includes('customer.yaml'))).toHaveLength(0)
+  })
+
+  it('refuses a lane-proofs.yaml the validator rejects, before anything is written', () => {
+    const fx = makeFixture(['ashton-price'], {
+      laneProofs: { 'ashton-price': 'schema: 1\nlanes:\n  INVALID: {}\nrevoked: []\n' },
+    })
+    seedObject(fx, 'vaults/ashton-price/customer.yaml', 'stale: true\n')
+    seedObject(fx, PROOFS_KEY, REVOKED)
+
+    const res = runPublisher(fx)
+
+    expect(res.code).not.toBe(0)
+    expect(uploads(res.awsCalls)).toHaveLength(0)
+    expect(readFileSync(join(fx.bucketDir, PROOFS_KEY), 'utf8')).toBe(REVOKED)
+    expect(readFileSync(join(fx.bucketDir, 'vaults/ashton-price/customer.yaml'), 'utf8')).toBe(
+      'stale: true\n'
+    )
+  })
+
+  it('removes the vault copy of a seat that authors none (the seat keeps its own)', () => {
+    const fx = makeFixture(['ashton-price'])
+    seedObject(fx, 'vaults/ashton-price/customer.yaml', configBody('ashton-price'))
+    seedObject(fx, PROOFS_KEY, REVOKED)
+
+    const res = runPublisher(fx)
+
+    expect(res.code).toBe(0)
+    expect(
+      res.awsCalls.some((c) => c.startsWith(`s3 rm s3://smd-customer-config/${PROOFS_KEY}`))
+    ).toBe(true)
+    expect(existsSync(join(fx.bucketDir, PROOFS_KEY))).toBe(false)
+    expect(res.uvCalls).toHaveLength(0)
   })
 })
 

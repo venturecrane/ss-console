@@ -1,0 +1,106 @@
+# shellcheck shell=bash
+# lane-proofs-publish.sh: the one home of how a seat's authored lane proofs
+# (operator/customers/<slug>/lane-proofs.yaml) reach its vault object,
+# vaults/<slug>/lane-proofs.yaml. Sourced, never run, by:
+#   scripts/ci-publish-customer-configs.sh   every merge to main (Deploy)
+#   operator/bin/lib/stage-lane-proofs-inputs.sh   provisioning
+# Needs r2, r2_uri and r2_bucket (scripts/lib/r2-creds.sh) and uv.
+#
+# The seat adopts the object live: the root config applier's poll loop
+# (operator/hermes-smd-overlay/config_applier/lane_proofs.py) HEADs it every
+# tick and installs a changed copy root-owned 0644 at
+# <JOBS_DATA_DIR>/lane-proofs.yaml, where the lane-proof gate reads it on every
+# claim. Before 2026-12-09 only the provisioner wrote the object, so a merged
+# revocation reached no seat until someone re-ran it (PR #4475).
+#
+# The validator is the jobs runner's own (python -m jobs.lane_proof), from the
+# checkout this file is in, and nothing is written to R2 before it passes: a
+# typo in a key would otherwise hold a lane the author meant to prove.
+# bash 3.2 compatible (the publisher runs on a laptop too).
+
+_LANE_PROOFS_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+
+lane_proofs_key() { printf 'vaults/%s/lane-proofs.yaml' "$1"; }
+
+# lane_proofs_validate <file>: exit 0 when the jobs runner's validator accepts it.
+lane_proofs_validate() {
+  command -v uv >/dev/null 2>&1 || {
+    echo "uv not found: cannot run python -m jobs.lane_proof" >&2
+    return 1
+  }
+  PYTHONPATH="${_LANE_PROOFS_REPO}/operator/runners/jobs" \
+    uv run --quiet --with pyyaml python3 -m jobs.lane_proof "$1"
+}
+
+# _lane_proofs_put <file> <key> <work>: upload unless R2 already holds these
+# bytes, then read back and compare.
+_lane_proofs_put() {
+  local file="$1" key="$2" work="$3" back
+  back="${work}/lane-proofs.readback.$$"
+  if r2 s3 cp "$(r2_uri "$key")" "$back" --only-show-errors 2>/dev/null && cmp -s "$file" "$back"; then
+    rm -f "$back"
+    echo "$(r2_uri "$key") already holds these bytes"
+    return 0
+  fi
+  rm -f "$back"
+  r2 s3 cp "$file" "$(r2_uri "$key")" --only-show-errors || {
+    echo "R2 upload of ${key} failed" >&2
+    return 1
+  }
+  r2 s3 cp "$(r2_uri "$key")" "$back" --only-show-errors || {
+    echo "${key} was uploaded but could not be read back to verify" >&2
+    return 1
+  }
+  if ! cmp -s "$file" "$back"; then
+    rm -f "$back"
+    echo "${key} does not match the bytes that were uploaded" >&2
+    return 1
+  fi
+  rm -f "$back"
+  echo "published $(r2_uri "$key"); the seat adopts it within a poll interval"
+}
+
+# _lane_proofs_remove <key> <work>: no authored file, so no vault object (gone
+# means gone). The seat keeps the copy it has (fail-static): a lane is
+# un-proven by a revocation, never by deleting the file.
+_lane_proofs_remove() {
+  local key="$1" err="$2/lane-proofs.head.err"
+  if r2 s3api head-object --bucket "$(r2_bucket)" --key "$key" >/dev/null 2>"$err"; then
+    r2 s3 rm "$(r2_uri "$key")" --only-show-errors || {
+      echo "could not remove ${key}" >&2
+      return 1
+    }
+    echo "no lane-proofs.yaml in git; removed $(r2_uri "$key")"
+  elif grep -q '(404)' "$err"; then
+    echo "no lane-proofs.yaml in git or in the vault"
+  else
+    echo "could not read ${key} (not a 404); refusing to guess" >&2
+    sed 's/^/    /' "$err" >&2
+    return 1
+  fi
+}
+
+# lane_proofs_publish <slug> <file> <work dir>: validate and publish <file>, or
+# remove the vault object when <file> is absent. 0 on success or no change, 1
+# (with the reason on stderr) on a refused file or an R2 fault.
+lane_proofs_publish() {
+  local slug="$1" file="$2" work="$3" key
+  if [[ ! "$slug" =~ ^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$ ]]; then
+    echo "refusing to publish lane proofs for suspicious slug: ${slug}" >&2
+    return 1
+  fi
+  key="$(lane_proofs_key "$slug")"
+  if [[ ! "$key" =~ ^vaults/[a-z0-9][a-z0-9-]{0,38}[a-z0-9]/lane-proofs\.yaml$ ]]; then
+    echo "refusing to write R2 key outside the lane-proofs key space: ${key}" >&2
+    return 1
+  fi
+  if [[ ! -f "$file" ]]; then
+    _lane_proofs_remove "$key" "$work"
+    return
+  fi
+  lane_proofs_validate "$file" || {
+    echo "${file} does not validate (see above); not publishing it" >&2
+    return 1
+  }
+  _lane_proofs_put "$file" "$key" "$work"
+}
