@@ -206,7 +206,11 @@ def drop_custom_xml(blob: bytes) -> bytes:
 def drop_document_links(blob: bytes) -> bytes:
     """``blob`` without its links to a template or a document system: the attached
     template and its external relationship, document variables and mail merge
-    settings. None carries the look; each can carry a path, a name or an id."""
+    settings; and every other link that leaves the file, a header's web link
+    included (``links.drop_external_links``: the linked text or picture stays).
+    None carries the look; each can carry a path, a name or an id."""
+    from .links import drop_external_links
+
     buf = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(blob)) as src, zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as out:
         for info in src.infolist():
@@ -224,7 +228,7 @@ def drop_document_links(blob: bytes) -> bytes:
                         root.remove(rel)
                 raw = _serial(root)
             out.writestr(info, raw)
-    return buf.getvalue()
+    return drop_external_links(buf.getvalue())[0]
 
 
 def drop_body_pictures(blob: bytes) -> tuple[bytes, int]:
