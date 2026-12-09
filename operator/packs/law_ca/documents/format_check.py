@@ -1,27 +1,37 @@
-"""Whether a drafted response keeps the firm's own formatting: code's check, never an agent's judgment.
+"""Whether a drafted document keeps the firm's own formatting: code's check, never an agent's judgment.
 
 WHY (2026-12-09). The first live discovery responses on the workspace route came back from the attorney:
 some paragraphs were not double spaced where required, and the headings were not underlined. The drafter
 builds the Word file itself on the firm's base, and a paragraph added with python-docx's default takes the
 Normal style, so it loses the line spacing and underline the base set on the paragraph itself. Nothing
-checked it.
+checked it. Every drafting kind builds its files the same way, so the check is every kind's
+(documents/job.py), not one kind's.
 
 WHAT IT CHECKS. Each body paragraph (tables, the caption and signature, are left out) is given a role by
-code: a request's heading ("REQUEST FOR PRODUCTION NO. 3:"), a response's heading ("RESPONSE TO ..."), the
-request's text under its heading, and the response's paragraphs under theirs, up to the closing ("DATED",
-the verification, the proof of service or the index of exhibits). For each, its effective line spacing in
-lines (direct formatting, then the paragraph style and the styles it is based on, then the document's
-defaults) and for a heading whether its words are underlined (the run, its character style, the paragraph
-style, the defaults). The firm's examples give each role's values the same way: each example's
-own most common value for the role is one the firm uses. A drafted paragraph whose value is none the firm
-uses is a finding, named by the item it is under and the firm's value. A role the firm's files never show
-is not checked. A firm whose examples are single spaced passes single spaced.
+code from its own pattern and style, the same way in the examples and in the draft, so no kind lists its
+own roles:
+
+- a numbered heading: a request's ("SPECIAL INTERROGATORY NO. 3:", "REQUEST FOR ADMISSION NO. 2") or a
+  response's ("RESPONSE TO ..."), and the text under each up to the next heading. These are checked
+  paragraph by paragraph: each must be as the examples have them.
+- a heading by its style's level ("heading 1", or an outline level), a heading in capitals (a title, a
+  section heading such as "DEFINITIONS" or "ARGUMENT"), and every other body paragraph. These are checked
+  by the draft's own most common value for the role, so a block quote or a single spaced address line
+  beside double spaced body text is no finding, and a whole role that lost its formatting is.
+
+Nothing after the closing ("DATED", the verification, the proof of service or the index of exhibits) is
+given a role. For each paragraph, its effective line spacing in lines (direct formatting, then the paragraph
+style and the styles it is based on, then the document's defaults) and for a heading whether its words are
+underlined (the run, its character style, the paragraph style, the defaults). A role the firm's examples
+never show is not checked. A firm whose examples are single spaced passes single spaced.
 
 THE EXAMPLES ARE THE REFERENCE, NOT THE BASE (measured on the firm's workspace, 2026-12-09): the base for
 responses is a frame (caption and frame, no request or response items, its headings not underlined), and
 the firm's finished examples are double spaced where required with underlined headings. So each role's
-value is the one most of the examples use; examples split evenly on a role hold the job before any paid run
-(documents/job.py, the library step), never a guess.
+value is the one most of the examples use; examples split evenly on a numbered heading or the text under
+one hold the job before any paid run (documents/job.py, the library step), never a guess. Split evenly on
+a role checked by the draft's majority, that role is not checked: a memo's capitals or body paragraphs vary
+too much from one finished document to another for a split to mean the firm is unsure.
 
 The standard library only: the pack may not import python-docx (code_checks.py).
 """
@@ -64,11 +74,19 @@ REQUEST_HEADING, RESPONSE_HEADING, REQUEST_TEXT, RESPONSE_TEXT = (
     "response paragraphs",
 )
 HEADINGS = (REQUEST_HEADING, RESPONSE_HEADING)
+#: The roles checked paragraph by paragraph; every other role by the draft's own most common value.
+STRICT = (REQUEST_HEADING, RESPONSE_HEADING, REQUEST_TEXT, RESPONSE_TEXT)
+CAPS_HEADING, BODY = "headings in capitals", "body paragraphs"
+#: A numbered heading of any set in capitals: "<WORDS IN CAPITALS> NO. <n>".
+NUMBERED = re.compile(r"^\s*(RESPONSE\s+TO\s+)?[A-Z][A-Z'\u2019 ]{2,60}?\s+(?:NO\.?|NUMBER)\s*[\d.]*\d\s*:?")
+_LEVEL_NAME = re.compile(r"(?i)^heading\s*([1-9])$")
+#: The most words a heading in capitals has; a longer paragraph in capitals is body text.
+CAPS_WORDS = 20
 SPACING, UNDERLINE = "spacing", "underline"
 #: How many items a say names before "and N more".
 NAMED = 4
 FIX = (
-    " Give every item paragraph the paragraph properties (pPr) and run properties (rPr) of the same kind of "
+    " Give every paragraph the paragraph properties (pPr) and run properties (rPr) of the same kind of "
     "paragraph in the firm's example in examples/ (the base gives only the caption and frame); never add a "
     "paragraph in python-docx's default style."
 )
@@ -87,6 +105,10 @@ class Para:
     item: str  # the heading of the item it is under, as written
     spacing: float
     underline: bool | None  # a heading's words underlined; None for any other role
+
+    @property
+    def strict(self) -> bool:
+        return self.role in STRICT
 
 
 @dataclass
@@ -214,15 +236,37 @@ def paragraphs(data: bytes) -> list[Para] | None:
             continue
         if CLOSING.match(text):
             break
-        head = HEADING.match(text)
+        head = HEADING.match(text) or NUMBERED.match(text)
+        level = None if head else _level(p, styles)
         if head:
             item = " ".join(head.group(0).split()).rstrip(":")
             role = RESPONSE_HEADING if head.group(1) else REQUEST_HEADING
             under = RESPONSE_TEXT if head.group(1) else REQUEST_TEXT
             out.append(Para(role, item, spacing_of(p, styles), _heading_underlined(p, styles, head.end())))
-        elif under:
-            out.append(Para(under, item, spacing_of(p, styles), None))
+        elif level is not None or _in_capitals(text):
+            item, under = " ".join(text.split())[:60], ""
+            role = f"level {level} headings" if level is not None else CAPS_HEADING
+            out.append(Para(role, item, spacing_of(p, styles), _heading_underlined(p, styles, len(text))))
+        else:
+            out.append(Para(under or BODY, item, spacing_of(p, styles), None))
     return out
+
+
+def _in_capitals(text: str) -> bool:
+    letters = [c for c in text if c.isalpha()]
+    return len(letters) >= 3 and all(c.isupper() for c in letters) and len(text.split()) <= CAPS_WORDS
+
+
+def _level(p: ElementTree.Element, styles: Styles) -> int | None:
+    """A heading's level by its paragraph style's name ("heading 2") or an outline level, else None."""
+    p_pr = p.find(f"{_W}pPr")
+    outline = _val(p_pr, "outlineLvl", "val")
+    for style in _chain(styles, _para_style(p, styles)):
+        named = _LEVEL_NAME.match(_val(style, "name", "val") or "")
+        if named:
+            return int(named.group(1))
+        outline = outline or _val(style.find(f"{_W}pPr"), "outlineLvl", "val")
+    return int(outline) + 1 if outline is not None and outline.isdigit() and int(outline) < 9 else None
 
 
 def _uses(paras: list[Para]) -> dict[tuple[str, str], Any]:
@@ -249,7 +293,7 @@ class Firm:
     """What the firm's examples settle for each role and property, and what they leave unsettled."""
 
     settled: dict[tuple[str, str], Any]
-    unsettled: tuple[tuple[str, str], ...]
+    unsettled: tuple[tuple[str, str], ...]  # the strict roles the examples split evenly on: the job is held
 
 
 def firm_uses(examples: Iterable[bytes]) -> Firm:
@@ -260,7 +304,7 @@ def firm_uses(examples: Iterable[bytes]) -> Firm:
         for key, value in _uses(paragraphs(data) or []).items():
             votes.setdefault(key, Counter())[value] += 1
     settled = {key: top for key, counter in votes.items() if (top := _majority(counter)) is not None}
-    return Firm(settled, tuple(sorted(k for k in votes if k not in settled)))
+    return Firm(settled, tuple(sorted(k for k in votes if k not in settled and k[0] in STRICT)))
 
 
 def unsettled_why(firm: Firm) -> str:
@@ -286,14 +330,24 @@ def _say(role: str, prop: str, items: list[str], firm: Any) -> str:
     )
 
 
-def findings(file: str, data: bytes, firm: Firm) -> list[dict[str, Any]]:
-    """One finding per role and property of a drafted Word file that differs from what the examples settle."""
+def _off(paras: list[Para], firm: Firm) -> dict[tuple[str, str], list[str]]:
+    """Where a draft differs from the firm: each strict paragraph unlike the examples, and each other role whose
+    own most common value is unlike them (named by the paragraphs that carry it)."""
     off: dict[tuple[str, str], list[str]] = {}
-    for para in paragraphs(data) or []:
+    mine = _uses([para for para in paras if not para.strict])
+    for para in paras:
         for prop, value in ((SPACING, para.spacing), (UNDERLINE, para.underline)):
             want = firm.settled.get((para.role, prop))
-            if value is not None and want is not None and value != want:
+            if value is None or want is None or value == want:
+                continue
+            if para.strict or mine.get((para.role, prop), want) != want:
                 off.setdefault((para.role, prop), []).append(para.item or "the opening")
+    return off
+
+
+def findings(file: str, data: bytes, firm: Firm) -> list[dict[str, Any]]:
+    """One finding per role and property of a drafted Word file that differs from what the examples settle."""
+    off = _off(paragraphs(data) or [], firm)
     return [
         {
             "file": file,

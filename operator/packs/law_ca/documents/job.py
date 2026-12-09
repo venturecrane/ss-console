@@ -90,7 +90,6 @@ class Spec:
     counted: bool = False  # result.json states the count of requests asked for and written (code_checks)
     code_check: CodeCheck | None = None  # the kind's own code checks of what it made, beside the general ones
     code_codes: tuple[str, ...] = ()  # every code ``code_check`` may give
-    keeps_format: bool = False  # its Word files keep the firm's spacing and underline by role (format_check)
 
     @property
     def note_codes(self) -> tuple[str, ...]:
@@ -309,11 +308,10 @@ class Job:
         base, examples = int(held.get("base") or 0), int(held.get("examples") or 0)
         if base == 0 or examples == 0:
             return Ask("example_needed")
-        if self.spec.keeps_format:
-            # The examples are the formatting's reference: split evenly on a role, it is SMD's call, unpaid.
-            firm = format_check.firm_uses(format_check.references(_examples_dir(ctx)))
-            if firm.unsettled:
-                return NeedHelp(format_check.UNSETTLED, tried=format_check.unsettled_why(firm)[:300])
+        # Every kind: the examples are the formatting's reference; split evenly on a role, it is SMD's call, unpaid.
+        firm = format_check.firm_uses(format_check.references(_examples_dir(ctx)))
+        if firm.unsettled:
+            return NeedHelp(format_check.UNSETTLED, tried=format_check.unsettled_why(firm)[:300])
         return Done({"base": base, "examples": examples})
 
     def _answers(self, ctx: Ctx) -> dict[str, str]:
@@ -328,7 +326,7 @@ class Job:
         findings: list[dict[str, Any]] | None = None,
         earlier: list[dict[str, Any]] | None = None,
     ) -> Outcome:
-        named = {"examples": _example_names(ctx)} if self.spec.keeps_format else {}
+        named = {"examples": _example_names(ctx)}
         brief = self.spec.draft_brief(
             ask=ctx.inputs()["ask"], answers=self._answers(ctx), findings=findings or [], **named
         )
@@ -401,7 +399,7 @@ class Job:
         """
         reads = [*_inputs(ctx), *(_kept(d, f"draft/{d['name']}") for d in drafted["documents"])]
         wanted = _listed(drafted["result"])
-        named = {"examples": _example_names(ctx)} if self.spec.keeps_format else {}
+        named = {"examples": _example_names(ctx)}
         brief = self.spec.check_brief(documents=wanted, **named)
         reply = ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S)
         verdict = _json_file(ctx, reply, "check.json") if reply.get("ok") else None
@@ -429,9 +427,9 @@ class Job:
         found += code_checks.id_findings(drafted["documents"], lambda d: _readable(ctx, d))
         if self.spec.counted:
             found += code_checks.count_findings(_listed(drafted["result"]))
-        if self.spec.keeps_format:
-            examples = format_check.references(_examples_dir(ctx))
-            found += format_check.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
+        # Every kind's Word files keep the firm's spacing and underline by role (format_check).
+        examples = format_check.references(_examples_dir(ctx))
+        found += format_check.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
         if self.spec.code_check is not None:
             said = (ctx.inputs()["ask"], self._answers(ctx))
             found += self.spec.code_check(

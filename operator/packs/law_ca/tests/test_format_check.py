@@ -94,8 +94,8 @@ def test_a_draft_formatted_as_the_frame_base_fails_against_the_firms_example_by_
     assert "double spacing" in say and "underline them" in say and "examples/" in say and "\u2014" not in say
 
 
-def test_the_frame_base_is_no_reference_it_holds_no_items() -> None:
-    assert format_check.firm_uses([FRAME]).settled == {}
+def test_the_frame_base_holds_no_items_to_check_them_by() -> None:
+    assert not [k for k in format_check.firm_uses([FRAME]).settled if k[0] in format_check.STRICT]
 
 
 def test_a_draft_that_matches_the_example_passes() -> None:
