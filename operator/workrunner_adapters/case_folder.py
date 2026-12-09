@@ -163,9 +163,10 @@ def client_inputs(client: dict[str, Any], others: list[dict[str, Any]]) -> dict[
 
 
 def visits_record(results: dict[str, Any]) -> list[dict[str, Any]]:
-    """Each visit the cut made, its pages and its entry as checked (``visits.json``)."""
+    """Each visit the cut made, its pages and its entry as measured (``visits.json``): the ``measure`` step's,
+    which a repair round may have changed, else the ``check`` step's."""
     cut = results.get("visits") or {}
-    texts = (results.get("check") or {}).get("entry_texts") or {}
+    texts = (results.get("measure") or results.get("check") or {}).get("entry_texts") or {}
     return [
         {
             "vid": v["vid"],
@@ -217,7 +218,7 @@ def score(records: Path, results: dict[str, Any], counts: dict[str, Any], usage:
         "pages": {**counts, "text_pages": counts["pages"] - counts["image_pages"]},
         "unread_by_code": _by(list(manifest.get("not_read") or []), "why"),
         "pages_read": read,
-        "entries": len((results.get("check") or {}).get("entries") or []),
+        "entries": len((results.get("measure") or results.get("check") or {}).get("entries") or []),
         "rows": len(rows),
         "rows_from_images": sum(1 for r in rows if r.get("from_image")),
         "left_out": _by(list(whose.get("left_out") or []), "code"),

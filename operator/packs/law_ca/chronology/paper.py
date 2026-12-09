@@ -89,6 +89,7 @@ def _unconfirmed(said: dict[str, str], f: dict[str, Any]) -> str:
 def review_notes(said: dict[str, str], found: dict[str, Any]) -> bytes:
     """The review notes: each section the kind declares, with code's findings under it, in a fixed order."""
     blocks: list[Block] = [("title", said["notes_title"]), ("line", said["notes_lead"])]
+    measured = [("line", line) for b in found.get("bar") or [] for line in bar_lines(said, b)]
     sections = (
         ("unconfirmed", lambda f: _unconfirmed(said, f)),
         ("from_image", lambda f: said["from_image_line"].format(row=f["row"], source=f["source"])),
@@ -115,7 +116,32 @@ def review_notes(said: dict[str, str], found: dict[str, Any]) -> bytes:
             blocks += [("line", line(f)) for f in items]
     if len(blocks) == 2:
         blocks.append(("line", said["notes_nothing"]))
-    return docx(blocks)
+    return docx(blocks[:2] + measured + blocks[2:])
+
+
+def bar_lines(said: dict[str, str], bar: dict[str, Any]) -> list[str]:
+    """Every reading of the bar's measure as found (measure.py), what was repaired, and what was judged, in the
+    kind's words; a person's check said when one cleared a hold."""
+    out = [said["bar_lead"]]
+    for n, r in enumerate(bar.get("readings") or [], start=1):
+        out.append(said["bar_reading_line"].format(n=n, **r))
+        if r.get("partial"):
+            out.append(said["bar_partial_line"].format(n=n, partial=r["partial"]))
+    fixed = bar.get("repaired") or {}
+    if fixed.get("facts"):
+        out.append(said["bar_repaired_line"].format(**fixed))
+    judged = bar.get("judged") or {}
+    verdict = said["bar_met" if bar.get("met") else "bar_not_met"]
+    if bar.get("basis") == "rate" and judged:
+        shares = {"missing_share": f"{judged['missing_rate']:.2%}", "wrong_share": f"{judged['wrong_rate']:.2%}"}
+        out.append(said["bar_rate_line"].format(verdict=verdict, **judged, **shares))
+    elif bar.get("basis") == "whole":
+        out.append(said["bar_whole_line"].format(verdict=verdict))
+    elif bar.get("basis") == "void":
+        out.append(said["bar_void_line"])
+    if bar.get("checked_by_smd"):
+        out.append(said["bar_checked_line"])
+    return out
 
 
 def worksheet(said: dict[str, str], lines: list[dict[str, Any]]) -> bytes:

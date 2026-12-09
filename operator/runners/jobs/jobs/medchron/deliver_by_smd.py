@@ -250,6 +250,8 @@ def parse_record(rec: Any, *, workrunner: bool = False) -> dict[str, Any]:
     counts = _note_counts(rec)
     if counts:
         delivery["counts"] = counts
+    if "bar" in rec:
+        delivery["bar"] = _bar(rec["bar"])
     documents = _int(rec, "documents") if "documents" in rec else len(read)
     return {"documents": documents, "pages": pages, "cents": cents, PAGES_DEBIT: True, **out}
 
@@ -264,6 +266,33 @@ def _metered(rec: dict[str, Any], pages: int, cents: int) -> bool:
     if pages and not cents and metered:
         raise Refused("record.cents is 0 with pages read on a metered run: the run's recorded cost is required")
     return metered
+
+
+#: The integer counts of the bar a work-runner chronology met before it was filed, one set per client's chronology.
+BAR_COUNTS = ("visits", "pages", "rows", "missing", "sentences", "wrong", "readings")
+BAR_BASES = ("rate", "whole", "void")
+
+
+def _bar(bars: Any) -> list[dict[str, Any]]:
+    """The bar each client's chronology met (packs/law_ca/chronology/measure.py): each set MET with its control
+    caught, or checked by a person at SMD (a hold cleared); its counts whole numbers. A chronology filed without
+    either is refused, never recorded."""
+    if not isinstance(bars, list) or not bars:
+        raise Refused("record.bar lists the bar each chronology met before it was filed")
+    out = []
+    for bar in bars:
+        if not isinstance(bar, dict) or bar.get("basis") not in BAR_BASES:
+            raise Refused("record.bar's every entry is the bar one chronology was judged on")
+        met = bar.get("met") is True and bar.get("control") == "caught" and bar.get("basis") != "void"
+        checked = bar.get("checked_by_smd") is True
+        if not (met or checked):
+            raise Refused("record.bar holds a chronology that did not meet the bar and no person at SMD checked")
+        got = {k: bar.get(k) for k in BAR_COUNTS}
+        if not all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in got.values()):
+            raise Refused(f"record.bar's counts are whole numbers: {', '.join(BAR_COUNTS)}")
+        out.append({**got, "met": met, "checked_by_smd": checked, "basis": bar["basis"],
+                    "control": str(bar.get("control") or "none")})  # fmt: skip
+    return out
 
 
 def _note_counts(rec: dict[str, Any]) -> dict[str, int]:
@@ -320,6 +349,8 @@ def record_digest(
         "notify": notify,
         "by": by,
     }
+    if dlv.get("bar"):
+        what["bar"] = dlv["bar"]  # only when carried: a record from before the bar keeps its digest
     return hand_delivery.digest(what)
 
 

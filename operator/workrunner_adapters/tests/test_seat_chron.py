@@ -65,6 +65,10 @@ def test_a_new_chronology_is_taken_laid_out_filed_once_and_recorded_with_its_fig
         "files_not_read": 1,
     }  # fmt: skip (Old Bill.pdf, which the pull could not fetch)
     assert "replaced" not in record
+    # The bar the chronology met rides the record, its counts only (never the rounds or rates).
+    assert record["bar"] == [{"met": True, "checked_by_smd": False, "basis": "whole", "readings": 1, "visits": 3,
+                              "pages": 5, "rows": 40, "missing": 0, "sentences": 30, "wrong": 0,
+                              "control": "caught"}]  # fmt: skip
     record = seat.delivered["record"]
     assert record["covered"]["covered"] == ["f1", "f2"] and record["covered"]["uncovered"] == []
     assert record["read"] == [{"file_id": "f1", "pages": [1, 2, 3]}, {"file_id": "f2", "pages": [1, 2]}]
