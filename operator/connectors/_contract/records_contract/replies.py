@@ -5,9 +5,10 @@ Beside :mod:`records_contract.facts` (the finder's facts block) and :func:`recor
 never a sentence a workspace or a model wrote. ``asked`` is always the request's own words (held so by
 :func:`records_contract.asked.own_words`), never a model's summary of them.
 
-Nothing renders with these yet. The values are a send record's items, as a later work-runner kind stages them:
-``{"asked", "outcome", "files": [{name, folder, pages, page_count}], "refused": [... with "why"],
-"candidates": [{name, folder}], "count", "matter"?}``.
+The values are a send record's items, as the work runner's ``matter_documents`` kind settles them
+(records_contract.picks): ``{"asked", "outcome", "files": [{name, folder, pages, page_count}], "refused":
+[... with "why"], "candidates": [{name, folder}], "related": [{name, folder}], "also": [{name, folder}],
+"count", "over"?}``. Files always go to the person who asked and to nobody else, so no reply says so.
 """
 
 from __future__ import annotations
@@ -16,7 +17,17 @@ from typing import Any
 
 from records_contract.limits import MAX_EXTRACT_PAGES, MAX_FILES, MAX_TOTAL_BYTES
 
-OTHER_RECIPIENT = "I send matter documents only to you, the person who asked; forward them if they should go further."
+#: The whole-request answers, when no item is looked for at all (the Captain, 2026-12-09: as section 6 of
+#: the design writes them).
+NO_MATTER = "I could not find a matter number in your request; send it again with the matter number."
+NOT_OPEN = "Matter {matter} is not among the firm's open matters, so nothing was sent; check the number."
+NOT_TOLD = "I could not tell which documents your request asks for; name each one and send it again."
+ONE_MATTER = "Your request names more than one matter; I send from one matter per email, so ask for each separately."
+#: The got-it reply, under :func:`head_line`.
+GOT_IT = (
+    "Received. Your request for records on matter {matter} is queued; the files and an answer for each item "
+    "will come back in this thread."
+)
 
 
 def label(f: dict[str, Any]) -> str:
@@ -69,7 +80,34 @@ def internal_line(asked: str) -> str:
 
 
 def too_large_line(f: dict[str, Any]) -> str:
-    return f"{label(f)} is too large to email whole; tell me which pages."
+    """Too large to email whole, with its page count when known, so the reply can name pages to cut."""
+    count = f.get("page_count")
+    has = f" has {_pages(count)} and" if count else ""
+    return f"{label(f)}{has} is too large to email whole; tell me which pages."
+
+
+def pages_unclear_line(f: dict[str, Any]) -> str:
+    """Page words in the request that code could not read whole: nothing is cut or sent in part."""
+    return f"{label(f)}: I could not read which pages you asked for, so nothing was attached; tell me which pages."
+
+
+def pages_outside_line(f: dict[str, Any]) -> str:
+    """Pages the request states that the file does not have."""
+    said = f"{label(f)} has {_pages(f.get('page_count'))}"
+    return f"{said}, so pages {f.get('pages')} are not in it; tell me which pages."
+
+
+def unclear_line(asked: str, related: list[dict[str, Any]]) -> str:
+    """Nothing could be settled for the item, but files on the matter relate to its words: never "not found"."""
+    return (
+        f"I could not tell which document is {asked}. Files that may be it: {_labels(related)}. "
+        "Reply with the one you want."
+    )
+
+
+def also_line(files: list[dict[str, Any]]) -> str:
+    """Other files that carry every word asked, beside the file the request named and that was sent."""
+    return f"Also in the file, not attached: {_labels(files)}."
 
 
 def too_large_source_line(f: dict[str, Any]) -> str:
@@ -126,6 +164,8 @@ REFUSED = {
     "could_not": could_not_line,
     "cannot_cut": cannot_cut_line,
     "too_long_to_search": too_long_to_search_line,
+    "pages_outside": pages_outside_line,
+    "pages_unclear": pages_unclear_line,
 }
 
 
@@ -140,28 +180,69 @@ def item_lines(item: dict[str, Any]) -> list[str]:
         return [internal_line(asked)]
     if outcome == "ambiguous":
         return [ambiguous_line(asked, list(item.get("candidates") or []))]
+    if outcome == "unclear":
+        return [unclear_line(asked, list(item.get("related") or []))]
     if outcome == "too_many":
-        return [too_many_line(asked, int(item.get("count") or 0), list(item.get("refused") or []))]
+        named = item.get("candidates") or item.get("refused") or []
+        return [too_many_line(asked, int(item.get("count") or 0), list(named))]
     # Every refused file is said: a reason this module does not know reads as could-not, never dropped.
-    return [REFUSED.get(str(r.get("why")), could_not_line)(r) for r in item.get("refused") or []]
+    out = [REFUSED.get(str(r.get("why")), could_not_line)(r) for r in item.get("refused") or []]
+    return out + ([also_line(list(item["also"]))] if item.get("also") else [])
+
+
+def _key(f: dict[str, Any]) -> tuple[str, str]:
+    """One file of a request: its bytes (or its id, or its name where neither is known) and its pages."""
+    return (str(f.get("sha256") or f.get("id") or f.get("name")), str(f.get("pages") or ""))
 
 
 def reply_lines(items: list[dict[str, Any]], attach: list[dict[str, Any]]) -> list[str]:
-    """The reply's sentences in order: what is attached (or, past the limits, the files named instead), each
-    item not delivered, and the fixed sentence once when any item asked for another recipient."""
+    """The reply's sentences in order: what is attached (or, past the limits, the files named instead), then
+    each item's own lines."""
     over_items = [i for i in items if i.get("outcome") == "over_limit"]
-    over = [f for i in over_items for f in i.get("files") or []]
+    # A file two items name is one file of the request, said and counted once (as picks.settle attaches it).
+    over = list({_key(f): f for i in over_items for f in i.get("files") or []}.values())
     reason = next((str(i["over"]) for i in over_items if i.get("over")), "count")
     out = [over_limit_line(over, reason)] if over else [attached_line(attach)] if attach else []
     for i in items:
         out += item_lines(i)
-    if any(i.get("to_requester_only") for i in items):
-        out.append(OTHER_RECIPIENT)
     return out
 
 
+def head_line(matter: str, client: str = "") -> str:
+    """The line every reply on a matter starts with: its number and, read from the firm's system, its client,
+    so a reader sees at once whose file the documents came from."""
+    return f"Matter {matter}, client {client}." if client else f"Matter {matter}."
+
+
+def got_it_text(matter: str, client: str = "") -> str:
+    """The got-it reply: the head line, then :data:`GOT_IT`."""
+    return f"{head_line(matter, client)}\n{GOT_IT.format(matter=matter)}"
+
+
+def reply_text(items: list[dict[str, Any]], attach: list[dict[str, Any]], *, matter: str, client: str = "") -> str:
+    """The whole first reply: the head line, then :func:`reply_lines`, one to a line."""
+    return "\n".join([head_line(matter, client), *reply_lines(items, attach)])
+
+
+#: The whole-request answers by their code.
+WHOLE = {"no_matter": NO_MATTER, "not_open": NOT_OPEN, "not_told": NOT_TOLD, "one_matter": ONE_MATTER}
+
+
+def whole_request_text(code: str, *, matter: str = "", client: str = "") -> str:
+    """A whole request that could not be looked for. Under the head line only when the request's one matter
+    is open (``not_told``): the other three have no matter of the firm's to head it."""
+    line = WHOLE[code].format(matter=matter)
+    return f"{head_line(matter, client)}\n{line}" if code == "not_told" and matter else line
+
+
 __all__ = [
-    "OTHER_RECIPIENT",
+    "GOT_IT",
+    "NOT_OPEN",
+    "NOT_TOLD",
+    "NO_MATTER",
+    "ONE_MATTER",
+    "WHOLE",
+    "also_line",
     "ambiguous_line",
     "attached_line",
     "cannot_cut_line",
@@ -169,14 +250,21 @@ __all__ = [
     "cut_too_long_line",
     "internal_line",
     "item_lines",
+    "got_it_text",
+    "head_line",
     "label",
     "not_found_line",
     "not_pdf_line",
     "other_matter_line",
     "over_limit_line",
+    "pages_outside_line",
+    "pages_unclear_line",
+    "reply_text",
     "reply_lines",
     "too_large_line",
     "too_large_source_line",
     "too_many_line",
     "too_long_to_search_line",
+    "unclear_line",
+    "whole_request_text",
 ]

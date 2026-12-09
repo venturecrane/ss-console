@@ -12,6 +12,9 @@ file under --src, and every PDF or Word file attached to a saved email there
 (.eml with the standard library, .msg with extract-msg when it is installed),
 so a paper that came only by email is on the matter too.
 
+A matter's documents asked for by a colleague are rehearsed with ``--kind matter_documents --src <dir>
+[--index <listing.json>] --ask-file <email text> --matter <number>`` (records_rehearsal.py), nothing sent.
+
 A medical chronology is rehearsed on a saved case folder instead (``--kind
 medical_chronology --case <folder>``, case_folder.py), and scored.
 
@@ -311,6 +314,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--examples", default=None, help="a folder of the firm's finished documents of the kind")
     ap.add_argument("--rules", default=None, help="the firm's recorded rules, as a text file")
     ap.add_argument("--ask", default=None)
+    ap.add_argument("--index", default=None, help="matter_documents: the matter's listing (records_rehearsal.py)")
+    ap.add_argument("--ask-file", default=None, help="matter_documents: the request email's text, as a file")
+    ap.add_argument("--subject", default=None, help="matter_documents: the request email's subject")
     ap.add_argument("--matter", default=None)
     ap.add_argument("--out", required=True, help="an empty folder: the matter laid out, and what is filed")
     ap.add_argument("--state", required=True, help="an empty folder for the runner's state")
@@ -328,6 +334,15 @@ def main(argv: list[str] | None = None) -> int:
         from workrunner_adapters import case_folder  # the chronology's case, scored; nothing filed anywhere
 
         line = case_folder.run_case(args)
+        print(json.dumps(line, sort_keys=True))
+        return 0 if line["ending"]["state"] == "finished" else 1
+    if args.kind == "matter_documents":
+        from workrunner_adapters import records_rehearsal  # a matter's documents, named; nothing sent anywhere
+
+        need = [f"--{k.replace('_', '-')}" for k in ("src", "ask_file", "matter") if getattr(args, k) is None]
+        if need:
+            parser.error(f"the arguments are required for matter_documents: {', '.join(need)}")
+        line = records_rehearsal.run(args, PACK_KINDS)
         print(json.dumps(line, sort_keys=True))
         return 0 if line["ending"]["state"] == "finished" else 1
     missing = [f"--{k}" for k in ("src", "base", "rules", "ask", "matter") if getattr(args, k) is None]

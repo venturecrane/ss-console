@@ -34,6 +34,7 @@ def _only_the_stood_in_imports(monkeypatch: pytest.MonkeyPatch) -> None:
 OWN = {
     "chron": [PACK / "chronology", PACK / "kinds" / "medical_chronology"],
     "negotiation": [PACK / "negotiation", PACK / "kinds" / "negotiation_offers"],
+    "records": [PACK / "matter_documents", PACK / "kinds" / "matter_documents"],
 }
 
 
@@ -68,7 +69,7 @@ def test_each_lanes_own_code_is_there() -> None:
     assert all(d.is_dir() for dirs in OWN.values() for d in dirs)
 
 
-@pytest.mark.parametrize("lane", ["chron", "negotiation", "drafting"])
+@pytest.mark.parametrize("lane", ["chron", "negotiation", "records", "drafting"])
 def test_each_lanes_list_holds_every_contract_module_its_code_imports(lane: str) -> None:
     imported = contract_modules(lane_code(lane))
     assert imported <= set(lane_python.NEEDED[lane]), imported - set(lane_python.NEEDED[lane])
@@ -90,6 +91,8 @@ def test_a_module_missing_for_one_lane_holds_only_that_lane(monkeypatch: pytest.
     assert lane_python.lane_of_kind("discovery_response") == "drafting"
     assert lane_python.lane_of_kind("negotiation_offers") == "negotiation"
     assert lane_python.missing("negotiation") == []  # nor the negotiation watch
+    assert lane_python.lane_of_kind("matter_documents") == "records"
+    assert lane_python.missing("records") == []  # nor a request for a matter's documents
     assert lane_python.main(["--check-kind", "medical_chronology"]) == 1
     assert lane_python.main(["--check-kind", "discovery_response"]) == 0
 

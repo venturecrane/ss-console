@@ -84,6 +84,15 @@ def test_a_part_of_a_larger_file_is_still_cut(tmp_path: Path, env: dict[str, Pat
     assert [(c["pages"], c["page_count"]) for c in json.loads((r.data / "cuts.json").read_text())] == [("1-4", 4)]
 
 
+def test_the_lane_and_the_work_runner_read_one_copy_of_the_whole_name_rule() -> None:
+    """Moved to records_contract.whole (2026-12-09): the lane imports it back, never a second copy."""
+    from records_contract import internal, relate, whole
+
+    assert rank.names_whole is whole.names_whole and rank.narrowed is whole.narrowed
+    assert rank.text_matches is whole.text_matches and rank.names_folder is internal.names_folder
+    assert rank.tokens is relate.tokens and rank.STOP is relate.STOP
+
+
 def test_names_whole_is_code_and_never_a_part() -> None:
     assert rank.names_whole(_item("the Declaration of Jane Roe"), "Declaration of Jane Roe.pdf")
     assert rank.names_whole(_item("the 17-page Declaration of Jane Roe"), "Declaration of Jane Roe.pdf")
