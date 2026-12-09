@@ -8,10 +8,9 @@ selfcheck that runs the same table without pytest).
 
 from __future__ import annotations
 
-from . import a_rows, b_rows, c_rows, e_rows, f_rows, lead_rows
+from . import a_rows, b_rows, c_rows, e_rows, f_rows, g_rows, lead_rows
 from .schema import (
     COST_QUESTION,
-    CRASH_POINTS,
     DECLARATION_DEFECTS,
     EFFECT_STATES,
     LEVELS,
@@ -31,14 +30,18 @@ from .schema import (
     Signal,
 )
 from .schema_agent import parse_turn_moment
-from .schema_batch import BATCH_TABLE_ACTIONS as ACTIONS
-from .schema_batch import BATCH_TABLE_EVENTS
-from .schema_batch import BATCH_TABLE_KIND_SKETCHES as KIND_SKETCHES
-from .schema_batch import BATCH_TABLE_REFERENCE_KINDS as REFERENCE_KINDS
+from .schema_second import SECOND_STOP_CODES
+from .schema_second import SECOND_TABLE_ACTIONS as ACTIONS
+from .schema_second import SECOND_TABLE_CRASH_POINTS as TABLE_CRASH_POINTS
+from .schema_second import SECOND_TABLE_EVENTS as TABLE_EVENTS
+from .schema_second import SECOND_TABLE_KIND_SKETCHES as KIND_SKETCHES
+from .schema_second import SECOND_TABLE_REFERENCE_KINDS as REFERENCE_KINDS
 
 # e_rows (the agent loop and kept files, piece 2 step 1b) are checked here as data; no runner test runs
 # them until run_agent and Ctx.keep exist. FRAME_ADDITION_ROWS names them for a runner that must skip them.
-ALL: tuple[Scenario, ...] = lead_rows.ROWS + a_rows.ROWS + b_rows.ROWS + c_rows.ROWS + e_rows.ROWS + f_rows.ROWS
+ALL: tuple[Scenario, ...] = (
+    lead_rows.ROWS + a_rows.ROWS + b_rows.ROWS + c_rows.ROWS + e_rows.ROWS + f_rows.ROWS + g_rows.ROWS
+)
 FRAME_ADDITION_ROWS: frozenset[str] = frozenset(r.id for r in e_rows.ROWS)
 # f_rows: a step of many paid work runs, each under its own ceiling (schema_batch.py, BATCHES.md).
 FRAME_BATCH_ROWS: frozenset[str] = f_rows.FRAME_BATCH_ROWS
@@ -96,7 +99,7 @@ def _ending_problems(row: Scenario) -> list[str]:
     elif e.reason is not None:
         out.append(f"reason: {row.id} names a reason but ends {e.state}")
     for ev in e.events:
-        if ev not in BATCH_TABLE_EVENTS:
+        if ev not in TABLE_EVENTS:
             out.append(f"event: {row.id} expects unknown event {ev!r}")
     if not e.events or e.events[0] != "submitted":
         out.append(f"event: {row.id} must start with 'submitted'")
@@ -164,7 +167,7 @@ def _script_problems(row: Scenario) -> list[str]:
             out.append(f"script: {row.id} {name} has moment {when!r}")
         if isinstance(act, AnswerClient) and act.code not in questions:
             out.append(f"script: {row.id} answers {act.code!r}, not a question its kind declares")
-        if isinstance(act, KillAt) and act.point not in CRASH_POINTS:
+        if isinstance(act, KillAt) and act.point not in TABLE_CRASH_POINTS:
             out.append(f"script: {row.id} kills at {act.point!r}, not a crash point")
         if isinstance(act, Signal) and act.payload.get("type") not in SIGNAL_TYPES:
             out.append(f"script: {row.id} signal payload type {act.payload.get('type')!r}")
@@ -175,7 +178,7 @@ def _script_problems(row: Scenario) -> list[str]:
     has_kill = any(isinstance(a, KillAt) for a in row.script)
     if has_kill and row.kill_matrix:
         out.append(f"kill_matrix: {row.id} scripts a kill, so it must not also run the kill matrix")
-    if any(p not in CRASH_POINTS for p in row.kill_skip) or (row.kill_skip and not row.kill_matrix):
+    if any(p not in TABLE_CRASH_POINTS for p in row.kill_skip) or (row.kill_skip and not row.kill_matrix):
         out.append(f"kill_matrix: {row.id} kill_skip {row.kill_skip}")
     if row.plant_defect is not None and row.plant_defect not in DECLARATION_DEFECTS:
         out.append(f"defect: {row.id} plants {row.plant_defect!r}")
@@ -191,7 +194,7 @@ def _record_problems(row: Scenario) -> list[str]:
     verbs = {v for s in sketch.steps for v in s.effects}
     out: list[str] = []
     for ob in e.obstacles:
-        if ob.stop_code not in STOP_CODES or (ob.step is not None and ob.step not in steps):
+        if ob.stop_code not in {**STOP_CODES, **SECOND_STOP_CODES} or (ob.step is not None and ob.step not in steps):
             out.append(f"obstacle: {row.id} records ({ob.step}, {ob.stop_code})")
     if e.events.count("help_requested") != len(e.obstacles):
         out.append(f"obstacle: {row.id} opens {e.events.count('help_requested')} help rows for {len(e.obstacles)}")

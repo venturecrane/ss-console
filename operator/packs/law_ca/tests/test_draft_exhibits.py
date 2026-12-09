@@ -118,6 +118,15 @@ def test_pages_that_do_not_exist_or_a_file_outside_the_matter_are_sent_back_once
     ]
 
 
+def test_the_second_agents_note_reaches_the_exhibit_lists_rewrite_too(tmp_path: Path) -> None:
+    wrong = [{"exhibit": "A", "title": "MEDICAL RECORDS", "documents": [{"file": "Their Bill.pdf", "pages": [1]}]}]
+    runs = {"draft": _result([*wrong, EXHIBITS[1]]), "draft-exhibits": {"exhibits.json": {"exhibits": EXHIBITS}}}
+    ctx = PdfCtx(runs=runs, tmp=tmp_path, second={"note": "Name only pages that exist.", "held": []})
+    assert isinstance(job.Job(RESPONSES, KINDS / "discovery_responses").run_step("draft", ctx), job.Done)
+    assert "Name only pages that exist." in ctx.brief_of["draft"]
+    assert "Name only pages that exist." in ctx.brief_of["draft-exhibits"]
+
+
 def test_what_is_still_wrong_after_the_one_more_ask_is_not_made_and_the_response_naming_it_is_held(
     tmp_path: Path,
 ) -> None:

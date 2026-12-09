@@ -12,7 +12,7 @@ import pytest
 from workrunner.core import crashpoint
 from workrunner.reference.matrix import targets
 from workrunner.reference.scenarios import by_id
-from workrunner.reference.scenarios.schema import CRASH_POINTS
+from workrunner.reference.scenarios.schema_second import SECOND_TABLE_CRASH_POINTS as CRASH_POINTS
 
 OPERATOR = Path(__file__).resolve().parents[2]
 # Job 1 and job 2 each commit once; the order between them is the scheduler's.

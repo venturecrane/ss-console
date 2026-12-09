@@ -133,3 +133,41 @@ def test_a_delivered_job_ends_delivered_when_its_marks_cannot_be_written(
         seat_home.write_whole(record, '{"k": 1}')
     monkeypatch.undo()
     assert record.read_text() == "{}"  # never left empty
+
+
+def test_the_ending_line_counts_the_times_the_second_agent_sent_the_job_back(tmp_path: Path) -> None:
+    import sqlite3
+
+    from workrunner.core import intake, store
+    from workrunner.core.registry import Registry
+
+    assert seat_home.second_rounds(tmp_path, "job-1") == 0  # no runner state yet
+    (tmp_path / "state").mkdir()
+    old = sqlite3.connect(tmp_path / "state" / "state.db")
+    old.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, submit_key TEXT)")
+    old.execute("CREATE TABLE help_requests (id INTEGER PRIMARY KEY, job_id INTEGER)")
+    old.commit()
+    old.close()
+    assert seat_home.second_rounds(tmp_path, "job-1") == 0  # state from before the second agent
+    (tmp_path / "state" / "state.db").unlink()
+    st = store.Store(tmp_path / "state" / "state.db")
+    kinds = REPO / "operator" / "workrunner" / "reference" / "kinds"
+    job = intake.submit(
+        st,
+        Registry([kinds]),
+        kind="quick_answer",
+        inputs={"question": "q"},
+        routine_id="r",
+        reply_to=None,
+        now=1.0,
+        submit_key="job-1",
+    )
+    for cleared_by in ("second", "second", None):
+        st.conn.execute(
+            "INSERT INTO help_requests (job_id, generation, step, stop_code, tried, mode, state, deadline, opened_at, "
+            "cleared_by) VALUES (?, 1, 'draft', 'work_failed', 'bad_exit', 'clear', 'cleared', 0, 0, ?)",
+            (job, cleared_by),
+        )
+    st.conn.close()
+    assert seat_home.second_rounds(tmp_path, "job-1") == 2  # a person's clearance is not counted
+    assert seat_home.second_rounds(tmp_path, "job-2") == 0

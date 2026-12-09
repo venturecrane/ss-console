@@ -4,9 +4,11 @@
 # Version 2: a revision takes its own path (changes as values, code writes and proves them, only the
 # changed parts are checked); a version 1 job goes on here, and a revision drafted on version 1
 # is made again on the new path at its check step.
+# Version 3: a failed run may get a second look, and code's own hold one more revision; the steps and
+# their results are unchanged, so a job of an earlier version goes on here.
 kind = "depo_outline"
-version = 2
-resumes_from = [1]
+version = 3
+resumes_from = [1, 2]
 plugin = "plugin.py"
 max_attempts = 2
 retry_backoff_s = 0
@@ -41,9 +43,13 @@ text = "which witness the outline is for: your request does not name the witness
 
 [stops.work_failed]
 text = "The drafting or checking run did not finish: it ran out of time or budget, failed, or left no result."
+second = true
+
+[stops.shorter_than_held]
+text = "After a second look sent the run back with a note, the new run named fewer documents, requests or exhibits than the run it replaced, so it was not filed."
 
 [stops.markup_in_text]
-text = "After one revision a document still shows Word markup as visible text, so it was not filed."
+text = "After its revisions a document still shows Word markup as visible text, so it was not filed."
 
 # The revision path (documents/revise/flow.py): each a hold for SMD, nothing filed, no question to the firm.
 [stops.revise_not_pinned]

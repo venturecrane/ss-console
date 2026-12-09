@@ -98,6 +98,9 @@ class PipeCtx:
     def clearance(self) -> str | None:
         return self._pipe.call("clearance")
 
+    def second_note(self) -> dict[str, Any] | None:
+        return self._pipe.call("second_note")
+
     def saved(self) -> Any:
         return self._pipe.call("saved")
 

@@ -231,10 +231,25 @@ ALTER TABLE checkpoints ADD COLUMN call_mark INTEGER;
 ALTER TABLE attempts ADD COLUMN progressed INTEGER NOT NULL DEFAULT 0;
 """
 
-# One entry per schema version; entry i takes user_version i to i + 1.
-MIGRATIONS: tuple[str, ...] = (_V1, _V2)
+# The second agent (core/second.py). A call's request (its brief and reads), so a consult can be shown
+# what the step's runs were asked. A help row a consult cleared (``cleared_by`` 'second') or declined
+# (``second_json`` on a row a person then answers): the consult's answer and what it set aside, codes and
+# the agent's words about the step, never a document. The obstacles view carries both: the fix list.
+_V3 = """
+ALTER TABLE calls ADD COLUMN request_json TEXT;
+ALTER TABLE help_requests ADD COLUMN cleared_by TEXT;
+ALTER TABLE help_requests ADD COLUMN second_json TEXT;
+DROP VIEW obstacles;
+CREATE VIEW obstacles AS
+    SELECT id, job_id, generation, step, stop_code, tried, mode, state, clearance_json, opened_at, closed_at,
+        cleared_by, second_json
+    FROM help_requests;
+"""
 
-_VERSION_SET: tuple[str, ...] = ("PRAGMA user_version=1", "PRAGMA user_version=2")
+# One entry per schema version; entry i takes user_version i to i + 1.
+MIGRATIONS: tuple[str, ...] = (_V1, _V2, _V3)
+
+_VERSION_SET: tuple[str, ...] = ("PRAGMA user_version=1", "PRAGMA user_version=2", "PRAGMA user_version=3")
 
 
 def migrate(conn: sqlite3.Connection) -> int:

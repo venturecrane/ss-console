@@ -125,6 +125,9 @@ class Ctx:
     def answer(self, code: str) -> None:
         return None
 
+    def second_note(self) -> dict[str, Any] | None:
+        return getattr(self, "second", None)
+
     def result_of(self, step_id: str) -> Any:
         return self.results[step_id]
 
@@ -224,6 +227,20 @@ def test_a_sentence_added_to_an_answer_from_the_request_is_written_after_the_ans
     after = units.read(_filed(ctx, DOC))
     assert after.unit("item:3").parts["answer"] == f"No. {added}"
     _same_except(before, _filed(ctx, DOC), {"item:3"})
+
+
+def test_the_second_agents_note_reaches_the_revisions_proposal_never_its_check(tmp_path: Path) -> None:
+    ask = "Please shorten the objections to 2 and 4."
+    quote = "shorten the objections to 2 and 4"
+    changes = [
+        _change(quote, "item:2", "objections", "shorten", SHORT),
+        _change(quote, "item:4", "objections", "shorten", SHORT),
+    ]
+    ctx = Ctx(tmp_path, ask, {"propose": {"changes": changes}, "check": _all_met}, {DOC: rs.responses()})
+    ctx.second = {"note": "Write changes.json before anything else.", "held": []}
+    assert isinstance(_through(ctx), Done)
+    assert "Write changes.json before anything else." in ctx.briefs["propose"]
+    assert "Write changes.json before anything else." not in ctx.briefs["check"]
 
 
 def test_an_added_fact_neither_the_request_nor_a_cited_file_states_is_asked_once_then_held_unfiled(

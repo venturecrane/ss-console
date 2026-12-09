@@ -24,7 +24,20 @@ import json
 import sqlite3
 from typing import Any
 
-from workrunner.core import crashpoint, effects, events, reruns, responses, spend, states, steps, store, waits, work
+from workrunner.core import (
+    crashpoint,
+    effects,
+    events,
+    reruns,
+    responses,
+    second,
+    spend,
+    states,
+    steps,
+    store,
+    waits,
+    work,
+)
 from workrunner.core.declaration import DEFAULT_HELP
 from workrunner.core.runtime import Claim, Next, Runtime, StepRun
 
@@ -60,16 +73,19 @@ def open_help(
     tried: str,
     now: float,
     epoch: int | None = None,
+    second_record: dict[str, Any] | None = None,
 ) -> int:
     """Inside the caller's transaction: open a help row (step-in mode past max_round_trips), stage the
     request, ``help_requested`` (running or queued -> waiting_help) and, in step-in mode,
-    ``step_in_started``. Returns the help row id.
+    ``step_in_started``. Returns the help row id. ``second_record``: what the second agent answered
+    (core/second.py), kept on the row; the rows it cleared itself never count as a person's round trip.
     """
     row = store.job(conn, job_id)
     generation = int(row["generation"])
     limits = _limits(rt, row)
     opened, stepped = conn.execute(
-        "SELECT COUNT(*), COALESCE(SUM(mode = 'step_in'), 0) FROM help_requests WHERE job_id = ? AND generation = ?",
+        "SELECT COUNT(*), COALESCE(SUM(mode = 'step_in'), 0) FROM help_requests WHERE job_id = ? AND generation = ? "
+        "AND cleared_by IS NULL",
         (job_id, generation),
     ).fetchone()
     step_in = step is not None and (int(stepped) > 0 or int(opened) + 1 > limits["max_round_trips"])
@@ -78,7 +94,7 @@ def open_help(
         window = limits["time_limit_s"] + limits["step_in_limit_s"]
     cur = conn.execute(
         "INSERT INTO help_requests (job_id, generation, step, stop_code, tried, mode, state, deadline, "
-        "step_in_deadline, opened_at) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)",
+        "step_in_deadline, opened_at, second_json) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)",
         (
             job_id,
             generation,
@@ -89,6 +105,7 @@ def open_help(
             now + window,
             now + window if step_in else None,
             now,
+            None if second_record is None else json.dumps(second_record, sort_keys=True),
         ),
     )
     help_id = int(cur.lastrowid or 0)
@@ -138,12 +155,28 @@ def on_need_help(rt: Runtime, run: StepRun, stop_code: str, tried: str) -> Next:
     """
     if stop_code not in run.claim.decl.stops:
         return effects.open_kind_defect(rt, run, f"step {run.step.id!r} asked for help with undeclared {stop_code!r}")
+    # A stop the kind lets the second agent attend may go back to run with its note, nobody asked.
+    attended = second.attend(rt, run, stop_code, tried)
+    if attended.next is not None:
+        return attended.next
     now = rt.now()
+    record = attended.record
     with rt.store.tx() as conn:
         store.fence(conn, run.job_id, run.claim.epoch)
         conn.execute("UPDATE attempts SET ended_at = ?, outcome = 'need_help' WHERE id = ?", (now, run.attempt_id))
+        if record is not None and record.get("consulted"):
+            data = {"step": run.step.id, "cause": record.get("cause"), "answered": record.get("answered")}
+            events.append(conn, run.job_id, "second_declined", now, data)
         open_help(
-            rt, conn, run.job_id, step=run.step.id, stop_code=stop_code, tried=tried, now=now, epoch=run.claim.epoch
+            rt,
+            conn,
+            run.job_id,
+            step=run.step.id,
+            stop_code=stop_code,
+            tried=tried,
+            now=now,
+            epoch=run.claim.epoch,
+            second_record=record,
         )
     crashpoint.hit("request_staged", run.job_id)
     effects.send_outbox(rt, run.job_id)
