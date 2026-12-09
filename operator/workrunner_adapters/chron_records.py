@@ -227,7 +227,7 @@ class Poppler:
         return referenced_bytes(pdf, pages)
 
 
-def cut_pdf(pieces: Sequence[Piece], dest: Path) -> None:
+def cut_pdf(pieces: Sequence[Piece], dest: Path, *, prune: bool = True) -> None:
     """One PDF of each piece's pages, pieces in order and each piece's pages in the order given, sized to
     those pages: one output document, each page copied into it with the resources it uses and no other
     (saved with ``clean``, which drops what a page's dictionary names and its contents never draw, and
@@ -236,7 +236,11 @@ def cut_pdf(pieces: Sequence[Piece], dest: Path) -> None:
 
     NoSpace when the volume fills mid-write; every other failure (the PDF library absent, a file cut short
     or not a PDF at all) is CutRefused ``cut_unreadable`` naming the piece's pages, a refused read the step
-    names them for, never a failure of the job (review, 2026-12-07: a plain ToolFailed set the job aside)."""
+    names them for, never a failure of the job (review, 2026-12-07: a plain ToolFailed set the job aside).
+
+    Each source page is pruned before it is copied (``prune``, ``_insert``): the copy then carries what the
+    page draws, so the cut holds one page's resources at a time, never a whole pool per page. ``prune``
+    False is the path before 2026-12-09, kept only for workrunner_adapters/cut_proof.py to compare."""
     try:
         import pymupdf  # the adapters import without the PDF library; only a cut or a photo needs it
     except ImportError as exc:
@@ -244,7 +248,7 @@ def cut_pdf(pieces: Sequence[Piece], dest: Path) -> None:
     try:
         with pymupdf.open() as out:
             for piece in pieces:
-                _insert(pymupdf, out, piece)
+                _insert(pymupdf, out, piece, prune=prune)
             # no_new_id: the same pages give the same bytes on every cut, so a resume that cuts again keeps
             # nothing twice (kept files are named by their sha256; review, 2026-12-07).
             out.save(str(dest), garbage=4, deflate=True, clean=True, no_new_id=True)
@@ -258,12 +262,20 @@ def cut_pdf(pieces: Sequence[Piece], dest: Path) -> None:
         raise CutRefused(UNREADABLE, f"{named(pieces)}: the cut could not be written ({type(exc).__name__})") from exc
 
 
-def _insert(pymupdf: Any, out: Any, piece: Piece) -> None:
-    """One piece's pages appended to ``out``; a piece that cannot be read is refused by its own pages."""
+def _insert(pymupdf: Any, out: Any, piece: Piece, *, prune: bool = True) -> None:
+    """One piece's pages appended to ``out``; a piece that cannot be read is refused by its own pages.
+
+    A page is copied with every object its resource dictionary NAMES. A scanner's pages may all name one
+    pool of every page's images, so each page's copy held the whole pool in memory until the save dropped
+    it: a workspace's driver was killed by the kernel at 11 GB cutting a discovery job's exhibits
+    (2026-12-09). ``prune`` first rewrites the source page, in memory only, to name just what it draws
+    (MuPDF's sanitize, the same one the save's ``clean`` runs on the cut), so a copy is one page's weight."""
     pdf, pages = piece
     try:
         with pymupdf.open(str(pdf)) as source:
             for n in pages:
+                if prune:
+                    source[n - 1].clean_contents()
                 out.insert_pdf(source, from_page=n - 1, to_page=n - 1)
     except Exception as exc:  # the PDF library raises many types: every one is this piece's, never the job's
         if _full(exc):
