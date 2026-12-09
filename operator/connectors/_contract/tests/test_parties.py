@@ -1,0 +1,310 @@
+"""The shared party rules (records_contract.parties), ported whole with their tests from the drafting job.
+
+These rows are the pure ones of operator/runners/jobs/tests/test_drafting_parties.py, unchanged but for the
+import (2026-12-09): the request names the parties, the caption verifies them; a scope line narrows; "all
+defendants" uses the caption only when it splits cleanly or the matter record covers it; a near miss, a
+phrase naming two parties, or none of several stops; a person the caption prints surname first is named
+given name first. The rows that run a drafting job, write a set's party (``bind``) or read a job's files stay
+with the job. Invented names throughout.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from records_contract import parties
+
+DISTRICT, CITY = "EXAMPLETOWN UNIFIED SCHOOL DISTRICT", "CITY OF EXAMPLETOWN"
+#: The 11-05 caption's shape: the District, the City and the State in one value, then an agency.
+V1 = f"{DISTRICT}, {CITY}, STATE OF CA, and DOES 1 - 100"
+V2 = "EXAMPLETOWN SHERIFF'S DEPARTMENT, County of Exampletown, State of CA - Department of Example Services"
+VALUES = [V1, V2]
+#: The parties named after "propound discovery to A and to B", the set words in the next sentence.
+TWO = (
+    "Please propound discovery to Exampletown Unified School District and to City of Exampletown. "
+    "We need RFA, RFPD and SROG, set one."
+)
+SCOPED = TWO + "\n\nSMD, re-submitted: to Exampletown Unified School District only."
+
+N_DISTRICT, N_CITY = "NORTHFIELD JOINT UNION SCHOOL DISTRICT", "CITY OF NORTHFIELD"
+N_VALUES = [f"{N_DISTRICT}, {N_CITY}, STATE OF CA, and DOES 1-100"]
+N_TWO = (
+    "Please propound discovery to Northfield Joint Union High School District and to City of Northfield. "
+    "We need RFA, RFPD and SROG, set one."
+)
+N_SCOPED = N_TWO + "\n\nSMD: Northfield Joint Union High School District only."
+SIGNED = N_TWO + "\n\nThanks,\nAlpha Example\nExample Law, 123 Main St, Northfield, CA 95555, Tel 555-555-0100"
+#: A defendant the request does not serve, whose words the firm's signature shares.
+UNSERVED = "SOUTHBROOK VALLEY WATER AGENCY, a public entity"
+PEOPLE = "QUILLFEATHER, ORSON; MARROWDALE, PETRA; VANTREKKER, HOLLIS; ZEBULON-ASH, WREN"
+#: The record's other-side contacts, spelled as the firm's contacts are (case differs from the caption's).
+RECORD_TWO = ("Exampletown Unified School District", "City of Exampletown")
+NF_PD, NF_CITY = "Northfield Police Department", "City of Northfield"
+NF_TD = "Northfield Transit District"
+
+
+def test_names_in_the_request_win_over_every_defendant_words_on_a_caption_that_does_not_split():
+    assert parties.resolve(TWO + " Serve both defendants.", VALUES).planned == [DISTRICT, CITY]
+
+
+def test_a_scope_line_narrows_to_the_names_it_carries():
+    assert parties.resolve(SCOPED, VALUES).planned == [DISTRICT]
+    assert parties.resolve(SCOPED, VALUES).known == [DISTRICT, CITY]
+    with pytest.raises(parties.PartyUnknown, match="limits its sets"):
+        parties.resolve(TWO + "\n\nSMD: to Acme Paving Inc. only.", VALUES)
+
+
+def test_all_defendants_on_a_caption_that_does_not_split_cleanly_stops_quoting_it():
+    with pytest.raises(parties.PartyUnknown, match="CITY OF EXAMPLETOWN"):
+        parties.resolve("Draft RFAs set one to all defendants.", VALUES)
+
+
+def test_all_defendants_on_a_caption_that_splits_cleanly_is_every_party():
+    clean = f"{CITY}, a public entity; {DISTRICT}, a public entity; and DOES 1 through 50, inclusive"
+    assert parties.resolve("Draft RFAs set one to all defendants.", [clean]).planned == [CITY, DISTRICT]
+    with pytest.raises(parties.PartyUnknown, match="names 1"):
+        parties.resolve("Draft RFAs set one to both defendants.", ["DELTA EXAMPLE, an individual"])
+
+
+def test_two_request_names_that_are_one_caption_span_stop():
+    req = f"Propound discovery to {DISTRICT}, {CITY} and to {CITY}. RFAs set one."
+    with pytest.raises(parties.PartyUnknown, match="one party on the caption"):
+        parties.resolve(req, VALUES)
+
+
+def test_a_request_naming_none_of_several_defendants_stops():
+    with pytest.raises(parties.PartyUnknown, match="names none"):
+        parties.resolve("Draft RFAs set one to the defendant.", VALUES)
+
+
+def test_one_name_binds_that_party_when_there_are_several_and_nothing_when_there_is_one():
+    assert parties.resolve("Draft RFAs to City of Exampletown.", VALUES).planned == [CITY]
+    assert parties.resolve("Draft RFAs to Delta Example.", ["DELTA EXAMPLE, an individual"]).planned == []
+    assert parties.resolve("Draft RFAs to the defendant.", ["DELTA EXAMPLE"]).planned == []
+
+
+@pytest.mark.parametrize(
+    "value, want",
+    [
+        (f"{CITY}, a public entity; {DISTRICT}, a public entity; and DOES 1 through 50", [CITY, DISTRICT]),
+        ("SMITH AND SONS, INC., a California corporation; and DOES 1 to 25", ["SMITH AND SONS, INC."]),
+        ("BOARD OF TRUSTEES OF ALPHA AND BETA, a public entity", ["BOARD OF TRUSTEES OF ALPHA AND BETA"]),
+        ("DELTA EXAMPLE", ["DELTA EXAMPLE"]),
+    ],
+)
+def test_a_clean_caption_value_splits_into_whole_parties_as_printed(value, want):
+    assert parties.entities(value) == want
+
+
+@pytest.mark.parametrize("value", [V1, V2, "CITY OF EXAMPLETOWN, Exampletown, and DOES 1-10"])
+def test_a_qualifier_after_a_name_or_a_stray_word_is_never_a_clean_split(value):
+    with pytest.raises(parties.Undecided):
+        parties.entities(value)
+
+
+def test_a_request_spelling_with_an_extra_word_names_the_caption_party():
+    assert parties.resolve(N_TWO, N_VALUES).planned == [N_DISTRICT, N_CITY]
+    assert parties.same("Northfield Joint Union School District", "Northfield Joint Union High School District")
+    assert not parties.same("Northfield School District", "Northfield Joint Union High School District")
+
+
+def test_the_scope_line_in_the_requests_spelling_narrows_to_that_party():
+    assert parties.resolve(N_SCOPED, N_VALUES).planned == [N_DISTRICT]
+
+
+def test_a_near_miss_spelling_stops_quoting_both_never_drops_the_party():
+    req = N_TWO.replace("Northfield Joint Union High School District", "Northfield Union School District")
+    with pytest.raises(parties.PartyUnknown, match=f'may mean "{N_DISTRICT}"'):
+        parties.resolve(req, N_VALUES)
+
+
+def test_one_request_name_inside_two_caption_parties_stops():
+    values = ["NORTHFIELD SCHOOL DISTRICT", "NORTHFIELD HIGH SCHOOL DISTRICT", N_CITY]
+    with pytest.raises(parties.PartyUnknown, match="could be"):
+        parties.resolve("Propound discovery to Northfield High School District and to City of Northfield.", values)
+
+
+def test_a_near_miss_needs_two_shared_words_and_more_than_half():
+    # one distinctive word, shared once, and the caption spelling not printed: one word is never enough
+    one_word = [*N_VALUES, "OF THE SHERIFF, a public entity"]
+    assert parties.resolve(N_TWO + " The Sheriff wrote the report.", one_word).planned == [N_DISTRICT, N_CITY]
+    # two of an unserved defendant's five words: not more than half
+    five = [*N_VALUES, "SOUTHBROOK VALLEY WATER IRRIGATION AGENCY, a public entity"]
+    assert parties.resolve(N_TWO + " See the Southbrook Valley minutes.", five).planned == [N_DISTRICT, N_CITY]
+
+
+def test_a_pure_jurisdiction_is_never_chased_as_a_near_miss():
+    values = [f"{N_DISTRICT}, {N_CITY}, STATE OF CALIFORNIA, and DOES 1-100"]
+    req = N_TWO + " It was filed in California State court."
+    assert parties.resolve(req, values).planned == [N_DISTRICT, N_CITY]
+
+
+def test_the_signature_words_in_the_body_are_a_near_miss():  # the control: the strip is what saves the job
+    with pytest.raises(parties.PartyUnknown, match="may mean"):
+        parties.resolve(N_TWO + " Southbrook Valley Water Counsel Group asked too.", [*N_VALUES, UNSERVED])
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "\n\nThanks,\nSouthbrook Valley Water Counsel Group",  # after a sign-off
+        "\n\nAlpha Example\nSouthbrook Valley Water Counsel Group",  # after a line of only a name
+        "\n\n> Southbrook Valley Water Agency wrote: please hold",  # a quoted reply
+        "\n\nSouthbrook Valley Water Counsel Plaza, Suite 4, 95555",  # a ZIP line
+        "\n\nSouthbrook Valley Water Counsel desk (555) 555-0100",  # a phone line
+    ],
+)
+def test_signature_and_quoted_lines_are_not_read_for_near_misses(tail):
+    assert parties.resolve(N_TWO + tail, [*N_VALUES, UNSERVED]).planned == [N_DISTRICT, N_CITY]
+
+
+def test_a_case_number_line_naming_the_parties_is_still_read():
+    req = (
+        "Case No. 34567, please propound discovery to Northfield Joint Union High School District and to City of "
+        "Northfield. We need RFA, RFPD and SROG, set one."
+    )
+    assert parties.resolve(req, N_VALUES).planned == [N_DISTRICT, N_CITY]
+    # an address is still skipped: a ZIP after a state, or a street word with a five-digit number
+    assert parties.request_body("Example Law, Northfield, CA 95555\n123 Main St 95555\nkeep") == "keep"
+
+
+def test_a_bracketed_smd_scope_note_after_a_signature_narrows_to_one_party():
+    note = "\n\n[SMD, at the firm's direction: to Northfield Joint Union High School District only.]"
+    assert parties.resolve(SIGNED + note, N_VALUES).planned == [N_DISTRICT]
+
+
+def test_smds_hand_line_after_a_signature_is_still_read():
+    assert parties.resolve(SIGNED + "\n\nSMD: Northfield Joint Union High School District only.", N_VALUES).planned == [
+        N_DISTRICT
+    ]
+
+
+def test_a_middle_initial_on_one_side_only_still_names_the_person():
+    caption = ["QUILLFEATHER, ORSON T.; MARROWDALE, PETRA"]
+    assert parties.resolve("SROG to Orson Quillfeather and Petra Marrowdale.", caption).planned == [
+        "QUILLFEATHER, ORSON T.",
+        "MARROWDALE, PETRA",
+    ]
+    caption = ["QUILLFEATHER, ORSON; MARROWDALE, PETRA"]
+    assert parties.resolve("SROG to Orson T. Quillfeather and Petra J Marrowdale.", caption).planned == [
+        "QUILLFEATHER, ORSON",
+        "MARROWDALE, PETRA",
+    ]
+    # an initial agrees with its full middle name; a different middle name is another person
+    assert parties.resolve(
+        "SROG to Orson Tobias Quillfeather and Petra Marrowdale.", ["QUILLFEATHER, ORSON T.; MARROWDALE, PETRA"]
+    ).planned == ["QUILLFEATHER, ORSON T.", "MARROWDALE, PETRA"]
+    with pytest.raises(parties.PartyUnknown):
+        parties.resolve("SROG to Orson Bertram Quillfeather.", ["QUILLFEATHER, ORSON T.; MARROWDALE, PETRA"])
+
+
+def test_an_entity_beside_individuals_printed_surname_first():
+    values = ["GLIMMERWOOD HOLDINGS, LLC; QUILLFEATHER, ORSON; MARROWDALE, PETRA"]
+    req = "RFA to Glimmerwood Holdings, Orson Quillfeather and Petra Marrowdale."
+    # the entity as the request prints it (its suffix piece stays out), the people as the caption prints them
+    assert parties.resolve(req, values).planned == [
+        "GLIMMERWOOD HOLDINGS",
+        "QUILLFEATHER, ORSON",
+        "MARROWDALE, PETRA",
+    ]
+
+
+def test_a_request_name_matching_no_caption_person_still_stops():
+    with pytest.raises(parties.PartyUnknown, match="names none"):
+        parties.resolve("SROG to Ingrid Halvorsen.", [PEOPLE])
+    # given and surname from two different caption people is no one
+    with pytest.raises(parties.PartyUnknown, match="names none"):
+        parties.resolve("SROG to Orson Marrowdale.", [PEOPLE])
+
+
+def test_the_surname_first_reading_is_only_for_a_comma_between_two_person_pieces():
+    assert parties._surname_first("QUILLFEATHER, ORSON") == ("ORSON", "QUILLFEATHER")
+    assert parties._surname_first("GLIMMERWOOD HOLDINGS, LLC") is None  # a suffix
+    assert parties._surname_first("CITY OF EXAMPLETOWN, STATE OF CA") is None  # entity words
+    assert parties._surname_first("ORSON; QUILLFEATHER") is None  # a semicolon divides parties
+
+
+def test_every_defendant_on_an_unsplittable_caption_is_the_records_parties_when_they_cover_it():
+    """2026-11-24: "to every defendant" stopped, "the caption cannot be split",
+    though the firm's matter record named each party. FALSIFIER: ignore the
+    record and this stops as before."""
+    value = f"{DISTRICT}, {CITY}, and DOES 1 - 100"
+    with pytest.raises(parties.PartyUnknown, match="cannot be split"):
+        parties.resolve("Draft RFAs set one to all defendants.", [value])
+    got = parties.resolve("Draft RFAs set one to all defendants.", [value], record=RECORD_TWO)
+    assert got.planned == [DISTRICT, CITY]  # the caption's printed form
+
+
+def test_the_record_naming_one_party_for_a_two_piece_value_plans_one():
+    """Whether "<District>, City of X" is one party or two is the record's to say."""
+    value = f"{DISTRICT}, {CITY}, and DOES 1 - 100"
+    one = (f"{DISTRICT}, {CITY}".title(),)
+    got = parties.resolve("Draft RFAs set one to the defendant.", [value], record=one)
+    assert got.planned == [] and got.known == [f"{DISTRICT}, {CITY}"]
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        ("Exampletown Unified School District",),  # the City is printed and in no record party: never dropped
+        (),  # no record: as before
+        ("Exampletown Unified School District", "Exampletown Unified School District, City of Exampletown"),
+    ],
+)
+def test_a_piece_no_record_party_covers_still_stops(record):
+    with pytest.raises(parties.PartyUnknown):
+        parties.resolve("Draft RFAs set one to all defendants.", [V1], record=record)
+    with pytest.raises(parties.PartyUnknown, match="names none"):
+        parties.resolve("Draft RFAs set one to the defendant.", [V1], record=record)
+
+
+@pytest.mark.parametrize(
+    "value, record, want",
+    [
+        ("NORTHFIELD POLICE DEPARTMENT, CITY OF NORTHFIELD, and DOES 1-50", (NF_PD, NF_CITY), 2),
+        ("NORTHFIELD POLICE DEPARTMENT, CITY OF NORTHFIELD, and DOES 1-50", (NF_CITY,), None),
+        ("NORTHFIELD POLICE DEPARTMENT, CITY OF NORTHFIELD, and DOES 1-50", (NF_PD,), None),
+        ("NORTHFIELD TRANSIT DISTRICT, CITY OF NORTHFIELD, A PLUS TOWING, and DOES 1-50", (NF_TD, NF_CITY), None),
+        (
+            "NORTHFIELD TRANSIT DISTRICT, CITY OF NORTHFIELD, AN EXAMPLE SERVICES CORP, and DOES 1-50",
+            (NF_TD, NF_CITY),
+            None,
+        ),
+        (
+            "NORTHFIELD TRANSIT DISTRICT, CITY OF NORTHFIELD, individually and dba NORTHFIELD BUS LINES",
+            (NF_TD, NF_CITY),
+            None,
+        ),
+        ("NORTHFIELD TRANSIT DISTRICT, CITY OF NORTHFIELD, JOHN ROE", (NF_TD, NF_CITY, "John Roe Jr."), None),
+    ],
+)
+def test_the_record_splits_a_caption_only_when_it_covers_every_party(value, record, want):
+    """FALSIFIER: count every a/an piece as a description and "A PLUS TOWING"
+    is dropped: the sets go to two defendants of three."""
+    if want is None:
+        with pytest.raises(parties.Undecided):
+            parties.split(value, record)
+    else:
+        assert len(parties.split(value, record)) == want
+
+
+@pytest.mark.parametrize(
+    "value, want",
+    [
+        ("A PLUS TOWING, a California corporation", ["A PLUS TOWING"]),
+        ("CITY OF EXAMPLETOWN, a public entity; A PLUS TOWING; and DOES 1 to 5", [CITY, "A PLUS TOWING"]),
+        ("AN EXAMPLE SERVICES CORPORATION", ["AN EXAMPLE SERVICES CORPORATION"]),
+        ("AN EXAMPLE SERVICES CORP, an unknown business entity", ["AN EXAMPLE SERVICES CORP"]),
+        (
+            "DELTA EXAMPLE, an individual; BETA LLC, a limited liability company; and DOES 1-10",
+            ["DELTA EXAMPLE", "BETA LLC"],
+        ),
+    ],
+)
+def test_an_a_or_an_name_is_a_party_and_an_a_or_an_description_is_not(value, want):
+    assert parties.entities(value) == want
+
+
+def test_every_defendant_counts_a_party_named_a_or_an():
+    value = "CITY OF EXAMPLETOWN, a public entity; A PLUS TOWING; and DOES 1 to 5"
+    assert parties.resolve("Draft RFAs set one to all defendants.", [value]).planned == [CITY, "A PLUS TOWING"]

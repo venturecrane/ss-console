@@ -16,7 +16,7 @@ import re
 
 import pytest
 
-from jobs.drafting import parties
+from records_contract import parties
 
 SCHOOL = "OAKRIDGE MIDDLE SCHOOL"
 ASK = "Please prepare sets of discovery to the Oakridge Middle School and Oakridge School District."

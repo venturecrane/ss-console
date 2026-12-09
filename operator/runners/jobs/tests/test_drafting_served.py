@@ -249,7 +249,9 @@ def test_an_aka_or_dba_pair_is_one_party():
 
 def test_the_backstop_never_plans_fewer_parties_than_the_caption_names(monkeypatch):
     """A forced mismatch (a de-duplication that drops one) stops for SMD; it never drafts the wrong scope."""
-    monkeypatch.setattr(parties, "_whole", lambda values, record=(): [values[0]])
+    from records_contract import parties as shared  # the rule's one home (records_contract.parties)
+
+    monkeypatch.setattr(shared, "_whole", lambda values, record=(): [values[0]])
     with pytest.raises(parties.PartyUnknown, match="the caption names 2, the plan found 1"):
         parties.resolve("Please draft discovery to send to the defense.", NESTED)
 

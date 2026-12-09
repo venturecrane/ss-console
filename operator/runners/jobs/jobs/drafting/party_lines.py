@@ -26,7 +26,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
-from .party_words import LINE_DESCRIBES, LINE_FILLER, _words_all
+from records_contract.party_words import LINE_DESCRIBES, LINE_FILLER, _words_all
 
 OURS, JOINT, THEIRS, UNKNOWN = "ours", "joint", "theirs", "unknown"
 #: A line ending on "and" or "&": the party after it was not printed where code reads (``UNKNOWN``).

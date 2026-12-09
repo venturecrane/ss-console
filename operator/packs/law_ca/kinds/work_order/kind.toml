@@ -1,0 +1,85 @@
+# The request planner, dry (planner design v2, PR 1): the law pack's work_order job
+# (packs/law_ca/work_order/job.py). One request becomes a work order: which parties the work covers, one line
+# each, or a held ending. Code decides every field; two agent runs only point at the complaint's defendant
+# block, and code admits it (block.py). No effect is declared: the kind sends, files and asks nothing.
+kind = "work_order"
+version = 1
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+
+# The matter the seat's code read from the request's own words.
+[inputs.matter]
+type = "str"
+
+# The request email's body, as sent; the kind reads only its new text (quoted history cut off).
+[inputs.ask]
+type = "str"
+
+[inputs.subject]
+type = "str"
+required = false
+
+# The kind of work the seat job is (a law pack kind, e.g. discovery_set), decided by the seat's code.
+[inputs.kind]
+type = "str"
+
+# The request's reference in the seat's request index, carried into the order.
+[inputs.request_ref]
+type = "str"
+required = false
+
+# Two dollars a job: two short reads of one page.
+[cost]
+cap_micros = 2000000
+
+[help]
+max_round_trips = 1
+time_limit_s = 86400
+step_in_limit_s = 172800
+
+[stops.work_failed]
+text = "A read of the complaint's first page did not finish: it ran out of time or budget, failed, or left no usable file twice. Nothing was planned."
+
+[stops.brief_version_unknown]
+text = "The job was planned on instructions from a later release than the one now running (it was taken back). Its instructions are not in this release, so nothing was run."
+
+[stops.scope_without_parties]
+text = "The request covers more than one party, and code could not admit the complaint's list of defendants. Nothing is drafted on a guess."
+
+[stops.party_unknown]
+text = "The complaint's list of defendants was admitted, but the request's parties cannot be read against it with certainty (a spelling that nearly matches, one phrase that could be two parties, or none of several named)."
+
+[stops.parties_unread]
+text = "Code could not show that the request covers one party: no list of defendants was admitted and the matter's records do not name exactly one."
+
+# Code, unpaid: the listing's pleadings, the operative complaint's first page, the party records, the request.
+[[step]]
+id = "index"
+mode = "code"
+reads = ["matter", "ask", "subject", "kind"]
+timeout_s = 600
+
+# Two independent reads of the first page, each with one more run if its file is unusable.
+[[step]]
+id = "block"
+mode = "agent"
+paid = true
+after = ["index"]
+check = true
+timeout_s = 5400
+
+# Code, unpaid: the block admitted or refused, and the order planned by the shared rules.
+[[step]]
+id = "plan"
+mode = "code"
+reads = ["matter", "kind", "request_ref"]
+after = ["index", "block"]
+timeout_s = 600
+
+# Code, unpaid: a held ending holds the job under its own stop.
+[[step]]
+id = "settle"
+mode = "code"
+after = ["plan"]
+timeout_s = 600

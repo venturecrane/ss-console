@@ -15,6 +15,10 @@ so a paper that came only by email is on the matter too.
 A matter's documents asked for by a colleague are rehearsed with ``--kind matter_documents --src <dir>
 [--index <listing.json>] --ask-file <email text> --matter <number>`` (records_rehearsal.py), nothing sent.
 
+A request is planned (the request planner's ``work_order`` kind) with ``--kind work_order --src <dir>
+[--index <listing.json>] --ask-file <email text> --matter <number> [--parties <party records.json>]
+--key <key.json>`` (order_rehearsal.py), scored against the hand-finished sets; nothing sent.
+
 A medical chronology is rehearsed on a saved case folder instead (``--kind
 medical_chronology --case <folder>``, case_folder.py), and scored.
 
@@ -318,6 +322,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--ask-file", default=None, help="matter_documents: the request email's text, as a file")
     ap.add_argument("--subject", default=None, help="matter_documents: the request email's subject")
     ap.add_argument("--matter", default=None)
+    ap.add_argument("--parties", default=None, help="work_order: the matter's party records (order_rehearsal.py)")
+    ap.add_argument("--key", default=None, help="work_order: the answer key, the hand-finished sets")
+    ap.add_argument("--asked-kind", default="discovery_set", help="work_order: the kind the seat job is")
     ap.add_argument("--out", required=True, help="an empty folder: the matter laid out, and what is filed")
     ap.add_argument("--state", required=True, help="an empty folder for the runner's state")
     ap.add_argument("--worker-cmd", default=None, help="run this instead of the default agent command")
@@ -345,6 +352,15 @@ def main(argv: list[str] | None = None) -> int:
         line = records_rehearsal.run(args, PACK_KINDS)
         print(json.dumps(line, sort_keys=True))
         return 0 if line["ending"]["state"] == "finished" else 1
+    if args.kind == "work_order":
+        from workrunner_adapters import order_rehearsal  # the request planned and scored; nothing sent anywhere
+
+        need = [f"--{k.replace('_', '-')}" for k in ("src", "ask_file", "matter") if getattr(args, k) is None]
+        if need:
+            parser.error(f"the arguments are required for work_order: {', '.join(need)}")
+        line = order_rehearsal.run(args, PACK_KINDS)
+        print(json.dumps(line, sort_keys=True))
+        return 0 if line.get("score", {}).get("met", line["ending"]["state"] == "finished") else 1
     missing = [f"--{k}" for k in ("src", "base", "rules", "ask", "matter") if getattr(args, k) is None]
     if missing:
         parser.error(f"the arguments are required without --case: {', '.join(missing)}")
