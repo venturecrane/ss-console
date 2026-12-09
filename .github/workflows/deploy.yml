@@ -216,6 +216,14 @@ jobs:
     # customer.yaml exactly as before (the spec is skipped with a warning).
     # tests/deploy-seat-spec-gate.test.ts pins the gate.
     environment: ${{ vars.SEAT_SPEC_ENABLED == 'true' && 'seat-spec' || '' }}
+    # One publisher at a time, never cancelled mid-publish: two runs writing the
+    # same seat's objects out of order would leave the older commit's bytes in
+    # R2, and a seat adopts lane-proofs.yaml within a poll. A queued run whose
+    # commit is no longer main's head writes nothing (the publisher's NEWEST ONLY
+    # guard); tests/config-publish-guards.test.ts pins this block.
+    concurrency:
+      group: publish-customer-configs
+      cancel-in-progress: false
     permissions:
       contents: read
       packages: read

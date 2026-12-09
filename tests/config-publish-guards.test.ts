@@ -82,10 +82,16 @@ if [ "$1" = "s3" ] && [ "$2" = "cp" ]; then
       key="\${dst#s3://}"; key="\${key#*/}"
       mkdir -p "$(dirname "\${BUCKET_DIR}/\${key}")"
       cp "\${src}" "\${BUCKET_DIR}/\${key}"
+      # FAKE_AWS_READBACK_FAIL_KEY: the upload of that key lands, and every
+      # read of it after the upload fails (a read-back that cannot verify).
+      if [ "\${key}" = "\${FAKE_AWS_READBACK_FAIL_KEY:-}" ]; then touch "\${BUCKET_DIR}/.readback-fail"; fi
       exit 0
       ;;
     *)
       key="\${src#s3://}"; key="\${key#*/}"
+      if [ "\${key}" = "\${FAKE_AWS_READBACK_FAIL_KEY:-}" ] && [ -f "\${BUCKET_DIR}/.readback-fail" ]; then
+        echo "read timed out" >&2; exit 254
+      fi
       [ -f "\${BUCKET_DIR}/\${key}" ] || { echo "no such object" >&2; exit 254; }
       cp "\${BUCKET_DIR}/\${key}" "\${dst}"
       exit 0
@@ -189,7 +195,10 @@ function makeFixture(
   const root = mkdtempSync(join(tmpdir(), 'config-publish-'))
   fixtures.push(root)
 
-  git(root, ['init', '-q'])
+  git(root, ['init', '-q', '-b', 'main'])
+  // The publisher confirms its commit is still origin/main's head before each
+  // upload (the stale-run guard); the fixture is its own origin.
+  git(root, ['remote', 'add', 'origin', root])
   // A baseline commit so BEFORE..AFTER is a real range. Pre-create any config
   // the test wants DELETED in the second commit, or left UNCHANGED by it.
   writeFileSync(join(root, 'README.md'), 'fixture\n')
@@ -547,6 +556,99 @@ describe('ci-publish-customer-configs: lane proofs reach the vault on merge', ()
     ).toBe(true)
     expect(existsSync(join(fx.bucketDir, PROOFS_KEY))).toBe(false)
     expect(res.uvCalls).toHaveLength(0)
+  })
+})
+
+// Three faults the review of PR #4490 found, each a lane opened or closed on a
+// seat by the wrong bytes, or an operator misled about what the vault holds.
+describe('ci-publish-customer-configs: lane proofs, stale runs, cap and read-back', () => {
+  const PROOFS_KEY = 'vaults/ashton-price/lane-proofs.yaml'
+  const OLD = 'schema: 1\nlanes: {}\nrevoked: []\n'
+  const REVOKED =
+    'schema: 1\nlanes: {}\nrevoked:\n  - key: document-drafter.memo\n    why: the workspace takes it\n    taken_by: workrunner\n'
+
+  /** The publish-customer-configs job's text in deploy.yml, up to the next job. */
+  function publishJob(): string {
+    const source = readFileSync(join(REPO_ROOT, '.github', 'workflows', 'deploy.yml'), 'utf8')
+    const start = source.indexOf('\n  publish-customer-configs:\n')
+    expect(start).toBeGreaterThan(-1)
+    const rest = source.slice(start + 1)
+    const next = rest.slice(1).search(/\n {2}[a-z][a-z0-9-]*:\n/)
+    return next === -1 ? rest : rest.slice(0, next + 1)
+  }
+
+  it('deploy.yml runs one publisher at a time, never cancelling one mid-publish', () => {
+    expect(publishJob()).toMatch(
+      /\n {4}concurrency:\n {6}group: publish-customer-configs\n {6}cancel-in-progress: false\n/
+    )
+  })
+
+  it('a run whose commit is no longer main head publishes nothing', () => {
+    const fx = makeFixture([], {
+      unchanged: ['ashton-price'],
+      laneProofs: { 'ashton-price': OLD },
+    })
+    seedObject(fx, 'vaults/ashton-price/customer.yaml', 'stale: true\n')
+    seedObject(fx, PROOFS_KEY, REVOKED)
+    // A newer merge lands on main while this older run waits to publish.
+    const newer = git(fx.root, ['commit-tree', `${fx.after}^{tree}`, '-p', fx.after, '-m', 'newer'])
+    git(fx.root, ['update-ref', 'refs/heads/main', newer.trim()])
+
+    const res = runPublisher(fx)
+
+    expect(res.code, res.stdout + res.stderr).toBe(0)
+    expect(res.stdout).toMatch(/main moved on/)
+    expect(uploads(res.awsCalls)).toHaveLength(0)
+    expect(readFileSync(join(fx.bucketDir, PROOFS_KEY), 'utf8')).toBe(REVOKED)
+    expect(readFileSync(join(fx.bucketDir, 'vaults/ashton-price/customer.yaml'), 'utf8')).toBe(
+      'stale: true\n'
+    )
+  })
+
+  it('a run that cannot read origin/main publishes nothing and fails', () => {
+    const fx = makeFixture([], {
+      unchanged: ['ashton-price'],
+      laneProofs: { 'ashton-price': REVOKED },
+    })
+    seedObject(fx, 'vaults/ashton-price/customer.yaml', configBody('ashton-price'))
+    seedObject(fx, PROOFS_KEY, OLD)
+    git(fx.root, ['remote', 'set-url', 'origin', join(fx.root, 'no-such-remote')])
+
+    const res = runPublisher(fx)
+
+    expect(res.code).not.toBe(0)
+    expect(uploads(res.awsCalls)).toHaveLength(0)
+    expect(readFileSync(join(fx.bucketDir, PROOFS_KEY), 'utf8')).toBe(OLD)
+  })
+
+  it('refuses a lane-proofs.yaml over the seat adopter cap, before validating or writing', () => {
+    const big = `${REVOKED}${'#'.repeat(256 * 1024)}\n`
+    const fx = makeFixture(['ashton-price'], { laneProofs: { 'ashton-price': big } })
+    seedObject(fx, 'vaults/ashton-price/customer.yaml', configBody('ashton-price'))
+    seedObject(fx, PROOFS_KEY, OLD)
+
+    const res = runPublisher(fx)
+
+    expect(res.code).not.toBe(0)
+    expect(res.stderr).toMatch(/262144-byte cap/)
+    expect(uploads(res.awsCalls)).toHaveLength(0)
+    expect(res.uvCalls).toHaveLength(0)
+    expect(readFileSync(join(fx.bucketDir, PROOFS_KEY), 'utf8')).toBe(OLD)
+  })
+
+  it('an upload whose read-back fails is reported as unknown, not as unpublished', () => {
+    const fx = makeFixture(['ashton-price'], { laneProofs: { 'ashton-price': REVOKED } })
+    seedObject(fx, 'vaults/ashton-price/customer.yaml', configBody('ashton-price'))
+    seedObject(fx, PROOFS_KEY, OLD)
+
+    const res = runPublisher(fx, { FAKE_AWS_READBACK_FAIL_KEY: PROOFS_KEY })
+    const out = res.stdout + res.stderr
+
+    expect(res.code).not.toBe(0)
+    // The upload landed: the seat may adopt it, and the log must say so.
+    expect(readFileSync(join(fx.bucketDir, PROOFS_KEY), 'utf8')).toBe(REVOKED)
+    expect(out).toMatch(/upload state is unknown/)
+    expect(out).not.toMatch(/lane-proofs\.yaml was not published/)
   })
 })
 

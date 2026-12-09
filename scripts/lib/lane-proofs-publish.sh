@@ -22,6 +22,11 @@ _LANE_PROOFS_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 lane_proofs_key() { printf 'vaults/%s/lane-proofs.yaml' "$1"; }
 
+# The seat adopter's cap (MAX_BYTES in
+# operator/hermes-smd-overlay/config_applier/lane_proofs.py). A file over it is
+# refused here, so the vault never holds bytes every seat would refuse.
+LANE_PROOFS_MAX_BYTES=262144
+
 # lane_proofs_validate <file>: exit 0 when the jobs runner's validator accepts it.
 lane_proofs_validate() {
   command -v uv >/dev/null 2>&1 || {
@@ -33,7 +38,9 @@ lane_proofs_validate() {
 }
 
 # _lane_proofs_put <file> <key> <work>: upload unless R2 already holds these
-# bytes, then read back and compare.
+# bytes, then read back and compare. 1: nothing was written. 2: the upload was
+# sent but could not be verified, so the vault may hold the new bytes and the
+# seat may adopt them: its state is unknown, never "not published".
 _lane_proofs_put() {
   local file="$1" key="$2" work="$3" back
   back="${work}/lane-proofs.readback.$$"
@@ -48,13 +55,13 @@ _lane_proofs_put() {
     return 1
   }
   r2 s3 cp "$(r2_uri "$key")" "$back" --only-show-errors || {
-    echo "${key} was uploaded but could not be read back to verify" >&2
-    return 1
+    echo "${key} was uploaded but could not be read back to verify; its upload state is unknown (the seat may adopt it)" >&2
+    return 2
   }
   if ! cmp -s "$file" "$back"; then
     rm -f "$back"
-    echo "${key} does not match the bytes that were uploaded" >&2
-    return 1
+    echo "${key} does not match the bytes that were uploaded; its upload state is unknown (the seat may adopt what the vault holds)" >&2
+    return 2
   fi
   rm -f "$back"
   echo "published $(r2_uri "$key"); the seat adopts it within a poll interval"
@@ -82,7 +89,8 @@ _lane_proofs_remove() {
 
 # lane_proofs_publish <slug> <file> <work dir>: validate and publish <file>, or
 # remove the vault object when <file> is absent. 0 on success or no change, 1
-# (with the reason on stderr) on a refused file or an R2 fault.
+# (with the reason on stderr) on a refused file or an R2 fault that wrote
+# nothing, 2 when an upload was sent but its state is unknown.
 lane_proofs_publish() {
   local slug="$1" file="$2" work="$3" key
   if [[ ! "$slug" =~ ^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$ ]]; then
@@ -97,6 +105,12 @@ lane_proofs_publish() {
   if [[ ! -f "$file" ]]; then
     _lane_proofs_remove "$key" "$work"
     return
+  fi
+  local size
+  size=$(wc -c <"$file" | tr -d ' ')
+  if [[ "$size" -gt "$LANE_PROOFS_MAX_BYTES" ]]; then
+    echo "${file} is ${size} bytes, over the seat adopter's ${LANE_PROOFS_MAX_BYTES}-byte cap; not publishing it" >&2
+    return 1
   fi
   lane_proofs_validate "$file" || {
     echo "${file} does not validate (see above); not publishing it" >&2

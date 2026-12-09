@@ -23,8 +23,8 @@ seat's own record (``jobs lane-proof accept|revoke``) and survive by design.
 FAIL-STATIC. A missing object, an R2 fault, or bytes the gate could not read
 (``shared.lane_proofs.authored_problems``) leave the installed copy exactly as
 it was. A lane is un-proven by a revocation, never by a deleted or torn file.
-A refused object is not retried until its ETag changes; a fault is retried
-next tick.
+A refused object (unreadable, or over ``MAX_BYTES``) is not retried until its
+ETag changes; a fault is retried next tick.
 
 ``python -m config_applier.lane_proofs --once`` is the boot fetch
 (``operator/templates/entrypoint-lane-proofs.sh``): one step, always exit 0.
@@ -44,10 +44,14 @@ from typing import Any
 
 from shared import lane_proofs, seat_layout
 from skills_applier.applier import PointerMissing, SkillsApplyError, fetch
+from skills_applier.manifest import ManifestError
 
 logger = logging.getLogger("config_applier.lane_proofs")
 
-#: A lane-proofs file is a short list of keys, dates and evidence ids.
+#: A lane-proofs file is a short list of keys, dates and evidence ids. The
+#: publisher refuses a file over the same cap (LANE_PROOFS_MAX_BYTES in
+#: scripts/lib/lane-proofs-publish.sh), so the vault never holds one the seat
+#: would refuse.
 MAX_BYTES = 256 * 1024
 
 
@@ -139,6 +143,16 @@ class LaneProofsAdopter:
             data = fetch(self.s3_client, self.bucket, object_key(self.slug), MAX_BYTES)
         except PointerMissing:
             return Outcome.ABSENT
+        except ManifestError as exc:
+            # Over MAX_BYTES: these bytes are refused like an unreadable body,
+            # once per ETag, not fetched again every tick.
+            logger.error(
+                "lane_proofs: refused %s (%s); keeping the installed copy",
+                object_key(self.slug),
+                exc,
+            )
+            self._etag = etag
+            return Outcome.REJECTED
         except (SkillsApplyError, ValueError) as exc:
             logger.warning("lane_proofs: fetch failed (%s); keeping the installed copy", exc)
             return Outcome.RETRY

@@ -998,7 +998,10 @@ processed is healed by the next one. The seat's root config applier adopts a
 changed `lane-proofs.yaml` within a poll interval
 (`config_applier/lane_proofs.py`), so a merged revocation or proof reaches the
 lane-proof gate with no restart or release; before 2026-12-09 only the
-provisioner wrote that object, and PR #4475's revocations reached no seat.
+provisioner wrote that object, and PR #4475's revocations reached no seat. One
+publisher runs at a time, and a run whose commit is no longer main's head when
+it reaches a seat writes nothing more, so an older merge never puts its bytes
+back over a newer one.
 
 A push compiles each spec against the image the seat runs at that moment, which
 for a schema-changing release is still the older image. So after any release

@@ -187,3 +187,17 @@ def test_a_lane_proofs_fault_never_costs_the_config_apply(seat):
 
     loop.lane_proofs = Boom()
     assert loop.run_once() is None  # no customer.yaml object: nothing applied, no raise
+
+
+def test_an_object_over_the_cap_is_refused_once_not_fetched_every_tick(seat):
+    jobs, vault, adopter, _loop = seat
+    big = REVOKED + b"#" * (lp.MAX_BYTES + 10) + b"\n"
+    vault.put(KEY, big, '"big"')
+    assert adopter.step() is lp.Outcome.REJECTED
+    assert (jobs / "lane-proofs.yaml").read_bytes() == OLD
+    # Refused like any unreadable body: not fetched again until its ETag moves.
+    assert adopter.step() is lp.Outcome.UNCHANGED
+    assert vault.gets == 1
+    vault.put(KEY, REVOKED, '"small"')
+    assert adopter.step() is lp.Outcome.APPLIED
+    _runtime_untouched(jobs)
