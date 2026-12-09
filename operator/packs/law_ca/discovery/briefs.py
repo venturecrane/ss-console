@@ -23,6 +23,10 @@ disposition in the firm's own wording, and builds each exhibit from pages it rea
 the index's dates from the pages; the checker checks the definitions and the dispositions and compares
 request text by program.
 
+Changed after exhibits came out wrong (2026-12-07: a 54 MB exhibit built at 362 MB, an Exhibit A holding 14
+of the firm's 27 files): the drafter makes no PDF. It lists each exhibit's pages in result.json, and code
+cuts them from the matter's own files, names the files and writes the index lines (discovery/exhibits.py).
+
 What a finding means after the one revision: the checker's findings are advice. Whatever it still finds is
 written into the note filed beside the documents for the attorney (companion.py), and never holds the job.
 On three real matters readers judged 14 of the checker's 47 findings not real and it held two of three
@@ -31,6 +35,8 @@ never made (the kind's plugin).
 """
 
 from __future__ import annotations
+
+from packs.law_ca.discovery import exhibits
 
 #: The codes the checker is offered. Each is advice an attorney reviewing a first draft is given in the note.
 CHECKER_CODES = (
@@ -50,7 +56,7 @@ CHECKER_CODES = (
 #: requests, 2026-12-06, and the job was held with its documents made).
 UNCLASSIFIED = "unclassified"
 #: Every code a filed draft's note can carry; each has its sentence in the kind's notes.toml.
-NOTE_CODES = (*CHECKER_CODES, UNCLASSIFIED)
+NOTE_CODES = (*CHECKER_CODES, *exhibits.CODES, UNCLASSIFIED)
 NEED_CODES = ("example_needed", "which_set", "served_missing")
 
 READING = """\
@@ -111,15 +117,21 @@ Do this:
    objection. Where the file holds documents of the kind a request asks for, produce them, with the
    firm's objection where their scope is in doubt; say nothing responsive was found only when the file
    holds no document of that kind. Highlight only the particulars a person must supply.
-6. A response that says documents are produced points only at exhibit files you made in your out folder,
-   as the firm's rules on exhibits and the index say (each exhibit a file, and the index of exhibits a Word
-   file). Build each exhibit only from pages you have read, leave out blank pages, and take every date on
-   the index from the pages themselves. Where you cannot make an exhibit from the matter's files, do not
+6. A response that says documents are produced names its exhibits by letter (or number), as the firm's
+   rules on exhibits say which document goes in which exhibit and what each is titled. Do NOT make exhibit
+   PDFs: code copies the pages into each exhibit file and writes the exhibits' lines in the index. For each
+   exhibit, list in result.json's "exhibits" the pages it holds, in the order it holds them: only pages you
+   have read, no blank pages, files named exactly as they are in matter/. Where the firm's rules put the
+   index of exhibits (in a response or as its own Word file), write its heading "INDEX OF EXHIBITS" and one
+   line under it; code writes the lines. Where you cannot make an exhibit from the matter's files, do not
    name it: leave that response highlighted for the attorney.
 7. Write result.json:
    {{"documents": [{{"file": "<file name>", "set_type": "<one of the four types, or index>", "set_number": <n>,
       "requests": ["<each request number as served, in order>"], "request_count": <n>,
-      "highlighted": <count of highlighted answers>, "exhibits": ["<each exhibit file it names>"]}}],
+      "highlighted": <count of highlighted answers>, "exhibits": ["<each exhibit letter it names>"]}}],
+    "exhibits": [{{"exhibit": "<letter or number>", "title": "<title as the firm's rules give it>",
+      "requests": ["<each request number that produces from it>"],
+      "documents": [{{"file": "<file name in matter/>", "pages": [<page numbers, in order>]}}]}}],
     "caption_differences": ["<each difference between the court caption and the practice record>"],
     "not_found": ["<anything you looked for and could not find>"],
     "notes": ["<anything the attorney should know about how the documents are laid out>"],
@@ -128,7 +140,7 @@ Do this:
    "example_needed" (the base document is missing or unusable), "which_set" (the request names something
    that could mean more than one set), "served_missing" (no discovery awaiting a response is on the matter),
    and "need_reason": a short reason code.
-Write only into your out folder: the Word files, the exhibits and result.json. Nothing goes to anyone.
+Write only into your out folder: the Word files and result.json. Nothing goes to anyone.
 {findings}"""
 
 ANSWERS = "The firm answered your earlier question ({code}): {answer}\n"
@@ -158,7 +170,8 @@ it (outside_definition when it answers or produces for something the definition 
 the definition does not settle a term and the response states the one reading it answers on, judge it
 against that stated reading, and that is no finding); a request
 for production has a disposition (no_disposition when it has none); a response that says documents are
-produced names only exhibit files that exist in draft/ and hold what it says. Check every rule in rules.txt
+produced names only exhibits that exist in draft/ (files named "Exhibit <letter> - <title>.pdf") and hold
+what it says. Check every rule in rules.txt
 by its number, and that each document is built on the firm's base. If you cannot read something, say so
 with could_not_read; never leave a request without a verdict and never write nothing.
 

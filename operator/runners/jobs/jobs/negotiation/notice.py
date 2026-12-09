@@ -17,6 +17,15 @@ keep rows.source_phrase's single quotes; the summary parser reads them.
 An offer that was not entered says so, and why, and asks for the letter to be
 checked: it is never dropped silently. No em dashes (the firm's house rule for
 every Operator message).
+
+A CARRIER'S ACCEPTANCE of the firm's demand (2026-12-08: 3 of the 10 real
+events the watch missed were acceptances, and it recorded none) gets its own
+three lines (``acceptance``), the words proposed in
+docs/plans/job-runner/remaining-kinds.md:
+
+    Acceptance on matter 200123, "Doe v. Example".
+    Example Mutual accepted our demand dated 9/1/26, per "Accept.pdf" letter.
+    Entered in Negotiation Details, row 4.
 """
 
 from __future__ import annotations
@@ -77,21 +86,40 @@ def status_line(rec: dict[str, Any], plaintiff: str) -> str:
     return f"Not entered in Negotiation Details, please check the letter: {reason}."
 
 
-def compose(matter: dict[str, Any], doc: dict[str, Any], rec: dict[str, Any], plaintiff: str = "") -> str:
+def _head(lead: str, matter: dict[str, Any]) -> str:
     number = str(matter.get("number") or "")
-    head = f"New offer on matter {number or 'without a number'}"
+    head = f"{lead} on matter {number or 'without a number'}"
     title = _clean(str(matter.get("title") or ""))
     if number and title.startswith(number):
         title = title[len(number) :].lstrip(" -")
-    head += f", {_quoted(title)}." if title else "."
+    return head + (f", {_quoted(title)}." if title else ".")
+
+
+def _three(lines: tuple[str, str, str]) -> str:
+    # A pipe in a record name ("Doe | MVA") made two of the seat's last twelve
+    # alerts read as a table row to the outgoing-email check; no alert needs one.
+    text = "\n".join(_clean(x) for x in lines).replace("|", "/")
+    return text if len(text) <= MAX else text[: MAX - 3] + "..."
+
+
+def acceptance(
+    matter: dict[str, Any], doc: dict[str, Any], e: dict[str, Any], rec: dict[str, Any], plaintiff: str = ""
+) -> str:
+    """A carrier's acceptance of the firm's demand: who accepted which demand (``e``'s ``by`` and
+    ``answers_date``, the demand's date found on the tab by code), and whether it was entered."""
+    who = party(e.get("by")) or "The other side"
+    d = real_date(e.get("answers_date"))
+    line = f"{who} accepted our demand{f' dated {mdy(d)}' if d else ''}, per {_source(doc)}."
+    return _three((_head("Acceptance", matter), line, status_line(rec, plaintiff)))
+
+
+def compose(matter: dict[str, Any], doc: dict[str, Any], rec: dict[str, Any], plaintiff: str = "") -> str:
+    head = _head("New offer", matter)
     if rec.get("unread"):
         line = f"A document that may hold an offer was saved, per {_source(doc)}."
     else:
         line = offer_line(rec["event"], doc)
-    # A pipe in a record name ("Doe | MVA") made two of the seat's last twelve
-    # alerts read as a table row to the outgoing-email check; no alert needs one.
-    text = "\n".join((head, _clean(line), _clean(status_line(rec, plaintiff)))).replace("|", "/")
-    return text if len(text) <= MAX else text[: MAX - 3] + "..."
+    return _three((head, line, status_line(rec, plaintiff)))
 
 
-__all__ = ["compose", "offer_line", "status_line"]
+__all__ = ["acceptance", "compose", "offer_line", "status_line"]

@@ -16,6 +16,13 @@ alone, which parts of which delivered document it names; the agent then proposes
 * QUOTED words: a quoted string of at least 12 characters that occurs in exactly one paragraph of the
   delivered documents. A quoted string found nowhere is the firm's new wording, not a target.
 * The CAPTION: "caption" (court, case number and title), "case number", "court", "title".
+* WHOLE SETS reworded: a word asking for a correction ("correct", "fix", "change", "revise", "update",
+  "amend", "reword", "conform") with the sets it is about ("all RFP, RFA and SROG", "the special
+  interrogatories", "every request"), when the request names nothing narrower: every item of each such
+  set, each one the agent MAY change (``may_keep``). It changes the items the correction touches and leaves
+  the rest as they are; code admits only changes to those items, proves nothing else moved and the
+  numbering stayed, and holds a reply that changes none (2026-12-08: an attorney asked to correct every set
+  to reflect who was driving, and the request held as naming nothing).
 * An APPEND: add plus an item noun with no number after it ("add a new request", "add two interrogatories"):
   the next items after the last. "after 12", "before 3" or "between" makes it a renumbering, which is held
   (``revise_renumbers``): only an append at the end is automatic.
@@ -37,7 +44,7 @@ import the old route; the old route is removed later.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Iterable, Protocol
 
 #: The declared stops a request code cannot pin ends in; each is a hold for SMD, never a question to the firm.
@@ -89,6 +96,8 @@ class Target:
     file: str
     unit: str  # the unit's id: "item:7", "section:2", "caption:court", "para:12"
     part: str  # "objections" | "answer" | "whole"
+    #: A whole set's item a correction may leave as it is (WHOLE SETS); not part of the target's identity.
+    may_keep: bool = field(default=False, compare=False)
 
 
 # ---- numbers (mirrors numbers.py) -----------------------------------------------------------------------
@@ -396,6 +405,29 @@ def _every_targets(text: str, request: str, docs: dict[str, Units]) -> list[Targ
     return out
 
 
+_CORRECTION = re.compile(r"(?i)\b(?:correct|fix|change|revise|update|amend|edit|reword|conform)(?:s|ed|ing)?\b")
+#: Every set, named by what it is rather than by its type: "every request", "all of the discovery".
+_ALL_SETS = re.compile(r"(?i)\b(?:all|every|each)\s+(?:of\s+)?(?:the\s+|our\s+)?(?:discovery|requests?|sets?)\b")
+
+
+def _whole_set_targets(text: str, docs: dict[str, Units]) -> list[Target]:
+    """Every item of each set a correction of whole sets names, each one the agent may leave as it is."""
+    if not _CORRECTION.search(text):
+        return []
+    numbered = _numbered(docs)
+    types = named_set_types(text)
+    if types:
+        pool = {f: u for f, u in numbered.items() if set_type_of(f, u) in types}
+        if not pool:
+            said = ", ".join(sorted(k.replace("_", " ") for k in types))
+            raise Unpinned(NO_SUCH_NUMBER, f"the request names {said}, and no delivered document is that set")
+    elif _ALL_SETS.search(text):
+        pool = numbered
+    else:
+        return []
+    return [Target(f, f"item:{n}", "whole", may_keep=True) for f in sorted(pool) for n in _item_numbers(pool[f])]
+
+
 def _section_targets(text: str, docs: dict[str, Units]) -> list[Target]:
     out: list[Target] = []
     for f, u in docs.items():
@@ -500,6 +532,8 @@ def read(text: str, request: str, docs: dict[str, Units]) -> list[Target]:
         + _quoted_targets(text, docs)
         + _exhibit_targets(text, request, docs)
     )
+    if not out:  # nothing narrower named: a correction of whole sets, when the request asks for one
+        out = _whole_set_targets(text, docs)
     return list(dict.fromkeys(out))
 
 

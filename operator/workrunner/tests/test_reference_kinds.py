@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from workrunner.core.registry import Registry
-from workrunner.reference.scenarios.schema_batch import BATCH_TABLE_KIND_SKETCHES as KIND_SKETCHES
+from workrunner.reference.scenarios.schema_second import SECOND_TABLE_KIND_SKETCHES as KIND_SKETCHES
 
 KINDS = Path(__file__).resolve().parents[1] / "reference" / "kinds"
 

@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.discovery import companion
-from packs.law_ca.documents import briefs
+from packs.law_ca.documents import briefs, second_look
 from packs.law_ca.documents.revise import apply as apply_mod
 from packs.law_ca.documents.revise import changes as ch
 from packs.law_ca.documents.revise import exhibits, implied, named, pairing, prove, units as units_mod
@@ -195,7 +195,9 @@ def draft(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
     note = exhibit_note(pinned, folder, exhibits_allowed, exhibits.deliveries(ctx, _matter(ctx)))
     if isinstance(note, NeedHelp):
         return note
-    brief = briefs.propose(ask=ask, targets=_target_rows(pinned, docs, note), exhibits=exhibits_allowed)
+    whole = any(t.may_keep for t in pinned)
+    brief = briefs.propose(ask=ask, targets=_target_rows(pinned, docs, note), exhibits=exhibits_allowed, whole=whole)
+    brief = second_look.with_note(brief, ctx.second_note())  # a second agent's note, if any
     reply = ctx.work("propose", brief, reads=_reads(ctx, delivered=True), timeout_s=RUN_TIMEOUT_S)
     if not reply.get("ok"):
         return NeedHelp("work_failed", tried=str(reply.get("error_code") or "failed"))
@@ -205,8 +207,9 @@ def draft(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
         # One re-ask, the whole reply, for what the run can correct (an exhibit's pairing with its responses).
         again: list[dict[str, object]] = [{"file": "", "target": "exhibit", "part": "whole", "why": admitted.why}]
         brief = briefs.propose(
-            ask=ask, targets=_target_rows(pinned, docs, note), exhibits=exhibits_allowed, again=again
+            ask=ask, targets=_target_rows(pinned, docs, note), exhibits=exhibits_allowed, again=again, whole=whole
         )
+        brief = second_look.with_note(brief, ctx.second_note())  # a second agent's note, if any
         reply = ctx.work("propose_again", brief, reads=_reads(ctx, delivered=True), timeout_s=RUN_TIMEOUT_S)
         if not reply.get("ok"):
             return NeedHelp("work_failed", tried=str(reply.get("error_code") or "failed"))
@@ -217,7 +220,7 @@ def draft(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
     built = build(ctx, kind_dir, admitted, documents, folder)
     if isinstance(built, NeedHelp):
         return built
-    built["pinned"] = [{"file": t.file, "unit": t.unit, "part": t.part} for t in pinned]
+    built["pinned"] = [{"file": t.file, "unit": t.unit, "part": t.part, "may_keep": t.may_keep} for t in pinned]
     built["usage_micros"] = reply.get("usage_micros", 0)
     return Done(built)
 
@@ -413,13 +416,18 @@ def reask(
     folder = _delivered_dir(ctx)
     documents = delivered_documents(folder)
     docs = read_units(documents)
-    pinned = [named.Target(t["file"], t["unit"], t["part"]) for t in drafted.get("pinned") or []]
+    pinned = [
+        named.Target(t["file"], t["unit"], t["part"], may_keep=bool(t.get("may_keep")))
+        for t in drafted.get("pinned") or []
+    ]
     wanted = {(f["file"], f["target"]) for f in failed}
     note = exhibit_note(pinned, folder, exhibits_allowed, exhibits.deliveries(ctx, _matter(ctx)))
     if isinstance(note, NeedHelp):
         return note
     targets = [r for r in _target_rows(pinned, docs, note) if (r["file"], r["target"]) in wanted]
-    brief = briefs.propose(ask=ask, targets=targets, exhibits=exhibits_allowed, again=failed)
+    whole = any(t.may_keep for t in pinned)
+    brief = briefs.propose(ask=ask, targets=targets, exhibits=exhibits_allowed, again=failed, whole=whole)
+    brief = second_look.with_note(brief, ctx.second_note())  # a second agent's note, if any
     reply = ctx.work("repropose", brief, reads=_reads(ctx, delivered=True), timeout_s=RUN_TIMEOUT_S)
     if not reply.get("ok"):
         return NeedHelp("work_failed", tried=str(reply.get("error_code") or "failed"))

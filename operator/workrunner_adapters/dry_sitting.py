@@ -5,6 +5,8 @@
     python -m workrunner_adapters.seat_job --dry --matter <matter id> --matter-number <number>
         --client "<First Last>" --birth-date <YYYY-MM-DD> --ask-file <path> [--revise --chronology-file-id <id>]
         --seat-app hermes-<slug> --repo <checkout> --out <dir> [--worker subscription|walled]
+    python -m workrunner_adapters.seat_job --dry --negotiation --held [<job_id>]
+        --seat-app hermes-<slug> --repo <checkout> --out <dir> [--worker subscription|walled]
 
 The same code a real sitting runs (seat_job ``run_job``, seat_chron_job ``run_chron``): the envelope read
 from the seat (a job's queue file, or the envelope its job dir still keeps), or built from the matter and
@@ -25,6 +27,11 @@ released before ``workspace_job approved`` cannot answer it): passed to the kind
 recorded as ``approved_pages_supplied`` in ``dry-sitting.json`` and ``dry-manifest.json``. Without it, a
 seat that cannot answer is read through the approval file itself. Each such fallback is a line of
 ``<out>/dry-fallbacks.log``. The finish (finish_from.py) always reads the seat's own approval again.
+
+``--negotiation --held`` runs the negotiation watch's hold-and-check over the seat's held documents
+(negotiation_check.py): the real slot's code, slots of whole matters, the seat writer deciding in its own
+dry run (``enter_by_workspace --dry-run`` writes nothing, so it is passed through as a read), nothing
+entered or emailed.
 
 ``--worker subscription`` (the default here) runs the agent on the workspace's own subscription, as a
 rehearsal does (worker_cli ``CliWorker``), so a dry sitting costs nothing metered; ``walled`` is the real
@@ -49,12 +56,13 @@ from workrunner_adapters import chron_records
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_chron import chron_argv
+from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, enter_argv, negotiation_argv
 
 #: The ops that only read the seat: passed through. Every other op is a write and never sent.
 READ_OPS = frozenset(
     {"envelope", "chron_envelope", "chron_facts", "chron_approved", "chron_approval_file", "client_names",
      "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha"}
-)  # fmt: skip
+) | NEGOTIATION_READS  # fmt: skip
 #: Why a record was not checked by the recorder's code in this process (written to record-check.txt).
 NOT_CHECKED: list[str] = []
 #: A synthetic job (built from --matter): no row on the seat to read an approval of.
@@ -72,6 +80,10 @@ class DrySeat:
         self.approved_supplied = approved_supplied
         self.layout = layout or getattr(inner, "layout", None) or {"JOBS_PYTHON": "<JOBS_PYTHON>"}
         self.writes: list[str] = []
+        #: A negotiation hold-and-check's current slot: the documents it plans, in place of a slot's cursor,
+        #: and the outcomes the seat writer's dry run decided for it.
+        self.negotiation_files: list[str] | None = None
+        self.negotiation_outcomes: list[dict[str, Any]] | None = None
         self.filed = 0
         #: What a finish (finish_from.py) files and checks: each filing in order, the matter's listing as it
         #: was just before the pull, and the bytes each delivered file was read at.
@@ -86,7 +98,11 @@ class DrySeat:
         out.mkdir(parents=True, exist_ok=True)
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "negotiation_enter" and args.get("confirm") is None:
+            return self._negotiation_dry_run(args)
         if op in READ_OPS:
+            if op == "negotiation_plan" and self.negotiation_files is not None:
+                args = {**args, "files": self.negotiation_files}
             if op == "chron_approved" and str(args.get("job")).startswith(SYNTHETIC):
                 return {"ok": True, "approved_pages": 0}
             if op == "chron_approved":
@@ -130,16 +146,17 @@ class DrySeat:
 
     def would_send(self, op: str, args: dict[str, Any]) -> str:
         job = str(args.get("job") or "")
-        verbs: dict[str, list[str]] = {
-            "chron_take": ["take"],
-            "chron_progress": ["progress", str(args.get("marker")), *cents(args)],
-            "chron_hold_allowance": ["hold-allowance", *(str(args.get(k)) for k in ("pages", "left", "over"))],
-            "chron_release": ["release"],
-            "chron_end": ["end", "could-not", str(args.get("code")), *cents(args)],
-        }
+        verbs = {f"chron_{op}": words for op, words in take_verbs(args).items()}
+        verbs["chron_hold_allowance"] = ["hold-allowance", *(str(args.get(k)) for k in ("pages", "left", "over"))]
         if op in verbs:
             verb, *rest = verbs[op]
             return shlex.join(chron_argv(self.layout, verb, job, *rest))
+        if op.startswith("negotiation_") and op.removeprefix("negotiation_") in take_verbs(args):
+            verb, *rest = take_verbs(args)[op.removeprefix("negotiation_")]
+            return shlex.join(negotiation_argv(self.layout, verb, job, *rest))
+        if op == "negotiation_enter":
+            record = str(self.out / "negotiation" / f"{job}.json")
+            return shlex.join(enter_argv(self.layout, job, record, args.get("confirm"), args.get("plan")))
         if op == "chron_deliver":
             argv = [
                 self.layout["JOBS_PYTHON"],
@@ -201,9 +218,32 @@ class DrySeat:
             self.on_record(record)
         return {"ok": True}
 
+    def _negotiation_dry_run(self, args: dict[str, Any]) -> dict[str, Any]:
+        """The seat writer's dry run, passed through (it writes nothing on the seat): the staged record kept
+        (``negotiation/<job>.json``) and the outcomes it decided kept for the hold-and-check."""
+        folder = self.out / "negotiation"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{args['job']}.json").write_text(
+            json.dumps(args["record"], indent=1, sort_keys=True), encoding="utf-8"
+        )
+        got = self.inner("negotiation_enter", args)
+        outcomes = got.get("outcomes")
+        self.negotiation_outcomes = list(outcomes) if isinstance(outcomes, list) else None
+        return got
+
 
 def cents(args: dict[str, Any]) -> list[str]:
     return [] if args.get("cents") is None else ["--cents", str(args["cents"])]
+
+
+def take_verbs(args: dict[str, Any]) -> dict[str, list[str]]:
+    """Every lane's take ops (``<lane>_<op>``) as the words of its command line (seat_take ``take_argv``)."""
+    return {
+        "take": ["take"],
+        "progress": ["progress", str(args.get("marker")), *cents(args)],
+        "release": ["release"],
+        "end": ["end", "could-not", str(args.get("code")), *cents(args)],
+    }
 
 
 def recorder_check(job: str, record: dict[str, Any], update: bool) -> tuple[str, str]:
@@ -286,6 +326,8 @@ def build_parser() -> argparse.ArgumentParser:
     for flag in ("--matter", "--matter-number", "--client", "--birth-date", "--ask-file", "--chronology-file-id"):
         ap.add_argument(flag, default=None)
     ap.add_argument("--revise", action="store_true")
+    ap.add_argument("--negotiation", action="store_true", help="the negotiation watch (negotiation_check.py)")
+    ap.add_argument("--held", action="store_true", help="with --negotiation: a hold-and-check of the held documents")
     ap.add_argument(
         "--approved-pages", type=int, default=None,
         help="a job's approved overage pages, given in place of the seat's read (a dry sitting only)",
@@ -301,6 +343,16 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
     out = Path(a.out)
     supplied = getattr(a, "approved_pages", None)
     dry = DrySeat(seat, out, approved_supplied=supplied)
+    if getattr(a, "negotiation", False):
+        from workrunner_adapters import negotiation_check
+
+        if not a.held:
+            raise SystemExit("--negotiation needs --held: a hold-and-check of the seat's held documents")
+        check = negotiation_check.hold_and_check(dry, out, make_worker, a.cap_usd, a.job_id)
+        ok = all(s["ending"] == "delivered" for s in check["slots"])
+        line = {"ending": "delivered" if ok else "not_all_delivered", "writes": len(dry.writes), "check": check}
+        (out / "dry-sitting.json").write_text(json.dumps(line, indent=1, sort_keys=True), encoding="utf-8")
+        return line
     job_id = str(a.job_id or f"{SYNTHETIC}-{a.matter}")
     home = out / "home" / job_id
     score: dict[str, Any] = {}

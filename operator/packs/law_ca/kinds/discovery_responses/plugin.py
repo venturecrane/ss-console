@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from packs.law_ca.discovery import briefs
+from packs.law_ca.discovery import exhibits as draft_exhibits
 from packs.law_ca.documents import job
 
 SPEC = job.Spec(
@@ -20,6 +21,7 @@ SPEC = job.Spec(
     need_codes=briefs.NEED_CODES,
     numbered=True,
     exhibits=True,
+    code_codes=draft_exhibits.CODES,  # what code notes about the exhibits it cut (discovery/exhibits.py)
 )
 JOB = job.Job(SPEC, Path(__file__).parent)
 run_step = JOB.run_step

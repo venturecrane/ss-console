@@ -12,6 +12,7 @@ from typing import Any
 
 from packs.law_ca.discovery import companion
 from packs.law_ca.documents import briefs, job
+from packs.law_ca.tests import exhibit_support
 from workrunner.api import MAX_KEPT_BYTES
 
 KINDS = Path(__file__).resolve().parents[1] / "kinds"
@@ -31,9 +32,10 @@ FLAGGED = {"documents": [{"file": "Memo.docx", "document_findings": [{"code": "r
 class Ctx:
     """The runner's Ctx as the job uses it: each work run answers with the files the test scripted."""
 
-    def __init__(self, *, runs: dict[str, dict[str, Any]], tmp: Path) -> None:
-        self.runs, self.tmp = runs, tmp
+    def __init__(self, *, runs: dict[str, dict[str, Any]], tmp: Path, second: dict[str, Any] | None = None) -> None:
+        self.runs, self.tmp, self.second = runs, tmp, second
         self.blobs: dict[str, bytes] = {}
+        self.brief_of: dict[str, str] = {}
         self.effects: list[dict[str, Any]] = []
         self.results: dict[str, Any] = {}
         (tmp / "rules.txt").write_text("1. [layout] Use the caption.\n")
@@ -55,12 +57,16 @@ class Ctx:
         return self.blobs[ref["sha256"]]
 
     def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int) -> dict[str, Any]:
+        self.brief_of[call_key] = brief
         made = self.runs[call_key]
         files = [self.keep(n, d if isinstance(d, bytes) else json.dumps(d).encode()) for n, d in made.items()]
         return {"ok": True, "files": files, "usage_micros": 0}
 
     def answer(self, code: str) -> None:
         return None
+
+    def second_note(self) -> dict[str, Any] | None:
+        return self.second
 
     def result_of(self, step_id: str) -> Any:
         return self.results[step_id]
@@ -90,7 +96,13 @@ def _through(spec: job.Spec, ctx: Ctx, kind: str = "legal_memo") -> Any:
 
 def _runs(draft: dict[str, Any], check: Any, recheck: Any = None) -> dict[str, dict[str, Any]]:
     again = recheck if recheck is not None else check
-    return {"draft": draft, "check": {"check.json": check}, "redraft": draft, "recheck": {"check.json": again}}
+    return {
+        "draft": draft,
+        "check": {"check.json": check},
+        "redraft": draft,
+        "recheck": {"check.json": again},
+        "holdfix": draft,
+    }
 
 
 def _note(ctx: Ctx) -> str:
@@ -162,19 +174,37 @@ def test_7_a_word_file_result_json_leaves_out_is_never_filed(tmp_path: Path) -> 
     assert [p["name"] for p in ctx.effects] == ["Memo.docx"]
 
 
+class PdfCtx(exhibit_support.Pdfs, Ctx):
+    """The stand-in Ctx with the Doorway's two PDF reads (exhibit_support.py)."""
+
+    def __init__(self, **kw: Any) -> None:
+        super().__init__(**kw)
+        self.pdfs_setup(self.tmp)
+
+
 def test_8_an_unusable_first_check_still_gives_a_missing_exhibit_its_one_revision(tmp_path: Path) -> None:
-    listed = {"documents": [{"file": "Set.docx", "requests": ["1"], "exhibits": ["Ex 1.pdf"]}]}
+    # The first draft names Exhibit A and lists no pages for it; the revision lists them and code cuts it.
+    named = {"documents": [{"file": "Set.docx", "requests": ["1"], "exhibits": ["A"]}]}
+    pages = [
+        {
+            "exhibit": "A",
+            "title": "MEDICAL RECORDS",
+            "documents": [{"file": "102 Mesa Clinic Bill.pdf", "pages": [1, 2]}],
+        }
+    ]
     ok = {"documents": [{"file": "Set.docx", "requests": [{"request": "1", "verdict": "ok"}]}]}
     runs = {
-        "draft": {"Set.docx": b"PK", "result.json": listed},
+        "draft": {"Set.docx": b"PK", "result.json": named},
         "check": {},  # no check.json: unusable
-        "redraft": {"Set.docx": b"PK", "Ex 1.pdf": b"%PDF", "result.json": listed},
+        "redraft": {"Set.docx": b"PK", "result.json": {**named, "exhibits": pages}},
         "recheck": {"check.json": ok},
     }
-    ctx = Ctx(runs=runs, tmp=tmp_path)
+    ctx = PdfCtx(runs=runs, tmp=tmp_path)
     checked = _through(RESPONSES, ctx, "discovery_responses")
     assert isinstance(checked, job.Done) and checked.result["revised"] is True
-    assert sorted(p["name"] for p in ctx.effects) == ["Ex 1.pdf", "Set.docx"]
+    filed = sorted(p["name"] for p in ctx.effects)
+    assert filed == [companion.NAME, "Exhibit A - MEDICAL RECORDS.pdf", "Set.docx"]
+    assert {f["code"] for f in checked.result["noted"]} == {"exhibit_index_missing"}  # Set.docx has no index
 
 
 def test_9_rule_true_is_no_rule_number(tmp_path: Path) -> None:
@@ -204,12 +234,79 @@ MARKED = companion.docx([], {}, {}, lead='<w:t xml:space="preserve">Special Inte
 CLEAN_SET = {"documents": [{"file": "Set.docx", "document_findings": []}]}
 
 
-def test_word_markup_shown_as_text_gets_the_one_revision_then_holds_the_job_unfiled(tmp_path: Path) -> None:
+def test_word_markup_shown_as_text_gets_its_revisions_then_holds_the_job_unfiled(tmp_path: Path) -> None:
     drafted = {"Set.docx": MARKED, "result.json": {"documents": [{"file": "Set.docx"}]}}
     ctx = Ctx(runs=_runs(drafted, CLEAN_SET), tmp=tmp_path)
     checked = _through(GENERAL, ctx)
     assert isinstance(checked, job.NeedHelp) and checked.stop_code == "markup_in_text" and ctx.effects == []
-    assert ctx.saved["findings"][0]["code"] == "markup_in_text"  # it was sent back once before holding
+    assert ctx.saved["findings"][0]["code"] == "markup_in_text"  # it was sent back before holding
+    assert "markup_in_text" in ctx.brief_of["holdfix"]  # the code-written round, from code's own findings
+
+
+def test_a_hold_code_still_finds_after_the_revision_gets_one_more_code_written_revision(tmp_path: Path) -> None:
+    marked = {"Set.docx": MARKED, "result.json": {"documents": [{"file": "Set.docx"}]}}
+    fixed = {"Set.docx": b"PK plain", "result.json": {"documents": [{"file": "Set.docx"}]}}
+    ctx = Ctx(runs={**_runs(marked, CLEAN_SET), "holdfix": fixed}, tmp=tmp_path)
+    checked = _through(GENERAL, ctx)
+    assert isinstance(checked, job.Done) and [p["name"] for p in ctx.effects] == ["Set.docx"]
+    assert set(ctx.brief_of) == {"draft", "check", "redraft", "recheck", "holdfix"}  # no agent asked about it
+
+
+NOTE = {"note": "Save each document with python-docx before writing result.json.", "held": []}
+
+
+def test_the_second_agents_note_reaches_the_draft_and_revision_briefs_never_a_check(tmp_path: Path) -> None:
+    ctx = Ctx(runs=_runs(MEMO, FLAGGED), tmp=tmp_path, second=NOTE)
+    _through(GENERAL, ctx)
+    assert NOTE["note"] in ctx.brief_of["draft"] and NOTE["note"] in ctx.brief_of["redraft"]
+    assert NOTE["note"] not in ctx.brief_of["check"] and NOTE["note"] not in ctx.brief_of["recheck"]
+
+
+def test_with_no_second_note_the_brief_is_as_it_was(tmp_path: Path) -> None:
+    ctx = Ctx(runs=_runs(MEMO, FLAGGED), tmp=tmp_path)
+    _through(GENERAL, ctx)
+    want = GENERAL.draft_brief(ask="draft it", answers={}, findings=[])
+    assert ctx.brief_of["draft"] == want
+
+
+def _held(ctx: Ctx, result: dict[str, Any]) -> dict[str, Any]:
+    """The second agent's note with the result.json of the run it set aside, kept as the runner keeps it."""
+    return {**NOTE, "held": [ctx.keep("out/draft-7/result.json", json.dumps(result).encode())]}
+
+
+def test_a_rerun_the_second_agent_cleared_that_names_fewer_documents_is_held(tmp_path: Path) -> None:
+    two = {"documents": [{"file": "Memo.docx"}, {"file": "Memo 2.docx"}]}
+    ctx = Ctx(runs=_runs(MEMO, FLAGGED), tmp=tmp_path)
+    ctx.second = _held(ctx, two)
+    outcome = job.Job(GENERAL, KINDS / "legal_memo").run_step("draft", ctx)
+    assert isinstance(outcome, job.NeedHelp) and outcome.stop_code == "shorter_than_held"
+    assert outcome.tried == "documents 1 < 2"
+
+
+def test_a_rerun_that_lists_fewer_requests_or_exhibits_than_the_held_run_is_held(tmp_path: Path) -> None:
+    held = {"documents": [{"file": "Set.docx", "requests": ["1", "2"], "exhibits": ["Ex 1.pdf", "Ex 2.pdf"]}]}
+    now = {"documents": [{"file": "Set.docx", "requests": ["1"], "exhibits": ["Ex 1.pdf"]}]}
+    ctx = Ctx(runs={"draft": {"Set.docx": b"PK", "Ex 1.pdf": b"%PDF", "result.json": now}}, tmp=tmp_path)
+    ctx.second = _held(ctx, held)
+    outcome = job.Job(RESPONSES, KINDS / "discovery_responses").run_step("draft", ctx)
+    assert isinstance(outcome, job.NeedHelp) and outcome.stop_code == "shorter_than_held"
+    assert outcome.tried == "requests 1 < 2; exhibits 1 < 2"
+
+
+def test_a_rerun_naming_as_much_as_the_held_run_goes_on(tmp_path: Path) -> None:
+    ctx = Ctx(runs=_runs(MEMO, FLAGGED), tmp=tmp_path)
+    ctx.second = _held(ctx, MEMO["result.json"])
+    assert isinstance(job.Job(GENERAL, KINDS / "legal_memo").run_step("draft", ctx), job.Done)
+
+
+def test_each_drafting_kind_lets_the_second_agent_attend_a_failed_run_and_nothing_else() -> None:
+    from workrunner.core.registry import Registry
+
+    for name in ("discovery_responses", "discovery_set", "mediation_brief", "legal_memo", "depo_outline"):
+        found = Registry([KINDS]).get(name)
+        assert found is not None, name
+        assert found.decl.second_stops == ("work_failed",), name
+        assert "shorter_than_held" in found.decl.stops, name
 
 
 def test_a_set_short_of_the_count_asked_is_revised_once_then_filed_with_the_shortfall_noted(tmp_path: Path) -> None:

@@ -420,6 +420,13 @@ ACCEPTED_ACTION_TYPES = frozenset(
         "NEGOTIATION_JOB_DELIVERED",
         "NEGOTIATION_JOB_FAILED",
         "NEGOTIATION_JOB_RESUME_REQUESTED",
+        # 2026-12-08: the firm's workspace handed a negotiation watch run back to its lane gate's wait
+        # (workspace_broker/negotiation_ledger.RELEASE_EDGE); its own row, never a second submission.
+        "NEGOTIATION_JOB_RELEASED",
+        # 2026-12-08: same-state notes of their own: the lane gate's wait, and progress while the
+        # firm's workspace runs it (workspace_broker/negotiation_verbs.note_audit_type).
+        "NEGOTIATION_JOB_LANE_HELD",
+        "NEGOTIATION_JOB_PROGRESS",
         # An SMD note: root recorded approved words for the Operator to send a
         # firm colleague in her own thread (operator/workspace_broker/note_verbs.py).
         "NOTE_JOB_RECORDED",

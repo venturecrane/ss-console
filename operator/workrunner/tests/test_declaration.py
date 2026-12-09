@@ -24,7 +24,33 @@ def _raw(kind: str) -> dict[str, Any]:
 def test_every_reference_kind_loads() -> None:
     reg = Registry([KINDS])
     assert reg.refused == []
-    assert reg.names() == ("batches", "lookup", "paper", "posting", "quick_answer", "scripted")
+    assert reg.names() == ("advised", "batches", "lookup", "paper", "posting", "quick_answer", "scripted")
+
+
+def test_a_stop_marked_second_is_one_the_second_agent_attends() -> None:
+    raw = copy.deepcopy(_raw("scripted"))
+    assert declaration.parse(copy.deepcopy(raw)).second_stops == ()
+    raw["stops"]["scripted_block"]["second"] = True
+    raw["help"]["second_rounds"] = 3
+    decl = declaration.parse(raw)
+    assert decl.second_stops == ("scripted_block",) and decl.second_rounds == 3
+
+
+@pytest.mark.parametrize(
+    ("where", "code"),
+    [("value", "invalid_value"), ("question", "unknown_key"), ("effect", "unknown_key")],
+)
+def test_second_is_true_or_false_and_only_on_a_stop(where: str, code: str) -> None:
+    raw = copy.deepcopy(_raw("scripted"))
+    target = {
+        "value": raw["stops"]["scripted_block"],
+        "question": raw["questions"]["detail_needed"],
+        "effect": next(iter(raw["effects"].values())),
+    }[where]
+    target["second"] = 1 if where == "value" else True
+    with pytest.raises(DeclarationError) as err:
+        declaration.parse(raw)
+    assert err.value.code == code
 
 
 @pytest.mark.parametrize(

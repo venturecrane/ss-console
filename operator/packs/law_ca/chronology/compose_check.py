@@ -262,7 +262,10 @@ def problems(docx: bytes, exp: Expected) -> list[str]:
         return found
     xml = table.read_xml(docx)
     parts = sections(xml)
-    get = lambda n: parts.get(n) or []  # noqa: E731
+
+    def get(n: str) -> list:
+        return parts.get(n) or []
+
     out = _summary(get(SUMMARY), exp)
     out += _exact(TIMELINE, _lines(get(TIMELINE)), [" ".join(g.split()) for g in exp.gaps])  # spacing aside
     out += _gap_looks(xml, exp)
@@ -287,7 +290,7 @@ def listed_exhibits(doc: bytes) -> list[tuple[int, str]]:
     """A chronology's Exhibit List rows, each number and its description; [] when none or unreadable."""
     try:
         rows = _table(sections(table.read_xml(doc)).get(EXHIBITS) or []) or []
-    except Exception:  # noqa: BLE001 - as above
+    except Exception:  # noqa: BLE001 - a chronology that cannot be read lists no exhibits
         return []
     out = []
     for r in rows:

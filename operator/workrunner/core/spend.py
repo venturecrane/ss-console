@@ -94,7 +94,7 @@ def paid_call(
             return reply_wire
         # A refused run that cost nothing (_try_hash): reserved and run again on its own row.
     reserved = price()
-    call_id = _reserve(rt, run, call_key, rhash, reserved, row)
+    call_id = _reserve(rt, run, call_key, rhash, reserved, row, request)
     crashpoint.hit("call_reserved", run.job_id)
     reply = call(call_idem_key(run, call_key, rhash), reserved)
     crashpoint.hit("call_returned", run.job_id)
@@ -158,7 +158,15 @@ def _call_row(conn: sqlite3.Connection, run: StepRun, call_key: str, rhash: str)
     ).fetchone()
 
 
-def _reserve(rt: Runtime, run: StepRun, call_key: str, rhash: str, price: int, row: sqlite3.Row | None) -> int:
+def _reserve(
+    rt: Runtime,
+    run: StepRun,
+    call_key: str,
+    rhash: str,
+    price: int,
+    row: sqlite3.Row | None,
+    request: dict[str, Any] | None = None,
+) -> int:
     now = rt.now()
     gen = run.claim.generation
     if row is not None and int(row["reserved"]) > 0:
@@ -170,10 +178,22 @@ def _reserve(rt: Runtime, run: StepRun, call_key: str, rhash: str, price: int, r
             run.limit_hit = limit
             raise CostLimitReached(limit)
         if row is None:
+            # The request rides beside the call: what the second agent is shown a run was asked.
             cur = conn.execute(
                 "INSERT INTO calls (job_id, generation, step, step_input_hash, call_key, request_hash, price, "
-                "reserved, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (run.job_id, gen, run.step.id, run.input_hash, call_key, rhash, price, price, now),
+                "reserved, created_at, request_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    run.job_id,
+                    gen,
+                    run.step.id,
+                    run.input_hash,
+                    call_key,
+                    rhash,
+                    price,
+                    price,
+                    now,
+                    None if request is None else hashing.canonical(request),
+                ),
             )
             call_id = int(cur.lastrowid or 0)
         else:
