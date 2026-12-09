@@ -38,9 +38,14 @@ def _chron_kinds() -> dict[str, str]:
 #: Lane keys a seat closed to the workspace on purpose BEFORE the workspace claims their kind: (seat, key) ->
 #: why. A request of such a kind waits, and the hourly triage flags it. Remove the entry when the kind is
 #: switched on in workspaces.json; the test fails while both hold.
-#: Empty since 2026-12-08: the chronology keys, closed on 12-07 while the visit-first method was proven, are
-#: claimed by the workspace now (#4453).
-CLOSED_BEFORE_CLAIMED: dict[tuple[str, str], str] = {}
+#: The chronology keys: the workspace stopped claiming chronologies on 2026-12-08 (#4467) until its kind makes
+#: the firm's short form (docs/runbooks/operator/chronology-short-form.md); a request waits and is finished by
+#: hand.
+_SHORT_FORM = "the workspace's chronology kind does not yet make the firm's short form (#4467)"
+CLOSED_BEFORE_CLAIMED: dict[tuple[str, str], str] = {
+    ("ashton-price", "medical-chronology-maintainer"): _SHORT_FORM,
+    ("ashton-price", "medical-chronology-maintainer.update_delivered"): _SHORT_FORM,
+}
 
 
 def _taken_keys(seat: Path) -> dict[str, str]:
