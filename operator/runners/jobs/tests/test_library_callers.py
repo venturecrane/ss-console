@@ -159,6 +159,10 @@ WORD_WRITERS = {
         "makes a firm's chronology base from one of its finished chronologies (`jobs library-stock`): "
         "its headings and table header row kept, the case removed; it is the file later chronologies are made in"
     ),
+    f"{JOBS}/library_setup/fonts.py": (
+        "drops the font files Word saved inside a library file (`jobs library-stock`), the font names kept; "
+        "it writes the library file, never a document made from one"
+    ),
     f"{JOBS}/firmbase/base.py": "repackages a firm base's document part",
     f"{JOBS}/stages/render.py": "a record product (the chronology), which reads no library file",
     f"{JOBS}/stages/billing_docx.py": "a record product (the billing summary)",

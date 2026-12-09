@@ -48,6 +48,7 @@ from lxml import etree
 
 from ..firmbase.base import DOCUMENT, W
 from . import frame_facts as K, make as make_mod
+from .fonts import drop_embedded_fonts
 from .make import Unusable
 
 #: The document kind this base is for (``operator/contracts/document-kinds.yaml``).
@@ -354,6 +355,7 @@ def make_chronology_base(blob: bytes, identity: Iterable[str]) -> ChronologyMade
     made, counts["body_pictures"] = make_mod.drop_body_pictures(body)
     made = make_mod.drop_foreign_fields(make_mod.drop_document_links(make_mod.drop_custom_xml(made)))
     made = _with_body(_blank_notes_and_people(clean_package(made)), [])  # also drops the paper's dates and counts
+    made, counts["embedded_fonts"] = drop_embedded_fonts(made)  # the 4 MB package limit (fonts.py)
     _gone, lost = make_mod.picture_parts(blob, made)
     if lost:
         raise Unusable("header_picture_lost", f"{lost} picture(s) of a header or footer")
