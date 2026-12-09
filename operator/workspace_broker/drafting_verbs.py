@@ -64,7 +64,7 @@ from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
 from .drafting_intake import operator_library_number, resolve_request_graph_id
-from .drafting_route import EXHIBITS_BY_SMD, FILED_BY_SMD, SEVERAL_DRAFTS, RouteRefused, route
+from .drafting_route import EXHIBITS_BY_SMD, FILED_BY_SMD, SEVERAL_DRAFTS, WHICH_DELIVERY, RouteRefused, route
 from .drafting_threads import ThreadUnknown, graph_thread_of
 from .drafting_ledger import (
     ALLOWANCE_KEY,
@@ -192,10 +192,12 @@ REFUSAL_OUR_CODES = frozenset(
         REVISION_UNDERWAY,
         PARTLY_FILED,
     }
-) | {EXHIBITS_BY_SMD}
+) | {EXHIBITS_BY_SMD, WHICH_DELIVERY}
 #: SMD's hand work on filed documents (``drafting_route``): the refusal's sentence,
 #: which names job ids only, rides on the owed item so SMD sees which job.
-REFUSAL_HAND_CODES = frozenset({FILED_BY_SMD, SEVERAL_DRAFTS, EXHIBITS_BY_SMD, REVISION_UNDERWAY, PARTLY_FILED})
+REFUSAL_HAND_CODES = frozenset(
+    {FILED_BY_SMD, SEVERAL_DRAFTS, EXHIBITS_BY_SMD, WHICH_DELIVERY, REVISION_UNDERWAY, PARTLY_FILED}
+)
 #: The same request email already queued a job: not a refusal of the request.
 REFUSAL_DUPLICATE_CODE = "already_queued"
 REFUSAL_CODES = REFUSAL_FIRM_CODES | REFUSAL_OUR_CODES | {REFUSAL_DUPLICATE_CODE}
