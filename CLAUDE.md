@@ -18,7 +18,6 @@ This file provides guidance for Claude Code agents working in this repository.
 - `demand`: a records gap audit and a draft policy-limits demand letter.
 - `drafting`: a litigation document draft (mediation brief, propounded discovery, discovery responses, memo, deposition outline) and its revisions.
 - `litigation`: the firm's litigation status list, on request or on a schedule.
-- `casefile`: the Case File Manager: reviews a caseload, files a current File Status, numbers proposed changes for a person to approve.
 - `negotiation`: enters each new offer on a matter's Negotiation Details and emails the firm once per offer.
 - `records`: sends a colleague the documents they asked for from one matter's file.
 - `note`: sends a colleague SMD's approved note, word for word.
