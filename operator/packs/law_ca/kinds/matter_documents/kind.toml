@@ -1,0 +1,84 @@
+# Documents from one matter's file, named by a firm colleague: the law pack's matter_documents job
+# (packs/law_ca/matter_documents/job.py). Agent runs only name: one splits the request into its items in the
+# request's own words, two (a third only where they differ) name each item's files from the matter's listing.
+# Code settles every item (records_contract.picks); the seat's writer fetches every file again, checks it and
+# writes and sends the reply (records_contract.replies). The kind sends nothing itself.
+kind = "matter_documents"
+version = 1
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+
+# The matter the seat's code read from the request's own words (records_contract.matters).
+[inputs.matter]
+type = "str"
+
+# The request email's body, as sent; the kind reads only its new text (quoted history cut off).
+[inputs.ask]
+type = "str"
+
+[inputs.subject]
+type = "str"
+required = false
+
+# The firm's own internal-paper marks (records-firm.yaml): words a file's name carries, and folder names.
+[inputs.internal_words]
+type = "list"
+required = false
+
+[inputs.internal_folders]
+type = "list"
+required = false
+
+# Ten dollars a job, as the old lane's per-job cap.
+[cost]
+cap_micros = 10000000
+
+[help]
+max_round_trips = 1
+time_limit_s = 86400
+step_in_limit_s = 172800
+
+[stops.work_failed]
+text = "A run that splits the request or names its documents did not finish: it ran out of time or budget, failed, or left no usable file twice. Nothing was staged or sent."
+
+[stops.brief_version_unknown]
+text = "The job was planned on instructions from a later release than the one now running (it was taken back). Its instructions are not in this release, so nothing was run."
+
+[effects.stage_record]
+text = "stage each item's settled files and outcome for the seat's writer, which fetches, checks and sends"
+
+# Code, unpaid: the matter's listing (names, folders, types, sizes) and the request's own words.
+[[step]]
+id = "index"
+mode = "code"
+reads = ["matter", "ask", "subject"]
+timeout_s = 600
+
+# One run (and one more if its file is unusable): the request's items, each held to its own words by code.
+[[step]]
+id = "split"
+mode = "agent"
+paid = true
+after = ["index"]
+check = true
+timeout_s = 4200
+
+# Two independent runs, a third only where they differ, each with one more run if its file is unusable.
+[[step]]
+id = "find"
+mode = "agent"
+paid = true
+reads = ["matter"]
+after = ["index", "split"]
+check = true
+timeout_s = 11400
+
+# Code, unpaid: the facts of only the files an item could be, every item settled, the record staged.
+[[step]]
+id = "stage"
+mode = "code"
+reads = ["matter", "internal_words", "internal_folders"]
+after = ["index", "split", "find"]
+effects = ["stage_record"]
+timeout_s = 600
