@@ -1282,22 +1282,7 @@ def _review_one(row: dict[str, Any]) -> None:
     if not (closed or word == "approve") or not matter_file_review.claim_exit(row):
         return
     if closed:
-        status = matter_file_review.closed_status(word)
-        # A reject's cause (wrong_file, wrong_pages, ...) rides on its audit row.
-        why = matter_file_review.finish_claimed(row, status)
-        _emit_reply_event(
-            action_type="REPLY_HELD",
-            metadata={
-                "reason": f"matter_files_review_{status}",
-                **({"reject_reason": why} if why else {}),
-                "review_id": row.get("id"),
-                # The email the reply answers, so an expired review's page
-                # names that request (A&P 2026-11-03: "no request linked").
-                **({"message_id": origin.message_id} if origin.message_id else {}),
-            },
-            session_id=str(row.get("session_id") or "") or None,
-            matter_ref=matter_ref,
-        )
+        _close_review(row, word, origin, matter_ref)
         return
     changed = matter_file_review.digest(row) != row.get("digest")
     note, status = ("the held reply changed after review", _FAILED) if changed else ("", "sending")
@@ -1353,6 +1338,41 @@ def _review_one(row: dict[str, Any]) -> None:
         matter_ref=matter_ref,
     )
     request_index.record_reply_opening(origin.message_id, text, sent_message_id=sent_id)
+    _finish_release(row, prepared, origin, session_id=session_id, matter_ref=matter_ref)
+
+
+def _close_review(
+    row: dict[str, Any], word: str, origin: inbound.InboundOrigin, matter_ref: str | None
+) -> None:
+    """A rejected or expired review row: closed, with its REPLY_HELD row."""
+    status = matter_file_review.closed_status(word)
+    # A reject's cause (wrong_file, wrong_pages, ...) rides on its audit row.
+    why = matter_file_review.finish_claimed(row, status)
+    _emit_reply_event(
+        action_type="REPLY_HELD",
+        metadata={
+            "reason": f"matter_files_review_{status}",
+            **({"reject_reason": why} if why else {}),
+            "review_id": row.get("id"),
+            # The email the reply answers, so an expired review's page
+            # names that request (A&P 2026-11-03: "no request linked").
+            **({"message_id": origin.message_id} if origin.message_id else {}),
+        },
+        session_id=str(row.get("session_id") or "") or None,
+        matter_ref=matter_ref,
+    )
+
+
+def _finish_release(
+    row: dict[str, Any],
+    prepared: matter_file_reply.Prepared,
+    origin: inbound.InboundOrigin,
+    *,
+    session_id: str,
+    matter_ref: str | None,
+) -> None:
+    """After a release's first part: the rest of its files, then the row sent,
+    or failed when a later part did not go."""
     failed = ""
     if len(prepared.batches) > 1:
         failed = _send_file_continuations(

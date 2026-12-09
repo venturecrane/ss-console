@@ -46,16 +46,26 @@ def _listed(entry: Any, address: str) -> bool:
     return text == address or (text.startswith("@") and address.rsplit("@", 1)[-1] == text[1:])
 
 
+def _part(doc: Any, key: str) -> dict[str, Any]:
+    got = doc.get(key) if isinstance(doc, dict) else None
+    return got if isinstance(got, dict) else {}
+
+
+def _list(part: dict[str, Any], key: str) -> list[Any]:
+    got = part.get(key)
+    return got if isinstance(got, list) else []
+
+
 def staff(doc: Any, address: str) -> bool:
     """Is ``address`` the firm's staff a matter's files may go to, by the seat's customer.yaml now?"""
-    doc = doc if isinstance(doc, dict) else {}
-    block = doc.get("matter_file_delivery") if isinstance(doc.get("matter_file_delivery"), dict) else {}
-    scope = doc.get("scope") if isinstance(doc.get("scope"), dict) else {}
     if address.count("@") != 1:
         return False
-    recipients = block.get("recipients") if isinstance(block.get("recipients"), list) else []
-    allowed = scope.get("inbound_allow_from") if isinstance(scope.get("inbound_allow_from"), list) else []
-    roster = scope.get("outbound_roster") if isinstance(scope.get("outbound_roster"), list) else []
+    block, scope = _part(doc, "matter_file_delivery"), _part(doc, "scope")
+    recipients, allowed, roster = (
+        _list(block, "recipients"),
+        _list(scope, "inbound_allow_from"),
+        _list(scope, "outbound_roster"),
+    )
     typed = {str(e.get("address") or "").strip().lower() for e in roster
              if isinstance(e, dict) and e.get("class") != "firm_staff"}  # fmt: skip
     on = any(_listed(e, address) for e in recipients) and any(_listed(e, address) for e in allowed)
