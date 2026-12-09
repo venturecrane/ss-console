@@ -144,6 +144,16 @@ def _item_ok(item: dict[str, Any], v: seat_view.View, marks: Any) -> None:
             raise Refused(f"file {f['id']} is not a PDF or a saved email")
 
 
+def _over_alone(fields: dict[str, Any]) -> None:
+    """Past the request's limits nothing is attached (``picks.settle`` makes every item with files over the
+    limit at once): an over-limit item beside an attached one, or beside any attachment, is refused, since
+    the reply would then say only the over-limit sentence while a file went unmentioned (review of #4493,
+    2026-12-09)."""
+    outcomes = {i["outcome"] for i in fields["items"]}
+    if "over_limit" in outcomes and ("attached" in outcomes or fields["attach"]):
+        raise Refused("an item is over the limit while another attaches files; past the limits nothing is attached")
+
+
 def wanted(fields: dict[str, Any], v: seat_view.View) -> list[dict[str, Any]]:
     """What the reply attaches, each document once in item order: the attached items' files with the pages the
     seat read for each (``pages_of``). The record's ``attach`` must be exactly these files, else refused."""
@@ -215,6 +225,7 @@ def plan(lane: Any, job_id: str, env: dict[str, Any], fields: dict[str, Any], sc
         marks = Marks(words=v.words, folders=v.folders)
         for item in fields["items"]:
             _item_ok(item, v, marks)
+        _over_alone(fields)
         cuts = send_files.prepare(seat, v.named.id, wanted(fields, v), v.index, marks, scratch)
     text = text_of(fields, v, cuts, whole)
     told = bool(whole)  # every whole-request answer tells the asker why nothing was looked for

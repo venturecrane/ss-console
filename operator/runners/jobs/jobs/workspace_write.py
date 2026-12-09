@@ -51,7 +51,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import hand_delivery, job_lock, workspace_take
+from . import hand_delivery, job_lock, smd_stop, workspace_take
 from .broker_client import BrokerError
 from .hand_delivery import Refused
 
@@ -217,6 +217,7 @@ def run(
                 p = plan(lane, job_id, rec, w, by=by, scratch=scratch, dry_run=False)
                 _confirm_ok(job_id, p, w, confirm, plan_seen)
                 if not p.get("already"):
+                    _not_stopped(lane, job_id)
                     return _write(lane, job_id, p, w)
     except job_lock.Busy as exc:
         print(json.dumps({"ok": False, "retry": True, "reason": f"{exc}; nothing was written by this run"}))
@@ -232,6 +233,13 @@ def run(
         return REFUSED
     print(json.dumps(shown(p, w, dry_run=dry_run)))
     return DONE
+
+
+def _not_stopped(lane: Any, job_id: str) -> None:
+    """SMD's stop of the job (``smd_stop.MARKER``) refuses the writes, read under the job's lock right before
+    them: a stop that landed while the confirm planned is never sent past (review of #4493, 2026-12-09)."""
+    if smd_stop.read(lane.job_dir(job_id)) is not None:
+        raise Refused(f"SMD stopped job {job_id}; nothing was written")
 
 
 def _confirm_ok(job_id: str, p: dict[str, Any], w: Writer, confirm: str, plan_seen: str) -> None:

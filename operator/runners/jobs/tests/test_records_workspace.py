@@ -390,6 +390,19 @@ def test_pages_are_cut_only_where_the_words_state_them(tmp_path, monkeypatch, ca
     assert f["name"] == "Police Report.pdf" and f["page_count"] == 6 and f["pages"] == ""
 
 
+def test_pp_without_a_period_cuts_the_pages_not_the_whole_file(tmp_path, monkeypatch, capsys):
+    """Review of #4493, fault 2, its probe: "please send pp 3-4 of the Police Report" sent all 6 pages."""
+    seat = _seat(tmp_path, monkeypatch)
+    text = f"Matter {NUMBER}: please send pp 3-4 of the Police Report"
+    job, plan = _ready(seat, capsys, text)
+    rec = seat.record(job, plan, ["pp 3-4 of the Police Report"], two(n1=[_fid(1)]))
+    code, out = seat.send(job, rec, capsys)
+    assert code == DONE, out
+    (row,) = seat.rows()
+    (f,) = [f for b in row["batches"] for f in b]
+    assert f["pages"] == "3-4" and f["page_count"] == 2
+
+
 def test_a_record_that_names_pages_is_refused(tmp_path, monkeypatch, capsys):
     """Review item 2: asked "pp. 3-11", a record saying 40-60 sent 40-60; now a record carries no pages."""
     seat = _seat(tmp_path, monkeypatch)
@@ -446,6 +459,18 @@ def test_an_over_limit_request_is_answered_naming_its_files_and_attaching_none(t
     assert "Police Report.pdf" in row["text"] and out["attachments"] == 0
 
 
+def test_an_over_limit_item_beside_an_attached_one_is_refused(tmp_path, monkeypatch, capsys):
+    """Review of #4493, fault 3: an over-limit item next to an attached one printed only the over-limit
+    sentence while the Police Report went attached and unmentioned. ``picks.settle`` makes every item with
+    files over_limit at once and attaches nothing, so such a record is refused. FALSIFIER: accept it."""
+    seat = _seat(tmp_path, monkeypatch)
+    job, _plan, rec = _both(seat, capsys)
+    rec["items"][1].update(outcome="over_limit", over="count")
+    rec["attach"] = rec["attach"][:1]
+    code, out = seat.send(job, rec, capsys)
+    assert code == REFUSED and "over the limit" in out["refused"] and seat.rows() == []
+
+
 def test_an_over_limit_item_attaches_nothing_whatever_the_record_says(tmp_path, monkeypatch, capsys):
     """Review item 4: only an ``attached`` item's files are attached."""
     seat = _seat(tmp_path, monkeypatch)
@@ -453,7 +478,7 @@ def test_an_over_limit_item_attaches_nothing_whatever_the_record_says(tmp_path, 
     for item in rec["items"]:
         item.update(outcome="over_limit", over="count")
     code, out = seat.send(job, rec, capsys)
-    assert code == REFUSED and "exactly the items' files" in out["refused"] and seat.rows() == []
+    assert code == REFUSED and "nothing is attached" in out["refused"] and seat.rows() == []
 
 
 def test_a_confirm_after_more_spend_is_the_same_plan_and_the_spend_recorded_stays(tmp_path, monkeypatch, capsys):
@@ -522,6 +547,84 @@ def test_two_confirms_at_once_never_both_write_and_the_daemon_waits_for_the_one_
     st = seat.lane._daemon_state(job)
     assert st.get("noted") == 1 and st.get("written") == dry["digest"]
     capsys.readouterr()
+
+
+def _held_in_prepare(seat: Seat, monkeypatch, capsys):
+    """A confirm started in a thread and held inside its planning (``send_files.prepare``): the job's lock
+    is taken. Returns the thread, the release event and the confirm's exit list."""
+    import threading
+
+    job, _plan, rec = _both(seat, capsys)
+    code, dry = seat.dry(job, rec, capsys)
+    entered, go, real = threading.Event(), threading.Event(), send_files.prepare
+
+    def slow(*a, **k):
+        if not entered.is_set():
+            entered.set()
+            go.wait(10)
+        return real(*a, **k)
+
+    monkeypatch.setattr(send_files, "prepare", slow)
+    codes: list[int] = []
+    t = _confirm_in_thread(seat, job, rec, dry, codes)
+    assert entered.wait(10)
+    return job, t, go, codes
+
+
+@pytest.mark.parametrize("act", ["end", "release", "progress"])
+def test_the_workspace_cannot_end_release_or_note_a_job_while_its_confirm_runs(tmp_path, monkeypatch, capsys, act):
+    """Review of #4493, fault 1: an ``end`` during a confirm's planning left the ledger failed while the
+    reply still went; a ``release`` deleted the lock and left the job queued with no queue file. Each verb
+    now takes the job's lock and is refused while a confirm holds it. FALSIFIER: take no lock in the verb."""
+    seat = _seat(tmp_path, monkeypatch)
+    job, t, go, codes = _held_in_prepare(seat, monkeypatch, capsys)
+    verb = {
+        "end": lambda: wj.end(seat.lane, job, by="workrunner", code="work_failed"),
+        "release": lambda: wj.release(seat.lane, job, by="workrunner"),
+        "progress": lambda: wj.progress(seat.lane, job, by="workrunner", marker="find", cents=5),
+    }[act]
+    try:
+        with pytest.raises(wj.Refused, match="confirm"):
+            verb()
+        assert seat.row(job)["state"] == "running" and (seat.lane.job_dir(job) / ".job.lock").exists()
+    finally:
+        go.set()
+        t.join(10)
+    assert codes == [DONE] and len(seat.rows()) == 1 and seat.row(job)["state"] == "review"
+    capsys.readouterr()
+
+
+def test_smds_stop_during_a_confirm_waits_for_it_and_the_confirm_sends_nothing(tmp_path, monkeypatch, capsys):
+    """Review of #4493, fault 1: SMD's stop sweep records the job failed and closes its state as one step;
+    it never interleaves with a confirm (busy: the sweep tries again next second), and a confirm that finds
+    SMD's stop sends nothing. FALSIFIER: sweep without the lock, or confirm without reading the stop."""
+    from jobs import smd_stop
+
+    seat = _seat(tmp_path, monkeypatch)
+    job, t, go, codes = _held_in_prepare(seat, monkeypatch, capsys)
+    try:
+        smd_stop.request(seat.lane.job_dir(job), by="smd", why="asked twice", at=1.0)
+        assert smd_stop.take_unclaimed(seat.lane) == [] and seat.row(job)["state"] == "running"
+    finally:
+        go.set()
+        t.join(10)
+    assert codes == [REFUSED] and seat.rows() == [] and seat.decisions_written() == []
+    assert smd_stop.take_unclaimed(seat.lane) == [job]
+    assert seat.row(job)["state"] == "failed" and seat.row(job)["reason"].startswith("stopped_by_smd")
+    capsys.readouterr()
+
+
+def test_a_release_spares_the_jobs_lock_file(tmp_path, monkeypatch, capsys):
+    """Review of #4493, fault 1: ``keep_only`` deleted ``.job.lock``, so a confirm holding it no longer
+    excluded the next opener. FALSIFIER: remove every file the binding does not keep."""
+    from jobs import job_lock
+
+    seat = _seat(tmp_path, monkeypatch)
+    job = seat.submit(ASK)
+    seat.take(job)
+    (seat.lane.job_dir(job) / job_lock.NAME).touch()
+    wj.release(seat.lane, job, by="workrunner")
+    assert (seat.lane.job_dir(job) / job_lock.NAME).exists()
 
 
 def test_the_attachments_are_exactly_the_items_files(tmp_path, monkeypatch, capsys):
