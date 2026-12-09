@@ -35,6 +35,14 @@ type = "int"
 type = "int"
 required = false
 
+[inputs.treatment_gap_days]
+type = "int"
+required = false
+
+[inputs.incident_date]
+type = "str"
+required = false
+
 [inputs.revise]
 type = "bool"
 required = false
