@@ -32,15 +32,18 @@ CHRONOLOGY = "Medical Chronology - Dana Whitcombe.docx"
 
 
 #: A made-up base in the short form: portrait, its title and the six sections, its tables of the right shapes.
+#: The short form's structure as delivered (headings numbered, the visits in the Medical Summary).
+SUMMARY_HEADS = ["Medical Provider", "Treatment Period", "Visits", "Reference"]
+DIAGNOSTIC_HEADS = ["ICD Code", "Description", "First Diagnosed", "Reference"]
+EXHIBIT_HEADS = ["Exhibit No.", "Description"]
 SHORT_FORM_BASE = paper.docx([
     ("title", "Medical Chronology"),
     ("heading", "Records Reviewed and Limitations"), ("line", "The records listed below were reviewed."),
-    ("heading", "Treatment Timeline"), ("line", ""),
-    ("table", [["Date", "Provider", "Summary", "Source"], ["x", "x", "x", "x"]]),
-    ("heading", "Past Treatment History"), ("table", [["Date", "Provider", "Treatment"], ["x", "x", "x"]]),
-    ("heading", "Diagnostic Highlights"), ("table", [["Date", "Study", "Finding"], ["x", "x", "x"]]),
-    ("heading", "Medical Summary"), ("table", [["Item", "Summary"], ["x", "x"]]),
-    ("heading", "Exhibit List"), ("line", "Exhibit 1"),
+    ("heading", "1. Treatment Timeline"), ("line", ""),
+    ("heading", "2. Past Treatment History"), ("table", [SUMMARY_HEADS, ["x", "x", "x", "x"]]),
+    ("heading", "3. Diagnostic Highlights"), ("table", [DIAGNOSTIC_HEADS, ["x", "x", "x", "x"]]),
+    ("heading", "4. Medical Summary"), ("table", [["x", "x"]]),
+    ("heading", "5. Exhibit List"), ("table", [EXHIBIT_HEADS, ["x", "x"]]),
 ])  # fmt: skip
 
 
@@ -165,28 +168,29 @@ def visit_answer(call_key: str, kept: dict[str, bytes]) -> dict[str, Any] | None
 
 
 def compose_answer(kept: dict[str, bytes]) -> bytes:
-    """A correct composer: the short form's sections, the timeline exactly code's rows (an update: the delivered
-    rows kept, the new placed by date), the exhibits code cut, and nothing a record of the job does not state."""
-    from packs.law_ca.chronology import compose_check as CC, update as UP, values as VA
+    """A correct composer: code's content laid out in the short form (an update: the delivered visits kept, the
+    new placed by date), the connecting prose stating nothing code did not give."""
+    from packs.law_ca.chronology import compose_check as CC, update as UP
 
     job = json.loads(kept["job.json"])
-    columns, rows = job["timeline"]["columns"], job["timeline"]["rows"]
-    listed = [x["name"] for x in job["exhibits"]]
+    c = job["content"]
+    rows = [["\n".join(v["left"]), "\n".join([*(f"{h}: {t}" for h, t in v["paragraphs"]), *([v["marks"]] if v["marks"] else [])])]
+            for v in c["medical_summary"]]  # fmt: skip
     if "delivered.docx" in kept:
-        old = UP.existing_rows(kept["delivered.docx"], columns)
-        placed = UP._placed([(tuple(c), VA.date_of(c[0])) for c in old],
-                            [(tuple(c), VA.date_of(c[0]) or "") for c in rows])  # fmt: skip
-        rows = [list(c) for c, _ in placed]
-        listed = [f"Exhibit {n} - {f}" for n, f in CC.listed_exhibits(kept["delivered.docx"])] + listed
+        old = CC.old_dated(CC.summary_rows(kept["delivered.docx"]))
+        new = [(tuple(r), v["date"] or "") for r, v in zip(rows, c["visits"], strict=True)]
+        rows = [list(x) for x, _ in UP._placed([(tuple(r), d) for r, d in old], new)]
+    read = c["records"]["read"]
+    diagnostic: list = [DIAGNOSTIC_HEADS, ["x", "x", "x", "x"]]
     return paper.docx([
         ("title", f"Medical Chronology: {job['client']['name']}"),
         ("heading", "Records Reviewed and Limitations"),
-        *(("line", f"{r['file']}, {r['pages']} pages") for r in job["records"]["read"]),
-        ("heading", "Treatment Timeline"), ("table", [columns, *rows]),
-        ("heading", "Past Treatment History"), ("table", [["Provider", "Treatment"], ["None", "None stated"]]),
-        ("heading", "Diagnostic Highlights"), ("table", [["Study", "Finding"], ["None", "None stated"]]),
-        ("heading", "Medical Summary"), ("table", [["Client", "Summary"], [job["client"]["name"], "As in the timeline"]]),
-        ("heading", "Exhibit List"), *(("line", name) for name in listed),
+        ("line", f"{len(read)} files were reviewed, {sum(f['pages'] for f in read)} pages in all."),
+        ("heading", "1. Treatment Timeline"), *(("line", g) for g in c["treatment_gaps"]),
+        ("heading", "2. Past Treatment History"), ("table", [SUMMARY_HEADS, *c["past_treatment_history"]]),
+        ("heading", "3. Diagnostic Highlights"), ("table", diagnostic), ("line", "The records state no ICD codes."),
+        ("heading", "4. Medical Summary"), ("table", rows),
+        ("heading", "5. Exhibit List"), ("table", [EXHIBIT_HEADS, *c["exhibit_list"]]),
     ])  # fmt: skip
 
 
@@ -409,6 +413,10 @@ class Ctx:
         self.reads.append((target, query))
         if target == "library":
             return {"base": 1, "examples": 1}
+        if target == "examples":
+            folder = self.tmp / "examples"
+            folder.mkdir(exist_ok=True)
+            return {"path": str(folder)}
         if target == "firm_base":
             folder = self.tmp / "firm_base"
             folder.mkdir(exist_ok=True)
@@ -521,10 +529,42 @@ def run(ctx: Ctx, until: str | None = None) -> tuple[str, Any]:
     return step_id, outcome
 
 
-def docx_rows(data: bytes) -> list[list[str]]:
-    from packs.law_ca.chronology import update
+def short_form_docx(rows: list[list[str]], exhibits: list[list[str]] | None = None) -> bytes:
+    """A delivered chronology in the short form whose Medical Summary holds ``rows`` (each [date, provider,
+    summary, source]): the left cell the date and provider, the right the summary then the source."""
+    summary = [[f"{r[0]}\n{r[1]}", f"{r[2]}\n{r[3]}"] for r in rows]
+    return paper.docx([
+        ("title", "Medical Chronology"),
+        ("heading", "Records Reviewed and Limitations"), ("line", "Earlier records."),
+        ("heading", "1. Treatment Timeline"),
+        ("heading", "2. Past Treatment History"), ("table", [SUMMARY_HEADS, ["x", "x", "x", "x"]]),
+        ("heading", "3. Diagnostic Highlights"), ("table", [DIAGNOSTIC_HEADS, ["x", "x", "x", "x"]]),
+        ("heading", "4. Medical Summary"), ("table", summary),
+        ("heading", "5. Exhibit List"), ("table", [EXHIBIT_HEADS, *(exhibits or [["3", "Palo_Verde_PT_Records"]])]),
+    ])  # fmt: skip
 
-    return update.existing_rows(data, COLUMNS)
+
+def exhibit_pages_of(text: str) -> str:
+    """Every exhibit page a cell cites, once each, as one citation per exhibit ("(Exhibit 1 - p. 1-2)")."""
+    from packs.law_ca.chronology.facts.numbers import EX_CITE, cite_text, expand
+
+    return cite_text({(int(m[1]), p) for m in EX_CITE.finditer(text) for p in expand(m[2] or "")})
+
+
+def docx_rows(data: bytes) -> list[list[str]]:
+    """A filed chronology's Medical Summary rows as [date, provider, summary, last line]: a delivered row made by
+    ``short_form_docx`` reads back exactly as it went in."""
+    from packs.law_ca.chronology import compose_check as CC
+
+    out = []
+    for left, right in CC.summary_rows(data):
+        date, _, provider = left.partition("\n")
+        lines = right.split("\n")
+        if "(Exhibit " in right:  # a visit this job composed: its whole right cell, and the exhibit pages it cites
+            out.append([date, provider, right, exhibit_pages_of(right)])
+        else:
+            out.append([date, provider, "\n".join(lines[:-1]) if len(lines) > 1 else right, lines[-1]])
+    return out
 
 
 def filed(ctx: Ctx, name: str) -> bytes:

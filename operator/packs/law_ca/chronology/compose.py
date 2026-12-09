@@ -23,12 +23,13 @@ refused. Nothing is filed until the check passes.
 from __future__ import annotations
 
 import json
-import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import common, compose_check as CC, finish, table, update, values
+from packs.law_ca.chronology import common, compose_check as CC, compose_content as CN, finish, table, values
+from packs.law_ca.chronology.facts import write as FW
+from packs.law_ca.chronology.facts.numbers import EX_CITE
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
 ANSWER = "chronology.docx"
@@ -60,38 +61,82 @@ def _delivered(ctx: Ctx, written: dict[str, Any]) -> bytes | None:
     return (folder / str(written["revises"])).read_bytes()
 
 
-def expected(ctx: Ctx, inputs: dict[str, Any], base: bytes, delivered: bytes | None) -> CC.Expected:
-    """What code requires of the composed document, from code's own results."""
+def _old_visit(cells: list[str], date: str | None) -> dict[str, Any]:
+    """A delivered Medical Summary row as a visit for the gaps and the history: its date, provider, exhibits."""
+    left = [x.strip() for x in cells[0].splitlines() if x.strip()] if cells else []
+    refs = sorted({(int(m[1]), 0) for m in EX_CITE.finditer(cells[1] if len(cells) > 1 else "")})
+    return {"date": date, "left": left[:2] if len(left) >= 2 else [*left, ""][:2], "exhibits": refs}
+
+
+def _example_texts(ctx: Ctx) -> list[str]:
+    """The firm's finished examples' words (where a gap threshold may be stated); none when not readable."""
+    try:
+        folder = Path(str(ctx.read("examples", _matter(ctx))["path"]))
+    except KeyError:
+        return []
+    out = []
+    for p in sorted(folder.iterdir()):
+        if p.suffix.lower() == ".docx":
+            try:
+                out.append(table.text_of(table.read_xml(p.read_bytes())))
+            except (table.TableError, OSError, KeyError, ValueError):
+                continue  # an example that is not a Word file states no threshold
+    return out
+
+
+def content(ctx: Ctx, base: bytes, delivered: bytes | None) -> dict[str, Any]:
+    """Everything the short form states that code computes (compose_content), as JSON."""
     written = finish.written(ctx)
-    rows = ctx.result_of("cite")["rows"]
-    new = [(list(r["cells"]), r["date"]) for r in update._sorted(rows)]
-    cut = [
-        (int(m[1]), Path(x["file"]).stem) for x in inputs["exhibits"] if (m := re.match(r"Exhibit (\d+)", x["name"]))
+    hd = FW.Headings(tuple(ctx.result_of("revise")["form"]["headings"]))
+    made = ctx.result_of("exhibits")["exhibits"]
+    pages_of = CN.exhibit_pages(made)
+    visits = CN.visits(ctx.result_of("cite")["rows"], written["entries"], written["entry_texts"], pages_of, hd,
+                       written["summary_column"])  # fmt: skip
+    old = CC.old_dated(CC.summary_rows(delivered)) if delivered is not None else []
+    every = [*(_old_visit(c, d) for c, d in old), *visits]
+    stated = [table.text_of(table.read_xml(base)), *_example_texts(ctx)]
+    records = _records(ctx)
+    rows = ctx.kept(ctx.result_of("merge")["rows"]).decode("utf-8")
+    return {
+        "medical_summary": [{"left": v["left"], "paragraphs": v["paragraphs"], "marks": v["marks"]} for v in visits],
+        "visits": visits,
+        "treatment_gaps": CN.gap_lines([v["date"] for v in every], CN.gap_days(stated)),
+        "past_treatment_history": CN.history(every),
+        "exhibit_list": [*([str(n), d] for n, d in CC.listed_exhibits(delivered or b"")), *CN.exhibit_rows(made)],
+        "records": records,
+        "record_counts": CN.record_counts(records),
+        "icd_codes": sorted(set(CC.ICD.findall(rows + json.dumps(written["entry_texts"])))),
+        "headings": list(hd.canon),
+        "old_rows": [[c, d] for c, d in old] if delivered is not None else None,
+    }
+
+
+def expected(ctx: Ctx, job: dict[str, Any], base: bytes, delivered: bytes | None) -> CC.Expected:
+    """What code requires of the composed document: the computed content, and the values the job states."""
+    plain = {k: v for k, v in job.items() if k != "content"}
+    texts = [
+        json.dumps(plain, ensure_ascii=False),
+        json.dumps(job["content"]["medical_summary"]),
+        table.text_of(table.read_xml(base)),
     ]
-    texts = [json.dumps(inputs, ensure_ascii=False), table.text_of(table.read_xml(base))]
-    exp = CC.Expected(columns=list(written["columns"]), rows=[c for c, _ in new], exhibits=cut,
-                      pool=set(), filler=CC.filler_of(base))  # fmt: skip
     if delivered is not None:
-        old = update.existing_rows(delivered, exp.columns)
-        exp.old_rows = [(c, values.date_of(c[written["date_column"]])) for c in old]
-        exp.new_dated = [(c, d or "") for c, d in new]
-        exp.exhibits = [*CC.listed_exhibits(delivered), *exp.exhibits]
         texts.append(table.text_of(table.read_xml(delivered)))
-    exp.pool = CC.pool_of(texts)
-    return exp
+    c = job["content"]
+    return CC.Expected(
+        visits=c["visits"], gaps=c["treatment_gaps"], history=c["past_treatment_history"],
+        exhibit_rows=c["exhibit_list"], record_pool=CC.pool_of([json.dumps(c["records"]), *c["record_counts"]]),
+        pool=CC.pool_of(texts), icd=set(c["icd_codes"]), headings=tuple(c["headings"]), filler=CC.filler_of(base),
+        old_rows=[(list(r), d) for r, d in c["old_rows"]] if c["old_rows"] is not None else None,
+    )  # fmt: skip
 
 
-def _inputs(ctx: Ctx) -> dict[str, Any]:
-    written = finish.written(ctx)
+def _inputs(ctx: Ctx, base: bytes, delivered: bytes | None) -> dict[str, Any]:
     client = {"name": ctx.inputs()["client_name"], "birth_date": values.us_date(ctx.inputs().get("client_birth_date"))}
     return {
         "client": client,
         "prepared": values.us_date(datetime.fromtimestamp(ctx.now(), tz=UTC).date().isoformat()),
-        "timeline": {"columns": written["columns"], "rows": [r["cells"] for r in update._sorted(ctx.result_of("cite")["rows"])]},
-        "entries": written["entry_texts"],
-        "records": _records(ctx),
-        "exhibits": [{"name": x["name"], "file": x["file"], "pages": x["pages"]} for x in ctx.result_of("exhibits")["exhibits"]],
-    }  # fmt: skip
+        "content": content(ctx, base, delivered),
+    }
 
 
 def _run(ctx: Ctx, key: str, reads: list[Any], version: str) -> tuple[dict[str, Any], bytes | None, int]:
@@ -103,11 +148,11 @@ def _run(ctx: Ctx, key: str, reads: list[Any], version: str) -> tuple[dict[str, 
 
 def compose_step(ctx: Ctx) -> Outcome:
     version = ctx.result_of("pages")["briefs"]
-    inputs = _inputs(ctx)
     base_dir = Path(str(ctx.read("firm_base", _matter(ctx))["path"]))
     base = next((p.read_bytes() for p in sorted(base_dir.iterdir()) if p.suffix.lower() == ".docx"), b"")
     try:
         delivered = _delivered(ctx, finish.written(ctx))
+        inputs = _inputs(ctx, base, delivered)
         exp = expected(ctx, inputs, base, delivered)
     except (table.TableError, OSError, KeyError, ValueError) as exc:  # the delivered chronology cannot be read
         return NeedHelp("chronology_unreadable", tried=str(exc)[:300])

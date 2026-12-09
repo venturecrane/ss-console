@@ -1,57 +1,60 @@
 """What code proves of the chronology an agent composed in the firm's short form, before it is filed. $0.
 
-The agent writes the whole document from the firm's base and examples (compose.py); code verifies it, from the
-Word file's own ``word/document.xml``, and refuses anything it cannot vouch for:
+The agent lays out the document from the firm's base and examples and writes its connecting prose (compose.py);
+everything a section states is code's (``compose_content``), and code holds the Word file to it, read from its
+own ``word/document.xml``:
 
-1. THE FORM: the short form's every section, in the base's order, its tables of the right shapes, a portrait
-   page (``short_form.problems``).
-2. THE TIMELINE: the table under "Treatment Timeline" whose header is the form's columns holds exactly code's
-   rows, cell for cell, in code's order (an update: every row the delivered chronology had, unchanged and in its
-   order, with code's new rows placed as ``update._placed`` places them). Not one word changed.
-3. THE EXHIBIT LIST: the exhibit numbers it names are exactly the exhibits code cut (an update: the delivered
-   list's, then the new ones), and each one's file is named.
-4. EVERY OTHER SECTION: every date and number it states is one the job's own rows, entries, records list,
-   client or base state (the page check's reading of values; a date written "March 4, 2025" is read as
-   3/4/2025). Anything else is refused: a value code cannot trace is never filed.
-5. NO PLACEHOLDER: no template filler the base's tables carried, and no "TBD", "[insert ...]", "{{" or the like.
+1. THE FORM: the short form's sections in order (numbered headings read as their names), its tables' shapes, a
+   portrait page (``short_form.problems``).
+2. MEDICAL SUMMARY: one row per visit, code's visits in code's order (an update: every delivered row unchanged and
+   in its order, the new ones placed by date). A row's left cell is code's date and provider; its right cell
+   holds the visit's entry sentence for sentence, no word changed (a paragraph may open with its heading as a
+   label), and every paragraph cites exhibit pages, each one code cut for that visit.
+3. TREATMENT TIMELINE: exactly code's gap lines.
+4. PAST TREATMENT HISTORY: exactly code's rows. EXHIBIT LIST: exactly code's rows.
+5. DIAGNOSTIC HIGHLIGHTS: every ICD code one the job's rows state, every date one the job states; when the job
+   states no ICD code, no code and no date at all.
+6. RECORDS REVIEWED AND LIMITATIONS: every number one of code's record counts. THE TITLE: every date and number
+   one the job states.
+7. NO PLACEHOLDER: no template filler the base's tables carried, and no "TBD", "[insert ...]", "{{" or the like.
 
-What code cannot prove: a sentence of the other sections that states no date or number ("no prior neck
-complaints") is checked only for placeholders, never for truth.
+What code cannot prove: the connecting prose a section adds that states no date, number or code.
 """
 
 from __future__ import annotations
 
 import re
-from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
-from packs.law_ca.chronology import short_form, table, update
+from packs.law_ca.chronology import measure_match as MM, short_form, table, update, values
+from packs.law_ca.chronology.facts.numbers import EX_CITE, expand
 from packs.law_ca.chronology.pagecheck.reading import key_pool, number_keys
 
-TIMELINE, EXHIBITS = "Treatment Timeline", "Exhibit List"
+TIMELINE, HISTORY, DIAGNOSTIC = "Treatment Timeline", "Past Treatment History", "Diagnostic Highlights"
+SUMMARY, EXHIBITS, RECORDS = "Medical Summary", "Exhibit List", "Records Reviewed and Limitations"
 _PLACEHOLDER = re.compile(
     r"(?i)\b(tbd|todo|tk|xxx+|lorem ipsum|placeholder)\b|\[(?:insert|add|enter|client|date|name)[^\]]*\]|\{\{|\}\}|<<|>>"
 )
-_EXHIBIT = re.compile(r"(?i)\bexhibit\s+(\d+)\b")
+#: An ICD-10 code as a record prints it.
+ICD = re.compile(r"\b[A-TV-Z]\d{2}(?:\.[0-9A-Z]{1,4})?\b")
 
 
 @dataclass
 class Expected:
-    """What code knows the composed chronology must hold."""
+    """What code requires of the composed chronology (``compose.expected``)."""
 
-    columns: list[str]
-    rows: list[list[str]]
-    exhibits: list[tuple[int, str]]
+    visits: list[dict[str, Any]]
+    gaps: list[str]
+    history: list[list[str]]
+    exhibit_rows: list[list[str]]
+    record_pool: set[str]
     pool: set[str]
+    icd: set[str] = field(default_factory=set)
+    headings: tuple[str, ...] = ()
     filler: set[str] = field(default_factory=set)
-    #: An update: the delivered chronology's timeline rows (with their dates) and its exhibit list's numbers.
+    #: An update: the delivered Medical Summary's rows (cells) and their dates.
     old_rows: list[tuple[list[str], str | None]] | None = None
-    new_dated: list[tuple[list[str], str]] = field(default_factory=list)
-
-
-def _norm(cells: list[str]) -> list[str]:
-    return [" ".join(c.split()) for c in cells]
 
 
 def values_of(text: str) -> set[str]:
@@ -60,25 +63,10 @@ def values_of(text: str) -> set[str]:
 
 
 def pool_of(texts: list[str]) -> set[str]:
-    """Every value the job's own texts state, each spelling once."""
+    """Every value the texts state, each spelling once."""
     out: set[str] = set()
     for t in texts:
         out |= key_pool(t)
-    return out
-
-
-def sections(xml: str) -> dict[str, list[tuple[str, Any]]]:
-    """Each short-form section's blocks (its paragraphs' text and its tables' cells), heading to next heading."""
-    headings = {short_form._key(h): h for h, _ in short_form.SECTIONS}
-    out: dict[str, list[tuple[str, Any]]] = {"": []}
-    at = ""
-    for kind, value in _blocks_with_cells(xml):
-        name = headings.get(short_form._key(str(value))) if kind == "p" else None
-        if name is not None:
-            at = name
-            out.setdefault(at, [])
-            continue
-        out.setdefault(at, []).append((kind, value))
     return out
 
 
@@ -96,58 +84,119 @@ def _blocks_with_cells(xml: str) -> list[tuple[str, Any]]:
     return [(k, v) for _, k, v in sorted(out, key=lambda x: x[0])]
 
 
-def _text(blocks: list[tuple[str, Any]]) -> str:
-    parts: list[str] = []
-    for kind, value in blocks:
-        if kind == "p":
-            parts.append(str(value))
-        else:
-            parts += [c for row in value for c in row]
-    return "\n".join(parts)
-
-
-def _timeline(blocks: list[tuple[str, Any]], exp: Expected) -> list[str]:
-    want = _norm(exp.columns)
-    found = [rows for kind, rows in blocks if kind == "tbl" and rows and _norm(rows[0]) == want]
-    if len(found) != 1:
-        return [f'"{TIMELINE}" holds {len(found)} tables with the chronology\'s header, not one']
-    got = [_norm(r) for r in found[0][1:]]
-    if exp.old_rows is not None:
-        placed = update._placed([(tuple(_norm(c)), d) for c, d in exp.old_rows],
-                                [(tuple(_norm(c)), d) for c, d in exp.new_dated])  # fmt: skip
-        expected = [list(x) for x, _ in placed]
-    else:
-        expected = [_norm(r) for r in exp.rows]
-    if got == expected:
-        return []
-    if len(got) != len(expected):
-        return [f'"{TIMELINE}" holds {len(got)} rows; code wrote {len(expected)}']
-    n = next(i for i, (a, b) in enumerate(zip(got, expected, strict=True)) if a != b)
-    return [f'"{TIMELINE}" row {n + 1} differs from code\'s row (a cell was changed or rows were moved)']
-
-
-def _exhibit_list(blocks: list[tuple[str, Any]], exp: Expected) -> list[str]:
-    text = _text(blocks)
-    numbers = Counter(int(n) for n in _EXHIBIT.findall(text))
-    named, want = set(numbers), {n for n, _ in exp.exhibits}
-    parts = Counter(n for n, _ in exp.exhibits)  # an exhibit cut in parts is listed once per part
-    twice = sorted(n for n in named & want if numbers[n] > parts[n])
-    out = [f'"{EXHIBITS}" names an exhibit number twice: {twice}'] if twice else []
-    if named != want:
-        out.append(f'"{EXHIBITS}" names exhibits {sorted(named)}; code cut {sorted(want)}')
-    folded = " ".join(text.lower().split())
-    out += [f'"{EXHIBITS}" does not name {stem}' for _, stem in exp.exhibits if stem.lower() not in folded]
+def sections(xml: str) -> dict[str, list[tuple[str, Any]]]:
+    """Each short-form section's blocks, heading to next heading ("" for what comes before the first)."""
+    names = {short_form._key(h): h for h, _ in short_form.SECTIONS}
+    out: dict[str, list[tuple[str, Any]]] = {"": []}
+    at = ""
+    for kind, value in _blocks_with_cells(xml):
+        name = names.get(short_form._key(str(value))) if kind == "p" else None
+        if name is not None:
+            at = name
+            out.setdefault(at, [])
+            continue
+        out.setdefault(at, []).append((kind, value))
     return out
 
 
-def _other(name: str, blocks: list[tuple[str, Any]], exp: Expected) -> list[str]:
-    stray = sorted(v for v in values_of(_text(blocks)) if v not in exp.pool)
-    return [f'"{name or "the title"}" states {", ".join(stray[:6])}, which no row, entry or record of the job states'] if stray else []  # fmt: skip
+def _text(blocks: list[tuple[str, Any]]) -> str:
+    parts: list[str] = []
+    for kind, value in blocks:
+        parts += [str(value)] if kind == "p" else [c for row in value for c in row]
+    return "\n".join(parts)
 
 
-def _placeholders(blocks: list[tuple[str, Any]], exp: Expected, name: str) -> list[str]:
-    text = _text(blocks)
-    found = [m.group(0) for m in _PLACEHOLDER.finditer(text)]
+def _lines(blocks: list[tuple[str, Any]]) -> list[str]:
+    return [" ".join(str(v).split()) for k, v in blocks if k == "p" and str(v).strip()]
+
+
+def _table(blocks: list[tuple[str, Any]], header: bool = True, raw: bool = False) -> list[list[str]] | None:
+    """The section's one table's rows (under its header row when it has one), each cell's spacing folded unless
+    ``raw`` (a cell's lines kept)."""
+    found = [rows for kind, rows in blocks if kind == "tbl"]
+    if len(found) != 1:
+        return None
+    rows = found[0][1 if header else 0 :]
+    return [list(r) for r in rows] if raw else [[" ".join(c.split()) for c in r] for r in rows]
+
+
+def _unlabelled(line: str, headings: tuple[str, ...]) -> str:
+    """A right-cell paragraph with its heading label ("Findings:") taken off."""
+    for h in headings:
+        if line.lower().startswith(h.lower() + ":"):
+            return line[len(h) + 1 :].strip()
+    return line
+
+
+def _cites_ok(line: str, allowed: set[tuple[int, int]]) -> bool:
+    found = [(int(m[1]), p) for m in EX_CITE.finditer(line) for p in expand(m[2] or "")]
+    return bool(found) and all(c in allowed for c in found)
+
+
+def visit_problem(cells: list[str], v: dict[str, Any], headings: tuple[str, ...]) -> str:
+    """'' when the row is the visit as code holds it; else what differs."""
+    if len(cells) != 2:
+        return "is not two cells"
+    if [" ".join(x.split()) for x in cells[0].splitlines() if x.strip()] != v["left"]:
+        return "does not hold code's date and provider"
+    lines = [_unlabelled(" ".join(x.split()), headings) for x in cells[1].splitlines() if x.strip()]
+    marks = " ".join(str(v.get("marks") or "").split())
+    if marks:
+        if not lines or lines[-1] != marks:
+            return "does not end with the marks code set on the visit"
+        lines = lines[:-1]
+    want = MM.sentences([p for _, p in v["paragraphs"]])
+    if MM.sentences(lines) != want:
+        return "does not hold the visit's entry word for word"
+    allowed = {tuple(c) for c in v["exhibits"]}
+    if not all(_cites_ok(line, allowed) for line in lines):  # type: ignore[arg-type]
+        return "has a paragraph that cites no exhibit page, or one code did not cut for the visit"
+    return ""
+
+
+def _summary(blocks: list[tuple[str, Any]], exp: Expected) -> list[str]:
+    rows = _table(blocks, header=False, raw=True)
+    if rows is None:
+        return [f'"{SUMMARY}" is not one table']
+    order: list[tuple[str, int]]
+    if exp.old_rows is not None:
+        placed = update._placed([(("old", i), d) for i, (_, d) in enumerate(exp.old_rows)],
+                                [(("new", j), v["date"] or "") for j, v in enumerate(exp.visits)])  # fmt: skip
+        order = [x for x, _ in placed]
+    else:
+        order = [("new", j) for j in range(len(exp.visits))]
+    if len(rows) != len(order):
+        return [f'"{SUMMARY}" holds {len(rows)} rows; code has {len(order)} visits']
+    for n, (cells, (kind, i)) in enumerate(zip(rows, order, strict=True), start=1):
+        if kind == "old":
+            if [" ".join(c.split()) for c in cells] != [" ".join(c.split()) for c in exp.old_rows[i][0]]:  # type: ignore[index]
+                return [f'"{SUMMARY}" row {n} is a delivered visit and was changed or moved']
+        elif why := visit_problem(cells, exp.visits[i], exp.headings):
+            return [f'"{SUMMARY}" row {n} {why}']
+    return []
+
+
+def _exact(name: str, got: Any, want: Any) -> list[str]:
+    return [] if got == want else [f'"{name}" is not what code computed']
+
+
+def _diagnostic(blocks: list[tuple[str, Any]], exp: Expected) -> list[str]:
+    rows = _table(blocks) or []
+    text = "\n".join(c for r in rows for c in r)
+    codes, dated = set(ICD.findall(text)), values_of(ICD.sub(" ", text))  # a code's digits are not a value
+    if not exp.icd and (codes or dated):
+        return [f'"{DIAGNOSTIC}" states a code or date though the records state no ICD code']
+    stray = sorted(c for c in codes if c not in exp.icd) + sorted(v for v in dated if v not in exp.pool)
+    return [f'"{DIAGNOSTIC}" states {", ".join(stray[:6])}, which no row of the job states'] if stray else []
+
+
+def _values(name: str, blocks: list[tuple[str, Any]], pool: set[str]) -> list[str]:
+    stray = sorted(v for v in values_of(_text(blocks)) if v not in pool)
+    return [f'"{name or "the title"}" states {", ".join(stray[:6])}, which code does not'] if stray else []
+
+
+def _placeholders(name: str, blocks: list[tuple[str, Any]], exp: Expected) -> list[str]:
+    found = [m.group(0) for m in _PLACEHOLDER.finditer(_text(blocks))]
     cells = {" ".join(c.split()) for kind, rows in blocks if kind == "tbl" for row in rows[1:] for c in row}
     found += sorted(c for c in cells & exp.filler if c)
     return [f'"{name or "the title"}" still holds placeholder text: {", ".join(found[:4])}'] if found else []
@@ -159,28 +208,38 @@ def problems(docx: bytes, exp: Expected) -> list[str]:
     if found:
         return found
     parts = sections(table.read_xml(docx))
-    out: list[str] = []
-    for name, blocks in parts.items():
-        if name == TIMELINE:
-            out += _timeline(blocks, exp)
-        elif name == EXHIBITS:
-            out += _exhibit_list(blocks, exp) + _placeholders(blocks, exp, name)
-        else:
-            out += _other(name, blocks, exp) + _placeholders(blocks, exp, name)
+    get = lambda n: parts.get(n) or []  # noqa: E731
+    out = _summary(get(SUMMARY), exp)
+    out += _exact(TIMELINE, _lines(get(TIMELINE)), [" ".join(g.split()) for g in exp.gaps])  # spacing aside
+    out += _exact(HISTORY, _table(get(HISTORY)), exp.history)
+    out += _exact(EXHIBITS, _table(get(EXHIBITS)), exp.exhibit_rows)
+    out += _diagnostic(get(DIAGNOSTIC), exp)
+    out += _values(RECORDS, get(RECORDS), exp.record_pool) + _values("", get(""), exp.pool)
+    for name in ("", RECORDS, TIMELINE, HISTORY, EXHIBITS, *((DIAGNOSTIC,) if exp.icd else ())):
+        out += _placeholders(name, get(name), exp)  # with no ICD code the base's table stands as the base has it
     return out
 
 
-_LISTED = re.compile(r"(?im)^.*?\bexhibit\s+(\d+)\s*[-:–]\s*(.+?)\s*$")
+def summary_rows(doc: bytes) -> list[list[str]]:
+    """A delivered chronology's Medical Summary rows (cells), [] when it has none or cannot be read."""
+    try:
+        return _table(sections(table.read_xml(doc)).get(SUMMARY) or [], header=False, raw=True) or []
+    except Exception:  # noqa: BLE001 - an unreadable document has none here; compose refuses it on its own
+        return []
 
 
 def listed_exhibits(doc: bytes) -> list[tuple[int, str]]:
-    """A chronology's exhibit list, each line's number and the file it names; [] when it has none or cannot
-    be read."""
+    """A chronology's Exhibit List rows, each number and its description; [] when none or unreadable."""
     try:
-        blocks = sections(table.read_xml(doc)).get(EXHIBITS) or []
-    except Exception:  # noqa: BLE001 - an unreadable document lists nothing here; compose refuses it on its own
+        rows = _table(sections(table.read_xml(doc)).get(EXHIBITS) or []) or []
+    except Exception:  # noqa: BLE001 - as above
         return []
-    return [(int(m[1]), m[2].strip()) for m in _LISTED.finditer(_text(blocks))]
+    out = []
+    for r in rows:
+        m = re.search(r"\d+", r[0]) if r else None
+        if m is not None:
+            out.append((int(m[0]), r[1] if len(r) > 1 else ""))
+    return out
 
 
 def filler_of(base: bytes) -> set[str]:
@@ -193,19 +252,11 @@ def filler_of(base: bytes) -> set[str]:
             for row in rows[1:] for c in row if c.strip()}  # fmt: skip
 
 
-def as_expected(raw: dict[str, Any]) -> Expected:
-    """``Expected`` from the JSON the compose step saves (so a repair and a resume check the same thing)."""
-    old = raw.get("old_rows")
-    return Expected(
-        columns=list(raw["columns"]),
-        rows=[list(r) for r in raw["rows"]],
-        exhibits=[(int(n), str(s)) for n, s in raw["exhibits"]],
-        pool=set(raw["pool"]),
-        filler=set(raw.get("filler") or []),
-        old_rows=[(list(c), d) for c, d in old] if old is not None else None,
-        new_dated=[(list(c), str(d)) for c, d in raw.get("new_dated") or []],
-    )
+def old_dated(rows: list[list[str]]) -> list[tuple[list[str], str | None]]:
+    """Delivered Medical Summary rows with their dates (the left cell's first line)."""
+    return [(r, values.date_of(r[0].splitlines()[0] if r and r[0] else "")) for r in rows]
 
 
-__all__ = ["EXHIBITS", "TIMELINE", "Expected", "as_expected", "filler_of", "listed_exhibits", "pool_of", "problems", "sections",
-           "values_of"]  # fmt: skip
+__all__ = ["DIAGNOSTIC", "EXHIBITS", "HISTORY", "ICD", "RECORDS", "SUMMARY", "TIMELINE", "Expected", "filler_of",
+           "listed_exhibits", "old_dated", "pool_of", "problems", "sections", "summary_rows", "values_of",
+           "visit_problem"]  # fmt: skip

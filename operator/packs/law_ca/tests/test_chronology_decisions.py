@@ -364,8 +364,11 @@ def test_a_number_the_page_does_not_show_is_marked_in_the_chronology(tmp_path: P
 
     ctx = _rows_changed(tmp_path, change)
     assert s.run(ctx)[0] == "file"
-    row = next(r for r in s.docx_rows(s.filed(ctx, s.CHRONOLOGY)) if "125" in r[2])
-    assert "[Not confirmed against Palo_Verde_PT_Records.pdf pp. 1-3" in row[2]
+    # The mark the cite step set rides the visit's Medical Summary row, after its paragraphs.
+    assert any(
+        "[Not confirmed against Palo_Verde_PT_Records.pdf pp. 1-3" in r[2]
+        for r in s.docx_rows(s.filed(ctx, s.CHRONOLOGY))
+    )
 
 
 def test_a_billing_amount_its_page_does_not_show_is_marked_and_totalled_by_code(tmp_path: Path) -> None:
@@ -418,12 +421,14 @@ def test_an_insertion_that_would_change_a_firms_row_is_refused_and_nothing_filed
     """The composer loses the firm's first row, twice: code's check refuses it and nothing is filed."""
     rows = {r["id"]: r["cells"] for r in s.KEY["update"]["must_stay_byte_identical"]}
     ctx = s.Ctx(tmp_path, "update")
-    (tmp_path / "delivered" / s.CHRONOLOGY).write_bytes(s.table_docx([rows["R1"], rows["R3"]]))
+    (tmp_path / "delivered" / s.CHRONOLOGY).write_bytes(s.short_form_docx([rows["R1"], rows["R3"]]))
     real = s.compose_answer
-    monkeypatch.setattr(s, "compose_answer", lambda kept: real({**kept, "delivered.docx": s.table_docx([rows["R3"]])}))
+    monkeypatch.setattr(
+        s, "compose_answer", lambda kept: real({**kept, "delivered.docx": s.short_form_docx([rows["R3"]])})
+    )
     step, outcome = s.run(ctx)
     assert step == "compose" and isinstance(outcome, NeedHelp) and outcome.stop_code == "layout_refused", outcome
-    assert "Treatment Timeline" in outcome.tried and ctx.effects == []
+    assert "Medical Summary" in outcome.tried and ctx.effects == []
     assert [k for k, _ in ctx.calls if k.startswith("compose")] == ["compose", "compose:repair"]
 
 
@@ -497,7 +502,7 @@ def test_a_file_the_sorter_did_not_judge_is_read_as_a_record(tmp_path: Path, jud
 def test_an_update_sorts_only_the_files_the_covered_record_lacks(tmp_path: Path) -> None:
     ctx = s.Ctx(tmp_path, "update")
     (tmp_path / "delivered" / s.CHRONOLOGY).write_bytes(
-        s.table_docx([r["cells"] for r in s.KEY["update"]["must_stay_byte_identical"]])
+        s.short_form_docx([r["cells"] for r in s.KEY["update"]["must_stay_byte_identical"]])
     )
     s.run(ctx, until="sort")
     shown = json.loads(next(b for b in ctx.blobs.values() if b.startswith(b'{"files"')))["files"]
@@ -609,7 +614,7 @@ def test_an_email_attachment_is_cited_by_its_own_name_and_carries_its_place_in_t
         "parent_file_id": "e-7",
         "page_offset": 3,
     }
-    assert "Saguaro_Valley_Imaging.pdf pp. 1-2" in s.docx_rows(s.filed(ctx, s.CHRONOLOGY))[0][3]
+    assert "Saguaro_Valley_Imaging.pdf pp. 1-2" in ctx.results["cite"]["rows"][0]["cells"][3]  # code's source
 
 
 # -- named files and unnamed pages (review, 2026-12-07) -----------------------------------------------------
@@ -687,7 +692,7 @@ def _with_own_delivery(ctx: s.Ctx, *names: str) -> None:
 def test_an_update_naming_the_delivered_chronology_runs_without_asking_and_never_lists_it(tmp_path: Path) -> None:
     ctx = s.Ctx(tmp_path, "update", inputs={"ask": f"Please add the new PT records to {s.CHRONOLOGY}"})
     rows = [r["cells"] for r in s.KEY["update"]["must_stay_byte_identical"]]
-    (tmp_path / "delivered" / s.CHRONOLOGY).write_bytes(s.table_docx(rows))
+    (tmp_path / "delivered" / s.CHRONOLOGY).write_bytes(s.short_form_docx(rows))
     _with_own_delivery(ctx, s.CHRONOLOGY, "Medical Chronology - Review Notes.docx", "Exhibit 7 - Old.pdf")
     assert s.run(ctx)[0] == "file"
     assert ctx.results["pages"]["pages"] == 2 and ctx.results["pages"]["not_read"] == []

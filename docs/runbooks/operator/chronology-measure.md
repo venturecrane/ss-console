@@ -31,17 +31,25 @@ A clearance never re-rolls the check. A hold's counts are what the notes report.
 
 ## The short form, composed and checked
 
-After the check, one agent run writes the whole chronology in the firm's short form from its Document
-Library (`operator/packs/law_ca/chronology/compose.py`): title, Records Reviewed and Limitations, Treatment
-Timeline, Past Treatment History, Diagnostic Highlights, the two-column Medical Summary, and Exhibit List.
-Code checks it before anything is filed (`compose_check.py`):
+After the check, one agent run lays out the whole chronology in the firm's short form from its Document
+Library (`operator/packs/law_ca/chronology/compose.py`): the title, Records Reviewed and Limitations, 1.
+Treatment Timeline (gap lines only), 2. Past Treatment History, 3. Diagnostic Highlights, 4. Medical Summary
+(two columns, no header row, one row per visit) and 5. Exhibit List. Code computes what each section states
+(`compose_content.py`); the agent writes only the prose around it. Code checks the result before anything is
+filed (`compose_check.py`):
 
-- every section is present, in order, as the form requires;
-- the timeline is exactly code's rows. On an update, every row the delivered chronology had stays unchanged and
-  in order, with the new rows placed by date;
-- the exhibit list is exactly the exhibits code cut;
-- every date and number in the other sections is one the job's own records, entries or client state;
-- no placeholder text is left.
+- every section is present, in order (a numbered heading reads as its name);
+- the Medical Summary holds one row per visit, in code's order. The left cell is code's date and provider. The
+  right cell is the visit's entry word for word, with code's marks last, and every paragraph cites exhibit pages
+  code cut for that visit, as "(Exhibit N - p. M)". M is the page's place in its exhibit. On an update, every
+  visit the delivered chronology had stays unchanged and in order, and the new ones are placed by date;
+- the Treatment Timeline is exactly code's gap lines. A gap is two consecutive dated visits more than 30 days
+  apart, or the threshold the firm's base or examples state;
+- Past Treatment History (one row per provider: first to last date, visits, exhibits) and the Exhibit List (one
+  row per file) are exactly code's rows;
+- Diagnostic Highlights states only ICD codes and dates the job's rows state. With no ICD code in the records,
+  the table is left as the base has it, with a note;
+- Records Reviewed states only code's counts, and no placeholder text is left.
 
 A refused document gets one repair run, which is told what was refused. A second refusal holds
 `layout_refused`, and the reason names what was refused. Correct the chronology by hand from the

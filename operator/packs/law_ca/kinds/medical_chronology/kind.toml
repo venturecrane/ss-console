@@ -285,7 +285,7 @@ id = "compose"
 mode = "agent"
 paid = true
 reads = ["matter", "revise", "client_name", "client_birth_date"]
-after = ["pages", "whose", "revise", "check", "measure", "cite", "exhibits"]
+after = ["pages", "whose", "merge", "revise", "check", "measure", "cite", "exhibits"]
 check = true
 timeout_s = 7200
 
