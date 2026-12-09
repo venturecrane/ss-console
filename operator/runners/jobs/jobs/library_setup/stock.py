@@ -29,7 +29,8 @@ the tags and nothing else.
 
 AN EXAMPLE (``--example``, 2026-12-03) is the firm's filed paper kept whole:
 a finished document whose wording and voice a first draft of its kind follows
-(``jobs/drafting/examples``). Nothing is taken out, so no no-client-text check
+(``jobs/drafting/examples``). Nothing of its content is taken out (only the font
+files Word saved inside it, ``fonts.py``: the font names stay), so no no-client-text check
 runs on it (the root writer exempts this contract alone); a paper the Operator
 wrote is still refused. ``--set-type`` names the kind of discovery set it is,
 so a response to requests for admission follows the firm's own response to
@@ -102,7 +103,13 @@ def example_made(kind: str, blob: bytes, set_type: str | None) -> tuple[Example 
         return None, {"status": "refused", "code": "set_type_not_for_kind"}
     if operator_authored(blob):
         return None, {"status": "refused", "code": "operator_authored"}
-    return Example(blob, set_type), {"status": "made", "contract": EXAMPLE, "set_type": set_type}
+    from .fonts import drop_embedded_fonts
+
+    kept, fonts = drop_embedded_fonts(blob)  # a saved font is not the firm's format (fonts.py)
+    answer: dict[str, Any] = {"status": "made", "contract": EXAMPLE, "set_type": set_type}
+    if fonts:
+        answer["embedded_fonts_dropped"] = fonts
+    return Example(kept, set_type, counts={"embedded_fonts": fonts} if fonts else {}), answer
 
 
 def demand_made(blob: bytes, layout: str, identity: list[str]) -> tuple[Any, dict[str, Any]]:
