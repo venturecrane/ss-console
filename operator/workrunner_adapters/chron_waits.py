@@ -7,6 +7,9 @@ progress line), and with the same ending every sitting until its cause is gone (
 - ``over_page_allowance``: the seat row is held on the allowance with its page counts, once for those
   figures (``hold_allowance``), and the sitting ends ``waiting_allowance:<pages>_pages,<left>_left,
   <approved>_approved``. An approval SMD records, or a new cycle, re-runs the job with the new figures.
+  On a seat whose firm set ``chronology_package_page_overage: proceed`` it never waits: the setting's
+  approval of exactly the pages past the allowance is recorded on the seat (``approve_standing``), billed
+  as SMD's would be, and the job goes on in the same sitting. The dollar limits still hold.
 - ``example_needed``: ``needs_smd:example_needed`` until the firm's library holds a base and an example.
 - ``named_file_not_read``, ``no_new_records``: ``needs_smd:<code>`` until a file the records do not account
   for is on the matter; the matter is then laid out again and the job re-run on it.
@@ -143,13 +146,46 @@ def saved_counts(s: Sitting) -> dict[str, Any]:
     return {}
 
 
+#: The firm's standing instruction past the allowance (workspace_broker/medchron_ledger.py ``OVERAGE_KEY``).
+OVERAGE_PROCEED = "proceed"
+
+
+def overage_proceeds(s: Sitting) -> bool:
+    """Whether the seat's chronology carries ``chronology_package_page_overage: proceed``."""
+    return str(s.facts["limits"].get("overage") or "") == OVERAGE_PROCEED
+
+
+def _pages(s: Sitting, pages: int | None) -> int:
+    """The pages the job reads: the gate's count when given, else what the kind saved, else the plan's."""
+    saved = saved_counts(s).get("pages") if pages is None else pages
+    return saved if isinstance(saved, int) else planned_pages(s.home, list(s.facts.get("covered") or []), s.update)
+
+
+def approve_standing(s: Sitting, pages: int | None = None) -> bool:
+    """The setting's approval of the job's pages past the allowance, recorded on the seat as SMD's approval is
+    (the approval file and its billing row), and the approved pages read back; True when the job may go on.
+    The seat writes once: an approval on file that covers the need is already so."""
+    pages = _pages(s, pages)
+    left = int(s.facts["limits"]["pages_left"])
+    need = pages - max(left, 0)
+    if need <= 0:
+        return True
+    got = s.seat("chron_approve_standing", {"job": s.job_id, "need": need, "pages": pages, "left": max(left, 0)})
+    if not got.get("ok"):
+        return False
+    read = s.seat("chron_approved", {"job": s.job_id})
+    if not read.get("ok"):
+        return False
+    s.facts["approved_pages"] = int(read["approved_pages"])
+    return True  # the job is driven again once, and its own check of the pages against the seat decides
+
+
 def hold_allowance(s: Sitting, pages: int | None = None) -> str:
     """Over the page allowance: the seat row held on it with its page counts, once for these figures; the
     sitting waits for SMD's approval (or the next cycle). Nothing is sent to the firm. ``pages``: the pages
     the job reads, when known (the gate's); else what the kind saved when it asked."""
     limits = s.facts["limits"]
-    saved = saved_counts(s).get("pages") if pages is None else pages
-    pages = saved if isinstance(saved, int) else planned_pages(s.home, list(s.facts.get("covered") or []), s.update)
+    pages = _pages(s, pages)
     left, approved = int(limits["pages_left"]), int(s.facts.get("approved_pages") or 0)
     over = max(pages - max(left, 0) - approved, 0)
     figures = f"{pages}_pages,{left}_left,{approved}_approved"

@@ -141,6 +141,8 @@ class ChronSeat:
         self.request_text = "Please prepare a medical chronology for this matter."
         self.extra: dict[str, tuple[str, bytes]] = {}
         self.unpulled: list[dict[str, str]] = [{"name": "Old Bill.pdf", "why": "refused"}]
+        #: The seat's chronology setting past the allowance (``chronology_package_page_overage``): "" or "proceed".
+        self.overage = ""
 
     def envelope(self) -> dict[str, Any]:
         env: dict[str, Any] = {
@@ -173,7 +175,7 @@ class ChronSeat:
         limits = {"cap_usd": self.cap_usd, "monthly_budget_usd": self.budget_usd, "month_cents_used": self.cents_used}
         self.facts_read += 1
         left = self.pages_left if self.facts_read == 1 or self.pages_left_later is None else self.pages_left_later
-        limits |= {"pages_left": left, "authored": True}
+        limits |= {"pages_left": left, "authored": True, "overage": self.overage}
         names = {
             "folder": "MEDICAL CHRONOLOGY - {CLIENT} {MM-DD-YY}",
             "chronology": "{CLIENT} - Medical Chronology {MM-DD-YY}.docx",
@@ -218,6 +220,14 @@ class ChronSeat:
 
     def op_chron_hold_allowance(self, job: str, pages: int, left: int, over: int) -> dict[str, Any]:
         return {"ok": True}
+
+    def op_chron_approve_standing(self, job: str, need: int, pages: int, left: int) -> dict[str, Any]:
+        """As the seat: refused without the setting; else the approvals cover ``need`` (already so when they did)."""
+        if self.overage != "proceed":
+            return {"ok": False, "error": "approve_standing_refused"}
+        already = self.approved >= need
+        self.approved = max(self.approved, need)
+        return {"ok": True, **({"already": True} if already else {"approved_pages": self.approved})}
 
     def op_pull_matter(self, matter_id: str, dest: str) -> dict[str, Any]:
         if self.pull_error:
