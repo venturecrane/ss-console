@@ -172,8 +172,9 @@ def _judged(src: Pages, planned: dict[str, Any]) -> dict[str, Any]:
 
 
 def written(ctx: Ctx) -> dict[str, Any]:
-    """The table's rows as written: the ``check`` result (its page check may have repaired a prose entry)."""
-    return ctx.result_of("check")
+    """The table's rows as measured: the ``measure`` result, the check step's table with any entry its repair
+    round changed (measure.py), carrying the bar's counts."""
+    return ctx.result_of("measure")
 
 
 def _entries(rows_from: dict[str, Any]) -> tuple[list[dict[str, Any]], list[Any]]:

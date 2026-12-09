@@ -31,6 +31,19 @@ COLUMNS = KEY["update"]["row_cells"]
 CHRONOLOGY = "Medical Chronology - Dana Whitcombe.docx"
 
 
+#: A made-up base in the short form: portrait, its title and the six sections, its tables of the right shapes.
+SHORT_FORM_BASE = paper.docx([
+    ("title", "Medical Chronology"),
+    ("heading", "Records Reviewed and Limitations"), ("line", "The records listed below were reviewed."),
+    ("heading", "Treatment Timeline"), ("line", ""),
+    ("table", [["Date", "Provider", "Summary", "Source"], ["x", "x", "x", "x"]]),
+    ("heading", "Past Treatment History"), ("table", [["Date", "Provider", "Treatment"], ["x", "x", "x"]]),
+    ("heading", "Diagnostic Highlights"), ("table", [["Date", "Study", "Finding"], ["x", "x", "x"]]),
+    ("heading", "Medical Summary"), ("table", [["Item", "Summary"], ["x", "x"]]),
+    ("heading", "Exhibit List"), ("line", "Exhibit 1"),
+])  # fmt: skip
+
+
 def provider_code(name: str) -> str:
     """The key's code for a provider: its full name, or the practice its letterhead names (the cut's facility)."""
     key = values.provider_key(name)
@@ -144,7 +157,45 @@ def visit_answer(call_key: str, kept: dict[str, bytes]) -> dict[str, Any] | None
         return {"additions.json": {"additions": []}}
     if call_key.startswith("repair:"):
         return {"repair.json": {"replace": [], "add": [], "drop": []}}
+    if call_key.startswith("measure:"):
+        return {"measure.json": measure_answer(kept, facts_answer)}
     return None
+
+
+_LABEL = re.compile(r"^S(\d+): (.*)$")
+
+
+def measure_answer(kept: dict[str, bytes], facts_of: Callable[[str], dict[str, Any]]) -> dict[str, Any]:
+    """A correct reader of the bar's measure: every fact the chunk's pages print (the fact reader's rows) that
+    no entry sentence holds, missing; every sentence a page of the chunk prints, supported by that page."""
+    pages_txt, entry = kept["pages.txt"].decode(), kept["entry.txt"].decode()
+    said = [(int(m.group(1)), m.group(2)) for m in map(_LABEL.match, entry.splitlines()) if m]
+    entry_low = " ".join(t.lower() for _, t in said)
+    units = _page_units(pages_txt)
+    page_of = {(f, p): t for f, p, t in units}
+    missing = [{"fact": r["fact"], "file": r["file"], "p": r["p"]} for r in facts_of(pages_txt)["rows"]
+               if _printed_on(r["fact"], page_of.get((r["file"], r["p"]), "")) and r["fact"].lower() not in entry_low]  # fmt: skip
+    held = []
+    for n, t in said:
+        page = next(((f, p) for f, p, text in units if _printed_on(t, text)), None)
+        if page is not None:
+            held.append({"s": n, "file": page[0], "p": page[1]})
+    return {"missing": missing, "supported": held}
+
+
+def _page_units(pages_txt: str) -> list[tuple[str, int, str]]:
+    """(file, page, text) of every page a chunk shows."""
+    return [(fm.group(1), int(pm.group(1)), pm.group(2)) for fm in _FILE.finditer(pages_txt)
+            for pm in _PAGE.finditer(fm.group(2))]  # fmt: skip
+
+
+def _printed_on(sentence: str, pages_txt: str) -> bool:
+    """A correct reader's support: every number the sentence states is printed on these pages, and most of its
+    words are."""
+    from packs.law_ca.chronology import measure_match as mm
+
+    nums, said = mm.numbers(sentence), mm.words(sentence)
+    return nums <= mm.numbers(pages_txt) and len(said & mm.words(pages_txt)) >= 0.6 * max(len(said), 1)
 
 
 #: Invented files that are not medical records, added to a copy of the manifest by a test (never the fixture).
@@ -303,6 +354,9 @@ class Ctx:
         self.answers: dict[str, str] = over.pop("answers", {})
         self.pause_after: int | None = over.pop("pause_after", None)
         self.raises: dict[str, Exception] = over.pop("raises", {})
+        self.base: bytes = over.pop("base", SHORT_FORM_BASE)
+        #: What a person said clearing the step's hold (the frame's ``clearance``), or None.
+        self.cleared: str | None = over.pop("clearance", None)
         self.briefs: dict[str, str] = {}
         self.blobs: dict[str, bytes] = {}
         self.calls: list[tuple[str, int | None]] = []
@@ -327,6 +381,11 @@ class Ctx:
         self.reads.append((target, query))
         if target == "library":
             return {"base": 1, "examples": 1}
+        if target == "firm_base":
+            folder = self.tmp / "firm_base"
+            folder.mkdir(exist_ok=True)
+            (folder / "Chronology base.docx").write_bytes(self.base)
+            return {"path": str(folder)}
         if target == "records":
             return {"path": str(self.records)}
         if target == "covered":
@@ -394,6 +453,9 @@ class Ctx:
 
     def save(self, value: Any) -> None:
         self.saved_value = json.loads(json.dumps(value))
+
+    def clearance(self) -> str | None:
+        return self.cleared
 
     def saved(self) -> Any:
         return self.saved_value

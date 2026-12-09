@@ -19,6 +19,7 @@ NOTES = "Medical Chronology - Review Notes.docx"
 def test_a_page_whose_transcription_failed_is_listed_in_the_notes(tmp_path: Path) -> None:
     ctx = vs.Ctx(tmp_path)
     ctx.over["transcribe:"] = {"transcripts.json": {"pages": []}}  # the picture page comes back unread
+    vs.measure_passes(ctx)  # the stand-in fact reader still states that page's facts; no real one would
     step, outcome = cs.run(ctx)
     assert step == "file" and isinstance(outcome, Done), (step, outcome)
     notes = cs.text_of(cs.filed(ctx, NOTES))

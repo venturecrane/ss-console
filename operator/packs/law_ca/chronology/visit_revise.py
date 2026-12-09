@@ -129,17 +129,29 @@ def inserted(entry: str, kept: list[Kept], hd: FW.Headings) -> str:
     return "\n\n".join(out)
 
 
-def revise_entry(runs: Runs, vid: str, rows: list[Row], entry: str, hd: FW.Headings, packets: list[str]) -> tuple[str, dict[str, int], list[tuple[str, int]]]:  # fmt: skip
+#: A repair the bar's measure asks for (measure.py): its runs' key, and the facts two readers found missing.
+Missed = tuple[str, dict[tuple[str, int], list[str]]]
+
+
+def revise_entry(runs: Runs, vid: str, rows: list[Row], entry: str, hd: FW.Headings, packets: list[str], missed: Missed | None = None) -> tuple[str, dict[str, int], list[tuple[str, int]]]:  # fmt: skip
     """One entry's chunks run, its additions judged, the kept ones inserted; the entry, its counts and the pages
-    its inserted additions cite."""
+    its inserted additions cite. ``missed``: the bar's repair (its key prefix, and each page's facts two readers
+    found the entry lacks): only the chunks showing such a page run, under brief ``revise_bar``, given the facts
+    as ``missed.txt``; code judges every addition exactly as it judges the reviser's."""
     counts = dict.fromkeys(COUNTS, 0)
     keep: list[Kept] = []
-    brief = common.brief("revise", runs.version)
+    prefix, facts = missed if missed is not None else ("revise", {})
+    brief = common.brief("revise_bar" if missed is not None else "revise", runs.version)
     headings = {h for s, _ in _sections(entry, hd)[1] if (h := hd.canon_heading(s)) is not None}
     for name, chunk in fact_chunks(packets):
+        mine = [f"{file} p.{p}: {fact}" for (file, p), fs in facts.items() if (file, p) in RD.page_texts(chunk) for fact in fs]  # fmt: skip
+        if missed is not None and not mine:
+            continue
         reads = [runs.text_input("entry.txt", entry_text(entry, hd)), runs.text_input("rows.txt", rows_text(rows)),
                  runs.text_input("pages.txt", chunk)]  # fmt: skip
-        got_all = runs.run(f"revise:{vid}:{name}", brief, reads, ANSWER, common.VISIT_WRITE_CEILING_MICROS,
+        if mine:
+            reads.append(runs.text_input("missed.txt", "\n".join(mine) + "\n"))
+        got_all = runs.run(f"{prefix}:{vid}:{name}", brief, reads, ANSWER, common.VISIT_WRITE_CEILING_MICROS,
                            valid=_valid, proposes=True)  # fmt: skip
         counts["empty"] += got_all is None
         for raw in got_all or []:
