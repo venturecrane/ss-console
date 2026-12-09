@@ -16,7 +16,8 @@ from pathlib import Path
 from typing import Any
 
 from workrunner.ports.worker import Worker
-from workrunner_adapters import seat_chron_job
+from workrunner_adapters import negotiation_sitting as nego
+from workrunner_adapters import seat_chron_job, seat_negotiation
 from workrunner_adapters.lane_sitting import LaneJob
 from workrunner_adapters.seat_calls import SeatCall
 
@@ -37,6 +38,22 @@ def _chronology(
 #: Every lane with its own queue on the seat, in the order a job not yet sat is looked for.
 LANE_JOBS: tuple[LaneJob, ...] = (
     LaneJob(lane="chron", envelope_op="chron_envelope", envelope_file=seat_chron_job.ENVELOPE, driver=_chronology),
+    # The negotiation watch's slot: one runner job, the seat writer its delivery; a declared stop ends the slot
+    # failed and the next slot runs (a scheduled job, never held for SMD like a request).
+    LaneJob(
+        lane="negotiation",
+        envelope_op="negotiation_envelope",
+        envelope_file=nego.ENVELOPE,
+        kind_of=nego.kind_of,
+        marker_most=seat_negotiation.MARKER_MOST,
+        before_take=nego.before_take,
+        lay_out=nego.lay_out,
+        inputs_of=nego.inputs_of,
+        doorway=nego.doorway,
+        deliver=nego.deliver,
+        done=nego.done,
+        stops_end_failed=True,
+    ),
 )
 
 

@@ -307,6 +307,12 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
     'INSTRUMENT. A running drafting job moved a stage or a files-pulled count, for SMD to tell a long pull from a stuck one. The firm sees the job start and finish, already mapped.',
   MEDCHRON_JOB_RELEASED:
     'INTERNAL. The firm’s workspace handed a chronology it took back to the wait for its kind of job. The firm sees the job’s own started and finished lines, already mapped; a second "started" line here is what this row replaced.',
+  NEGOTIATION_JOB_RELEASED:
+    'INTERNAL. The firm’s workspace handed a check for new offers it took back to the wait for its kind of job. The firm sees the check’s own started and finished lines, already mapped; a second "started" line here is what this row replaced.',
+  NEGOTIATION_JOB_LANE_HELD:
+    'INTERNAL. The wait note on a check for new offers that has not started yet. The firm sees the check’s own started line, already mapped.',
+  NEGOTIATION_JOB_PROGRESS:
+    'INSTRUMENT. A check for new offers the firm’s workspace runs moved a stage or its cost so far, for SMD to tell a long check from a stuck one. The firm sees the check start and finish, already mapped.',
   MEDCHRON_COVERAGE_BACKFILLED:
     'INTERNAL. SMD recorded what a chronology delivered before coverage was kept covers. Bookkeeping on our record of the job, not an act on the matter.',
   MEDCHRON_UNITS_BACKFILLED:
