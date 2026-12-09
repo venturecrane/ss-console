@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import yaml
@@ -27,12 +28,14 @@ def test_every_switched_on_work_runner_kind_is_built() -> None:
     assert unbuilt(["letter", "revise_letter"]) == ["letter", "revise_letter"]  # the check can fail
 
 
-def _chron_kinds() -> dict[str, str]:
+def _lane_kinds() -> dict[str, str]:
     spec = importlib.util.spec_from_file_location("_candidates_for_parity", CANDIDATES)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
+    # Registered before it runs: candidates.py declares dataclasses, which look their module up by name.
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
-    return dict(module.CHRON_KINDS)
+    return dict(module.LANE_KINDS)
 
 
 #: Lane keys a seat closed to the workspace on purpose BEFORE the workspace claims their kind: (seat, key) ->
@@ -52,12 +55,12 @@ def _taken_keys(seat: Path) -> dict[str, str]:
     """The lane keys a seat's authored lane-proofs hand to the work runner (``taken_by: workrunner``), each
     with the work runner's kind for it."""
     doc = yaml.safe_load((seat / "lane-proofs.yaml").read_text(encoding="utf-8")) or {}
-    chron, out = _chron_kinds(), {}
+    lanes, out = _lane_kinds(), {}
     for item in doc.get("revoked") or []:
         if str(item.get("taken_by") or "") != "workrunner":
             continue
         key = str(item["key"])
-        out[key] = key.removeprefix(DRAFTER) if key.startswith(DRAFTER) else chron.get(key, f"unmapped:{key}")
+        out[key] = key.removeprefix(DRAFTER) if key.startswith(DRAFTER) else lanes.get(key, f"unmapped:{key}")
     return out
 
 

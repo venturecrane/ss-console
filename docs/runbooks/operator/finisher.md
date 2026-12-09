@@ -90,10 +90,11 @@ workspace lists either yet.
   `workrunner: taken by the firm's workspace (<lane key>)`.
 - **One at a time.** A kind in one of the claim's one-at-a-time groups
   (`ONE_AT_A_TIME` in `ops-finisher-claim`, the one place a group is written;
-  today one group, `chronology`, the two chronology kinds) runs one claim at a
-  time per workspace: for a second, `ops-finisher-claim start` answers
-  `WAIT <job> <group> <other job>` (for a chronology,
-  `WAIT <job> chronology <other job>`) while another of its group has a live
+  two groups: `chronology`, the two chronology kinds, and `negotiation`, the
+  negotiation watch's slot) runs one claim at a time per workspace: for a
+  second, `ops-finisher-claim start` answers `WAIT <job> <group> <other job>`
+  (for a chronology, `WAIT <job> chronology <other job>`) while another of its
+  group has a live
   claim on that workspace: running, continuing, pending or retrying. One asked
   of the firm or waiting on SMD does not count, since those waits can last
   days. A kind in no group (the document kinds) is not counted.
@@ -208,6 +209,30 @@ A run on the metered wrapper in the window keeps the old rule: the chronology's
 delivery record says `metered: true`, and the seat refuses it if it read pages
 at 0 cents (its cost went unreported). A run on the subscription says
 `metered: false` and is recorded at 0 cents.
+
+## The work runner's negotiation watch
+
+One more kind, `negotiation_offers`, is the negotiation watch's weekday slot
+(`docs/plans/job-runner/remaining-kinds.md`, "Negotiation"). No workspace lists
+it, and it stays off until its hold-and-check bar is met at no cost.
+
+- **Which slots.** `candidates.py` reads the lane's own seat rows
+  (`NEGOTIATION_JOB_*`) the same way as the chronology's: a slot whose
+  submission row was read and that carries the lane-hold note
+  `lane_unproven: negotiation-watch`, or that the workspace already holds.
+- **A slot.** Three independent reads only name the message that makes each
+  offer, demand, counter or acceptance; the kind stages them, and the seat's
+  writer (`enter_by_workspace`) decides on the seat what is entered
+  (`jobs/negotiation/decide.py`), enters it and emails the firm. A declared
+  stop (a read that did not finish) ends the slot failed on the seat and its
+  claim held, mailed once; the next slot reads the same documents again.
+- **The hold-and-check.** Run
+  `python -m workrunner_adapters.seat_job --dry --negotiation --held --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
+  It runs the real slot's code over the seat's held documents in slots of whole
+  matters (at most twenty documents, a larger matter alone), the seat's writer
+  deciding in its own dry run, writing nothing. `<out>/outcomes.json` holds
+  every slot's decided outcomes and `<out>/slots.json` each slot's files and
+  ending, for the scorer to compare with the answer key and the other runs.
 
 ## The work runner's python
 

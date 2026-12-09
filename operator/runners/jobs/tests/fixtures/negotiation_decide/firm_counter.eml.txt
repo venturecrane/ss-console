@@ -1,0 +1,9 @@
+From: Pat Lawyer <pat@firmlaw.example>
+To: Ann Adjuster <ann.adjuster@samplemutual.example>
+Date: Mon, 19 Oct 2026 08:15:00 -0700
+Subject: Counter, claim EX-0001
+
+Ann, in response to your offer of $15,000, our client will resolve this claim for $85,000.
+
+Pat Lawyer
+Example Law Group

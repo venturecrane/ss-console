@@ -612,6 +612,21 @@
       "producerFile": "operator/workspace_broker/negotiation_verbs.py",
       "reason": "A person asked the runner to resume a failed negotiation job (negotiation_job_resume, root only), with a reason."
     },
+    "NEGOTIATION_JOB_LANE_HELD": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/negotiation_verbs.py",
+      "reason": "2026-12-08. The lane gate's same-state note on a waiting negotiation run (queued, reason 'lane_unproven: <key>'), its own row so the ops machine's pickup and the hourly work-health read the wait. The job id, the state, the reason, the counts; never a matter fact."
+    },
+    "NEGOTIATION_JOB_PROGRESS": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/negotiation_verbs.py",
+      "reason": "2026-12-08. A same-state note while the firm's workspace runs a negotiation run (running, a 'workrunner' reason): its stage or its cost so far. Not a new start. The job id, the state, the stage, the cents; never a matter fact."
+    },
+    "NEGOTIATION_JOB_RELEASED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/negotiation_verbs.py",
+      "reason": "2026-12-08. The firm's workspace handed a negotiation job it took back to the lane gate's wait (the release edge running -> queued, negotiation_ledger.RELEASE_EDGE; reason 'lane_unproven: <key>'). Its own row so it is never read as a second submission. The job id, the states, the reason, the counts."
+    },
     "NOTE_JOB_RECORDED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/note_ledger.py",

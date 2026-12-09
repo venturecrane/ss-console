@@ -1,0 +1,6 @@
+From: Pat Lawyer <pat@firmlaw.example>
+To: Ann Adjuster <ann.adjuster@samplemutual.example>
+Date: Fri, 06 Nov 2026 13:00:00 -0700
+Subject: Demand, claim EX-0001
+
+Ann, our client again demands $100,000 to settle all claims; this demand is open for fourteen days.

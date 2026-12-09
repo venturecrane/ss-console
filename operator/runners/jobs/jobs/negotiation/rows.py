@@ -165,7 +165,7 @@ def _row_kind(row: dict[str, Any]) -> str | None:
     return next((kind for prefix, kind in _ROW_KINDS if note.startswith(prefix)), None)
 
 
-def _answers(row: dict[str, Any]) -> str:
+def answers_phrase(row: dict[str, Any]) -> str:
     """ "answers our counter of 10/2/26", or, when the row's kind is unknown,
     "answers our 10/2/26 figure of $500,000"."""
     when = real_date(str(row.get("demand_date") or "")[:10])
@@ -187,7 +187,7 @@ def _number(raw: Any) -> float | None:
 
 def _answer_note(label: str, demand_row: dict[str, Any], doc: dict[str, Any], joint: bool) -> str:
     """An offer-only row's note when the figure of ours it answers is already on the tab."""
-    txt = f"{label}; {_answers(demand_row)}; from {source_phrase(doc)}"
+    txt = f"{label}; {answers_phrase(demand_row)}; from {source_phrase(doc)}"
     if joint:
         txt = "Joint, all plaintiffs. " + txt
     return txt if len(txt) <= NOTE_MAX else txt[: NOTE_MAX - 4].rsplit(" ", 1)[0] + "..."
@@ -269,13 +269,13 @@ def _refusal(plan: TabPlan, fields: dict[str, Any]) -> tuple[str, str, int | Non
         return seen[0], f"the same amount is already on row {seen[1] + 1} with a different date", seen[1]
     if seen:
         return seen[0], "", seen[1]
-    dated = _date_only_row(fields, plan.rows)
+    dated = date_only_row(fields, plan.rows)
     if dated is not None:
         return "already_present", "", dated
     return None
 
 
-def _date_only_row(fields: dict[str, Any], rows: dict[int, dict[str, Any]]) -> int | None:
+def date_only_row(fields: dict[str, Any], rows: dict[int, dict[str, Any]]) -> int | None:
     """The row that already holds this offer with its date only, or None.
 
     WHY (2026-12-04): an offer whose amount the reader could not confirm goes in
@@ -425,6 +425,8 @@ __all__ = [
     "TabPlan",
     "admissible",
     "amount_text",
+    "answers_phrase",
+    "date_only_row",
     "details_for",
     "is_ours",
     "mdy",

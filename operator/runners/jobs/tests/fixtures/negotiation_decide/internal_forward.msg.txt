@@ -1,0 +1,14 @@
+From: Pat Lawyer <pat@firmlaw.example>
+To: Lee Paralegal <lee@firmlaw.example>
+Date: 2026-10-27 09:30:00-07:00
+Subject: FW: Claim EX-0001
+
+Lee, please log this. They offered 30k.
+
+-----Original Message-----
+From: Ann Adjuster <ann.adjuster@samplemutual.example>
+Sent: Monday, October 26, 2026 5:10 PM
+To: Pat Lawyer <pat@firmlaw.example>
+Subject: Claim EX-0001
+
+Pat, Sample Mutual now offers 30k, which is our final authority.

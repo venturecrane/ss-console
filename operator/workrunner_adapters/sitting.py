@@ -140,6 +140,20 @@ class Sitting:
         self.seat(f"{self.lane}_progress", {"job": self.job_id, "marker": marker, "cents": self.cents()})
 
 
+def results_of(s: Sitting, unit: str) -> dict[str, Any]:
+    """The settled step results of one runner job of the sitting, by step (the newest generation's)."""
+    st = s.store_of(unit)
+    try:
+        rows = st.conn.execute(
+            "SELECT r.step, r.result_json FROM step_results r JOIN jobs j ON j.id = r.job_id "
+            "WHERE j.submit_key = ? ORDER BY r.generation",
+            (s.submit_key(unit),),
+        ).fetchall()
+    finally:
+        st.conn.close()
+    return {str(step): json.loads(value) for step, value in rows}
+
+
 def drive(s: Sitting, runner: Runner, st: store.Store, job_id: int, pause_at: float) -> None:
     """The runner to the job's ending, a pause asked at ``pause_at`` (once every step has stopped), or a
     usage limit's wait; the seat's progress note written at each new marker."""
