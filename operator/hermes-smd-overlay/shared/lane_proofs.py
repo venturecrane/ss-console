@@ -143,8 +143,15 @@ def _authored(path: Path, out: Proofs) -> dict[str, dict[str, Any]]:
     return {str(k): dict(v or {}) for k, v in lanes.items() if KEY_RE.match(str(k))}
 
 
+def proofs_dir(directory: str | Path | None = None) -> Path:
+    """The directory the gate reads both files from: ``directory``, else
+    ``$SMD_LANE_PROOFS_DIR``, else the jobs run dir (a bind mount of the seat's
+    jobs tree, so a file written here is the one every reader sees)."""
+    return Path(directory or os.environ.get(DIR_ENV) or DEFAULT_DIR)
+
+
 def load(directory: str | Path | None = None) -> Proofs:
-    base = Path(directory or os.environ.get(DIR_ENV) or DEFAULT_DIR)
+    base = proofs_dir(directory)
     out = Proofs()
     proven = _authored(base / AUTHORED_NAME, out)
     runtime = base / RUNTIME_NAME
@@ -181,4 +188,13 @@ def held_key(reason: object) -> str | None:
     return key if KEY_RE.match(key) else None
 
 
-__all__ = ["DIR_ENV", "HOLD_PREFIX", "KEY_RE", "Proofs", "authored_problems", "held_key", "load"]
+__all__ = [
+    "DIR_ENV",
+    "HOLD_PREFIX",
+    "KEY_RE",
+    "Proofs",
+    "authored_problems",
+    "held_key",
+    "load",
+    "proofs_dir",
+]

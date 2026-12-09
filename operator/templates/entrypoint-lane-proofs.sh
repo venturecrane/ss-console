@@ -2,10 +2,11 @@
 # entrypoint-lane-proofs.sh: the lane-proof gate's boot-time files, SOURCED by
 # entrypoint.sh after the lane entrypoints (same shell, as root, before the
 # broker and the jobs daemon launch). It reads JOBS_DATA_DIR,
-# CUSTOMER_SLUG, the R2_* env, _seed_endpoint and SMD_LAYOUT_HERMES_PYTHON from
-# the entrypoint.
+# CUSTOMER_SLUG, the R2_* env and SMD_LAYOUT_HERMES_PYTHON from the
+# entrypoint; the adopter reads the R2 env the way the root config applier does
+# (config_applier.__main__), so the boot fetch and the live poll use one client.
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # _seed_endpoint, CUSTOMER_SLUG and the R2_* names are set by entrypoint.sh, which sources this file
+# shellcheck disable=SC2154 # CUSTOMER_SLUG and JOBS_DATA_DIR are set by entrypoint.sh, which sources this file
 
 # The kinds of job proven on this seat (runners/jobs/jobs/lane_proof.py):
 # the AUTHORED seed from vaults/<slug>/lane-proofs.yaml, which the merge-time
@@ -22,7 +23,7 @@
 # 0755 tree: the daemon and the gate read them, and no other uid can write them
 # (an agent that could would prove its own lanes).
 LANE_PROOFS="${JOBS_DATA_DIR}/lane-proofs.yaml"
-if R2_ENDPOINT_URL="${_seed_endpoint}" ${SMD_LAYOUT_HERMES_PYTHON} -m config_applier.lane_proofs --once; then
+if ${SMD_LAYOUT_HERMES_PYTHON} -m config_applier.lane_proofs --once; then
   log "lane-proofs.yaml boot fetch done (config_applier.lane_proofs)"
 fi
 [ -f "${LANE_PROOFS}" ] || log "No lane-proofs.yaml for ${CUSTOMER_SLUG}: every job waits for a proof run"

@@ -36,6 +36,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { parse as parseYaml } from 'yaml'
 
 import { testSigningEnv } from './fixtures/fake-r2'
 
@@ -567,20 +568,14 @@ describe('ci-publish-customer-configs: lane proofs, stale runs, cap and read-bac
   const REVOKED =
     'schema: 1\nlanes: {}\nrevoked:\n  - key: document-drafter.memo\n    why: the workspace takes it\n    taken_by: workrunner\n'
 
-  /** The publish-customer-configs job's text in deploy.yml, up to the next job. */
-  function publishJob(): string {
-    const source = readFileSync(join(REPO_ROOT, '.github', 'workflows', 'deploy.yml'), 'utf8')
-    const start = source.indexOf('\n  publish-customer-configs:\n')
-    expect(start).toBeGreaterThan(-1)
-    const rest = source.slice(start + 1)
-    const next = rest.slice(1).search(/\n {2}[a-z][a-z0-9-]*:\n/)
-    return next === -1 ? rest : rest.slice(0, next + 1)
-  }
-
   it('deploy.yml runs one publisher at a time, never cancelling one mid-publish', () => {
-    expect(publishJob()).toMatch(
-      /\n {4}concurrency:\n {6}group: publish-customer-configs\n {6}cancel-in-progress: false\n/
-    )
+    const workflow = parseYaml(
+      readFileSync(join(REPO_ROOT, '.github', 'workflows', 'deploy.yml'), 'utf8')
+    ) as { jobs: Record<string, { concurrency?: unknown }> }
+    expect(workflow.jobs['publish-customer-configs']?.concurrency).toEqual({
+      group: 'publish-customer-configs',
+      'cancel-in-progress': false,
+    })
   })
 
   it('a run whose commit is no longer main head publishes nothing', () => {

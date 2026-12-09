@@ -3,7 +3,7 @@
 WHAT IT IS FOR. ``lane-proofs.yaml`` says which kinds of job this seat's own
 route runs and which it hands to the firm's workspace (a ``revoked`` entry with
 ``taken_by: workrunner``). The lane-proof gate (``jobs/lane_proof.py``) reads
-it from ``JOBS_DATA_DIR`` on every claim. Until this module the file reached a
+it from the seat's jobs tree on every claim. Until this module the file reached a
 seat only when someone ran the provisioner AND the seat booted, so a merged
 revocation could sit in git while the seat kept running that kind on its old
 route (PR #4475, six revocations, 2026-12-09). Now it travels the way
@@ -14,7 +14,7 @@ seat spec names its sha256, and this step, run on every tick of the root
 config applier's poll loop (``config_applier.__main__.PollLoop``), adopts a
 changed object within a poll interval.
 
-WHAT IT WRITES. ``<JOBS_DATA_DIR>/lane-proofs.yaml`` only, root-owned 0644 by
+WHAT IT WRITES. ``lane-proofs.yaml`` in the jobs tree only, root-owned 0644 by
 an atomic rename in the same directory, so the gate never reads a half-written
 file and no other uid can write it (an agent that could would prove its own
 lanes). It never touches ``lane-proofs.runtime.json``: those events are the
@@ -42,7 +42,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from shared import lane_proofs, seat_layout
+from shared import lane_proofs
 from skills_applier.applier import PointerMissing, SkillsApplyError, fetch
 from skills_applier.manifest import ManifestError
 
@@ -70,10 +70,11 @@ def object_key(slug: str) -> str:
     return f"vaults/{slug.strip()}/{lane_proofs.AUTHORED_NAME}"
 
 
-def target_path(jobs_data_dir: str | None = None) -> Path:
-    """Where the gate reads the authored file: ``<JOBS_DATA_DIR>/lane-proofs.yaml``."""
-    base = jobs_data_dir or os.environ.get("JOBS_DATA_DIR") or seat_layout.JOBS_DATA
-    return Path(base) / lane_proofs.AUTHORED_NAME
+def target_path(directory: str | None = None) -> Path:
+    """Where the gate reads the authored file (``shared.lane_proofs.proofs_dir``):
+    the jobs run dir, a bind mount of the jobs tree, so writing here is
+    writing the seat's jobs tree."""
+    return lane_proofs.proofs_dir(directory) / lane_proofs.AUTHORED_NAME
 
 
 def _chown_root(path: Path) -> None:
@@ -204,16 +205,12 @@ def main(argv: list[str] | None = None) -> int:
     """``--once``: the boot fetch. Always 0: a boot never fails on it (fail-static)."""
     logging.basicConfig(level="INFO", format="%(asctime)s %(levelname)s %(name)s %(message)s")
     try:
-        import boto3
+        # The applier's own env names and client (one home for them); imported
+        # here, because config_applier.__main__ imports this module.
+        from config_applier.__main__ import _ENV_R2_BUCKET, _ENV_SLUG, _build_s3_client
 
-        s3 = boto3.client(
-            "s3",
-            endpoint_url=os.environ["R2_ENDPOINT_URL"],
-            aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"],
-            aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"],
-        )
         outcome = build_adopter(
-            s3, os.environ["R2_BUCKET_CONFIG"], os.environ["CUSTOMER_SLUG"]
+            _build_s3_client(), os.environ[_ENV_R2_BUCKET], os.environ[_ENV_SLUG]
         ).step()
     except Exception:  # noqa: BLE001 - a boot must never fail on the lane proofs fetch
         logger.exception("lane_proofs: boot fetch failed; keeping the installed copy")

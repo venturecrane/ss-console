@@ -127,7 +127,7 @@ def test_the_loop_the_entrypoint_launches_carries_the_adopter(monkeypatch, tmp_p
     for name, value in {
         "CUSTOMER_SLUG": SLUG,
         "R2_BUCKET_CONFIG": "smd-customer-config",
-        "JOBS_DATA_DIR": str(tmp_path),
+        gate.DIR_ENV: str(tmp_path),
         "SMD_APPLIER_VOLUME_PATH": str(tmp_path / "customer.yaml"),
     }.items():
         monkeypatch.setenv(name, value)
