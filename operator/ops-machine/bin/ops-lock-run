@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""ops-lock-run <lock file> <command> [args...]: run <command> while this process, and only this process,
+holds an exclusive lock on <lock file>. One run of a cron script at a time (bin/ops-triage,
+bin/ops-finisher-tick).
+
+Why (2026-12-09): the scripts took the lock in bash (`exec 9>lock; flock -n 9`), so every command they
+started inherited fd 9, and a command that outlived its run held the lock for good. A triage run on
+2026-12-07 started fly, fly started its background agent (`flyctl agent run`), the agent kept fd 9, and
+every hourly triage after it exited "previous triage still running", for two days, with nobody told.
+Here the lock is a descriptor of this process alone: Python opens it non-inheritable (PEP 446) and the
+command is started with every other descriptor closed, so nothing the command starts can hold the lock.
+The lock is held exactly as long as <command> runs, and is released when this process ends.
+
+The holder writes "<pid> <started epoch>" into the lock file, so a run that finds it busy can say who has
+held it and for how long.
+
+Exit: the command's own status (128+N when a signal N ended it); 75 (EX_TEMPFAIL) when the lock is held,
+having run nothing; 2 on a usage error.
+
+`ops-lock-run --held <lock file> <bound seconds>` prints one line of ids and numbers for a busy lock: who
+holds it, since when and for how long, and "past the <n>-minute bound" when it has been held longer than
+the bound (the caller's sign that the holder is stuck, not slow).
+"""
+
+from __future__ import annotations
+
+import fcntl
+import os
+import subprocess
+import sys
+import time
+
+BUSY = 75
+
+
+def held(lock: str, bound: int) -> str:
+    """The busy lock's holder as one line, from what the holder wrote into the lock file."""
+    try:
+        with open(lock, encoding="ascii", errors="replace") as f:
+            parts = f.read().split()
+    except OSError:
+        parts = []
+    if len(parts) != 2 or not all(p.isdigit() for p in parts):
+        return "held by an unknown holder (the lock file names none)"
+    pid, since = int(parts[0]), int(parts[1])
+    age = max(0, int(time.time()) - since)
+    when = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(since))
+    line = f"held by pid {pid} since {when} ({age // 60} minutes)"
+    if age > bound:
+        line += f", past the {bound // 60}-minute bound"
+    return line
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) == 4 and argv[1] == "--held" and argv[3].isdigit():
+        print(held(argv[2], int(argv[3])))
+        return 0
+    if len(argv) < 3 or argv[1].startswith("--"):
+        print(
+            "usage: ops-lock-run <lock file> <command> [args...] | --held <lock file> <bound seconds>", file=sys.stderr
+        )
+        return 2
+    lock, command = argv[1], argv[2:]
+    fd = os.open(lock, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return BUSY
+    os.ftruncate(fd, 0)
+    os.pwrite(fd, f"{os.getpid()} {int(time.time())}\n".encode(), 0)
+    done = subprocess.run(command, close_fds=True, check=False)  # noqa: S603 - the caller's own script
+    os.ftruncate(fd, 0)
+    return done.returncode if done.returncode >= 0 else 128 - done.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
