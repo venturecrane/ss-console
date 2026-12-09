@@ -45,6 +45,26 @@ export interface ClientActivityCategory {
   actions: readonly string[]
 }
 
+/**
+ * History of a retired lane, for display only. The case file manager lane
+ * (casefile) was retired on 2026-12-09, removal not migration: nothing writes
+ * these action types any more (they are not in AUDIT_ACTION_TYPES), but the
+ * rows it wrote stay on the seat's ledger, and removing the lane does not
+ * remove the firm's record of what it did. Frozen and read-only: the words it
+ * showed before, so an old row still reads as it did.
+ */
+const RETIRED_LANE_LANGUAGE: Readonly<Record<string, (entry: AuditEntry) => string>> =
+  Object.freeze({
+    CASEFILE_JOB_SUBMITTED: () => 'Started bringing case files up to date',
+    CASEFILE_JOB_RUNNING: () => 'Is bringing case files up to date',
+    CASEFILE_JOB_HELD: () => 'Paused bringing case files up to date and surfaced why',
+    CASEFILE_JOB_DELIVERED: () => 'Filed a current File Status in each case file',
+    CASEFILE_JOB_FAILED: () => 'Could not finish bringing case files up to date',
+    CASEFILE_JOB_RESUME_REQUESTED: () => 'Was asked to resume bringing case files up to date',
+    CASEFILE_LINES_PROPOSED: () => 'Sent numbered case file changes for your approval',
+    CASEFILE_APPLY_SUBMITTED: () => 'Started making the case file changes you approved',
+  })
+
 export const CLIENT_ACTIVITY_CATEGORIES: readonly ClientActivityCategory[] = [
   {
     key: 'drafts',
@@ -145,6 +165,7 @@ export const CLIENT_ACTIVITY_CATEGORIES: readonly ClientActivityCategory[] = [
       'LITIGATION_JOB_DELIVERED',
       'LITIGATION_JOB_FAILED',
       'LITIGATION_JOB_RESUME_REQUESTED',
+      ...Object.keys(RETIRED_LANE_LANGUAGE),
       'NEGOTIATION_JOB_SUBMITTED',
       'NEGOTIATION_JOB_RUNNING',
       'NEGOTIATION_JOB_DELIVERED',
@@ -357,6 +378,7 @@ function clientTierPhrase(target: string): string {
 }
 
 const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
+  ...RETIRED_LANE_LANGUAGE,
   DRAFT_CREATED: withSkill('Prepared a draft for your review'),
   DRAFT_APPROVED: () => 'A draft was approved and sent',
   DRAFT_REJECTED: () => 'A draft was declined',
