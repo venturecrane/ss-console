@@ -4794,6 +4794,7 @@
       "scope.email_folders_visible",
       "scope.email_folders_visible.[]",
       "scope.email_keyword_blocks",
+      "scope.note_recipients",
       "scope.outbound_roster",
       "scope.staff_send_as",
       "scope.trust_ceiling",
@@ -4957,6 +4958,7 @@
       "scope.email_folders_visible",
       "scope.email_folders_visible.[]",
       "scope.email_keyword_blocks",
+      "scope.note_recipients",
       "scope.outbound_roster",
       "scope.staff_send_as",
       "scope.trust_ceiling",
@@ -5215,6 +5217,7 @@
       "scope.email_folders_visible",
       "scope.email_folders_visible.[]",
       "scope.email_keyword_blocks",
+      "scope.note_recipients",
       "scope.outbound_roster",
       "scope.staff_send_as",
       "scope.trust_ceiling",
@@ -5855,6 +5858,7 @@
       "scope.email_folders_visible",
       "scope.email_folders_visible.[]",
       "scope.email_keyword_blocks",
+      "scope.note_recipients",
       "scope.outbound_roster",
       "scope.staff_send_as",
       "scope.trust_ceiling",
@@ -7597,7 +7601,7 @@
       "yaml-syntax-error": "return none 74234e98afe7498f reads=1"
      },
      "calls": [
-      "operator/workspace_broker/note_verbs.py:170 seat_config.load(Path(str(customer_path)), encoding=\"utf-8\", on_missing=\"raise\")"
+      "operator/workspace_broker/note_verbs.py:184 seat_config.load(Path(str(customer_path)), encoding=\"utf-8\", on_missing=\"raise\")"
      ],
      "file": "operator/workspace_broker/note_verbs.py",
      "kind": "function",
@@ -7619,7 +7623,9 @@
       "personas.[]",
       "personas.[].skills",
       "personas.[].skills.[]",
-      "personas.[].skills.[].name"
+      "personas.[].skills.[].name",
+      "scope",
+      "scope.note_recipients"
      ],
      "status": "executable",
      "symbol": "note_recipients",
@@ -7628,7 +7634,7 @@
     {
      "behaviour": {
       "block-malformed": "return value:SeatFacts 323a1db4aa7d02a8 reads=1",
-      "block-malformed-deep": "return value:SeatFacts 323a1db4aa7d02a8 reads=1",
+      "block-malformed-deep": "return value:SeatFacts 571eb5ca1a7aec8b reads=1",
       "block-missing": "return value:SeatFacts 323a1db4aa7d02a8 reads=1",
       "empty": "return value:SeatFacts 323a1db4aa7d02a8 reads=1",
       "good": "return value:SeatFacts 2635b69a6a17c51d reads=1",
@@ -7686,6 +7692,7 @@
       "scope.admins",
       "scope.device_senders",
       "scope.inbound_allow_from",
+      "scope.note_recipients",
       "scope.outbound_roster",
       "scope.rule_requests_to",
       "scope.staff_send_as",

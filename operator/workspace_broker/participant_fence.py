@@ -62,7 +62,7 @@ from .recipient_policy import (
     split_authored,
     split_device_replies,
 )
-from . import seat_config
+from . import note_recipients, seat_config
 
 #: SMD's own domains. Mirrors the overlay's ``customer_config.OPS_REPLY_DOMAINS``.
 SMD_DOMAINS = frozenset({"smd.services", "smdurgan.com"})
@@ -278,6 +278,13 @@ def seat_facts(customer_path: Path) -> SeatFacts:
         # every seat that authors no ``people:``, so the lane reaches nobody there.
         LANE_SPACE: frozenset(people_emails(data)),
     }
+    # A new-message SMD note's lane reads either home of its list, the
+    # seat-level ``scope.note_recipients`` first (note_recipients.py): the
+    # fence never disagrees with the note's own preview and send about who
+    # is authored.
+    note_seat = note_recipients.seat_level(data)
+    if note_seat is not None:
+        lanes[LANE_SKILL_PREFIX + note_recipients.SKILL_NAME] = frozenset(note_seat)
     return SeatFacts(
         typed=typed,
         internal_exact=frozenset(inbound_exact | admins | routing | staff | {t for _, t in devices}),
