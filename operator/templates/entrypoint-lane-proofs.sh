@@ -7,6 +7,11 @@
 # (config_applier.__main__), so the boot fetch and the live poll use one client.
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # CUSTOMER_SLUG and JOBS_DATA_DIR are set by entrypoint.sh, which sources this file
+# The seat's folder layout (operator/templates/_seat-layout.generated.sh, COPY'd
+# beside this file): SMD_LAYOUT_HERMES_PYTHON below. Sourced here as well as by
+# entrypoint.sh, so this file reads it on every path that reaches it.
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/_seat-layout.generated.sh"
 
 # The kinds of job proven on this seat (runners/jobs/jobs/lane_proof.py):
 # the AUTHORED seed from vaults/<slug>/lane-proofs.yaml, which the merge-time
