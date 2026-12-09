@@ -48,6 +48,10 @@ the list. One entry per (kind, attorney or none) slot:
 A replaced entry moves to ``superseded``, so the ledger answers "what did we use
 before" without a second store.
 
+A RETIRED ENTRY (2026-12-08) is one SMD took out of use: it sits in ``superseded``
+carrying ``retired`` (who, when, why), so no reader returns it again. The file stays
+on the matter. The step: ``establish_intake/library_retire.py``.
+
 A LATER RELEASE'S ENTRY IS KEPT, NOT REFUSED (2026-12-03). An entry whose
 ``contract`` is a word this code does not know is a later release's. It is not
 checked, not read and not counted in a slot: it rides in ``Ledger.others`` (and
@@ -134,7 +138,9 @@ _REPLACED_KEYS = frozenset({"file_id", "version", "sha256"})
 CHART_SOURCE = "chart_source"
 CHART_FROM = ("firm_memo", "body_look")
 SET_TYPE = "set_type"
-_OPTIONAL_KEYS = frozenset({CHART_SOURCE, SET_TYPE})
+RETIRED = "retired"
+_RETIRED_KEYS = frozenset({"by", "at", "why"})
+_OPTIONAL_KEYS = frozenset({CHART_SOURCE, SET_TYPE, RETIRED})
 _TOP_KEYS = frozenset({"schema_version", "entries", "superseded"})
 
 
@@ -170,6 +176,8 @@ class Entry:
     replaces: Replaced | None = None
     chart_source: dict[str, str] | None = None
     set_type: str | None = None
+    #: Out of use, by SMD: {"by", "at", "why"}; only ever on a superseded entry.
+    retired: dict[str, str] | None = None
 
     @property
     def slot(self) -> tuple[str, str | None]:
@@ -349,7 +357,20 @@ def _entry_problems(where: str, raw: Any) -> list[str]:
         out.append(f"{where}.accepted_at is not ISO 8601 UTC")
     out += chart_source_problems(where, raw.get(CHART_SOURCE))
     out += _set_type_problems(where, raw)
+    out += retired_problems(where, raw.get(RETIRED, None), RETIRED in raw)
     return out + _replaced_problems(where, raw["replaces"])
+
+
+def retired_problems(where: str, raw: Any, present: bool) -> list[str]:
+    """A retirement names who, when (ISO 8601 UTC) and why; absent on every entry not retired."""
+    if not present:
+        return []
+    if not isinstance(raw, dict) or set(raw) != _RETIRED_KEYS:
+        return [f"{where}.retired must be an object of exactly {sorted(_RETIRED_KEYS)}"]
+    out = [f"{where}.retired.{k} is empty" for k in ("by", "why") if not _text(raw[k])]
+    if not isinstance(raw["at"], str) or not _WHEN.match(raw["at"]):
+        out.append(f"{where}.retired.at is not ISO 8601 UTC")
+    return out
 
 
 def _set_type_problems(where: str, raw: dict[str, Any]) -> list[str]:
@@ -386,6 +407,11 @@ def validate_ledger(doc: Any) -> list[str]:
             out += [] if _later(raw) else _entry_problems(f"{name}[{i}]", raw)
     if out:
         return out
+    out += [
+        f"entries[{i}] is retired, so it belongs in superseded"
+        for i, raw in enumerate(doc["entries"])
+        if not _later(raw) and RETIRED in raw
+    ]
     seen: set[tuple[Any, ...]] = set()
     for raw in (r for r in doc["entries"] if not _later(r)):
         if raw["contract"] == EXAMPLE:
@@ -418,6 +444,7 @@ def _entry(raw: dict[str, Any]) -> Entry:
         replaces=Replaced(rep["file_id"], rep["version"], rep["sha256"]) if rep else None,
         chart_source=dict(raw[CHART_SOURCE]) if raw.get(CHART_SOURCE) else None,
         set_type=raw.get(SET_TYPE),
+        retired=dict(raw[RETIRED]) if raw.get(RETIRED) else None,
     )
 
 
@@ -441,6 +468,8 @@ def _entry_json(entry: Entry) -> dict[str, Any]:
         out[CHART_SOURCE] = dict(cs) if isinstance(cs, dict) else cs
     if entry.set_type is not None:  # written only when present: older ledgers dump the same
         out[SET_TYPE] = entry.set_type
+    if entry.retired is not None:  # written only when retired: older ledgers dump the same
+        out[RETIRED] = dict(entry.retired)
     return out
 
 
@@ -595,6 +624,7 @@ __all__ = [
     "MARKED",
     "OK",
     "PROTOTYPES",
+    "RETIRED",
     "SCHEMA_VERSION",
     "SET_TYPE",
     "STYLES",
@@ -612,6 +642,7 @@ __all__ = [
     "dump_ledger",
     "parse_ledger",
     "parse_slot",
+    "retired_problems",
     "read_installed",
     "slot_name",
     "slot_problems",
