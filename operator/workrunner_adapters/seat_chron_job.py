@@ -69,6 +69,8 @@ from workrunner_adapters.chron_waits import (
     job_pages,
     ALLOWANCE_QUESTION,
     hold_allowance,
+    approve_standing,
+    overage_proceeds,
     refresh_if_new_files,
     resume_waiting,
 )
@@ -293,15 +295,7 @@ def sit(s: Sitting, make_worker: Callable[[], Worker], tools: chron_records.PdfT
     pause = sitting.pause_time(pause_at)
     worker = make_worker()
     for unit in s.units:
-        s.gate = None  # each client's job is checked against the seat before it files, with every page so far
-        runner, st, job_id = runner_for(s, unit, worker, tools, ask)
-        runner.start()
-        try:
-            sitting.drive(s, runner, st, job_id, pause)
-        finally:
-            runner.close()
-        end = sitting.ending(s, st, job_id)
-        st.conn.close()
+        end = drive_unit(s, unit, worker, tools, ask, pause)
         if s.doorway is not None and s.doorway.no_space:
             return "no_space"  # held: SMD frees the volume; the next sitting goes on from the same place
         if s.gate == "allowance":
@@ -311,6 +305,30 @@ def sit(s: Sitting, make_worker: Callable[[], Worker], tools: chron_records.PdfT
         if end != "finished":
             return after(s, unit, end)
     return chron_delivery.deliver(s)
+
+
+def drive_unit(
+    s: Sitting, unit: dict[str, Any], worker: Worker, tools: chron_records.PdfTools, ask: str, pause: float
+) -> str:
+    """One client's job driven as far as it goes this sitting; its ending. Past the page allowance on a seat
+    whose firm set ``proceed`` (chron_waits ``overage_proceeds``), the setting's approval is recorded once and
+    the job driven again at once: it never waits for SMD (2026-12-08, the Captain's standing rule)."""
+    for turn in (1, 2):
+        s.gate = None  # each client's job is checked against the seat before it files, with every page so far
+        runner, st, job_id = runner_for(s, unit, worker, tools, ask)
+        runner.start()
+        try:
+            sitting.drive(s, runner, st, job_id, pause)
+        finally:
+            runner.close()
+        end = sitting.ending(s, st, job_id)
+        st.conn.close()
+        over = s.gate == "allowance" or end == f"needs_firm:{ALLOWANCE_QUESTION}"
+        if not (turn == 1 and over and overage_proceeds(s)):
+            return end
+        if not approve_standing(s, job_pages(s) if s.gate == "allowance" else None):
+            return end  # the seat refused or could not be read: the wait, as without the setting
+    return end
 
 
 def after(s: Sitting, unit: dict[str, Any], end: str) -> str:

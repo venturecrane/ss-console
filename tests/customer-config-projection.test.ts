@@ -82,6 +82,8 @@ describe('customer-config projection: real smd yaml', () => {
       // begins on the 15th, first metered cycle from the 16th.
       chronology_package_cycle_anchor_day: 15,
       chronology_package_cycle_effective_from: '2026-09-16',
+      // The Captain's standing rule (2026-12-08): past the allowance, the chronology goes on.
+      chronology_package_page_overage: 'proceed',
     })
     // Skills without authored settings must project WITHOUT the key (byte-stable).
     expect('settings' in (skills.find((s) => s.name === 'discovery-served-watch') ?? {})).toBe(

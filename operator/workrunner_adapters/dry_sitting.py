@@ -93,6 +93,8 @@ class DrySeat:
         self.read_shas: dict[str, str] = {}
         #: A document job's envelope as the seat answered it (a chronology keeps its own in the job home).
         self.envelope_seen: dict[str, Any] | None = None
+        #: The pages a standing approval would have covered (``chron_approve_standing``, answered as done).
+        self.standing = 0
         #: Called with the record when the delivery would be confirmed (the score is taken then).
         self.on_record: Callable[[dict[str, Any]], None] | None = None
         out.mkdir(parents=True, exist_ok=True)
@@ -104,7 +106,7 @@ class DrySeat:
             if op == "negotiation_plan" and self.negotiation_files is not None:
                 args = {**args, "files": self.negotiation_files}
             if op == "chron_approved" and str(args.get("job")).startswith(SYNTHETIC):
-                return {"ok": True, "approved_pages": 0}
+                return {"ok": True, "approved_pages": self.standing}
             if op == "chron_approved":
                 return self._approved(args)
             got = self.inner(op, args)
@@ -124,7 +126,18 @@ class DrySeat:
         handler = getattr(self, f"dry_{op}", None)
         return handler(**args) if handler else {"ok": True, "dry": True, "digest": "dry"}
 
+    def dry_chron_approve_standing(self, job: str, need: int, pages: int, left: int) -> dict[str, Any]:
+        """The setting's approval, logged as the command it would send; the pages it covers read back after."""
+        self.standing = max(self.standing, int(need))
+        return {"ok": True, "dry": True}
+
     def _approved(self, args: dict[str, Any]) -> dict[str, Any]:
+        got = self._approved_read(args)
+        if got.get("ok") and self.standing:
+            return {**got, "approved_pages": max(int(got["approved_pages"]), self.standing)}
+        return got
+
+    def _approved_read(self, args: dict[str, Any]) -> dict[str, Any]:
         """The job's approved pages: as supplied (``--approved-pages``, no seat call); else the seat's
         ``workspace_job approved``; else, on a seat released before that command, the approval file itself."""
         if self.approved_supplied is not None:
@@ -148,6 +161,7 @@ class DrySeat:
         job = str(args.get("job") or "")
         verbs = {f"chron_{op}": words for op, words in take_verbs(args).items()}
         verbs["chron_hold_allowance"] = ["hold-allowance", *(str(args.get(k)) for k in ("pages", "left", "over"))]
+        verbs["chron_approve_standing"] = ["approve-standing", *(str(args.get(k)) for k in ("need", "pages", "left"))]
         if op in verbs:
             verb, *rest = verbs[op]
             return shlex.join(chron_argv(self.layout, verb, job, *rest))

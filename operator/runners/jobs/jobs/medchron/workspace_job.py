@@ -6,6 +6,7 @@
     python -m jobs.medchron.workspace_job release <job_id> --by workrunner
     python -m jobs.medchron.workspace_job end <job_id> could-not <reason_code> --by workrunner [--cents N]
     python -m jobs.medchron.workspace_job approved <job_id> --by workrunner      (prints an integer)
+    python -m jobs.medchron.workspace_job approve-standing <job_id> <need> <pages> <left> --by workrunner
 
 and the delivery: ``python -m jobs.medchron.deliver_by_smd ... --by workrunner``,
 which requires the take and closes it. SMD decides a page-allowance wait with
@@ -28,6 +29,9 @@ what is the chronology's own:
   one email; the seat pages nobody. A take of a job in that wait puts it back
   running (a new cycle or a raised allowance may have freed it; the recorder still
   checks the pages);
+* on a seat whose firm set ``chronology_package_page_overage: proceed``, a job past the
+  allowance never waits: ``approve-standing`` writes the approval SMD's ``approve`` writes,
+  attributed to the setting (``allowance.approve_standing``);
 * a RELEASE keeps SMD's approval file and the attempts, decision, hold figures and
   cost, so a later approval of the same pages is already so.
 """
@@ -108,16 +112,21 @@ def run(d: Any, act: Callable[[Any], Any]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap, verbs = wt.parser(
-        "jobs.medchron.workspace_job", (__doc__ or "").split("\n\n")[0], ("hold-allowance", "approved")
+        "jobs.medchron.workspace_job",
+        (__doc__ or "").split("\n\n")[0],
+        ("hold-allowance", "approved", "approve-standing"),
     )
     for name in ("pages", "left", "over"):
         verbs["hold-allowance"].add_argument(name, type=int)
+    for name in ("need", "pages", "left"):
+        verbs["approve-standing"].add_argument(name, type=int)
     a = ap.parse_args(argv)
     by = a.by.strip()
     acts = {
         **wt.acts(a, BINDING),
         "hold-allowance": lambda d: hold_allowance(d, a.job_id, by=by, pages=a.pages, left=a.left, over=a.over),
         "approved": lambda d: approved(d, a.job_id),
+        "approve-standing": lambda d: allowance.approve_standing(d, a.job_id, need=a.need, pages=a.pages, left=a.left),
     }
     wt.daemon_env(BINDING)
     from . import lane as lane_mod

@@ -1,0 +1,109 @@
+"""A seat whose chronology settings carry ``chronology_package_page_overage: proceed`` never waits on the page
+allowance (the Captain's standing rule for one firm, 2026-12-08): past it, the workspace records the setting's
+approval of exactly the pages past the allowance on the seat, once, and the job goes on in the same sitting.
+Without the setting it waits for SMD as before. The seat's own side: runners/jobs/tests/
+test_medchron_overage_standing.py."""
+
+from __future__ import annotations
+
+import json
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+from workrunner_adapters.tests.chron_fakes import JOB, ChronSeat, FakeWorker
+from workrunner_adapters.tests.test_seat_chron import _run, fake_tools, stand_in_kind  # noqa: F401 - autouse fixtures: the stand-in kind and tools
+
+
+def _standing(seat: ChronSeat) -> list[dict]:
+    return [a for op, a in seat.calls if op == "chron_approve_standing"]
+
+
+def test_with_the_setting_a_job_past_the_allowance_goes_on_and_the_setting_approves_once(tmp_path: Path) -> None:
+    worker = FakeWorker()
+    seat = ChronSeat(pages_left=2)
+    seat.overage = "proceed"
+    assert _run(tmp_path, seat, worker) == "delivered"
+    assert _standing(seat) == [{"job": JOB, "need": 3, "pages": 5, "left": 2}]  # 5 pages, 2 left: 3 past
+    assert "chron_hold_allowance" not in seat.ops and seat.delivered is not None
+    again = ChronSeat(pages_left=2, approved=3)
+    again.overage = "proceed"
+    assert _run(tmp_path, again, worker) == "already_delivered" and _standing(again) == []
+
+
+def test_without_the_setting_the_job_waits_for_smd_as_before(tmp_path: Path) -> None:
+    seat = ChronSeat(pages_left=2)
+    assert _run(tmp_path, seat, FakeWorker()) == "waiting_allowance:5_pages,2_left,0_approved"
+    assert _standing(seat) == [] and [a for op, a in seat.calls if op == "chron_hold_allowance"] == [
+        {"job": JOB, "pages": 5, "left": 2, "over": 3}
+    ]
+
+
+def test_a_seat_that_refuses_the_standing_approval_leaves_the_job_waiting(tmp_path: Path) -> None:
+    """The workspace read the setting, and the seat no longer carries it (an edit since): never on its word."""
+
+    class Refuses(ChronSeat):
+        def op_chron_approve_standing(self, job: str, need: int, pages: int, left: int) -> dict:
+            return {"ok": False, "error": "approve_standing_refused"}
+
+    seat = Refuses(pages_left=2)
+    seat.overage = "proceed"
+    assert _run(tmp_path, seat, FakeWorker()) == "waiting_allowance:5_pages,2_left,0_approved"
+    assert seat.delivered is None
+
+
+def test_a_job_within_the_allowance_asks_for_no_approval(tmp_path: Path) -> None:
+    seat = ChronSeat(pages_left=100)
+    seat.overage = "proceed"
+    assert _run(tmp_path, seat, FakeWorker()) == "delivered" and _standing(seat) == []
+
+
+def test_a_cycle_that_turns_before_filing_is_approved_by_the_setting_and_filed(tmp_path: Path) -> None:
+    """The pages fit when read, and the seat's figures shrink before filing (the gate): approved, filed."""
+    seat = ChronSeat(pages_left=100)
+    seat.overage = "proceed"
+    seat.pages_left_later = 2
+    assert _run(tmp_path, seat, FakeWorker()) == "delivered"
+    assert _standing(seat) == [{"job": JOB, "need": 3, "pages": 5, "left": 2}]
+    assert "chron_hold_allowance" not in seat.ops
+
+
+@pytest.mark.parametrize("overage", [None, "proceed"])
+def test_the_seats_facts_carry_the_setting_the_broker_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], overage: str | None
+) -> None:
+    """The seat's facts read (seat_chron FACTS_SCRIPT, run on the seat) passes the broker's ``overage`` on as the
+    limits' ``overage``, "" when the seat carries none: the workspace never proceeds on its own guess."""
+    from workrunner_adapters import seat_chron
+
+    class Broker:
+        def __init__(self, socket: str) -> None:
+            pass
+
+        def allowance(self, exclude_job_id: str) -> dict:
+            return {"cents_used": 0, "remaining": 2, "authored": True, "overage": overage}
+
+        def _request(self, req: dict) -> dict:
+            return {"matter": {}}
+
+    class Cfg:
+        per_job_cap_usd, monthly_budget_usd = 10.0, 100.0
+
+        def get(self, *_a: str) -> None:
+            return None
+
+    client = types.ModuleType("jobs.broker_client")
+    client.BrokerClient = Broker  # type: ignore[attr-defined]
+    config = types.ModuleType("jobs.medchron.config")
+    config.load = lambda _p: Cfg()  # type: ignore[attr-defined]
+    medchron = types.ModuleType("jobs.medchron")
+    medchron.config = config  # type: ignore[attr-defined]
+    for name, mod in {"jobs.broker_client": client, "jobs.medchron": medchron, "jobs.medchron.config": config}.items():
+        monkeypatch.setitem(sys.modules, name, mod)
+    argv = ["facts", JOB, "m-1", "", str(tmp_path), "sock", str(tmp_path / "requests.db"), ""]
+    monkeypatch.setattr(sys, "argv", argv)
+    exec(compile(seat_chron.FACTS_SCRIPT, "facts", "exec"), {})  # noqa: S102 - the seat's own script, stubbed seat
+    out = json.loads(capsys.readouterr().out.split("@@SEAT@@", 1)[1])
+    assert out["limits"]["overage"] == (overage or "")

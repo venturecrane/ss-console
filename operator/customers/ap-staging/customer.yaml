@@ -385,6 +385,9 @@ personas:
           treatment_gap_flag_days: 45
           chronology_package_page_allowance_per_month: 15000
           chronology_package_cycle_anchor_day: 15
+          # The twin carries its client's standing page-overage rule (2026-12-08), so the release that
+          # turns it on is rehearsed here first.
+          chronology_package_page_overage: proceed
           chronology_package_cycle_effective_from: '2026-09-16'
       - name: motion-calendar-tracker
         version: pending

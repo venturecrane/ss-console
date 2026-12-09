@@ -109,6 +109,7 @@ from .medchron_ledger import (
     MedchronLedger,
     admins_from_customer_yaml,
     allowance_from_customer_yaml,
+    overage_from_customer_yaml,
     cycle_from_customer_yaml,
     validate_envelope,
     work_digest,
@@ -316,12 +317,14 @@ class MedchronVerbs:
             # the calendar month: a firm metered on a window it did not
             # author is the harm, and the key it must fix is named.
             return {"authored": False, "invalid": True, "reason": str(exc)}
-        return self._db.allowance(
+        state = self._db.allowance(
             allowance_from_customer_yaml(self.customer_yaml),
             exclude_job_id=exclude_job_id,
             anchor_day=anchor,
             effective_from=effective_from,
         )
+        # The firm's standing instruction past the allowance (``OVERAGE_KEY``): None waits for SMD.
+        return {**state, "overage": overage_from_customer_yaml(self.customer_yaml)}
 
     def handle(self, action: str, request: dict[str, Any], peer_pid: int, peer_uid: int | None) -> dict[str, Any]:
         self._gate(action, peer_pid, peer_uid)

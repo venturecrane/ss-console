@@ -69,6 +69,7 @@ out["limits"] = {
     "month_cents_used": int(state.get("cents_used") or 0),
     "pages_left": int(state.get("remaining") or 0),
     "authored": bool(state.get("authored")),
+    "overage": str(state.get("overage") or ""),
 }
 gap = cfg.get("chronology", "treatment_gap_days")
 out["limits"]["treatment_gap_days"] = gap if isinstance(gap, int) and not isinstance(gap, bool) else None
@@ -123,8 +124,9 @@ print("@@SEAT@@" + json.dumps({"ok": True, "clients": out}))
 
 
 #: The chronology lane's take (runners/jobs/jobs/medchron/workspace_job.py): every lane's verbs, its wait for
-#: SMD's approval of pages past the allowance, and the pages SMD approved.
-CHRON_VERBS = (*TAKE_VERBS, "hold-allowance", "approved")
+#: SMD's approval of pages past the allowance, the pages approved, and the approval the firm's standing
+#: setting writes (``chronology_package_page_overage: proceed``).
+CHRON_VERBS = (*TAKE_VERBS, "hold-allowance", "approved", "approve-standing")
 #: A progress marker as the seat keeps it (workspace_job.py ``MARKER``).
 MARKER = re.compile(r"\A[a-z][a-z0-9_]{0,59}\Z")
 CHRON = Lane(
@@ -183,6 +185,11 @@ class ChronOps(TakeOps):
 
     def op_chron_hold_allowance(self, job: str, pages: int, left: int, over: int) -> dict[str, Any]:
         return self.lane_call(CHRON, "hold-allowance", job, str(int(pages)), str(int(left)), str(int(over)))
+
+    def op_chron_approve_standing(self, job: str, need: int, pages: int, left: int) -> dict[str, Any]:
+        """The firm's standing setting approves the job's pages past the allowance: refused on a seat
+        without it, already so when the approvals on file cover ``need``."""
+        return self.lane_call(CHRON, "approve-standing", job, str(int(need)), str(int(pages)), str(int(left)))
 
     def op_client_names(self, matter_id: str) -> dict[str, Any]:
         """Each client of the matter: its name and the other names its contact card holds."""

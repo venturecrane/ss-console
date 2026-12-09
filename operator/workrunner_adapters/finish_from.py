@@ -137,6 +137,12 @@ def limits_refusal(seat: SeatCall, job_id: str, env: dict[str, Any], record: dic
     limits, extra = facts["limits"], int(approved["approved_pages"])
     pages = sum(len(r["pages"]) for r in record.get("read") or [])
     left = int(limits["pages_left"])
+    if pages > max(left, 0) + extra and limits.get("overage") == "proceed":
+        # The firm's standing setting: the pages past the allowance approved on the seat, never a wait.
+        need = pages - max(left, 0)
+        got = seat("chron_approve_standing", {"job": job_id, "need": need, "pages": pages, "left": max(left, 0)})
+        again = seat("chron_approved", {"job": job_id}) if got.get("ok") else {}
+        extra = int(again["approved_pages"]) if again.get("ok") else extra
     if pages > max(left, 0) + extra:
         over = pages - max(left, 0) - extra
         seat("chron_hold_allowance", {"job": job_id, "pages": pages, "left": max(left, 0), "over": over})

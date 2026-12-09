@@ -116,6 +116,14 @@ def test_pages_past_what_the_seat_now_allows_wait_and_nothing_is_filed(tmp_path:
     seat = ChronSeat(pages_left=2)
     assert _finish(tmp_path, seat, dry) == "waiting_allowance:5_pages,2_left,0_approved"
     assert "file" not in seat.ops and seat.delivered is None
+    # A seat whose firm set ``chronology_package_page_overage: proceed``: the setting approves, the finish files.
+    standing = ChronSeat(pages_left=2)
+    standing.overage = "proceed"
+    assert _finish(tmp_path, standing, dry) == "delivered"
+    assert [a for op, a in standing.calls if op == "chron_approve_standing"] == [
+        {"job": JOB, "need": 3, "pages": 5, "left": 2}
+    ]
+    assert "chron_hold_allowance" not in standing.ops
 
 
 def test_the_command_line_hands_a_finish_to_finish_from(monkeypatch: pytest.MonkeyPatch) -> None:

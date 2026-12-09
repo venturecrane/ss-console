@@ -276,6 +276,9 @@ describe('commitments contract: the A&P-shaped fixture and the client seat (ADR 
           // signature draft; the seat meters the same window (ADR 0087, 09-11).
           'chronology_package_cycle_anchor_day',
           'chronology_package_cycle_effective_from',
+          // What happens past the allowance: the Captain's standing rule for the firm
+          // (2026-12-08): proceed, the overage approved by the setting and billed.
+          'chronology_package_page_overage',
         ],
         `medical-chronology-maintainer.settings.${key}: only contract-derived keys are authored on the client seat (ADR 0087)`
       ).toContain(key)
