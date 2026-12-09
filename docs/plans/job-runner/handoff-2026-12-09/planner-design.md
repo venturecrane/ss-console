@@ -104,7 +104,7 @@ Where each model-owned decision in v1 went (F9):
 
 ## 8. The count task (workspace task text; run before PR 1)
 
-Read-only on the seat as hermes, in the firm's ops workspace. $0: no model read of any request, no job started, nothing written outside the task's own scratch folder. The report holds codes and counts only: no request text, no names, no matter numbers, no subjects.
+Read-only on the seat as hermes, in the firm's ops workspace. $0: no paid model call (the labels below are read by the workspace session itself, on its subscription), no job started, nothing written outside the task's own scratch folder. The report holds codes and counts only: no request text, no names, no matter numbers, no subjects.
 
 **Rows.** Every request since 2026-11-09, from the request index.
 
