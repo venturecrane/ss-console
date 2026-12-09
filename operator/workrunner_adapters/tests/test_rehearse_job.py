@@ -190,8 +190,10 @@ def test_every_kind_loads_and_its_note_has_a_sentence_for_every_code_its_check_c
 
     registry = Registry([rehearse_job.PACK_KINDS])
     # The pack's kinds are the drafting lane's, the medical chronology (packs/law_ca/kinds/medical_chronology)
-    # and the negotiation watch's slot (packs/law_ca/kinds/negotiation_offers).
-    assert registry.names() == tuple(sorted((*KINDS, "matter_documents", "medical_chronology", "negotiation_offers")))
+    # the negotiation watch's slot (packs/law_ca/kinds/negotiation_offers), a matter's documents and the
+    # litigation status list (packs/law_ca/kinds/litigation_status).
+    others = ("litigation_status", "matter_documents", "medical_chronology", "negotiation_offers")
+    assert registry.names() == tuple(sorted((*KINDS, *others)))
     assert not registry.refused
     for name in KINDS:
         kind = registry.get(name)

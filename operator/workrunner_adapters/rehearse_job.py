@@ -15,6 +15,10 @@ so a paper that came only by email is on the matter too.
 A matter's documents asked for by a colleague are rehearsed with ``--kind matter_documents --src <dir>
 [--index <listing.json>] --ask-file <email text> --matter <number>`` (records_rehearsal.py), nothing sent.
 
+The firm's litigation status list is rehearsed with ``--kind litigation_status --src <folder of matter folders>
+[--prior <last list.json>] [--today YYYY-MM-DD]`` (litigation_rehearsal.py): two reads of every matter, the
+dates decided by the seat's own code, nothing filed; its cap is the kind's own unless --cap-usd is given.
+
 A medical chronology is rehearsed on a saved case folder instead (``--kind
 medical_chronology --case <folder>``, case_folder.py), and scored.
 
@@ -51,6 +55,9 @@ from workrunner_adapters.worker_cli import CliWorker
 
 PACK_KINDS = Path(__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
 KIND = "discovery_responses"
+#: The cap a rehearsal runs under when --cap-usd is not given: the litigation list's is its kind's own.
+DEFAULT_CAP_USD = 20.0
+LITIGATION_CAP_USD = 150.0
 PAPERS = (".pdf", ".docx", ".doc", ".txt", ".rtf")
 
 
@@ -317,11 +324,13 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--index", default=None, help="matter_documents: the matter's listing (records_rehearsal.py)")
     ap.add_argument("--ask-file", default=None, help="matter_documents: the request email's text, as a file")
     ap.add_argument("--subject", default=None, help="matter_documents: the request email's subject")
+    ap.add_argument("--prior", default=None, help="litigation_status: the last list (litigation_rehearsal.py)")
+    ap.add_argument("--today", default=None, help="litigation_status: the day the list is decided on, YYYY-MM-DD")
     ap.add_argument("--matter", default=None)
     ap.add_argument("--out", required=True, help="an empty folder: the matter laid out, and what is filed")
     ap.add_argument("--state", required=True, help="an empty folder for the runner's state")
     ap.add_argument("--worker-cmd", default=None, help="run this instead of the default agent command")
-    ap.add_argument("--cap-usd", type=float, default=20.0, help="the job's cost cap")
+    ap.add_argument("--cap-usd", type=float, default=DEFAULT_CAP_USD, help="the job's cost cap")
     ap.add_argument("--move-accounts", action="store_true", help="on a usage limit, go on to the next account")
     ap.add_argument("--timeout-s", type=float, default=6 * 3600.0)
     return ap
@@ -329,7 +338,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
-    args = parser.parse_args(argv if argv is not None else sys.argv[1:])
+    given = argv if argv is not None else sys.argv[1:]
+    args = parser.parse_args(given)
+    if args.kind == "litigation_status" and not any(a.startswith("--cap-usd") for a in given):
+        args.cap_usd = LITIGATION_CAP_USD
     if args.case:
         from workrunner_adapters import case_folder  # the chronology's case, scored; nothing filed anywhere
 
@@ -343,6 +355,14 @@ def main(argv: list[str] | None = None) -> int:
         if need:
             parser.error(f"the arguments are required for matter_documents: {', '.join(need)}")
         line = records_rehearsal.run(args, PACK_KINDS)
+        print(json.dumps(line, sort_keys=True))
+        return 0 if line["ending"]["state"] == "finished" else 1
+    if args.kind == "litigation_status":
+        from workrunner_adapters import litigation_rehearsal  # the list's reads, decided; nothing filed anywhere
+
+        if args.src is None:
+            parser.error("the argument is required for litigation_status: --src")
+        line = litigation_rehearsal.run(args, PACK_KINDS)
         print(json.dumps(line, sort_keys=True))
         return 0 if line["ending"]["state"] == "finished" else 1
     missing = [f"--{k}" for k in ("src", "base", "rules", "ask", "matter") if getattr(args, k) is None]

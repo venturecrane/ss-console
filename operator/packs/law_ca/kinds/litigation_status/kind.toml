@@ -1,0 +1,66 @@
+# The firm's litigation status list: the law pack's litigation job (packs/law_ca/litigation/job.py). Two
+# independent reads of every matter (a third only where they differ) only NAME each dated event with its file,
+# page and quoted words; the kind stages them, and the seat's code admits every date the firm reads
+# (runners/jobs/jobs/litigation/decide.py): two reads agreeing, each passing the page check, or "Unclear".
+# PR 1: nothing switchable; the rehearsal (rehearse_job --kind litigation_status) writes the record to a file.
+kind = "litigation_status"
+version = 1
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+
+# The seat's job id: the plan the doorway serves is this job's.
+[inputs.job]
+type = "str"
+
+# What the job may still spend, in micros, as the seat passes it at submit (the firm's own per-job cap).
+[inputs.cap_left_micros]
+type = "int"
+required = false
+
+# 150 dollars a job: about 230 matters read twice in batches of whole matters, a third where two differ.
+[cost]
+cap_micros = 150000000
+
+[help]
+max_round_trips = 1
+time_limit_s = 86400
+step_in_limit_s = 172800
+
+[stops.work_failed]
+text = "No matter was read by both first reads: every reading run ran out of time or budget, failed, or left no usable result twice. Nothing was staged."
+
+[stops.too_many_matters]
+text = "The seat planned more matters than one job reads. Nothing was read."
+
+[stops.brief_version_unknown]
+text = "The job was planned on instructions from a later release than the one now running (it was taken back). Its instructions are not in this release, so nothing was run."
+
+[effects.stage_record]
+text = "stage every matter's reads and the files each read was handed for the seat's code, which admits every date"
+
+# Code, unpaid: the matters as the seat planned them, kept for the readers in batches of whole matters.
+[[step]]
+id = "plan"
+mode = "code"
+reads = ["job"]
+timeout_s = 1800
+
+# Two independent runs per batch, a third on the matters they differ on, each with one more run for the
+# matters it left out. The limit covers every run of a job at its most matters (job.py MAX_MATTERS).
+[[step]]
+id = "read"
+mode = "agent"
+paid = true
+after = ["plan"]
+check = true
+timeout_s = 548000
+
+# Code, unpaid: the reads staged for the seat's code.
+[[step]]
+id = "stage"
+mode = "code"
+reads = ["job"]
+after = ["plan", "read"]
+effects = ["stage_record"]
+timeout_s = 600
