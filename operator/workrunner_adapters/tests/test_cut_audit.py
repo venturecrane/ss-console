@@ -73,7 +73,7 @@ def _fields(line: str) -> dict[str, str]:
 def _run(home: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> tuple[int, list[str]]:
     monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[2]))
     code = cut_audit.main([JOB, "--home", str(home), "--cap-mb", "0"])
-    return code, capsys.readouterr().out.splitlines()
+    return code, [x for x in capsys.readouterr().out.splitlines() if not x.startswith("offpage ")]
 
 
 def test_a_page_the_old_cut_moved_text_off_is_found_against_its_source(
@@ -81,7 +81,7 @@ def test_a_page_the_old_cut_moved_text_off_is_found_against_its_source(
 ) -> None:
     code, lines = _run(_job(tmp_path, bad=True), capsys, monkeypatch)
     one, whole = _fields(lines[0]), _fields(lines[-1])
-    assert one["file_ordinal"] == "1" and one["pages"] == "2" and one["source_map"] == "yes"
+    assert one["file_ordinal"] == "1" and one["pages"] == "2" and one["source_map"] == "plan"
     assert one["pages_with_text_loss"] == "1" and one["worst_cut_index"] == "1"
     assert int(one["worst_chars_lost"]) > 0 and int(one["offpage_lines"]) > 0
     assert whole["pages_with_text_loss"] == "1" and code == 1
@@ -93,7 +93,7 @@ def test_a_good_cut_is_not_flagged(
 ) -> None:
     code, lines = _run(_job(tmp_path, bad=False), capsys, monkeypatch)
     one = _fields(lines[0])
-    assert one["source_map"] == "yes" and one["pages_with_text_loss"] == "0" and one["offpage_lines"] == "0"
+    assert one["source_map"] == "plan" and one["pages_with_text_loss"] == "0" and one["offpage_lines"] == "0"
     assert code == 0
 
 
@@ -117,5 +117,67 @@ def test_a_hand_builds_folder_is_read_as_filed(
     (build / "out.pdf").write_bytes((home / JOB / "cuts" / "cut-1.pdf").read_bytes())
     monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[2]))
     assert cut_audit.main(["--dir", str(build), "--cap-mb", "0"]) == 1
-    one = _fields(capsys.readouterr().out.splitlines()[0])
+    lines = [x for x in capsys.readouterr().out.splitlines() if not x.startswith("offpage ")]
+    one = _fields(lines[0])
     assert one["source_map"] == "source_map_missing" and int(one["offpage_lines"]) > 0
+
+
+def _offpage(out: str) -> list[dict[str, str]]:
+    return [_fields(x.removeprefix("offpage ")) for x in out.splitlines() if x.startswith("offpage ")]
+
+
+def test_each_off_page_line_of_the_old_cut_carries_the_faults_signature(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With no source map: the lines are after a TD that set a leading of -700, hundreds of points out,
+    on a page whose stream the cut rewrote; whether the source has them is unknown."""
+    home = _job(tmp_path, bad=True, plan=False)
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[2]))
+    cut_audit.main([JOB, "--home", str(home), "--cap-mb", "0"])
+    lines = _offpage(capsys.readouterr().out)
+    assert lines and all(x["file_ordinal"] == "1" and x["cut_index"] == "1" for x in lines)
+    assert all(x["signature"] == "yes" and x["rewritten"] == "yes" for x in lines)
+    assert all(int(x["below_pt"]) >= 300 and x["source_has_same"] == "unknown" for x in lines)
+
+
+def test_text_the_source_itself_draws_off_the_page_is_told_normal(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A filed file whose same-named source draws the same lines off its page: no signature, the same."""
+    pymupdf = _lib()
+    home = tmp_path / "workrunner"
+    job = home / JOB
+    (job / "inputs" / "matter").mkdir(parents=True)
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "seed", fontname="helv")
+    doc.update_stream(page.get_contents()[0], b"BT /helv 11 Tf 72 900 Td (Printer marks above) Tj ET\n")
+    source = job / "inputs" / "matter" / "5 Records.pdf"
+    doc.save(str(source))
+    filed = job / "out" / "Records.pdf"
+    filed.parent.mkdir()
+    filed.write_bytes(source.read_bytes())
+    sha = hashlib.sha256(filed.read_bytes()).hexdigest()
+    (job / "filed.json").write_text(json.dumps({"k": {"name": "Records.pdf", "sha256": sha}}))
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[2]))
+    cut_audit.main([JOB, "--home", str(home), "--cap-mb", "0"])
+    out = capsys.readouterr().out
+    lines = _offpage(out)
+    assert len(lines) == 1 and lines[0]["signature"] == "no" and lines[0]["rewritten"] == "no"
+    assert lines[0]["source_has_same"] == "yes"
+    assert "source_map=by_name" in out and "pages_with_text_loss=0" in out
+
+
+def test_a_cut_with_its_kept_source_map_is_checked_against_its_sources(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The map the runner now keeps beside each cut (chron_pages ``write_map``) maps the pages, no list needed."""
+    from workrunner_adapters import chron_pages
+
+    home = _job(tmp_path, bad=True, plan=False)
+    job = home / JOB
+    chron_pages.write_map(job / "cuts" / "cut-1.pdf", [(job / "inputs" / "matter" / "9 made-up letters.pdf", [1, 2])])
+    code, lines = _run(home, capsys, monkeypatch)
+    one = _fields(lines[0])
+    assert one["source_map"] == "kept" and one["pages_with_text_loss"] == "1" and int(one["worst_chars_lost"]) > 0
+    assert code == 1
