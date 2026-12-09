@@ -36,7 +36,9 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from xml.etree import ElementTree
+# stdlib ElementTree because the jobs venv carries no defusedxml: _xml refuses any DOCTYPE or ENTITY and caps
+# each part's size before parsing, and expat resolves no external entity (as hermes-smd-overlay safe_package.py).
+from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 
 CODE = "format_differs"
 #: The examples split evenly on a role: held before any paid run (the library step).
@@ -106,7 +108,7 @@ def _xml(parts: zipfile.ZipFile, name: str) -> ElementTree.Element | None:
     if _DECLARED.search(data):
         return None
     try:
-        return ElementTree.fromstring(data)  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
+        return ElementTree.fromstring(data)  # a DOCTYPE or ENTITY was refused above
     except ElementTree.ParseError:
         return None
 
