@@ -200,3 +200,124 @@ def test_a_checkout_whose_worker_predates_the_subscription_wrapper_waits(tmp_pat
     _git(seed, "push", "-q", "origin", "main")
     assert _ran(root) == STUCK
     assert "older than this image's subscription wrapper" in _log(root)
+
+
+# The finisher tick on smd-ops (bin/ops-finisher-tick) brings its own checkout to origin's main with the same
+# helper (bin/ops-checkout-lib.sh) before it reads workspaces.json and runs candidates.py. Unlike the runner it
+# also moves a detached HEAD on main's history (bin/ops-triage keeps smd-ops's checkout detached at
+# origin/main), and a checkout it may not move, or a fetch that fails, never stops the tick: it runs on it.
+REG = "operator/ops-machine/workspaces.json"
+CANDIDATES = "operator/ops-machine/finisher/candidates.py"
+
+
+def _spaces(kinds: list[str]) -> str:
+    on = ", ".join(f'"{k}"' for k in kinds)
+    return f'{{"workspaces": {{"acme": {{"app": "ops-acme", "workrunner": {{"enabled_kinds": [{on}]}}}}}}}}\n'
+
+
+def _smd_ops(tmp: Path, case: str) -> tuple[Path, Path, Path]:
+    """smd-ops for one tick: a bare origin whose main holds workspaces.json with no kind on, smd-ops's clone at
+    <case>/repo, and a home whose ss-env records the workspaces.json candidates.py was given. Returns (case
+    folder, smd-ops's clone, the pushing clone)."""
+    root = tmp / case
+    origin, seed, repo, home = root / "origin.git", root / "seed", root / "repo", root / "home"
+    root.mkdir(parents=True)
+    _git(root, "init", "-q", "--bare", "-b", "main", str(origin))
+    _git(root, "clone", "-q", str(origin), str(seed))
+    _commit(seed, REG, _spaces([]))
+    _commit(seed, CANDIDATES, "")
+    _git(seed, "push", "-q", "origin", "main")
+    _git(root, "clone", "-q", str(origin), str(repo))
+    _exe(home / "bin" / "ss-env", f'case "$2" in */candidates.py) cp "$4" {root}/read.json ;; esac')
+    _exe(root / "path" / "fly", "echo '[]'")  # no workspace is running, so no claim is asked about
+    return root, repo, seed
+
+
+def _ticked(root: Path) -> str:
+    """One tick, as cron runs it; the workspaces.json it read (empty: candidates.py never ran)."""
+    read = root / "read.json"
+    read.unlink(missing_ok=True)
+    env = {**GIT_ENV, "PATH": f"{root / 'path'}:{os.environ['PATH']}", "HOME": str(root / "home"),
+           "OPS_REPO": str(root / "repo"), "OPS_FINISHER_SLEEP": "0"}  # fmt: skip
+    subprocess.run([str(BIN / "ops-finisher-tick")], env=env, check=True, timeout=120)  # noqa: S603 - the script under test
+    return read.read_text() if read.exists() else ""
+
+
+def _tick_log(root: Path) -> str:
+    return (root / "home" / "logs" / "finisher-tick.log").read_text()
+
+
+def _switch_on(seed: Path) -> str:
+    """A merged change that switches a kind on; returns its commit."""
+    newer = _commit(seed, REG, _spaces(["memo"]))
+    _git(seed, "push", "-q", "origin", "main")
+    return newer
+
+
+def test_the_tick_brings_a_main_behind_origin_forward_then_reads_the_newer_workspaces_json(tmp_path: Path) -> None:
+    root, repo, seed = _smd_ops(tmp_path, "tick-behind")
+    old = _git(repo, "rev-parse", "--short", "HEAD")
+    newer = _switch_on(seed)
+    assert _ticked(root) == _spaces(["memo"])
+    assert _git(repo, "rev-parse", "HEAD") == newer
+    assert f"checkout {old} -> {newer[:7]}" in _tick_log(root)
+
+
+def test_the_tick_moves_the_detached_head_triage_leaves_and_reads_the_newer_workspaces_json(tmp_path: Path) -> None:
+    root, repo, seed = _smd_ops(tmp_path, "tick-detached")
+    _git(repo, "checkout", "-q", "--detach", "origin/main")  # as bin/ops-triage leaves it, hourly
+    newer = _switch_on(seed)
+    assert _ticked(root) == _spaces(["memo"])
+    assert _git(repo, "rev-parse", "HEAD") == newer
+    assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD") == "HEAD"  # still detached, as triage keeps it
+
+
+def test_the_tick_never_moves_a_checkout_with_a_changed_tracked_file_and_still_runs_on_it(tmp_path: Path) -> None:
+    root, repo, seed = _smd_ops(tmp_path, "tick-dirty")
+    before = _git(repo, "rev-parse", "HEAD")
+    (repo / CANDIDATES).write_text("# a person's edit\n")
+    _switch_on(seed)
+    assert _ticked(root) == _spaces([])  # ran, on the checkout as it is
+    assert _git(repo, "rev-parse", "HEAD") == before
+    assert (repo / CANDIDATES).read_text() == "# a person's edit\n"
+    assert "checkout not moved (checkout has changes to tracked files), running on" in _tick_log(root)
+
+
+def _on_a_branch(repo: Path) -> None:
+    _git(repo, "checkout", "-q", "-b", "wip", "--track", "origin/main")  # its own pull would land
+
+
+def _main_ahead(repo: Path) -> None:
+    _commit(repo, "operator/local.py", "y = 2\n")
+
+
+def _detached_off_main(repo: Path) -> None:
+    _git(repo, "checkout", "-q", "--detach")
+    _commit(repo, "operator/x.py", "z = 3\n")
+
+
+def test_the_tick_never_moves_a_branch_a_commit_of_its_own_or_a_head_off_main_and_still_runs(tmp_path: Path) -> None:
+    for case, change, why in (("tick-branch", _on_a_branch, "checkout is on wip, not main"),
+                              ("tick-ahead", _main_ahead, "main has commits origin/main does not"),
+                              ("tick-off-main", _detached_off_main, "detached HEAD has commits origin/main does not")):  # fmt: skip
+        root, repo, seed = _smd_ops(tmp_path, case)
+        change(repo)
+        before = _git(repo, "rev-parse", "HEAD")
+        _switch_on(seed)
+        assert _ticked(root) == _spaces([]), case
+        assert _git(repo, "rev-parse", "HEAD") == before, case
+        assert f"checkout not moved ({why}), running on" in _tick_log(root), case
+
+
+def test_a_failed_fetch_never_stops_the_tick(tmp_path: Path) -> None:
+    """Within a day of a good fetch it runs on main's commit (the helper's note); past a day, or never fetched,
+    it says so and still runs: the tick never stops finishing jobs because GitHub cannot be reached."""
+    root, repo, _ = _smd_ops(tmp_path, "tick-offline")
+    assert _ticked(root) == _spaces([])  # online: fetched, and the good fetch recorded
+    _break_origin(repo)
+    assert _ticked(root) == _spaces([])
+    assert f"fetch failed, running on {_git(repo, 'rev-parse', '--short', 'HEAD')}" in _tick_log(root)
+    root, repo, _ = _smd_ops(tmp_path, "tick-never-fetched")
+    _break_origin(repo)
+    assert _ticked(root) == _spaces([])
+    assert "checkout not moved (fetch failed, and no fetch has worked for a day), running on" in _tick_log(root)
