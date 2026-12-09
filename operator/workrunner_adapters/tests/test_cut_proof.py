@@ -107,11 +107,11 @@ def test_against_source_a_cut_with_two_pages_swapped_differs(tmp_path: Path) -> 
 
 def test_against_source_a_cut_with_a_page_blanked_differs(tmp_path: Path) -> None:
     """(b) A cut page that came out blank is told from its source."""
-    import pymupdf
-
     from workrunner_adapters import chron_records
 
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
     source = _source(tmp_path)
+
     asked = [(source, [2, 7, 9])]
     cut, blanked = tmp_path / "cut.pdf", tmp_path / "blanked.pdf"
     chron_records.cut_pdf(asked, cut)
