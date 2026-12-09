@@ -275,3 +275,20 @@ def test_a_spent_casefile_month_queues_under_the_setting(seat_cf, tmp_path, lift
     b.casefile._now = lambda: datetime.now(timezone.utc)
     cf.deliver_with_lines(seat_cf)
     assert cf.submit(b, message_ref="<again@mail.firm.example>")["accepted"] is True
+
+
+# -- a lane keyed by job_id (records) ------------------------------------------------------------
+
+
+def test_a_lane_keyed_by_job_id_is_written_and_read_back() -> None:
+    """The records lane keys its jobs by ``job_id``, not ``id``: the writer finds the row and the month's
+    read lists it (the read crashed on the seat with KeyError 'id', 2026-12-09)."""
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute("CREATE TABLE records_jobs (job_id TEXT PRIMARY KEY, state TEXT, cents INTEGER, created_at TEXT)")
+    conn.execute(
+        "INSERT INTO records_jobs VALUES ('01JOBRECORDS0000000000000A', 'delivered', 7, '2026-12-02T10:00:00Z')"
+    )
+    assert jm.write(conn, "records", "01JOBRECORDS0000000000000A", {"pages": 3}, None) is True
+    jobs = jm._lane_jobs(conn, "records", "2026-12")
+    assert [(j["job_id"], j["cents"], j["pages"]) for j in jobs] == [("01JOBRECORDS0000000000000A", 7, 3)]
