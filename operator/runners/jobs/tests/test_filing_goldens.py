@@ -1,6 +1,6 @@
 """Every way of filing work into a firm's Smokeball, recorded from today's code.
 
-``goldens/filing/cells.json`` is the committed matrix: nine lanes (the filing
+``goldens/filing/cells.json`` is the committed matrix: eight lanes (the filing
 call each lane makes, ``filing_scenes.py``) by the endings below, each cell
 either recorded in ``goldens/filing/<lane>/<ending>.json`` or declared not
 applicable there with its reason. A cell missing from either side fails

@@ -10,9 +10,10 @@ a SECOND job over the same files and store: what it downloads and pays for
 again is the store's reuse.
 
 The entry points are the contract a refactor keeps (the docstring of
-``test_reader_goldens.py``): ``LitigationRun`` + ``_fetch`` / ``_extract``, ``NegotiationRun._text``, the
-medchron ``StageRun`` stages ``extract.run`` / ``vision.run``, and the demand
-lane's ``preflight.extract_one`` / ``transcribe.run``.
+``test_reader_goldens.py``): ``LitigationRun`` + ``_fetch`` / ``_extract``,
+``NegotiationRun._text``, the medchron ``StageRun`` stages ``extract.run`` /
+``vision.run``, and the demand lane's ``preflight.extract_one`` /
+``transcribe.run``.
 """
 
 from __future__ import annotations
