@@ -24484,6 +24484,29 @@
         }
       }
     ],
+    "job_measures_record": [
+      {
+        "reply": {
+          "error": "ValueError",
+          "message": "job_measures_record: unknown lane None",
+          "ok": false
+        },
+        "request": {
+          "action": "job_measures_record"
+        }
+      },
+      {
+        "reply": {
+          "error": "ValueError",
+          "message": "job_measures_record: unknown lane None",
+          "ok": false
+        },
+        "request": {
+          "action": "job_measures_record",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
     "job_note_send": [
       {
         "reply": {
@@ -26470,6 +26493,24 @@
         {
           "action": "str",
           "job_id": "str"
+        }
+      ]
+    },
+    "job_measures_record": {
+      "replies": [
+        {
+          "error": "str",
+          "message": "str",
+          "ok": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
         }
       ]
     },
