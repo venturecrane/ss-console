@@ -84,7 +84,7 @@ def _case(tmp: Path, case: str) -> Path:
     (folder / "request.txt").write_text("Please prepare a medical chronology.")
     for part in ("base", "examples"):
         (folder / "library" / part).mkdir(parents=True)
-        (folder / "library" / part / f"{part}.docx").write_bytes(b"PK firm")
+        (folder / "library" / part / f"{part}.docx").write_bytes(kind.SHORT_FORM_BASE if part == "base" else b"PK firm")
     if case == "update":
         (folder / "delivered").mkdir()
         rows = {r["id"]: r["cells"] for r in KEY["update"]["must_stay_byte_identical"]}

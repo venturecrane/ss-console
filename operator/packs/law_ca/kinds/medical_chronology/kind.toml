@@ -7,8 +7,10 @@ kind = "medical_chronology"
 # under it; one already past ``whose`` when it lands goes to help, as the frame refuses new steps behind a
 # job's place (workrunner/core/versions.py). A job planned on the retired gist method goes to help at its
 # next step after planning (method_retired).
-version = 2
-resumes_from = [1]
+# Version 3 adds ``measure`` (measure.py) after ``check``: a job already past ``check`` when it lands goes to help,
+# as the frame refuses a new step behind a job's place, so no job files unmeasured.
+version = 3
+resumes_from = [1, 2]
 plugin = "plugin.py"
 max_attempts = 2
 retry_backoff_s = 0
@@ -76,6 +78,9 @@ text = "the new records to add: we found no records on the matter that the chron
 [questions.named_file_not_read]
 text = "a file your request names: it is on the matter, but we could not open it (it may be in a form we cannot read, or it could not be downloaded). Please file a PDF copy of it on the matter, or reply yes to go ahead without it."
 
+[stops.base_not_short_form]
+text = "The firm's chronology base in its Document Library is not in the short form (a portrait page with the sections Records Reviewed and Limitations, Treatment Timeline, a Past Treatment History table, a Diagnostic Highlights table, a two-column Medical Summary and an Exhibit List), so nothing was read. The reason names what the base lacks."
+
 [stops.named_file_not_read]
 text = "The firm's request names a file that could not be opened, and its answer was not a plain yes to going ahead without it."
 
@@ -87,6 +92,12 @@ text = "This chronology was planned on a way of making chronologies that has bee
 
 [stops.entry_held]
 text = "An entry of the chronology still states something its visit's pages do not, after one correction, so nothing was filed. The reason names the visit and what was not found."
+
+[stops.bar_not_met]
+text = "Measured on a sample of its visits, the chronology did not meet the bar (under 1% of key facts missing and under 1% of sentences wrong), after one repair round where the misses alone were over it. Nothing was filed. The reason gives the counts and names the misses."
+
+[stops.measure_void]
+text = "The chronology's measure against the bar could not count: a reader left no usable answer, or the sentence planted as a control was not found missing by both readers. Nothing was filed."
 
 [stops.work_failed]
 text = "A reading, writing or checking run did not finish: it ran out of time or budget, failed, or left no usable result."
@@ -238,13 +249,23 @@ after = ["pages", "whose", "labels", "visits", "write", "revise"]
 check = true
 timeout_s = 28800
 
+# The chronology measured against the bar on a sample of its visits: two readers per chunk, code's counts, a
+# planted control, one repair round through the reviser (measure.py). Nothing after it runs unless MET.
+[[step]]
+id = "measure"
+mode = "agent"
+paid = true
+after = ["pages", "visits", "merge", "revise", "check"]
+check = true
+timeout_s = 28800
+
 # Code decides every citation and value; it pays only for the image reads it asks for.
 [[step]]
 id = "cite"
 mode = "agent"
 paid = true
 reads = ["matter"]
-after = ["pages", "whose", "write", "check"]
+after = ["pages", "whose", "write", "check", "measure"]
 check = true
 timeout_s = 7200
 
@@ -259,6 +280,6 @@ timeout_s = 3600
 id = "file"
 mode = "code"
 reads = ["matter", "revise", "client_name"]
-after = ["pages", "read", "whose", "labels", "visits", "facts", "write", "revise", "check", "cite", "exhibits"]
+after = ["pages", "read", "whose", "labels", "visits", "facts", "write", "revise", "check", "measure", "cite", "exhibits"]
 effects = ["file_document"]
 timeout_s = 600

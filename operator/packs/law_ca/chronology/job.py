@@ -2,7 +2,8 @@
 
 Steps (kind.toml declares them; this module and its neighbours run them):
 
-1. ``library`` (code): no chronology base or no example in the firm's Document Library asks for them.
+1. ``library`` (code): no chronology base or no example in the firm's Document Library asks for them; a base
+   not in the short form (short_form.py) goes to SMD, ``base_not_short_form``, before anything is read.
 2. ``inventory`` (code) and ``sort`` (agent, one cheap run per group of files): which files are medical
    records or bills (sorting.py); every other file is listed in the review notes, never read.
    ``pages`` (code, unpaid): the allowance check on the records' and bills' pages, then the batch plan
@@ -20,6 +21,8 @@ Steps (kind.toml declares them; this module and its neighbours run them):
    prose writer for a visit with no row); the measured reviser reads each entry written from rows again
    against the chunks its facts were read from, its additions checked and inserted by code (visit_revise.py);
    ``check`` runs the page check on prose entries and builds the table's rows (visit_write.py).
+   ``measure``: the chronology measured against the bar on a sample of its visits by two readers and code, with
+   one repair round; nothing below runs unless it is MET (measure.py).
 7. ``cite``, 8. ``exhibits``, 9. ``file`` (code; ``cite`` pays for its image reads): finish.py.
 
 An update (input ``revise``) plans only the files the covered record lacks and inserts its rows into the
@@ -37,7 +40,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import common, filing, finish, pages, plan, reading, sorting, whose
+from packs.law_ca.chronology import common, filing, finish, measure, pages, plan, reading, short_form, sorting, whose
 from packs.law_ca.chronology import visit_facts, visit_revise, visit_steps, visit_write
 from workrunner.api import Ask, CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
@@ -51,11 +54,15 @@ def _revising(ctx: Ctx) -> bool:
 
 
 def library(ctx: Ctx) -> Outcome:
-    """Code decides before any paid work: no accepted base, or no accepted example, asks the firm."""
+    """Code decides before any paid work: no accepted base, or no accepted example, asks the firm; a base that is
+    not in the short form goes to SMD (short_form.py), before anything is read."""
     held = ctx.read("library", {"matter": _matter(ctx)})
     base, examples = int(held.get("base") or 0), int(held.get("examples") or 0)
     if base == 0 or examples == 0:
         return Ask("example_needed")
+    lacks = short_form.check_base(Path(str(ctx.read("firm_base", {"matter": _matter(ctx)})["path"])))
+    if lacks:
+        return NeedHelp(short_form.STOP, tried=lacks)
     return Done({"base": base, "examples": examples})
 
 
@@ -210,7 +217,7 @@ def whose_step(ctx: Ctx) -> Outcome:
 
 #: The steps after planning: a job planned on a method this code no longer has goes to a person at the first.
 AFTER_PLANNING = frozenset(
-    {"read", "whose", "labels", "visits", "facts", "merge", "write", "revise", "check", "cite", "file"}
+    {"read", "whose", "labels", "visits", "facts", "merge", "write", "revise", "check", "measure", "cite", "file"}
 )
 
 
@@ -233,6 +240,7 @@ class Chronology:
             "write": visit_write.write_visits,
             "revise": visit_revise.revise_step,
             "check": visit_write.check_visits,
+            "measure": measure.measure_step,
             "cite": lambda ctx: finish.cite_step(ctx, self.words),
             "exhibits": lambda ctx: finish.exhibits_step(ctx, self.words),
             "file": lambda ctx: filing.file_step(ctx, self.words),

@@ -12,7 +12,7 @@ import pytest
 
 from packs.law_ca.chronology import common, visit_revise as vr
 from packs.law_ca.tests import chron_support as cs, visit_support as vs
-from workrunner.api import Done
+from workrunner.api import Done, NeedHelp
 
 
 #: The reviser's system text as measured (the workspace's copy B, 2026-12-07), word for word.
@@ -47,9 +47,11 @@ def test_a_prose_entry_is_not_sent_to_the_reviser(tmp_path: Path, monkeypatch: p
     assert [k for k, _ in ctx.calls if k.startswith("revise:")] == ["revise:v002:0.0", "revise:v003:0.0"]
 
 
-def test_the_flow_runs_no_page_check_so_a_value_no_page_prints_is_not_held_there(
+def test_the_flow_runs_no_page_check_so_a_value_no_page_prints_is_held_by_the_bar_instead(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Copy B ran no page check after the reviser, and neither does the flow; since 2026-12-08 the bar's measure
+    reads every entry it samples against its pages, so a sentence no page prints holds the job there."""
     wrong = {
         **vs.FACTS,
         (vs.ED, 1): [*vs.FACTS[(vs.ED, 1)], {"cat": "vital", "fact": "temperature 103.9", "value": "103.9"}],
@@ -57,7 +59,8 @@ def test_the_flow_runs_no_page_check_so_a_value_no_page_prints_is_not_held_there
     monkeypatch.setattr(vs, "FACTS", wrong)
     ctx = vs.Ctx(tmp_path)
     step, outcome = cs.run(ctx)
-    assert step == "file" and isinstance(outcome, Done), (step, outcome)
+    assert step == "measure" and isinstance(outcome, NeedHelp) and outcome.stop_code == "bar_not_met", outcome
+    assert "Temperature 103.9." in outcome.tried
     assert not [k for k, _ in ctx.calls if k.startswith("repair:")] and ctx.results["check"]["checked"] == {}
 
 
@@ -77,6 +80,7 @@ ICE = {"heading": "Treatment Given", "text": "Ice pack applied to the neck.", "f
 
 def test_a_proposed_addition_is_inserted_under_its_heading_cited_to_its_page_by_code(tmp_path: Path) -> None:
     ctx = vs.Ctx(tmp_path)
+    vs.measure_passes(ctx)  # ICE is invented: no page of the made-up matter prints it
     ctx.over["revise:"] = _proposing(ICE, dict(ICE))  # proposed twice: inserted once
     step, outcome = cs.run(ctx)
     assert step == "file" and isinstance(outcome, Done), (step, outcome)
@@ -96,6 +100,7 @@ def test_an_addition_stating_a_number_its_page_does_not_print_is_dropped_whole(t
     off = {"heading": "Findings", "text": "Lungs clear.", "file": vs.PT, "p": [1]}  # a page this visit's chunk lacks
     odd = {"heading": "Billing", "text": "Seen in the clinic.", "file": vs.ED, "p": [1]}  # no such heading
     ctx.over["revise:v001"] = {"additions.json": {"additions": [wrong, off, odd, ICE]}}
+    vs.measure_passes(ctx)  # ICE is invented: no page of the made-up matter prints it
     step, outcome = cs.run(ctx)
     assert step == "file" and isinstance(outcome, Done), (step, outcome)
     entry = ctx.results["revise"]["entry_texts"]["v001"]

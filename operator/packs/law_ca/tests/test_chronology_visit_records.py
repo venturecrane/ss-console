@@ -87,7 +87,7 @@ def test_cite_reads_what_it_read_before_the_method_and_every_billed_line_reaches
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     decl = declaration.load(cs.KIND / "kind.toml")
-    assert next(s.after for s in decl.steps if s.id == "cite") == ("pages", "whose", "write", "check"), (
+    assert next(s.after for s in decl.steps if s.id == "cite") == ("pages", "whose", "write", "check", "measure"), (
         "cite's inputs as declared before the method's own steps"
     )
     base = vs.read_answer

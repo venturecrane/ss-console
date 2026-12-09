@@ -227,7 +227,10 @@ class ChronSeat:
         return {"ok": True, "files": len(self.matter()), "not_read": list(self.unpulled)}
 
     def op_library(self, kind: str, base_dir: str, examples_dir: str) -> dict[str, Any]:
-        (Path(base_dir) / "base - firm - 1.docx").write_bytes(b"PK base")
+        # A made-up base in the short form: the law pack's chronology reads it before anything else.
+        from packs.law_ca.tests.chron_support import SHORT_FORM_BASE
+
+        (Path(base_dir) / "base - firm - 1.docx").write_bytes(SHORT_FORM_BASE)
         for n in range(self.examples):
             (Path(examples_dir) / f"example - any set - firm - {n + 1}.docx").write_bytes(b"PK example")
         return {"ok": True, "base": 1, "examples": self.examples}
