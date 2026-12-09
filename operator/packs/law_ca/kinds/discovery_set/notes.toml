@@ -26,5 +26,32 @@ text = "The independent check did not cover this; review it by hand before it go
 [notes.count_short]
 text = "The set may have fewer requests than the firm's request asked for; count them against the request."
 
+[notes.count_over]
+text = "The set may have more requests than the firm's request asked for; count them against the request."
+
+[notes.set_missing]
+text = "A set the firm's request asked for may not have been made; compare the documents with the request."
+
+[notes.set_not_asked]
+text = "This set may not be one the firm's request asked for; confirm it is wanted before it goes out."
+
+[notes.declaration_missing]
+text = "The set has more than 35 requests and may not carry a declaration for additional discovery; attach one stating the set's count."
+
+[notes.declaration_count_wrong]
+text = "The declaration for additional discovery may not state the number of requests the set has; correct the count before it is served."
+
+[notes.numbering_broken]
+text = "The requests may not be numbered one after another; check for a skipped, repeated or out-of-order number."
+
+[notes.fault_misdirected]
+text = "This admission about fault may not ask about the conduct of the tortfeasor the pleadings name; confirm whose conduct it asks the responding party to admit."
+
+[notes.placeholder_in_paper]
+text = "The set may carry a placeholder where a fact belongs; fill it from the matter's file before it is served."
+
+[notes.request_left_out]
+text = "A request was left out because the matter's file does not hold what it needs; add it by hand if it is wanted."
+
 [notes.unclassified]
 text = "The check raised a concern about this document that it did not name; read it against the matter's file and the firm's examples."
