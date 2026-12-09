@@ -96,6 +96,12 @@ def ensure(conn: sqlite3.Connection, table: str) -> None:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
 
 
+def key_column(conn: sqlite3.Connection, table: str) -> str:
+    """The column a lane's jobs table keys its rows by: ``id`` on most lanes, ``job_id`` on records."""
+    have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+    return "id" if "id" in have else "job_id"
+
+
 def _whole(name: str, value: Any) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError(f"job_measures_record: {name} must be a whole number, 0 or more")
@@ -117,7 +123,8 @@ def write(conn: sqlite3.Connection, lane: str, job_id: str, measures: Mapping[st
     False when the lane has no such job."""
     table = f"{lane}_jobs"
     ensure(conn, table)
-    read = f"SELECT measures_json, limits_json FROM {table} WHERE id = ?"  # noqa: S608 - the table is a job lane's own (JOB_LANES); every value is bound
+    key = key_column(conn, table)
+    read = f"SELECT measures_json, limits_json FROM {table} WHERE {key} = ?"  # noqa: S608 - the table is a job lane's own (JOB_LANES); every value is bound
     row = conn.execute(read, (job_id,)).fetchone()
     if row is None:
         return False
@@ -125,7 +132,7 @@ def write(conn: sqlite3.Connection, lane: str, job_id: str, measures: Mapping[st
     for old, new in ((row[0], measures), (row[1], limits)):
         base = json.loads(old) if old else {}
         merged.append(json.dumps({**base, **dict(new)}, sort_keys=True) if new else old)
-    update = f"UPDATE {table} SET measures_json = ?, limits_json = ? WHERE id = ?"  # noqa: S608 - the table is a job lane's own (JOB_LANES); every value is bound
+    update = f"UPDATE {table} SET measures_json = ?, limits_json = ? WHERE {key} = ?"  # noqa: S608 - the table is a job lane's own (JOB_LANES); every value is bound
     conn.execute(update, (*merged, job_id))
     return True
 
@@ -189,7 +196,7 @@ def _lane_jobs(conn: sqlite3.Connection, lane: str, which: str) -> list[dict[str
     cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
     if not cols or not set(COLUMNS) <= cols:
         return []
-    out = []
+    out, key = [], key_column(conn, table)
     found = f"SELECT * FROM {table} WHERE substr(created_at, 1, 7) = ? ORDER BY created_at"  # noqa: S608 - the table is a job lane's own (JOB_LANES); every value is bound
     for r in conn.execute(found, (which,)):
         row = dict(r)
@@ -197,7 +204,7 @@ def _lane_jobs(conn: sqlite3.Connection, lane: str, which: str) -> list[dict[str
         pages = row.get("pages") if lane == "medchron" and row.get("pages") else measures.get("pages")
         job = {
             "lane": lane,
-            "job_id": row["id"],
+            "job_id": row[key],
             "kind": row.get("document_class") or lane,
             "state": row.get("state"),
             "queued": row.get("created_at"),
