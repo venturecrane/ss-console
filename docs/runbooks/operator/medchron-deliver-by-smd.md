@@ -125,8 +125,9 @@ approved by SMD: ...`), no daemon woken and no queue marker. `decline <job_id>
 --by NAME` ends it `failed` (run code `allowance_declined`), nothing to the
   firm. `approved` prints the pages approved, as an integer.
 - **Approve-standing** (`approve-standing <job_id> <need> <pages> <left>`), on a
-  seat whose chronology settings carry `chronology_package_page_overage:
-  proceed` only (refused elsewhere): the same approval file and billable row as
+  seat whose chronology settings carry
+  `chronology_package_page_overage: proceed` only (refused elsewhere): the same
+  approval file and billable row as
   `approve`, for the job's pages past the allowance in all, attributed to
   `standing setting chronology_package_page_overage: proceed`, never a person.
   The wait is recorded first and left at once (the broker admits an approval
