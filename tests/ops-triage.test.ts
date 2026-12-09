@@ -74,7 +74,7 @@ async function holdLock(lock: string, since: number): Promise<ChildProcess> {
   })
   holders.push(holder)
   await new Promise<void>((resolve, reject) => {
-    holder.stdout!.once('data', () => resolve())
+    holder.stdout.once('data', () => resolve())
     holder.once('exit', () => reject(new Error('the lock holder exited')))
   })
   return holder

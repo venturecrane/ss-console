@@ -823,7 +823,7 @@ esac
       stdio: ['ignore', 'pipe', 'inherit'],
     })
     holders.push(holder)
-    await new Promise<void>((resolve) => holder.stdout!.once('data', () => resolve()))
+    await new Promise<void>((resolve) => holder.stdout.once('data', () => resolve()))
     execFileSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick')], {
       env: t.env,
       stdio: 'pipe',
