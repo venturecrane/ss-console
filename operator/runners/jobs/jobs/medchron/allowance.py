@@ -365,7 +365,9 @@ def plan_approve(d: Any, job_id: str, *, by: str, pages: int | None) -> dict[str
     }
 
 
-def _plan_workspace_approve(d: Any, job_id: str, *, n: int, by: str, attempt: int) -> dict[str, Any]:
+def _plan_workspace_approve(
+    d: Any, job_id: str, *, n: int, by: str, attempt: int, actor: str = "smd", who: str = "by SMD"
+) -> dict[str, Any]:
     """A workspace job's approval: no daemon to resume, so the record that puts the job
     back running in the workspace carries the approval, and its audit row is the one the
     overage is billed from.
@@ -382,7 +384,7 @@ def _plan_workspace_approve(d: Any, job_id: str, *, n: int, by: str, attempt: in
         reason = f"workrunner: allowance overage already approved: {have:,} pages"
         return {"job_id": job_id, "already": True, "approved_pages": have, "record": ("running", {"reason": reason})}
     add = n - have
-    reason = f"workrunner: allowance overage approved by SMD: {add:,} pages ({by})"
+    reason = f"workrunner: allowance overage approved {who}: {add:,} pages ({by})"
     return {
         "job_id": job_id,
         "decision": {"decision": "approved", "pages": add, "by": by, "attempt": attempt},
@@ -391,11 +393,45 @@ def _plan_workspace_approve(d: Any, job_id: str, *, n: int, by: str, attempt: in
             {
                 "reason": reason,
                 "allowance_overage": {"pages": add, "by": by},
-                # SMD's step, said so: a run whose overage SMD approved is not one that needed nobody.
-                **run_record.fields_for(d, "release", by="smd", code="allowance_overage"),
+                # Whose step, said so: SMD's, or the firm's standing setting (``approve_standing``).
+                **run_record.fields_for(d, "release", by=actor, code="allowance_overage"),
             },
         ),
     }
+
+
+#: Who approved an overage the firm's standing setting approved (``workspace_broker.job_measures``): the
+#: setting, never a person, on the approval file and the billing row.
+STANDING_BY = "standing setting limits.mode: proceed"
+
+
+def approve_standing(d: Any, job_id: str, *, need: int, pages: int, left: int) -> dict[str, Any]:
+    """A workspace job past the page allowance, on a seat whose firm set ``proceed``: the same approval
+    ``approve`` writes (the approval file and the ``running`` record whose audit row the overage is billed
+    from), for ``need`` pages past the allowance in all, attributed to the setting. The wait is recorded
+    first (``workspace_job.hold_allowance``), as the broker admits an approval only from it, and left at
+    once. Already so when the approvals on file cover ``need``: nothing is written, nothing billed twice.
+    Refused when the seat does not carry the setting. The dollar limits are not touched: the runner checks
+    them before every paid step."""
+    from ..workspace_take import Already
+    from . import workspace_job
+
+    if (d.broker.allowance(exclude_job_id=job_id) or {}).get("overage") != "proceed":
+        raise Refused("this seat's chronology does not carry limits.mode: proceed")
+    if not isinstance(need, int) or isinstance(need, bool) or need <= 0:
+        raise Refused("the pages past the allowance must be a positive integer")
+    if approved_pages(d.job_dir(job_id)) >= need:
+        raise Already(f"job {job_id}'s approvals already cover {need:,} pages past the allowance")
+    try:
+        workspace_job.hold_allowance(d, job_id, by="workrunner", pages=pages, left=left, over=need)
+    except Already:
+        pass  # the wait with these figures is already recorded
+    attempt = int(d._daemon_state(job_id).get("attempts") or 1)
+    p = _plan_workspace_approve(
+        d, job_id, n=need, by=STANDING_BY, attempt=attempt, actor="code", who="by the firm's standing setting"
+    )
+    apply_approve(d, p)
+    return {"ok": True, "job_id": job_id, "approved_pages": approved_pages(d.job_dir(job_id))}
 
 
 def apply_approve(d: Any, p: dict[str, Any]) -> None:

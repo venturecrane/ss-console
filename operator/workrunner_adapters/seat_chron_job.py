@@ -62,13 +62,15 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
-from workrunner_adapters import chron_delivery, chron_records, seat_job, sitting
+from workrunner_adapters import chron_delivery, chron_records, chron_waits, job_measures, seat_job, sitting
 from workrunner_adapters.chron_waits import (
     GATE_STEPS,
     allowance_gate,
     job_pages,
     ALLOWANCE_QUESTION,
     hold_allowance,
+    approve_standing,
+    overage_proceeds,
     refresh_if_new_files,
     resume_waiting,
 )
@@ -216,6 +218,7 @@ def runner_for(
         int(s.facts["limits"]["monthly_budget_usd"] * 1_000_000) - int(s.facts["limits"]["month_cents_used"]) * 10_000
     )
     spend.set_allowance(st, max(month_left - others, 0))
+    spend.set_proceed(st, chron_waits.overage_proceeds(s))  # the seat's limits.mode: proceed (its facts' overage)
     drain.clear(st)  # a sitting that paused for its wall left the flag; this one runs
     cap = int(float(s.facts["limits"]["cap_usd"]) * 1_000_000) // max(len(s.units), 1)
     job_id = intake.submit(
@@ -282,10 +285,19 @@ def run_chron(
     if why:
         return sitting.not_laid_out(s, why)
     end = sit(s, make_worker, tools, pause_at)
+    report_measures(s)
     if not end.startswith(("delivered", "could_not_")):
         # Held, waiting or continued: the seat row carries the job's cost as it stands (the month budget).
         s.note(s.last_marker or "start")
     return end
+
+
+def report_measures(s: Sitting) -> dict[str, Any]:
+    """The chronology's limits as they stood and the pages it reads, on its seat row (job_measures.py), at
+    every sitting's end; its cost reaches the row with each note and its delivery."""
+    pages = s.pages_read if s.pages_read is not None else chron_waits.read_pages(s)
+    limits = job_measures.chronology_limits(s.facts["limits"])
+    return job_measures.report(s.seat, "medchron", s.job_id, limits=limits, measures={"pages": pages})
 
 
 def sit(s: Sitting, make_worker: Callable[[], Worker], tools: chron_records.PdfTools, pause_at: float | None) -> str:
@@ -293,15 +305,7 @@ def sit(s: Sitting, make_worker: Callable[[], Worker], tools: chron_records.PdfT
     pause = sitting.pause_time(pause_at)
     worker = make_worker()
     for unit in s.units:
-        s.gate = None  # each client's job is checked against the seat before it files, with every page so far
-        runner, st, job_id = runner_for(s, unit, worker, tools, ask)
-        runner.start()
-        try:
-            sitting.drive(s, runner, st, job_id, pause)
-        finally:
-            runner.close()
-        end = sitting.ending(s, st, job_id)
-        st.conn.close()
+        end = drive_unit(s, unit, worker, tools, ask, pause)
         if s.doorway is not None and s.doorway.no_space:
             return "no_space"  # held: SMD frees the volume; the next sitting goes on from the same place
         if s.gate == "allowance":
@@ -311,6 +315,30 @@ def sit(s: Sitting, make_worker: Callable[[], Worker], tools: chron_records.PdfT
         if end != "finished":
             return after(s, unit, end)
     return chron_delivery.deliver(s)
+
+
+def drive_unit(
+    s: Sitting, unit: dict[str, Any], worker: Worker, tools: chron_records.PdfTools, ask: str, pause: float
+) -> str:
+    """One client's job driven as far as it goes this sitting; its ending. Past the page allowance on a seat
+    whose firm set ``proceed`` (chron_waits ``overage_proceeds``), the setting's approval is recorded once and
+    the job driven again at once: it never waits for SMD (2026-12-08, the Captain's standing rule)."""
+    for turn in (1, 2):
+        s.gate = None  # each client's job is checked against the seat before it files, with every page so far
+        runner, st, job_id = runner_for(s, unit, worker, tools, ask)
+        runner.start()
+        try:
+            sitting.drive(s, runner, st, job_id, pause)
+        finally:
+            runner.close()
+        end = sitting.ending(s, st, job_id)
+        st.conn.close()
+        over = s.gate == "allowance" or end == f"needs_firm:{ALLOWANCE_QUESTION}"
+        if not (turn == 1 and over and overage_proceeds(s)):
+            return end
+        if not approve_standing(s, job_pages(s) if s.gate == "allowance" else None):
+            return end  # the seat refused or could not be read: the wait, as without the setting
+    return end
 
 
 def after(s: Sitting, unit: dict[str, Any], end: str) -> str:

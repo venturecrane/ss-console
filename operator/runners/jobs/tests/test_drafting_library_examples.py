@@ -26,7 +26,13 @@ import pytest
 
 import library_testkit as lt
 from operator_connector_sdk.library import EXAMPLE, STYLES, Entry, MemoryLibrary
-from operator_connector_sdk.library.ledger import TYPED_EXAMPLE_KINDS, AcceptanceInvalid, Ledger
+from operator_connector_sdk.library.ledger import (
+    TYPED_EXAMPLE_KINDS,
+    AcceptanceInvalid,
+    Ledger,
+    dump_ledger,
+    parse_ledger,
+)
 from operator_connector_sdk.library.caller import EXAMPLES, record_problems
 from jobs.drafting import compose, firm_rules, library_examples as LE, library_pick, set_items
 from jobs.drafting.outcome import DraftingFailed
@@ -117,6 +123,18 @@ def test_an_untyped_example_never_stands_in_for_a_typed_unit():
     untyped = replace(_ex(MemoryLibrary(), "lib-any", RESPONSE, SROG), set_type=None)
     assert LE.candidates(Ledger(entries=(untyped,)), RESPONSE, RFA, None) == []
     assert LE.candidates(Ledger(entries=(untyped,)), RESPONSE, None, None) == [untyped]
+
+
+def test_a_retired_example_is_never_picked_and_the_ledger_carrying_it_still_reads(tmp_path, spec, lib):
+    """SMD retired an old example (establish_intake/library_retire.py, 2026-12-08): it sits in the ledger's
+    superseded list with who, when and why, and no draft follows it; the ledger is still read."""
+    kept, old = _ex(lib, "lib-kept", RESPONSE, RFA), _ex(lib, "lib-old", RESPONSE, RFA)
+    mark = {"by": "Pat SMD", "at": "2026-12-08T17:00:00Z", "why": "an old format"}
+    ledger = Ledger(entries=(kept,), superseded=(replace(old, retired=mark),))
+    assert LE.candidates(ledger, RESPONSE, RFA, None) == [kept]
+    lt.install(spec, kept)
+    with_retired = parse_ledger(dump_ledger(ledger))
+    assert with_retired.superseded[0].retired == mark and with_retired.entries == (kept,)
 
 
 def test_the_matter_attorneys_own_example_comes_first(tmp_path, spec, lib, monkeypatch):

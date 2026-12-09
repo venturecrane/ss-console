@@ -45,6 +45,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workrunner_adapters import job_measures
 from workrunner_adapters.dry_sitting import FINISH
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_doorway import NOTHING_SENT
@@ -137,14 +138,24 @@ def limits_refusal(seat: SeatCall, job_id: str, env: dict[str, Any], record: dic
     limits, extra = facts["limits"], int(approved["approved_pages"])
     pages = sum(len(r["pages"]) for r in record.get("read") or [])
     left = int(limits["pages_left"])
+    if pages > max(left, 0) + extra and limits.get("overage") == "proceed":
+        # The firm's standing setting: the pages past the allowance approved on the seat, never a wait.
+        need = pages - max(left, 0)
+        got = seat("chron_approve_standing", {"job": job_id, "need": need, "pages": pages, "left": max(left, 0)})
+        again = seat("chron_approved", {"job": job_id}) if got.get("ok") else {}
+        extra = int(again["approved_pages"]) if again.get("ok") else extra
     if pages > max(left, 0) + extra:
         over = pages - max(left, 0) - extra
         seat("chron_hold_allowance", {"job": job_id, "pages": pages, "left": max(left, 0), "over": over})
         return f"waiting_allowance:{pages}_pages,{left}_left,{extra}_approved"
+    stood = job_measures.chronology_limits(limits)
+    job_measures.report(seat, "medchron", job_id, limits=stood, measures={"pages": pages})
+    if limits.get("overage") == "proceed":
+        return None  # the seat's limits.mode: proceed: the finish files; the read derives what it passed
     cents = int(record.get("cents") or 0)
-    if cents > round(float(limits["cap_usd"]) * 100):
+    if cents > stood["cap_cents"]:
         return "cost_limit:per_job_cap"
-    if cents > round(float(limits["monthly_budget_usd"]) * 100) - int(limits["month_cents_used"]):
+    if cents > stood["budget_cents"] - stood["month_cents_used"]:
         return "cost_limit:monthly_budget"
     return None
 

@@ -34,7 +34,12 @@ def test_three_visits_go_from_their_pages_to_a_filed_chronology(tmp_path: Path) 
     }, "two sessions of one page are two visits; the picture continues the second"
     rows = vs.rows_filed(ctx)
     assert [r[0] for r in rows] == ["03/04/2025", "04/02/2025", "04/09/2025"]
-    assert [r[3] for r in rows] == [f"{vs.ED} pp. 1-2", f"{vs.PT} p. 1", f"{vs.PT} pp. 1-2"]
+    assert [r["cells"][3] for r in ctx.results["cite"]["rows"]] == [
+        f"{vs.ED} pp. 1-2",
+        f"{vs.PT} p. 1",
+        f"{vs.PT} pp. 1-2",
+    ]
+    assert [r[3] for r in rows] == ["(Exhibit 1 - p. 1-2)", "(Exhibit 2 - p. 1)", "(Exhibit 2 - p. 1-2)"]
     assert "Neck pain 6 of 10" in rows[1][2] and "Neck pain 4 of 10" not in rows[1][2], "a session's own lines"
     assert not [r for r in rows if "FILE:" in r[2]], "the Source cell carries the pages, the summary none"
     assert "range of motion improved by 10 degrees" in rows[2][2], "the transcribed picture is read for facts"
@@ -74,7 +79,7 @@ def test_a_job_planned_on_the_retired_method_goes_to_a_person_at_its_next_step(
 
 def test_a_held_job_of_version_one_resumes_unless_it_stood_past_whose(tmp_path: Path) -> None:
     decl = declaration.load(cs.KIND / "kind.toml")
-    assert decl.version == 3 and decl.resumes_from == (1, 2)
+    assert decl.version == 4 and decl.resumes_from == (1, 2, 3)
     st = store.Store(tmp_path / "state.db")
     registry = Registry([cs.KIND.parent])
     inputs = {"matter": "FX-0412", "ask": "a chronology", "client_name": "Dana Whitcombe", "pages_left": 10}
@@ -180,7 +185,8 @@ def test_care_no_visit_took_is_read_as_an_undated_entry_filed_last_with_no_date_
     assert [(v["vid"], v["date"]) for v in ctx.results["visits"]["visits"]][-1] == ("u001", None)
     rows = vs.rows_filed(ctx)
     assert [r[0] for r in rows] == ["03/04/2025", "04/02/2025", "04/09/2025", "Date not stated"]
-    assert "range of motion improved by 10 degrees" in rows[-1][2] and rows[-1][3] == f"{vs.PT} p. 2"
+    assert "range of motion improved by 10 degrees" in rows[-1][2]
+    assert ctx.results["cite"]["rows"][-1]["cells"][3] == f"{vs.PT} p. 2"
     assert not [c for c in ctx.results["cite"]["checks"] if c["row"] == 4 and c["field"] == "date"]
 
 
@@ -250,7 +256,7 @@ def test_a_visit_with_no_row_whose_pages_carry_care_is_written_by_the_prose_writ
     assert entry.splitlines()[:2] == ["03/04/2025", "NORTHGATE MEDICAL CENTER | Chief Complaint & History"]
     rows = vs.rows_filed(ctx)
     assert rows[0][0] == "03/04/2025" and "Neck pain after a rear-end collision." in rows[0][2]
-    assert rows[0][3] == f"{vs.ED} p. 1"
+    assert ctx.results["cite"]["rows"][0]["cells"][3] == f"{vs.ED} p. 1" and rows[0][3] == "(Exhibit 1 - p. 1)"
     assert ctx.results["cite"]["not_written"] == []
 
 

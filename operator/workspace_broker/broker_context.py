@@ -35,6 +35,9 @@ import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
+#: The variable the broker's process is given its customer.yaml path in (``Broker.customer_path``).
+CUSTOMER_YAML_ENV = "SMD_CUSTOMER_YAML"
+
 if TYPE_CHECKING:
     from .agentmail_ops import AgentMailOps
     from .audit_ledger import LedgerWriter

@@ -88,7 +88,17 @@ def _run(tmp: Path, seat: FakeSeat, mode: str) -> str:
 def test_a_finished_job_files_once_then_stops_then_delivers_dry_run_then_confirm(tmp_path: Path) -> None:
     seat = FakeSeat()
     assert _run(tmp_path, seat, "ok") == "delivered"
-    assert seat.ops == ["envelope", "pull_matter", "library", "rules", "file", "stop", "deliver:dry", "deliver:confirm"]
+    assert seat.ops == [
+        "envelope",
+        "pull_matter",
+        "library",
+        "rules",
+        "file",
+        "measures",
+        "stop",
+        "deliver:dry",
+        "deliver:confirm",
+    ]  # fmt: skip (``measures``: the cap the job ran under, on its seat row: workrunner_adapters/job_measures.py)
 
 
 def test_a_question_for_the_firm_files_nothing_and_sends_nothing(tmp_path: Path) -> None:
@@ -126,7 +136,7 @@ def test_a_filing_for_another_matter_is_refused_before_the_seat(tmp_path: Path) 
 def test_no_finished_example_waits_on_the_firm_with_nothing_filed_or_sent(tmp_path: Path) -> None:
     seat = FakeSeat(examples=0)
     assert _run(tmp_path, seat, "ok") == "needs_firm:example_needed"
-    assert seat.ops == ["envelope", "pull_matter", "library", "rules"]  # no filing, no stop, no delivery
+    assert seat.ops == ["envelope", "pull_matter", "library", "rules", "measures"]  # no filing, no stop, no delivery
     assert not (tmp_path / "checks").exists()  # and no paid run
 
 
@@ -160,7 +170,7 @@ def test_an_example_added_later_answers_the_question_and_the_job_is_delivered(tm
     assert _run(tmp_path, FakeSeat(examples=0, ref=REF), "ok") == "asked_firm:example_needed"
     later = FakeSeat(examples=1, ref=REF)
     assert _run(tmp_path, later, "ok") == "delivered"
-    assert later.ops == ["envelope", "library", "file", "stop", "deliver:dry", "deliver:confirm"]
+    assert later.ops == ["envelope", "library", "file", "measures", "stop", "deliver:dry", "deliver:confirm"]
 
 
 def test_a_request_with_no_graph_id_on_the_seat_sends_no_note(monkeypatch: Any) -> None:

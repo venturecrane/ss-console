@@ -93,6 +93,8 @@ registry = Registry([tmp / "kinds"])
 if not st.conn.execute("SELECT 1 FROM jobs").fetchone():
     if plan.get("allowance") is not None:
         spend.set_allowance(st, plan["allowance"])
+    if plan.get("proceed"):
+        spend.set_proceed(st, True)
     intake.submit(st, registry, kind="batched", inputs={}, routine_id="r", reply_to="x", now=SystemClock().now())
 runner = Runner(Runtime(st, registry, ports, tmp), slots=1)
 runner.start()

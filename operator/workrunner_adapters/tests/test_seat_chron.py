@@ -52,9 +52,23 @@ def test_a_new_chronology_is_taken_laid_out_filed_once_and_recorded_with_its_fig
     assert _run(tmp_path, seat) == "delivered"
     sends = [o for o in seat.ops if o not in ("chron_progress",)]
     assert sends == [
-        "envelope", "chron_envelope", "chron_facts", "chron_approved", "client_names", "matter_listing", "chron_take", "pull_matter", "library",
-        "rules", "chron_facts", "chron_approved", "file", "chron_deliver:dry", "chron_deliver:confirm",
-    ]  # fmt: skip
+        "envelope",
+        "chron_envelope",
+        "chron_facts",
+        "chron_approved",
+        "client_names",
+        "matter_listing",
+        "chron_take",
+        "pull_matter",
+        "library",
+        "rules",
+        "chron_facts",
+        "chron_approved",
+        "file",
+        "chron_deliver:dry",
+        "chron_deliver:confirm",
+        "measures",
+    ]  # fmt: skip (``measures``: its limits and pages on its row, workrunner_adapters/job_measures.py)
     progress = [a["marker"] for op, a in seat.calls if op == "chron_progress"]
     assert "batches_2_of_2_pages_5" in progress  # the seat's stage note, written as the batches settled
     assert all(re.fullmatch(r"[a-z][a-z0-9_]{0,59}", m) for m in progress)  # every one the seat accepts
@@ -86,6 +100,19 @@ def test_the_kind_is_given_the_client_the_pages_left_and_the_approved_pages_apar
     assert inputs["client_name"] == "Dana Whitcombe" and inputs["client_birth_date"] == "1984-03-17"
     assert inputs["pages_left"] == 3 and inputs["allowance_approved_pages"] == 10  # each as the seat has it
     assert inputs["ask"] == "Please prepare a medical chronology for this matter."
+
+
+def test_the_seats_gap_days_and_the_incident_date_reach_the_kind_and_unset_none_does(tmp_path: Path) -> None:
+    assert _run(tmp_path, ChronSeat()) == "delivered"
+    got = _inputs(tmp_path)
+    assert (got["treatment_gap_days"], got["incident_date"]) == (45, "2025-02-20")
+
+
+def test_a_seat_with_no_gap_days_set_gives_the_kind_none(tmp_path: Path) -> None:
+    seat = ChronSeat()
+    seat.gap_days = None
+    assert _run(tmp_path, seat) == "delivered"
+    assert "treatment_gap_days" not in _inputs(tmp_path)
 
 
 def _inputs(tmp: Path) -> dict:

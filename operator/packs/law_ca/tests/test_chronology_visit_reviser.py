@@ -233,7 +233,7 @@ def test_an_inserted_additions_page_reaches_the_entrys_source_cell(
     step, outcome = cs.run(ctx)
     assert step == "file" and isinstance(outcome, Done), (step, outcome)
     ed = next(r for r in vs.rows_filed(ctx) if "Assessment of cervical strain" in r[2])
-    assert ed[3].endswith("p. 1-2"), ed[3]
+    assert ed[3].endswith("p. 1-2)"), ed[3]
 
 
 def test_a_reviser_run_empty_twice_proposes_nothing_and_the_job_goes_on(tmp_path: Path) -> None:

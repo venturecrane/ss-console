@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 
+from . import job_measures
 from . import hold_class, msgraph_lookup, seat_layout
 from .broker_context import BrokerContext
 from .litigation_intake import initiation_allows
@@ -364,7 +365,7 @@ class RecordsVerbs:
         if budget is None:
             raise Refused("the firm's records budget is not authored on this seat; nothing was queued")
         month, cents = self.month_cents()
-        if cents >= budget:
+        if cents >= budget and not job_measures.lifted():  # the seat's limits.mode: proceed
             raise Refused(BUDGET_SPENT)
         return month, cents
 

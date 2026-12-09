@@ -1,10 +1,9 @@
 """The ``file`` step: the chronology written, the review notes and billing worksheet made, each filed once.
 
-A new chronology's rows go into the writer's document (update.render_new). An update's go into the
-chronology as it stands on the matter now, read at this step, so the firm's own edits since the delivery
-are kept and a document changed while the job ran is inserted into, never overwritten; a row it had that
-would change refuses the filing (``chronology_rows_changed``). The chronology is filed as a new version
-of the firm's file on an update (``revises``); the review notes are filed as the attorney's notes.
+The chronology is the one the ``compose`` step wrote in the firm's short form and code checked (compose.py):
+on an update, into the chronology as it stood on the matter when that step read it, every row it had proven
+unchanged. It is filed as a new version of the firm's file on an update (``revises``); the review notes are
+filed as the attorney's notes.
 
 The result is what the seat's recorder reads: ``covered`` (the files read, each whose every page is in a
 settled batch), ``read`` (the pages read of each), ``pages_read`` (their total: the pages debited) and
@@ -14,12 +13,10 @@ that is billed).
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import finish, pages, paper, update, values, visit_steps
-from packs.law_ca.chronology.table import TableError
-from workrunner.api import Ctx, Done, NeedHelp, Outcome
+from packs.law_ca.chronology import finish, pages, paper, values, visit_steps
+from workrunner.api import Ctx, Done, Outcome
 
 
 def _where(f: dict[str, Any]) -> dict[str, Any]:
@@ -107,15 +104,12 @@ def _duplicates(planned: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _chronology(ctx: Ctx, words: dict[str, str]) -> tuple[bytes, str, str | None]:
-    """The chronology's bytes, its name, and the delivered file it is a new version of (None when new)."""
-    written, rows = finish.written(ctx), ctx.result_of("cite")["rows"]
-    columns = written["columns"]
+    """The chronology's bytes as composed in the firm's short form and checked by code (compose.py), its name,
+    and the delivered file it is a new version of (None when new)."""
+    data = ctx.kept(ctx.result_of("compose")["document"])
     if ctx.inputs().get("revise") is not True:
-        name = words["chronology_file"].format(client=ctx.inputs()["client_name"])
-        return update.render_new(ctx.kept(written["document"]), columns, rows), name, None
-    folder = Path(str(ctx.read("delivered", {"matter": ctx.inputs()["matter"]})["path"]))
-    name = str(written["revises"])
-    data = update.insert((folder / name).read_bytes(), columns, written["date_column"], rows)
+        return data, words["chronology_file"].format(client=ctx.inputs()["client_name"]), None
+    name = str(finish.written(ctx)["revises"])
     return data, name, name
 
 
@@ -149,19 +143,14 @@ def _email(f: dict[str, Any]) -> dict[str, Any]:
 
 
 def _usage(ctx: Ctx) -> int:
-    steps = ("read", "labels", "facts", "write", "revise", "check", "measure", "cite")
+    steps = ("read", "labels", "facts", "write", "revise", "check", "measure", "cite", "compose")
     return sum(int(ctx.result_of(s).get("usage_micros") or 0) for s in steps)
 
 
 def file_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
     revising = ctx.inputs().get("revise") is True
     matter = str(ctx.inputs()["matter"])
-    try:
-        data, name, revises = _chronology(ctx, words)
-    except update.Unchanged as exc:
-        return NeedHelp("chronology_rows_changed", tried=str(exc))
-    except (TableError, OSError) as exc:
-        return NeedHelp("chronology_unreadable", tried=str(exc)[:300])
+    data, name, revises = _chronology(ctx, words)
     suffix = "_update" if revising else ""
     documents = [{**dict(ctx.keep(name, data)), **({"revises": revises} if revises else {})}]
     notes = dict(ctx.keep(words[f"notes_file{suffix}"], paper.review_notes(words, _found(ctx, words))))
