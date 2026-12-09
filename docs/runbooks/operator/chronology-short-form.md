@@ -30,6 +30,15 @@ The result is reported as counts per visit and per matter, with MET or NOT MET. 
 
 The keys and scorers are client material and live only in the client's ops workspace, never in this repo.
 
-## What has been measured
+## The straight story, as of 2026-12-08
 
-The visit-facts method with its reviser met the bar on the keyed matter delivered 2026-12-07: 0.58% of key facts missing, 0.23% of sentences wrong. The earlier method did not: it left most key facts out, and was removed from the kind on 2026-12-08.
+Written because a status said "chronologies are live on the new runner" when the runner could not make the short form.
+
+1. The short-form chronologies the firm has received were made by hand in the firm's ops workspace, by workspace agents following the visit-facts method. The runner made none of them.
+2. The 0.58% missing and 0.23% wrong figures were measured on that hand-made work. The runner's chronology kind has never been scored against a key.
+3. The runner's chronology kind uses the visit-facts method to read the records, but it lays out one table of visits. It has no code for the short form's other sections (records reviewed and limitations, past treatment history, diagnostic highlights, the two-column medical summary, the exhibit list). It was switched on for the firm's workspace on 2026-12-08 on the strength of the method alone; no chronology request ran on it.
+4. Until the short-form layout is built, a chronology request is finished by hand.
+
+## What "live" and "ready" mean for a chronology
+
+The kind has produced the short form, on real records, at the bar. A status about chronologies states the format and the bar, never only that the method is on the seat.
