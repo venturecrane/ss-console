@@ -21,7 +21,8 @@ plain (``--plain-number``) is looked up as a Smokeball matter on the seat, throu
 matter, or a lookup that could not be made, refuses.
 
 Exit codes: 0 sent, already sent, or a dry run / list that succeeded; 1 unknown, failed or no answer
-(printed; run it again); 2 refused (printed).
+(printed; run it again); 2 refused (printed). A live send is refused only by an answer the broker itself
+returned; a seat call that brought no answer back is "no answer", never "refused".
 """
 
 from __future__ import annotations
@@ -190,8 +191,14 @@ def run(a: argparse.Namespace, call: SeatCall) -> int:
     if not a.confirm:
         raise Refused("a live note needs --confirm <digest> from its dry run")
     got = call("note_send", {"request": {**req, "confirm": a.confirm, "recorded_by": a.recorded_by}})
-    if not got.get("ok") and got.get("error") == "no_answer":
-        print("reply: no answer from the seat; run it again with the same words and digest (it never sends twice)")
+    if not got.get("ok"):
+        # No answer came back from the broker (a timeout, a reset, ssh cut off, the request not placed):
+        # the note may have gone, so this is never "refused". note_send is idempotent; asking again with the
+        # same words and digest answers what the first call settled (review fix 1, 2026-12-09).
+        print(
+            f"reply: no answer from the seat ({got.get('error') or 'no answer'}); run it again with the same "
+            "words and digest (it never sends twice)"
+        )
         return 1
     out = _reply(got)
     code, line = ENDINGS.get(

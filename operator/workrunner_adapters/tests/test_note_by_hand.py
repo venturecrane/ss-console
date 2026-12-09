@@ -90,6 +90,21 @@ def test_a_lost_answer_is_asked_again_and_converges(tmp_path: Path, capsys) -> N
     assert "already sent" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("error", ["broker_unreachable", "TimeoutExpired", "request_not_placed", None])
+def test_any_seat_answer_that_is_not_the_brokers_is_no_answer_never_refused(tmp_path: Path, error, capsys) -> None:
+    """FALSIFIER (review fix 1): treat only ``no_answer`` as a lost answer, and a send whose answer was lost
+    to a timeout or a cut-off line is reported REFUSED (exit 2), inviting a second note in other words."""
+    seat = FakeSeat(note_send=[{"ok": False, "error": error}])
+    assert _run(tmp_path, seat, GRAPH, "--confirm", "d" * 64) == 1
+    err = capsys.readouterr()
+    assert "REFUSED" not in err.err and "run it again with the same words and digest" in err.out
+
+
+def test_a_refusal_the_broker_returned_is_refused(tmp_path: Path) -> None:
+    seat = FakeSeat(note_send=[{"ok": True, "reply": {"ok": False, "error": "forbidden", "message": "root only"}}])
+    assert _run(tmp_path, seat, GRAPH, "--confirm", "d" * 64) == 2
+
+
 @pytest.mark.parametrize("outcome,code", [("refused", 2), ("unknown", 1), ("failed", 1)])
 def test_each_other_ending_has_its_exit(tmp_path: Path, outcome: str, code: int) -> None:
     seat = FakeSeat(note_send=[{"ok": True, "reply": {"ok": True, "outcome": outcome, "job_id": "", "why": "x"}}])
@@ -219,6 +234,54 @@ def test_a_seat_connection_that_drops_mid_send_is_no_answer_never_raised() -> No
     seat._placed = _placed_here(seat)  # type: ignore[method-assign]
     seat._root = lambda argv, stdin=b"": subprocess.CompletedProcess(argv, 255, b"", b"")  # type: ignore[method-assign]
     assert seat.op_note_send({"text": "x"}) == {"ok": False, "error": "no_answer"}
+
+
+@contextmanager
+def _silent_broker():
+    """A unix socket that takes the request and never answers (a broker busy reading the mailbox)."""
+    folder = tempfile.mkdtemp(dir="/tmp", prefix="ns")
+    path = os.path.join(folder, "b.sock")
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    srv.bind(path)
+    srv.listen(1)
+    held: list[socket.socket] = []
+    t = threading.Thread(target=lambda: held.append(srv.accept()[0]), daemon=True)
+    t.start()
+    try:
+        yield path
+    finally:
+        for conn in held:
+            conn.close()
+        srv.close()
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _script(sock: str, timeout: str = "1") -> dict[str, Any]:
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, dir="/tmp") as f:
+        json.dump({"action": "note_send", "text": "x"}, f)
+    try:
+        done = subprocess.run(  # noqa: S603 - the test's own python and the fixed script
+            [sys.executable, "-I", "-c", seat_notes.BROKER_SCRIPT, sock, f.name, timeout],
+            capture_output=True,
+            timeout=30,
+            check=False,
+        )
+    finally:
+        os.unlink(f.name)
+    return json.loads(done.stdout.decode().split("@@SEAT@@", 1)[1].splitlines()[0])
+
+
+def test_a_broker_that_took_the_request_and_timed_out_is_no_answer_not_unreachable() -> None:
+    """FALSIFIER (review fix 1): answer ``broker_unreachable`` for any socket error, and a send whose
+    answer timed out after the request reached the broker reads as one that never reached it."""
+    with _silent_broker() as path:
+        got = _script(path)
+    assert got == {"ok": False, "error": "no_answer", "why": "TimeoutError"}
+
+
+def test_only_a_socket_that_will_not_connect_is_broker_unreachable() -> None:
+    got = _script("/nonexistent-ns/b.sock")
+    assert got["ok"] is False and got["error"] == "broker_unreachable"
 
 
 def test_the_preview_op_asks_for_the_send_preview() -> None:

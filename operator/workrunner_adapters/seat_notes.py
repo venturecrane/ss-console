@@ -12,6 +12,9 @@ longer than the broker client's 5 seconds.
 A send is asked once (a write is never repeated here, seat_calls ``READS``). A dropped connection is
 answered ``no_answer``, not raised: the caller asks ``note_send`` again, which answers what the first
 call settled (``already_sent``, ``unknown``), so a lost answer converges and never sends twice.
+``broker_unreachable`` is answered only when the socket would not connect, so nothing reached the broker;
+any failure once the request is on its way (a timeout while the broker reads the mailbox, a reset, a
+cut-off line) is ``no_answer``, because the note may have gone (review fix 1, 2026-12-09).
 """
 
 from __future__ import annotations
@@ -34,21 +37,27 @@ req = json.load(open(req_path, encoding="utf-8"))
 if req.get("action") not in ("note_preview", "note_send"):
     print("@@SEAT@@" + json.dumps({"ok": False, "error": "not_a_note_verb"}))
     raise SystemExit
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(timeout)
 try:
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(timeout)
     s.connect(sock_path)
+except OSError as exc:
+    s.close()
+    print("@@SEAT@@" + json.dumps({"ok": False, "error": "broker_unreachable", "why": type(exc).__name__}))
+    raise SystemExit
+buf = b""
+try:
     s.sendall(json.dumps(req, ensure_ascii=False).encode("utf-8") + b"\n")
-    buf = b""
     while not buf.endswith(b"\n"):
         chunk = s.recv(65536)
         if not chunk:
             break
         buf += chunk
-    s.close()
 except OSError as exc:
-    print("@@SEAT@@" + json.dumps({"ok": False, "error": "broker_unreachable", "why": type(exc).__name__}))
+    print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_answer", "why": type(exc).__name__}))
     raise SystemExit
+finally:
+    s.close()
 try:
     reply = json.loads(buf.decode("utf-8") or "{}")
 except ValueError:
