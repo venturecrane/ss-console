@@ -298,8 +298,13 @@ def _send_msgraph_reply(
     to: str | None = None,
     attachments: list[dict[str, str]] | None = None,
     for_job: dict[str, str] | None = None,
+    asker_only: bool = False,
 ) -> str:
     """Reply in-thread via Microsoft Graph, keyed on the recorded message id.
+
+    ``asker_only`` (review item 3, 2026-12-09) is set by SMD's review release of
+    a records reply, on every part: the broker copies nobody, so the reply goes
+    to the person who asked alone.
 
     ``attachments`` (ADR 0102) is set only by the matter-file path of the relay
     (``shared.matter_file_reply``): broker-spool descriptors, never anything a
@@ -371,6 +376,7 @@ def _send_msgraph_reply(
             # Only an SMD review release of a job's reply (2026-11-06): the
             # broker records it as that job's bound reply, with the send.
             **({"for_job": for_job} if for_job else {}),
+            **({"asker_only": True} if asker_only else {}),
             # The participant fence: a reply's anchor is the email it answers,
             # which every caller took from a verified origin (never a guess).
             anchor={"kind": "graph_message", "graph_message_id": graph_message_id},
@@ -1119,11 +1125,14 @@ def _send_file_continuations(
     *,
     session_id: str,
     matter_ref: str | None,
-) -> None:
+    asker_only: bool = False,
+) -> str:
     """The rest of the files, as further replies in the same thread (ADR 0102).
 
     Code-fixed words; each audited. A failure is told and paged like any failed
-    reply, and stops the rest."""
+    reply, and stops the rest. Returns ``""`` when every part went, else which
+    part failed and why, so a review release never marks its row sent with files
+    missing (review item 9, 2026-12-09)."""
     total = len(prepared.batches)
     for index, batch in enumerate(prepared.batches[1:], start=2):
         text = matter_file_reply.continuation_text(index, total, batch)
@@ -1134,6 +1143,7 @@ def _send_file_continuations(
                 session_id=session_id,
                 matter_ref=matter_ref,
                 attachments=matter_file_reply.Prepared.descriptors(batch),
+                asker_only=asker_only,
             )
         except Exception as exc:  # noqa: BLE001 - told and paged, never raised
             why = str(exc) if isinstance(exc, relay.RelaySendError) else type(exc).__name__
@@ -1143,7 +1153,7 @@ def _send_file_continuations(
                 adapter=_ADAPTER_MSGRAPH,
                 matter_ref=matter_ref,
             )
-            return
+            return f"file part {index} of {total} failed: {why}"
         _emit_reply_event(
             action_type="REPLY_SENT",
             metadata={
@@ -1159,6 +1169,7 @@ def _send_file_continuations(
             matter_ref=matter_ref,
         )
         request_index.record_reply_opening(origin.message_id, text, sent_message_id=sent_id)
+    return ""
 
 
 #: A records reply that must wait for SMD but cannot be released from review on
@@ -1314,6 +1325,9 @@ def _review_one(row: dict[str, Any]) -> None:
             # row cannot send a second completion (A&P, 2026-11-06; records,
             # 2026-11-13).
             for_job=matter_file_review.release_job(row, LANE_SESSION_PREFIX),
+            # A records reply goes to the person who asked alone, every part
+            # (review item 3, 2026-12-09).
+            asker_only=True,
         )
     except Exception as exc:  # noqa: BLE001 - recorded on the row and paged, never resent
         matter_file_review.finish(row, matter_file_review.STATUS_FAILED, note=type(exc).__name__)
@@ -1339,8 +1353,17 @@ def _review_one(row: dict[str, Any]) -> None:
         matter_ref=matter_ref,
     )
     request_index.record_reply_opening(origin.message_id, text, sent_message_id=sent_id)
+    failed = ""
     if len(prepared.batches) > 1:
-        _send_file_continuations(prepared, origin, session_id=session_id, matter_ref=matter_ref)
+        failed = _send_file_continuations(
+            prepared, origin, session_id=session_id, matter_ref=matter_ref, asker_only=True
+        )
+    if failed:
+        # A later part did not go (told and paged above): the row ends failed, never sent,
+        # so the records lane's watch records the job failed rather than delivered with
+        # files missing (review item 9, 2026-12-09). It is never resent from this state.
+        matter_file_review.finish(row, matter_file_review.STATUS_FAILED, note=failed)
+        return
     # Marked sent, and its working drafts (the held ones it superseded
     # included) leave the Drafts folder (working_drafts.finish_sent).
     working_drafts.finish_sent(row, _discard_drafts)

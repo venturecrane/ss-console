@@ -13,7 +13,8 @@ so the seat's own route and the workspace's write the SAME way and there is no s
 * the broker's record (``review``, or the verdict's state) and the daemon's review watch.
 
 The gateway's review sweeper sends the row once it is approved, in the request's own thread, to the
-person who asked and nobody else (``workspace_broker/msgraph_reply_files.people``), and the broker takes
+person who asked and nobody else: no one copied on the request is copied, on any part, with or without
+files (``asker_only``, ``workspace_broker/records_reply``; review item 3, 2026-12-09). The broker takes
 the job's reply-once mark at the first POST (``records_reply``): one email per job, ever.
 """
 

@@ -155,7 +155,9 @@ def _broker_envelope(env: dict) -> dict:
         sys.path[:] = saved_path
 
 
-def test_the_subject_reaches_the_seat_so_a_number_written_only_there_names_the_matter(records) -> None:
+def test_the_subject_reaches_the_seat_so_a_number_written_only_there_names_the_matter(
+    records,
+) -> None:
     """Review item 1 (2026-12-09): the seat reads the matter number from the email's subject and its
     own words (``jobs.records.matter.from_email``). A request whose number is only in its subject was
     told "no matter number" because the submit never carried the subject. Through the real submit and
@@ -168,7 +170,9 @@ def test_the_subject_reaches_the_seat_so_a_number_written_only_there_names_the_m
     (env,) = client.envelopes
     taken = _broker_envelope(env)
     assert taken["subject"] == "Records, 24-0417"
-    assert matters.named(taken.get("subject") or "", taken["request_text"], ["24-0417"]) == ["24-0417"]
+    assert matters.named(taken.get("subject") or "", taken["request_text"], ["24-0417"]) == [
+        "24-0417"
+    ]
 
 
 def test_the_matter_goes_as_the_number_the_email_wrote_never_a_smokeball_id(records) -> None:
@@ -363,6 +367,30 @@ def test_a_lane_row_is_sent_by_the_sweeper_exactly_as_a_turn_row(lane, monkeypat
     assert len(sent) == 2  # never twice
 
 
+def test_a_later_file_part_that_fails_leaves_the_row_failed_never_sent(lane, monkeypatch) -> None:  # noqa: F811 - the lane fixture, imported
+    """Review item 9 (2026-12-09): part 2 of a files reply failed quietly
+    (``_send_file_continuations`` told and paged, then returned) and the row was
+    still marked sent, so the records lane's watch recorded the job delivered
+    with files missing. FALSIFIER: mark the row sent whatever the later parts did."""
+    mod, _d1, sent, _spool, _b = lane
+    real = mod.msgraph_broker.send_reply
+
+    def second_fails(message_id, comment, **kw):
+        if sent:
+            raise mod.msgraph_broker.BrokerError("Graph answered 503")
+        return real(message_id, comment, **kw)
+
+    monkeypatch.setattr(mod.msgraph_broker, "send_reply", second_fails)
+    _lane_row(4)
+    monkeypatch.setattr(rev, "decision", lambda r, **k: "approve")
+    mod._review_once()
+    assert len(sent) == 1
+    (done,) = rev.rows()
+    assert done["status"] == rev.STATUS_FAILED and "part 2 of 2" in done["note"]
+    mod._review_once()
+    assert len(sent) == 1  # never resent
+
+
 def test_a_rejected_lane_row_sends_nothing(lane, monkeypatch) -> None:  # noqa: F811 - the lane fixture, imported
     mod, _d1, sent, _spool, _b = lane
     _lane_row(1)
@@ -386,6 +414,18 @@ def test_a_lane_row_release_names_its_records_job_to_the_broker(lane, monkeypatc
     monkeypatch.setattr(rev, "decision", lambda r, **k: "approve")
     mod._review_once()
     assert [s.get("for_job") for s in sent] == [{"kind": "records_job", "job_id": LANE_JOB}, None]
+
+
+def test_every_part_of_a_released_records_reply_goes_to_the_asker_alone(lane, monkeypatch) -> None:  # noqa: F811 - the lane fixture, imported
+    """Review item 3 (2026-12-09): a records reply goes to the person who asked
+    and nobody else. Every part a review release sends asks the broker for that
+    (``asker_only``); the broker also forces it on the part that names the job.
+    FALSIFIER: send the parts without it and the request's copied staff are copied."""
+    mod, _d1, sent, _spool, _b = lane
+    _lane_row(4, session_id=f"records:{LANE_JOB}")
+    monkeypatch.setattr(rev, "decision", lambda r, **k: "approve")
+    mod._review_once()
+    assert len(sent) == 2 and all(s.get("asker_only") is True for s in sent)
 
 
 def test_a_row_whose_session_names_no_job_names_none(lane, monkeypatch) -> None:  # noqa: F811 - the lane fixture, imported

@@ -7,8 +7,11 @@ In this order, each refusal writing nothing:
    (set at submit from the verified inbound email, never by the model), equal to the envelope's, and still
    the firm's staff now: on ``matter_file_delivery.recipients`` and ``scope.inbound_allow_from``, and typed
    as nothing but firm staff on ``scope.outbound_roster``. The record names no recipient and nobody copied
-   on the request is added. (The broker holds the same rule again when the reply goes,
-   ``workspace_broker/msgraph_reply_files.people``.)
+   on the request is copied, firm staff included (review item 3, 2026-12-09). The broker holds the rule
+   again when the reply goes: it re-vets the sender it fetches itself (``msgraph_reply_files.people`` on
+   the files path, ``scope.inbound_allow_from`` on the words-only path) and copies nobody on a records
+   reply (``msgraph_ops.reply``'s ``asker_only``, set by ``records_reply`` and on every later part by the
+   gateway's review sweeper).
 2. THE MATTER. The one Open or Pending matter the request's own words name, read by code now
    (``seat_view.read``); the record's matter number must be it, and a whole-request answer must be the
    seat's own (no matter number, two of them, one not open).
