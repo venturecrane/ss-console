@@ -54,7 +54,7 @@ set -uo pipefail
 [ -f "$HOME/.fly-tokens" ] && . "$HOME/.fly-tokens"
 REPO="${OPS_REPO:-$HOME/dev/ss-console}"
 reg="${OPS_WORKSPACES_JSON:-$REPO/operator/ops-machine/workspaces.json}"
-here="$(cd "$(dirname "$0")" && pwd)"
+here="$(cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")" && pwd)"
 stamp() { date -u +%FT%TZ; }
 
 # fly, with the workspace-scoped token when smd-ops holds one
@@ -127,10 +127,18 @@ fi
 mkdir -p "$HOME/logs" "$HOME/state"
 exec >>"$HOME/logs/finisher-tick.log" 2>&1
 
-# One tick at a time: a slow wake must not overlap the next run.
-if command -v flock >/dev/null 2>&1; then
-  exec 9>"$HOME/state/finisher-tick.lock"
-  flock -n 9 || { echo "$(stamp) previous tick still running"; exit 0; }
+# One tick at a time: a slow wake must not overlap the next run. The lock is
+# held by bin/ops-lock-run, which runs this script again under it, and by
+# nothing this script starts (fly can leave its background agent running): a
+# lock taken on a shell descriptor was inherited by every command, and the
+# agent kept the triage's lock for two days (2026-12-07). A busy lock says who
+# holds it, and that it is stuck once held past 3 hours.
+if [ "${OPS_FINISHER_TICK_LOCKED:-}" != 1 ]; then
+  OPS_FINISHER_TICK_LOCKED=1 "$here/ops-lock-run" "$HOME/state/finisher-tick.lock" "$0" "$@"
+  rc=$?
+  [ "$rc" -eq 75 ] || exit "$rc"
+  echo "$(stamp) previous tick still running: lock $("$here/ops-lock-run" --held "$HOME/state/finisher-tick.lock" 10800)"
+  exit 0
 fi
 
 cands=$("$HOME/bin/ss-env" python3 "$REPO/operator/ops-machine/finisher/candidates.py" --workspaces "$reg" 2>/dev/null)
