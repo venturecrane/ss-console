@@ -214,10 +214,13 @@ PROSE_ED = (
 
 
 def rows_filed(ctx: Ctx) -> list[list[str]]:
-    from packs.law_ca.chronology import update
+    """The filed chronology's Medical Summary rows as [date, provider, the visit's whole right cell, the
+    exhibit pages it cites]."""
+    from packs.law_ca.chronology import compose_check as CC
 
     data = cs.filed(ctx, f"Medical Chronology - {CLIENT['name']}.docx")
-    return update.existing_rows(data, FORM["columns"])
+    return [[*left.split("\n", 1), right, cs.exhibit_pages_of(right)]
+            for left, right in CC.summary_rows(data)]  # fmt: skip
 
 
 __all__ = ["CLIENT", "Ctx", "FORM", "PICTURE", "measure_passes", "rows_filed", "values"]

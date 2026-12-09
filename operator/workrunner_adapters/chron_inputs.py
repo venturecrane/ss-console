@@ -6,7 +6,8 @@ asked), ``client_name`` and ``client_birth_date`` (the envelope's client, its da
 or also-known-as name; an empty list when it holds none), ``co_clients`` on a joint matter (the matter's
 other clients, each with their birth date and other names: their pages are theirs, not another patient's), ``pages_left`` (the cycle's pages left as the seat
 counts them, 0 or below once the cycle is past it), ``allowance_approved_pages`` (the overage pages SMD
-approved for this job, when any) and ``revise`` (an update).
+approved for this job, when any), ``treatment_gap_days`` (the seat's own threshold for a treatment gap, when
+set), ``incident_date`` (the envelope's incident date, YYYY-MM-DD, when it has one) and ``revise`` (an update).
 """
 
 from __future__ import annotations
@@ -47,6 +48,13 @@ def unit_inputs(s: Sitting, unit: dict[str, Any], ask: str) -> dict[str, Any]:
         # The cycle's pages left, 0 or below once the cycle is past it; an approval rides beside it.
         "pages_left": int(limits["pages_left"]),
     }
+    gap = limits.get("treatment_gap_days")
+    if isinstance(gap, int) and not isinstance(gap, bool):
+        inputs["treatment_gap_days"] = gap  # unset: the chronology states no treatment gap
+    incident = str((s.env.get("incident") or {}).get("date") or "").strip()
+    incident = incident if re.fullmatch(r"\d{4}-\d{2}-\d{2}", incident) else iso_date(incident)
+    if incident:
+        inputs["incident_date"] = incident
     if int(s.facts.get("approved_pages") or 0) > 0:
         inputs["allowance_approved_pages"] = int(s.facts["approved_pages"])
     # The client's other names on the matter's client record (a maiden or married name): pages printed under

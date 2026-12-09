@@ -88,6 +88,19 @@ def test_the_kind_is_given_the_client_the_pages_left_and_the_approved_pages_apar
     assert inputs["ask"] == "Please prepare a medical chronology for this matter."
 
 
+def test_the_seats_gap_days_and_the_incident_date_reach_the_kind_and_unset_none_does(tmp_path: Path) -> None:
+    assert _run(tmp_path, ChronSeat()) == "delivered"
+    got = _inputs(tmp_path)
+    assert (got["treatment_gap_days"], got["incident_date"]) == (45, "2025-02-20")
+
+
+def test_a_seat_with_no_gap_days_set_gives_the_kind_none(tmp_path: Path) -> None:
+    seat = ChronSeat()
+    seat.gap_days = None
+    assert _run(tmp_path, seat) == "delivered"
+    assert "treatment_gap_days" not in _inputs(tmp_path)
+
+
 def _inputs(tmp: Path) -> dict:
     st = store.Store(tmp / "workrunner" / JOB / "state" / "whitcombe" / "state.db")
     return json.loads(st.conn.execute("SELECT inputs_json FROM jobs").fetchone()[0])

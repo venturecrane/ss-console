@@ -42,6 +42,8 @@ REPAIR_CEILING_MICROS = 4_000_000
 FORM_CEILING_MICROS = 6_000_000
 #: One run of the bar's measure (``measure.py``): one chunk of at most 12 pages and one entry, structured values only.
 MEASURE_CEILING_MICROS = 3_000_000
+#: The short-form chronology composed from the library (``compose.py``): the whole document, one run, or its repair.
+COMPOSE_CEILING_MICROS = 12_000_000
 
 READ_TIMEOUT_S = 3600
 IMAGE_TIMEOUT_S = 1800

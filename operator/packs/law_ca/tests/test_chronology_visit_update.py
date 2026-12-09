@@ -80,7 +80,9 @@ def test_an_update_reads_only_the_new_records_and_inserts_their_visits_into_the_
     assert EDITED[1] in rows[0][2], "the firm's edit is kept"
     assert "Therapeutic exercise 25 minutes" in rows[1][2] and "Manual therapy 15 minutes" in rows[2][2]
     assert cs.filed(ctx, NOTES_UPDATE), "the update's own review notes"
-    assert [e["name"] for e in ctx.effects if e["name"].startswith("Exhibit")] == [f"Exhibit 1 - {vs.PT}"]
+    # The delivered chronology lists Exhibit 1 (the ED record): the new exhibit is numbered after it, even with
+    # no exhibit file beside the chronology in its folder.
+    assert [e["name"] for e in ctx.effects if e["name"].startswith("Exhibit")] == [f"Exhibit 2 - {vs.PT}"]
     effects = [e for e in ctx.effects if e["name"] == CHRONOLOGY]
     assert len(effects) == 1 and effects[0].get("revises") == CHRONOLOGY, (
         "filed once, as the delivered file's new version"

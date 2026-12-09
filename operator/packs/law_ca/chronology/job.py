@@ -23,7 +23,9 @@ Steps (kind.toml declares them; this module and its neighbours run them):
    ``check`` runs the page check on prose entries and builds the table's rows (visit_write.py).
    ``measure``: the chronology measured against the bar on a sample of its visits by two readers and code, with
    one repair round; nothing below runs unless it is MET (measure.py).
-7. ``cite``, 8. ``exhibits``, 9. ``file`` (code; ``cite`` pays for its image reads): finish.py.
+7. ``cite``, 8. ``exhibits`` (code; ``cite`` pays for its image reads): finish.py. ``compose``: one agent run
+   writes the whole chronology in the firm's short form from its library and code's own results, and code checks
+   it before anything is filed (compose.py, compose_check.py). 9. ``file`` (code).
 
 An update (input ``revise``) plans only the files the covered record lacks and inserts its rows into the
 chronology as it stands on the matter (update.py).
@@ -40,7 +42,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import common, filing, finish, measure, pages, plan, reading, short_form, sorting, whose
+from packs.law_ca.chronology import common, compose, filing, finish, measure, pages, plan, reading, short_form
+from packs.law_ca.chronology import sorting, whose
 from packs.law_ca.chronology import visit_facts, visit_revise, visit_steps, visit_write
 from workrunner.api import Ask, CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
@@ -217,7 +220,21 @@ def whose_step(ctx: Ctx) -> Outcome:
 
 #: The steps after planning: a job planned on a method this code no longer has goes to a person at the first.
 AFTER_PLANNING = frozenset(
-    {"read", "whose", "labels", "visits", "facts", "merge", "write", "revise", "check", "measure", "cite", "file"}
+    {
+        "read",
+        "whose",
+        "labels",
+        "visits",
+        "facts",
+        "merge",
+        "write",
+        "revise",
+        "check",
+        "measure",
+        "cite",
+        "compose",
+        "file",
+    }
 )
 
 
@@ -243,6 +260,7 @@ class Chronology:
             "measure": measure.measure_step,
             "cite": lambda ctx: finish.cite_step(ctx, self.words),
             "exhibits": lambda ctx: finish.exhibits_step(ctx, self.words),
+            "compose": compose.compose_step,
             "file": lambda ctx: filing.file_step(ctx, self.words),
         }
 

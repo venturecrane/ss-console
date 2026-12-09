@@ -9,8 +9,10 @@ kind = "medical_chronology"
 # next step after planning (method_retired).
 # Version 3 adds ``measure`` (measure.py) after ``check``: a job already past ``check`` when it lands goes to help,
 # as the frame refuses a new step behind a job's place, so no job files unmeasured.
-version = 3
-resumes_from = [1, 2]
+# Version 4 adds ``compose`` (compose.py) after ``exhibits``: the chronology written in the firm's short form from
+# its library, checked by code; a job past ``exhibits`` when it lands goes to help and is re-run.
+version = 4
+resumes_from = [1, 2, 3]
 plugin = "plugin.py"
 max_attempts = 2
 retry_backoff_s = 0
@@ -50,6 +52,18 @@ type = "int"
 # from). When what is left plus this covers the job's pages, it proceeds without asking.
 [inputs.allowance_approved_pages]
 type = "int"
+required = false
+
+# The seat's own threshold for a treatment gap (customer.yaml medchron ``chronology.treatment_gap_days``): a
+# gap line is stated for consecutive visits more than this many days apart, the later one after the incident.
+# Unset: the chronology states no treatment gap.
+[inputs.treatment_gap_days]
+type = "int"
+required = false
+
+# The matter's incident date (YYYY-MM-DD) as the request's envelope gives it.
+[inputs.incident_date]
+type = "str"
 required = false
 
 # New records added to a chronology the firm already has (served as the reads "covered" and "delivered").
@@ -99,6 +113,9 @@ text = "Measured on a sample of its visits, the chronology did not meet the bar 
 [stops.measure_void]
 text = "The chronology's measure against the bar could not count: a reader left no usable answer, or the sentence planted as a control was not found missing by both readers. Nothing was filed."
 
+[stops.layout_refused]
+text = "The chronology written in the firm's short form did not pass code's check after one repair (a section missing or out of order, a timeline row not as code wrote it, an exhibit list that does not match the exhibits, a date or number no record of the job states, or placeholder text left in). Nothing was filed. The reason names what was refused."
+
 [stops.work_failed]
 text = "A reading, writing or checking run did not finish: it ran out of time or budget, failed, or left no usable result."
 
@@ -125,9 +142,6 @@ text = "A row of the chronology cites no page, so it was not filed."
 
 [stops.citation_impossible]
 text = "A row of the chronology cites a page that is not in the records, not the client's, or entries that are not one visit, so it was not filed."
-
-[stops.chronology_rows_changed]
-text = "Adding the new rows would have changed a row the firm already has, so nothing was filed."
 
 [stops.chronology_unreadable]
 text = "The chronology's Word file could not be read or written, so nothing was filed."
@@ -276,10 +290,22 @@ reads = ["matter", "revise"]
 after = ["cite"]
 timeout_s = 3600
 
+# One run writes the whole chronology in the firm's short form from its library; code checks every section
+# (compose.py, compose_check.py), one repair run, then a hold.
+[[step]]
+id = "compose"
+mode = "agent"
+paid = true
+reads = ["matter", "revise", "client_name", "client_birth_date", "treatment_gap_days", "incident_date"]
+after = ["pages", "whose", "merge", "revise", "check", "measure", "cite", "exhibits"]
+check = true
+timeout_s = 7200
+
 [[step]]
 id = "file"
 mode = "code"
 reads = ["matter", "revise", "client_name"]
-after = ["pages", "read", "whose", "labels", "visits", "facts", "write", "revise", "check", "measure", "cite", "exhibits"]
+after = ["pages", "read", "whose", "labels", "visits", "facts", "write", "revise", "check", "measure", "cite", "exhibits",
+         "compose"]
 effects = ["file_document"]
 timeout_s = 600

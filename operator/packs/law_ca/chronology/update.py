@@ -13,13 +13,17 @@ byte for byte, and nothing outside the table moved; any difference refuses the d
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypeVar
 
 from packs.law_ca.chronology import table, values
 
 
 class Unchanged(ValueError):
     """An insertion that would change a row the firm already has: never filed."""
+
+
+#: A timeline row, as whatever the caller holds it by.
+R = TypeVar("R")
 
 
 def _sorted(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -43,9 +47,10 @@ def existing_rows(docx: bytes, columns: list[str]) -> list[list[str]]:
     return [table.cells_of(r) for r in found.data()]
 
 
-def _placed(old: list[tuple[str, str | None]], new: list[tuple[str, str]]) -> list[tuple[str, bool]]:
-    """The rows in their new order: each new row after the last row dated on or before it."""
-    items: list[tuple[str, str | None, bool]] = [(x, d, False) for x, d in old]
+def _placed(old: list[tuple[R, str | None]], new: list[tuple[R, str]]) -> list[tuple[R, bool]]:
+    """The rows in their new order: each new row after the last row dated on or before it (a row is its
+    bytes here, its cells in compose_check)."""
+    items: list[tuple[R, str | None, bool]] = [(x, d, False) for x, d in old]
     for xml, when in sorted(new, key=lambda n: n[1]):
         at = 0
         for i, (_, d, _) in enumerate(items):

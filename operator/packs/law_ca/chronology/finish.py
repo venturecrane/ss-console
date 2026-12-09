@@ -18,6 +18,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from packs.law_ca.chronology import compose_check as CC
 from packs.law_ca.chronology import cites, common, exhibits, pages, values
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
@@ -248,5 +249,10 @@ def exhibits_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
         folder = Path(str(ctx.read("delivered", {"matter": _matter(ctx)})["path"]))
         records = Path(str(ctx.read("records", {"matter": _matter(ctx)})["path"]))
         names = [p.name for p in folder.iterdir() if p.is_file()] + pages.own_delivery(records)
-        start = exhibits.first_number(names)
+        # The delivered chronology's own exhibit list counts too: new exhibits never reuse a number it names,
+        # even when its exhibit files are not beside it (compose_check refuses a number listed twice).
+        listed = [
+            n for p in folder.iterdir() if p.suffix.lower() == ".docx" for n, _ in CC.listed_exhibits(p.read_bytes())
+        ]
+        start = max([exhibits.first_number(names), *(n + 1 for n in listed)])
     return Done(exhibits.make(ctx, _matter(ctx), rows, words, start))

@@ -89,7 +89,7 @@ def _case(tmp: Path, case: str) -> Path:
         (folder / "delivered").mkdir()
         rows = {r["id"]: r["cells"] for r in KEY["update"]["must_stay_byte_identical"]}
         (folder / "delivered" / kind.CHRONOLOGY).write_bytes(
-            kind.table_docx([rows[i] for i in ("R1", "R3", "R4", "R5")])
+            kind.short_form_docx([rows[i] for i in ("R1", "R3", "R4", "R5")])
         )
         (folder / "delivered" / "Exhibit 3 - Palo_Verde_PT_Records.pdf").write_bytes(b"%PDF")
         (folder / "covered.json").write_text(json.dumps({"covered": KEY["update"]["covered_files"]}))

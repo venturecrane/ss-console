@@ -39,7 +39,8 @@ _ATTR = re.compile(r'w:(w|h|orient)="([^"]*)"')
 
 
 def _key(text: str) -> str:
-    return " ".join(re.sub(r"[^a-z0-9 ]+", " ", text.lower()).split())
+    """A heading as compared: case, marks and spacing folded, and a leading section number ("1. ") taken off."""
+    return re.sub(r"^\d+\s+", "", " ".join(re.sub(r"[^a-z0-9 ]+", " ", text.lower()).split()))
 
 
 def _landscape(xml: str) -> bool:
