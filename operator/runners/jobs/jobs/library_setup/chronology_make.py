@@ -77,7 +77,31 @@ CHRONOLOGY_WORDS = frozenset(
     codes no doc exhibit index table contents prepared past future special damages lien liens
     """.split()
 )
-_ALLOWED_BASE = frozenset(CHRONOLOGY_WORDS | K.VOCAB | set(make_mod.TITLE_WORDS) | set(make_mod.LABEL_WORDS))
+#: The chronology kind's short-form section headings, in order: a copy of
+#: ``packs/law_ca/chronology/short_form.SECTIONS`` (the jobs runner does not import
+#: the pack; ``test_chronology_library_stock`` pins the two equal). A base that
+#: loses one fails ``short_form.problems`` and stops every job at ``base_not_short_form``.
+SHORT_FORM_SECTIONS = (
+    "Records Reviewed and Limitations",
+    "Treatment Timeline",
+    "Past Treatment History",
+    "Diagnostic Highlights",
+    "Medical Summary",
+    "Exhibit List",
+)
+
+
+def section_key(text: str) -> str:
+    """A heading as the short-form check compares it (``short_form._key``): case, marks
+    and spacing folded, and a leading section number ("1. ") taken off."""
+    return re.sub(r"^\d+\s+", "", " ".join(re.sub(r"[^a-z0-9 ]+", " ", text.lower()).split()))
+
+
+_SECTION_KEYS = frozenset(section_key(h) for h in SHORT_FORM_SECTIONS)
+_SECTION_WORDS = frozenset(w.lower() for h in SHORT_FORM_SECTIONS for w in K.WORD.findall(h))
+_ALLOWED_BASE = frozenset(
+    CHRONOLOGY_WORDS | _SECTION_WORDS | K.VOCAB | set(make_mod.TITLE_WORDS) | set(make_mod.LABEL_WORDS)
+)
 #: What :func:`blank_body` counts, by reason code.
 COUNTS = (
     "headings_kept",
@@ -130,9 +154,11 @@ class Judge:
     def kept(self, text: str) -> str | None:
         """The line as kept: whole, cut at its first separator, or None (removed)."""
         line = " ".join(text.split())
-        if self.neutral(line):
+        if self.neutral(line) or section_key(line) in _SECTION_KEYS:  # a short-form section, numbered or not
             return line
         head = _CUT.split(line, maxsplit=1)[0].strip()
+        if head and section_key(head) in _SECTION_KEYS:
+            return head
         return head if head and re.search(r"[A-Za-z]", head) and self.neutral(head) else None
 
 
@@ -368,6 +394,7 @@ __all__ = [
     "CHRONOLOGY_WORDS",
     "COUNTS",
     "KIND",
+    "SHORT_FORM_SECTIONS",
     "ChronologyMade",
     "Judge",
     "blank_body",
