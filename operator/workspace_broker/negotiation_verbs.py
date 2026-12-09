@@ -36,7 +36,7 @@ from zoneinfo import ZoneInfo
 from . import job_measures
 from . import delivery_proof, page_store_meta, run_meta
 from .broker_context import BrokerContext
-from .lane_take import WAITING_PREFIX, WORKRUNNER_PREFIX
+from .lane_take import LANE_HELD, PROGRESS, note_kind
 from .medchron_ledger import admins_from_customer_yaml
 from .negotiation_intake import (
     cron_row_live,
@@ -84,13 +84,9 @@ PROGRESS_AUDIT_TYPE = "NEGOTIATION_JOB_PROGRESS"
 
 
 def note_audit_type(state: str, fields: dict[str, Any], row: dict[str, Any]) -> str | None:
-    """The row a same-state record writes, or None."""
-    reason = str(row.get("reason") or "")
-    if state == "queued" and "reason" in fields and reason.startswith(WAITING_PREFIX):
-        return LANE_HELD_AUDIT_TYPE
-    if state == "running" and reason.startswith(WORKRUNNER_PREFIX) and ({"stage", "cents"} & set(fields)):
-        return PROGRESS_AUDIT_TYPE
-    return None
+    """The row a same-state record writes, or None (``lane_take.note_kind``, every lane's rule)."""
+    kind = note_kind("queued", state, fields, row)
+    return {LANE_HELD: LANE_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}.get(kind or "")
 
 
 if AUDIT_TYPES != AUDIT_TYPE:
