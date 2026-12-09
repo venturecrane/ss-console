@@ -154,6 +154,9 @@ const EXPECTED_VERBS = [
   'job_idem_complete',
   'job_list',
   'job_list_claimable',
+  // Every job's measurements and the limits it ran under, on its lane's row
+  // (job_measures.py, Captain 2026-12-08). Root only: the daemon and the workspace.
+  'job_measures_record',
   // A code-sent job's reply sent by the broker for the runner daemon
   // (job_notes.py): a held, failed or waiting drafting job's note. Root only.
   'job_note_send',

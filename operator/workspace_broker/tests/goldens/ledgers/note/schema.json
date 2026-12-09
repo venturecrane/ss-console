@@ -26,7 +26,7 @@
             [
               "table",
               "note_jobs",
-              "CREATE TABLE note_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, text TEXT NOT NULL, text_digest TEXT NOT NULL, approved_by TEXT NOT NULL, recorded_by TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'delivered', attempt INTEGER NOT NULL DEFAULT 1, reply_sent_at TEXT, reply_key TEXT, trigger TEXT NOT NULL DEFAULT 'request', subject TEXT, UNIQUE(request_ref, text_digest))"
+              "CREATE TABLE note_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, text TEXT NOT NULL, text_digest TEXT NOT NULL, approved_by TEXT NOT NULL, recorded_by TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'delivered', attempt INTEGER NOT NULL DEFAULT 1, reply_sent_at TEXT, reply_key TEXT, trigger TEXT NOT NULL DEFAULT 'request', subject TEXT, measures_json TEXT, limits_json TEXT, UNIQUE(request_ref, text_digest))"
             ]
           ],
           "table_info": [
@@ -43,7 +43,9 @@
             [10, "reply_sent_at", "TEXT", 0, null, 0],
             [11, "reply_key", "TEXT", 0, null, 0],
             [12, "trigger", "TEXT", 1, "'request'", 0],
-            [13, "subject", "TEXT", 0, null, 0]
+            [13, "subject", "TEXT", 0, null, 0],
+            [14, "measures_json", "TEXT", 0, null, 0],
+            [15, "limits_json", "TEXT", 0, null, 0]
           ]
         }
       },
@@ -75,7 +77,7 @@
             [
               "table",
               "note_jobs",
-              "CREATE TABLE note_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, text TEXT NOT NULL, text_digest TEXT NOT NULL, approved_by TEXT NOT NULL, recorded_by TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'delivered', attempt INTEGER NOT NULL DEFAULT 1, reply_sent_at TEXT, reply_key TEXT, trigger TEXT NOT NULL DEFAULT 'request', subject TEXT, UNIQUE(request_ref, text_digest))"
+              "CREATE TABLE note_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, text TEXT NOT NULL, text_digest TEXT NOT NULL, approved_by TEXT NOT NULL, recorded_by TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'delivered', attempt INTEGER NOT NULL DEFAULT 1, reply_sent_at TEXT, reply_key TEXT, trigger TEXT NOT NULL DEFAULT 'request', subject TEXT, measures_json TEXT, limits_json TEXT, UNIQUE(request_ref, text_digest))"
             ]
           ],
           "table_info": [
@@ -92,7 +94,9 @@
             [10, "reply_sent_at", "TEXT", 0, null, 0],
             [11, "reply_key", "TEXT", 0, null, 0],
             [12, "trigger", "TEXT", 1, "'request'", 0],
-            [13, "subject", "TEXT", 0, null, 0]
+            [13, "subject", "TEXT", 0, null, 0],
+            [14, "measures_json", "TEXT", 0, null, 0],
+            [15, "limits_json", "TEXT", 0, null, 0]
           ]
         }
       },
@@ -124,7 +128,7 @@
         [
           "table",
           "note_jobs",
-          "CREATE TABLE note_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, text TEXT NOT NULL, text_digest TEXT NOT NULL, approved_by TEXT NOT NULL, recorded_by TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'delivered', attempt INTEGER NOT NULL DEFAULT 1, reply_sent_at TEXT, reply_key TEXT, trigger TEXT NOT NULL DEFAULT 'request', subject TEXT, UNIQUE(request_ref, text_digest))"
+          "CREATE TABLE note_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, text TEXT NOT NULL, text_digest TEXT NOT NULL, approved_by TEXT NOT NULL, recorded_by TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'delivered', attempt INTEGER NOT NULL DEFAULT 1, reply_sent_at TEXT, reply_key TEXT, trigger TEXT NOT NULL DEFAULT 'request', subject TEXT, measures_json TEXT, limits_json TEXT, UNIQUE(request_ref, text_digest))"
         ]
       ],
       "table_info": [
@@ -141,7 +145,9 @@
         [10, "reply_sent_at", "TEXT", 0, null, 0],
         [11, "reply_key", "TEXT", 0, null, 0],
         [12, "trigger", "TEXT", 1, "'request'", 0],
-        [13, "subject", "TEXT", 0, null, 0]
+        [13, "subject", "TEXT", 0, null, 0],
+        [14, "measures_json", "TEXT", 0, null, 0],
+        [15, "limits_json", "TEXT", 0, null, 0]
       ]
     }
   }

@@ -52,9 +52,23 @@ def test_a_new_chronology_is_taken_laid_out_filed_once_and_recorded_with_its_fig
     assert _run(tmp_path, seat) == "delivered"
     sends = [o for o in seat.ops if o not in ("chron_progress",)]
     assert sends == [
-        "envelope", "chron_envelope", "chron_facts", "chron_approved", "client_names", "matter_listing", "chron_take", "pull_matter", "library",
-        "rules", "chron_facts", "chron_approved", "file", "chron_deliver:dry", "chron_deliver:confirm",
-    ]  # fmt: skip
+        "envelope",
+        "chron_envelope",
+        "chron_facts",
+        "chron_approved",
+        "client_names",
+        "matter_listing",
+        "chron_take",
+        "pull_matter",
+        "library",
+        "rules",
+        "chron_facts",
+        "chron_approved",
+        "file",
+        "chron_deliver:dry",
+        "chron_deliver:confirm",
+        "measures",
+    ]  # fmt: skip (``measures``: its limits and pages on its row, workrunner_adapters/job_measures.py)
     progress = [a["marker"] for op, a in seat.calls if op == "chron_progress"]
     assert "batches_2_of_2_pages_5" in progress  # the seat's stage note, written as the batches settled
     assert all(re.fullmatch(r"[a-z][a-z0-9_]{0,59}", m) for m in progress)  # every one the seat accepts

@@ -351,7 +351,7 @@ A work-runner run can end waiting on SMD, with nothing sent to the firm:
 
 - `WORKRUNNER_END <job> waiting_allowance:<n>_pages,<n>_left,<n>_approved`:
   reading the job would go past the firm's page allowance. Never on a seat
-  whose chronology settings carry `chronology_package_page_overage: proceed`:
+  whose customer.yaml carries `limits.mode: proceed`:
   there the job goes on, and the pages past the allowance are approved by the
   setting (`workspace_job approve-standing`, by "standing setting ...").
 - `WORKRUNNER_END <job> needs_smd:<code>`: it needs an answer only SMD can

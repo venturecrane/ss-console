@@ -80,6 +80,7 @@ import sqlite3
 from typing import Any
 
 from .audit_ledger import _iso_utc, _ulid
+from . import job_measures
 from . import drafting_attachments, drafting_new_ask, drafting_progress, drafting_waiting
 from .cycle_window import cycle_window
 from .lane_ledger import RecentJobs, ReplyOnce, SpendMeter, StateRecord, require_cents
@@ -538,10 +539,14 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         try:
             conn.execute("BEGIN IMMEDIATE")
             self._collisions(conn, env, klass, revise)
+            counted: dict[str, int] | None = None
             if allowance is not None and revise is None:
                 window = cycle_window(now, anchor_day, effective_from)
                 used = self._used(conn, window.start, window.end)
-                if used >= allowance:
+                # The count as it stood goes on the job's row (job_measures.py); under the
+                # seat's ``limits.mode: proceed`` a draft past it is queued all the same.
+                counted = {"count_allowance": allowance, "count_used": used}
+                if used >= allowance and not job_measures.lifted():
                     conn.rollback()
                     raise SubmitRefused(
                         f"this cycle's drafting allowance is spent ({used} of {allowance} in {window.label})"
@@ -566,6 +571,8 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                 ),
             )
             drafting_new_ask.record(conn, job_id, env["request_text"])
+            if counted is not None:
+                job_measures.write(conn, "drafting", job_id, None, counted)
             conn.commit()
         finally:
             conn.close()

@@ -63,6 +63,7 @@ import re
 import sqlite3
 from typing import Any
 
+from . import job_measures
 from .audit_ledger import _iso_utc, _ulid
 from .cycle_window import cycle_window
 from .lane_ledger import ReplyOnce, SpendMeter, StateRecord, require_cents
@@ -315,10 +316,14 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
             if twin is not None:
                 conn.rollback()
                 raise SubmitRefused(f"a demand on this matter is already underway as job {twin['id']}", twin["id"])
+            counted: dict[str, int] | None = None
             if allowance is not None:
                 window = cycle_window(now, anchor_day, effective_from)
                 used = self._used(conn, window.start, window.end)
-                if used >= allowance:
+                # The count as it stood goes on the job's row (job_measures.py); under the
+                # seat's ``limits.mode: proceed`` a demand past it is queued all the same.
+                counted = {"count_allowance": allowance, "count_used": used}
+                if used >= allowance and not job_measures.lifted():
                     conn.rollback()
                     raise SubmitRefused(
                         f"this cycle's demand allowance is spent ({used} of {allowance} in {window.label})"
@@ -341,6 +346,8 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
                     supersedes,
                 ),
             )
+            if counted is not None:
+                job_measures.write(conn, "demand", job_id, None, counted)
             conn.commit()
         finally:
             conn.close()

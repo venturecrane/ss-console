@@ -62,7 +62,7 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
-from workrunner_adapters import chron_delivery, chron_records, seat_job, sitting
+from workrunner_adapters import chron_delivery, chron_records, chron_waits, job_measures, seat_job, sitting
 from workrunner_adapters.chron_waits import (
     GATE_STEPS,
     allowance_gate,
@@ -218,6 +218,7 @@ def runner_for(
         int(s.facts["limits"]["monthly_budget_usd"] * 1_000_000) - int(s.facts["limits"]["month_cents_used"]) * 10_000
     )
     spend.set_allowance(st, max(month_left - others, 0))
+    spend.set_proceed(st, chron_waits.overage_proceeds(s))  # the seat's limits.mode: proceed (its facts' overage)
     drain.clear(st)  # a sitting that paused for its wall left the flag; this one runs
     cap = int(float(s.facts["limits"]["cap_usd"]) * 1_000_000) // max(len(s.units), 1)
     job_id = intake.submit(
@@ -284,10 +285,19 @@ def run_chron(
     if why:
         return sitting.not_laid_out(s, why)
     end = sit(s, make_worker, tools, pause_at)
+    report_measures(s)
     if not end.startswith(("delivered", "could_not_")):
         # Held, waiting or continued: the seat row carries the job's cost as it stands (the month budget).
         s.note(s.last_marker or "start")
     return end
+
+
+def report_measures(s: Sitting) -> dict[str, Any]:
+    """The chronology's limits as they stood and the pages it reads, on its seat row (job_measures.py), at
+    every sitting's end; its cost reaches the row with each note and its delivery."""
+    pages = s.pages_read if s.pages_read is not None else chron_waits.read_pages(s)
+    limits = job_measures.chronology_limits(s.facts["limits"])
+    return job_measures.report(s.seat, "medchron", s.job_id, limits=limits, measures={"pages": pages})
 
 
 def sit(s: Sitting, make_worker: Callable[[], Worker], tools: chron_records.PdfTools, pause_at: float | None) -> str:
