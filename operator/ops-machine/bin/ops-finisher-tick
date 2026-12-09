@@ -4,6 +4,19 @@
 # that switched the job's kind on, and mail SMD once for each finisher attempt
 # that ended held (docs/runbooks/operator/finisher.md).
 #
+# 0. Before it reads anything, it brings smd-ops's checkout (OPS_REPO, default
+#    ~/dev/ss-console), which holds workspaces.json and candidates.py, to
+#    origin's main with bin/ops-checkout-lib.sh, the helper the work runner
+#    moves a workspace's checkout with: only from main or from a detached HEAD
+#    on main's history (bin/ops-triage keeps this checkout detached at
+#    origin/main, hourly), with no tracked file changed and no commit of its
+#    own; fetched (bounded, OPS_FINISHER_FETCH_SECONDS, 120), then moved to
+#    origin/main. Before this a merged workspaces.json waited up to an hour for
+#    triage to bring it, and forever while triage failed, so requests of a kind
+#    just switched on waited with nobody to take them (2026-12-09). A checkout
+#    it may not move, or a fetch that fails, is one log line, and the tick runs
+#    on the checkout as it is: it never stops finishing jobs because GitHub
+#    cannot be reached or a person is working in the checkout.
 # 1. finisher/candidates.py (under ss-env, the same seam read work-health
 #    uses) lists "CAND <workspace> <app> <job> <kind> <reason>" for jobs that
 #    ended held or failed on an SMD-owned stop, of a kind in the workspace's
@@ -41,7 +54,8 @@
 #
 # Every line it logs is ids and codes; it never reads request or document text.
 # Log: ~/logs/finisher-tick.log. Test seams: OPS_WORKSPACES_JSON, OPS_REPO,
-# OPS_FINISHER_SLEEP (seconds between ssh probes, default 5).
+# OPS_FINISHER_SLEEP (seconds between ssh probes, default 5),
+# OPS_FINISHER_FETCH_SECONDS.
 #
 # `ops-finisher-tick --probe` only lists each enabled workspace's Machines, the
 # lookup a tick does first, and prints a PASS or FAIL line for each (exit 1 on
@@ -131,6 +145,25 @@ exec >>"$HOME/logs/finisher-tick.log" 2>&1
 if command -v flock >/dev/null 2>&1; then
   exec 9>"$HOME/state/finisher-tick.lock"
   flock -n 9 || { echo "$(stamp) previous tick still running"; exit 0; }
+fi
+
+# smd-ops's checkout to origin's main first (step 0). Only a checkout of its own: a directory that is not one
+# is never searched upward for a repository to move.
+if [ -e "$REPO/.git" ]; then
+  # shellcheck source=ops-checkout-lib.sh
+  . "$here/ops-checkout-lib.sh"
+  # shellcheck disable=SC2034 # read by ops-checkout-lib.sh
+  CHECKOUT_REPO="$REPO" CHECKOUT_FETCH_S="${OPS_FINISHER_FETCH_SECONDS:-120}" CHECKOUT_DETACHED_OK=1
+  CHECKOUT_LOG="$HOME/logs/finisher-tick.log" CHECKOUT_ERR=/dev/null
+  before=$(checkout_head)
+  if checkout_to_main; then
+    after=$(checkout_head)
+    [ "$before" = "$after" ] || echo "$(stamp) checkout $before -> $after"
+  else
+    echo "$(stamp) checkout not moved ($CHECKOUT_WHY), running on $(checkout_head)"
+  fi
+else
+  echo "$(stamp) checkout not moved (no git checkout at OPS_REPO), running on it as it is"
 fi
 
 cands=$("$HOME/bin/ss-env" python3 "$REPO/operator/ops-machine/finisher/candidates.py" --workspaces "$reg" 2>/dev/null)

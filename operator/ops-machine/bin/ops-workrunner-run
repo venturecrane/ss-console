@@ -81,63 +81,21 @@ if [ -z "${FLY_API_TOKEN:-}" ] || [ -z "${OPS_SEAT_APP:-}" ]; then end held no_s
 export FLY_API_TOKEN
 
 # The driver and the pack run from this checkout, so it takes main's newest commit first, and runs only on a
-# commit main had: on main (a checkout on any other branch runs nothing, even one whose own pull would land),
-# with no tracked file changed (untracked files do not count), and no commit of its own (its HEAD an
-# ancestor of origin/main). Then it fetches origin's main, bounded (a stalled transfer after a minute, the
-# whole fetch after OPS_WORKRUNNER_FETCH_SECONDS, 300), and fast-forwards to it. When the fetch fails (the
-# network, GitHub), the job runs on the commit it has, logged as such, but only while the last fetch that
-# worked is under a day old: a fetch that fails on every offer becomes a wait, so it is seen. The runner
-# records a good fetch itself (.git/smd-workrunner-fetched, touched after one): git rewrites FETCH_HEAD on a
-# fetch that fails too, so its age says nothing about the last one that worked. Anything else is never run on: the job waits for SMD (needs_smd:workrunner_checkout_stuck), mailed
-# once and offered again hourly, each offer trying again; the run's log says which check stopped it.
+# commit main had, by bin/ops-checkout-lib.sh (the one way a checkout is moved; the tick moves smd-ops's
+# checkout with it too): on main, with no tracked file changed, no commit of its own, then fetched (bounded:
+# a stalled transfer after a minute, the whole fetch after OPS_WORKRUNNER_FETCH_SECONDS, 300) and
+# fast-forwarded. When the fetch fails (the network, GitHub), the job runs on the commit it has, logged as
+# such, but only while the last fetch that worked is under a day old: a fetch that fails on every offer
+# becomes a wait, so it is seen. Anything else is never run on: the job waits for SMD
+# (needs_smd:workrunner_checkout_stuck), mailed once and offered again hourly, each offer trying again; the
+# run's log says which check stopped it.
 stamp() { date -u +%FT%TZ; }
 stuck() { echo "$(stamp) $1" >> "$log"; return 1; }
-fetch_origin() { # 0 when origin's main was fetched inside the bound
-  python3 -c '
-import os, signal, subprocess, sys
-argv = ["git", "-C", sys.argv[1], "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60",
-        "fetch", "-q", "origin", "main"]
-run = subprocess.Popen(argv, start_new_session=True, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
-try:
-    sys.exit(run.wait(timeout=int(sys.argv[2])))
-except subprocess.TimeoutExpired:
-    os.killpg(run.pid, signal.SIGKILL)
-    run.wait()
-    print(f"fetch stopped after {sys.argv[2]}s", file=sys.stderr)
-    sys.exit(124)
-' "$REPO" "$FETCH_S" 2>>"$log"
-}
-# The mark sits in the checkout's git directory. `rev-parse --git-dir` (every git) and not
-# `--path-format=absolute` (git 2.31+): an older git echoes an option it does not know and exits 0, so the
-# newer form would name no file there and the mark would never be made.
-fetched_mark() {
-  local dir
-  dir=$(git -C "$REPO" rev-parse --git-dir 2>/dev/null) || return 1
-  case "$dir" in /*) ;; *) dir="$REPO/$dir" ;; esac
-  echo "$dir/smd-workrunner-fetched"
-}
-fetched_within_a_day() {
-  local mark
-  mark=$(fetched_mark) || return 1
-  python3 -c 'import os, sys, time; sys.exit(0 if time.time() - os.path.getmtime(sys.argv[1]) < 86400 else 1)' \
-    "$mark" 2>/dev/null
-}
-on_mains_history() { git -C "$REPO" merge-base --is-ancestor HEAD origin/main 2>>"$log"; }
-checkout_to_main() {
-  local branch
-  branch=$(git -C "$REPO" symbolic-ref -q --short HEAD 2>/dev/null)
-  [ "$branch" = main ] || { stuck "checkout is on ${branch:-a detached HEAD}, not main"; return 1; }
-  git -C "$REPO" diff --quiet HEAD 2>>"$log" || { stuck "checkout has changes to tracked files"; return 1; }
-  if fetch_origin; then
-    touch "$(fetched_mark)"
-    on_mains_history || { stuck "main has commits origin/main does not"; return 1; }
-    git -C "$REPO" merge --ff-only -q origin/main >>"$log" 2>&1 \
-      || { stuck "main could not be fast-forwarded to origin/main"; return 1; }
-  else
-    fetched_within_a_day || { stuck "fetch failed, and no fetch has worked for a day"; return 1; }
-    on_mains_history || { stuck "fetch failed, and main has commits origin/main does not"; return 1; }
-    echo "$(stamp) fetch failed, running on $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null)" >> "$log"
-  fi
+# shellcheck source=ops-checkout-lib.sh
+. "$(cd "$(dirname "$0")" && pwd)/ops-checkout-lib.sh"
+CHECKOUT_REPO="$REPO" CHECKOUT_FETCH_S="$FETCH_S" CHECKOUT_LOG="$log" CHECKOUT_ERR="$log"
+runner_checkout() {
+  checkout_to_main || { stuck "$CHECKOUT_WHY"; return 1; }
   [ -f "$REPO/operator/workrunner_adapters/lane_python.py" ] \
     || { stuck "checkout has no lane check (older than it)"; return 1; }
   # This image's wrapper runs the agent on the subscription only, and takes an account where an older
@@ -145,7 +103,7 @@ checkout_to_main() {
   grep -q no_subscription "$REPO/operator/workrunner_adapters/worker_cli.py" 2>/dev/null \
     || { stuck "checkout's worker is older than this image's subscription wrapper"; return 1; }
 }
-if ! checkout_to_main; then
+if ! runner_checkout; then
   end waiting needs_smd:workrunner_checkout_stuck
   exit 0
 fi

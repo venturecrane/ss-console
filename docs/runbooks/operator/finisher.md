@@ -15,14 +15,14 @@ by default.
 
 ## The parts
 
-| Part                                         | Where it runs                    | What it does                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| -------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `operator/ops-machine/bin/ops-finisher-tick` | smd-ops, cron every 10 minutes   | No model. Lists the candidates (`finisher/candidates.py`, the seat's ledger read through the runtime-read seam), wakes each workspace that has one, hands each job to `ops-finisher-claim start`, settles each claim a filing left pending (`ops-finisher-claim settle`), and mails each held claim once. Log: `~/logs/finisher-tick.log` on smd-ops.                                                                                |
-| `finisher/candidates.py`                     | smd-ops                          | A job is a candidate when its newest state row is `DRAFTING_JOB_HELD` or `DRAFTING_JOB_FAILED` in the last 48 hours, its reason code's class in `operator/bin/lib/work_health_drafting.py` is `smd_resume`, `smd_fix`, `smd_hand`, `smd_check` or `smd_request` (never `firm_told`), and its kind is switched on.                                                                                                                    |
-| `bin/ops-finisher-claim`                     | the workspace, as ops            | Claims: disk floor (4096 MB free on `/home/ops`), one claim per job, at most 2 attempts, a running claim older than the wall clock plus its grace is expired. A `pending` claim (a filing still on it) never expires: `settle` ends it from the seat's answer, done when delivered, `retry` (attempt 2 starts next tick) or held when nothing was filed. Starts the attempt under `ops-job`, so the idle stop leaves the Machine up. |
-| `bin/ops-finisher-run`                       | the workspace, as ops            | One attempt: runs the session as the user `finisher` with the client's tool key, then records the ending from what root recorded (`/var/lib/smd-finisher/<job>.json`), never from the session's words.                                                                                                                                                                                                                               |
-| `bin/finisher-session`                       | the workspace, as finisher       | Pulls the inputs, runs `claude -p` on `finisher/BRIEF.md` with `finisher/settings.json`, caps of 45 minutes, 60 turns and $8, and removes the job dir when it ends.                                                                                                                                                                                                                                                                  |
-| `bin/finisher-seat`                          | the workspace, as root, via sudo | The finisher's only way out: `pull <job>` (broker verb `drafting_job_finish_inputs`) and `submit <job> <edits.json>` (broker verb `drafting_job_finish`, at most 2 per job, counted before the send). Both refuse a job whose claim is not running. `settle <job>`, the one subcommand ops may run, looks at a pending claim's job (`drafting_job_finish_inputs`, no model).                                                         |
+| Part                                         | Where it runs                    | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| -------------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `operator/ops-machine/bin/ops-finisher-tick` | smd-ops, cron every 10 minutes   | No model. First brings smd-ops's checkout to main's newest (below, "How the tick keeps its checkout current"). Lists the candidates (`finisher/candidates.py`, the seat's ledger read through the runtime-read seam), wakes each workspace that has one, hands each job to `ops-finisher-claim start`, settles each claim a filing left pending (`ops-finisher-claim settle`), and mails each held claim once. Log: `~/logs/finisher-tick.log` on smd-ops. |
+| `finisher/candidates.py`                     | smd-ops                          | A job is a candidate when its newest state row is `DRAFTING_JOB_HELD` or `DRAFTING_JOB_FAILED` in the last 48 hours, its reason code's class in `operator/bin/lib/work_health_drafting.py` is `smd_resume`, `smd_fix`, `smd_hand`, `smd_check` or `smd_request` (never `firm_told`), and its kind is switched on.                                                                                                                                          |
+| `bin/ops-finisher-claim`                     | the workspace, as ops            | Claims: disk floor (4096 MB free on `/home/ops`), one claim per job, at most 2 attempts, a running claim older than the wall clock plus its grace is expired. A `pending` claim (a filing still on it) never expires: `settle` ends it from the seat's answer, done when delivered, `retry` (attempt 2 starts next tick) or held when nothing was filed. Starts the attempt under `ops-job`, so the idle stop leaves the Machine up.                       |
+| `bin/ops-finisher-run`                       | the workspace, as ops            | One attempt: runs the session as the user `finisher` with the client's tool key, then records the ending from what root recorded (`/var/lib/smd-finisher/<job>.json`), never from the session's words.                                                                                                                                                                                                                                                     |
+| `bin/finisher-session`                       | the workspace, as finisher       | Pulls the inputs, runs `claude -p` on `finisher/BRIEF.md` with `finisher/settings.json`, caps of 45 minutes, 60 turns and $8, and removes the job dir when it ends.                                                                                                                                                                                                                                                                                        |
+| `bin/finisher-seat`                          | the workspace, as root, via sudo | The finisher's only way out: `pull <job>` (broker verb `drafting_job_finish_inputs`) and `submit <job> <edits.json>` (broker verb `drafting_job_finish`, at most 2 per job, counted before the send). Both refuse a job whose claim is not running. `settle <job>`, the one subcommand ops may run, looks at a pending claim's job (`drafting_job_finish_inputs`, no model).                                                                               |
 
 **The walls.** The finisher is a separate unix user. `/home/ops` is 0700, so
 it cannot read the Captain's Claude login, the seat token or anything else
@@ -63,9 +63,32 @@ do not read, or a rule has no code) stops at the submit and holds as
    "finisher": { "enabled_kinds": ["revise_discovery_response"] }
    ```
 
-4. After it merges, smd-ops reads it from its checkout of main within the hour
-   (ops-triage moves that checkout to main every hour). Off is the same edit
-   with the kind removed.
+4. After it merges, the next tick reads it (within ten minutes): each tick
+   first brings smd-ops's checkout to main's newest. Off is the same edit with
+   the kind removed.
+
+### How the tick keeps its checkout current
+
+The tick reads `workspaces.json` and runs `candidates.py` from smd-ops's
+`~/dev/ss-console`. Before it reads either, it fetches origin's main (bounded:
+2 minutes) and moves that checkout to it, with the same helper the work runner
+moves a workspace's checkout with (`bin/ops-checkout-lib.sh`). It moves the
+checkout only when nothing in it can be lost: on main, or on a detached HEAD
+that main already holds (the state `ops-triage` leaves it in every hour), with
+no tracked file changed and no commit of its own. A checkout it moved is one
+line in `~/logs/finisher-tick.log`, `checkout <old> -> <new>`.
+
+The tick never stops for its checkout. A fetch that fails, a person's changes,
+a branch, or a commit of its own leaves the checkout as it is, and the tick
+runs on it, with one line naming why:
+
+| Line                                                                   | What to do                                                                                                                                                                                                          |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fetch failed, running on <commit>`                                    | A fetch failed, and one worked within the last day. Nothing; the next tick tries again.                                                                                                                             |
+| `checkout not moved (fetch failed, and no fetch has worked for a day)` | GitHub has not been reachable from smd-ops for a day, so a merged kind change has not arrived. As ops on smd-ops: `git -C ~/dev/ss-console fetch origin main` and fix what it prints (the network, the credential). |
+| `checkout not moved (checkout has changes to tracked files)`           | Someone changed a file in that checkout. `git -C ~/dev/ss-console status`; put the change on a branch or discard it. The next tick moves it.                                                                        |
+| `checkout not moved (checkout is on <branch>, not main)`               | The checkout was left on a branch. `git -C ~/dev/ss-console switch --detach origin/main` once the branch's work is safe elsewhere.                                                                                  |
+| `checkout not moved (... has commits origin/main does not)`            | The checkout holds a commit main never had. Put it on a branch and push it if it is wanted, then `git -C ~/dev/ss-console switch --detach origin/main`.                                                             |
 
 ## The work runner's medical chronology
 
@@ -267,7 +290,8 @@ they name by hand.
 
 Before the driver starts, `bin/ops-workrunner-run`:
 
-- brings the checkout to main, and runs only on a commit main had: the
+- brings the checkout to main (`bin/ops-checkout-lib.sh`, the helper the
+  tick moves smd-ops's checkout with), and runs only on a commit main had: the
   checkout on main (any other branch waits, even one whose own pull would
   land), no tracked file changed (untracked files do not count), and no commit
   of its own (its HEAD an ancestor of `origin/main`). It then fetches origin's
