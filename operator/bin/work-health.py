@@ -48,7 +48,6 @@ from bin.lib import console_d1, msgraph_channel, seam_pull, transient_http
 from bin.lib import work_health as wh
 from bin.lib import work_health_auth as auth
 from bin.lib import work_health_boot as boot
-from bin.lib import work_health_casefile as casefile_wh
 from bin.lib import work_health_keeper as keeper_wh
 from bin.lib import work_health_mail as mail
 from bin.lib import work_health_owed as owed_wh
@@ -338,7 +337,6 @@ def _operator_items(
     # One job, one line: a hold that is about a job already listed is said on
     # that job's line, not again as a silent run (triage, 2026-11-04).
     listed_jobs = frozenset(it.job for it in items if it.job)
-    items += casefile_wh.casefile_schedule_items(slug, rows, now)
     items += keeper_wh.keeper_items(slug, rows, now, config)
     items += page_store_wh.page_store_items(slug, rows, cfg, now)
     if has_smokeball:

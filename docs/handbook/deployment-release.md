@@ -407,9 +407,9 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   2026-12-02). A job pauses for a release only when the release does not change that kind of
   job's own code. The kinds a release may pause are listed in `operator/fleet/drain-lanes.yaml`:
   drafting and the chronology, whose safe points come after work already saved, so a resumed job
-  pays for nothing twice. Records and casefile are not listed because their safe points do not yet
-  save the paid work done so far (a resumed records job asks the matching question again, a
-  casefile job drops a matter's review part way); each is listed once its lane saves that work.
+  pays for nothing twice. Records is not listed because its safe points do not yet save the paid
+  work done so far (a resumed records job asks the matching question again); it is listed once
+  the lane saves that work.
   Changing the list is an ordinary PR and needs no seat release. The first real pause on each
   lane is read back from its "paused for this release:" line (below). Only a release that
   changes the jobs bundle alone can pause a job; an image release waits as before, because drafting
@@ -1184,7 +1184,7 @@ the new name and deletes.
 
 1. **The firm inputs in engagements.** For each lane A&P runs, author
    `operator/customers/ap-staging/<lane>/` in `venturecrane/engagements`
-   (medchron `firm.yaml`; demand, drafting, litigation, casefile and records
+   (medchron `firm.yaml`; demand, drafting, litigation and records
    `<lane>-firm.yaml` with what each pins), in A&P's shape with fictional
    content: pilot-smokeball's fictional exemplars where engagements has them,
    never an A&P document (Law 15). Merge to engagements main.
@@ -1358,7 +1358,7 @@ fleet reads that output into the four classes above
 
 Two expectation sources differ by transport, and the list asks each transport
 for them rather than knowing either. Whether a seat authors a runner lane
-(medchron, demand, drafting, litigation, casefile): over ssh, the engagements checkout,
+(medchron, demand, drafting, litigation, records): over ssh, the engagements checkout,
 as provisioning reads it; in the image, whether the live `customer.yaml`
 enables the lane's skill. The Hermes pin the running Hermes must equal: over
 ssh, the release's pin or this checkout's Dockerfile; in the image, the pin the

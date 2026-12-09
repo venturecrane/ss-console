@@ -5,13 +5,12 @@ file tree as the only things faked (``reader_kit``).
 What each records, per fixture: the text the lane wrote (page by page, as the
 lane marks pages), its record (a failure record included), and, for the run,
 every request sent to paid reading (``Model.record``: the page, its render
-size, the request's shape) and the store the run left behind. Litigation and
-casefile run a SECOND job over the same files and store: what it downloads and
-pays for again is the store's reuse.
+size, the request's shape) and the store the run left behind. Litigation runs
+a SECOND job over the same files and store: what it downloads and pays for
+again is the store's reuse.
 
 The entry points are the contract a refactor keeps (the docstring of
-``test_reader_goldens.py``): ``LitigationRun`` + ``_fetch`` / ``_extract``,
-``CasefileRun`` + ``casefile.matter._extract``, ``NegotiationRun._text``, the
+``test_reader_goldens.py``): ``LitigationRun`` + ``_fetch`` / ``_extract``, ``NegotiationRun._text``, the
 medchron ``StageRun`` stages ``extract.run`` / ``vision.run``, and the demand
 lane's ``preflight.extract_one`` / ``transcribe.run``.
 """
@@ -36,8 +35,6 @@ MODELS = ("claude-sonnet-5", "claude-opus-5-5", "claude-haiku-4-5")
 JOB_IDS = {
     "job1": "01KTJ0BX0000000000000000A1",
     "job2": "01KTJ0BX0000000000000000A2",
-    "cfjob1": "01KTJ0BX0000000000000000C1",
-    "cfjob2": "01KTJ0BX0000000000000000C2",
 }
 
 
@@ -126,49 +123,6 @@ def litigation(tmp: Path, mp: Any) -> dict[str, Any]:
             "method_version": {m: textcache.method_version(m) for m in MODELS},
         },
         tmp,
-    )
-
-
-# ---- casefile -----------------------------------------------------------------------------
-def _cf_job(tmp: Path, name: str, keys: list[str], store: Path, mp: Any) -> dict[str, Any]:
-    import casefile_testkit as ct
-    from jobs.casefile import matter as matter_mod
-    from jobs.casefile.run import CasefileRun
-    from jobs.litigation import fetch as fetch_mod
-
-    # The fake browser the lane prints with; JOBS_DATA_DIR is the test's own
-    # (``test_reader_goldens.STORE_ENV``).
-    mp.setenv("SMD_CHROME", ct.environ(tmp)["SMD_CHROME"])
-    docs, blobs = rk.listing(keys)
-    seat, model = rk.Seat(docs, blobs), rk.Model()
-    inputs = ct.make_inputs(tmp / "cf-inputs")
-    job = ct.make_job(tmp / name, job_id=JOB_IDS[name])
-    run = CasefileRun(
-        job, inputs_dir=str(inputs), pricing=_pricing(tmp), state_dir=tmp / "cf-state", seat_factory=lambda: seat, client=model,
-        log=lambda _m: None, textcache_dir=store,
-    )  # fmt: skip
-    mdir = fetch_mod.matter_dir(run.data, MID)
-    (mdir / "inv.json").write_text(json.dumps({"files": docs}), encoding="utf-8")
-    ids = [d["id"] for d in docs]
-    fetch_mod.fill_from_cache(run.cache, run.data, MID, docs, ids)
-    fetch_mod.fetch_matter(run.seat, MID, docs, ids, run.data, run.log)
-    fetch_mod.index_downloads(run.cache, run.data, MID, docs)
-    matter_mod._extract(run, MID)
-    recs = {r["file_id"]: r for r in _jsonl(mdir / "extracted.jsonl")}
-    names = rk.by_id()
-    files = {names[f]: {"record": r, "text": rk.paged(_read(r.get("text_path")))} for f, r in recs.items()}
-    return {"files": files, "paid": model.record(), "seat": seat.events}
-
-
-def casefile(tmp: Path, mp: Any) -> dict[str, Any]:
-    rk.Sleeps(mp)
-    _fake_msg(mp)
-    store = tmp / "store"
-    first = _cf_job(tmp, "cfjob1", ALL, store, mp)
-    after = rk.tree(store, tmp)
-    second = _cf_job(tmp, "cfjob2", ALL, store, mp)
-    return rk.scrub(
-        {"first": first, "store_after_first": after, "second": second, "store_after_second": rk.tree(store, tmp)}, tmp
     )
 
 
@@ -325,7 +279,6 @@ def _fake_msg(mp: Any) -> None:
 
 LANES = {
     "litigation": litigation,
-    "casefile": casefile,
     "negotiation": negotiation,
     "medchron": medchron,
     "demand": demand,

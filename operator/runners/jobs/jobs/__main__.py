@@ -625,10 +625,8 @@ def _tree() -> tuple[argparse.ArgumentParser, "argparse._SubParsersAction[argpar
     dr.add_argument("--redo", default="", help="comma-separated stages to reopen (a resume request)")
     dr.set_defaults(fn=_cmd_draft)
     _add_litigate(sub)
-    from .casefile.cli import add_parser as _casefile_parser
     from .records.cli import add_parser as _records_parser
 
-    _casefile_parser(sub)
     # Built when run (``_cmd_later``): their parsers import the drafting lane's modules.
     fb = sub.add_parser("firmbase", help="make a firm's base from one of its filed Word documents", **_LATER)
     fb.add_argument("rest", nargs=argparse.REMAINDER)

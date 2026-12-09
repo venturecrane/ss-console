@@ -64,7 +64,6 @@ const DECLINED: Record<string, string> = {
   'operator/runners/jobs/jobs/medchron/config.py': 'the medchron firm config',
   'operator/templates/ensure-curator-disabled.py': 'profile config.yaml files',
   'operator/templates/ensure-telegram-allowlist.py': 'profile config.yaml files',
-  'operator/workspace_broker/casefile_scheduled.py': "the broker's casefile-firm.yaml",
 }
 
 /** A call in the table (`<file>:<line> <expr>`) that goes through a shared reader. */

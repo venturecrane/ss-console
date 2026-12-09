@@ -341,22 +341,6 @@ codes:
       staff_tags_unlisted,
       list_allowance,
     ]
-  # casefile/outcome.py REASON_CODES.
-  casefile:
-    [
-      scope_empty,
-      scope_unresolved,
-      inventory_unreadable,
-      fetch_unfinished,
-      disk_short,
-      read_incomplete,
-      all_matters_held,
-      filing_refused,
-      unexpected,
-      apply_refused,
-      nothing_approved,
-      library_unresolved,
-    ]
   # records/outcome.py REASON_CODES and its review hold (records_contract).
   records:
     [

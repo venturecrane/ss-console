@@ -243,7 +243,7 @@ class RecordsRun(RunBase):
             raise RecordsHold("scope_unresolved: the request named no matter")
         from ..arrivals import open_matters
 
-        # The case file lane's resolution: the number against the firm's open
+        # The number resolved against the firm's open
         # (and pending) matters, exactly one or a hold.
         want = " ".join(self.job.matter_number.split()).casefold()
         try:

@@ -55,17 +55,6 @@ the recipient. So the broker, which the agent cannot steer, decides:
       the firm hears about a chronology only when it is delivered). A held
       chronology is refused its reply exactly as a failed job is; SMD was
       paged when it stopped;
-    - a Case File Manager job (2026-10-26): exactly the litigation status rules
-      for a REQUESTED job, on the case file ledger (``casefile_store``), a
-      reply in the requester's thread. A SCHEDULED job (2026-10-27, the weekday
-      cron, ``casefile_schedule``) sends ONE NEW email per job, so each day's
-      list is its own thread and a reply's numbers can only name that list's
-      lines, to the first authored ``scheduled_recipients`` entry of
-      ``case-file-manager`` under the subject ``casefile_subject`` composes. One side effect:
-      once a delivered review's reply is sent and settled, the broker raises
-      that job's numbered changes on the casework ledger, on this reply's thread
-      (``casefile_casework.after_bound_reply``), so the requester can approve
-      them by number there;
     - a bare message: the inbound turn that received it left an
       ``INBOUND_RECEIVED`` row and no ``REPLY_SENT`` row, it arrived within
       ``RECENCY_DAYS``, and nothing in its conversation was sent from this
@@ -87,7 +76,6 @@ Every verdict, bound or refused, writes a ``REPLY_BINDING`` audit row.
 from __future__ import annotations
 
 import copy
-import dataclasses
 import json
 import logging
 import os
@@ -110,24 +98,20 @@ from .negotiation_ledger import subject as negotiation_subject
 from .note_ledger import NoteLedger
 from .msgraph_ops import MsGraphOps, MsGraphRefused, MsGraphTransportError
 from .recipient_policy import normalize_address, reply_refusal, sender_key
-from .casefile_casework import after_bound_reply, casefile_ledger_of
-from .reply_scheduled import casefile_subject as _casefile_subject, scheduled_recipient_ok as _scheduled_recipient_ok
+from .reply_scheduled import scheduled_recipient_ok as _scheduled_recipient_ok
 from .thread_answered import after_finish
 from .transmit_verbs import dispatch_transmit
 
-KINDS = ("casefile_job", "demand_job", "drafting_job", "litigation_job", "medchron_job", "negotiation_job", "note_job", "message")  # fmt: skip
+KINDS = ("demand_job", "drafting_job", "litigation_job", "medchron_job", "negotiation_job", "note_job", "message")  # fmt: skip
 #: The job kinds: each binds on its own ledger with the same rules.
-JOB_KINDS = frozenset(
-    {"casefile_job", "demand_job", "drafting_job", "litigation_job", "medchron_job", "negotiation_job", "note_job"}
-)
+JOB_KINDS = frozenset({"demand_job", "drafting_job", "litigation_job", "medchron_job", "negotiation_job", "note_job"})
 #: The kinds whose ledger carries its own reply mark (``mark_replied``): every
 #: job kind. The medchron ledger joined 2026-11-13: until then its once-only
 #: rested on the bound_replies claim alone, and a reply could go out twice.
 _LEDGER_MARKED_KINDS = frozenset(
-    {"casefile_job", "demand_job", "drafting_job", "litigation_job", "medchron_job", "negotiation_job", "note_job"}
+    {"demand_job", "drafting_job", "litigation_job", "medchron_job", "negotiation_job", "note_job"}
 )
 _NOUN = {
-    "casefile_job": "case file",
     "demand_job": "demand",
     "drafting_job": "drafting",
     "litigation_job": "litigation status",
@@ -149,8 +133,6 @@ SCHEDULED_LANES = {
     # 2026-10-16: a note with no request email (``note_ledger``
     # trigger='scheduled'), to an admin the smd-note skill authors.
     "note_job": "skill:smd-note",
-    # 2026-10-27: the Case File Manager's weekday run (casefile_schedule).
-    "casefile_job": "skill:case-file-manager",
 }
 #: The outcomes a requester is told about, for EVERY job kind (demand and
 #: drafting alike; the name predates the drafting lane). NOT ``failed``: a
@@ -301,8 +283,6 @@ def _marking_ledger(broker: BrokerContext, kind: str) -> Any:
         return NoteLedger(str(broker.audit_db_path))
     if kind == "drafting_job":
         return _drafting_ledger(broker)
-    if kind == "casefile_job":
-        return casefile_ledger_of(broker)
     if kind == "demand_job":
         return _demand_ledger(broker)
     raise ValueError(f"{kind} has no ledger that marks its reply")
@@ -312,7 +292,7 @@ def _parse(raw: Any) -> tuple[str, str]:
     """(kind, identifier), where kind is a job kind, message or message_graph."""
     if not isinstance(raw, dict):
         raise BindingRefused(
-            "a reply binding names a case file, demand, drafting, litigation status, negotiation, chronology or "
+            "a reply binding names a demand, drafting, litigation status, negotiation, chronology or "
             "SMD note job, "
             "or an email"
         )
@@ -419,10 +399,6 @@ def _verify_scheduled(broker: BrokerContext, kind: str, ident: str, key: str, ro
         subject = str(row.get("subject") or "").strip()
         if not subject:
             raise BindingRefused(f"{_NOUN[kind]} job {ident} records no subject; nothing was sent")
-    elif kind == "casefile_job":
-        subject = _casefile_subject(str(row["request_ref"]), str(row.get("mode") or ""))
-        if not subject:
-            raise BindingRefused(f"{_NOUN[kind]} job {ident}'s date cannot be read; nothing was sent")
     else:
         subject = scheduled_subject(str(row["request_ref"]))
     if not _scheduled_recipient_ok(broker, kind, str(row["requester"])):
@@ -656,11 +632,6 @@ def reply_verb(
             _settle_failed_post(broker, ops, v, raw, exc, str(state["claimed_at"]))
         raise
     _settle_sent(broker, db_path, v, result)
-    if v.mode == MODE_NEW_MESSAGE and isinstance(result, dict) and result.get("conversation_id"):
-        # A new message's thread is known only once Sent Items found it: the
-        # case file lines are raised on that thread, the one a reply arrives in.
-        v = dataclasses.replace(v, conversation_id=str(result["conversation_id"]))
-    after_bound_reply(broker, v, session_id)
     return result
 
 

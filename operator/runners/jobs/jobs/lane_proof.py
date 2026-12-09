@@ -132,12 +132,6 @@ def lane_key(lane: str, envelope: dict[str, Any]) -> str:
         # every case's discovery papers, so its first live request waits for
         # its own proof run, never riding the status list's.
         return f"{skill}.{DISCOVERY12_CLASS}"
-    if lane == "casefile":
-        # The case file manager's three modes are different jobs: a full read of
-        # the caseload, a recheck of what changed, and an APPLY that writes the
-        # changes the firm approved. Each waits for its own proof run.
-        mode = str(envelope.get("mode") or "full")
-        return f"{skill}.{mode if _CLASS_RE.match(mode) else 'unknown'}"
     if lane == "medchron" and isinstance(envelope.get("update"), dict):
         # 2026-10-13: an update INTO the delivered chronology is its own kind of
         # job (it reads the delivered document and deletes the one it replaces),

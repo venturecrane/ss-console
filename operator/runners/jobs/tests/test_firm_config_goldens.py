@@ -1,8 +1,8 @@
 """Every firm-settings loader's answers over its fixtures and a mutation set, against goldens.
 
-Six lanes read their firm's settings file with six loaders that share one
+Five lanes read their firm's settings file with five loaders that share one
 skeleton (lanes review 2026-11-10, concept: firm-settings loaders): drafting,
-demand, case file, litigation, records, and the chronology. Wave 2 folds them
+demand, litigation, records, and the chronology. Wave 2 folds them
 into one ``firm_config`` kit. This is the instrument that proves the fold
 changed no answer. For each lane, by calling the REAL loader:
 
@@ -84,13 +84,11 @@ class Lane:
 
 
 def lanes(mp: pytest.MonkeyPatch | None) -> dict[str, Lane]:
-    import casefile_testkit
     import demand_crabtree_testkit
     import demand_numbered_testkit
     import demand_testkit
     import drafting_testkit
     import litigation_testkit
-    from jobs.casefile import firm as casefile_firm
     from jobs.demand import firm as demand_firm
     from jobs.drafting import firm as drafting_firm
     from jobs.litigation import firm as litigation_firm
@@ -101,9 +99,6 @@ def lanes(mp: pytest.MonkeyPatch | None) -> dict[str, Lane]:
         return lambda root: [sys.executable, "-m", module, str(root)]
 
     return {
-        "casefile": Lane(
-            casefile_firm, "casefile-firm.yaml", firm_cli("jobs.casefile.firm"), {"kit": casefile_testkit.make_inputs}
-        ),
         "demand": Lane(
             demand_firm,
             "demand-firm.yaml",
@@ -313,7 +308,7 @@ def test_a_firm_loader_answers_what_the_golden_holds(
 ) -> None:
     """MUTATION: change a key's type rule, a required key, a problem sentence,
     a default ``load()`` fills, or the CLI's exit code or words in any of the
-    six loaders, and its case fails, naming the path."""
+    five loaders, and its case fails, naming the path."""
     got = capture(lanes(monkeypatch)[lane], fixture, tmp_path)
     bad = gk.write_or_compare(DIR / lane / f"{fixture}.json", got, ALLOWED[f"{lane}/{fixture}"])
     assert bad == [], f"{lane}/{fixture}: {bad[:20]}"

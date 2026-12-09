@@ -28,9 +28,6 @@ class for drafting, whose classes are different jobs.
 | `document-drafter.library_setup_accept` | the library write (`library_setup_rehearse.py --accept-dry` is the same checks at $0) |
 | `litigation-status`                     | filing the workbook; runs on a copy of the real state cursor                          |
 | `negotiation-watch`                     | any Negotiation Details write or notice (its dry run, ss#3119)                        |
-| `case-file-manager.full`                | filing (File Statuses rendered, nothing filed or emailed)                             |
-| `case-file-manager.recheck`             | filing, as `.full`; reads only what changed since the last run                        |
-| `case-file-manager.apply`               | the first write (approvals and fresh reads checked, nothing made)                     |
 
 An in-turn skill (`file-work-requests`, the router) is never held: the turn is
 the act. Its first live use pages once, so SMD reads that first answer.
@@ -108,8 +105,7 @@ It runs the runner's own stop as root on the seat
 (`operator/runners/jobs/jobs/stop.py`); the same thing by hand is
 `fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.stop <lane> <job_id> --by <you> --why '<reason>'"`.
 `<lane>` is the queue, not the lane key: `medchron`, `demand`, `drafting`
-(every `document-drafter.<class>`), `litigation`, `negotiation`, `casefile`
-(every `case-file-manager.*`) or `records`.
+(every `document-drafter.<class>`), `litigation`, `negotiation` or `records`.
 
 The envelope leaves the queue at once, so nothing can claim it, and the lane
 records the job `failed` with reason `stopped_by_smd: by <you>: <reason>` and

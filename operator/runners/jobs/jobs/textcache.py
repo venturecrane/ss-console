@@ -54,8 +54,8 @@ from .litigation import extract as extract_mod
 from .matter import store as page_store
 from .stages.pleading_margin import strip_document
 
-#: The older name of the store's dir, which the litigation and case file
-#: lanes hand their child (``litigation_lane.TEXTCACHE_ENV``).
+#: The older name of the store's dir, which the litigation lane hands its
+#: child (``litigation_lane.TEXTCACHE_ENV``).
 ENV = "JOBS_LITIGATION_TEXTCACHE_DIR"
 #: The store's dir on every lane seat; set, it also switches the page store on.
 STORE_ENV = page_store.ENV

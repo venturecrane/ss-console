@@ -166,8 +166,8 @@ def test_a_live_twin_is_already_queued_and_queues_nothing(seat):
 
 @pytest.mark.parametrize("terminal", ["failed", "delivered"])
 def test_a_terminal_twin_is_already_done_and_queues_nothing(seat, terminal):
-    """FALSIFIER: make the unique index partial (as casefile's is, for failed
-    requests) and a failed job's email could queue a second paid job."""
+    """FALSIFIER: make the unique index partial (excluding failed requests) and a failed job's
+    email could queue a second paid job."""
     b = seat["broker"]
     first = submit(b)["job_id"]
     root(b, "records_job_record", job_id=first, state="running")
