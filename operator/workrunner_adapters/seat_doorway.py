@@ -32,11 +32,15 @@ from typing import Any
 
 from workrunner.core.kept import read_kept
 from workrunner.core.spend import parse_call_idem_key
-from workrunner.ports.errors import NotSupported, ReceiverError
+from workrunner.ports.errors import NotSupported, ReceiverError, WorkDeferred
+from workrunner_adapters import doc_pages
 from workrunner_adapters.rehearse_job import library_counts
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
 
+#: The roles a filing may say it has beside a draft (the delivery record files it under its role): the firm's
+#: note, and an exhibit PDF code cut from the matter's pages (never a draft to revise, never a unit of one).
+ROLES = ("attorney_notes", "exhibit", "exhibit_index")
 #: A filing that failed before any byte reached the seat's connector: safe to try again.
 NOTHING_SENT = ("spool_failed", "no_such_op")
 
@@ -68,9 +72,45 @@ class SeatDoorway:
     def read(self, target: str, query: dict[str, Any]) -> Any:
         if target == "library" and query.get("matter") == self.matter:
             return library_counts(self.folders)
+        if target in doc_pages.TARGETS and query.get("matter") == self.matter:
+            # A revision's exhibit pages, cut by code from the matter's or the delivered files (doc_pages.py).
+            tools = getattr(self, "tools", None) or doc_pages.default_tools()
+            return doc_pages.serve(target, query, self.folders, self.home / "cuts", tools)
+        if target == "deliveries" and query.get("matter") == self.matter and self.delivered is not None:
+            from workrunner_adapters.seat_revise import came_from
+
+            return came_from(self.delivered)
+        if target == "delivered_unchanged" and query.get("matter") == self.matter:
+            return self.delivered_unchanged([str(n) for n in query.get("files") or []])
         if query.get("matter") != self.matter or target not in self.folders:
             raise KeyError(f"no read {target!r} for this job's matter")
         return {"path": str(self.folders[target])}
+
+    def delivered_unchanged(self, names: list[str]) -> dict[str, Any]:
+        """Before a revision's first filing (its file step asks once, with the name of every delivered document
+        any of its filings revises): which of them the firm changed since the revision read them. A file still
+        at the bytes the revision read, or at the bytes this job already filed over it (a sitting cut short
+        after one version landed), is unchanged. ``{"changed": [...], "unknown": [...]}``: anything listed holds
+        the job before anything is filed, so one document of a set is never revised over a stale set-mate."""
+        if self.delivered is None:
+            return {"changed": [], "unknown": names}
+        held = self._held().values()
+        mine = {r.get("file_id"): r.get("sha256") for r in held if not r.get("in_flight")}
+        # A new version cut short before its receipt, which landed: ours too, keyed by the file it versions
+        # (review of #4446, 2026-12-08: it was reported as the firm's change and held the job).
+        mine |= {r["version_of"]: r.get("sha256") for r in held if r.get("in_flight") and r.get("version_of")}
+        changed, unknown = [], []
+        for name in names:
+            ids = [fid for fid, e in self.delivered["files"].items() if e["name"] == name]
+            if len(ids) != 1:
+                unknown.append(name)
+                continue
+            got = self.seat("read_sha", {"matter_id": self.matter_id, "file_id": ids[0]})
+            if not got.get("ok"):
+                raise WorkDeferred(f"read_sha_{got.get('error') or 'failed'}")  # could not look: never "unchanged"
+            if got.get("sha256") not in (self.delivered["files"][ids[0]]["base_sha256"], mine.get(ids[0])):
+                changed.append(name)
+        return {"changed": changed, "unknown": unknown}
 
     def _held(self) -> dict[str, Any]:
         return json.loads(self.receipts.read_text()) if self.receipts.exists() else {}
@@ -123,8 +163,8 @@ class SeatDoorway:
     def _said(payload: dict[str, Any]) -> dict[str, Any]:
         """What the payload said, kept so the read-back answers in its terms (its revises and role), and the
         role the delivery record files it under."""
-        role = "attorney_notes" if payload.get("role") == "attorney_notes" else "draft"
-        return {"role": role, "echo": {k: payload[k] for k in ("revises", "role") if k in payload}}
+        role = str(payload["role"]) if payload.get("role") in ROLES else "draft"
+        return {"role": role, "echo": {k: payload[k] for k in ("revises", "role", "beside") if k in payload}}
 
     def _revises(self, payload: dict[str, Any]) -> str | None:
         """The file id of the delivered document this payload's document is a new version of, if any."""
@@ -133,6 +173,13 @@ class SeatDoorway:
             return None
         ids = [fid for fid, e in self.delivered["files"].items() if e["name"] == str(revises)]
         return ids[0] if len(ids) == 1 else None
+
+    def _folder_of(self, name: str) -> str:
+        """The folder the delivered file ``name`` was filed in, as its delivery recorded it; "" when unknown."""
+        if not name or self.delivered is None:
+            return ""
+        found = [e.get("folder_id") for e in self.delivered["files"].values() if e["name"] == name]
+        return str(found[0] or "") if len(found) == 1 else ""
 
     def _file(self, held: dict[str, Any], payload: dict[str, Any], path: Path) -> dict[str, Any]:
         """One document onto the matter: a new version of the delivered file it revises, else a new file."""
@@ -146,9 +193,11 @@ class SeatDoorway:
             args = {"matter_id": self.matter_id, "file_id": file_id, "base_sha256": entry["base_sha256"]}
             return self.seat("file_version", {**args, "path": str(path)})
         # A revision's new file goes in the folder its delivery was recorded in, not wherever staff have
-        # since moved a revised file; a fresh draft's go in the one folder its first filing made.
+        # since moved a revised file: a new exhibit in the folder of the set it belongs to (``beside``, review
+        # of #4446, 2026-12-08), anything else in the revision's. A fresh draft's go in the one folder its
+        # first filing made.
         if self.delivered is not None:
-            folder = str(self.delivered["folder_id"])
+            folder = self._folder_of(str(payload.get("beside") or "")) or str(self.delivered["folder_id"])
         else:
             folder = next((r["folder_id"] for r in held.values() if r.get("folder_id")), "")
         args = {"matter_id": self.matter_id, "folder_id": folder, "folder_name": self.folder}

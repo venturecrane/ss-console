@@ -41,7 +41,7 @@ DRAFT = """\
 You are making a first draft of a {words} for a law firm, as a careful paralegal would.
 
 The firm's request, in the requester's own words: {ask}
-{answers}{revising}
+{answers}
 Your inputs folder holds matter/ (every file on the matter), base/ (the firm's base document), examples/
 (the firm's finished documents; a file's name says whose it is and what kind) and rules.txt (the firm's
 recorded rules, numbered).
@@ -62,16 +62,6 @@ When you must stop instead, write only result.json with "documents": [] and "nee
 {stops}.
 Nothing goes to anyone.
 {findings}"""
-
-REVISING = """
-This is a revision. delivered/ holds the documents the firm already has, as it has them now, and the
-request above is the firm's change. Revise those documents: make the change the request asks, keep
-everything it does not change, and keep each document's file name as it is in delivered/. In result.json,
-give each document that replaces one in delivered/ "revises": "<its file name in delivered/>".
-A name ending "(filed copy N of M)" means the matter holds separate filed documents of one name, which may
-hold different text: revise each one the change applies to, and give "revises" its exact name in
-delivered/, the copy ending included.
-"""
 
 FINDINGS = """
 A colleague read your earlier draft as the firm would and sent it back with these points. Your earlier
@@ -106,9 +96,7 @@ def _stops(kind: Kind) -> str:
     return "; ".join(f'"{code}" ({when})' for code, when in asks.items())
 
 
-def draft(
-    kind: Kind, *, ask: str, answers: dict[str, str], findings: list[dict[str, object]], revising: bool = False
-) -> str:
+def draft(kind: Kind, *, ask: str, answers: dict[str, str], findings: list[dict[str, object]]) -> str:
     said = "".join(f"The firm answered your earlier question ({c}): {a}\n" for c, a in sorted(answers.items()))
     lines = "\n".join(
         f"- {f.get('file')}: {f.get('code')}"
@@ -121,13 +109,132 @@ def draft(
         words=kind.words,
         ask=ask,
         answers=said,
-        revising=REVISING if revising else "",
         not_read=NOT_READ,
         reading=READING,
         needs=kind.needs,
         stops=_stops(kind),
         findings=found,
     )
+
+
+# ---- a revision: the agent proposes changes as values; code writes them into the firm's file ------------
+
+PROPOSE = """\
+You are making a change a law firm asked for to documents it already has. Code keeps the documents and
+writes every change into them itself: you write no Word file. You return only the changes, as values.
+
+The firm's request, in the requester's own words: {ask}
+
+Code read from the request that it asks to change these parts, and only these. Each is shown as the firm
+has it now:
+{targets}
+
+Your inputs folder holds matter/ (every file on the matter), rules.txt (the firm's recorded rules,
+numbered) and delivered/ (the documents as the firm has them; read them, never write them).
+{not_read}
+
+{reading}
+
+Write one change for each part above, and no other. Change only what the request asks of that part; keep
+every other word of it as it is. State nothing the matter's file does not support, and obey every rule in
+rules.txt.{exhibits}
+{again}
+Write changes.json into your out folder, and nothing else:
+{{"changes": [{{"quote": "<the request's own words that ask for this change, copied exactly>",
+  "file": "<the document's file name, as above>", "target": "<as above, e.g. item:7>",
+  "part": "<as above: objections, answer, request or whole>",
+  "kind": "<replace | shorten | add_sentence | caption_field | append_item | exhibit_add>",
+  "text": "<the new text>", "cites": ["<a matter file a new fact or value is taken from>"]}}]}}
+The kinds: "replace" gives the part's complete new text; "shorten" gives the part's complete new text,
+shorter, saying nothing it did not; "add_sentence" gives only the sentences to add after the part's own;
+"caption_field" gives the field's new value copied from the pleading "cites" names; "append_item" (an item
+added at the end) gives "parts": {{"<each part the last item has>": "<its text>"}} instead of "text". Put a
+paragraph break inside a text as a new line. Any figure, date or name you add must be in the request or in
+a matter file you name in "cites".
+Nothing goes to anyone.
+"""
+
+PROPOSE_EXHIBITS = """
+An exhibit the request asks for is cut by code from the matter's own file: give a change of kind
+"exhibit_add" with "source": {"file": "<the matter file, a PDF>", "pages": [<page numbers, or "3-5">]},
+for a new exhibit "thing": "<the request's own words naming it, e.g. the scene photos>", "responses":
+[<the number of each response the request attaches it to>] and a "title" when the firm's index titles its
+exhibits, and for an exhibit the firm already has, "exhibit": "<its
+file name in delivered/>" and "mode": "append" or "replace". Code gives a new exhibit its label and its line
+in the index; each response you change names exactly the new exhibits paired with it. Never build an exhibit
+yourself."""
+
+AGAIN = """
+An earlier change to these parts was refused, for the reasons below. Write each of them again, meeting the
+request exactly:
+{lines}
+"""
+
+CHECK_CHANGES = """\
+You are checking changes made to documents a law firm already has, independently of whoever proposed them.
+Check only the changes below: each part as it was and as it would be. Nothing else in the documents is
+yours to judge.
+
+The firm's request, in the requester's own words: {ask}
+
+Your inputs folder holds matter/ (every file on the matter) and rules.txt (the firm's recorded rules,
+numbered).
+
+{reading}
+
+The changes:
+{changes}
+
+For each change give one verdict:
+"met": it does what its quote of the request asks, and nothing more;
+"not_met": it does not do what its quote asks, or does only part of it;
+"more_than_asked": it changes more than its quote asks;
+"states_something_not_in_file": the new text states something the matter's file does not support;
+"rule_broken": the new text breaks a rule in rules.txt (name its number in "say").
+Write check.json into your out folder, and nothing else:
+{{"changes": [{{"id": <the change's id>, "verdict": "<one of the five>", "say": "<one or two plain sentences>"}}]}}
+Every change gets a verdict. Never end without check.json.
+
+For a new exhibit, open its cut pages (the file under exhibits/ that its row names) and confirm from the
+pages themselves that it is what the request's words name: a police report, scene photographs, a bill from
+that provider. "met" only when the pages show it, "not_met" when they show something else, and in "say" one
+sentence of what the pages show. A file name proves nothing.
+"""
+
+
+def _shown(text: str) -> str:
+    return "\n".join(f"    | {line}" for line in (text or "(empty)").splitlines() or ["(empty)"])
+
+
+def propose(
+    *, ask: str, targets: list[dict[str, object]], exhibits: bool = False, again: list[dict[str, object]] | None = None
+) -> str:
+    """The one paid run of a revision: the request, the parts code pinned with their current text, the rules.
+    ``targets``: {file, target, part, label, text} each; ``again``: {target, file, part, why} each, a re-ask."""
+    shown = "\n".join(
+        f"- file {t['file']}, target {t['target']}, part {t['part']} ({t.get('label') or t['target']}):\n"
+        f"{_shown(str(t.get('text') or ''))}"
+        for t in targets
+    )
+    lines = "\n".join(f"- {a['file']} {a['target']} {a['part']}: {a['why']}" for a in again or [])
+    return PROPOSE.format(
+        ask=ask,
+        targets=shown,
+        not_read=NOT_READ,
+        reading=READING,
+        exhibits=PROPOSE_EXHIBITS if exhibits else "",
+        again=AGAIN.format(lines=lines) if again else "",
+    )
+
+
+def check_changes(*, ask: str, changes: list[dict[str, object]]) -> str:
+    """The checker of a revision: only the changed parts, before and after, one verdict per change."""
+    shown = "\n".join(
+        f"- id {c['id']}: {c['file']} {c['target']} {c['part']} ({c['kind']}); its quote of the request: "
+        f'"{c["quote"]}"\n  BEFORE:\n{_shown(str(c["before"]))}\n  AFTER:\n{_shown(str(c["after"]))}'
+        for c in changes
+    )
+    return CHECK_CHANGES.format(ask=ask, reading=READING, changes=shown)
 
 
 def check(kind: Kind, *, documents: list[dict[str, object]]) -> str:

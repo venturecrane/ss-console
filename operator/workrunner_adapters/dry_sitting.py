@@ -91,6 +91,8 @@ class DrySeat:
         self.last_listing: list[dict[str, Any]] = []
         self.listing_at_pull: list[dict[str, Any]] | None = None
         self.read_shas: dict[str, str] = {}
+        #: A document job's envelope as the seat answered it (a chronology keeps its own in the job home).
+        self.envelope_seen: dict[str, Any] | None = None
         #: Called with the record when the delivery would be confirmed (the score is taken then).
         self.on_record: Callable[[dict[str, Any]], None] | None = None
         out.mkdir(parents=True, exist_ok=True)
@@ -112,6 +114,8 @@ class DrySeat:
                 self.listing_at_pull = list(self.last_listing)
             if op == "pull_files" and got.get("ok"):
                 self.read_shas.update(got.get("sha256") or {})
+            if op == "envelope" and got.get("ok"):
+                self.envelope_seen = dict(got["job"])
             return got
         line = self.would_send(op, args)
         self.writes.append(line)
@@ -196,6 +200,11 @@ class DrySeat:
         size, sha = self._keep(path, Path(path).name, filing)
         return {"ok": True, "folder_id": "dry-delivered-folder", "file_id": file_id, "name": Path(path).name,
                 "bytes": size, "sha256": sha}  # fmt: skip
+
+    def dry_deliver(self, job: str, record: dict[str, Any], confirm: str | None) -> dict[str, Any]:
+        """A document job's delivery (jobs.drafting.deliver_by_smd): its record kept, answered as recorded."""
+        (self.out / "record.json").write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
+        return {"ok": True, "digest": "dry"} if confirm is None else {"ok": True}
 
     def dry_chron_deliver(self, job: str, record: dict[str, Any], update: bool, confirm: str | None) -> dict[str, Any]:
         (self.out / "record.json").write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
@@ -371,7 +380,10 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
         (out / "record-check.txt").write_text(NOT_CHECKED[-1] + "\n", encoding="utf-8")
         NOT_CHECKED.clear()
     if a.job_id is not None and str(ending).startswith("delivered"):
-        write_finish_manifest(out, job_id, home, dry)
+        if (home / "envelope.json").is_file():
+            write_finish_manifest(out, job_id, home, dry)
+        elif dry.envelope_seen is not None:
+            write_document_manifest(out, job_id, dry)
     line = {"ending": ending, "writes": len(dry.writes), "filed": dry.filed, "score": score}
     if supplied is not None:
         line["approved_pages_supplied"] = supplied
@@ -402,6 +414,25 @@ def write_finish_manifest(out: Path, job_id: str, home: Path, dry: DrySeat) -> N
     if dry.approved_supplied is not None:
         # Supplied to this dry run, not read from the seat: the finish reads the seat's own approval again.
         manifest["approved_pages_supplied"] = dry.approved_supplied
+    (out / FINISH).write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
+
+
+def write_document_manifest(out: Path, job_id: str, dry: DrySeat) -> None:
+    """The finish's manifest for a document job (a first draft or a revision, ``lane: drafting``): the job,
+    its matter, request and class, its revision's delivered folder, every filing in order (a revision's new
+    version with the bytes it was read at), and the record's sha256."""
+    env = dry.envelope_seen or {}
+    revise = env.get("revise") if isinstance(env.get("revise"), dict) else None
+    manifest = {
+        "lane": "drafting",
+        "job_id": job_id,
+        "matter_id": str(env.get("matter_id") or ""),
+        "message_ref": str(env.get("message_ref") or ""),
+        "document_class": str(env.get("document_class") or ""),
+        "revise_folder_id": str((revise or {}).get("folder_id") or ""),
+        "filings": dry.filings,
+        "record_sha256": hashlib.sha256((out / "record.json").read_bytes()).hexdigest(),
+    }
     (out / FINISH).write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
 
 

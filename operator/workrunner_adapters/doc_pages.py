@@ -1,0 +1,136 @@
+"""Pages of a document job's files served on request: a PDF of some of their pages, and a PDF's size.
+
+A revision's exhibit (packs/law_ca/documents/revise/exhibits.py) is cut by code, never built by the agent:
+
+- ``pdf_facts`` ``{matter, file}`` -> ``{"bytes", "pages"}``: what code estimates an exhibit's size from
+  before any cut.
+- ``cut_pages`` ``{matter, file, pages}``, or ``{matter, pieces: [{file, pages}, ...]}`` (a delivered
+  exhibit with pages added after it) -> ``{"path"}``: the pages copied as they are, through the one cut
+  (chron_pages.py ``cut_pieces``), kept under the job's home.
+- ``file_text`` ``{matter, file}`` -> ``{"path"}``: a matter file's text (a PDF's text layer, pages split by
+  a form feed; a Word file's; a text file as it is), so code can confirm a value the revision copies
+  occurs in the file it cites. A page with no text layer has no text here.
+
+- ``exhibit_cover`` ``{matter, exhibit, title}`` -> ``{"path"}``: a one-page PDF that opens each exhibit, made
+  by the drafting lane's own cover maker (jobs/drafting/exhibits.py ``_cover``: "EXHIBIT B", as the firm
+  receives its exhibits today; the title is the index's, not the cover's). Made once per letter. A
+  ``cut_pages`` piece ``{"cover": "<letter>"}`` puts that cover in the cut, so code never passes a path.
+
+``file`` is a name as the job's inputs show it: a file of the matter (``matter_files``, laid out as
+"<id> <name>" on the seat) or a delivered document (``delivered``, a revision's). Any other is refused.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+from workrunner_adapters import chron_pages, chron_records
+
+TARGETS = ("cut_pages", "pdf_facts", "file_text", "exhibit_cover")
+#: An exhibit's letter or number, as a cover may print it and a file name may carry it.
+_EXHIBIT = re.compile(r"^[A-Z0-9]{1,4}$")
+#: The folders a document job's pages may come from.
+SOURCES = ("matter_files", "delivered")
+
+
+def find(folders: dict[str, Path], name: str) -> Path:
+    """The file ``name`` names in the matter's files or the delivered documents (its laid-out name, a path
+    inside one of them, or its name after the "<id> " prefix); KeyError for any other, or two."""
+    want = Path(str(name))
+    if not str(name) or want.is_absolute() or ".." in want.parts:
+        raise KeyError("a file of the job's inputs, by its name")
+    found: list[Path] = []
+    for key in SOURCES:
+        root = folders.get(key)
+        if root is None or not Path(root).is_dir():
+            continue
+        exact = Path(root) / want
+        if exact.is_file():
+            return exact
+        found += [p for p in Path(root).rglob("*") if p.is_file() and want.name in (p.name, p.name.partition(" ")[2])]
+    if len(found) != 1:
+        raise KeyError(f"no one file named {want.name} in the job's inputs")
+    return found[0]
+
+
+def file_text(path: Path, dest: Path, tools: Any) -> Path:
+    """A file's text as a text file: a PDF's text layer page by page (pages split by a form feed, through the
+    records' own reader, chron_records ``Poppler.page_texts``), a Word file's through the jobs runner's one
+    Word reader, a text file as it is. Made once and kept beside the cuts. KeyError for any other kind."""
+    suffix = path.suffix.lower()
+    if suffix in (".txt", ".md"):
+        return path
+    dest.mkdir(parents=True, exist_ok=True)
+    out = dest / f"text-{hashlib.sha256(str(path).encode()).hexdigest()[:24]}.txt"
+    if out.is_file():
+        return out
+    if suffix == ".pdf":
+        text = "\f".join(tools.page_texts(path, tools.page_count(path), dest))
+    elif suffix == ".docx":
+        try:
+            from jobs.matter.word import record_docx_text  # pyright: ignore[reportMissingImports] - the jobs runner
+        except ImportError as exc:
+            raise KeyError("no Word reader here") from exc
+        text = record_docx_text(path)
+    else:
+        raise KeyError(f"no text read for a {suffix or 'nameless'} file")
+    out.write_text(text, encoding="utf-8")
+    return out
+
+
+def exhibit_cover(letter: str, dest: Path) -> Path:
+    """The one-page cover that opens an exhibit, by the drafting lane's own maker; KeyError for a bad letter."""
+    if not _EXHIBIT.match(letter):
+        raise KeyError("an exhibit's letter or number")
+    dest.mkdir(parents=True, exist_ok=True)
+    out = dest / f"cover-{letter}.pdf"
+    if not out.is_file():
+        from jobs.drafting.exhibits import _cover  # pyright: ignore[reportMissingImports] - the jobs runner
+
+        doc = _cover(letter)
+        try:
+            partial = dest / f".cover-{letter}.pdf"
+            doc.save(str(partial))
+            partial.replace(out)
+        finally:
+            doc.close()
+    return out
+
+
+def serve(target: str, query: dict[str, Any], folders: dict[str, Path], dest: Path, tools: Any) -> dict[str, Any]:
+    if target == "exhibit_cover":
+        return {"path": str(exhibit_cover(str(query.get("exhibit") or "").upper(), dest))}
+    if target == "file_text":
+        return {"path": str(file_text(find(folders, str(query.get("file") or "")), dest, tools))}
+    if target == "pdf_facts":
+        path = find(folders, str(query.get("file") or ""))
+        return {"bytes": path.stat().st_size, "pages": tools.page_count(path)}
+    asked = query.get("pieces") or [{"file": query.get("file"), "pages": query.get("pages")}]
+    pieces: list[tuple[Path, list[int]]] = []
+    for piece in asked:
+        if piece.get("cover"):  # an exhibit's cover (``exhibit_cover``), first in the exhibit
+            pieces.append((exhibit_cover(str(piece["cover"]).upper(), dest), [1]))
+            continue
+        path = find(folders, str(piece.get("file") or ""))
+        pieces.append((path, [int(p) for p in piece.get("pages") or []]))
+    return chron_pages.made(lambda: cut(pieces, dest, tools))
+
+
+def cut(pieces: list[tuple[Path, list[int]]], dest: Path, tools: Any) -> Path:
+    """One PDF of the pieces' pages in order, cut once per (file, its size, pages) and kept in ``dest``: the
+    chronology's one cut (chron_pages ``cut_pieces``), which asks for room first, weighs the cut after and
+    refuses a page a file lacks before anything is cut."""
+    asked = [[str(path), path.stat().st_size, pages] for path, pages in pieces]
+    dest.mkdir(parents=True, exist_ok=True)
+    out = dest / f"cut-{hashlib.sha256(json.dumps(asked).encode()).hexdigest()[:24]}.pdf"
+    if out.is_file():
+        return out
+    return chron_pages.cut_pieces(pieces, out, tools)
+
+
+def default_tools() -> Any:
+    return chron_records.Poppler()

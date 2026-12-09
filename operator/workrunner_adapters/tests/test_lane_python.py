@@ -190,9 +190,25 @@ def test_a_module_imported_from_the_jobs_venv_inside_the_checkout_is_a_copy(monk
             return types.SimpleNamespace(__file__=str(site / "jobs" / "__init__.py"))
         if name.split(".")[0] == "smokeball_connector":
             return types.SimpleNamespace(__file__=str(OPERATOR / "connectors/smokeball/smokeball_connector/x.py"))
+        if name.split(".")[0] == "records_contract":  # the drafting lane's contract, as a workspace installs it
+            return types.SimpleNamespace(__file__=str(OPERATOR / "connectors/_contract/records_contract/x.py"))
         return types.SimpleNamespace(__file__=str(site / "docx" / "__init__.py"))
 
     monkeypatch.setattr(importlib, "import_module", from_where)
     monkeypatch.setattr(lane_python, "pins_current", lambda: True)
     monkeypatch.setattr(lane_python, "_sites", lambda: [site])
     assert lane_python.missing("drafting") == ["jobs (an installed copy, not this checkout)"]
+    # The same contract read from the venv's own site-packages is a copy, as the jobs runner is.
+    served = from_where
+
+    def contract_copied(name: str, *a: Any) -> Any:
+        if name.split(".")[0] == "records_contract":
+            return types.SimpleNamespace(__file__=str(site / "records_contract" / "x.py"))
+        return served(name, *a)
+
+    monkeypatch.setattr(importlib, "import_module", contract_copied)
+    assert lane_python.missing("drafting") == [
+        "jobs (an installed copy, not this checkout)",
+        "records_contract (an installed copy, not this checkout)",
+        "records_contract.relate (an installed copy, not this checkout)",
+    ]
