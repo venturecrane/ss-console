@@ -746,7 +746,7 @@ esac
     )
     for (const f of ['bin/ss-env', 'fakebin/fly']) chmodSync(join(home, f), 0o755)
     // ops-triage --mail sends through ss-env; the tick finds it beside itself.
-    for (const s of ['ops-finisher-tick', 'ops-triage'])
+    for (const s of ['ops-finisher-tick', 'ops-checkout-lib.sh', 'ops-triage'])
       symlinkSync(join(BIN, s), join(home, 'opsbin', s))
     const env: Record<string, string> = {}
     if (!opts.cleanEnv)
@@ -762,7 +762,8 @@ esac
       HOME: home,
       PATH: `${join(home, 'fakebin')}:${process.env.PATH ?? '/usr/bin:/bin'}`,
       OPS_WORKSPACES_JSON: join(home, 'ws.json'),
-      OPS_REPO: REPO_ROOT,
+      // Not the repo the test runs in: the tick brings OPS_REPO's checkout to origin's main.
+      OPS_REPO: join(home, 'repo'),
       OPS_FINISHER_SLEEP: '0',
     })
     const read = (f: string) =>
@@ -892,7 +893,7 @@ esac
         HOME: t.home,
         PATH: `${join(t.home, 'fakebin')}:${process.env.PATH ?? '/usr/bin:/bin'}`,
         OPS_WORKSPACES_JSON: join(t.home, 'ws.json'),
-        OPS_REPO: REPO_ROOT,
+        OPS_REPO: join(t.home, 'repo'),
         OPS_FINISHER_SLEEP: '0',
       },
       stdio: 'pipe',
