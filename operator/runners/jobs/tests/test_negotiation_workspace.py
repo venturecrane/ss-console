@@ -423,6 +423,23 @@ def test_the_held_plan_names_every_file_held_or_still_retrying_oldest_first(tmp_
     assert [d["held_attempts"] for d in plan["documents"]] == [2, 0]
 
 
+def test_the_held_plan_reads_files_held_on_two_matters_and_stops_once_all_are_found(tmp_path, monkeypatch, capsys):
+    # The held set on the firm's seat spans many matters (2026-12-09): the loop's early stop compared the
+    # found files' records, not their ids, and every held plan past its first matter raised TypeError.
+    m2, m3 = "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"
+    seat = _seeded(tmp_path, monkeypatch)
+    seat.sb.matter(m2, number="200124", title="Roe v. Example")
+    seat.sb.matter(m3, number="200125", title="Poe v. Example")
+    _one_offer(seat, "f1", "Offer 10-05", 5, OFFER)
+    seat.sb.add_file("f2", "Offer 10-09", carrier_email(OFFER2, 9), "2026-10-09T17:00:00Z", mid=m2)
+    listed: list[str] = []
+    real = seat.sb.list_files
+    monkeypatch.setattr(seat.sb, "list_files", lambda mid: listed.append(mid) or real(mid))
+    plan = _given(seat, capsys, ["f2", "f1"])
+    assert [d["file_id"] for d in plan["documents"]] == ["f1", "f2"] and plan["not_found"] == []
+    assert m3 not in listed
+
+
 def test_a_scans_text_is_each_kept_transcription_of_every_scanned_page(tmp_path, monkeypatch):
     """The seat transcribes nothing: a scan's texts are the ways its every scanned page is already kept
     (the store of paid page text). A way missing a page is not a transcription of the document."""
