@@ -23,3 +23,6 @@ a06d6655a1b67f3be39d6bdbe1a4b776da75458d:operator/workspace_broker/tests/test_es
 # .dev.vars.example: `RESEND_API_KEY=""`, an empty example value.
 cf1af17673bd2a2f2fe0de22160c3d5ffe5183c6:.dev.vars.example:generic-api-key:19
 776d65430d3a348465f2a1dbea6e9fdfff90a11c:.dev.vars.example:generic-api-key:19
+# operator/workspace_broker/tests/test_note_send.py:48 (feat/note-send-broker): a stub
+# lambda whose parameter is named `_token`; no value.
+8739b49286023508c377337fab35d45261c6b791:operator/workspace_broker/tests/test_note_send.py:generic-api-key:48

@@ -149,7 +149,7 @@ def rules_for_job(run: Any) -> dict[str, Any]:
 #: ``cap_cents``). The firm's guard keeps its own words.
 JOB_CAP_LABEL = "the cost cap SMD set for this job"
 #: The refusal of a job whose SMD cap is above the firm's ``per_job_cap_usd``:
-#: a per-job cap only lowers the firm's, so the job runs nothing and SMD resubmits.
+#: a per-job cap only lowers the firm's, so the job runs nothing and SMD resubmits (not under proceed).
 CAP_OVER_FIRM = (
     "per_job_cap_usd: the cost cap SMD set for this job is above the firm's per-job cost cap; "
     "the package was not started"
@@ -576,7 +576,7 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
 
     def run(self) -> Verdict:
         try:
-            if self.cap_over_firm:
+            if self.cap_over_firm and not self.limits.lifted:  # no cap binds under limits.mode: proceed
                 raise limits_mod.LimitHold(limits_mod.CAP_SETTING, CAP_OVER_FIRM)
             v = self._walk()
         except limits_mod.LimitHold as hold:
