@@ -68,22 +68,6 @@ def _old_visit(cells: list[str], date: str | None) -> dict[str, Any]:
     return {"date": date, "left": left[:2] if len(left) >= 2 else [*left, ""][:2], "exhibits": refs}
 
 
-def _example_texts(ctx: Ctx) -> list[str]:
-    """The firm's finished examples' words (where a gap threshold may be stated); none when not readable."""
-    try:
-        folder = Path(str(ctx.read("examples", _matter(ctx))["path"]))
-    except KeyError:
-        return []
-    out = []
-    for p in sorted(folder.iterdir()):
-        if p.suffix.lower() == ".docx":
-            try:
-                out.append(table.text_of(table.read_xml(p.read_bytes())))
-            except (table.TableError, OSError, KeyError, ValueError):
-                continue  # an example that is not a Word file states no threshold
-    return out
-
-
 def content(ctx: Ctx, base: bytes, delivered: bytes | None) -> dict[str, Any]:
     """Everything the short form states that code computes (compose_content), as JSON."""
     written = finish.written(ctx)
@@ -94,13 +78,14 @@ def content(ctx: Ctx, base: bytes, delivered: bytes | None) -> dict[str, Any]:
                        written["summary_column"])  # fmt: skip
     old = CC.old_dated(CC.summary_rows(delivered)) if delivered is not None else []
     every = [*(_old_visit(c, d) for c, d in old), *visits]
-    stated = [table.text_of(table.read_xml(base)), *_example_texts(ctx)]
     records = _records(ctx)
     rows = ctx.kept(ctx.result_of("merge")["rows"]).decode("utf-8")
     return {
         "medical_summary": [{"left": v["left"], "paragraphs": v["paragraphs"], "marks": v["marks"]} for v in visits],
         "visits": visits,
-        "treatment_gaps": CN.gap_lines([v["date"] for v in every], CN.gap_days(stated)),
+        "treatment_gaps": CN.gap_lines(
+            [v["date"] for v in every], ctx.inputs().get("treatment_gap_days"), ctx.inputs().get("incident_date")
+        ),  # fmt: skip
         "past_treatment_history": CN.history(every),
         "exhibit_list": [*([str(n), d] for n, d in CC.listed_exhibits(delivered or b"")), *CN.exhibit_rows(made)],
         "records": records,
@@ -126,6 +111,7 @@ def expected(ctx: Ctx, job: dict[str, Any], base: bytes, delivered: bytes | None
         visits=c["visits"], gaps=c["treatment_gaps"], history=c["past_treatment_history"],
         exhibit_rows=c["exhibit_list"], record_pool=CC.pool_of([json.dumps(c["records"]), *c["record_counts"]]),
         pool=CC.pool_of(texts), icd=set(c["icd_codes"]), headings=tuple(c["headings"]), filler=CC.filler_of(base),
+        gap_style=CC.gap_style_of(table.read_xml(base)),
         old_rows=[(list(r), d) for r, d in c["old_rows"]] if c["old_rows"] is not None else None,
     )  # fmt: skip
 

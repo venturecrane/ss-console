@@ -54,6 +54,18 @@ type = "int"
 type = "int"
 required = false
 
+# The seat's own threshold for a treatment gap (customer.yaml medchron ``chronology.treatment_gap_days``): a
+# gap line is stated for consecutive visits more than this many days apart, the later one after the incident.
+# Unset: the chronology states no treatment gap.
+[inputs.treatment_gap_days]
+type = "int"
+required = false
+
+# The matter's incident date (YYYY-MM-DD) as the request's envelope gives it.
+[inputs.incident_date]
+type = "str"
+required = false
+
 # New records added to a chronology the firm already has (served as the reads "covered" and "delivered").
 [inputs.revise]
 type = "bool"
@@ -284,7 +296,7 @@ timeout_s = 3600
 id = "compose"
 mode = "agent"
 paid = true
-reads = ["matter", "revise", "client_name", "client_birth_date"]
+reads = ["matter", "revise", "client_name", "client_birth_date", "treatment_gap_days", "incident_date"]
 after = ["pages", "whose", "merge", "revise", "check", "measure", "cite", "exhibits"]
 check = true
 timeout_s = 7200

@@ -21,7 +21,7 @@ VISITS = [
     {"date": "2025-05-02", "left": ["05/02/2025", "Clinic B"], "exhibits": [[2, 1]], "marks": "[Read from the page image.]",
      "paragraphs": [["Findings", "Neck pain 6/10. (Exhibit 2 - p. 1)"]]},
 ]  # fmt: skip
-GAPS = CN.gap_lines([v["date"] for v in VISITS], 30)
+GAPS = CN.gap_lines([v["date"] for v in VISITS], 45, "2025-03-01")
 HISTORY = CN.history(VISITS)
 EXHIBITS = [["1", "Clinic_A"], ["2", "Clinic_B"]]
 
@@ -42,7 +42,7 @@ def _doc(*, summary=None, gaps=None, history=None, exhibits=None, diagnostic=Non
         ("heading", "4. Medical Summary"), ("table", summary if summary is not None else [_row(v) for v in VISITS]),
         ("heading", "5. Exhibit List"), ("table", [cs.EXHIBIT_HEADS, *(EXHIBITS if exhibits is None else exhibits)]),
     ]  # fmt: skip
-    return paper.docx([b for b in blocks if not (b[0] == "heading" and drop and drop in b[1])])
+    return cs.styled_gaps(paper.docx([b for b in blocks if not (b[0] == "heading" and drop and drop in b[1])]))
 
 
 def _exp(**over: Any) -> CC.Expected:
@@ -57,9 +57,15 @@ def _exp(**over: Any) -> CC.Expected:
 
 def test_gap_lines_are_computed_from_the_visit_dates() -> None:
     assert GAPS == ["Treatment Gap  Mar 4, 2025 - May 2, 2025  (59 days)"]
-    assert CN.gap_lines(["2025-03-04", "2025-03-20"], 30) == [], "16 days is no gap"
-    assert CN.gap_days(["Gaps in treatment of more than 45 days are listed."]) == 45
-    assert CN.gap_days(["no threshold here"]) == CN.GAP_DAYS
+
+
+def test_a_gap_is_strictly_more_than_the_seats_days_and_after_the_incident() -> None:
+    assert CN.gap_lines(["2025-03-04", "2025-04-18"], 45, "2025-03-01") == [], "45 days is no gap"
+    assert CN.gap_lines(["2025-03-04", "2025-04-19"], 45, "2025-03-01") == [
+        "Treatment Gap  Mar 4, 2025 - Apr 19, 2025  (46 days)"
+    ]
+    assert CN.gap_lines(["2024-11-01", "2025-01-15"], 45, "2025-03-01") == [], "a gap before the incident"
+    assert CN.gap_lines(["2025-03-04", "2025-06-19"], None, "2025-03-01") == [], "no threshold set: no gap"
 
 
 def test_past_treatment_history_is_one_row_per_provider() -> None:
@@ -113,6 +119,23 @@ def test_the_computed_sections_are_exactly_codes(over: dict, section: str) -> No
     assert f'"{section}" is not what code computed' in found, found
 
 
+def test_a_gap_line_is_set_as_the_base_sets_its_own() -> None:
+    plain = paper.docx([("heading", "1. Treatment Timeline"), ("line", GAPS[0])])
+    assert any("otherwise than the base sets a gap line" in p for p in CC.problems(_plain_gaps(), _exp())), (
+        "default look"
+    )
+    styled = table.read_xml(cs.styled_gaps(plain))
+    assert {k: v for k, v in CC.gap_style_of(styled).items() if k in CC.GAP_STYLE} == CC.GAP_STYLE
+    own = CC.gap_style_of(table.read_xml(plain))  # a base whose own gap line is a plain paragraph
+    assert own["jc"] == "" and CC.problems(_plain_gaps(), _exp(gap_style=own)) == []
+
+
+def _plain_gaps() -> bytes:
+    doc = _doc()
+    plain = f'<w:p><w:r><w:t xml:space="preserve">{GAPS[0]}</w:t></w:r></w:p>'
+    return table.with_xml(doc, table.read_xml(doc).replace(cs.gap_paragraph(GAPS[0]), plain))
+
+
 def test_diagnostic_codes_and_dates_come_from_the_jobs_rows() -> None:
     coded = [["M54.2", "Cervicalgia", "03/04/2025", "Exhibit 1"]]
     assert CC.problems(_doc(diagnostic=coded), _exp(icd={"M54.2"})) == []
@@ -157,6 +180,22 @@ def test_the_composed_chronology_is_what_is_filed_in_the_short_form(tmp_path: Pa
     assert len(CC.summary_rows(filed)) == len(ctx.results["cite"]["rows"]) == len(job["medical_summary"])
     assert job["exhibit_list"] == CN.exhibit_rows(ctx.results["exhibits"]["exhibits"])
     assert ctx.results["compose"]["repaired"] is False
+
+
+@pytest.mark.parametrize(
+    ("days", "incident", "gaps"),
+    [(45, "2025-03-01", []), (None, "2025-03-01", []), (20, None, []), (20, "2025-04-20", []),
+     (20, "2025-03-01", ["Treatment Gap  Mar 18, 2025 - Apr 16, 2025  (29 days)"])],
+)  # fmt: skip
+def test_the_job_states_the_gaps_its_seat_threshold_and_incident_decide(
+    tmp_path: Path, days: int | None, incident: str | None, gaps: list[str]
+) -> None:
+    ctx = cs.Ctx(tmp_path, inputs={"treatment_gap_days": days, "incident_date": incident})
+    step, outcome = cs.run(ctx)
+    assert step == "file" and isinstance(outcome, Done), (step, outcome)
+    assert json.loads(ctx.given["compose"]["job.json"])["content"]["treatment_gaps"] == gaps
+    timeline = CC.sections(table.read_xml(cs.filed(ctx, cs.CHRONOLOGY)))[CC.TIMELINE]
+    assert [" ".join(v.split()) for k, v in timeline if k == "p"] == [" ".join(g.split()) for g in gaps]
 
 
 def test_a_refused_document_gets_one_repair_run_told_what_was_refused(tmp_path: Path, monkeypatch: Any) -> None:

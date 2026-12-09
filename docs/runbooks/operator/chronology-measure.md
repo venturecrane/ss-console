@@ -43,8 +43,10 @@ filed (`compose_check.py`):
   right cell is the visit's entry word for word, with code's marks last, and every paragraph cites exhibit pages
   code cut for that visit, as "(Exhibit N - p. M)". M is the page's place in its exhibit. On an update, every
   visit the delivered chronology had stays unchanged and in order, and the new ones are placed by date;
-- the Treatment Timeline is exactly code's gap lines. A gap is two consecutive dated visits more than 30 days
-  apart, or the threshold the firm's base or examples state;
+- the Treatment Timeline is exactly code's gap lines. A gap is two consecutive dated visits more than the
+  seat's `chronology.treatment_gap_days` apart (customer.yaml medchron settings), the later one after the
+  incident date. With no value set, or no incident date, no gap line is stated. Each line is set as the base
+  sets its own gap line, or else centered, bold 9 pt, with space and a thin rule above and below;
 - Past Treatment History (one row per provider: first to last date, visits, exhibits) and the Exhibit List (one
   row per file) are exactly code's rows;
 - Diagnostic Highlights states only ICD codes and dates the job's rows state. With no ICD code in the records,

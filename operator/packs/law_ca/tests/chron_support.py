@@ -167,6 +167,29 @@ def visit_answer(call_key: str, kept: dict[str, bytes]) -> dict[str, Any] | None
     return None
 
 
+def gap_paragraph(text: str) -> str:
+    """A treatment gap line set as a short form sets it: centered, bold 9 pt, spaced, ruled above and below."""
+    from xml.sax.saxutils import escape
+
+    rule = '<w:{} w:val="single" w:sz="4" w:space="1" w:color="auto"/>'
+    ppr = (f'<w:pPr><w:pBdr>{rule.format("top")}{rule.format("bottom")}</w:pBdr>'
+           '<w:spacing w:before="120" w:after="120"/><w:jc w:val="center"/></w:pPr>')  # fmt: skip
+    return f'<w:p>{ppr}<w:r><w:rPr><w:b/><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">{escape(text)}</w:t></w:r></w:p>'
+
+
+def styled_gaps(data: bytes) -> bytes:
+    """``data`` with every plain "Treatment Gap" paragraph set as ``gap_paragraph`` sets it."""
+    import html
+
+    from packs.law_ca.chronology import table
+
+    def swap(m: re.Match[str]) -> str:
+        return gap_paragraph(html.unescape(m.group(1)))
+
+    plain = r'<w:p><w:r><w:t xml:space="preserve">(Treatment Gap[^<]*)</w:t></w:r></w:p>'
+    return table.with_xml(data, re.sub(plain, swap, table.read_xml(data)))
+
+
 def compose_answer(kept: dict[str, bytes]) -> bytes:
     """A correct composer: code's content laid out in the short form (an update: the delivered visits kept, the
     new placed by date), the connecting prose stating nothing code did not give."""
@@ -182,7 +205,7 @@ def compose_answer(kept: dict[str, bytes]) -> bytes:
         rows = [list(x) for x, _ in UP._placed([(tuple(r), d) for r, d in old], new)]
     read = c["records"]["read"]
     diagnostic: list = [DIAGNOSTIC_HEADS, ["x", "x", "x", "x"]]
-    return paper.docx([
+    return styled_gaps(paper.docx([
         ("title", f"Medical Chronology: {job['client']['name']}"),
         ("heading", "Records Reviewed and Limitations"),
         ("line", f"{len(read)} files were reviewed, {sum(f['pages'] for f in read)} pages in all."),
@@ -191,7 +214,7 @@ def compose_answer(kept: dict[str, bytes]) -> bytes:
         ("heading", "3. Diagnostic Highlights"), ("table", diagnostic), ("line", "The records state no ICD codes."),
         ("heading", "4. Medical Summary"), ("table", rows),
         ("heading", "5. Exhibit List"), ("table", [EXHIBIT_HEADS, *c["exhibit_list"]]),
-    ])  # fmt: skip
+    ]))  # fmt: skip
 
 
 _LABEL = re.compile(r"^S(\d+): (.*)$")
@@ -376,6 +399,8 @@ class Ctx:
             "client_name": KEY["client"]["name"],
             "client_birth_date": KEY["client"]["birth_date"],
             "pages_left": 1000,
+            "treatment_gap_days": 45,
+            "incident_date": "2025-03-01",
             **({"revise": True} if case == "update" else {}),
         }
         self.inputs_all.update(over.pop("inputs", {}))

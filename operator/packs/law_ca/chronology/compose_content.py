@@ -33,24 +33,9 @@ from packs.law_ca.chronology.facts.numbers import CITES, cite_text, cites_of
 from packs.law_ca.chronology.visit_revise import _sections
 from packs.law_ca.chronology.visit_write import NO_DATE
 
-#: A treatment gap: consecutive dated visits more than this many days apart (when the firm's own material
-#: states none). A month without care is what a reader of a chronology looks for.
-GAP_DAYS = 30
-_STATED_GAP = re.compile(
-    r"(?i)gaps?\s+(?:in\s+treatment\s+)?(?:of\s+)?(?:more\s+than|over|greater\s+than)\s+(\d{1,3})\s+days"
-)
 #: The marks the cite step puts at the end of a row's summary: one or more bracketed notes.
 _MARKS = re.compile(r"(?:\s*\[[^\[\]]+\])+\s*$")
 _MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
-
-
-def gap_days(texts: list[str]) -> int:
-    """The firm's stated gap threshold in its base or examples, else ``GAP_DAYS``."""
-    for t in texts:
-        m = _STATED_GAP.search(t)
-        if m:
-            return int(m[1])
-    return GAP_DAYS
 
 
 def spoken(iso: str) -> str:
@@ -59,13 +44,18 @@ def spoken(iso: str) -> str:
     return f"{_MONTHS[m - 1]} {d}, {y}"
 
 
-def gap_lines(dates: list[str], threshold: int) -> list[str]:
-    """Every gap over ``threshold`` days between consecutive visit dates, as the Treatment Timeline states it."""
+def gap_lines(dates: list[str], threshold: int | None, incident: str | None) -> list[str]:
+    """Every treatment gap the Treatment Timeline states: consecutive visit dates STRICTLY more than the seat's
+    ``threshold`` days apart, the later visit after the ``incident`` date (care before it is ordinary care, not
+    a break in the injury's treatment; jobs/medchron/timeline.py ``gaps``). None when the seat sets no threshold
+    or the matter has no incident date: no gap is stated that the firm's own rule did not decide."""
+    if threshold is None or not incident:
+        return []
     known = sorted(set(d for d in dates if d))
     out = []
     for a, b in zip(known, known[1:], strict=False):
         days = (date.fromisoformat(b) - date.fromisoformat(a)).days
-        if days > threshold:
+        if days > threshold and date.fromisoformat(b) > date.fromisoformat(incident):
             out.append(f"Treatment Gap  {spoken(a)} - {spoken(b)}  ({days} days)")
     return out
 
@@ -151,5 +141,5 @@ def record_counts(records: dict[str, Any]) -> list[str]:
     return [str(c) for c in counts]
 
 
-__all__ = ["GAP_DAYS", "exhibit_cites", "exhibit_pages", "exhibit_rows", "gap_days", "gap_lines", "history",
+__all__ = ["exhibit_cites", "exhibit_pages", "exhibit_rows", "gap_lines", "history",
            "paragraphs", "record_counts", "spoken", "visits"]  # fmt: skip

@@ -10,7 +10,8 @@ own ``word/document.xml``:
    in its order, the new ones placed by date). A row's left cell is code's date and provider; its right cell
    holds the visit's entry sentence for sentence, no word changed (a paragraph may open with its heading as a
    label), and every paragraph cites exhibit pages, each one code cut for that visit.
-3. TREATMENT TIMELINE: exactly code's gap lines.
+3. TREATMENT TIMELINE: exactly code's gap lines, each set as the base's own gap line is (else centered, bold
+   9 pt, space before and after, a rule above and below).
 4. PAST TREATMENT HISTORY: exactly code's rows. EXHIBIT LIST: exactly code's rows.
 5. DIAGNOSTIC HIGHLIGHTS: every ICD code one the job's rows state, every date one the job states; when the job
    states no ICD code, no code and no date at all.
@@ -36,6 +37,11 @@ SUMMARY, EXHIBITS, RECORDS = "Medical Summary", "Exhibit List", "Records Reviewe
 _PLACEHOLDER = re.compile(
     r"(?i)\b(tbd|todo|tk|xxx+|lorem ipsum|placeholder)\b|\[(?:insert|add|enter|client|date|name)[^\]]*\]|\{\{|\}\}|<<|>>"
 )
+#: How a gap line is set when the base has none of its own: centered, bold 9 pt (sz is half-points), space
+#: before and after it, a thin rule above and below.
+GAP_STYLE: dict[str, Any] = {"jc": "center", "bold": True, "size": "18", "top": True, "bottom": True,
+                             "before": True, "after": True}  # fmt: skip
+_GAP_LINE = "Treatment Gap"
 #: An ICD-10 code as a record prints it.
 ICD = re.compile(r"\b[A-TV-Z]\d{2}(?:\.[0-9A-Z]{1,4})?\b")
 
@@ -53,6 +59,8 @@ class Expected:
     icd: set[str] = field(default_factory=set)
     headings: tuple[str, ...] = ()
     filler: set[str] = field(default_factory=set)
+    #: How a gap line is set: the base's own gap line's look (``gap_style_of``).
+    gap_style: dict[str, Any] = field(default_factory=lambda: dict(GAP_STYLE))
     #: An update: the delivered Medical Summary's rows (cells) and their dates.
     old_rows: list[tuple[list[str], str | None]] | None = None
 
@@ -67,6 +75,51 @@ def pool_of(texts: list[str]) -> set[str]:
     out: set[str] = set()
     for t in texts:
         out |= key_pool(t)
+    return out
+
+
+def _top_paragraphs(xml: str) -> list[str]:
+    """The body's paragraphs outside any table, each its own XML."""
+    inside = [(t.start, t.end) for t in table.spans(xml, "w:tbl")]
+    return [xml[p.start : p.end] for p in table.spans(xml, "w:p") if not any(a <= p.start < b for a, b in inside)]
+
+
+def _look(p: str) -> dict[str, Any]:
+    """How a paragraph is set: its style, alignment, bold, size, rules above and below, space before and after."""
+    ppr = p[: p.find("</w:pPr>")] if "</w:pPr>" in p else ""
+    border = re.search(r"<w:pBdr>.*?</w:pBdr>", ppr, re.S)
+    spacing = re.search(r"<w:spacing\b[^>]*>", ppr)
+
+    def attr(pattern: str, where: str) -> str:
+        m = re.search(pattern, where)
+        return m.group(1) if m else ""
+
+    def space(side: str) -> bool:
+        return bool(spacing and attr(rf'w:{side}="(\d+)"', spacing.group(0)) not in ("", "0"))
+
+    return {
+        "style": attr(r'<w:pStyle w:val="([^"]+)"', ppr), "jc": attr(r'<w:jc w:val="([^"]+)"', ppr),
+        "bold": bool(re.search(r'<w:b(?: w:val="(?:1|true|on)")?\s*/>', p)), "size": attr(r'<w:sz w:val="(\d+)"', p),
+        "top": bool(border and "<w:top " in border.group(0)), "bottom": bool(border and "<w:bottom " in border.group(0)),
+        "before": space("before"), "after": space("after"),
+    }  # fmt: skip
+
+
+def gap_style_of(base_xml: str) -> dict[str, Any]:
+    """How the firm's base sets a gap line, when it has one; else ``GAP_STYLE``."""
+    for p in _top_paragraphs(base_xml):
+        if table.text_of(p).strip().startswith(_GAP_LINE):
+            return _look(p)
+    return dict(GAP_STYLE)
+
+
+def _gap_looks(xml: str, exp: Expected) -> list[str]:
+    gaps = {" ".join(g.split()) for g in exp.gaps}
+    out = []
+    for p in _top_paragraphs(xml):
+        text = " ".join(table.text_of(p).split())
+        if text in gaps and any(_look(p).get(k) != v for k, v in exp.gap_style.items()):
+            out.append(f'"{TIMELINE}" sets "{text}" otherwise than the base sets a gap line')
     return out
 
 
@@ -207,10 +260,12 @@ def problems(docx: bytes, exp: Expected) -> list[str]:
     found = short_form.problems(docx)
     if found:
         return found
-    parts = sections(table.read_xml(docx))
+    xml = table.read_xml(docx)
+    parts = sections(xml)
     get = lambda n: parts.get(n) or []  # noqa: E731
     out = _summary(get(SUMMARY), exp)
     out += _exact(TIMELINE, _lines(get(TIMELINE)), [" ".join(g.split()) for g in exp.gaps])  # spacing aside
+    out += _gap_looks(xml, exp)
     out += _exact(HISTORY, _table(get(HISTORY)), exp.history)
     out += _exact(EXHIBITS, _table(get(EXHIBITS)), exp.exhibit_rows)
     out += _diagnostic(get(DIAGNOSTIC), exp)
