@@ -120,3 +120,23 @@ def test_against_source_a_cut_with_a_page_blanked_differs(tmp_path: Path) -> Non
         doc.new_page(pno=1, width=doc[0].rect.width, height=doc[0].rect.height)
         doc.save(str(blanked))
     assert cut_proof.source_mismatches(blanked, asked) == (3, 1)
+
+
+def test_detail_names_each_differing_page_by_codes_only(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """--detail: one line per page that differs, with where it sits and what differs, no word of the page."""
+    from workrunner_adapters import chron_records
+
+    source = _source(tmp_path)
+    asked = [(source, [3, 4, 5, 6])]
+    swapped = tmp_path / "swapped.pdf"
+    chron_records.cut_pdf([(source, [3, 5, 4, 6])], swapped)
+    assert cut_proof.source_mismatches(swapped, asked, detail="A") == (4, 2)
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 2
+    first = dict(f.split("=") for f in lines[0].split()[1:])
+    assert first["exhibit"] == "A" and first["cut_index"] == "2" and first["source_page"] == "4"
+    assert first["source_file_ordinal"] == "1" and first["image_equal"] == "false"
+    assert first["rotation_src"] == first["rotation_cut"] == "0" and first["cropbox_equal"] == "true"
+    for key in ("text_equal", "image_equal_noannots", "mediabox_equal", "annots_src", "annots_cut"):
+        assert key in first
+    assert "pooled" not in "\n".join(lines)

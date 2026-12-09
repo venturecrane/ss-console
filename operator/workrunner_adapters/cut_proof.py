@@ -43,6 +43,8 @@ from typing import Any
 PASS_MB = 1024
 #: The DPI a page is drawn at to be compared: enough to tell a page from another, a small picture.
 SIGNATURE_DPI = 36
+#: For pixel_diff_permille (--detail): a pixel differs past this many gray levels.
+DIFF_LEVELS = 32
 NO_PLAN = 3
 
 
@@ -118,6 +120,8 @@ def _child(args: list[str]) -> list[str]:
         [sys.executable, "-m", "workrunner_adapters.cut_proof", *args], capture_output=True, text=True, check=False
     )
     for line in done.stdout.splitlines():
+        if line.startswith("MISMATCH "):
+            print(line[len("MISMATCH ") :], flush=True)  # a page's codes, relayed as the child printed them
         if line.startswith(("CUT ", "CMP ")):
             return line.split()[1:]
     return [f"crash_rc{done.returncode}"]
@@ -147,30 +151,74 @@ def page_signatures(pdf: Path) -> list[str]:
         return [page_signature(page) for page in doc]
 
 
-def source_mismatches(cut: Path, pieces: list[tuple[Path, list[int]]]) -> tuple[int, int]:
+def _drawn(page: Any, *, annots: bool = True) -> bytes:
+    import pymupdf
+
+    return bytes(page.get_pixmap(dpi=SIGNATURE_DPI, colorspace=pymupdf.csGRAY, annots=annots).samples)
+
+
+def _diff_permille(a: bytes, b: bytes) -> int:
+    """How many pixels in a thousand differ by more than DIFF_LEVELS gray levels (1000 when the sizes differ)."""
+    if len(a) != len(b) or not a:
+        return 1000
+    return sum(1 for x, y in zip(a, b, strict=True) if abs(x - y) > DIFF_LEVELS) * 1000 // len(a)
+
+
+def page_detail(source: Any, made: Any) -> str:
+    """Why a cut page differs from its source page, as codes: never a word of either page."""
+    src_text, cut_text = str(source.get_text()), str(made.get_text())
+    src_img, cut_img = _drawn(source), _drawn(made)
+    fields = {
+        "text_equal": src_text == cut_text,
+        "image_equal": src_img == cut_img,
+        "pixel_diff_permille": _diff_permille(src_img, cut_img),
+        "image_equal_noannots": _drawn(source, annots=False) == _drawn(made, annots=False),
+        "rotation_src": source.rotation,
+        "rotation_cut": made.rotation,
+        "cropbox_equal": tuple(source.cropbox) == tuple(made.cropbox),
+        "mediabox_equal": tuple(source.mediabox) == tuple(made.mediabox),
+        "annots_src": sum(1 for _ in source.annots()) + sum(1 for _ in source.widgets()),
+        "annots_cut": sum(1 for _ in made.annots()) + sum(1 for _ in made.widgets()),
+        "text_len_src": len(src_text),
+        "text_len_cut": len(cut_text),
+        "ocgs_src": len(source.parent.get_ocgs() or {}),
+        "ocgs_cut": len(made.parent.get_ocgs() or {}),
+    }
+    return " ".join(f"{k}={str(v).lower() if isinstance(v, bool) else v}" for k, v in fields.items())
+
+
+def source_mismatches(cut: Path, pieces: list[tuple[Path, list[int]]], detail: str | None = None) -> tuple[int, int]:
     """(pages compared, pages that differ): each page of ``cut`` against the source page it was cut from, in
     the pieces' order, one page at a time. A cut page with no source page, or a source page the cut lacks,
-    differs."""
+    differs. With ``detail`` (the exhibit's letter), one MISMATCH line of codes per page that differs."""
     import pymupdf
 
     k = mismatched = 0
+    ordinals: dict[Path, int] = {}
     with pymupdf.open(str(cut)) as made:
         for path, pages in pieces:
+            ordinal = ordinals.setdefault(path, len(ordinals) + 1)
             with pymupdf.open(str(path)) as source:
                 for n in pages:
-                    if k >= made.page_count or page_signature(made[k]) != page_signature(source[n - 1]):
-                        mismatched += 1
+                    if k < made.page_count and page_signature(made[k]) == page_signature(source[n - 1]):
+                        k += 1
+                        continue
+                    mismatched += 1
+                    if detail is not None:
+                        why = page_detail(source[n - 1], made[k]) if k < made.page_count else "cut_page=missing"
+                        head = f"MISMATCH exhibit={detail} cut_index={k + 1} source_file_ordinal={ordinal}"
+                        print(f"{head} source_page={n} {why}", flush=True)
                     k += 1
         mismatched += max(made.page_count - k, 0)
     return k, mismatched
 
 
-def compare(pieces_file: Path, out: Path, cap_mb: int) -> int:
+def compare(pieces_file: Path, out: Path, cap_mb: int, detail: str | None = None) -> int:
     """In its own process: the cut against its sources, under the cap."""
     _cap(cap_mb)
     pieces = [(Path(p), [int(n) for n in pages]) for p, pages in json.loads(pieces_file.read_text())]
     try:
-        pages, mismatched = source_mismatches(out, pieces)
+        pages, mismatched = source_mismatches(out, pieces, detail)
         print(f"CMP ok {pages} {mismatched} {_peak_bytes()}", flush=True)
     except MemoryError:
         print("CMP capped", flush=True)
@@ -181,7 +229,7 @@ def _mb(status: str, peak: int) -> str:
     return str(peak // 2**20) if status == "ok" else status
 
 
-def _exhibit(args: argparse.Namespace, n: int, pieces: list[list[Any]], work: Path) -> dict[str, Any]:
+def _exhibit(args: argparse.Namespace, n: int, letter: str, pieces: list[list[Any]], work: Path) -> dict[str, Any]:
     """One exhibit cut and compared: its fields, codes only."""
     spec, new = work / f"pieces-{n}.json", work / f"new-{n}.pdf"
     spec.write_text(json.dumps(pieces))
@@ -194,7 +242,8 @@ def _exhibit(args: argparse.Namespace, n: int, pieces: list[list[Any]], work: Pa
             alike = page_signatures(work / f"old-{n}.pdf") == page_signatures(new)
             got["same"] = got["same_old"] = "yes" if alike else "no"
     if args.against_source and new_status == "ok":
-        cmp = _child(["--compare-source", "--pieces", str(spec), "--out", str(new), "--cap-mb", str(args.cap_mb)])
+        asked = ["--compare-source", "--pieces", str(spec), "--out", str(new), "--cap-mb", str(args.cap_mb)]
+        cmp = _child([*asked, "--exhibit", letter] if args.detail else asked)
         if cmp[0] == "ok":
             got["mismatched"] = int(cmp[2])
             got["same"] = "yes" if got["mismatched"] == 0 else "no"
@@ -236,7 +285,7 @@ def prove(args: argparse.Namespace) -> int:
             if not pieces:
                 print(f"exhibit={ex.letter} pages=0 missing={missing} same=not_cut")
                 continue
-            got = _exhibit(args, n, pieces, work)
+            got = _exhibit(args, n, ex.letter, pieces, work)
             print(_line(ex, pages, missing, got, args), flush=True)
             total_pages += pages
             total_mismatched += int(got.get("mismatched") or 0)
@@ -269,7 +318,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="compare each cut page with the source page it was cut from, one page at a time, under --cap-mb",
     )
     ap.add_argument("--one", choices=("old", "new"), help=argparse.SUPPRESS)
+    ap.add_argument(
+        "--detail", action="store_true", help="with --against-source: one line of codes per page that differs"
+    )
     ap.add_argument("--compare-source", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--exhibit", help=argparse.SUPPRESS)
     ap.add_argument("--pieces", help=argparse.SUPPRESS)
     ap.add_argument("--out", help=argparse.SUPPRESS)
     return ap
@@ -280,7 +333,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.one:
         return one(args.one, Path(args.pieces), Path(args.out), args.cap_mb)
     if args.compare_source:
-        return compare(Path(args.pieces), Path(args.out), args.cap_mb)
+        return compare(Path(args.pieces), Path(args.out), args.cap_mb, args.exhibit)
     if not args.job_id:
         build_parser().error("a job id")
     return prove(args)
