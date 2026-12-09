@@ -33,3 +33,14 @@ The keys and scorers are client material and live only in the client's ops works
 ## What has been measured
 
 The visit-facts method with its reviser met the bar on the keyed matter delivered 2026-12-07: 0.58% of key facts missing, 0.23% of sentences wrong. The earlier method did not: it left most key facts out, and was removed from the kind on 2026-12-08.
+
+## Where the work runner stands, as of 2026-12-09
+
+1. The short-form chronologies the firm received in early December were made by hand in the firm's ops workspace, by workspace agents following the visit-facts method. The 0.58% and 0.23% figures above were measured on that hand-made work.
+2. Since #4474 the runner's chronology kind composes the short form from the library's base, and code computes and checks every section (records reviewed, the treatment timeline and its gaps, past treatment history, the two-column medical summary, the exhibit list). Since #4473 it measures itself against the bar before it files, and only on a short-form base.
+3. It has not yet produced a chronology on real records, and it has not been scored against a key. Two things stand before that: the library's `medical_chronology` base and examples must be the delivered short form, with the older long-form examples retired; and one $0 practice run in the firm's workspace must meet the bar.
+4. Until both hold, the seat keeps chronology requests off the workspace (`CLOSED_BEFORE_CLAIMED` in `operator/ops-machine/finisher/tests/test_workrunner_kinds_built.py`), and a chronology request is finished by hand.
+
+## What "live" and "ready" mean for a chronology
+
+The kind has produced the short form, on real records, at the bar. A status about chronologies states the format and the bar, never only that the method is on the seat.
