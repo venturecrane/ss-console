@@ -35,6 +35,7 @@ OWN = {
     "chron": [PACK / "chronology", PACK / "kinds" / "medical_chronology"],
     "negotiation": [PACK / "negotiation", PACK / "kinds" / "negotiation_offers"],
     "records": [PACK / "matter_documents", PACK / "kinds" / "matter_documents"],
+    "demand": [PACK / "demand", PACK / "kinds" / "demand_letter"],
 }
 
 
@@ -69,7 +70,7 @@ def test_each_lanes_own_code_is_there() -> None:
     assert all(d.is_dir() for dirs in OWN.values() for d in dirs)
 
 
-@pytest.mark.parametrize("lane", ["chron", "negotiation", "records", "drafting"])
+@pytest.mark.parametrize("lane", ["chron", "negotiation", "records", "demand", "drafting"])
 def test_each_lanes_list_holds_every_contract_module_its_code_imports(lane: str) -> None:
     imported = contract_modules(lane_code(lane))
     assert imported <= set(lane_python.NEEDED[lane]), imported - set(lane_python.NEEDED[lane])

@@ -12,6 +12,8 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 from packs.law_ca.tests import revise_support
 from workrunner_adapters import rehearse_job
 from workrunner_adapters.worker_cli import OFFLINE, CliWorker, default_command
@@ -190,10 +192,12 @@ def test_every_kind_loads_and_its_note_has_a_sentence_for_every_code_its_check_c
 
     registry = Registry([rehearse_job.PACK_KINDS])
     # The pack's kinds are the drafting lane's, the medical chronology (packs/law_ca/kinds/medical_chronology)
-    # and the negotiation watch's slot (packs/law_ca/kinds/negotiation_offers).
-    assert registry.names() == tuple(sorted((*KINDS, "matter_documents", "medical_chronology", "negotiation_offers")))
+    # and the negotiation watch's slot (packs/law_ca/kinds/negotiation_offers); the demand is a drafting kind with
+    # its own steps (packs/law_ca/kinds/demand_letter).
+    extra = ("demand_letter", "matter_documents", "medical_chronology", "negotiation_offers")
+    assert registry.names() == tuple(sorted((*KINDS, *extra)))
     assert not registry.refused
-    for name in KINDS:
+    for name in (*KINDS, "demand_letter"):
         kind = registry.get(name)
         assert kind is not None
         plugin = load_plugin(kind.plugin_path, f"_notes_{name}")
@@ -359,3 +363,11 @@ def test_a_revision_files_the_changed_document_over_the_delivered_one_and_nothin
     after = units.read((tmp_path / "out" / "filed" / "Draft.docx").read_bytes())
     assert after.unit("section:3").parts["whole"] == "Plaintiff's medical bills total"
     assert after.unit("section:2").parts == units.read(revise_support.brief()).unit("section:2").parts
+
+
+def test_a_demand_rehearsal_names_what_it_needs_before_it_lays_anything_out(capsys: pytest.CaptureFixture[str]) -> None:
+    """--kind demand_letter needs the matter folder, the demand inputs, the matter record, the request and the
+    matter's number; without them it stops at the arguments (demand_rehearsal.py), before the jobs runner."""
+    with pytest.raises(SystemExit):
+        rehearse_job.main(["--kind", "demand_letter", "--src", "x", "--out", "o", "--state", "s"])
+    assert "--firm, --facts, --ask, --matter" in capsys.readouterr().err

@@ -66,6 +66,10 @@ NEEDED: dict[str, tuple[str, ...]] = {
     "negotiation": COMMON,
     # Documents from one matter's file: the kind is the records contract's rules and nothing else
     # (packs/law_ca/matter_documents/job.py).
+    # The demand: its lay-out is the jobs runner's own code (jobs/demand/workspace_layout.py); its kind walls a
+    # transcribed page by the contract's rule (packs/law_ca/demand/steps.py) and drafts on the shared document
+    # job, whose revision path reads the contract's relate (documents/revise/pairing.py).
+    "demand": (*COMMON, "records_contract", "records_contract.relate", "records_contract.wall"),
     "records": (
         "records_contract",
         "records_contract.internal",
@@ -80,6 +84,7 @@ LANE_OF_KIND = {
     "revise_medical_chronology": "chron",
     "negotiation_offers": "negotiation",
     "matter_documents": "records",
+    "demand_letter": "demand",
 }
 
 

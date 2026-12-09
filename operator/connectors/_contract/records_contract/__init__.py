@@ -11,6 +11,7 @@
 * :mod:`records_contract.whole`: whether a record names a file whole, or asks for a part of one.
 * :mod:`records_contract.matters`: which matter a request's own new words name.
 * :mod:`records_contract.picks`: each item's one outcome, settled by code from independent reads.
+* :mod:`records_contract.wall`: the privilege wall on an email's parties, decided by addresses alone.
 
 Stdlib only, by rule (see README.md).
 """
@@ -26,6 +27,7 @@ from records_contract import (
     relate,
     replies,
     review_row,
+    wall,
     whole,
 )
 
@@ -40,5 +42,6 @@ __all__ = [
     "relate",
     "replies",
     "review_row",
+    "wall",
     "whole",
 ]

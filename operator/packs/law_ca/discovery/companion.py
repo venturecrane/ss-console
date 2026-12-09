@@ -58,7 +58,7 @@ def lines(findings: list[dict[str, Any]], sentences: dict[str, str], rules: dict
     out: list[tuple[str, str]] = []
     seen: set[tuple[Any, ...]] = set()
     for f in findings:
-        key = (f.get("file"), f.get("request"), f.get("code"), f.get("rule"))
+        key = (f.get("file"), f.get("request"), f.get("code"), f.get("rule"), f.get("detail"))
         if key in seen:
             continue
         seen.add(key)
@@ -67,6 +67,8 @@ def lines(findings: list[dict[str, Any]], sentences: dict[str, str], rules: dict
         if f.get("code") == "rule_broken" and type(f.get("rule")) is int:  # true is not rule 1
             rule = int(f["rule"])
             said += f" Rule {rule}" + (f": {rules[rule]}" if rule in rules else ".")
+        if isinstance(f.get("detail"), str) and f["detail"]:  # code's own words of which one (a demand's field)
+            said += f" {f['detail']}"
         out.append((str(f.get("file") or "the documents"), where + said))
     return out
 
@@ -79,13 +81,20 @@ def _paragraph(text: str, *, bold: bool = False) -> str:
 def docx(findings: list[dict[str, Any]], sentences: dict[str, str], rules: dict[int, str], lead: str = LEAD) -> bytes:
     """The note as a Word file's bytes. ``lead`` is its opening sentence: a revision whose check left nothing
     gives the kind's own sentence for that, with no findings under it."""
-    body = [_paragraph(TITLE, bold=True), _paragraph(lead)]
+    body = [(TITLE, True), (lead, False)]
     current = None
     for document, line in lines(findings, sentences, rules):
         if document != current:
-            body.append(_paragraph(document, bold=True))
+            body.append((document, True))
             current = document
-        body.append(_paragraph(line))
+        body.append((line, False))
+    return plain(body)
+
+
+def plain(paragraphs: list[tuple[str, bool]]) -> bytes:
+    """A Word file of plain paragraphs, each (text, bold): the note, and any other document code writes whole
+    (the demand's gap audit and coverage report)."""
+    body = [_paragraph(text, bold=bold) for text, bold in paragraphs]
     xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         f'<w:document xmlns:w="{_W}"><w:body>{"".join(body)}<w:sectPr/></w:body></w:document>'

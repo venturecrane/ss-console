@@ -46,6 +46,8 @@ _PLACEHOLDER = re.compile(
     r"|\bTBD\b|\bX{2}/X{2}/X{2,4}\b",
     re.I,
 )
+#: The same words, for another kind's own check (the demand's: packs/law_ca/demand/checks.py).
+PLACEHOLDER_WORDS = _PLACEHOLDER
 #: Code's own findings on a propounded set; each has its sentence in the kind's notes.toml.
 CODES = (
     "count_short",

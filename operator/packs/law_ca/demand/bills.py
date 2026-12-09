@@ -1,0 +1,169 @@
+"""The bills a demand totals: two independent reads of each batch, and code admits an amount only where both
+agree.
+
+Each read writes bills.json for its batch of the matter's documents: every charge a bill shows (provider,
+dates of service, amount, the file and page it is on) and every provider any document names. Neither read
+sees the other. Code matches a charge by its file, its provider (case and punctuation aside) and its first
+date of service; an amount both reads give for that charge is admitted, and the total is code's sum of
+admitted amounts. A charge only one read found, or one the reads give different amounts for, is kept as a
+row with no amount: the letter shows it as a highlighted blank and the attorney's note says so. A read that
+names a file it was not given is held to nothing it says about that file.
+
+The documents are read in batches, grouped by folder (a provider's records share one) and packed in order to
+at most :data:`BATCH_DOCS` documents, as the old lane's gap audit batched them (jobs/demand/gapaudit.py).
+"""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from typing import Any
+
+#: Documents per read, as the old lane's gap audit (jobs/demand/gapaudit.py BATCH_DOCS).
+BATCH_DOCS = 30
+#: The file each read writes.
+FILE = "bills.json"
+_AMOUNT = re.compile(r"^\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$")
+
+
+class Unusable(ValueError):
+    """A read's bills.json that is not the shape asked for."""
+
+
+def batches(docs: list[dict[str, Any]], size: int = BATCH_DOCS) -> list[list[dict[str, Any]]]:
+    """Folders whole, in order, packed to at most ``size`` documents; a folder larger than ``size`` is cut
+    into pieces of ``size``."""
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for d in docs:
+        groups.setdefault(str(d.get("folder") or ""), []).append(d)
+    out: list[list[dict[str, Any]]] = []
+    cur: list[dict[str, Any]] = []
+    for group in groups.values():
+        pieces = [group[i : i + size] for i in range(0, len(group), size)]
+        for piece in pieces:
+            if cur and len(cur) + len(piece) > size:
+                out.append(cur)
+                cur = []
+            cur = cur + piece
+    if cur:
+        out.append(cur)
+    return out
+
+
+def cents(raw: Any) -> int | None:
+    """An amount in cents: "$1,234.56", "1234.5", or a number of dollars; None for anything else."""
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, (int, float)):
+        return round(raw * 100) if raw >= 0 else None
+    found = _AMOUNT.match(str(raw or "").strip())
+    if not found:
+        return None
+    dollars = int(found.group(1).replace(",", ""))
+    part = (found.group(2) or "").ljust(2, "0")
+    return dollars * 100 + int(part or 0)
+
+
+def money(amount: int) -> str:
+    """``$1,234.56``: dollars with the cents always written, as a demand's table writes a charge."""
+    dollars, rest = divmod(int(amount), 100)
+    return f"${dollars:,}.{rest:02d}"
+
+
+def fold(name: Any) -> str:
+    """A name compared case and punctuation aside."""
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", str(name or "").lower()).split())
+
+
+def _text(value: Any) -> str:
+    return " ".join(str(value).split()) if isinstance(value, (str, int)) and not isinstance(value, bool) else ""
+
+
+def parse(raw: Any, files: set[str]) -> dict[str, Any]:
+    """One read's bills.json held to its shape; a row for a file the read was not given is dropped."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("bills"), list):
+        raise Unusable("bills.json has no list of bills")
+    rows = []
+    for r in raw["bills"]:
+        if not isinstance(r, dict):
+            raise Unusable("a bill is not an object")
+        provider, file = _text(r.get("provider")), _text(r.get("file"))
+        if not provider or file not in files:
+            continue
+        page = r.get("page") if type(r.get("page")) is int else None
+        rows.append(
+            {"provider": provider, "from": _text(r.get("from")), "to": _text(r.get("to")),
+             "file": file, "page": page, "amount": cents(r.get("amount"))}
+        )  # fmt: skip
+    given = raw.get("providers")
+    named: list[Any] = given if isinstance(given, list) else []
+    providers = [
+        {"name": _text(p.get("name")), "file": _text(p.get("file"))}
+        for p in named
+        if isinstance(p, dict) and _text(p.get("name")) and _text(p.get("file")) in files
+    ]
+    return {"bills": rows, "providers": providers}
+
+
+def _key(row: dict[str, Any]) -> tuple[str, str, str]:
+    return (row["file"], fold(row["provider"]), fold(row["from"]))
+
+
+def agree(first: list[dict[str, Any]], second: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Every charge either read found, in the first read's order then the second's: its amount where both reads
+    give the same amount for it, else None with what each read said (``said``)."""
+    order: list[tuple[str, str, str]] = []
+    rows: dict[tuple[str, str, str], dict[str, Any]] = {}
+    amounts: tuple[dict[Any, Counter[int | None]], dict[Any, Counter[int | None]]] = ({}, {})
+    for side, read in enumerate((first, second)):
+        for r in read:
+            k = _key(r)
+            if k not in rows:
+                order.append(k)
+                rows[k] = r
+            amounts[side].setdefault(k, Counter())[r["amount"]] += 1
+    out = []
+    for k in order:
+        a, b = amounts[0].get(k, Counter()), amounts[1].get(k, Counter())
+        both = a & b
+        base = {key: rows[k][key] for key in ("provider", "from", "to", "file", "page")}
+        for value, n in sorted(both.items(), key=lambda kv: (kv[0] is None, kv[0] or 0)):
+            out += [{**base, "amount": value, "agreed": value is not None}] * n
+        left = (a - both) + (b - both)
+        if left:
+            said = sorted({money(v) for v in left if v is not None})
+            out.append({**base, "amount": None, "agreed": False, "said": said})
+    return out
+
+
+def admitted(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [r for r in rows if r["agreed"]]
+
+
+def total(rows: list[dict[str, Any]]) -> int:
+    """Code's total: the sum of the admitted amounts, nothing else."""
+    return sum(int(r["amount"]) for r in admitted(rows))
+
+
+def disputed_amounts(rows: list[dict[str, Any]]) -> set[int]:
+    """Every amount a read gave for a charge that was not admitted at that amount."""
+    out = set()
+    for r in rows:
+        for said in r.get("said") or []:
+            value = cents(said)
+            if value is not None:
+                out.add(value)
+    return out
+
+
+def table(rows: list[dict[str, Any]]) -> list[str]:
+    """The bills as the drafter is handed them: one line a charge, the admitted total last. A charge with no
+    admitted amount says so, for a highlighted blank in the letter."""
+    lines = ["Provider | Dates of service | Billed | Source"]
+    for r in rows:
+        dates = r["from"] + (f" to {r['to']}" if r["to"] and r["to"] != r["from"] else "")
+        amount = money(r["amount"]) if r["agreed"] else "(no admitted amount: leave a highlighted blank)"
+        where = r["file"] + (f", page {r['page']}" if r["page"] else "")
+        lines.append(f"{r['provider']} | {dates} | {amount} | {where}")
+    lines.append(f"TOTAL | | {money(total(rows))} |")
+    return lines

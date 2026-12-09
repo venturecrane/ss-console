@@ -78,6 +78,7 @@ from . import (
     summarize,
     transcribe,
     vendor,
+    workspace_layout,
 )
 from . import outcome as oc
 from .outcome import DemandFailed, DemandHold, GateQuotesLeft, Verdict
@@ -219,15 +220,7 @@ class DemandRun:
         self._check_facts()  # before the stage is marked done, so a resume reads the matter again
 
     def _check_facts(self) -> None:
-        errs = facts_mod.blocking_errors(self._json("facts.json"))
-        if errs:
-            raise DemandFailed(
-                oc.coded(
-                    oc.FACTS_UNREAD,
-                    "the matter record could not be read in full, so the privilege wall and the "
-                    "letter's names cannot be checked: " + "; ".join(errs)[:400],
-                )
-            )
+        workspace_layout.check_facts(self._json("facts.json"))
 
     def _pull(self) -> None:
         f = self._json("facts.json")
@@ -560,11 +553,7 @@ class DemandRun:
         self._stage("pull", self._pull)
         self._stage("preflight", lambda: preflight.run(self.data, self.firm, self._json("facts.json"), self.log))
         self._estimate()
-        prem = {
-            **self.firm.data["premise"],
-            "_firm_signature": self.firm.data["format"]["firm_signature"],
-            "_firm_domains": list(self.firm.firm_domains),
-        }
+        prem = workspace_layout.premise_settings(self.firm)
         self._stage("premise", lambda: premise.run(self.data, self.job, self._json("facts.json"), prem, self.long_date))
         if not self._json("premise.json")["passed"]:
             return self._coverage((self.data / "coverage-report.md").read_text(encoding="utf-8"), gated=False)
@@ -588,16 +577,7 @@ class DemandRun:
         each gap holds the job and names itself."""
         if not self.job.wants("demand"):
             return
-        variant = self._json("premise.json").get("variant") or {}
-        name = variant.get("variant")
-        if name not in ("pre_suit", "litigation"):
-            raise DemandHold(
-                oc.coded(
-                    oc.DEMAND_KIND_UNCLEAR, "the file does not say whether this is a pre-suit or a litigation demand: "
-                )
-                + "; ".join(variant.get("evidence") or ["no evidence either way"])[:300]
-                + ". Nothing was spent."
-            )
+        name = workspace_layout.variant_of(self._json("premise.json"))
         # Whose demand, in which format, and which file it is written in (library_pick).
         self.firm, self._reference = library_pick.select(self, name)
 
