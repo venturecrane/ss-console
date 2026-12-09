@@ -262,7 +262,10 @@ def test_every_golden_cell_is_declared_and_recorded():
     want = {f"{lane}/{e}" for lane, e in CELLS} | {f"resume/{s}" for s in FROZEN}
     assert recorded == want
     assert {p.name for p in ROOT.glob("frozen-*.json")} == {f"frozen-{s['record']}.json" for s in FROZEN.values()}
-    assert set(ALLOWED) - {"_why"} <= want, "an allowed list names no cell"
+    gone = gk.removed("filing")
+    assert not gone & recorded, "a golden named removed is still on disk"
+    # ``cells`` names what a change drops from the matrix itself (cells.json).
+    assert set(ALLOWED) - {"_why", "cells"} - gone <= want, "an allowed list names no cell"
 
 
 @pytest.mark.parametrize("lane,ending", CELLS, ids=[f"{lane}/{e}" for lane, e in CELLS])

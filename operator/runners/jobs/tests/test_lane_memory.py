@@ -78,7 +78,7 @@ def test_cli_prints_the_words_the_entrypoint_passes(tmp_path: Path) -> None:
     ).stdout.split()
     assert f"SMD_MEDCHRON_MEMORY_MAX_BYTES={1024 * MIB}" in out
     assert f"SMD_DEMAND_MEMORY_MAX_BYTES={512 * MIB}" in out
-    assert len(out) == 7
+    assert len(out) == 6
 
 
 def test_cli_prints_nothing_for_a_missing_file(tmp_path: Path) -> None:

@@ -125,7 +125,9 @@ CASES: dict[str, Callable[[Path, Any], tuple[Any, Any]]] = {
 
 def test_every_golden_has_a_case_and_an_allowed_list():
     files = {p.stem for p in GOLDENS.glob("*.json")} - {"allowed-changes"}
-    assert files == set(CASES) == set(ALLOWED) - {"_why"}
+    gone = gk.removed("lane_endings")
+    assert files == set(CASES) == set(ALLOWED) - {"_why"} - gone
+    assert not gone & files, "a golden named removed is still on disk"
 
 
 @pytest.mark.parametrize("case", sorted(CASES))
