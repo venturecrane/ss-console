@@ -494,6 +494,11 @@ def main(argv: list[str] | None = None) -> int:
 
         return dry_sitting.main(argv)
     args = build_parser().parse_args(argv)
+    # One job past its share of the machine's memory ends held workrunner_memory_ceiling, named, never a
+    # kernel kill that takes the other jobs on the box with it (memory_ceiling.py, 2026-12-09).
+    from workrunner_adapters import memory_ceiling
+
+    memory_ceiling.guard(args.job_id)
     scratch = Path(args.home) / args.job_id / "readback"
     seat = RealSeat(args.seat_app, Path(args.repo), log=lambda line: print(line, file=sys.stderr), scratch=scratch)
     # No agent run outlives the wall: each is held to the time left before the runner's own deadline.

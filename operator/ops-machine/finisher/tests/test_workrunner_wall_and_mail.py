@@ -10,6 +10,8 @@ import subprocess
 import time
 from pathlib import Path
 
+import pytest
+
 BIN = Path(__file__).resolve().parents[2] / "bin"
 JOB = "01HWWWWWWWWWWWWWWWWWWWWWWW"
 
@@ -59,15 +61,49 @@ def test_an_attempt_is_stopped_at_the_wall_with_everything_it_started(tmp_path: 
     assert not alive  # the driver's own children were stopped with it
 
 
-def test_a_work_runner_hold_with_a_filing_on_the_matter_is_mailed_do_not_finish_by_hand(tmp_path: Path) -> None:
+def test_a_driver_stopped_at_its_memory_ceiling_ends_held_by_that_name_never_a_crash(tmp_path: Path) -> None:
+    """2026-12-09: a driver the kernel killed at 11 GB left no ending and was held ``crash_rc137``. A driver
+    stopped at its own ceiling (workrunner_adapters/memory_ceiling.py) prints its ending and then is killed:
+    the claim ends held ``workrunner_memory_ceiling``."""
+    home, repo, fake = tmp_path / "home", tmp_path / "repo", tmp_path / "bin"
+    home.mkdir()
+    (home / ".ops-secrets").write_text("FLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
+    _exe(
+        repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python",
+        '#!/bin/sh\ncase "$*" in *--check-kind*) exit 0 ;; esac\n'
+        f'echo "WORKRUNNER_END {JOB} memory_ceiling not_read=0 second=0"\nkill -KILL $$\n',
+    )
+    _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
+    _exe(
+        fake / "git",
+        '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
+    )
+    _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
+    (repo / "operator" / "workrunner_adapters" / "worker_cli.py").write_text("no_subscription\n")
+    env = {
+        "PATH": f"{fake}:{os.environ['PATH']}",
+        "HOME": str(home),
+        "OPS_WORKRUNNER_AGENT": "true",
+        "OPS_REPO": str(repo),
+        "OPS_FINISHER_BIN": str(fake),
+    }
+    subprocess.run([str(BIN / "ops-workrunner-run"), JOB, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed job id
+    assert (tmp_path / "claim.log").read_text().split() == ["end", JOB, "1", "held", "workrunner_memory_ceiling"]
+
+
+@pytest.mark.parametrize("reason", ["workrunner_help_readback_mismatch", "workrunner_memory_ceiling"])
+def test_a_work_runner_hold_with_a_filing_on_the_matter_is_mailed_do_not_finish_by_hand(
+    tmp_path: Path, reason: str
+) -> None:
     """Fix 4. A read-back that never matched (and the other codes where a filing is or may be on the
-    matter) is mailed with the warning a partial filing gets, never as SMD's to finish by hand."""
+    matter, a run stopped at its memory ceiling among them, 2026-12-09) is mailed with the warning a partial
+    filing gets, never as SMD's to finish by hand."""
     tick = tmp_path / "bin" / "ops-finisher-tick"
     tick.parent.mkdir()
     shutil.copy(BIN / "ops-finisher-tick", tick)
     shutil.copy(BIN / "ops-lock-run", tick.parent / "ops-lock-run")  # the tick runs itself under it
     _exe(tmp_path / "bin" / "ops-triage", f'#!/bin/sh\ncp "$3" {tmp_path}/mail.txt\n')
-    report = f"HELD {JOB} discovery_response 1 workrunner_help_readback_mismatch"
+    report = f"HELD {JOB} discovery_response 1 {reason}"
     _exe(
         tmp_path / "path" / "fly",
         "#!/bin/sh\n"
