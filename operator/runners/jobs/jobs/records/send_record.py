@@ -1,7 +1,8 @@
 """The record the firm's workspace sends the seat for one records request, checked: ids, hashes
 and outcome tokens per item, and nothing else. Pure.
 
-    {"job": <job id>, "matter": <the matter number the plan named>, "cents"?: <spend so far, whole cents>,
+    {"job": <job id>, "matter": <the matter number the plan named>, "cents"?: <spend so far, whole cents;
+     read and checked, never sent on: the take's progress records spend>,
      "whole"?: <a whole-request code>,
      "items": [{"n", "asked", "outcome", "agree"?, "files": [{"id", "sha256"}],
                 "refused": [{"id", "why"}], "candidates": [id], "related": [id], "also": [id],

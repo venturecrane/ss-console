@@ -119,8 +119,10 @@ def _item_ok(item: dict[str, Any], v: seat_view.View, marks: Any) -> None:
     for fid in _ids(item):
         if fid not in v.index:
             raise Refused(f"file {fid} is not on matter {v.named.number}; nothing is sent")
-    if item["files"] and item["outcome"] != "attached":
-        raise Refused(f"item {item['n']} attaches files but is not answered attached")
+    # An over-limit item keeps its files so the reply can name them (``picks.settle``); it attaches none
+    # (``wanted`` takes only an attached item's files). Review item 4, 2026-12-09.
+    if item["files"] and item["outcome"] not in ("attached", "over_limit"):
+        raise Refused(f"item {item['n']} names files but is answered neither attached nor over the limit")
     for f in item["files"]:
         row = v.index[f["id"]]
         if internal.internal(row["name"], {"asked": item["asked"]}, marks, row["folder"]):
@@ -213,7 +215,8 @@ def plan(lane: Any, job_id: str, env: dict[str, Any], fields: dict[str, Any], sc
         "html": html_of(text),
         "items": [{"n": i["n"], "outcome": i["outcome"], "files": len(i["files"])} for i in fields["items"]],
         "cuts": cuts,
-        "cents": fields["cents"],
+        # No spend here (review item 6, 2026-12-09): a confirm after more spend is the same plan, and the
+        # take's progress (``workspace_job.progress --cents``) records what the job spent.
     }
 
 

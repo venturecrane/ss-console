@@ -93,8 +93,9 @@ def decide(lane: Any, job_id: str, r: dict[str, Any]) -> str:
 
 def report(lane: Any, job_id: str, fields: dict[str, Any], r: dict[str, Any], decision: str | None) -> str:
     """The broker's record of the row (``review``), then the daemon's review watch, then a hold's page.
-    ``fields`` are the verdict's (``verdict``, ``stage``, ``cents``, ``items`` and a reason when not
-    delivered); "deferred" when the broker could not take it (re-entered next tick)."""
+    ``fields`` are the verdict's (``verdict``, ``stage``, ``items``, a reason when not delivered, and on the
+    seat's own route ``cents``; the workspace route sends none, its take's progress records the spend);
+    "deferred" when the broker could not take it (re-entered next tick)."""
     fields = {**fields, "delivery": {"review_id": r["id"], "digest": r["digest"],
                                      **({"decision": decision} if decision else {})}}  # fmt: skip
     try:

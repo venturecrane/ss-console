@@ -2,6 +2,7 @@
 records routes share (``deliver``). A crash anywhere is finished by the same confirm, which runs this again
 over the SAME saved plan (never a re-plan), and nothing is done twice:
 
+* THE QUEUE COPY of the job is set aside first, so the daemon's own route never acts on a job being sent;
 * EACH ATTACHMENT is spooled into the broker once, its handle saved before the row names it
   (``deliver.spooled``); one no longer in the run's folder as vetted is never sent (exit 3, SMD looks);
 * THE ONE REVIEW ROW, to the person who asked in the request's own thread, with the plan's words and
@@ -43,8 +44,9 @@ def _file(lane: Any, job_id: str, c: dict[str, Any]) -> dict[str, Any]:
 
 def verdict_of(plan: dict[str, Any]) -> dict[str, Any]:
     """The verdict the review watch reads when the row is sent (``records_lane._finish``)."""
-    v: dict[str, Any] = {"verdict": plan["verdict"], "stage": "send", "cents": int(plan["cents"]),
-                         "items": plan["items"]}  # fmt: skip
+    # No cents: the take's progress records the job's spend, and the send must not overwrite it (review
+    # item 6, 2026-12-09).
+    v: dict[str, Any] = {"verdict": plan["verdict"], "stage": "send", "items": plan["items"]}
     if plan["verdict"] != "delivered":
         return {**v, "reason": plan["reason"]}
     files = [
@@ -58,6 +60,13 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
     """The attachments spooled, the one row, ROOT's approve when the firm no longer reviews, the record."""
     from records_contract import batches as batches_mod, review_row as rr
 
+    # FIRST, before anything is spooled or recorded (review item 5, 2026-12-09): the job's queue copy is set
+    # aside, so a Machine stopped anywhere below never leaves the daemon's own route a queued job it would
+    # act on (a false lane_unproven page, or a claim that never records the delivery). The job's own
+    # envelope stays in its job dir, and the same confirm finishes the rest.
+    queued = lane.queue / f"{job_id}.json"
+    if queued.is_file():
+        smd_stop.set_aside(lane, queued, job_id, "being sent by the firm's workspace")
     files = [_file(lane, job_id, c) for c in plan["cuts"]]
 
     def build() -> dict[str, Any]:
@@ -79,13 +88,10 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
     # Recorded on an earlier pass of this confirm when the lane's review watch already has it.
     if not lane._daemon_state(job_id).get("review_watch"):
         lane._write_state(job_id, reported={"verdict": v})
-        fields = {k: v[k] for k in ("verdict", "stage", "cents", "items")}
+        fields = {k: v[k] for k in ("verdict", "stage", "items")}
         if deliver.report(lane, job_id, {**fields, **({"reason": v["reason"]} if "reason" in v else {})}, row,
                           decision) != "review":  # fmt: skip
             raise Transient("the broker did not take the reply's record now; the same confirm finishes it")
-    queued = lane.queue / f"{job_id}.json"
-    if queued.is_file():
-        smd_stop.set_aside(lane, queued, job_id, "sent by the firm's workspace")
 
 
 __all__ = ["REVIEW", "apply", "verdict_of"]

@@ -400,6 +400,46 @@ def test_stated_pages_on_more_than_one_file_are_refused(tmp_path, monkeypatch, c
     assert code == REFUSED and "more than one file" in out["refused"] and seat.rows() == []
 
 
+def test_an_over_limit_request_is_answered_naming_its_files_and_attaching_none(tmp_path, monkeypatch, capsys):
+    """Review item 4 (2026-12-09): ``picks.settle`` keeps an over-limit item's files (to name them) and
+    attaches none; the seat refused it as "attaches files but is not answered attached", so such a request
+    could never be answered. FALSIFIER: refuse files on any outcome but ``attached``."""
+    seat = _seat(tmp_path, monkeypatch)
+    job, _plan, rec = _both(seat, capsys)
+    for item in rec["items"]:
+        item.update(outcome="over_limit", over="count")
+    rec["attach"] = []
+    code, out = seat.send(job, rec, capsys)
+    assert code == DONE, out
+    (row,) = seat.rows()
+    assert row["batches"] == [] and "Tell me which to send." in row["text"]
+    assert "Police Report.pdf" in row["text"] and out["attachments"] == 0
+
+
+def test_an_over_limit_item_attaches_nothing_whatever_the_record_says(tmp_path, monkeypatch, capsys):
+    """Review item 4: only an ``attached`` item's files are attached."""
+    seat = _seat(tmp_path, monkeypatch)
+    job, _plan, rec = _both(seat, capsys)
+    for item in rec["items"]:
+        item.update(outcome="over_limit", over="count")
+    code, out = seat.send(job, rec, capsys)
+    assert code == REFUSED and "exactly the items' files" in out["refused"] and seat.rows() == []
+
+
+def test_a_confirm_after_more_spend_is_the_same_plan_and_the_spend_recorded_stays(tmp_path, monkeypatch, capsys):
+    """Review item 6 (2026-12-09): the plan carried the record's cents, so a confirm sent after more spend
+    was "changed" though the workspace decided nothing new; and the send's record overwrote the spend the
+    take's progress had recorded. FALSIFIER: put ``cents`` back in the plan or the report."""
+    seat = _seat(tmp_path, monkeypatch)
+    job, _plan, rec = _both(seat, capsys)
+    wj.progress(seat.lane, job, by="workrunner", marker="find", cents=12)
+    code, dry = seat.dry(job, {**rec, "cents": 5}, capsys)
+    assert code == DONE, dry
+    code, out = seat.send(job, {**rec, "cents": 9}, capsys, dry=dry)
+    assert code == DONE, out
+    assert seat.row(job)["cents"] == 12 and len(seat.rows()) == 1
+
+
 def test_the_attachments_are_exactly_the_items_files(tmp_path, monkeypatch, capsys):
     seat = _seat(tmp_path, monkeypatch)
     job, _plan, rec = _both(seat, capsys)
@@ -440,28 +480,31 @@ def test_pages_the_file_does_not_have_are_refused(tmp_path, monkeypatch, capsys)
 
 
 def test_a_send_cut_short_after_its_record_is_finished_without_a_second_record(tmp_path, monkeypatch, capsys):
-    """Killed after the broker took the record and before the confirm was saved: the same confirm records
-    nothing again (a second record would move a sent job back to review)."""
-    from jobs import smd_stop
-
+    """Killed after the broker took the record and before the confirm was saved. Review item 5 (2026-12-09):
+    the queue copy is set aside FIRST, so in that window the daemon's own route never sees the job (a false
+    lane_unproven page, or a claim that never records the delivery). The same confirm then records nothing
+    again (a second record would move a sent job back to review). FALSIFIER: set the queue copy aside after
+    the record and it is still queued when the Machine stops."""
     seat = _seat(tmp_path, monkeypatch)
     job, _plan, rec = _both(seat, capsys)
     code, dry = seat.dry(job, rec, capsys)
-    real, calls = smd_stop.set_aside, {"n": 0}
+    real, calls = deliver.report, {"n": 0}
 
     def killed(*a, **k):
+        got = real(*a, **k)
         calls["n"] += 1
         if calls["n"] == 1:
             raise OSError("the Machine stopped after the record")
-        return real(*a, **k)
+        return got
 
-    monkeypatch.setattr(smd_stop, "set_aside", killed)
+    monkeypatch.setattr(deliver, "report", killed)
     assert seat.send(job, rec, capsys, dry=dry)[0] == PARTWAY
+    assert not (seat.queue / f"{job}.json").exists() and seat.row(job)["state"] == "review"
     seat.swept()
     assert seat.row(job)["state"] == "delivered"
     code, out = seat.send(job, rec, capsys, dry=dry)
     assert code == DONE, out
-    assert seat.row(job)["state"] == "delivered" and len(seat.rows()) == 1
+    assert seat.row(job)["state"] == "delivered" and len(seat.rows()) == 1 and calls["n"] == 1
 
 
 @pytest.mark.parametrize(
