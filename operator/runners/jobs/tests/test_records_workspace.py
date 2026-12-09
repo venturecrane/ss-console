@@ -223,6 +223,36 @@ def test_killed_between_spool_and_row_sends_once(tmp_path, monkeypatch, capsys):
     assert seat.client.puts == 2 and len(seat.rows()) == 1
 
 
+def test_a_send_cut_short_is_finished_from_its_saved_plan_whatever_record_comes_with_the_confirm(
+    tmp_path, monkeypatch, capsys
+):
+    """Review item 8 (2026-12-09): a crash after the first write stranded the job unless the identical record
+    was sent again. The saved, fully vetted plan is now finished keyed by the job alone: a dry run prints its
+    digests, and the confirm repeating them sends exactly the saved plan, once. FALSIFIER: refuse any record
+    but the one that began the write."""
+    seat = _seat(tmp_path, monkeypatch)
+    job, plan, rec = _both(seat, capsys)
+    code, dry = seat.dry(job, rec, capsys)
+    real, calls = deliver.row, {"n": 0}
+
+    def killed(*a, **k):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise OSError("the Machine stopped between the spool and the row")
+        return real(*a, **k)
+
+    monkeypatch.setattr(deliver, "row", killed)
+    assert seat.send(job, rec, capsys, dry=dry)[0] == PARTWAY and seat.rows() == []
+    restaged = seat.record(job, plan, ["the Police Report"], two(n1=[_fid(1)]))
+    code, again = seat.dry(job, restaged, capsys)
+    assert code == DONE and again["finishing"] is True
+    assert (again["digest"], again["plan"]) == (dry["digest"], dry["plan"])
+    code, out = seat.send(job, restaged, capsys, dry=again)
+    assert code == DONE, out
+    (row,) = seat.rows()
+    assert len([f for b in row["batches"] for f in b]) == 2 and seat.client.puts == 2
+
+
 def test_an_identical_rerun_sends_nothing_and_another_record_is_refused(tmp_path, monkeypatch, capsys):
     seat = _seat(tmp_path, monkeypatch)
     job, plan, rec = _both(seat, capsys)
@@ -438,6 +468,60 @@ def test_a_confirm_after_more_spend_is_the_same_plan_and_the_spend_recorded_stay
     code, out = seat.send(job, {**rec, "cents": 9}, capsys, dry=dry)
     assert code == DONE, out
     assert seat.row(job)["cents"] == 12 and len(seat.rows()) == 1
+
+
+def _confirm_in_thread(seat: Seat, job: str, rec: dict, dry: dict, codes: list[int]):
+    import threading
+
+    from jobs.records import send_by_workspace as sbw
+
+    def go() -> None:
+        codes.append(sbw.workspace_write.run(seat.lane, job, rec, sbw.WRITER, dry_run=False, confirm=dry["digest"],
+                                             by="workrunner", plan_seen=dry["plan"]))  # fmt: skip
+
+    t = threading.Thread(target=go, daemon=True)
+    t.start()
+    return t
+
+
+def test_two_confirms_at_once_never_both_write_and_the_daemon_waits_for_the_one_running(tmp_path, monkeypatch, capsys):
+    """Review item 7 (2026-12-09): nothing stopped two confirms of one job running together (two rows, a
+    misrecorded failure) or the daemon's read-modify-write of the job's state racing a confirm. One lock per
+    job is held for a whole confirm and by the daemon's ``_write_state``. FALSIFIER: take no lock and the
+    second confirm writes, and the daemon's write lands mid-confirm."""
+    import threading
+
+    seat = _seat(tmp_path, monkeypatch)
+    job, _plan, rec = _both(seat, capsys)
+    code, dry = seat.dry(job, rec, capsys)
+    entered, go, real = threading.Event(), threading.Event(), send_files.prepare
+
+    def slow(*a, **k):
+        if not entered.is_set():
+            entered.set()
+            go.wait(10)
+        return real(*a, **k)
+
+    monkeypatch.setattr(send_files, "prepare", slow)
+    first: list[int] = []
+    t = _confirm_in_thread(seat, job, rec, dry, first)
+    assert entered.wait(10)
+    from jobs.records import send_by_workspace as sbw
+
+    second = sbw.workspace_write.run(seat.lane, job, rec, sbw.WRITER, dry_run=False, confirm=dry["digest"],
+                                     by="workrunner", plan_seen=dry["plan"])  # fmt: skip
+    assert second == PARTWAY and seat.rows() == []
+    daemon = threading.Thread(target=seat.lane._write_state, args=(job,), kwargs={"noted": 1}, daemon=True)
+    daemon.start()
+    daemon.join(0.5)
+    assert daemon.is_alive()  # the daemon's write waits for the confirm running
+    go.set()
+    t.join(10)
+    daemon.join(10)
+    assert first == [DONE] and len(seat.rows()) == 1
+    st = seat.lane._daemon_state(job)
+    assert st.get("noted") == 1 and st.get("written") == dry["digest"]
+    capsys.readouterr()
 
 
 def test_the_attachments_are_exactly_the_items_files(tmp_path, monkeypatch, capsys):

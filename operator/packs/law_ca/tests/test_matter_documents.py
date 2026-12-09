@@ -131,7 +131,10 @@ def test_a_request_is_split_found_twice_and_settled_by_code_and_staged_without_a
     assert line["ending"]["state"] == "finished" and line["by_outcome"] == {"attached": 2}
     assert line["picked"] == {"1": [POLICE], "2": [CLINIC]} and line["agreement"] == {"1": "two", "2": "two"}
     staged = json.loads((tmp_path / "out" / "staged.json").read_text())["record"]
-    assert [(i["n"], i["outcome"], len(i["files"])) for i in staged["items"]] == [(1, "attached", 1), (2, "attached", 1)]
+    assert [(i["n"], i["outcome"], len(i["files"])) for i in staged["items"]] == [
+        (1, "attached", 1),
+        (2, "attached", 1),
+    ]
     assert all(len(f["sha256"]) == 64 for i in staged["items"] for f in i["files"])
     # Ids, hashes and tokens only (review item 2, 2026-12-09: no page range; the seat reads the pages from the
     # item's own words): the seat names files from the matter's own records.

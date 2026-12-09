@@ -20,9 +20,16 @@ ONCE. A live run starts writing only for an open take (``workspace_take.mine``, 
 then (a lane's apply may end the job itself before ``written`` is saved). The record's digest and the plan are saved in the job's daemon state
 (``writing``) BEFORE the first write, so a repeat of that confirm after a lost answer reuses the saved plan
 and never re-plans: the lane's ``apply`` finishes what was cut short and writes nothing twice. When the
-lane's ``apply`` returns, ``written`` holds the digest; a repeat then writes nothing and says so. A
-different record once a write began is refused: one record per job, ever. While ``writing`` is set and
-``written`` is not, the take refuses a release or an end (``busy``): only the same confirm finishes it.
+lane's ``apply`` returns, ``written`` holds the digest; a repeat then writes nothing and says so. Once a
+write began, its saved plan is finished keyed by the job alone (review item 8, 2026-12-09): the record handed
+in is not read again, a dry run prints the saved digests (``"finishing": true``), and only a confirm that
+repeats them writes, so a crash never strands the job until the identical record is sent and one record per
+job holds. While ``writing`` is set and ``written`` is not, the take refuses a release or an end (``busy``):
+only that confirm finishes it.
+
+ONE AT A TIME (review item 7, 2026-12-09). A confirm holds the job's lock (``job_lock``) from its plan to its
+last write; a second confirm of the job meanwhile writes nothing and exits 3, and the daemon's state writes
+(``Daemon._write_state``) wait for it.
 
 A dry run writes nothing, so it needs no take: it runs for a job still waiting (a hold-and-check run reads
 one before anything is taken) or one the work runner holds.
@@ -44,7 +51,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import hand_delivery, workspace_take
+from . import hand_delivery, job_lock, workspace_take
 from .broker_client import BrokerError
 from .hand_delivery import Refused
 
@@ -113,6 +120,14 @@ def _gate(lane: Any, job_id: str, w: Writer, dig: str) -> None:
         raise Refused(f"job {job_id} is {row.get('state')}; only a job the workspace runs is written")
 
 
+def _begun(st: dict[str, Any]) -> dict[str, Any] | None:
+    """The write saved before its first write and not finished (``{"digest", "plan"}``), or None."""
+    saved = st.get(WRITING)
+    if isinstance(saved, dict) and isinstance(saved.get("plan"), dict) and st.get(WRITTEN) != saved.get("digest"):
+        return saved
+    return None
+
+
 def waiting_or_taken(lane: Any, job_id: str, b: workspace_take.Binding) -> None:
     """A read or a dry run writes nothing, so it needs no take: a job of this lane that is waiting (its row
     in the lane's waiting state, never claimed by the seat's own route) or that the work runner has taken.
@@ -129,6 +144,13 @@ def plan(lane: Any, job_id: str, rec: Any, w: Writer, *, by: str, scratch: Path,
     plan is returned as it was saved: nothing is read again."""
     if by != WORKRUNNER:
         raise Refused(f"only the work runner writes this way (--by {WORKRUNNER})")
+    begun = _begun(lane._daemon_state(job_id))
+    if begun is not None:
+        # A write began and did not finish: the saved, fully vetted plan is finished, keyed by the job alone
+        # (review item 8, 2026-12-09). The record handed in now is not read: a crash must not strand the job
+        # until the identical record is sent again, and one record per job still holds, since only the saved
+        # plan is ever written.
+        return {"job_id": job_id, "digest": begun["digest"], "plan": begun["plan"], "finishing": True}
     env = workspace_take.envelope(lane, job_id)
     if not env:
         raise Refused(f"job {job_id} has no envelope on this seat; nothing is written")
@@ -158,6 +180,8 @@ def apply(lane: Any, job_id: str, p: dict[str, Any], w: Writer) -> None:
 
 def shown(p: dict[str, Any], w: Writer, *, dry_run: bool) -> dict[str, Any]:
     base = {"dry_run": dry_run, "job_id": p["job_id"], "digest": p["digest"]}
+    if p.get("finishing"):
+        base["finishing"] = True
     if p.get("already"):
         return {**base, "already": True}
     return {**base, "plan": w.plan_digest(p["plan"]), **w.shown(p["plan"])}
@@ -187,11 +211,16 @@ def run(
                 raise Refused("a live run needs --confirm <digest> and --plan <plan> from a dry run of the same record")
             scratch = lane.job_dir(job_id) / "data"
             scratch.mkdir(parents=True, exist_ok=True)
-            p = plan(lane, job_id, rec, w, by=by, scratch=scratch, dry_run=False)
-            if not p.get("already") and confirm != p["digest"]:
-                raise Refused("--confirm is not this record's digest; run the dry run again")
-            if not p.get("already") and plan_seen != w.plan_digest(p["plan"]):
-                raise Changed(f"what the seat would {w.verb} now is not what the dry run showed (--plan)")
+            # One confirm of a job at a time, and the daemon's state writes wait for it (review item 7,
+            # 2026-12-09): the job's lock, held from the plan to the last write.
+            with job_lock.held(lane.job_dir(job_id), wait=False):
+                p = plan(lane, job_id, rec, w, by=by, scratch=scratch, dry_run=False)
+                _confirm_ok(job_id, p, w, confirm, plan_seen)
+                if not p.get("already"):
+                    return _write(lane, job_id, p, w)
+    except job_lock.Busy as exc:
+        print(json.dumps({"ok": False, "retry": True, "reason": f"{exc}; nothing was written by this run"}))
+        return PARTWAY
     except Changed as exc:
         print(json.dumps({"ok": False, "changed": True, "reason": str(exc)}))
         return CHANGED
@@ -201,9 +230,27 @@ def run(
     except (Refused, OSError, ValueError, BrokerError) as exc:
         print(json.dumps({"ok": False, "refused": str(exc)}))
         return REFUSED
-    if dry_run or p.get("already"):
-        print(json.dumps(shown(p, w, dry_run=dry_run)))
-        return DONE
+    print(json.dumps(shown(p, w, dry_run=dry_run)))
+    return DONE
+
+
+def _confirm_ok(job_id: str, p: dict[str, Any], w: Writer, confirm: str, plan_seen: str) -> None:
+    """The confirm repeats the dry run's two digests. A write already begun is finished only by its own."""
+    if p.get("already"):
+        return
+    if p.get("finishing") and (confirm != p["digest"] or plan_seen != w.plan_digest(p["plan"])):
+        raise Refused(
+            f"job {job_id} is already being written with another record; one record per job: only its own "
+            "confirm finishes it, with the digests a dry run now prints"
+        )
+    if confirm != p["digest"]:
+        raise Refused("--confirm is not this record's digest; run the dry run again")
+    if plan_seen != w.plan_digest(p["plan"]):
+        raise Changed(f"what the seat would {w.verb} now is not what the dry run showed (--plan)")
+
+
+def _write(lane: Any, job_id: str, p: dict[str, Any], w: Writer) -> int:
+    """The writes, under the job's lock; a failure partway is finished by the same confirm (exit 3)."""
     try:
         apply(lane, job_id, p, w)
     except Transient as exc:
