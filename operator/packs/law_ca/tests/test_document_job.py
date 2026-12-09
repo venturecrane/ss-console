@@ -12,6 +12,7 @@ from typing import Any
 
 from packs.law_ca.discovery import companion
 from packs.law_ca.documents import briefs, job
+from packs.law_ca.tests import exhibit_support
 from workrunner.api import MAX_KEPT_BYTES
 
 KINDS = Path(__file__).resolve().parents[1] / "kinds"
@@ -173,19 +174,37 @@ def test_7_a_word_file_result_json_leaves_out_is_never_filed(tmp_path: Path) -> 
     assert [p["name"] for p in ctx.effects] == ["Memo.docx"]
 
 
+class PdfCtx(exhibit_support.Pdfs, Ctx):
+    """The stand-in Ctx with the Doorway's two PDF reads (exhibit_support.py)."""
+
+    def __init__(self, **kw: Any) -> None:
+        super().__init__(**kw)
+        self.pdfs_setup(self.tmp)
+
+
 def test_8_an_unusable_first_check_still_gives_a_missing_exhibit_its_one_revision(tmp_path: Path) -> None:
-    listed = {"documents": [{"file": "Set.docx", "requests": ["1"], "exhibits": ["Ex 1.pdf"]}]}
+    # The first draft names Exhibit A and lists no pages for it; the revision lists them and code cuts it.
+    named = {"documents": [{"file": "Set.docx", "requests": ["1"], "exhibits": ["A"]}]}
+    pages = [
+        {
+            "exhibit": "A",
+            "title": "MEDICAL RECORDS",
+            "documents": [{"file": "102 Mesa Clinic Bill.pdf", "pages": [1, 2]}],
+        }
+    ]
     ok = {"documents": [{"file": "Set.docx", "requests": [{"request": "1", "verdict": "ok"}]}]}
     runs = {
-        "draft": {"Set.docx": b"PK", "result.json": listed},
+        "draft": {"Set.docx": b"PK", "result.json": named},
         "check": {},  # no check.json: unusable
-        "redraft": {"Set.docx": b"PK", "Ex 1.pdf": b"%PDF", "result.json": listed},
+        "redraft": {"Set.docx": b"PK", "result.json": {**named, "exhibits": pages}},
         "recheck": {"check.json": ok},
     }
-    ctx = Ctx(runs=runs, tmp=tmp_path)
+    ctx = PdfCtx(runs=runs, tmp=tmp_path)
     checked = _through(RESPONSES, ctx, "discovery_responses")
     assert isinstance(checked, job.Done) and checked.result["revised"] is True
-    assert sorted(p["name"] for p in ctx.effects) == ["Ex 1.pdf", "Set.docx"]
+    filed = sorted(p["name"] for p in ctx.effects)
+    assert filed == [companion.NAME, "Exhibit A - MEDICAL RECORDS.pdf", "Set.docx"]
+    assert {f["code"] for f in checked.result["noted"]} == {"exhibit_index_missing"}  # Set.docx has no index
 
 
 def test_9_rule_true_is_no_rule_number(tmp_path: Path) -> None:

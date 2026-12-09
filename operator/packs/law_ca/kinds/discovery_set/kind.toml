@@ -39,11 +39,14 @@ step_in_limit_s = 172800
 text = "a finished example of this kind of document: a set of discovery requests your firm has served before on another matter, as a Word file, and the Word file you build it on if it is not already there. Please add them to your Document Library; we follow your own format and voice, and we start once they are there."
 
 [questions.set_unclear]
-text = "which discovery to prepare: your request does not say which kind of set (special interrogatories, requests for production, requests for admission or form interrogatories) or which party it is for. Please name the set and the party."
+text = "which discovery to prepare: your request names more than one party without saying which one the set is for, or asks only for form interrogatories, which this work does not prepare. Please name the party, and the special interrogatories, requests for admission or requests for production you want."
 
 [stops.work_failed]
 text = "The drafting or checking run did not finish: it ran out of time or budget, failed, or left no result."
 second = true
+
+[stops.placeholder_in_paper]
+text = "After its revisions a set to be served still carries a placeholder where a fact belongs, so it was not filed."
 
 [stops.shorter_than_held]
 text = "After a second look sent the run back with a note, the new run named fewer documents, requests or exhibits than the run it replaced, so it was not filed."

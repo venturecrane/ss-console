@@ -340,6 +340,45 @@ def test_the_review_notes_counts_ride_the_delivery_for_the_reply(tmp_path):
     assert one != other  # the counts are part of what the confirm confirms
 
 
+#: The bar a chronology met before it was filed, as the work runner's record carries it (one per client).
+BAR = {"visits": 6, "pages": 58, "rows": 412, "missing": 2, "sentences": 233, "wrong": 0, "readings": 1,
+       "control": "caught", "met": True, "checked_by_smd": False, "basis": "rate"}  # fmt: skip
+#: A hold a person at SMD cleared: filed as it was left, said so.
+CHECKED = {**BAR, "missing": 9, "met": False, "checked_by_smd": True, "readings": 2}
+
+
+def test_the_bar_the_chronology_met_rides_the_delivery_and_the_confirm(tmp_path):
+    d, broker = _seat(tmp_path)
+    dbs.apply(d, dbs.plan(d, JOB, _rec(bar=[BAR, CHECKED]), update=False, by=dbs.WORKRUNNER))
+    assert broker.records[-1][2]["delivery"]["bar"] == [BAR, CHECKED]
+    plain = dbs.parse_record(_rec(), workrunner=True)
+    barred = dbs.parse_record(_rec(bar=[BAR]), workrunner=True)
+    one = dbs.record_digest(JOB, plain, update=False, notify=True, by="workrunner")
+    assert one != dbs.record_digest(JOB, barred, update=False, notify=True, by="workrunner")
+    assert "bar" not in plain["delivery"], "a record from before the bar keeps its digest"
+
+
+@pytest.mark.parametrize(
+    "bar",
+    [
+        {**BAR, "met": False},
+        {**BAR, "control": "missed"},
+        {**BAR, "basis": "void"},
+        {**BAR, "missing": -1},
+        {**BAR, "rows": "412"},
+        {**BAR, "basis": "guess"},
+        [],
+        "x",
+    ],
+)
+def test_a_chronology_that_did_not_meet_the_bar_is_never_recorded_delivered(tmp_path, bar):
+    """FALSIFIER: a NOT MET or void measure carried on the record would be recorded as a delivery."""
+    d, broker = _seat(tmp_path)
+    with pytest.raises(dbs.Refused, match="bar"):
+        dbs.plan(d, JOB, _rec(bar=[bar] if isinstance(bar, dict) else bar), update=False, by=dbs.WORKRUNNER)
+    assert broker.records == []
+
+
 @pytest.mark.parametrize("bad", [-1, True, "3", 1.5])
 def test_a_count_that_is_not_a_whole_number_is_refused(tmp_path, bad):
     d, broker = _seat(tmp_path)

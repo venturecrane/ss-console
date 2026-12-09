@@ -57,6 +57,7 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
         if b["unconfirmed"]
     ]
     return {
+        "bar": [written["bar"]],
         "unconfirmed": unconfirmed,
         "from_image": [
             {"row": _label(r["cells"], written), "source": r["cells"][written["source_column"]]}
@@ -148,7 +149,7 @@ def _email(f: dict[str, Any]) -> dict[str, Any]:
 
 
 def _usage(ctx: Ctx) -> int:
-    steps = ("read", "labels", "facts", "write", "revise", "check", "cite")
+    steps = ("read", "labels", "facts", "write", "revise", "check", "measure", "cite")
     return sum(int(ctx.result_of(s).get("usage_micros") or 0) for s in steps)
 
 
@@ -192,5 +193,7 @@ def file_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
             "co_client_pages": ctx.result_of("whose")["co_client_pages"],
             "usage_micros": _usage(ctx),
             "exhibits": [{"name": x["name"], "file": x["file"], "pages": x["pages"]} for x in exhibit_list],
+            # The bar the chronology met before it was filed (measure.py): the delivery record carries it.
+            "bar": finish.written(ctx)["bar"],
         }
     )

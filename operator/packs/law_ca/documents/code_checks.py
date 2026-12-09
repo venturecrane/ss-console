@@ -23,9 +23,7 @@ import zipfile
 from typing import Any
 
 #: Code's findings that keep a draft from being filed when the one revision leaves them.
-HOLD = ("exhibit_not_made", "markup_in_text")
-#: Every code code itself writes: what a revision of code's own findings is checked again for.
-OWN = (*HOLD, "count_short")
+HOLD = ("exhibit_not_made", "markup_in_text", "placeholder_in_paper")
 #: Visible text that is Word's markup, as python-docx would read it, once or twice escaped.
 MARKUP = ("<w:", "</w:", "&lt;w:", "&lt;/w:", "xml:space")
 _RUN_TEXT = re.compile(r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>")

@@ -150,7 +150,7 @@ class Ctx(cs.Ctx):
             path = self.tmp / f"image-{Path(query['file']).stem}-{query['page']}.txt"
             path.write_text(page_text(query["file"], query["page"]))
             return {"path": str(path)}
-        if target in ("firm_base", "examples", "rules"):
+        if target in ("examples", "rules"):
             self.reads.append((target, query))
             return {"path": str(self.tmp)}
         return super().read(target, query)
@@ -180,7 +180,24 @@ class Ctx(cs.Ctx):
             return {"additions.json": {"additions": []}}  # a reviser that finds nothing the entry lacks
         if call_key.startswith("repair:"):
             return {"repair.json": {"replace": [], "add": [], "drop": []}}
+        if call_key.startswith("measure:"):
+            return {"measure.json": cs.measure_answer(kept, facts_answer)}
         return super()._made(call_key, kept)
+
+
+def measure_passes(ctx: Ctx) -> None:
+    """The bar's readers find nothing wrong: for a test whose stand-in states something no page of the made-up
+    matter prints (an invented addition), and whose subject is not the measure (test_chronology_measure.py)."""
+    ctx.over["measure:"] = lambda kept: {"measure.json": _all_supported(cs.measure_answer(kept, facts_answer), kept)}
+
+
+def _all_supported(answer: dict[str, Any], kept: dict[str, bytes]) -> dict[str, Any]:
+    """The answer with every sentence supported by the chunk's first page."""
+    first = re.search(r"(?m)^=== FILE: (.+?) \(fileId [^)]*\) ===\n\[p\.(\d+)\]", kept["pages.txt"].decode())
+    if first is None:
+        return answer
+    labels = re.findall(r"(?m)^S(\d+): ", kept["entry.txt"].decode())
+    return {**answer, "supported": [{"s": int(n), "file": first.group(1), "p": int(first.group(2))} for n in labels]}
 
 
 def no_rows_for_the_ed(monkeypatch: Any) -> None:
@@ -203,4 +220,4 @@ def rows_filed(ctx: Ctx) -> list[list[str]]:
     return update.existing_rows(data, FORM["columns"])
 
 
-__all__ = ["CLIENT", "Ctx", "FORM", "PICTURE", "rows_filed", "values"]
+__all__ = ["CLIENT", "Ctx", "FORM", "PICTURE", "measure_passes", "rows_filed", "values"]

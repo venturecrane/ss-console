@@ -20,10 +20,10 @@ agents read: the record, the cost limit, filing once and the reply are the
 runner's.
 
 When a draft or revision run fails, the runner may have a second agent look (``work_failed`` is marked
-``second = true``): it sends the step back with a note for the drafter, which reaches the draft and revision
-briefs only (documents/second_look.py), and the rerun is never filed naming fewer documents, requests or
-exhibits than the run it replaced (``shorter_than_held``). What code itself holds (``HOLD``) gets one more
-code-written revision from its own findings before the job is held; no agent is asked about it.
+``second = true``): it sends the step back with a note for the drafter, which reaches the drafter's briefs
+only, never a check's (documents/second_look.py), and the rerun is never filed naming fewer documents,
+requests or exhibits than the run it replaced (``shorter_than_held``). What code itself holds (``HOLD``)
+gets one more code-written revision from its own findings before the job is held; no agent is asked.
 
 A revision (input ``revise`` true) takes its own path for ``draft`` and ``check`` (documents/revise/flow.py):
 the agent proposes changes as values, code writes them into the firm's own files and proves nothing else
@@ -48,6 +48,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.discovery import companion
+from packs.law_ca.discovery import exhibits as draft_exhibits
 from packs.law_ca.documents import briefs, code_checks, second_look
 from packs.law_ca.documents.revise import flow as revise_flow
 from workrunner.api import MAX_KEPT_BYTES, Ask, CheckVerdict, Ctx, Done, KeptRef, NeedHelp, Outcome, Retry
@@ -56,11 +57,11 @@ from workrunner.api import MAX_KEPT_BYTES, Ask, CheckVerdict, Ctx, Done, KeptRef
 # bounds a run that wanders.
 RUN_TIMEOUT_S = 3600
 #: Every agent run a first draft's step may make, by its call key. A step's time limit in kind.toml covers
-#: all of them at RUN_TIMEOUT_S each and STEP_MARGIN_S of code's own work besides (reads, filing): a step
-#: stopped by its limit loses what its run spent (review 2, R2-8). tests/test_step_time_limits.py holds each
-#: kind's limits to this and to the revision path's own (documents/revise/flow.py).
-DRAFT_RUNS = ("draft",)
-CHECK_RUNS = ("check", "redraft", "recheck", "holdfix")  # holdfix: code's own HOLD, one more revision
+#: all of them at RUN_TIMEOUT_S each and STEP_MARGIN_S of code's own work besides (cutting exhibits, reads):
+#: a step stopped by its limit loses what its run spent (review 2, R2-8). tests/test_step_time_limits.py
+#: holds each kind's limits to this and to the revision path's own (documents/revise/flow.py).
+DRAFT_RUNS = ("draft", "draft-exhibits")
+CHECK_RUNS = ("check", "redraft", "redraft-exhibits", "recheck", "holdfix", "holdfix-exhibits")
 STEP_MARGIN_S = 1800
 #: A delivered file the firm changed after the revision read it: nothing is filed (declared in kind.toml).
 DELIVERED_CHANGED = "revise_delivered_changed"
@@ -72,6 +73,8 @@ UNCLASSIFIED = "unclassified"
 
 DraftBrief = Callable[..., str]
 CheckBrief = Callable[..., str]
+#: (ask, answers, listed, documents, read) -> code's own findings on a first draft's documents
+CodeCheck = Callable[..., list[dict[str, Any]]]
 
 
 @dataclass(frozen=True)
@@ -85,11 +88,14 @@ class Spec:
     numbered: bool  # its documents list numbered requests, and the check gives each a verdict
     exhibits: bool  # its documents may name exhibit files the draft makes
     counted: bool = False  # result.json states the count of requests asked for and written (code_checks)
+    code_check: CodeCheck | None = None  # the kind's own code checks of what it made, beside the general ones
+    code_codes: tuple[str, ...] = ()  # every code ``code_check`` may give
 
     @property
     def note_codes(self) -> tuple[str, ...]:
         """Every code a filed draft's note can carry; each has its sentence in the kind's notes.toml."""
-        return (*self.checker_codes, *(("count_short",) if self.counted else ()), UNCLASSIFIED)
+        counted = ("count_short",) if self.counted else ()
+        return tuple(dict.fromkeys((*self.checker_codes, *counted, *self.code_codes, UNCLASSIFIED)))
 
 
 def general(kind: briefs.Kind) -> Spec:
@@ -171,18 +177,16 @@ def _names(value: Any) -> list[str] | None:
 
 
 def _exhibits(result: dict[str, Any]) -> list[str]:
-    """Every exhibit file the documents and the index name, in result.json's own order."""
+    """Every exhibit the documents name (its letter or number), in result.json's own order."""
     named = [x for d in _listed(result) for x in _names(d.get("exhibits")) or []]
     return list(dict.fromkeys(named))
 
 
 def _missing_exhibits(drafted: dict[str, Any]) -> list[dict[str, Any]]:
-    """Code's own check after a draft: every exhibit the documents or the index name was made."""
-    made = {str(d.get("name")) for d in drafted["documents"]}
+    """Code's own check after a draft: every exhibit the documents name was cut by code."""
     return [
         {"file": name, "request": None, "code": "exhibit_not_made", "rule": None}
-        for name in _exhibits(drafted["result"])
-        if name not in made
+        for name in draft_exhibits.missing(drafted, _exhibits(drafted["result"]))
     ]
 
 
@@ -289,6 +293,11 @@ class Job:
             return Ask("example_needed")
         return Done({"base": base, "examples": examples})
 
+    def _answers(self, ctx: Ctx) -> dict[str, str]:
+        """The firm's answers to the kind's questions it has answered."""
+        found = {code: ctx.answer(code) for code in self.spec.need_codes}
+        return {code: str(answer) for code, answer in found.items() if answer}
+
     def _draft(
         self,
         ctx: Ctx,
@@ -296,17 +305,25 @@ class Job:
         findings: list[dict[str, Any]] | None = None,
         earlier: list[dict[str, Any]] | None = None,
     ) -> Outcome:
-        found = {code: ctx.answer(code) for code in self.spec.need_codes}
-        answers = {code: answer for code, answer in found.items() if answer}
-        brief = self.spec.draft_brief(ask=ctx.inputs()["ask"], answers=answers, findings=findings or [])
-        second = ctx.second_note()
+        brief = self.spec.draft_brief(ask=ctx.inputs()["ask"], answers=self._answers(ctx), findings=findings or [])
+        second = ctx.second_note()  # the second agent's note, while its clearance is the step's newest
         brief = second_look.with_note(brief, second)
         reads = _inputs(ctx)
         if findings:
             docs = ctx.result_of("draft")["documents"] if earlier is None else earlier
             reads += [_kept(doc, f"earlier/{doc['name']}") for doc in docs]
         held = second_look.held_counts(second, ctx.kept, _listed, _exhibits)
-        return self._drafted(ctx, ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S), held)
+        drafted = self._drafted(ctx, ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S), held)
+        if not self.spec.exhibits or not isinstance(drafted, Done):
+            return drafted
+
+        def again(more: str, extra: list[dict[str, Any]]) -> dict[str, Any]:
+            """One small run that rewrites only the exhibit list code could not use (discovery/exhibits.py)."""
+            more = second_look.with_note(more, second)
+            return ctx.work(f"{call_key}-exhibits", more, reads=[*reads, *extra], timeout_s=RUN_TIMEOUT_S)
+
+        # Code cuts the exhibits from the pages the draft named, and writes the index from what it cut.
+        return draft_exhibits.stage(ctx, drafted.result, again)
 
     def _drafted(self, ctx: Ctx, reply: dict[str, Any], held: second_look.Counts | None = None) -> Outcome:
         """A draft run's reply as the step's result, or the question it needs, or help.
@@ -316,7 +333,10 @@ class Job:
         """
         if not reply.get("ok"):
             return NeedHelp("work_failed", tried=str(reply.get("error_code") or "failed"))
-        if reply.get("files_refused"):
+        # A PDF left in the out folder is never filed (code cuts the exhibits), so one too large to keep is
+        # no reason to stop: it is named in the note with any other.
+        refused = [str(f.get("name") or "") for f in reply.get("files_refused") or []]
+        if any(not (self.spec.exhibits and n.lower().endswith(".pdf")) for n in refused):
             return NeedHelp("work_failed", tried="output_not_stored")
         result = _json_file(ctx, reply, "result.json")
         if result is None:
@@ -330,18 +350,22 @@ class Job:
             d.get("set_type") != "index" and not _names(d.get("requests")) for d in _listed(result)
         ):
             return NeedHelp("work_failed", tried="no_request_list")
-        # Filed: the Word files result.json lists, and the exhibits it names. A file it leaves out is never
-        # filed unchecked, and a file named as code's own note is code's to make, never the drafter's.
+        # Filed: the Word files result.json lists. A file it leaves out is never filed unchecked, a file named
+        # as code's own note is code's to make, never the drafter's, and an exhibit is cut by code from the
+        # pages result.json names (discovery/exhibits.py): a PDF the run left is never filed, only named.
         listed = {d["file"] for d in _listed(result) if d["file"].lower().endswith(".docx")}
-        wanted = (listed | (set(_exhibits(result)) if self.spec.exhibits else set())) - {companion.NAME}
+        wanted = listed - {companion.NAME}
         left = {str(f.get("name")) for f in reply["files"]}
-        if any(name not in left for name in listed - {companion.NAME}):
+        if any(name not in left for name in wanted):
             return NeedHelp("work_failed", tried="listed_not_made")  # saved under another name: never one short
         less = second_look.shorter(second_look.counts(result, _listed, _exhibits), held)
         if less:
             return NeedHelp("shorter_than_held", tried=less)
         docs = [f for f in reply["files"] if f.get("name") in wanted]
-        return Done({"result": result, "documents": docs, "usage_micros": reply.get("usage_micros", 0)})
+        out = {"result": result, "documents": docs, "usage_micros": reply.get("usage_micros", 0)}
+        if self.spec.exhibits:
+            out["unfiled_pdfs"] = sorted({n for n in left | set(refused) if n.lower().endswith(".pdf")})
+        return Done(out)
 
     def _verdict(self, ctx: Ctx, call_key: str, drafted: dict[str, Any]) -> list[dict[str, Any]] | None:
         """Every finding across the documents ([] when all are clean), or None when the check is unreadable.
@@ -372,9 +396,15 @@ class Job:
     def _code(self, ctx: Ctx, drafted: dict[str, Any]) -> list[dict[str, Any]]:
         """Code's own findings on a draft (code_checks): what it verifies itself, never what it judges."""
         found = _missing_exhibits(drafted) if self.spec.exhibits else []
+        found += [dict(f) for f in drafted.get("exhibit_findings") or []]  # noted, never held
         found += code_checks.markup_findings(drafted["documents"], lambda d: _readable(ctx, d))
         if self.spec.counted:
             found += code_checks.count_findings(_listed(drafted["result"]))
+        if self.spec.code_check is not None:
+            said = (ctx.inputs()["ask"], self._answers(ctx))
+            found += self.spec.code_check(
+                *said, _listed(drafted["result"]), drafted["documents"], lambda d: _readable(ctx, d)
+            )
         return found
 
     def _filed_with_note(
@@ -391,18 +421,21 @@ class Job:
         asked whether to make it); what that revision still holds keeps the draft from being filed.
         """
         # The checker's findings are advice; code's own HOLD findings keep the draft from being filed.
-        holds = [f for f in self._code(ctx, drafted) if f["code"] in code_checks.HOLD]
+        own = self._code(ctx, drafted)
+        holds = [f for f in own if f["code"] in code_checks.HOLD]
         if holds and hold_round:
             fixed = self._draft(ctx, "holdfix", holds, earlier=drafted["documents"])
             if not isinstance(fixed, Done):
                 return fixed
             # The checker's advice stands; code's own findings are its findings on the revised documents.
-            kept = [f for f in noted if f["code"] not in code_checks.OWN]
+            kept = [f for f in noted if f not in own]
             again = kept + [f for f in self._code(ctx, fixed.result) if f["code"] not in code_checks.HOLD]
             return self._filed_with_note(ctx, {**fixed.result, "revised": True}, first, again, hold_round=False)
+        # What code noted about the exhibits it cut is for the attorney only (discovery/exhibits.py NOTE_ONLY).
+        noted = [*noted, *(dict(f) for f in drafted.get("exhibit_notes") or [])]
         if holds:
             codes = sorted({f["code"] for f in holds})
-            stop = "markup_in_text" if "markup_in_text" in codes else "draft_check_failed"
+            stop = next((c for c in ("markup_in_text", "placeholder_in_paper") if c in codes), "draft_check_failed")
             return _held(ctx, stop, f"{len(holds)} findings: {', '.join(codes)}", first or holds)
         made = {d["name"] for d in drafted["documents"]}
         noted = [{**f, "file": f["file"] if f.get("file") in made else None} for f in noted]
@@ -459,10 +492,10 @@ class Job:
                 payload["revises"] = doc["revises"]  # a new version of that delivered file, in place
             if doc["name"] == companion.NAME:
                 payload["role"] = "attorney_notes"  # never listed later as a document to revise
-            elif revising and (doc.get("role") == "exhibit" or str(doc["name"]).lower().endswith(".pdf")):
-                # A revision's exhibit PDF: never a draft to revise. Only a seat with this release takes a
-                # revision; a first draft's PDFs are recorded as before, which an older seat's recorder takes
-                # (review of #4446, 2026-12-08), until the first-draft exhibits change ships after it.
+            elif doc.get("role") == "exhibit" or str(doc["name"]).lower().endswith(".pdf"):
+                # An exhibit PDF code cut from the matter's pages, on a first draft or a revision: never a draft
+                # to revise. A first draft records it so only after the seat has the revisions release, whose
+                # recorder takes the role (review of #4446, 2026-12-08).
                 payload["role"] = "exhibit"
             if revising and doc.get("role") == "exhibit_index":
                 payload["role"] = "exhibit_index"  # the old lane's index file, revised: never a draft to revise
