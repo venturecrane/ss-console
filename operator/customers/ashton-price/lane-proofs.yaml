@@ -224,6 +224,34 @@ revoked:
     why: >-
       Closed 2026-12-07 on the Captain's yes: this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
     taken_by: workrunner
+  - key: document-drafter.revise_discovery_response
+    why: >-
+      Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
+  - key: document-drafter.revise_mediation_brief
+    why: >-
+      Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
+  - key: document-drafter.revise_memo
+    why: >-
+      Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
+  - key: document-drafter.discovery_set
+    why: >-
+      Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
+  - key: document-drafter.revise_discovery_set
+    why: >-
+      Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
+  - key: document-drafter.depo_outline
+    why: >-
+      Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
+  - key: document-drafter.revise_depo_outline
+    why: >-
+      Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
   - key: medical-chronology-maintainer
     why: >-
       Closed 2026-12-07 on the Captain's order: chronologies run on the work runner in the firm's workspace; the seat's older chronology route must not also take them.
