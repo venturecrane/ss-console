@@ -109,7 +109,8 @@ def _row_key(request: dict[str, Any]) -> tuple[str, str, str | None]:
     """(request_ref, text, subject) as ``preview`` will key the row, read from
     the request alone, so the lock and the lookup come before any mailbox read.
     A malformed request keys a row that does not exist; ``preview`` refuses it."""
-    text = request.get("text") if isinstance(request.get("text"), str) else ""
+    raw = request.get("text")
+    text = raw if isinstance(raw, str) else ""
     if request.get("to") is not None:
         subject = str(request.get("subject") or "").strip()
         return NEW_MESSAGE_REF_PREFIX + str(sender_key(normalize_address(request.get("to")))), text, subject

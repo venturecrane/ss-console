@@ -1,9 +1,10 @@
 """The seat ops an SMD note takes, from a workspace: the broker's ``note_preview`` and ``note_send``
 (workspace_broker/note_send.py), the seat's recent requests, and its matter numbers.
 
-``note_preview`` and ``note_send`` are one stdlib program (``BROKER_SCRIPT``) run as root on the seat,
-speaking one JSON line to the broker's socket. Root because both verbs are root only; stdlib because it
-needs nothing the seat's system python lacks, so it runs on a seat of any release that has the verbs.
+``note_preview`` and ``note_send`` are one program (``BROKER_SCRIPT``) run as root on the seat by the jobs
+runner's python, speaking one JSON line to the broker's socket through the runner's own socket client
+(``jobs.broker_socket``, the one client every process carries) at the runner's own socket path
+(``jobs.seat_layout``). Root because both verbs are root only.
 The request travels in a root-only file in the seat's /tmp, removed when the call ends, never in argv (a
 note's filed documents may be long, and argv is readable by every process). The socket waits up to
 ``SOCKET_S``: a send reads the mailbox, posts and looks the message up in Sent Items, which takes far
@@ -31,33 +32,25 @@ SOCKET_S = 300
 
 #: One request to the broker's socket, read from a root-only file; the reply as one line after the mark.
 BROKER_SCRIPT = r"""
-import json, socket, sys
+import json, sys
+from jobs import broker_socket
 sock_path, req_path, timeout = sys.argv[1], sys.argv[2], float(sys.argv[3])
 req = json.load(open(req_path, encoding="utf-8"))
 if req.get("action") not in ("note_preview", "note_send"):
     print("@@SEAT@@" + json.dumps({"ok": False, "error": "not_a_note_verb"}))
     raise SystemExit
-s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-s.settimeout(timeout)
 try:
-    s.connect(sock_path)
+    s = broker_socket.connect(sock_path, timeout=timeout)
 except OSError as exc:
-    s.close()
     print("@@SEAT@@" + json.dumps({"ok": False, "error": "broker_unreachable", "why": type(exc).__name__}))
     raise SystemExit
-buf = b""
 try:
-    s.sendall(json.dumps(req, ensure_ascii=False).encode("utf-8") + b"\n")
-    while not buf.endswith(b"\n"):
-        chunk = s.recv(65536)
-        if not chunk:
-            break
-        buf += chunk
+    with s:
+        s.sendall(broker_socket.encode(req))
+        buf = bytes(broker_socket.read_reply(s))
 except OSError as exc:
     print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_answer", "why": type(exc).__name__}))
     raise SystemExit
-finally:
-    s.close()
 try:
     reply = json.loads(buf.decode("utf-8") or "{}")
 except ValueError:
@@ -133,8 +126,16 @@ class NoteOps:
         with self._placed(path, body) as placed:  # type: ignore[attr-defined]
             if not placed:
                 return {"ok": False, "error": "request_not_placed"}
-            argv = ["python3", "-I", "-c", BROKER_SCRIPT, self.layout["BROKER_SOCKET"], path, str(SOCKET_S)]
+            sock = self._broker_socket()
+            argv = [self.layout["JOBS_PYTHON"], "-I", "-c", BROKER_SCRIPT, sock, path, str(SOCKET_S)]
             return self._payload(self._root(argv).stdout)  # type: ignore[attr-defined]
+
+    @staticmethod
+    def _broker_socket() -> str:
+        """The broker's socket path, as the jobs runner names it (one home: ``jobs.seat_layout``)."""
+        from jobs import seat_layout  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+
+        return str(seat_layout.BROKER_SOCKET)
 
     def op_note_preview(self, request: dict[str, Any]) -> dict[str, Any]:
         """``note_preview`` for ``note_send`` (``send: true``): the broker's reply under ``reply``."""
@@ -156,9 +157,8 @@ class NoteOps:
         return {"ok": False, "error": "no_answer"} if got.get("error") == "no_payload" else got
 
     def op_note_recent(self, match: str = "") -> dict[str, Any]:
-        got = self._payload(
-            self._root(["python3", "-I", "-c", RECENT_SCRIPT, self.layout["REQUESTS_DB"], match]).stdout
-        )  # type: ignore[attr-defined]
+        done = self._root(["python3", "-I", "-c", RECENT_SCRIPT, self.layout["REQUESTS_DB"], match])  # type: ignore[attr-defined]
+        got = self._payload(done.stdout)  # type: ignore[attr-defined]
         if got.get("error") == "no_payload":
             raise SeatUnreachable("no request list from the seat")
         return got

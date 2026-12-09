@@ -204,8 +204,13 @@ def run(a: argparse.Namespace, call: SeatCall) -> int:
     code, line = ENDINGS.get(
         str(out.get("outcome")), (1, f"an outcome this command does not know: {out.get('outcome')}")
     )
-    located = {True: " (found in Sent Items)", False: " (not found in Sent Items; SMD is paged)"}.get(
-        out.get("located"), ""
+    found = out.get("located")
+    located = (
+        " (found in Sent Items)"
+        if found is True
+        else " (not found in Sent Items; SMD is paged)"
+        if found is False
+        else ""
     )
     print(f"note job {out.get('job_id') or '(none recorded)'}: {line}{located if out.get('outcome') == 'sent' else ''}")
     if out.get("why"):

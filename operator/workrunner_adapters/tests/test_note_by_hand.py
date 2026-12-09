@@ -192,15 +192,32 @@ def _broker(answer: dict[str, Any] | None):
         shutil.rmtree(folder, ignore_errors=True)
 
 
+#: The jobs runner from this checkout, which the seat's jobs python has installed.
+JOBS_ROOT = Path(__file__).resolve().parents[2] / "runners" / "jobs"
+JOBS_PYTHON = "seat-jobs-python"  # stands for the seat layout's JOBS_PYTHON
+
+
+def _here(argv: list[str]) -> subprocess.CompletedProcess[bytes]:
+    """A seat command on this machine: the seat's pythons are this one, the jobs runner from this checkout
+    on its path (so ``-I`` is dropped: it would ignore that path)."""
+    if argv[0] in ("python3", JOBS_PYTHON):
+        argv = [sys.executable, *[a for a in argv[1:] if a != "-I"]]
+    env = {**os.environ, "PYTHONPATH": str(JOBS_ROOT)}
+    return subprocess.run(argv, capture_output=True, timeout=30, check=False, env=env)  # noqa: S603 - the test's own python and fixed script
+
+
 class LocalSeat(seat_notes.NoteOps):
     """The note ops with the seat's root shell replaced by this machine's python."""
 
     def __init__(self, sock: str) -> None:
-        self.layout = {"BROKER_SOCKET": sock, "REQUESTS_DB": "/nonexistent"}
+        self.layout = {"JOBS_PYTHON": JOBS_PYTHON, "REQUESTS_DB": "/nonexistent"}
+        self.sock = sock
+
+    def _broker_socket(self) -> str:  # type: ignore[override]
+        return self.sock
 
     def _root(self, argv: list[str], stdin: bytes = b"") -> subprocess.CompletedProcess[bytes]:
-        argv = [sys.executable if argv[0] == "python3" else argv[0], *argv[1:]]
-        return subprocess.run(argv, input=stdin, capture_output=True, timeout=30, check=False)  # noqa: S603 - the test's own python and fixed script
+        return _here(argv)
 
     @staticmethod
     def _payload(stdout: bytes) -> dict[str, Any]:
@@ -260,12 +277,7 @@ def _script(sock: str, timeout: str = "1") -> dict[str, Any]:
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, dir="/tmp") as f:
         json.dump({"action": "note_send", "text": "x"}, f)
     try:
-        done = subprocess.run(  # noqa: S603 - the test's own python and the fixed script
-            [sys.executable, "-I", "-c", seat_notes.BROKER_SCRIPT, sock, f.name, timeout],
-            capture_output=True,
-            timeout=30,
-            check=False,
-        )
+        done = _here([JOBS_PYTHON, "-I", "-c", seat_notes.BROKER_SCRIPT, sock, f.name, timeout])
     finally:
         os.unlink(f.name)
     return json.loads(done.stdout.decode().split("@@SEAT@@", 1)[1].splitlines()[0])
@@ -296,11 +308,7 @@ def test_the_script_speaks_no_other_verb() -> None:
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, dir="/tmp") as f:
         json.dump({"action": "note_record"}, f)
     try:
-        done = subprocess.run(  # noqa: S603 - the test's own python and the fixed script
-            [sys.executable, "-I", "-c", seat_notes.BROKER_SCRIPT, "/nonexistent.sock", f.name, "1"],
-            capture_output=True,
-            check=False,
-        )
+        done = _here([JOBS_PYTHON, "-I", "-c", seat_notes.BROKER_SCRIPT, "/nonexistent.sock", f.name, "1"])
     finally:
         os.unlink(f.name)
     assert b'"not_a_note_verb"' in done.stdout
@@ -326,6 +334,20 @@ def _placed_here(seat: LocalSeat):
             shutil.rmtree(local.parent, ignore_errors=True)
 
     return placed
+
+
+def test_the_send_op_runs_on_the_jobs_python_at_the_runners_socket() -> None:
+    """The seat command is the jobs runner's python (its broker client) at the socket the runner names."""
+    from jobs import seat_layout  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+
+    seen: list[list[str]] = []
+    seat = LocalSeat("unused")
+    seat._broker_socket = lambda: seat_notes.NoteOps._broker_socket()  # type: ignore[method-assign]
+    seat._placed = _placed_here(seat)  # type: ignore[method-assign]
+    seat._root = lambda argv, stdin=b"": seen.append(argv) or subprocess.CompletedProcess(argv, 0, b"", b"")  # type: ignore[method-assign]
+    seat.op_note_send({"text": "x"})
+    [argv] = seen
+    assert argv[:4] == [JOBS_PYTHON, "-I", "-c", seat_notes.BROKER_SCRIPT] and argv[4] == seat_layout.BROKER_SOCKET
 
 
 def test_a_send_is_asked_once_and_the_reads_again_on_a_dropped_connection() -> None:
