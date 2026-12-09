@@ -86,10 +86,22 @@ def test_a_memo_like_its_example_passes_with_a_single_spaced_quote_among_its_bod
     assert format_check.findings("Memo.docx", MEMO_KEPT, format_check.firm_uses([MEMO_EXAMPLE])) == []
 
 
-def test_memo_examples_split_on_their_body_leave_it_unchecked_and_hold_nothing() -> None:
+def test_memo_examples_split_evenly_on_their_body_hold_the_job_before_any_paid_run(tmp_path: Path) -> None:
+    """No role is left unchecked: an even split on any role is SMD's to settle, never a guess."""
     split = format_check.firm_uses([MEMO_EXAMPLE, _memo(spaced=SINGLE, heading=UNDER)])
-    assert split.unsettled == ()
-    assert (format_check.BODY, format_check.SPACING) not in split.settled
+    assert (format_check.BODY, format_check.SPACING) in split.unsettled
+    ctx = _Library(runs={}, tmp=tmp_path)
+    (tmp_path / "examples").mkdir()
+    (tmp_path / "examples" / "a.docx").write_bytes(MEMO_EXAMPLE)
+    (tmp_path / "examples" / "b.docx").write_bytes(_memo(spaced=SINGLE, heading=UNDER))
+    held = _memo_job().run_step("library", ctx)
+    assert isinstance(held, job.NeedHelp) and held.stop_code == "format_role_ambiguous"
+    assert "body paragraphs" in held.tried and ctx.brief_of == {}
+
+
+class _Library(Ctx):
+    def read(self, target: str, query: dict[str, Any]) -> Any:
+        return {"base": 1, "examples": 2} if target == "library" else super().read(target, query)
 
 
 # -- every kind's job: the check, the brief and the id check are the general job's ----------------------------

@@ -28,10 +28,9 @@ never show is not checked. A firm whose examples are single spaced passes single
 THE EXAMPLES ARE THE REFERENCE, NOT THE BASE (measured on the firm's workspace, 2026-12-09): the base for
 responses is a frame (caption and frame, no request or response items, its headings not underlined), and
 the firm's finished examples are double spaced where required with underlined headings. So each role's
-value is the one most of the examples use; examples split evenly on a numbered heading or the text under
-one hold the job before any paid run (documents/job.py, the library step), never a guess. Split evenly on
-a role checked by the draft's majority, that role is not checked: a memo's capitals or body paragraphs vary
-too much from one finished document to another for a split to mean the firm is unsure.
+value is the one most of the examples use; examples split evenly on any role hold the job before any paid
+run (documents/job.py, the library step, ``format_role_ambiguous`` with the role named), never a guess and
+never a role left unchecked: no misformatted document reaches the firm.
 
 The standard library only: the pack may not import python-docx (code_checks.py).
 """
@@ -52,8 +51,8 @@ from typing import Any
 from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 
 CODE = "format_differs"
-#: The examples split evenly on a role: held before any paid run (the library step).
-UNSETTLED = "format_unsettled"
+#: The examples split evenly on a role, any role: held before any paid run (the library step), the role named.
+UNSETTLED = "format_role_ambiguous"
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 #: Word's single line, in twentieths of a point.
 SINGLE = 240
@@ -293,7 +292,7 @@ class Firm:
     """What the firm's examples settle for each role and property, and what they leave unsettled."""
 
     settled: dict[tuple[str, str], Any]
-    unsettled: tuple[tuple[str, str], ...]  # the strict roles the examples split evenly on: the job is held
+    unsettled: tuple[tuple[str, str], ...]  # every role the examples split evenly on: the job is held
 
 
 def firm_uses(examples: Iterable[bytes]) -> Firm:
@@ -304,7 +303,7 @@ def firm_uses(examples: Iterable[bytes]) -> Firm:
         for key, value in _uses(paragraphs(data) or []).items():
             votes.setdefault(key, Counter())[value] += 1
     settled = {key: top for key, counter in votes.items() if (top := _majority(counter)) is not None}
-    return Firm(settled, tuple(sorted(k for k in votes if k not in settled and k[0] in STRICT)))
+    return Firm(settled, tuple(sorted(k for k in votes if k not in settled)))
 
 
 def unsettled_why(firm: Firm) -> str:

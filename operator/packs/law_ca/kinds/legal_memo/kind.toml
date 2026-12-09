@@ -51,8 +51,8 @@ text = "After a second look sent the run back with a note, the new run named few
 [stops.markup_in_text]
 text = "After its revisions a document still shows Word markup as visible text, so it was not filed."
 
-[stops.format_unsettled]
-text = "The firm's finished examples disagree on how a kind of paragraph is spaced or whether its headings are underlined, with no majority, so nothing was drafted or spent."
+[stops.format_role_ambiguous]
+text = "The firm's finished examples split evenly on how one kind of paragraph is spaced or whether its headings are underlined, so nothing was drafted or spent: the hold names the kind of paragraph."
 
 [stops.format_differs]
 text = "After its revisions a document still spaces its paragraphs or underlines its headings unlike the firm's finished examples, so it was not filed."
