@@ -134,7 +134,9 @@ def test_every_row_cites_real_client_pages_and_the_files_are_filed_once(tmp_path
     notes = next(e for e in ctx.effects if e["name"] == "Medical Chronology - Review Notes.docx")
     assert notes["role"] == "attorney_notes"
     assert all(set(e) == {"key", "target", "name", "sha256", "size", "matter"} for e in ctx.effects if e is not notes)
-    assert [r[3] for r in _rows(ctx)][0] == "Saguaro_Valley_Ortho_Notes.pdf pp. 1-2; Saguaro_Valley_Imaging.pdf pp. 1-2"
+    first = ctx.results["cite"]["rows"][0]["cells"][3]
+    assert first == "Saguaro_Valley_Ortho_Notes.pdf pp. 1-2; Saguaro_Valley_Imaging.pdf pp. 1-2"
+    assert _rows(ctx)[0][3] == "(Exhibit 1 - p. 1-2) (Exhibit 2 - p. 1-2)"
 
 
 # -- the update --------------------------------------------------------------------------------------------
@@ -143,7 +145,7 @@ def test_every_row_cites_real_client_pages_and_the_files_are_filed_once(tmp_path
 def _current() -> bytes:
     """The chronology as it stands on the matter: R2 deleted and R3 corrected by the firm since delivery."""
     rows = {r["id"]: r["cells"] for r in UPDATE["must_stay_byte_identical"]}
-    return s.table_docx([rows[i] for i in ("R1", "R3", "R4", "R5")])
+    return s.short_form_docx([rows[i] for i in ("R1", "R3", "R4", "R5")])
 
 
 def _update(tmp_path: Path, current: bytes | None = None) -> s.Ctx:
@@ -175,9 +177,9 @@ def test_update_keeps_every_current_row_byte_for_byte_and_adds_the_new_rows_in_o
     assert len(rows) == len(UPDATE["expected_order"])
     gone = next(r for r in UPDATE["delivered_rows"] if r["id"] in UPDATE["must_not_reappear"])
     assert gone["cells"] not in rows
-    xml_before, xml_after = table.read_xml(before), table.read_xml(after)
-    old_rows = table.find(xml_before, s.COLUMNS).data()
-    assert table.find(xml_after, s.COLUMNS).data()[:4] == old_rows  # the firm's rows, their bytes untouched
+    from packs.law_ca.chronology import compose_check as CC
+
+    assert CC.summary_rows(after)[:4] == CC.summary_rows(before)  # the firm's rows, untouched
     filing = next(e for e in ctx.effects if e["name"] == s.CHRONOLOGY)
     assert filing["revises"] == s.CHRONOLOGY
 
@@ -194,7 +196,8 @@ def test_a_chronology_changed_while_the_job_ran_is_inserted_into_never_overwritt
     (tmp_path / "delivered" / s.CHRONOLOGY).write_bytes(_current())
     s.run(ctx, until="exhibits")
     later = [r["cells"] for r in UPDATE["must_stay_byte_identical"]][:2]  # the firm deleted R4 and R5 meanwhile
-    (tmp_path / "delivered" / s.CHRONOLOGY).write_bytes(s.table_docx(later))
+    (tmp_path / "delivered" / s.CHRONOLOGY).write_bytes(s.short_form_docx(later))
     step, outcome = s.run(ctx)
+    assert isinstance(outcome, Done), (step, outcome)
     rows = s.docx_rows(s.filed(ctx, s.CHRONOLOGY))
-    assert isinstance(outcome, Done) and rows[:2] == later and len(rows) == 4
+    assert rows[:2] == later and len(rows) == 4

@@ -133,6 +133,8 @@ class ChronSeat:
         self.units: list[dict[str, Any]] | None = None
         #: The pages left every read after the first (a cycle that turns mid-job); None: unchanged.
         self.pages_left_later: int | None = None
+        #: The seat's ``chronology.treatment_gap_days`` (customer.yaml medchron); None: unset.
+        self.gap_days: int | None = 45
         self.facts_read = 0
         #: The recorder refuses pages past what the seat now allows (``over_allowance_unapproved``).
         self.deliver_refuses = False
@@ -175,7 +177,7 @@ class ChronSeat:
         limits = {"cap_usd": self.cap_usd, "monthly_budget_usd": self.budget_usd, "month_cents_used": self.cents_used}
         self.facts_read += 1
         left = self.pages_left if self.facts_read == 1 or self.pages_left_later is None else self.pages_left_later
-        limits |= {"pages_left": left, "authored": True, "overage": self.overage}
+        limits |= {"pages_left": left, "authored": True, "overage": self.overage, "treatment_gap_days": self.gap_days}
         names = {
             "folder": "MEDICAL CHRONOLOGY - {CLIENT} {MM-DD-YY}",
             "chronology": "{CLIENT} - Medical Chronology {MM-DD-YY}.docx",

@@ -32,7 +32,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import common, repeats, table, values, visit_prose as VP
+from packs.law_ca.chronology import common, repeats, short_form, table, values, visit_prose as VP
 from packs.law_ca.chronology.facts import briefs as FB, check as FC, finish as FF, write as FW
 from packs.law_ca.chronology.facts import visit as FV
 from packs.law_ca.chronology.facts.numbers import CITES, cites_of
@@ -154,19 +154,14 @@ class _Writer:
 
 
 def delivered(ctx: Ctx, form: dict[str, Any]) -> str:
-    """An update's chronology as it stands on the matter: the one Word file of the delivered folder whose table
-    has the firm's form's header and a row under it (``update.insert`` shapes the new rows on its last). The
-    new rows go into it and it is filed as its new version; ``Failed`` when no file, or more than one, is it."""
+    """An update's chronology as it stands on the matter: the one Word file of the delivered folder in the firm's
+    short form (``short_form.problems``); the compose step inserts the new visits into it and it is filed as its
+    new version. ``Failed`` when no file, or more than one, is it."""
     folder = Path(str(ctx.read("delivered", _matter(ctx))["path"]))
-    found = []
-    for path in sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ".docx"):
-        try:
-            if table.find(table.read_xml(path.read_bytes()), form["columns"]).data():
-                found.append(path.name)
-        except table.TableError:
-            continue
+    found = [p.name for p in sorted(folder.iterdir())
+             if p.is_file() and p.suffix.lower() == ".docx" and not short_form.problems(p.read_bytes())]  # fmt: skip
     if len(found) != 1:
-        raise Failed("delivered", f"{len(found)} delivered chronologies have the firm's form's table, not one")
+        raise Failed("delivered", f"{len(found)} delivered chronologies are in the firm's short form, not one")
     return found[0]
 
 
