@@ -29,6 +29,7 @@ from typing import Any
 
 from .agentmail_auth import materialize_credential as materialize_agentmail_credential
 from .agentmail_ops import AgentMailOps
+from .broker_context import CUSTOMER_YAML_ENV
 from .audit_ledger import LedgerWriter
 from .canon import canonical as _canonical
 from .establishment import EstablishmentStore
@@ -160,7 +161,7 @@ class Broker:
 
     def __init__(self) -> None:
         self.socket_path = Path(os.environ["SMD_WORKSPACE_BROKER_SOCKET"])
-        self.customer_path = Path(os.environ["SMD_CUSTOMER_YAML"])
+        self.customer_path = Path(os.environ[CUSTOMER_YAML_ENV])
         self.credential_path = Path(os.environ["SMD_WORKSPACE_CREDENTIAL_PATH"])
         self.customer_slug = seat_config.slug(on_missing="raise")
         self.gateway_pid = int(os.environ["SMD_GATEWAY_PID"])

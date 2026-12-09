@@ -8,7 +8,7 @@
             [
               "table",
               "library_setup_jobs",
-              "CREATE TABLE library_setup_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, document_class TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, live INTEGER NOT NULL, attorney_named TEXT, report_json TEXT, reason TEXT, cents INTEGER NOT NULL DEFAULT 0, attempt INTEGER NOT NULL DEFAULT 1, reply_sent_at TEXT, reply_key TEXT, mode TEXT NOT NULL DEFAULT 'list', parent_id TEXT, choice_json TEXT, attorney_name TEXT, attorney_key TEXT, run_id TEXT, pointed TEXT)"
+              "CREATE TABLE library_setup_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, document_class TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, live INTEGER NOT NULL, attorney_named TEXT, report_json TEXT, reason TEXT, cents INTEGER NOT NULL DEFAULT 0, attempt INTEGER NOT NULL DEFAULT 1, reply_sent_at TEXT, reply_key TEXT, mode TEXT NOT NULL DEFAULT 'list', parent_id TEXT, choice_json TEXT, attorney_name TEXT, attorney_key TEXT, run_id TEXT, pointed TEXT, measures_json TEXT, limits_json TEXT)"
             ]
           ],
           "table_info": [
@@ -35,7 +35,9 @@
             [20, "attorney_name", "TEXT", 0, null, 0],
             [21, "attorney_key", "TEXT", 0, null, 0],
             [22, "run_id", "TEXT", 0, null, 0],
-            [23, "pointed", "TEXT", 0, null, 0]
+            [23, "pointed", "TEXT", 0, null, 0],
+            [24, "measures_json", "TEXT", 0, null, 0],
+            [25, "limits_json", "TEXT", 0, null, 0]
           ]
         }
       },
@@ -49,7 +51,7 @@
             [
               "table",
               "library_setup_jobs",
-              "CREATE TABLE library_setup_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, document_class TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, live INTEGER NOT NULL, attorney_named TEXT, report_json TEXT, reason TEXT, cents INTEGER NOT NULL DEFAULT 0, attempt INTEGER NOT NULL DEFAULT 1, reply_sent_at TEXT, reply_key TEXT, mode TEXT NOT NULL DEFAULT 'list', parent_id TEXT, choice_json TEXT, attorney_name TEXT, attorney_key TEXT, run_id TEXT, pointed TEXT)"
+              "CREATE TABLE library_setup_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, document_class TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, live INTEGER NOT NULL, attorney_named TEXT, report_json TEXT, reason TEXT, cents INTEGER NOT NULL DEFAULT 0, attempt INTEGER NOT NULL DEFAULT 1, reply_sent_at TEXT, reply_key TEXT, mode TEXT NOT NULL DEFAULT 'list', parent_id TEXT, choice_json TEXT, attorney_name TEXT, attorney_key TEXT, run_id TEXT, pointed TEXT, measures_json TEXT, limits_json TEXT)"
             ]
           ],
           "table_info": [
@@ -76,7 +78,9 @@
             [20, "attorney_name", "TEXT", 0, null, 0],
             [21, "attorney_key", "TEXT", 0, null, 0],
             [22, "run_id", "TEXT", 0, null, 0],
-            [23, "pointed", "TEXT", 0, null, 0]
+            [23, "pointed", "TEXT", 0, null, 0],
+            [24, "measures_json", "TEXT", 0, null, 0],
+            [25, "limits_json", "TEXT", 0, null, 0]
           ]
         }
       },
@@ -90,7 +94,7 @@
             [
               "table",
               "library_setup_jobs",
-              "CREATE TABLE library_setup_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, document_class TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, live INTEGER NOT NULL, attorney_named TEXT, report_json TEXT, reason TEXT, cents INTEGER NOT NULL DEFAULT 0, attempt INTEGER NOT NULL DEFAULT 1, reply_sent_at TEXT, reply_key TEXT, mode TEXT NOT NULL DEFAULT 'list', parent_id TEXT, choice_json TEXT, attorney_name TEXT, attorney_key TEXT, run_id TEXT, pointed TEXT)"
+              "CREATE TABLE library_setup_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, document_class TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, live INTEGER NOT NULL, attorney_named TEXT, report_json TEXT, reason TEXT, cents INTEGER NOT NULL DEFAULT 0, attempt INTEGER NOT NULL DEFAULT 1, reply_sent_at TEXT, reply_key TEXT, mode TEXT NOT NULL DEFAULT 'list', parent_id TEXT, choice_json TEXT, attorney_name TEXT, attorney_key TEXT, run_id TEXT, pointed TEXT, measures_json TEXT, limits_json TEXT)"
             ]
           ],
           "table_info": [
@@ -117,7 +121,9 @@
             [20, "attorney_name", "TEXT", 0, null, 0],
             [21, "attorney_key", "TEXT", 0, null, 0],
             [22, "run_id", "TEXT", 0, null, 0],
-            [23, "pointed", "TEXT", 0, null, 0]
+            [23, "pointed", "TEXT", 0, null, 0],
+            [24, "measures_json", "TEXT", 0, null, 0],
+            [25, "limits_json", "TEXT", 0, null, 0]
           ]
         }
       },
@@ -131,7 +137,7 @@
         [
           "table",
           "library_setup_jobs",
-          "CREATE TABLE library_setup_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, document_class TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, live INTEGER NOT NULL, attorney_named TEXT, report_json TEXT, reason TEXT, cents INTEGER NOT NULL DEFAULT 0, attempt INTEGER NOT NULL DEFAULT 1, reply_sent_at TEXT, reply_key TEXT, mode TEXT NOT NULL DEFAULT 'list', parent_id TEXT, choice_json TEXT, attorney_name TEXT, attorney_key TEXT, run_id TEXT, pointed TEXT)"
+          "CREATE TABLE library_setup_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, document_class TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, live INTEGER NOT NULL, attorney_named TEXT, report_json TEXT, reason TEXT, cents INTEGER NOT NULL DEFAULT 0, attempt INTEGER NOT NULL DEFAULT 1, reply_sent_at TEXT, reply_key TEXT, mode TEXT NOT NULL DEFAULT 'list', parent_id TEXT, choice_json TEXT, attorney_name TEXT, attorney_key TEXT, run_id TEXT, pointed TEXT, measures_json TEXT, limits_json TEXT)"
         ]
       ],
       "table_info": [
@@ -158,7 +164,9 @@
         [20, "attorney_name", "TEXT", 0, null, 0],
         [21, "attorney_key", "TEXT", 0, null, 0],
         [22, "run_id", "TEXT", 0, null, 0],
-        [23, "pointed", "TEXT", 0, null, 0]
+        [23, "pointed", "TEXT", 0, null, 0],
+        [24, "measures_json", "TEXT", 0, null, 0],
+        [25, "limits_json", "TEXT", 0, null, 0]
       ]
     }
   }

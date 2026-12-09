@@ -35,6 +35,7 @@ from wire_kit import locked, read, target, union
 DIRECT = (
     "attachment_put",
     "drafting_job_resume",
+    "job_measures_record",
     "job_note_send",
     "library_edit_status",
     "library_edit_submit",

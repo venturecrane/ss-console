@@ -7,7 +7,7 @@ progress line), and with the same ending every sitting until its cause is gone (
 - ``over_page_allowance``: the seat row is held on the allowance with its page counts, once for those
   figures (``hold_allowance``), and the sitting ends ``waiting_allowance:<pages>_pages,<left>_left,
   <approved>_approved``. An approval SMD records, or a new cycle, re-runs the job with the new figures.
-  On a seat whose firm set ``chronology_package_page_overage: proceed`` it never waits: the setting's
+  On a seat whose customer.yaml sets ``limits.mode: proceed`` it never waits: the setting's
   approval of exactly the pages past the allowance is recorded on the seat (``approve_standing``), billed
   as SMD's would be, and the job goes on in the same sitting. The dollar limits still hold.
 - ``example_needed``: ``needs_smd:example_needed`` until the firm's library holds a base and an example.
@@ -146,12 +146,12 @@ def saved_counts(s: Sitting) -> dict[str, Any]:
     return {}
 
 
-#: The firm's standing instruction past the allowance (workspace_broker/medchron_ledger.py ``OVERAGE_KEY``).
+#: The seat's limits setting as the chronology's facts carry it (workspace_broker/job_measures.py).
 OVERAGE_PROCEED = "proceed"
 
 
 def overage_proceeds(s: Sitting) -> bool:
-    """Whether the seat's chronology carries ``chronology_package_page_overage: proceed``."""
+    """Whether the seat's chronology carries ``limits.mode: proceed``."""
     return str(s.facts["limits"].get("overage") or "") == OVERAGE_PROCEED
 
 
@@ -159,6 +159,11 @@ def _pages(s: Sitting, pages: int | None) -> int:
     """The pages the job reads: the gate's count when given, else what the kind saved, else the plan's."""
     saved = saved_counts(s).get("pages") if pages is None else pages
     return saved if isinstance(saved, int) else planned_pages(s.home, list(s.facts.get("covered") or []), s.update)
+
+
+def read_pages(s: Sitting) -> int:
+    """The pages the job reads, as the allowance counts them (what a crossing record carries)."""
+    return _pages(s, None)
 
 
 def approve_standing(s: Sitting, pages: int | None = None) -> bool:

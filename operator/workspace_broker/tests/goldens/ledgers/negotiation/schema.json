@@ -22,7 +22,7 @@
             [
               "table",
               "negotiation_jobs",
-              "CREATE TABLE negotiation_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, trigger TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, stage TEXT, cents INTEGER NOT NULL DEFAULT 0, matters_total INTEGER, matters_seeded INTEGER, docs_read INTEGER, docs_failed INTEGER, notices_count INTEGER, reason TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_sent_at TEXT, reply_key TEXT)"
+              "CREATE TABLE negotiation_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, trigger TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, stage TEXT, cents INTEGER NOT NULL DEFAULT 0, matters_total INTEGER, matters_seeded INTEGER, docs_read INTEGER, docs_failed INTEGER, notices_count INTEGER, reason TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_sent_at TEXT, reply_key TEXT, measures_json TEXT, limits_json TEXT)"
             ]
           ],
           "table_info": [
@@ -44,7 +44,9 @@
             [15, "reason", "TEXT", 0, null, 0],
             [16, "attempt", "INTEGER", 1, "1", 0],
             [17, "reply_sent_at", "TEXT", 0, null, 0],
-            [18, "reply_key", "TEXT", 0, null, 0]
+            [18, "reply_key", "TEXT", 0, null, 0],
+            [19, "measures_json", "TEXT", 0, null, 0],
+            [20, "limits_json", "TEXT", 0, null, 0]
           ]
         },
         "negotiation_notices": {
@@ -123,7 +125,7 @@
         [
           "table",
           "negotiation_jobs",
-          "CREATE TABLE negotiation_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, trigger TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, stage TEXT, cents INTEGER NOT NULL DEFAULT 0, matters_total INTEGER, matters_seeded INTEGER, docs_read INTEGER, docs_failed INTEGER, notices_count INTEGER, reason TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_sent_at TEXT, reply_key TEXT)"
+          "CREATE TABLE negotiation_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, trigger TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, stage TEXT, cents INTEGER NOT NULL DEFAULT 0, matters_total INTEGER, matters_seeded INTEGER, docs_read INTEGER, docs_failed INTEGER, notices_count INTEGER, reason TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_sent_at TEXT, reply_key TEXT, measures_json TEXT, limits_json TEXT)"
         ]
       ],
       "table_info": [
@@ -145,7 +147,9 @@
         [15, "reason", "TEXT", 0, null, 0],
         [16, "attempt", "INTEGER", 1, "1", 0],
         [17, "reply_sent_at", "TEXT", 0, null, 0],
-        [18, "reply_key", "TEXT", 0, null, 0]
+        [18, "reply_key", "TEXT", 0, null, 0],
+        [19, "measures_json", "TEXT", 0, null, 0],
+        [20, "limits_json", "TEXT", 0, null, 0]
       ]
     },
     "negotiation_notices": {

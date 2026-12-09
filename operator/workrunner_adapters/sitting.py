@@ -77,6 +77,8 @@ class Sitting:
         self.first_marker = ""
         #: The current runner job's doorway (its ``no_space`` flag ends the sitting).
         self.doorway: Any = None
+        #: The pages the job's delivery record counts, once it is built (what a limits crossing carries).
+        self.pages_read: int | None = None
 
     def state_dir(self, unit: str) -> Path:
         path = self.home / "state" / unit

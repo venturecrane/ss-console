@@ -26,15 +26,38 @@ not the budget's, not the projection's. Two reasons:
 Page counts are fine: they are the metered unit and the firm authored the
 allowance. The figures themselves live where a person can read them: the run's
 state file, ``log-<stage>.txt``, and the job's console row.
+
+KEPT AND LIFTED (Captain, 2026-12-08: "we are lifting all of the limits for
+now. track them so we can price/charge for them"). Every job keeps its limits as
+they stood, and the pages its page check counted, in the file the daemon names
+in ``JOBS_LIMITS_FILE`` (:func:`keep`); the daemon puts them on the job's row
+(``job_measures``), where the seat's read derives what a job went past. A job
+queued under the seat's ``limits.mode: proceed`` also runs with ``JOBS_LIMITS``
+set to ``proceed``: its limits are ``lifted`` and none of the three raises.
+Without that variable every limit binds exactly as before.
 """
 
 from __future__ import annotations
 
+import json
+import os
 from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
 
 ALLOWANCE_SETTING = "chronology_package_page_allowance_per_month"
 BUDGET_SETTING = "monthly_budget_usd"
 CAP_SETTING = "per_job_cap_usd"
+#: The child's variable that lifts the limits, and its one value.
+LIFT_ENV = "JOBS_LIMITS"
+LIFT = "proceed"
+#: The child's variable naming the file its limits are kept in.
+FILE_ENV = "JOBS_LIMITS_FILE"
+
+
+def env_lifted() -> bool:
+    """True only when the daemon started this child under the seat's ``limits.mode: proceed``."""
+    return os.environ.get(LIFT_ENV) == LIFT
 
 
 class LimitHold(Exception):
@@ -84,6 +107,19 @@ class Limits:
     #: ``per_job_cap_usd`` says so; the setting name still leads the reason, so
     #: every reader that keys on it (hold_class, work-health) reads it unchanged.
     cap_label: str = "the job's cost cap"
+    #: Under the seat's ``limits.mode: proceed``: no check raises (module docstring).
+    lifted: bool = False
+
+    def stood(self) -> dict[str, Any]:
+        """The limits as they stood for this job, in cents and pages (``job_measures``)."""
+        out: dict[str, Any] = {
+            "cap_cents": _cents(self.cap_usd),
+            "budget_cents": _cents(self.monthly_budget_usd),
+            "month_cents_used": int(self.month_cents_used or 0),
+        }
+        if self.allowance_remaining_pages is not None:
+            out["pages_left"] = int(self.allowance_remaining_pages)
+        return out
 
     def with_cap(self, cap_usd: float) -> Limits:
         """These limits with another per-job cap (a job that builds exhibits,
@@ -139,7 +175,8 @@ class Limits:
         the two cost limits below bind exactly as they always did."""
         if self.allowance_remaining_pages is not None:
             remaining = self.allowance_remaining_pages
-            if pages > remaining + approved_pages:
+            keep(self, pages=pages)
+            if pages > remaining + approved_pages and not self.lifted:
                 raise LimitHold(
                     ALLOWANCE_SETTING,
                     f"{ALLOWANCE_SETTING}: the matter's file is {pages:,} pages and {remaining:,} pages "
@@ -154,6 +191,8 @@ class Limits:
         with `batch`, this one batch submission -- is projected to add. A
         projection of zero still catches a run that has already reached either
         line."""
+        if self.lifted:
+            return
         what = "this batch's projected cost" if batch else "this run's projected cost"
         tail = "the batch was not submitted" if batch else "the package was not started"
         # "at" reads right for one batch inside a stage; "before" for the stage.
@@ -188,6 +227,8 @@ class Limits:
     def check_each_call(self, spent_usd: float, stage: str) -> None:
         """The doorway hook. No projection here: the question is only whether
         the money already spent reached a line, so the next call does not."""
+        if self.lifted:
+            return
         if self.month_spent_usd + spent_usd >= self.monthly_budget_usd:
             raise LimitHold(
                 BUDGET_SETTING,
@@ -200,3 +241,22 @@ class Limits:
                 f"{CAP_SETTING}: the run's spend reached {self.cap_label} during {stage}; the run stopped",
                 cost=self._cost(0.0, spent_usd),
             )
+
+
+def keep(limits: Limits, *, pages: int | None = None) -> None:
+    """Write the job's limits as they stood (and the pages its page check
+    counted, the largest seen) to ``JOBS_LIMITS_FILE``; nothing without it."""
+    path = os.environ.get(FILE_ENV)
+    if not path:
+        return
+    target = Path(path)
+    try:
+        kept = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        kept = {}
+    kept.update(limits.stood())
+    if pages is not None:
+        kept["pages"] = max(int(kept.get("pages") or 0), int(pages))
+    tmp = target.with_name(f".{target.name}.tmp")
+    tmp.write_text(json.dumps(kept, sort_keys=True), encoding="utf-8")
+    tmp.replace(target)

@@ -181,6 +181,12 @@ class DrySeat:
             ]
             argv += ["--by", "workrunner", "--notify", *(["--update"] if args.get("update") else [])]
             return shlex.join(argv + (["--confirm", str(args["confirm"])] if args.get("confirm") else ["--dry-run"]))
+        if op == "measures":  # a job's limits and measurements on its seat row (seat_calls ``op_measures``)
+            argv = [self.layout["JOBS_PYTHON"], "-m", "jobs.job_measures", str(args["lane"]), job]
+            argv += ["--limits", json.dumps(args["limits"], sort_keys=True)]
+            if args.get("measures"):
+                argv += ["--measures", json.dumps(args["measures"], sort_keys=True)]
+            return shlex.join(argv)
         if op == "file":
             return (
                 f"file {shlex.quote(str(args['name']))} on matter {args['matter_id']} into folder "

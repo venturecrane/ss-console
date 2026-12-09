@@ -1,69 +1,113 @@
 {
-  "_why": "Dotted paths (list indexes as numbers) that may differ from a job host matrix cell's golden, keyed by the golden's file name without .json (e.g. medchron__delivered); <file> allows the file to appear or go. Each entry names one exact path; a wildcard is refused. Empty: no difference is allowed. A PR that changes a host's behaviour on purpose names each path it changes here; the edit is reviewed with the PR, and the integrity job (bin/goldens/golden-integrity.py) holds the committed goldens to the merge-base tree's behaviour everywhere else, fails on an entry that explains no difference or that the merge-base already carried, and on the push to main fails until a merged change's entries are cleared. #4011 (2026-11-13): the records and medchron ledgers gain reply_sent_at and reply_key (the reply-once mark, a defect Phase A pinned), so a records job row the broker returns carries both, null until replied. The lifecycle matrix and run record PR (2026-11-17): every chronology record carries a run block (fields.run on the wire, metadata.run on the audit row, run_pending in the state between a resume and its start); an ending the broker did not take is kept as record_pending and recorded on a later tick, while the firm's message goes as before (medchron__broker_down_mid_run); the new host ending queued_behind_same_lane is not applicable to the note, negotiation and library setup lanes. 2026-11-19 (workspace_broker/medchron_progress.py): the medchron ledger gains the nullable kind, stage and expected_finish columns and the projection gains kind and stage, so a chronology job row the broker returns carries kind and stage, and a status read carries the job's clients. 2026-11-22 (fleet release never kills a job): the busy probe's job-child facts gain stale and before_boot (a pidfile is believed only when its pid is alive and it was written this boot), so each busy cell's busy_probe.facts.children entry carries both. And (2026-11-24): a drafting job's row carries where it is (workspace_broker/drafting_progress.py): the nullable stage, progress, expected_finish and stage_seconds_json columns, so the root status read of every drafting cell's job gains those four keys. And (2026-11-24, review): a drafting job row keeps its request words (request_words, drafting_new_ask.py): one nullable column, so the root status read of every drafting cell job gains that key. And (2026-12-02, a release pauses a running job): the busy probe reports jobs paused for a release (each lane's heartbeat lists paused_for_release, the jobs a release stopped at a safe point and will resume), so every cell's busy_probe.facts.lanes entry gains paused_for_release, an empty list in every cell. 2026-12-02 (demand reason codes): the demand host records a runner that exited without a verdict as no_verdict: the runner exited N without a verdict, the wording every other lane host already writes (demand__no_verdict_usage). And (2026-12-02, review r38): the demand projection drops a reason's leading code (demand_ledger._REASON_CODE), so a demand job row the broker returns to the runner carries the reason without its code. 2026-12-02 (who started a version): a drafting resume names who at SMD took it (``by``), on its audit row and the job's resume marker. #4315 (2026-12-02): every chronology row on the wire carries redo_of (null for a first delivery), the job a redo rebuilds. And (2026-12-07): the lane gate's same-state note on a waiting chronology is audited as its own row, MEDCHRON_JOB_LANE_HELD (workspace_broker/medchron_take.py), not a second MEDCHRON_JOB_SUBMITTED, which the firm's portal showed as a second \"Started a medical chronology package\"; the cell's two note rows (the hold and its clearing) change type and nothing else moves. And (2026-12-08): every medchron_jobs row the host reads or the broker returns carries pages_debit (0 unless a delivery's recorder set it). And (2026-12-08): the lane gate's same-state note on a waiting negotiation run is audited as its own row, NEGOTIATION_JOB_LANE_HELD (workspace_broker/negotiation_verbs.note_audit_type), so the ops machine's pickup reads the wait from the audit ledger as it reads the chronology's; before, that note wrote no row at all. The cell's hold note gains that one audit row and nothing else moves. And (2026-12-08): the chronology allowance reply carries the seat's standing instruction past the allowance (overage: null unless the seat's chronology settings say proceed).",
+  "_why": "Dotted paths (list indexes as numbers) that may differ from a job host matrix cell's golden, keyed by the golden's file name without .json (e.g. medchron__delivered); <file> allows the file to appear or go. Each entry names one exact path; a wildcard is refused. Empty: no difference is allowed. A PR that changes a host's behaviour on purpose names each path it changes here; the edit is reviewed with the PR, and the integrity job (bin/goldens/golden-integrity.py) holds the committed goldens to the merge-base tree's behaviour everywhere else, fails on an entry that explains no difference or that the merge-base already carried, and on the push to main fails until a merged change's entries are cleared. #4011 (2026-11-13): the records and medchron ledgers gain reply_sent_at and reply_key (the reply-once mark, a defect Phase A pinned), so a records job row the broker returns carries both, null until replied. The lifecycle matrix and run record PR (2026-11-17): every chronology record carries a run block (fields.run on the wire, metadata.run on the audit row, run_pending in the state between a resume and its start); an ending the broker did not take is kept as record_pending and recorded on a later tick, while the firm's message goes as before (medchron__broker_down_mid_run); the new host ending queued_behind_same_lane is not applicable to the note, negotiation and library setup lanes. 2026-11-19 (workspace_broker/medchron_progress.py): the medchron ledger gains the nullable kind, stage and expected_finish columns and the projection gains kind and stage, so a chronology job row the broker returns carries kind and stage, and a status read carries the job's clients. 2026-11-22 (fleet release never kills a job): the busy probe's job-child facts gain stale and before_boot (a pidfile is believed only when its pid is alive and it was written this boot), so each busy cell's busy_probe.facts.children entry carries both. And (2026-11-24): a drafting job's row carries where it is (workspace_broker/drafting_progress.py): the nullable stage, progress, expected_finish and stage_seconds_json columns, so the root status read of every drafting cell's job gains those four keys. And (2026-11-24, review): a drafting job row keeps its request words (request_words, drafting_new_ask.py): one nullable column, so the root status read of every drafting cell job gains that key. And (2026-12-02, a release pauses a running job): the busy probe reports jobs paused for a release (each lane's heartbeat lists paused_for_release, the jobs a release stopped at a safe point and will resume), so every cell's busy_probe.facts.lanes entry gains paused_for_release, an empty list in every cell. 2026-12-02 (demand reason codes): the demand host records a runner that exited without a verdict as no_verdict: the runner exited N without a verdict, the wording every other lane host already writes (demand__no_verdict_usage). And (2026-12-02, review r38): the demand projection drops a reason's leading code (demand_ledger._REASON_CODE), so a demand job row the broker returns to the runner carries the reason without its code. 2026-12-02 (who started a version): a drafting resume names who at SMD took it (``by``), on its audit row and the job's resume marker. #4315 (2026-12-02): every chronology row on the wire carries redo_of (null for a first delivery), the job a redo rebuilds. And (2026-12-07): the lane gate's same-state note on a waiting chronology is audited as its own row, MEDCHRON_JOB_LANE_HELD (workspace_broker/medchron_take.py), not a second MEDCHRON_JOB_SUBMITTED, which the firm's portal showed as a second \"Started a medical chronology package\"; the cell's two note rows (the hold and its clearing) change type and nothing else moves. And (2026-12-08): every medchron_jobs row the host reads or the broker returns carries pages_debit (0 unless a delivery's recorder set it). And (2026-12-08): the lane gate's same-state note on a waiting negotiation run is audited as its own row, NEGOTIATION_JOB_LANE_HELD (workspace_broker/negotiation_verbs.note_audit_type), so the ops machine's pickup reads the wait from the audit ledger as it reads the chronology's; before, that note wrote no row at all. The cell's hold note gains that one audit row and nothing else moves. And (2026-12-08): the chronology allowance reply carries the seat's standing instruction past the allowance (overage: null unless the seat's customer.yaml says limits: proceed). And (2026-12-08, the Captain: \"track them so we can price/charge for them\"): every lane's jobs table gains the nullable measures_json and limits_json columns (workspace_broker/job_measures.py), so every job row the host reads or the broker returns carries both; and every daemon, when a job's turn ends, puts the limits the job kept and the pages it read on its row with the root verb job_measures_record (runners/jobs/jobs/job_measures.py), a new request in each cell whose job kept either.",
   "records__broker_down_mid_run": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "records__broker_unreachable": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "2.children.0.env.JOBS_LIMITS_FILE",
+    "2.wire.0.reply.job.row.limits_json",
+    "2.wire.0.reply.job.row.measures_json"
   ],
   "records__busy": [
     "1.readers.busy_probe.facts.children.0.before_boot",
     "1.readers.busy_probe.facts.children.0.stale",
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "2.children.0.env.JOBS_LIMITS_FILE"
   ],
   "records__delivered": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "records__failed": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "records__held": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "records__lane_unproven": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE",
+    "3.wire.0.reply.job.row.limits_json",
+    "3.wire.0.reply.job.row.measures_json"
   ],
   "records__machine_stop": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "2.children.0.env.JOBS_LIMITS_FILE"
   ],
   "records__no_verdict_usage": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "records__resume_failed": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE",
+    "3.wire.0.reply.job.row.limits_json",
+    "3.wire.0.reply.job.row.measures_json"
   ],
   "records__seat_paused": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE"
   ],
   "records__settings_missing": [
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "2.wire.0.reply.job.row.limits_json",
+    "2.wire.0.reply.job.row.measures_json"
   ],
   "records__stopped_by_smd_running": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "medchron__broker_down_mid_run": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -77,7 +121,8 @@
     "1.wire.2.reply.job.pages_debit",
     "2.wire.0.reply.job.pages_debit",
     "2.wire.2.reply.jobs.0.pages_debit",
-    "1.wire.1.reply.overage"
+    "1.wire.1.reply.overage",
+    "1.children.0.env.JOBS_LIMITS_FILE"
   ],
   "medchron__broker_unreachable": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -92,7 +137,8 @@
     "2.wire.4.reply.job.pages_debit",
     "3.wire.0.reply.jobs.0.pages_debit",
     "2.wire.1.reply.overage",
-    "2.wire.5.reply.overage"
+    "2.wire.5.reply.overage",
+    "2.children.0.env.JOBS_LIMITS_FILE"
   ],
   "medchron__delivered": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -106,7 +152,8 @@
     "1.wire.4.reply.job.pages_debit",
     "2.wire.0.reply.jobs.0.pages_debit",
     "1.wire.1.reply.overage",
-    "1.wire.5.reply.overage"
+    "1.wire.5.reply.overage",
+    "1.children.0.env.JOBS_LIMITS_FILE"
   ],
   "medchron__failed": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -121,7 +168,8 @@
     "1.wire.3.reply.job.pages_debit",
     "1.wire.4.reply.job.pages_debit",
     "2.wire.0.reply.jobs.0.pages_debit",
-    "1.wire.1.reply.overage"
+    "1.wire.1.reply.overage",
+    "1.children.0.env.JOBS_LIMITS_FILE"
   ],
   "medchron__held": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -134,7 +182,8 @@
     "1.wire.2.reply.job.pages_debit",
     "1.wire.4.reply.job.pages_debit",
     "2.wire.0.reply.jobs.0.pages_debit",
-    "1.wire.1.reply.overage"
+    "1.wire.1.reply.overage",
+    "1.children.0.env.JOBS_LIMITS_FILE"
   ],
   "medchron__lane_unproven": [
     "1.audit.0.action_type",
@@ -160,7 +209,8 @@
     "3.wire.5.reply.job.pages_debit",
     "4.wire.0.reply.jobs.0.pages_debit",
     "3.wire.2.reply.overage",
-    "3.wire.6.reply.overage"
+    "3.wire.6.reply.overage",
+    "3.children.0.env.JOBS_LIMITS_FILE"
   ],
   "medchron__machine_stop": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -178,7 +228,9 @@
     "2.wire.4.reply.job.pages_debit",
     "1.wire.1.reply.overage",
     "2.wire.1.reply.overage",
-    "2.wire.5.reply.overage"
+    "2.wire.5.reply.overage",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "2.children.0.env.JOBS_LIMITS_FILE"
   ],
   "medchron__no_verdict_usage": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -193,7 +245,8 @@
     "1.wire.3.reply.job.pages_debit",
     "1.wire.4.reply.job.pages_debit",
     "2.wire.0.reply.jobs.0.pages_debit",
-    "1.wire.1.reply.overage"
+    "1.wire.1.reply.overage",
+    "1.children.0.env.JOBS_LIMITS_FILE"
   ],
   "medchron__queued_behind_same_lane": [
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -218,7 +271,9 @@
     "2.wire.1.reply.overage",
     "2.wire.5.reply.overage",
     "3.wire.3.reply.overage",
-    "3.wire.7.reply.overage"
+    "3.wire.7.reply.overage",
+    "2.children.0.env.JOBS_LIMITS_FILE",
+    "3.children.0.env.JOBS_LIMITS_FILE"
   ],
   "medchron__resume_failed": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -243,7 +298,9 @@
     "3.wire.5.reply.job.pages_debit",
     "1.wire.1.reply.overage",
     "3.wire.2.reply.overage",
-    "3.wire.6.reply.overage"
+    "3.wire.6.reply.overage",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "3.children.0.env.JOBS_LIMITS_FILE"
   ],
   "medchron__seat_paused": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -261,7 +318,8 @@
     "3.wire.1.reply.job.pages_debit",
     "3.wire.3.reply.job.pages_debit",
     "3.wire.0.reply.overage",
-    "3.wire.4.reply.overage"
+    "3.wire.4.reply.overage",
+    "3.children.0.env.JOBS_LIMITS_FILE"
   ],
   "medchron__stopped_by_smd_queued": [
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -282,7 +340,8 @@
     "1.wire.2.reply.job.pages_debit",
     "1.wire.3.reply.job.pages_debit",
     "2.wire.0.reply.jobs.0.pages_debit",
-    "1.wire.1.reply.overage"
+    "1.wire.1.reply.overage",
+    "1.children.0.env.JOBS_LIMITS_FILE"
   ],
   "medchron__wake_lost": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -305,7 +364,8 @@
     "6.wire.0.reply.job.pages_debit",
     "6.wire.1.reply.job.pages_debit",
     "1.wire.1.reply.overage",
-    "1.wire.5.reply.overage"
+    "1.wire.5.reply.overage",
+    "1.children.0.env.JOBS_LIMITS_FILE"
   ],
   "medchron__wake_paused": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -320,7 +380,8 @@
     "1.wire.4.reply.job.pages_debit",
     "2.wire.0.reply.jobs.0.pages_debit",
     "1.wire.1.reply.overage",
-    "1.wire.5.reply.overage"
+    "1.wire.5.reply.overage",
+    "1.children.0.env.JOBS_LIMITS_FILE"
   ],
   "medchron__settings_missing": [
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -336,7 +397,10 @@
     "1.readers.busy_probe.facts.children.0.stale",
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "2.children.0.env.JOBS_LIMITS_FILE"
   ],
   "drafting__busy": [
     "1.readers.busy_probe.facts.children.0.before_boot",
@@ -348,21 +412,30 @@
     "1.wire.0.reply.job.stage",
     "1.wire.0.reply.job.stage_seconds_json",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "2.children.0.env.JOBS_LIMITS_FILE"
   ],
   "litigation__busy": [
     "1.readers.busy_probe.facts.children.0.before_boot",
     "1.readers.busy_probe.facts.children.0.stale",
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "2.children.0.env.JOBS_LIMITS_FILE"
   ],
   "negotiation__busy": [
     "1.readers.busy_probe.facts.children.0.before_boot",
     "1.readers.busy_probe.facts.children.0.stale",
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "2.children.0.env.JOBS_LIMITS_FILE"
   ],
   "drafting__broker_down_mid_run": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -372,7 +445,10 @@
     "1.wire.0.reply.job.stage",
     "1.wire.0.reply.job.stage_seconds_json",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json"
   ],
   "drafting__broker_unreachable": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -382,7 +458,10 @@
     "2.wire.0.reply.job.request_words",
     "2.wire.0.reply.job.stage",
     "2.wire.0.reply.job.stage_seconds_json",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "2.children.0.env.JOBS_LIMITS_FILE",
+    "2.wire.0.reply.job.limits_json",
+    "2.wire.0.reply.job.measures_json"
   ],
   "drafting__delivered": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -391,7 +470,10 @@
     "1.wire.0.reply.job.request_words",
     "1.wire.0.reply.job.stage",
     "1.wire.0.reply.job.stage_seconds_json",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json"
   ],
   "drafting__failed": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -405,7 +487,12 @@
     "1.wire.4.reply.job.request_words",
     "1.wire.4.reply.job.stage",
     "1.wire.4.reply.job.stage_seconds_json",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "1.wire.4.reply.job.limits_json",
+    "1.wire.4.reply.job.measures_json"
   ],
   "drafting__held": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -419,7 +506,12 @@
     "1.wire.4.reply.job.request_words",
     "1.wire.4.reply.job.stage",
     "1.wire.4.reply.job.stage_seconds_json",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "1.wire.4.reply.job.limits_json",
+    "1.wire.4.reply.job.measures_json"
   ],
   "drafting__lane_unproven": [
     "1.audit",
@@ -447,7 +539,14 @@
     "1.audit.0.metadata.code",
     "1.audit.0.metadata.detail",
     "1.audit.0.metadata.lane",
-    "1.audit.0.skill"
+    "1.audit.0.skill",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "1.wire.2.reply.job.limits_json",
+    "1.wire.2.reply.job.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE",
+    "3.wire.0.reply.job.limits_json",
+    "3.wire.0.reply.job.measures_json"
   ],
   "drafting__machine_stop": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -457,7 +556,11 @@
     "1.wire.0.reply.job.stage",
     "1.wire.0.reply.job.stage_seconds_json",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "2.children.0.env.JOBS_LIMITS_FILE"
   ],
   "drafting__no_verdict_usage": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -471,7 +574,12 @@
     "1.wire.4.reply.job.request_words",
     "1.wire.4.reply.job.stage",
     "1.wire.4.reply.job.stage_seconds_json",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "1.wire.4.reply.job.limits_json",
+    "1.wire.4.reply.job.measures_json"
   ],
   "drafting__queued_behind_same_lane": [
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -486,7 +594,13 @@
     "3.wire.2.reply.job.request_words",
     "3.wire.2.reply.job.stage",
     "3.wire.2.reply.job.stage_seconds_json",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "2.children.0.env.JOBS_LIMITS_FILE",
+    "2.wire.0.reply.job.limits_json",
+    "2.wire.0.reply.job.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE",
+    "3.wire.2.reply.job.limits_json",
+    "3.wire.2.reply.job.measures_json"
   ],
   "drafting__resume_failed": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -510,7 +624,15 @@
     "3.wire.0.reply.job.stage",
     "3.wire.0.reply.job.stage_seconds_json",
     "4.daemon.drafting-jobs/<ULID1>.resume_release_by",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "1.wire.4.reply.job.limits_json",
+    "1.wire.4.reply.job.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE",
+    "3.wire.0.reply.job.limits_json",
+    "3.wire.0.reply.job.measures_json"
   ],
   "drafting__seat_paused": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -521,7 +643,10 @@
     "1.wire.0.reply.job.stage_seconds_json",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE"
   ],
   "drafting__settings_missing": [
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -536,7 +661,11 @@
     "3.wire.2.reply.job.request_words",
     "3.wire.2.reply.job.stage",
     "3.wire.2.reply.job.stage_seconds_json",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "2.wire.0.reply.job.limits_json",
+    "2.wire.0.reply.job.measures_json",
+    "3.wire.2.reply.job.limits_json",
+    "3.wire.2.reply.job.measures_json"
   ],
   "drafting__stopped_by_smd_running": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -545,7 +674,10 @@
     "1.wire.0.reply.job.request_words",
     "1.wire.0.reply.job.stage",
     "1.wire.0.reply.job.stage_seconds_json",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json"
   ],
   "drafting__wake_lost": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -564,7 +696,12 @@
     "6.wire.2.reply.job.request_words",
     "6.wire.2.reply.job.stage",
     "6.wire.2.reply.job.stage_seconds_json",
-    "7.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "7.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "6.wire.2.reply.job.limits_json",
+    "6.wire.2.reply.job.measures_json"
   ],
   "drafting__wake_paused": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -574,67 +711,114 @@
     "1.wire.0.reply.job.stage",
     "1.wire.0.reply.job.stage_seconds_json",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json"
   ],
   "casefile__broker_down_mid_run": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "casefile__broker_unreachable": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "2.children.0.env.JOBS_LIMITS_FILE",
+    "2.wire.0.reply.job.row.limits_json",
+    "2.wire.0.reply.job.row.measures_json"
   ],
   "casefile__delivered": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "casefile__failed": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "casefile__held": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "casefile__lane_unproven": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE",
+    "3.wire.0.reply.job.row.limits_json",
+    "3.wire.0.reply.job.row.measures_json"
   ],
   "casefile__machine_stop": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "2.children.0.env.JOBS_LIMITS_FILE"
   ],
   "casefile__no_verdict_usage": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "casefile__orphan_envelope": ["1.readers.busy_probe.facts.lanes.0.paused_for_release"],
   "casefile__queued_behind_same_lane": [
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "2.children.0.env.JOBS_LIMITS_FILE",
+    "2.wire.0.reply.job.row.limits_json",
+    "2.wire.0.reply.job.row.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE",
+    "3.wire.1.reply.job.row.limits_json",
+    "3.wire.1.reply.job.row.measures_json"
   ],
   "casefile__resume_failed": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE",
+    "3.wire.0.reply.job.row.limits_json",
+    "3.wire.0.reply.job.row.measures_json"
   ],
   "casefile__seat_paused": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE"
   ],
   "casefile__settings_missing": [
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "2.wire.0.reply.job.row.limits_json",
+    "2.wire.0.reply.job.row.measures_json"
   ],
   "casefile__stopped_by_smd_queued": [
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -642,7 +826,10 @@
   ],
   "casefile__stopped_by_smd_running": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "casefile__wake_lost": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -651,48 +838,78 @@
     "4.readers.busy_probe.facts.lanes.0.paused_for_release",
     "5.readers.busy_probe.facts.lanes.0.paused_for_release",
     "6.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "7.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "7.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "casefile__wake_paused": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "demand__broker_down_mid_run": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json"
   ],
   "demand__broker_unreachable": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "2.children.0.env.JOBS_LIMITS_FILE",
+    "2.wire.0.reply.job.limits_json",
+    "2.wire.0.reply.job.measures_json"
   ],
   "demand__delivered": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json"
   ],
   "demand__failed": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "1.wire.3.reply.job.reason"
+    "1.wire.3.reply.job.reason",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json"
   ],
   "demand__held": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "1.wire.3.reply.job.reason"
+    "1.wire.3.reply.job.reason",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json"
   ],
   "demand__lane_unproven": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
     "4.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "1.wire.1.reply.job.reason"
+    "1.wire.1.reply.job.reason",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE",
+    "3.wire.0.reply.job.limits_json",
+    "3.wire.0.reply.job.measures_json"
   ],
   "demand__machine_stop": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "2.children.0.env.JOBS_LIMITS_FILE"
   ],
   "demand__no_verdict_usage": [
     "1.audit.1.metadata.reason",
@@ -700,31 +917,51 @@
     "1.wire.3.request.fields.reason",
     "2.daemon.demand-jobs/<ULID1>.reason",
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json"
   ],
   "demand__orphan_envelope": ["1.readers.busy_probe.facts.lanes.0.paused_for_release"],
   "demand__queued_behind_same_lane": [
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "2.children.0.env.JOBS_LIMITS_FILE",
+    "2.wire.0.reply.job.limits_json",
+    "2.wire.0.reply.job.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE",
+    "3.wire.1.reply.job.limits_json",
+    "3.wire.1.reply.job.measures_json"
   ],
   "demand__resume_failed": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
     "4.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "1.wire.3.reply.job.reason"
+    "1.wire.3.reply.job.reason",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE",
+    "3.wire.0.reply.job.limits_json",
+    "3.wire.0.reply.job.measures_json"
   ],
   "demand__seat_paused": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE"
   ],
   "demand__settings_missing": [
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "2.wire.0.reply.job.limits_json",
+    "2.wire.0.reply.job.measures_json"
   ],
   "demand__stopped_by_smd_queued": [
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -734,7 +971,10 @@
   "demand__stopped_by_smd_running": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "1.wire.3.reply.job.reason"
+    "1.wire.3.reply.job.reason",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json"
   ],
   "demand__wake_lost": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -743,12 +983,18 @@
     "4.readers.busy_probe.facts.lanes.0.paused_for_release",
     "5.readers.busy_probe.facts.lanes.0.paused_for_release",
     "6.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "7.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "7.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json"
   ],
   "demand__wake_paused": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json"
   ],
   "drafting__orphan_envelope": ["1.readers.busy_probe.facts.lanes.0.paused_for_release"],
   "drafting__stopped_by_smd_queued": [
@@ -758,45 +1004,75 @@
   "library_setup__broker_down_mid_run": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json"
   ],
   "library_setup__broker_unreachable": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "2.wire.0.reply.job.limits_json",
+    "2.wire.0.reply.job.measures_json"
   ],
   "library_setup__delivered": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json"
   ],
   "library_setup__failed": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "1.wire.3.reply.job.limits_json",
+    "1.wire.3.reply.job.measures_json"
   ],
   "library_setup__held": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "1.wire.3.reply.job.limits_json",
+    "1.wire.3.reply.job.measures_json"
   ],
   "library_setup__lane_unproven": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "1.wire.2.reply.job.limits_json",
+    "1.wire.2.reply.job.measures_json",
+    "3.wire.0.reply.job.limits_json",
+    "3.wire.0.reply.job.measures_json"
   ],
   "library_setup__machine_stop": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "1.wire.3.reply.job.limits_json",
+    "1.wire.3.reply.job.measures_json"
   ],
   "library_setup__no_verdict_usage": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "1.wire.3.reply.job.limits_json",
+    "1.wire.3.reply.job.measures_json"
   ],
   "library_setup__seat_paused": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json"
   ],
   "library_setup__stopped_by_smd_queued": [
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -804,7 +1080,11 @@
   ],
   "library_setup__stopped_by_smd_running": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "1.wire.3.reply.job.limits_json",
+    "1.wire.3.reply.job.measures_json"
   ],
   "library_setup__wake_lost": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -813,72 +1093,134 @@
     "4.readers.busy_probe.facts.lanes.0.paused_for_release",
     "5.readers.busy_probe.facts.lanes.0.paused_for_release",
     "6.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "7.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "7.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json",
+    "6.wire.2.reply.job.limits_json",
+    "6.wire.2.reply.job.measures_json"
   ],
   "library_setup__wake_paused": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.limits_json",
+    "1.wire.0.reply.job.measures_json"
   ],
   "litigation__broker_down_mid_run": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "litigation__broker_unreachable": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "2.children.0.env.JOBS_LIMITS_FILE",
+    "2.wire.0.reply.job.row.limits_json",
+    "2.wire.0.reply.job.row.measures_json"
   ],
   "litigation__delivered": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "litigation__failed": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "1.wire.5.reply.job.row.limits_json",
+    "1.wire.5.reply.job.row.measures_json"
   ],
   "litigation__held": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "1.wire.6.reply.job.row.limits_json",
+    "1.wire.6.reply.job.row.measures_json"
   ],
   "litigation__lane_unproven": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "1.wire.2.reply.job.row.limits_json",
+    "1.wire.2.reply.job.row.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE",
+    "3.wire.0.reply.job.row.limits_json",
+    "3.wire.0.reply.job.row.measures_json"
   ],
   "litigation__machine_stop": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "2.children.0.env.JOBS_LIMITS_FILE"
   ],
   "litigation__no_verdict_usage": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "1.wire.5.reply.job.row.limits_json",
+    "1.wire.5.reply.job.row.measures_json"
   ],
   "litigation__orphan_envelope": ["1.readers.busy_probe.facts.lanes.0.paused_for_release"],
   "litigation__queued_behind_same_lane": [
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "2.children.0.env.JOBS_LIMITS_FILE",
+    "2.wire.0.reply.job.row.limits_json",
+    "2.wire.0.reply.job.row.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE",
+    "3.wire.1.reply.job.row.limits_json",
+    "3.wire.1.reply.job.row.measures_json"
   ],
   "litigation__resume_failed": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "1.wire.5.reply.job.row.limits_json",
+    "1.wire.5.reply.job.row.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE",
+    "3.wire.0.reply.job.row.limits_json",
+    "3.wire.0.reply.job.row.measures_json"
   ],
   "litigation__seat_paused": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE"
   ],
   "litigation__settings_missing": [
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "2.wire.0.reply.job.row.limits_json",
+    "2.wire.0.reply.job.row.measures_json",
+    "3.wire.2.reply.job.row.limits_json",
+    "3.wire.2.reply.job.row.measures_json"
   ],
   "litigation__stopped_by_smd_queued": [
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -886,7 +1228,10 @@
   ],
   "litigation__stopped_by_smd_running": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "litigation__wake_lost": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -895,60 +1240,101 @@
     "4.readers.busy_probe.facts.lanes.0.paused_for_release",
     "5.readers.busy_probe.facts.lanes.0.paused_for_release",
     "6.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "7.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "7.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "6.wire.1.reply.job.row.limits_json",
+    "6.wire.1.reply.job.row.measures_json"
   ],
   "litigation__wake_paused": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "medchron__orphan_envelope": ["1.readers.busy_probe.facts.lanes.0.paused_for_release"],
   "negotiation__broker_down_mid_run": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "negotiation__broker_unreachable": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "2.children.0.env.JOBS_LIMITS_FILE",
+    "2.wire.0.reply.job.row.limits_json",
+    "2.wire.0.reply.job.row.measures_json"
   ],
   "negotiation__delivered": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "negotiation__failed": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "negotiation__lane_unproven": [
     "1.audit",
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE",
+    "3.wire.0.reply.job.row.limits_json",
+    "3.wire.0.reply.job.row.measures_json"
   ],
   "negotiation__machine_stop": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "2.children.0.env.JOBS_LIMITS_FILE"
   ],
   "negotiation__no_verdict_usage": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "negotiation__orphan_envelope": ["1.readers.busy_probe.facts.lanes.0.paused_for_release"],
   "negotiation__resume_failed": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE",
+    "3.wire.0.reply.job.row.limits_json",
+    "3.wire.0.reply.job.row.measures_json"
   ],
   "negotiation__seat_paused": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE"
   ],
   "negotiation__stopped_by_smd_queued": [
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -956,7 +1342,10 @@
   ],
   "negotiation__stopped_by_smd_running": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "2.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "2.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "negotiation__wake_lost": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
@@ -965,12 +1354,18 @@
     "4.readers.busy_probe.facts.lanes.0.paused_for_release",
     "5.readers.busy_probe.facts.lanes.0.paused_for_release",
     "6.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "7.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "7.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "negotiation__wake_paused": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "3.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "3.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.children.0.env.JOBS_LIMITS_FILE",
+    "1.wire.0.reply.job.row.limits_json",
+    "1.wire.0.reply.job.row.measures_json"
   ],
   "note__delivered": ["1.readers.busy_probe.facts.lanes.0.paused_for_release"],
   "note__wake_lost": [
@@ -989,7 +1384,13 @@
   "records__queued_behind_same_lane": [
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "2.children.0.env.JOBS_LIMITS_FILE",
+    "2.wire.0.reply.job.row.limits_json",
+    "2.wire.0.reply.job.row.measures_json",
+    "3.children.0.env.JOBS_LIMITS_FILE",
+    "3.wire.0.reply.job.row.limits_json",
+    "3.wire.0.reply.job.row.measures_json"
   ],
   "records__stopped_by_smd_queued": [
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",

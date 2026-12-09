@@ -29,14 +29,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from workrunner.core import drain, intake, store
+from workrunner.core import drain, intake, spend, store
 from workrunner.core.runner import Runner
 from workrunner.core.runtime import Runtime
 from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
-from workrunner_adapters import sitting
+from workrunner_adapters import job_measures, sitting
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
 
@@ -180,6 +180,7 @@ def sit(s: LaneSitting, kind: str, worker: Worker, pause_at: float | None) -> st
     ports.level = FixedLevel("handles")
     st = store.Store(state / "state.db")
     drain.clear(st)  # a sitting that paused for its wall left the flag; this one runs
+    spend.set_proceed(st, job_measures.lifted(s.env))  # the seat's limits.mode: proceed, as the queue file carries it
     inputs = {**lane.inputs_of(s), "cap_left_micros": s.cap_micros}  # type: ignore[misc]
     job_id = intake.submit(
         st, s.registry, kind=kind, inputs=inputs, routine_id=f"seat:{kind}", reply_to=None,
@@ -191,6 +192,7 @@ def sit(s: LaneSitting, kind: str, worker: Worker, pause_at: float | None) -> st
         sitting.drive(s, runner, st, job_id, sitting.pause_time(pause_at))
     finally:
         runner.close()
+    job_measures.report(s.seat, lane.lane, s.job_id, limits={"cap_cents": s.cap_micros // 10_000})
     try:
         if getattr(s.doorway, "no_space", False):
             return "no_space"  # held: SMD frees the volume; the next sitting goes on from the same place

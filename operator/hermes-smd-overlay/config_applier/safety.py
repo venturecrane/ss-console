@@ -303,6 +303,11 @@ _LIVE_WRITABLE_PREFIXES: tuple[str, ...] = (
     # yaml, so a live write is complete on its own (2026-11-02: authoring it on
     # A&P otherwise needed a machine restart to reach the seat).
     "matter_file_delivery",
+    # The seat's limits setting (ss workspace_broker/job_measures.py, Captain
+    # 2026-12-08). The broker reads its boot-time copy, so it reaches the meter on
+    # the next boot; listed so a change to it never rejects a live diff it is
+    # bundled with (the 2026-07-14 grain bug).
+    "limits",
 )
 
 # Rebuild-class paths that must NEVER apply live, even if a future allow-list

@@ -167,6 +167,7 @@ def deliver(s: Sitting) -> str:
     record = record_of(s)
     if isinstance(record, str):
         return record
+    s.pages_read = sum(len(r["pages"]) for r in record["read"])
     ask = {"job": s.job_id, "record": record, "update": s.update}
     dry = s.seat("chron_deliver", {**ask, "confirm": None})
     if dry.get("error") == "over_allowance_unapproved":

@@ -1,4 +1,4 @@
-"""A seat whose chronology settings carry ``chronology_package_page_overage: proceed`` never waits on the page
+"""A seat whose customer.yaml carries ``limits.mode: proceed`` never waits on the page
 allowance (the Captain's standing rule for one firm, 2026-12-08): past it, the workspace records the setting's
 approval of exactly the pages past the allowance on the seat, once, and the job goes on in the same sitting.
 Without the setting it waits for SMD as before. The seat's own side: runners/jobs/tests/
@@ -107,3 +107,30 @@ def test_the_seats_facts_carry_the_setting_the_broker_reads(
     exec(compile(seat_chron.FACTS_SCRIPT, "facts", "exec"), {})  # noqa: S102 - the seat's own script, stubbed seat
     out = json.loads(capsys.readouterr().out.split("@@SEAT@@", 1)[1])
     assert out["limits"]["overage"] == (overage or "")
+
+
+def _measured(seat: ChronSeat) -> list[dict]:
+    return [a for op, a in seat.calls if op == "measures"]
+
+
+@pytest.mark.parametrize("overage", ["", "proceed"])
+def test_every_chronology_puts_its_limits_and_pages_on_its_row(tmp_path: Path, overage: str) -> None:
+    """The Captain, 2026-12-08: "track them so we can price/charge for them." Every sitting puts the limits
+    the job ran under, as they stood, and the pages it reads on its seat row, with or without the setting."""
+    seat = ChronSeat(pages_left=2 if overage else 100, cents_used=300)
+    seat.overage = overage
+    assert _run(tmp_path, seat, FakeWorker()) == "delivered"
+    (got,) = _measured(seat)
+    assert (got["lane"], got["job"], got["measures"]) == ("medchron", JOB, {"pages": 5})
+    left = 2 if overage else 100
+    assert got["limits"] == {"cap_cents": 45000, "budget_cents": 175000, "month_cents_used": 300, "pages_left": left}
+
+
+@pytest.mark.parametrize("overage", ["", "proceed"])
+def test_past_the_jobs_cap_a_chronology_goes_on_only_under_the_setting(tmp_path: Path, overage: str) -> None:
+    """A cap of nothing: every paid run is past it. The seat's ``limits.mode: proceed`` lets the job go on to its
+    delivery (its runner store proceeds); without it the job stops at the cap, as before."""
+    seat = ChronSeat(pages_left=100, cap_usd=0.0)
+    seat.overage = overage
+    end = _run(tmp_path, seat, FakeWorker())
+    assert (end == "delivered") is bool(overage), end
