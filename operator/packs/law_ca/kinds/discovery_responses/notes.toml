@@ -30,6 +30,22 @@ text = "The document may not follow the firm's base document; compare its layout
 [notes.exhibit_not_made]
 text = "The response may refer to an exhibit that does not hold what it says; open the exhibit and compare."
 
+# Code's own notes on the exhibits it cut from the pages the draft named (discovery/exhibits.py).
+[notes.exhibit_pdf_not_filed]
+text = "A PDF the drafter made on its own was not filed; every exhibit filed was copied from the matter's own pages."
+
+[notes.exhibit_index_missing]
+text = "The exhibits were made, but no document had an Index of Exhibits heading to list them under; add the index before serving."
+
+[notes.exhibit_word_not_included]
+text = "A Word file chosen for an exhibit could not be copied into it; the index names it to attach from the matter before serving."
+
+[notes.exhibit_cover_missing]
+text = "An exhibit was made without its cover page; add the cover before serving."
+
+[notes.exhibit_page_too_large]
+text = "A page chosen for an exhibit was too large to file and the exhibit was not made; choose the pages by hand."
+
 [notes.could_not_read]
 text = "The independent check did not cover this; review it by hand before serving."
 

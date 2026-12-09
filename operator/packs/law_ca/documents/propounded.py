@@ -34,6 +34,18 @@ NAMES = {SROGS: "special interrogatories", RFAS: "requests for admission", RFPS:
 #: Above this many requests in one set, these sets carry a declaration for additional discovery.
 STATUTORY_LIMIT = 35
 NEEDS_DECLARATION = (SROGS, RFAS)
+#: A paper to be served carries a placeholder where a fact belongs ("NOT IN RECORD", "[INSERT DATE]"): held
+#: after its one revision, never filed (2026-12-08: one reached a set to be served on the old route).
+PLACEHOLDER = "placeholder_in_paper"
+#: A request the drafter left out because the matter's file does not hold what it needs: noted, never held.
+LEFT_OUT = "request_left_out"
+#: The placeholders a drafter writes where it has no fact. A highlighted blank in the firm's own form is not
+#: one: these are words standing in for a fact.
+_PLACEHOLDER = re.compile(
+    r"\bNOT\s+IN\s+(?:THE\s+)?(?:RECORD|FILE)\b|\[\s*(?:INSERT|TBD|TO\s+BE\s+(?:ADDED|DETERMINED)|FILL)[^\]]*\]"
+    r"|\bTBD\b|\bX{2}/X{2}/X{2,4}\b",
+    re.I,
+)
 #: Code's own findings on a propounded set; each has its sentence in the kind's notes.toml.
 CODES = (
     "count_short",
@@ -44,6 +56,8 @@ CODES = (
     "declaration_count_wrong",
     "numbering_broken",
     "fault_misdirected",
+    PLACEHOLDER,
+    LEFT_OUT,
 )
 
 # -- the request's words --------------------------------------------------------------------------------
@@ -322,6 +336,28 @@ def _count_findings(file: str, set_: Made, stated: Bounds | None) -> list[dict[s
     return out
 
 
+def placeholder_findings(file: str, paras: list[str]) -> list[dict[str, Any]]:
+    """Each paragraph of a paper to be served that holds a placeholder where a fact belongs."""
+    out = []
+    for p in paras:
+        m = _PLACEHOLDER.search(p)
+        if m:
+            say = (
+                f"{p.strip()[:160]!r} holds the placeholder {m.group(0)!r}. A paper to be served never carries one: "
+                "fill it from the matter's file, or leave that request out and list it in this set's "
+                '"left_out" in result.json.'
+            )
+            out.append(_finding(file, PLACEHOLDER, say))
+    return out
+
+
+def left_out_findings(file: str, entry: dict[str, Any]) -> list[dict[str, Any]]:
+    """Each request the drafter says it left out (result.json ``left_out``), for the attorney's note."""
+    raw = entry.get("left_out")
+    said = [str(x).strip() for x in raw if str(x).strip()] if isinstance(raw, list) else []
+    return [_finding(file, LEFT_OUT, f"Left out: {x[:200]}") for x in said]
+
+
 def _words(entry: dict[str, Any]) -> list[str]:
     """The words the set uses for the tortfeasor; "you" only when the responding party is the tortfeasor."""
     raw = entry.get("tortfeasor_words")
@@ -368,13 +404,14 @@ def findings(
         file, doc = entry["file"], by_name.get(entry["file"])
         paras = paragraphs(read_doc(doc)) if doc is not None else None
         set_ = made(paras) if paras is not None else None
-        if set_ is None:
+        if paras is None or set_ is None:
             every_read = False
             continue
         kinds.add(set_.kind)
         asked_count = entry.get("count_asked")
         fallback = Bounds(asked_count, None, str(asked_count)) if type(asked_count) is int else None
         out += set_findings(file, set_, _stated(asked, set_.kind) or fallback)
+        out += placeholder_findings(file, paras) + left_out_findings(file, entry)
         if set_.kind == RFAS:
             out += _fault_findings(file, entry, set_)
         if set_.kind not in asked.sets:

@@ -10,6 +10,7 @@ that an example alone does not give (its plugin.py). No client, firm or matter i
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from packs.law_ca.discovery.briefs import NOT_READ, READING
@@ -35,6 +36,8 @@ class Kind:
     questions: dict[str, str]  # each question the drafter may stop on -> when to stop on it
     check_also: str = ""  # what the checker of this kind confirms beside the general reading
     counted: bool = False  # result.json gives each document's count_asked and count_written
+    # What code decided from the request (ask, answers) -> lines the drafter is told, or None
+    told: Callable[[str, dict[str, str]], str] | None = None
 
 
 DRAFT = """\
@@ -53,7 +56,7 @@ Make this {words} for this matter. Build it on the firm's base. Follow the firm'
 same kind: the handling attorney's own first, then the firm's. Obey every rule in rules.txt. State nothing
 the matter's file does not support. Highlight in yellow only what a person must supply. Build each Word
 file with python-docx and put plain text in it; never write Word's XML as text.
-This kind also needs: {needs}
+This kind also needs: {needs}{decided}
 
 Write each document as a Word file (.docx) in your out folder, then result.json:
 {{"documents": [{{"file": "<file name>"}}], "not_found": ["<anything you looked for and could not find>"],
@@ -112,6 +115,7 @@ def draft(kind: Kind, *, ask: str, answers: dict[str, str], findings: list[dict[
         not_read=NOT_READ,
         reading=READING,
         needs=kind.needs,
+        decided=kind.told(ask, answers) if kind.told else "",
         stops=_stops(kind),
         findings=found,
     )
@@ -137,7 +141,7 @@ numbered) and delivered/ (the documents as the firm has them; read them, never w
 
 Write one change for each part above, and no other. Change only what the request asks of that part; keep
 every other word of it as it is. State nothing the matter's file does not support, and obey every rule in
-rules.txt.{exhibits}
+rules.txt.{exhibits}{whole}
 {again}
 Write changes.json into your out folder, and nothing else:
 {{"changes": [{{"quote": "<the request's own words that ask for this change, copied exactly>",
@@ -153,6 +157,13 @@ paragraph break inside a text as a new line. Any figure, date or name you add mu
 a matter file you name in "cites".
 Nothing goes to anyone.
 """
+
+PROPOSE_WHOLE = """
+The request corrects whole sets, so every item of each is shown above. Change only the items whose words the
+correction touches, each with its complete new text (kind "replace"), and leave every other item out of
+changes.json: an item left out stays exactly as the firm has it. Keep each item's number, its place and the
+firm's form and voice; say the correction in the item's own words. Every change carries the same quote of the
+request."""
 
 PROPOSE_EXHIBITS = """
 An exhibit the request asks for is cut by code from the matter's own file: give a change of kind
@@ -207,7 +218,12 @@ def _shown(text: str) -> str:
 
 
 def propose(
-    *, ask: str, targets: list[dict[str, object]], exhibits: bool = False, again: list[dict[str, object]] | None = None
+    *,
+    ask: str,
+    targets: list[dict[str, object]],
+    exhibits: bool = False,
+    again: list[dict[str, object]] | None = None,
+    whole: bool = False,
 ) -> str:
     """The one paid run of a revision: the request, the parts code pinned with their current text, the rules.
     ``targets``: {file, target, part, label, text} each; ``again``: {target, file, part, why} each, a re-ask."""
@@ -223,6 +239,7 @@ def propose(
         not_read=NOT_READ,
         reading=READING,
         exhibits=PROPOSE_EXHIBITS if exhibits else "",
+        whole=PROPOSE_WHOLE if whole else "",
         again=AGAIN.format(lines=lines) if again else "",
     )
 
