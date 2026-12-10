@@ -38,6 +38,10 @@ def _heading_key(line: str) -> str:
     return re.sub(r"\s+", " ", line.strip().rstrip(":")).lower().replace(" and ", " & ")
 
 
+#: Separators the menu is joined by, in order of preference; the first no heading holds is used.
+MENU_SEPARATORS = (" | ", " ; ", " ~ ", " # ", " \u00a7 ", " \u2016 ")
+
+
 @dataclass(frozen=True)
 class Headings:
     """The firm's heading menu, in its order (the old route's ``merge_falsify.Headings``)."""
@@ -49,11 +53,24 @@ class Headings:
         Both sides are read the same way: the old route's copy read only `line` so, and so never matched a
         menu heading spelled with "and"."""
         s = _heading_key(line)
-        return next((h for h in self.canon if _heading_key(h) == s), None)
+        whole = next((h for h in self.canon if _heading_key(h) == s), None)
+        if whole is not None or not s:
+            return whole
+        # A firm heading may hold " / " ("Discharge / Discontinuation in Care"); a reply naming one half of
+        # exactly one such heading names that heading. A half two headings share names neither.
+        halves = [h for h in self.canon if " / " in h and s in {_heading_key(x) for x in h.split(" / ")}]
+        return halves[0] if len(halves) == 1 else None
+
+    def separator(self) -> str:
+        """The first of `MENU_SEPARATORS` no menu heading holds, so the menu cannot be read as more headings."""
+        sep = next((sep for sep in MENU_SEPARATORS if not any(sep.strip() in h for h in self.canon)), None)
+        if sep is None:
+            raise ValueError("every menu separator is held by a firm heading")
+        return sep
 
     def menu(self) -> str:
-        """The menu as the write brief names it."""
-        return " / ".join(self.canon)
+        """The menu as the write brief names it. Never joined by " / ": a firm heading can hold one."""
+        return self.separator().join(self.canon)
 
 
 @dataclass
