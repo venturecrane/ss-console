@@ -1,5 +1,5 @@
 /**
- * The Captain-approval merge gate (rule 1, own-your-calls; Law 1).
+ * The Captain-approval merge gate (rule 1, your-calls-in-plain-words; Law 1).
  *
  * Two calls are the Captain's and no agent's: raising a spend limit, and what
  * a client is told about the engagement. A PR that does either is held until

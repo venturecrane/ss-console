@@ -1,6 +1,6 @@
 /**
- * The fix-kind merge gate (scripts/fix-kind-proof.mjs), Law 19: a fix solves
- * the kind of problem, not the case in front of us.
+ * The fix-kind merge gate (scripts/fix-kind-proof.mjs), Law 19: fix the root
+ * cause, not the symptom (the class, not the instance).
  *
  * Every value here is invented. The planted violation is the shape of the
  * 2026-12-10 case (provider names typed into a per-firm alias list to make one
@@ -48,12 +48,11 @@ const GOOD_BODY = `## Summary
 
 Exhibits group by the provider printed on the page.
 
-## Kind of problem
+## Root cause
 
-- Kind: one provider appears under several spellings and each spelling becomes its own exhibit
-- Seen before: 7 of 25 chronologies, counted with the exhibit census over every delivered job
-- Variation test: ${LANE_TEST} covers a provider whose letterhead and footer disagree, which no delivered job has shown
-- Typed-in values: none
+- Cause: one provider appears under several spellings and each spelling becomes its own exhibit; 7 of 25 chronologies, counted with the exhibit census over every delivered job
+- Unseen: ${LANE_TEST} covers a provider whose letterhead and footer disagree, which no delivered job has shown
+- No special lists: none typed in
 `
 
 const files = (lanePatch: string, withTest = true) => [
@@ -104,27 +103,30 @@ describe('a fix on a client surface names its kind', () => {
     expect(r.blocking).toEqual([])
   })
 
-  it('HOLDS a fix with no Kind of problem section, and says what to add', () => {
+  it('HOLDS a fix with no Root cause section, and says what to add', () => {
     const r = checkFixKind({
       title: 'fix(medchron): one exhibit per provider',
       body: '## Summary\n\nFixed.',
       files: files(GENERAL_FIX),
     })
     expect(r.blocking).toHaveLength(1)
-    expect(r.blocking[0]).toContain('## Kind of problem')
+    expect(r.blocking[0]).toContain('## Root cause')
   })
 
   it('HOLDS the unfilled template (guidance in comments is not an answer)', () => {
     const body =
-      '## Kind of problem\n\n- Kind: <!-- the kind -->\n- Seen before:\n- Variation test:\n- Typed-in values:\n'
+      '## Root cause\n\n- Cause: <!-- the root cause -->\n- Unseen:\n- No special lists:\n'
     const r = checkFixKind({ title: 'fix(medchron): x', body, files: files(GENERAL_FIX) })
-    expect(r.blocking.length).toBeGreaterThanOrEqual(3)
+    expect(r.blocking).toHaveLength(3)
   })
 
   it('HOLDS a count with no number', () => {
-    const body = GOOD_BODY.replace(/- Seen before:.*/, '- Seen before: a few times recently')
+    const body = GOOD_BODY.replace(
+      /- Cause:.*/,
+      '- Cause: one provider appears under several spellings, a few times recently'
+    )
     const r = checkFixKind({ title: 'fix(medchron): x', body, files: files(GENERAL_FIX) })
-    expect(r.blocking.join('\n')).toMatch(/Seen before/)
+    expect(r.blocking.join('\n')).toMatch(/`Cause:` needs a count/)
     expect(r.blocking).toHaveLength(1)
   })
 
@@ -144,7 +146,7 @@ describe('a fix on a client surface names its kind', () => {
   })
 
   it('HOLDS a variation test that names the file and not the variation', () => {
-    const body = GOOD_BODY.replace(/- Variation test:.*/, `- Variation test: ${LANE_TEST}`)
+    const body = GOOD_BODY.replace(/- Unseen:.*/, `- Unseen: ${LANE_TEST}`)
     const r = checkFixKind({ title: 'fix(medchron): x', body, files: files(GENERAL_FIX) })
     expect(r.blocking.join('\n')).toMatch(/not the variation/)
   })
@@ -152,8 +154,7 @@ describe('a fix on a client surface names its kind', () => {
 
 describe('the one way out: a fix with no code to test', () => {
   const SKILL = 'operator/skills/example-skill/SKILL.md'
-  const body = (line: string) =>
-    GOOD_BODY.replace(/- Variation test:.*/, `- Variation test: ${line}`)
+  const body = (line: string) => GOOD_BODY.replace(/- Unseen:.*/, `- Unseen: ${line}`)
   const why = 'none: the change is one sentence of skill text and no code path reads it'
 
   it('PASSES none with a reason when only words or settings changed', () => {
@@ -202,10 +203,10 @@ describe('a typed-in value holds the fix (the planted violation)', () => {
     expect(r.blocking[0]).toMatch(/does not ship/)
   })
 
-  it('PASSES once the flagged file is answered on the Typed-in values line', () => {
+  it('PASSES once the flagged file is answered on the No special lists line', () => {
     const body = GOOD_BODY.replace(
-      '- Typed-in values: none',
-      `- Typed-in values: ${LANE} holds the two names the firm itself files this provider under, read from its folder list`
+      '- No special lists: none typed in',
+      `- No special lists: ${LANE} holds the two names the firm itself files this provider under, read from its folder list`
     )
     const r = checkFixKind({
       title: 'fix(medchron): one exhibit per provider',
@@ -278,12 +279,12 @@ describe('a typed-in value holds the fix (the planted violation)', () => {
 describe('the section parser', () => {
   it('reads bold labels, bullets and wrapped lines, and stops at the next heading', () => {
     const { present, fields } = parseKindSection(
-      '### Kind of problem\n\n**Kind:** spelled several ways\nand grouped apart\n* Seen before: 3 of 9\n\n## Next\n- Typed-in values: none'
+      '### Root cause\n\n**Cause:** spelled several ways\nand grouped apart, 3 of 9\n* Unseen: tests/a.test.ts\n\n## Next\n- No special lists: none typed in'
     )
     expect(present).toBe(true)
-    expect(fields['Kind']).toBe('spelled several ways and grouped apart')
-    expect(fields['Seen before']).toBe('3 of 9')
-    expect(fields['Typed-in values']).toBeUndefined()
+    expect(fields['Cause']).toBe('spelled several ways and grouped apart, 3 of 9')
+    expect(fields['Unseen']).toBe('tests/a.test.ts')
+    expect(fields['No special lists']).toBeUndefined()
   })
 })
 

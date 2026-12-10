@@ -1,8 +1,8 @@
 # Agent Operating Doctrine
 
-**What this is.** The operating rules for agents working in this venture, and the registry behind them. Ten rules are what every turn receives (consolidated 2026-12-10). Behind them sit the laws, compiled from 2026-07-26 on from the full correction corpus (72 recorded corrections then, 385 by 2026-12-10) after the Christa-reply incident. Each law is a registry entry: its statement, the rule it belongs to, the incidents that produced it, and the mechanism that enforces it, honestly labeled by tier.
+**What this is.** The operating rules for agents working in this venture, and the registry behind them. Seven rules are what every turn receives (consolidated 2026-12-10). Behind them sit the laws, compiled from 2026-07-26 on from the full correction corpus (72 recorded corrections then, 385 by 2026-12-10) after the Christa-reply incident. Each law is a registry entry: its statement, the rule it belongs to, the incidents that produced it, and the mechanism that enforces it, honestly labeled by tier.
 
-**Why ten.** On 2026-12-10 the Captain had to say "build holistic solutions, not patches" five times, with that rule already written twice. Eighteen laws were being injected into every turn, and the ones that held were the ones a hook or a merge check enforced. So the injected set is short enough to be read, every rule names the check that fires at the moment of action (or says plainly which part has none), and a rule that is repeated gets a check rather than another sentence. The page the Captain approved is `docs/doctrine/rules-consolidation-proposal.md`.
+**Why seven.** On 2026-12-10 the Captain had to say "build holistic solutions, not patches" five times, with that rule already written twice. Eighteen laws were being injected into every turn, and the ones that held were the ones a hook or a merge check enforced. So the injected set is short enough to be read, every rule names the check that fires at the moment of action (or says plainly which part has none), and a rule that is repeated gets a check rather than another sentence. The page the Captain approved is `docs/doctrine/rules-consolidation-proposal.md`.
 
 **The enforcement ladder** (strongest to weakest, per the handbook's own ranking):
 
@@ -13,7 +13,7 @@
 
 **The escalation rule.** A law that gains a new incident while sitting at prose or primer tier gets promoted up the ladder in the same session the incident is captured. Recurrence is the trigger; the ladder is policy, not accident. The inverse also holds: a mechanism that cannot show it earns its cost gets demoted at review.
 
-**Maintenance contract.** A correction from the Captain that changes a rule or a law updates this file AND the primer script in the same PR. A correction that restates a rule adds no new rule and no new law: it adds one to that rule's count (`docs/doctrine/rule-repeat-sources.json`) and, per the escalation rule, a check. `tests/doctrine-integrity.test.ts` enforces: schema validity, at most ten rules, every law belonging to one rule, every enforcement pointer resolving to a real file, every law citing at least one dated incident, every rule's `primer_line` appearing verbatim in `.claude/hooks/reflex-primer.sh`, every repeat count matching its source list, and no em dashes in this file.
+**Maintenance contract.** A correction from the Captain that changes a rule or a law updates this file AND the primer script in the same PR. A correction that restates a rule adds no new rule and no new law: it adds one to that rule's count (`docs/doctrine/rule-repeat-sources.json`) and, per the escalation rule, a check. `tests/doctrine-integrity.test.ts` enforces: schema validity, exactly seven rules, every law belonging to one rule, every enforcement pointer resolving to a real file, every law citing at least one dated incident, every rule's `primer_line` appearing verbatim in `.claude/hooks/reflex-primer.sh`, every repeat count matching its source list, and no em dashes in this file.
 
 **Provenance note.** Incident citations name records in the local correction corpus (`feedback_*` auto-memory) by their historical names plus dates. Wave 2 of the 2026-07-26 plan migrates the load-bearing records into crane D1 so fleet and remote agents receive them at session start; until then this file is the fleet-visible distillation.
 
@@ -21,19 +21,19 @@
 
 ## The rules
 
-Ten rules, consolidated 2026-12-10 from the eighteen laws, the list in `CLAUDE.md` and 385 saved corrections. These ten lines are what every turn receives. Each rule names the laws it absorbs (the laws below are its record: incidents, mechanisms, history), the check that fires at the moment of action, and how often it came up again after it was first written.
+Seven rules, consolidated 2026-12-10 from the eighteen laws, the list in `CLAUDE.md` and 385 saved corrections. These seven lines are what every turn receives. The Captain read a first cut of ten on a plain-words page, decided each one, and merged them to seven ("yes, do all of that", 2026-12-10). Each rule names the laws it absorbs (the laws below are its record: incidents, mechanisms, history), the check that fires at the moment of action, and how often it came up again after it was first written.
 
 **How the repeats are counted.** `repeats` is the number of saved corrections (`feedback_*` memories) that restate the rule after the first one on file; `said_again` is how many of all of them record, in their own text, the Captain or the agent saying it had come up before ("again", "the 50th time", "asked 4 times", "recurred"). The corrections were sorted into rules by reading each title and one-line description, by one reader, on 2026-12-10; dates are each file's last-modified date. 290 of 385 fit a rule; the other 95 are facts about tools and clients, not rules. The list behind each number is `docs/doctrine/rule-repeat-sources.json`, and `tests/doctrine-integrity.test.ts` holds the two to each other.
 
-### Rule 1: Make your calls and finish the work
+### Rule 1: Make your calls, and talk so the Captain can judge
 
 ```yaml
-id: own-your-calls
+id: your-calls-in-plain-words
 kind: rule
-primer_line: 'Make the call that is yours and finish the work. The Captain decides spend, what a client is told about the engagement, scope and removing a safeguard; every other call you make, say why in one line and report. No stopping-point offers, no question he cannot judge, no filing work that can be done now.'
+primer_line: 'Make your calls, and talk so the Captain can judge. He decides spend, what a client is told about the engagement, scope and removing a safeguard; you decide everything else, say why in one line and finish the work. The first sentence answers him in plain words, with no term he has not been given; no command or to-do list for him, no estimate of your own effort; every "when" is an Arizona clock time read just now.'
 tier: primer
-laws: [1, 3, 8, 13]
-check: 'A change that raises or removes a spend limit in seat config or job code, or changes what a client is told about the engagement, cannot merge without a "Captain approval:" line quoting his own words and the date (captain-approval-proof, inside the required merge check). A reply that hands the Captain a technical choice, offers to stop or asks him to merge is bounced back to the agent before he sees it (reply-contract, from the triggers saved with the corrections). The limit of the first check: it cannot tell whether the quoted words are his, and letters in the engagements repository are outside it.'
+laws: [1, 3, 8, 11, 13]
+check: 'A change that raises or removes a spend limit in seat config or job code, or changes what a client is told about the engagement, cannot merge without a "Captain approval:" line quoting his own words and the date (captain-approval-proof, inside the required merge check). A reply that hands him a technical choice, offers to stop, asks him to merge, gives an effort estimate or a UTC time, sets a cost against the fee or suggests ending the session is sent back before he sees it, and a long reply without the short header is sent back once (reply-contract, from the triggers saved with the corrections). The limit of the first check: it cannot tell whether the quoted words are his, and letters in the engagements repository are outside it.'
 enforcement:
   - scripts/captain-approval-proof.mjs
   - tests/captain-approval-proof.test.ts
@@ -42,19 +42,19 @@ enforcement:
   - .claude/hooks/lib/situational-memory.mjs
   - tests/reply-contract.test.ts
 first_written: 2026-03-30
-repeats: 70
-said_again: 25
+repeats: 90
+said_again: 33
 ```
 
-### Rule 2: Read before you touch or say
+### Rule 2: Know before you speak or act
 
 ```yaml
-id: read-before-you-act
+id: know-before-you-speak-or-act
 kind: rule
-primer_line: 'Read before you touch or say: the engagement dossier before its work, the firm Document Library before a firm document, the named source before a claim. A gap in what you know is a question, never a finding and never filled with plausible content.'
+primer_line: 'Know before you speak or act. Read the source first: the client file, the firm Document Library, the source of a claim. Report only what was just observed; a program reporting on itself and a check that cannot fail prove nothing. A gap is a question, never a finding and never filled with a guess.'
 tier: primer
-laws: [2, 4]
-check: 'A reply that says client work was sent, filed, delivered, finished or is running, or gives a clock time for it, in a turn where no tool call looked anything up, is sent back before the Captain sees it (the looked-up check in reply-contract). A write into an engagement whose dossier this session has not read is refused (engagement-guard). A drafted document that does not start from the firm Document Library has no pick to start from (the library reader in the drafting lane). The limit of the first check: it knows that something was read in the turn, not that it was the thing the sentence is about.'
+laws: [2, 4, 10, 12, 14]
+check: 'A reply that says client work was sent, filed, delivered, finished or is running, or gives a clock time for it, in a turn where no tool call looked anything up, is sent back before the Captain sees it (the looked-up check in reply-contract). A write into an engagement whose dossier this session has not read is refused (engagement-guard). Every turn the session is told when main moved, its files changed or its installed packages went stale (the staleness lines of the primer). A plan cannot leave plan mode with a premise that has no evidence (plan gate). The limit of the first check: it knows that something was read in the turn, not that it was the thing the sentence is about.'
 enforcement:
   - .claude/hooks/lib/looked-up.mjs
   - .claude/hooks/reply-contract.mjs
@@ -62,113 +62,23 @@ enforcement:
   - .claude/hooks/engagement-guard.mjs
   - .claude/hooks/read-tracker.mjs
   - tests/engagement-guard.test.ts
-first_written: 2026-04-27
-repeats: 18
-said_again: 9
-```
-
-### Rule 3: A claim is an observation made just now
-
-```yaml
-id: observe-dont-assume
-kind: rule
-primer_line: 'A claim is an observation made just now. A session snapshot, a program reporting on itself and a check that cannot fail prove nothing: read the world back after acting, and name what would have made the check fail.'
-tier: primer
-laws: [10, 12, 14]
-check: 'Every turn the session is told when main moved, its files changed or its installed packages went stale (the staleness lines of the primer). A plan cannot leave plan mode with a premise that has no evidence (plan gate). A runtime claim cannot merge as met without an observation id that resolves (merge gate).'
-enforcement:
   - .claude/hooks/reflex-primer.sh
   - tests/staleness-detection.test.ts
   - .claude/hooks/plan-premise-gate.mjs
-  - scripts/runtime-ac-proof.mjs
 first_written: 2026-04-24
-repeats: 51
-said_again: 24
+repeats: 70
+said_again: 33
 ```
 
-### Rule 4: What a client is shown comes from a named source
+### Rule 3: Build the general solution, in code, and only what a real request needs
 
 ```yaml
-id: client-text-is-authored
+id: general-solution-in-code
 kind: rule
-primer_line: 'Anything shown to a client comes from a named source and nothing is invented. Text the Captain or a client wrote is changed only when asked.'
+primer_line: 'Build the general solution, in code, and only what a real request needs. Fix the root cause, not the symptom (the class, not the instance): a fix that depends on a typed-in name, value, matter or document is a patch and does not ship. Logic lives in code and its result is checked; the AI works inside a declared step. Build only what a real client request shows is needed.'
 tier: primer
-laws: [5, 6]
-check: 'The build fails on an invented client-facing sentence or an unsourced commitment (forbidden-strings, customer-commitments). A Gmail draft is checked against the saved corrections before it is created (situational-gate).'
-enforcement:
-  - tests/forbidden-strings.test.ts
-  - tests/customer-commitments.test.ts
-  - .claude/hooks/situational-gate.mjs
-first_written: 2026-04-14
-repeats: 6
-said_again: 3
-```
-
-### Rule 5: The safe tool, never the convenient one
-
-```yaml
-id: safe-tool
-kind: rule
-primer_line: 'On live systems, shared state, secrets and client documents, use the safe tool, never the convenient one: change the repo in a worktree, never echo a secret, open client documents only in the ops workspace of that client.'
-tier: primer
-laws: [7, 15]
-check: 'An edit into the primary checkout is refused (worktree-guard). A commit carrying a secret is refused (pre-commit, the secret detector). Client documents on the laptop are found and reported by the laptop guard.'
-enforcement:
-  - .claude/hooks/worktree-guard.mjs
-  - .husky/pre-commit
-  - tests/customer-yaml-secret-detector.test.ts
-  - operator/ops-machine/laptop/client-data-guard.mjs
-first_written: 2026-04-27
-repeats: 19
-said_again: 5
-```
-
-### Rule 6: Done means the client can do it
-
-```yaml
-id: done-means-the-client-can-do-it
-kind: rule
-primer_line: 'Done means the client can do it. Name the act and every gate between the client and the effect, close each gate on the seat the client uses, and say built, wired and READY as three different things.'
-tier: primer
-laws: [9]
-check: 'A pull request cannot mark a runtime step met without an observation id that resolves, and one not met needs an owner and a date (merge gate).'
-enforcement:
-  - .github/workflows/runtime-ac-proof.yml
-  - scripts/runtime-ac-proof.mjs
-  - tests/runtime-ac-proof.test.ts
-  - docs/doctrine/wired-contract.md
-first_written: 2026-07-07
-repeats: 16
-said_again: 6
-```
-
-### Rule 7: The Captain reads plain words on a phone
-
-```yaml
-id: plain-words-to-the-captain
-kind: rule
-primer_line: 'The Captain reads plain words on a phone. The first sentence answers his question; three lines by default; no term he has not been given, no command for him to run, no effort estimate; a time is MST and read just now.'
-tier: primer
-laws: [11]
-check: 'A long reply without the short header is bounced once. A reply with an effort estimate, a UTC time, a cost set against the fee or a suggestion to end the session is bounced before he sees it (reply-contract, from the triggers saved with the corrections).'
-enforcement:
-  - .claude/hooks/reply-contract.mjs
-  - tests/reply-contract.test.ts
-  - .claude/hooks/lib/situational-memory.mjs
-first_written: 2026-04-24
-repeats: 29
-said_again: 11
-```
-
-### Rule 8: A fix solves the kind of problem, not the case in front of us
-
-```yaml
-id: fix-the-kind-not-the-case
-kind: rule
-primer_line: 'A fix solves the kind of problem, not the case in front of us. Name the kind first and count it across all past jobs. It must work on cases never seen: a fix that works only because of a typed-in name, value, matter or document is a patch and does not ship. Code produces the right result wherever it can, with a check before anything goes out as the backstop. Real cases are the test, not the design.'
-tier: primer
-laws: [19]
-check: 'A fix on a client surface cannot merge until its description names the kind of problem, a count across past jobs and a test changed in the same pull request on a case the fix was not built from; added lines that type a value into a list of special cases or branch on a typed-in name or number hold the fix until each is answered (fix-kind-proof, inside the required merge check). The reviewer in /critique, the /auto-build bug review and /code-review asks the same four questions.'
+laws: [18, 19]
+check: 'A fix on a client surface cannot merge until its description answers three questions: the root cause in one sentence with how many past jobs had it, a test changed in the same pull request on a variation the fix was not built from, and that it depends on no typed-in name, value, matter or document; added lines that type a value into a list of special cases or branch on a typed-in name or number hold the fix until each is answered (fix-kind-proof, inside the required merge check). The builder brief in /auto-build and the reviewers in /critique and /code-review ask the same three and reject a fix that cannot answer them. The part with no check: building ahead of a real request.'
 enforcement:
   - scripts/fix-kind-proof.mjs
   - tests/fix-kind-proof.test.ts
@@ -176,47 +86,88 @@ enforcement:
   - .claude/skills/critique/SKILL.md
   - .claude/skills/auto-build/SKILL.md
   - .claude/skills/code-review/SKILL.md
-first_written: 2026-09-04
-repeats: 16
-said_again: 7
+first_written: 2026-07-14
+repeats: 17
+said_again: 9
 ```
 
-### Rule 9: Logic lives in code and is proven before it runs for a client
+### Rule 4: Proven, then done when the client can use it
 
 ```yaml
-id: logic-in-code-proven-first
+id: proven-then-done
 kind: rule
-primer_line: 'Logic lives in code and is proven before it runs for a client. Code decides the steps, the limits, the cost cap, what is filed or sent and when to stop; the agent does the work inside a declared step and its result is checked. Prove the whole path at $0 on real inputs off the client seat, never with a paid test run; the first real request runs under the hourly triage.'
+primer_line: 'Proven, then done when the client can use it. Rehearse at $0 on real past requests, then the twin, then the Operator of the client; no paid proving runs. Built, switched on and ready are three different things, and done means the client can do it. When it is ready, the session closes.'
 tier: primer
-laws: [16, 18]
-check: 'A client-work plan cannot leave plan mode without naming its rehearsal off the client seat and one number measured on the real request (plan gate). A reply proposing a paid test run is bounced (reply-contract trigger).'
+laws: [9, 16]
+check: 'A client-work plan cannot leave plan mode without naming its rehearsal off the client seat and one number measured on the real request (plan gate). A pull request cannot mark a runtime step met without an observation id that resolves, and one not met needs an owner and a date (merge gate). A reply proposing a paid test run is sent back (reply-contract trigger).'
 enforcement:
   - .claude/hooks/plan-premise-gate.mjs
   - tests/plan-premise-gate.test.ts
-  - .claude/hooks/reply-contract.mjs
+  - .github/workflows/runtime-ac-proof.yml
+  - scripts/runtime-ac-proof.mjs
+  - tests/runtime-ac-proof.test.ts
+  - docs/doctrine/wired-contract.md
 first_written: 2026-05-31
-repeats: 24
-said_again: 15
+repeats: 34
+said_again: 19
 ```
 
-### Rule 10: The client is answered first and served by the Operator
+### Rule 5: The client sees only what is sourced, in its own format
 
 ```yaml
-id: client-first-operator-delivers
+id: client-sees-only-what-is-sourced
 kind: rule
-primer_line: 'The client is answered first and served by the Operator. Answer from what we already have before building; the Operator delivers start to finish in the format and voice of the firm; never send a client to another vendor; nothing turns on for a client without an explicit ask.'
+primer_line: 'The client sees only what is sourced, in its own format. No invented client-facing content; text the Captain or a client wrote is changed only when asked. Answer the client from what we have before building. Build every kind of firm document from the examples of that firm. Switch nothing on for a client unasked, and never send a client to another vendor.'
 tier: primer
-laws: [17]
-check: 'A document that does not match the firm examples is held before it is filed (the format check in the drafting lane). A reply offering the firm a call is bounced (reply-contract trigger). The part with no check: answering a client question before building.'
+laws: [5, 6, 17]
+check: 'The build fails on an invented client-facing sentence or an unsourced commitment (forbidden-strings, customer-commitments). A Gmail draft is checked against the saved corrections before it is created (situational-gate). A document that does not match the firm examples is held before it is filed (the format check in the drafting lane). A reply offering the firm a call is sent back (reply-contract trigger).'
 enforcement:
+  - tests/forbidden-strings.test.ts
+  - tests/customer-commitments.test.ts
+  - .claude/hooks/situational-gate.mjs
   - .claude/hooks/reply-contract.mjs
-  - .claude/skills/auto-build/SKILL.md
-first_written: 2026-07-07
-repeats: 31
-said_again: 4
+first_written: 2026-04-14
+repeats: 37
+said_again: 7
 ```
 
----
+### Rule 6: Use the safe tool, and one owner per live change
+
+```yaml
+id: safe-tool-one-owner
+kind: rule
+primer_line: 'Use the safe tool, and one owner per live change. Client documents stay on the workspace of the client; secrets are never shown; changes go through review and release; nothing is bulk-deleted without naming each item. One session owns each change to a live client Operator: touch the work, job or release of a peer only by agreement with that peer, because a merge reaches the client within about an hour.'
+tier: primer
+laws: [7, 15, 20]
+check: 'An edit into the primary checkout is refused (worktree-guard). A commit carrying a secret is refused (pre-commit, the secret detector). Client documents on the laptop are found and reported by the laptop guard. Every turn the session is shown the mission of each live peer, and at start the peers holding other worktrees (the board and the peers lines). The part with no check: touching the job or release of a peer without asking.'
+enforcement:
+  - .claude/hooks/worktree-guard.mjs
+  - .husky/pre-commit
+  - tests/customer-yaml-secret-detector.test.ts
+  - operator/ops-machine/laptop/client-data-guard.mjs
+  - .claude/hooks/session-peers.sh
+  - .claude/hooks/lib/board.mjs
+first_written: 2026-04-27
+repeats: 24
+said_again: 6
+```
+
+### Rule 7: Speed to the client is the measure
+
+```yaml
+id: speed-to-the-client
+kind: rule
+primer_line: 'Speed to the client is the measure. Run the test that can kill the idea first. Measure the cause before building the fix: a plan item with no measured cause is research. Keep process light for small fixes. When the clock slips, cut scope and tell the Captain the new clock time.'
+tier: primer
+laws: [21]
+check: 'How much process a change gets is decided from the files it touches, so a small fix skips the design pass (.claude/bin/tier inside /auto-build). The part with no check: nothing reliable can tell from a transcript that a build has gone too long or that a cause was not measured, so no new check was added; the next repeat of this rule gets one.'
+enforcement:
+  - scripts/tier.mjs
+  - .claude/skills/auto-build/SKILL.md
+first_written: 2026-05-26
+repeats: 14
+said_again: 3
+```
 
 ## The laws
 
@@ -226,7 +177,7 @@ The record behind the rules. Each law keeps its number (code, hooks, tests and m
 
 ```yaml
 id: ownership-first
-rule: own-your-calls
+rule: your-calls-in-plain-words
 statement: 'Resolve whose call it is before acting: agents execute, the Captain owns strategy, commitments, and spend, clients author their own posture. Never default-claim or default-defer.'
 cost: high
 tier: primer
@@ -248,7 +199,7 @@ Every call in this venture has exactly one owner. Agents own execution: routine 
 
 ```yaml
 id: load-before-touch
-rule: read-before-you-act
+rule: know-before-you-speak-or-act
 statement: 'Engagement work starts by reading that engagement dossier. An index line is a pointer, not knowledge.'
 cost: high
 tier: gate
@@ -274,7 +225,7 @@ Client-engagement work begins by reading `operator/customers/<slug>/dossier.md`.
 
 ```yaml
 id: verb-is-scope
-rule: own-your-calls
+rule: your-calls-in-plain-words
 statement: 'Retired 2026-12-10 by the Captain and no longer part of any rule or of the primer. Its review half (a request to review something is answered with its text and a question back) was reversed by him on 2026-11-17; the rest (do not go past what was asked) repeats rule 1. Kept as a record of its incidents so that Law 3 still names one entry.'
 cost: high
 tier: primer
@@ -302,7 +253,7 @@ The requested verb defines the deliverable, and review itself has two modes the 
 
 ```yaml
 id: gap-is-question
-rule: read-before-you-act
+rule: know-before-you-speak-or-act
 statement: 'A gap in your context is a question, not a finding. Never report your own ignorance as a defect; never fill it with plausible content.'
 cost: high
 tier: primer
@@ -322,7 +273,7 @@ The Captain knows things that are not in the repo. When something you expect to 
 
 ```yaml
 id: claims-trace
-rule: client-text-is-authored
+rule: client-sees-only-what-is-sourced
 statement: 'Client-facing numbers and terms trace to an ADR, a letter, or the Captain, with the source named. Runtime claims trace to an observation. Config is not runtime.'
 cost: high
 tier: gate
@@ -346,7 +297,7 @@ The fabrication policy (CLAUDE.md Pattern A/B) extended to every surface. In cor
 
 ```yaml
 id: authored-voice
-rule: client-text-is-authored
+rule: client-sees-only-what-is-sourced
 statement: 'Founder and client register comes from the Captain; agents edit, never generate from nothing. Never indict the counterparty.'
 cost: high
 tier: gate
@@ -369,7 +320,7 @@ Voice that represents a human (the founder bio, first-contact outreach, correspo
 
 ```yaml
 id: blast-radius
-rule: safe-tool
+rule: safe-tool-one-owner
 statement: 'Blast radius before action: on live systems, shared state, and secrets, use the safe tool, never the convenient one.'
 cost: high
 tier: gate
@@ -394,7 +345,7 @@ Before any action against a live Machine, shared git state, a database, or a sec
 
 ```yaml
 id: finish-or-say-why
-rule: own-your-calls
+rule: your-calls-in-plain-words
 statement: 'Finish or say why: no stopping-point offers, no hedging finished work as draft, no relitigating settled calls.'
 cost: medium
 tier: primer
@@ -416,7 +367,7 @@ Work continues until it is done, blocked, or the Captain redirects. No milestone
 
 ```yaml
 id: deliverable-is-the-act
-rule: done-means-the-client-can-do-it
+rule: proven-then-done
 statement: "The deliverable is the client's act, not your artifact: name the terminal seam, enumerate every gate between the client and the effect, and escalate an unclosable gate before building the closable ones."
 cost: high
 tier: gate
@@ -451,7 +402,7 @@ The gate is deliberately narrow. The `/wired` skill tags each acceptance criteri
 
 ```yaml
 id: snapshot-not-system
-rule: observe-dont-assume
+rule: know-before-you-speak-or-act
 statement: 'Your snapshot is not the system. Tree state, branch lists, merged PRs, and installed dependencies decay within minutes of the briefing that reported them. Re-probe before acting on any of them.'
 cost: high
 tier: radar
@@ -480,7 +431,7 @@ The enforcement is scoped to what is deterministically detectable: whether main 
 
 ```yaml
 id: signal-not-volume
-rule: plain-words-to-the-captain
+rule: your-calls-in-plain-words
 statement: "The Captain's attention is the scarcest resource on the venture: default to three lines (shipped / next / blocked), put detail in the PR or issue and link it, and escalate only what costs money, touches a client, or changes a promise. An escalation is one sentence of stakes, two options, your pick, and you proceed on your pick unless told otherwise."
 cost: high
 tier: gate
@@ -514,7 +465,7 @@ The cost that keeps this honest is under-reporting. An agent that hides a real g
 
 ```yaml
 id: check-must-be-able-to-fail
-rule: observe-dont-assume
+rule: know-before-you-speak-or-act
 statement: 'A check that cannot fail has measured nothing. Before reporting an observation, name what would have made it false and confirm your instrument would have shown it.'
 cost: low
 tier: primer
@@ -542,7 +493,7 @@ It is `primer` rather than `gate` because the failure is a missing thought, not 
 
 ```yaml
 id: do-it-now-dont-file-it
-rule: own-your-calls
+rule: your-calls-in-plain-words
 statement: 'Do the work, do not file it: work found mid-task gets done now unless it is blocked on something that does not exist yet or needs a Captain decision. Standing target is zero open issues.'
 cost: low
 tier: primer
@@ -569,7 +520,7 @@ It is `primer` rather than `gate` because no hook can tell a deferral from a gen
 
 ```yaml
 id: report-is-a-probe
-rule: observe-dont-assume
+rule: know-before-you-speak-or-act
 statement: "A program's report about the world is a claim: a manifest, a completion, a wired map, or a done flag is proven by reading the world back after acting, never by echoing the statement that ran. Ask what the report would say if the action had matched nothing."
 cost: low
 tier: primer
@@ -607,7 +558,7 @@ It is `primer` rather than `gate` because the failure is a missing read, and no 
 
 ```yaml
 id: client-documents-in-workspace
-rule: safe-tool
+rule: safe-tool-one-owner
 statement: "Client documents (matter files, medical records, chronologies, anything made from them) are opened only in that client's ops workspace, never on a laptop. When a request would pull them, do not start it here: run ops-handoff <client> '<the task>' and tell the Captain to type ops <client>."
 cost: low
 tier: primer
@@ -634,7 +585,7 @@ It is `primer` rather than `gate` on purpose. The hook is a habit-breaker, not a
 
 ```yaml
 id: prove-the-path-before-running
-rule: logic-in-code-proven-first
+rule: proven-then-done
 statement: "Prove the path before you run it: before a paid run, restart, release or handoff on a client deliverable or long-running Operator job, write the whole path to delivery with every step proven by a probe (what runs, what it costs, what can stop it, what the client sees). An unproven step is a question, never a try; a defect found mid-run means re-prove the rest, not fix, redeploy and retry. Before a client-job plan is approved, at least one premise is a number measured read-only on the real request and the real inputs (the client's own words, file counts, pages, what a search returns, a cost projection); a plan whose premises are all mechanics is not approvable, and builders' risk lists go to the critique and the Captain."
 cost: medium
 tier: primer
@@ -677,7 +628,7 @@ The plan-premise gate carries the mechanical half: when a plan reads as client w
 
 ```yaml
 id: answer-the-client-first
-rule: client-first-operator-delivers
+rule: client-sees-only-what-is-sourced
 statement: 'Answer the client first, build second: when a client asks a question, the answer from what we already have goes to the Captain within the hour and to the client the same day. A session goal names what the client learns or gets, never the mechanism; every recommendation to build includes the option of answering by hand now, with its time and cost.'
 cost: low
 tier: primer
@@ -700,8 +651,8 @@ It is `primer` because no hook can tell that a question was answered rather than
 
 ```yaml
 id: logic-in-code-proven-off-seat
-rule: logic-in-code-proven-first
-statement: 'Logic lives in code: code decides the order of the steps in a job, the limits, the cost cap, what is filed or sent, when to stop and the words of every reply. The agent does the work of a job, reading what the client sent and writing what was asked for, inside a declared step and within the cost cap of the job, and its result is checked before code acts on it. Nothing runs first on a client seat: unit tests, then a $0 rehearsal on the real inputs in the client ops workspace against an answer key, then the release twin of the client seat (its exact copy, which every release reaches first), then the release on the client seat with every gate probed open; the first real request runs under the hourly triage, never a paid proving run.'
+rule: general-solution-in-code
+statement: 'Logic lives in code and its result is checked; the agent does the work of a job inside a declared step and within the cost cap of the job. What code decides in a job is Operator design and is listed in operator/CLAUDE.md ("What code decides in a job"). Nothing runs first on a client seat; the order of proof is Law 16.'
 cost: medium
 tier: primer
 enforcement:
@@ -731,12 +682,12 @@ So: a model call is allowed only where a judgement is genuinely needed (parse th
 
 The gate half: a client-work plan that lands on a seat must carry a premise row naming its off-seat rehearsal (the ops workspace, an answer key, the client's release twin or a demo seat, named by purpose from the seat inventory, a lane-proof dry-run) or state `Off-seat rehearsal: none (<why>)`; `plan-premise-gate.mjs` denies the plan-mode exit otherwise. The rest is `primer`, because no hook can see where a model call's result goes or whether a second instance was redesigned. The cost is `medium`: a rehearsal harness per matter-document feature, and a design pause at every second instance.
 
-### Law 19: A fix solves the kind of problem, not the case in front of us
+### Law 19: Fix the root cause, not the symptom
 
 ```yaml
 id: fix-the-kind-not-the-case-record
-rule: fix-the-kind-not-the-case
-statement: 'A fix solves the kind of problem, not the case in front of us: name the kind first and count it across all past jobs; it must work on cases never seen, so a fix that works only because of a typed-in name, value, matter or document is a patch and does not ship; code produces the right result wherever it can, with a check before anything goes out as the backstop; real cases are the test, not the design.'
+rule: general-solution-in-code
+statement: 'Fix the root cause, not the symptom (the class, not the instance): name the root cause first and count how many past jobs had it; the fix must work on variations never seen, so a fix that depends on a typed-in name, value, matter or document is a patch and does not ship; code produces the right result wherever it can, with a check before anything goes out as the backstop; real cases are the test, not the design.'
 cost: high
 tier: gate
 enforcement:
@@ -763,11 +714,65 @@ The failure is always the same shape. A real case fails; the fastest change that
 
 Four parts, in the Captain's words. (a) Name the kind first, and count it across all past jobs: the count is what tells a one-off from a class, and it is taken before the design, from the lane's whole history. (b) It must work on cases never seen: a fix that works only because of a typed-in specific name, value, matter or document is a patch and does not ship. (c) Code produces the right result wherever it can, with a check before anything goes out as the backstop. (d) Real cases are the test, not the design: the failing case goes into the tests, and so does at least one variation the fix was not built from.
 
-The gate half: `scripts/fix-kind-proof.mjs` runs inside the required merge check (`.github/workflows/runtime-ac-proof.yml`). A pull request titled `fix` that touches a client surface (`scripts/lib/touch-map.mjs`) is held until its description carries a `## Kind of problem` section naming the kind, a count across past jobs with its source, and a test file changed in the same pull request with the case it was not built from. The added lines are read for the shape of a patch (a quoted value added to a list of aliases, overrides or special cases; a branch on a typed-in name or a long number); each flagged file must be answered on the `Typed-in values` line or the fix is held. On a client-surface pull request not titled `fix` the same flags are reported and do not block. A firm's own facts (its staff, its folders, its forms) are setup, not patches, and the answer line is where that is said.
+The gate half: `scripts/fix-kind-proof.mjs` runs inside the required merge check (`.github/workflows/runtime-ac-proof.yml`). A pull request titled `fix` that touches a client surface (`scripts/lib/touch-map.mjs`) is held until its description carries a `## Root cause` section answering three questions (the Captain's wording, 2026-12-10): `Cause`, the root cause in one sentence and how many past jobs had it; `Unseen`, a test file changed in the same pull request and the variation in it the fix was not built from; `No special lists`, that the fix depends on no typed-in name, value, matter or document. The added lines are read for the shape of a patch (a quoted value added to a list of aliases, overrides or special cases; a branch on a typed-in name or a long number); each flagged file must be answered on the `No special lists` line or the fix is held. On a client-surface pull request not titled `fix` the same flags are reported and do not block. A firm's own facts (its staff, its folders, its forms) are setup, not patches, and the answer line is where that is said.
 
-The judgment half, which no script can make: whether the named kind is the right one and whether the variation is a real one. `/critique` puts the four questions to the fault-hunting critic, the `/auto-build` builder brief and bug review carry them, and `/code-review` requires the variation test beside the regression test.
+The judgment half, which no script can make: whether the named cause is the root one and whether the variation is a real one. `/critique` puts the three questions to the fault-hunting critic, the `/auto-build` builder brief and bug review carry them, and `/code-review` asks them of every fix beside its regression test. Review rejects a fix that cannot answer them.
 
 ---
+
+### Law 20: One owner per live change
+
+```yaml
+id: one-owner-per-live-change
+rule: safe-tool-one-owner
+statement: 'One session owns each change to a live client Operator. The work, job or release of a peer session is touched only by agreement with that peer: a merge of Operator code reaches client seats within about an hour, and a peer cannot see work in progress it was not told about.'
+cost: low
+tier: primer
+enforcement:
+  - .claude/hooks/reflex-primer.sh
+  - .claude/hooks/session-peers.sh
+  - .claude/hooks/lib/board.mjs
+incidents:
+  - date: 2026-12-03
+    ref: feedback_watch_session_coordinates_all_seat_changes (releases, uploads and restarts on a client seat went through more than one session; the Captain put them through the session watching the seat)
+  - date: 2026-11-23
+    ref: feedback_coordinate_with_the_peer_before_touching_its_job (a job a peer session was running was about to be stopped without the peer; the Captain's call is relayed to the peer, with no fallback of one's own)
+  - date: 2026-11-20
+    ref: reference_a_merge_is_a_release_coordinate_before_merging (the release tick ships merged Operator code to client seats within about an hour, so a merge made without the watching session is a release made without it)
+  - date: 2026-10-19
+    ref: feedback_never_delete_another_sessions_scratch (another session's scratch clone was deleted)
+escalation: none pending
+```
+
+Written 2026-12-10 when the Captain merged the rules to seven and added this half to the safe-tool rule. The board already shows every live peer's mission each turn and tells a session to stop and surface an overlap; this law says what to do about a peer's running work, which the board cannot see.
+
+### Law 21: Speed to the client is the measure
+
+```yaml
+id: speed-is-the-measure
+rule: speed-to-the-client
+statement: 'Speed to the client is the measure. Run the test that can kill the idea first. Measure the cause before building the fix: a plan item with no measured cause is research, not a build. Keep process light for small fixes. When the clock slips, cut scope and tell the Captain the new clock time.'
+cost: medium
+tier: primer
+enforcement:
+  - .claude/hooks/reflex-primer.sh
+  - scripts/tier.mjs
+  - .claude/skills/auto-build/SKILL.md
+incidents:
+  - date: 2026-12-07
+    ref: feedback_score_a_sample_before_running_a_new_writer (7 hours on a rebuilt chronology writer before a sample was scored; the sample showed 84 percent missing)
+  - date: 2026-12-04
+    ref: feedback_where_78_hours_went_job_runner (78 hours on the job-runner rewrite, with full ceremony on every small fix, a list that kept growing, build before replay, no time-box)
+  - date: 2026-12-03
+    ref: feedback_time_to_client_value_is_the_clock (16 hours on the A&P redo with nothing on the seat)
+  - date: 2026-11-22
+    ref: feedback_a_plan_item_whose_cause_is_unknown_is_research_not_a_build (29 hours on plan items whose cause had not been measured)
+  - date: 2026-11-21
+    ref: feedback_run_the_test_that_can_kill_the_idea_first (8 hours lost before the test that could kill the idea was run)
+escalation: none pending
+```
+
+Written 2026-12-10 at the Captain's direction as the seventh rule. Every incident is hours spent before a cheap test or a measurement that would have redirected them. No check was added: nothing reliable can tell from a transcript that a build has gone too long, and a check that fires unreliably trains agents to route around it. `.claude/bin/tier` already keeps a small fix out of the full design process.
 
 ## Mechanisms under review
 
@@ -889,7 +894,7 @@ mechanisms:
     escape: 'None needed: log-only, nothing is said to the agent.'
   - id: captain-approval-proof
     file: scripts/captain-approval-proof.mjs
-    hypothesis: 'Rule 1 was repeated 49 times and its one unchecked part was an agent taking a call that is the Captain''s. Holding a change that raises or removes a spend limit, or changes what a client is told about the engagement, until its description quotes his own words makes the claim "he approved this" explicit, dated and reviewable at the moment the change is made.'
+    hypothesis: 'Rule 1 was repeated 90 times and its one unchecked part was an agent taking a call that is the Captain''s. Holding a change that raises or removes a spend limit, or changes what a client is told about the engagement, until its description quotes his own words makes the claim "he approved this" explicit, dated and reviewable at the moment the change is made.'
     success_criterion: 'Between merge and 2026-01-10: no spend limit is raised or removed on a client surface, and no statement-of-work or agreement text changes, in a merged PR without the line; the Captain does not have to say again that spend or client wording was his call for a change the check could see.'
     review: 2026-01-10
     on_failure: 'If a raise merges without the line, the name pattern missed it: add the limit name with a test row. If the line is being filled with invented quotes, the check has become boilerplate: require the line to carry a link to the session where he said it.'
@@ -907,13 +912,13 @@ mechanisms:
     escape: 'Look it up and write "Checked:" with what was read, or say in the sentence that it is not re-checked and when it was last read. The check is silent when the transcript cannot be read. SS_REPLY_CONTRACT_DISABLE=1 turns the whole Stop hook off (Captain only).'
   - id: fix-kind-proof
     file: scripts/fix-kind-proof.mjs
-    hypothesis: 'A rule read after the patch is written does not stop the patch (Law 19: on file twice, repeated five times in a day). Holding a client-surface fix at merge until it names the kind of problem, a count across past jobs and a test on a case it was not built from, and until every typed-in value the diff adds is answered, moves the question to the moment the fix is written.'
-    success_criterion: 'Between merge and 2026-01-10: the Captain does not have to restate the rule in any session (a restatement is a saved correction filed under fix-the-kind-not-the-case); the typed-in scan flags fewer than 1 in 20 client-surface fixes, and every flag read by hand is either a real typed-in value or answered in one line.'
+    hypothesis: 'A rule read after the patch is written does not stop the patch (Law 19: on file twice, repeated five times in a day). Holding a client-surface fix at merge until it names the root cause, how many past jobs had it and a test on a variation it was not built from, and until every typed-in value the diff adds is answered, moves the question to the moment the fix is written.'
+    success_criterion: 'Between merge and 2026-01-10: the Captain does not have to restate the rule in any session (a restatement is a saved correction filed under general-solution-in-code); the typed-in scan flags fewer than 1 in 20 client-surface fixes, and every flag read by hand is either a real typed-in value or answered in one line.'
     review: 2026-01-10
-    on_failure: 'If the rule is restated while the section is being filled in, the section is being written as boilerplate: move the four questions into the bug review as findings the reviewer must return, and drop the fields a script cannot judge. If the scan misfires above 1 in 20, narrow the names it reads (a fixture row per false alarm) or demote its hold to a warning.'
+    on_failure: 'If the rule is restated while the section is being filled in, the section is being written as boilerplate: move the three questions into the bug review as findings the reviewer must return, and drop the fields a script cannot judge. If the scan misfires above 1 in 20, narrow the names it reads (a fixture row per false alarm) or demote its hold to a warning.'
     replay: 'The 400 PRs merged 2026-11-13 to 2026-12-10, each with its patches: 192 titled fix, 139 of those on a client surface, 136 of the 139 already changing a test file. The first cut of the scan fired on 37 of 252 client-surface PRs, every one a false alarm (it matched the word exception anywhere on a line); narrowed to names being assigned and to values a person typed, it flags 1 of 139 fixes (a section heading compared by name) and 1 of 113 other client-surface PRs (a folder-name alias). No merged PR in the window typed names into an alias list, so the hold is proven on a planted case: tests/fix-kind-proof.test.ts holds the 2026-12-10 shape (invented provider names added to a per-firm alias list) and passes the general fix.'
-    false_alarm_owner: 'The author of the held PR answers a flag in one line on the Typed-in values row; a shape that keeps misfiring is fixed in scripts/fix-kind-proof.mjs with a row in the false-alarm test.'
-    escape: 'Answer each flagged file on the `Typed-in values:` row with why its value is a fact of the firm setup and not the answer to one case, and edit the PR body (the check re-runs on `edited`). A fix that changes only words or settings may write `Variation test: none: <why>`; a fix that changes code may not. No label or bypass exists.'
+    false_alarm_owner: 'The author of the held PR answers a flag in one line on the No special lists row; a shape that keeps misfiring is fixed in scripts/fix-kind-proof.mjs with a row in the false-alarm test.'
+    escape: 'Answer each flagged file on the `No special lists:` row with why its value is a fact of the firm setup and not the answer to one case, and edit the PR body (the check re-runs on `edited`). A fix that changes only words or settings may write `Unseen: none: <why>`; a fix that changes code may not. No label or bypass exists.'
   - id: runtime-ac-touch-rule
     file: scripts/runtime-ac-proof.mjs
     hypothesis: 'Classifying a PR by its changed paths (scripts/lib/touch-map.mjs: send-path, client-lane, seat, none) lets the merge gate see a client-surface PR that writes no (runtime) row, which a body-only gate cannot. Reporting that on every PR, and blocking only a bare n/a on such a PR, raises the share of client-surface PRs that name the act a client performs without teaching agents to type boilerplate deferrals.'

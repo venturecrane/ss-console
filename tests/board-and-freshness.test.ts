@@ -41,11 +41,10 @@ describe('extract-primer-lines', () => {
     )
     const out = execFileSync('node', [EXTRACTOR], { input: doctrine, encoding: 'utf8' })
     const lines = out.trim().split('\n')
-    // The ten rules of the 2026-12-10 consolidation, and no law lines: a law
+    // The seven rules of the 2026-12-10 consolidation, and no law lines: a law
     // carries a `statement`, not a `primer_line`, so it is never injected.
-    expect(lines.length).toBeGreaterThanOrEqual(8)
-    expect(lines.length).toBeLessThanOrEqual(10)
-    expect(lines[0]).toMatch(/^1\. Make the call that is yours/)
+    expect(lines.length).toBe(7)
+    expect(lines[0]).toMatch(/^1\. Make your calls, and talk so the Captain can judge/)
     expect(out).not.toMatch(/Gate-enforced laws/)
   })
 

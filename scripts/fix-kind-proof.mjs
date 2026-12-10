@@ -1,6 +1,6 @@
 /**
- * Fix-kind proof: the merge gate behind Law 19 (a fix solves the kind of
- * problem, not the case in front of us).
+ * Fix-kind proof: the merge gate behind Law 19 (fix the root cause, not the
+ * symptom: the class, not the instance).
  *
  * Why this exists (2026-12-10). The Captain said "build holistic solutions, not
  * patches" five times in one day, while the rule was already written twice: the
@@ -12,25 +12,27 @@
  * fix itself, at the point it would merge.
  *
  * What it holds. A pull request titled `fix` that touches a client surface
- * (scripts/lib/touch-map.mjs) must carry a `## Kind of problem` section:
+ * (scripts/lib/touch-map.mjs) must carry a `## Root cause` section answering
+ * three questions (the Captain's wording, 2026-12-10):
  *
- *   - Kind: the kind of problem, in one sentence, not the case.
- *   - Seen before: a count across past jobs, and where it was counted.
- *   - Variation test: a test file CHANGED IN THIS PR, and the case in it that
- *     the fix was not built from.
- *   - Typed-in values: `none`, or each flagged file with the reason its value
- *     is a fact of a firm's setup and not the answer to one case.
+ *   - Cause: the root cause in one sentence, and how many past jobs had it.
+ *   - Unseen: a test file CHANGED IN THIS PR, and the variation in it that the
+ *     fix was not built from.
+ *   - No special lists: the fix does not depend on a typed-in name, value,
+ *     matter or document (`none typed in`), or each flagged file with the
+ *     reason its value is a fact of a firm's setup and not the answer to one
+ *     case. A fix that depends on one is a patch and does not ship.
  *
  * It also reads the added lines of the diff for the shape of a patch: a quoted
  * value added to a list of aliases, overrides or special cases, and a branch
  * that compares against a typed-in name or number. On a `fix` PR each flagged
- * file must be answered on the `Typed-in values` line or the check fails; on
+ * file must be answered on the `No special lists` line or the check fails; on
  * any other client-surface PR the flags are reported and never block.
  *
- * What it cannot see, said plainly (Law 12): whether the named kind is the
- * right one, and whether the variation test is a real variation. Those belong
- * to the reviewer (`/critique`, the `/auto-build` bug review, `/code-review`),
- * whose briefs carry the same four questions. The scan is a net with known
+ * What it cannot see, said plainly (Law 12): whether the named cause is the
+ * root one, and whether the unseen test is a real variation. Those belong to
+ * the reviewer (`/critique`, the `/auto-build` bug review, `/code-review`),
+ * whose briefs carry the same three questions. The scan is a net with known
  * holes: a typed-in value in a shape it does not match passes it.
  *
  * Silent on everything else. It runs inside the required "Runtime ACs carry a
@@ -41,7 +43,7 @@
  *
  *   node scripts/fix-kind-proof.mjs --title "fix(x): ..." --body-file body.md [--base origin/main]
  *
- * @see docs/doctrine/agent-operating-doctrine.md - Law 19, rule fix-the-kind-not-the-case
+ * @see docs/doctrine/agent-operating-doctrine.md - Law 19, rule general-solution-in-code
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync, realpathSync } from 'node:fs'
@@ -53,13 +55,13 @@ export function isFixTitle(title) {
   return /^\s*fix(\([^)]*\))?!?:/i.test(String(title ?? ''))
 }
 
-const SECTION_RE = /^#{2,4}\s*Kind of problem\s*$/im
-const FIELDS = ['Kind', 'Seen before', 'Variation test', 'Typed-in values']
+const SECTION_RE = /^#{2,4}\s*Root cause\s*$/im
+const FIELDS = ['Cause', 'Unseen', 'No special lists']
 /** Words that fill a field without saying anything. */
 const PLACEHOLDER_RE = /^\s*(tbd|tba|todo|n\/a|na|none|unknown|\?+|-+|<[^>]*>|\.\.\.)?\s*$/i
 
 /**
- * The `## Kind of problem` section of a PR body, as its four fields.
+ * The `## Root cause` section of a PR body, as its three fields.
  * A field's text runs to the next field or the next heading. HTML comments
  * (the template's own guidance) are dropped first, so an unfilled template
  * reads as empty rather than as an answer.
@@ -215,34 +217,30 @@ export function scanTypedIn(files) {
 const wordCount = (text) => text.split(/\s+/).filter((w) => /[a-z]{2,}/i.test(w)).length
 
 const NO_SECTION =
-  'This is a fix on a client surface and its description has no `## Kind of problem` section. ' +
-  'A fix solves the kind of problem, not the case in front of us. Add:\n\n' +
-  '## Kind of problem\n\n' +
-  '- Kind: <the kind of problem in one sentence, not this case>\n' +
-  '- Seen before: <how many times across past jobs, and where that was counted>\n' +
-  '- Variation test: <a test file changed in this PR> covers <a case the fix was not built from>\n' +
-  '- Typed-in values: none'
+  'This is a fix on a client surface and its description has no `## Root cause` section. ' +
+  'Fix the root cause, not the symptom. Add:\n\n' +
+  '## Root cause\n\n' +
+  '- Cause: <the root cause in one sentence, and how many past jobs had it>\n' +
+  '- Unseen: <a test file changed in this PR> covers <a variation the fix was not built from>\n' +
+  '- No special lists: none typed in'
 
-/** The `Kind:` and `Seen before:` rows. */
-function checkKindAndCount(fields) {
-  const out = []
-  const kind = fields['Kind'] ?? ''
-  if (PLACEHOLDER_RE.test(kind) || kind.split(/\s+/).length < 4) {
-    out.push(
-      '`Kind:` does not name a kind of problem. Say in one sentence what kind this is, so the next case of it is recognised.'
-    )
+/** The `Cause:` row: the root cause in a sentence, with a count across past jobs. */
+function checkCause(fields) {
+  const cause = fields['Cause'] ?? ''
+  if (PLACEHOLDER_RE.test(cause) || cause.split(/\s+/).length < 4) {
+    return [
+      '`Cause:` does not name the root cause. Say it in one sentence, and how many past jobs had it, so the next case of it is recognised.',
+    ]
   }
-  const seen = fields['Seen before'] ?? ''
-  if (PLACEHOLDER_RE.test(seen) || !/\d/.test(seen) || seen.split(/\s+/).length < 3) {
-    out.push(
-      '`Seen before:` needs a count across past jobs and where it was counted (a command, a file or a report). ' +
-        'A first sighting is written as its count too, for example "1 of 84 jobs, counted with .claude/bin/lanes".'
-    )
-  }
-  return out
+  return /\d/.test(cause)
+    ? []
+    : [
+        '`Cause:` needs a count: how many past jobs had this cause, and where that was counted (a command, a file or a report). ' +
+          'A first sighting is written as its count too, for example "1 of 84 jobs, counted with .claude/bin/lanes".',
+      ]
 }
 
-/** The `Variation test:` row against the test files the PR changes. */
+/** The `Unseen:` row against the test files the PR changes. */
 function checkVariation(variation, paths) {
   // The one way out: a fix that changes only words or settings on the client
   // surface (a skill's text, a config value) has no code for a test to run, so
@@ -257,34 +255,36 @@ function checkVariation(variation, paths) {
   const named = changedTests.filter((p) => variation.includes(p))
   if (named.length === 0) {
     return [
-      '`Variation test:` must name a test file changed in this PR, by its path. ' +
+      '`Unseen:` must name a test file changed in this PR, by its path. ' +
         (changedTests.length === 0
-          ? 'This PR changes no test file: a fix must show a test on a case it was not built from.'
+          ? 'This PR changes no test file: a fix must show a test on a variation it was not built from.'
           : `Test files this PR changes: ${changedTests.slice(0, 5).join(', ')}.`),
     ]
   }
   const said = named.reduce((t, p) => t.replace(p, ' '), variation).replace(/[`*_|:;,.()[\]]/g, ' ')
   return wordCount(said) < 4
     ? [
-        '`Variation test:` names the file but not the variation. Say which case in it the fix was NOT built from.',
+        '`Unseen:` names the file but not the variation. Say which case in it the fix was NOT built from.',
       ]
     : []
 }
 
-/** The `Typed-in values:` row against the lines the scan flagged. */
+/** The `No special lists:` row against the lines the scan flagged. */
 function checkTyped(fields, hits, hitLines) {
-  if (!('Typed-in values' in fields)) {
-    return ['`Typed-in values:` is missing. Write `none`, or each flagged file and why.']
+  const typed = fields['No special lists'] ?? ''
+  if (typed.trim() === '') {
+    return [
+      '`No special lists:` is missing. Write `none typed in`, or each file that types in a name, value, matter or document and why.',
+    ]
   }
-  const typed = fields['Typed-in values'] ?? ''
   const flagged = [...new Set(hits.map((h) => h.file))]
   const unanswered = flagged.filter((file) => !typed.includes(file))
-  const bareNone = /^\s*none\b/i.test(typed)
+  const bareNone = /^\s*(none|yes|true|confirmed)\b/i.test(typed)
   if (flagged.length === 0 || (!bareNone && unanswered.length === 0)) return []
   return [
     `${hits.length} added line(s) have the shape of a patch (a value typed in for one case):\n${hitLines}\n` +
       'A fix that works only because of a typed-in name, value, matter or document does not ship. ' +
-      'Replace it with the general rule, or on the `Typed-in values:` line name each file ' +
+      'Replace it with the general rule, or on the `No special lists:` line name each file ' +
       `(${(bareNone ? flagged : unanswered).join(', ')}) and say why its value is a fact of a firm's setup and not the answer to one case.`,
   ]
 }
@@ -329,8 +329,8 @@ export function checkFixKind({ title, body, files }) {
   const { present, fields } = parseKindSection(body)
   result.blocking = present
     ? [
-        ...checkKindAndCount(fields),
-        ...checkVariation(fields['Variation test'] ?? '', paths),
+        ...checkCause(fields),
+        ...checkVariation(fields['Unseen'] ?? '', paths),
         ...checkTyped(fields, hits, hitLines),
       ]
     : [NO_SECTION]

@@ -25,7 +25,7 @@
  *   7. mechanisms under review carry a falsifiable success criterion and a
  *      review date (a mechanism that cannot be demoted is ceremony)
  *
- *   8. the rules (2026-12-10): a short set of at most ten, each naming its
+ *   8. the rules (2026-12-10): a short set of exactly seven, each naming its
  *      check and its repeat count; every law belongs to one rule; each repeat
  *      count equals its source list in docs/doctrine/rule-repeat-sources.json
  *
@@ -247,11 +247,10 @@ describe('the rules: the short set every turn receives', () => {
   >
 
   // The point of the 2026-12-10 consolidation is that the set is short enough
-  // to be read. An eleventh rule is a merge into an existing one, or a
+  // to be read. The Captain set it at seven. An eighth rule is a merge into an existing one, or a
   // deliberate change to this number.
-  it('there are between 8 and 10 rules', () => {
-    expect(rules.length).toBeGreaterThanOrEqual(8)
-    expect(rules.length).toBeLessThanOrEqual(10)
+  it('there are exactly seven rules', () => {
+    expect(rules.length).toBe(7)
   })
 
   it('rule ids are unique kebab-case and no rule shares an id with a law', () => {
@@ -308,7 +307,7 @@ describe('the rules: the short set every turn receives', () => {
 })
 
 describe('doctrine <-> primer parity (the anti-drift pin)', () => {
-  // 2026-12-10 consolidation: the ten rules are what every turn receives; the
+  // 2026-12-10 consolidation: the seven rules are what every turn receives; the
   // laws are their record and are no longer injected. The pin holds in both
   // directions: every rule line verbatim in the primer, and the primer's
   // fallback block carries exactly as many numbered lines as there are rules,

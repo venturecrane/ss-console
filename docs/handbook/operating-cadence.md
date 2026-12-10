@@ -86,7 +86,7 @@ agent to remember:
    let a plan leave plan mode without a `## Premises` table whose every row
    carries evidence.
 4. **Fresh doctrine.** The per-turn primer (`.claude/hooks/reflex-primer.sh`)
-   serves the ten operating rules from `origin/main`, labeled with commit and
+   serves the seven operating rules from `origin/main`, labeled with commit and
    age, so a rule merged to main reaches every running session on its next turn.
 
 ## End of Session

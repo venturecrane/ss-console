@@ -61,7 +61,7 @@ Step-by-step operational procedures, in two subtrees. `runbooks/hosted-agent/` h
 
 ### `docs/doctrine/` - Agent operating doctrine
 
-`agent-operating-doctrine.md` (the ten agent operating rules, and behind them the registry of laws, each with its incidents and enforcement tier), `rules-consolidation-proposal.md` (the plain-words page the Captain read before the ten rules took effect), `rule-repeat-sources.json` (the saved corrections each rule's repeat count is counted from), `wired-contract.md` (the reachability contract `/wired` produces), and `report-is-a-probe-checklist.md`.
+`agent-operating-doctrine.md` (the seven agent operating rules, and behind them the registry of laws, each with its incidents and enforcement tier), `rules-consolidation-proposal.md` (the plain-words page the Captain read and decided, rule by rule, before the seven rules took effect), `rule-repeat-sources.json` (the saved corrections each rule's repeat count is counted from), `wired-contract.md` (the reachability contract `/wired` produces), and `report-is-a-probe-checklist.md`.
 
 ### `docs/legal/` - Legal templates
 

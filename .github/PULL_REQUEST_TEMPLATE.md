@@ -10,19 +10,18 @@ https://github.com/venturecrane/crane-console/blob/main/docs/runbooks/ac-tick-wo
 
 <!-- 2-3 sentences. What changed and why. -->
 
-## Kind of problem
+## Root cause
 
 <!--
 Required when the title starts with `fix` and the change touches a client
 surface (the merge check reads it: scripts/fix-kind-proof.mjs). Delete the
-section otherwise. A fix solves the kind of problem, not the case in front of
-us.
+section otherwise. Fix the root cause, not the symptom. Review rejects a fix
+that cannot answer all three.
 -->
 
-- Kind: <!-- one sentence, no client, matter or document named -->
-- Seen before: <!-- a number across all past jobs, and how it was counted -->
-- Variation test: <!-- path of a test file this PR changes, and the case in it the fix was NOT built from -->
-- Typed-in values: <!-- none, or each file that adds one and why it is not the answer to one case -->
+- Cause: <!-- the root cause in one sentence, and how many past jobs had it (the number and how it was counted) -->
+- Unseen: <!-- path of a test file this PR changes, and the variation in it the fix was NOT built from -->
+- No special lists: <!-- "none typed in", or each file that types in a name, value, matter or document and why it is not the answer to one case. A fix that depends on one is a patch and does not ship. -->
 
 <!--
 If this PR raises or removes a spend limit, or changes what a client is told

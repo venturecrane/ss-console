@@ -54,11 +54,12 @@ name: Runtime AC proof
 #
 # FIX-KIND RULE, 2026-12-10 (Law 19). The same file list, with each file's
 # patch, goes to scripts/fix-kind-proof.mjs. A PR titled `fix` that touches a
-# client surface FAILS without a `## Kind of problem` section (the kind, a
-# count across past jobs, a test file changed in this PR and the case it was
-# not built from) and FAILS while an added line that types a value into a list
+# client surface FAILS without a `## Root cause` section answering three
+# questions (Cause: the root cause and how many past jobs had it; Unseen: a
+# test file changed in this PR and the variation it was not built from; No
+# special lists) and FAILS while an added line that types a value into a list
 # of special cases, or branches on a typed-in name or number, is not answered
-# on the section's `Typed-in values` line. The same flags on a PR not titled
+# on the section's `No special lists` line. The same flags on a PR not titled
 # fix are a WARNING. Replay over the 400 PRs merged 2026-11-13 to 2026-12-10:
 # 139 fixes on a client surface (136 already changed a test file); the scan
 # flagged 1 of them and 1 of 113 other client-surface PRs. It rides in this
@@ -158,7 +159,7 @@ jobs:
               );
             }
             // The fix-kind rule (Law 19): a fix on a client surface names the
-            // kind of problem, its count and a variation test, and answers
+            // root cause, its count and a test on an unseen variation, and answers
             // every typed-in value the diff adds. Reported only on a PR that
             // is not titled fix.
             if (files) {

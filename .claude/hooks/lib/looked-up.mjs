@@ -1,5 +1,5 @@
 /**
- * Looked up, not remembered (rule 2, read-before-you-act; Laws 4 and 10).
+ * Looked up, not remembered (rule 2, know-before-you-speak-or-act; Laws 4 and 10).
  *
  * The Captain, 2026-12-10: "rule 2 with the check". That day an agent told
  * him a message had been sent before it had been. A statement to him that
