@@ -117,7 +117,7 @@ from .transmit_verbs import dispatch_transmit
 
 KINDS = ("casefile_job", "demand_job", "drafting_job", "handover_job", "litigation_job", "medchron_job", "negotiation_job", "note_job", "message")  # fmt: skip
 #: The job kinds: each binds on its own ledger with the same rules.
-JOB_KINDS = frozenset(KINDS) - {"message"}
+JOB_KINDS: frozenset[str] = frozenset(k for k in KINDS if k != "message")
 #: The kinds that bind with no wake: their reply is sent in code by the broker's own ``job_note_send``,
 #: never by a gateway turn (a hand-over the firm's workspace delivered, handover_return.py).
 CODE_ONLY_KINDS = frozenset({"handover_job"})
