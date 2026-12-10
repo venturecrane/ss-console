@@ -165,7 +165,8 @@ def test_update_task_put_bodies_are_pinned_on_the_wire(rec: _Recorder) -> None:
 
 def test_full_replace_body_keeps_categories() -> None:
     """The job lanes' task PUT body: the merged fields, the task's categories
-    re-sent (the full replace clears what it omits), the text unstamped."""
+    re-sent (the full replace clears what it omits), the text unstamped, and a
+    completing body names its owner as the completer (Smokeball requires it)."""
     from smokeball_connector.task_update import full_replace_body
 
     cur = {"subject": "Draft responses", "matter": {"id": "m-9"}, "assignees": [{"id": "s-2"}], "categories": ["D"]}
@@ -176,6 +177,7 @@ def test_full_replace_body_keeps_categories() -> None:
         "note": "done",
         "matterId": "m-9",
         "isCompleted": True,
+        "completedByStaffId": "s-2",
         "assigneeIds": ["s-2"],
         "categories": ["D"],
     }
