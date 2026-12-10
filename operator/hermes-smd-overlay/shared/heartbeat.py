@@ -50,7 +50,7 @@ from typing import NamedTuple
 from urllib.parse import urlsplit
 
 from shared import job_lanes, seat_config
-from shared.reply_hold_reasons import REPLY_HOLD_REASONS
+from shared.reply_hold_reasons import MATTER_FILES_REVIEW_REJECTED, QUIET_HOLDS, REPLY_HOLD_REASONS
 from shared.sender_enrollment import FAILURE_OUTCOMES
 
 logger = logging.getLogger("hermes-smd-heartbeat")
@@ -694,23 +694,14 @@ MAIL_ROUTINE_SKILL = "combined-post-intake"
 #: would be a page for nothing.
 _PARTIAL_IDLE_SECONDS = 30 * 60
 
-#: The REPLY_HELD reason the reply plugin writes when SMD rejects a records
-#: reply in review (``hermes-smd-reply._review_one``).
-MATTER_FILES_REVIEW_REJECTED = "matter_files_review_rejected"
-
 #: A records-lane review row's session (``hermes-smd-reply.LANE_SESSION_PREFIX``):
 #: ``records:<job_id>``. No gateway session owns it, so its rows join the request
 #: through the job.
 RECORDS_LANE_SESSION_PREFIX = "records:"
 
-#: Holds that are NOT a person going unanswered. ``duplicate_reply``: a reply
-#: to that message already went out, and this second draft was the extra one.
-#: ``matter_files_review_rejected``: SMD itself rejected the reply in review
-#: (only ``python -m shared.matter_file_review reject``, run as root, writes
-#: it). Paging SMD about its own decision told the Captain "a check held it,
-#: reason other, no request linked" (A&P 2026-11-03 21:11 MST): the second and
-#: third pages for one deliberate act, after the limit page that asked for it.
-_REPLY_HOLDS_NOT_A_SHORTFALL = frozenset({"duplicate_reply", MATTER_FILES_REVIEW_REJECTED})
+#: Holds that are NOT a person going unanswered (``reply_hold_reasons.QUIET_HOLDS``
+#: says which and why).
+_REPLY_HOLDS_NOT_A_SHORTFALL = QUIET_HOLDS
 
 #: How long a REPLY_HELD row may stand before it is a shortfall. The redraft
 #: the hold notice asks for lands in the same turn, within seconds; three
