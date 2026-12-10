@@ -92,6 +92,24 @@ def _delivered_files(db_path: str, env: dict[str, Any]) -> list[dict[str, Any]]:
         return []
 
 
+def _matter_id(db_path: str, env: dict[str, Any]) -> str:
+    """The matter the row was handed over on: the envelope's, else the stopped job's own; "" when none."""
+    found = env.get("matter")
+    if isinstance(found, dict) and str(found.get("id") or "").strip():
+        return str(found["id"])
+    job = str(env.get("revise_of") or env.get("job_id") or "")
+    if not _ULID.match(job):
+        return ""
+    conn = sqlite3.connect(db_path, timeout=5.0)
+    try:
+        row = conn.execute("SELECT matter_id FROM drafting_jobs WHERE id = ?", (job,)).fetchone()
+    except sqlite3.Error:
+        return ""
+    finally:
+        conn.close()
+    return str(row[0]) if row and row[0] else ""
+
+
 def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
     """The open hand-over row the workspace works from. Refused unless open and the workspace's."""
     conn = _connect(db_path)
@@ -116,6 +134,8 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
         "matter_number": row["matter_number"],
         "deadline_at": row["deadline_at"],
         "envelope": env,
+        # A row with no settled matter may be answered, never filed to (the design's section 2).
+        "matter_id": _matter_id(db_path, env),
         "delivered": _delivered_files(db_path, env),
     }
 

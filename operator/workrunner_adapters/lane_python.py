@@ -73,6 +73,9 @@ NEEDED: dict[str, tuple[str, ...]] = {
         "records_contract.picks",
         "records_contract.relate",
     ),
+    # The hand-over's general kind (packs/general): the firm's pack's revision engine (docx-free, but the
+    # jobs runner's matter pulls), the one shared check before filing.
+    "handover": (*COMMON, "records_contract", "records_contract.filing_check"),
 }
 #: The work runner's kinds that are not a document class (seat_job KIND_OF): their lanes.
 LANE_OF_KIND = {
@@ -80,6 +83,7 @@ LANE_OF_KIND = {
     "revise_medical_chronology": "chron",
     "negotiation_offers": "negotiation",
     "matter_documents": "records",
+    "as_asked": "handover",
 }
 
 

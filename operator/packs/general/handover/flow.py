@@ -64,9 +64,15 @@ should see that does not stop the work. No findings: {"findings": []}.
 """
 
 
+#: The name each read is laid out under in the run's inputs folder (the briefs name them).
+AS = {"request": "request", "matter_files": "matter", "delivered": "delivered", "firm_base": "base",
+      "examples": "examples", "rules": "rules.txt"}  # fmt: skip
+
+
 def _reads(ctx: Ctx) -> list[dict[str, Any]]:
+    """Every read the job has: a revision's delivered documents only when it was given some."""
     matter = {"matter": ctx.inputs()["matter"]}
-    return [{"source": s, "query": matter, "as": s.replace("_files", "")} for s in READS]
+    return [{"source": s, "query": matter, "as": AS[s]} for s in READS if _path(ctx, s) is not None]
 
 
 def _path(ctx: Ctx, target: str) -> Path | None:

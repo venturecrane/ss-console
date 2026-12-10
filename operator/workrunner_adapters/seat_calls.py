@@ -52,7 +52,8 @@ code, so no seat release is needed:
   ``message_ref`` (its internetMessageId), read only.
 
 Every op answers ``{"ok": bool, ...}`` with an ``error`` code when not ok, and
-is logged as its op and that code only. A medical chronology's own are in seat_chron.py.
+is logged as its op and that code only. A medical chronology's own are in seat_chron.py; a hand-over's in
+seat_handover.py.
 """
 
 from __future__ import annotations
@@ -78,6 +79,7 @@ from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
 from workrunner_adapters.seat_errors import error_code as error_code
 from workrunner_adapters.seat_errors import shown_name, why_not_read
 from workrunner_adapters.seat_errors import transient as transient
+from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, NegotiationOps
 from workrunner_adapters.seat_scripts import (
     LIBRARY_SCRIPT,
@@ -90,7 +92,12 @@ from workrunner_adapters.seat_scripts import (
 SeatCall = Callable[[str, dict[str, Any]], dict[str, Any]]
 #: The ops that only read the seat, asked again READ_TRIES times READ_PAUSE_S apart when the connection fails (a
 #: first read failed once on the twin, 2026-12-06). A write (file, stop, deliver, ask) is asked once: it may have landed.
-READS = frozenset("envelope pull_files pull_matter library rules read_sha".split()) | CHRON_READS | NEGOTIATION_READS
+READS = (
+    frozenset("envelope pull_files pull_matter library rules read_sha".split())
+    | CHRON_READS
+    | NEGOTIATION_READS
+    | HANDOVER_READS
+)
 READ_TRIES = 3
 READ_PAUSE_S = 10.0
 
@@ -132,7 +139,7 @@ def library_name(key: str, n: int, entry: dict[str, Any]) -> str:
     return f"example - {word(entry.get('set_type'), 'any set')} - {whose} - {n}.docx"
 
 
-class RealSeat(ChronOps, NegotiationOps):
+class RealSeat(ChronOps, NegotiationOps, HandoverOps):
     """The seat, from a client workspace, as the ops user (its seat token in FLY_API_TOKEN)."""
 
     def __init__(
