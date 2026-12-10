@@ -24,7 +24,9 @@ def test_a_delivery_is_recorded_then_its_reply_sent_by_the_broker(tmp_path) -> N
     """FALSIFIER: drop the job_note_send call and the firm is never told."""
     path = tmp_path / "d.json"
     path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "answer": [{"x": 1}]}))
-    request, calls = _broker({"handover_deliver": {"ok": True, "delivered": True}, "job_note_send": {"ok": True, "outcome": "sent"}})
+    request, calls = _broker(
+        {"handover_deliver": {"ok": True, "delivered": True}, "job_note_send": {"ok": True, "outcome": "sent"}}
+    )
     out = handover_seat.run(["deliver", str(path)], request)
     assert out == {"ok": True, "delivered": True, "already": False, "reply": "sent"}
     assert [c["action"] for c in calls] == ["handover_deliver", "job_note_send"]
