@@ -1,0 +1,30 @@
+import sys, re, zipfile, collections
+from lxml import etree
+W="http://schemas.openxmlformats.org/wordprocessingml/2006/main"; NS={"w":W}
+def q(t): return f"{{{W}}}{t}"
+def clean(el):
+    if el is None: return ""
+    el=etree.fromstring(etree.tostring(el))
+    for s in el.findall(".//w:sectPr",NS): s.getparent().remove(s)
+    for x in el.iter():
+        for a in list(x.attrib):
+            if "rsid" in a: del x.attrib[a]
+    for tag in ("noProof","lang","bCs","iCs","szCs"):
+        for x in el.findall(".//w:"+tag,NS): x.getparent().remove(x)
+    s=re.sub(r' xmlns:\w+="[^"]+"','',etree.tostring(el).decode()).replace("<w:rPr/>","")
+    return "" if s in ("<w:rPr></w:rPr>","<w:pPr></w:pPr>","<w:pPr/>") else s
+def sigs(path):
+    root=etree.fromstring(zipfile.ZipFile(path).read("word/document.xml")); out=[]
+    for p in root.find("w:body",NS).iter(q("p")):
+        txt="".join(t.text or "" for t in p.iter(q("t"))).strip()
+        rs=sorted({clean(r.find("w:rPr",NS)) for r in p.iter(q("r")) if "".join(t.text or "" for t in r.iter(q("t"))).strip()})
+        pb=bool(p.findall(".//w:br[@w:type='page']",NS))
+        role="blank" if not txt else ("label" if re.match(r"(REQUEST|SPECIAL INTERROGATORY).*NO\.",txt) else ("caps" if txt.isupper() else "text"))
+        out.append((role,(clean(p.find("w:pPr",NS)),tuple(rs),pb)))
+    return out
+ref={('',(),True)}
+for r in sys.argv[2:]: ref|={s for _,s in sigs(r)}
+bad=collections.Counter(); first={}
+for i,(role,s) in enumerate(sigs(sys.argv[1])):
+    if s not in ref: bad[role]+=1; first.setdefault(role,[]).append(i)
+print("offenders:", dict(bad), {k:v[:12] for k,v in first.items()})
