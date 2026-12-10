@@ -123,6 +123,31 @@ def cut_pages(
     return _cut([(path, pages, int(row["page_count"]))], dest, tools, photo)
 
 
+def cut_files(
+    records: Path,
+    dest_dir: Path,
+    pieces: list[dict[str, Any]],
+    tools: PdfTools,
+    photo: Callable[[Path, Path], None] = photo_pdf,
+) -> Path:
+    """A PDF of pages of several laid-out files, one after another (a chronology's exhibit of one provider's
+    records, packs/law_ca/chronology/exhibits.py): each piece ``{file, pages}``, cut once per pieces and kept
+    in ``dest_dir``, as ``cut_pages`` keeps one file's. Raises KeyError for a file the manifest does not hold,
+    before anything is cut."""
+    rows = []
+    for piece in pieces:
+        found = _row(records, str(piece.get("file") or ""))
+        if found is None:
+            raise KeyError("no such file in the records")
+        rows.append((found, [int(p) for p in piece.get("pages") or []]))
+    key = hashlib.sha256(json.dumps([[_key(row), pages] for (row, _p), pages in rows]).encode()).hexdigest()[:24]
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / f"cut-{key}.pdf"
+    if dest.is_file():
+        return dest
+    return _cut([(path, pages, int(row["page_count"])) for (row, path), pages in rows], dest, tools, photo)
+
+
 def cut_pieces(
     pieces: list[Piece], dest: Path, tools: PdfTools, photo: Callable[[Path, Path], None] = photo_pdf
 ) -> Path:

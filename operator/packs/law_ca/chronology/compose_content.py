@@ -5,19 +5,19 @@ Limitations" (bullets: files and pages, unreadable or image-read pages, notes); 
 lines only); "2. Past Treatment History" (Medical Provider | Treatment Period | Visits | Reference); "3.
 Diagnostic Highlights" (ICD Code | Description | First Diagnosed | Reference); "4. Medical Summary" (two
 columns, no header row: the date and the provider; the visit's labelled paragraphs, cited "(Exhibit N - p.
-M)"); "5. Exhibit List" (Exhibit No. | Description, one row per file).
+M)"); "5. Exhibit List" (Exhibit No. | Description, one row per exhibit).
 
 The visits live in the MEDICAL SUMMARY, one row per visit. Everything here is code's; the composer only lays
 it out and writes the prose the sections carry around it, and ``compose_check`` holds it to this:
 
 * ``visits``: each visit in date order (undated last): its left cell (date, provider) and its entry's
   paragraphs with their citations turned into exhibit citations. A page cited is ``Exhibit N - p. M``, N the
-  exhibit its file was cut into and M the page's place in that exhibit (an exhibit holds only the cited pages
-  of its file, in order, across its parts);
+  exhibit of its file's provider and M the page's place in that exhibit (an exhibit holds every page of each
+  of the provider's cited files, in order, across its parts; exhibits.py);
 * ``gaps``: the Treatment Timeline's lines, a gap wherever two consecutive dated visits are more than
   ``GAP_DAYS`` apart (or the base's or examples' own stated threshold);
 * ``history``: one Past Treatment History row per provider: first to last date, visit count, exhibits;
-* ``exhibit_rows``: one Exhibit List row per file;
+* ``exhibit_rows``: one Exhibit List row per exhibit, its title after the number;
 * ``record_counts``: the counts the Records Reviewed section may state.
 """
 
@@ -25,13 +25,13 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import update, values
+from packs.law_ca.chronology import exhibits as X, update, values
 from packs.law_ca.chronology.facts.numbers import CITES, cite_text, cites_of
 from packs.law_ca.chronology.visit_revise import _sections
 from packs.law_ca.chronology.visit_write import NO_DATE
+from records_contract import exhibits as EX
 
 #: The marks the cite step puts at the end of a row's summary: one or more bracketed notes.
 _MARKS = re.compile(r"(?:\s*\[[^\[\]]+\])+\s*$")
@@ -60,17 +60,24 @@ def gap_lines(dates: list[str], threshold: int | None, incident: str | None) -> 
     return out
 
 
+def _pairs(x: dict[str, Any]) -> list[tuple[str, int]]:
+    """The (file, page) an exhibit part holds, in order: ``[file, page]`` pairs (one exhibit per provider), or
+    one file's pages (a result saved before 2026-12-10)."""
+    return [(str(p[0]), int(p[1])) if isinstance(p, list) else (str(x["file"]), int(p)) for p in x["pages"]]
+
+
 def exhibit_pages(exhibits: list[dict[str, Any]]) -> dict[tuple[str, int], tuple[int, int]]:
-    """Each cited (file, page) to (exhibit number, its page in that exhibit), parts counted as one exhibit."""
+    """Each (file, page) an exhibit holds to (exhibit number, its page in that exhibit), parts counted as one
+    exhibit, in the order the parts were made."""
     out: dict[tuple[str, int], tuple[int, int]] = {}
+    count: dict[int, int] = {}
     for x in exhibits:
-        m = re.match(r"Exhibit (\d+)", x["name"])
-        if m is None:
+        n = EX.number_of(str(x["name"]))
+        if n is None:
             continue
-        n = int(m[1])
-        have = sum(1 for (f, _), (k, _) in out.items() if f == x["file"] and k == n)
-        for i, p in enumerate(x["pages"], start=have + 1):
-            out[(x["file"], int(p))] = (n, i)
+        for pair in _pairs(x):
+            count[n] = count.get(n, 0) + 1
+            out[pair] = (n, count[n])
     return out
 
 
@@ -124,13 +131,9 @@ def history(rows: list[dict[str, Any]]) -> list[list[str]]:
 
 
 def exhibit_rows(exhibits: list[dict[str, Any]]) -> list[list[str]]:
-    """One Exhibit List row per file: its number and the file it was cut from."""
-    seen: dict[int, str] = {}
-    for x in exhibits:
-        m = re.match(r"Exhibit (\d+)", x["name"])
-        if m is not None:
-            seen.setdefault(int(m[1]), Path(x["file"]).stem)
-    return [[str(n), stem] for n, stem in sorted(seen.items())]
+    """One Exhibit List row per exhibit: its number and its title after the number (the old route's row,
+    ``jobs/medchron/update/collect.py``), off the same exhibit records the files are named and cited from."""
+    return [[str(n), EX.list_description(t)] for n, t in sorted(X.titles(exhibits).items())]
 
 
 def record_counts(records: dict[str, Any]) -> list[str]:

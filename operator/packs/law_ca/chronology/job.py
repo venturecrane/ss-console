@@ -259,7 +259,7 @@ class Chronology:
             "check": visit_write.check_visits,
             "measure": measure.measure_step,
             "cite": lambda ctx: finish.cite_step(ctx, self.words),
-            "exhibits": lambda ctx: finish.exhibits_step(ctx, self.words),
+            "exhibits": finish.exhibits_step,
             "compose": compose.compose_step,
             "file": lambda ctx: filing.file_step(ctx, self.words),
         }

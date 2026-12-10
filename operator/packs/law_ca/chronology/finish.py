@@ -242,7 +242,8 @@ def cite_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
     )
 
 
-def exhibits_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
+def exhibits_step(ctx: Ctx) -> Outcome:
+    """One exhibit per provider, the firm's standard (exhibits.py): every page of each cited file."""
     rows = ctx.result_of("cite")["rows"]
     start = 1
     if ctx.inputs().get("revise") is True:
@@ -255,4 +256,5 @@ def exhibits_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
             n for p in folder.iterdir() if p.suffix.lower() == ".docx" for n, _ in CC.listed_exhibits(p.read_bytes())
         ]
         start = max([exhibits.first_number(names), *(n + 1 for n in listed)])
-    return Done(exhibits.make(ctx, _matter(ctx), rows, words, start))
+    whole = {f["file"]: [int(p["page"]) for p in f["pages"]] for f in ctx.result_of("pages")["inventory"]}
+    return Done(exhibits.make(ctx, _matter(ctx), rows, written(ctx)["entries"], whole, start))

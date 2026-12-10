@@ -1,6 +1,7 @@
 """The exhibits keep nothing twice (2026-12-07): once an exhibit part is kept, its cut is removed; a cut too
 large to keep is removed once its halves are asked for; a cut the Doorway refuses is halved, and a single
-page it refuses is named as too large. Made-up cuts only."""
+page it refuses is named as too large. Made-up cuts only. The exhibits' shape (one per provider) is
+test_chronology_provider_exhibits.py's."""
 
 from __future__ import annotations
 
@@ -11,8 +12,20 @@ import pytest
 
 from packs.law_ca.chronology import exhibits
 
-NAMES = {"exhibit": "Exhibit {number} - {file}.pdf", "exhibit_part": "Exhibit {number} - {file} (part {part}).pdf"}
-ROWS = [{"cites": [{"file": "Ortho.pdf", "page": p} for p in (1, 2, 3, 4)]}]
+ROWS = [{"entries": ["v1"], "date": "2025-03-04", "cites": [{"file": "Ortho.pdf", "page": p} for p in (1, 2, 3, 4)]}]
+ENTRIES = [
+    {"id": "v1", "provider": "Ortho Clinic", "date": "2025-03-04"},
+    {"id": "v2", "provider": "Bill Co", "date": "2025-04-01"},
+]
+ORTHO = "Exhibit 1 - Ortho Clinic - 03-04-2025 - 03-04-2025 (Medical Records)"
+
+
+def _make(ctx: Any, rows: list[dict[str, Any]] = ROWS, start: int = 1) -> dict[str, Any]:
+    return exhibits.make(ctx, "M-1", rows, ENTRIES, {}, start)
+
+
+def _pages(made: dict[str, Any]) -> list[list[int]]:
+    return [[p for _f, p in e["pages"]] for e in made["exhibits"]]
 
 
 class Ctx:
@@ -27,10 +40,11 @@ class Ctx:
 
     def read(self, target: str, query: dict[str, Any]) -> dict[str, Any]:
         assert target == "cut_pages"
-        if any(p in self.refuse for p in query["pages"]):
+        pages = [p for piece in query.get("pieces") or [query] for p in piece["pages"]]
+        if any(p in self.refuse for p in pages):
             raise RuntimeError("ValueError: cut_oversize: 1 of 4 pages came out at 9 bytes, past 8")
         out = self.tmp / "cuts" / f"cut-{len(self.cuts)}.pdf"
-        out.write_bytes(b"x" * self.per_page * len(query["pages"]))
+        out.write_bytes(b"x" * self.per_page * len(pages))
         self.cuts.append(out)
         return {"path": str(out)}
 
@@ -45,9 +59,9 @@ class Ctx:
 
 def test_a_kept_exhibits_cut_and_its_scratch_copy_are_removed(tmp_path: Path) -> None:
     ctx = Ctx(tmp_path)
-    got = exhibits.make(ctx, "M-1", ROWS, NAMES, 1)
-    assert [e["name"] for e in got["exhibits"]] == ["Exhibit 1 - Ortho.pdf"]
-    assert len(ctx.kept["Exhibit 1 - Ortho.pdf"]) == 400
+    got = _make(ctx)
+    assert [e["name"] for e in got["exhibits"]] == [f"{ORTHO}.pdf"]
+    assert len(ctx.kept[f"{ORTHO}.pdf"]) == 400
     assert [p for p in ctx.cuts if p.exists()] == [] and list((tmp_path / "scratch").iterdir()) == []
 
 
@@ -56,15 +70,15 @@ def test_a_cut_too_large_to_keep_is_removed_once_its_halves_are_cut(
 ) -> None:
     monkeypatch.setattr(exhibits, "MAX_KEPT_BYTES", 250)
     ctx = Ctx(tmp_path)
-    got = exhibits.make(ctx, "M-1", ROWS, NAMES, 1)
-    assert [e["pages"] for e in got["exhibits"]] == [[1, 2], [3, 4]]
+    got = _make(ctx)
+    assert _pages(got) == [[1, 2], [3, 4]]
     assert [p for p in ctx.cuts if p.exists()] == []  # the four-page cut and both halves: all gone
 
 
 def test_a_cut_the_doorway_refuses_is_halved_and_a_refused_page_is_named(tmp_path: Path) -> None:
     ctx = Ctx(tmp_path, refuse=(3,))
-    got = exhibits.make(ctx, "M-1", ROWS, NAMES, 1)
-    assert [e["pages"] for e in got["exhibits"]] == [[1, 2], [4]]
+    got = _make(ctx)
+    assert _pages(got) == [[1, 2], [4]]
     assert got["too_large"] == [{"file": "Ortho.pdf", "page": 3, "reason": "too_large"}]
 
 
@@ -74,16 +88,19 @@ def test_any_other_refused_read_is_not_taken_for_a_large_cut(tmp_path: Path) -> 
             raise RuntimeError("KeyError: pages outside the file")
 
     with pytest.raises(RuntimeError, match="pages outside"):
-        exhibits.make(Broken(tmp_path), "M-1", ROWS, NAMES, 1)
+        _make(Broken(tmp_path))
 
 
-def test_parts_are_numbered_over_the_cuts_made_and_a_file_with_none_takes_no_exhibit_number(tmp_path: Path) -> None:
+def test_parts_are_numbered_over_the_cuts_made_and_a_provider_with_none_takes_no_exhibit_number(
+    tmp_path: Path,
+) -> None:
     # Review 2026-12-07: a refusal inside a split left "(part 1)" and "(part 3)" with no part 2, and a file
     # whose only cited page was refused still used a number, so the firm saw Exhibit 2 then Exhibit 4.
+    entries = [*ENTRIES, {"id": "v3", "provider": "Photo Lab", "date": "2025-03-10"}]
     rows = [
-        {"cites": [{"file": "Ortho.pdf", "page": p} for p in (6, 7, 8)]},
-        {"cites": [{"file": "Photo.pdf", "page": 9}]},
-        {"cites": [{"file": "Bill.pdf", "page": 1}]},
+        {"entries": ["v1"], "date": "2025-03-04", "cites": [{"file": "Ortho.pdf", "page": p} for p in (6, 7, 8)]},
+        {"entries": ["v3"], "date": "2025-03-10", "cites": [{"file": "Photo.pdf", "page": 9}]},
+        {"entries": ["v2"], "date": "2025-04-01", "cites": [{"file": "Bill.pdf", "page": 1}]},
     ]
 
     class Refusing(Ctx):
@@ -92,13 +109,13 @@ def test_parts_are_numbered_over_the_cuts_made_and_a_file_with_none_takes_no_exh
                 raise RuntimeError("ValueError: cut_oversize: came out past its pages")
             return super().read(target, query)
 
-    got = exhibits.make(Refusing(tmp_path), "M-1", rows, NAMES, 1)
+    got = exhibits.make(Refusing(tmp_path), "M-1", rows, entries, {}, 1)
     assert [e["name"] for e in got["exhibits"]] == [
-        "Exhibit 1 - Ortho (part 1).pdf",
-        "Exhibit 1 - Ortho (part 2).pdf",
-        "Exhibit 2 - Bill.pdf",
+        f"{ORTHO} (part 1).pdf",
+        f"{ORTHO} (part 2).pdf",
+        "Exhibit 2 - Bill Co - 04-01-2025 - 04-01-2025 (Medical Records & Bills).pdf",
     ]
-    assert [(e["file"], e["pages"]) for e in got["exhibits"]] == [
+    assert [(e["file"], [p for _f, p in e["pages"]]) for e in got["exhibits"]] == [
         ("Ortho.pdf", [6]),
         ("Ortho.pdf", [8]),
         ("Bill.pdf", [1]),
@@ -110,7 +127,7 @@ def test_parts_are_numbered_over_the_cuts_made_and_a_file_with_none_takes_no_exh
 
 
 def test_a_split_with_one_part_made_is_named_as_a_whole_exhibit(tmp_path: Path) -> None:
-    rows = [{"cites": [{"file": "Ortho.pdf", "page": p} for p in (6, 7)]}]
+    rows = [{"entries": ["v1"], "date": "2025-03-04", "cites": [{"file": "Ortho.pdf", "page": p} for p in (6, 7)]}]
 
     class Refusing(Ctx):
         def read(self, target: str, query: dict[str, Any]) -> dict[str, Any]:
@@ -118,8 +135,8 @@ def test_a_split_with_one_part_made_is_named_as_a_whole_exhibit(tmp_path: Path) 
                 raise RuntimeError("ValueError: cut_oversize: came out past its pages")
             return super().read(target, query)
 
-    assert [e["name"] for e in exhibits.make(Refusing(tmp_path), "M-1", rows, NAMES, 3)["exhibits"]] == [
-        "Exhibit 3 - Ortho.pdf"
+    assert [e["name"] for e in _make(Refusing(tmp_path), rows, 3)["exhibits"]] == [
+        "Exhibit 3 - Ortho Clinic - 03-04-2025 - 03-04-2025 (Medical Records).pdf"
     ]
 
 

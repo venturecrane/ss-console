@@ -337,6 +337,9 @@ ACCEPTED_ACTION_TYPES = frozenset(
         # The lane gate's same-state note on a waiting chronology, or its clearing
         # (operator/workspace_broker/medchron_take.py LANE_HELD_AUDIT_TYPE).
         "MEDCHRON_JOB_LANE_HELD",
+        # Files SMD added by hand to a delivered chronology (its missing exhibits, 2026-12-10), kept as an
+        # addition to the delivery (operator/workspace_broker/medchron_addition.py ADDED_AUDIT_TYPE).
+        "MEDCHRON_DELIVERY_ADDED",
         # SMD's root-only bookkeeping of what a chronology covers: a pre-record
         # chronology's coverage or its units registered, and coverage recomputed
         # (operator/workspace_broker/medchron_verbs.py).

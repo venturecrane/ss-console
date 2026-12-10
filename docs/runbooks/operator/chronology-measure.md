@@ -48,7 +48,12 @@ filed (`compose_check.py`):
   incident date. With no value set, or no incident date, no gap line is stated. Each line is set as the base
   sets its own gap line, or else centered, bold 9 pt, with space and a thin rule above and below;
 - Past Treatment History (one row per provider: first to last date, visits, exhibits) and the Exhibit List (one
-  row per file) are exactly code's rows;
+  row per exhibit, its title after the number) are exactly code's rows. There is one exhibit per provider, its
+  whole records in date order, numbered by the provider's first date and titled `Exhibit N - <Provider> -
+  MM-DD-YYYY - MM-DD-YYYY (<Record Type>)`, as the old route made them (`records_contract/exhibits.py`, one copy
+  for both). Before filing, code holds the chronology (`exhibits_missing`) when no exhibit was made, a title
+  lacks a date, a citation is not written `(Exhibit N - p. X)` or names a page no filed exhibit holds, or the
+  Exhibit List differs from the filed titles or lists an exhibit never cited;
 - Diagnostic Highlights states only ICD codes and dates the job's rows state. With no ICD code in the records,
   the table is left as the base has it, with a note;
 - Records Reviewed states only code's counts, and no placeholder text is left.

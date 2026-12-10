@@ -9,8 +9,7 @@ notes_file = "Medical Chronology - Review Notes.docx"
 notes_file_update = "Medical Chronology - Review Notes (added records).docx"
 worksheet_file = "Medical Chronology - Billing Worksheet.docx"
 worksheet_file_update = "Medical Chronology - Billing Worksheet (added records).docx"
-exhibit = "Exhibit {number} - {file}.pdf"
-exhibit_part = "Exhibit {number} - {file} (part {part}).pdf"
+# The exhibits' names are the firm's standard, written once for both routes (records_contract/exhibits.py).
 
 mark_from_image = "[Read from the page image.]"
 mark_unconfirmed = "[Not confirmed against {source}: check this entry against its page.]"

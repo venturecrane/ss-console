@@ -54,7 +54,8 @@ def _records(ctx: Ctx) -> dict[str, Any]:
     }
 
 
-def _delivered(ctx: Ctx, written: dict[str, Any]) -> bytes | None:
+def delivered_now(ctx: Ctx, written: dict[str, Any]) -> bytes | None:
+    """The delivered chronology as it stands on the matter now (an update); None for a new chronology."""
     if ctx.inputs().get("revise") is not True:
         return None
     folder = Path(str(ctx.read("delivered", _matter(ctx))["path"]))
@@ -137,7 +138,7 @@ def compose_step(ctx: Ctx) -> Outcome:
     base_dir = Path(str(ctx.read("firm_base", _matter(ctx))["path"]))
     base = next((p.read_bytes() for p in sorted(base_dir.iterdir()) if p.suffix.lower() == ".docx"), b"")
     try:
-        delivered = _delivered(ctx, finish.written(ctx))
+        delivered = delivered_now(ctx, finish.written(ctx))
         inputs = _inputs(ctx, base, delivered)
         exp = expected(ctx, inputs, base, delivered)
     except (table.TableError, OSError, KeyError, ValueError) as exc:  # the delivered chronology cannot be read
@@ -163,4 +164,4 @@ def compose_step(ctx: Ctx) -> Outcome:
     return Done({"document": common.ref(kept), "refused_first": first, "repaired": bool(first), "usage_micros": spent})
 
 
-__all__ = ["ANSWER", "STOP", "compose_step", "expected"]
+__all__ = ["ANSWER", "STOP", "compose_step", "delivered_now", "expected"]

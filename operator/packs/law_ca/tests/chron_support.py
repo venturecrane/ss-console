@@ -461,7 +461,8 @@ class Ctx:
             return {"path": str(seen if seen.is_file() else folder / f"page-{query['page']:02d}.txt")}
         if target == "cut_pages":
             out = self.tmp / f"cut-{len(self.reads)}.pdf"
-            out.write_bytes(b"%PDF " + json.dumps(query, sort_keys=True).encode() + b"x" * 50 * len(query["pages"]))
+            count = sum(len(p["pages"]) for p in query.get("pieces") or [query])  # one file's pages, or several
+            out.write_bytes(b"%PDF " + json.dumps(query, sort_keys=True).encode() + b"x" * 50 * count)
             return {"path": str(out)}
         raise KeyError(target)
 

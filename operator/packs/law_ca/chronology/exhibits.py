@@ -1,21 +1,35 @@
-"""The exhibits: one PDF per records file, of exactly the pages the chronology cites from it.
+"""The exhibits, in the firm's standard: one per provider, holding that provider's whole records in date order.
 
-Code chooses the pages (the cited pages of the client's, in page order); the seat's driver cuts them, since
-the pack may not import a PDF library: the Doorway's ``cut_pages`` read gives the path of a PDF of just
-those pages. Code keeps it by path (the bytes never cross the pipe). A cut larger than a step may keep is
-cut again in two halves, and again, until each part fits; a single page larger than that is not made and
-is named in the review notes.
+The standard the firm was delivered on every chronology through 2026-12-07 (the old route's
+``jobs/stages/exhibits.py``), named, numbered and typed by the one copy both routes share,
+``records_contract.exhibits``:
 
-Exhibits are numbered in the order their files are first cited. An update numbers on from the highest
-exhibit number already in the delivered folder.
+* ONE EXHIBIT PER PROVIDER. A cited file's provider is the provider of the visits that cite it (the most
+  citations, then the earliest visit); a file whose citing visits name no provider is exhibited under
+  ``Unattributed Records``. Every page of every cited file goes in, not only the pages cited: the firm reads
+  an exhibit as the provider's record set. A provider's files go in by the date of the first visit that cites
+  each one, then in the order the chronology first cites them.
+* NUMBERED BY EACH PROVIDER'S FIRST DATE (undated last). An update numbers on from the highest exhibit number
+  already delivered.
+* TITLED ``Exhibit <n> - <Provider> - <MM-DD-YYYY> - <MM-DD-YYYY> (<Record Type>).pdf``.
+* A CITATION is ``(Exhibit <n> - p. <page within the exhibit>)``: each exhibit keeps the (file, page) it holds
+  in order (``pages``), and compose_content counts a page's place from it.
+
+The workspace's first cut made one exhibit per FILE, holding only the cited pages and named by the file, and on
+a real job filed none at all (2026-12-10: the firm's partner wrote that the chronology came with no exhibits).
+The file step now holds a chronology whose citations no filed exhibit holds (``missing``).
+
+Code chooses the pages; the seat's driver cuts them, since the pack may not import a PDF library: the
+Doorway's ``cut_pages`` read gives the path of a PDF of just those pages, one file's (``{matter, file,
+pages}``) or several files' one after another (``{matter, pieces: [{file, pages}, ...]}``). Code keeps it by
+path (the bytes never cross the pipe). A cut larger than a step may keep is cut again in two halves, and again,
+until each part fits; each part is the exhibit's ``(part k)``, its pages counted on from the part before. A
+single page too large, or one the Doorway refuses to cut, is not made and is named in the review notes.
 
 Nothing is kept twice: a cut is laid into the step's scratch folder as a link to the Doorway's file (a copy
-only where a link cannot be made), and once the exhibit part is kept the cut is removed, as is a cut too
-large to keep once its halves are asked for (a real matter's cuts filled a workspace volume, 2026-12-07). A
-resume asks for the cuts again and the Doorway makes them again: no paid call, the pages' copying alone. A
-cut the Doorway refuses (one that came out larger than its pages can weigh, or a file that could not be cut:
-not a PDF, cut short) is halved like one too large to keep, and a single page refused is named in the review
-notes with its reason; the job goes on.
+only where a link cannot be made), and once the exhibit part is kept the cut is removed, as is a cut too large
+to keep once its halves are asked for (a real matter's cuts filled a workspace volume, 2026-12-07). A resume
+asks for the cuts again and the Doorway makes them again: no paid call, the pages' copying alone.
 """
 
 from __future__ import annotations
@@ -23,27 +37,72 @@ from __future__ import annotations
 import os
 import re
 import shutil
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from packs.law_ca.chronology.facts.numbers import expand
+from packs.law_ca.exhibits import pieces_of
+from records_contract import exhibits as EX
 from workrunner.api import MAX_KEPT_BYTES
 
-_NUMBERED = re.compile(r"^Exhibit (\d+)\b")
-
-
-def cited_pages(rows: list[dict[str, Any]]) -> dict[str, list[int]]:
-    """Each cited file with its cited pages, files in first-cited order."""
-    out: dict[str, set[int]] = {}
-    for row in rows:
-        for c in row["cites"]:
-            out.setdefault(c["file"], set()).add(int(c["page"]))
-    return {f: sorted(p) for f, p in out.items()}
+#: A page of an exhibit: the file it is from and its page there.
+Pair = tuple[str, int]
 
 
 def first_number(delivered_names: list[str]) -> int:
     """The number the first new exhibit takes: one past the highest already delivered."""
-    found = [int(m.group(1)) for n in delivered_names if (m := _NUMBERED.match(n))]
+    found = [n for name in delivered_names if (n := EX.number_of(name)) is not None]
     return max(found, default=0) + 1
+
+
+def _provider_of(votes: Counter[str], firsts: dict[str, str]) -> str:
+    """A file's provider: the one most of its citations name, then the one whose citing visit is earliest."""
+    named = [p for p in votes if p]
+    if not named:
+        return EX.UNATTRIBUTED
+    return min(named, key=lambda p: (-votes[p], firsts.get(p) or "9999-99-99", p))
+
+
+def plan(
+    rows: list[dict[str, Any]], entries: list[dict[str, Any]], pages_of: dict[str, list[int]]
+) -> list[dict[str, Any]]:
+    """The exhibits to make, in number order (numbers not yet given): each ``{provider, dates, files, pages}``.
+
+    ``rows``: the cite step's rows (each its visit ``entries`` and its ``cites``); ``entries``: the visits, each
+    its ``id``, ``provider`` and ``date``; ``pages_of``: every page of each records file (a file not listed
+    is exhibited by its cited pages alone)."""
+    by_id = {e["id"]: e for e in entries}
+    votes: dict[str, Counter[str]] = {}
+    firsts: dict[str, dict[str, str]] = {}
+    dates: dict[str, set[str]] = {}
+    cited: dict[str, set[int]] = {}
+    for row in rows:
+        visit = by_id.get(row["entries"][0]) if row.get("entries") else None
+        provider = str((visit or {}).get("provider") or "").strip()
+        when = str(row.get("date") or (visit or {}).get("date") or "")
+        for c in row["cites"]:
+            f = str(c["file"])
+            votes.setdefault(f, Counter())[provider] += 1
+            cited.setdefault(f, set()).add(int(c["page"]))
+            if when:
+                dates.setdefault(f, set()).add(when)
+                mine = firsts.setdefault(f, {})
+                mine[provider] = min(mine.get(provider) or when, when)
+    groups: dict[str, list[str]] = {}
+    for f in cited:
+        groups.setdefault(_provider_of(votes[f], firsts.get(f, {})), []).append(f)
+    first_of = {p: min((d for f in fs for d in dates.get(f, ())), default="") for p, fs in groups.items()}
+    out = []
+    for provider in EX.order(first_of):
+        # By each file's first date, then in the order the chronology first cites them (the old route's order:
+        # a file's first date, then its first-cited exhibit number).
+        seen = list(cited)
+        files = sorted(groups[provider], key=lambda f: (min(dates.get(f) or {"9999-99-99"}), seen.index(f)))
+        pairs = [(f, p) for f in files for p in (pages_of.get(f) or sorted(cited[f]))]
+        out.append({"provider": provider, "dates": sorted({d for f in files for d in dates.get(f, ())}),
+                    "files": files, "pages": pairs, "cited": {(f, p) for f in files for p in cited[f]}})  # fmt: skip
+    return out
 
 
 #: The codes of the Doorway's refusals of a cut, and the reason each gives a page the notes name: a cut
@@ -56,26 +115,32 @@ def _refusal(exc: Exception) -> str | None:
     return next((reason for code, reason in REFUSED_CUTS.items() if code in str(exc)), None)
 
 
-def _cut(ctx: Any, matter: str, file: str, pages: list[int]) -> list[tuple[list[int], Path | None, str]]:
-    """The PDF parts of ``pages``, each within the keep ceiling, as (pages, file, reason). A single page
+def _query(matter: str, pairs: list[Pair]) -> dict[str, Any]:
+    """The ``cut_pages`` read of ``pairs``: one file's form when they are one file's, else its pieces."""
+    pieces = pieces_of(pairs)
+    return {"matter": matter, **pieces[0]} if len(pieces) == 1 else {"matter": matter, "pieces": pieces}
+
+
+def _cut(ctx: Any, matter: str, pairs: list[Pair]) -> list[tuple[list[Pair], Path | None, str]]:
+    """The PDF parts of ``pairs``, each within the keep ceiling, as (pairs, file, reason). A single page
     over it, or one the Doorway refuses to cut, comes back alone with its reason (and no file for a refused
     one). A cut halved is removed first."""
     reason = "too_large"
     try:
-        got: Path | None = Path(str(ctx.read("cut_pages", {"matter": matter, "file": file, "pages": pages})["path"]))
+        got: Path | None = Path(str(ctx.read("cut_pages", _query(matter, pairs))["path"]))
     except Exception as exc:  # a refused read reaches the step as an error of the pipe's own type
         refused = _refusal(exc)
         if refused is None:
             raise
         got, reason = None, refused
-    if got is not None and (got.stat().st_size <= MAX_KEPT_BYTES or len(pages) == 1):
-        return [(pages, got, reason)]
-    if len(pages) == 1:
-        return [(pages, None, reason)]
+    if got is not None and (got.stat().st_size <= MAX_KEPT_BYTES or len(pairs) == 1):
+        return [(pairs, got, reason)]
+    if len(pairs) == 1:
+        return [(pairs, None, reason)]
     if got is not None:
         got.unlink(missing_ok=True)  # too large to keep: its halves are cut instead, and it is never used
-    half = len(pages) // 2
-    return _cut(ctx, matter, file, pages[:half]) + _cut(ctx, matter, file, pages[half:])
+    half = len(pairs) // 2
+    return _cut(ctx, matter, pairs[:half]) + _cut(ctx, matter, pairs[half:])
 
 
 def _lay(path: Path, target: Path) -> None:
@@ -87,32 +152,119 @@ def _lay(path: Path, target: Path) -> None:
         shutil.copyfile(path, target)
 
 
-def make(ctx: Any, matter: str, rows: list[dict[str, Any]], names: dict[str, str], start: int) -> dict[str, Any]:
-    """Every exhibit, kept: ``{"exhibits": [{name, sha256, size, file, pages}], "too_large": [...]}``."""
+def make(
+    ctx: Any,
+    matter: str,
+    rows: list[dict[str, Any]],
+    entries: list[dict[str, Any]],
+    pages_of: dict[str, list[int]],
+    start: int,
+) -> dict[str, Any]:
+    """Every exhibit, kept: ``{"exhibits": [{name, sha256, size, number, title, provider, file, files, pages,
+    part}], "too_large": [...]}``. ``pages`` is the [file, page] each part holds, in order."""
     made: list[dict[str, Any]] = []
     too_large: list[dict[str, Any]] = []
     scratch = Path(str(ctx.scratch()))
     n = start - 1
-    for file, pages in cited_pages(rows).items():
-        usable: list[tuple[list[int], Path]] = []
-        for part_pages, path, reason in _cut(ctx, matter, file, pages):
+    for planned in plan(rows, entries, pages_of):
+        usable: list[tuple[list[Pair], Path]] = []
+        for part_pairs, path, reason in _cut(ctx, matter, planned["pages"]):
             if path is None or path.stat().st_size > MAX_KEPT_BYTES:
-                too_large.append({"file": file, "page": part_pages[0], "reason": reason})
+                too_large.append({"file": part_pairs[0][0], "page": part_pairs[0][1], "reason": reason})
                 if path is not None:
                     path.unlink(missing_ok=True)
             else:
-                usable.append((part_pages, path))
-        if not usable:
-            continue  # no page of it could be made: it takes no exhibit number, and the notes name its pages
+                usable.append((part_pairs, path))
+        if not any(pair in planned["cited"] for pairs, _p in usable for pair in pairs):
+            for _pairs, path in usable:
+                path.unlink(missing_ok=True)
+            # No cited page of it could be made: it takes no exhibit number (an Exhibit List row no citation
+            # names is one the firm reads as a mistake, 2026-12-10), and the notes name its cited pages.
+            continue
         n += 1  # numbers and parts run over what was made: never Exhibit 2 then 4, never part 1 then 3
-        for k, (part_pages, path) in enumerate(usable, start=1):
-            stem = Path(file).stem
-            label = names["exhibit"] if len(usable) == 1 else names["exhibit_part"]
-            name = label.format(number=n, file=stem, part=k)
+        held = [f for pairs, _p in usable for f, _pg in pairs]
+        files = [f for f in planned["files"] if f in held]
+        title = EX.title(n, planned["provider"], EX.span(planned["dates"]), EX.record_type(files))
+        for k, (part_pairs, path) in enumerate(usable, start=1):
+            name = EX.file_name(title if len(usable) == 1 else f"{title} (part {k})")
             local = f"exhibit-{n}-{k}.pdf"  # a plain name in scratch; the exhibit's own may hold any character
             _lay(path, scratch / local)
             ref = dict(ctx.keep_file(name, local))
             path.unlink(missing_ok=True)  # kept: the cut is no longer needed (a resume cuts it again)
             (scratch / local).unlink(missing_ok=True)
-            made.append({**ref, "file": file, "pages": part_pages})
+            made.append({**ref, "number": n, "title": title, "provider": planned["provider"], "file": files[0],
+                         "files": files, "pages": [[f, p] for f, p in part_pairs], "part": k})  # fmt: skip
     return {"exhibits": made, "too_large": too_large}
+
+
+def held_pages(exhibits: list[dict[str, Any]]) -> dict[int, int]:
+    """Each exhibit number and how many pages its parts hold together."""
+    out: dict[int, int] = {}
+    for x in exhibits:
+        n = x.get("number") if isinstance(x.get("number"), int) else EX.number_of(str(x.get("name") or ""))
+        if n is not None:
+            out[n] = out.get(n, 0) + len(x.get("pages") or [])
+    return out
+
+
+#: A citation as the firm writes it, exactly: ``(Exhibit 4 - p. 3-5, 15)``.
+EXACT = re.compile(r"\(Exhibit \d+ - p\. \d+(?:-\d+)?(?:, \d+(?:-\d+)?)*\)")
+#: Anything written as an exhibit citation, however spelled (``(Exhibit 4, p. 3)`` among them).
+LOOSE = re.compile(r"\(\s*Exhibit\s*(\d+)[^()]*\)")
+
+
+def missing(
+    text: str, listed: list[tuple[int, str]], exhibits: list[dict[str, Any]], delivered: set[int], *, rows: int
+) -> list[str]:
+    """What keeps the chronology from being filed with its exhibits: [] when it and they agree.
+
+    The backstop to the builder, which makes the exhibits, their titles, the Exhibit List and every citation
+    from the same exhibit records (2026-12-10: one chronology filed with no exhibits at all, two more citing
+    and listing exhibits never filed, 1,080 citations pointing at nothing). Held when:
+
+    * the job made rows and no exhibit at all;
+    * an exhibit's title lacks either of its dates;
+    * a citation of a new exhibit is not written exactly ``(Exhibit N - p. X)`` (``(Exhibit N, p. X)`` is not);
+    * a citation names an exhibit number no filed exhibit has, or a page past that exhibit's last;
+    * the Exhibit List's rows for the new exhibits are not exactly the filed exhibits' titles;
+    * the Exhibit List names an exhibit the chronology never cites.
+
+    ``listed``: the chronology's Exhibit List rows (number, description). ``delivered``: on an update, the
+    numbers the delivered chronology's own list names, filed before and standing as the firm has them."""
+    held = held_pages(exhibits)
+    if rows and not held:
+        return [f"no exhibit was made for the {rows} rows of the chronology"]
+    out = [f"{x['name']} does not carry both its dates" for x in exhibits if not EX.dated(str(x["name"]))]
+    cited: set[int] = set()
+    for m in LOOSE.finditer(text):
+        n = int(m[1])
+        cited.add(n)
+        if n in delivered and n not in held:
+            continue  # the firm's own row, as delivered
+        if not EXACT.fullmatch(m[0]):
+            out.append(f"{m[0]} is not written (Exhibit {n} - p. X)")
+        elif n not in held:
+            out.append(f"{m[0]} cites an exhibit that was not made")
+        elif past := [p for p in expand(m[0].split("p.", 1)[1][:-1]) if not 1 <= p <= held[n]]:
+            out.append(f"{m[0]} cites a page Exhibit {n} does not hold (it holds {held[n]}; p. {past[0]})")
+    want = {n: " ".join(EX.list_description(t).split()) for n, t in titles(exhibits).items()}
+    got = {n: " ".join(d.split()) for n, d in listed if n not in delivered or n in held}
+    for n in sorted(set(want) | set(got)):
+        if got.get(n) != want.get(n):
+            out.append(f"Exhibit List row {n} is {got.get(n)!r}, the filed exhibit is {want.get(n)!r}")
+    out += [f"Exhibit List names Exhibit {n}, which the chronology never cites" for n in sorted(set(got) - cited)]
+    return list(dict.fromkeys(out))
+
+
+def titles(exhibits: list[dict[str, Any]]) -> dict[int, str]:
+    """Each exhibit number and its title, off the exhibit records (a result saved before 2026-12-10 has no
+    title: its file name stands in)."""
+    out: dict[int, str] = {}
+    for x in exhibits:
+        n = x.get("number") if isinstance(x.get("number"), int) else EX.number_of(str(x.get("name") or ""))
+        if n is not None:
+            out.setdefault(n, str(x.get("title") or str(x["name"]).removesuffix(".pdf")))
+    return out
+
+
+__all__ = ["EXACT", "LOOSE", "REFUSED_CUTS", "first_number", "held_pages", "make", "missing", "plan", "titles"]

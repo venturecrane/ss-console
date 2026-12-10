@@ -846,6 +846,11 @@
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/medchron_take.py",
       "reason": "2026-12-07. The lane gate's same-state note on a waiting chronology (operator/runners/jobs/jobs/lane_proof.py): 'lane_unproven: <key>' when its kind is not proven on the seat, or the note cleared when it is proven again. Not a new submission, so never a second MEDCHRON_JOB_SUBMITTED row. The job id, its state, counts and the reason. The drafting lane's twin is DRAFTING_JOB_LANE_HELD."
+    },
+    "MEDCHRON_DELIVERY_ADDED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/medchron_addition.py",
+      "reason": "2026-12-10. Files SMD added by hand to a delivered chronology (its missing exhibits), recorded as an addition to that delivery by jobs.medchron.deliver_by_smd --addition (medchron_job_record with delivery_addition, root only). Never a second MEDCHRON_JOB_DELIVERED row. Ids, names, sizes, hashes and who added them."
     }
   }
 }

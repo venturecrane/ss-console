@@ -14,7 +14,8 @@ job's matter only:
   step inserts into is the one the firm has at filing time; the new version is
   filed only while the matter still holds those bytes (seat_calls
   ``file_version``), so a change the firm makes in between is never overwritten.
-- ``cut_pages`` ``{matter, file, pages}``: a PDF of just those pages.
+- ``cut_pages`` ``{matter, file, pages}``: a PDF of just those pages; ``{matter, pieces: [{file, pages}]}``:
+  pages of several files one after another (an exhibit of one provider's records).
 
 Filing is the drafting doorway's (seat_doorway.py), each filing written down
 before it is sent, with two differences: the receipts in ``filed.json`` are kept
@@ -92,6 +93,9 @@ class ChronDoorway(SeatDoorway):
     def _made(self, target: str, query: dict[str, Any]) -> Any:
         """A read that makes a file: pages cut, or a page's picture."""
         records, file = self.folders["records"], str(query.get("file") or "")
+        if target == "cut_pages" and isinstance(query.get("pieces"), list):
+            pieces = list(query["pieces"])
+            return chron_pages.made(lambda: chron_pages.cut_files(records, self.cuts_of_unit(), pieces, self.tools))
         if target == "cut_pages":
             pages = [int(p) for p in query.get("pages") or []]
             return chron_pages.made(

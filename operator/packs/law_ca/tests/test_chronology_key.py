@@ -130,13 +130,14 @@ def test_billing_lines_and_code_total(tmp_path: Path) -> None:
 def test_every_row_cites_real_client_pages_and_the_files_are_filed_once(tmp_path: Path) -> None:
     ctx = _new(tmp_path)
     names = [e["name"] for e in ctx.effects]
-    assert len(names) == len(set(names)) and [e["key"] for e in ctx.effects] == [f"file_document:{i}" for i in range(6)]
+    assert len(names) == len(set(names)) and [e["key"] for e in ctx.effects] == [f"file_document:{i}" for i in range(5)]
     notes = next(e for e in ctx.effects if e["name"] == "Medical Chronology - Review Notes.docx")
     assert notes["role"] == "attorney_notes"
     assert all(set(e) == {"key", "target", "name", "sha256", "size", "matter"} for e in ctx.effects if e is not notes)
     first = ctx.results["cite"]["rows"][0]["cells"][3]
     assert first == "Saguaro_Valley_Ortho_Notes.pdf pp. 1-2; Saguaro_Valley_Imaging.pdf pp. 1-2"
-    assert _rows(ctx)[0][3] == "(Exhibit 1 - p. 1-2) (Exhibit 2 - p. 1-2)"
+    # One exhibit for the provider: its notes (4 pages) then its imaging, so imaging p. 1-2 is p. 5-6 of it.
+    assert _rows(ctx)[0][3] == "(Exhibit 1 - p. 1-2, 5-6)"
 
 
 # -- the update --------------------------------------------------------------------------------------------
@@ -187,7 +188,7 @@ def test_update_keeps_every_current_row_byte_for_byte_and_adds_the_new_rows_in_o
 def test_update_numbers_exhibits_on_from_the_delivered_ones(tmp_path: Path) -> None:
     ctx = _update(tmp_path)
     assert [e["name"] for e in ctx.effects if e["name"].startswith("Exhibit")] == [
-        "Exhibit 4 - Palo_Verde_PT_Records_2.pdf"
+        "Exhibit 4 - PALO VERDE PHYSICAL THERAPY - 05-20-2025 - 06-10-2025 (Medical Records).pdf"
     ]
 
 

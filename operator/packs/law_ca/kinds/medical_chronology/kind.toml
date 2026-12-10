@@ -116,6 +116,9 @@ text = "The chronology's measure against the bar could not count: a reader left 
 [stops.layout_refused]
 text = "The chronology written in the firm's short form did not pass code's check after one repair (a section missing or out of order, a timeline row not as code wrote it, an exhibit list that does not match the exhibits, a date or number no record of the job states, or placeholder text left in). Nothing was filed. The reason names what was refused."
 
+[stops.exhibits_missing]
+text = "The chronology's exhibits are missing: none was made for its rows, or it cites an exhibit or a page that no exhibit filed with it holds. Nothing was filed. The reason names each citation that does not land."
+
 [stops.work_failed]
 text = "A reading, writing or checking run did not finish: it ran out of time or budget, failed, or left no usable result."
 
@@ -287,7 +290,7 @@ timeout_s = 7200
 id = "exhibits"
 mode = "code"
 reads = ["matter", "revise"]
-after = ["cite"]
+after = ["pages", "measure", "cite"]
 timeout_s = 3600
 
 # One run writes the whole chronology in the firm's short form from its library; code checks every section
