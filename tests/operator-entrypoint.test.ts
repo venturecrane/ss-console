@@ -774,13 +774,13 @@ describe('entrypoint-lanes: the jobs volume epoch (ADR 0103)', () => {
   const end = LANES_RAW.indexOf('# <<< jobs-volume')
   const BLOCK = LANES_RAW.slice(start, end)
 
-  it('ships at epoch 2 (R2), and operator/fleet/volume-epoch says the same', () => {
+  it('ships at epoch 3 (R2 moved the tree, the Hermes v1.0 state.db is one-way), and operator/fleet/volume-epoch says the same', () => {
     expect(start).toBeGreaterThan(0)
     expect(end).toBeGreaterThan(start)
-    expect(BLOCK.match(/^JOBS_VOLUME_EPOCH=\d+$/gm)).toEqual(['JOBS_VOLUME_EPOCH=2'])
+    expect(BLOCK.match(/^JOBS_VOLUME_EPOCH=\d+$/gm)).toEqual(['JOBS_VOLUME_EPOCH=3'])
     // deploy.yml builds the image not-volume-forward-compatible when this file
     // differs from the last built commit's: the file and the constant move together.
-    expect(readFileSync(resolve('operator/fleet/volume-epoch'), 'utf8')).toBe('2\n')
+    expect(readFileSync(resolve('operator/fleet/volume-epoch'), 'utf8')).toBe('3\n')
   })
 
   it('CI builds an epoch change not-volume-forward-compatible, judged against the last BUILT commit', () => {

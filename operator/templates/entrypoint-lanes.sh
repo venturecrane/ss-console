@@ -92,12 +92,14 @@ _r2() { AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID:?}" AWS_SECRET_ACCESS_KEY="${R2_SE
 # records outcome=none with the count it booted with.
 # SMD_JOBS_VOLUME_ROOT is a test seam only (like entrypoint-bundles.sh's
 # SMD_BUNDLE_TARGET_ROOT): empty on a seat.
-JOBS_VOLUME_EPOCH=2
+# Epoch 3 (Hermes v1.0): the tree does not move again; state.db migrates one way
+# (v1.0 refuses a downgrade), so no seat may be put back on an epoch-2 image.
+JOBS_VOLUME_EPOCH=3
 _SMD_JV="${SMD_JOBS_VOLUME_ROOT:-}"
 JOBS_RUN_DIR="${_SMD_JV}/run/smd-medchron"
 _smd_jobs_run_dirs=("${JOBS_RUN_DIR}")
 _jv_refused="" _jv_outcome="" _jv_before="" _jv_after=""
-if [ "${JOBS_VOLUME_EPOCH}" = 2 ]; then
+if [ "${JOBS_VOLUME_EPOCH}" -ge 2 ]; then
   _jv_old="${_SMD_JV}/opt/data/medchron" _jv_new="${_SMD_JV}${SMD_LAYOUT_JOBS_DATA}"
   _jv_files() { find "$1" -type f 2>/dev/null | wc -l | tr -d ' '; }
   _jv_held() { find "$1" ! -type d 2>/dev/null | wc -l | tr -d ' '; }
@@ -159,7 +161,7 @@ fi
 _jv_state="${JOBS_DATA_DIR}/volume-epoch.state"
 # A record that outlived a second move would vouch for a move it never saw.
 if [ "${_jv_outcome}" = moved ]; then rm -f "${_jv_state}"; fi
-if [ "${JOBS_VOLUME_EPOCH}" = 2 ] && [ -z "${_jv_refused}" ] && [ -d "${JOBS_DATA_DIR}" ] && [ ! -e "${_jv_state}" ]; then
+if [ "${JOBS_VOLUME_EPOCH}" -ge 2 ] && [ -z "${_jv_refused}" ] && [ -d "${JOBS_DATA_DIR}" ] && [ ! -e "${_jv_state}" ]; then
   if [ -z "${_jv_before}" ]; then
     _jv_before="$(_jv_files "${JOBS_DATA_DIR}")"
     _jv_after="${_jv_before}"

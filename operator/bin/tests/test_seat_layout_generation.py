@@ -38,7 +38,7 @@ LAYOUT = gen.load(ROOT / gen.CONTRACT_REL)
 # is bumped (then re-pin every id at the new number).
 PINNED = {
     "volume": {
-        "number": "2",
+        "number": "3",
         "paths": {
             "attachment_spool": "/opt/data/attachment-spool",
             "casework_ledger": "/opt/data/audit/casework-ledger.jsonl",
