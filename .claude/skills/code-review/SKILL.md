@@ -144,7 +144,7 @@ Paste the output into the report verbatim. **Prove the probe can fail:** tamper 
 This step is not optional and does not wait for a go-ahead. Every finding ≥80 and every `STILL-OPEN` claim is fixed in this session.
 
 - **Group findings by the files they touch**, one Opus agent per group, each in its own worktree (`isolation: "worktree"`), overlay fixes included. Groups that touch disjoint files run in parallel.
-- **Each agent, per defect:** confirm the probe output, fix the root cause, add a regression test that **fails on the old code** (revert locally, see red, restore), re-run the probe, run that package's suites, open one PR per group, wait for CI, merge it.
+- **Each agent, per defect:** confirm the probe output, fix the root cause, add a regression test that **fails on the old code** (revert locally, see red, restore) and one test on a case the fix was **not built from** (Law 19: the fix solves the kind of problem; one that works only because of a typed-in name, value or matter is a patch and is not merged), fill the PR's `## Kind of problem` section, re-run the probe, run that package's suites, open one PR per group, wait for CI, merge it.
 - **Agents never deploy, reprovision, touch a seat, send email, or write to a client system.** Code and tests only.
 - **A defect that turns out not to be real** is reported with evidence, and its probe is restated, never "fixed".
 - **A runtime fix is one PR.** An overlay change and the ss-console code or contract it pairs with land in the same PR; there is no pin to bump (ADR 0095). It reaches seats only through `fleet build` and `fleet release` (Step 10).

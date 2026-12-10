@@ -10,6 +10,20 @@ https://github.com/venturecrane/crane-console/blob/main/docs/runbooks/ac-tick-wo
 
 <!-- 2-3 sentences. What changed and why. -->
 
+## Kind of problem
+
+<!--
+Required when the title starts with `fix` and the change touches a client
+surface (the merge check reads it: scripts/fix-kind-proof.mjs). Delete the
+section otherwise. A fix solves the kind of problem, not the case in front of
+us.
+-->
+
+- Kind: <!-- one sentence, no client, matter or document named -->
+- Seen before: <!-- a number across all past jobs, and how it was counted -->
+- Variation test: <!-- path of a test file this PR changes, and the case in it the fix was NOT built from -->
+- Typed-in values: <!-- none, or each file that adds one and why it is not the answer to one case -->
+
 ## Linked issue
 
 <!--

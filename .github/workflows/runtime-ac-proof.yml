@@ -52,6 +52,19 @@ name: Runtime AC proof
 # client-surface PR with a bare `n/a` runtime row (no reason) FAILS (replay: 0
 # in the last 50). A failed listFiles call skips the rule with a warning.
 #
+# FIX-KIND RULE, 2026-12-10 (Law 19). The same file list, with each file's
+# patch, goes to scripts/fix-kind-proof.mjs. A PR titled `fix` that touches a
+# client surface FAILS without a `## Kind of problem` section (the kind, a
+# count across past jobs, a test file changed in this PR and the case it was
+# not built from) and FAILS while an added line that types a value into a list
+# of special cases, or branches on a typed-in name or number, is not answered
+# on the section's `Typed-in values` line. The same flags on a PR not titled
+# fix are a WARNING. Replay over the 400 PRs merged 2026-11-13 to 2026-12-10:
+# 139 fixes on a client surface (136 already changed a test file); the scan
+# flagged 1 of them and 1 of 113 other client-surface PRs. It rides in this
+# job because this job is the required context; it reads the title, so
+# `edited` re-runs it. Unit-tested in tests/fix-kind-proof.test.ts.
+#
 # Parser lives in scripts/runtime-ac-proof.mjs and is unit-tested in
 # tests/runtime-ac-proof.test.ts, so the gate's logic is not untestable inline
 # JavaScript.
@@ -103,6 +116,9 @@ jobs:
             const { checkRuntimeAcProof, formatViolations, checkTouchRule } = await import(
               `${process.env.GITHUB_WORKSPACE}/scripts/runtime-ac-proof.mjs`
             );
+            const { checkFixKind } = await import(
+              `${process.env.GITHUB_WORKSPACE}/scripts/fix-kind-proof.mjs`
+            );
 
             const body = context.payload.pull_request.body || '';
             const result = await checkRuntimeAcProof(body, {
@@ -115,8 +131,9 @@ jobs:
             // scripts/lib/touch-map.mjs. "No (runtime) row on a client-surface
             // PR" is a warning only; a bare n/a on such a PR fails.
             let paths = null;
+            let files = null;
             try {
-              const files = await github.paginate(github.rest.pulls.listFiles, {
+              files = await github.paginate(github.rest.pulls.listFiles, {
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 pull_number: context.payload.pull_request.number,
@@ -124,7 +141,31 @@ jobs:
               });
               paths = files.map((f) => f.filename);
             } catch (err) {
-              core.warning(`Touch rule skipped: could not list the PR's files (${err.message}).`);
+              core.warning(
+                `Touch rule and fix-kind rule skipped: could not list the PR's files (${err.message}).`
+              );
+            }
+            // The fix-kind rule (Law 19): a fix on a client surface names the
+            // kind of problem, its count and a variation test, and answers
+            // every typed-in value the diff adds. Reported only on a PR that
+            // is not titled fix.
+            if (files) {
+              const fix = checkFixKind({
+                title: context.payload.pull_request.title || '',
+                body,
+                files,
+              });
+              core.info(
+                `Fix-kind rule: ${fix.applies ? 'applies' : 'does not apply'} (${fix.hits.length} flagged line(s)).`
+              );
+              if (fix.warnings.length > 0) {
+                for (const w of fix.warnings) core.warning(w);
+                await core.summary
+                  .addHeading('Fix-kind rule (reported, not blocking)', 3)
+                  .addList(fix.warnings)
+                  .write();
+              }
+              failures.push(...fix.blocking);
             }
             if (paths) {
               const touch = checkTouchRule(body, paths);

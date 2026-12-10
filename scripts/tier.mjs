@@ -61,6 +61,7 @@ const CHECK_CHANGE = [
   /^scripts\/sprawl\//, // sprawl census, its baselines and allowlist
   /^scripts\/sprawl-audit\.ts$/,
   /^scripts\/runtime-ac-proof\.mjs$/, // the runtime-AC merge gate
+  /^scripts\/fix-kind-proof\.mjs$/, // the fix-kind merge gate (Law 19)
   /^tests\/[^/]*ratchet[^/]*\.test\.ts$/,
   /^tests\/operator-module-size\.test\.ts$/,
   /^operator\/bin\/tests\/test_function_size_ratchet\.py$/,
