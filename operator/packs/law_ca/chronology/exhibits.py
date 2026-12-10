@@ -193,7 +193,8 @@ def make(
             path.unlink(missing_ok=True)  # kept: the cut is no longer needed (a resume cuts it again)
             (scratch / local).unlink(missing_ok=True)
             made.append({**ref, "number": n, "title": title, "provider": planned["provider"], "file": files[0],
-                         "files": files, "pages": [[f, p] for f, p in part_pairs], "part": k})  # fmt: skip
+                         "files": files, "pages": [[f, p] for f, p in part_pairs], "part": k,
+                         "dates": planned["dates"]})  # fmt: skip
     return {"exhibits": made, "too_large": too_large}
 
 
@@ -223,7 +224,8 @@ def missing(
     and listing exhibits never filed, 1,080 citations pointing at nothing). Held when:
 
     * the job made rows and no exhibit at all;
-    * an exhibit's title lacks either of its dates;
+    * an exhibit's title does not carry its date span as the firm writes it (one date for a provider seen on
+      one day, two otherwise, never none);
     * a citation of a new exhibit is not written exactly ``(Exhibit N - p. X)`` (``(Exhibit N, p. X)`` is not);
     * a citation names an exhibit number no filed exhibit has, or a page past that exhibit's last;
     * the Exhibit List's rows for the new exhibits are not exactly the filed exhibits' titles;
@@ -234,7 +236,9 @@ def missing(
     held = held_pages(exhibits)
     if rows and not held:
         return [f"no exhibit was made for the {rows} rows of the chronology"]
-    out = [f"{x['name']} does not carry both its dates" for x in exhibits if not EX.dated(str(x["name"]))]
+    out = [
+        f"{x['name']} does not carry its date span" for x in exhibits if not EX.dated(str(x["name"]), x.get("dates"))
+    ]
     cited: set[int] = set()
     for m in LOOSE.finditer(text):
         n = int(m[1])

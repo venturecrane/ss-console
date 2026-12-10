@@ -18,15 +18,19 @@ def test_a_title_names_the_number_the_provider_its_first_and_last_dates_and_the_
     assert EX.number_of(EX.file_name(title)) == 2 and EX.number_of("Medical Chronology.docx") is None
 
 
-def test_every_title_carries_both_dates_and_one_with_none_is_told_apart() -> None:
-    # 2026-12-10: a workspace title came out with no date.
-    assert EX.span(["2025-03-04", "2025-03-04"]) == "03-04-2025 - 03-04-2025"
-    assert EX.span([], "2025-06-01") == "06-01-2025 - 06-01-2025"
+def test_a_title_carries_its_span_as_the_firm_writes_it_and_one_with_none_is_told_apart() -> None:
+    # The old route's rule: one date for a provider seen on one day, two otherwise. 2026-12-10: a workspace
+    # title came out with no date.
+    assert EX.span(["2025-03-04", "2025-03-04"]) == "03-04-2025"
+    assert EX.span([], "2025-06-01") == "06-01-2025"
     assert EX.span(["9999-99-99"]) == "" and EX.us("") == ""
-    assert EX.dated(EX.file_name(EX.title(1, "Clinic", EX.span(["2025-03-04"]), "Medical Records")))
+    one = EX.file_name(EX.title(1, "Clinic", EX.span(["2025-03-04"]), "Medical Records"))
+    assert EX.dated(one) and EX.dated(one, ["2025-03-04"])
     assert EX.dated("Exhibit 1 - Clinic - 03-04-2025 - 03-09-2025 (Medical Records) (part 2).pdf")
     assert not EX.dated(EX.title(1, "Clinic", EX.span([]), "Medical Records"))
-    assert not EX.dated("Exhibit 1 - Clinic - 03-04-2025 (Medical Records).pdf")
+    assert not EX.dated("Exhibit 1 - Clinic - 03-04-2025 - 03-04-2025 (Medical Records).pdf")  # one day twice
+    assert not EX.dated(one, ["2025-03-04", "2025-03-09"])  # the span is not the exhibit's dates
+    assert not EX.dated(one, [])
 
 
 def test_the_record_type_reads_the_names_of_the_files_held() -> None:

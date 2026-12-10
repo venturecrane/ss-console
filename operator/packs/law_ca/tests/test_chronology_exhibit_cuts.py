@@ -17,7 +17,7 @@ ENTRIES = [
     {"id": "v1", "provider": "Ortho Clinic", "date": "2025-03-04"},
     {"id": "v2", "provider": "Bill Co", "date": "2025-04-01"},
 ]
-ORTHO = "Exhibit 1 - Ortho Clinic - 03-04-2025 - 03-04-2025 (Medical Records)"
+ORTHO = "Exhibit 1 - Ortho Clinic - 03-04-2025 (Medical Records)"
 
 
 def _make(ctx: Any, rows: list[dict[str, Any]] = ROWS, start: int = 1) -> dict[str, Any]:
@@ -113,7 +113,7 @@ def test_parts_are_numbered_over_the_cuts_made_and_a_provider_with_none_takes_no
     assert [e["name"] for e in got["exhibits"]] == [
         f"{ORTHO} (part 1).pdf",
         f"{ORTHO} (part 2).pdf",
-        "Exhibit 2 - Bill Co - 04-01-2025 - 04-01-2025 (Medical Records & Bills).pdf",
+        "Exhibit 2 - Bill Co - 04-01-2025 (Medical Records & Bills).pdf",
     ]
     assert [(e["file"], [p for _f, p in e["pages"]]) for e in got["exhibits"]] == [
         ("Ortho.pdf", [6]),
@@ -136,7 +136,7 @@ def test_a_split_with_one_part_made_is_named_as_a_whole_exhibit(tmp_path: Path) 
             return super().read(target, query)
 
     assert [e["name"] for e in _make(Refusing(tmp_path), rows, 3)["exhibits"]] == [
-        "Exhibit 3 - Ortho Clinic - 03-04-2025 - 03-04-2025 (Medical Records).pdf"
+        "Exhibit 3 - Ortho Clinic - 03-04-2025 (Medical Records).pdf"
     ]
 
 

@@ -1,7 +1,7 @@
 """The ``file`` step: the chronology written, the review notes and billing worksheet made, each filed once.
 
 Before anything is filed, code holds a chronology whose exhibits are missing or do not agree with it
-(``exhibits_missing``, exhibits.missing): no exhibit made for its rows; a title without both its dates; a
+(``exhibits_missing``, exhibits.missing): no exhibit made for its rows; a title without its date span (one date, or two); a
 citation not written ``(Exhibit N - p. X)``, or naming an exhibit or page no exhibit filed with it holds; an
 Exhibit List not exactly the filed exhibits' titles, or listing one never cited (2026-12-10: chronologies
 reached the firm with no exhibits at all).

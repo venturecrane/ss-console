@@ -2,8 +2,8 @@
 
 The firm's standard, delivered on every chronology through 2026-12-07: ONE EXHIBIT PER PROVIDER, holding that
 provider's whole records in date order; exhibits numbered in the order of each provider's first date; each
-titled ``Exhibit <n> - <Provider> - <MM-DD-YYYY> - <MM-DD-YYYY> (<Record Type>)``, both dates always (the
-same date twice for a provider seen once: a workspace title came out with no date, 2026-12-10); a citation
+titled ``Exhibit <n> - <Provider> - <MM-DD-YYYY> - <MM-DD-YYYY> (<Record Type>)``, one date when the first and
+last are the same, and never none (a workspace title came out with no date, 2026-12-10); a citation
 ``(Exhibit <n> - p. <page within the exhibit>)``; an Exhibit List row per exhibit, its description the title
 after the number.
 
@@ -46,20 +46,30 @@ def record_type(names: Iterable[str]) -> str:
 
 
 def span(dates: Iterable[str], first: str = "") -> str:
-    """The title's dates: the first and the last, both always (the same date twice when there is one);
-    ``first`` twice when there are none (the provider's first date from elsewhere); '' when nothing is dated,
-    a title ``dated`` refuses."""
+    """The title's dates as the firm writes them (the old route's rule): the first and the last, one date when
+    they are the same, ``first`` when there are none (the provider's first date from elsewhere), '' when
+    nothing is dated, which ``dated`` refuses."""
     known = sorted({d for d in dates if d and d[0] != "9"}) or ([first] if first and first[0] != "9" else [])
-    return f"{us(known[0])} - {us(known[-1])}" if known else ""
+    if not known:
+        return ""
+    return us(known[0]) if known[-1] == known[0] else f"{us(known[0])} - {us(known[-1])}"
 
 
-#: A title with both its dates: `` - MM-DD-YYYY - MM-DD-YYYY (``.
-_BOTH_DATES = re.compile(r" - \d{2}-\d{2}-\d{4} - \d{2}-\d{2}-\d{4} \([^()]+\)(?: \(part \d+\))?(?:\.pdf)?$")
+#: A title's date span, one date or two: `` - MM-DD-YYYY[ - MM-DD-YYYY] (``.
+_SPAN = re.compile(r" - (\d{2}-\d{2}-\d{4})(?: - (\d{2}-\d{2}-\d{4}))? \([^()]+\)(?: \(part \d+\))?(?:\.pdf)?$")
 
 
-def dated(exhibit_title: str) -> bool:
-    """Whether an exhibit's title (or file name) carries both its dates."""
-    return bool(_BOTH_DATES.search(exhibit_title))
+def dated(exhibit_title: str, dates: Iterable[str] | None = None) -> bool:
+    """Whether an exhibit's title (or file name) carries a date span exactly as ``span`` writes it: one date for
+    a provider seen on one day, two otherwise, never none. Given the exhibit's ``dates``, the span must be
+    theirs; without them, its form alone is checked (two dates are never the same date twice)."""
+    m = _SPAN.search(exhibit_title)
+    if m is None:
+        return False
+    if dates is not None:
+        want = span(dates)
+        return bool(want) and m.group(0).startswith(f" - {want} (")
+    return m.group(2) is None or m.group(2) != m.group(1)
 
 
 def title(number: int, provider: str, dates: str, kind: str) -> str:

@@ -67,8 +67,8 @@ def test_one_exhibit_per_provider_numbered_by_its_first_date_and_titled_as_the_f
 ) -> None:
     assert [x["name"] for x in _made(tmp_path)] == [
         "Exhibit 1 - Desert Ortho - 03-04-2025 - 04-16-2025 (Medical Records & Bills).pdf",
-        "Exhibit 2 - Mesa PT - 05-02-2025 - 05-02-2025 (Medical Records).pdf",
-        "Exhibit 3 - Unattributed Records - 07-01-2025 - 07-01-2025 (Medical Records).pdf",
+        "Exhibit 2 - Mesa PT - 05-02-2025 (Medical Records).pdf",
+        "Exhibit 3 - Unattributed Records - 07-01-2025 (Medical Records).pdf",
     ]
 
 
@@ -94,8 +94,8 @@ def test_a_citation_is_the_page_within_the_exhibit_and_the_list_names_each_exhib
     assert CN.exhibit_cites("PT. (FILE: PT Notes.pdf, p. 2)", pages_of) == "PT. (Exhibit 2 - p. 2)"
     assert CN.exhibit_rows(made) == [
         ["1", "Desert Ortho - 03-04-2025 - 04-16-2025 (Medical Records & Bills)"],
-        ["2", "Mesa PT - 05-02-2025 - 05-02-2025 (Medical Records)"],
-        ["3", "Unattributed Records - 07-01-2025 - 07-01-2025 (Medical Records)"],
+        ["2", "Mesa PT - 05-02-2025 (Medical Records)"],
+        ["3", "Unattributed Records - 07-01-2025 (Medical Records)"],
     ]
 
 
@@ -144,12 +144,23 @@ def test_a_listed_and_cited_exhibit_never_filed_is_held(tmp_path: Path) -> None:
     assert "no exhibit was made" in exhibits.missing(GOOD, _listed(made), [], set(), rows=4)[0]
 
 
-def test_a_title_without_both_dates_is_held(tmp_path: Path) -> None:
-    # (a) a title came out with no date.
+def test_a_title_without_its_date_span_as_the_firm_writes_it_is_held(tmp_path: Path) -> None:
+    # (a) a title came out with no date. The rule: one date for a provider seen on one day, two otherwise.
     made = _made(tmp_path)
-    made[1] = {**made[1], "name": "Exhibit 2 - Mesa PT -  (Medical Records).pdf", "title": "Exhibit 2 - Mesa PT -  (Medical Records)"}  # fmt: skip
-    got = exhibits.missing(GOOD, _listed(made), made, set(), rows=4)
-    assert got == ["Exhibit 2 - Mesa PT -  (Medical Records).pdf does not carry both its dates"]
+    assert [x["name"].split(" - ", 2)[2] for x in made][1:] == ["05-02-2025 (Medical Records).pdf",
+                                                              "07-01-2025 (Medical Records).pdf"]  # fmt: skip
+
+    def held(name: str) -> list[str]:
+        bad = [*made[:1], {**made[1], "name": name, "title": name.removesuffix(".pdf")}, *made[2:]]
+        return exhibits.missing(GOOD, _listed(bad), bad, set(), rows=4)
+
+    assert held("Exhibit 2 - Mesa PT -  (Medical Records).pdf") == [
+        "Exhibit 2 - Mesa PT -  (Medical Records).pdf does not carry its date span"
+    ]
+    twice = "Exhibit 2 - Mesa PT - 05-02-2025 - 05-02-2025 (Medical Records).pdf"  # one day, written as a span
+    assert held(twice) == [f"{twice} does not carry its date span"]
+    wrong = "Exhibit 2 - Mesa PT - 05-03-2025 (Medical Records).pdf"  # not the provider's own date
+    assert held(wrong) == [f"{wrong} does not carry its date span"]
 
 
 def test_a_citation_not_written_with_its_hyphen_is_held(tmp_path: Path) -> None:
@@ -165,8 +176,7 @@ def test_an_exhibit_list_that_differs_from_the_filed_titles_is_held(tmp_path: Pa
     listed = [(n, d.replace(" (Medical Records)", "")) if n == 2 else (n, d) for n, d in _listed(made)]
     got = exhibits.missing(GOOD, listed, made, set(), rows=4)
     assert got == [
-        "Exhibit List row 2 is 'Mesa PT - 05-02-2025 - 05-02-2025', the filed exhibit is "
-        "'Mesa PT - 05-02-2025 - 05-02-2025 (Medical Records)'"
+        "Exhibit List row 2 is 'Mesa PT - 05-02-2025', the filed exhibit is 'Mesa PT - 05-02-2025 (Medical Records)'"
     ]
     assert "Exhibit List row 3 is None" in exhibits.missing(GOOD, _listed(made)[:2], made, set(), rows=4)[0]
 
