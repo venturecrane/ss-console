@@ -57,6 +57,7 @@ from bin.lib import work_health_proof as proof_wh
 from bin.lib import work_health_runs as runs_wh
 from bin.lib import work_health_sources as src
 from bin.lib import work_health_waiting as waiting
+from bin.lib import work_health_workspace_disk as disk_wh
 from bin.lib import seat_config, seat_dirs
 
 EXIT_OK = 0
@@ -510,7 +511,9 @@ def _parser() -> argparse.ArgumentParser:
         "--pages-only", action="store_true", help="send the urgent pages but not the digest (deliberate proofs)"
     )
     ap.add_argument(
-        "--machines", action="store_true", help="also count each seat's started Fly machines (needs a Fly credential)"
+        "--machines",
+        action="store_true",
+        help="also count each seat's started Fly machines and read each ops workspace's disk (needs a Fly credential)",
     )
     ap.add_argument("--runs", action="store_true", help="print how many chronology runs needed nobody; send nothing")
     ap.add_argument(
@@ -575,6 +578,8 @@ def _evaluate_all(
             gaps[slug] = seat_gaps
         if machines:
             _machine_check(slug, now, items, gaps)
+    if machines:
+        disk_wh.check(CUSTOMERS.parents[1], now, items, gaps)
     return items, gaps, resolved
 
 
