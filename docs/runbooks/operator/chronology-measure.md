@@ -51,12 +51,14 @@ filed (`compose_check.py`):
   row per exhibit, its title after the number) are exactly code's rows. There is one exhibit per provider, its
   whole records in date order, numbered by the provider's first date and titled `Exhibit N - <Provider> -
   MM-DD-YYYY - MM-DD-YYYY (<Record Type>)` (one date for a provider seen on one day), as the old route made
-  them (`records_contract/exhibits.py`, one copy for both). A file's provider is decided by the old route's
-  rules too (`records_contract/providers.py`: clinicians to the facility, capitals), and names of one provider
-  are merged with no list kept by hand (`packs/law_ca/chronology/provider_merge.py`): a location suffix, a
-  sub-brand of one system or a misspelling merges only when both files' pages print the name, or the same
-  phone, street address or treating physician, and each merge is recorded on the job's result with its
-  evidence; names merely alike stay apart. A file no visit names goes by its own name, and an exhibit with no dated row is dated
+  them (`records_contract/exhibits.py`, one copy for both). Which provider each file is, is decided in the
+  `group` step (`packs/law_ca/chronology/provider_groups.py`): code's first pass (the old route's naming,
+  `records_contract/providers.py`, and the merges `provider_merge.py` can check from the pages), then one
+  agent run that proposes the groups at the level the firm's own exhibit lists use, giving for each file the
+  page and the exact string printed there. Code checks every string on its page, refuses a join on a phone
+  printed on another provider's pages (a system line), splits a refused group back, and holds the job
+  (`provider_name_unsafe`) when a provider name holds the client's name or is a form's title. No alias list
+  is kept by hand. Each group and verdict is on the job's file result. A file no visit names goes by its own name, and an exhibit with no dated row is dated
   from its pages, else its provider's visits. A file named like an exhibit, and its folder, is never read as a
   record on any run. Before filing, code holds the chronology
   (`exhibits_missing`) when no exhibit was made, a title does not carry its date span that way, a citation is not written `(Exhibit N - p. X)` or names a page no filed exhibit holds, or the

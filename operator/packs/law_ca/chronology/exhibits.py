@@ -38,14 +38,12 @@ import os
 import re
 import shutil
 from pathlib import Path
-from collections.abc import Callable
 from typing import Any
 
-from packs.law_ca.chronology import provider_merge as PM
+from packs.law_ca.chronology import provider_groups as PG
 from packs.law_ca.chronology.facts.numbers import expand
 from packs.law_ca.exhibits import pieces_of
 from records_contract import exhibits as EX
-from records_contract import providers as PR
 from workrunner.api import MAX_KEPT_BYTES
 
 #: A page of an exhibit: the file it is from and its page there.
@@ -58,104 +56,56 @@ def first_number(delivered_names: list[str]) -> int:
     return max(found, default=0) + 1
 
 
-def _words(text: str) -> set[str]:
-    return {w for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) > 2}
-
-
-def _by_file_name(file: str, known: list[str], canon: PR.Canon) -> str | None:
-    """A file no visit names a provider for, by its own name: a brand of the firm's alias table in it (the old
-    route's rule for a file with no index row), else the one known provider all of whose words it carries
-    (the most such words when several do). None when its name names nobody."""
-    hit = canon.brand(file)
-    if hit:
-        return hit
-    have = _words(file)
-    fits = [(len(_words(k)), k) for k in known if _words(k) and _words(k) <= have]
-    return max(fits)[1] if fits else None
-
-
 def plan(
     rows: list[dict[str, Any]],
     entries: list[dict[str, Any]],
     pages_of: dict[str, list[int]],
-    canon: PR.Canon | None = None,
+    provider: dict[str, str] | None = None,
     billing: list[dict[str, Any]] | None = None,
-    text_of: Callable[[str], str] | None = None,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+) -> list[dict[str, Any]]:
     """The exhibits to make, in number order (numbers not yet given): each ``{provider, dates, files, pages,
-    cited}``; and the provider merges made (provider_merge.py: one provider under several names, by rules code
-    can check, ``text_of`` a file's printed text for the phone or address two names share).
+    cited}``.
 
     ``rows``: the cite step's rows (each its visit ``entries`` and its ``cites``): the files they cite are
-    exhibited. ``entries``: every visit (``id``, ``provider``, ``date``, ``cites``): a file's provider is voted
-    from the visits that cite it, by the old route's rules (``records_contract.providers``: the firm's aliases,
-    clinicians to the facility, capitals, a brand over a clinician, a real name over a placeholder, the most
-    votes, the first seen); a file no visit names goes by its own name (``_by_file_name``), else to
-    ``Unattributed Records``. ``pages_of``: every page of each records file (a file not listed is exhibited by
-    its cited pages alone). ``billing``: the billed lines, whose dates date their pages too.
+    exhibited. ``provider``: each cited file's provider, as the ``group`` step settled it (provider_groups.py:
+    code's first pass, then the reading agent's groups, each checked against the pages); code's first pass
+    alone when not given. ``entries``: every visit (``id``, ``date``, ``cites``), whose dates date the files
+    they cite. ``pages_of``: every page of each records file (a file not listed is exhibited by its cited pages
+    alone). ``billing``: the billed lines, whose dates date their pages too.
 
-    An exhibit is dated by its files' pages (the visits and billed lines on them); with none, by every visit of
-    its provider, as the old route falls back to the provider's first date. Never an empty span when any date
-    is known; with none at all the file step holds the title (``missing``)."""
-    canon = canon or PR.Canon()
+    An exhibit is dated by its files' pages (the visits and billed lines on them); with none, by every visit
+    that cites any file of its provider, as the old route falls back to the provider's first date. Never an
+    empty span when any date is known; with none at all the file step holds the title (``missing``)."""
     cited: dict[str, set[int]] = {}
     for row in rows:
         for c in row["cites"]:
             cited.setdefault(str(c["file"]), set()).add(int(c["page"]))
-    by_id = {e["id"]: e for e in entries if e.get("id")}
-    voters: dict[str, list[str]] = {}  # each file's visits, one vote each, in the order they cite it
-    for e in entries:
-        for f in dict.fromkeys(str(c["file"]) for c in e.get("cites") or []):
-            voters.setdefault(f, []).append(e["id"])
-    for row in rows:  # a row's visits vote for the files the row cites
-        for f in dict.fromkeys(str(c["file"]) for c in row["cites"]):
-            voters.setdefault(f, []).extend(i for i in row.get("entries") or [] if i not in voters[f])
-    named: dict[str, list[str]] = {}
+    if provider is None:
+        provider = PG.code_providers(rows, entries)[0]
     dates: dict[str, set[str]] = {}
-    for f, ids in voters.items():
-        for i in ids:
-            e = by_id.get(i) or {}
-            named.setdefault(f, []).append(str(e.get("provider") or "").strip())
+    for e in entries:
+        for f in {str(c["file"]) for c in e.get("cites") or []}:
             if e.get("date"):
                 dates.setdefault(f, set()).add(str(e["date"]))
-    for row in rows:  # a row's own date, where a visit's cites do not reach its file
+    for row in rows:  # a row's own date, and its visits'
         for c in row["cites"]:
             if row.get("date"):
                 dates.setdefault(str(c["file"]), set()).add(str(row["date"]))
     for line in billing or []:
         if line.get("date") and line.get("file"):
             dates.setdefault(str(line["file"]), set()).add(str(line["date"]))
-    provider: dict[str, str | None] = {}
-    for f in cited:
-        votes = [v for v in named.get(f, []) if v and not PR.PLACEHOLDER.search(v)]
-        provider[f] = canon(PR.lane_name(votes, canon)) if votes else None
-    # One provider whatever its capitals: names equal but for case are one group, under the spelling seen first.
-    spelled: dict[str, str] = {}
-    for f, p in provider.items():
-        if p:
-            provider[f] = spelled.setdefault(p.casefold(), p)
-    # One provider under several names, merged by rules code can check (provider_merge.py), never by likeness.
-    files_of: dict[str, list[str]] = {}
-    for f, p in provider.items():
-        if p:
-            files_of.setdefault(p, []).append(f)
-    into, merged = PM.merges(list(files_of), files_of, text_of)
-    for f, p in provider.items():
-        if p:
-            provider[f] = into[p]
-    known = sorted({p for p in provider.values() if p})
-    for f, p in provider.items():
-        if p is None:
-            provider[f] = _by_file_name(f, known, canon) or EX.UNATTRIBUTED
     groups: dict[str, list[str]] = {}
     for f in cited:
-        groups.setdefault(str(provider[f]), []).append(f)
+        groups.setdefault(provider.get(f) or EX.UNATTRIBUTED, []).append(f)
     every: dict[str, set[str]] = {}  # each provider's visits' dates: the fallback of an exhibit whose pages carry none
+    spoken = {" ".join(re.findall(r"[a-z0-9]+", p.casefold())): p for p in set(provider.values())}
     for e in entries:
-        v = str(e.get("provider") or "").strip()
-        if v and e.get("date") and not PR.PLACEHOLDER.search(v):
-            name = spelled.get(canon(v).casefold(), canon(v))
-            every.setdefault(into.get(name, name), set()).add(str(e["date"]))
+        named = {provider[f] for f in {str(c["file"]) for c in e.get("cites") or []} if f in provider}
+        said = spoken.get(" ".join(re.findall(r"[a-z0-9]+", str(e.get("provider") or "").casefold())))
+        named |= {said} if said else set()
+        for prov in named:
+            if e.get("date"):
+                every.setdefault(prov, set()).add(str(e["date"]))
     spans: dict[str, list[str]] = {}
     for prov, files in groups.items():
         own = {d for f in files for d in dates.get(f, ())}
@@ -170,7 +120,7 @@ def plan(
         pairs = [(f, pg) for f in files for pg in (pages_of.get(f) or sorted(cited[f]))]
         out.append({"provider": prov, "dates": spans[prov], "files": files, "pages": pairs,
                     "cited": {(f, pg) for f in files for pg in cited[f]}})  # fmt: skip
-    return out, merged
+    return out
 
 
 #: The codes of the Doorway's refusals of a cut, and the reason each gives a page the notes name: a cut
@@ -227,18 +177,16 @@ def make(
     entries: list[dict[str, Any]],
     pages_of: dict[str, list[int]],
     start: int,
-    canon: PR.Canon | None = None,
+    provider: dict[str, str] | None = None,
     billing: list[dict[str, Any]] | None = None,
-    text_of: Callable[[str], str] | None = None,
 ) -> dict[str, Any]:
     """Every exhibit, kept: ``{"exhibits": [{name, sha256, size, number, title, provider, file, files, pages,
-    part}], "too_large": [...], "provider_merges": [...]}``. ``pages`` is the [file, page] each part holds, in order."""
+    part}], "too_large": [...]}``. ``pages`` is the [file, page] each part holds, in order."""
     made: list[dict[str, Any]] = []
     too_large: list[dict[str, Any]] = []
     scratch = Path(str(ctx.scratch()))
     n = start - 1
-    planned_all, merged = plan(rows, entries, pages_of, canon, billing, text_of)
-    for planned in planned_all:
+    for planned in plan(rows, entries, pages_of, provider, billing):
         usable: list[tuple[list[Pair], Path]] = []
         for part_pairs, path, reason in _cut(ctx, matter, planned["pages"]):
             if path is None or path.stat().st_size > MAX_KEPT_BYTES:
@@ -267,7 +215,7 @@ def make(
             made.append({**ref, "number": n, "title": title, "provider": planned["provider"], "file": files[0],
                          "files": files, "pages": [[f, p] for f, p in part_pairs], "part": k,
                          "dates": planned["dates"]})  # fmt: skip
-    return {"exhibits": made, "too_large": too_large, "provider_merges": merged}
+    return {"exhibits": made, "too_large": too_large}
 
 
 def held_pages(exhibits: list[dict[str, Any]]) -> dict[int, int]:

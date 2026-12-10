@@ -20,7 +20,6 @@ from typing import Any
 
 from packs.law_ca.chronology import compose_check as CC
 from packs.law_ca.chronology import cites, common, exhibits, pages, values
-from records_contract import providers as PR
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
 
@@ -257,17 +256,8 @@ def exhibits_step(ctx: Ctx) -> Outcome:
             n for p in folder.iterdir() if p.suffix.lower() == ".docx" for n, _ in CC.listed_exhibits(p.read_bytes())
         ]
         start = max([exhibits.first_number(names), *(n + 1 for n in listed)])
-    inventory = ctx.result_of("pages")["inventory"]
-    whole = {f["file"]: [int(p["page"]) for p in f["pages"]] for f in inventory}
-    folder = Path(str(ctx.read("records", {"matter": _matter(ctx)})["path"]))
-    by_file = {f["file"]: [pages.from_json(p) for p in f["pages"]] for f in inventory}
-
-    def text_of(file: str) -> str:
-        """A file's printed text, its text layers only: what two provider names' shared phone or address is
-        read from (provider_merge.py). Nothing is paid for."""
-        return "\n".join(pages.text(folder, pg) for pg in by_file.get(file, []) if pg.has_text)
-
-    # The firm's own alias table and status suffix, as the seat reads them (the old route's Canon settings).
-    canon = PR.Canon(ctx.inputs().get("provider_aliases") or [], "", str(ctx.inputs().get("provider_suffix") or ""))
+    whole = {f["file"]: [int(p["page"]) for p in f["pages"]] for f in ctx.result_of("pages")["inventory"]}
+    # Each file's provider as the group step settled it: code's first pass, the agent's checked groups.
+    provider = ctx.result_of("group")["file_provider"]
     billing = ctx.result_of("cite")["billing"]
-    return Done(exhibits.make(ctx, _matter(ctx), rows, written(ctx)["entries"], whole, start, canon, billing, text_of))
+    return Done(exhibits.make(ctx, _matter(ctx), rows, written(ctx)["entries"], whole, start, provider, billing))

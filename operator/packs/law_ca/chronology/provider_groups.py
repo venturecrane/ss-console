@@ -1,0 +1,266 @@
+"""Which provider each exhibited file is: code's cheap first pass, then the reading agent's groups, each
+checked against the pages by code before it is used (the ``group`` step).
+
+Grouping providers is judgment (2026-12-10: on three real matters a code-only merge left seven splits of six
+kinds, initials against a spelled-out name, an image-only sub-brand, system against facility level, a subset
+name, a form title taken for the provider, an OCR-garbled name, and made one wrong join on a system-wide
+phone line). Code keeps the cases it can decide alone (``code_providers``: the old route's naming,
+records_contract.providers, and the exact and same-name merges of provider_merge.py), and one agent run,
+inside the step's own ceiling, proposes the groups: for each group its canonical name, and for each member
+file the provider as printed and the evidence it saw, each a page number and the exact string printed there
+(letterhead, address, NPI, a treating physician, the name spelled out against its initials). It is shown the
+firm's own exhibit lists (its Library examples, and on an update the delivered chronology's) and groups at the
+level they use, system or facility; never at a level of our own.
+
+Code then checks every group (``checked``):
+
+* every evidence string must be printed on the cited page of that file (its text layer, or the transcription
+  the labels step made of an image-only page);
+* a group whose members share nothing but a phone number that is printed on another provider's pages too is a
+  system line, refused;
+* a group of files code's first pass already holds together needs no more evidence;
+* a refused group splits back into its members as code's first pass had them.
+
+And it holds the job (``provider_name_unsafe``) before any exhibit is named when a provider name the job would
+use contains the client's name, or is a form's title (an authorization, a release of information, a request
+for records, a subpoena, a HIPAA form): an exhibit title is read by people outside the firm.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections import Counter
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from packs.law_ca.chronology import common, pages
+from packs.law_ca.chronology import compose_check as CC
+from packs.law_ca.chronology import provider_merge as PM
+from records_contract import exhibits as EX
+from records_contract import providers as PR
+from workrunner.api import Ctx, Done, NeedHelp, Outcome
+
+#: The step's one agent run: the provider groups of the job's exhibited files, with their printed evidence.
+GROUP_CEILING_MICROS = 3_000_000
+GROUP_TIMEOUT_S = 1800
+#: What the run is shown of each file: this many of its cited pages, each cut to this many characters.
+SHOWN_PAGES, SHOWN_CHARS = 2, 1200
+#: The hold of a provider name that holds the client's name or a form's title (kind.toml [stops]).
+UNSAFE = "provider_name_unsafe"
+#: Form titles that are never a provider (a request's or a release's own paper).
+FORM_TITLE = re.compile(
+    r"(?i)\b(authori[sz]ation|release of (?:medical )?information|request for (?:medical )?records|"
+    r"records? request|subpoena|hipaa|custodian of records|consent (?:form|to release)|declaration of custodian)\b"
+)
+_PHONE_ONLY = re.compile(r"^\D*(\d{3})\D*(\d{3})\D*(\d{4})\D*$")
+
+
+def _words(text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", (text or "").casefold()))
+
+
+def _by_file_name(file: str, known: list[str], canon: PR.Canon) -> str | None:
+    """A file no visit names a provider for, by its own name: a brand of an alias table in it (the old route's
+    rule for a file with no index row), else the one known provider all of whose words it carries."""
+    hit = canon.brand(file)
+    if hit:
+        return hit
+    have = set(_words(file).split())
+    fits = [
+        (len(set(_words(k).split())), k) for k in known if set(_words(k).split()) and set(_words(k).split()) <= have
+    ]
+    return max(fits)[1] if fits else None
+
+
+def code_providers(
+    rows: list[dict[str, Any]],
+    entries: list[dict[str, Any]],
+    canon: PR.Canon | None = None,
+    text_of: Callable[[str], str] | None = None,
+) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    """Code's first pass: each cited file's provider, and the merges it made. A file's provider is voted from
+    the visits that cite it by the old route's rules (records_contract.providers); names equal but for case
+    are one; names of one provider merge on the pages' evidence (provider_merge.py); a file no visit names goes
+    by its own name, else to ``Unattributed Records``."""
+    canon = canon or PR.Canon()
+    by_id = {e["id"]: e for e in entries if e.get("id")}
+    cited = list(dict.fromkeys(str(c["file"]) for row in rows for c in row["cites"]))
+    voters: dict[str, list[str]] = {}
+    for e in entries:
+        for f in dict.fromkeys(str(c["file"]) for c in e.get("cites") or []):
+            voters.setdefault(f, []).append(e["id"])
+    for row in rows:
+        for f in dict.fromkeys(str(c["file"]) for c in row["cites"]):
+            voters.setdefault(f, []).extend(i for i in row.get("entries") or [] if i not in voters[f])
+    provider: dict[str, str | None] = {}
+    for f in cited:
+        votes = [str((by_id.get(i) or {}).get("provider") or "").strip() for i in voters.get(f, [])]
+        votes = [v for v in votes if v and not PR.PLACEHOLDER.search(v)]
+        provider[f] = canon(PR.lane_name(votes, canon)) if votes else None
+    spelled: dict[str, str] = {}
+    for f, p in provider.items():
+        if p:
+            provider[f] = spelled.setdefault(p.casefold(), p)
+    files_of: dict[str, list[str]] = {}
+    for f, p in provider.items():
+        if p:
+            files_of.setdefault(p, []).append(f)
+    into, merged = PM.merges(list(files_of), files_of, text_of)
+    out: dict[str, str] = {f: into[p] for f, p in provider.items() if p}
+    known = sorted(set(out.values()))
+    for f, p in provider.items():
+        if p is None:
+            out[f] = _by_file_name(f, known, canon) or EX.UNATTRIBUTED
+    return out, merged
+
+
+def unsafe_names(names: list[str], client: list[str]) -> list[str]:
+    """The provider names a job may not use: one holding a client's first or last name, or a form's title."""
+    parts = {w for n in client for w in re.findall(r"[a-z]+", n.casefold()) if len(w) >= 2}
+    out = []
+    for name in dict.fromkeys(names):
+        said = set(re.findall(r"[a-z]+", name.casefold()))
+        if said & parts or FORM_TITLE.search(name):
+            out.append(name)
+    return out
+
+
+def _printed(text: str, evidence: str) -> bool:
+    want = _words(evidence)
+    return len(want) >= 4 and f" {want} " in f" {_words(text)} "
+
+
+def _phone(evidence: str) -> str | None:
+    m = _PHONE_ONLY.match(evidence or "")
+    return "".join(m.groups()) if m else None
+
+
+def _evidence(member: dict[str, Any]) -> list[dict[str, Any]]:
+    return [e for e in member.get("evidence") or [] if isinstance(e, dict)]
+
+
+def _verified(member: dict[str, Any], page_text: Callable[[str, int], str]) -> bool:
+    """Every evidence string the agent gave for a file is printed on the page it names; at least one."""
+    ev = _evidence(member)
+    file = str(member.get("file") or "")
+    return bool(ev) and all(
+        type(e.get("page")) is int and _printed(page_text(file, e["page"]), str(e.get("text"))) for e in ev
+    )
+
+
+def _system_line(members: list[dict[str, Any]], text_of: Callable[[str], str], others: list[str]) -> bool:
+    """A group whose members share nothing but phone numbers, one of them printed on another provider's pages."""
+    counts = Counter(t for m in members for t in {_words(str(e.get("text"))) for e in _evidence(m)})
+    shared = [t for t, n in counts.items() if n >= 2]
+    if not shared or any(_phone(t) is None for t in shared):
+        return False
+    return any(_printed(text_of(f), t) for t in shared for f in others)
+
+
+def checked(
+    proposed: Any, first: dict[str, str], page_text: Callable[[str, int], str], text_of: Callable[[str], str]
+) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    """Each exhibited file's provider after the agent's groups are checked, and every group with its verdict.
+
+    ``first``: code's first pass, each file's provider; ``page_text``: a page's printed text (its text layer
+    or the labels step's transcription); ``text_of``: a file's cited pages' text. A group of files code's first
+    pass already holds together needs no further evidence; any other group of two or more files needs, for each
+    file, evidence printed on the page it names. A refused group's files keep code's first pass."""
+    groups = proposed.get("groups") if isinstance(proposed, dict) else None
+    together = [{f for f, p in first.items() if p == q} for q in set(first.values())]
+    out = dict(first)
+    verdicts: list[dict[str, Any]] = []
+    taken: set[str] = set()
+    for g in groups if isinstance(groups, list) else []:
+        g = g if isinstance(g, dict) else {}
+        name = str(g.get("name") or "").strip()
+        members = [m for m in g.get("files") or [] if isinstance(m, dict)]
+        files = [str(m.get("file") or "") for m in members]
+        why = ""
+        if not name or not files or len(set(files)) != len(files) or any(f not in first or f in taken for f in files):
+            why = "names a file that is not exhibited, or one twice"
+        elif len(files) > 1 and not any(set(files) <= t for t in together):
+            bad = next((m["file"] for m in members if not _verified(m, page_text)), None)
+            if bad is not None:
+                why = f"evidence for {bad} is not printed on the page it names"
+            elif _system_line(members, text_of, [f for f in first if f not in files]):
+                why = "joined only by a phone printed on another provider's pages"
+        if not why:
+            taken.update(files)
+            out.update({f: name for f in files})
+        verdicts.append({"name": name, "files": files, "accepted": not why, "why": why})
+    return out, verdicts
+
+
+def _client(ctx: Ctx) -> list[str]:
+    inputs = ctx.inputs()
+    names = [str(inputs.get("client_name") or ""), *[str(n) for n in inputs.get("client_other_names") or []]]
+    names += [str(c.get("name") or "") for c in inputs.get("co_clients") or [] if isinstance(c, dict)]
+    return [n for n in names if n.strip()]
+
+
+def firm_lists(ctx: Ctx) -> list[list[str]]:
+    """The firm's own exhibit lists: each Library example's Exhibit List, and on an update the delivered
+    chronology's: the level the firm groups at, shown to the agent."""
+    out: list[list[str]] = []
+    matter = {"matter": str(ctx.inputs()["matter"])}
+    for source in ("examples", "delivered"):
+        try:
+            folder = Path(str(ctx.read(source, matter)["path"]))
+        except Exception:  # noqa: BLE001 - a folder the seat cannot give is a list the agent is not shown
+            continue
+        for doc in sorted(folder.glob("*.docx")) if folder.is_dir() else []:
+            rows = [d for _n, d in CC.listed_exhibits(doc.read_bytes())]
+            if rows:
+                out.append(rows)
+    return out
+
+
+def group_step(ctx: Ctx) -> Outcome:
+    """Code's first pass; the agent's groups when there is more than one provider; code's checks; the hold."""
+    rows = ctx.result_of("cite")["rows"]
+    entries = ctx.result_of("measure")["entries"]
+    texts: dict[str, str] = json.loads(ctx.kept(ctx.result_of("labels")["texts"]))
+    folder = Path(str(ctx.read("records", {"matter": str(ctx.inputs()["matter"])})["path"]))
+    by_page = {p["file"] + "#" + str(p["page"]): p for f in ctx.result_of("pages")["inventory"] for p in f["pages"]}
+
+    def page_text(file: str, page: int) -> str:
+        k = pages.key(file, page)
+        if k in texts:
+            return texts[k]
+        raw = by_page.get(k)
+        page_obj = pages.from_json(raw) if raw else None
+        return pages.text(folder, page_obj) if page_obj and page_obj.has_text else ""
+
+    cited = {str(c["file"]): sorted({int(x["page"]) for r in rows for x in r["cites"] if x["file"] == c["file"]})
+             for r in rows for c in r["cites"]}  # fmt: skip
+
+    def text_of(file: str) -> str:
+        return "\n".join(page_text(file, pg) for pg in cited.get(file, []))
+
+    aliases = ctx.inputs().get("provider_aliases") or []
+    canon = PR.Canon(aliases, "", str(ctx.inputs().get("provider_suffix") or ""))
+    first, merged = code_providers(rows, entries, canon, text_of)
+    final, verdicts, spent, ran = dict(first), [], 0, False
+    if len(set(first.values())) > 1:
+        shown = [{"file": f, "provider_now": p, "pages": [{"page": pg, "text": page_text(f, pg)[:SHOWN_CHARS]}
+                  for pg in cited.get(f, [])[:SHOWN_PAGES]]} for f, p in first.items()]  # fmt: skip
+        listed = {"files": shown, "firm_exhibit_lists": firm_lists(ctx), "client": _client(ctx)}
+        kept = common.keep_json(ctx, "groups_in.json", listed)
+        reply = ctx.work("group", common.brief("group", ctx.result_of("pages")["briefs"]),
+                         reads=[common.ref(kept, "groups_in.json")], timeout_s=GROUP_TIMEOUT_S,
+                         max_cost_micros=GROUP_CEILING_MICROS)  # fmt: skip
+        spent, ran = common.usage(reply), True
+        final, verdicts = checked(common.json_out(ctx, reply, "groups.json"), first, page_text, text_of)
+    bad = unsafe_names(sorted(set(final.values())), _client(ctx))
+    if bad:
+        ctx.save({"unsafe": len(bad)})  # a count only: the names themselves may be the client's
+        return NeedHelp(UNSAFE, tried=f"{len(bad)} provider names hold the client's name or a form's title")
+    return Done({"file_provider": final, "code_merges": merged, "groups": verdicts, "agent_ran": ran,
+                 "usage_micros": spent})  # fmt: skip
+
+
+__all__ = ["FORM_TITLE", "GROUP_CEILING_MICROS", "UNSAFE", "checked", "code_providers", "firm_lists",
+           "group_step", "unsafe_names"]  # fmt: skip

@@ -164,7 +164,17 @@ def visit_answer(call_key: str, kept: dict[str, bytes]) -> dict[str, Any] | None
         return {"measure.json": measure_answer(kept, facts_answer)}
     if call_key.startswith("compose"):
         return {"chronology.docx": compose_answer(kept)}
+    if call_key == "group":
+        return {"groups.json": group_answer(kept)}
     return None
+
+
+def group_answer(kept: dict[str, bytes]) -> dict[str, Any]:
+    """The grouping run's answer: the providers as code's first pass had them, with no further evidence."""
+    by: dict[str, list[dict[str, Any]]] = {}
+    for f in json.loads(kept["groups_in.json"])["files"]:
+        by.setdefault(f["provider_now"], []).append({"file": f["file"], "printed_name": f["provider_now"]})
+    return {"groups": [{"name": n, "files": fs} for n, fs in by.items()]}
 
 
 def gap_paragraph(text: str) -> str:

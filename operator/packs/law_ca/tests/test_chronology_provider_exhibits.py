@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.chronology import compose_content as CN, exhibits, filing
+from packs.law_ca.chronology import provider_groups as PG
 from packs.law_ca.tests import chron_support as s
 from workrunner.api import Done, NeedHelp
 
@@ -283,7 +284,8 @@ PRINTED = {
 
 
 def test_name_variants_merge_on_page_evidence_alone_and_alike_names_without_it_stay_apart(tmp_path: Path) -> None:
-    got = exhibits.make(Ctx(tmp_path), "M-1", _rows_of(VARIANTS), VARIANTS, {}, 1, None, None, PRINTED.get)
+    first, merged = PG.code_providers(_rows_of(VARIANTS), VARIANTS, None, lambda f: PRINTED.get(f, ""))
+    got = {**exhibits.make(Ctx(tmp_path), "M-1", _rows_of(VARIANTS), VARIANTS, {}, 1, first), "provider_merges": merged}
     assert {x["provider"]: x["files"] for x in got["exhibits"]} == {
         "Banner Health": ["ED.pdf", "CT.pdf"],
         "Desert Ortho": ["Ortho 1.pdf", "Ortho 2.pdf", "Ortho 3.pdf"],
@@ -302,7 +304,8 @@ def test_name_variants_merge_on_page_evidence_alone_and_alike_names_without_it_s
 
 def test_a_location_variant_whose_name_no_page_prints_stays_apart(tmp_path: Path) -> None:
     printed = {**PRINTED, "Ortho 2.pdf": "Mesa office. 120 E Main Street."}  # its pages never say Desert Ortho
-    got = exhibits.make(Ctx(tmp_path), "M-1", _rows_of(VARIANTS), VARIANTS, {}, 1, None, None, printed.get)
+    first, _merged = PG.code_providers(_rows_of(VARIANTS), VARIANTS, None, lambda f: printed.get(f, ""))
+    got = exhibits.make(Ctx(tmp_path), "M-1", _rows_of(VARIANTS), VARIANTS, {}, 1, first)
     assert "Desert Ortho - Mesa" in {x["provider"] for x in got["exhibits"]}
 
 

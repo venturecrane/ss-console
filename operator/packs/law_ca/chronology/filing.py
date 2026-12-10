@@ -214,7 +214,8 @@ def file_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
                 for x in exhibit_list
             ],
             # Provider names merged as one provider, each with its rule and evidence (provider_merge.py).
-            "provider_merges": ctx.result_of("exhibits").get("provider_merges") or [],
+            "provider_merges": ctx.result_of("group").get("code_merges") or [],
+            "provider_groups": ctx.result_of("group").get("groups") or [],
             # The bar the chronology met before it was filed (measure.py): the delivery record carries it.
             "bar": finish.written(ctx)["bar"],
         }

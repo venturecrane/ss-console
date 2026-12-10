@@ -391,7 +391,7 @@ def test_a_junk_source_reaches_the_step_as_a_refused_cut_and_its_pages_are_named
     pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
     records = _laid(tmp_path, "Ortho.pdf", 6, 0)  # the stand-in's file: to the real library, not a PDF
     got = _exhibits_of(tmp_path, records, "f1", [2, 5])
-    assert got == {"exhibits": [], "too_large": _unreadable("f1", [2, 5]), "provider_merges": []}
+    assert got == {"exhibits": [], "too_large": _unreadable("f1", [2, 5])}
 
 
 def test_a_truncated_source_reaches_the_step_as_a_refused_cut_and_its_pages_are_named(tmp_path: Path) -> None:
@@ -403,7 +403,7 @@ def test_a_truncated_source_reaches_the_step_as_a_refused_cut_and_its_pages_are_
     # cut short past what the library repairs (it rebuilds a file missing its last three fifths)
     chron_pages._row(records, "f1")[1].write_bytes(data[: len(data) // 20])  # type: ignore[index]
     got = _exhibits_of(tmp_path, records, "f1", [2, 5])
-    assert got == {"exhibits": [], "too_large": _unreadable("f1", [2, 5]), "provider_merges": []}
+    assert got == {"exhibits": [], "too_large": _unreadable("f1", [2, 5])}
 
 
 def test_without_the_pdf_library_each_cited_page_is_named_and_the_job_goes_on(
@@ -421,7 +421,7 @@ def test_without_the_pdf_library_each_cited_page_is_named_and_the_job_goes_on(
 
     monkeypatch.setattr(builtins, "__import__", no_pymupdf)
     got = _exhibits_of(tmp_path, records, "f1", [2, 5])
-    assert got == {"exhibits": [], "too_large": _unreadable("f1", [2, 5]), "provider_merges": []}
+    assert got == {"exhibits": [], "too_large": _unreadable("f1", [2, 5])}
 
 
 def test_a_photo_that_cannot_be_read_is_named_never_the_jobs_failure(tmp_path: Path) -> None:
@@ -430,7 +430,7 @@ def test_a_photo_that_cannot_be_read_is_named_never_the_jobs_failure(tmp_path: P
     (matter / "f4 Wound photo.JPG").write_bytes(b"\xff\xd8 not a picture")
     chron_records.lay_out(matter, tmp_path / "records", FakeTools())
     got = _exhibits_of(tmp_path, tmp_path / "records", "f4", [1])
-    assert got == {"exhibits": [], "too_large": _unreadable("f4", [1]), "provider_merges": []}
+    assert got == {"exhibits": [], "too_large": _unreadable("f4", [1])}
 
 
 class Unrenderable(FakeTools):

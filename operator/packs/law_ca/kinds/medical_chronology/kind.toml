@@ -11,8 +11,11 @@ kind = "medical_chronology"
 # as the frame refuses a new step behind a job's place, so no job files unmeasured.
 # Version 4 adds ``compose`` (compose.py) after ``exhibits``: the chronology written in the firm's short form from
 # its library, checked by code; a job past ``exhibits`` when it lands goes to help and is re-run.
-version = 4
-resumes_from = [1, 2, 3]
+# Version 5 adds ``group`` (provider_groups.py) after ``cite``: code's first pass at each file's provider, then one
+# agent run proposing the provider groups with their printed evidence, each checked by code against the pages; a
+# job past ``cite`` when it lands goes to help and is re-run.
+version = 5
+resumes_from = [1, 2, 3, 4]
 plugin = "plugin.py"
 max_attempts = 2
 retry_backoff_s = 0
@@ -129,6 +132,9 @@ text = "The chronology written in the firm's short form did not pass code's chec
 
 [stops.exhibits_missing]
 text = "The chronology's exhibits are missing: none was made for its rows, or it cites an exhibit or a page that no exhibit filed with it holds. Nothing was filed. The reason names each citation that does not land."
+
+[stops.provider_name_unsafe]
+text = "A provider name the chronology would title an exhibit with holds the client's name or is a form's title (an authorization, a release, a request for records, a subpoena). Nothing was filed. The reason gives a count only."
 
 [stops.work_failed]
 text = "A reading, writing or checking run did not finish: it ran out of time or budget, failed, or left no usable result."
@@ -297,11 +303,22 @@ after = ["pages", "whose", "write", "check", "measure"]
 check = true
 timeout_s = 7200
 
+# One agent run proposes which files are one provider, with the evidence printed on their pages; code checks
+# each group against the pages and holds a provider name that holds the client's name or a form's title.
+[[step]]
+id = "group"
+mode = "agent"
+paid = true
+reads = ["matter", "revise", "client_name", "client_other_names", "co_clients", "provider_aliases", "provider_suffix"]
+after = ["pages", "labels", "measure", "cite"]
+check = true
+timeout_s = 3600
+
 [[step]]
 id = "exhibits"
 mode = "code"
-reads = ["matter", "revise", "provider_aliases", "provider_suffix"]
-after = ["pages", "measure", "cite"]
+reads = ["matter", "revise"]
+after = ["pages", "measure", "cite", "group"]
 timeout_s = 3600
 
 # One run writes the whole chronology in the firm's short form from its library; code checks every section
@@ -319,7 +336,7 @@ timeout_s = 7200
 id = "file"
 mode = "code"
 reads = ["matter", "revise", "client_name"]
-after = ["pages", "read", "whose", "labels", "visits", "facts", "write", "revise", "check", "measure", "cite", "exhibits",
-         "compose"]
+after = ["pages", "read", "whose", "labels", "visits", "facts", "write", "revise", "check", "measure", "cite", "group",
+         "exhibits", "compose"]
 effects = ["file_document"]
 timeout_s = 600
