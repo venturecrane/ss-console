@@ -128,3 +128,40 @@ def test_a_rows_category_is_one_of_nine_or_a_named_synonym_of_one() -> None:
     names = cats + list(synonyms) + ["Vital ", "other", ""]
     rows, bad = RD.rows_of({"rows": [row(f"fact {n}", "a.pdf", 1, c) for n, c in enumerate(names)]}, text, "p1")
     assert [x.cat for x in rows] == cats + list(synonyms.values()) + ["vital"] and bad == 2
+
+
+def named_packet(files: dict[str, list[int]]) -> str:
+    """A packet as the chronology kind renders it (``visit_steps.render``): each header's fileId is the file name."""
+    body = [HEAD]
+    for name, pages in files.items():
+        body.append(f"=== FILE: {name} (fileId {name}) ===")
+        body += [f"[p.{p}]\nTenderness over the trapezius on page {p}." for p in pages]
+    return "\n".join(body) + "\n"
+
+
+#: A download's copy suffix, as firm file names often carry it.
+BRACKETED = "Spine Consult 2-11-25 (1).pdf"
+
+
+def test_a_file_whose_name_has_a_bracket_keeps_its_header_and_pages() -> None:
+    text = named_packet({"a.pdf": [1], BRACKETED: [3, 4]})
+    assert RD.headers(text)[1] == (f"=== FILE: {BRACKETED} (fileId {BRACKETED}) ===", BRACKETED, BRACKETED)
+    assert RD.pages(text) == {"a.pdf": {1}, BRACKETED: {3, 4}}
+    assert RD.page_texts(text)[(BRACKETED, 4)] == "Tenderness over the trapezius on page 4."
+
+
+def test_rows_citing_a_file_whose_name_has_a_bracket_parse() -> None:
+    text = named_packet({BRACKETED: [3, 4]})
+    reply = {"rows": [row("neck pain", BRACKETED, 3, "complaint"), row("trapezius spasm", BRACKETED, 4)]}
+    rows, bad = RD.rows_of(reply, text, "p1")
+    assert bad == 0 and [r.cites for r in rows] == [((BRACKETED, BRACKETED, 3),), ((BRACKETED, BRACKETED, 4),)]
+    kept, dropped = RD.on_pages([row("neck pain", BRACKETED, 4), row("off", BRACKETED, 9)], text)
+    assert [r["fact"] for r in kept] == ["neck pain"] and dropped == 1
+
+
+def test_a_file_whose_name_has_a_bracket_is_chunked_as_a_plain_name_is() -> None:
+    rename = {"a.pdf": "a (1).pdf", "b.pdf": "b (2).pdf"}
+    plain = RD.chunks(named_packet({"a.pdf": list(range(1, 11)), "b.pdf": list(range(1, 9))}))
+    odd = RD.chunks(named_packet({rename["a.pdf"]: list(range(1, 11)), rename["b.pdf"]: list(range(1, 9))}))
+    assert len(plain) == 2 and [re.sub(r"[ab]\.pdf", lambda m: rename[m.group(0)], c) for c in plain] == odd
+    assert odd[1].startswith(HEAD) and odd[1].count("=== FILE: b (2).pdf (fileId b (2).pdf) ===") == 1
