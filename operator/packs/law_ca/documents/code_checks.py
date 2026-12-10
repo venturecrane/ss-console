@@ -9,6 +9,13 @@ the note beside the filed documents.
   "xml:space"). A real propounded set showed 129 such paragraphs (2026-12-07): the drafter had written the
   file's XML as text. Read from word/document.xml with the standard library: the pack may not import
   python-docx, and the step process has no promise of it (only the walled agent's python does).
+- ``format_differs``: a drafted paragraph whose line spacing, or a heading whose underline, is none the firm's
+  base and examples use for the same role (format_check.py). The attorney sent back the first live responses
+  for both (2026-12-09).
+- ``internal_id_in_text``: a Word file whose visible words carry one of our own ids: a case system file id
+  (a GUID, or the 24-character hex the seat lays matter files out under), a sha256 or a prefix of one, a job
+  id (a ULID). A real index of exhibits carried 15 file-id prefixes into the firm's document (2026-12-09):
+  the seat names each matter file "<id> <name>", and the index kept the id.
 - ``count_short``: a kind that counts (a propounded set) gives in result.json the count of requests the
   firm asked for and the count it wrote; fewer written than asked is short. The firm's own number or range
   is the firm's word (a real request asked for 125 to 150 and got 75, 2026-12-07).
@@ -23,11 +30,22 @@ import zipfile
 from typing import Any
 
 #: Code's findings that keep a draft from being filed when the one revision leaves them.
-HOLD = ("exhibit_not_made", "markup_in_text", "placeholder_in_paper")
+HOLD = ("exhibit_not_made", "markup_in_text", "placeholder_in_paper", "format_differs", "internal_id_in_text")
 #: Visible text that is Word's markup, as python-docx would read it, once or twice escaped.
 MARKUP = ("<w:", "</w:", "&lt;w:", "&lt;/w:", "xml:space")
 _RUN_TEXT = re.compile(r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>")
 
+#: Our own ids as the runner and the seat write them, as whole words. A hex or ULID word must mix letters and
+#: digits, so a Bates number, a date or a word in capitals is never one.
+INTERNAL_ID = re.compile(
+    r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
+    r"|\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{12,64}\b"
+    r"|\b(?=[0-9A-Z]*[A-Z])(?=[0-9A-Z]*[0-9])[0-7][0-9A-HJKMNP-TV-Z]{25}\b"
+)
+ID_SAY = (
+    "The document shows {count} of our own internal ids (such as {first}) in its text, for example before a "
+    "file's name. Name each matter file by its name alone, as the firm would; never by an id."
+)
 MARKUP_SAY = (
     "The document shows Word markup (text such as <w:t> or xml:space) as visible words. Build the Word file "
     "with python-docx and put plain text in its paragraphs and table cells; never write the file's XML as text."
@@ -76,4 +94,20 @@ def count_findings(listed: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if asked is not None and (written is None or written < asked):
             say = COUNT_SAY.format(asked=asked, written=written if written is not None else "no stated count")
             out.append({"file": d["file"], "request": None, "code": "count_short", "rule": None, "say": say})
+    return out
+
+
+def ids_in(data: bytes) -> list[str]:
+    """Every internal id in a Word file's visible text, in order; none for a file that is not readable."""
+    return [m.group(0) for text in paragraphs(data) or [] for m in INTERNAL_ID.finditer(text)]
+
+
+def id_findings(documents: list[dict[str, Any]], read: Any) -> list[dict[str, Any]]:
+    """One finding per made Word file whose visible text carries an internal id; ``read(ref)`` gives its bytes."""
+    out = []
+    for d in documents:
+        found = ids_in(read(d)) if str(d.get("name", "")).lower().endswith(".docx") else []
+        if found:
+            say = ID_SAY.format(count=len(found), first=found[0][:8] + "...")
+            out.append({"file": d["name"], "request": None, "code": "internal_id_in_text", "rule": None, "say": say})
     return out
