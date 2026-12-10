@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable, Iterable, Iterator, TypeVar
+from typing import Any, Callable, Generator, Iterable, TypeVar
 
 T = TypeVar("T")
 
@@ -131,7 +131,9 @@ def stream_pool(jobs: Iterable[T], fn: Callable[[T], None], workers: int) -> Non
         raise errors[0]
 
 
-def byte_groups(items: Iterable[T], size: Callable[[T], int], budget: int | None = None) -> Iterator[list[T]]:
+def byte_groups(
+    items: Iterable[T], size: Callable[[T], int], budget: int | None = None
+) -> Generator[list[T], None, None]:
     """``items`` in order, cut into groups whose ``size`` sums to at most
     ``budget`` (default :data:`GROUP_B64_BUDGET`; a single item over it is a
     group of its own). Lazy: the next group is pulled only when the caller
