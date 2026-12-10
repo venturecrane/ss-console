@@ -6,8 +6,8 @@ delivered original (docs/plans/job-runner/workspace-handoff.md, section 7). $0: 
 Run on the firm's ops workspace, where the kept cases are (ops-case-save's folder, ``~/cases``, read as it
 is). A case is any folder under the cases dir that holds a ``miss.json`` (ops-case-save's
 ``<lane>/<job>/``), a ``request.txt``, a ``final.docx`` or a ``wrong*.docx``; its own folders (``job/``,
-``examples/``) are not cases. Its ``miss.json`` gives the document kind (``kind``, e.g. ``discovery_set``
-or ``discovery_response.revise``) the shared check is run for. A case with none of the documents below
+``examples/``) are not cases. Its ``miss.json`` gives the document kind (``kind``, e.g. ``discovery_set``,
+or a revision's kind, its class with a revise suffix or prefix) the shared check is run for. A case with none of the documents below
 (ops-triage saves a miss with its codes alone, ``ops-triage`` ``save``) is counted ``no_documents``: never
 dropped, and the piece fails until its documents are kept beside it. Each case holds:
 
@@ -89,8 +89,8 @@ def _label(case: Path, stem: str) -> str:
 
 
 def kind_of(case: Path) -> str:
-    """The case's document kind from its miss.json ("discovery_response.revise" and "revise_discovery_set"
-    are their document classes), or "" when it names none."""
+    """The case's document kind from its miss.json (a revision's kind, "<class>.revise" or "revise_<class>",
+    is its document class), or "" when it names none."""
     try:
         kind = json.loads((case / "miss.json").read_text(encoding="utf-8")).get("kind")
     except (OSError, ValueError, AttributeError):

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+from functools import partial
 import tempfile
 from pathlib import Path
 
@@ -159,7 +160,7 @@ def test_a_missing_input_is_cannot_read_never_left_undone(tmp_path, merged, brok
     verdict = handover_score.run_read(case, "final", work_root=tmp_path / "w", worker=worker)
     assert worker.tasks == [] and not (case / "check-final.json").exists()
     assert [f["code"] for f in verdict["findings"]] == ["cannot_read"]
-    reader = lambda c, s: handover_score.run_read(c, s, work_root=tmp_path / "w", worker=worker)  # noqa: E731
+    reader = partial(handover_score.run_read, work_root=tmp_path / "w", worker=worker)
     counts = handover_score.score(tmp_path / "cases", "law_ca", reader)
     assert counts["originals_cannot_read"] == 1 and counts["originals_refused"] == 0
     assert not handover_score.passed(counts)
