@@ -206,6 +206,27 @@ def test_the_proof_tool_files_each_document_as_the_branch_would_and_changes_no_w
     assert "Brief" not in out and "a.docx" not in out  # codes only, never a name
 
 
+def test_the_proof_tool_reads_the_jobs_layout_record_and_holds_exactly_what_it_laid(tmp_path, capsys):
+    job_id, firm_id = "1f2e3d4c-5b6a-4789-a0b1-c2d3e4f5a6b7", "9b2e6c1d-0a4f-4e8b-b1c2-d3e4f5a6b7c8"
+    laid = file_marks.laid_name(job_id, "O'Brien's records [final] (2).pdf")
+    matter = tmp_path / "inputs" / "matter"
+    matter.mkdir(parents=True)
+    file_marks.write_layout(matter, [(job_id, laid)])
+    filed = tmp_path / "in"
+    filed.mkdir()
+    for name, text in (("a.docx", f"Exhibit 1: {laid}"), ("b.docx", f"Claim {firm_id} opened")):
+        d = docx.Document(io.BytesIO(_firm_file()))
+        d.add_paragraph(text)
+        (filed / name).write_bytes(_save(d))
+    rc = _tool().main(["prove", "--in", str(filed), "--out", str(tmp_path / "out"), "--layout", str(matter)])
+    out = capsys.readouterr().out
+    assert rc == 1, out
+    assert "file=1 kind=docx marks_before=1 marks_after=1 held=1" in out
+    assert "file=2 kind=docx marks_before=0 marks_after=0 held=0" in out
+    assert "control shape_scrubbed=1 body_mark_held=1" in out
+    assert _tool().main(["prove", "--in", str(filed), "--out", str(tmp_path / "o2"), "--layout", str(tmp_path)]) == 2
+
+
 def test_the_proof_tool_counts_a_changed_word(tmp_path):
     tool = _tool()
     before = _firm_file()

@@ -2,7 +2,7 @@
 
 Run it in the jobs runner's venv, on the branch, from ``operator/``. Two commands.
 
-``prove --in <dir> --out <empty dir>``: for every ``.docx`` and ``.xlsx`` in ``--in`` (files already filed,
+``prove --in <dir> --out <empty dir> [--layout <laid-out matter folder>]``: for every ``.docx`` and ``.xlsx`` in ``--in`` (files already filed,
 copied out), in name order:
 
   (a) the file is copied to ``--out`` under the same name and made ready there by the branch's exact filing
@@ -13,10 +13,14 @@ copied out), in name order:
       ``parts_changed`` (the package parts whose bytes differ) and ``words_changed`` (text runs, ``w:t`` in a
       Word file and ``t`` in a workbook, compared in order across every part: must be 0).
 
+  With ``--layout``, the job's own layout record beside that folder (``<folder>.laid.json``, written by the
+  workspace's matter pull, ``records_contract.file_marks.write_layout``) is read, and the exact names it laid
+  out, and its bare file ids, are held in a document's words, as the document kinds' check holds them.
+
   Then one control copy, ``<out>/_control/control.docx`` (kept apart so a format checker run over ``--out``
   reads only the filed files): the first Word file in ``--in`` (a blank one when there is none) with an
   "SMD" planted in a shape's name and a file id planted in its body text as the seat lays matter files out
-  ("<id> <name>", ``file_marks.laid_name``). It proves the shape is scrubbed and the
+  ("<id> <name>", ``file_marks.laid_name``), checked against a layout record that names it. It proves the shape is scrubbed and the
   body-text mark holds the filing.
 
 The workspace then runs its own format checkers over ``--out`` (top level) and compares with ``--in``.
@@ -71,15 +75,15 @@ def compare(before: bytes, after: bytes) -> tuple[list[str], int]:
     return changed, words
 
 
-def prove_one(i: int, src: Path, out: Path) -> bool:
+def prove_one(i: int, src: Path, out: Path, layout: file_marks.Layout | None = None) -> bool:
     dest = out / src.name
     shutil.copyfile(src, dest)
     before = src.read_bytes()
     after = filing.ready_file(dest)
-    left = file_marks.marks_in(after)
+    left = file_marks.marks_in(after, layout)
     parts, words = compare(before, after)
     print(
-        f"file={i} kind={src.suffix.lstrip('.').lower()} marks_before={len(file_marks.marks_in(before))} "
+        f"file={i} kind={src.suffix.lstrip('.').lower()} marks_before={len(file_marks.marks_in(before, layout))} "
         f"marks_after={len(left)} held={int(bool(left))} parts_changed={','.join(parts) or '-'} "
         f"words_changed={words}"
     )
@@ -120,8 +124,12 @@ def control(first_word: Path | None, out: Path) -> bool:
     after = filing.ready_file(dest)
     doc = _parts(after)["word/document.xml"]
     shape_scrubbed = b'name="Control Shape"' in doc and _CONTROL_SHAPE.encode() not in doc
-    held = [m for m in file_marks.left_after_scrub(after) if m.part == "word/document.xml" and m.where == "text"]
-    body_held = any(file_marks.unlaid(m.found) == (_CONTROL_GUID, "Control.pdf") for m in held)
+    laid = file_marks.laid_name(_CONTROL_GUID, "Control.pdf")
+    layout = file_marks.Layout(frozenset({laid}), frozenset({_CONTROL_GUID}))
+    held = [
+        m for m in file_marks.left_after_scrub(after, layout) if m.part == "word/document.xml" and m.where == "text"
+    ]
+    body_held = any(m.found == laid for m in held)
     print(f"control shape_scrubbed={int(shape_scrubbed)} body_mark_held={int(body_held)}")
     return shape_scrubbed and body_held
 
@@ -132,8 +140,12 @@ def cmd_prove(args: argparse.Namespace) -> int:
     if any(out.iterdir()):
         print("refused: --out is not empty", file=sys.stderr)
         return 2
+    layout = file_marks.read_layout(Path(args.layout)) if args.layout else None
+    if args.layout and layout is None:
+        print("refused: --layout has no layout record beside it", file=sys.stderr)
+        return 2
     files = sorted(p for p in src.iterdir() if p.is_file() and file_marks.is_office(p.name))
-    ok = [prove_one(i, p, out) for i, p in enumerate(files, 1)]
+    ok = [prove_one(i, p, out, layout) for i, p in enumerate(files, 1)]
     first_word = next((p for p in files if file_marks.is_word(p.name)), None)
     proven = control(first_word, out)
     print(f"files={len(files)} clean={sum(ok)} control={int(proven)}")
@@ -163,6 +175,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("prove", help="the filing step on filed files, codes only, plus a planted control")
     p.add_argument("--in", dest="inp", required=True, help="a folder of filed .docx/.xlsx (read only)")
     p.add_argument("--out", required=True, help="an empty folder: the files as the branch would file them")
+    p.add_argument("--layout", default=None, help="the job's laid-out matter folder; its layout record is read")
     p.set_defaults(fn=cmd_prove)
     r = sub.add_parser("render", help="a drafting kind rendered offline by the lane's renderer, then made ready")
     r.add_argument("--kind", required=True, help="discovery_response, discovery_set, mediation_brief, memo, ...")

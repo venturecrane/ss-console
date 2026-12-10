@@ -264,6 +264,14 @@ def _rules_text(ctx: Ctx) -> str:
         return ""
 
 
+def _layout(ctx: Ctx) -> file_marks.Layout | None:
+    """The job's own record of the matter files it laid out (seat_calls ``pull_matter``), or None."""
+    try:
+        return file_marks.read_layout(Path(str(ctx.read("matter_files", {"matter": ctx.inputs()["matter"]})["path"])))
+    except Exception:  # noqa: BLE001 - a refused read: no record, so no laid name is held
+        return None
+
+
 def _examples_dir(ctx: Ctx) -> Path | None:
     """The firm's examples folder as the runs read it, or None when the read is refused."""
     try:
@@ -443,8 +451,10 @@ class Job:
         found = _missing_exhibits(drafted) if self.spec.exhibits else []
         found += [dict(f) for f in drafted.get("exhibit_findings") or []]  # noted, never held
         found += code_checks.markup_findings(drafted["documents"], lambda d: _readable(ctx, d))
-        found += code_checks.mark_findings(drafted["documents"], lambda d: _readable(ctx, d))
-        found += code_checks.id_findings(drafted["documents"], lambda d: _readable(ctx, d))
+        ids = code_checks.id_findings(drafted["documents"], lambda d: _readable(ctx, d))
+        said = frozenset(f["file"] for f in ids)
+        found += code_checks.mark_findings(drafted["documents"], lambda d: _readable(ctx, d), _layout(ctx), said)
+        found += ids
         if self.spec.counted:
             found += code_checks.count_findings(_listed(drafted["result"]))
         # Every kind's Word files keep the firm's spacing and underline by role (format_check).

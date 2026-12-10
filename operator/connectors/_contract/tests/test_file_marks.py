@@ -110,8 +110,6 @@ def test_our_domain_company_and_custom_property_are_found():
 def test_our_internal_ids_and_name_in_the_text_are_held_never_scrubbed():
     """Each as our code writes it: the seat's "<id> <name>" layout, a job id, a checksum, our domain."""
     for text in (
-        "Exhibit 3: 65a1f0c2b3d4e5f6a7b8c9d0 Records.pdf",
-        "Exhibit 4: 1f2e3d4c-5b6a-4789-a0b1-c2d3e4f5a6b7 Billing Ledger.xlsx",
         "Job 01JEX4MP3E0ABCDEFGHJKMNPQR",
         "Checksum 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
         "Questions to team@smd.services",
@@ -343,38 +341,60 @@ def test_every_untouched_firm_example_fixture_passes_with_no_hold():
     assert [p.name for p in examples if file_marks.scrub(p.read_bytes()) != p.read_bytes()] == []
 
 
-# ---- the seat's "<file id> <name>" layout: matched only as laid_name writes it -----------------------------
-SEAT_ID = "65a1f0c2b3d4e5f6a7b8c9d0"  # the case system's file id as the seat lays files out: 24 lowercase hex
+# ---- the seat's "<file id> <name>" layout: held only as the job's own layout record wrote it ---------------
+JOB_ID = "1f2e3d4c-5b6a-4789-a0b1-c2d3e4f5a6b7"  # a seat file id: 36-char lowercase canonical GUID
+OTHER_ID = "9b2e6c1d-0a4f-4e8b-b1c2-d3e4f5a6b7c8"
+NAMES = (
+    "Smith (Dr.) report [final].pdf",
+    "O'Brien's records.pdf",
+    "Dr. Jones notes. Second visit.pdf",
+    "Mesa  Clinic   bills.pdf",
+    "Records (2).pdf",
+    'The "short" letter.docx',
+    "Intake notes",
+)
 
 
-def test_a_short_hex_token_and_a_later_number_in_the_firms_text_pass():
-    """The f16 shape: an 8-hex token, then a number further on, once read as a laid-out file name."""
+def _layout(tmp_path):
+    dest = tmp_path / "matter"
+    dest.mkdir()
+    file_marks.write_layout(dest, [(JOB_ID, file_marks.laid_name(JOB_ID, n)) for n in NAMES])
+    return file_marks.read_layout(dest)
+
+
+def test_every_name_the_job_laid_out_is_caught_whatever_its_characters(tmp_path):
+    layout = _layout(tmp_path)
+    for name in NAMES:
+        laid = file_marks.laid_name(JOB_ID, name)
+        for text in (f"Exhibit 3 is {laid}, as produced.", f"Exhibit 3: {laid}", f"See ({laid}) attached"):
+            found = [m.found for m in file_marks.marks_in(_docx(text=text.replace('"', "&quot;")), layout)]
+            assert found == [laid], text
+
+
+def test_a_bare_file_id_of_the_job_is_caught_and_a_firm_guid_passes(tmp_path):
+    layout = _layout(tmp_path)
+    assert [m.found for m in file_marks.marks_in(_docx(text=f"File {JOB_ID} is the bill."), layout)] == [JOB_ID]
+    for text in (f"Claim {OTHER_ID} opened", f"Claim {OTHER_ID} Records (2).pdf", f"Upper {JOB_ID.upper()} only"):
+        assert file_marks.marks_in(_docx(text=text), layout) == [], text
+
+
+def test_without_the_jobs_layout_record_no_file_id_or_name_is_read(tmp_path):
+    laid = file_marks.laid_name(JOB_ID, "Records (2).pdf")
+    assert file_marks.marks_in(_docx(text=f"Exhibit 3: {laid}")) == []
+
+
+def test_a_short_hex_token_and_a_later_number_in_the_firms_text_pass(tmp_path):
+    """The f16 shape: an 8-hex token, then a number further on."""
+    layout = _layout(tmp_path)
     for text in (
         "Invoice deadbeef was paid on 3/4. The balance is 1,250.00 and the rate 2.5 percent.",
         "Ref 7a3f9c21 covers the visit. See page 12.pdf for the rest",
-        f"Ref {SEAT_ID} covers the visit. The total was 1,250.00.",
     ):
-        assert file_marks.marks_in(_docx(text=text)) == [], text
+        assert file_marks.marks_in(_docx(text=text), layout) == [], text
 
 
-def test_a_laid_out_file_name_inside_a_paragraph_is_caught_as_the_seat_wrote_it():
-    laid = file_marks.laid_name(SEAT_ID, "Mesa Clinic records.pdf")
-    for text in (f"Exhibit 3 is {laid}, as produced.", f"Exhibit 3: {laid}", f'See "{laid}" attached'):
-        found = [m.found for m in file_marks.marks_in(_docx(text=text))]
-        assert found == [laid], text
-
-
-def test_a_guid_or_a_seat_length_hex_without_a_file_name_passes():
-    for text in (
-        "Claim 7f3c2a10-1b2c-4d5e-8f90-a1b2c3d4e5f6 opened",
-        f"Reference {SEAT_ID} per the adjuster",
-        f"Reference {SEAT_ID}. Records.pdf follows",
-        f"Reference {SEAT_ID}\nRecords.pdf",
-    ):
-        assert file_marks.marks_in(_docx(text=text)) == [], text
-
-
-def test_the_layout_reader_round_trips_laid_name_exactly():
-    laid = file_marks.laid_name(SEAT_ID, "Billing Ledger.xlsx")
-    assert file_marks.unlaid(laid) == (SEAT_ID, "Billing Ledger.xlsx")
-    assert file_marks.unlaid("deadbeef Billing Ledger.xlsx") is None
+def test_the_record_holds_exactly_what_was_written_and_a_missing_record_reads_as_none(tmp_path):
+    layout = _layout(tmp_path)
+    assert layout is not None and layout.file_ids == frozenset({JOB_ID})
+    assert layout.laid == frozenset(file_marks.laid_name(JOB_ID, n) for n in NAMES)
+    assert file_marks.read_layout(tmp_path / "nowhere") is None

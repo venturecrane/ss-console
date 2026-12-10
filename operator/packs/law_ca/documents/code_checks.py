@@ -117,12 +117,21 @@ def count_findings(listed: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-def mark_findings(documents: list[dict[str, Any]], read: Any) -> list[dict[str, Any]]:
-    """One finding per made Word file or workbook that keeps a mark of ours code cannot scrub; ``read(ref)`` gives its bytes."""
+def mark_findings(
+    documents: list[dict[str, Any]],
+    read: Any,
+    layout: file_marks.Layout | None = None,
+    said: frozenset[str] = frozenset(),
+) -> list[dict[str, Any]]:
+    """One finding per made Word file or workbook that keeps a mark of ours code cannot scrub; ``read(ref)``
+    gives its bytes. ``layout``: the job's own layout record, so a matter file laid out as "<id> <name>" is
+    held exactly as it was laid. An id in the words of a file in ``said`` (``id_findings`` already named
+    it) is said once, there; a ULID or a checksum in the words is always ``id_findings``' own."""
     out = []
     for d in documents:
-        left = file_marks.left_after_scrub(read(d)) if file_marks.is_office(str(d.get("name", ""))) else []
-        left = [m for m in left if m.where != "text"]  # an id in the words is id_findings' own, said once
+        left = file_marks.left_after_scrub(read(d), layout) if file_marks.is_office(str(d.get("name", ""))) else []
+        laid = (layout.laid | layout.file_ids) if layout is not None else frozenset()
+        left = [m for m in left if m.where != "text" or (m.found in laid and d["name"] not in said)]
         if left:
             marks = "; ".join(m.line() for m in left[:3])
             say = MARK_SAY.format(marks=marks)

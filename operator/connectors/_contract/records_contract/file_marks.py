@@ -15,7 +15,7 @@ bookmarks), and a person may be named Claude; so no broad pattern is read, only:
 * the old head our writers gave the names of the styles and shapes they made (:data:`OLD_NAME_HEAD`), in a
   style's or a drawn shape's name only, DrawingML and VML alike;
 * the whole value of a document property our writers or their libraries write (:data:`MAKER_VALUES`);
-* our ids in the words a reader sees, in the forms our writers emit them (:func:`laid_name`, a ULID, a sha256).
+* our ids in the words a reader sees, in the forms our writers emit them (the job's own layout record, a ULID, a sha256).
 
 * :func:`marks_in` lists every mark: the part, where in it, and the words found.
 * :func:`scrub` fixes the marks that are ours to fix without touching a word the firm reads: the document
@@ -37,11 +37,14 @@ whole package is; every part is read with ``safe_xml``, which expands and fetche
 from __future__ import annotations
 
 import io
+import json
+import os
 import re
 
 import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from records_contract import safe_xml
 
@@ -92,45 +95,75 @@ MAKER_VALUES = re.compile(
 )
 
 #: Our own ids, in the forms our writers emit them into a document's words:
-#: * the seat's matter-file layout, :func:`laid_name` ("<file id> <name>.<ext>", written by
+#: * a matter file as the seat laid it out for the job: :func:`laid_name` ("<file id> <name>", written by
 #:   ``workrunner_adapters/seat_calls.py`` ``op_pull_matter``). An index of exhibits carried 15 of these into a
-#:   firm's document (#4496). It is read back only as :func:`laid_name` writes it (:func:`unlaid` round-trips
-#:   it exactly): the case system's file id in its exact shape (:data:`SEAT_FILE_ID`), one space, then one file
-#:   name that ends in an extension, inside one sentence and one line. An id alone, a shorter hex, or an id
-#:   whose next words are not a file name is the firm's or the case system's, never ours.
+#:   firm's document (#4496). No name is guessed from the text's shape: the layout writes down every string it
+#:   laid (:func:`write_layout`), and only those exact strings are held, plus a bare file id of that same job.
+#:   Without the job's record, no file id or name is read at all: a firm's own GUID is the firm's.
 #: * a job or ledger id: a ULID, 26 :data:`CROCKFORD` characters (``workspace_broker`` ``_ulid``, the
 #:   overlay's ``shared/ids.ulid``).
 #: * a sha256 as our ledgers and the filing record it: 64 lowercase hex.
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-#: The case system's file id as the seat lays files out under it (the listing's ``id``, ``jobs/matter/pull.py``
-#: ``target``): 24 lowercase hex, or a canonical GUID (#4496 found both before a file's name).
-SEAT_FILE_ID = r"[0-9a-f]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-#: One file name as the seat lays it out: no line break, no sentence end (a period then a space), no quote or
-#: bracket, ending in an extension that starts with a letter, then the end of the token.
-_FILE_NAME = r"(?:[^\s.\"'<>()\[\]{}]|[ \t](?=\S)|\.(?=[^\s.]))+?\.[A-Za-z][A-Za-z0-9]{1,4}"
-_END = r"(?=[\s\"'<>()\[\]{},;:!?]|\.(?:\s|$)|$)"
-_LAID = re.compile(rf"(?<![\w-])(?P<id>{SEAT_FILE_ID}) (?P<name>{_FILE_NAME}){_END}")
+#: The case system's file id as the seat lays files out under it: always a 36-character lowercase canonical
+#: GUID (the listing's ``id``, ``jobs/matter/pull.py`` ``target``).
+SEAT_FILE_ID = re.compile(
+    r"(?<![0-9A-Za-z-])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9A-Za-z-])"
+)
 _ULID = r"(?=[0-9A-Z]*[A-Z])(?=[0-9A-Z]*[0-9])[0-7][0-9A-HJKMNP-TV-Z]{25}"
 _OTHER_IDS = re.compile(rf"\b{_ULID}\b|\b[0-9a-f]{{64}}\b")
+#: The layout record beside the folder the seat laid out: ``<folder>.laid.json``.
+LAYOUT_SUFFIX = ".laid.json"
 
 
 def laid_name(file_id: str, name: str) -> str:
-    """A matter file's name as the seat lays it out for a workspace: "<file id> <name>". The one home of the
-    form; :func:`unlaid` reads it back."""
+    """A matter file's name as the seat lays it out for a workspace: "<file id> <name>"."""
     return f"{file_id} {name}"
 
 
-def unlaid(text: str) -> tuple[str, str] | None:
-    """(file id, name) when ``text`` is exactly what :func:`laid_name` writes for a seat file id and one file
-    name; None otherwise."""
-    m = _LAID.fullmatch(text)
-    return (m["id"], m["name"]) if m and laid_name(m["id"], m["name"]) == text else None
+@dataclass(frozen=True)
+class Layout:
+    """What one job's layout wrote: each exact laid string, and the file ids it laid them under."""
+
+    laid: frozenset[str]
+    file_ids: frozenset[str]
 
 
-def our_ids(words: str) -> list[str]:
-    """Our ids in one paragraph's words: each laid-out file name that round-trips, a ULID, a sha256."""
-    laid = [m.group(0) for m in _LAID.finditer(words) if unlaid(m.group(0)) is not None]
-    return laid + _hits(_OTHER_IDS, words)
+def layout_record(folder: Path | str) -> Path:
+    """Where the layout of ``folder`` is recorded: beside it, never among the files it holds."""
+    folder = Path(folder)
+    return folder.with_name(folder.name + LAYOUT_SUFFIX)
+
+
+def write_layout(folder: Path | str, laid: list[tuple[str, str]]) -> Path:
+    """Record (file id, the exact name written) for every file laid out in ``folder``; replaced whole."""
+    path = layout_record(folder)
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(json.dumps({"laid": [{"id": i, "name": n} for i, n in laid]}, ensure_ascii=False))
+    os.replace(tmp, path)
+    return path
+
+
+def read_layout(folder: Path | str) -> Layout | None:
+    """The layout recorded for ``folder``, or None when there is none (nothing laid out, nothing to hold)."""
+    try:
+        rows = json.loads(layout_record(folder).read_text(encoding="utf-8"))["laid"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    pairs = [(str(r["id"]), str(r["name"])) for r in rows if isinstance(r, dict) and "id" in r and "name" in r]
+    return Layout(frozenset(n for _, n in pairs), frozenset(i for i, _ in pairs))
+
+
+def our_ids(words: str, layout: Layout | None = None) -> list[str]:
+    """Our ids in one paragraph's words: each exact string the job laid out (the longest at each place), a
+    bare file id of the job, a ULID, a sha256."""
+    found: list[str] = []
+    if layout is not None:
+        for m in SEAT_FILE_ID.finditer(words):
+            if m.group(0) not in layout.file_ids:
+                continue
+            here = [n for n in layout.laid if words.startswith(n, m.start())]
+            found.append(max(here, key=len) if here else m.group(0))
+    return found + _hits(_OTHER_IDS, words)
 
 
 #: The parts whose words a reader sees.
@@ -201,7 +234,7 @@ def _words(root: safe_xml.Element) -> list[str]:
     return out + (["".join(rest)] if rest else [])
 
 
-def _part_marks(part: str, xml: bytes) -> list[Mark]:
+def _part_marks(part: str, xml: bytes, layout: Layout | None = None) -> list[Mark]:
     try:
         root = safe_xml.parse(xml)
     except safe_xml.Declares:
@@ -210,7 +243,7 @@ def _part_marks(part: str, xml: bytes) -> list[Mark]:
         return []
     out: list[Mark] = []
     if _TEXT_PART.match(part):
-        out += [Mark(part, "text", f) for words in _words(root) for f in our_ids(words)]
+        out += [Mark(part, "text", f) for words in _words(root) for f in our_ids(words, layout)]
     props, styles = part in _PROPS, part == "word/styles.xml"
     for el in root.iter():
         tag, vml = _local(el.tag), el.tag.startswith(_VML)
@@ -247,10 +280,11 @@ def _parts(data: bytes) -> list[tuple[str, bytes]] | None:
         return None
 
 
-def marks_in(data: bytes) -> list[Mark]:
+def marks_in(data: bytes, layout: Layout | None = None) -> list[Mark]:
     """Every mark of ours in a Word file or an Excel workbook, part by part; none for bytes that are not a
-    readable zip."""
-    return [m for part, xml in _parts(data) or [] for m in _part_marks(part, xml)]
+    readable zip. ``layout``: the job's own layout record (:func:`read_layout`), the only source of the file
+    names and ids held as ours."""
+    return [m for part, xml in _parts(data) or [] for m in _part_marks(part, xml, layout)]
 
 
 def is_word(name: str) -> bool:
@@ -388,9 +422,9 @@ def scrub(data: bytes) -> bytes:
     return buf.getvalue()
 
 
-def left_after_scrub(data: bytes) -> list[Mark]:
+def left_after_scrub(data: bytes, layout: Layout | None = None) -> list[Mark]:
     """The marks a filing holds on: those :func:`scrub` cannot fix."""
-    return marks_in(scrub(data))
+    return marks_in(scrub(data), layout)
 
 
 def say(marks: list[Mark], limit: int = 3) -> str:
@@ -406,6 +440,8 @@ __all__ = [
     "HANDLES",
     "MAKER_VALUES",
     "OLD_NAME_HEAD",
+    "LAYOUT_SUFFIX",
+    "Layout",
     "SEAT_FILE_ID",
     "RENAMED_SHAPES",
     "RENAMED_STYLES",
@@ -414,7 +450,9 @@ __all__ = [
     "is_word",
     "laid_name",
     "our_ids",
-    "unlaid",
+    "layout_record",
+    "read_layout",
+    "write_layout",
     "left_after_scrub",
     "marks_in",
     "rename_styles",
