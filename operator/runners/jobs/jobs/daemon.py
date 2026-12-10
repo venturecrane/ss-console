@@ -50,10 +50,10 @@ from .matter.store import ENV as PAGE_STORE_ENV
 from .seat_probes import CGROUP_ROOT, memory_cap_mode, sticky_level
 
 from . import child as child_mod, job_lanes, lane_proof, proof_run, quiesce, requeue, rewake, smd_stop, wake_grace
-from . import job_measures, release_drain, resume as resume_mod, retention, run_record, spend, verdict as verdict_mod
+from . import job_measures, release_drain, resume as resume_mod, retention, run_record, sweeps, verdict as verdict_mod
 from .back_off import BackOff
 from .proof import watch as proof_watch
-from . import seat_layout
+from . import job_lock, seat_layout
 
 logger = logging.getLogger("jobs.daemon")
 
@@ -244,11 +244,12 @@ class Daemon(BackOff):
         return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
 
     def _write_state(self, job_id: str, **fields: Any) -> dict[str, Any]:
-        st = self._daemon_state(job_id)
-        st.update(fields)
-        p = self.job_dir(job_id) / "daemon.json"
-        p.write_text(json.dumps(st, indent=1), encoding="utf-8")
-        return st
+        # Under the job's lock (``job_lock``): a seat-writer confirm holds it for its whole run, so this
+        # read-modify-write never interleaves with one (review item 7, 2026-12-09).
+        with job_lock.held(self.job_dir(job_id)):
+            st = {**self._daemon_state(job_id), **fields}
+            (self.job_dir(job_id) / "daemon.json").write_text(json.dumps(st, indent=1), encoding="utf-8")
+            return st
 
     def _beat(self, job_id: str, stop: Any) -> None:
         while not stop.wait(self.heartbeat_seconds):
@@ -609,10 +610,9 @@ class Daemon(BackOff):
     def wipe_expired(self) -> list[str]:
         """Terminal jobs at `wipe_hours`, parked ones at `held_wipe_hours`
         (`retention.py` carries the policy and why it is two windows). The
-        hourly unrecorded-spend sweep (`spend.sweep`) runs first, before a
+        hourly unrecorded-spend sweep (`sweeps.before_wipe`) runs first, before a
         workdir whose usage it reads can go."""
-        spend.sweep(self)
-        retention.prune_set_aside(self)
+        sweeps.before_wipe(self)  # the hourly unrecorded-spend sweep, then the set-aside prune
         return retention.wipe_expired(self, TERMINAL)
 
     def poll_requests(self) -> None:
@@ -668,6 +668,7 @@ class Daemon(BackOff):
                 self.tick()
             except Exception:
                 logger.exception("tick failed")
+            sweeps.after_tick(self)  # the hand-over's clock: rows past their deadline end and page SMD
             slept = 0.0
             while slept < poll_seconds and not stop():
                 time.sleep(min(1.0, poll_seconds - slept))

@@ -116,7 +116,7 @@ def _queued(sr: SimpleNamespace) -> dict[str, list[int]]:
     (sr.slug_dir / "partial").mkdir(exist_ok=True)
     _, pending = V._gather(sr, queue, src, sr.slug_dir / "ocr_results.jsonl")  # type: ignore[arg-type]
     out: dict[str, list[int]] = {}
-    for rec, pno, _ in pending:
+    for rec, pno in pending:
         out.setdefault(rec["id"], []).append(pno)
     return out
 

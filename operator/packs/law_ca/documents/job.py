@@ -49,7 +49,7 @@ from typing import Any
 
 from packs.law_ca.discovery import companion
 from packs.law_ca.discovery import exhibits as draft_exhibits
-from packs.law_ca.documents import briefs, code_checks, second_look
+from packs.law_ca.documents import briefs, code_checks, format_apply, format_check, format_strict, second_look
 from packs.law_ca.documents.revise import flow as revise_flow
 from workrunner.api import MAX_KEPT_BYTES, Ask, CheckVerdict, Ctx, Done, KeptRef, NeedHelp, Outcome, Retry
 
@@ -250,6 +250,23 @@ def _rules_text(ctx: Ctx) -> str:
         return ""
 
 
+def _examples_dir(ctx: Ctx) -> Path | None:
+    """The firm's examples folder as the runs read it, or None when the read is refused."""
+    try:
+        return Path(str(ctx.read("examples", {"matter": ctx.inputs()["matter"]})["path"]))
+    except Exception:  # noqa: BLE001 - a refused read: no reference, so no formatting finding
+        return None
+
+
+def _example_names(ctx: Ctx) -> list[str]:
+    """The firm's examples by file name, as the briefs list them."""
+    folder = _examples_dir(ctx)
+    try:
+        return sorted(p.name for p in folder.iterdir() if p.suffix.lower() == ".docx") if folder else []
+    except OSError:
+        return []
+
+
 def _held(ctx: Ctx, code: str, tried: str, findings: list[dict[str, Any]]) -> Outcome:
     """Help, with the findings kept so a report of a held job can read them."""
     ctx.save({"findings": findings})
@@ -291,6 +308,10 @@ class Job:
         base, examples = int(held.get("base") or 0), int(held.get("examples") or 0)
         if base == 0 or examples == 0:
             return Ask("example_needed")
+        # Every kind: the examples are the formatting's reference; split evenly on a role, it is SMD's call, unpaid.
+        firm = format_check.firm_uses(format_check.references(_examples_dir(ctx)))
+        if firm.unsettled:
+            return NeedHelp(format_check.UNSETTLED, tried=format_check.unsettled_why(firm)[:300])
         return Done({"base": base, "examples": examples})
 
     def _answers(self, ctx: Ctx) -> dict[str, str]:
@@ -305,7 +326,10 @@ class Job:
         findings: list[dict[str, Any]] | None = None,
         earlier: list[dict[str, Any]] | None = None,
     ) -> Outcome:
-        brief = self.spec.draft_brief(ask=ctx.inputs()["ask"], answers=self._answers(ctx), findings=findings or [])
+        named = {"examples": _example_names(ctx)}
+        brief = self.spec.draft_brief(
+            ask=ctx.inputs()["ask"], answers=self._answers(ctx), findings=findings or [], **named
+        )
         second = ctx.second_note()  # the second agent's note, while its clearance is the step's newest
         brief = second_look.with_note(brief, second)
         reads = _inputs(ctx)
@@ -362,6 +386,11 @@ class Job:
         if less:
             return NeedHelp("shorter_than_held", tried=less)
         docs = [f for f in reply["files"] if f.get("name") in wanted]
+        # Code writes the firm's formatting by role, from its examples, before any check reads the draft:
+        # formatting is code's (format_apply.py), never the drafter's to copy.
+        examples = format_check.references(_examples_dir(ctx))
+        copied = self.kind_dir.name in format_strict.KINDS
+        docs = format_apply.documents(docs, lambda d: _readable(ctx, d), ctx.keep, examples, MAX_KEPT_BYTES, copied)
         out = {"result": result, "documents": docs, "usage_micros": reply.get("usage_micros", 0)}
         if self.spec.exhibits:
             out["unfiled_pdfs"] = sorted({n for n in left | set(refused) if n.lower().endswith(".pdf")})
@@ -375,7 +404,9 @@ class Job:
         """
         reads = [*_inputs(ctx), *(_kept(d, f"draft/{d['name']}") for d in drafted["documents"])]
         wanted = _listed(drafted["result"])
-        reply = ctx.work(call_key, self.spec.check_brief(documents=wanted), reads=reads, timeout_s=RUN_TIMEOUT_S)
+        named = {"examples": _example_names(ctx)}
+        brief = self.spec.check_brief(documents=wanted, **named)
+        reply = ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S)
         verdict = _json_file(ctx, reply, "check.json") if reply.get("ok") else None
         if verdict is None or not isinstance(verdict.get("documents"), list):
             return None
@@ -398,8 +429,14 @@ class Job:
         found = _missing_exhibits(drafted) if self.spec.exhibits else []
         found += [dict(f) for f in drafted.get("exhibit_findings") or []]  # noted, never held
         found += code_checks.markup_findings(drafted["documents"], lambda d: _readable(ctx, d))
+        found += code_checks.id_findings(drafted["documents"], lambda d: _readable(ctx, d))
         if self.spec.counted:
             found += code_checks.count_findings(_listed(drafted["result"]))
+        # Every kind's Word files keep the firm's spacing and underline by role (format_check).
+        examples = format_check.references(_examples_dir(ctx))
+        found += format_check.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
+        if self.kind_dir.name in format_strict.KINDS:  # and strict.py's rule, proven on the firm's own sets
+            found += format_strict.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
         if self.spec.code_check is not None:
             said = (ctx.inputs()["ask"], self._answers(ctx))
             found += self.spec.code_check(
@@ -435,7 +472,8 @@ class Job:
         noted = [*noted, *(dict(f) for f in drafted.get("exhibit_notes") or [])]
         if holds:
             codes = sorted({f["code"] for f in holds})
-            stop = next((c for c in ("markup_in_text", "placeholder_in_paper") if c in codes), "draft_check_failed")
+            stops = ("markup_in_text", "internal_id_in_text", "placeholder_in_paper", format_check.CODE)
+            stop = next((c for c in stops if c in codes), "draft_check_failed")
             return _held(ctx, stop, f"{len(holds)} findings: {', '.join(codes)}", first or holds)
         made = {d["name"] for d in drafted["documents"]}
         noted = [{**f, "file": f["file"] if f.get("file") in made else None} for f in noted]

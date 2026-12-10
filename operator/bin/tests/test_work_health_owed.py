@@ -199,3 +199,44 @@ def test_owed_jobs_are_passed_only_to_a_reader_that_takes_them() -> None:
 
     assert owed_wh.owed_jobs_kwargs(open_owed, takes) == {"owed_jobs": [{"id": "j"}]}
     assert owed_wh.owed_jobs_kwargs(open_owed, older) == {}
+
+
+def _handed(taker: str, **over) -> dict:
+    row = {
+        "id": OWED,
+        "created_at": (NOW - timedelta(minutes=5)).isoformat(),
+        "kind": "drafting_refused",
+        "request_ref": REF,
+        "detail": "memo for matter 4417 refused on our side: prior_filed_by_smd",
+        "taker": taker,
+        "reason": "change_to_filed",
+        "deadline_at": (NOW + timedelta(hours=3)).isoformat(),
+    }
+    return {**row, **over}
+
+
+def test_a_hand_over_row_is_listed_from_the_minute_it_opens_as_with_the_workspace() -> None:
+    """The design's section 2: the hourly triage lists a hand-over from the minute it opens,
+    labelled as with the workspace. FALSIFIER: list it as SMD's to do and a person steps in on
+    work the workspace has."""
+    open_owed = {"owed": [_handed("workspace")], "owed_jobs": []}
+    (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, None, open_owed)
+    assert it.job == OWED
+    assert "With the firm's workspace" in it.what and "change_to_filed" in it.what
+    assert hhmm_due() in it.what and "pages SMD" in it.todo
+
+
+def test_a_hand_over_the_workspace_could_not_finish_is_ours_again() -> None:
+    row = _handed("smd", detail="handed to the firm's workspace and not finished: could_not:deadline; memo")
+    (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, None, {"owed": [row], "owed_jobs": []})
+    assert "could not finish" in it.what and "With the firm's workspace" not in it.what
+
+
+def test_a_stopped_job_handed_over_is_named_as_one() -> None:
+    row = _handed("workspace", kind="drafting_job_stopped", detail="memo job J1 for matter 4417 stopped: rule_unmet")
+    (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, None, {"owed": [row], "owed_jobs": []})
+    assert "drafting job stopped" in it.what
+
+
+def hhmm_due() -> str:
+    return wh.hhmm(NOW + timedelta(hours=3))

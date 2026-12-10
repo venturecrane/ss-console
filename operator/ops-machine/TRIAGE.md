@@ -30,6 +30,13 @@ other finding reaches the session that can act on it.
      recorded): always under FIXES while it is open, never HANDLED, however long it
      has sat. The firm is waiting on nothing and is sent nothing about it; the fix is
      to record the rule with the administrator path and close the item.
+   - **A workspace disk** (`workspace_disk`: an ops workspace's home volume at 85%
+     used or more): the nightly tidy (`bin/ops-workspace-tidy`, run by the daily
+     sweep) has already cleared what is safe to clear. Under FIXES, name the
+     workspace and its reading for a session to look at what is left. Never
+     propose clearing `~/outbox`, `~/inbox`, `~/cases`, or the text and data
+     the tidy keeps in job and archive folders. If what is left is kept work, the
+     volume must grow, and that is spend: NEEDS YOU.
 3. Never print a secret value, a client document's contents, or an email body.
    Matter numbers, job refs and card ids are fine.
 

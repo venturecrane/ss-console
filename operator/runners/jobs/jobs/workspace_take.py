@@ -46,10 +46,12 @@ import json
 import os
 import re
 import shutil
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
-from . import hand_delivery, lane_proof, run_record, smd_stop
+from . import hand_delivery, job_lock, lane_proof, run_record, smd_stop
 from .broker_client import BrokerError
 from .hand_delivery import Refused
 
@@ -180,12 +182,36 @@ def _spend(b: Binding, cents: int) -> dict[str, Any]:
     return {"cents": cents, **({DEBIT_NOW: True} if b.debit_now else {})}
 
 
+@contextmanager
+def not_writing(d: Any, job_id: str) -> Iterator[None]:
+    """The job's lock (``job_lock``) for one take verb, refused at once while a seat-writer confirm holds it
+    (review of #4493, 2026-12-09): an end, a release or a progress note landing in a confirm's planning
+    left the ledger failed while the reply still went, or the job queued with no queue file. A job with no
+    dir yet has no confirm running."""
+    jd = d.job_dir(job_id)
+    if not jd.is_dir():
+        yield
+        return
+    try:
+        with job_lock.held(jd, wait=False):
+            yield
+    except job_lock.Busy as exc:
+        raise Refused(
+            f"{exc}: a confirm of job {job_id} is running; nothing was changed, try again once it ends"
+        ) from exc
+
+
 def progress(d: Any, job_id: str, *, by: str, marker: str, b: Binding, cents: Optional[int] = None) -> dict[str, Any]:
     """The stage note, and with ``cents`` the job's cost so far on its row: the month's
     budget counts a running job's spend; never its pages."""
     if not b.marker().match(marker):
         raise Refused(f"the marker must be a-z, 0-9 and _, from a letter, at most {b.marker_max} characters")
     cents_ok(cents)
+    with not_writing(d, job_id):
+        return _progress(d, job_id, by=by, marker=marker, b=b, cents=cents)
+
+
+def _progress(d: Any, job_id: str, *, by: str, marker: str, b: Binding, cents: Optional[int]) -> dict[str, Any]:
     row, st = mine(d, job_id, by, b)
     if not ours(row):
         raise Refused(f"job {job_id} is {row.get('state')}; progress lands only while the workspace runs it")
@@ -201,6 +227,11 @@ def progress(d: Any, job_id: str, *, by: str, marker: str, b: Binding, cents: Op
 
 
 def release(d: Any, job_id: str, *, by: str, b: Binding) -> dict[str, Any]:
+    with not_writing(d, job_id):
+        return _release(d, job_id, by=by, b=b)
+
+
+def _release(d: Any, job_id: str, *, by: str, b: Binding) -> dict[str, Any]:
     st = d._daemon_state(job_id)
     row = row_of(d, job_id, b)
     if st.get("state") != STATE:
@@ -229,7 +260,9 @@ def keep_only(d: Any, job_id: str, st: dict[str, Any], b: Binding) -> None:
     (what SMD decided and what was spent). A later take merges into it."""
     jd = d.job_dir(job_id)
     for p in list(jd.iterdir()) if jd.is_dir() else []:
-        if p.name in b.keep_files:
+        # The job's lock file is never removed: a holder's lock is on that file, and a new one in its
+        # place would let the next opener in beside it (review of #4493, 2026-12-09).
+        if p.name in b.keep_files or p.name == job_lock.NAME:
             continue
         if p.is_dir():
             shutil.rmtree(p, ignore_errors=True)
@@ -248,6 +281,11 @@ def end(d: Any, job_id: str, *, by: str, code: str, b: Binding, cents: Optional[
     if not _CODE.match(code):
         raise Refused("the reason must be a code: a-z, 0-9 and _, from a letter, at most 48 characters")
     cents_ok(cents)
+    with not_writing(d, job_id):
+        return _end(d, job_id, by=by, code=code, b=b, cents=cents)
+
+
+def _end(d: Any, job_id: str, *, by: str, code: str, b: Binding, cents: Optional[int]) -> dict[str, Any]:
     row, st = mine(d, job_id, by, b) if d._daemon_state(job_id).get("state") == STATE else (row_of(d, job_id, b), {})
     if row.get("state") == "failed" and str(row.get("reason") or "").startswith(f"{code}:"):
         raise Already(f"job {job_id} already ended: {code}")
