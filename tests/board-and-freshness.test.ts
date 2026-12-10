@@ -41,11 +41,27 @@ describe('extract-primer-lines', () => {
     )
     const out = execFileSync('node', [EXTRACTOR], { input: doctrine, encoding: 'utf8' })
     const lines = out.trim().split('\n')
-    expect(lines.length).toBeGreaterThanOrEqual(6)
-    expect(out).toMatch(/Gate-enforced laws .*signal-not-volume/)
-    expect(lines[0]).toMatch(/^1\. Resolve whose call it is/)
-    // single-quote YAML escapes must be unescaped ("let''s" -> "let's")
-    expect(out).toMatch(/"let's review X"/)
+    // The seven rules of the 2026-12-10 consolidation, and no law lines: a law
+    // carries a `statement`, not a `primer_line`, so it is never injected.
+    expect(lines.length).toBe(7)
+    expect(lines[0]).toMatch(/^1\. Make your calls, and talk so the Captain can judge/)
+    expect(out).not.toMatch(/Gate-enforced laws/)
+  })
+
+  it('still reads a doctrine in the older shape (laws with primer lines and tiers)', () => {
+    // A session on a new tree can be served an older origin/main doctrine, and
+    // the reverse; both shapes must extract. Also pins the YAML unescape
+    // ("let''s" -> "let's") and the gate-tier pointer line.
+    const fence = (id: string, line: string, tier: string) =>
+      '```yaml\nid: ' + id + '\nprimer_line: ' + line + '\ntier: ' + tier + '\n```\n'
+    const old =
+      ['a', 'b', 'c', 'd'].map((x) => fence(`law-${x}`, `'Line ${x}.'`, 'primer')).join('') +
+      fence('law-e', "'Say \"let''s review X\" plainly.'", 'radar') +
+      fence('signal-not-volume', "'Three lines.'", 'gate')
+    const out = execFileSync('node', [EXTRACTOR], { input: old, encoding: 'utf8' })
+    expect(out).toMatch(/^1\. Line a\./)
+    expect(out).toMatch(/5\. Say "let's review X" plainly\./)
+    expect(out).toMatch(/Gate-enforced laws .*6 signal-not-volume/)
   })
 
   it('prints NOTHING on garbage input (Law 12 control: fallback must engage)', () => {

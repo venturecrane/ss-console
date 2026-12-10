@@ -61,6 +61,9 @@ const CHECK_CHANGE = [
   /^scripts\/sprawl\//, // sprawl census, its baselines and allowlist
   /^scripts\/sprawl-audit\.ts$/,
   /^scripts\/runtime-ac-proof\.mjs$/, // the runtime-AC merge gate
+  /^scripts\/fix-kind-proof\.mjs$/, // the fix-kind merge gate (Law 19)
+  /^scripts\/captain-approval-proof\.mjs$/, // the Captain-approval merge gate (rule 1)
+  /^\.claude\/hooks\/lib\/looked-up\.mjs$/, // the looked-up reply check (rule 2)
   /^tests\/[^/]*ratchet[^/]*\.test\.ts$/,
   /^tests\/operator-module-size\.test\.ts$/,
   /^operator\/bin\/tests\/test_function_size_ratchet\.py$/,

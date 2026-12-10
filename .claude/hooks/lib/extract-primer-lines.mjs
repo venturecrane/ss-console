@@ -9,11 +9,15 @@
  * the worktrees predate any given merge, while the shared origin/main ref
  * does not.
  *
- * Tier-aware (2026-08-01 consolidation): laws at `primer` or `radar` tier
- * are the judgment laws and are emitted in full, keeping their registry
- * ordinals. Gate-tier laws have real mechanisms doing their enforcing; they
- * are compressed into one pointer line so the injected block stays short
+ * What is injected (2026-12-10 consolidation): the ten RULES, each a fence
+ * with an `id` and a `primer_line`. The laws are the rules' record and carry
+ * a `statement` instead, so they are skipped here. The block stays short
  * enough to be read rather than skimmed -- the primer's own design law.
+ *
+ * Still tier-aware, for a doctrine in the older shape (a session can be
+ * served an origin/main that predates the consolidation): an entry at
+ * `primer` or `radar` tier is emitted in full with its ordinal, and a
+ * gate-tier entry is compressed into one pointer line.
  *
  * Prints NOTHING on any parse doubt (fewer than MIN_LAWS judgment lines), so
  * the primer's heredoc fallback takes over; a truncated law set would be

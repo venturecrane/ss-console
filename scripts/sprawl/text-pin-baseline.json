@@ -109,7 +109,7 @@
   "tests/deploy-seat-spec-gate.test.ts": 2,
   "tests/digest-pointer-no-ledger-date.test.ts": 5,
   "tests/docs-facts.test.ts": 34,
-  "tests/doctrine-integrity.test.ts": 10,
+  "tests/doctrine-integrity.test.ts": 9,
   "tests/document-kinds-registry.test.ts": 3,
   "tests/extraction-prompt.test.ts": 1,
   "tests/fleet-alerts-staging-seats.test.ts": 3,
