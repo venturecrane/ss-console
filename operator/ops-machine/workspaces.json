@@ -20,8 +20,6 @@
           "revise_discovery_response",
           "revise_mediation_brief",
           "revise_memo",
-          "discovery_set",
-          "revise_discovery_set",
           "depo_outline",
           "revise_depo_outline"
         ]
