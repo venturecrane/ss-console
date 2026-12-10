@@ -1,0 +1,380 @@
+"""The hand-over row, the seat's half (docs/plans/job-runner/workspace-handoff.md, piece 1).
+
+Where the seat would write "SMD owes this" for a stop on the allow-list below,
+the broker marks that same ``smd_owed`` row as a HAND-OVER row: ``taker`` is
+``workspace``, ``reason`` names why, and ``deadline_at`` is when the seat ends
+it if nothing has delivered it. Nothing on the workspace takes a row yet, and
+nothing here is said to the firm: the person hears what he hears today.
+
+THE ALLOW-LIST (:data:`ADMITS`). ``(source, stop code) -> reason``, where the
+source is the ``smd_owed`` kind the stop is recorded under and the code is its
+refusal code (the kind itself when it carries none). A stop not listed takes
+today's path exactly. Never listed, by class: entitlement and permission,
+allowance and caps, leak, parity and gate, cut, read-back and filing state, a
+question that is the firm's, SMD's own rule tasks, and machinery faults a rerun
+fixes (:data:`NEVER_CODES`, :data:`NEVER_WORDS`; a test fails the build when an
+admitted code is one of them).
+
+THE SWITCH (:func:`switched_on`). ``handover_reasons`` in the seat's
+root-owned ``lane-proofs.yaml``, read beside ``lane_takers``. A reason not
+listed there never opens a row. Absent or unreadable: off. A seat whose firm's
+workspace runner is held (``workrunner.enabled_kinds`` empty in
+``ops-machine/workspaces.json``) may list none:
+``ops-machine/finisher/tests/test_workrunner_kinds_built.py`` refuses the merge.
+
+ONE ROW PER EMAIL. A partial unique index on the request email over hand-over
+rows. A second admitted stop for the same email opens nothing and answers that
+SMD was told. An email SMD already owes by hand is not handed over. A row
+ended could-not (:func:`end_could_not`) is final for that email: it goes back
+to SMD (``taker`` ``smd``), stays open and listed, and pages at once.
+
+THE SEAT'S CLOCK (:func:`sweep`). Each lane daemon's tick on the seat asks the
+broker (verb ``handover_sweep``, root only) to end every open hand-over row
+past ``deadline_at`` with ``could_not:deadline``, paged through today's page
+(``proof:smd_owed``), whether or not the workspace or smd-ops is alive.
+
+A JOB THAT ENDED HELD OR FAILED (:func:`on_job_ended`; the drafting, chronology
+and demand lanes' record verbs). Today it writes no owed row; on an admitted
+stop with its reason on, it opens a hand-over row of kind
+``<lane>_job_stopped`` naming the job. Its opening
+pages nobody (the ended job already reaches SMD through the triage, as
+today); its could-not and its deadline page.
+
+Ids and codes only (Law 15).
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from typing import Any, Callable, Mapping
+
+from . import lane_takers
+from .broker_context import BrokerContext
+
+logger = logging.getLogger(__name__)
+
+#: The reasons a row is handed over for (the design's section 1).
+CHANGE_TO_FILED = "change_to_filed"
+COULD_NOT_REPLY = "could_not_reply"
+UNFAMILIAR_REQUEST = "unfamiliar_request"
+JOB_STOPPED = "job_stopped"
+REASONS = frozenset({CHANGE_TO_FILED, COULD_NOT_REPLY, UNFAMILIAR_REQUEST, JOB_STOPPED})
+#: The ``smd_owed`` kind a job of each lane that ended held or failed is handed over under.
+KIND_JOB_STOPPED = "drafting_job_stopped"
+KIND_MEDCHRON_STOPPED = "medchron_job_stopped"
+KIND_DEMAND_STOPPED = "demand_job_stopped"
+JOB_KINDS: dict[str, str] = {
+    "drafting": KIND_JOB_STOPPED,
+    "medchron": KIND_MEDCHRON_STOPPED,
+    "demand": KIND_DEMAND_STOPPED,
+}
+#: Each lane's delivered jobs, one literal statement per stopped kind (a delivered job answers its row).
+DELIVERED_SQL: dict[str, str] = {
+    KIND_JOB_STOPPED: "SELECT id FROM drafting_jobs WHERE state='delivered'",
+    KIND_MEDCHRON_STOPPED: "SELECT id FROM medchron_jobs WHERE state='delivered'",
+    KIND_DEMAND_STOPPED: "SELECT id FROM demand_jobs WHERE state='delivered'",
+}
+
+#: THE ALLOW-LIST: ``(source, stop code) -> (reason, why it is the workspace's to finish)``. The
+#: design's rows a, b, c, d and f, widened on the census of ashton-price (186 endings since 11-06,
+#: read 12-09; the audit's "hand to workspace" verdicts). Row e (a connector's format refusal) and row
+#: g (a workspace recipe job's declared stop) reach no seat record today, so neither is listed.
+ADMITS: dict[tuple[str, str], tuple[str, str]] = {
+    # a: a change to documents already filed, refused by the broker's routing (drafting_route.py).
+    ("drafting_refused", "prior_filed_by_smd"): (CHANGE_TO_FILED, "a change to documents SMD filed by hand"),
+    ("drafting_refused", "prior_several_drafts"): (CHANGE_TO_FILED, "a change naming one of several delivered drafts"),
+    ("drafting_refused", "prior_exhibits_by_smd"): (CHANGE_TO_FILED, "a change to a delivery with filed exhibits"),
+    ("drafting_refused", "revision_underway"): (CHANGE_TO_FILED, "a change behind a revision still running"),
+    # b: an addition to a draft whose job had ended failed (smd_owed.owe_addition).
+    ("drafting_addition", "drafting_addition"): (CHANGE_TO_FILED, "an addition to a draft whose job had stopped"),
+    # c: a reply stamped could-not (shared/reply_could_not.py), recorded by the reply plugin.
+    ("reply_not_fulfilled", "looking_into"): (COULD_NOT_REPLY, "the Operator said it would look into it"),
+    ("reply_not_fulfilled", "product_limit"): (COULD_NOT_REPLY, "a limit of the Operator's own, not the firm's"),
+    ("reply_not_fulfilled", "cannot_attach"): (COULD_NOT_REPLY, "it could not attach what was asked for"),
+    ("reply_not_fulfilled", "cannot_access"): (COULD_NOT_REPLY, "it could not open what was asked for"),
+    ("reply_not_fulfilled", "cannot_complete"): (COULD_NOT_REPLY, "it could not finish what was asked"),
+    # d: a question the help guide does not answer.
+    ("help_question", "help_question"): (UNFAMILIAR_REQUEST, "a question the help guide does not answer"),
+    # f: a drafting job stopped on a step outside what the Operator drafts (work_health_drafting TRIAGE).
+    (KIND_JOB_STOPPED, "served_prior_draft"): (JOB_STOPPED, "the served set is an earlier draft of ours"),
+    (KIND_JOB_STOPPED, "served_amended"): (JOB_STOPPED, "the served set is an amended one"),
+    (KIND_JOB_STOPPED, "rule_uncoded"): (JOB_STOPPED, "a firm rule the code does not apply yet"),
+    (KIND_JOB_STOPPED, "rule_unmet"): (JOB_STOPPED, "a firm rule the draft did not meet"),
+    (KIND_JOB_STOPPED, "revise_scope_unclear"): (JOB_STOPPED, "which part a change touches was unclear"),
+    (KIND_JOB_STOPPED, "revise_set_unsupported"): (JOB_STOPPED, "a change to a set the revision code does not take"),
+    (KIND_JOB_STOPPED, "revise_declaration"): (JOB_STOPPED, "a change to a declaration"),
+    # Widened on the census (12-09): drafting stops a reading of the file resolves.
+    (KIND_JOB_STOPPED, "party_unknown"): (JOB_STOPPED, "the party could not be named from the file"),
+    (KIND_JOB_STOPPED, "served_ambiguous"): (JOB_STOPPED, "which served set was meant was unclear"),
+    (KIND_JOB_STOPPED, "served_other_set"): (JOB_STOPPED, "the served set found is another one"),
+    (KIND_JOB_STOPPED, "served_scan"): (JOB_STOPPED, "the served set is a scan the code cannot read"),
+    (KIND_JOB_STOPPED, "revise_unchecked"): (JOB_STOPPED, "a revision the code could not check"),
+    (KIND_JOB_STOPPED, "revise_base_unproven"): (JOB_STOPPED, "the delivered file to revise was not proven"),
+    (KIND_JOB_STOPPED, "audit_unrepaired"): (JOB_STOPPED, "the draft's own audit found what it could not repair"),
+    (KIND_JOB_STOPPED, "format_check"): (JOB_STOPPED, "the draft failed the firm's format check"),
+    (KIND_JOB_STOPPED, "unexpected"): (JOB_STOPPED, "a drafting job stopped on an unexpected fault"),
+    # Widened on the census (12-09): chronology stops.
+    (KIND_MEDCHRON_STOPPED, "unreadable"): (JOB_STOPPED, "records the chronology could not read"),
+    (KIND_MEDCHRON_STOPPED, "update_held"): (JOB_STOPPED, "an update to a delivered chronology held"),
+    (KIND_MEDCHRON_STOPPED, "review_held"): (JOB_STOPPED, "the chronology's own review held it"),
+    # Widened on the census (12-09): demand stops.
+    (KIND_DEMAND_STOPPED, "no_verdict"): (JOB_STOPPED, "the demand run ended without a verdict"),
+    (KIND_DEMAND_STOPPED, "review_held"): (JOB_STOPPED, "the demand's own review held it"),
+}
+
+#: The stops that never hand over, by name: the design's never-list, with ``unexpected`` and
+#: ``review_held`` taken off it for the job stops above (the census, 12-09), and the census's
+#: keep-out list added (a person's own act, a safeguard, firm config, or an answer that is final).
+NEVER_CODES = frozenset(
+    {
+        "not_admin",
+        "class_not_enabled",
+        "lane_not_enabled",
+        "admins_unreadable",
+        "revise_of_root_only",
+        "cap_root_only",
+        "not_permitted",
+        "attorney_not_rostered",
+        "allowance_spent",
+        "allowance_unauthored",
+        "limit",
+        "per_job_cap_usd",
+        "monthly_budget_usd",
+        "list_allowance",
+        "cap_reached",
+        "leak_found",
+        "parity_hold",
+        "gate_refused",
+        "gate_held",
+        "matter_files_review",
+        "cut_refused",
+        "readback_mismatch",
+        "readback_unproven",
+        "filing_refused",
+        "revision_partly_filed",
+        "effect_unknown",
+        "envelope_invalid",
+        "mailbox_unanswered",
+        "prior_which_delivery",
+        "stopped_by_smd",
+        "review_rejected",
+        "superseded",
+        "expired",
+        "rule_stated",
+        "rule_install_failed",
+        "cannot_find",
+    }
+)
+#: The words of the never-list's classes: an admitted code holding one as a word is refused.
+NEVER_WORDS = frozenset(
+    {"entitlement", "permission", "permitted", "allowance", "leak", "parity", "gate", "cut", "readback", "cap"}
+)
+
+TAKER_WORKSPACE = "workspace"
+TAKER_SMD = "smd"
+#: Room for two of the workspace's walls (the design's section 5, proposed).
+DEADLINE = timedelta(hours=3)
+#: The codes a hand-over ends could-not with: the workspace's closed list, and the seat's deadline.
+COULD_NOT = frozenset(
+    {
+        "not_clear_what_is_asked",
+        "matter_not_settled",
+        "needs_firm_input",
+        "no_library_example",
+        "outside_the_file",
+        "legal_judgment_needed",
+        "inputs_unreadable",
+        "deadline",
+    }
+)
+#: The switch's key in the seat's lane-proofs.yaml.
+SWITCH_KEY = "handover_reasons"
+
+#: Each column and the one statement that adds it to a table made before it.
+COLUMNS = {
+    "taker": "ALTER TABLE smd_owed ADD COLUMN taker TEXT NOT NULL DEFAULT ''",
+    "reason": "ALTER TABLE smd_owed ADD COLUMN reason TEXT NOT NULL DEFAULT ''",
+    "deadline_at": "ALTER TABLE smd_owed ADD COLUMN deadline_at TEXT NOT NULL DEFAULT ''",
+}
+INDEX_SQL = "CREATE UNIQUE INDEX IF NOT EXISTS smd_owed_handover_email ON smd_owed (request_ref) WHERE reason != ''"
+_STAMP = "%Y-%m-%dT%H:%M:%S."
+_REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
+
+VERBS: tuple[str, ...] = ("handover_sweep",)
+
+
+def never_admitted(admits: Mapping[tuple[str, str], str]) -> list[str]:
+    """The admitted codes that are on the never-list or hold one of its words."""
+    return sorted(code for _src, code in admits if code in NEVER_CODES or NEVER_WORDS & set(code.split("_")))
+
+
+def ensure(conn: sqlite3.Connection) -> None:
+    """The three columns and the one-row-per-email index, on a table made before them."""
+    have = {r[1] for r in conn.execute("PRAGMA table_info(smd_owed)")}
+    for name, statement in COLUMNS.items():
+        if name not in have:
+            conn.execute(statement)
+    conn.execute(INDEX_SQL)
+
+
+def switched_on() -> frozenset[str]:
+    """The reasons this seat hands over; unknown names switch nothing on."""
+    return frozenset(lane_takers.authored_list(SWITCH_KEY)) & REASONS
+
+
+def reason_for(source: str, code: str) -> str:
+    """The reason ``(source, code)`` is handed over for on this seat, or "" (today's path)."""
+    reason = ADMITS.get((source, code), ("", ""))[0]
+    return reason if reason and reason in switched_on() else ""
+
+
+def deadline_from(now: datetime | None = None) -> str:
+    return _stamp((now or datetime.now(timezone.utc)) + DEADLINE)
+
+
+def _stamp(dt: datetime) -> str:
+    dt = dt.astimezone(timezone.utc)
+    return dt.strftime(_STAMP) + f"{dt.microsecond // 1000:03d}Z"
+
+
+def held_for(conn: sqlite3.Connection, request_ref: str, internal: frozenset[str]) -> str:
+    """``handed`` when the email already has a hand-over row (any state), ``owed`` when SMD owes it
+    by hand (an open row, SMD's own rule tasks aside), else ""."""
+    if conn.execute("SELECT 1 FROM smd_owed WHERE request_ref=? AND reason != '' LIMIT 1", (request_ref,)).fetchone():
+        return "handed"
+    kinds = conn.execute("SELECT kind FROM smd_owed WHERE request_ref=? AND closed_at IS NULL", (request_ref,))
+    return "owed" if any(r[0] not in internal for r in kinds) else ""
+
+
+def on_job_ended(db_path: str | None, row: Mapping[str, Any], lane: str = "drafting") -> bool:
+    """A job of ``lane`` (drafting, medchron, demand) ended held or failed: open its hand-over row
+    when its stop is admitted and that reason is on. True only when a row was opened. Never raises."""
+    from . import smd_owed  # imports this module: read at call time
+
+    head = _REASON_HEAD.match(str(row.get("reason") or ""))
+    code = head.group(0) if head else ""
+    ref = str(row.get("request_ref") or "")
+    kind = JOB_KINDS.get(lane, "")
+    if not db_path or not ref or not row.get("id") or not kind or not reason_for(kind, code):
+        return False
+    klass, number, job = (
+        str(row.get("document_class") or ""),
+        str(row.get("matter_number") or ""),
+        str(row.get("id") or ""),
+    )
+    detail = f"{klass or lane} job {job} for matter {number or '(none named)'} stopped: {code}"
+    return smd_owed.record(
+        db_path,
+        None,
+        kind,
+        ref,
+        detail,
+        page=False,
+        document_class=klass,
+        matter_number=number,
+        refusal_code=code,
+        envelope={"job_id": job},
+    )
+
+
+def end_could_not(db_path: str, append: Callable[[dict[str, Any]], Any] | None, owed_id: str, code: str) -> bool:
+    """End an open hand-over row could-not: it goes back to SMD, stays open and listed, and pages
+    once. True only when this call ended it and its page landed; a page that did not land puts the
+    row back, so the next sweep tries again."""
+    from . import smd_owed
+
+    if code not in COULD_NOT:
+        raise ValueError(f"code must be one of {sorted(COULD_NOT)}")
+    conn = smd_owed._connect(db_path)
+    try:
+        with conn:
+            found = conn.execute(
+                "SELECT kind, request_ref, detail FROM smd_owed WHERE id=? AND taker=? AND closed_at IS NULL",
+                (owed_id, TAKER_WORKSPACE),
+            ).fetchone()
+            moved = (
+                found is not None
+                and conn.execute(
+                    "UPDATE smd_owed SET taker=? WHERE id=? AND taker=?", (TAKER_SMD, owed_id, TAKER_WORKSPACE)
+                ).rowcount
+                == 1
+            )
+    finally:
+        conn.close()
+    if not moved:
+        return False
+    detail = f"handed to the firm's workspace and not finished: could_not:{code}; {found['detail']}"
+    try:
+        landed = bool(append and append(smd_owed.alert_row(found["kind"], owed_id, found["request_ref"], detail)))
+    except Exception:  # an unlanded page is retried, never lost
+        logger.exception("handover: the could-not page for %s did not land", owed_id)
+        landed = False
+    if not landed:
+        _put_back(db_path, owed_id)
+    return landed
+
+
+def _put_back(db_path: str, owed_id: str) -> None:
+    from . import smd_owed
+
+    conn = smd_owed._connect(db_path)
+    try:
+        with conn:
+            conn.execute("UPDATE smd_owed SET taker=? WHERE id=? AND taker=?", (TAKER_WORKSPACE, owed_id, TAKER_SMD))
+    finally:
+        conn.close()
+
+
+def sweep(db_path: str, append: Callable[[dict[str, Any]], Any] | None, now: datetime | None = None) -> list[str]:
+    """End every open hand-over row past its deadline (the open read's rows: one whose job was
+    delivered meanwhile is not open), paged. Returns the ids ended."""
+    from . import smd_owed
+
+    due = _stamp(now or datetime.now(timezone.utc))
+    rows = smd_owed.open_items(db_path)["owed"]
+    late = [
+        str(r["id"])
+        for r in rows
+        if r.get("taker") == TAKER_WORKSPACE and r.get("deadline_at") and str(r["deadline_at"]) <= due
+    ]
+    return [owed_id for owed_id in late if end_could_not(db_path, append, owed_id, "deadline")]
+
+
+def sweep_verb(
+    broker: BrokerContext, _action: str, _request: dict[str, Any], _pid: int, _uid: int | None
+) -> dict[str, Any]:
+    """``handover_sweep``: the seat's clock, asked by each lane daemon's tick (root only)."""
+    if not broker.audit_db_path:
+        raise ValueError("no audit database on this broker")
+    ledger = broker.ledger
+    return {"ok": True, "ended": sweep(broker.audit_db_path, ledger.append if ledger is not None else None)}
+
+
+def row_values(reason: str) -> tuple[str, str, str]:
+    """``(taker, reason, deadline_at)`` for a new row: a hand-over's, or today's empty three."""
+    return (TAKER_WORKSPACE, reason, deadline_from()) if reason else ("", "", "")
+
+
+__all__ = [
+    "ADMITS",
+    "COULD_NOT",
+    "DEADLINE",
+    "KIND_JOB_STOPPED",
+    "NEVER_CODES",
+    "NEVER_WORDS",
+    "REASONS",
+    "SWITCH_KEY",
+    "end_could_not",
+    "ensure",
+    "held_for",
+    "never_admitted",
+    "on_job_ended",
+    "reason_for",
+    "row_values",
+    "switched_on",
+    "sweep",
+    "sweep_verb",
+]
