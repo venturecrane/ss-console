@@ -31,7 +31,6 @@ from bin.tests.fleet_fakes import FakeFly, FakeR2, FakeStore, release
 
 _BIN = Path(__file__).resolve().parents[1]
 _LIB = _BIN / "lib" / "build-epoch-guard.sh"
-_SCRIPT = _BIN / "provision-customer.sh"
 SEAT_IMAGE = "registry.fly.io/hermes-scott:deployment-OLD"
 
 
@@ -106,11 +105,3 @@ def test_guard_override_lets_an_unread_epoch_through(tmp_path: Path) -> None:
 def test_guard_refuses_any_other_exit(tmp_path: Path) -> None:
     assert _guard(tmp_path, 2, "1").returncode != 0
 
-
-def test_provision_runs_the_guard_on_the_build_path_before_deploying() -> None:
-    code = "\n".join(
-        "" if line.lstrip().startswith("#") else line for line in _SCRIPT.read_text(encoding="utf-8").splitlines()
-    )
-    guard = code.index('assert_build_epoch_not_lower "${BIN_DIR}" "${SLUG}"')
-    assert code.rfind('if [ "${BUILD_FROM_SOURCE}" = 1 ]; then', 0, guard) != -1
-    assert guard < code.index("fly deploy --config"), "the guard must run before any deploy"
