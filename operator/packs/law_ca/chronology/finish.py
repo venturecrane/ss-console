@@ -20,6 +20,7 @@ from typing import Any
 
 from packs.law_ca.chronology import compose_check as CC
 from packs.law_ca.chronology import cites, common, exhibits, pages, values
+from records_contract import providers as PR
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
 
@@ -257,4 +258,7 @@ def exhibits_step(ctx: Ctx) -> Outcome:
         ]
         start = max([exhibits.first_number(names), *(n + 1 for n in listed)])
     whole = {f["file"]: [int(p["page"]) for p in f["pages"]] for f in ctx.result_of("pages")["inventory"]}
-    return Done(exhibits.make(ctx, _matter(ctx), rows, written(ctx)["entries"], whole, start))
+    # The firm's own alias table and status suffix, as the seat reads them (the old route's Canon settings).
+    canon = PR.Canon(ctx.inputs().get("provider_aliases") or [], "", str(ctx.inputs().get("provider_suffix") or ""))
+    billing = ctx.result_of("cite")["billing"]
+    return Done(exhibits.make(ctx, _matter(ctx), rows, written(ctx)["entries"], whole, start, canon, billing))

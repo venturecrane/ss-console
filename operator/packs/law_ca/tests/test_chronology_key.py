@@ -188,7 +188,7 @@ def test_update_keeps_every_current_row_byte_for_byte_and_adds_the_new_rows_in_o
 def test_update_numbers_exhibits_on_from_the_delivered_ones(tmp_path: Path) -> None:
     ctx = _update(tmp_path)
     assert [e["name"] for e in ctx.effects if e["name"].startswith("Exhibit")] == [
-        "Exhibit 4 - PALO VERDE PHYSICAL THERAPY - 05-20-2025 - 06-10-2025 (Medical Records).pdf"
+        "Exhibit 4 - Palo Verde Physical Therapy - 05-20-2025 - 06-10-2025 (Medical Records).pdf"
     ]
 
 

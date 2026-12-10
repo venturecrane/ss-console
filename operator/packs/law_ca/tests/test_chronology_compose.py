@@ -206,7 +206,7 @@ def test_a_refused_document_gets_one_repair_run_told_what_was_refused(tmp_path: 
         if "problems.txt" in kept:
             assert b"Exhibit List" in kept["problems.txt"] and "written.docx" in kept
             return good
-        listed = ">PALO VERDE PHYSICAL THERAPY - 03-18-2025 - 05-06-2025 (Medical Records)<"
+        listed = ">Palo Verde Physical Therapy - 03-18-2025 - 05-06-2025 (Medical Records)<"
         return table.with_xml(good, table.read_xml(good).replace(listed, ">Elsewhere<"))
 
     monkeypatch.setattr(cs, "compose_answer", first_wrong)

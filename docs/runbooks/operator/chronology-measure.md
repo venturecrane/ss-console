@@ -51,7 +51,11 @@ filed (`compose_check.py`):
   row per exhibit, its title after the number) are exactly code's rows. There is one exhibit per provider, its
   whole records in date order, numbered by the provider's first date and titled `Exhibit N - <Provider> -
   MM-DD-YYYY - MM-DD-YYYY (<Record Type>)` (one date for a provider seen on one day), as the old route made
-  them (`records_contract/exhibits.py`, one copy for both). Before filing, code holds the chronology
+  them (`records_contract/exhibits.py`, one copy for both). A file's provider is decided by the old route's
+  rules too (`records_contract/providers.py`: the firm's alias table from its seat settings, clinicians to the
+  facility, capitals), a file no visit names goes by its own name, and an exhibit with no dated row is dated
+  from its pages, else its provider's visits. A file named like an exhibit, and its folder, is never read as a
+  record on any run. Before filing, code holds the chronology
   (`exhibits_missing`) when no exhibit was made, a title does not carry its date span that way, a citation is not written `(Exhibit N - p. X)` or names a page no filed exhibit holds, or the
   Exhibit List differs from the filed titles or lists an exhibit never cited;
 - Diagnostic Highlights states only ICD codes and dates the job's rows state. With no ICD code in the records,

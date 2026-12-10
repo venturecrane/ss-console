@@ -57,6 +57,17 @@ required = false
 # The seat's own threshold for a treatment gap (customer.yaml medchron ``chronology.treatment_gap_days``): a
 # gap line is stated for consecutive visits more than this many days apart, the later one after the incident.
 # Unset: the chronology states no treatment gap.
+# The firm's provider alias table (each {match, label}: a regex and the provider it names) and its status
+# suffix regex, from its chronology settings on the seat: the exhibits group a provider's names as the old
+# route does (records_contract/providers.py).
+[inputs.provider_aliases]
+type = "list"
+required = false
+
+[inputs.provider_suffix]
+type = "str"
+required = false
+
 [inputs.treatment_gap_days]
 type = "int"
 required = false
@@ -289,7 +300,7 @@ timeout_s = 7200
 [[step]]
 id = "exhibits"
 mode = "code"
-reads = ["matter", "revise"]
+reads = ["matter", "revise", "provider_aliases", "provider_suffix"]
 after = ["pages", "measure", "cite"]
 timeout_s = 3600
 

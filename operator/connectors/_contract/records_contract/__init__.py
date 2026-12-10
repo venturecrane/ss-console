@@ -12,6 +12,7 @@
 * :mod:`records_contract.matters`: which matter a request's own new words name.
 * :mod:`records_contract.picks`: each item's one outcome, settled by code from independent reads.
 * :mod:`records_contract.exhibits`: a chronology's exhibits as the firm names and numbers them.
+* :mod:`records_contract.providers`: which provider a chronology's records file is, by the firm's rules.
 
 Stdlib only, by rule (see README.md).
 """
@@ -25,6 +26,7 @@ from records_contract import (
     limits,
     matters,
     picks,
+    providers,
     relate,
     replies,
     review_row,
@@ -40,6 +42,7 @@ __all__ = [
     "limits",
     "matters",
     "picks",
+    "providers",
     "relate",
     "replies",
     "review_row",

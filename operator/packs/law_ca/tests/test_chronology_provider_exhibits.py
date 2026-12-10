@@ -103,14 +103,14 @@ def test_an_update_numbers_on_from_the_delivered_exhibits(tmp_path: Path) -> Non
     assert [x["number"] for x in _made(tmp_path, start=8)] == [8, 9, 10]
 
 
-def test_a_file_cited_by_two_providers_goes_with_the_one_most_of_its_citations_name(tmp_path: Path) -> None:
+def test_a_file_cited_by_two_providers_goes_with_the_one_most_of_its_visits_name(tmp_path: Path) -> None:
+    # One vote per visit, as the old route's index row is one per visit (records_contract.providers.lane_name).
+    entries = [*ENTRIES, {"id": "pt2", "provider": "Mesa PT", "date": "2025-05-09"}]
     rows = [*ROWS, {"entries": ["pt1"], "date": "2025-05-02", "cites": [{"file": "Ortho Bill.pdf", "page": 2}]},
-            {"entries": ["pt1"], "date": "2025-05-02", "cites": [{"file": "Ortho Bill.pdf", "page": 1}]}]  # fmt: skip
-    made = exhibits.make(Ctx(tmp_path), "M-1", rows, ENTRIES, WHOLE, 1)["exhibits"]
-    assert {x["provider"]: x["files"] for x in made}["Mesa PT"] == [
-        "Ortho Bill.pdf",
-        "PT Notes.pdf",
-    ]  # by first date: the bill is cited on 04-16
+            {"entries": ["pt2"], "date": "2025-05-09", "cites": [{"file": "Ortho Bill.pdf", "page": 1}]}]  # fmt: skip
+    made = exhibits.make(Ctx(tmp_path), "M-1", rows, entries, WHOLE, 1)["exhibits"]
+    # by first date: the bill is cited on 04-16
+    assert {x["provider"]: x["files"] for x in made}["Mesa PT"] == ["Ortho Bill.pdf", "PT Notes.pdf"]
 
 
 # -- the hold before filing ------------------------------------------------------------------------------
@@ -233,8 +233,8 @@ def test_the_whole_kind_files_one_exhibit_per_provider_and_every_citation_lands(
     assert s.run(ctx)[0] == "file"
     names = [e["name"] for e in ctx.effects if e["name"].startswith("Exhibit")]
     assert names == [
-        "Exhibit 1 - SAGUARO VALLEY ORTHOPEDICS - 03-04-2025 - 04-16-2025 (Medical Records).pdf",
-        "Exhibit 2 - PALO VERDE PHYSICAL THERAPY - 03-18-2025 - 05-06-2025 (Medical Records).pdf",
+        "Exhibit 1 - Saguaro Valley Orthopedics - 03-04-2025 - 04-16-2025 (Medical Records).pdf",
+        "Exhibit 2 - Palo Verde Physical Therapy - 03-18-2025 - 05-06-2025 (Medical Records).pdf",
     ]
     doc = s.filed(ctx, "Medical Chronology - Dana Whitcombe.docx")
     from packs.law_ca.chronology import compose_check as CC, table
@@ -259,3 +259,58 @@ def test_both_routes_name_their_exhibits_from_the_one_shared_copy() -> None:
         literals = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
         assert not any("Medical Records" in v for v in literals), path
     assert "Medical Records & Bills" in shared.read_text(encoding="utf-8")
+
+
+# -- grouping by the old route's rules, and dates that are never empty (seat rehearsal of 201146, 2026-12-10) ----
+#
+# The rehearsal made 12 exhibits where the firm's standard gives 7: one system under two names, one provider
+# under spelling, location and capitals variants, and 84 pages of known providers under Unattributed Records.
+# One title came out with no date. Invented providers only.
+
+ALIASES = [{"match": r"\bbanner\b", "label": "Banner Health"}, {"match": r"desert ortho", "label": "Desert Ortho"}]
+VARIANT_ENTRIES = [
+    {"id": "a", "provider": "DESERT ORTHO", "date": "2025-03-04", "cites": [{"file": "Ortho 1.pdf", "page": 1}]},
+    {"id": "b", "provider": "Desert Ortho - Mesa Location", "date": "2025-03-10", "cites": [{"file": "Ortho 2.pdf", "page": 1}]},
+    {"id": "c", "provider": "Desert Ortho, Jane Roe, MD", "date": "2025-03-20", "cites": [{"file": "Ortho 3.pdf", "page": 1}]},
+    {"id": "d", "provider": "Banner Desert Medical Center", "date": "2025-02-01", "cites": [{"file": "ED.pdf", "page": 1}]},
+    {"id": "e", "provider": "Banner Health Imaging", "date": "2025-02-02", "cites": [{"file": "CT.pdf", "page": 1}]},
+    {"id": "f", "provider": "MESA PT", "date": "2025-04-01", "cites": [{"file": "PT 1.pdf", "page": 1}]},
+    {"id": "g", "provider": "Mesa Pt", "date": "2025-04-08", "cites": [{"file": "PT 2.pdf", "page": 1}]},
+    {"id": "h", "provider": "", "date": "2025-04-15", "cites": [{"file": "Mesa PT notes.pdf", "page": 1}]},
+    {"id": "i", "provider": "Provider not identified", "date": "2025-03-25", "cites": [{"file": "desert ortho bill.pdf", "page": 1}]},
+]  # fmt: skip
+
+
+def _rows_of(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{"entries": [e["id"]], "date": e["date"], "cites": e["cites"]} for e in entries]
+
+
+def test_a_providers_name_variants_and_a_systems_two_names_are_one_exhibit_each(tmp_path: Path) -> None:
+    from records_contract import providers as PR
+
+    canon = PR.Canon(ALIASES)
+    made = exhibits.make(Ctx(tmp_path), "M-1", _rows_of(VARIANT_ENTRIES), VARIANT_ENTRIES, {}, 1, canon)["exhibits"]
+    assert {x["provider"]: x["files"] for x in made} == {
+        "Banner Health": ["ED.pdf", "CT.pdf"],  # two names of one system, by the firm's alias table
+        "Desert Ortho": ["Ortho 1.pdf", "Ortho 2.pdf", "Ortho 3.pdf", "desert ortho bill.pdf"],  # capitals,
+        # a location, a clinician; and a file no visit names, by its own name
+        "Mesa Pt": ["PT 1.pdf", "PT 2.pdf", "Mesa PT notes.pdf"],  # capitals, and a file no visit names
+    }
+    assert not any(x["provider"] == "Unattributed Records" for x in made)
+
+
+def test_an_exhibit_whose_rows_carry_no_date_is_dated_from_its_pages_then_its_provider(tmp_path: Path) -> None:
+    entries = [
+        {"id": "x1", "provider": "Clinic X", "date": None, "cites": [{"file": "X Notes.pdf", "page": 1}]},
+        {"id": "x2", "provider": "Clinic X", "date": "2025-02-01", "cites": [{"file": "X Old.pdf", "page": 1}]},
+        {"id": "y1", "provider": "Clinic Y", "date": None, "cites": [{"file": "Y Notes.pdf", "page": 1}]},
+    ]
+    rows = [{"entries": ["x1"], "date": None, "cites": entries[0]["cites"]},
+            {"entries": ["y1"], "date": None, "cites": entries[2]["cites"]}]  # fmt: skip
+    billing = [{"file": "Y Notes.pdf", "page": 1, "date": "2025-03-03", "amount_cents": 100}]
+    made = exhibits.make(Ctx(tmp_path), "M-1", rows, entries, {}, 1, None, billing)["exhibits"]
+    assert [x["name"] for x in made] == [
+        "Exhibit 1 - Clinic X - 02-01-2025 (Medical Records).pdf",  # the provider's other visit
+        "Exhibit 2 - Clinic Y - 03-03-2025 (Medical Records).pdf",  # a billed line on its own pages
+    ]
+    assert all(exhibits.EX.dated(x["name"], x["dates"]) for x in made)

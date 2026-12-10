@@ -83,7 +83,7 @@ def test_an_update_reads_only_the_new_records_and_inserts_their_visits_into_the_
     # The delivered chronology lists Exhibit 1 (the ED record): the new exhibit is numbered after it, even with
     # no exhibit file beside the chronology in its folder.
     assert [e["name"] for e in ctx.effects if e["name"].startswith("Exhibit")] == [
-        "Exhibit 2 - DESERT BLOOM PHYSICAL THERAPY - 04-02-2025 - 04-09-2025 (Medical Records).pdf"
+        "Exhibit 2 - Desert Bloom Physical Therapy - 04-02-2025 - 04-09-2025 (Medical Records).pdf"
     ]
     effects = [e for e in ctx.effects if e["name"] == CHRONOLOGY]
     assert len(effects) == 1 and effects[0].get("revises") == CHRONOLOGY, (

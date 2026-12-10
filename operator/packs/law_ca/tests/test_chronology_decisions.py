@@ -91,7 +91,7 @@ def test_the_file_result_lists_each_exhibit_with_its_pages(tmp_path: Path) -> No
     s.run(ctx)
     ortho, imaging = "Saguaro_Valley_Ortho_Notes.pdf", "Saguaro_Valley_Imaging.pdf"
     assert ctx.results["file"]["exhibits"][0] == {
-        "name": "Exhibit 1 - SAGUARO VALLEY ORTHOPEDICS - 03-04-2025 - 04-16-2025 (Medical Records).pdf",
+        "name": "Exhibit 1 - Saguaro Valley Orthopedics - 03-04-2025 - 04-16-2025 (Medical Records).pdf",
         "file": ortho,
         "files": [ortho, imaging],
         "pages": [*([ortho, p] for p in (1, 2, 3, 4)), [imaging, 1], [imaging, 2]],
@@ -705,7 +705,7 @@ def test_an_update_naming_the_delivered_chronology_runs_without_asking_and_never
     notes = s.text_of(s.filed(ctx, "Medical Chronology - Review Notes (added records).docx"))
     assert "earlier delivered chronology" not in notes and "Exhibit 7 - Old.pdf" not in notes
     assert [e["name"] for e in ctx.effects if e["name"].startswith("Exhibit")] == [
-        "Exhibit 8 - PALO VERDE PHYSICAL THERAPY - 05-20-2025 - 06-10-2025 (Medical Records).pdf"
+        "Exhibit 8 - Palo Verde Physical Therapy - 05-20-2025 - 06-10-2025 (Medical Records).pdf"
     ]
 
 
