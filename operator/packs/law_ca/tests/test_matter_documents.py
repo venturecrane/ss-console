@@ -3,8 +3,8 @@
 The fake reads the task on stdin and writes what a split run or a find run would: items.json, or picks.json
 from what the test sets for each find run. Code settles every item (records_contract.picks); these rows prove
 the kind wires it: the request's own new words only, the files a run may open chosen by code, a third read
-only where two differ, an unusable file run once more then the stop, and a record that carries ids, hashes,
-stated pages and outcome tokens, never a name or a sentence.
+only where two differ, an unusable file run once more then the stop, and a record that carries ids, hashes
+and outcome tokens, never a name, a sentence or a page range (the seat reads the pages from the words).
 """
 
 from __future__ import annotations
@@ -131,11 +131,15 @@ def test_a_request_is_split_found_twice_and_settled_by_code_and_staged_without_a
     assert line["ending"]["state"] == "finished" and line["by_outcome"] == {"attached": 2}
     assert line["picked"] == {"1": [POLICE], "2": [CLINIC]} and line["agreement"] == {"1": "two", "2": "two"}
     staged = json.loads((tmp_path / "out" / "staged.json").read_text())["record"]
-    assert [(i["n"], i["outcome"], [f["pages"] for f in i["files"]]) for i in staged["items"]] == [
-        (1, "attached", [""]), (2, "attached", ["2-3"])]  # fmt: skip
+    assert [(i["n"], i["outcome"], len(i["files"])) for i in staged["items"]] == [
+        (1, "attached", 1),
+        (2, "attached", 1),
+    ]
     assert all(len(f["sha256"]) == 64 for i in staged["items"] for f in i["files"])
-    # Ids, hashes, pages and tokens only: the seat names files from the matter's own records.
-    assert {k for i in staged["items"] for f in i["files"] for k in f} == {"id", "sha256", "pages"}
+    # Ids, hashes and tokens only (review item 2, 2026-12-09: no page range; the seat reads the pages from the
+    # item's own words): the seat names files from the matter's own records.
+    assert {k for i in staged["items"] for f in i["files"] for k in f} == {"id", "sha256"}
+    assert {k for f in staged["attach"] for k in f} == {"id", "sha256"}
     assert not {"name", "folder", "text", "reply"} & {k for i in staged["items"] for k in i}
     assert len(list((tmp_path / "fake-state").glob("find-*"))) == 2  # the reads agreed: no third
 

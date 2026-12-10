@@ -143,6 +143,7 @@
       "run/note-heartbeat.json",
       "run/note-jobs/",
       "run/note-jobs/<ULID1>/",
+      "run/note-jobs/<ULID1>/.job.lock",
       "run/note-jobs/<ULID1>/daemon.json",
       "run/note-jobs/<ULID1>/envelope.json",
       "run/note-tick",

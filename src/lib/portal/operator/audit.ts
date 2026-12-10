@@ -208,6 +208,10 @@ export const AUDIT_ACTION_TYPES = [
   'RECORDS_JOB_DELIVERED',
   'RECORDS_JOB_FAILED',
   'RECORDS_JOB_RESUME_REQUESTED',
+  // 2026-12-09: the firm's workspace handed a records job back to its lane gate's wait.
+  'RECORDS_JOB_RELEASED',
+  'RECORDS_JOB_LANE_HELD',
+  'RECORDS_JOB_PROGRESS',
   'DEMAND_JOB_SUBMITTED',
   'DEMAND_JOB_RUNNING',
   'DEMAND_JOB_HELD',

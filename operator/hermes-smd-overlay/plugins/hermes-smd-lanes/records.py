@@ -18,6 +18,8 @@ quoted under someone's "please see below" submits only "please see below". A
 forward (``Fwd:`` / ``FW:`` subject) submits nothing at all: the person sending
 it did not write what is below it.
 
+``subject`` is the email's own subject (the seat reads a matter number written only there).
+
 ``message_ref`` is the Graph message id the review sweeper replies to
 (``origin.message_id``), so the reply lands in the thread that asked. The broker
 treats it as unique across every records job ever: a second submit for the same
@@ -38,6 +40,8 @@ from .demand import STRING, _origin, _schema
 logger = logging.getLogger(__name__)
 
 MAX_MATTER_CHARS = 60
+#: The broker's limit on a records envelope's subject (workspace_broker.records_ledger.MAX_SUBJECT).
+MAX_SUBJECT_CHARS = 998
 #: The broker's ``duplicate`` values: this email already has a job, so reply nothing.
 SILENT_REASONS = frozenset({"already_queued", "already_done"})
 #: A Smokeball matter id. The tool takes the matter NUMBER the colleague wrote,
@@ -98,6 +102,10 @@ def records_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> 
         # (shared.request_cards joins request_ref on it); "" when the seam did not say.
         "internet_message_id": origin.internet_message_id or "",
         "request_text": origin.reply_text,
+        # The email's own subject, from the same verified origin: the seat reads the matter
+        # number from the subject and the words (jobs.records.matter.from_email), so a number
+        # written only in the subject still names the matter. Cut to the broker's limit.
+        "subject": (origin.subject or "")[:MAX_SUBJECT_CHARS],
         "ack": "turn",
     }
     if matter:

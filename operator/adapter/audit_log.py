@@ -354,6 +354,12 @@ ACCEPTED_ACTION_TYPES = frozenset(
         "RECORDS_JOB_DELIVERED",
         "RECORDS_JOB_FAILED",
         "RECORDS_JOB_RESUME_REQUESTED",
+        # 2026-12-09: the firm's workspace handed a records job back to its lane gate's wait
+        # (workspace_broker/records_ledger.RELEASE_EDGE), and the same-state notes of the lane gate's
+        # wait and of progress while the workspace runs it (records_verbs.NOTE_AUDIT_TYPES).
+        "RECORDS_JOB_RELEASED",
+        "RECORDS_JOB_LANE_HELD",
+        "RECORDS_JOB_PROGRESS",
         # The verified reply binding's verdicts (operator/workspace_broker/reply_binding.py).
         "REPLY_BINDING",
         # Proven delivery (operator/workspace_broker/delivery_proof.py): a job whose

@@ -52,6 +52,25 @@ def debit_now(fields: dict[str, Any], state: str, row: dict[str, Any] | None) ->
         raise ValueError(f"{DEBIT_NOW} dates only a running work-runner job's spend, delivery or ending")
 
 
+#: The two same-state notes on a lane the workspace takes that get audit rows of their own
+#: (:func:`note_kind`).
+LANE_HELD, PROGRESS = "lane_held", "progress"
+
+
+def note_kind(waiting: str, state: str, fields: dict[str, Any], row: dict[str, Any]) -> str | None:
+    """Which same-state record this is, when it gets an audit row of its own, else None: the lane gate's
+    note on a waiting job (the lane's ``waiting`` state, reason ``lane_unproven: <key>``), or a note while the
+    firm's workspace runs it (``running``, a ``workrunner`` reason: its stage or its cost so far). The ops
+    machine's pickup and the hourly work-health read a job's wait and progress from these rows (2026-12-08,
+    the negotiation watch; 2026-12-09, the records kind)."""
+    reason = str(row.get("reason") or "")
+    if state == waiting and "reason" in fields and reason.startswith(WAITING_PREFIX):
+        return LANE_HELD
+    if state == "running" and reason.startswith(WORKRUNNER_PREFIX) and ({"stage", "cents"} & set(fields)):
+        return PROGRESS
+    return None
+
+
 def release_table(table: Mapping[str, Any], edge: tuple[str, str]) -> dict[str, Any]:
     """A lane's table of moves plus its release edge, which ``guard_release`` admits
     only off a workspace take."""
@@ -73,4 +92,14 @@ def guard_release(job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, A
         raise ValueError(f"job {job_id} released goes back to waiting with its lane_unproven note as its reason")
 
 
-__all__ = ["DEBIT_NOW", "WAITING_PREFIX", "WORKRUNNER_PREFIX", "debit_now", "guard_release", "release_table"]
+__all__ = [
+    "DEBIT_NOW",
+    "LANE_HELD",
+    "PROGRESS",
+    "WAITING_PREFIX",
+    "WORKRUNNER_PREFIX",
+    "debit_now",
+    "guard_release",
+    "note_kind",
+    "release_table",
+]

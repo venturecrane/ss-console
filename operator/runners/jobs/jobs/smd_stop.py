@@ -299,6 +299,20 @@ def take_unclaimed(d: Any, *, running: str | None = None) -> list[str]:
 
 
 def _record_unclaimed(d: Any, job_id: str, st: dict[str, Any]) -> bool:
+    """The record and the state written as one step under the job's lock. A seat-writer confirm holding it
+    (review of #4493, 2026-12-09) is not waited for: the sweep tries again next second, and the confirm
+    itself refuses a job SMD stopped (``workspace_write``)."""
+    from . import job_lock
+
+    try:
+        with job_lock.held(d.job_dir(job_id), wait=False):
+            return _record_stopped(d, job_id, st)
+    except job_lock.Busy:
+        logger.warning("%s job %s: a confirm holds it; SMD's stop is recorded once it ends", d.LANE, job_id)
+        return False
+
+
+def _record_stopped(d: Any, job_id: str, st: dict[str, Any]) -> bool:
     from . import lane_proof
     from .broker_client import BrokerError
 

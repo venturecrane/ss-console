@@ -12,6 +12,7 @@ audit db file, the same broker writer, the same monotonic states plus
     review    -> delivered | failed     (the row was sent, or SMD rejected it / it expired)
     held      -> failed                 (also SMD's close)
     failed    -> running                (a resume, root only)
+    running   -> queued                 (only a job the firm's workspace took, given back: ``RELEASE_EDGE``)
 
 ``review`` is a job whose reply sits in the SMD review directory as one held
 row (``records_contract.review_row``). It leaves ``review`` only on the
@@ -50,6 +51,10 @@ ALLOWED_NEXT = {
     "delivered": set(),
     "failed": {"running"},
 }
+#: The release edge (``lane_take.release_table``): the firm's workspace gives a records job it took back
+#: to the lane gate's wait, ``queued`` with its ``lane_unproven: <key>`` note (``jobs.records.workspace_job``).
+#: Off the table above, and illegal, word for word, for any row the workspace did not take.
+RELEASE_EDGE = ("running", "queued")
 SKILL_NAME = "matter-records"
 KIND = "records"
 ACKS = ("turn", "none")
@@ -63,7 +68,11 @@ MAX_ITEMS = 50
 CLOSED_REASON = "closed"
 CLOSE_REF = re.compile(r"^(vfy_)?[0-9A-HJKMNP-TV-Z]{26}$")
 REQUEST_KEYS_REQUIRED = frozenset({"trigger", "requester", "message_ref", "request_text"})
-REQUEST_KEYS_OPTIONAL = frozenset({"matter_id", "ack", "internet_message_id"})
+#: ``subject`` (2026-12-09): the request email's subject, from the turn's verified inbound like its words,
+#: read on the seat for the matter number the email names (``jobs.records.matter``). Absent on an
+#: envelope that predates it, which then reads its words alone.
+REQUEST_KEYS_OPTIONAL = frozenset({"matter_id", "ack", "internet_message_id", "subject"})
+MAX_SUBJECT = 998
 RECORD_FIELDS = ("state", "verdict", "reason", "stage", "cents", "delivery", "items")
 DELIVERY_FIELDS = ("review_id", "digest", "decision", "status")
 
@@ -175,6 +184,9 @@ def validate_envelope(req: Any) -> dict[str, Any]:
     ack = req.get("ack", "turn")
     if ack not in ACKS:
         raise EnvelopeError(f"ack must be one of {list(ACKS)}")
+    subject = req.get("subject")
+    if subject is not None and not (isinstance(subject, str) and len(subject) <= MAX_SUBJECT):
+        raise EnvelopeError(f"subject, when given, is the request email's subject, at most {MAX_SUBJECT} characters")
     return {
         "trigger": "request",
         "requester": who.strip().lower(),
@@ -186,6 +198,8 @@ def validate_envelope(req: Any) -> dict[str, Any]:
         "request_text": text,
         "matter_id": matter,
         "ack": ack,
+        # Only when given, so an envelope without it (and its digest) is as it was.
+        **({"subject": subject} if subject is not None else {}),
     }
 
 
@@ -320,6 +334,7 @@ __all__ = [
     "LIVE_STATES",
     "MAX_REQUEST_TEXT",
     "PROJECTION",
+    "RELEASE_EDGE",
     "REVIEW_REASON",
     "SKILL_NAME",
     "STATES",

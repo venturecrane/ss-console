@@ -167,8 +167,13 @@ def send_reply(
     anchor: dict[str, str] | None,
     attachments: list[dict[str, str]] | None = None,
     for_job: dict[str, str] | None = None,
+    asker_only: bool = False,
 ) -> str:
     """Reply in-thread to an inbound Graph message.
+
+    ``asker_only`` (review item 3, 2026-12-09) asks the broker to copy nobody:
+    a records reply goes to the person who asked alone. It only narrows who
+    gets the reply; absent, the wire payload is exactly what it was before.
 
     ``attachments`` (ADR 0102) is a KEYWORD set only by the reply plugin's
     matter-file path, never from a tool argument: descriptors ``{name,
@@ -205,6 +210,8 @@ def send_reply(
         payload["to"] = to.strip()
     if attachments:
         payload["attachments"] = [dict(a) for a in attachments]
+    if asker_only:
+        payload["asker_only"] = True
     # ``anchor`` is the email this reply answers (participant fence); the
     # broker refuses a reply that names none.
     # The row's ``attachment_sha256`` (ADR 0102): the hashes the broker refused
