@@ -30,11 +30,8 @@ import os
 import sqlite3
 from typing import Any
 
-from .. import seat_layout
-
-AUDIT_DB_ENV = "SMD_AUDIT_DB_PATH"
-REQUEST_INDEX_ENV = "SMD_REQUEST_INDEX_DB_PATH"
-DEFAULT_REQUEST_INDEX = seat_layout.REQUESTS_DB
+# The seat's two stores and the env that points at them, named once (SMD's note reads the same two).
+from ..note_by_smd import AUDIT_DB_ENV, DEFAULT_AUDIT_DB, DEFAULT_REQUEST_INDEX, REQUEST_INDEX_ENV
 
 #: Each lane whose job is about one matter (``thread_recent._DELIVERING``): the columns its read needs, and
 #: the read, one whole literal query per lane (no SQL is composed): the request refs, the state, the matter,
@@ -146,7 +143,7 @@ def matters(env: dict[str, Any]) -> list[str]:
     if not own:
         return []
     index = _Index(os.environ.get(REQUEST_INDEX_ENV) or DEFAULT_REQUEST_INDEX)
-    conn = _open(os.environ.get(AUDIT_DB_ENV) or seat_layout.AUDIT_DB)
+    conn = _open(os.environ.get(AUDIT_DB_ENV) or DEFAULT_AUDIT_DB)
     jobs: list[dict[str, Any]] = []
     threads = index.threads_of(own)
     if conn is not None:
