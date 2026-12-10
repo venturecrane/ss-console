@@ -247,10 +247,8 @@ class Daemon(BackOff):
         # Under the job's lock (``job_lock``): a seat-writer confirm holds it for its whole run, so this
         # read-modify-write never interleaves with one (review item 7, 2026-12-09).
         with job_lock.held(self.job_dir(job_id)):
-            st = self._daemon_state(job_id)
-            st.update(fields)
-            p = self.job_dir(job_id) / "daemon.json"
-            p.write_text(json.dumps(st, indent=1), encoding="utf-8")
+            st = {**self._daemon_state(job_id), **fields}
+            (self.job_dir(job_id) / "daemon.json").write_text(json.dumps(st, indent=1), encoding="utf-8")
             return st
 
     def _beat(self, job_id: str, stop: Any) -> None:
