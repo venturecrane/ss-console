@@ -13,6 +13,8 @@ import io
 import zipfile
 from pathlib import Path
 from typing import Any
+# The test parses only Word files it built itself from invented parts; the code under test reads drafts
+# through format_check.part(), which refuses DOCTYPE and ENTITY declarations.
 from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 
 from packs.law_ca.documents import format_apply, format_check, format_signature, job
