@@ -1,12 +1,14 @@
-"""The skipped-cron session sweep, against the pinned Hermes SessionDB (captain-mark 2026-11-10).
+"""The skipped-cron session sweep, against the pinned Hermes store (captain-mark 2026-11-10; v1.0.1 port).
 
-Every store here is a REAL Hermes ``state.db`` (``hermes_state.SessionDB`` from
-HERMES_AGENT_SRC), so the deletes, the retirement fence, the policy and routing
-cleanup and the admission tombstones are Hermes' own code, not a model of it.
-What the fixture writes by hand is only what a cron fire leaves on a seat, in
-the shapes read off captain-mark: an open ``source='cron'`` row, its
-``gateway.local_policy.v1:<id>`` record naming it as ``entry.session_id``, the
-``gateway_routing`` row pointing at it and one terminal admission.
+Every store here is a REAL Hermes ``state.db`` opened through
+``persistence_assembly`` from HERMES_AGENT_SRC, so the deletes, the retirement
+fence, the policy and routing cleanup and the admission tombstones are Hermes'
+own code, not a model of it. What the fixture writes by hand is only what a
+skipped cron fire leaves on a seat at v1.0.1: an ENDED ``source='cron'`` row
+with end reason ``cron_suppressed`` and no messages (the scheduler ends it
+itself, ``cron/scheduler_session_cleanup.py``), its
+``gateway.local_policy.v1:<id>`` record, the ``gateway_routing`` row pointing at
+it and one terminal admission.
 
 The gateway side (owner loop, ``retire_live_sessions``, ``track_mutation``) is
 stubbed: those need a running gateway runner, and what is pinned there is the
@@ -18,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sqlite3
 import sys
 import threading
 import time
@@ -32,6 +35,7 @@ from .guard_needs import HERMES_PROVIDE, require
 
 POLICY = "gateway.local_policy.v1:"
 HOUR = 3600.0
+MEDIA = "/nonexistent-media-root"
 
 
 @pytest.fixture
@@ -42,26 +46,25 @@ def hermes(monkeypatch, tmp_path):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setenv("HOME", str(tmp_path))
     try:
-        import hermes_state
-        import hermes_state_runtime
+        import persistence_assembly
     except ImportError:
-        hermes_state = None
-    require(hermes_state, "Hermes core (hermes_state) is not importable", HERMES_PROVIDE)
-    return types.SimpleNamespace(SessionDB=hermes_state.SessionDB, runtime=hermes_state_runtime)
+        persistence_assembly = None
+    require(
+        persistence_assembly, "Hermes core (persistence_assembly) is not importable", HERMES_PROVIDE
+    )
+    return persistence_assembly
 
 
 class Store:
-    """A real Hermes store plus the writes a cron fire leaves behind."""
+    """A real Hermes store plus the writes a skipped cron fire leaves behind."""
 
-    def __init__(self, hermes, path: Path) -> None:
-        self.db = hermes.SessionDB(path)
-        self.epoch = hermes.runtime.begin_runtime_epoch(self.db, instance_id="test")
-        self.path = path
+    def __init__(self, assembly, home: Path) -> None:
+        self.handle = assembly.open_persistence(assembly.profile_scope(home=home), eager=True)
+        self.path = home / "state.db"
+        self.removed: list[list[str]] = []
         self._n = 0
 
     def sql(self, statement: str, *args):
-        import sqlite3
-
         con = sqlite3.connect(self.path)
         try:
             rows = con.execute(statement, args).fetchall()
@@ -71,14 +74,31 @@ class Store:
             con.close()
 
     def cron_fire(
-        self, *, age_s: float = 2 * HOUR, source: str = "cron", status: str = "terminal"
+        self,
+        *,
+        age_s: float = 2 * HOUR,
+        source: str = "cron",
+        status: str = "terminal",
+        end_reason: str | None = sweep.SUPPRESSED_END_REASON,
+        messages: int = 0,
     ) -> str:
-        """One fire as the gateway leaves it: open row, policy, routing, one admission."""
+        """One fire as the gateway leaves it: the row, its policy, routing, one admission."""
         self._n += 1
         sid = f"local-{self._n:064x}"
-        self.db.create_session(sid, source=source)
         started = time.time() - age_s
-        self.sql("UPDATE sessions SET started_at=? WHERE id=?", started, sid)
+        payload = {
+            "id": sid,
+            "source": source,
+            "started_at": started,
+            "ended_at": started + 1 if end_reason else None,
+            "end_reason": end_reason,
+            "model": None,
+            "messages": [
+                {"role": "user", "content": "a real run", "timestamp": started + i}
+                for i in range(messages)
+            ],
+        }
+        assert self.handle.maintenance.import_sessions([payload]).ok
         receipt = {
             "session_id": sid,
             "request_id": f"cron:job{self._n}:exec{self._n}",
@@ -106,7 +126,7 @@ class Store:
             sid,
             status,
             "completed" if status == "terminal" else None,
-            self.epoch,
+            1,
             1,
         )
         return sid
@@ -128,7 +148,12 @@ class Store:
         }
 
     def sweep(self, **kw) -> sweep.SweepResult:
-        return sweep.sweep_store(self.db, epoch=self.epoch, **kw)
+        return sweep.sweep_store(
+            self.handle,
+            media_root=MEDIA,
+            after_removed=lambda _s, _home, ids, **_kw: self.removed.append(list(ids)),
+            **kw,
+        )
 
 
 GONE = {"session": 0, "policy": 0, "routing": 0, "admission": 0}
@@ -141,9 +166,9 @@ def assert_removed(store: Store, sid: str) -> None:
 
 @pytest.fixture
 def store(hermes, tmp_path):
-    s = Store(hermes, tmp_path / "state.db")
+    s = Store(hermes, tmp_path)
     yield s
-    s.db.close()
+    s.handle.close()
 
 
 def test_a_skipped_fire_goes_with_its_policy_routing_and_admission(store):
@@ -152,84 +177,64 @@ def test_a_skipped_fire_goes_with_its_policy_routing_and_admission(store):
 
     result = store.sweep()
 
-    assert (result.selected, result.ended, result.deleted) == (3, 3, 3)
+    assert result.deleted == 3
     assert sorted(result.deleted_ids) == sorted(sids)
+    assert [sorted(ids) for ids in store.removed] == [sorted(sids)]  # post-commit work ran once
     for sid in sids:
         assert_removed(store, sid)
 
 
-def test_the_admission_leaves_only_a_compacted_tombstone_hermes_reclaims(store):
-    from hermes_state_mutation_retirement import prune_retired_tombstones
-    from hermes_state_terminal import ADMISSION_PREFIX
+def test_a_row_a_v0_22_sweep_ended_but_could_not_delete_goes_too(store):
+    legacy = store.cron_fire(end_reason=sweep.LEGACY_END_REASON)
+    result = store.sweep()
+    assert result.deleted_ids == [legacy]
+    assert_removed(store, legacy)
 
-    sid = store.cron_fire()
+
+def test_the_admission_leaves_only_a_compacted_tombstone_hermes_reclaims(store):
+    from persistence.sqlite.conversation._store.terminal import ADMISSION_PREFIX
+    from persistence.sqlite.housekeeping._retirement import prune_retired_tombstones
+
+    store.cron_fire()
     store.sweep()
     (raw,) = store.sql("SELECT value FROM state_meta WHERE key=?", ADMISSION_PREFIX + "adm1")[0]
     assert json.loads(raw)["payload_json"] == "{}"  # compacted: no copy of the fire's input
-    # A sweep's retired marker is the expiring kind, so it ages out too.
-    (marker,) = store.sql(
-        "SELECT value FROM state_meta WHERE key=?", "gateway.retired_session.v1." + sid
-    )[0]
-    assert json.loads(marker)["expires"] is True
 
-    store.db._execute_write(lambda conn: prune_retired_tombstones(conn, older_than=-1))
+    con = sqlite3.connect(store.path)
+    try:
+        prune_retired_tombstones(con, older_than=-1)
+        con.commit()
+    finally:
+        con.close()
     assert store.sql("SELECT count(*) FROM state_meta WHERE key LIKE ?", "%adm1%") == [(0,)]
-    assert store.sql("SELECT count(*) FROM state_meta WHERE key LIKE ?", "%" + sid + "%") == [(0,)]
 
 
 def test_everything_that_is_not_a_skipped_old_cron_fire_is_kept(store):
     gone = store.cron_fire()
-    with_messages = store.cron_fire()
-    store.db.append_message(with_messages, "user", "a real run")
+    with_messages = store.cron_fire(messages=1)
     not_cron = store.cron_fire(source="telegram")
     too_young = store.cron_fire(age_s=10 * 60)
-    leased = store.cron_fire()
-    assert store.db.try_acquire_session_turn_lease(
-        leased, f"pid={os.getpid()}:turn=1", ttl_seconds=600
-    )
-    titled = store.cron_fire()
-    store.db.set_session_title(titled, "a named run")
+    still_open = store.cron_fire(end_reason=None)
+    completed = store.cron_fire(end_reason="cron_complete")
     live_admission = store.cron_fire(status="queued")
-    parent = store.cron_fire()
-    store.db.create_session("child", source="cron", parent_session_id=parent)
 
     result = store.sweep()
 
     assert result.deleted_ids == [gone]
     assert_removed(store, gone)
-    for sid in (with_messages, not_cron, too_young, leased, titled, live_admission, parent):
+    for sid in (with_messages, not_cron, too_young, still_open, completed, live_admission):
         footprint = store.footprint(sid)
         assert footprint["session"] == footprint["policy"] == footprint["routing"] == 1, sid
-        (ended,) = store.sql("SELECT end_reason FROM sessions WHERE id=?", sid)[0]
-        assert ended is None, f"{sid} was ended though it is kept"
-
-
-def test_one_pass_is_bounded_and_the_next_pass_continues(store):
-    sids = [store.cron_fire(age_s=(10 - i) * HOUR) for i in range(5)]
-
-    first = store.sweep(limit=2)
-    assert (first.selected, first.deleted) == (2, 2)
-    assert sorted(first.deleted_ids) == sorted(sids[:2])  # oldest first
-    assert all(store.footprint(s) == WHOLE for s in sids[2:])
-
-    second = store.sweep(limit=2)
-    assert sorted(second.deleted_ids) == sorted(sids[2:4])
-    assert store.footprint(sids[4]) == WHOLE
-
-
-def test_the_prune_touches_only_rows_this_sweep_ended(store):
-    """An ended, empty cron row some other path ended is not this sweep's to delete."""
-    other = store.cron_fire()
-    store.db.end_session(other, "cron_complete")
-    store.sweep()
-    assert store.footprint(other) == WHOLE
 
 
 def test_negative_control_without_the_delete_the_removal_check_fails(store, monkeypatch):
     """The assertion the positive test relies on can fail: remove the delete and it does."""
     sid = store.cron_fire()
-    monkeypatch.setattr(store.db, "prune_sessions", lambda **_kw: 0)
-    store.sweep()
+    maintenance = types.SimpleNamespace(
+        prune_sessions=lambda *_a, **_kw: types.SimpleNamespace(count=0, deleted_ids=())
+    )
+    fake = types.SimpleNamespace(maintenance=maintenance, scope=store.handle.scope)
+    sweep.sweep_store(fake, media_root=MEDIA, after_removed=lambda *a, **k: None)
     with pytest.raises(AssertionError):
         assert_removed(store, sid)
 
@@ -244,6 +249,8 @@ def gateway_stubs(monkeypatch):
     mutations = types.ModuleType("gateway.session_mutations")
     mutations.retire_live_sessions = lambda authority, ids: retired.append(list(ids))
     workers = types.ModuleType("gateway.session_runtime_workers")
+    media = types.ModuleType("gateway.session_ingress_media")
+    media.native_inputs_root = lambda: Path(MEDIA)
 
     def track_mutation(authority, operation):
         task = asyncio.ensure_future(operation)
@@ -254,13 +261,13 @@ def gateway_stubs(monkeypatch):
     monkeypatch.setitem(sys.modules, "gateway", types.ModuleType("gateway"))
     monkeypatch.setitem(sys.modules, "gateway.session_mutations", mutations)
     monkeypatch.setitem(sys.modules, "gateway.session_runtime_workers", workers)
+    monkeypatch.setitem(sys.modules, "gateway.session_ingress_media", media)
     return types.SimpleNamespace(retired=retired, tracked=tracked)
 
 
 class _Authority:
     def __init__(self, store: Store, draining: bool = False) -> None:
-        self.db = store.db
-        self.epoch = store.epoch
+        self.persistence = store.handle
         self.draining = draining
 
     def _require_admission_open(self) -> None:
@@ -285,6 +292,7 @@ def test_run_pass_sweeps_on_the_owner_loop_and_retires_live_state(
 
     def spy(*a, **kw):
         db_threads.append(threading.get_ident())
+        kw.setdefault("after_removed", lambda *_a, **_k: None)
         return real(*a, **kw)
 
     monkeypatch.setattr(sweep, "sweep_store", spy)

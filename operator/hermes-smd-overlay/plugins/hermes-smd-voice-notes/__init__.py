@@ -19,7 +19,7 @@ the message and refuses, before touching any bytes, unless that address is on
 the seat's own roster (``scope.inbound_allow_from``, the same list that already
 decides whose email body is trusted content). Then it spools every audio
 attachment on the message, transcribes each through Hermes' own speech-to-text
-path (``tools.transcription_tools.transcribe_audio``: local faster-whisper, or
+path (``speech.transcription.transcriber.transcribe_audio``, ``tools.transcription_tools`` before v1.0: local faster-whisper, or
 Groq / OpenAI / Mistral / xAI by key), and returns the transcripts. The model
 never sees a filename it did not already trust the author of, never sees an
 attachment id, and never carries bytes.
@@ -99,7 +99,9 @@ class VoiceNoteRefused(RuntimeError):
 def _transcribe(path: str) -> dict[str, Any]:
     """Hermes' own speech-to-text path. Imported lazily: the module lives in the
     Hermes tree, which tests do not have, and they monkeypatch this seam."""
-    from tools.transcription_tools import transcribe_audio
+    from speech.transcription.transcriber import (
+        transcribe_audio,  # tools.transcription_tools before v1.0
+    )
 
     return transcribe_audio(path)
 
@@ -109,8 +111,8 @@ def _is_audio(content_type: str) -> bool:
     return ctype.startswith(AUDIO_PREFIXES) or ctype in AUDIO_EXACT
 
 
-#: The extensions Hermes' transcriber accepts (transcription_tools
-#: SUPPORTED_FORMATS at the pinned ref), and the content types that map onto
+#: Extensions Hermes' transcriber accepts (a subset of
+#: speech/transcription/settings.py SUPPORTED_FORMATS at v1.0.1), and the content types that map onto
 #: them when the sender's filename carries none. iPhone Voice Memos arrive as
 #: audio/x-m4a or audio/mp4; some clients label an m4a video/mp4.
 AUDIO_EXTENSIONS: frozenset[str] = frozenset(
@@ -224,7 +226,7 @@ def transcribe_message(message_id: str) -> dict[str, Any]:
         receipt = agentmail_broker.spool_attachment(message_id, str(entry["attachment_id"]))
         token = str(receipt.get("spool_token") or "")
         path: Path = attachment_spool.resolve(token)
-        # Hermes accepts audio BY FILE EXTENSION (transcription_tools
+        # Hermes accepts audio BY FILE EXTENSION (speech.transcription settings
         # SUPPORTED_FORMATS) and the spool stores bytes as <token>.bin, so the
         # spooled path itself would be refused as "Unsupported format: .bin".
         # Hand the transcriber a same-directory hard link that carries the

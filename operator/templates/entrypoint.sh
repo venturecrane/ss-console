@@ -739,7 +739,7 @@ fi
 # with code 75 so the service supervisor can restart it" — and then did not
 # exit. At the pin we ran then (v2026.8.18@e624e9fd) that path was already a
 # hard os._exit(75) (gateway/shutdown_watchdog.py:196), and at the pins since
-# (v2026.9.14@345cd2b0, and v0.22.5@bf0203a7) it still is: start_loop_liveness_watchdog stamps the
+# (v2026.9.14@345cd2b0, v0.22.5@bf0203a7, and rc.2-v1.0.1@3c5ed6d1) it still is: start_loop_liveness_watchdog stamps the
 # lifecycle ledger, then os._exit(exit_code). So there was no graceful
 # shutdown to blame: the thread reached its logger.critical (the line is in
 # gateway.log) and never reached the os._exit two statements later. That
@@ -753,7 +753,9 @@ fi
 #
 # Two facts make the fix cheap. Hermes already rewrites a loop heartbeat every
 # 30s from an asyncio task ON the loop that wedges, so the file goes stale the
-# instant the loop freezes; and this entrypoint already forks root children that
+# instant the loop freezes (v1.0 moved only the file write to a worker thread,
+# `await asyncio.to_thread(write_loop_heartbeat, ...)` in loop_heartbeat_forever;
+# the task that schedules it still runs on the loop, at the same path); and this entrypoint already forks root children that
 # survive the exec-drop. We were simply not reading the heartbeat.
 #
 # The path is PROBED, not read off the source. shutdown_watchdog's

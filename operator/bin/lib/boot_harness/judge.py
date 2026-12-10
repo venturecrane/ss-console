@@ -40,7 +40,11 @@ MISSING_MODULE = re.compile(r"No module named '?([A-Za-z0-9_.]+)'?")
 ERROR_LINE = re.compile(r"\b(ERROR|CRITICAL|FATAL)\b|Traceback \(most recent call last\)")
 PLUGIN_LOAD_FAILED = re.compile(r"Failed to load plugin|failed to register")
 AIOHTTP_MISSING = "aiohttp not installed"
-ADAPTER_REFUSAL_CODES = (400, 401, 403)
+# What the Hermes webhook adapter answers an unsigned POST. From v1.0 a bad or
+# missing signature answers 404, the same as an unknown route, so a probe cannot
+# enumerate route names (gateway/platforms/webhook.py at rc.2-v1.0.1); before
+# v1.0 it was 401. Anything else (a 2xx) means the adapter accepted it.
+ADAPTER_REFUSAL_CODES = (400, 401, 403, 404)
 
 
 @dataclass(frozen=True)

@@ -77,7 +77,7 @@ def healthy_bundle() -> dict[str, Any]:
             "install_facts_venv_keys": {},
         },
         "imports": {m: {"rc": 0, "detail": ""} for m in ("aiohttp_yaml_in_venv", *collect.OVERLAY_MODULES)},
-        "http": {"gate_health": 200, "adapter_unsigned_handoff": 401},
+        "http": {"gate_health": 200, "adapter_unsigned_handoff": 404},
         "cron": {
             "planted": True,
             "persona": "crane",
