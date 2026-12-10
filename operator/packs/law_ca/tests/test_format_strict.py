@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 
 from packs.law_ca.documents import format_apply, format_check, format_strict, job
+from packs.law_ca.tests import test_revise_flow as rf
 from packs.law_ca.tests.test_document_job import Ctx
 from packs.law_ca.tests.test_format_check import _docx, _unwritable
 
@@ -217,3 +218,43 @@ def test_a_set_code_cannot_write_back_is_held_on_strict_py_rule(tmp_path: Path) 
     checked = _through(ctx)
     assert isinstance(checked, job.NeedHelp) and checked.stop_code == format_check.CODE and ctx.effects == []
     assert "occurs nowhere in the firm's example" in ctx.brief_of["holdfix"]
+
+
+# -- a revision of a set: the same writer and the same gate, through the revision path ----------------------
+
+
+class _ReviseCtx(rf.Ctx):
+    """The revision path's Ctx, with the firm's example of the kind in its examples folder."""
+
+    def read(self, target: str, query: dict[str, Any]) -> Any:
+        if target == "examples":
+            return {"path": str(self.tmp / "examples")}
+        return super().read(target, query)
+
+
+def _revised(tmp: Path, delivered: bytes) -> tuple[_ReviseCtx, Any]:
+    quote = "Change SROG 2 to ask about the second car"
+    change = rf._change(quote, "item:2", "whole", "replace", "State every fact about the second car.", file="S.docx")
+    ctx = _ReviseCtx(tmp, f"{quote}.", {"propose": {"changes": [change]}, "check": rf._all_met}, {"S.docx": delivered})
+    (tmp / "examples").mkdir()
+    (tmp / "examples" / "examples-1 SROG Set One.docx").write_bytes(EXAMPLE)
+    return ctx, rf._through(ctx, rf.SPEC, "discovery_set")
+
+
+def test_a_revised_set_is_written_as_the_firms_and_passes_strict_py(tmp_path: Path) -> None:
+    ctx, checked = _revised(tmp_path, DRAFT)
+    assert isinstance(checked, job.Done), ctx.saved
+    filed = rf._filed(ctx, "S.docx")
+    assert _port(filed, EXAMPLE) == ({}, {})
+    assert _strict_py(tmp_path, filed, EXAMPLE) == ({}, {})
+    before, after = _texts(DRAFT), _texts(filed)
+    assert (
+        "State every fact about the second car." in after and "State every fact about item 2 of the incident." in before
+    )
+    assert [t for t in after if "second car" not in t] == [t for t in before if "item 2 " not in t]
+
+
+def test_a_revised_set_code_cannot_write_back_is_held_and_nothing_is_filed(tmp_path: Path) -> None:
+    ctx, checked = _revised(tmp_path, _unwritable(DRAFT))
+    assert isinstance(checked, job.NeedHelp) and checked.stop_code == format_check.CODE and ctx.effects == []
+    assert "propose" in ctx.calls and "check" not in ctx.calls  # held before any check is paid for

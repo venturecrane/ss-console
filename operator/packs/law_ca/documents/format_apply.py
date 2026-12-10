@@ -118,6 +118,18 @@ def documents(
     return out
 
 
+def revised(data: bytes, lib: strict.Library | None) -> bytes | str:
+    """A revised set written as the firm's own paragraphs (``apply`` with ``lib``), or why it is held: a set is
+    revised with the same guarantee it was first filed with (documents/revise/flow.py). No ``lib``, as it was."""
+    if lib is None:
+        return data
+    written = apply(data, fc.firm_uses([]), lib)
+    bad, _first = strict.offenders(written, lib.ref)
+    if bad:
+        return "paragraphs unlike the firm's example: " + ", ".join(f"{n} {r}" for r, n in sorted(bad.items()))
+    return written
+
+
 # -- writing the values -----------------------------------------------------------------------------------
 
 
