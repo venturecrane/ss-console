@@ -4,7 +4,7 @@
     python -m workrunner_adapters.case_keep all [--cases ~/cases]                (the back-fill)
 
 Runs ON THE FIRM'S WORKSPACE ONLY (Law 15): it reads the firm's seat with the workspace's own seat token
-(``OPS_SEAT_APP``, ``FLY_API_TOKEN``) through the work runner's seat calls (seat_calls ``RealSeat``), and the
+(``OPS_SEAT_APP`` and its token) through the work runner's seat calls (seat_calls ``RealSeat``), and the
 client's words and documents go into ``~/cases/<lane>/<job>/`` on the workspace's own volume and nowhere
 else (never ``~/work``, which the nightly tidy slims). Without a seat of its own it refuses (exit 2), so it
 never runs on smd-ops or a laptop.
@@ -243,9 +243,10 @@ def line(c: Counter[str]) -> str:
 
 
 def workspace_seat() -> SeatCall | None:
-    """The workspace's own seat, or None when this is not a workspace (no seat app, no seat token)."""
+    """The workspace's own seat, or None when this is not a workspace: no seat app of its own (smd-ops and a
+    laptop have none; ops-case-keep exports the workspace's seat token beside it)."""
     app = os.environ.get("OPS_SEAT_APP", "")
-    if not app.startswith("hermes-") or not os.environ.get("FLY_API_TOKEN"):
+    if not app.startswith("hermes-"):
         return None
     from workrunner_adapters.seat_calls import RealSeat
 
