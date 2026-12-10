@@ -20,6 +20,9 @@ from typing import Any
 from workrunner_adapters import sitting_end, worker_cli
 from workrunner_adapters.accounts import METERED, SUBSCRIPTION, UNKNOWN, WallAccounts
 
+#: The client's metered key's name, from its one home (worker_cli.METERED_KEYS).
+KEY = worker_cli.METERED_KEYS[0]
+
 OPERATOR = Path(__file__).resolve().parents[2]
 
 #: The wrapper stand-in, as the installed wrapper of either image. WRAPPER=old: the pre-subscription one,
@@ -170,7 +173,7 @@ def _run(tmp: Path, order: list[str], **wall: str) -> dict[str, Any]:
     (tmp / "kinds" / "drafted" / "plugin.py").write_text(PLUGIN)
     full = {
         "PYTHONPATH": str(OPERATOR),
-        "ANTHROPIC_API_KEY": "the-clients-metered-key",  # ops's environment holds it on a workspace
+        KEY: "the-clients-metered-key",  # ops's environment holds it on a workspace
         "PATH": os.environ.get("PATH", ""),
     }
     done = subprocess.run(  # noqa: S603 - argv is the interpreter and a literal script; no shell
@@ -197,7 +200,7 @@ def test_a_walled_run_names_its_account_carries_no_key_and_costs_nothing_metered
     assert out["notional"] == [5_000_000]  # what it would have cost, kept on the run as information only
     (call,) = _calls(tmp_path)
     assert call["argv"][2:] == ["C", "1500"]  # the account, then the timeout: no dollar budget
-    assert "ANTHROPIC_API_KEY" not in call["env"]  # handed nothing of the client's key, though ops held it
+    assert KEY not in call["env"]  # handed nothing of the client's key, though ops held it
 
 
 def test_a_usage_limit_on_every_subscription_account_defers_the_job_as_a_usage_limit(tmp_path: Path) -> None:
@@ -242,11 +245,11 @@ def test_the_wall_lists_lettered_accounts_only_and_hands_on_no_key(tmp_path: Pat
     lister.write_text("import sys\nprint('REFUSED_HERE runs as root through sudo only')\nsys.exit(2)\n")
     assert WallAccounts.probe_wall((sys.executable, str(lister))) == (UNKNOWN, None)
     assert WallAccounts.probe_wall((str(tmp_path / "absent"),)) == (UNKNOWN, None)
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    monkeypatch.setenv(KEY, "k")
     monkeypatch.setenv("CLAUDE_OAUTH_TOKEN_C", "t")
     monkeypatch.setenv("PATH", "/usr/bin")
     env = found.env("C")
-    assert "ANTHROPIC_API_KEY" not in env and "CLAUDE_OAUTH_TOKEN_C" not in env and env["PATH"] == "/usr/bin"
+    assert KEY not in env and "CLAUDE_OAUTH_TOKEN_C" not in env and env["PATH"] == "/usr/bin"
 
 
 def test_the_walled_worker_is_unmetered_and_never_built_without_an_account() -> None:
@@ -265,7 +268,7 @@ def test_an_installed_subscription_wrapper_is_asked_for_its_accounts_and_runs_on
     out = _run(tmp_path, [], LISTED="B A")
     assert out["state"] == "finished" and out["metered"] is False and out["spent"] == 0, out
     (call,) = _calls(tmp_path)
-    assert call["argv"][2:] == ["B", "1500"] and "ANTHROPIC_API_KEY" not in call["env"]
+    assert call["argv"][2:] == ["B", "1500"] and KEY not in call["env"]
 
 
 def test_an_installed_pre_subscription_wrapper_runs_the_job_as_before_and_nothing_waits(tmp_path: Path) -> None:
@@ -276,7 +279,7 @@ def test_an_installed_pre_subscription_wrapper_runs_the_job_as_before_and_nothin
     assert out["spent"] == 400_000 and out["notional"] == [None]  # metered, as before
     (call,) = _calls(tmp_path)
     assert call["argv"][2] == "1.00" and call["argv"][3] == "1500"  # the old command line: the job's room
-    assert "ANTHROPIC_API_KEY" in call["env"]  # the old image's sudo rule hands the key on, as it did
+    assert KEY in call["env"]  # the old image's sudo rule hands the key on, as it did
     assert out["log"].count("the metered wrapper") == 1  # one line in the run's log says so
 
 

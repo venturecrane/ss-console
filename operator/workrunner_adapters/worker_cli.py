@@ -63,6 +63,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, cast
 
+from workspace_broker.model_call import KEY_ENV
 from workrunner.ports.worker import WorkerReply, WorkTask
 from workrunner_adapters.accounts import METERED, SUBSCRIPTION, UNKNOWN, Accounts, WallAccounts
 
@@ -125,8 +126,9 @@ def bash_rules(offline: str = OFFLINE) -> list[str]:
     return plain + [f"Bash({offline} {program} *)" for program in BASH_OFFLINE]
 
 
-#: The credentials that bill a metered key: never in an unmetered run's environment.
-METERED_KEYS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+#: The credentials that bill a metered key: never in an unmetered run's environment. The API key's name has its
+#: one home in the broker's model call (stdlib only, in this tree on every workspace).
+METERED_KEYS = (KEY_ENV, "ANTHROPIC_AUTH_TOKEN")
 
 
 def unmetered_env(env: dict[str, str] | None) -> dict[str, str]:

@@ -86,12 +86,13 @@ def test_the_default_agent_is_unmetered_and_never_sees_a_metered_key(
         return 0, "{}"
 
     monkeypatch.setattr(worker_cli, "_execute", execute)
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-a-real-key")
+    key = worker_cli.METERED_KEYS[0]  # the metered key's name, kept in one place
+    monkeypatch.setenv(key, "sk-test-not-a-real-key")
     task = {"out_dir": str(tmp_path / "out"), "inputs_dir": str(tmp_path), "brief": "b", "reads": [],
             "limits": {"timeout_s": 60, "max_cost_micros": 1_000_000}}  # fmt: skip
     (tmp_path / "out").mkdir()
     worker = worker_cli.CliWorker(None)
     assert metered(worker) is False
     worker._once(task, None)  # type: ignore[arg-type]
-    assert seen[0] is not None and "ANTHROPIC_API_KEY" not in seen[0]
+    assert seen[0] is not None and key not in seen[0]
     assert metered(worker_cli.CliWorker("some-wrapper --flag")) is True  # a command as written may bill anything
