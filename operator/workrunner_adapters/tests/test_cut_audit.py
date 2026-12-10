@@ -1,7 +1,7 @@
 """The audit of filed cuts finds a page the old cut moved text off, and passes a good cut (2026-12-09).
 
-Made-up PDFs only. The bad cut is made by the old cut itself (chron_records ``cut_pdf``, saved with MuPDF's
-``clean``), the good one by copying the pages with nothing rewritten.
+Made-up PDFs only. The bad cut is made by the old cut itself (chron_records ``cut_pdf`` with ``prune=False``,
+the path before 2026-12-09, saved with MuPDF's ``clean``), the good one by copying the pages with nothing rewritten.
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ def _job(tmp_path: Path, bad: bool, plan: bool = True) -> Path:
     cut = job / "cuts" / "cut-1.pdf"
     cut.parent.mkdir()
     if bad:
-        chron_records.cut_pdf([(source, [1, 2])], cut)  # the old cut, saved with clean
+        chron_records.cut_pdf([(source, [1, 2])], cut, prune=False)  # the old cut, saved with clean
     else:
         _good_cut(pymupdf, source, cut)
     sha = hashlib.sha256(cut.read_bytes()).hexdigest()
