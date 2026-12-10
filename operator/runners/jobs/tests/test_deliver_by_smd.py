@@ -404,7 +404,10 @@ def test_an_addition_needs_a_delivered_job_the_delivery_folder_and_who_filed_it(
 
 def test_an_addition_is_written_only_with_the_dry_runs_digest(tmp_path, capsys):
     d, broker = _seat(tmp_path, row_state="delivered", state=dict(DELIVERED_STATE))
-    make = lambda lane: dbs.plan_addition(lane, JOB, json.loads(json.dumps(ADDED)), by="scott")  # noqa: E731
+
+    def make(lane):
+        return dbs.plan_addition(lane, JOB, json.loads(json.dumps(ADDED)), by="scott")
+
     assert dbs.run(d, make, dry_run=True, confirm=None, need_confirm=True, done="ok") == 0
     assert broker.records == []
     digest = dbs.plan_addition(d, JOB, json.loads(json.dumps(ADDED)), by="scott")["digest"]

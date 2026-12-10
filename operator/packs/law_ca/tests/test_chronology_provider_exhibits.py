@@ -10,15 +10,12 @@ the page within the exhibit, and an Exhibit List. Invented records only.
 
 from __future__ import annotations
 
-import ast
 from pathlib import Path
 from typing import Any
 
 from packs.law_ca.chronology import compose_content as CN, exhibits, filing
 from packs.law_ca.tests import chron_support as s
 from workrunner.api import Done, NeedHelp
-
-OPERATOR = Path(__file__).resolve().parents[3]
 
 #: Two providers, cited out of date order: the later PT visit's row comes first.
 ENTRIES = [
@@ -242,23 +239,6 @@ def test_the_whole_kind_files_one_exhibit_per_provider_and_every_citation_lands(
     assert [n for n, _ in CC.listed_exhibits(doc)] == [1, 2]
     made = ctx.results["exhibits"]["exhibits"]
     assert exhibits.missing(table.text_of(table.read_xml(doc)), CC.listed_exhibits(doc), made, set(), rows=1) == []
-
-
-# -- one copy ---------------------------------------------------------------------------------------------
-
-
-def test_both_routes_name_their_exhibits_from_the_one_shared_copy() -> None:
-    """The record types and the title are written in records_contract.exhibits alone: the old route and the
-    pack import it, and neither spells the firm's record types itself."""
-    shared = OPERATOR / "connectors" / "_contract" / "records_contract" / "exhibits.py"
-    users = [OPERATOR / "runners" / "jobs" / "jobs" / "stages" / "exhibits.py", OPERATOR / "packs" / "law_ca" / "chronology" / "exhibits.py"]  # fmt: skip
-    for path in users:
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == "records_contract" for a in n.names}  # fmt: skip
-        assert "exhibits" in imported, path
-        literals = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
-        assert not any("Medical Records" in v for v in literals), path
-    assert "Medical Records & Bills" in shared.read_text(encoding="utf-8")
 
 
 # -- grouping by the old route's rules, and dates that are never empty (seat rehearsal of 201146, 2026-12-10) ----

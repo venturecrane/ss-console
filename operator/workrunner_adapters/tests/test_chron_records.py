@@ -386,6 +386,9 @@ def test_every_file_in_a_folder_holding_an_exhibit_is_the_chronologys_own_on_a_n
         {"id": "r1", "name": "Clinic A records.pdf", "folderId": "F-records"},
         {"id": "r2", "name": "Clinic B records.pdf", "folderId": ""},
     ]
-    seat = lambda op, args: {"ok": True, "files": listing} if op == "matter_listing" else {"ok": False}  # noqa: E731
+
+    def seat(op: str, args: object) -> dict[str, object]:
+        return {"ok": True, "files": listing} if op == "matter_listing" else {"ok": False}
+
     s = SimpleNamespace(seat=seat, matter_id="m-1", update=False, facts={})
     assert chron_layout.delivered_folder(s) == {"x7", "c1"}  # type: ignore[arg-type]
