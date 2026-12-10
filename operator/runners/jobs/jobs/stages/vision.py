@@ -33,19 +33,17 @@ import json
 import re
 import threading
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from .. import llm, stop_request, unopened
 from ..matter import paid as matter_paid, policy as matter_policy, store as page_store_mod
-from ..medchron.audit.run import run_pool
 from ..medchron.update.pageid import SKIPPED
-from . import vision_seed
+from . import page_images, vision_seed
 from .base import StageRun, append_jsonl, read_jsonl
 from .transcript import UNREAD, merge_pages, merged, recorded_ids, transcript_state
 
 PAGE_TIMEOUT = 180.0
 MAX_TOKENS = 8000
-GROUP_B64_BUDGET = 400_000_000  # rendered pages held in memory per submission
 IMAGE_B64_LIMIT = 4_500_000  # the API judges the encoded size
 #: Pages read at once when the stage is not batched (2026-11-19: one at a
 #: time, page reading spent 144 minutes of a 3,821-page matter).
@@ -192,12 +190,15 @@ def _gather(
     src: dict[str, str],
     log_path: Path,
     store: PageStore | None = None,
-) -> tuple[dict[str, dict[str, Any]], list[tuple[dict[str, Any], int, str]]]:
+) -> tuple[dict[str, dict[str, Any]], list[tuple[dict[str, Any], int]]]:
+    """The files to write and the pages still to read, as ``(rec, page)``:
+    nothing is rendered here (``page_images``: a page is rendered when a
+    worker is free to read it)."""
     import pymupdf
 
     d = sr.slug_dir
     files: dict[str, dict[str, Any]] = {}
-    pending: list[tuple[dict[str, Any], int, str]] = []
+    pending: list[tuple[dict[str, Any], int]] = []
     recorded = recorded_ids(d)
     skips = load_skips(d)
     for rec in queue:
@@ -245,7 +246,7 @@ def _gather(
                 done[pno] = handwriting_field(hit)
                 append_jsonl(part_path, {"page": pno, "text": done[pno]})
                 continue
-            pending.append((rec, pno, render_page(doc[pno - 1], sr.log, rec["name"], pno)))
+            pending.append((rec, pno))
         doc.close()
     return files, pending
 
@@ -287,49 +288,43 @@ def _finish(sr: StageRun, f: dict[str, Any], log_path: Path) -> bool:
     return True
 
 
-def _transcribe(sr: StageRun, groups: list[list[llm.Item]], on_result: Callable[..., None], model: str, d: Path) -> int:
-    """Every group's pages; the pages still in a processing batch. Batched,
-    one submission per group as before; live, VISION_WORKERS pages at once,
-    each its own task with the stop check first, and every result recorded
-    under one lock (the part files, the page store, the file's done map)."""
+def _transcribe(sr: StageRun, items: Iterator[llm.Item], on_result: Callable[..., None], model: str, d: Path) -> int:
+    """Every page's item, rendered as it is pulled; the pages still in a
+    processing batch. Batched, one submission per group of at most
+    ``page_images.GROUP_B64_BUDGET`` rendered bytes, one group held at a time;
+    live, VISION_WORKERS pages at once, at most that many pictures held, each
+    with the stop check first, and every result recorded under one lock (the
+    part files, the page store, the file's done map)."""
     kw: dict[str, Any] = dict(
         model=model, system=SYSTEM, max_tokens=MAX_TOKENS, effort="", cache_blocks=("system",), batch_dir=d / "batch"
     )
     if "vision" in sr.doorway.batch_stages:
         timed_out = 0
-        for items in groups:
+        for group in page_images.byte_groups(items, _image_bytes):
             stop_request.check("vision")  # every finished page is already appended to its part file
-            timed_out += len(sr.doorway.batch_call("vision", items, on_result, **kw).timed_out)
+            timed_out += len(sr.doorway.batch_call("vision", group, on_result, **kw).timed_out)
         return timed_out
     lock = threading.Lock()
-    # Anything raised in a worker (a failed save, a stop, a defect) halts the
-    # pool: a queued page returns before its call, so nothing more is paid
-    # for. run_pool cancels queued tasks only on a limit.
-    halt = threading.Event()
 
     def locked(item: llm.Item, r: llm.Result | None, err: str | None) -> None:
         with lock:
             on_result(item, r, err)
 
-    def task(item: llm.Item) -> Callable[[], None]:
-        def one() -> None:
-            if halt.is_set():
-                return
-            try:
-                # No new page starts once a stop is requested; a call already
-                # in flight is the residual exposure (paid, unrecorded if killed).
-                stop_request.check("vision")
-                sr.doorway.batch_call("vision", [item], locked, **kw)
-            except BaseException:
-                halt.set()
-                raise
+    def one(item: llm.Item) -> None:
+        # No new page starts once a stop is requested; a call already in
+        # flight is the residual exposure (paid, unrecorded if killed). Anything
+        # raised here (a failed save, a stop, a limit, a defect) stops the pool
+        # pulling: no later page is rendered or paid for.
+        stop_request.check("vision")
+        sr.doorway.batch_call("vision", [item], locked, **kw)
 
-        return one
-
-    items = [it for g in groups for it in g]
-    if items:
-        run_pool([task(it) for it in items], max(1, min(VISION_WORKERS, len(items))))
+    page_images.stream_pool(items, one, VISION_WORKERS)
     return 0
+
+
+def _image_bytes(item: llm.Item) -> int:
+    """The encoded picture an item carries (``page_item``)."""
+    return len(item.messages[0]["content"][0]["source"]["data"])
 
 
 def run(sr: StageRun) -> int:
@@ -366,18 +361,12 @@ def run(sr: StageRun) -> int:
         if n % 20 == 0 or n == f["npages"]:
             sr.log(f"  {item.meta['name'][:40]}: {n}/{f['npages']}")
 
-    groups: list[list[llm.Item]] = []
-    group: list[llm.Item] = []
-    size = 0
-    for rec, pno, b64 in pending:
-        if group and size + len(b64) > GROUP_B64_BUDGET:
-            groups.append(group)
-            group, size = [], 0
-        group.append(page_item(rec, pno, b64))
-        size += len(b64)
-    if group:
-        groups.append(group)
-    timed_out = _transcribe(sr, groups, on_result, model, d)
+    def items() -> Iterator[llm.Item]:
+        with page_images.Pages(sr.log) as pg:
+            for rec, pno in pending:
+                yield page_item(rec, pno, pg.image(src[rec["id"]], pno, rec["name"]))
+
+    timed_out = _transcribe(sr, items(), on_result, model, d)
 
     store.store.flush()
     incomplete = sum(0 if _finish(sr, f, log_path) else 1 for f in files.values())
