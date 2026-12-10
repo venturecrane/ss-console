@@ -37,8 +37,20 @@ from typing import Any
 
 EMU_PER_INCH = 914400
 EMU_PER_PT = 12700
-BOX_NAME = "SMD Pleading Line Numbers"
-RULE_NAMES = ("SMD Pleading Left Rule 1", "SMD Pleading Left Rule 2", "SMD Pleading Right Rule")
+#: The names our line-number box and margin rules carry inside the file. Plain names: a shape's name travels
+#: in every document built on it, so it names no one (records_contract.file_marks; a real brief carried
+#: "SMD Pleading Line Numbers", 2026-12-09).
+BOX_NAME = "Pleading Line Numbers"
+RULE_NAMES = ("Pleading Rule Left 1", "Pleading Rule Left 2", "Pleading Rule Right")
+#: The names the box and rules carried before, in the same order (box first): a document delivered then and
+#: revised now is our paper, laid afresh under the new names, never read as the firm's own numbering.
+LEGACY_NAMES = (
+    "SMD Pleading Line Numbers",
+    "SMD Pleading Left Rule 1",
+    "SMD Pleading Left Rule 2",
+    "SMD Pleading Right Rule",
+)
+_OUR_BOX = re.compile('name="(?:' + "|".join(re.escape(n) for n in (BOX_NAME, LEGACY_NAMES[0])) + ')"')
 PAGE_HEIGHT_IN = 11.0
 TITLE_PT = 10
 #: The words that make a request a request for pleading paper. An attorney's own
@@ -464,7 +476,8 @@ def apply(path: Path, spec: Spec, title: str | None = None) -> list[str]:
 
     blob = Path(path).read_bytes()
     # Our own paper laid before is laid afresh, as it always was; only the firm's is kept.
-    drawn = None if f'name="{BOX_NAME}"'.encode() in _header_xml(blob) else drawn_numbers(blob)
+    ours = _OUR_BOX.search(_header_xml(blob).decode("utf-8", "replace"))
+    drawn = None if ours else drawn_numbers(blob)
     doc = docx.Document(str(path))
     if len(doc.sections) != 1:
         raise ValueError("pleading paper: the rendered file has more than one section")
@@ -535,7 +548,7 @@ def check(doc: Any, blob: bytes, spec: Spec, off_pitch: list[Any] | None = None)
         fails.append("pleading: margins are not the firm's pleading paper")
     z = zipfile.ZipFile(io.BytesIO(blob))
     headers = "".join(z.read(n).decode("utf-8", "replace") for n in z.namelist() if n.startswith("word/header"))
-    theirs = drawn_numbers(blob) if not re.search(rf'name="{BOX_NAME}"', headers) else None
+    theirs = drawn_numbers(blob) if not _OUR_BOX.search(headers) else None
     if theirs is not None:
         # The firm's own paper numbers the lines (a styles base): its count is
         # checked, and its box and rules are its own, so ours are not required.
@@ -552,9 +565,10 @@ def check(doc: Any, blob: bytes, spec: Spec, off_pitch: list[Any] | None = None)
         != spec.lines
     ):
         fails.append(f"pleading: the line numbers are not at exactly {spec.pitch_pt:g} point")
-    if sum(headers.count(f'name="{n}"') for n in RULE_NAMES) != len(RULE_NAMES):
+    rules = max(sum(headers.count(f'name="{n}"') for n in names) for names in (RULE_NAMES, LEGACY_NAMES[1:]))
+    if rules != len(RULE_NAMES):
         fails.append("pleading: the margin rules are missing")
-    if not re.search(rf'name="{BOX_NAME}"', headers):
+    if not _OUR_BOX.search(headers):
         fails.append("pleading: no line-number box")
     return fails + _pitch_and_page(doc, z, spec, off_pitch)
 

@@ -63,6 +63,11 @@ CODE_STEPS: dict[str, str] = {
         "A file's send failed and whether it reached the matter is unknown; running the job again sends nothing. "
         "Read the job's folder on the matter, then finish the filing by hand and record it."
     ),
+    "internal_mark_in_file": (
+        "A Word file the job made carries a mark of ours (our name, domain, tools or an internal id) in a part "
+        "code cannot clean, and nothing was filed. The job's log names the file and where the mark sits: fix the "
+        "code that wrote it, then run the job again."
+    ),
     "filing_record_predates": (
         "The job's filing record is older than the sent flag, so what was sent cannot be told from it; running the "
         "job again sends nothing. Read the job's folder on the matter, then finish the filing by hand and record it."
@@ -177,6 +182,7 @@ TRIAGE: dict[str, str] = {
     "rule_store_unusable": "smd_request",
     "filing_send_unknown": "smd_fix",
     "filing_record_predates": "smd_fix",
+    "internal_mark_in_file": "smd_fix",
 }
 
 

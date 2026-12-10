@@ -9,6 +9,11 @@ the note beside the filed documents.
   "xml:space"). A real propounded set showed 129 such paragraphs (2026-12-07): the drafter had written the
   file's XML as text. Read from word/document.xml with the standard library: the pack may not import
   python-docx, and the step process has no promise of it (only the walled agent's python does).
+- ``internal_mark_in_file``: a Word file that carries a mark of ours in ANY part (records_contract.file_marks:
+  our name, domain or tools, or one of our internal ids, in the text, a field code, a header, a shape, style
+  or bookmark name, or the document properties) that code cannot scrub. What code can scrub (the properties
+  python-docx writes, a drawing's name, the role styles' old names) is scrubbed before filing (``job.py``),
+  never sent back. A real brief carried "SMD Pleading Line Numbers" as its box's name (2026-12-09).
 - ``count_short``: a kind that counts (a propounded set) gives in result.json the count of requests the
   firm asked for and the count it wrote; fewer written than asked is short. The firm's own number or range
   is the firm's word (a real request asked for 125 to 150 and got 75, 2026-12-07).
@@ -22,8 +27,10 @@ import re
 import zipfile
 from typing import Any
 
+from records_contract import file_marks
+
 #: Code's findings that keep a draft from being filed when the one revision leaves them.
-HOLD = ("exhibit_not_made", "markup_in_text", "placeholder_in_paper")
+HOLD = ("exhibit_not_made", "markup_in_text", "placeholder_in_paper", file_marks.CODE)
 #: Visible text that is Word's markup, as python-docx would read it, once or twice escaped.
 MARKUP = ("<w:", "</w:", "&lt;w:", "&lt;/w:", "xml:space")
 _RUN_TEXT = re.compile(r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>")
@@ -31,6 +38,11 @@ _RUN_TEXT = re.compile(r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>")
 MARKUP_SAY = (
     "The document shows Word markup (text such as <w:t> or xml:space) as visible words. Build the Word file "
     "with python-docx and put plain text in its paragraphs and table cells; never write the file's XML as text."
+)
+MARK_SAY = (
+    "The Word file carries a mark of ours: {marks}. Build it with no mark of ours anywhere in it: never SMD, our "
+    "domain, our tools or an internal id, in the text, a header, a field, or the name of a style, shape or "
+    "bookmark. Name each style and shape plainly, as the firm would."
 )
 COUNT_SAY = (
     "The request asks for at least {asked} requests and this set has {written}. Write the set to the count "
@@ -76,4 +88,16 @@ def count_findings(listed: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if asked is not None and (written is None or written < asked):
             say = COUNT_SAY.format(asked=asked, written=written if written is not None else "no stated count")
             out.append({"file": d["file"], "request": None, "code": "count_short", "rule": None, "say": say})
+    return out
+
+
+def mark_findings(documents: list[dict[str, Any]], read: Any) -> list[dict[str, Any]]:
+    """One finding per made Word file that keeps a mark of ours code cannot scrub; ``read(ref)`` gives its bytes."""
+    out = []
+    for d in documents:
+        left = file_marks.left_after_scrub(read(d)) if file_marks.is_word(str(d.get("name", ""))) else []
+        if left:
+            marks = "; ".join(m.line() for m in left[:3])
+            say = MARK_SAY.format(marks=marks)
+            out.append({"file": d["name"], "request": None, "code": file_marks.CODE, "rule": None, "say": say})
     return out

@@ -40,6 +40,8 @@ STAGE_UNFINISHED = "stage_unfinished"
 #: exit other than 0 or 1). Its own code, apart from the read-back that came
 #: short after a filing (``stage_unfinished``): one cause, one signature.
 UPLOAD_UNFINISHED = "upload_unfinished"
+#: A Word file still carries a mark of ours code cannot scrub (``filing.EXIT_MARKED``): nothing was filed.
+INTERNAL_MARK_IN_FILE = "internal_mark_in_file"
 #: The catch-all: ``crashed: <ExceptionClass>: <message>``.
 CRASHED = "crashed"
 REASON_CODES = (
@@ -63,6 +65,7 @@ REASON_CODES = (
     FILING_REFUSED,
     STAGE_UNFINISHED,
     UPLOAD_UNFINISHED,
+    INTERNAL_MARK_IN_FILE,
     CRASHED,
     # coded before 2026-12-02
     "final_pass_unsettled",

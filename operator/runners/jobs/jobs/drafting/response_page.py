@@ -39,7 +39,7 @@ CLASS = "discovery_response"
 BODY_PT = 24
 #: Where the identification block's values start: 2.5 inches, in twips.
 TAB_TWIPS = 3600
-_LABEL_STYLE = "SMD Item Label"
+_LABEL_STYLE = "Item Label"
 
 
 def _is(el: Any, tag: str) -> bool:

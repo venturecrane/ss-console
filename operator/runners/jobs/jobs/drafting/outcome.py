@@ -175,6 +175,10 @@ REASON_CODES = (
     # "the read-back is short".
     "filing_send_unknown",
     "filing_record_predates",
+    # A Word file about to be filed still carries a mark of ours code cannot scrub (``jobs/filing.py``
+    # EXIT_MARKED, ``records_contract.file_marks``): nothing was filed; failed, SMD alerted, a defect in the
+    # code that made the file.
+    "internal_mark_in_file",
 )
 REASON = re.compile(r"^(" + "|".join(REASON_CODES) + r"): ")
 

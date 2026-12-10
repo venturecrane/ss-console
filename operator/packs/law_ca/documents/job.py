@@ -47,6 +47,8 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from records_contract import file_marks
+
 from packs.law_ca.discovery import companion
 from packs.law_ca.discovery import exhibits as draft_exhibits
 from packs.law_ca.documents import briefs, code_checks, second_look
@@ -162,6 +164,18 @@ def _readable(ctx: Ctx, doc: dict[str, Any]) -> bytes:
         return ctx.kept(_kept(doc, doc["name"]))
     except Exception:  # noqa: BLE001 - a read the runner refused: this check finds nothing, the job goes on
         return b""
+
+
+def _scrubbed(ctx: Ctx, documents: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each made Word file as it is filed: what of ours code can fix (records_contract.file_marks.scrub: the
+    properties python-docx writes, a drawing's name, the role styles' old names) fixed and kept anew; a file
+    with nothing to fix, or one a step may not read whole, is the same reference."""
+    out = []
+    for d in documents:
+        data = _readable(ctx, d) if file_marks.is_word(str(d.get("name", ""))) else b""
+        clean = file_marks.scrub(data) if data else data
+        out.append({**d, **dict(ctx.keep(d["name"], clean))} if clean != data else d)
+    return out
 
 
 def _listed(result: dict[str, Any]) -> list[dict[str, Any]]:
@@ -398,6 +412,7 @@ class Job:
         found = _missing_exhibits(drafted) if self.spec.exhibits else []
         found += [dict(f) for f in drafted.get("exhibit_findings") or []]  # noted, never held
         found += code_checks.markup_findings(drafted["documents"], lambda d: _readable(ctx, d))
+        found += code_checks.mark_findings(drafted["documents"], lambda d: _readable(ctx, d))
         if self.spec.counted:
             found += code_checks.count_findings(_listed(drafted["result"]))
         if self.spec.code_check is not None:
@@ -435,15 +450,16 @@ class Job:
         noted = [*noted, *(dict(f) for f in drafted.get("exhibit_notes") or [])]
         if holds:
             codes = sorted({f["code"] for f in holds})
-            stop = next((c for c in ("markup_in_text", "placeholder_in_paper") if c in codes), "draft_check_failed")
+            stops = ("markup_in_text", file_marks.CODE, "placeholder_in_paper")
+            stop = next((c for c in stops if c in codes), "draft_check_failed")
             return _held(ctx, stop, f"{len(holds)} findings: {', '.join(codes)}", first or holds)
         made = {d["name"] for d in drafted["documents"]}
         noted = [{**f, "file": f["file"] if f.get("file") in made else None} for f in noted]
-        done = {**drafted, "findings": first, "noted": noted}
+        done = {**drafted, "documents": _scrubbed(ctx, drafted["documents"]), "findings": first, "noted": noted}
         if not noted:
             return Done(done)
-        data = companion.docx(noted, self.notes, companion.rules_of(_rules_text(ctx)))
-        done["documents"] = [*drafted["documents"], dict(ctx.keep(companion.NAME, data))]
+        data = file_marks.scrub(companion.docx(noted, self.notes, companion.rules_of(_rules_text(ctx))))
+        done["documents"] = [*done["documents"], dict(ctx.keep(companion.NAME, data))]
         return Done(done)
 
     def _check(self, ctx: Ctx) -> Outcome:
