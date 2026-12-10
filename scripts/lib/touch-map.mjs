@@ -69,6 +69,14 @@ export const TOUCH_RULES = [
   { cls: 'seat', re: /^operator\/bin\/lib\/(stage-[^/]+|medchron-vendor-[^/]+)\.sh$/ },
 ]
 
+/**
+ * Whether a path is a test, a fixture or a test kit (never a client surface).
+ * @param {string} path - repo-relative, forward slashes
+ */
+export function isTestPath(path) {
+  return TEST_PATH_RE.test(String(path ?? '').replace(/^\.\//, ''))
+}
+
 /** The classes that make a PR a client-surface PR. */
 export const CLIENT_SURFACE_CLASSES = ['send-path', 'client-lane', 'seat']
 
