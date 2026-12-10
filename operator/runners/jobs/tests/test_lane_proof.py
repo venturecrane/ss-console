@@ -600,3 +600,16 @@ def test_keep_refuses_without_a_job_dir_and_kept_envelopes_age_out(lane):
     os.utime(young, (t - 13 * 86400, t - 13 * 86400))
     proof_run._wipe_old(d, t)
     assert not old.exists() and young.exists()
+
+
+def test_the_hand_over_switch_is_a_list_of_known_reasons(tmp_path: Path):
+    """``handover_reasons`` (workspace_broker/handover.py) is the one more key a seat's file may carry:
+    a typo in a reason would otherwise switch nothing on, silently."""
+    f = tmp_path / "lane-proofs.yaml"
+    base = {"schema": 1, "lanes": {}, "revoked": []}
+    f.write_text(yaml.safe_dump({**base, "handover_reasons": ["change_to_filed"]}))
+    assert lane_proof.validate(f) == []
+    f.write_text(yaml.safe_dump({**base, "handover_reasons": ["change_to_file"]}))
+    assert any("handover_reasons" in p for p in lane_proof.validate(f))
+    f.write_text(yaml.safe_dump({**base, "handover_reasons": "change_to_filed"}))
+    assert any("handover_reasons" in p for p in lane_proof.validate(f))

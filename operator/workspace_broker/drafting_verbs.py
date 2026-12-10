@@ -60,7 +60,7 @@ from zoneinfo import ZoneInfo
 
 from . import job_measures
 from . import delivery_proof, drafting_additions, drafting_finish, drafting_progress, library_setup_verbs
-from . import drafting_lane_held, drafting_waiting, page_store_meta, smd_owed
+from . import drafting_lane_held, drafting_waiting, handover, page_store_meta, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
@@ -584,6 +584,8 @@ class DraftingVerbs:
                 if isinstance(delivery.get(key), list):
                     meta[f"{key}_count"] = len(delivery[key])
         self._audit(AUDIT_TYPES[state], page_store_meta.add({**meta, **by}, store), row["matter_id"])
+        if state in ("held", "failed"):
+            handover.on_job_ended(self._db._db_path, row)  # an admitted stop, its reason on: a hand-over row
         drafting_waiting.run_after(self, row)
         return {"ok": True, "job": DraftingLedger.project(row)}
 

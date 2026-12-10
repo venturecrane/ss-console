@@ -25,7 +25,6 @@ seats:
   captain-mark:
     purpose: client
     provisioned: true
-    paused: 'Stopped 2026-12-08 by the Captain until he asks to restart it. Remove this key, set autostart back on, start the Machine and run fleet unhold to bring it back.'
   pilot-smokeball:
     purpose: demo
     provisioned: true
