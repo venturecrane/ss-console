@@ -191,15 +191,13 @@ def file_to_matter(
     return {"exit": code, "said": said[-1] if said else "", **delivery}
 
 
-def marked_reason(rec: dict[str, Any]) -> str:
+def marked_reason(rec: dict[str, Any], coded: bool = True) -> str:
     """The reason for a filing that stopped on a mark of ours (``filing.EXIT_MARKED``): the filing's own
-    ``internal_mark_in_file:`` line, naming the file and where the mark sits."""
-    said = str(rec.get("said") or "")
-    return (
-        said
-        if said.startswith(f"{file_marks.CODE}: ")
-        else f"{file_marks.CODE}: {said or 'a Word file carries a mark of ours'}"
-    )
+    ``internal_mark_in_file:`` line, naming the file and where the mark sits; without its code when the
+    caller writes it (``coded=False``)."""
+    said = str(rec.get("said") or "").removeprefix(f"{file_marks.CODE}: ")
+    said = said or "a Word file carries a mark of ours"
+    return f"{file_marks.CODE}: {said}" if coded else said
 
 
 #: The filing's exits a wait never resolves: a send whose outcome is unknown,

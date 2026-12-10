@@ -477,7 +477,7 @@ class DemandRun:
             # not ours. A failure that pages SMD, never a firm-side hold.
             raise DemandFailed(str(rec["said"]))
         if rec["exit"] == filing.EXIT_MARKED:  # a mark of ours left in a Word file: nothing was filed
-            raise DemandFailed(deliver.marked_reason(rec))
+            raise DemandFailed(oc.coded(oc.INTERNAL_MARK_IN_FILE, deliver.marked_reason(rec, coded=False)))
         if rec["exit"] == 1:
             # The matter's own state refused it (a same-named folder already
             # there): a person at the firm decides, so it holds.
