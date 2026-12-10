@@ -104,4 +104,3 @@ def test_guard_override_lets_an_unread_epoch_through(tmp_path: Path) -> None:
 
 def test_guard_refuses_any_other_exit(tmp_path: Path) -> None:
     assert _guard(tmp_path, 2, "1").returncode != 0
-
