@@ -60,18 +60,30 @@ def _examples(kind_dir: Path, folder: Path) -> dict[str, bytes]:
     return {name: _word(folder, name) for name in format_strict.examples_named(kind_dir)}
 
 
+def _left_out(examples: dict[str, bytes]) -> dict[str, tuple[dict[str, int], int]]:
+    """Each example scored as a held-out document: strict.py's rule against the other examples of its own
+    kind of set (format_strict.Examples), and the format check against all the others. An example with no
+    sibling of its kind gets no strict score ({}), as a draft with none is the format check's alone."""
+    out = {}
+    for name, data in examples.items():
+        others = [d for n, d in examples.items() if n != name]
+        lib = format_strict.Examples(others).library(data)
+        bad = dict(format_strict.offenders(data, lib.ref)[0]) if lib is not None else {}
+        out[name] = (bad, len(format_check.findings(name, data, format_check.firm_uses(others))))
+    return out
+
+
 def _gate(kind_dir: Path, folder: Path) -> None:
-    """Each named example of the kind, against the others: no offender by either check."""
+    """Each named example of the kind, held out: no offender by either check."""
     names = format_strict.examples_named(kind_dir)
     assert len(names) >= 2, f"{kind_dir.name} names {len(names)} example fixtures; the gate needs two or more"
     missing = [n for n in names if not (folder / n).is_file()]
     assert not missing, f"{kind_dir.name} names example fixtures the repo does not hold: {missing}"
     examples = _examples(kind_dir, folder)
-    for name, data in examples.items():
-        others = [d for n, d in examples.items() if n != name]
-        bad, first = format_strict.offenders(data, format_strict.reference(others))
-        assert not bad, f"{kind_dir.name}/{name}: {dict(bad)} at {first}"
-        assert format_check.findings(name, data, format_check.firm_uses(others)) == [], f"{kind_dir.name}/{name}"
+    pools = format_strict.Examples(examples.values())
+    assert any(len(group) >= 2 for group in pools.by.values()), f"{kind_dir.name}: no two examples of one kind"
+    for name, (bad, found) in _left_out(examples).items():
+        assert not bad and not found, f"{kind_dir.name}/{name}: {bad}, {found} format findings"
 
 
 def _texts(data: bytes) -> list[str]:
@@ -148,3 +160,81 @@ def test_an_example_code_cannot_read_holds_nothing_and_writes_nothing() -> None:
     docs = [{"name": "D.docx"}]
     kept = format_apply.documents(docs, lambda _d: draft, lambda *_a: {}, [b"PK not a word file"], 10**7, True)
     assert kept == docs
+
+
+# -- each document against the examples of its own kind of set (the proof of #4523, 2026-12-10) -------------
+
+_HEAD = {
+    "SPECIAL INTERROGATORY": '<w:pPr><w:spacing w:line="480" w:lineRule="auto"/></w:pPr>',
+    "REQUEST FOR ADMISSION": '<w:pPr><w:spacing w:line="480" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>',
+}
+_TEXT = {
+    "SPECIAL INTERROGATORY": '<w:pPr><w:spacing w:line="480" w:lineRule="auto"/><w:ind w:firstLine="720"/></w:pPr>',
+    "REQUEST FOR ADMISSION": '<w:pPr><w:spacing w:line="480" w:lineRule="auto"/><w:ind w:left="720"/></w:pPr>',
+}
+#: Both kinds underline their headings and double space (the format check reads only those); they differ in
+#: alignment and indents, which only strict.py's rule reads. The format check pools every kind's examples too.
+_U = '<w:rPr><w:u w:val="single"/></w:rPr>'
+_B = '<w:rPr><w:b/><w:u w:val="single"/></w:rPr>'
+
+
+def _typed(head: str, n: int, *, heading: str | None = None, rpr: str | None = None) -> bytes:
+    """An invented set of one kind, formatted as that kind's examples are (a heading's own pPr and rPr)."""
+    rpr = rpr if rpr is not None else (_U if head.startswith("SPECIAL") else _B)
+    body = f'<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>PLAINTIFF\'S {head}S, SET ONE</w:t></w:r></w:p>'
+    for i in range(1, n + 1):
+        body += f"<w:p>{heading or _HEAD[head]}<w:r>{rpr}<w:t>{head} NO. {i}:</w:t></w:r></w:p>"
+        body += f"<w:p>{_TEXT[head]}<w:r><w:t>Item {i} of the incident.</w:t></w:r></w:p>"
+    return _docx(body + "<w:p><w:r><w:t>DATED: December 1, 2026</w:t></w:r></w:p>")
+
+
+SROG_1, SROG_2 = _typed("SPECIAL INTERROGATORY", 3), _typed("SPECIAL INTERROGATORY", 5)
+RFA_1, RFA_2 = _typed("REQUEST FOR ADMISSION", 3), _typed("REQUEST FOR ADMISSION", 4)
+
+
+def test_each_document_is_read_as_its_kind_of_set_from_its_own_request_labels() -> None:
+    assert [format_strict.subkind(d) for d in (SROG_1, RFA_1)] == ["special_interrogatories", "requests_for_admission"]
+    assert format_strict.subkind(_word(FIXTURES / "legal_memo", "example.xml")) is None
+
+
+def test_held_out_within_each_kind_of_set_scores_zero_and_pooled_across_kinds_does_not() -> None:
+    both = {"srog 1": SROG_1, "srog 2": SROG_2, "rfa 1": RFA_1, "rfa 2": RFA_2}
+    assert all(bad == {} and found == 0 for bad, found in _left_out(both).values())
+    # Mixed: one example of each kind, each held out against the other kind's, as one pool scored it.
+    for held, other in ((SROG_1, RFA_1), (RFA_1, SROG_1)):
+        assert format_strict.offenders(held, format_strict.reference([other]))[0]
+
+
+def test_a_set_formatted_as_another_kind_is_held_and_copied_from_its_own_kinds_example() -> None:
+    """A pooled reference passes a set wearing the other kind's headings, and its writer leaves them; against
+    its own kind's examples it is an offender, and the writer copies its own kind's heading."""
+    draft = _typed("SPECIAL INTERROGATORY", 4, heading=_HEAD["REQUEST FOR ADMISSION"], rpr=_B)
+    examples = [SROG_1, SROG_2, RFA_1, RFA_2]
+    assert format_strict.offenders(draft, format_strict.reference(examples))[0] == {}  # pooled: passes
+    own = format_strict.Examples(examples).library(draft)
+    assert own is not None and format_strict.offenders(draft, own.ref)[0]
+    found = format_strict.document_findings([{"name": "S.docx"}], lambda _d: draft, examples)
+    assert len(found) == 1 and found[0]["code"] == format_check.CODE
+    kept: dict[str, bytes] = {}
+    out = format_apply.documents(
+        [{"name": "S.docx"}], lambda _d: draft, lambda n, b: kept.setdefault(n, b) and {}, examples, 10**7, True
+    )
+    assert out and format_strict.offenders(kept["S.docx"], own.ref)[0] == {}
+    assert _texts(kept["S.docx"]) == _texts(draft) and b'<w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/>' not in (
+        zipfile.ZipFile(io.BytesIO(kept["S.docx"])).read("word/document.xml")
+    )
+
+
+def test_a_document_with_no_example_of_its_kind_is_the_format_checks_alone_and_recorded() -> None:
+    body = "".join(
+        f"<w:p><w:r><w:t>REQUEST FOR PRODUCTION NO. {i}:</w:t></w:r></w:p><w:p><w:r><w:t>All papers {i}.</w:t></w:r></w:p>"
+        for i in range(1, 4)
+    )
+    rfp = _docx(body)
+    examples = [SROG_1, RFA_1]
+    assert format_strict.subkind(rfp) == "requests_for_production"
+    assert format_strict.Examples(examples).library(rfp) is None
+    assert format_strict.document_findings([{"name": "P.docx"}], lambda _d: rfp, examples) == []
+    assert format_strict.fallbacks([{"name": "P.docx"}], lambda _d: rfp, examples) == [
+        {"file": "P.docx", "code": format_strict.NO_EXAMPLE_OF_ITS_TYPE}
+    ]

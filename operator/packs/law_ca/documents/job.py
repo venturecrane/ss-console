@@ -392,6 +392,9 @@ class Job:
         copied = format_strict.held(self.kind_dir)
         docs = format_apply.documents(docs, lambda d: _readable(ctx, d), ctx.keep, examples, MAX_KEPT_BYTES, copied)
         out = {"result": result, "documents": docs, "usage_micros": reply.get("usage_micros", 0)}
+        fallback = format_strict.fallbacks(docs, lambda d: _readable(ctx, d), examples) if copied else []
+        if fallback:  # a document with no example of its own kind of set: the format check's alone
+            out["format_fallback"] = fallback
         if self.spec.exhibits:
             out["unfiled_pdfs"] = sorted({n for n in left | set(refused) if n.lower().endswith(".pdf")})
         return Done(out)

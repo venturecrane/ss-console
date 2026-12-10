@@ -36,11 +36,15 @@ from typing import Any
 # stdlib ElementTree for the reason format_check.py gives; every part is read through format_check.part().
 from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 
+from packs.law_ca.documents import code_checks, propounded
 from packs.law_ca.documents import format_check as fc
 
 _W = fc.W
 #: Beside a kind's kind.toml: the example files that prove the rule on the kind (``held``).
 FORMAT = "format.toml"
+#: A document of a held kind with no example of its own kind of set among the firm's (``Examples``): written
+#: and checked by the format check alone, and recorded in the step's result under this code, never a hold.
+NO_EXAMPLE_OF_ITS_TYPE = "format_no_example_of_its_type"
 XML_URI = "http://www.w3.org/XML/1998/namespace"
 DROPPED = ("noProof", "lang", "bCs", "iCs", "szCs")
 LABEL = re.compile(r"(REQUEST|SPECIAL INTERROGATORY).*NO\.")
@@ -212,16 +216,69 @@ SAY = (
 )
 
 
+def subkind(data: bytes) -> str | None:
+    """The kind of set a Word file is, read from its own request labels as the propounded check reads them
+    (propounded.made): a set or a response to one names its requests' kind. None for a document with no
+    request label (a memo, a brief, an outline, an index of exhibits, a file code cannot read)."""
+    paras = code_checks.paragraphs(data)
+    found = propounded.made(paras) if paras is not None else None
+    return found.kind if found is not None else None
+
+
+class Examples:
+    """The firm's readable examples grouped by their kind of set (``subkind``), and one copy library for each
+    group, made when first asked for.
+
+    WHY (2026-12-10, the proof of #4523). strict.py is run per kind of set, one example file per set type; a
+    reference pooled over every type lets one type's formatting pass in another, and the writer copy a
+    paragraph from another type's example. A document is held to, and copied from, the examples of its own
+    kind of set only; with none, the format check alone (``NO_EXAMPLE_OF_ITS_TYPE``)."""
+
+    def __init__(self, examples: Iterable[bytes]) -> None:
+        self.by: dict[str | None, list[bytes]] = {}
+        for data in examples:
+            if read(data) is not None:
+                self.by.setdefault(subkind(data), []).append(data)
+        self._libs: dict[str | None, Library] = {}
+
+    def library(self, data: bytes) -> Library | None:
+        """The copy library of the examples of ``data``'s own kind of set, or None when the firm has none."""
+        kind = subkind(data)
+        if kind not in self.by:
+            return None
+        if kind not in self._libs:
+            self._libs[kind] = library(self.by[kind])
+        return self._libs[kind]
+
+
+def fallbacks(documents: list[dict[str, Any]], read_doc: Any, examples: list[bytes]) -> list[dict[str, Any]]:
+    """Each made Word file with no example of its own kind of set (``NO_EXAMPLE_OF_ITS_TYPE``): the record of
+    the documents the rule did not write or check, for a held kind's step result."""
+    if not readable(examples):
+        return []
+    pools = Examples(examples)
+    return [
+        {"file": str(d["name"]), "code": NO_EXAMPLE_OF_ITS_TYPE}
+        for d in documents
+        if str(d.get("name", "")).lower().endswith(".docx") and pools.library(read_doc(d)) is None
+    ]
+
+
 def document_findings(documents: list[dict[str, Any]], read_doc: Any, examples: list[bytes]) -> list[dict[str, Any]]:
-    """strict.py's rule on every made Word file, one finding per file it fails; ``read_doc(ref)`` gives bytes."""
+    """strict.py's rule on every made Word file, against the examples of its own kind of set, one finding per
+    file it fails; ``read_doc(ref)`` gives bytes. A file with no example of its kind is the format check's."""
     if not readable(examples):
         return []  # no example code can read: nothing to hold a draft to, as the format check
-    ref = reference(examples)
+    pools = Examples(examples)
     out = []
     for d in documents:
         if not str(d.get("name", "")).lower().endswith(".docx"):
             continue
-        bad, _first = offenders(read_doc(d), ref)
+        data = read_doc(d)
+        lib = pools.library(data)
+        if lib is None:
+            continue  # recorded by ``fallbacks``; the format check reads it
+        bad, _first = offenders(data, lib.ref)
         if bad:
             roles = ", ".join(f"{n} {r}" for r, n in sorted(bad.items()))
             say = SAY.format(count=sum(bad.values()), roles=roles)
