@@ -21,6 +21,8 @@
 #                        since it ended; before that it prints
 #                        "ASKED <job> <reason> <epoch it is due>".
 #   end <job> <attempt> done|held|pending|asked|continue <reason>
+#                        (a hand-over's could-not, could_not:<code>, ends done: the seat has the row back,
+#                        paged, so it is never taken again)
 #                        record how an attempt ended (bin/ops-finisher-run,
 #                        bin/ops-workrunner-run). `asked` is waiting on the firm,
 #                        not failed: never reported, offered again on the beat.
@@ -54,6 +56,11 @@
 # chronology, the two chronology kinds (CHRON), which take hours and many runs; and
 # negotiation, the negotiation watch's slot (NEGOTIATION): each slot reads the documents
 # saved since the last one handled, so two at once would read and enter the same offers.
+# documents: every drafting kind and the hand-over's general kind as_asked (DOCUMENTS): they file on the
+# same matters and spend the same accounts, so a hand-over never takes an account or a file from a job the
+# firm ordered. For a hand-over (HANDOVER) a claim of the group waiting on a usage limit (waiting with
+# reason waiting_usage:...) counts as live too: it waits until the recipe job has run. Recipe document jobs
+# still run beside each other; each waits only while a hand-over is live.
 #
 # A MEDICAL CHRONOLOGY (kind medical_chronology or revise_medical_chronology,
 # CHRON) has one more rule:
@@ -147,10 +154,15 @@ now="${OPS_FINISHER_NOW:-$(date +%s)}"
 CHRON='^(revise_)?medical_chronology$'
 # The negotiation watch's kind.
 NEGOTIATION='^negotiation_offers$'
+# The hand-over's general kind (packs/general/kinds/as_asked), and every document kind beside it: each drafting
+# class and its revision (workrunner_adapters/seat_job.py KIND_OF), and as_asked.
+HANDOVER='^as_asked$'
+DOCUMENTS='^((revise_)?(discovery_response|discovery_set|mediation_brief|memo|depo_outline)|as_asked)$'
 # The kinds that run one claim at a time per workspace: "<group> <kind pattern>" per line, and the only place
 # a group is written. A kind matching no pattern runs beside anything.
 ONE_AT_A_TIME="chronology $CHRON
-negotiation $NEGOTIATION"
+negotiation $NEGOTIATION
+documents $DOCUMENTS"
 STALLS=3
 WR_HOME="${OPS_WORKRUNNER_HOME:-$HOME/workrunner}"
 # This boot of the Machine: a claim started under another one lost its run to a restart. Empty when it
@@ -187,15 +199,17 @@ group_of() {
   done <<< "$ONE_AT_A_TIME"
 }
 
-# group_busy <job> <kind pattern>: another LIVE claim of a kind in the same group on this workspace (running,
-# continuing between ticks, a filing pending, or a retry about to start), or nothing. A claim waiting on the
-# firm (asked) or on SMD (waiting) does not count: those waits can last days.
+# group_busy <job> <kind pattern> [usage]: another LIVE claim of a kind in the same group on this workspace
+# (running, continuing between ticks, a filing pending, or a retry about to start), or nothing. A claim waiting
+# on the firm (asked) or on SMD (waiting) does not count: those waits can last days. With `usage` (a
+# hand-over starting), a claim waiting on a usage limit counts as live: the recipe job runs first.
 group_busy() {
   local f
   for f in "$CLAIMS"/*.json; do
     [ -f "$f" ] || continue
-    jq -r --arg j "$1" --arg re "$2" \
-      'select(.job != $j and ((.kind // "") | test($re)) and ((.state // "") | IN("running", "continue", "pending", "retry"))) | .job' \
+    jq -r --arg j "$1" --arg re "$2" --arg usage "${3:-}" \
+      'select(.job != $j and ((.kind // "") | test($re)) and (((.state // "") | IN("running", "continue", "pending", "retry"))
+        or ($usage != "" and .state == "waiting" and ((.reason // "") | startswith("waiting_usage:"))))) | .job' \
       "$f" 2>/dev/null
   done | head -1
 }
@@ -206,7 +220,13 @@ one_at_a_time() {
   local group re other
   read -r group re <<< "$(group_of "$2")"
   [ -n "$group" ] || return 1
-  other=$(group_busy "$1" "$re")
+  local usage=""
+  if [[ "$2" =~ $HANDOVER ]]; then
+    usage=1
+  elif [ "$group" = documents ]; then
+    re="$HANDOVER"  # recipe document jobs run beside each other as before: each waits only on a hand-over
+  fi
+  other=$(group_busy "$1" "$re" "$usage")
   [ -n "$other" ] || return 1
   echo "WAIT $1 $group $other"
 }

@@ -62,6 +62,13 @@ which carries ``trigger``) read, and a lane-hold note ``lane_unproven:
 negotiation-watch`` on it, or a take of it already the workspace's. With
 ``negotiation_offers`` not listed, nothing is offered for the lane.
 
+And, for the hand-over (docs/plans/job-runner/workspace-handoff.md), each open HAND-OVER ROW on the seat:
+an ``smd_owed`` row the broker marked for the workspace (``taker`` ``workspace``), of a reason the
+workspace's ``handover.reasons`` lists, read through the same seam's no-lookback ``smd_owed`` read the
+hourly triage uses. Off while the workspace runner is held (``workrunner.enabled_kinds`` empty): a hand-over
+is never a way round the hold (#4500). Its kind is the general kind ``as_asked`` and its reason code
+``handover``; its id is the row's (a ULID, as a job's), so the claim takes it once.
+
     CAND <workspace> <app> <job_id> <kind> <reason code>
     UNREAD <workspace> <why>          (a seat this run could not read; never "none")
 
@@ -99,6 +106,9 @@ QUEUED_MINUTES = 3
 #: is offered again only while its SUBMITTED row is inside the read. A day more covers the edge.
 QUEUED_WINDOW_HOURS = 8 * 24
 WORKRUNNER_REASON = "workrunner_queued"
+#: A hand-over row's kind and reason code on a candidate line.
+HANDOVER_KIND = "as_asked"
+HANDOVER_REASON = "handover"
 STATE_ROW = re.compile(r"^DRAFTING_JOB_(SUBMITTED|QUEUED|RUNNING|DELIVERED|HELD|FAILED)$")
 REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
 ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
@@ -330,6 +340,35 @@ def open_takes(entries: Iterable[dict[str, Any]]) -> list[str]:
     return sorted(out)
 
 
+def handover_reasons(ws: dict[str, Any]) -> frozenset[str]:
+    """The reasons this workspace takes hand-overs for; none while its runner is held."""
+    if not _kinds(ws, "workrunner"):
+        return frozenset()
+    found = ((ws or {}).get("handover") or {}).get("reasons") or []
+    return frozenset(r for r in found if isinstance(r, str) and KIND.match(r))
+
+
+def handovers(owed: Iterable[dict[str, Any]], reasons: frozenset[str]) -> list[tuple[str, str, str]]:
+    """(row id, ``as_asked``, ``handover``) for each open hand-over row of a listed reason, oldest first."""
+    if not reasons:
+        return []
+    rows = sorted(
+        (r for r in owed if isinstance(r, dict)), key=lambda r: (str(r.get("created_at") or ""), str(r.get("id")))
+    )
+    return [
+        (str(r["id"]), HANDOVER_KIND, HANDOVER_REASON)
+        for r in rows
+        if r.get("taker") == "workspace" and r.get("reason") in reasons and ULID.match(str(r.get("id") or ""))
+    ]
+
+
+def _seam_owed(slug: str) -> list[dict[str, Any]]:
+    page = _seam_client(slug).read_page("smd_owed")
+    if not isinstance(page, dict) or page.get("unavailable"):
+        raise RuntimeError("the seat's owed rows are not served")
+    return [e for e in page.get("entries") or [] if isinstance(e, dict)]
+
+
 def ulid_time(ulid: str) -> datetime:
     """When a ULID was made (its first ten characters are milliseconds since the epoch)."""
     alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -411,6 +450,17 @@ def main(argv: Optional[list[str]] = None) -> int:
             continue
         found = candidates(rows, kinds, now, a.hours) + queued(rows, waiting, now)
         found += [c for lane in WAITING_LANES for c in lane_waiting(rows, waiting, now, lane)]
+        reasons = handover_reasons((workspaces.get("workspaces") or {}).get(name) or {})
+        if reasons:
+            try:
+                if a.rows_dir:
+                    owed = json.loads((Path(a.rows_dir) / f"{slug}.owed.json").read_text(encoding="utf-8"))
+                else:
+                    owed = _seam_owed(slug)
+            except Exception as exc:  # noqa: BLE001 - an unread seat is a line, never "nothing to do"
+                print(f"UNREAD\t{name}\t{type(exc).__name__}")
+                owed = []
+            found += handovers(owed, reasons)
         for job_id, kind, reason in found:
             print(f"CAND\t{name}\t{app}\t{job_id}\t{kind}\t{reason}")
     return 0
