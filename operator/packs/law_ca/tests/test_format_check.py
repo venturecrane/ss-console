@@ -183,6 +183,20 @@ def _ctx(tmp: Path, first: bytes, again: bytes, examples: tuple[bytes, ...] = (E
     return Ctx(runs=runs, tmp=tmp)
 
 
+def _unwritable(data: bytes) -> bytes:
+    """``data`` with a namespace prefix code would not write back exactly, so code leaves its formatting as
+    drafted (format_apply.py) and the check alone decides: the path every other draft no longer takes."""
+    src = zipfile.ZipFile(io.BytesIO(data))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for info in src.infolist():
+            part = src.read(info.filename)
+            if info.filename == "word/document.xml":
+                part = part.replace(b"<w:document ", b'<w:document xmlns:ns5="urn:x" ns5:k="1" ', 1)
+            z.writestr(info, part)
+    return out.getvalue()
+
+
 def _job() -> job.Job:
     from workrunner.core.registry import load_plugin
 
@@ -198,7 +212,7 @@ def _through(ctx: Ctx) -> Any:
 def test_a_draft_that_lost_the_firms_formatting_goes_back_with_codes_say_and_is_filed_once_fixed(
     tmp_path: Path,
 ) -> None:
-    ctx = _ctx(tmp_path, COPIED_BASE, KEPT)
+    ctx = _ctx(tmp_path, _unwritable(COPIED_BASE), KEPT)
     checked = _through(ctx)
     assert isinstance(checked, job.Done)
     assert "The request headings at REQUEST FOR PRODUCTION NO. 1" in ctx.brief_of["redraft"]
@@ -206,7 +220,7 @@ def test_a_draft_that_lost_the_firms_formatting_goes_back_with_codes_say_and_is_
 
 
 def test_a_draft_still_unlike_the_firms_after_its_revisions_is_held_for_smd(tmp_path: Path) -> None:
-    ctx = _ctx(tmp_path, COPIED_BASE, COPIED_BASE)
+    ctx = _ctx(tmp_path, _unwritable(COPIED_BASE), _unwritable(COPIED_BASE))
     checked = _through(ctx)
     assert isinstance(checked, job.NeedHelp) and checked.stop_code == format_check.CODE
     assert "format_differs" in ctx.brief_of["holdfix"] and ctx.effects == []
