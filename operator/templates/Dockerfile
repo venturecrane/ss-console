@@ -366,7 +366,8 @@ RUN set -eu \
  && rm -rf ui-tui hermes_cli/web_dist \
  && mv /tmp/hermes-products/tui ui-tui \
  && mv /tmp/hermes-products/web hermes_cli/web_dist \
- && mkdir -p node_modules && mv /tmp/hermes-products/typescript node_modules/typescript \
+ && mkdir -p node_modules/.bin && mv /tmp/hermes-products/typescript node_modules/typescript \
+ && ln -s ../typescript/bin/tsc node_modules/.bin/tsc \
  && rm -rf /tmp/pnpm /tmp/pnpm.tgz /tmp/pnpm-store /tmp/hermes-icons /tmp/hermes-products \
       /root/.cache/pnpm /root/.local/share/pnpm /root/.local/state/pnpm \
  && ! command -v pnpm

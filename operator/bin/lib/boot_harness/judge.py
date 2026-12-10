@@ -150,7 +150,19 @@ def check_webhook(bundle: dict[str, Any] | None, logs: str) -> Verdict:
             False,
             f"adapter :8644 unsigned POST answered {http.get('adapter_unsigned_handoff')!r}, want a refusal",
         )
-    return Verdict(name, True, "gate /health 200; adapter answers and refuses an unsigned webhook")
+    # v1.0 answers 404 for a route it does not know as well as for a bad
+    # signature, so the refusal above proves the adapter is up, not that the
+    # handoff route exists (the #2616 class: job wakes 404, then stall). A bundle
+    # collected before this read existed carries no "webhook_routes" key.
+    if "webhook_routes" in bundle:
+        routes = bundle.get("webhook_routes")
+        if not isinstance(routes, dict) or not routes:
+            return Verdict(name, False, f"could not read the profiles' webhook routes: {routes!r}")
+        if not any("handoff" in (names or []) for names in routes.values()):
+            return Verdict(name, False, f"no profile config authors a handoff webhook route: {routes!r}")
+    return Verdict(
+        name, True, "gate /health 200; adapter answers and refuses an unsigned webhook; handoff route authored"
+    )
 
 
 def _selftest_checks(bundle: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
