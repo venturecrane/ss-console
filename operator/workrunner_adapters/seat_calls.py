@@ -425,6 +425,12 @@ class RealSeat(ChronOps, NegotiationOps, HandoverOps):
         )
         return {"ok": True} if ours else {"ok": False, "error": "stopped_by_another"}
 
+    def broker_env(self) -> str:
+        """``<the daemon's socket variable>=<the seat's broker socket>``, for a root command that asks the broker."""
+        from jobs import daemon  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+
+        return f"{daemon.SOCKET_ENV}={self.layout['BROKER_SOCKET']}"
+
     @contextmanager
     def _placed(self, path: str, data: bytes, owner: str = "") -> Iterator[bool]:
         """A file in the seat's /tmp for one command (root's, or ``owner``'s for the connector), removed when
@@ -502,7 +508,7 @@ class RealSeat(ChronOps, NegotiationOps, HandoverOps):
     ) -> dict[str, Any]:
         """note_by_smd on the placed text: the dry run's digest, or the confirm run's record."""
         argv = [
-            "env", f"{daemon.SOCKET_ENV}={self.layout['BROKER_SOCKET']}",
+            "env", self.broker_env(),
             f"{daemon.RUN_DIR_ENV}={self.layout['JOBS_RUN']}", f"{seat_config.SLUG_VAR}={self.slug}",
             self.layout["JOBS_PYTHON"], "-m", "jobs.note_by_smd", str(found["graph_id"]), "--text-file", path,
             "--approved-by", approved_by, "--recorded-by", BY,
