@@ -1,0 +1,237 @@
+"""The request planner's work_order kind, dry, on the real runner (reworked 2026-12-09). Made-up matter.
+
+An agent reads; code keeps the safety lines (records_contract.order). The agent program is played by a fake
+command: a pick run writes pleadings.json, a read run writes order_read.json from the answers the test sets,
+and a consult (the runner's second agent) sends a failed read back once. A wrong quote, a dropped defendant,
+our own client or a count that is not the number stated each holds after that one return; a correct answer
+is the order, scored against an answer key.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import sys
+import tomllib
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from packs.law_ca.work_order import job
+from records_contract import order
+from workrunner.core import declaration
+from workrunner_adapters import order_rehearsal, rehearse_job
+
+KIND = Path(__file__).resolve().parents[1] / "kinds" / "work_order"
+CONTRACT = Path(__file__).resolve().parents[3] / "connectors" / "_contract" / "records_contract"
+
+COMPLAINT = "Pleadings/Complaint for Damages.txt"
+BLOCK = (
+    "v. ALPHA EXAMPLE CORP, a corporation; BETA EXAMPLE LLC; GAMMA EXAMPLE DISTRICT, a public entity; "
+    "and DOES 1 through 50, inclusive, Defendants."
+)
+PAGE = (
+    " 1   ZETA EXAMPLE LAW\n 2   Attorneys for Plaintiff\n 4        SUPERIOR COURT OF THE STATE OF CALIFORNIA\n"
+    " 7   OMEGA EXAMPLE, an individual,          )   Case No. 24-0001\n 8              Plaintiff,              )\n"
+    " 9   v. ALPHA EXAMPLE CORP, a corporation;  )   COMPLAINT FOR DAMAGES\n"
+    "10   BETA EXAMPLE LLC; GAMMA EXAMPLE DISTRICT, a public entity; and DOES 1 through 50, inclusive, Defendants.\n"
+    "\f1. Defendant ALPHA EXAMPLE CORP owns the lot.\n"
+)
+THREE = ["ALPHA EXAMPLE CORP", "BETA EXAMPLE LLC", "GAMMA EXAMPLE DISTRICT"]
+ASK = "Hi, please prepare special interrogatories to each defendant still in the action. Thanks"
+RECORDS = [{"name": "Omega Example", "side": "client", "roles": ["Plaintiff"]}] + [
+    {"name": n.title(), "side": "other"} for n in THREE
+]
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _the_contract_is_this_checkouts() -> None:
+    """A step's child imports records_contract from site-packages (workrunner/core/executor.py CHILD_ENV): a
+    stale copy is named here instead of failing as a wrong order."""
+    import records_contract
+
+    installed = Path(records_contract.__file__).resolve().parent
+    stale = sorted(p.name for p in CONTRACT.glob("*.py") if not (installed / p.name).is_file()
+                   or (installed / p.name).read_bytes() != p.read_bytes())  # fmt: skip
+    if stale:
+        pytest.fail(f"records_contract in this python ({installed}) is not this checkout's ({', '.join(stale)} differ)")
+
+
+def _cite(name: str) -> dict[str, Any]:
+    return {"name": name, "file_id": COMPLAINT, "page": 1, "quote": name}
+
+
+GOOD: dict[str, Any] = {
+    "complaint": {"file_id": COMPLAINT, "page": 1, "quote": "v. ALPHA EXAMPLE CORP, a corporation;"},
+    "caption_names": list(THREE),
+    "defendants": [_cite(n) for n in THREE],
+    "our_client": [{"name": "Omega Example"}],
+    "scope": {
+        "parties": "all",
+        "set_types": ["special_interrogatories"],
+        "quote": "to each defendant still in the action",
+        "stated_count": None,
+    },  # fmt: skip
+    "excluded": [],
+    "dismissals": [],
+    "doe_amendments": [],
+    "unsure": [],
+}
+
+
+def _with(**more: Any) -> dict[str, Any]:
+    got = copy.deepcopy(GOOD)
+    got.update(copy.deepcopy(more))
+    return got
+
+
+FAKE = """\
+import json, os, re, sys
+from pathlib import Path
+task = sys.stdin.read()
+out = Path(re.search(r"Your out folder \\(write only here\\): (.+)", task).group(1).strip())
+inputs = Path(re.search(r"Your inputs folder: (.+)", task).group(1).strip())
+state = Path(sys.argv[1])
+if "second.json" in task:
+    n = len(list(state.glob("consult-*")))
+    (state / f"consult-{n}").write_text("")
+    (out / "second.json").write_text(json.dumps({"decision": "rerun", "note": f"Check every quote against its page ({n}).",
+                                                 "cause": "output_shape", "seen": "a check failed"}))
+elif "pleadings.json" in task:
+    (state / "pick").write_text((inputs / "listing.json").read_text())
+    (out / "pleadings.json").write_text(json.dumps({"files": json.loads(os.environ["FAKE_PICK"])}))
+else:
+    n = len(list(state.glob("read-*")))
+    (state / f"read-{n}").write_text("\\n".join(sorted(p.name for p in inputs.iterdir())))
+    plan = json.loads(os.environ["FAKE_READS"])
+    (out / "order_read.json").write_text(json.dumps(plan[min(n, len(plan) - 1)]))
+print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "total_cost_usd": 0.0}))
+"""
+
+SETS = {
+    "srog-alpha.txt": ("special_interrogatories", "ALPHA EXAMPLE CORP"),
+    "srog-beta.txt": ("special_interrogatories", "BETA EXAMPLE LLC"),
+    "srog-gamma.txt": ("special_interrogatories", "GAMMA EXAMPLE DISTRICT"),
+    "rfa-alpha.txt": ("requests_for_admission", "ALPHA EXAMPLE CORP"),
+    "rfa-beta.txt": ("requests_for_admission", "BETA EXAMPLE LLC"),
+}
+
+
+def _set(party: str, kind: str, extra: str = "") -> str:
+    body = " ".join(f"Request {i}: state each fact about the incident on the example road." for i in range(1, 30))
+    return (
+        f"PROPOUNDING PARTY: Plaintiff\nRESPONDING PARTY: {party}\n{kind.upper()}, SET ONE, TO {party}\n{body}\n{extra}"
+    )
+
+
+def _key(tmp: Path, *, beta_extra: str = "") -> Path:
+    keyed = tmp / "key"
+    keyed.mkdir()
+    for name, (kind, party) in SETS.items():
+        (keyed / name).write_text(_set(party, kind, beta_extra if name == "rfa-beta.txt" else ""))
+    key = {"parties": THREE, "sets": [{"path": n, "type": k, "party": p} for n, (k, p) in SETS.items()]}
+    (keyed / "key.json").write_text(json.dumps(key))
+    return keyed / "key.json"
+
+
+def _run(tmp: Path, reads: list[Any], *, ask: str = ASK, records: list[dict[str, Any]] | None = None,
+         key: Path | None = None, pick: list[str] | None = None) -> dict[str, Any]:  # fmt: skip
+    src = tmp / "src"
+    (src / "Pleadings").mkdir(parents=True)
+    (src / COMPLAINT).write_text(PAGE)
+    (src / "Investigation").mkdir()
+    (src / "Investigation" / "Police Report.txt").write_text("report")
+    (tmp / "fake.py").write_text(FAKE)
+    (tmp / "ask.txt").write_text(ask)
+    (tmp / "fake-state").mkdir()
+    (tmp / "parties.json").write_text(json.dumps({"parties": RECORDS if records is None else records}))
+    argv = ["--kind", "work_order", "--src", str(src), "--ask-file", str(tmp / "ask.txt"), "--matter", "24-0001",
+            "--parties", str(tmp / "parties.json"), "--out", str(tmp / "out"), "--state", str(tmp / "state"),
+            "--worker-cmd", f"{sys.executable} {tmp / 'fake.py'} {tmp / 'fake-state'}", "--timeout-s", "60"]  # fmt: skip
+    if key is not None:
+        argv += ["--key", str(key)]
+    os.environ["FAKE_READS"], os.environ["FAKE_PICK"] = json.dumps(reads), json.dumps(pick or [COMPLAINT])
+    try:
+        return order_rehearsal.run(rehearse_job.build_parser().parse_args(argv), rehearse_job.PACK_KINDS)
+    finally:
+        del os.environ["FAKE_READS"], os.environ["FAKE_PICK"]
+
+
+def test_a_correct_answer_is_the_order_scored_against_the_hand_finished_sets(tmp_path):
+    line = _run(tmp_path, [GOOD], key=_key(tmp_path))
+    assert line["ending"] == {"state": "finished", "help": None} and line["sent_back"] == 0
+    assert line["order"] == {"ending": "planned", "lines": 3, "parties": 3, "excluded": [], "opened": 1,
+                             "reply_lines": 1}  # fmt: skip
+    assert line["score"] == {"key_parties": 3, "order_parties": 3, "matched": 3, "missing_positions": [], "extra": 0,
+                             "met": True}  # fmt: skip
+    assert line["alike"]["special_interrogatories"] == {"sets": 3, "min": 1.0, "mean": 1.0, "near_identical": True}
+    # the read saw the request, the records, the one paper picked (by code's own read of it) and its map
+    seen = (tmp_path / "fake-state" / "read-0").read_text().split("\n")
+    assert seen == ["file-1.txt", "opened.json", "records.json", "request.txt"]
+
+
+WRONG = {
+    "a wrong quote": (_with(defendants=[_cite("ALPHA EXAMPLE CORP"), _cite("BETA EXAMPLE LLC"),
+                                        {**_cite("GAMMA EXAMPLE DISTRICT"), "quote": "GAMMA EXAMPLE DISTRICT LLC"}]),
+                      None, "quote_not_found"),
+    "a dropped defendant": (_with(defendants=[_cite("ALPHA EXAMPLE CORP"), _cite("BETA EXAMPLE LLC")],
+                                  caption_names=["ALPHA EXAMPLE CORP", "BETA EXAMPLE LLC"]), None, "party_dropped"),
+    "our own client": (GOOD, [{"name": "Beta Example LLC", "side": "client", "roles": ["Defendant"]},
+                              {"name": "Alpha Example Corp", "side": "other"}], "client_planned"),
+    "a count mismatch": (_with(scope={**GOOD["scope"], "stated_count": {"n": 4, "quote": "each defendant"}}), None,
+                         "stated_count_differs"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("case", sorted(WRONG))
+def test_a_wrong_answer_goes_back_to_the_agent_once_then_holds(tmp_path, case):
+    """FALSIFIER: take the read as it is and each of these drafts the wrong parties; let it go back without
+    end and the request never holds."""
+    answer, records, problem = WRONG[case]
+    line = _run(tmp_path, [answer], records=records)
+    assert line["ending"] == {"state": "waiting_help", "help": "order_check_failed"}, case
+    assert problem in line["problems"] and line["sent_back"] == 1 and line["order"] is None
+    assert len(list((tmp_path / "fake-state").glob("read-*"))) == 2  # the first read, and the one return
+
+
+def test_a_read_sent_back_that_comes_back_right_is_the_order(tmp_path):
+    line = _run(tmp_path, [WRONG["a wrong quote"][0], GOOD])
+    assert line["ending"] == {"state": "finished", "help": None} and line["sent_back"] == 1
+    assert line["order"]["lines"] == 3
+
+
+def test_an_unsure_read_holds_without_going_back(tmp_path):
+    line = _run(tmp_path, [_with(unsure=["whether BETA was dismissed"])])
+    assert line["ending"] == {"state": "waiting_help", "help": "agent_unsure"} and line["sent_back"] == 0
+
+
+def test_a_pick_outside_the_listing_is_run_once_more_then_stops(tmp_path):
+    line = _run(tmp_path, [GOOD], pick=["Elsewhere/Another matter.txt"])
+    assert line["ending"] == {"state": "waiting_help", "help": "work_failed"}
+
+
+def test_a_set_type_that_differs_across_defendants_is_not_near_identical(tmp_path):
+    extra = " ".join(f"Admit that clause {i} of the example contract binds you." for i in range(40))
+    line = _run(tmp_path, [GOOD], key=_key(tmp_path, beta_extra=extra))
+    assert line["alike"]["requests_for_admission"]["near_identical"] is False
+    assert line["alike"]["special_interrogatories"]["near_identical"] is True
+
+
+def test_picked_ids_are_the_listings_own_once_and_capped():
+    rows = [{"id": "a", "name": "A", "folder": ""}, {"id": "b", "name": "B", "folder": ""}]
+    assert job.picked({"files": ["b", "a"]}, rows) == ["b", "a"]
+    for bad in ({"files": []}, {"files": ["a", "a"]}, {"files": ["c"]}, {"files": ["a"] * 13}, None, []):
+        with pytest.raises(job.Unusable):
+            job.picked(bad, rows)
+
+
+def test_the_kind_declares_one_return_to_the_agent_its_stops_and_no_effect():
+    decl = declaration.load(KIND / "kind.toml")
+    assert [s.id for s in decl.steps] == ["index", "read"] and decl.effects == {}
+    assert decl.second_rounds == 1 and decl.second_stops == (order.CHECK_FAILED,)
+    raw = tomllib.loads((KIND / "kind.toml").read_text())
+    assert set(order.HELD) <= set(raw["stops"]) and job.WORK_FAILED in raw["stops"]
+    read = next(s for s in raw["step"] if s["id"] == "read")
+    assert read["timeout_s"] >= (len(job.PICK_RUNS) + len(job.READ_RUNS)) * job.RUN_TIMEOUT_S

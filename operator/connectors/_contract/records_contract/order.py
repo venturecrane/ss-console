@@ -1,0 +1,287 @@
+"""The request planner's work order: an agent reads the request; code checks the read and keeps the safety lines.
+
+Captain's decision (2026-12-09): no more enumerating cases. Judgment goes to an agent and code keeps only
+the safety lines. One agent read (packs/law_ca/work_order/job.py) returns a structured answer
+(``ANSWER_KEYS``): the operative complaint and its caption's defendant block as printed, the defendants
+each with a quote, our client, the request's scope (which parties, which set types, a stated number of
+parties) with the request's own words, the parties it leaves out with a reason, the dismissals and Doe
+amendments it saw, and anything it is unsure of. Code decides nothing a person would read the papers for;
+it checks the answer and builds the order:
+
+(a) every quote is found as printed (whitespace aside) on the cited page of the cited file, whose text code
+    read itself and pinned by sha256; every request quote is in the request;
+(b) no party is dropped in silence: every defendant the read lists, every name it says the caption prints
+    (each on the caption's page as printed), every Doe amendment's name, and every party on the other side of the
+    matter's own records is a line of the order or left out with a reason the reply says;
+(c) our own client, from the matter's client record, is never planned;
+(d) a number of parties the request states, with its quote, equals the planned count;
+(e) one line per party and set type, from a closed list of set types; the reply's words are fixed; the
+    number of lines is capped.
+
+A failed check is ``order_check_failed`` (the runner's second agent may send the read back once, then the
+request holds); an answer that is unsure of anything, or more lines than the cap, holds. Stdlib only.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any
+
+SCHEMA = 2
+PLANNED, NOT_PLANNED = "planned", "not_planned"
+#: A check failed: the read goes back to the agent once, then the request holds.
+CHECK_FAILED = "order_check_failed"
+#: The agent said it is unsure of something: the request holds.
+AGENT_UNSURE = "agent_unsure"
+#: More lines than the cap: the request holds.
+TOO_MANY_LINES = "too_many_lines"
+HELD = (CHECK_FAILED, AGENT_UNSURE, TOO_MANY_LINES)
+
+# The checks' codes, each named in the tried line of a failed check.
+SHAPE = "answer_shape"
+QUOTE_NOT_FOUND = "quote_not_found"
+PARTY_DROPPED = "party_dropped"
+CLIENT_PLANNED = "client_planned"
+COUNT_DIFFERS = "stated_count_differs"
+SET_TYPE_UNKNOWN = "set_type_unknown"
+NO_PARTY = "no_party_planned"
+PROBLEMS = (SHAPE, QUOTE_NOT_FOUND, PARTY_DROPPED, CLIENT_PLANNED, COUNT_DIFFERS, SET_TYPE_UNKNOWN, NO_PARTY)
+
+#: Why a party is left out, and the fixed words the reply says for it.
+REASONS = {
+    "dismissed": "the court file shows a dismissal for them",
+    "our_client": "they are our client",
+    "not_requested": "your request does not ask for them",
+    "not_a_defendant": "they are not a defendant in the complaint",
+}
+#: A reason that must carry a quote from the matter's papers.
+QUOTED_REASONS = ("dismissed",)
+ANSWER_KEYS = (
+    "complaint", "caption_names", "defendants", "our_client", "scope", "excluded", "dismissals",
+    "doe_amendments", "unsure",
+)  # fmt: skip
+
+# -- names ------------------------------------------------------------------------------------------------
+
+#: Words that never tell two names apart ("Inc", "the", a comma's order).
+_FILLER = frozenset("the of a an and inc llc l c corp corporation co company ltd lp llp pc".split())
+
+
+def _words(name: str) -> frozenset[str]:
+    return frozenset(w for w in re.findall(r"[a-z0-9]+", str(name).lower()) if w not in _FILLER)
+
+
+def same(a: str, b: str) -> bool:
+    """One party in two spellings: every distinctive word of one is in the other ("DOE, JANE" and "Jane
+    Doe"; a surname alone as a record names its person)."""
+    x, y = _words(a), _words(b)
+    return bool(x and y) and (x <= y or y <= x)
+
+
+def _flat(text: str) -> str:
+    return " ".join(str(text or "").split()).lower()
+
+
+def spellings(name: str) -> list[str]:
+    """A name as printed, and a "SURNAME, GIVEN" name given name first."""
+    parts = [p.strip() for p in str(name).split(",")]
+    return [name, f"{parts[1]} {parts[0]}"] if len(parts) == 2 and all(parts) else [name]
+
+
+# -- the facts code read itself ------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Facts:
+    """What code holds to check an answer against: the request's text, each opened file's pages (its text
+    as code read it, split at form feeds) and sha256, the matter's other-side and client records, the set
+    types the kind makes, and the cap on lines."""
+
+    request: str
+    pages: dict[str, list[str]]
+    sha256: dict[str, str]
+    record: tuple[str, ...]
+    clients: tuple[str, ...]
+    set_types: tuple[str, ...]
+    max_lines: int
+
+
+def _on_page(facts: Facts, cite: Any) -> bool:
+    if not isinstance(cite, dict):
+        return False
+    pages = facts.pages.get(str(cite.get("file_id")))
+    page, quote = cite.get("page"), cite.get("quote")
+    if pages is None or type(page) is not int or not 1 <= page <= len(pages) or not isinstance(quote, str):
+        return False
+    return bool(_flat(quote)) and _flat(quote) in _flat(pages[page - 1])
+
+
+def _in_request(facts: Facts, quote: Any) -> bool:
+    return isinstance(quote, str) and bool(_flat(quote)) and _flat(quote) in _flat(facts.request)
+
+
+def _named(name: str, quote: str) -> bool:
+    return any(_flat(s) in _flat(quote) for s in spellings(name))
+
+
+# -- the checks --------------------------------------------------------------------------------------------
+
+
+def _shape(answer: Any) -> bool:
+    if not isinstance(answer, dict) or any(k not in answer for k in ANSWER_KEYS):
+        return False
+    lists = ("caption_names", "defendants", "our_client", "excluded", "dismissals", "doe_amendments", "unsure")
+    scope = answer["scope"]
+    return (
+        isinstance(answer["complaint"], dict)
+        and all(isinstance(answer[k], list) for k in lists)
+        and all(isinstance(d, dict) and isinstance(d.get("name"), str) for d in answer["defendants"])
+        and all(isinstance(e, dict) and isinstance(e.get("name"), str) for e in answer["excluded"])
+        and isinstance(scope, dict)
+        and (scope.get("parties") == "all" or isinstance(scope.get("parties"), list))
+        and isinstance(scope.get("set_types"), list)
+    )
+
+
+def _quotes(answer: dict[str, Any], facts: Facts) -> list[str]:
+    """(a) Every quote on its cited page; every name inside its own quote; every request quote in the request."""
+    cap = answer["complaint"]
+    bad = not _on_page(facts, cap)
+    bad |= any(not isinstance(n, str) or not _on_page(facts, {**cap, "quote": n}) for n in answer["caption_names"])
+    for d in answer["defendants"]:
+        bad |= not _on_page(facts, d) or not _named(d["name"], str(d.get("quote")))
+    for e in answer["excluded"]:
+        if e.get("reason") in QUOTED_REASONS or e.get("quote") is not None:
+            bad |= not _on_page(facts, e)
+    for x in answer["dismissals"] + answer["doe_amendments"]:
+        bad |= not _on_page(facts, x)
+    scope = answer["scope"]
+    bad |= not _in_request(facts, scope.get("quote"))
+    stated = scope.get("stated_count")
+    if stated is not None:
+        bad |= not (
+            isinstance(stated, dict) and type(stated.get("n")) is int and _in_request(facts, stated.get("quote"))
+        )
+    return [QUOTE_NOT_FOUND] if bad else []
+
+
+def _accounted(name: str, names: list[str]) -> bool:
+    return any(same(name, n) for n in names)
+
+
+def planned(answer: dict[str, Any]) -> list[str]:
+    """The parties the order covers: the read's defendants the scope covers ("all", or those it names),
+    less every party it leaves out."""
+    scope = answer["scope"]["parties"]
+    out = []
+    for d in answer["defendants"]:
+        name = d["name"]
+        if scope != "all" and not any(isinstance(s, str) and same(name, s) for s in scope):
+            continue
+        if _accounted(name, [e["name"] for e in answer["excluded"]]) or _accounted(name, out):
+            continue
+        out.append(name)
+    return out
+
+
+def _dropped(answer: dict[str, Any], facts: Facts, plan: list[str]) -> list[str]:
+    """(b) Every defendant, caption name, Doe amendment's name and record party is planned or left out."""
+    left = [e["name"] for e in answer["excluded"] if e.get("reason") in REASONS]
+    known = plan + left
+    names = [d["name"] for d in answer["defendants"]] + [n for n in answer["caption_names"] if isinstance(n, str)]
+    names += [str(x.get("name")) for x in answer["doe_amendments"] if x.get("name")]
+    names += list(facts.record)
+    loose = [n for n in names if not _accounted(n, known)]
+    bad = bool(loose) or any(e.get("reason") not in REASONS for e in answer["excluded"])
+    return [PARTY_DROPPED] if bad else []
+
+
+def check(answer: Any, facts: Facts) -> tuple[list[str], list[str]]:
+    """The answer's problems (``PROBLEMS``, in that order) and the planned parties."""
+    if not _shape(answer):
+        return [SHAPE], []
+    plan = planned(answer)
+    problems = _quotes(answer, facts) + _dropped(answer, facts, plan)
+    if any(_accounted(p, list(facts.clients)) for p in plan):
+        problems.append(CLIENT_PLANNED)  # (c)
+    stated = answer["scope"].get("stated_count")
+    if isinstance(stated, dict) and stated.get("n") != len(plan):
+        problems.append(COUNT_DIFFERS)  # (d)
+    sets = answer["scope"]["set_types"]
+    if not sets or any(s not in facts.set_types for s in sets) or len(set(sets)) != len(sets):
+        problems.append(SET_TYPE_UNKNOWN)
+    if not plan:
+        problems.append(NO_PARTY)
+    return [p for p in PROBLEMS if p in problems], plan
+
+
+# -- the order and its reply ---------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Request:
+    ref: str
+    text_sha256: str
+    kind: str
+    matter: str
+
+
+def build(req: Request, answer: dict[str, Any], facts: Facts) -> dict[str, Any]:
+    """The order: its ending, one line per party and set type, the parties with their sources, and the
+    problems code found (none when planned)."""
+    problems, plan = check(answer, facts)
+    order: dict[str, Any] = {"v": SCHEMA, "request": {"ref": req.ref, "text_sha256": req.text_sha256},
+                             "problems": problems, "lines": [], "parties": [], "excluded": []}  # fmt: skip
+    if problems:
+        return {**order, "ending": CHECK_FAILED}
+    if answer["unsure"]:
+        return {**order, "ending": AGENT_UNSURE}
+    sets = list(answer["scope"]["set_types"])
+    if len(plan) * len(sets) > facts.max_lines:
+        return {**order, "ending": TOO_MANY_LINES}
+    cited = {d["name"]: d for d in answer["defendants"]}
+    order["parties"] = [
+        {"id": f"p{i}", "name_as_printed": n, "source": {k: cited[n][k] for k in ("file_id", "page", "quote")}
+         | {"sha256": facts.sha256[str(cited[n]["file_id"])]}}
+        for i, n in enumerate(plan, 1)
+    ]  # fmt: skip
+    order["lines"] = [
+        {"n": i, "kind": req.kind, "matter": req.matter, "to_party": p["id"], "set_type": s}
+        for i, (p, s) in enumerate(((p, s) for p in order["parties"] for s in sets), 1)
+    ]
+    order["excluded"] = [{"name": e["name"], "reason": e["reason"]} for e in answer["excluded"]]
+    order["scope_quote"] = answer["scope"]["quote"]
+    order["ending"] = NOT_PLANNED if len(plan) == 1 else PLANNED
+    return order
+
+
+def reply_lines(order: dict[str, Any]) -> list[str]:
+    """The reply's fixed words: each party covered, then each party left out with its reason."""
+    if order["ending"] not in (PLANNED, NOT_PLANNED):
+        return []
+    names = [p["name_as_printed"] for p in order["parties"]]
+    out = ["This covers: " + "; ".join(f"{i}. {n}" for i, n in enumerate(names, 1)) + "."]
+    out += [f"Not covered: {e['name']}, because {REASONS[e['reason']]}." for e in order["excluded"]]
+    return out
+
+
+__all__ = [
+    "AGENT_UNSURE",
+    "ANSWER_KEYS",
+    "CHECK_FAILED",
+    "HELD",
+    "NOT_PLANNED",
+    "PLANNED",
+    "PROBLEMS",
+    "REASONS",
+    "TOO_MANY_LINES",
+    "Facts",
+    "Request",
+    "build",
+    "check",
+    "planned",
+    "reply_lines",
+    "same",
+    "spellings",
+]
