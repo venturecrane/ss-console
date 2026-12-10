@@ -62,6 +62,7 @@ def plan(
     pages_of: dict[str, list[int]],
     provider: dict[str, str] | None = None,
     billing: list[dict[str, Any]] | None = None,
+    first: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """The exhibits to make, in number order (numbers not yet given): each ``{provider, dates, files, pages,
     cited}``.
@@ -74,7 +75,8 @@ def plan(
     alone). ``billing``: the billed lines, whose dates date their pages too.
 
     An exhibit is dated by its files' pages (the visits and billed lines on them); with none, by every visit
-    that cites any file of its provider, as the old route falls back to the provider's first date. Never an
+    that cites any file of its provider or names it as code's first pass (``first``) or the group step named it,
+    whatever the group is called, as the old route falls back to the provider's first date. Never an
     empty span when any date is known; with none at all the file step holds the title (``missing``)."""
     cited: dict[str, set[int]] = {}
     for row in rows:
@@ -99,6 +101,9 @@ def plan(
         groups.setdefault(provider.get(f) or EX.UNATTRIBUTED, []).append(f)
     every: dict[str, set[str]] = {}  # each provider's visits' dates: the fallback of an exhibit whose pages carry none
     spoken = {" ".join(re.findall(r"[a-z0-9]+", p.casefold())): p for p in set(provider.values())}
+    for f, name in (first or {}).items():  # a visit naming a file's provider as code's first pass named it
+        if f in provider:
+            spoken.setdefault(" ".join(re.findall(r"[a-z0-9]+", name.casefold())), provider[f])
     for e in entries:
         named = {provider[f] for f in {str(c["file"]) for c in e.get("cites") or []} if f in provider}
         said = spoken.get(" ".join(re.findall(r"[a-z0-9]+", str(e.get("provider") or "").casefold())))
@@ -179,6 +184,7 @@ def make(
     start: int,
     provider: dict[str, str] | None = None,
     billing: list[dict[str, Any]] | None = None,
+    first: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Every exhibit, kept: ``{"exhibits": [{name, sha256, size, number, title, provider, file, files, pages,
     part}], "too_large": [...]}``. ``pages`` is the [file, page] each part holds, in order."""
@@ -186,7 +192,7 @@ def make(
     too_large: list[dict[str, Any]] = []
     scratch = Path(str(ctx.scratch()))
     n = start - 1
-    for planned in plan(rows, entries, pages_of, provider, billing):
+    for planned in plan(rows, entries, pages_of, provider, billing, first):
         usable: list[tuple[list[Pair], Path]] = []
         for part_pairs, path, reason in _cut(ctx, matter, planned["pages"]):
             if path is None or path.stat().st_size > MAX_KEPT_BYTES:

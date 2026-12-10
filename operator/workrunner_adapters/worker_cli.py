@@ -125,6 +125,15 @@ def bash_rules(offline: str = OFFLINE) -> list[str]:
     return plain + [f"Bash({offline} {program} *)" for program in BASH_OFFLINE]
 
 
+#: The credentials that bill a metered key: never in an unmetered run's environment.
+METERED_KEYS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+
+
+def unmetered_env(env: dict[str, str] | None) -> dict[str, str]:
+    """``env`` (the caller's own when None) without a metered key: the agent can only run on the subscription."""
+    return {k: v for k, v in (os.environ if env is None else env).items() if k not in METERED_KEYS}
+
+
 def default_command(task: WorkTask) -> list[str]:
     """The agent as the caller's own user. Write and Edit are fenced to the out folder; what an allowed
     program writes is fenced only by the unix user, so a client run uses ``WalledWorker``."""
@@ -225,6 +234,14 @@ class CliWorker:
         #: A monotonic time no run may outlive (the claim's wall, less the time to deliver), or None.
         self.deadline = deadline
 
+    @property
+    def metered(self) -> bool:
+        """Whether its runs bill a metered key. The default agent runs on the Claude subscription it is logged
+        in to, with no API key in its environment (``unmetered_env``), so its runs are settled at 0 metered and
+        the ledger never records their notional dollars as spent (2026-12-10). A command given as written may
+        bill anything: counted metered."""
+        return self.command is not None
+
     def argv(self, task: WorkTask, account: str | None = None) -> Sequence[str]:
         """The command line: given an account, the shim pins it through the environment (``Accounts.env``)."""
         return self.command if self.command is not None else self.builder(task)
@@ -279,6 +296,8 @@ class CliWorker:
         """One run of the program: its reply, and what it said (the limit message, when it hit one)."""
         wait = task["limits"]["timeout_s"] + self.grace_s
         env = self.accounts.env(account) if self.accounts is not None and account is not None else None
+        if not self.metered:
+            env = unmetered_env(env)
         with tempfile.TemporaryDirectory(prefix="work-scratch-") as scratch:
             code, stdout = _execute(self.argv(task, account), prompt(task, self.offline), scratch, wait, env)
         report = _report(stdout)

@@ -159,20 +159,46 @@ def _system_line(members: list[dict[str, Any]], text_of: Callable[[str], str], o
     return any(_printed(text_of(f), t) for t in shared for f in others)
 
 
+def printed_name(name: str, files: list[str], text_of: Callable[[str], str]) -> bool:
+    """Whether ``name`` is printed on the cited pages of one of ``files``, as the provider (its words in order,
+    capitals and punctuation aside): never a name that is only in a file's name (a scanner's id, a study and a
+    date, 2026-12-10)."""
+    return any(_printed(text_of(f), name) for f in files)
+
+
+def _split_justified(parts: list[set[str]], evidence: dict[str, set[str]]) -> bool:
+    """Whether a group code's first pass made may be split as ``parts``: each part has a file whose evidence was
+    found printed on its page, and no two parts' evidence is the same text (two different providers printed)."""
+    seen: list[set[str]] = []
+    for part in parts:
+        mine = set().union(*(evidence.get(f, set()) for f in part))
+        if not mine or any(mine & other for other in seen):
+            return False
+        seen.append(mine)
+    return True
+
+
 def checked(
     proposed: Any, first: dict[str, str], page_text: Callable[[str, int], str], text_of: Callable[[str], str]
 ) -> tuple[dict[str, str], list[dict[str, Any]]]:
     """Each exhibited file's provider after the agent's groups are checked, and every group with its verdict.
 
     ``first``: code's first pass, each file's provider; ``page_text``: a page's printed text (its text layer
-    or the labels step's transcription); ``text_of``: a file's cited pages' text. A group of files code's first
-    pass already holds together needs no further evidence; any other group of two or more files needs, for each
-    file, evidence printed on the page it names. A refused group's files keep code's first pass."""
+    or the labels step's transcription); ``text_of``: a file's cited pages' text.
+
+    * A group's name must be printed on one of its files' pages (``printed_name``).
+    * A group of files code's first pass already holds together needs no further evidence; any other group of
+      two or more files needs, for each file, evidence printed on the page it names, and is refused when it is
+      joined only by a system line.
+    * Code's merges are a floor: a group code made stays whole unless the agent split it on printed evidence of
+      two different providers (``_split_justified``).
+    * A refused group's files keep code's first pass."""
     groups = proposed.get("groups") if isinstance(proposed, dict) else None
     together = [{f for f, p in first.items() if p == q} for q in set(first.values())]
     out = dict(first)
     verdicts: list[dict[str, Any]] = []
     taken: set[str] = set()
+    evidence: dict[str, set[str]] = {}
     for g in groups if isinstance(groups, list) else []:
         g = g if isinstance(g, dict) else {}
         name = str(g.get("name") or "").strip()
@@ -181,6 +207,8 @@ def checked(
         why = ""
         if not name or not files or len(set(files)) != len(files) or any(f not in first or f in taken for f in files):
             why = "names a file that is not exhibited, or one twice"
+        elif not printed_name(name, files, text_of):
+            why = "its name is not printed on its files' pages"
         elif len(files) > 1 and not any(set(files) <= t for t in together):
             bad = next((m["file"] for m in members if not _verified(m, page_text)), None)
             if bad is not None:
@@ -190,8 +218,55 @@ def checked(
         if not why:
             taken.update(files)
             out.update({f: name for f in files})
+            for m in members:
+                if _verified(m, page_text):
+                    evidence[str(m["file"])] = {_words(str(e.get("text"))) for e in _evidence(m)}
         verdicts.append({"name": name, "files": files, "accepted": not why, "why": why})
+    for group in together:
+        if len(group) < 2 or len({out[f] for f in group}) < 2:
+            continue
+        parts = [{f for f in group if out[f] == q} for q in dict.fromkeys(out[f] for f in sorted(group))]
+        if not _split_justified(parts, evidence):
+            keep = out[min(group, key=lambda f: list(first).index(f))]  # the code group stays whole, together
+            out.update({f: keep for f in group})
+            verdicts.append({"name": keep, "files": sorted(group), "accepted": True,
+                             "why": "code's merge kept: no printed evidence of two different providers"})  # fmt: skip
     return out, verdicts
+
+
+def settled_names(out: dict[str, str], first: dict[str, str], text_of: Callable[[str], str]) -> dict[str, str]:
+    """Every provider name a printed one: a group whose name no page of its files prints takes code's name for
+    each file where that is printed, else ``Unattributed Records`` (never a name made from a file's name)."""
+    by: dict[str, list[str]] = {}
+    for f, p in out.items():
+        by.setdefault(p, []).append(f)
+    settled = dict(out)
+    for name, files in by.items():
+        if name == EX.UNATTRIBUTED or printed_name(name, files, text_of):
+            continue
+        for f in files:
+            settled[f] = first[f] if printed_name(first[f], [f], text_of) else EX.UNATTRIBUTED
+    return settled
+
+
+#: Words that make an exhibit list's provider a health system rather than one facility.
+SYSTEM_WORDS = re.compile(
+    r"(?i)\b(health ?systems?|healthcare|health care|health|medical group|network|physicians group)\b"
+)
+#: A firm groups at facility level only on this many of its own rows, this share of them facility rows.
+LEVEL_ROWS, FACILITY_SHARE = 6, 0.8
+
+
+def level_of(lists: list[list[str]]) -> dict[str, Any]:
+    """The level the firm groups exhibits at, counted from every exhibit list it has: each row's provider (its
+    description before the dates) a system's name or one facility's. Facility only when there are at least
+    LEVEL_ROWS rows and FACILITY_SHARE of them are facilities; otherwise system, as was delivered on the matters
+    of 2026-12-10. The counts go on the job's record."""
+    providers = [re.split(r" - \d{2}-\d{2}-\d{4}", row, maxsplit=1)[0] for rows in lists for row in rows]
+    system = sum(1 for p in providers if SYSTEM_WORDS.search(p))
+    facility = len(providers) - system
+    level = "facility" if len(providers) >= LEVEL_ROWS and facility >= FACILITY_SHARE * len(providers) else "system"
+    return {"level": level, "lists": len(lists), "system_rows": system, "facility_rows": facility}
 
 
 def _client(ctx: Ctx) -> list[str]:
@@ -243,24 +318,30 @@ def group_step(ctx: Ctx) -> Outcome:
     aliases = ctx.inputs().get("provider_aliases") or []
     canon = PR.Canon(aliases, "", str(ctx.inputs().get("provider_suffix") or ""))
     first, merged = code_providers(rows, entries, canon, text_of)
-    final, verdicts, spent, ran = dict(first), [], 0, False
+    final, verdicts, spent, ran, level = dict(first), [], 0, False, None
     if len(set(first.values())) > 1:
         shown = [{"file": f, "provider_now": p, "pages": [{"page": pg, "text": page_text(f, pg)[:SHOWN_CHARS]}
                   for pg in cited.get(f, [])[:SHOWN_PAGES]]} for f, p in first.items()]  # fmt: skip
-        listed = {"files": shown, "firm_exhibit_lists": firm_lists(ctx), "client": _client(ctx)}
+        lists = firm_lists(ctx)
+        level = level_of(lists)
+        listed = {"files": shown, "firm_exhibit_lists": lists, "group_level": level["level"], "client": _client(ctx)}
         kept = common.keep_json(ctx, "groups_in.json", listed)
         reply = ctx.work("group", common.brief("group", ctx.result_of("pages")["briefs"]),
                          reads=[common.ref(kept, "groups_in.json")], timeout_s=GROUP_TIMEOUT_S,
                          max_cost_micros=GROUP_CEILING_MICROS)  # fmt: skip
         spent, ran = common.usage(reply), True
         final, verdicts = checked(common.json_out(ctx, reply, "groups.json"), first, page_text, text_of)
-    bad = unsafe_names(sorted(set(final.values())), _client(ctx))
+        final = settled_names(final, first, text_of)
+    # Every name the job saw, the agent's refused ones too: a form's title or the client's name in any of them
+    # holds the job (a confidentiality check, never a quiet fallback).
+    asked = {str(v["name"]) for v in verdicts if v.get("name")}
+    bad = unsafe_names(sorted(set(final.values()) | set(first.values()) | asked), _client(ctx))
     if bad:
         ctx.save({"unsafe": len(bad)})  # a count only: the names themselves may be the client's
         return NeedHelp(UNSAFE, tried=f"{len(bad)} provider names hold the client's name or a form's title")
-    return Done({"file_provider": final, "code_merges": merged, "groups": verdicts, "agent_ran": ran,
-                 "usage_micros": spent})  # fmt: skip
+    return Done({"file_provider": final, "file_first": first, "code_merges": merged, "groups": verdicts,
+                 "agent_ran": ran, "level": level, "usage_micros": spent})  # fmt: skip
 
 
 __all__ = ["FORM_TITLE", "GROUP_CEILING_MICROS", "UNSAFE", "checked", "code_providers", "firm_lists",
-           "group_step", "unsafe_names"]  # fmt: skip
+           "group_step", "level_of", "printed_name", "settled_names", "unsafe_names"]  # fmt: skip

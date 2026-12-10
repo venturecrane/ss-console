@@ -258,6 +258,9 @@ def exhibits_step(ctx: Ctx) -> Outcome:
         start = max([exhibits.first_number(names), *(n + 1 for n in listed)])
     whole = {f["file"]: [int(p["page"]) for p in f["pages"]] for f in ctx.result_of("pages")["inventory"]}
     # Each file's provider as the group step settled it: code's first pass, the agent's checked groups.
-    provider = ctx.result_of("group")["file_provider"]
+    grouped = ctx.result_of("group")
     billing = ctx.result_of("cite")["billing"]
-    return Done(exhibits.make(ctx, _matter(ctx), rows, written(ctx)["entries"], whole, start, provider, billing))
+    entries = written(ctx)["entries"]
+    made = exhibits.make(ctx, _matter(ctx), rows, entries, whole, start, grouped["file_provider"], billing,
+                         grouped.get("file_first"))  # fmt: skip
+    return Done(made)

@@ -70,3 +70,28 @@ def test_every_account_used_up_is_usage_limit_with_nothing_made(tmp_path: Path) 
     reply, accounts = _run(tmp_path, "C B A")
     assert reply.error_code == "usage_limit" and reply.files == []
     assert [a for a, _ in accounts.marked] == ["C", "B", "A"]
+
+
+def test_the_default_agent_is_unmetered_and_never_sees_a_metered_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # 2026-12-10: subscription runs recorded notional dollars in the ledger: CliWorker never said metered = False.
+    from workrunner.ports.worker import metered
+    from workrunner_adapters import worker_cli
+
+    seen: list[dict[str, str] | None] = []
+
+    def execute(argv, stdin, cwd, timeout_s, env=None):  # type: ignore[no-untyped-def]
+        seen.append(env)
+        return 0, "{}"
+
+    monkeypatch.setattr(worker_cli, "_execute", execute)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-a-real-key")
+    task = {"out_dir": str(tmp_path / "out"), "inputs_dir": str(tmp_path), "brief": "b", "reads": [],
+            "limits": {"timeout_s": 60, "max_cost_micros": 1_000_000}}  # fmt: skip
+    (tmp_path / "out").mkdir()
+    worker = worker_cli.CliWorker(None)
+    assert metered(worker) is False
+    worker._once(task, None)  # type: ignore[arg-type]
+    assert seen[0] is not None and "ANTHROPIC_API_KEY" not in seen[0]
+    assert metered(worker_cli.CliWorker("some-wrapper --flag")) is True  # a command as written may bill anything

@@ -98,26 +98,113 @@ def test_a_form_title_with_the_clients_name_holds_the_job_and_nothing_is_filed(
     assert "Whitcombe" not in outcome.tried and ctx.effects == []
 
 
-def test_the_firms_own_exhibit_lists_reach_the_grouping_run_and_a_system_level_group_is_used(
-    tmp_path: Path, monkeypatch: Any
-) -> None:
+def test_the_firms_own_exhibit_lists_set_the_level_the_grouping_run_is_given(tmp_path: Path, monkeypatch: Any) -> None:
     ctx = s.Ctx(tmp_path)
     (tmp_path / "examples").mkdir()
-    listed = [["1", "Saguaro Health System - 01-02-2024 - 03-04-2024 (Medical Records)"]]
-    (tmp_path / "examples" / "Example chronology.docx").write_bytes(s.short_form_docx([], listed))
+    rows = [[str(n), f"Clinic {c} - 01-02-2024 - 03-04-2024 (Medical Records)"] for n, c in enumerate("ABCDEF", 1)]
+    (tmp_path / "examples" / "Example chronology.docx").write_bytes(s.short_form_docx([], rows))
+    seen: list[dict[str, Any]] = []
+    real = s.group_answer
 
-    def system(kept: dict[str, bytes]) -> dict[str, Any]:
-        shown = json.loads(kept["groups_in.json"])
-        assert shown["firm_exhibit_lists"] == [[listed[0][1]]]
-        first = {f["file"]: f for f in shown["files"]}
-        ortho = [f for f in first if f.startswith("Saguaro")]
-        return {"groups": [
-            {"name": "Saguaro Health System", "files": [{"file": f, "evidence": [{"page": 1, "text": "Saguaro Valley"}]} for f in ortho]},
-            *({"name": f["provider_now"], "files": [{"file": n}]} for n, f in first.items() if n not in ortho),
-        ]}  # fmt: skip
+    def spy(kept: dict[str, bytes]) -> dict[str, Any]:
+        seen.append(json.loads(kept["groups_in.json"]))
+        return real(kept)
 
-    monkeypatch.setattr(s, "group_answer", system)
+    monkeypatch.setattr(s, "group_answer", spy)
     assert s.run(ctx)[0] == "file"
-    names = [e["name"] for e in ctx.effects if e["name"].startswith("Exhibit")]
-    assert names[0].startswith("Exhibit 1 - Saguaro Health System - ")
-    assert ctx.results["group"]["groups"][0]["accepted"] is True
+    assert seen[0]["firm_exhibit_lists"] == [[r[1] for r in rows]] and seen[0]["group_level"] == "facility"
+    assert ctx.results["group"]["level"] == {"level": "facility", "lists": 1, "system_rows": 0, "facility_rows": 6}
+
+
+# -- the proof at f92c81489 on 202924 and 201143 (2026-12-10) ----------------------------------------------------
+
+COMPANY = {"A.pdf": "Desert Imaging, Inc.", "B.pdf": "Desert Imaging, Inc."}  # code merged "Inc." and "Inc"
+COMPANY_PAGES = {
+    ("A.pdf", 1): "Desert Imaging, Inc. MRI report.",
+    ("B.pdf", 1): "Desert Imaging, Inc CT report. Read at Saguaro Radiology Partners.",
+}
+
+
+def _cp(file: str, page: int) -> str:
+    return COMPANY_PAGES.get((file, page), "")
+
+
+def _ct(file: str) -> str:
+    return " ".join(t for (f, _p), t in COMPANY_PAGES.items() if f == file)
+
+
+def test_codes_merge_is_a_floor_the_agent_cannot_split_without_two_providers_printed() -> None:
+    split = {"groups": [{"name": "Desert Imaging, Inc.", "files": [{"file": "A.pdf"}]},
+                        {"name": "Desert Imaging, Inc", "files": [{"file": "B.pdf"}]}]}  # fmt: skip
+    got, verdicts = PG.checked(split, COMPANY, _cp, _ct)
+    assert got["A.pdf"] == got["B.pdf"] and verdicts[-1]["why"].startswith("code's merge kept")
+    printed = {"groups": [
+        {"name": "Desert Imaging, Inc.", "files": [{"file": "A.pdf", "evidence": [{"page": 1, "text": "Desert Imaging, Inc. MRI"}]}]},
+        {"name": "Saguaro Radiology Partners", "files": [{"file": "B.pdf", "evidence": [{"page": 1, "text": "Read at Saguaro Radiology Partners"}]}]},
+    ]}  # fmt: skip
+    got, _v = PG.checked(printed, COMPANY, _cp, _ct)
+    assert got == {"A.pdf": "Desert Imaging, Inc.", "B.pdf": "Saguaro Radiology Partners"}
+
+
+def test_a_name_taken_from_a_file_name_is_refused_and_code_keeps_a_printed_one() -> None:
+    first = {"SCAN_0042 Study 2024-03-01.pdf": "Desert Imaging"}
+    pages = {"SCAN_0042 Study 2024-03-01.pdf": "Desert Imaging. Lumbar MRI."}
+    renamed = {"groups": [{"name": "SCAN_0042 Study", "files": [{"file": "SCAN_0042 Study 2024-03-01.pdf"}]}]}
+    got, verdicts = PG.checked(renamed, first, lambda f, p: pages.get(f, ""), lambda f: pages.get(f, ""))
+    assert got == first and verdicts[0]["why"] == "its name is not printed on its files' pages"
+    # code's own first pass named it from the file: no page prints it, so it is not a provider name either
+    unprinted = {"SCAN_0042 Study 2024-03-01.pdf": "Scan 0042 Study"}
+    assert PG.settled_names(unprinted, unprinted, lambda f: pages.get(f, "")) == {
+        "SCAN_0042 Study 2024-03-01.pdf": "Unattributed Records"
+    }
+
+
+def test_an_agent_named_group_is_dated_from_the_visits_in_its_files() -> None:
+    from packs.law_ca.chronology import exhibits
+
+    entries = [
+        {"id": "x1", "provider": "Clinic X", "date": None, "cites": [{"file": "X Notes.pdf", "page": 1}]},
+        {"id": "x2", "provider": "Clinic X", "date": "2025-02-01", "cites": [{"file": "X Old.pdf", "page": 1}]},
+    ]
+    rows = [{"entries": ["x1"], "date": None, "cites": entries[0]["cites"]}]
+    agent = {"X Notes.pdf": "Clinic X Medical Group"}
+    (planned,) = exhibits.plan(rows, entries, {}, agent, None, {"X Notes.pdf": "Clinic X"})
+    assert planned["provider"] == "Clinic X Medical Group" and planned["dates"] == ["2025-02-01"]
+
+
+def test_code_never_merges_on_a_phone_printed_across_providers() -> None:
+    from packs.law_ca.chronology import provider_merge as PM
+
+    names = ["Banner Hospital", "Banner Pediatric Clinic", "Banner Urgent Care"]
+    files = {n: [f"{n}.pdf"] for n in names}
+    printed = {f"{n}.pdf": f"{n}. Main line (602) 555-0100." for n in names}
+    into, merged = PM.merges(names, files, printed.get)
+    assert into == {n: n for n in names} and merged == []
+    two = {k: v for k, v in printed.items() if "Urgent" not in k}  # only two providers print it: a shared office
+    into, _m = PM.merges(names[:2], {n: files[n] for n in names[:2]}, two.get)
+    assert into["Banner Pediatric Clinic"] == into["Banner Hospital"]
+
+
+def test_an_unsafe_name_from_codes_first_pass_holds_the_job_too(tmp_path: Path) -> None:
+    ctx = s.Ctx(tmp_path)
+    assert s.run(ctx, until="cite")[0] == "cite"
+    for e in ctx.results["measure"]["entries"]:
+        e["provider"] = "HIPAA Authorization"  # every visit names a form's title as its provider
+    step, outcome = s.run(ctx)
+    assert step == "group" and isinstance(outcome, NeedHelp) and outcome.stop_code == PG.UNSAFE and ctx.effects == []
+
+
+def test_the_level_is_counted_from_every_exhibit_list_and_system_unless_clearly_facility() -> None:
+    facility = [[f"Clinic {n} - 01-02-2024 (Medical Records)" for n in "ABC"], ["Imaging D - 01-02-2024 (x)",
+                "PT E - 01-02-2024 (x)", "Hospital F - 01-02-2024 (x)"]]  # fmt: skip
+    assert PG.level_of(facility) == {"level": "facility", "lists": 2, "system_rows": 0, "facility_rows": 6}
+    assert PG.level_of(facility[:1])["level"] == "system"  # too few rows to tell
+    mixed = [*facility, ["Banner Health - 01-02-2024 (x)", "Honor Health - 01-02-2024 (x)"]]
+    assert PG.level_of(mixed) == {"level": "system", "lists": 3, "system_rows": 2, "facility_rows": 6}
+
+
+def test_the_group_step_records_the_level_and_its_counts(tmp_path: Path) -> None:
+    ctx = s.Ctx(tmp_path)
+    assert s.run(ctx)[0] == "file"
+    assert ctx.results["group"]["level"] == {"level": "system", "lists": 0, "system_rows": 0, "facility_rows": 0}
+    assert json.loads(ctx.given["group"]["groups_in.json"])["group_level"] == "system"

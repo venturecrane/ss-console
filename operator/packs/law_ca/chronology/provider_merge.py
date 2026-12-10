@@ -15,7 +15,8 @@ has seen). Two provider names of one matter are merged when:
   address or the same treating physician. A sub-brand of a system, a location written without a separator and a
   misspelling merge this way, each on evidence read from the pages.
 
-Names merely alike, with nothing printed in common, stay apart. Every merge is recorded with its rule and the
+A phone number printed on a third provider's pages too is a system line and joins nothing. Names merely alike,
+with nothing printed in common, stay apart. Every merge is recorded with its rule and the
 evidence it rests on.
 """
 
@@ -154,6 +155,11 @@ def merges(
                 join(a, b, "same_name", " ".join(same[0]) + " (printed on both)")
                 continue
             shared = sorted(printed(a) & printed(b)) if related(a, b) else []
+            # A phone printed on a third provider's pages is a system line (a health system's main number on a
+            # hospital's and a pediatric clinic's pages, 2026-12-10): it joins nothing. An address or a
+            # physician still does.
+            others = [n for n in order if n not in (a, b)]
+            shared = [x for x in shared if not x.startswith("phone:") or not any(x in printed(n) for n in others)]
             if shared:
                 join(a, b, "same_evidence", shared[0])
     groups: dict[str, list[str]] = {}
