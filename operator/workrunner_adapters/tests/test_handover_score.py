@@ -68,7 +68,9 @@ def test_one_miss_fails_the_piece(tmp_path, merged, over) -> None:
     assert handover_score.main([str(tmp_path)]) == 1
 
 
-def test_while_the_shared_check_is_unmerged_every_original_is_refused_and_it_says_so(tmp_path) -> None:
+def test_while_the_shared_check_is_unmerged_every_original_is_refused_and_it_says_so(tmp_path, monkeypatch) -> None:
+    """The pack supplies neither part (as before #4496 and #4508 merge), whatever has merged since."""
+    monkeypatch.setattr(checks_mod, "pack_checks", lambda pack, ex: Checks())
     _case(tmp_path, "c1")
     counts = handover_score.score(tmp_path, "law_ca")
     assert counts["originals_refused"] == 1 and not handover_score.passed(counts)
