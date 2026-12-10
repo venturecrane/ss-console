@@ -152,6 +152,111 @@ def _rows(data: Path, only: frozenset[str] | None) -> list[dict[str, Any]]:
     return rows if only is None else [r for r in rows if str(r.get("id")) in only]
 
 
+def _wanted(data: Path, rows: list[dict[str, Any]], st: _Store, matter_id: str) -> list[tuple[dict[str, Any], int]]:
+    """Each queued page not yet read; a page the store holds is written from it here and not wanted."""
+    import pymupdf
+
+    want: list[tuple[dict[str, Any], int]] = []
+    for r, pages in _todo(rows):
+        have = _done(data, r["id"])
+        with pymupdf.open(r["source_path"]) as doc:
+            count = len(doc)
+        for n in pages:
+            if n not in have and n <= count:
+                hit = st.store.get(st.sha(r), n, st.method, matter_id)
+                if hit is not None:
+                    append_jsonl(data / "partial" / f"{r['id']}.jsonl", {"page": n, "text": hit})
+                    continue
+                want.append((r, n))
+    return want
+
+
+class _Reader:
+    """The wanted pages read one at a time (or queued in a batch), each reading written to its page and to
+    every page that carries the same image."""
+
+    def __init__(self, data: Path, st: _Store, doorway: Any, model: str, log: Callable[[str], None], matter_id: str):
+        self.data, self.st, self.doorway, self.model, self.log, self.matter = data, st, doorway, model, log, matter_id
+        self.twins = repeats.ImageTwins()
+
+    def write(self, r: dict[str, Any], n: int, text: str, stop: str | None) -> None:
+        """One page's reading, stored only when the model finished it
+        (``stop``: its stop reason)."""
+        append_jsonl(self.data / "partial" / f"{r['id']}.jsonl", {"page": n, "text": text})
+        self.st.store.put(self.st.sha(r), n, self.st.method, text, self.matter, stop_reason=stop)
+
+    def keep(self, r: dict[str, Any], n: int, text: str, stop: str | None) -> None:
+        """The reading, written to the page and to every page with its image."""
+        for row, page in self.twins.landed(r, n, text, stop):
+            self.write(row, page, text, stop)
+
+    def pictures(self, want: list[tuple[dict[str, Any], int]]) -> Any:
+        """Each page to read with its picture, rendered as it is pulled; a page
+        whose image was already pulled is written from that page's reading
+        (now, or when it lands) and never sent."""
+        with page_images.Pages(self.log) as pg:
+            for r, n in want:
+                b64 = pg.image(r["source_path"], n, str(r["name"]))
+                first, read = self.twins.see(r, n, b64)
+                if first:
+                    yield r, n, b64
+                elif read is not None:
+                    self.write(r, n, *read)
+
+    def one(self, job: tuple[dict[str, Any], int, str]) -> None:
+        r, n, b64 = job
+        item = page_item(r, n, b64)
+        try:
+            res = self.doorway.call(
+                "vision",
+                model=self.model,
+                system=SYSTEM,
+                messages=item.messages,
+                max_tokens=MAX_TOKENS,
+                effort="",
+                custom_id=item.custom_id,
+            )
+            text, stop = (REFUSED if res.stop_reason == "refusal" else res.text), res.stop_reason
+        except LimitHold:
+            raise
+        except Exception as exc:  # noqa: BLE001 - a page that will not transcribe is marked, never dropped
+            self.log(f"  {str(r['name'])[:30]} p{n}: {str(exc)[:200]}")
+            text, stop = FAILED, None
+        self.keep(r, n, text, stop)
+
+    def read(self, want: list[tuple[dict[str, Any], int]], concurrency: int) -> int:
+        """Read every wanted page; the count of pages still in the batch queue (0 when none is)."""
+        pending = 0
+        try:
+            if "vision" in getattr(self.doorway, "batch_stages", ()):
+                groups = page_images.byte_groups(self.pictures(want), lambda job: len(job[2]))
+                for group in groups:
+                    pending += _queued(self.data, self.doorway, self.model, group, self.keep, self.log)
+                    if pending:  # the queue is slow: stop here, the resume collects it before sending more
+                        groups.close()
+                        break
+            else:
+                page_images.stream_pool(self.pictures(want), self.one, concurrency)
+        finally:
+            repeats.save(self.data, "scanned", self.twins.record(), add=True)
+            if self.twins.count:
+                self.log(f"transcribe: {self.twins.count} page(s) carried the same image as a page read once")
+        return pending
+
+
+def _merged(data: Path, rows: list[dict[str, Any]], only: frozenset[str] | None) -> list[str]:
+    """Each document's text with its read pages merged in; the names, kept in ``transcribed.json`` on a full run."""
+    machine = []
+    for r, _pages in _todo(rows):
+        have = _done(data, r["id"])
+        tp = Path(r["text_path"])
+        tp.write_text(_merge(tp.read_text(encoding="utf-8"), have, int(r.get("pages") or 1)), encoding="utf-8")
+        machine.append(str(r["name"]))
+    if only is None:
+        (data / "transcribed.json").write_text(json.dumps(machine, indent=1), encoding="utf-8")
+    return machine
+
+
 def run(
     data: Path,
     doorway: Any,
@@ -173,98 +278,15 @@ def run(
     documents, early (the drafting finder's scans, ``served_plan``); their pages
     are checkpointed as any page is, so the full run later pays nothing for
     them, and ``transcribed.json`` is left for that run to write."""
-    import pymupdf
-
     rows = _rows(data, only)
     (data / "partial").mkdir(parents=True, exist_ok=True)
     st = _Store(lane, model, matter_id, log, record_to)
-    want: list[tuple[dict[str, Any], int]] = []
-    for r, pages in _todo(rows):
-        have = _done(data, r["id"])
-        with pymupdf.open(r["source_path"]) as doc:
-            count = len(doc)
-        for n in pages:
-            if n not in have and n <= count:
-                hit = st.store.get(st.sha(r), n, st.method, matter_id)
-                if hit is not None:
-                    append_jsonl(data / "partial" / f"{r['id']}.jsonl", {"page": n, "text": hit})
-                    continue
-                want.append((r, n))
+    want = _wanted(data, rows, st, matter_id)
     log(f"transcribe: {len(want)} page(s) to render and read, one at a time")
-
-    def write(r: dict[str, Any], n: int, text: str, stop: str | None) -> None:
-        """One page's reading, stored only when the model finished it
-        (``stop``: its stop reason)."""
-        append_jsonl(data / "partial" / f"{r['id']}.jsonl", {"page": n, "text": text})
-        st.store.put(st.sha(r), n, st.method, text, matter_id, stop_reason=stop)
-
-    twins = repeats.ImageTwins()
-
-    def keep(r: dict[str, Any], n: int, text: str, stop: str | None) -> None:
-        """The reading, written to the page and to every page with its image."""
-        for row, page in twins.landed(r, n, text, stop):
-            write(row, page, text, stop)
-
-    def pictures() -> Any:
-        """Each page to read with its picture, rendered as it is pulled; a page
-        whose image was already pulled is written from that page's reading
-        (now, or when it lands) and never sent."""
-        with page_images.Pages(log) as pg:
-            for r, n in want:
-                b64 = pg.image(r["source_path"], n, str(r["name"]))
-                first, read = twins.see(r, n, b64)
-                if first:
-                    yield r, n, b64
-                elif read is not None:
-                    write(r, n, *read)
-
-    def one(job: tuple[dict[str, Any], int, str]) -> None:
-        r, n, b64 = job
-        item = page_item(r, n, b64)
-        try:
-            res = doorway.call(
-                "vision",
-                model=model,
-                system=SYSTEM,
-                messages=item.messages,
-                max_tokens=MAX_TOKENS,
-                effort="",
-                custom_id=item.custom_id,
-            )
-            text, stop = (REFUSED if res.stop_reason == "refusal" else res.text), res.stop_reason
-        except LimitHold:
-            raise
-        except Exception as exc:  # noqa: BLE001 - a page that will not transcribe is marked, never dropped
-            log(f"  {str(r['name'])[:30]} p{n}: {str(exc)[:200]}")
-            text, stop = FAILED, None
-        keep(r, n, text, stop)
-
-    pending = 0
-    try:
-        if "vision" in getattr(doorway, "batch_stages", ()):
-            groups = page_images.byte_groups(pictures(), lambda job: len(job[2]))
-            for group in groups:
-                pending += _queued(data, doorway, model, group, keep, log)
-                if pending:  # the queue is slow: stop here, the resume collects it before sending more
-                    groups.close()
-                    break
-        else:
-            page_images.stream_pool(pictures(), one, concurrency)
-    finally:
-        repeats.save(data, "scanned", twins.record(), add=True)
-        if twins.count:
-            log(f"transcribe: {twins.count} page(s) carried the same image as a page read once")
+    pending = _Reader(data, st, doorway, model, log, matter_id).read(want, concurrency)
     if pending:
         raise BatchPending(
             f"{pending} page(s) are still in the batch queue; a resume collects them, nothing is paid twice"
         )
     st.store.flush()
-    machine = []
-    for r, pages in _todo(rows):
-        have = _done(data, r["id"])
-        tp = Path(r["text_path"])
-        tp.write_text(_merge(tp.read_text(encoding="utf-8"), have, int(r.get("pages") or 1)), encoding="utf-8")
-        machine.append(str(r["name"]))
-    if only is None:
-        (data / "transcribed.json").write_text(json.dumps(machine, indent=1), encoding="utf-8")
-    return machine
+    return _merged(data, rows, only)

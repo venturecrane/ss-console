@@ -33,7 +33,7 @@ import json
 import re
 import threading
 from pathlib import Path
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
 from .. import llm, unopened
@@ -299,6 +299,62 @@ def _image_bytes(item: llm.Item) -> int:
     return sum(len(b["source"]["data"]) for b in item.messages[0]["content"] if b.get("type") == "image")
 
 
+Finish = Callable[[int, dict[str, Any], dict[str, Any]], None]
+
+
+def _read_live(sr: StageRun, reader: _Reader, pending: list[tuple[int, Any]], count: int, finish: Finish) -> None:
+    """Each pending document read call by call, its pages rendered as each is read."""
+    for i, t in pending:
+        imgs, n, locked = render_doc(t["path"])
+        sr.log(f"[{i}/{count}] {n:>3}pp  {t['name'][:56]}" + (LOCKED_NOTE if locked else ""))
+        if locked:
+            finish(i, t, locked_record(t["name"], n))
+            continue
+        finish(i, t, reader.read_doc(t["name"], imgs, n))
+        if isinstance(imgs, DocPages):
+            imgs.close()
+
+
+def _read_batched(
+    sr: StageRun, reader: _Reader, pending: list[tuple[int, Any]], count: int, total: int, finish: Finish
+) -> None:
+    """Ranges are rendered as they are pulled and sent in groups of at most
+    page_images.GROUP_B64_BUDGET bytes, one group held at a time; a
+    document is finished once every one of its first-level ranges has
+    come back, and its retries render again (``DocPages``)."""
+    first: dict[int, dict] = {}
+    open_docs: list[tuple[int, dict[str, Any], Any, int]] = []
+
+    def ranges() -> Iterator[llm.Item]:
+        for i, t in pending:
+            imgs, n, locked = render_doc(t["path"])
+            if locked:
+                sr.log(f"[{i}/{total}] {n:>3}pp  {t['name'][:56]}{LOCKED_NOTE}")
+                finish(i, t, locked_record(t["name"], n))
+                continue
+            first[i] = {}
+            open_docs.append((i, t, imgs, n))
+            for s, e in first_ranges(n):
+                yield llm.Item(
+                    custom_id=range_id(i, t["name"], s, e),
+                    messages=range_messages(imgs, t["name"], s, e),
+                    meta={"idx": i, "name": t["name"], "range": (s, e)},
+                )
+
+    def finish_answered() -> None:
+        while open_docs and len(first[open_docs[0][0]]) == len(first_ranges(open_docs[0][3])):
+            i, t, imgs, n = open_docs.pop(0)
+            sr.log(f"[{i}/{count}] {n:>3}pp  {t['name'][:56]}")
+            finish(i, t, reader.read_doc(t["name"], imgs, n, first=first.pop(i)))
+            imgs.close()
+
+    for group in page_images.byte_groups(ranges(), _image_bytes):
+        sr.log(f"batch: {len(group)} first-level range(s)")
+        reader.batch_items(group, first, sr.slug_dir / "batch")
+        finish_answered()
+    finish_answered()
+
+
 def run(sr: StageRun) -> int:
     d = sr.slug_dir
     spec = read_json(d / "billing_docs.json", [])
@@ -331,51 +387,9 @@ def run(sr: StageRun) -> int:
     # The page count is what the render measured, never a field off the spec:
     # billing_docs.json carries {id, name, path} and nothing else.
     if "billing" not in sr.doorway.batch_stages:
-        for i, t in pending:
-            imgs, n, locked = render_doc(t["path"])
-            sr.log(f"[{i}/{len(todo)}] {n:>3}pp  {t['name'][:56]}" + (LOCKED_NOTE if locked else ""))
-            if locked:
-                finish(i, t, locked_record(t["name"], n))
-                continue
-            finish(i, t, reader.read_doc(t["name"], imgs, n))
-            if isinstance(imgs, DocPages):
-                imgs.close()
+        _read_live(sr, reader, pending, len(todo), finish)
     else:
-        # Ranges are rendered as they are pulled and sent in groups of at most
-        # page_images.GROUP_B64_BUDGET bytes, one group held at a time; a
-        # document is finished once every one of its first-level ranges has
-        # come back, and its retries render again (``DocPages``).
-        first: dict[int, dict] = {}
-        open_docs: list[tuple[int, dict[str, Any], Any, int]] = []
-
-        def ranges() -> Iterator[llm.Item]:
-            for i, t in pending:
-                imgs, n, locked = render_doc(t["path"])
-                if locked:
-                    sr.log(f"[{i}/{total}] {n:>3}pp  {t['name'][:56]}{LOCKED_NOTE}")
-                    finish(i, t, locked_record(t["name"], n))
-                    continue
-                first[i] = {}
-                open_docs.append((i, t, imgs, n))
-                for s, e in first_ranges(n):
-                    yield llm.Item(
-                        custom_id=range_id(i, t["name"], s, e),
-                        messages=range_messages(imgs, t["name"], s, e),
-                        meta={"idx": i, "name": t["name"], "range": (s, e)},
-                    )
-
-        def finish_answered() -> None:
-            while open_docs and len(first[open_docs[0][0]]) == len(first_ranges(open_docs[0][3])):
-                i, t, imgs, n = open_docs.pop(0)
-                sr.log(f"[{i}/{len(todo)}] {n:>3}pp  {t['name'][:56]}")
-                finish(i, t, reader.read_doc(t["name"], imgs, n, first=first.pop(i)))
-                imgs.close()
-
-        for group in page_images.byte_groups(ranges(), _image_bytes):
-            sr.log(f"batch: {len(group)} first-level range(s)")
-            reader.batch_items(group, first, d / "batch")
-            finish_answered()
-        finish_answered()
+        _read_batched(sr, reader, pending, len(todo), total, finish)
     sr.log(f"{tin:,} input / {tout:,} output tokens")
     gaps = write_gaps(sr, read_jsonl(outp))
     if gaps:
