@@ -54,7 +54,7 @@ Handler = Callable[[BrokerContext, str, dict[str, Any], int, "int | None"], dict
 
 #: The job kinds whose reply the seat sends in the broker's words whatever the
 #: seat's switch says (the module docstring, 2026-11-05).
-CODE_SENT_KINDS = frozenset({"drafting_job"})
+CODE_SENT_KINDS = frozenset({"drafting_job", "handover_job"})
 
 
 def code_sent(kind: str, row: dict[str, Any] | None) -> bool:

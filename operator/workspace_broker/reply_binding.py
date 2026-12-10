@@ -115,21 +115,34 @@ from .reply_scheduled import casefile_subject as _casefile_subject, scheduled_re
 from .thread_answered import after_finish
 from .transmit_verbs import dispatch_transmit
 
-KINDS = ("casefile_job", "demand_job", "drafting_job", "litigation_job", "medchron_job", "negotiation_job", "note_job", "message")  # fmt: skip
+KINDS = ("casefile_job", "demand_job", "drafting_job", "handover_job", "litigation_job", "medchron_job", "negotiation_job", "note_job", "message")  # fmt: skip
 #: The job kinds: each binds on its own ledger with the same rules.
 JOB_KINDS = frozenset(
-    {"casefile_job", "demand_job", "drafting_job", "litigation_job", "medchron_job", "negotiation_job", "note_job"}
+    {
+        "casefile_job",
+        "demand_job",
+        "drafting_job",
+        "handover_job",
+        "litigation_job",
+        "medchron_job",
+        "negotiation_job",
+        "note_job",
+    }
 )
+#: The kinds that bind with no wake: their reply is sent in code by the broker's own ``job_note_send``,
+#: never by a gateway turn (a hand-over the firm's workspace delivered, handover_return.py).
+CODE_ONLY_KINDS = frozenset({"handover_job"})
 #: The kinds whose ledger carries its own reply mark (``mark_replied``): every
 #: job kind. The medchron ledger joined 2026-11-13: until then its once-only
 #: rested on the bound_replies claim alone, and a reply could go out twice.
-_LEDGER_MARKED_KINDS = frozenset(
-    {"casefile_job", "demand_job", "drafting_job", "litigation_job", "medchron_job", "negotiation_job", "note_job"}
-)
+_LEDGER_MARKED_KINDS = JOB_KINDS
 _NOUN = {
     "casefile_job": "case file",
     "demand_job": "demand",
     "drafting_job": "drafting",
+    # 2026-12-09: a request the firm's workspace finished (handover_return.py): one reply per hand-over,
+    # in code's words, to the sender of the email the seat recorded.
+    "handover_job": "hand-over",
     "litigation_job": "litigation status",
     "medchron_job": "chronology",
     "negotiation_job": "negotiation",
@@ -301,6 +314,10 @@ def _marking_ledger(broker: BrokerContext, kind: str) -> Any:
         return NoteLedger(str(broker.audit_db_path))
     if kind == "drafting_job":
         return _drafting_ledger(broker)
+    if kind == "handover_job":
+        from .handover_return import HandoverLedger  # handover_return imports nothing of this module
+
+        return HandoverLedger(str(broker.audit_db_path))
     if kind == "casefile_job":
         return casefile_ledger_of(broker)
     if kind == "demand_job":
@@ -476,6 +493,10 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
         found = request_email(ops, str(row["request_ref"] or ""))
         if found is not None:
             imid = found["internet_message_id"]
+            if kind == "handover_job":
+                # A hand-over row names its request email, not a person: the reply goes to that email's
+                # sender, who must still be someone this seat may answer (reply_refusal below).
+                expected_sender = found["sender"]
     elif kind == "message_graph":
         found = msgraph_lookup.received_by_graph_id(ops, ident)
     else:

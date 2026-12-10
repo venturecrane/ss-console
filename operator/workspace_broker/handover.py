@@ -66,6 +66,30 @@ REASONS = frozenset({CHANGE_TO_FILED, COULD_NOT_REPLY, UNFAMILIAR_REQUEST, JOB_S
 KIND_JOB_STOPPED = "drafting_job_stopped"
 KIND_MEDCHRON_STOPPED = "medchron_job_stopped"
 KIND_DEMAND_STOPPED = "demand_job_stopped"
+#: Row g (the design's section 1): a WORKSPACE recipe job that ended on one of its kind's own stops
+#: declared ``handover = true`` in its kind.toml (``workrunner_adapters/handover_stops.py``), opened by
+#: the workspace driver through ``handover_stop_open`` (``handover_return.py``). Never a job of the
+#: general kind itself (:data:`GENERAL_KIND`), and never a runner stop code (:data:`RUNNER_CODES`).
+KIND_WORKSPACE_STOPPED = "workspace_job_stopped"
+GENERAL_KIND = "as_asked"
+#: The runner's and the driver's own endings: a rerun or SMD fixes these, the firm's work does not.
+RUNNER_CODES = frozenset(
+    {
+        "work_failed",
+        "crash",
+        "wall_clock",
+        "memory_ceiling",
+        "claim_stale",
+        "no_progress",
+        "credential_in_output",
+        "kind_not_built",
+        "no_seat_token",
+        "canary_failed",
+        "checkout_stuck",
+        "shorter_than_held",
+    }
+)
+_STOP_CODE = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
 JOB_KINDS: dict[str, str] = {
     "drafting": KIND_JOB_STOPPED,
     "medchron": KIND_MEDCHRON_STOPPED,
@@ -226,8 +250,16 @@ def switched_on() -> frozenset[str]:
     return frozenset(lane_takers.authored_list(SWITCH_KEY)) & REASONS
 
 
+def workspace_stop_admitted(code: str) -> bool:
+    """Row g: a workspace recipe job's own declared stop, never a runner code nor a never-list code."""
+    return bool(_STOP_CODE.match(code)) and code not in RUNNER_CODES and not never_admitted({("x", code): ""})
+
+
 def reason_for(source: str, code: str) -> str:
     """The reason ``(source, code)`` is handed over for on this seat, or "" (today's path)."""
+    if source == KIND_WORKSPACE_STOPPED:
+        reason = JOB_STOPPED if workspace_stop_admitted(code) else ""
+        return reason if reason in switched_on() else ""
     reason = ADMITS.get((source, code), ("", ""))[0]
     return reason if reason and reason in switched_on() else ""
 
@@ -363,8 +395,11 @@ __all__ = [
     "ADMITS",
     "COULD_NOT",
     "DEADLINE",
+    "GENERAL_KIND",
     "KIND_JOB_STOPPED",
+    "KIND_WORKSPACE_STOPPED",
     "NEVER_CODES",
+    "RUNNER_CODES",
     "NEVER_WORDS",
     "REASONS",
     "SWITCH_KEY",
@@ -377,5 +412,6 @@ __all__ = [
     "row_values",
     "switched_on",
     "sweep",
+    "workspace_stop_admitted",
     "sweep_verb",
 ]

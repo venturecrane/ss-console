@@ -145,6 +145,11 @@ const EXPECTED_VERBS = [
   // The hand-over's clock on the seat (handover.py): each lane daemon's tick
   // ends rows past their deadline and pages. Root only.
   'handover_sweep',
+  // The hand-over's return from the firm's workspace (handover_return.py), root only.
+  'handover_row',
+  'handover_deliver',
+  'handover_end',
+  'handover_stop_open',
   'health',
   // ss-console#3423 increment 3: the help review's job outcomes, read-only and
   // counts-shaped (lane, state, hold class, request ref). Agent uid and root.
