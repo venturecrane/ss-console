@@ -16148,9 +16148,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -16395,9 +16393,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -16642,9 +16638,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -16850,9 +16844,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -16878,9 +16870,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -17084,9 +17074,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -17381,9 +17369,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -17409,9 +17395,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -17656,9 +17640,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -17859,9 +17841,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -17887,9 +17867,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -18169,9 +18147,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -18495,9 +18471,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -18523,9 +18497,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -18808,9 +18780,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -18882,9 +18852,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -19149,9 +19117,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -19404,9 +19370,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -19432,9 +19396,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -19679,9 +19641,7 @@
           {
             "job": {
               "cents": "int",
-              "clients": [
-                "str"
-              ],
+              "clients": ["str"],
               "covered_document_ids": "null",
               "covered_json": "null",
               "created_at": "str",
@@ -28119,9 +28079,7 @@
         {
           "job": {
             "cents": "int",
-            "clients": [
-              "str"
-            ],
+            "clients": ["str"],
             "covered_document_ids": "null",
             "covered_json": "null",
             "created_at": "str",
@@ -28147,9 +28105,7 @@
         {
           "job": {
             "cents": "int",
-            "clients": [
-              "str"
-            ],
+            "clients": ["str"],
             "covered_document_ids": "null",
             "covered_json": "null",
             "created_at": "str",
@@ -28175,9 +28131,7 @@
         {
           "job": {
             "cents": "int",
-            "clients": [
-              "str"
-            ],
+            "clients": ["str"],
             "covered_document_ids": "null",
             "covered_json": "null",
             "created_at": "str",
