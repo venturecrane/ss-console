@@ -1,27 +1,37 @@
 """No mark of ours inside a Word file or an Excel workbook a lane files: one check, one scrub, every route.
 
-A firm's document is the firm's. Nothing in it may name SMD, our domain, our tools or our internal ids,
-in ANY part of the file, not only the words a reader sees: shape and drawing names, style names, bookmarks,
-field codes, headers and footers, custom XML and the document properties (author, company, last modified
-by, comments) travel with the file into the firm's system and out to opposing counsel. A real brief carried
-"SMD Pleading Line Numbers" as the name of its line-number box (2026-12-09), and an index of exhibits
-carried our file ids in its text (#4496).
+A firm's document is the firm's. Nothing of ours may ride in it, in ANY part of the file, not only the words
+a reader sees: shape and style names, field codes, headers and footers and the document properties travel
+with the file into the firm's system and out to opposing counsel. A real brief carried "SMD Pleading Line
+Numbers" as the name of its line-number box (2026-12-09), and an index of exhibits carried our file ids in
+its text (#4496).
 
-* :func:`marks_in` lists every mark in a ``.docx``: the part, where in it, and the words found.
+A mark is ours only in the form our own writers give it (2026-12-10: a $0 proof on 19 real files held four
+for marks that were not ours, and three of seven untouched firm library examples the same way). The firm's
+own automation writes GUIDs and ids into its documents (document variables, a merge field's data source,
+bookmarks), and a person may be named Claude; so no broad pattern is read, only:
+
+* our domain and handles (:data:`HANDLES`), wherever they stand;
+* the old head our writers gave the names of the styles and shapes they made (:data:`OLD_NAME_HEAD`), in a
+  style's or a drawn shape's name only, DrawingML and VML alike;
+* the whole value of a document property our writers or their libraries write (:data:`MAKER_VALUES`);
+* our ids in the words a reader sees, in the forms our writers emit them (:data:`OUR_IDS`).
+
+* :func:`marks_in` lists every mark: the part, where in it, and the words found.
 * :func:`scrub` fixes the marks that are ours to fix without touching a word the firm reads: the document
-  properties (blanked), a custom property of ours (removed), a drawing's name (the mark taken out of it),
-  and the role styles our starter once named after us (renamed, :data:`RENAMED_STYLES`). A file with
-  nothing to fix comes back byte for byte.
+  properties (blanked), a custom property of ours (removed), a drawn shape's name in DrawingML and in its
+  VML fallback (:data:`RENAMED_SHAPES`, or the mark taken out of it), and the role styles our starter once
+  named after us (:data:`RENAMED_STYLES`). A file with nothing to fix comes back byte for byte.
 * :func:`left_after_scrub` is what a filing holds on: the marks :func:`scrub` cannot fix (the document's
-  text, a style or bookmark name), each one a defect in the code that made the file, held with
-  :data:`CODE`.
+  words, a style's name), each one a defect in the code that made the file, held with :data:`CODE`.
 
-An Excel workbook (a billing worksheet, a litigation list) is read the same way in its properties (creator,
-last modified by, company) and its sheet and defined names; its cells are the firm's data and are not read.
+An Excel workbook (a billing worksheet, a litigation list) is read in its properties and its sheet and
+defined names (for our handles only: a sheet named for a person is the firm's); its cells are the firm's
+data and are not read.
 
 Used by the seat's filing (``jobs/filing.py``, every lane that files a new file or a new version) and by
 the workspace route's own code check (``packs/law_ca/documents/code_checks.py``). Stdlib only, as the
-whole package is.
+whole package is; every part is read with ``safe_xml``, which expands and fetches nothing.
 """
 
 from __future__ import annotations
@@ -29,35 +39,18 @@ from __future__ import annotations
 import io
 import re
 
-# nosemgrep: python.lang.security.use-defused-xml.use-defused-xml - only _part_marks parses, and it refuses any DTD or entity declaration before parsing (_DECLARES), so expat expands no entity; the contract is stdlib only, so defusedxml is not available here
-import xml.etree.ElementTree as ET
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass
+
+from records_contract import safe_xml
 
 #: The stop code a filing holds with when a mark is left that code cannot scrub.
 CODE = "internal_mark_in_file"
 
-#: Our name, domain and tools, wherever they stand in the file. "SMD" as a word or a word's head ("SMD Body",
-#: "SMDBody", "smd-starter-template"); never inside another word ("ASMD", "smdx").
-_OURS = (
-    r"(?i:smd\.services|smdurgan|venturecrane|hermes-smd|python-docx|docx4j|workrunner)"
-    r"|(?<![A-Za-z0-9])(?:SMD(?![a-z0-9])|[Ss]md(?![A-Za-z0-9]))"
-)
-OURS = re.compile(_OURS)
-#: Words that are ours only where they name the file's maker, never in the firm's own sentences (a brief may
-#: speak of "the operator of the vehicle" or cite a case against a company): document properties and the
-#: names of shapes, styles and bookmarks.
-_MAKERS = r"|(?i:(?<![a-z])operator(?![a-z])|(?<![a-z])claude(?![a-z])|anthropic|hermes|openpyxl)"
-OURS_AS_MAKER = re.compile(_OURS + _MAKERS)
-#: Our own ids as the runner and the seat write them, as whole words: a GUID, a 12 to 64 character
-#: lowercase hex (a case-system file id, a sha256 or a prefix of one) and a ULID (a job id). A hex or ULID
-#: word must mix letters and digits, so a Bates number, a date or a word in capitals is never one. The one
-#: home of this pattern: the workspace route's visible-text id check (#4496, ``code_checks``) imports it.
-INTERNAL_ID = re.compile(
-    r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
-    r"|\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{12,64}\b"
-    r"|\b(?=[0-9A-Z]*[A-Z])(?=[0-9A-Z]*[0-9])[0-7][0-9A-HJKMNP-TV-Z]{25}\b"
-)
+#: Our domain and handles: strings that exist in a file only because of us, wherever they stand (a workbook's
+#: cells excepted, which are the firm's data and never read).
+HANDLES = re.compile(r"(?i:smd\.services|smdurgan|venturecrane|hermes-smd)|\bSMD Services\b")
 
 #: The role styles the renderer's starter once named after us, each with its plain name now (the renderer's
 #: ``NAMED_STYLES``). A template filed from that starter still carries them, and so does every document
@@ -72,18 +65,62 @@ RENAMED_STYLES: dict[str, str] = {
     "SMD Caption": "Case Caption",
     "SMD Signature": "Signature Block",
 }
+#: The shapes our pleading paper draws, the old name each carried and its plain name now. The one home of
+#: these names: ``jobs/drafting/pleading.py`` draws the new names and reads the old ones as its own paper.
+#: Word saves each shape twice, as DrawingML (``wp:docPr/@name``) and as a VML fallback (``v:shape/@id``,
+#: ``@alt``, ``@title``); :func:`scrub` renames both.
+RENAMED_SHAPES: dict[str, str] = {
+    "SMD Pleading Line Numbers": "Pleading Line Numbers",
+    "SMD Pleading Left Rule 1": "Pleading Rule Left 1",
+    "SMD Pleading Left Rule 2": "Pleading Rule Left 2",
+    "SMD Pleading Right Rule": "Pleading Rule Right",
+}
+#: The head our writers gave every style and shape they named before the rename (each old name above starts
+#: so; the test pins it): "SMD Body", styleId "SMDBody", "SMD Pleading Line Numbers". Read only in the name
+#: of a style or a drawn shape, never in the firm's words (SMD is also a provider's or a diagnosis's letters).
+OLD_NAME_HEAD = "SMD"
+_OLD_NAME = re.compile(rf"^{OLD_NAME_HEAD}(?=[\s_\-]|[A-Z]|$)")
 
-#: The parts whose text a reader sees, field codes included (``w:instrText``).
+#: The whole values our writers and their libraries put in a document's properties: python-docx's and
+#: openpyxl's defaults, the old workbook creator (``xlsx_io.LEGACY_OPERATOR_CREATOR``), the old starter's
+#: marker and comment (``docx_format_types``), and our product and model names. A maker word is ours only as
+#: the WHOLE value of a property; "Claude Price" as an author is a person.
+MAKER_VALUES = re.compile(
+    r"(?is:python-docx|generated by python-docx|openpyxl|microsoft excel compatible / openpyxl[\s\d.]*"
+    r"|docx4j|workrunner|smd|smd operator|smd-starter-template|smd starter template\..*"
+    r"|operator|the operator|claude|anthropic|hermes)"
+)
+
+#: Our own ids, in the forms our writers emit them into a document's words:
+#: * the seat's matter-file layout, "<file id> <name>.<ext>" (``workrunner_adapters/seat_calls.py``
+#:   ``op_pull_matter``, through :func:`laid_name`): a case-system file id (a GUID or a hex) before a file's
+#:   name. An index of exhibits carried 15 of these into a firm's document (#4496). An id alone is the case
+#:   system's or the firm's, never read.
+#: * a job or ledger id: a ULID, 26 :data:`CROCKFORD` characters (``workspace_broker`` ``_ulid``, the
+#:   overlay's ``shared/ids.ulid``).
+#: * a sha256 as our ledgers and the filing record it: 64 lowercase hex.
+CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+_GUID = r"\{?[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\}?"
+_HEX = r"(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{8,64}"
+_ULID = r"(?=[0-9A-Z]*[A-Z])(?=[0-9A-Z]*[0-9])[0-7][0-9A-HJKMNP-TV-Z]{25}"
+LAID_FILE = re.compile(rf"(?<![\w-])(?:{_GUID}|{_HEX}) (?=[^\s<][^<\n]*?\.[A-Za-z0-9]{{2,5}}\b)")
+OUR_IDS = re.compile(rf"{LAID_FILE.pattern}|\b{_ULID}\b|\b[0-9a-f]{{64}}\b")
+
+
+def laid_name(file_id: str, name: str) -> str:
+    """A matter file's name as the seat lays it out for a workspace: "<file id> <name>". The one home of the
+    form :data:`LAID_FILE` reads back, so a document that carries it into its words is held."""
+    return f"{file_id} {name}"
+
+
+#: The parts whose words a reader sees.
 _TEXT_PART = re.compile(r"word/(?:document|header\d*|footer\d*|footnotes|endnotes|comments\w*)\.xml$")
 #: The document properties: what the file says about who made it.
-_PROPS = ("docProps/core.xml", "docProps/app.xml")
-#: Firm-side properties and data a document management system writes (its own GUIDs are not ours): checked
-#: for our name and tools, never for id shapes.
-_FIRM_DATA = re.compile(r"docProps/custom\.xml$|customXml/item\d+\.xml$")
-#: Attributes that name a thing in the file (a shape, a style, a bookmark, the author of a change).
-_NAME_ATTRS = frozenset({"name", "descr", "title", "styleId", "author", "initials"})
-#: Elements whose ``val`` is a name (a style's name and aliases, a content control's tag, a document variable).
-_VAL_NAMES = frozenset({"name", "aliases", "alias", "tag", "docVar"})
+_PROPS = ("docProps/core.xml", "docProps/app.xml", "docProps/custom.xml")
+_VML = "{urn:schemas-microsoft-com:vml}"
+#: The attributes that name a shape we draw: DrawingML's ``docPr``/``cNvPr``, and a VML shape's own.
+_SHAPE_ATTRS = frozenset({"name", "descr", "title"})
+_VML_ATTRS = frozenset({"id", "alt", "title"})
 
 
 @dataclass(frozen=True)
@@ -100,42 +137,76 @@ def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
-#: A document type or entity declaration. No Office part carries one; a part that does is never parsed (so expat
-#: expands no entity) and is itself a finding, so a file built to slip past the read is held, not passed.
-_DECLARES = re.compile(rb"<!(?:DOCTYPE|ENTITY)", re.I)
+#: A document type or entity declaration. No Office part carries one; a part that does is refused by the parser
+#: (``safe_xml``: nothing is expanded or fetched) and is itself a finding, so a file built to slip past the read
+#: is held, not passed.
+_DECLARES_SAID = ("a DTD or entity declaration", "<!DOCTYPE or <!ENTITY")
 
 
 def _hits(pattern: re.Pattern[str], value: str) -> list[str]:
     return [m.group(0) for m in pattern.finditer(value or "")]
 
 
+def _ours_as_name(value: str) -> list[str]:
+    """A style's or a drawn shape's name that is ours: one our writers gave (its old head) or one naming us."""
+    old = _OLD_NAME.match(value or "")
+    return ([old.group(0)] if old else []) + _hits(HANDLES, value)
+
+
+def _ours_as_property(value: str) -> list[str]:
+    """A property value that is ours: wholly a maker value our writers put there, or one naming us."""
+    text = (value or "").strip()
+    return ([text] if text and MAKER_VALUES.fullmatch(text) else []) + _hits(HANDLES, text)
+
+
+def _words(root: safe_xml.Element) -> list[str]:
+    """The words a reader sees, one string per paragraph (``w:t`` only: a field's code is not words), each
+    paragraph apart from a text box's paragraphs inside it."""
+    out: list[str] = []
+
+    def walk(el: safe_xml.Element, buf: list[str]) -> None:
+        for child in el:
+            tag = _local(child.tag)
+            if tag == "p":
+                own: list[str] = []
+                walk(child, own)
+                out.append("".join(own))
+                continue
+            if tag == "t" and child.text:
+                buf.append(child.text)
+            walk(child, buf)
+
+    rest: list[str] = []
+    walk(root, rest)
+    return out + (["".join(rest)] if rest else [])
+
+
 def _part_marks(part: str, xml: bytes) -> list[Mark]:
-    if _DECLARES.search(xml):
-        return [Mark(part, "a DTD or entity declaration", "<!DOCTYPE or <!ENTITY")]
     try:
-        root = ET.fromstring(xml)
-    except ET.ParseError:
+        root = safe_xml.parse(xml)
+    except safe_xml.Declares:
+        return [Mark(part, *_DECLARES_SAID)]
+    except safe_xml.Refused:
         return []
-    text_part, props, firm_data = bool(_TEXT_PART.match(part)), part in _PROPS, bool(_FIRM_DATA.match(part))
     out: list[Mark] = []
+    if _TEXT_PART.match(part):
+        out += [Mark(part, "text", f) for words in _words(root) for f in _hits(OUR_IDS, words)]
+    props, styles = part in _PROPS, part == "word/styles.xml"
     for el in root.iter():
-        tag = _local(el.tag) if isinstance(el.tag, str) else ""
+        tag, vml = _local(el.tag), el.tag.startswith(_VML)
         if el.text and el.text.strip():
-            if props or firm_data:
-                found = _hits(OURS_AS_MAKER, el.text) + ([] if firm_data else _hits(INTERNAL_ID, el.text))
-                where = f"property {tag}"
-            elif text_part:
-                found, where = _hits(OURS, el.text) + _hits(INTERNAL_ID, el.text), "text"
-            else:
-                found, where = _hits(OURS, el.text), f"<{tag}> text"
-            out += [Mark(part, where, f) for f in found]
+            found = _ours_as_property(el.text) if props else _hits(HANDLES, el.text)
+            out += [Mark(part, f"property {tag}" if props else f"<{tag}> text", f) for f in found]
         for key, value in el.attrib.items():
             attr = _local(key)
-            named = attr in _NAME_ATTRS or (attr == "val" and tag in _VAL_NAMES)
-            if named:
-                found = _hits(OURS_AS_MAKER, value) + ([] if firm_data else _hits(INTERNAL_ID, value))
+            shape = (tag in ("docPr", "cNvPr") and attr in _SHAPE_ATTRS) or (vml and attr in _VML_ATTRS)
+            style = styles and ((tag == "style" and attr == "styleId") or (tag == "name" and attr == "val"))
+            if props and attr == "name":
+                found = _ours_as_property(value)
+            elif shape or style:
+                found = _ours_as_name(value)
             else:
-                found = _hits(OURS, value)
+                found = _hits(HANDLES, value)
             out += [Mark(part, f"@{attr} on <{tag}>", f) for f in found]
     return out
 
@@ -179,17 +250,15 @@ _CORE_FIELDS = re.compile(
 _APP_FIELDS = re.compile(rb"<(Company|Manager|HyperlinkBase|Template|Application)(\s[^>]*)?>([^<]*)</\1>")
 _CUSTOM_PROPERTY = re.compile(rb"<property\b[^>]*>.*?</property>", re.S)
 _DRAWING_TAG = re.compile(rb"<(?:[A-Za-z0-9]+:)?(?:docPr|cNvPr)\b[^>]*?/?>")
+_VML_TAG = re.compile(rb"<v:[A-Za-z]+\b[^>]*?/?>")
 _ATTR = re.compile(rb'(\s(?:name|descr|title)=")([^"]*)(")')
+_VML_ATTR = re.compile(rb'(\s(?:o:)?(?:id|alt|title)=")([^"]*)(")')
 _ID_ATTR = re.compile(rb'\sid="(\d+)"')
-
-
-def _marked(value: str) -> bool:
-    return bool(OURS_AS_MAKER.search(value) or INTERNAL_ID.search(value))
 
 
 def _blank_marked(xml: bytes, fields: re.Pattern[bytes]) -> bytes:
     def fix(m: re.Match[bytes]) -> bytes:
-        if not _marked(m.group(3).decode("utf-8", "replace")):
+        if not _ours_as_property(m.group(3).decode("utf-8", "replace")):
             return m.group(0)
         return b"<" + m.group(1) + (m.group(2) or b"") + b"></" + m.group(1) + b">"
 
@@ -198,36 +267,45 @@ def _blank_marked(xml: bytes, fields: re.Pattern[bytes]) -> bytes:
 
 def _drop_marked_properties(xml: bytes) -> bytes:
     def fix(m: re.Match[bytes]) -> bytes:
-        text = re.sub(rb"<[^>]+>", b" ", m.group(0)).decode("utf-8", "replace")
+        values = [v.decode("utf-8", "replace") for v in re.findall(rb">([^<]+)<", m.group(0))]
         name = re.search(rb'\sname="([^"]*)"', m.group(0))
-        said = text + " " + (name.group(1).decode("utf-8", "replace") if name else "")
-        return b"" if OURS_AS_MAKER.search(said) else m.group(0)
+        said = values + ([name.group(1).decode("utf-8", "replace")] if name else [])
+        return b"" if any(_ours_as_property(v) for v in said) else m.group(0)
 
     return _CUSTOM_PROPERTY.sub(fix, xml)
 
 
 def _plain_name(value: str, shape_id: str) -> str:
-    """A drawing's name with our marks taken out ("SMD Pleading Line Numbers" -> "Pleading Line Numbers")."""
-    left = INTERNAL_ID.sub(" ", OURS_AS_MAKER.sub(" ", value))
+    """A drawn shape's name with our mark taken out: its plain name now when it is one of ours
+    (:data:`RENAMED_SHAPES`), else the name without our head or handle."""
+    if value in RENAMED_SHAPES:
+        return RENAMED_SHAPES[value]
+    left = HANDLES.sub(" ", _OLD_NAME.sub(" ", value))
     left = re.sub(r"\s+", " ", left).strip(" -_:")
     return left or f"Shape {shape_id or 1}"
 
 
-def _rename_drawings(xml: bytes) -> bytes:
+def _renamer(attrs: re.Pattern[bytes]) -> Callable[[re.Match[bytes]], bytes]:
     def fix_tag(m: re.Match[bytes]) -> bytes:
         tag = m.group(0)
         sid = _ID_ATTR.search(tag)
 
         def fix_attr(a: re.Match[bytes]) -> bytes:
             value = a.group(2).decode("utf-8", "replace")
-            if not _marked(value):
+            if not _ours_as_name(value):
                 return a.group(0)
             new = _plain_name(value, sid.group(1).decode() if sid else "")
             return a.group(1) + new.encode("utf-8") + a.group(3)
 
-        return _ATTR.sub(fix_attr, tag)
+        return attrs.sub(fix_attr, tag)
 
-    return _DRAWING_TAG.sub(fix_tag, xml)
+    return fix_tag
+
+
+def _rename_drawings(xml: bytes) -> bytes:
+    """Every shape of ours renamed, as DrawingML names it and as its VML fallback does."""
+    xml = _DRAWING_TAG.sub(_renamer(_ATTR), xml)
+    return _VML_TAG.sub(_renamer(_VML_ATTR), xml)
 
 
 def _style_named(styles: bytes, name: str) -> bool:
@@ -260,7 +338,7 @@ def _scrub_part(part: str, xml: bytes) -> bytes:
         return _blank_marked(xml, _APP_FIELDS)
     if part == "docProps/custom.xml":
         return _drop_marked_properties(xml)
-    if part.startswith("word/") and (b"docPr" in xml or b"cNvPr" in xml):
+    if part.startswith("word/") and (b"docPr" in xml or b"cNvPr" in xml or b"<v:" in xml):
         return _rename_drawings(xml)
     return xml
 
@@ -304,12 +382,18 @@ def say(marks: list[Mark], limit: int = 3) -> str:
 
 __all__ = [
     "CODE",
-    "INTERNAL_ID",
+    "CROCKFORD",
+    "HANDLES",
+    "LAID_FILE",
+    "MAKER_VALUES",
+    "OLD_NAME_HEAD",
+    "OUR_IDS",
+    "RENAMED_SHAPES",
     "RENAMED_STYLES",
     "Mark",
-    "OURS",
     "is_office",
     "is_word",
+    "laid_name",
     "left_after_scrub",
     "marks_in",
     "rename_styles",

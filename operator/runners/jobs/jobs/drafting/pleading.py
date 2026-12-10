@@ -35,21 +35,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from records_contract import file_marks
+
 EMU_PER_INCH = 914400
 EMU_PER_PT = 12700
-#: The names our line-number box and margin rules carry inside the file. Plain names: a shape's name travels
-#: in every document built on it, so it names no one (records_contract.file_marks; a real brief carried
-#: "SMD Pleading Line Numbers", 2026-12-09).
-BOX_NAME = "Pleading Line Numbers"
-RULE_NAMES = ("Pleading Rule Left 1", "Pleading Rule Left 2", "Pleading Rule Right")
-#: The names the box and rules carried before, in the same order (box first): a document delivered then and
-#: revised now is our paper, laid afresh under the new names, never read as the firm's own numbering.
-LEGACY_NAMES = (
-    "SMD Pleading Line Numbers",
-    "SMD Pleading Left Rule 1",
-    "SMD Pleading Left Rule 2",
-    "SMD Pleading Right Rule",
-)
+#: The names our line-number box and margin rules carry inside the file, and the names they carried before
+#: (box first, then the rules, in the same order). One home, records_contract.file_marks.RENAMED_SHAPES, which
+#: the filing's scrub renames by in DrawingML and VML alike: plain names, since a shape's name travels in every
+#: document built on it (a real brief carried "SMD Pleading Line Numbers", 2026-12-09). A document laid under
+#: the old names and revised now is our paper, laid afresh, never read as the firm's own numbering.
+LEGACY_NAMES = tuple(file_marks.RENAMED_SHAPES)
+BOX_NAME, *_RULES = (file_marks.RENAMED_SHAPES[n] for n in LEGACY_NAMES)
+RULE_NAMES = tuple(_RULES)
 _OUR_BOX = re.compile('name="(?:' + "|".join(re.escape(n) for n in (BOX_NAME, LEGACY_NAMES[0])) + ')"')
 PAGE_HEIGHT_IN = 11.0
 TITLE_PT = 10

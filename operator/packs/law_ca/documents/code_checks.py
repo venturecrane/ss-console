@@ -9,11 +9,12 @@ the note beside the filed documents.
   "xml:space"). A real propounded set showed 129 such paragraphs (2026-12-07): the drafter had written the
   file's XML as text. Read from word/document.xml with the standard library: the pack may not import
   python-docx, and the step process has no promise of it (only the walled agent's python does).
-- ``internal_mark_in_file``: a Word file that carries a mark of ours in ANY part (records_contract.file_marks:
-  our name, domain or tools, or one of our internal ids, in the text, a field code, a header, a shape, style
-  or bookmark name, or the document properties) that code cannot scrub. What code can scrub (the properties
-  python-docx writes, a drawing's name, the role styles' old names) is scrubbed before filing (``job.py``),
-  never sent back. A real brief carried "SMD Pleading Line Numbers" as its box's name (2026-12-09).
+- ``internal_mark_in_file``: a Word file that carries a mark of ours, in the form our own writers make it
+  (records_contract.file_marks: our domain or handles anywhere, the old "SMD" head of a style's or a drawn
+  shape's name, a property our writers fill), that code cannot scrub. The firm's own ids and names are never
+  read as ours. What code can scrub (the properties, a shape's name in DrawingML and VML, the role styles' old
+  names) is scrubbed before filing (``job.py``), never sent back. An id in the words is ``internal_id_in_text``'s.
+  A real brief carried "SMD Pleading Line Numbers" as its box's name (2026-12-09).
 - ``format_differs``: a drafted paragraph whose line spacing, or a heading whose underline, is none the firm's
   base and examples use for the same role (format_check.py). The attorney sent back the first live responses
   for both (2026-12-09).

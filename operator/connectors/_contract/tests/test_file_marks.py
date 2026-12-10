@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import zipfile
+from pathlib import Path
 
 from records_contract import file_marks
 
@@ -89,10 +90,9 @@ def test_a_mark_in_a_shape_name_is_found_and_renamed_to_a_plain_name():
 def test_a_mark_in_a_style_is_found_and_left_for_the_filing_to_hold_unless_it_is_an_old_role_style():
     data = _docx(style="SMD Exhibit Heading")
     assert ("word/styles.xml", "SMD") in _found(data)
-    assert [m.part for m in file_marks.left_after_scrub(data)] == [
-        "word/document.xml",
-        "word/styles.xml",
-        "word/styles.xml",
+    assert [(m.part, m.where) for m in file_marks.left_after_scrub(data)] == [
+        ("word/styles.xml", "@styleId on <style>"),
+        ("word/styles.xml", "@val on <name>"),
     ]
     old = _docx(style="SMD Body")
     assert file_marks.left_after_scrub(old) == []
@@ -103,18 +103,33 @@ def test_a_mark_in_a_style_is_found_and_left_for_the_filing_to_hold_unless_it_is
 def test_our_domain_company_and_custom_property_are_found():
     assert ("docProps/app.xml", "smd.services") in _found(_docx(company="smd.services"))
     marked = _docx(custom=("Made by", "SMD Operator"))
-    assert ("docProps/custom.xml", "SMD") in _found(marked)
+    assert ("docProps/custom.xml", "SMD Operator") in _found(marked)
     assert file_marks.left_after_scrub(marked) == []  # a custom property of ours is removed
 
 
 def test_our_internal_ids_and_name_in_the_text_are_held_never_scrubbed():
+    """Each as our code writes it: the seat's "<id> <name>" layout, a job id, a checksum, our domain."""
     for text in (
         "Exhibit 3: 65a1f0c2b3d4e5f6a7b8c9d0 Records.pdf",
+        "Exhibit 4: 1f2e3d4c-5b6a-4789-a0b1-c2d3e4f5a6b7 Billing Ledger.xlsx",
         "Job 01JEX4MP3E0ABCDEFGHJKMNPQR",
-        "SMD is finishing this",
+        "Checksum 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "Questions to team@smd.services",
+        "Prepared by SMD Services",
     ):
         data = _docx(text=text)
         assert [m.part for m in file_marks.left_after_scrub(data)] == ["word/document.xml"], text
+
+
+def test_the_firms_own_words_and_ids_in_its_text_are_never_ours():
+    """A provider abbreviated SMD, a claim GUID, a firm reference number: the firm's data, read as such."""
+    for text in (
+        "Records from SMD Imaging show SMD in the left eye.",
+        "Claim 7f3c2a10-1b2c-4d5e-8f90-a1b2c3d4e5f6 was opened by the carrier.",
+        "Reference 65a1f0c2b3d4e5f6a7b8c9d0, per the adjuster.",
+        "Claude Price, the plaintiff's father, testified.",
+    ):
+        assert file_marks.marks_in(_docx(text=text)) == [], text
 
 
 def test_bates_numbers_dates_and_words_in_capitals_are_never_ids():
@@ -177,14 +192,152 @@ def test_a_clean_firm_workbook_passes_its_cells_never_read():
 def test_our_creator_and_company_in_a_workbook_are_found_and_scrubbed():
     data = _xlsx(creator="SMD Operator", company="smd.services")
     assert {(m.part, m.found) for m in file_marks.marks_in(data)} >= {
-        ("docProps/core.xml", "SMD"),
+        ("docProps/core.xml", "SMD Operator"),
         ("docProps/app.xml", "smd.services"),
     }
     assert file_marks.left_after_scrub(data) == []
     assert file_marks.marks_in(file_marks.scrub(_xlsx(creator="openpyxl"))) == []
 
 
-def test_our_name_in_a_sheet_or_defined_name_is_found_and_held():
-    for kw in ({"sheet": "SMD Totals"}, {"defined": "SMD_Check"}, {"sheet": "65a1f0c2b3d4e5f6a7b8"}):
+def test_our_domain_in_a_sheet_or_defined_name_is_found_and_held():
+    for kw in ({"sheet": "smd.services totals"}, {"defined": "venturecrane_check"}):
         left = file_marks.left_after_scrub(_xlsx(**kw))
         assert [m.part for m in left] == ["xl/workbook.xml"], kw
+
+
+def test_a_sheet_named_for_a_person_called_claude_passes():
+    """A maker word is ours only as the whole value of a property we write, never inside the firm's names."""
+    for kw in ({"sheet": "Claude Price Medicals"}, {"sheet": "Claude"}, {"defined": "Operator_Totals"}):
+        data = _xlsx(**kw)
+        assert file_marks.marks_in(data) == [], kw
+        assert file_marks.scrub(data) == data, kw
+
+
+def test_a_maker_word_as_the_whole_value_of_a_property_we_write_is_ours():
+    for creator in ("Claude", "SMD Operator", "openpyxl", "python-docx", "Operator"):
+        data = _xlsx(creator=creator)
+        assert [m.part for m in file_marks.marks_in(data)] == ["docProps/core.xml"] * 2, creator
+        assert file_marks.left_after_scrub(data) == [], creator
+    for creator in ("Claude Price", "Example Operator Services LLC"):
+        assert file_marks.marks_in(_xlsx(creator=creator)) == [], creator
+
+
+# ---- pleading paper our code laid, as Word saves it: DrawingML with a VML fallback ------------------------
+_MC = (
+    'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+    'xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"'
+)
+
+
+def _paper_shape(name: str, spid: int) -> str:
+    return (
+        '<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:anchor>'
+        f'<wp:docPr id="{spid}" name="{name}" descr="{name}"/></wp:anchor></w:drawing></mc:Choice>'
+        f'<mc:Fallback><w:pict><v:shape id="{name}" o:spid="_x0000_s10{spid:02d}" alt="{name}" '
+        f'title="{name}" type="#_x0000_t202"><v:textbox><w:txbxContent><w:p><w:r><w:t>1</w:t></w:r></w:p>'
+        "</w:txbxContent></v:textbox></v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r>"
+    )
+
+
+def _pleading_header(names: tuple[str, ...]) -> bytes:
+    shapes = "".join(_paper_shape(n, i + 1) for i, n in enumerate(names))
+    header = f"<w:hdr {W} {WP} {_MC}><w:p>{shapes}</w:p></w:hdr>"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(_docx())) as src, zipfile.ZipFile(buf, "w") as out:
+        for name in src.namelist():
+            out.writestr(name, header if name == "word/header1.xml" else src.read(name))
+    return buf.getvalue()
+
+
+def test_our_pleading_paper_in_drawingml_and_vml_comes_out_clean_under_its_plain_names():
+    old = tuple(file_marks.RENAMED_SHAPES)
+    data = _pleading_header(old)
+    found = file_marks.marks_in(data)
+    assert {m.where for m in found} >= {"@name on <docPr>", "@id on <shape>", "@alt on <shape>"}
+    clean = file_marks.scrub(data)
+    assert file_marks.marks_in(clean) == []
+    header = zipfile.ZipFile(io.BytesIO(clean)).read("word/header1.xml").decode()
+    for new in file_marks.RENAMED_SHAPES.values():
+        assert f'name="{new}"' in header and f'<v:shape id="{new}"' in header
+    assert "SMD" not in header and 'o:spid="_x0000_s1001"' in header
+
+
+def test_our_paper_under_its_plain_names_carries_nothing_to_scrub():
+    data = _pleading_header(tuple(file_marks.RENAMED_SHAPES.values()))
+    assert file_marks.marks_in(data) == [] and file_marks.scrub(data) == data
+
+
+# ---- a firm's own automation: its document variables, its merge fields, its ids ---------------------------
+_SETTINGS = (
+    f"<w:settings {W}><w:docVars>"
+    '<w:docVar w:name="AskSession" w:val="3f2504e0-4f89-11d3-9a0c-0305e82c3301"/>'
+    '<w:docVar w:name="firm_ask" w:val="{9b2e6c1d-0a4f-4e8b-b1c2-d3e4f5a6b7c8}"/>'
+    '<w:docVar w:name="MatterRef" w:val="65a1f0c2b3d4e5f6a7b8c9d0e1f2a3b4"/>'
+    "</w:docVars></w:settings>"
+)
+_AUTOMATION = (
+    '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> AUTOMATIONFIELD '
+    '"DataSource={c0ffee00-1234-4abc-9def-0123456789ab}" \\* MERGEFORMAT </w:instrText></w:r>'
+    '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Example Client</w:t></w:r>'
+    '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
+    '<w:p><w:bookmarkStart w:id="0" w:name="_Ref8f3a2b1c4d5e"/><w:r><w:t>Claim 7f3c2a10-1b2c-4d5e-8f90-a1b2c3d4e5f6 is the '
+    'carrier\'s.</w:t></w:r><w:bookmarkEnd w:id="0"/></w:p>'
+)
+
+
+def _firm_automated() -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(_docx()), "r") as src, zipfile.ZipFile(buf, "w") as out:
+        for name in src.namelist():
+            xml = src.read(name)
+            if name == "word/document.xml":
+                xml = xml.replace(b"</w:body>", _AUTOMATION.encode() + b"</w:body>")
+            out.writestr(name, xml)
+        out.writestr("word/settings.xml", _SETTINGS)
+        out.writestr("customXml/item1.xml", "<firm><session>3f2504e0-4f89-11d3-9a0c-0305e82c3301</session></firm>")
+    return buf.getvalue()
+
+
+def test_a_firm_document_with_its_own_automation_ids_passes_untouched_byte_for_byte():
+    """Document variables, an AUTOMATIONFIELD data source, bookmark and DMS ids: the firm's, never ours."""
+    data = _firm_automated()
+    assert file_marks.marks_in(data) == []
+    assert file_marks.left_after_scrub(data) == []
+    assert file_marks.scrub(data) == data
+
+
+def test_our_real_marks_are_still_caught_in_each_place():
+    cases = {
+        "docProps/core.xml": _docx(creator="python-docx", description="generated by python-docx"),
+        "docProps/app.xml": _docx(company="SMD Services"),
+        "docProps/custom.xml": _docx(custom=("Made by", "SMD Operator")),
+        "word/styles.xml": _docx(style="SMD Exhibit Heading"),
+        "word/document.xml": _docx(shape="SMD Pleading Line Numbers"),
+        "word/header1.xml": _pleading_header(("SMD Pleading Line Numbers",)),
+    }
+    for part, data in cases.items():
+        assert part in {m.part for m in file_marks.marks_in(data)}, part
+    xl = _xlsx(creator="SMD Operator")
+    assert "docProps/core.xml" in {m.part for m in file_marks.marks_in(xl)}
+
+
+# ---- every firm example the repo keeps, untouched: none is ours ------------------------------------------
+_OPERATOR = Path(__file__).resolve().parents[3]
+_OFFICE = (".docx", ".dotx", ".docm", ".xlsx", ".xlsm")
+
+
+def _firm_examples() -> list[Path]:
+    found = []
+    for p in _OPERATOR.rglob("*"):
+        parts = p.relative_to(_OPERATOR).parts
+        if p.suffix.lower() in _OFFICE and "fixtures" in parts and not any(x.startswith(".") for x in parts):
+            found.append(p)
+    return sorted(found)
+
+
+def test_every_untouched_firm_example_fixture_passes_with_no_hold():
+    examples = _firm_examples()
+    assert examples, "no firm example fixtures found: the sweep measured nothing"
+    held = {p.name: [m.line() for m in file_marks.left_after_scrub(p.read_bytes())] for p in examples}
+    assert {n: m for n, m in held.items() if m} == {}
+    assert [p.name for p in examples if file_marks.scrub(p.read_bytes()) != p.read_bytes()] == []

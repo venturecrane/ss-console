@@ -376,8 +376,8 @@ def test_what_of_ours_code_can_fix_in_a_word_file_is_fixed_before_filing_never_s
     assert b'name="Pleading Line Numbers"' in zipfile.ZipFile(io.BytesIO(blob)).read("word/document.xml")
 
 
-def test_our_name_or_an_internal_id_in_a_word_files_text_gets_its_revision_then_holds_unfiled(tmp_path: Path) -> None:
-    made = _word("Exhibit 3: 65a1f0c2b3d4e5f6a7b8c9d0 Records, prepared by SMD")
+def test_our_name_in_a_word_files_text_gets_its_revision_then_holds_unfiled(tmp_path: Path) -> None:
+    made = _word("Prepared by SMD Services for the firm")
     drafted = {"Set.docx": made, "result.json": {"documents": [{"file": "Set.docx"}]}}
     ctx = Ctx(runs=_runs(drafted, CLEAN_SET), tmp=tmp_path)
     checked = _through(GENERAL, ctx)

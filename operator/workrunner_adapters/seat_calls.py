@@ -71,6 +71,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from records_contract import file_marks
+
 from workrunner_adapters import firm_rules
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_chron import CHRON_READS, ChronOps
@@ -260,7 +262,7 @@ class RealSeat(ChronOps, NegotiationOps):
         laid, not_read = 0, []
         for row in rows:
             if row.get("ok") and row.get("path"):
-                os.replace(row["path"], fit_name(folder, f"{row['id']} {shown_name(row)}"))
+                os.replace(row["path"], fit_name(folder, file_marks.laid_name(str(row["id"]), shown_name(row))))
                 laid += 1
             elif not row.get("ok"):
                 not_read.append({"name": shown_name(row), "why": why_not_read(row)})
