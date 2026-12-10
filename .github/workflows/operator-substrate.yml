@@ -416,6 +416,18 @@ jobs:
           # (runners/jobs/tests/conftest.py, SPREAD_FILES). The suite is
           # tmp_path-isolated, so parallel files share nothing.
           /tmp/jobsv/bin/python -m pytest -c runners/jobs/pyproject.toml "${files[@]}" -q -rs --numprocesses=4 --dist=loadfile
+          # The work runner's PDF cuts, in the venv that has the PDF library: the
+          # substrate job has none, so there these tests skip (importorskip). The
+          # cut's memory, its source maps and the filed-cut audit (2026-12-09). Half 1.
+          # poppler-utils: a cut counts and splits its pages with poppler, as the
+          # workspace and the seat image (operator/templates/Dockerfile) have it.
+          if [ "$HALF" = 1 ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends poppler-utils
+            PYTHONPATH="$PWD" /tmp/jobsv/bin/python -m pytest -q -rs -p no:cacheprovider \
+              workrunner_adapters/tests/test_chron_cuts.py workrunner_adapters/tests/test_chron_records.py \
+              workrunner_adapters/tests/test_doc_pages.py workrunner_adapters/tests/test_cut_audit.py
+          fi
 
       # Every broker verb the runner's source names is frozen in the wire
       # snapshot (runners/jobs/tests/goldens/wire.json, test_wire_snapshot.py).
