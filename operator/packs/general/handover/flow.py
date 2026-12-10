@@ -32,8 +32,8 @@ READS = ("request", "matter_files", "delivered", "firm_base", "examples", "rules
 
 WORK_BRIEF = """You are finishing a request a law firm's colleague emailed, which the Operator had no recipe for.
 
-In your inputs folder: request/request.txt (the request and its thread) and request/hold.txt (why it was
-handed over); the matter's files in matter/, the documents already delivered in this thread in delivered/,
+In your inputs folder: request/request.txt (the request), request/thread.txt (its thread, oldest first) and
+request/hold.txt (why it was handed over); the matter's files in matter/, the documents already delivered in this thread in delivered/,
 the firm's own base and finished examples in base/ and examples/, and its rules in rules.txt. Work only
 from these.
 

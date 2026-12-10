@@ -25,8 +25,11 @@ EMAIL = "When is the deposition? Also please change the answer to number 5 to sa
 
 
 class FakeSeat:
-    def __init__(self, *, row_error: str = "", delivered: bool = False, matter: str = "m-1") -> None:
+    def __init__(
+        self, *, row_error: str = "", delivered: bool = False, matter: str = "m-1", mail: bool = True, words: str = ""
+    ) -> None:
         self.ops: list[str] = []
+        self.mail, self.words = mail, words
         self.row_error, self.with_delivered, self.matter = row_error, delivered, matter
         self.record: dict[str, Any] | None = None
         self.ended: str = ""
@@ -46,10 +49,17 @@ class FakeSeat:
                 "document_class": "",
                 "matter_number": "M-1",
                 "matter_id": self.matter,
-                "envelope": {"request_text": EMAIL},
+                "envelope": {"request_text": self.words} if self.words else {},
                 "delivered": files,
             }
             return {"ok": True, "row": row}
+        if op == "handover_mail":
+            if not self.mail:
+                return {"ok": False, "error": "request_not_found"}
+            request = {"graph_message_id": "AAMkR", "sender": "a@firm.example", "received_at": "2031-03-04T10:00:00Z",
+                       "subject": "Re: notice", "text": EMAIL}  # fmt: skip
+            earlier = {**request, "graph_message_id": "AAMkE", "text": "The first ask in the thread."}
+            return {"ok": True, "request": request, "thread": [earlier, request]}
         if op == "pull_matter":
             (Path(args["dest"]) / "fi-9 Notice.txt").write_text(NOTICE)
             return {"ok": True, "files": 1}
@@ -186,3 +196,21 @@ def test_a_failed_run_ends_the_row_work_not_finished_and_pages_at_once(tmp_path)
     seat = FakeSeat()
     out = _run(tmp_path, seat, {"outcome": "done", "form": "letter"})
     assert out == "could_not:work_not_finished" and seat.ended == "work_not_finished" and seat.record is None
+
+
+def test_the_request_and_its_thread_are_read_by_id_into_the_jobs_home(tmp_path) -> None:
+    """Rows c and d carry no request words: the workspace reads the email and its thread from the mailbox."""
+    seat = FakeSeat()
+    assert _run(tmp_path, seat, ANSWER) == "delivered"
+    request = tmp_path / "workrunner" / OWED / "inputs" / "request"
+    assert EMAIL in (request / "request.txt").read_text()
+    thread = (request / "thread.txt").read_text()
+    assert thread.index("The first ask in the thread.") < thread.index(EMAIL)
+
+
+def test_without_the_mailbox_the_seats_recorded_words_are_used_and_without_either_it_is_unreadable(tmp_path) -> None:
+    """FALSIFIER: drop the mailbox read and every reply row ends inputs_unreadable, as before."""
+    seat = FakeSeat(mail=False, words=EMAIL)
+    assert _run(tmp_path / "a", seat, ANSWER) == "delivered"
+    bare = FakeSeat(mail=False)
+    assert _run(tmp_path / "b", bare, ANSWER) == "could_not:inputs_unreadable"

@@ -267,6 +267,11 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
 (`workrunner.enabled_kinds` empty); the two lists must agree
 (`finisher/tests/test_workrunner_kinds_built.py`). Switched on for no firm.
 
+- The row carries its request email's Graph id and its thread's conversation id (ids only), filled by the
+  seat's sweep from the Operator's mailbox (`workspace_broker/handover_mail.py`). The workspace reads the
+  request and the thread by those ids, up to its claim, into the job's home only. A later email in the
+  same thread before the claim is covered by the row's delivery; after the claim its own row waits until
+  the one ahead has ended. A row whose thread is not resolved yet is not offered.
 - The claim's kind is `as_asked`, the general kind (`operator/packs/general/kinds/as_asked`), carried by
   `workrunner_adapters/handover_job.py` under the kind's own wall (`[limits] wall_s`, one hour). It waits
   while any recipe document job on the workspace is live, retrying or waiting on a usage limit (the

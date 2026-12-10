@@ -24526,6 +24526,27 @@
         }
       }
     ],
+    "handover_mail": [
+      {
+        "reply": {
+          "error": "no_mailbox",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_mail"
+        }
+      },
+      {
+        "reply": {
+          "error": "no_mailbox",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_mail",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
     "handover_row": [
       {
         "reply": {
@@ -26619,6 +26640,23 @@
       ]
     },
     "handover_end": {
+      "replies": [
+        {
+          "error": "str",
+          "ok": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
+        }
+      ]
+    },
+    "handover_mail": {
       "replies": [
         {
           "error": "str",

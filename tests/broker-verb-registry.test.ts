@@ -147,6 +147,7 @@ const EXPECTED_VERBS = [
   'handover_sweep',
   // The hand-over's return from the firm's workspace (handover_return.py), root only.
   'handover_row',
+  'handover_mail',
   'handover_deliver',
   'handover_end',
   'handover_stop_open',

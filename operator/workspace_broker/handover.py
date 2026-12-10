@@ -229,6 +229,11 @@ COLUMNS = {
     "taker": "ALTER TABLE smd_owed ADD COLUMN taker TEXT NOT NULL DEFAULT ''",
     "reason": "ALTER TABLE smd_owed ADD COLUMN reason TEXT NOT NULL DEFAULT ''",
     "deadline_at": "ALTER TABLE smd_owed ADD COLUMN deadline_at TEXT NOT NULL DEFAULT ''",
+    # The request email by its Graph id and its thread, resolved by the broker (handover_mail.fill): ids only.
+    "request_graph_id": "ALTER TABLE smd_owed ADD COLUMN request_graph_id TEXT NOT NULL DEFAULT ''",
+    "conversation_id": "ALTER TABLE smd_owed ADD COLUMN conversation_id TEXT NOT NULL DEFAULT ''",
+    # When the workspace first read the row (its claim): the thread it works from ends there.
+    "claimed_at": "ALTER TABLE smd_owed ADD COLUMN claimed_at TEXT NOT NULL DEFAULT ''",
 }
 INDEX_SQL = "CREATE UNIQUE INDEX IF NOT EXISTS smd_owed_handover_email ON smd_owed (request_ref) WHERE reason != ''"
 _STAMP = "%Y-%m-%dT%H:%M:%S."
@@ -389,6 +394,13 @@ def sweep_verb(
     if not broker.audit_db_path:
         raise ValueError("no audit database on this broker")
     ledger = broker.ledger
+    if broker.msgraph is not None:
+        from . import handover_mail
+
+        try:
+            handover_mail.fill(broker.audit_db_path, handover_mail.resolver(broker.msgraph))
+        except Exception:  # never stops the clock: the ids are filled on a later sweep
+            logger.exception("handover: the request ids could not be filled")
     return {"ok": True, "ended": sweep(broker.audit_db_path, ledger.append if ledger is not None else None)}
 
 

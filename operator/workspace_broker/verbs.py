@@ -238,6 +238,7 @@ VERBS: tuple[Verb, ...] = (
     Verb("handover_sweep", _only(ROOT), handover.sweep_verb),
     # The hand-over's return from the firm's workspace (handover_return.py): root's jobs.handover_seat.
     Verb("handover_row", _only(ROOT), handover_return.verb),
+    Verb("handover_mail", _only(ROOT), handover_return.verb),
     Verb("handover_deliver", _only(ROOT), handover_return.verb),
     Verb("handover_end", _only(ROOT), handover_return.verb),
     Verb("handover_stop_open", _only(ROOT), handover_return.verb),

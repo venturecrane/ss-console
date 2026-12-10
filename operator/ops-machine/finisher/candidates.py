@@ -67,7 +67,8 @@ an ``smd_owed`` row the broker marked for the workspace (``taker`` ``workspace``
 workspace's ``handover.reasons`` lists, read through the same seam's no-lookback ``smd_owed`` read the
 hourly triage uses. Off while the workspace runner is held (``workrunner.enabled_kinds`` empty): a hand-over
 is never a way round the hold (#4500). Its kind is the general kind ``as_asked`` and its reason code
-``handover``; its id is the row's (a ULID, as a job's), so the claim takes it once.
+``handover``; its id is the row's (a ULID, as a job's), so the claim takes it once. Only the first open row
+of a thread (``conversation_id``) is offered: a later email's row waits until the one ahead has ended.
 
     CAND <workspace> <app> <job_id> <kind> <reason code>
     UNREAD <workspace> <why>          (a seat this run could not read; never "none")
@@ -349,16 +350,28 @@ def handover_reasons(ws: dict[str, Any]) -> frozenset[str]:
 
 
 def handovers(owed: Iterable[dict[str, Any]], reasons: frozenset[str]) -> list[tuple[str, str, str]]:
-    """(row id, ``as_asked``, ``handover``) for each open hand-over row of a listed reason, oldest first."""
+    """(row id, ``as_asked``, ``handover``) for each open hand-over row of a listed reason that is FIRST in its
+    thread, oldest first. A later email's row in the same thread (``conversation_id``) waits until every row
+    ahead of it there has ended (delivered, or back with SMD): one thread is worked one row at a time, and a
+    row whose thread the seat has not resolved yet is not offered (the seat's sweep fills it)."""
     if not reasons:
         return []
     rows = sorted(
-        (r for r in owed if isinstance(r, dict)), key=lambda r: (str(r.get("created_at") or ""), str(r.get("id")))
+        (r for r in owed if isinstance(r, dict) and r.get("taker") == "workspace"),
+        key=lambda r: (str(r.get("created_at") or ""), str(r.get("id"))),
     )
+    first: dict[str, str] = {}
+    for r in rows:
+        thread = str(r.get("conversation_id") or "")
+        if thread:
+            first.setdefault(thread, str(r.get("id")))
     return [
         (str(r["id"]), HANDOVER_KIND, HANDOVER_REASON)
         for r in rows
-        if r.get("taker") == "workspace" and r.get("reason") in reasons and ULID.match(str(r.get("id") or ""))
+        if r.get("reason") in reasons
+        and ULID.match(str(r.get("id") or ""))
+        and r.get("conversation_id")
+        and first.get(str(r["conversation_id"])) == str(r["id"])
     ]
 
 
