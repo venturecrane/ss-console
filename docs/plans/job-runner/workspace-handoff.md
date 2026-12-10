@@ -1,10 +1,10 @@
-# The hand-over: a request with no recipe goes to the firm's workspace by itself (v2)
+# The hand-over: a request with no recipe goes to the firm's workspace by itself (v3)
 
 Design only, 2026-12-09, revised the same day after critique. Nothing here is built. It extends row 10 of `map.md` ("Help") from "a job that is stuck" to "a request the seat cannot finish", on the Captain's decision of 12-09: when the Operator meets a request it has no recipe for, it hands it to the firm's ops workspace agent automatically; that agent does the work and hands the result back; the Operator files it and replies in the attorney's thread. No person dispatches it.
 
 The line it is meant to move (`.claude/bin/lanes`, read 12-09): on `ashton-price`, 192 requests, 27 answered "could not"; of 87 drafting jobs, 2 delivered first time and 69 after a step-in.
 
-## Changes from v1
+## Changes from v1 and v2
 
 1. The trigger is an allow-list of stop codes in code, shut by default. Entitlement, permission, allowance, leak, parity, gate, cut, read-back and cap stops never hand over (section 1).
 2. The check blocks on content. Documents: a closed list of blocking findings that code acts on, and a revision is only what code can prove (the named file changed, nothing else in it). Answers: code finds every quoted fact on the cited page or the answer is not sent. Sending an answer with no person's approval is marked as the Captain's call (section 4).
@@ -17,6 +17,9 @@ The line it is meant to move (`.claude/bin/lanes`, read 12-09): on `ashton-price
 9. A could-not row is final for that email, and an `as_asked` ending never opens another hand-over, in code (section 5).
 10. What the agent saw when it could not stays in the workspace; only the code leaves (section 3).
 11. The shared check has a trade-neutral home, the wall is declared per kind, and the little that "kind not built" delivers without library examples is stated plainly (sections 3, 4 and 7).
+12. (v3) A second code-proven revision mode, **conform format**, so the request that started this ("not properly formatted, please make all appropriate corrections") can be done: the existing proof refuses every formatting change (section 3).
+13. (v3) The pattern lists of `revise/named.py` are not a gate. The agent decides what the attorney meant and which units change, with quotes from the email; code proves only those units moved, all or none (sections 3 and 4).
+14. (v3) What share of today's SMD-owed endings this hands over is stated plainly, with what would have to be true to widen it (section 7).
 
 ## The shape in one paragraph
 
@@ -69,13 +72,18 @@ The workspace lays the inputs out under `~/workrunner/<row id>/inputs`. Logs, ma
 ```
 outcome      "done" | "could_not"
 form         "revision" | "new_document" | "answer"
-changes      revision: the document kinds' own changes.json entries (target, part, kind, text, cites)
+changes      revision: [{quote: <the email's own words>, file, target: <a unit of that file>, part, kind, text, cites}]
 documents    new_document: [{path, library_class: <a class the library holds>}]
 answer       [{sentence, quote, file, page}]  each sentence beside the words it rests on
 could_not    {code: one of a closed list}
 ```
 
-A revision is **never a Word file from the agent**. It returns changes; code writes them into the firm's own file and proves nothing else moved (`packs/law_ca/documents/revise/`: `apply.py`, `prove.py`). A formatting correction is a change with no new words: code proves the text is identical and the format check now passes.
+A revision is **never a Word file the agent wrote from nothing**. There are two modes, each proven by code, all or none: one change that fails its proof and nothing is filed.
+
+- **Change words** (`kind` of `replace`, `shorten`, `add_sentence`, `caption_field`, `append_item`, `exhibit_add`). The agent reads the email and decides what the attorney meant and which units of which delivered file change. It returns each change with the email's own words it answers (`quote`). Code checks each quote is in the email word for word, writes the changes into the firm's own file (`packs/law_ca/documents/revise/apply.py`) and proves nothing outside the units those changes name moved (`prove.py`). The pattern lists of `named.py` (lead words, number runs, correction words) do not decide what may change and hold nothing: reading the email is the agent's work, and whether it read it rightly is the second read's finding (`not_what_was_asked`, `left_undone`), which blocks.
+- **Conform format** (`kind` of `conform_format`). The agent restyles paragraphs of the delivered file toward the firm's library examples and returns the restyled file. Today's proof refuses any such change (`formatting_changed`, `prove.py:121,248,251`), so this is a new proof beside it, `prove_conform`: every text run (`w:t`) of `word/document.xml` is the same words in the same order, paragraph by paragraph, tables included; the only elements that differ are paragraph properties and run properties (`w:pPr`, `w:rPr`); every other part of the package is byte for byte the same; and the format check of #4496 then passes against the firm's examples, where it failed before. A file whose words moved, or that still fails the format check, is not filed.
+
+One request may carry both modes; each file is proven under each mode it uses.
 
 Could-not codes: `not_clear_what_is_asked`, `matter_not_settled`, `needs_firm_input`, `no_library_example`, `outside_the_file`, `legal_judgment_needed`, `inputs_unreadable`. What the agent saw (`seen.txt`) is kept in the workspace beside the job and never leaves it: only the code reaches the seat, the mail and the triage.
 
@@ -97,7 +105,7 @@ The driver's last line stays `WORKRUNNER_END <id> <code>` with the codes the tic
 **Documents: what blocks.** Code blocks on any of these, with no judgment of its own:
 
 1. A shared-check failure.
-2. For a revision, a failed proof: anything moved that no admitted change names, or a change code could not apply exactly (`ApplyError`), or a target the request's own words do not name (`revise/named.py`).
+2. For a revision, a failed proof under its mode (section 3): a change whose quote is not in the email, anything moved outside the units the changes name, a change code could not apply exactly (`ApplyError`), a word moved under conform format, or the format check still failing after it. All or none.
 3. A blocking finding from the second read. The closed list: `not_what_was_asked`, `left_undone`, `fact_not_in_file`, `wrong_party_or_matter`, `firm_rule_broken`. The checker must give each finding one of these codes or `advisory`; any other word is read as blocking.
 
 A block gets one re-ask of the work step with the finding, then the job ends `could_not`. Advisory findings go into the note filed beside the draft.
@@ -151,25 +159,35 @@ Each piece is proven at $0 on the firm's real saved inputs in its workspace; the
 
 **How little piece 4 delivers.** A kind not built usually has no finished example in the firm's library, and without one nothing is drafted (the Document Library rule). The library held examples for five kinds on 12-07 (`map.md`, piece 2a). So for most "not built" requests the hand-over ends `no_library_example` and SMD finishes it, as today; what it adds is the record of which kind and which example to stock. It delivers by itself only a document whose class the library already holds.
 
+**What share of today's SMD-owed endings this hands over: a small one, and not measured by stop code.** The lane table gives no stop codes (`.claude/bin/lanes --json`, 12-09: it carries one top failure per lane). What it does show: of 87 drafting jobs, 69 ended `proof:job_stopped`, a job stopped and finished by SMD's hand. Those are first drafts and revisions of kinds that have a recipe, held or stopped, and v3 hands over none of them: the recipe's kinds are held (#4500), and a hold is never routed around. What v3 can reach is the remainder: changes to documents SMD filed, and at most the 27 requests answered "could not" (an upper bound for rows c and d, and answers among them still wait for one approval). So most of today's SMD-owed endings stay with SMD, and **as designed this does not yet meet the decision.** What would have to be true to widen it, most first:
+
+1. The runner hold lifted: #4496 merged and proven on real inputs, so recipe kinds run in the workspace again. Then row g hands over a recipe job's stop, which is where the 69 are.
+2. Old-route job stops beyond row f admitted, once piece 0 shows the check refuses real wrong results for them.
+3. Document Library examples for the kinds asked for and not built (row e): without one nothing is drafted.
+4. The Captain's ruling on sending checked answers (rows c, d).
+5. A recipient and a reply form for records and the scheduled lanes.
+
+The first step of piece 0 is therefore a count, in the firm's workspace, codes only: every open and closed `smd_owed` row and every held or stopped job since 11-06, by stop code, against the `ADMITS` table. That number goes in this section before anything is built.
+
 **What stays on recipes.** Everything that has one. A recipe runs first and only its admitted stop reaches the hand-over. A recipe is checked more tightly; the hand-over's record is the list of recipes to write next.
 
 ## 8. Premises (each re-read on `origin/main` f2d3bc806, 12-09)
 
-| Premise                                                                | Evidence                                                                                                                                                                    |
-| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The size of the problem, measured on real requests                     | `.claude/bin/lanes`, measured 12-09: 192 requests, 27 said it could not; drafting 87 jobs, 2 first time, 69 after a step-in, 9 open                                         |
-| Admitted stops reach one record                                        | `workspace_broker/smd_owed.py:180` (`record`); `ops-machine/finisher/candidates.py:93`; `ops-machine/bin/ops-workrunner-run:45`                                             |
-| The workspace runner is held for the firm today                        | `workspaces.json`: `ashton-price` `workrunner.enabled_kinds` is `[]` (read with python 12-09); PR #4500 MERGED 12-09; `finisher/tests/test_workrunner_kinds_built.py:48-50` |
-| A revision can be made and proven by code                              | `packs/law_ca/documents/revise/__init__.py:1-8`, `apply.py`, `prove.py`, `named.py`                                                                                         |
-| The three check pieces are not merged                                  | `gh pr view 4496`, `4508`, `4499`: each OPEN, 12-09                                                                                                                         |
-| What the 22 were                                                       | `runners/jobs/tests/test_finisher_lane.py:4-10`; `map.md:94`. Whether all 22 are still kept in the workspace: **not measured** (piece 0 reads it first)                     |
-| Words SMD has the Operator say pass a person today                     | `runners/jobs/jobs/note_by_smd.py:5-7`                                                                                                                                      |
-| The seat has a root-owned switch the broker already reads              | `workspace_broker/lane_takers.py:1-23,81`                                                                                                                                   |
-| A request with no job has no once-only reply claim                     | `workspace_broker/reply_binding.py:120` lists seven job kinds, none general                                                                                                 |
-| The workspace has two one-at-a-time groups and none for documents      | `ops-machine/bin/ops-finisher-claim:152`                                                                                                                                    |
-| The wall is one global figure today                                    | `ops-machine/bin/ops-workrunner-run:59`, `workrunner_adapters/seat_job.py:105`                                                                                              |
-| Delivery by the workspace is recorded on the seat with one bound reply | `seat_job.py:19-22,373`, `workspace_broker/hand_reply.py:77`                                                                                                                |
-| Off-seat rehearsal                                                     | Piece 0 and each row of section 7: the firm's ops workspace on real saved cases against what was delivered, then `ap-staging` for the send path                             |
+| Premise                                                                     | Evidence                                                                                                                                                                                                                                                   |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The size of the problem, measured on real requests                          | `.claude/bin/lanes`, measured 12-09: 192 requests, 27 said it could not; drafting 87 jobs, 2 first time, 69 after a step-in, 9 open                                                                                                                        |
+| Admitted stops reach one record                                             | `workspace_broker/smd_owed.py:180` (`record`); `ops-machine/finisher/candidates.py:93`; `ops-machine/bin/ops-workrunner-run:45`                                                                                                                            |
+| The workspace runner is held for the firm today                             | `workspaces.json`: `ashton-price` `workrunner.enabled_kinds` is `[]` (read with python 12-09); PR #4500 MERGED 12-09; `finisher/tests/test_workrunner_kinds_built.py:48-50`                                                                                |
+| A words revision can be made and proven by code; a format change cannot yet | `packs/law_ca/documents/revise/__init__.py:1-8`, `apply.py`, `prove.py:1-14`; `prove.py:121,248,251` raise `formatting_changed`. The verdict to drop `named.py`'s pattern lists as a gate is the audit's, relayed by the lead 12-09; it is not in the repo |
+| The three check pieces are not merged                                       | `gh pr view 4496`, `4508`, `4499`: each OPEN, 12-09                                                                                                                                                                                                        |
+| What the 22 were                                                            | `runners/jobs/tests/test_finisher_lane.py:4-10`; `map.md:94`. Whether all 22 are still kept in the workspace: **not measured** (piece 0 reads it first)                                                                                                    |
+| Words SMD has the Operator say pass a person today                          | `runners/jobs/jobs/note_by_smd.py:5-7`                                                                                                                                                                                                                     |
+| The seat has a root-owned switch the broker already reads                   | `workspace_broker/lane_takers.py:1-23,81`                                                                                                                                                                                                                  |
+| A request with no job has no once-only reply claim                          | `workspace_broker/reply_binding.py:120` lists seven job kinds, none general                                                                                                                                                                                |
+| The workspace has two one-at-a-time groups and none for documents           | `ops-machine/bin/ops-finisher-claim:152`                                                                                                                                                                                                                   |
+| The wall is one global figure today                                         | `ops-machine/bin/ops-workrunner-run:59`, `workrunner_adapters/seat_job.py:105`                                                                                                                                                                             |
+| Delivery by the workspace is recorded on the seat with one bound reply      | `seat_job.py:19-22,373`, `workspace_broker/hand_reply.py:77`                                                                                                                                                                                               |
+| Off-seat rehearsal                                                          | Piece 0 and each row of section 7: the firm's ops workspace on real saved cases against what was delivered, then `ap-staging` for the send path                                                                                                            |
 
 ## Calls that are the Captain's
 
