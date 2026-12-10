@@ -92,10 +92,10 @@ def count_findings(listed: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def mark_findings(documents: list[dict[str, Any]], read: Any) -> list[dict[str, Any]]:
-    """One finding per made Word file that keeps a mark of ours code cannot scrub; ``read(ref)`` gives its bytes."""
+    """One finding per made Word file or workbook that keeps a mark of ours code cannot scrub; ``read(ref)`` gives its bytes."""
     out = []
     for d in documents:
-        left = file_marks.left_after_scrub(read(d)) if file_marks.is_word(str(d.get("name", ""))) else []
+        left = file_marks.left_after_scrub(read(d)) if file_marks.is_office(str(d.get("name", ""))) else []
         if left:
             marks = "; ".join(m.line() for m in left[:3])
             say = MARK_SAY.format(marks=marks)

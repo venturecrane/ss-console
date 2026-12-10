@@ -172,7 +172,7 @@ def _scrubbed(ctx: Ctx, documents: list[dict[str, Any]]) -> list[dict[str, Any]]
     with nothing to fix, or one a step may not read whole, is the same reference."""
     out = []
     for d in documents:
-        data = _readable(ctx, d) if file_marks.is_word(str(d.get("name", ""))) else b""
+        data = _readable(ctx, d) if file_marks.is_office(str(d.get("name", ""))) else b""
         clean = file_marks.scrub(data) if data else data
         out.append({**d, **dict(ctx.keep(d["name"], clean))} if clean != data else d)
     return out

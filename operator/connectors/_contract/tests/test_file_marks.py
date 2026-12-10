@@ -125,3 +125,51 @@ def test_bates_numbers_dates_and_words_in_capitals_are_never_ids():
 def test_bytes_that_are_not_a_word_file_have_no_marks_and_come_back_unchanged():
     assert file_marks.marks_in(b"%PDF-1.7") == []
     assert file_marks.scrub(b"%PDF-1.7") == b"%PDF-1.7"
+
+
+# ---- Excel workbooks we file (a billing worksheet, a litigation list) ------------------------------------
+XL_WORKBOOK = (
+    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+    '<sheet name="{sheet}" sheetId="1" r:id="rId1"/></sheets>'
+    '<definedNames><definedName name="{defined}">Sheet1!$A$1</definedName></definedNames></workbook>'
+)
+
+
+def _xlsx(
+    creator: str = "Example Paralegal", company: str = "Example Firm LLP", sheet: str = "Billing", defined: str = "Totals"
+) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+        z.writestr("xl/workbook.xml", XL_WORKBOOK.format(sheet=sheet, defined=defined))
+        # A cell is the firm's data, never read for marks: a provider named "SMD Imaging" is a provider.
+        z.writestr("xl/sharedStrings.xml", '<sst><si><t>SMD Imaging 65a1f0c2b3d4e5f6a7b8c9d0</t></si></sst>')
+        z.writestr("docProps/core.xml", CORE.format(creator=creator, last=creator, description=""))
+        z.writestr("docProps/app.xml", APP.format(company=company))
+    return buf.getvalue()
+
+
+def test_a_workbook_is_an_office_file_the_filing_checks():
+    assert file_marks.is_office("Billing Worksheet.xlsx") and file_marks.is_office("Brief.docx")
+    assert not file_marks.is_office("Exhibit 1.pdf")
+
+
+def test_a_clean_firm_workbook_passes_its_cells_never_read():
+    assert file_marks.marks_in(_xlsx()) == []
+
+
+def test_our_creator_and_company_in_a_workbook_are_found_and_scrubbed():
+    data = _xlsx(creator="SMD Operator", company="smd.services")
+    assert {(m.part, m.found) for m in file_marks.marks_in(data)} >= {
+        ("docProps/core.xml", "SMD"),
+        ("docProps/app.xml", "smd.services"),
+    }
+    assert file_marks.left_after_scrub(data) == []
+    assert file_marks.marks_in(file_marks.scrub(_xlsx(creator="openpyxl"))) == []
+
+
+def test_our_name_in_a_sheet_or_defined_name_is_found_and_held():
+    for kw in ({"sheet": "SMD Totals"}, {"defined": "SMD_Check"}, {"sheet": "65a1f0c2b3d4e5f6a7b8"}):
+        left = file_marks.left_after_scrub(_xlsx(**kw))
+        assert [m.part for m in left] == ["xl/workbook.xml"], kw

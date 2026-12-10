@@ -1,4 +1,4 @@
-"""No mark of ours inside a Word file a lane files: one check, one scrub, every route.
+"""No mark of ours inside a Word file or an Excel workbook a lane files: one check, one scrub, every route.
 
 A firm's document is the firm's. Nothing in it may name SMD, our domain, our tools or our internal ids,
 in ANY part of the file, not only the words a reader sees: shape and drawing names, style names, bookmarks,
@@ -15,6 +15,9 @@ carried our file ids in its text (#4496).
 * :func:`left_after_scrub` is what a filing holds on: the marks :func:`scrub` cannot fix (the document's
   text, a style or bookmark name), each one a defect in the code that made the file, held with
   :data:`CODE`.
+
+An Excel workbook (a billing worksheet, a litigation list) is read the same way in its properties (creator,
+last modified by, company) and its sheet and defined names; its cells are the firm's data and are not read.
 
 Used by the seat's filing (``jobs/filing.py``, every lane that files a new file or a new version) and by
 the workspace route's own code check (``packs/law_ca/documents/code_checks.py``). Stdlib only, as the
@@ -127,16 +130,25 @@ def _part_marks(part: str, xml: bytes) -> list[Mark]:
     return out
 
 
+#: An Excel workbook's parts read for marks: its properties and its sheet and defined names. Its cells are the
+#: firm's data (a provider named "SMD Imaging" is a provider), never read here.
+_WORKBOOK_PARTS = re.compile(r"docProps/[^/]+\.xml$|xl/workbook\.xml$")
+
+
 def _parts(data: bytes) -> list[tuple[str, bytes]] | None:
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
-        return [(n, z.read(n)) for n in z.namelist() if n.endswith((".xml", ".rels"))]
+        names = [n for n in z.namelist() if n.endswith((".xml", ".rels"))]
+        if "xl/workbook.xml" in names:
+            names = [n for n in names if _WORKBOOK_PARTS.match(n)]
+        return [(n, z.read(n)) for n in names]
     except (zipfile.BadZipFile, KeyError, OSError, RuntimeError):
         return None
 
 
 def marks_in(data: bytes) -> list[Mark]:
-    """Every mark of ours in a Word file, part by part; none for bytes that are not a readable zip."""
+    """Every mark of ours in a Word file or an Excel workbook, part by part; none for bytes that are not a
+    readable zip."""
     return [m for part, xml in _parts(data) or [] for m in _part_marks(part, xml)]
 
 
@@ -144,12 +156,17 @@ def is_word(name: str) -> bool:
     return str(name).lower().endswith((".docx", ".docm", ".dotx", ".dotm"))
 
 
+def is_office(name: str) -> bool:
+    """A Word file or an Excel workbook: what a filing checks and scrubs."""
+    return is_word(name) or str(name).lower().endswith((".xlsx", ".xlsm"))
+
+
 # ---- the scrub: what is ours to fix without touching a word the firm reads ---------------------------------
 _CORE_FIELDS = re.compile(
     rb"<(dc:creator|cp:lastModifiedBy|dc:description|cp:keywords|dc:title|dc:subject|cp:category|cp:contentStatus)"
     rb"(\s[^>]*)?>([^<]*)</\1>"
 )
-_APP_FIELDS = re.compile(rb"<(Company|Manager|HyperlinkBase|Template)(\s[^>]*)?>([^<]*)</\1>")
+_APP_FIELDS = re.compile(rb"<(Company|Manager|HyperlinkBase|Template|Application)(\s[^>]*)?>([^<]*)</\1>")
 _CUSTOM_PROPERTY = re.compile(rb"<property\b[^>]*>.*?</property>", re.S)
 _DRAWING_TAG = re.compile(rb"<(?:[A-Za-z0-9]+:)?(?:docPr|cNvPr)\b[^>]*?/?>")
 _ATTR = re.compile(rb'(\s(?:name|descr|title)=")([^"]*)(")')
@@ -281,6 +298,7 @@ __all__ = [
     "RENAMED_STYLES",
     "Mark",
     "OURS",
+    "is_office",
     "is_word",
     "left_after_scrub",
     "marks_in",

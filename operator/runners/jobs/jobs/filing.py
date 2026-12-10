@@ -107,7 +107,7 @@ def shown(name: str) -> str:
     return _DOUBLED.sub(r"\1", name)
 
 
-# ---- no mark of ours in a filed Word file (records_contract.file_marks) ----------------------
+# ---- no mark of ours in a filed Word file or workbook (records_contract.file_marks) ---------
 def ready_bytes(data: bytes) -> bytes:
     """A Word file as it is filed: every mark of ours code can fix scrubbed
     (``file_marks.scrub``: the properties, a drawing's name, the role styles'
@@ -116,11 +116,11 @@ def ready_bytes(data: bytes) -> bytes:
 
 
 def ready_file(path: Path) -> bytes:
-    """``path``'s bytes, a Word file made ready in place first (``ready_bytes``).
+    """``path``'s bytes, a Word file or workbook made ready in place first (``ready_bytes``).
     Every manifest row and every new version is hashed from these, so the bytes
     proven on the matter are the scrubbed ones. Idempotent."""
     data = Path(path).read_bytes()
-    if not file_marks.is_word(Path(path).name):
+    if not file_marks.is_office(Path(path).name):
         return data
     fixed = ready_bytes(data)
     if fixed != data:
@@ -131,13 +131,13 @@ def ready_file(path: Path) -> bytes:
 
 
 def marked(rows: list[dict[str, Any]], log: Log) -> list[str]:
-    """The Word files in ``rows`` (each with ``name`` and ``local_path``) that
+    """The Word files and workbooks in ``rows`` (each with ``name`` and ``local_path``) that
     still carry a mark of ours code cannot scrub, each logged as one
     ``internal_mark_in_file:`` line naming where the mark sits. Read before
     anything is made or sent: such a file is a defect in the code that made it."""
     out = []
     for m in rows:
-        if not file_marks.is_word(str(m["name"])):
+        if not file_marks.is_office(str(m["name"])):
             continue
         left = file_marks.left_after_scrub(Path(m["local_path"]).read_bytes())
         if left:
@@ -675,11 +675,13 @@ def file_into_standing_folder(
     size, sha256}``. ``record`` names this file's own send record, so a job
     that files several keeps one each and a resume never resends either.
     Raises ``FilingHeld`` or ``FilingFailed``."""
-    blob = ready_file(local)
+    rec = SendRecord.load(data / record)
+    raw = local.read_bytes()
+    # A send recorded before this release keeps its bytes (never "changed after a send"); else made ready.
+    blob = raw if rec.doc.get("sha256") == hashlib.sha256(raw).hexdigest() else ready_file(local)
     sha, name = hashlib.sha256(blob).hexdigest(), local.name
     if marked([{"name": name, "local_path": str(local)}], log):
         raise FilingFailed(f"{file_marks.CODE}: file: {name} carries a mark of ours; nothing was filed")
-    rec = SendRecord.load(data / record)
     if rec.doc.get("sha256") and rec.doc["sha256"] != sha:
         raise FilingFailed("stage_unfinished: file: the built workbook changed after a send was recorded; not resent")
     folder_id = _standing_folder(seat, matter_id, folder_name, rec, log)
