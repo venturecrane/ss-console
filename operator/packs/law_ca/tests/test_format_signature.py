@@ -12,6 +12,7 @@ from __future__ import annotations
 import io
 import re
 import zipfile
+
 # The test parses only Word files it built itself from invented parts; the code under test reads drafts
 # through format_check.part(), which refuses DOCTYPE and ENTITY declarations.
 from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
