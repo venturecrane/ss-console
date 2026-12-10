@@ -171,7 +171,8 @@ def _from_seat(case: Path, seat: SeatCall, lane: str, job: str, refs: dict[str, 
     got = seat("case_job", {"lane": lane, "job": job})
     if not got.get("ok"):
         return {"case": str(got.get("error") or "seat_unread")}
-    env = got.get("envelope") if isinstance(got.get("envelope"), dict) else {}
+    raw = got.get("envelope")
+    env: dict[str, Any] = raw if isinstance(raw, dict) else {}
     refs.update({"lane": lane, "job": job})
     refs.setdefault("matter_id", str(env.get("matter_id") or ""))
     refs.setdefault("request_ref", str(env.get("message_ref") or ""))
