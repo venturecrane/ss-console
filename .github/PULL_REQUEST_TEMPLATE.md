@@ -24,6 +24,16 @@ us.
 - Variation test: <!-- path of a test file this PR changes, and the case in it the fix was NOT built from -->
 - Typed-in values: <!-- none, or each file that adds one and why it is not the answer to one case -->
 
+<!--
+If this PR raises or removes a spend limit, or changes what a client is told
+about the engagement (letter text, scope, price), add his own words from chat:
+
+Captain approval: "<his words>" (YYYY-MM-DD)
+
+The merge check holds the PR without it (scripts/captain-approval-proof.mjs).
+Never write the quote for him.
+-->
+
 ## Linked issue
 
 <!--

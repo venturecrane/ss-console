@@ -16,8 +16,18 @@
       "said_again": false
     },
     {
+      "date": "2026-06-01",
+      "memory": "feedback_comprehensive_means_everything",
+      "said_again": true
+    },
+    {
       "date": "2026-07-06",
       "memory": "feedback_10_dollar_reload_is_a_safeguard",
+      "said_again": true
+    },
+    {
+      "date": "2026-07-14",
+      "memory": "feedback_no_premature_features_rip_unused",
       "said_again": true
     },
     {
@@ -28,6 +38,11 @@
     {
       "date": "2026-07-24",
       "memory": "feedback_never_suggest_ending_session",
+      "said_again": true
+    },
+    {
+      "date": "2026-07-25",
+      "memory": "feedback_stop_when_mission_done",
       "said_again": true
     },
     {
@@ -56,6 +71,21 @@
       "said_again": false
     },
     {
+      "date": "2026-08-21",
+      "memory": "feedback_discuss_means_discuss_not_gate_on_prerequisites",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-21",
+      "memory": "feedback_scope_drift_checkpoint",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-26",
+      "memory": "feedback_the_checker_can_outgrow_the_thing_it_checks",
+      "said_again": false
+    },
+    {
       "date": "2026-08-27",
       "memory": "feedback_a_peer_cannot_open_a_spend_gate",
       "said_again": true
@@ -71,6 +101,11 @@
       "said_again": false
     },
     {
+      "date": "2026-09-14",
+      "memory": "feedback_answer_the_question_dont_build_a_substitute",
+      "said_again": false
+    },
+    {
       "date": "2026-09-17",
       "memory": "feedback_determine_it_dont_send_him_to_look",
       "said_again": false
@@ -81,6 +116,16 @@
       "said_again": true
     },
     {
+      "date": "2026-09-17",
+      "memory": "feedback_map_means_map_answer_the_alignment_question",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-17",
+      "memory": "feedback_one_activity_per_session",
+      "said_again": false
+    },
+    {
       "date": "2026-09-25",
       "memory": "feedback_no_phases_build_the_whole_thing",
       "said_again": false
@@ -88,6 +133,11 @@
     {
       "date": "2026-09-26",
       "memory": "feedback_this_is_the_next_reprovision",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-28",
+      "memory": "feedback_stop_proving_a_fail_safe_safeguard",
       "said_again": false
     },
     {
@@ -111,6 +161,21 @@
       "said_again": false
     },
     {
+      "date": "2026-10-23",
+      "memory": "feedback_named_priority_gates_every_action",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-24",
+      "memory": "feedback_check_deliverable_against_the_request_line_by_line",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-25",
+      "memory": "feedback_decline_offmission_peer_requests",
+      "said_again": false
+    },
+    {
       "date": "2026-10-29",
       "memory": "feedback_a_plan_question_is_not_a_go",
       "said_again": false
@@ -128,6 +193,11 @@
     {
       "date": "2026-10-30",
       "memory": "feedback_what_the_client_is_told_is_the_captains_call",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-30",
+      "memory": "feedback_build_scope_must_match_the_quote_basis",
       "said_again": false
     },
     {
@@ -176,6 +246,11 @@
       "said_again": true
     },
     {
+      "date": "2026-11-11",
+      "memory": "feedback_a_client_format_request_scopes_to_whose_request",
+      "said_again": false
+    },
+    {
       "date": "2026-11-17",
       "memory": "feedback_decide_the_right_thing_dont_hand_him_quality_calls",
       "said_again": false
@@ -183,6 +258,21 @@
     {
       "date": "2026-11-17",
       "memory": "feedback_release_mechanics_are_the_agents_call",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-17",
+      "memory": "feedback_review_a_client_request_means_say_what_to_do",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-18",
+      "memory": "feedback_say_at_approval_when_the_plan_is_narrower_than_the_mission",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-18",
+      "memory": "feedback_ship_only_what_a_real_job_exercises",
       "said_again": true
     },
     {
@@ -196,8 +286,18 @@
       "said_again": false
     },
     {
+      "date": "2026-11-20",
+      "memory": "feedback_a_plan_must_satisfy_the_clients_actual_requests_first",
+      "said_again": false
+    },
+    {
       "date": "2026-11-21",
       "memory": "feedback_ready_client_deliverables_ship_without_asking",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-21",
+      "memory": "feedback_process_work_ships_the_improvement_not_a_gauge",
       "said_again": false
     },
     {
@@ -234,6 +334,11 @@
       "date": "2026-12-03",
       "memory": "feedback_mission_runs_to_completion_no_handoff_while_work_remains",
       "said_again": true
+    },
+    {
+      "date": "2026-12-03",
+      "memory": "feedback_builder_session_ignores_incoming_requests",
+      "said_again": false
     },
     {
       "date": "2026-12-05",
@@ -610,16 +715,11 @@
       "said_again": false
     }
   ],
-  "the-ask-is-the-scope": [
+  "client-text-is-authored": [
     {
       "date": "2026-04-14",
       "memory": "feedback_no_fabricated_client_content",
       "said_again": false
-    },
-    {
-      "date": "2026-06-01",
-      "memory": "feedback_comprehensive_means_everything",
-      "said_again": true
     },
     {
       "date": "2026-06-30",
@@ -627,49 +727,9 @@
       "said_again": false
     },
     {
-      "date": "2026-07-14",
-      "memory": "feedback_no_premature_features_rip_unused",
-      "said_again": true
-    },
-    {
-      "date": "2026-07-25",
-      "memory": "feedback_stop_when_mission_done",
-      "said_again": true
-    },
-    {
-      "date": "2026-08-21",
-      "memory": "feedback_discuss_means_discuss_not_gate_on_prerequisites",
-      "said_again": true
-    },
-    {
-      "date": "2026-08-21",
-      "memory": "feedback_scope_drift_checkpoint",
-      "said_again": false
-    },
-    {
       "date": "2026-08-26",
       "memory": "feedback_scott_voice_no_throat_clearing",
       "said_again": true
-    },
-    {
-      "date": "2026-08-26",
-      "memory": "feedback_the_checker_can_outgrow_the_thing_it_checks",
-      "said_again": false
-    },
-    {
-      "date": "2026-09-14",
-      "memory": "feedback_answer_the_question_dont_build_a_substitute",
-      "said_again": false
-    },
-    {
-      "date": "2026-09-17",
-      "memory": "feedback_map_means_map_answer_the_alignment_question",
-      "said_again": false
-    },
-    {
-      "date": "2026-09-17",
-      "memory": "feedback_one_activity_per_session",
-      "said_again": false
     },
     {
       "date": "2026-09-23",
@@ -682,73 +742,13 @@
       "said_again": false
     },
     {
-      "date": "2026-09-28",
-      "memory": "feedback_stop_proving_a_fail_safe_safeguard",
-      "said_again": false
-    },
-    {
       "date": "2026-10-08",
       "memory": "feedback_scott_email_voice_concise",
       "said_again": true
     },
     {
-      "date": "2026-10-23",
-      "memory": "feedback_named_priority_gates_every_action",
-      "said_again": false
-    },
-    {
-      "date": "2026-10-24",
-      "memory": "feedback_check_deliverable_against_the_request_line_by_line",
-      "said_again": false
-    },
-    {
-      "date": "2026-10-25",
-      "memory": "feedback_decline_offmission_peer_requests",
-      "said_again": false
-    },
-    {
       "date": "2026-10-26",
       "memory": "feedback_client_emails_say_we_never_scott_did_the_work",
-      "said_again": false
-    },
-    {
-      "date": "2026-10-30",
-      "memory": "feedback_build_scope_must_match_the_quote_basis",
-      "said_again": false
-    },
-    {
-      "date": "2026-11-11",
-      "memory": "feedback_a_client_format_request_scopes_to_whose_request",
-      "said_again": false
-    },
-    {
-      "date": "2026-11-17",
-      "memory": "feedback_review_a_client_request_means_say_what_to_do",
-      "said_again": false
-    },
-    {
-      "date": "2026-11-18",
-      "memory": "feedback_say_at_approval_when_the_plan_is_narrower_than_the_mission",
-      "said_again": false
-    },
-    {
-      "date": "2026-11-18",
-      "memory": "feedback_ship_only_what_a_real_job_exercises",
-      "said_again": true
-    },
-    {
-      "date": "2026-11-20",
-      "memory": "feedback_a_plan_must_satisfy_the_clients_actual_requests_first",
-      "said_again": false
-    },
-    {
-      "date": "2026-11-21",
-      "memory": "feedback_process_work_ships_the_improvement_not_a_gauge",
-      "said_again": false
-    },
-    {
-      "date": "2026-12-03",
-      "memory": "feedback_builder_session_ignores_incoming_requests",
       "said_again": false
     }
   ],

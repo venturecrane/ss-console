@@ -32,15 +32,18 @@ id: own-your-calls
 kind: rule
 primer_line: 'Make the call that is yours and finish the work. The Captain decides spend, what a client is told about the engagement, scope and removing a safeguard; every other call you make, say why in one line and report. No stopping-point offers, no question he cannot judge, no filing work that can be done now.'
 tier: primer
-laws: [1, 8, 13]
-check: 'A reply that hands the Captain a technical choice, offers to stop or asks him to merge is bounced back to the agent before he sees it (reply-contract, from the triggers saved with the corrections). The part with no check: a call wrongly claimed, such as spend raised without his yes.'
+laws: [1, 3, 8, 13]
+check: 'A change that raises or removes a spend limit in seat config or job code, or changes what a client is told about the engagement, cannot merge without a "Captain approval:" line quoting his own words and the date (captain-approval-proof, inside the required merge check). A reply that hands the Captain a technical choice, offers to stop or asks him to merge is bounced back to the agent before he sees it (reply-contract, from the triggers saved with the corrections). The limit of the first check: it cannot tell whether the quoted words are his, and letters in the engagements repository are outside it.'
 enforcement:
+  - scripts/captain-approval-proof.mjs
+  - tests/captain-approval-proof.test.ts
+  - .github/workflows/runtime-ac-proof.yml
   - .claude/hooks/reply-contract.mjs
   - .claude/hooks/lib/situational-memory.mjs
   - tests/reply-contract.test.ts
 first_written: 2026-03-30
-repeats: 49
-said_again: 20
+repeats: 70
+said_again: 25
 ```
 
 ### Rule 2: Read before you touch or say
@@ -51,8 +54,11 @@ kind: rule
 primer_line: 'Read before you touch or say: the engagement dossier before its work, the firm Document Library before a firm document, the named source before a claim. A gap in what you know is a question, never a finding and never filled with plausible content.'
 tier: primer
 laws: [2, 4]
-check: 'A write into an engagement whose dossier this session has not read is refused (engagement-guard). A drafted document that does not start from the firm Document Library has no pick to start from (the library reader in the drafting lane).'
+check: 'A reply that says client work was sent, filed, delivered, finished or is running, or gives a clock time for it, in a turn where no tool call looked anything up, is sent back before the Captain sees it (the looked-up check in reply-contract). A write into an engagement whose dossier this session has not read is refused (engagement-guard). A drafted document that does not start from the firm Document Library has no pick to start from (the library reader in the drafting lane). The limit of the first check: it knows that something was read in the turn, not that it was the thing the sentence is about.'
 enforcement:
+  - .claude/hooks/lib/looked-up.mjs
+  - .claude/hooks/reply-contract.mjs
+  - tests/looked-up.test.ts
   - .claude/hooks/engagement-guard.mjs
   - .claude/hooks/read-tracker.mjs
   - tests/engagement-guard.test.ts
@@ -80,22 +86,22 @@ repeats: 51
 said_again: 24
 ```
 
-### Rule 4: Do what was asked, in words that were authored
+### Rule 4: What a client is shown comes from a named source
 
 ```yaml
-id: the-ask-is-the-scope
+id: client-text-is-authored
 kind: rule
-primer_line: 'Do what was asked, in words that were authored. The verb sets the scope; client-facing numbers, terms and promises come from a named source; text the Captain or a client wrote is edited only when asked.'
+primer_line: 'Anything shown to a client comes from a named source and nothing is invented. Text the Captain or a client wrote is changed only when asked.'
 tier: primer
-laws: [3, 5, 6]
+laws: [5, 6]
 check: 'The build fails on an invented client-facing sentence or an unsourced commitment (forbidden-strings, customer-commitments). A Gmail draft is checked against the saved corrections before it is created (situational-gate).'
 enforcement:
   - tests/forbidden-strings.test.ts
   - tests/customer-commitments.test.ts
   - .claude/hooks/situational-gate.mjs
 first_written: 2026-04-14
-repeats: 27
-said_again: 8
+repeats: 6
+said_again: 3
 ```
 
 ### Rule 5: The safe tool, never the convenient one
@@ -264,12 +270,12 @@ escalation: none pending
 
 Client-engagement work begins by reading `operator/customers/<slug>/dossier.md`. The write side is gated: an Edit or Write under an engagement directory without a dossier read this session is blocked by `engagement-guard.mjs` with the exact file named. The analysis side gets a radar nudge: reading correspondence without the dossier emits an advisory. Both are fail-open hygiene in the worktree-guard idiom, not safety gates. The deeper rule covers all context, not just dossiers: a memory index line, a doc title, or a section heading is a pointer to knowledge, not the knowledge. Follow the pointer before forming a view.
 
-### Law 3: The verb is the scope
+### Law 3: The verb is the scope (retired 2026-12-10)
 
 ```yaml
 id: verb-is-scope
-rule: the-ask-is-the-scope
-statement: 'The verb is the scope: verdicts only under an evaluating ask, edits only under an editing verb. "Review" of a document the Captain wrote or a draft under discussion delivers its text and waits; "review" of a client request or message delivers what was asked, what the Operator did, whether that was right and what is being done about it. Never edit Captain-authored client documents unasked.'
+rule: own-your-calls
+statement: 'Retired 2026-12-10 by the Captain and no longer part of any rule or of the primer. Its review half (a request to review something is answered with its text and a question back) was reversed by him on 2026-11-17; the rest (do not go past what was asked) repeats rule 1. Kept as a record of its incidents so that Law 3 still names one entry.'
 cost: high
 tier: primer
 enforcement:
@@ -316,7 +322,7 @@ The Captain knows things that are not in the repo. When something you expect to 
 
 ```yaml
 id: claims-trace
-rule: the-ask-is-the-scope
+rule: client-text-is-authored
 statement: 'Client-facing numbers and terms trace to an ADR, a letter, or the Captain, with the source named. Runtime claims trace to an observation. Config is not runtime.'
 cost: high
 tier: gate
@@ -340,7 +346,7 @@ The fabrication policy (CLAUDE.md Pattern A/B) extended to every surface. In cor
 
 ```yaml
 id: authored-voice
-rule: the-ask-is-the-scope
+rule: client-text-is-authored
 statement: 'Founder and client register comes from the Captain; agents edit, never generate from nothing. Never indict the counterparty.'
 cost: high
 tier: gate
@@ -881,6 +887,24 @@ mechanisms:
     replay: 'Over 67 main transcripts (3,736 prompts) and 527 subagent transcripts, usage fields only: 80% of main prompts sat at 300K or more and 62% at 400K or more, so a fixed band would fire on most turns. Slowest single read 4ms (#3922).'
     false_alarm_owner: 'The lead of the dev-process line.'
     escape: 'None needed: log-only, nothing is said to the agent.'
+  - id: captain-approval-proof
+    file: scripts/captain-approval-proof.mjs
+    hypothesis: 'Rule 1 was repeated 49 times and its one unchecked part was an agent taking a call that is the Captain''s. Holding a change that raises or removes a spend limit, or changes what a client is told about the engagement, until its description quotes his own words makes the claim "he approved this" explicit, dated and reviewable at the moment the change is made.'
+    success_criterion: 'Between merge and 2026-01-10: no spend limit is raised or removed on a client surface, and no statement-of-work or agreement text changes, in a merged PR without the line; the Captain does not have to say again that spend or client wording was his call for a change the check could see.'
+    review: 2026-01-10
+    on_failure: 'If a raise merges without the line, the name pattern missed it: add the limit name with a test row. If the line is being filled with invented quotes, the check has become boilerplate: require the line to carry a link to the session where he said it.'
+    replay: 'The 400 PRs merged 2026-11-13 to 2026-12-10, each with its patches: 0 held. The window added money limits (per_job_cap_usd, monthly_budget_usd, cost_fence_cents) and raised none, and changed no statement-of-work or agreement file. So the hold is proven on planted cases in tests/captain-approval-proof.test.ts: a per-job cap raised from 25 to 40 in a seat config with no line is held, and the same change with the line passes.'
+    false_alarm_owner: 'The author of the held PR. A limit that is not money and is held anyway is fixed in scripts/captain-approval-proof.mjs with a row in the silent test.'
+    escape: 'Ask the Captain in plain words, then add `Captain approval: "<his words>" (YYYY-MM-DD)` to the PR body (the check re-runs on `edited`). No label or bypass exists, and the quote is never written for him.'
+  - id: looked-up-reply
+    file: .claude/hooks/lib/looked-up.mjs
+    hypothesis: 'On 2026-12-10 an agent told the Captain a message had been sent before it had been. A status said from memory reads exactly like one just read. Sending back a reply that states client work was sent, filed, delivered, finished or running, or gives a clock time for it, when the turn looked nothing up, forces the read before he sees the sentence.'
+    success_criterion: 'Between merge and 2026-01-10: the Captain is not told that client work was sent, filed or delivered when it was not; the check fires on fewer than 1 in 20 replies, and a hand read of 30 fires finds at least 20 that were status claims with nothing read.'
+    review: 2026-01-10
+    on_failure: 'If a false sent claim reaches him from a turn that did read something, the turn-level test is too weak: require the lookup to be a read of mail, the matter or the job, by tool name. If it fires above 1 in 20, narrow the claim patterns from the log, a silent-test row per false alarm.'
+    replay: '5,149 turns in the 30 session transcripts of the 14 days to 2026-12-10. The first cut read "finished" and "running" of anything and fired on 714 turns (14%), most of them an agent reporting on its own builders, tests and reviews; narrowed to client work, and with plans, conditions and general rules excluded, it fires on 186 (3.6%). A hand read of 30 of those found status claims about client work ("both are already delivered", "went out by hand at 12:25 PM"). The planted case is the miss itself: tests/looked-up.test.ts holds "The message went out." in a turn with no lookup and passes it after a read of the sent message.'
+    false_alarm_owner: 'The agent that was bounced writes one line and moves on (one bounce per reply). A shape that keeps misfiring is fixed in .claude/hooks/lib/looked-up.mjs with a row in the not-a-claim test.'
+    escape: 'Look it up and write "Checked:" with what was read, or say in the sentence that it is not re-checked and when it was last read. The check is silent when the transcript cannot be read. SS_REPLY_CONTRACT_DISABLE=1 turns the whole Stop hook off (Captain only).'
   - id: fix-kind-proof
     file: scripts/fix-kind-proof.mjs
     hypothesis: 'A rule read after the patch is written does not stop the patch (Law 19: on file twice, repeated five times in a day). Holding a client-surface fix at merge until it names the kind of problem, a count across past jobs and a test on a case it was not built from, and until every typed-in value the diff adds is answered, moves the question to the moment the fix is written.'

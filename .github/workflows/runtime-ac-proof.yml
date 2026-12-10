@@ -65,6 +65,15 @@ name: Runtime AC proof
 # job because this job is the required context; it reads the title, so
 # `edited` re-runs it. Unit-tested in tests/fix-kind-proof.test.ts.
 #
+# CAPTAIN-APPROVAL RULE, 2026-12-10 (rule 1, the Captain: "yes, add that
+# check"). The same file list goes to scripts/captain-approval-proof.mjs. A PR
+# that raises or removes a money limit on a client surface (seat config or job
+# code), or changes a file that holds what a client is told about the
+# engagement (the statement-of-work templates, the agreement documents), FAILS
+# without a `Captain approval: "<his words>" (YYYY-MM-DD)` line in its
+# description. Replay over the same 400 merged PRs: 0 held (the window added
+# limits and raised none). Unit-tested in tests/captain-approval-proof.test.ts.
+#
 # Parser lives in scripts/runtime-ac-proof.mjs and is unit-tested in
 # tests/runtime-ac-proof.test.ts, so the gate's logic is not untestable inline
 # JavaScript.
@@ -119,6 +128,9 @@ jobs:
             const { checkFixKind } = await import(
               `${process.env.GITHUB_WORKSPACE}/scripts/fix-kind-proof.mjs`
             );
+            const { checkCaptainApproval } = await import(
+              `${process.env.GITHUB_WORKSPACE}/scripts/captain-approval-proof.mjs`
+            );
 
             const body = context.payload.pull_request.body || '';
             const result = await checkRuntimeAcProof(body, {
@@ -166,6 +178,15 @@ jobs:
                   .write();
               }
               failures.push(...fix.blocking);
+
+              // The Captain-approval rule (rule 1): a spend limit raised or
+              // removed, or engagement text changed, carries his quoted words.
+              const approval = checkCaptainApproval({ body, files });
+              core.info(
+                `Captain-approval rule: ${approval.applies ? 'applies' : 'does not apply'} ` +
+                  `(${approval.raises.length} limit change(s), ${approval.textFiles.length} engagement text file(s)).`
+              );
+              failures.push(...approval.blocking);
             }
             if (paths) {
               const touch = checkTouchRule(body, paths);
