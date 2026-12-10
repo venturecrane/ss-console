@@ -1,0 +1,385 @@
+"""The hand-over's general kind, ``as_asked``: its closed result, its two code-proven revision modes, the
+answer's quotes, the second read's closed list, and the five steps through a stand-in Ctx.
+
+Every document is invented (``packs/law_ca/tests/revise_support.py``); no client file is used.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import zipfile
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from packs.general.handover import answer, conform, flow, result, second_read, words
+from packs.law_ca import wordxml
+from packs.law_ca.tests import revise_support as docs
+from records_contract.filing_check import Checks
+from workrunner.api import Done, NeedHelp
+from workspace_broker import handover
+
+EMAIL = (
+    "Please change the answer to number 5 to say Yes, on March 3, 2024. "
+    "Also the brief is not properly formatted, please make all appropriate corrections."
+)
+GOOD = {
+    "quote": "change the answer to number 5",
+    "file": "Responses.docx",
+    "target": "item:5",
+    "part": "answer",
+    "kind": "replace",
+    "text": "Yes, on March 3, 2024.",
+}
+
+
+# -- the closed result ---------------------------------------------------------------------------------
+
+
+def test_the_result_is_read_in_its_closed_shape() -> None:
+    got = result.parse({"outcome": "done", "form": "revision", "changes": [GOOD]})
+    assert got.changes[0].target == "item:5"
+    assert result.parse({"outcome": "could_not", "could_not": {"code": "outside_the_file"}}).could_not == (
+        "outside_the_file"
+    )
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"outcome": "done", "form": "revision", "changes": [GOOD], "recipient": "a@b.example"},
+        {"outcome": "done", "form": "answer", "answer": [{"sentence": "x", "quote": "x", "file": "f", "page": 1}],
+         "reply": "Thanks"},
+        {"outcome": "done", "form": "revision", "changes": [{**GOOD, "matter": "M-9"}]},
+        {"outcome": "could_not", "could_not": {"code": "i_could_not"}},
+        {"outcome": "done", "form": "letter"},
+        {"outcome": "done", "form": "revision", "changes": [{**GOOD, "kind": "rewrite"}]},
+        {"outcome": "done", "form": "answer", "answer": [{"sentence": "x", "quote": "x", "file": "f", "page": 0}]},
+        [],
+    ],
+)  # fmt: skip
+def test_a_result_with_a_field_for_a_recipient_a_matter_or_reply_words_or_an_unlisted_code_is_refused(raw) -> None:
+    """FALSIFIER: accept an extra key and the agent can name a recipient, a matter or the words."""
+    with pytest.raises(result.Malformed):
+        result.parse(raw)
+
+
+def test_the_workspace_and_the_seat_hold_the_same_could_not_codes() -> None:
+    assert set(result.COULD_NOT) | set(result.CODE_COULD_NOT) | {"deadline"} == set(handover.COULD_NOT)
+    declared = flow_stops()
+    assert set(result.COULD_NOT) | set(result.CODE_COULD_NOT) <= declared
+
+
+def flow_stops() -> set[str]:
+    from workrunner.core.registry import Registry
+
+    kind = Registry([Path(__file__).resolve().parents[1] / "kinds"]).get("as_asked")
+    assert kind is not None
+    return set(kind.decl.stops)
+
+
+# -- words: the agent decides the units, code proves only those moved ----------------------------------
+
+
+def _change(**over: Any) -> result.Change:
+    return result.parse({"outcome": "done", "form": "revision", "changes": [{**GOOD, **over}]}).changes[0]
+
+
+def test_a_words_change_quoting_the_email_is_written_and_proven() -> None:
+    out = words.revise(EMAIL, {"Responses.docx": docs.responses()}, [_change()], "law_ca")
+    assert "March 3, 2024." in wordxml.text_of(wordxml.read_xml(out["Responses.docx"]))
+
+
+def test_a_change_whose_quote_is_not_in_the_email_is_refused() -> None:
+    with pytest.raises(words.Refused, match="quote_not_in_email"):
+        words.revise(EMAIL, {"Responses.docx": docs.responses()}, [_change(quote="number 4")], "law_ca")
+
+
+def test_one_change_that_fails_its_proof_and_nothing_is_written() -> None:
+    """All or none: a good change beside one naming a unit the file lacks writes nothing."""
+    bad = _change(target="item:9")
+    with pytest.raises(words.Refused, match="apply_no_such_unit"):
+        words.revise(EMAIL, {"Responses.docx": docs.responses()}, [_change(), bad], "law_ca")
+
+
+def test_no_pattern_list_gates_what_may_change() -> None:
+    """The email says "number 5", not "Interrogatory No. 5": named.py's patterns would not pin it. The
+    agent's reading decides the unit, the second read judges it, and code proves only it moved."""
+    out = words.revise(EMAIL, {"Responses.docx": docs.responses()}, [_change()], "law_ca")
+    assert out
+
+
+def test_a_change_to_a_file_not_delivered_or_an_unknown_pack_is_refused() -> None:
+    with pytest.raises(words.Refused, match="file_not_delivered"):
+        words.revise(EMAIL, {"Other.docx": docs.responses()}, [_change()], "law_ca")
+    with pytest.raises(words.Refused, match="no_engine"):
+        words.revise(EMAIL, {"Responses.docx": docs.responses()}, [_change()], "os")
+    with pytest.raises(words.Refused, match="kind_not_applied"):
+        words.revise(EMAIL, {"Responses.docx": docs.responses()}, [_change(kind="exhibit_add")], "law_ca")
+
+
+# -- conform format: only formatting moved, and the firm's format check now passes -----------------------
+
+SINGLE = '<w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr>'
+
+
+def _single_spaced() -> bytes:
+    data = docs.responses()
+    return wordxml.with_xml(data, wordxml.read_xml(data).replace(docs.DOUBLE, SINGLE))
+
+
+def _double_spacing_check(data: bytes) -> list[str]:
+    """A stand-in for the firm's format check: its examples are double spaced."""
+    return ["format_differs"] if SINGLE in wordxml.read_xml(data) else []
+
+
+def test_a_restyle_that_moves_formatting_only_and_passes_the_format_check_is_proven() -> None:
+    conform.prove_conform(_single_spaced(), docs.responses(), _double_spacing_check)
+
+
+def _swap(data: bytes, old: str, new: str) -> bytes:
+    xml = wordxml.read_xml(data)
+    assert old in xml
+    return wordxml.with_xml(data, xml.replace(old, new, 1))
+
+
+def _with_part(data: bytes, name: str, content: bytes) -> bytes:
+    source = zipfile.ZipFile(io.BytesIO(data))
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as out:
+        for info in source.infolist():
+            out.writestr(info, content if info.filename == name else source.read(info.filename))
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("make", "code"),
+    [
+        (lambda d: _swap(d, "Mesa Clinic", "Mesa Klinic"), "words_moved"),
+        (lambda d: _swap(d, "State whether fact number 1", "State whether fact number one"), "words_moved"),
+        (lambda d: _with_part(d, "word/styles.xml", b"<w:styles/>"), "part_changed"),
+        (lambda d: _swap(d, '<w:tblStyle w:val="TableGrid"/>', '<w:tblStyle w:val="Plain"/>'), "not_only_formatting"),
+    ],
+)
+def test_a_restyle_that_moves_a_word_or_anything_but_formatting_is_refused(make, code) -> None:
+    """FALSIFIER: compare only text and a changed word, style part or table slips through as formatting."""
+    with pytest.raises(conform.Unconformed, match=code):
+        conform.prove_conform(_single_spaced(), make(docs.responses()), _double_spacing_check)
+
+
+def test_a_restyle_the_format_check_still_fails_or_never_needed_is_refused() -> None:
+    with pytest.raises(conform.Unconformed, match="format_still_fails"):
+        conform.prove_conform(_single_spaced(), _swap(docs.responses(), docs.DOUBLE, SINGLE), _double_spacing_check)
+    with pytest.raises(conform.Unconformed, match="format_passed_before"):
+        conform.prove_conform(docs.responses(), _swap(docs.responses(), docs.BOLD, "<w:rPr><w:i/></w:rPr>"),
+                              _double_spacing_check)  # fmt: skip
+
+
+# -- the answer: every quote found by code on its page --------------------------------------------------
+
+PAGES = {("Notice.pdf", 2): "The deposition of the witness is set for March 4, 2025 at 10:00 a.m. in Phoenix."}
+
+
+def _page(file: str, page: int) -> str | None:
+    return PAGES.get((file, page))
+
+
+def _said(sentence: str, quote: str, page: int = 2) -> result.Sentence:
+    return result.Sentence(sentence, quote, "Notice.pdf", page)
+
+
+def test_an_answer_whose_quotes_are_on_their_pages_passes() -> None:
+    s = _said("The deposition is set for March 4, 2025 at 10:00 a.m.", "set for March 4, 2025 at 10:00 a.m.")
+    assert answer.check([s], "When is the deposition?", _page) == []
+
+
+@pytest.mark.parametrize(
+    ("sentence", "code"),
+    [
+        (_said("The deposition is set for March 5, 2025.", "set for March 5, 2025"), "quote_not_on_page"),
+        (_said("The deposition is set for March 4, 2025.", "set for March 4, 2025", page=3), "page_unreadable"),
+        (_said("It is set for March 4, 2025 in Tucson.", "set for March 4, 2025"), "name_not_quoted"),
+        (_said("It is set for March 4, 2026.", "set for March 4, 2025"), "number_not_quoted"),
+        (_said("Is it set for March 4, 2025?", "set for March 4, 2025"), "not_a_statement"),
+        (_said("We cannot find the date of March 4, 2025.", "set for March 4, 2025"), "not_a_statement"),
+    ],
+)
+def test_an_answer_sentence_that_fails_any_check_blocks_the_answer(sentence, code) -> None:
+    """FALSIFIER: skip the page lookup and an answer citing a page that does not say it is sent."""
+    found = answer.check([sentence], "When is the deposition?", _page)
+    assert code in {f["code"] for f in found}
+
+
+# -- the second read's closed list -------------------------------------------------------------------
+
+
+def test_the_second_reads_listed_codes_block_advisory_does_not_and_any_other_word_blocks() -> None:
+    v = second_read.read({"findings": [{"code": "advisory", "say": "note"}]})
+    assert not v.blocks and v.advisory[0]["code"] == "advisory"
+    assert second_read.read({"findings": [{"code": "left_undone"}]}).blocks
+    assert second_read.read({"findings": [{"code": "looks_off"}]}).blocking[0]["code"] == "unlisted"
+    assert second_read.read(None).blocking[0]["code"] == "check_unreadable"
+    assert second_read.read({"findings": "none"}).blocks
+
+
+# -- the five steps, through a stand-in Ctx ---------------------------------------------------------------
+
+
+class Ctx:
+    """The runner's Ctx as a step sees it: scripted agent runs, laid-out inputs, kept bytes, staged effects."""
+
+    def __init__(self, tmp: Path, runs: dict[str, dict[str, Any]], *, delivered: dict[str, bytes] | None = None):
+        self.tmp, self.runs, self.store, self.effects, self.results, self.calls = tmp, runs, {}, [], {}, []
+        for name in ("request", "matter_files", "delivered", "firm_base", "examples"):
+            (tmp / name).mkdir(parents=True, exist_ok=True)
+        (tmp / "request" / "request.txt").write_text(EMAIL)
+        for name, data in (delivered or {}).items():
+            (tmp / "delivered" / name).write_bytes(data)
+        (tmp / "text").mkdir(exist_ok=True)
+        (tmp / "text" / "Notice.pdf.txt").write_text("cover page\f" + PAGES[("Notice.pdf", 2)])
+        self.ins = {"row": "01JHANDOVER000000000000000", "matter": "M-1", "pack": "law_ca", "library_class": ""}
+
+    def inputs(self) -> dict[str, Any]:
+        return self.ins
+
+    def read(self, target: str, query: dict[str, Any]) -> Any:
+        if target == "library":
+            return {"base": 1, "examples": 1}
+        if target == "file_text":
+            return {"path": str(self.tmp / "text" / f"{query['file']}.txt")}
+        return {"path": str(self.tmp / target)}
+
+    def keep(self, name: str, data: bytes) -> dict[str, Any]:
+        sha = hashlib.sha256(data).hexdigest()
+        self.store[sha] = data
+        return {"name": name, "sha256": sha, "size": len(data)}
+
+    def kept(self, ref: dict[str, Any]) -> bytes:
+        return self.store[ref["sha256"]]
+
+    def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int) -> dict[str, Any]:
+        self.calls.append(call_key)
+        run = self.runs[call_key]
+        files = [self.keep(name, data) for name, data in run.get("files", {}).items()]
+        for name, value in run.get("json", {}).items():
+            files.append(self.keep(name, json.dumps(value).encode()))
+        return {"ok": True, "files": files, "usage_micros": 0}
+
+    def result_of(self, step_id: str) -> Any:
+        return self.results[step_id]
+
+    def effect(self, key: str, target: str, payload: dict[str, Any]) -> None:
+        self.effects.append((key, target, payload))
+
+    def should_pause(self) -> bool:
+        return False
+
+
+def _run(ctx: Ctx) -> Any:
+    for step in ("gather", "work", "check", "code_check", "file"):
+        out = flow.STEPS[step](ctx)
+        if not isinstance(out, Done):
+            return out
+        ctx.results[step] = out.result
+    return out
+
+
+CLEAN = {"json": {"check.json": {"findings": []}}}
+ANSWERED = {
+    "json": {
+        "result.json": {
+            "outcome": "done",
+            "form": "answer",
+            "answer": [
+                {
+                    "sentence": "The deposition is set for March 4, 2025 at 10:00 a.m.",
+                    "quote": "set for March 4, 2025 at 10:00 a.m.",
+                    "file": "Notice.pdf",
+                    "page": 2,
+                }
+            ],
+        }
+    }
+}
+REVISED = {"json": {"result.json": {"outcome": "done", "form": "revision", "changes": [GOOD]}}}
+
+
+def test_a_checked_answer_runs_through_every_step_and_files_nothing(tmp_path) -> None:
+    ctx = Ctx(tmp_path, {"work": ANSWERED, "check": CLEAN})
+    out = _run(ctx)
+    assert isinstance(out, Done) and out.result["form"] == "answer" and ctx.effects == []
+
+
+def test_an_answer_whose_quote_is_not_on_its_page_is_not_sent(tmp_path) -> None:
+    wrong = json.loads(json.dumps(ANSWERED))
+    wrong["json"]["result.json"]["answer"][0]["quote"] = "set for March 9, 2025"
+    out = _run(Ctx(tmp_path, {"work": wrong, "check": CLEAN}))
+    assert isinstance(out, NeedHelp) and out.stop_code == "answer_not_found"
+
+
+def test_a_revision_is_never_filed_while_a_part_of_the_shared_check_is_unmerged(tmp_path, monkeypatch) -> None:
+    """#4496 and #4508 are not merged: the format and marks parts are missing, and nothing is filed."""
+    monkeypatch.setattr(flow.checks_mod, "pack_checks", lambda pack, ex: Checks(examples=tuple(ex)))
+    ctx = Ctx(tmp_path, {"work": REVISED, "check": CLEAN}, delivered={"Responses.docx": docs.responses()})
+    out = _run(ctx)
+    assert isinstance(out, NeedHelp) and out.stop_code == "check_blocked" and "check_unavailable" in out.tried
+    assert ctx.effects == []
+
+
+def _all_parts(pack: str, examples: Any) -> Checks:
+    return Checks(format=lambda n, d, e: [], marks=lambda d: [], cut=None, examples=tuple(examples))
+
+
+def test_a_proven_revision_passing_the_shared_check_is_filed_once_as_a_new_version(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(flow.checks_mod, "pack_checks", _all_parts)
+    ctx = Ctx(tmp_path, {"work": REVISED, "check": CLEAN}, delivered={"Responses.docx": docs.responses()})
+    out = _run(ctx)
+    assert isinstance(out, Done) and out.result["filed"] == 1
+    ((key, target, payload),) = ctx.effects
+    assert (key, target, payload["revises"], payload["matter"]) == ("file_document:0", "M-1", "Responses.docx", "M-1")
+
+
+def test_a_blocking_second_read_gets_one_re_ask_then_ends_check_blocked(tmp_path, monkeypatch) -> None:
+    """FALSIFIER: act on the checker's words instead of its codes, or skip the recheck, and this fails."""
+    monkeypatch.setattr(flow.checks_mod, "pack_checks", _all_parts)
+    blocking = {"json": {"check.json": {"findings": [{"code": "left_undone", "file": "Responses.docx"}]}}}
+    runs = {"work": REVISED, "check": blocking, "rework": REVISED, "recheck": blocking}
+    ctx = Ctx(tmp_path, runs, delivered={"Responses.docx": docs.responses()})
+    out = _run(ctx)
+    assert isinstance(out, NeedHelp) and out.stop_code == "check_blocked" and out.tried == "left_undone"
+    assert ctx.calls == ["work", "check", "rework", "recheck"] and ctx.effects == []
+
+
+def test_a_re_ask_that_clears_the_finding_goes_on_to_filing(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(flow.checks_mod, "pack_checks", _all_parts)
+    blocking = {"json": {"check.json": {"findings": [{"code": "not_what_was_asked"}]}}}
+    runs = {"work": REVISED, "check": blocking, "rework": REVISED, "recheck": CLEAN}
+    ctx = Ctx(tmp_path, runs, delivered={"Responses.docx": docs.responses()})
+    assert isinstance(_run(ctx), Done) and len(ctx.effects) == 1
+
+
+def test_an_unproven_change_is_asked_again_once_then_ends_change_not_proven(tmp_path) -> None:
+    bad = {"json": {"result.json": {"outcome": "done", "form": "revision", "changes": [{**GOOD, "target": "item:9"}]}}}
+    ctx = Ctx(tmp_path, {"work": bad, "work-again": bad}, delivered={"Responses.docx": docs.responses()})
+    out = _run(ctx)
+    assert isinstance(out, NeedHelp) and out.stop_code == "change_not_proven" and ctx.calls == ["work", "work-again"]
+
+
+def test_the_agents_could_not_code_ends_the_work_and_a_malformed_result_is_a_failed_run(tmp_path) -> None:
+    gave_up = {"json": {"result.json": {"outcome": "could_not", "could_not": {"code": "legal_judgment_needed"}}}}
+    assert _run(Ctx(tmp_path / "a", {"work": gave_up})).stop_code == "legal_judgment_needed"
+    odd = {"json": {"result.json": {"outcome": "done", "form": "answer", "answer": [], "to": "x@y.example"}}}
+    assert _run(Ctx(tmp_path / "b", {"work": odd})).stop_code == "work_failed"
+
+
+def test_a_new_document_needs_the_firms_base_and_example_of_its_class(tmp_path) -> None:
+    made = {
+        "files": {"Letter.docx": docs.brief()},
+        "json": {"result.json": {"outcome": "done", "form": "new_document",
+                                 "documents": [{"path": "Letter.docx", "library_class": "letter"}]}},
+    }  # fmt: skip
+    ctx = Ctx(tmp_path, {"work": made})
+    assert _run(ctx).stop_code == "no_library_example"  # laid out for no class: nothing is drafted
