@@ -21,7 +21,6 @@ the rebuilt job runner (2026-12-07):
 from __future__ import annotations
 
 import json
-import time
 from typing import Any, Callable
 
 from .. import hand_delivery, hand_notify
@@ -97,17 +96,6 @@ def row(
     return got
 
 
-def _sha(seat: Any, matter_id: str, file_id: str, scratch: Any) -> str | None:
-    """The file's sha256 as the vendor serves it, with the filing's own tries and pause."""
-    for attempt in range(readback.READBACK_TRIES):
-        if attempt:
-            time.sleep(readback.READBACK_PAUSE_SECONDS)
-        got = readback.remote_sha(seat, matter_id, file_id, scratch)
-        if got is not None:
-            return got
-    return None
-
-
 def gate(d: Any, job_id: str, files: list[dict[str, Any]], *, notify: bool, seat_factory: Any = None) -> dict[str, Any]:
     """``{"email": ..., "checked": [...]}``: without ``notify`` nothing is read and no email
     is sent; with it every file reads back by id, size and sha256, or ``Refused``."""
@@ -130,7 +118,7 @@ def gate(d: Any, job_id: str, files: list[dict[str, Any]], *, notify: bool, seat
             raise Refused(f"{label} is not on matter {matter_id} in Smokeball now; nothing was written")
         if on.get("size") is not None and int(on.get("size") or 0) != int(f["bytes"]):
             raise Refused(f"{label} is {on.get('size')} bytes on the matter, not {f['bytes']}; nothing was written")
-        got = _sha(seat, matter_id, str(f["file_id"]), d.job_dir(job_id) / ".readback")
+        got = readback.remote_sha_settled(seat, matter_id, str(f["file_id"]), d.job_dir(job_id) / ".readback")
         if got != f["sha256"]:
             raise Refused(
                 f"{label} does not read back at the record's sha256 ({got or 'no download'}); nothing was written"

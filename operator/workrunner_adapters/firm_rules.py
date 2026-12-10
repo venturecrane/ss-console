@@ -11,11 +11,25 @@ Two stores on the seat hold them (under /var/lib/smd-config/specs):
   shared/layout_rules.py ``compile_rule``).
 
 A rule goes in when its recorded reach covers this kind, or it is firm-wide. A
-rule scoped to one attorney or one reader is left out: the job cannot say whose
-name the document goes under, so a scoped rule must not leak into it (the
-wording store's own ``applicable`` makes the same call). Each line is the
-rule's number, its type and the rule's own text; the check agent cites the
-number in a ``rule_broken`` finding.
+wording rule scoped to one attorney goes in only for that attorney's request,
+and one scoped to a reader only when this kind is written for that reader: the
+same call as the old route's (runners/jobs/jobs/wording_rules_store.py
+``applicable``, names compared by ``name_key``'s fold), except that a rule all
+of whose clauses are layout is kept here, because on this route no code lays
+it and the agent must be told. A rule scoped to another attorney or reader is
+never in it, and when the attorney cannot be told, only the rules that name
+none are.
+
+WHO ASKED (2026-12-09). Until then every attorney-scoped rule was left out,
+and almost every rule a real firm had recorded was its requesting attorney's,
+so its drafts followed none of them. The attorney is the firm's roster entry
+whose email is the requester's (:func:`attorney_of`, the roster the old route's
+documents read: jobs/attorneys/roster.py, byte twin of the connector SDK's).
+No roster, an unreadable one, or no entry with that email: nobody, and only
+the firm-wide rules go in.
+
+Each line is the rule's number, its type and the rule's own text; the check
+agent cites the number in a ``rule_broken`` finding.
 """
 
 from __future__ import annotations
@@ -35,8 +49,50 @@ def _rules(raw: bytes) -> list[dict[str, Any]]:
     return [r for r in rules or [] if isinstance(r, dict)]
 
 
-def _wording(rule: dict[str, Any], kind: str) -> str | None:
-    if kind not in (rule.get("doc_kinds") or ()) or rule.get("attorney") or rule.get("reader"):
+def _fold(name: Any) -> str:
+    """A name as two sources are compared: spacing and case folded (wording_rules_store.name_key)."""
+    return " ".join(str(name or "").split()).casefold()
+
+
+def roster_path() -> str:
+    """Where the seat installs the firm's roster: the roster module's own directory and file name."""
+    from jobs.attorneys import roster  # pyright: ignore[reportMissingImports] - the jobs runner, stdlib only
+
+    return f"{roster.DEFAULT_DIR}/{roster.FILE_NAME}"
+
+
+def attorney_of(roster_json: bytes, email: str | None) -> str | None:
+    """The roster's attorney whose email is ``email``, by name; None when there is no such one to be sure of."""
+    from jobs.attorneys import roster  # pyright: ignore[reportMissingImports] - the jobs runner, stdlib only
+
+    try:
+        found = roster.parse(roster_json.decode("utf-8")) if roster_json.strip() else None
+    except UnicodeDecodeError:
+        return None
+    person = found.by_email(email) if found is not None and found.status == roster.OK else None
+    return person.name if person is not None else None
+
+
+def reader_of(kind: str) -> str | None:
+    """Who a document of ``kind`` is written for (the document-kind registry), or None when it cannot be read."""
+    try:
+        from operator_connector_sdk.library import readers  # pyright: ignore[reportMissingImports] - the jobs venv's
+    except ImportError:
+        return None
+    return readers.reader_for(kind)
+
+
+def _in_scope(rule: dict[str, Any], kind: str, attorney: str | None, reader: str | None) -> bool:
+    named, scoped = rule.get("attorney"), rule.get("reader")
+    if kind not in (rule.get("doc_kinds") or ()):
+        return False
+    if named is not None and (not _fold(attorney) or _fold(named) != _fold(attorney)):
+        return False
+    return scoped is None or (reader is not None and scoped == reader)
+
+
+def _wording(rule: dict[str, Any], kind: str, attorney: str | None, reader: str | None) -> str | None:
+    if not _in_scope(rule, kind, attorney, reader):
         return None
     text = rule.get("text")
     return " ".join(str(text).split()) if isinstance(text, str) and text.strip() else None
@@ -53,14 +109,16 @@ def _layout(rule: dict[str, Any], kind: str) -> str | None:
     return text or None
 
 
-def compose(kind: str, wording_json: bytes, layout_json: bytes) -> tuple[str, int]:
-    """(rules.txt, how many rules) for documents of ``kind``."""
+def compose(
+    kind: str, wording_json: bytes, layout_json: bytes, attorney: str | None = None, reader: str | None = None
+) -> tuple[str, int]:
+    """(rules.txt, how many rules) for documents of ``kind`` asked for by ``attorney``, written for ``reader``."""
     lines: list[str] = []
-    for typ, raw, said in (("wording", wording_json, _wording), ("layout", layout_json, _layout)):
-        for rule in _rules(raw):
-            text = said(rule, kind)
-            if text:
-                lines.append(f"{len(lines) + 1}. [{typ}] {text}")
+    said = [("wording", _wording(r, kind, attorney, reader)) for r in _rules(wording_json)]
+    said += [("layout", _layout(r, kind)) for r in _rules(layout_json)]
+    for typ, text in said:
+        if text:
+            lines.append(f"{len(lines) + 1}. [{typ}] {text}")
     if not lines:
         return NONE_RECORDED + "\n", 0
     head = "The firm's recorded rules for this document. Follow every one; cite a rule by its number.\n\n"
