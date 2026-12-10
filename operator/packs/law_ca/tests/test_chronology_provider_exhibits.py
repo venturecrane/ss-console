@@ -247,36 +247,67 @@ def test_the_whole_kind_files_one_exhibit_per_provider_and_every_citation_lands(
 # under spelling, location and capitals variants, and 84 pages of known providers under Unattributed Records.
 # One title came out with no date. Invented providers only.
 
-ALIASES = [{"match": r"\bbanner\b", "label": "Banner Health"}, {"match": r"desert ortho", "label": "Desert Ortho"}]
-VARIANT_ENTRIES = [
-    {"id": "a", "provider": "DESERT ORTHO", "date": "2025-03-04", "cites": [{"file": "Ortho 1.pdf", "page": 1}]},
-    {"id": "b", "provider": "Desert Ortho - Mesa Location", "date": "2025-03-10", "cites": [{"file": "Ortho 2.pdf", "page": 1}]},
-    {"id": "c", "provider": "Desert Ortho, Jane Roe, MD", "date": "2025-03-20", "cites": [{"file": "Ortho 3.pdf", "page": 1}]},
-    {"id": "d", "provider": "Banner Desert Medical Center", "date": "2025-02-01", "cites": [{"file": "ED.pdf", "page": 1}]},
-    {"id": "e", "provider": "Banner Health Imaging", "date": "2025-02-02", "cites": [{"file": "CT.pdf", "page": 1}]},
-    {"id": "f", "provider": "MESA PT", "date": "2025-04-01", "cites": [{"file": "PT 1.pdf", "page": 1}]},
-    {"id": "g", "provider": "Mesa Pt", "date": "2025-04-08", "cites": [{"file": "PT 2.pdf", "page": 1}]},
-    {"id": "h", "provider": "", "date": "2025-04-15", "cites": [{"file": "Mesa PT notes.pdf", "page": 1}]},
-    {"id": "i", "provider": "Provider not identified", "date": "2025-03-25", "cites": [{"file": "desert ortho bill.pdf", "page": 1}]},
-]  # fmt: skip
+
+def _entry(i: str, provider: str, date: str, file: str) -> dict[str, Any]:
+    return {"id": i, "provider": provider, "date": date, "cites": [{"file": file, "page": 1}]}
+
+
+VARIANTS = [
+    _entry("a", "DESERT ORTHO", "2025-03-04", "Ortho 1.pdf"),
+    _entry("b", "Desert Ortho - Mesa", "2025-03-10", "Ortho 2.pdf"),  # a location suffix
+    _entry("c", "Desert Ortho, Jane Roe, MD", "2025-03-20", "Ortho 3.pdf"),  # a clinician
+    _entry("d", "Banner Health", "2025-02-01", "ED.pdf"),
+    _entry("e", "Banner Desert Imaging Center", "2025-02-02", "CT.pdf"),  # a sub-brand of the system
+    _entry("f", "MESA PT", "2025-04-01", "PT 1.pdf"),
+    _entry("g", "Mesa Pt", "2025-04-08", "PT 2.pdf"),  # capitals
+    _entry("h", "Kierland Family Practice", "2025-05-01", "FP 1.pdf"),
+    _entry("i", "Kierlnad Family Practice", "2025-05-09", "FP 2.pdf"),  # two letters swapped
+    _entry("j", "", "2025-04-15", "Mesa PT notes.pdf"),  # no visit names it: its file name does
+    _entry("k", "Desert Spine Center", "2025-06-01", "Spine.pdf"),  # alike, nothing printed in common
+    _entry("m", "Mesa Pain Clinic", "2025-06-02", "Pain 1.pdf"),
+    _entry("n", "Meza Pain Clinic", "2025-06-03", "Pain 2.pdf"),  # spelled alike, other phone and doctor
+]
+#: What each file's pages print. No alias table: every merge rests on this.
+PRINTED = {
+    "Ortho 1.pdf": "Desert Ortho. 4410 N Scottsdale Road. (480) 555-0101.",
+    "Ortho 2.pdf": "Desert Ortho, Mesa office. 120 E Main Street. (480) 555-0177.",
+    "Ortho 3.pdf": "Desert Ortho visit note.",
+    "ED.pdf": "Banner Health emergency department. Questions: (602) 555-0100.",
+    "CT.pdf": "Banner Desert Imaging Center. Billing (602) 555-0100.",
+    "FP 1.pdf": "Seen by Jane Smith, MD for neck pain.",
+    "FP 2.pdf": "Follow-up with Dr. Jane Smith.",
+    "Spine.pdf": "Desert Spine Center. (480) 555-0999.",
+    "Pain 1.pdf": "Mesa Pain Clinic, (480) 555-0300, Ann Lee, MD.",
+    "Pain 2.pdf": "Meza Pain Clinic, (602) 555-0400, Bob Park, DO.",
+}
+
+
+def test_name_variants_merge_on_page_evidence_alone_and_alike_names_without_it_stay_apart(tmp_path: Path) -> None:
+    got = exhibits.make(Ctx(tmp_path), "M-1", _rows_of(VARIANTS), VARIANTS, {}, 1, None, None, PRINTED.get)
+    assert {x["provider"]: x["files"] for x in got["exhibits"]} == {
+        "Banner Health": ["ED.pdf", "CT.pdf"],
+        "Desert Ortho": ["Ortho 1.pdf", "Ortho 2.pdf", "Ortho 3.pdf"],
+        "Mesa Pt": ["PT 1.pdf", "PT 2.pdf", "Mesa PT notes.pdf"],
+        "Kierland Family Practice": ["FP 1.pdf", "FP 2.pdf"],
+        "Desert Spine Center": ["Spine.pdf"],
+        "Mesa Pain Clinic": ["Pain 1.pdf"],
+        "Meza Pain Clinic": ["Pain 2.pdf"],
+    }
+    rules = {(m["into"], m["rule"]) for m in got["provider_merges"]}
+    assert ("Banner Health", "same_evidence") in rules and ("Kierland Family Practice", "same_evidence") in rules
+    assert ("Desert Ortho", "same_name") in rules
+    banner = next(m for m in got["provider_merges"] if m["into"] == "Banner Health")
+    assert banner["evidence"] == "phone:6025550100"
+
+
+def test_a_location_variant_whose_name_no_page_prints_stays_apart(tmp_path: Path) -> None:
+    printed = {**PRINTED, "Ortho 2.pdf": "Mesa office. 120 E Main Street."}  # its pages never say Desert Ortho
+    got = exhibits.make(Ctx(tmp_path), "M-1", _rows_of(VARIANTS), VARIANTS, {}, 1, None, None, printed.get)
+    assert "Desert Ortho - Mesa" in {x["provider"] for x in got["exhibits"]}
 
 
 def _rows_of(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{"entries": [e["id"]], "date": e["date"], "cites": e["cites"]} for e in entries]
-
-
-def test_a_providers_name_variants_and_a_systems_two_names_are_one_exhibit_each(tmp_path: Path) -> None:
-    from records_contract import providers as PR
-
-    canon = PR.Canon(ALIASES)
-    made = exhibits.make(Ctx(tmp_path), "M-1", _rows_of(VARIANT_ENTRIES), VARIANT_ENTRIES, {}, 1, canon)["exhibits"]
-    assert {x["provider"]: x["files"] for x in made} == {
-        "Banner Health": ["ED.pdf", "CT.pdf"],  # two names of one system, by the firm's alias table
-        "Desert Ortho": ["Ortho 1.pdf", "Ortho 2.pdf", "Ortho 3.pdf", "desert ortho bill.pdf"],  # capitals,
-        # a location, a clinician; and a file no visit names, by its own name
-        "Mesa Pt": ["PT 1.pdf", "PT 2.pdf", "Mesa PT notes.pdf"],  # capitals, and a file no visit names
-    }
-    assert not any(x["provider"] == "Unattributed Records" for x in made)
 
 
 def test_an_exhibit_whose_rows_carry_no_date_is_dated_from_its_pages_then_its_provider(tmp_path: Path) -> None:

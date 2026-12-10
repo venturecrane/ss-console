@@ -1,0 +1,171 @@
+"""One provider under several names in one matter, merged by rules code checks against the pages, never by
+likeness alone, and with no list of names kept by hand.
+
+The rehearsal of 2026-12-10 split providers by name variant: one system under two names, one provider under
+location, capitals and spelling variants. The firm's alias table named one of three, and a table kept by hand
+grows on every matter (the Captain, 2026-12-10: no hand-added aliases; the merge must work on providers no list
+has seen). Two provider names of one matter are merged when:
+
+* ``same_name``: they differ only in capitals and punctuation; or they are the same once a location or site
+  suffix (after " - ", " at " or "("), a "dba" (either side), "of"/"the" and a company suffix (Inc, LLC,
+  PC...) are taken off, AND that name is printed on the pages of both providers' files.
+* ``same_evidence``: the names are related (one's words all in the other's; or they share a distinctive word,
+  a system's name, not a word like "clinic" or "medical"; or their words match but for a letter or two dropped
+  or swapped in one word), AND the pages of both providers' files print the same phone number, the same street
+  address or the same treating physician. A sub-brand of a system, a location written without a separator and a
+  misspelling merge this way, each on evidence read from the pages.
+
+Names merely alike, with nothing printed in common, stay apart. Every merge is recorded with its rule and the
+evidence it rests on.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterable
+from typing import Any
+
+from records_contract import providers as PR
+
+_SITE = re.compile(r"\s+(?:-|–|at)\s+.*$|\s*\(.*$", re.I)
+_DROP = {"of", "the", "inc", "llc", "pc", "apc", "corp", "ltd", "co", "pllc", "lp", "pa", "and"}
+_PHONE = re.compile(r"\(?\b(\d{3})\)?[\s.-]*(\d{3})[\s.-]*(\d{4})\b")
+_STREET = re.compile(
+    r"\b(\d{2,6})\s+((?:[NSEW]\.?\s+)?[A-Za-z][A-Za-z.']*(?:\s+[A-Za-z][A-Za-z.']*){0,3})\s+"
+    r"(st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|way|ln|lane|pkwy|parkway|ct|court|pl|place|hwy|highway)\b\.?",
+    re.I,
+)
+_CRED = r"M\.?D\.?|D\.?O\.?|D\.?C\.?|PA-?C|N\.?P\.?|DPT|P\.?T\.?|FNP(?:-C)?|APRN"
+_DOCTOR = re.compile(
+    rf"\bDr\.?\s+([A-Z][a-z]+(?:\s+[A-Z]\.?)?\s+[A-Z][a-z]+)|\b([A-Z][a-z]+(?:\s+[A-Z]\.?)?\s+[A-Z][a-z]+),?\s+(?:{_CRED})\b"
+)
+#: The most letters one word may differ by, dropped, added, changed or two swapped, for ``same_evidence``.
+SPELLING = 2
+
+
+def _words(text: str) -> tuple[str, ...]:
+    return tuple(w for w in re.findall(r"[a-z0-9]+", text.casefold()) if w not in _DROP)
+
+
+def keys(name: str) -> set[tuple[str, ...]]:
+    """The names a provider name stands for, each as its words with the site suffix and the filler taken off:
+    both sides of a "dba"."""
+    out: set[tuple[str, ...]] = set()
+    for part in re.split(r"\bd/?b/?a\b\.?", name, flags=re.I):
+        got = _words(_SITE.sub("", part.strip())) or _words(part)
+        if got:
+            out.add(got)
+    return out
+
+
+def contacts(text: str) -> set[str]:
+    """The phone numbers, street addresses and treating physicians printed in ``text``, each in one spelling."""
+    found = {f"phone:{a}{b}{c}" for a, b, c in _PHONE.findall(text)}
+    for num, street, kind in _STREET.findall(text):
+        found.add(f"address:{num} {' '.join(_words(street))} {kind.casefold()[:2]}")
+    for a, b in _DOCTOR.findall(text):
+        name = [w for w in _words(a or b) if len(w) > 1]
+        if len(name) >= 2:
+            found.add(f"physician:{name[0]} {name[-1]}")
+    return found
+
+
+def _edits(a: str, b: str) -> int:
+    """Letters dropped, added or changed, a swap of two neighbours counting one (optimal string alignment)."""
+    d = [[i + j if i * j == 0 else 0 for j in range(len(b) + 1)] for i in range(len(a) + 1)]
+    for i in range(1, len(a) + 1):
+        for j in range(1, len(b) + 1):
+            d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] != b[j - 1]))
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1)
+    return d[-1][-1]
+
+
+def _spelled_alike(x: tuple[str, ...], y: tuple[str, ...]) -> bool:
+    """The same words but for one, which differs by at most SPELLING letters and is at least five long."""
+    if len(x) != len(y):
+        return False
+    off = [(a, b) for a, b in zip(x, y, strict=True) if a != b]
+    return len(off) == 1 and min(map(len, off[0])) >= 5 and _edits(*off[0]) <= SPELLING
+
+
+def _distinctive(words: tuple[str, ...]) -> set[str]:
+    return {w for w in words if len(w) >= 4 and not w.isdigit() and not PR.FACILITY_WORD.search(w)}
+
+
+def related(a: str, b: str) -> bool:
+    """Whether two names may be one provider, to be decided by what their pages print (never alone)."""
+    for x in keys(a):
+        for y in keys(b):
+            if set(x) <= set(y) or set(y) <= set(x) or _distinctive(x) & _distinctive(y) or _spelled_alike(x, y):
+                return True
+    return False
+
+
+def merges(
+    names: Iterable[str], files_of: dict[str, list[str]], text_of: Callable[[str], str] | None = None
+) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    """Each name to the name it merges into (itself when it stays), and the merges with their rule and evidence.
+
+    ``files_of``: each name's files; ``text_of``: a file's printed text (its pages' text layers), read only for
+    a pair the names relate. The name kept for a merged provider is the one with the most files, then the first
+    given."""
+    order = list(dict.fromkeys(names))
+    parent = {n: n for n in order}
+    found: list[dict[str, Any]] = []
+
+    def root(n: str) -> str:
+        while parent[n] != n:
+            n = parent[n]
+        return n
+
+    def join(a: str, b: str, rule: str, evidence: str) -> None:
+        ra, rb = root(a), root(b)
+        if ra != rb:
+            parent[rb] = ra
+            found.append({"names": [a, b], "rule": rule, "evidence": evidence})
+
+    texts: dict[str, str] = {}  # each name's files' printed words, read once
+
+    def text(n: str) -> str:
+        if n not in texts:
+            got = "\n".join(text_of(f) or "" for f in files_of.get(n, [])) if text_of else ""
+            texts[n] = " ".join(_words(got))
+        return texts[n]
+
+    found_on: dict[str, set[str]] = {}
+
+    def printed(n: str) -> set[str]:
+        if n not in found_on:
+            found_on[n] = set().union(*(contacts(text_of(f) or "") for f in files_of.get(n, []))) if text_of else set()
+        return found_on[n]
+
+    for i, a in enumerate(order):
+        for b in order[i + 1 :]:
+            if _words(a) == _words(b):
+                join(a, b, "same_name", " ".join(_words(a)))
+                continue
+            same = [
+                k
+                for k in sorted(keys(a) & keys(b))
+                if f" {' '.join(k)} " in f" {text(a)} " and f" {' '.join(k)} " in f" {text(b)} "
+            ]
+            if same:
+                join(a, b, "same_name", " ".join(same[0]) + " (printed on both)")
+                continue
+            shared = sorted(printed(a) & printed(b)) if related(a, b) else []
+            if shared:
+                join(a, b, "same_evidence", shared[0])
+    groups: dict[str, list[str]] = {}
+    for n in order:
+        groups.setdefault(root(n), []).append(n)
+    into: dict[str, str] = {}
+    for members in groups.values():
+        keep = max(members, key=lambda n: (len(files_of.get(n, [])), -order.index(n)))
+        into |= {n: keep for n in members}
+    for m in found:
+        m["into"] = into[m["names"][0]]
+    return into, found
+
+
+__all__ = ["SPELLING", "contacts", "keys", "merges", "related"]

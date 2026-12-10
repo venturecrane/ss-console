@@ -38,8 +38,10 @@ import os
 import re
 import shutil
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any
 
+from packs.law_ca.chronology import provider_merge as PM
 from packs.law_ca.chronology.facts.numbers import expand
 from packs.law_ca.exhibits import pieces_of
 from records_contract import exhibits as EX
@@ -78,9 +80,11 @@ def plan(
     pages_of: dict[str, list[int]],
     canon: PR.Canon | None = None,
     billing: list[dict[str, Any]] | None = None,
-) -> list[dict[str, Any]]:
+    text_of: Callable[[str], str] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """The exhibits to make, in number order (numbers not yet given): each ``{provider, dates, files, pages,
-    cited}``.
+    cited}``; and the provider merges made (provider_merge.py: one provider under several names, by rules code
+    can check, ``text_of`` a file's printed text for the phone or address two names share).
 
     ``rows``: the cite step's rows (each its visit ``entries`` and its ``cites``): the files they cite are
     exhibited. ``entries``: every visit (``id``, ``provider``, ``date``, ``cites``): a file's provider is voted
@@ -130,6 +134,15 @@ def plan(
     for f, p in provider.items():
         if p:
             provider[f] = spelled.setdefault(p.casefold(), p)
+    # One provider under several names, merged by rules code can check (provider_merge.py), never by likeness.
+    files_of: dict[str, list[str]] = {}
+    for f, p in provider.items():
+        if p:
+            files_of.setdefault(p, []).append(f)
+    into, merged = PM.merges(list(files_of), files_of, text_of)
+    for f, p in provider.items():
+        if p:
+            provider[f] = into[p]
     known = sorted({p for p in provider.values() if p})
     for f, p in provider.items():
         if p is None:
@@ -141,8 +154,8 @@ def plan(
     for e in entries:
         v = str(e.get("provider") or "").strip()
         if v and e.get("date") and not PR.PLACEHOLDER.search(v):
-            name = canon(v)
-            every.setdefault(spelled.get(name.casefold(), name), set()).add(str(e["date"]))
+            name = spelled.get(canon(v).casefold(), canon(v))
+            every.setdefault(into.get(name, name), set()).add(str(e["date"]))
     spans: dict[str, list[str]] = {}
     for prov, files in groups.items():
         own = {d for f in files for d in dates.get(f, ())}
@@ -157,7 +170,7 @@ def plan(
         pairs = [(f, pg) for f in files for pg in (pages_of.get(f) or sorted(cited[f]))]
         out.append({"provider": prov, "dates": spans[prov], "files": files, "pages": pairs,
                     "cited": {(f, pg) for f in files for pg in cited[f]}})  # fmt: skip
-    return out
+    return out, merged
 
 
 #: The codes of the Doorway's refusals of a cut, and the reason each gives a page the notes name: a cut
@@ -216,14 +229,16 @@ def make(
     start: int,
     canon: PR.Canon | None = None,
     billing: list[dict[str, Any]] | None = None,
+    text_of: Callable[[str], str] | None = None,
 ) -> dict[str, Any]:
     """Every exhibit, kept: ``{"exhibits": [{name, sha256, size, number, title, provider, file, files, pages,
-    part}], "too_large": [...]}``. ``pages`` is the [file, page] each part holds, in order."""
+    part}], "too_large": [...], "provider_merges": [...]}``. ``pages`` is the [file, page] each part holds, in order."""
     made: list[dict[str, Any]] = []
     too_large: list[dict[str, Any]] = []
     scratch = Path(str(ctx.scratch()))
     n = start - 1
-    for planned in plan(rows, entries, pages_of, canon, billing):
+    planned_all, merged = plan(rows, entries, pages_of, canon, billing, text_of)
+    for planned in planned_all:
         usable: list[tuple[list[Pair], Path]] = []
         for part_pairs, path, reason in _cut(ctx, matter, planned["pages"]):
             if path is None or path.stat().st_size > MAX_KEPT_BYTES:
@@ -252,7 +267,7 @@ def make(
             made.append({**ref, "number": n, "title": title, "provider": planned["provider"], "file": files[0],
                          "files": files, "pages": [[f, p] for f, p in part_pairs], "part": k,
                          "dates": planned["dates"]})  # fmt: skip
-    return {"exhibits": made, "too_large": too_large}
+    return {"exhibits": made, "too_large": too_large, "provider_merges": merged}
 
 
 def held_pages(exhibits: list[dict[str, Any]]) -> dict[int, int]:

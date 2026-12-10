@@ -52,8 +52,11 @@ filed (`compose_check.py`):
   whole records in date order, numbered by the provider's first date and titled `Exhibit N - <Provider> -
   MM-DD-YYYY - MM-DD-YYYY (<Record Type>)` (one date for a provider seen on one day), as the old route made
   them (`records_contract/exhibits.py`, one copy for both). A file's provider is decided by the old route's
-  rules too (`records_contract/providers.py`: the firm's alias table from its seat settings, clinicians to the
-  facility, capitals), a file no visit names goes by its own name, and an exhibit with no dated row is dated
+  rules too (`records_contract/providers.py`: clinicians to the facility, capitals), and names of one provider
+  are merged with no list kept by hand (`packs/law_ca/chronology/provider_merge.py`): a location suffix, a
+  sub-brand of one system or a misspelling merges only when both files' pages print the name, or the same
+  phone, street address or treating physician, and each merge is recorded on the job's result with its
+  evidence; names merely alike stay apart. A file no visit names goes by its own name, and an exhibit with no dated row is dated
   from its pages, else its provider's visits. A file named like an exhibit, and its folder, is never read as a
   record on any run. Before filing, code holds the chronology
   (`exhibits_missing`) when no exhibit was made, a title does not carry its date span that way, a citation is not written `(Exhibit N - p. X)` or names a page no filed exhibit holds, or the

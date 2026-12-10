@@ -257,8 +257,17 @@ def exhibits_step(ctx: Ctx) -> Outcome:
             n for p in folder.iterdir() if p.suffix.lower() == ".docx" for n, _ in CC.listed_exhibits(p.read_bytes())
         ]
         start = max([exhibits.first_number(names), *(n + 1 for n in listed)])
-    whole = {f["file"]: [int(p["page"]) for p in f["pages"]] for f in ctx.result_of("pages")["inventory"]}
+    inventory = ctx.result_of("pages")["inventory"]
+    whole = {f["file"]: [int(p["page"]) for p in f["pages"]] for f in inventory}
+    folder = Path(str(ctx.read("records", {"matter": _matter(ctx)})["path"]))
+    by_file = {f["file"]: [pages.from_json(p) for p in f["pages"]] for f in inventory}
+
+    def text_of(file: str) -> str:
+        """A file's printed text, its text layers only: what two provider names' shared phone or address is
+        read from (provider_merge.py). Nothing is paid for."""
+        return "\n".join(pages.text(folder, pg) for pg in by_file.get(file, []) if pg.has_text)
+
     # The firm's own alias table and status suffix, as the seat reads them (the old route's Canon settings).
     canon = PR.Canon(ctx.inputs().get("provider_aliases") or [], "", str(ctx.inputs().get("provider_suffix") or ""))
     billing = ctx.result_of("cite")["billing"]
-    return Done(exhibits.make(ctx, _matter(ctx), rows, written(ctx)["entries"], whole, start, canon, billing))
+    return Done(exhibits.make(ctx, _matter(ctx), rows, written(ctx)["entries"], whole, start, canon, billing, text_of))
