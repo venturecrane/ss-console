@@ -1,0 +1,11 @@
+# The format rule this kind's Word files are written and checked by before filing (documents/format_strict.py).
+# A kind that names example files here is held to strict.py's rule (every paragraph's whole pPr and its word
+# runs' rPr occur, as written, in the firm's example of the kind) and code writes each paragraph as a copy of
+# the firm's own, first draft and revision alike; the spacing and underline check (format_check.py) runs
+# beside it for every kind. Each name is a synthetic fixture in tests/fixtures/format/<kind>/, standing for the
+# firm's accepted documents of the kind: tests/test_format_kinds.py scores each against the others and must
+# find no offender, so the rule never holds the firm's own format. A kind that names none keeps the format
+# check alone until an example fixture of it is in the repo.
+# No example fixture of a mediation brief is in the repo: the format check alone.
+[format]
+examples = []

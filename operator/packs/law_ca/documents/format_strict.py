@@ -1,9 +1,11 @@
 """The proof's strict rule, ported: every paragraph's whole formatting occurs, as written, in the firm's example.
 
 WHY (2026-12-10). The $0 proof on the firm's propounded sets scored every drafted set with a script of its
-own (strict.py, on the workspace), and the firm's accepted hand-corrected sets score 0 on it. That rule is the
-second gate before filing (documents/job.py), beside the role check (format_signature.py), and the writer
-(format_apply.py) copies the firm's own elements so a draft meets it by construction.
+own (strict.py, on the workspace), and the firm's accepted hand-corrected sets score 0 on it. That rule is a
+second gate before filing (documents/job.py, documents/revise/flow.py), beside the spacing and underline check
+(format_check.py), and the writer (format_apply.py) copies the firm's own elements so a draft meets both by
+construction. A kind is held to it when its format.toml names its example files (``held``): no kind is named
+in code, and a test proves each named example passes both checks (tests/test_format_kinds.py).
 
 THE RULE, as strict.py has it. Every w:p under the body counts, table cells and text boxes included. A
 paragraph's signature is (its pPr as a string, the sorted set of the rPr strings of its runs that carry words,
@@ -23,10 +25,12 @@ from __future__ import annotations
 import copy
 import io
 import re
+import tomllib
 import zipfile
 from collections import Counter
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 # stdlib ElementTree for the reason format_check.py gives; every part is read through format_check.part().
@@ -35,9 +39,8 @@ from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused
 from packs.law_ca.documents import format_check as fc
 
 _W = fc.W
-#: The kinds held to this rule, where the firm's accepted documents are proven to pass it (its sets, 0 of 8
-#: held); every other kind keeps the format check alone (format_check.py).
-KINDS = ("discovery_set",)
+#: Beside a kind's kind.toml: the example files that prove the rule on the kind (``held``).
+FORMAT = "format.toml"
 XML_URI = "http://www.w3.org/XML/1998/namespace"
 DROPPED = ("noProof", "lang", "bCs", "iCs", "szCs")
 LABEL = re.compile(r"(REQUEST|SPECIAL INTERROGATORY).*NO\.")
@@ -47,6 +50,27 @@ PAGE_BREAK: Sig = ("", (), True)
 _ATTR = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "\r": "&#13;", "\n": "&#10;", "\t": "&#9;"}
 _TEXT = {"&": "&amp;", "<": "&lt;", ">": "&gt;", "\r": "&#13;"}
 _XMLNS = re.compile(r' xmlns:\w+="[^"]+"')
+
+
+def examples_named(kind_dir: Path) -> tuple[str, ...]:
+    """The example files a kind names in its format.toml ([format] examples), or none when it has no file.
+
+    Each is a fixture of the pack's tests (tests/fixtures/format/<kind>/), standing for the firm's own accepted
+    documents of the kind; a test scores each against the others and must find no offender
+    (tests/test_format_kinds.py), so the rule is never held to a kind whose own format it would hold."""
+    try:
+        raw = tomllib.loads((kind_dir / FORMAT).read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return ()
+    named = raw.get("format", {}).get("examples", [])
+    return tuple(str(n) for n in named) if isinstance(named, list) else ()
+
+
+def held(kind_dir: Path) -> bool:
+    """Whether a kind's drafts are written as copies of the firm's paragraphs and held to this rule before
+    filing (documents/job.py, documents/revise/flow.py): the kind names its example files. A kind that names
+    none keeps the format check alone (format_check.py)."""
+    return bool(examples_named(kind_dir))
 
 
 def prefixes(raw: bytes) -> dict[str, str]:
@@ -214,6 +238,10 @@ class Entry:
     r_pr: dict[str, ElementTree.Element | None]  # each word run's rPr by its string
     usual: str  # the rPr string most of its word runs carry
     count: int = 1
+    #: What the format check reads on it in its example (format_check.Para): its line spacing, and for a
+    #: heading whether its words are underlined. None outside the check's walk.
+    spacing: float | None = None
+    underline: bool | None = None
 
 
 @dataclass
@@ -221,19 +249,26 @@ class Library:
     ref: set[Sig]
     entries: list[Entry]
     names: dict[str, str]  # every prefix the examples declare, by namespace
+    #: What the format check settles from the same examples, which the writer meets too (``_by_role``).
+    firm: fc.Firm = field(default_factory=lambda: fc.Firm({}, ()))
 
 
 def _in_tables(root: ElementTree.Element) -> set[int]:
     return {id(p) for tbl in root.iter(f"{_W}tbl") for p in tbl.iter(f"{_W}p")}
 
 
+def _fc_paras(root: ElementTree.Element, styles: fc.Styles) -> dict[int, fc.Para]:
+    return {id(p): para for p, para in fc.roles(root, styles)}
+
+
 def _fc_roles(root: ElementTree.Element, styles: fc.Styles) -> dict[int, str]:
-    return {id(p): para.role for p, para in fc.roles(root, styles)}
+    return {k: para.role for k, para in _fc_paras(root, styles).items()}
 
 
 def library(examples: Iterable[bytes]) -> Library:
     """The firm's example as strict.py reads it, with one element of each shape to copy from."""
-    lib = Library({PAGE_BREAK}, [], {})
+    examples = list(examples)
+    lib = Library({PAGE_BREAK}, [], {}, fc.firm_uses(examples))
     seen: dict[tuple[Any, ...], Entry] = {}
     for data in examples:
         doc = read(data)
@@ -242,11 +277,12 @@ def library(examples: Iterable[bytes]) -> Library:
         for uri, prefix in doc.names.items():
             lib.names.setdefault(uri, prefix)
         styles = _styles(data)
-        roles, tables = _fc_roles(doc.root, styles), _in_tables(doc.root)
+        paras, tables = _fc_paras(doc.root, styles), _in_tables(doc.root)
         for p in paragraphs(doc):
             sig = signature(p, doc.names)
             lib.ref.add(sig)
-            key = (sig, roles.get(id(p)), id(p) in tables)
+            para = paras.get(id(p))
+            key = (sig, para.role if para else None, id(p) in tables)
             if key in seen:
                 seen[key].count += 1
                 continue
@@ -255,6 +291,8 @@ def library(examples: Iterable[bytes]) -> Library:
             made = {s: r.find(f"{_W}rPr") for s, r in reversed(list(zip(strings, runs, strict=True)))}
             usual = Counter(strings).most_common(1)[0][0] if strings else ""
             seen[key] = Entry(sig, role(p), key[1], key[2], p.find(f"{_W}pPr"), made, usual)
+            if para is not None:
+                seen[key].spacing, seen[key].underline = para.spacing, para.underline
             lib.entries.append(seen[key])
     return lib
 
@@ -297,13 +335,18 @@ def _usable(entry: Entry, styles: fc.Styles) -> bool:
 
 
 def _choose(
-    p: ElementTree.Element, values: list[str], mine: tuple[str, str | None, bool], lib: Library, styles: fc.Styles
+    p: ElementTree.Element,
+    values: list[str],
+    mine: tuple[str, str | None, bool],
+    lib: Library,
+    styles: fc.Styles,
+    only: Callable[[Entry], bool] | None = None,
 ) -> tuple[Entry, list[str]] | None:
     """The firm paragraph to copy: strict.py's own name first, then the format check's role, then table or not,
-    then the fewest word runs to change, then the most used."""
+    then the fewest word runs to change, then the most used. ``only``: the entries it may be."""
     best: tuple[tuple[Any, ...], Entry, list[str]] | None = None
     for i, entry in enumerate(lib.entries):
-        if entry.sig[2] != page_break(p) or not _usable(entry, styles):
+        if entry.sig[2] != page_break(p) or not _usable(entry, styles) or (only is not None and not only(entry)):
             continue
         got = assign(values, entry.sig[1], entry.usual)
         if got is None:
@@ -379,9 +422,51 @@ def write(root: ElementTree.Element, names: dict[str, str], styles: fc.Styles, l
         found = _choose(p, values, (role(p), roles.get(id(p)), id(p) in tables), lib, styles)
         if found is None:
             continue  # nothing of the firm's fits: the check holds it
-        entry, got = found
-        _copy_p_pr(p, entry.p_pr)
-        for r, value in zip(runs, got, strict=True):
-            _copy_r_pr(r, entry.r_pr[value])
+        _copy(p, runs, *found)
         changed = True
+    return _by_role(root, names, styles, lib) or changed
+
+
+def _copy(p: ElementTree.Element, runs: list[ElementTree.Element], entry: Entry, got: list[str]) -> None:
+    _copy_p_pr(p, entry.p_pr)
+    for r, value in zip(runs, got, strict=True):
+        _copy_r_pr(r, entry.r_pr[value])
+
+
+def _settled_in(entry: Entry, fc_role: str, firm: fc.Firm) -> bool:
+    """A firm paragraph of the role that carries every value the examples settle for it."""
+    have = {fc.SPACING: entry.spacing, fc.UNDERLINE: entry.underline}
+    return entry.fc_role == fc_role and all(
+        have[prop] == firm.settled[(fc_role, prop)] for prop in have if (fc_role, prop) in firm.settled
+    )
+
+
+def _by_role(root: ElementTree.Element, names: dict[str, str], styles: fc.Styles, lib: Library) -> bool:
+    """Where the format check would still hold the draft (a role spaced or underlined unlike what the firm's
+    examples settle, format_check.off), each paragraph it reads there copied again from a firm paragraph of
+    the same role that carries the settled value. Only such a role is touched, and only the paragraphs
+    format_apply would write: every one of a role read paragraph by paragraph, else those carrying the
+    draft's own usual value. The copy is the firm's own, so strict.py's rule still holds; a paragraph no firm
+    paragraph of its role fits is left for the check. True when anything changed."""
+    walked = fc.roles(root, styles)
+    off = fc.off([para for _p, para in walked], lib.firm)  # the check's own comparison
+    if not off:
+        return False
+    changed = False
+    tables = _in_tables(root)
+    for fc_role, prop in off:
+        want = lib.firm.settled[(fc_role, prop)]
+        members = [(p, para) for p, para in walked if para.role == fc_role]
+        values = [para.spacing if prop == fc.SPACING else para.underline for _p, para in members]
+        usual = None if fc_role in fc.STRICT else fc.majority(Counter(values))
+        for (p, para), value in zip(members, values, strict=True):
+            if value == want or (usual is not None and value != usual) or any(i is not p for i in p.iter(f"{_W}p")):
+                continue
+            runs = word_runs(p)
+            rprs = [clean(r.find(f"{_W}rPr"), names) for r in runs]
+            mine = (role(p), fc_role, id(p) in tables)
+            found = _choose(p, rprs, mine, lib, styles, lambda e, r=fc_role: _settled_in(e, r, lib.firm))
+            if found is not None:
+                _copy(p, runs, *found)
+                changed = True
     return changed

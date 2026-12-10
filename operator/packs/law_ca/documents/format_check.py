@@ -431,7 +431,7 @@ def _say(role: str, prop: str, items: list[str], firm: Any) -> str:
     )
 
 
-def _off(paras: list[Para], firm: Firm) -> dict[tuple[str, str], list[str]]:
+def off(paras: list[Para], firm: Firm) -> dict[tuple[str, str], list[str]]:
     """Where a draft differs from the firm: each strict paragraph unlike the examples, and each other role whose
     own most common value is unlike them (named by the paragraphs that carry it)."""
     off: dict[tuple[str, str], list[str]] = {}
@@ -448,7 +448,7 @@ def _off(paras: list[Para], firm: Firm) -> dict[tuple[str, str], list[str]]:
 
 def findings(file: str, data: bytes, firm: Firm) -> list[dict[str, Any]]:
     """One finding per role and property of a drafted Word file that differs from what the examples settle."""
-    off = _off(paragraphs(data) or [], firm)
+    found = off(paragraphs(data) or [], firm)
     return [
         {
             "file": file,
@@ -457,7 +457,7 @@ def findings(file: str, data: bytes, firm: Firm) -> list[dict[str, Any]]:
             "rule": None,
             "say": _say(role, prop, items, firm.settled[(role, prop)]),
         }
-        for (role, prop), items in off.items()
+        for (role, prop), items in found.items()
     ]
 
 
