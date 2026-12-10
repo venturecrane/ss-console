@@ -282,7 +282,7 @@ def _copied(ctx: Ctx, kind_dir: Path) -> format_strict.Library | None:
     except Exception:  # noqa: BLE001 - a refused read: no example, so no copy and no gate, as a first draft
         return None
     examples = format_check.references(folder)
-    return format_strict.library(examples) if examples else None
+    return format_strict.library(examples) if format_strict.readable(examples) else None
 
 
 def _document(

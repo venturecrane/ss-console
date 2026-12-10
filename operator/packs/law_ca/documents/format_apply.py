@@ -107,7 +107,7 @@ def documents(
     one that could not be read, or one that comes out larger than ``most`` bytes, as it was. ``copied``: the
     kind is held to strict.py's rule, so each paragraph is made a copy of the firm's own (format_strict)."""
     firm = fc.firm_uses(examples)
-    lib = strict.library(examples) if copied and examples else None
+    lib = strict.library(examples) if copied and strict.readable(examples) else None
     if not firm.settled and lib is None:
         return docs
     out = []

@@ -175,6 +175,12 @@ def paragraphs(doc: Doc) -> list[ElementTree.Element]:
     return list(body.iter(f"{_W}p")) if body is not None else []
 
 
+def readable(examples: Iterable[bytes]) -> bool:
+    """Whether any of the firm's examples is a Word file code can read: none means no reference, so no copy
+    and no gate (a reference of the page-break seed alone would hold every paragraph)."""
+    return any(read(data) is not None for data in examples)
+
+
 def reference(examples: Iterable[bytes]) -> set[Sig]:
     """Every signature in the firm's examples, and strict.py's page-break seed."""
     ref = {PAGE_BREAK}
@@ -208,8 +214,8 @@ SAY = (
 
 def document_findings(documents: list[dict[str, Any]], read_doc: Any, examples: list[bytes]) -> list[dict[str, Any]]:
     """strict.py's rule on every made Word file, one finding per file it fails; ``read_doc(ref)`` gives bytes."""
-    if not examples:
-        return []
+    if not readable(examples):
+        return []  # no example code can read: nothing to hold a draft to, as the format check
     ref = reference(examples)
     out = []
     for d in documents:

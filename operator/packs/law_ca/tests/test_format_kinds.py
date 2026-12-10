@@ -138,3 +138,13 @@ def test_the_gate_fails_on_an_example_formatted_unlike_the_others(tmp_path: Path
     )
     with pytest.raises(AssertionError, match="odd.xml"):
         _gate(_kind(tmp_path, '"example.xml", "odd.xml"'), folder)
+
+
+def test_an_example_code_cannot_read_holds_nothing_and_writes_nothing() -> None:
+    """No readable example is no reference: the page-break seed alone would hold every paragraph."""
+    draft = _word(FIXTURES / "legal_memo", "draft.xml")
+    assert not format_strict.readable([b"PK not a word file"])
+    assert format_strict.document_findings([{"name": "D.docx"}], lambda _d: draft, [b"PK not a word file"]) == []
+    docs = [{"name": "D.docx"}]
+    kept = format_apply.documents(docs, lambda _d: draft, lambda *_a: {}, [b"PK not a word file"], 10**7, True)
+    assert kept == docs
