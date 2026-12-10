@@ -62,6 +62,7 @@ from . import (
     attachment_intake,
     casefile_verbs,
     delivery_proof,
+    handover,
     help_signals,
     job_notes,
     job_measures,
@@ -232,6 +233,8 @@ VERBS: tuple[Verb, ...] = (
     Verb("smd_owed_record", _only(AGENT), smd_owed.record_verb),
     # The open owed items, no lookback: the seat's smd_owed runtime read (triage).
     Verb("smd_owed_open", ROOT_OR_AGENT, smd_owed.open_verb),
+    # The hand-over's clock on the seat: each lane daemon's tick ends rows past their deadline (handover.py).
+    Verb("handover_sweep", _only(ROOT), handover.sweep_verb),
     # ss#2614 routine 11; compound gates per medchron_verbs.py.
     Verb("medchron_job_submit", GATEWAY_OR_ROOT, _medchron),
     Verb("medchron_job_status", GATEWAY_ROOT_OR_AGENT, _medchron_status),

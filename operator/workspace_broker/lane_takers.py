@@ -88,4 +88,17 @@ def taken_by_workspace(key: str) -> bool:
     return bool(last and last.get("event") == "revoked" and last.get("taken_by") == WORKRUNNER)
 
 
-__all__ = ["AUTHORED_NAME", "DIR_ENV", "RUNTIME_NAME", "WORKRUNNER", "taken_by_workspace"]
+def authored_list(key: str) -> list[str]:
+    """A top-level list in the seat's authored ``lane-proofs.yaml`` (the hand-over switch,
+    ``handover_reasons``, workspace_broker/handover.py), as strings; [] when absent or unreadable."""
+    try:
+        import yaml
+
+        doc = yaml.safe_load((_dir() / AUTHORED_NAME).read_text(encoding="utf-8")) or {}
+    except Exception:  # noqa: BLE001 - an unreadable seed switches nothing on
+        return []
+    found = doc.get(key) if isinstance(doc, dict) else None
+    return [str(v) for v in found if isinstance(v, str)] if isinstance(found, list) else []
+
+
+__all__ = ["AUTHORED_NAME", "DIR_ENV", "RUNTIME_NAME", "WORKRUNNER", "authored_list", "taken_by_workspace"]
