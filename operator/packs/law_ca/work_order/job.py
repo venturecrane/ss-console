@@ -1,0 +1,190 @@
+"""The request planner, dry: the law pack's ``work_order`` kind (planner design v2, PR 1, as reworked 2026-12-09).
+
+Judgment goes to an agent; code keeps the safety lines (records_contract.order). The kind sends, files and
+asks nothing: no effect is declared, so nothing on a seat changes.
+
+Steps (kind.toml declares them):
+
+1. ``index`` (code, unpaid): the matter's listing, its party records (other side and client) and the
+   request's own words (subject and new text, quoted history cut off), kept for the read.
+2. ``read`` (agent), two runs:
+   * ``pick``: from the listing, which of the matter's filed papers tell who the defendants are (at most
+     :data:`MAX_OPEN`, each an id of the listing);
+   * ``read``: those papers' text, which code fetched and pinned by sha256, with the request and the records;
+     it returns the structured answer (records_contract.order ``ANSWER_KEYS``).
+   Code checks the answer (``order.build``): a failed check is the stop ``order_check_failed``, which the
+   runner's second agent may send back to the read once (kind.toml ``second = true``, ``second_rounds = 1``),
+   and then holds; an unsure answer or too many lines holds. A passing answer is the order, kept as
+   ``order.json``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Any
+
+from packs.law_ca.chronology import common
+from packs.law_ca.documents import propounded, second_look
+from records_contract import matters, order
+from workrunner.api import CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
+
+BRIEFS = "v1"
+BRIEF_DIR = Path(__file__).resolve().parent / "briefs"
+WORK_FAILED = "work_failed"
+PICK, ANSWER = "pleadings.json", "order_read.json"
+PICK_RUNS = ("pick", "pick:again")
+READ_RUNS = ("read", "read:again")
+#: The most filed papers one read may open.
+MAX_OPEN = 12
+#: The most lines one order may carry (parties times set types).
+MAX_LINES = 30
+PICK_CEILING_MICROS = 500_000
+READ_CEILING_MICROS = 3_000_000
+RUN_TIMEOUT_S = 1800
+#: The kinds an order is made for, and the set types each makes.
+SET_TYPES = {"discovery_set": propounded.SETS}
+
+
+class Unusable(ValueError):
+    """A run left no file code can use."""
+
+
+def _row(raw: dict[str, Any]) -> dict[str, str]:
+    return {"id": str(raw["id"]), "name": str(raw.get("name") or ""), "folder": str(raw.get("folder") or "")}
+
+
+def _records(raw: Any) -> dict[str, list[str]]:
+    """The matter's party records: the other side's names and the client's."""
+    rows = [p for p in (raw or {}).get("parties") or [] if isinstance(p, dict) and p.get("name")]
+    return {side: [str(p["name"]) for p in rows if p.get("side") == side] for side in ("other", "client")}
+
+
+def index_step(ctx: Ctx) -> Outcome:
+    """The listing, the party records and the request's own words, kept for the read."""
+    given = ctx.inputs()
+    matter = str(given["matter"])
+    listed = Path(str(ctx.read("listing", {"matter": matter})["path"]))
+    rows = [_row(r) for r in json.loads(listed.read_text(encoding="utf-8")) if isinstance(r, dict) and r.get("id")]
+    records = _records(ctx.read("matter_parties", {"matter": matter}))
+    request = f"{given.get('subject') or ''}\n{matters.new_text(str(given['ask']))}".strip()
+    return Done(
+        {
+            "briefs": BRIEFS, "listing": rows, "records": records, "request": request,
+            "request_sha256": hashlib.sha256(request.encode("utf-8")).hexdigest(),
+            "listing_ref": common.keep_json(ctx, "listing.json", rows),
+            "records_ref": common.keep_json(ctx, "records.json", records),
+            "request_ref": dict(ctx.keep("request.txt", request.encode("utf-8"))),
+        }
+    )  # fmt: skip
+
+
+def picked(value: Any, listing: list[dict[str, str]]) -> list[str]:
+    """The ids a pick run chose: each an id of the listing, once, at most MAX_OPEN; Unusable otherwise."""
+    ids = {r["id"] for r in listing}
+    files = value.get("files") if isinstance(value, dict) else None
+    if not isinstance(files, list) or not files or len(files) > MAX_OPEN or len(set(map(str, files))) != len(files):
+        raise Unusable("pleadings.json without a usable list of files")
+    if any(str(f) not in ids for f in files):
+        raise Unusable("a file that is not in the listing")
+    return [str(f) for f in files]
+
+
+def _usable(ctx: Ctx, keys: tuple[str, ...], brief: str, reads: list[Any], ceiling: int, take: Any) -> Any:
+    """A run's file as ``take`` reads it, run once more when it is unusable; the stop's tried line otherwise."""
+    for key in keys:
+        reply = ctx.work(key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S, max_cost_micros=ceiling)
+        if not reply.get("ok") and reply.get("error_code") != "no_output":
+            return f"{key}: {reply.get('error_code') or 'failed'}"
+        try:
+            return (take(common.json_out(ctx, reply, PICK if key.startswith("pick") else ANSWER)),)
+        except Unusable:
+            continue
+    return f"{keys[0]}: no usable file after one more run"
+
+
+def _opened(ctx: Ctx, matter: str, ids: list[str]) -> tuple[dict[str, Any], list[Any]]:
+    """Each chosen paper's text as code read it (pages at form feeds, sha256 pinned), kept for the read."""
+    pages, sha, reads, names = {}, {}, [], {}
+    for n, fid in enumerate(ids, 1):
+        data = Path(str(ctx.read("file_text", {"matter": matter, "file": fid})["path"])).read_bytes()
+        text = data.decode("utf-8", errors="replace")
+        pages[fid], sha[fid] = text.split("\f"), hashlib.sha256(data).hexdigest()
+        reads.append(common.ref(dict(ctx.keep(f"file-{n}.txt", data)), f"file-{n}.txt"))
+        names[f"file-{n}.txt"] = fid
+    reads.append(common.ref(common.keep_json(ctx, "opened.json", names), "opened.json"))
+    return {"pages": pages, "sha256": sha}, reads
+
+
+def read_step(ctx: Ctx) -> Outcome:
+    """The papers chosen, read, and the answer checked by code; the order when every check holds."""
+    given, planned = ctx.inputs(), ctx.result_of("index")
+    if ctx.should_pause():
+        return Retry()
+    base = [common.ref(planned["request_ref"], "request.txt")]
+    pick_brief = common.brief("pick", planned["briefs"], BRIEF_DIR, BRIEFS)
+    got = _usable(ctx, PICK_RUNS, pick_brief, [*base, common.ref(planned["listing_ref"], "listing.json")],
+                  PICK_CEILING_MICROS, lambda v: picked(v, planned["listing"]))  # fmt: skip
+    if isinstance(got, str):
+        return NeedHelp(WORK_FAILED, tried=got)
+    texts, opened = _opened(ctx, str(given["matter"]), got[0])
+    brief = second_look.with_note(common.brief("read", planned["briefs"], BRIEF_DIR, BRIEFS), ctx.second_note())
+    reads = [*base, common.ref(planned["records_ref"], "records.json"), *opened]
+    answer = _usable(ctx, READ_RUNS, brief, reads, READ_CEILING_MICROS, _answer)
+    if isinstance(answer, str):
+        return NeedHelp(WORK_FAILED, tried=answer)
+    kind = str(given["kind"])
+    facts = order.Facts(
+        request=planned["request"], pages=texts["pages"], sha256=texts["sha256"],
+        record=tuple(planned["records"]["other"]), clients=tuple(planned["records"]["client"]),
+        set_types=tuple(SET_TYPES.get(kind, ())), max_lines=MAX_LINES,
+    )  # fmt: skip
+    req = order.Request(ref=str(given.get("request_ref") or ""), text_sha256=planned["request_sha256"], kind=kind,
+                        matter=str(given["matter"]))  # fmt: skip
+    made = order.build(req, answer[0], facts)
+    made["opened"] = len(got[0])
+    made["reply_lines"] = order.reply_lines(made)
+    common.keep_json(ctx, "order.json", made)
+    ctx.save(made)
+    if made["ending"] in order.HELD:
+        return NeedHelp(made["ending"], tried=f"{made['ending']}: {', '.join(made['problems']) or 'held'}")
+    return Done(made)
+
+
+def _answer(value: Any) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise Unusable("order_read.json is not an object")
+    return value
+
+
+STEPS = {"index": index_step, "read": read_step}
+
+
+def run_step(step_id: str, ctx: Ctx) -> Outcome:
+    if ctx.should_pause():
+        return Retry()
+    try:
+        return STEPS[step_id](ctx)
+    except common.BriefTooNew as exc:
+        return NeedHelp(common.BRIEF_TOO_NEW, tried=str(exc))
+
+
+def check_step(step_id: str, ctx: Ctx, result: Any) -> CheckVerdict:
+    """The runner checks nothing more: code checked the answer in the step (records_contract.order)."""
+    return CheckVerdict(ok=True)
+
+
+__all__ = [
+    "BRIEFS",
+    "MAX_LINES",
+    "MAX_OPEN",
+    "PICK_RUNS",
+    "READ_RUNS",
+    "SET_TYPES",
+    "check_step",
+    "index_step",
+    "picked",
+    "read_step",
+    "run_step",
+]

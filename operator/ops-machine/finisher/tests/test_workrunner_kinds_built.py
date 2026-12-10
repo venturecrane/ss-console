@@ -104,3 +104,45 @@ def test_the_two_switches_agree_on_every_seat() -> None:
         assert key in _taken_keys(CUSTOMERS / seat), f"{seat}: {key} is no longer closed: remove its entry"
     assert named <= {s.name for s in seats}
     assert set(spaces) <= {s.name for s in seats}, "a workspace with no seat's lane-proofs"
+
+
+#: The hand-over switch's key in a seat's lane-proofs.yaml (workspace_broker/handover.py ``SWITCH_KEY``).
+HANDOVER_KEY = "handover_reasons"
+
+
+def handover_disagreements(seat: str, proofs: dict, workspace: dict) -> list[str]:
+    """Why a seat's hand-over switch may not stand as authored. A reason is on for a seat only while
+    that firm's workspace runner is not held (``workrunner.enabled_kinds`` not empty), and only when
+    the workspace lists the same reasons (``handover.reasons`` in workspaces.json): a row the seat
+    opens that no workspace takes waits for its deadline, and a hand-over is never a way round the
+    runner's hold (the design's section 5, #4500)."""
+    on = set(proofs.get(HANDOVER_KEY) or [])
+    takes = set((workspace.get("handover") or {}).get("reasons") or [])
+    out = []
+    if on and not (workspace.get("workrunner") or {}).get("enabled_kinds"):
+        out.append(f"{seat}: hand-over reasons {sorted(on)} are on while the firm's workspace runner is held")
+    if on != takes:
+        out.append(f"{seat}: the seat hands over {sorted(on)} and the workspace takes {sorted(takes)}")
+    return out
+
+
+def test_no_hand_over_is_on_while_a_runner_is_held_and_the_two_lists_agree() -> None:
+    spaces = json.loads(WORKSPACES.read_text(encoding="utf-8"))["workspaces"]
+    seats = sorted(p.parent for p in CUSTOMERS.glob("*/lane-proofs.yaml") if not p.parent.name.startswith("_"))
+    found = []
+    for seat in seats:
+        proofs = yaml.safe_load((seat / "lane-proofs.yaml").read_text(encoding="utf-8")) or {}
+        found += handover_disagreements(seat.name, proofs, spaces.get(seat.name) or {})
+    assert found == []
+    # The check can fail: a reason on for a held runner, and lists that differ.
+    held = {"workrunner": {"enabled_kinds": []}, "handover": {"reasons": ["change_to_filed"]}}
+    assert handover_disagreements("x", {HANDOVER_KEY: ["change_to_filed"]}, held)
+    running = {"workrunner": {"enabled_kinds": ["memo"]}}
+    assert handover_disagreements("x", {HANDOVER_KEY: ["change_to_filed"]}, running)
+    assert handover_disagreements("x", {}, {**running, "handover": {"reasons": ["job_stopped"]}})
+    assert (
+        handover_disagreements(
+            "x", {HANDOVER_KEY: ["job_stopped"]}, {**running, "handover": {"reasons": ["job_stopped"]}}
+        )
+        == []
+    )

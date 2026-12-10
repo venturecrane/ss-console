@@ -24484,6 +24484,27 @@
         }
       }
     ],
+    "handover_sweep": [
+      {
+        "reply": {
+          "ended": [],
+          "ok": true
+        },
+        "request": {
+          "action": "handover_sweep"
+        }
+      },
+      {
+        "reply": {
+          "ended": [],
+          "ok": true
+        },
+        "request": {
+          "action": "handover_sweep",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
     "job_measures_record": [
       {
         "reply": {
@@ -26516,6 +26537,23 @@
         {
           "action": "str",
           "job_id": "str"
+        }
+      ]
+    },
+    "handover_sweep": {
+      "replies": [
+        {
+          "ended": [],
+          "ok": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
         }
       ]
     },
