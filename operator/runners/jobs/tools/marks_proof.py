@@ -157,7 +157,7 @@ def cmd_render(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("prove", help="the filing step on filed files, codes only, plus a planted control")
     p.add_argument("--in", dest="inp", required=True, help="a folder of filed .docx/.xlsx (read only)")

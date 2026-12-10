@@ -28,6 +28,8 @@ from __future__ import annotations
 
 import io
 import re
+
+# nosemgrep: python.lang.security.use-defused-xml.use-defused-xml - only _part_marks parses, and it refuses any DTD or entity declaration before parsing (_DECLARES), so expat expands no entity; the contract is stdlib only, so defusedxml is not available here
 import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass
@@ -98,11 +100,18 @@ def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
+#: A document type or entity declaration. No Office part carries one; a part that does is never parsed (so expat
+#: expands no entity) and is itself a finding, so a file built to slip past the read is held, not passed.
+_DECLARES = re.compile(rb"<!(?:DOCTYPE|ENTITY)", re.I)
+
+
 def _hits(pattern: re.Pattern[str], value: str) -> list[str]:
     return [m.group(0) for m in pattern.finditer(value or "")]
 
 
 def _part_marks(part: str, xml: bytes) -> list[Mark]:
+    if _DECLARES.search(xml):
+        return [Mark(part, "a DTD or entity declaration", "<!DOCTYPE or <!ENTITY")]
     try:
         root = ET.fromstring(xml)
     except ET.ParseError:

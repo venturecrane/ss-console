@@ -122,6 +122,18 @@ def test_bates_numbers_dates_and_words_in_capitals_are_never_ids():
     assert file_marks.marks_in(data) == []
 
 
+def test_a_part_that_declares_a_dtd_or_entity_is_never_parsed_and_holds_the_file():
+    """No Office part carries a DTD; one that does is a finding, so an entity built to hide a mark never expands."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(_docx())) as src, zipfile.ZipFile(buf, "w") as out:
+        for name in src.namelist():
+            xml = src.read(name)
+            if name == "word/document.xml":
+                xml = b'<!DOCTYPE d [<!ENTITY e "SMD">]>' + xml.replace(b"ran the light", b"ran &e;")
+            out.writestr(name, xml)
+    assert _found(buf.getvalue()) == [("word/document.xml", "<!DOCTYPE or <!ENTITY")]
+
+
 def test_bytes_that_are_not_a_word_file_have_no_marks_and_come_back_unchanged():
     assert file_marks.marks_in(b"%PDF-1.7") == []
     assert file_marks.scrub(b"%PDF-1.7") == b"%PDF-1.7"
