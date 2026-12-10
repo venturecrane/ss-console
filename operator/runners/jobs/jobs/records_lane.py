@@ -55,7 +55,8 @@ from .broker_client import BrokerClient, BrokerError
 from .firm_inputs import pin_env
 from .daemon import RUNNER_BIN, TERMINAL, Daemon
 from .drafting_lane import DraftingLane
-from .proof import holds as proof_holds, watch as proof_watch
+from .proof import watch as proof_watch
+from .records import deliver
 from . import seat_layout
 from . import seat_config
 
@@ -88,6 +89,8 @@ CHUNK_BYTES = 3 * 1024 * 1024
 _TOKEN_RE = re.compile(r"^[0-9a-f]{32}$")
 #: The broker's records_job_record keys (records_ledger.RECORD_FIELDS).
 RECORD_FIELDS = ("state", "verdict", "reason", "stage", "cents", "delivery", "items")
+#: The run record a workspace take or end carries (``workspace_broker/run_meta.FIELD``).
+RUN_FIELD = "run"
 VERDICTS = ("delivered", "held", "failed", "dry_run")
 
 
@@ -99,7 +102,9 @@ class RecordsBroker:
         return self.client._request({"action": "records_job_status", "job_id": job_id}).get("job")
 
     def record(self, job_id: str, state: str | None, fields: dict[str, Any]) -> dict[str, Any]:
-        body = {k: v for k, v in fields.items() if k in RECORD_FIELDS and k != "state"}
+        # ``run`` (the run record, run_record.block) rides to the audit row only: the broker's records_verbs
+        # takes it off before the ledger sees the report. The seat's own route sends none.
+        body = {k: v for k, v in fields.items() if (k in RECORD_FIELDS and k != "state") or k == RUN_FIELD}
         if state is not None:
             body["state"] = state
         return self.client._request({"action": "records_job_record", "job_id": job_id, **body})
@@ -361,27 +366,10 @@ class RecordsLane(DraftingLane):
             "stage": v.get("stage"),
             "cents": spend.recorded_cents(jd, self.LANE, int(v.get("cents") or 0)),
             "items": [i for i in v.get("items") or [] if isinstance(i, dict)],
-            "delivery": {
-                "review_id": row["id"],
-                "digest": row["digest"],
-                **({"decision": decision} if decision else {}),
-            },
         }
         if verdict != "delivered":
             fields["reason"] = str(v.get("reason") or "")[:500]
-        try:
-            self.broker.record(job_id, None, fields)
-        except BrokerError as exc:
-            logger.error("could not record review for %s: %s (re-entered next tick)", job_id, exc)
-            return "deferred"
-        self._write_state(
-            job_id, state="review", review_watch={"id": row["id"], "since": self.clock(), "alerted": False}
-        )
-        if verdict == "held":
-            code = proof_holds.classify(self.LANE, fields.get("reason"))[1]
-            if code is not None:
-                proof_watch.alert(self, job_id, code, fields["reason"])
-        return "review"
+        return deliver.report(self, job_id, fields, row, decision)
 
     @staticmethod
     def _cuts(jd: Path) -> list[dict[str, Any]]:
@@ -389,48 +377,35 @@ class RecordsLane(DraftingLane):
         return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else []
 
     def _spooled(self, job_id: str, jd: Path, cut: dict[str, Any], proof: bool) -> dict[str, Any]:
-        """One cut as a review-row file, spooled ONCE (the handle is saved)."""
-        key = f"{cut['n']}-{cut['k']}"
-        handles = dict(self._daemon_state(job_id).get("spooled") or {})
-        if key not in handles:
-            if proof:
-                handles[key] = ""
-            else:
-                blob = (jd / "data" / cut["path"]).read_bytes()
-                handles[key] = self.broker.put(blob, cut["sha256"])
-            self._write_state(job_id, spooled=handles)
+        """One cut as a review-row file, spooled ONCE (the handle is saved: ``deliver.spooled``)."""
+        handle = deliver.spooled(
+            self, job_id, f"{cut['n']}-{cut['k']}", jd / "data" / cut["path"], cut["sha256"], proof
+        )
         return {
             "file_id": cut["file_id"],
             "name": cut["name"],
             "sha256": cut["sha256"],
             "size": int(cut["size"]),
-            "handle": handles[key],
+            "handle": handle,
             "pages": cut["pages"],
             "page_count": int(cut["page_count"]),
         }
 
     def _review_dirs(self, job_id: str) -> tuple[Path, Path]:
-        from records_contract import review_row as rr
-
-        if proof_watch.in_proof_run(self):
-            jd = self.job_dir(job_id)
-            return jd / "proof-review", jd / "proof-decisions"
-        return rr.review_dir(), rr.decisions_dir()
+        return deliver.review_dirs(self, job_id)
 
     def _row(
         self, job_id: str, v: dict[str, Any], facts: dict[str, Any], files: list[dict[str, Any]], proof: bool
     ) -> dict[str, Any]:
-        """The one review row: rebuilt from the saved dict on re-entry, never a second id."""
+        """The one review row: rebuilt from the saved dict on re-entry, never a second id (``deliver.row``)."""
         from records_contract import batches as batches_mod, review_row as rr
 
-        st = self._daemon_state(job_id)
-        row = st.get("row")
-        if not isinstance(row, dict):
+        def build() -> dict[str, Any]:
             env = self._envelope(job_id)
             delivered = str(v.get("verdict")) == "delivered" or (
                 str(v.get("verdict")) == "dry_run" and v.get("would_be") != "held"
             )
-            row = rr.hold_row(
+            return rr.hold_row(
                 message_id=str(env.get("message_ref") or ""),
                 to=str(env.get("requester") or ""),
                 text=str(facts.get("reply_text") or ""),
@@ -441,24 +416,8 @@ class RecordsLane(DraftingLane):
                 reason="" if delivered else str(v.get("reason") or "")[: rr.REASON_CHARS],
                 now=self.clock(),
             )
-            self._write_state(job_id, row=row)
-        review, _ = self._review_dirs(job_id)
-        created = not review.is_dir()
-        path = review / f"{row['id']}.json"
-        if path.exists() or path.is_symlink():
-            # Written on an earlier pass of this report. The gateway's sweeper
-            # may have moved it on since (sending, sent), and ROOT's approve
-            # still names its id and digest: rewriting it as `review` would
-            # send the records a second time. A row this job wrote is never
-            # written again.
-            return row
-        path = rr.write_row(row, review)
-        if not proof:
-            uid, gid = self.gateway_ids()
-            if created:
-                self.chown(str(review), uid, gid)
-            self.chown(str(path), uid, gid)
-        return row
+
+        return deliver.row(self, job_id, build, proof)
 
     def _resolved_matter(self, job_id: str) -> str:
         """The matter's Smokeball id as the runner resolved it (the envelope may
@@ -470,14 +429,7 @@ class RecordsLane(DraftingLane):
         return str(data.get("matter_id") or "") if isinstance(data, dict) else ""
 
     def _decide(self, job_id: str, row: dict[str, Any]) -> str | None:
-        from records_contract import review_row as rr
-
-        _, decisions = self._review_dirs(job_id)
-        try:
-            rr.decision_file(decisions, row["id"], row["digest"], "approve")
-        except FileExistsError:
-            pass
-        return "approve"
+        return deliver.decide(self, job_id, row)
 
     def _review_by_smd(self) -> bool:
         from records_contract import review_row as rr
@@ -519,6 +471,11 @@ class RecordsLane(DraftingLane):
 
     def _finish(self, job_id: str, st: dict[str, Any], state: str, status: str, why: str = "") -> None:
         w = st["review_watch"]
+        v = (st.get("reported") or {}).get("verdict") or {}
+        # The firm's workspace route (send_apply): a reply that told the asker why nothing was looked for
+        # (``deliver.FIRM_TOLD``). Once it went, the job ends failed with that code and nothing pages. The
+        # seat's own route never holds with one of these codes, so it records exactly as before.
+        told = deliver.firm_told(v) if status == "sent" else ""
         try:
             # The digest rides every review record: the broker's close reads it
             # to find ROOT's decision on exactly this row. A reject's cause
@@ -530,7 +487,10 @@ class RecordsLane(DraftingLane):
                 "status": status,
                 **({"decision": why} if why else {}),
             }
-            self.broker.record(job_id, None, {"delivery": delivery})
+            if told:
+                self.broker.record(job_id, "failed", {"delivery": delivery, "reason": str(v.get("reason"))[:500]})
+            else:
+                self.broker.record(job_id, None, {"delivery": delivery})
         except BrokerError as exc:
             if not str(exc).startswith("broker refused"):
                 logger.error("could not record review %s for %s: %s (retried next tick)", status, job_id, exc)
@@ -546,7 +506,9 @@ class RecordsLane(DraftingLane):
                 job_id, state="failed", finished_at=self.clock(), review_watch={**w, "done": status, "refused": True}
             )
             return
-        v = (st.get("reported") or {}).get("verdict") or {}
+        if told:
+            self._write_state(job_id, state="failed", finished_at=self.clock(), review_watch={**w, "done": status})
+            return
         if state == "delivered" and v.get("verdict") == "delivered":
             proof_watch.settle(self, job_id, [v], "delivered", {})
         if state == "failed":

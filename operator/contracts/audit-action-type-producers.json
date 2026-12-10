@@ -837,6 +837,21 @@
       "producerFile": "operator/workspace_broker/records_verbs.py",
       "reason": "SMD asked the runner to resume a failed records job (records_job_resume, root only), with a reason."
     },
+    "RECORDS_JOB_RELEASED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/records_verbs.py",
+      "reason": "2026-12-09. The firm's workspace handed a records job it took back to the lane gate's wait (the release edge running -> queued, records_ledger.RELEASE_EDGE; reason 'lane_unproven: <key>'). Its own row so it is never read as a second submission. The job id, the states, the reason, the cents."
+    },
+    "RECORDS_JOB_LANE_HELD": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/records_verbs.py",
+      "reason": "2026-12-09. The lane gate's same-state note on a waiting records job (queued, reason 'lane_unproven: <key>'), its own row so the ops machine's pickup and the hourly work-health read the wait. The job id, the state, the reason, the cents; never a matter fact."
+    },
+    "RECORDS_JOB_PROGRESS": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/records_verbs.py",
+      "reason": "2026-12-09. A same-state note while the firm's workspace runs a records job (running, a 'workrunner' reason): its stage or its cost so far. Not a new start. The job id, the state, the stage, the cents; never a matter fact."
+    },
     "MEDCHRON_JOB_PROGRESS": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/medchron_take.py",
