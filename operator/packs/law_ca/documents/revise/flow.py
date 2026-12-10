@@ -275,7 +275,7 @@ def _rows(mine: list[ch.Proposed], changes: list[apply_mod.Change], units: Any, 
 
 def _copied(ctx: Ctx, kind_dir: Path) -> format_strict.Library | None:
     """The firm's example for a kind held to strict.py's rule (format_apply.revised), None otherwise."""
-    if kind_dir.name not in format_strict.KINDS:
+    if not format_strict.held(kind_dir):
         return None
     try:
         folder = Path(str(ctx.read("examples", {"matter": _matter(ctx)})["path"]))

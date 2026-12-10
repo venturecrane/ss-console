@@ -389,7 +389,7 @@ class Job:
         # Code writes the firm's formatting by role, from its examples, before any check reads the draft:
         # formatting is code's (format_apply.py), never the drafter's to copy.
         examples = format_check.references(_examples_dir(ctx))
-        copied = self.kind_dir.name in format_strict.KINDS
+        copied = format_strict.held(self.kind_dir)
         docs = format_apply.documents(docs, lambda d: _readable(ctx, d), ctx.keep, examples, MAX_KEPT_BYTES, copied)
         out = {"result": result, "documents": docs, "usage_micros": reply.get("usage_micros", 0)}
         if self.spec.exhibits:
@@ -435,7 +435,7 @@ class Job:
         # Every kind's Word files keep the firm's spacing and underline by role (format_check).
         examples = format_check.references(_examples_dir(ctx))
         found += format_check.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
-        if self.kind_dir.name in format_strict.KINDS:  # and strict.py's rule, proven on the firm's own sets
+        if format_strict.held(self.kind_dir):  # and strict.py's rule, for a kind that names its example files
             found += format_strict.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
         if self.spec.code_check is not None:
             said = (ctx.inputs()["ask"], self._answers(ctx))
