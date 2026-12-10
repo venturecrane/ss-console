@@ -163,6 +163,10 @@ reply for a failed job in any case.
    - In every reply to the firm, call the gap audit "the missing-records list" (naming
      its filed document as the Gap Audit at most once, so she can find it). "Gap audit"
      alone is our word, not the firm's.
+   - **delivered by hand**: a wake that says `Delivered by: SMD, by hand.` is a demand
+     SMD filed by hand. Name the files exactly as the job row names them and say where
+     they are filed; never say they are in the firm's house format, that they were
+     checked against any rules, or how they were made.
    - **delivered with a coverage report**: the file cannot carry a demand yet; the
      coverage report filed in the matter names what is missing or unreadable, and no
      demand was drafted. Say what the file needs in the report's own terms, never what

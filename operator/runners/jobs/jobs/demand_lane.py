@@ -248,6 +248,10 @@ class DemandLane(Daemon):
         ]
         if fields.get("coverage_report"):
             lines.append("Coverage report: yes (the premise gate failed; no demand was drafted).")
+        if fields.get("delivered_by") == "smd":
+            # A hand delivery (demand/deliver_by_smd.py): no lane check ran on these
+            # files, so the reply never claims the firm's format or a rules check.
+            lines.append("Delivered by: SMD, by hand.")
         if state != "delivered":
             lines.append(f"Reason: stopped at {stage or 'the runner (no verdict)'}.")
         return "\n".join(lines)
