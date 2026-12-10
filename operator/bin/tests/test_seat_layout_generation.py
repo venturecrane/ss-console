@@ -185,7 +185,7 @@ def test_the_pin_fails_on_a_moved_or_vanished_id_and_passes_an_addition(tmp_path
     assert found["moved"] and "jobs_data" in found["moved"][0]
     assert found["vanished"] and "records_state" in found["vanished"][0]
     assert found["added"] == []
-    assert _moved("volume", "3") != [], "a bumped number must make the pin stale"
+    assert _moved("volume", "4") != [], "a bumped number must make the pin stale"
 
 
 def test_a_bad_layout_is_refused(tmp_path: Path) -> None:
