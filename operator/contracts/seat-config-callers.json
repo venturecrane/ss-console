@@ -36,10 +36,13 @@
     "operator/skills/records-order-chase/pre_run.py",
     "operator/skills/statute-watch/pre_run.py",
     "operator/templates/pre_run_gate.py",
+    "operator/workrunner_adapters/seat_notes.py",
     "operator/workspace_broker/ops_close.py",
     "operator/workspace_broker/sender_block.py"
    ],
-   "files_without_sites": [],
+   "files_without_sites": [
+    "operator/workrunner_adapters/seat_notes.py"
+   ],
    "rows": [
     {
      "behaviour": {
@@ -8140,7 +8143,7 @@
       "name": "CUSTOMER_SLUG"
      },
      "calls": [
-      "operator/hermes-smd-overlay/config_applier/__main__.py:326 _require_env(_ENV_SLUG)"
+      "operator/hermes-smd-overlay/config_applier/__main__.py:342 _require_env(_ENV_SLUG)"
      ],
      "file": "operator/hermes-smd-overlay/config_applier/__main__.py",
      "kind": "function",
@@ -9557,7 +9560,7 @@
     "templates": 1
    },
    "fail_open": 0,
-   "files": 33,
+   "files": 34,
    "sites": 34
   },
   "customer-yaml": {
