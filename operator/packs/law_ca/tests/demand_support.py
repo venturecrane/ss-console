@@ -57,7 +57,7 @@ def lay_out(tmp: Path, **over: Any) -> Path:
                     "text": "email/doc-mail.txt"}],
     }  # fmt: skip
     laid.update(over)
-    (folder / "layout.json").write_text(json.dumps(laid))
+    (folder / "laid_out.json").write_text(json.dumps(laid))
     return folder
 
 

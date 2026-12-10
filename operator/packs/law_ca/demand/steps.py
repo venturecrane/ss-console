@@ -57,9 +57,9 @@ def wanted(given: Any) -> list[str]:
 def layout_step(ctx: Ctx) -> Outcome:
     """The lay-out's decisions as this job's path, or the lay-out's own stop."""
     try:
-        laid = json.loads((folder(ctx) / "layout.json").read_text(encoding="utf-8"))
+        laid = json.loads((folder(ctx) / "laid_out.json").read_text(encoding="utf-8"))
     except (OSError, ValueError, KeyError):
-        return NeedHelp(LAYOUT_UNUSABLE, tried="layout.json could not be read")
+        return NeedHelp(LAYOUT_UNUSABLE, tried="laid_out.json could not be read")
     if laid.get("version") != VERSION:
         return NeedHelp(LAYOUT_UNUSABLE, tried=f"layout version {laid.get('version')!r}")
     stop = laid.get("stop") or {}
@@ -88,7 +88,7 @@ def layout_step(ctx: Ctx) -> Outcome:
 
 def _laid(ctx: Ctx) -> tuple[Path, dict[str, Any]]:
     where = folder(ctx)
-    return where, json.loads((where / "layout.json").read_text(encoding="utf-8"))
+    return where, json.loads((where / "laid_out.json").read_text(encoding="utf-8"))
 
 
 def transcribe_step(ctx: Ctx) -> Outcome:

@@ -17,7 +17,7 @@ make the same free decisions in the same order, from the same modules (run.py's 
 
 ``run.py`` calls 1, 3 and 4 as its stages always did (each recorded in its state file), and
 ``library_pick.select`` calls 5 and 6. ``lay_out`` runs all six over a folder a pull (or a rehearsal's
-``corpus_from_folder``) filled, and writes ``layout.json``: the decisions, the record's fields, each file's
+``corpus_from_folder``) filled, and writes ``laid_out.json``: the decisions, the record's fields, each file's
 text and what is held out, every path relative to the folder, so an agent's copy of it reads the same. A
 stop is written there as its code and sentence (``stop``), never raised: the kind's first step turns it into
 the declared stop. Nothing here reads a model or spends anything.
@@ -48,7 +48,7 @@ from .outcome import (
 )
 from .signers import signer_for, who_signs
 
-LAYOUT = "layout.json"
+LAYOUT = "laid_out.json"
 #: The lay-out's own version: the kind refuses one it does not read.
 VERSION = 1
 #: Where a file a machine must transcribe is copied, inside the folder, for the agent's copy to reach it.
@@ -273,7 +273,7 @@ def lay_out(
     wants: tuple[str, ...],
     log: Callable[[str], None] = print,
 ) -> dict[str, Any]:
-    """Steps 1 to 6 over ``data`` (corpus.json and walled.json already there), written to layout.json.
+    """Steps 1 to 6 over ``data`` (corpus.json and walled.json already there), written to laid_out.json.
 
     ``job``: ``matter_number``, ``job_id``, ``pulled_on`` (the gap audit's "as of" date, ISO), ``today`` (the
     drafting date in words) and ``stamp`` (the files' date). ``wants``: the deliverables asked for."""
