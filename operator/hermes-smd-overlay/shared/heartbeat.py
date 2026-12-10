@@ -897,7 +897,9 @@ def count_shortfalls(
     * ``failed`` (reply channel) — a ``REPLY_HELD`` or ``REPLY_FAILED`` row:
       the person wrote in and the reply did not reach them. Not an event when
       the hold queued the reply for automatic release (``held_for_release``),
-      when it held a duplicate of a reply already sent, when it was a roster
+      when it held a duplicate of a reply already sent, when it is one of
+      ``reply_hold_reasons.QUIET_HOLDS`` (SMD's review reject, or a review
+      that ran out after the request was answered), when it was a roster
       hold of SMD's own address (``_is_smd_address``: SMD wrote in, not a
       client), or when a LATER
       ``REPLY_SENT`` answered the same inbound message (the agent redrafted and
