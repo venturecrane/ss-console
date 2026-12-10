@@ -1,0 +1,201 @@
+"""The request planner's safety lines (records_contract.order): code checks an agent's read; it decides no case.
+
+Each row is an answer an agent could return. A correct one passes; a wrong quote, a dropped defendant, our own
+client covered, or a stated number that is not the count each fails its check. Invented names throughout.
+"""
+
+from __future__ import annotations
+
+import copy
+from typing import Any
+
+import pytest
+
+from records_contract import order
+
+CAPTION = (
+    "OMEGA EXAMPLE, an individual, Plaintiff, v. ALPHA EXAMPLE CORP, a corporation; BETA EXAMPLE LLC; "
+    "GAMMA EXAMPLE DISTRICT, a public entity; and DOES 1 through 50, inclusive, Defendants."
+)
+BLOCK = (
+    "v. ALPHA EXAMPLE CORP, a corporation; BETA EXAMPLE LLC; GAMMA EXAMPLE DISTRICT, a public entity; "
+    "and DOES 1 through 50, inclusive, Defendants."
+)
+PAGES = {
+    "c1": [f"SUPERIOR COURT\n{CAPTION}\nCase No. 24-0001\nCOMPLAINT", "1. Defendant ALPHA EXAMPLE CORP owns the lot."],
+    "d1": ["REQUEST FOR DISMISSAL\nDismissal of GAMMA EXAMPLE DISTRICT only, with prejudice, entered 11/02/2026."],
+}
+REQUEST = "Please prepare special interrogatories to each defendant still in the action. Thanks"
+THREE = ["ALPHA EXAMPLE CORP", "BETA EXAMPLE LLC", "GAMMA EXAMPLE DISTRICT"]
+SROGS = "special_interrogatories"
+
+
+def _facts(record: tuple[str, ...] = (), clients: tuple[str, ...] = ("Omega Example",), request: str = REQUEST,
+           max_lines: int = 30) -> order.Facts:  # fmt: skip
+    return order.Facts(
+        request=request, pages=PAGES, sha256={k: k * 32 for k in PAGES}, record=record, clients=clients,
+        set_types=(SROGS, "requests_for_admission", "requests_for_production"), max_lines=max_lines,
+    )  # fmt: skip
+
+
+def _cite(name: str) -> dict[str, Any]:
+    return {"name": name, "file_id": "c1", "page": 1, "quote": name}
+
+
+def _answer(**more: Any) -> dict[str, Any]:
+    base = {
+        "complaint": {"file_id": "c1", "page": 1, "quote": BLOCK},
+        "caption_names": list(THREE),
+        "defendants": [_cite(n) for n in THREE],
+        "our_client": [{"name": "Omega Example"}],
+        "scope": {
+            "parties": "all",
+            "set_types": [SROGS],
+            "quote": "to each defendant still in the action",
+            "stated_count": None,
+        },  # fmt: skip
+        "excluded": [],
+        "dismissals": [],
+        "doe_amendments": [],
+        "unsure": [],
+    }
+    base.update(copy.deepcopy(more))
+    return base
+
+
+REQ = order.Request(ref="r1", text_sha256="b" * 64, kind="discovery_set", matter="24-0001")
+
+
+def test_a_correct_answer_passes_and_plans_one_line_per_party_and_set_type():
+    made = order.build(REQ, _answer(scope={**_answer()["scope"], "set_types": [SROGS, "requests_for_admission"]}),
+                       _facts(record=("Alpha Example Corp", "Beta Example LLC", "Gamma Example District")))  # fmt: skip
+    assert made["ending"] == order.PLANNED and made["problems"] == []
+    assert [(ln["to_party"], ln["set_type"]) for ln in made["lines"]] == [
+        ("p1", SROGS), ("p1", "requests_for_admission"), ("p2", SROGS), ("p2", "requests_for_admission"),
+        ("p3", SROGS), ("p3", "requests_for_admission")]  # fmt: skip
+    assert made["parties"][0]["source"] == {
+        "file_id": "c1",
+        "page": 1,
+        "quote": "ALPHA EXAMPLE CORP",
+        "sha256": "c1" * 32,
+    }
+    assert order.reply_lines(made) == [
+        "This covers: 1. ALPHA EXAMPLE CORP; 2. BETA EXAMPLE LLC; 3. GAMMA EXAMPLE DISTRICT."
+    ]
+
+
+# -- (a) every quote on its cited page ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"complaint": {"file_id": "c1", "page": 1, "quote": BLOCK.replace("BETA", "BETTA")}},  # not as printed
+        {"complaint": {"file_id": "c1", "page": 2, "quote": BLOCK}},  # another page
+        {"complaint": {"file_id": "zz", "page": 1, "quote": BLOCK}},  # a file code never opened
+        {"defendants": [_cite("ALPHA EXAMPLE CORP"), _cite("BETA EXAMPLE LLC"),
+                        {"name": "GAMMA EXAMPLE DISTRICT", "file_id": "c1", "page": 1, "quote": "ALPHA EXAMPLE CORP"}]},
+        {"caption_names": [*THREE, "DELTA EXAMPLE INC"]},  # a caption name the caption does not print
+        {"scope": {"parties": "all", "set_types": [SROGS], "quote": "to every defendant", "stated_count": None}},
+    ],
+)  # fmt: skip
+def test_a_wrong_quote_fails_its_check(wrong):
+    """FALSIFIER: trust a quote unread and a name the papers never print is served."""
+    made = order.build(REQ, _answer(**wrong), _facts())
+    assert made["ending"] == order.CHECK_FAILED and order.QUOTE_NOT_FOUND in made["problems"] and made["lines"] == []
+
+
+# -- (b) no party dropped in silence -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "wrong, record",
+    [
+        ({"defendants": [_cite("ALPHA EXAMPLE CORP"), _cite("BETA EXAMPLE LLC")]}, ()),  # a caption name dropped
+        ({"defendants": [_cite(n) for n in THREE]}, ("Alpha Example Corp", "Delta Example Inc")),  # a record party
+        ({"doe_amendments": [{"name": "DELTA EXAMPLE INC", "file_id": "c1", "page": 2, "quote": "ALPHA EXAMPLE CORP owns"}]}, ()),
+        ({"excluded": [{"name": "GAMMA EXAMPLE DISTRICT", "reason": "gone"}]}, ()),  # a reason the reply has no words for
+    ],
+)  # fmt: skip
+def test_a_dropped_defendant_fails_its_check(wrong, record):
+    """FALSIFIER: plan only what the read lists and a defendant the caption or the records name is never served
+    and never mentioned."""
+    made = order.build(REQ, _answer(**wrong), _facts(record=record))
+    assert made["ending"] == order.CHECK_FAILED and order.PARTY_DROPPED in made["problems"]
+
+
+def test_a_party_left_out_with_its_reason_is_said_in_the_reply():
+    dismissed = {"name": "GAMMA EXAMPLE DISTRICT", "reason": "dismissed", "file_id": "d1", "page": 1,
+                 "quote": "Dismissal of GAMMA EXAMPLE DISTRICT only"}  # fmt: skip
+    made = order.build(REQ, _answer(excluded=[dismissed]), _facts())
+    assert made["ending"] == order.PLANNED and len(made["lines"]) == 2
+    assert (
+        order.reply_lines(made)[-1]
+        == "Not covered: GAMMA EXAMPLE DISTRICT, because the court file shows a dismissal for them."
+    )
+    unquoted = order.build(REQ, _answer(excluded=[{**dismissed, "quote": "Dismissal of everyone"}]), _facts())
+    assert order.QUOTE_NOT_FOUND in unquoted["problems"]  # a dismissal must be on its page
+
+
+# -- (c) never our own client ---------------------------------------------------------------------------------
+
+
+def test_our_own_client_covered_fails_its_check():
+    """FALSIFIER: trust the read's scope and our own client is served discovery."""
+    made = order.build(REQ, _answer(), _facts(clients=("Beta Example LLC",)))
+    assert made["ending"] == order.CHECK_FAILED and order.CLIENT_PLANNED in made["problems"]
+    ok = order.build(REQ, _answer(excluded=[{"name": "BETA EXAMPLE LLC", "reason": "our_client"}]),
+                     _facts(clients=("Beta Example LLC",)))  # fmt: skip
+    assert ok["ending"] == order.PLANNED and len(ok["parties"]) == 2
+    assert order.reply_lines(ok)[-1] == "Not covered: BETA EXAMPLE LLC, because they are our client."
+
+
+# -- (d) a stated number equals the count ---------------------------------------------------------------------
+
+
+def test_a_stated_number_that_is_not_the_count_fails_its_check():
+    """FALSIFIER: draft without comparing and "all four defendants" gets three sets in silence."""
+    request = "Please prepare special interrogatories to all four defendants."
+    scope = {"parties": "all", "set_types": [SROGS], "quote": "to all four defendants",
+             "stated_count": {"n": 4, "quote": "all four defendants"}}  # fmt: skip
+    made = order.build(REQ, _answer(scope=scope), _facts(request=request))
+    assert made["ending"] == order.CHECK_FAILED and made["problems"] == [order.COUNT_DIFFERS]
+    good = {**scope, "stated_count": {"n": 3, "quote": "all four defendants"}}
+    assert order.build(REQ, _answer(scope=good), _facts(request=request))["ending"] == order.PLANNED
+
+
+# -- (e) set types, the cap, and the agent's own doubt ---------------------------------------------------------
+
+
+def test_an_unknown_or_repeated_set_type_fails_and_the_cap_and_doubt_hold():
+    bad = order.build(REQ, _answer(scope={**_answer()["scope"], "set_types": ["form_interrogatories"]}), _facts())
+    assert bad["problems"] == [order.SET_TYPE_UNKNOWN]
+    twice = order.build(REQ, _answer(scope={**_answer()["scope"], "set_types": [SROGS, SROGS]}), _facts())
+    assert twice["problems"] == [order.SET_TYPE_UNKNOWN]
+    assert order.build(REQ, _answer(), _facts(max_lines=2))["ending"] == order.TOO_MANY_LINES
+    assert order.build(REQ, _answer(unsure=["whether BETA was dismissed"]), _facts())["ending"] == order.AGENT_UNSURE
+
+
+def test_a_malformed_answer_fails_its_shape_check():
+    assert order.build(REQ, {"complaint": {}}, _facts())["problems"] == [order.SHAPE]
+    assert order.build(REQ, _answer(scope={"parties": 3}), _facts())["problems"] == [order.SHAPE]
+
+
+def test_one_named_party_is_not_planned_and_the_rest_are_said():
+    scope = {"parties": ["Beta Example LLC"], "set_types": [SROGS], "quote": "to each defendant", "stated_count": None}
+    left = [{"name": n, "reason": "not_requested"} for n in ("ALPHA EXAMPLE CORP", "GAMMA EXAMPLE DISTRICT")]
+    made = order.build(REQ, _answer(scope=scope, excluded=left), _facts())
+    assert made["ending"] == order.NOT_PLANNED and [p["name_as_printed"] for p in made["parties"]] == [
+        "BETA EXAMPLE LLC"
+    ]
+    assert len(order.reply_lines(made)) == 3
+
+
+def test_a_record_surname_names_its_caption_person():
+    assert order.same("Quillfeather", "QUILLFEATHER, ORSON") and order.same("Jane Doe", "DOE, JANE")
+    assert not order.same("Alpha Example Corp", "Beta Example LLC")
+    assert order.spellings("DOE, JANE") == ["DOE, JANE", "JANE DOE"]
+
+
+def test_the_reply_words_carry_no_dash():
+    assert not any("—" in s or "–" in s for s in order.REASONS.values())

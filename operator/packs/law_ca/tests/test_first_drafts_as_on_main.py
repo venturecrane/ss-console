@@ -3,7 +3,10 @@
 Three kinds draft exactly as main does: every brief a run is given is compared byte for byte with the brief
 main gave for the same inputs (fixtures/first_draft_briefs.json, written by main's plug-ins), on a clean draft
 and on a draft the check finds fault with (drafted again and checked again), and what is filed is what main
-filed. Two kinds changed on purpose:
+filed. The fixture was written again from this tree on 2026-12-09 for one change on purpose, in every kind's
+brief: the examples are named, and the drafter copies each paragraph's formatting from the example's paragraph
+of the same kind (documents/format_check.py checks it); nothing else in those briefs moved. Two kinds changed
+on purpose besides:
 
 - discovery_responses: the drafter lists each exhibit's pages and makes no PDF; code cuts each exhibit from
   the matter's own pages (discovery/exhibits.py) with its cover, recorded with the role exhibit, and a PDF the
