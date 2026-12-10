@@ -34,7 +34,13 @@ It prints one line of codes, never a file name, an id or a word of a record::
 
 ``pages``: the images the new code sent (repeated images are sent once);
 ``same_pages``: 1 when the ordered (page id, image sha256) lists are identical;
-``capped_*``: 1 when that side ran out of address space or was killed;
+``missing_sources`` / ``incomplete_copy``: checked before either side runs,
+every file the stage would read must be on disk, match the sha256 and size
+its pull recorded (``corpus.json`` for demand, ``raw_manifest.jsonl`` for
+vision) where one is, open, match its recorded page count and hold every page
+to be read; any miss prints ``missing_sources=N incomplete_copy=1``, runs
+nothing and exits 2 (a read-only copy from the seat that is partial must
+never pass). ``capped_*``: 1 when that side ran out of address space or was killed;
 ``cap_enforced``: 0 where the OS ignores the cap (macOS). Exit 0 when the new
 side finished uncapped and, unless ``--new-only``, ``same_pages`` is 1.
 
@@ -94,19 +100,16 @@ class _Stub:
         return NS(timed_out=[], ok=[it.custom_id for it in items], failed={})
 
 
-def _demand_child(inputs: Path, work: Path, stub: _Stub, workers: int) -> int:
+def _demand_child(inputs: Path, work: Path, stub: _Stub, workers: int) -> None:
     from jobs.demand import transcribe
 
     src = inputs / "data" if (inputs / "data" / "extracted.jsonl").is_file() else inputs
     rows = [json.loads(x) for x in (src / "extracted.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
     data = work / "data"
     (data / "text").mkdir(parents=True)
-    kept, missing = [], 0
+    kept = []
     for r in rows:
         if not r.get("transcribe") or not r.get("source_path"):
-            continue
-        if not Path(r["source_path"]).is_file():
-            missing += 1
             continue
         text = data / "text" / f"{len(kept)}.txt"
         orig = Path(str(r.get("text_path") or ""))
@@ -115,7 +118,6 @@ def _demand_child(inputs: Path, work: Path, stub: _Stub, workers: int) -> int:
     (data / "extracted.jsonl").write_text("".join(json.dumps(r) + "\n" for r in kept), encoding="utf-8")
     doorway = NS(batch_stages=frozenset(), call=stub.call)
     transcribe.run(data, doorway, "stub-model", lambda _m: None, workers)
-    return missing
 
 
 class _Cfg:
@@ -123,7 +125,7 @@ class _Cfg:
         return {"transcription": "stub-model"} if keys == ("models", "tiers") else None
 
 
-def _vision_child(inputs: Path, work: Path, stub: _Stub, workers: int) -> int:
+def _vision_child(inputs: Path, work: Path, stub: _Stub, workers: int) -> None:
     from jobs.stages import vision
 
     slug = work / inputs.name
@@ -131,15 +133,10 @@ def _vision_child(inputs: Path, work: Path, stub: _Stub, workers: int) -> int:
     for name in ("scan_queue.json", "vision_skip.json"):
         if (inputs / name).is_file():
             shutil.copyfile(inputs / name, slug / name)
-    rows, missing = [], 0
-    for line in (inputs / "raw_manifest.jsonl").read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        r = json.loads(line)
+    rows = []
+    for r in _manifest(inputs):
         if r.get("ok") and r.get("path"):
-            p = Path(r["path"]) if Path(r["path"]).is_absolute() else inputs / r["path"]
-            missing += 0 if p.is_file() else 1
-            r["path"] = str(p)
+            r["path"] = str(_resolve(inputs, r["path"]))
         rows.append(r)
     (slug / "raw_manifest.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     vision.VISION_WORKERS = workers
@@ -151,7 +148,6 @@ def _vision_child(inputs: Path, work: Path, stub: _Stub, workers: int) -> int:
         doorway=NS(batch_stages=frozenset(), batch_call=stub.batch_call),
     )
     vision.run(sr)  # type: ignore[arg-type]  # the attributes the stage reads, nothing more
-    return missing
 
 
 def _peak_mb() -> int:
@@ -178,7 +174,7 @@ def child(lane: str, code: Path, inputs: Path, workers: int, cap_mb: int, out: P
     with tempfile.TemporaryDirectory(prefix="transcribe-proof-") as tmp:
         try:
             run = _demand_child if lane == "demand" else _vision_child
-            res["missing"] = run(inputs, Path(tmp), stub, workers)
+            run(inputs, Path(tmp), stub, workers)
             res["capped"] = 0
         except MemoryError:
             res["capped"] = 1
@@ -191,6 +187,83 @@ def child(lane: str, code: Path, inputs: Path, workers: int, cap_mb: int, out: P
     return 0
 
 
+# ---- the copy is whole, or nothing runs ---------------------------------------------------
+def _resolve(inputs: Path, path: str) -> Path:
+    return Path(path) if Path(path).is_absolute() else inputs / path
+
+
+def _manifest(inputs: Path) -> list[dict[str, Any]]:
+    text = (inputs / "raw_manifest.jsonl").read_text(encoding="utf-8")
+    return [json.loads(x) for x in text.splitlines() if x.strip()]
+
+
+def _sha(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _whole(path: Path, rec: dict[str, Any], pages: int | None, want: list[int]) -> bool:
+    """The file is there, matches the sha256 and size its pull recorded (where
+    one is), opens, has the page count recorded for it (where one is), and
+    holds every page that must be read. A file with no recorded sha256 or
+    size must open without repair."""
+    if not path.is_file():
+        return False
+    size = next((rec[k] for k in ("size_got", "bytes", "size") if isinstance(rec.get(k), int)), None)
+    if size is not None and path.stat().st_size != size:
+        return False
+    if rec.get("sha256") and _sha(path) != str(rec["sha256"]):
+        return False
+    try:
+        import pymupdf
+
+        with pymupdf.open(str(path)) as doc:
+            count = len(doc)
+            # With nothing recorded to hold it to, a file MuPDF had to repair is
+            # taken as cut short: a half-copied PDF keeps its page count and
+            # loses the pictures (a false stop costs a re-copy; a false pass
+            # proves nothing).
+            if size is None and not rec.get("sha256") and getattr(doc, "is_repaired", False):
+                return False
+    except Exception:  # noqa: BLE001 - a file that will not open is an incomplete copy
+        return False
+    if pages is not None and count != pages:
+        return False
+    return all(1 <= n <= count for n in want)
+
+
+def incomplete(lane: str, inputs: Path) -> int:
+    """How many source files the copy is missing or holds damaged: every file
+    the stage would read is checked, never skipped (0 = the copy is whole)."""
+    bad = 0
+    if lane == "demand":
+        data = inputs / "data" if (inputs / "data" / "extracted.jsonl").is_file() else inputs
+        pulled: dict[str, dict[str, Any]] = {}
+        if (data / "corpus.json").is_file():
+            pulled = {str(r.get("id")): r for r in json.loads((data / "corpus.json").read_text(encoding="utf-8"))}
+        for line in (data / "extracted.jsonl").read_text(encoding="utf-8").splitlines():
+            r = json.loads(line) if line.strip() else {}
+            if not r.get("transcribe") or not r.get("source_path"):
+                continue
+            want = [] if r["transcribe"] == "all" else [int(n) for n in r["transcribe"]]
+            pages = int(r["pages"]) if isinstance(r.get("pages"), int) else None
+            rec = pulled.get(str(r.get("id")), {})
+            if rec.get("path") and Path(str(rec["path"])) != Path(str(r["source_path"])):
+                rec = {}  # the pull's row names another file: no recorded hash to hold this one to
+            bad += 0 if _whole(Path(r["source_path"]), rec, pages, want) else 1
+        return bad
+    queue = {str(q.get("id")): q for q in json.loads((inputs / "scan_queue.json").read_text(encoding="utf-8"))}
+    for r in _manifest(inputs):
+        if not (r.get("ok") and r.get("path")):
+            continue
+        want = [int(n) for n in (queue.get(str(r.get("id"))) or {}).get("vision_pages") or []]
+        bad += 0 if _whole(_resolve(inputs, str(r["path"])), r, None, want) else 1
+    return bad
+
+
 # ---- the parent: both sides, one line ------------------------------------------------
 def _old_tree(ref: str, dest: Path) -> Path:
     repo = subprocess.run(  # noqa: S603 - git with fixed arguments and this file's own dir
@@ -200,7 +273,7 @@ def _old_tree(ref: str, dest: Path) -> Path:
         ["git", "-C", repo, "archive", ref, "operator/runners/jobs/jobs"], capture_output=True, check=True
     ).stdout
     dest.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["tar", "-x", "-C", str(dest)], input=tar, check=True)  # noqa: S603 - tar into a temp dir
+    subprocess.run(["tar", "-x", "-C", str(dest)], input=tar, check=True)  # noqa: S603 - tar extracting the archive into a fresh temp dir
     return dest / "operator" / "runners" / "jobs"
 
 
@@ -230,11 +303,15 @@ def prove(
 ) -> dict[str, Any]:
     """Both sides (or the new alone) on ``inputs``; the codes ``line`` prints."""
     inputs = Path(inputs).resolve()
+    bad = incomplete(lane, inputs)
+    if bad:
+        return {"missing_sources": bad, "incomplete_copy": 1}
     with tempfile.TemporaryDirectory(prefix="transcribe-proof-") as t:
         tmp = Path(t)
         new = _side(lane, new_code, inputs, workers, cap_mb, tmp, "new")
         res: dict[str, Any] = {"pages": sum(len(c[1]) for c in new["calls"]), "calls_new": len(new["calls"])}
-        res["missing_sources"] = int(new.get("missing") or 0)
+        res["missing_sources"] = 0
+        res["incomplete_copy"] = 0
         if not new_only:
             code = old_code if old_code is not None else _old_tree(old_ref, tmp / "old")
             old = _side(lane, code, inputs, workers, cap_mb, tmp, "old")
@@ -280,6 +357,8 @@ def main(argv: list[str] | None = None) -> int:
         new_only=a.new_only,
     )
     print(line(a.lane, res))
+    if res.get("incomplete_copy"):
+        return 2
     ok = res["capped_new"] == 0 and res["error_new"] == "none" and (a.new_only or res["same_pages"] == 1)
     return 0 if ok else 1
 
