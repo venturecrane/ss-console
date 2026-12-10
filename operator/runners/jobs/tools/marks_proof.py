@@ -15,7 +15,8 @@ copied out), in name order:
 
   Then one control copy, ``<out>/_control/control.docx`` (kept apart so a format checker run over ``--out``
   reads only the filed files): the first Word file in ``--in`` (a blank one when there is none) with an
-  "SMD" planted in a shape's name and a GUID planted in its body text. It proves the shape is scrubbed and the
+  "SMD" planted in a shape's name and a file id planted in its body text as the seat lays matter files out
+  ("<id> <name>", ``file_marks.laid_name``). It proves the shape is scrubbed and the
   body-text mark holds the filing.
 
 The workspace then runs its own format checkers over ``--out`` (top level) and compares with ``--in``.
@@ -94,13 +95,13 @@ def _blank_docx() -> bytes:
 
 
 def plant(blob: bytes) -> bytes:
-    """``blob`` with a shape named after us and a GUID in a body paragraph, at the top of the body."""
+    """``blob`` with a shape named after us and a laid-out file id in a body paragraph, at the top of the body."""
     parts = _parts(blob)
     xml = parts["word/document.xml"]
     if b'xmlns:wp="' not in xml[:4000]:
         xml = re.sub(rb"<w:document\b", b'<w:document xmlns:wp="' + _WP.encode() + b'"', xml, count=1)
     para = (
-        f"<w:p><w:r><w:t>Control {_CONTROL_GUID}</w:t></w:r><w:r><w:drawing><wp:inline>"
+        f"<w:p><w:r><w:t>Control {file_marks.laid_name(_CONTROL_GUID, 'Control.pdf')}</w:t></w:r><w:r><w:drawing><wp:inline>"
         f'<wp:extent cx="1" cy="1"/><wp:docPr id="9901" name="{_CONTROL_SHAPE}"/></wp:inline></w:drawing></w:r></w:p>'
     ).encode()
     parts["word/document.xml"] = re.sub(rb"(<w:body(?:\s[^>]*)?>)", lambda m: m.group(1) + para, xml, count=1)

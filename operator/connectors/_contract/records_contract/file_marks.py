@@ -103,7 +103,7 @@ CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 _GUID = r"\{?[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\}?"
 _HEX = r"(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{8,64}"
 _ULID = r"(?=[0-9A-Z]*[A-Z])(?=[0-9A-Z]*[0-9])[0-7][0-9A-HJKMNP-TV-Z]{25}"
-LAID_FILE = re.compile(rf"(?<![\w-])(?:{_GUID}|{_HEX}) (?=[^\s<][^<\n]*?\.[A-Za-z0-9]{{2,5}}\b)")
+LAID_FILE = re.compile(rf"(?<![\w-])(?:{_GUID}|{_HEX})(?= [^\s<][^<\n]*?\.[A-Za-z0-9]{{2,5}}\b)")
 OUR_IDS = re.compile(rf"{LAID_FILE.pattern}|\b{_ULID}\b|\b[0-9a-f]{{64}}\b")
 
 
