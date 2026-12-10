@@ -3,8 +3,9 @@
 The agent runs only NAME: one run splits the request into its items, in the request's own words; two
 independent runs (a third only for the items they differ on) name, per item, the listed files it is in.
 Every rule, limit and outcome is code (records_contract.picks); every word of a reply is code too, written on
-the seat (records_contract.replies), never here. Nothing here sends: the one effect stages ids, hashes,
-stated pages and outcome tokens for the seat's writer, which fetches every file again and checks it.
+the seat (records_contract.replies), never here. Nothing here sends: the one effect stages ids, hashes and
+outcome tokens for the seat's writer, which reads the pages from the words, fetches every file again and
+checks it.
 
 Steps (kind.toml declares them):
 
@@ -166,11 +167,12 @@ def _marks(given: dict[str, Any]) -> internal.Marks:
 
 
 def _staged(item: dict[str, Any]) -> dict[str, Any]:
-    """An item as the seat's writer takes it: ids, hashes, stated pages and outcome tokens, and the asked
-    words it holds to the request again. No name, no sentence."""
+    """An item as the seat's writer takes it: ids, hashes and outcome tokens, and the asked words it holds to
+    the request again. No name, no sentence and no page range: the seat reads the pages from the asked words
+    itself (``jobs.records.send_plan.pages_of``, review item 2, 2026-12-09)."""
     out = {k: item[k] for k in ("n", "asked", "outcome", "agree") if k in item}
-    out["files"] = [{"id": f["id"], "sha256": f.get("sha256"), "pages": f.get("pages") or ""} for f in item["files"]]
-    out["refused"] = [{"id": f["id"], "why": f["why"], "pages": f.get("pages") or ""} for f in item["refused"]]
+    out["files"] = [{"id": f["id"], "sha256": f.get("sha256")} for f in item["files"]]
+    out["refused"] = [{"id": f["id"], "why": f["why"]} for f in item["refused"]]
     for key in ("candidates", "related", "also"):
         out[key] = [f["id"] for f in item.get(key) or []]
     out.update({k: item[k] for k in ("count", "over") if k in item})
@@ -192,9 +194,7 @@ def stage_step(ctx: Ctx) -> Outcome:
     else:
         settled = {"items": [], "attach": [], "whole": "not_told"}
     record = {"matter": str(given["matter"]), "items": [_staged(i) for i in settled["items"]]}
-    record["attach"] = [
-        {"id": f["id"], "sha256": f.get("sha256"), "pages": f.get("pages") or ""} for f in settled["attach"]
-    ]
+    record["attach"] = [{"id": f["id"], "sha256": f.get("sha256")} for f in settled["attach"]]
     if "whole" in settled:
         record["whole"] = settled["whole"]
     ctx.effect(STAGE, "seat", record)

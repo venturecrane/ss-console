@@ -34,7 +34,9 @@ from packs.law_ca.chronology.facts.rows import CATS, Row
 
 #: Pages a chunk holds at most; 0 reads a packet whole.
 PAGES = 12
-_FILE = re.compile(r"^=== FILE: (.+?) \(fileId ([^)]*)\) ===$")
+#: A FILE header. The fileId runs to the header's last ") ===": the kind renders a file's name as its fileId
+#: (``visit_steps.render``), and a firm's file name often holds a bracket ("Report (1).pdf").
+_FILE = re.compile(r"^=== FILE: (.+?) \(fileId (.*)\) ===$")
 _PAGE = re.compile(r"^\[p\.(\d+)\]")
 _LISTED = "[rows already listed from these pages; return only facts none of them states]"
 

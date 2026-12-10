@@ -52,6 +52,7 @@ from . import (
     firm as firm_mod,
     free as free_mod,
     job as job_mod,
+    matter as matter_mod,
     measure,
     named,
     parse as parse_mod,
@@ -61,8 +62,8 @@ from . import (
 from .outcome import REASON, RecordsFailed, RecordsHold, Verdict, proof_ending
 
 STAGES = ("parse", "resolve", "preflight", "locate", "cut", "facts")
-#: The statuses a matter named by its number is resolved among.
-MATTER_STATUSES = ("Open", "Pending")
+#: The statuses a matter named by its number is resolved among (``matter.MATTER_STATUSES``).
+MATTER_STATUSES = matter_mod.MATTER_STATUSES
 
 
 class CapStop(pf.CallRefused):
@@ -241,21 +242,9 @@ class RecordsRun(RunBase):
             return self.job.matter_id
         if not self.job.matter_number:
             raise RecordsHold("scope_unresolved: the request named no matter")
-        from ..arrivals import open_matters
-
         # The case file lane's resolution: the number against the firm's open
-        # (and pending) matters, exactly one or a hold.
-        want = " ".join(self.job.matter_number.split()).casefold()
-        try:
-            rows = open_matters(SimpleNamespace(client=self.client), MATTER_STATUSES)
-        except Exception as exc:  # could not look is never "no such matter"
-            raise RecordsFailed(f"unexpected: the matter could not be looked up ({type(exc).__name__})") from exc
-        ids = {str(m["id"]) for m in rows if " ".join(str(m["number"]).split()).casefold() == want}
-        if len(ids) != 1:
-            raise RecordsHold(
-                "scope_unresolved: the matter number names " + ("no matter" if not ids else "more than one matter")
-            )
-        return str(next(iter(ids))).lower()
+        # (and pending) matters, exactly one or a hold (``matter.resolve_number``).
+        return matter_mod.resolve_number(self.client, self.job.matter_number)
 
     def _fetch(self, mid: str, file_id: str, files: dict[str, Any]) -> bool:
         """Download one candidate once. False (with the reason noted) when it is
