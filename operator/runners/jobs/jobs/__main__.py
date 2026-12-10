@@ -577,15 +577,22 @@ def _add_litigate(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
 _LATER = {"add_help": False, "prefix_chars": "\x00"}
 
 
+#: Each command built when run: its help line and the module whose ``add_parser`` builds it.
+_LAZY = {
+    "firmbase": ("make a firm's base from one of its filed Word documents", "firmbase.cli"),
+    "library-setup": ("find the firm's own files to set up one kind from; reads only", "library_setup.cli"),
+    "library-stock": (
+        "make a firm's discovery, demand or chronology library file from its own papers",
+        "library_setup.stock",
+    ),
+    "library-list": ("what the firm's Document Library holds for one kind; reads only", "library_setup.listing"),
+}
+
+
 def _cmd_later(args: argparse.Namespace) -> int:
-    if args.cmd == "firmbase":
-        from .firmbase.cli import add_parser
-    elif args.cmd == "library-setup":
-        from .library_setup.cli import add_parser
-    elif args.cmd == "library-list":
-        from .library_setup.listing import add_parser
-    else:
-        from .library_setup.stock import add_parser
+    import importlib
+
+    add_parser = importlib.import_module(f"jobs.{_LAZY[args.cmd][1]}").add_parser
     p, sub = _tree()
     real = argparse.ArgumentParser(prog="jobs").add_subparsers(dest="cmd", required=True)
     add_parser(real)
@@ -634,22 +641,10 @@ def _tree() -> tuple[argparse.ArgumentParser, "argparse._SubParsersAction[argpar
 
     _casefile_parser(sub)
     # Built when run (``_cmd_later``): their parsers import the drafting lane's modules.
-    fb = sub.add_parser("firmbase", help="make a firm's base from one of its filed Word documents", **_LATER)
-    fb.add_argument("rest", nargs=argparse.REMAINDER)
-    fb.set_defaults(fn=_cmd_later)
-    ls = sub.add_parser("library-setup", help="find the firm's own files to set up one kind from; reads only", **_LATER)
-    ls.add_argument("rest", nargs=argparse.REMAINDER)
-    ls.set_defaults(fn=_cmd_later)
-    lk = sub.add_parser(
-        "library-stock", help="make a firm's discovery, demand or chronology library file from its own papers", **_LATER
-    )
-    lk.add_argument("rest", nargs=argparse.REMAINDER)
-    lk.set_defaults(fn=_cmd_later)
-    ll = sub.add_parser(
-        "library-list", help="what the firm's Document Library holds for one kind; reads only", **_LATER
-    )
-    ll.add_argument("rest", nargs=argparse.REMAINDER)
-    ll.set_defaults(fn=_cmd_later)
+    for name, (help_, _module) in _LAZY.items():
+        lazy = sub.add_parser(name, help=help_, **_LATER)
+        lazy.add_argument("rest", nargs=argparse.REMAINDER)
+        lazy.set_defaults(fn=_cmd_later)
     _records_parser(sub)
     ng = sub.add_parser("negotiate", help="run one negotiation-watch job: new offer documents to Negotiation Details")
     ng.add_argument("job_dir")

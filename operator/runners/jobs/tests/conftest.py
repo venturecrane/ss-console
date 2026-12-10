@@ -271,4 +271,5 @@ def _demand_example(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPa
     def pick(run: Any) -> Path:
         return run._reference or run.firm.input_path("house_reference")
 
-    monkeypatch.setattr(library_pick, "pick_example", pick)
+    # raising=False: the goldens job runs this conftest over the merge-base tree, which has none
+    monkeypatch.setattr(library_pick, "pick_example", pick, raising=False)

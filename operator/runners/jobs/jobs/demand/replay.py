@@ -107,7 +107,7 @@ def add(sub: Any) -> None:
         "demand-replay", help="render a demand job's letter again at $0 in the firm's format; files nothing"
     )
     p.add_argument("job_dir")
-    p.add_argument("--inputs", default=None, help="the demand firm-inputs dir (default: JOBS_DEMAND_INPUTS)")
+    p.add_argument("--inputs", default=None, help="the demand firm-inputs dir (default: the demand lane's own)")
     p.add_argument("--out", required=True, help="where the letter is written")
     p.add_argument("--example", default=None, help="the firm's finished demand, in place of the library's")
     p.add_argument("--pricing", default=None)
