@@ -1,5 +1,5 @@
 {
-  "_why": "Dotted paths (JSONL goldens: <line>.<key>) that may differ from the captured paid-call goldens, per case. Captured on origin/main 4413e23e9 before wave 2 moves the seven lanes' paid-session setup into one kit. Every list is empty: any difference in a request, a receipt, a limit decision or a cents figure fails. An intended change adds its path here, in the PR that makes it. #4210 (2026-11-24): the records parse request gained the every field and its instruction, so the parse row's body and output-format hashes changed; the rows are ordered by body hash, so the parse row moved and every index it passed shows its seam, stage and max_tokens too. No page-finder request changed. The chronology's visit_once stage (#4331) is unpaid when the firm sets no chronology.visits, as the fixture firm does, so it runs no limit check: the medchron golden carries none, and the entries that excused a visit_once row are gone; dropping that row moves every later row up one, which the nothing-lost check names path by path (17.args.projected_usd, 22.*, 27.*, 28). 2026-12-09 (chore/retire-casefile-lane, the Captain: removal, not migration): the case file manager lane (casefile) is retired from the job runner, broker, overlay and seat config, so every casefile golden, cell, row and list item goes, and every list that named it is one shorter.",
+  "_why": "Dotted paths (JSONL goldens: <line>.<key>) that may differ from the captured paid-call goldens, per case. Captured on origin/main 4413e23e9 before wave 2 moves the seven lanes' paid-session setup into one kit. Every list is empty: any difference in a request, a receipt, a limit decision or a cents figure fails. An intended change adds its path here, in the PR that makes it. #4210 (2026-11-24): the records parse request gained the every field and its instruction, so the parse row's body and output-format hashes changed; the rows are ordered by body hash, so the parse row moved and every index it passed shows its seam, stage and max_tokens too. No page-finder request changed. The chronology's visit_once stage (#4331) is unpaid when the firm sets no chronology.visits, as the fixture firm does, so it runs no limit check: the medchron golden carries none, and the entries that excused a visit_once row are gone; dropping that row moves every later row up one, which the nothing-lost check names path by path (17.args.projected_usd, 22.*, 27.*, 28). This change (2026-12-09): the records parse instruction limits for_another_person to a person's own records and never the matter's own litigation papers, so the parse row's body hash changed; rows are ordered by body hash, so it moved and every index it passed shows its seam, stage, max_tokens and output format too. The entries #4210 left for those same indexes are deleted (the deletion names the change) and 2.seam and 2.stage are added. No page-finder request changed. 2026-12-09 (chore/retire-casefile-lane, the Captain: removal, not migration): the case file manager lane (casefile) is retired from the job runner, broker, overlay and seat config, so every casefile golden, cell, row and list item goes, and every list that named it is one shorter.",
   "casefile": ["<file>"],
   "cost-grid": [],
   "demand": [],
@@ -254,26 +254,8 @@
     "1.output_format_sha256",
     "1.seam",
     "1.stage",
-    "2.body_sha256",
-    "2.max_tokens",
-    "2.output_format_sha256",
-    "3.body_sha256",
-    "4.body_sha256",
-    "4.max_tokens",
-    "4.output_format_sha256",
-    "4.seam",
-    "4.stage"
+    "2.seam",
+    "2.stage"
   ],
-  "records_cap": [
-    "0.body_sha256",
-    "0.max_tokens",
-    "0.output_format_sha256",
-    "0.seam",
-    "0.stage",
-    "1.body_sha256",
-    "1.max_tokens",
-    "1.output_format_sha256",
-    "1.seam",
-    "1.stage"
-  ]
+  "records_cap": []
 }

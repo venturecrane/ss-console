@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -560,3 +562,37 @@ def test_a_page_drawn_through_a_pattern_is_bounded_by_its_share_and_kept(tmp_pat
     cut = chron_pages.cut_pages(records, tmp_path / "cuts", "h1", [1], chron_records.Poppler())
     assert cut.stat().st_size > chron_pages.CUT_FLOOR * 1.25  # the scan, whole: past the floor alone
     assert _drawn(pymupdf, cut, 1)[1] == _drawn(pymupdf, source, 1)[1]  # rendered, the page is its source page
+
+
+_PEAK_OF_A_CUT = """
+import resource, sys
+from pathlib import Path
+import pymupdf
+from workrunner_adapters import chron_records
+def peak():
+    r = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return r if sys.platform == "darwin" else r * 1024
+before = peak()
+chron_records.cut_pdf([(Path(sys.argv[1]), list(range(1, int(sys.argv[2]) + 1)))], Path(sys.argv[3]))
+print(peak() - before)
+"""
+
+
+def test_a_cut_from_a_pooled_scan_holds_one_pages_weight_in_memory_never_the_pool_per_page(tmp_path: Path) -> None:
+    """The workspace's driver was killed at 11 GB cutting a discovery job's exhibits (2026-12-09): each page
+    copied from a pooled scan carried the whole pool in memory. Twenty pages of a made-up pooled scan are cut
+    in a process of their own; what the cut adds to its peak stays under the source's own size (before the
+    fix it was the source's size once per page cut)."""
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    source = tmp_path / "pooled records.pdf"
+    _pooled(pymupdf, source, 60, 1612, 566)
+    size = source.stat().st_size
+    assert size > 5 * 1024**2
+    root = Path(__file__).resolve().parents[2]
+    done = subprocess.run(  # noqa: S603 - this interpreter, a fixed script and made-up files
+        [sys.executable, "-c", _PEAK_OF_A_CUT, str(source), "20", str(tmp_path / "cut.pdf")],
+        capture_output=True, text=True, check=True, env={**os.environ, "PYTHONPATH": str(root)},
+    )  # fmt: skip
+    grew = int(done.stdout.strip().splitlines()[-1])
+    assert _pages_of(pymupdf, tmp_path / "cut.pdf") == 20
+    assert grew < size, f"the cut grew the process by {grew // 2**20} MB from a {size // 2**20} MB source"
