@@ -242,3 +242,38 @@ def test_the_scorer_reads_missing_documents_by_id_before_it_scores(tmp_path, mon
     (case / "final.docx").unlink()
     gone = handover_score.score(tmp_path, "law_ca", fetch=lambda c: case_keep.keep(c, Seat(current=None)))
     assert gone["pending"] == 1 and gone["pending_final_not_read"] == 1
+
+
+def test_the_seat_script_reads_the_jobs_own_record_and_nothing_outside_its_dir(tmp_path) -> None:
+    """seat_cases CASE_SCRIPT, run here as the seat runs it, on an invented job dir."""
+    import subprocess
+    import sys
+
+    from workrunner_adapters import seat_cases
+
+    jd = tmp_path / "run" / "drafting-jobs" / JOB
+    (jd / "data" / "units" / "a").mkdir(parents=True)
+    (jd / "data" / "out").mkdir(parents=True)
+    (jd / "data" / "runs" / "u").mkdir(parents=True)
+    (jd / "envelope.json").write_text(json.dumps({"request_text": "Change number 5.", "matter_id": "M-1"}))
+    (jd / "data" / "units" / "a" / "filed.docx").write_bytes(PRIOR)
+    (jd / "data" / "out" / "Responses.docx").write_bytes(WRONG)
+    (tmp_path / "elsewhere.docx").write_bytes(b"not this job's")
+    rows = [{"name": "Responses.docx", "local_path": str(jd / "data" / "out" / "Responses.docx")},
+            {"name": "x.docx", "local_path": str(tmp_path / "elsewhere.docx")}]  # fmt: skip
+    (jd / "data" / "out" / "upload_manifest.json").write_text(json.dumps(rows))
+    (jd / "data" / "runs" / "u" / "delivery.json").write_text(json.dumps({"files": [{"file_id": "F-9", "name": "R"}]}))
+    argv = [sys.executable, "-I", "-c", seat_cases.CASE_SCRIPT, str(tmp_path / "run"), "drafting-jobs",
+            "drafting-queue", JOB, str(seat_cases.MAX_BYTES)]  # fmt: skip
+
+    def run(args: list[str]) -> dict[str, Any]:
+        out = subprocess.run(args, capture_output=True, text=True, check=True).stdout  # noqa: S603 - the module's own seat script, run on invented files in tmp_path
+        return json.loads(out.split("@@SEAT@@", 1)[1])
+
+    got = run(argv)
+    assert got["ok"] and got["envelope"]["request_text"] == "Change number 5."
+    assert [base64.b64decode(r["data"]) for r in got["filed"]] == [PRIOR]
+    assert [base64.b64decode(r["data"]) for r in got["made"]] == [WRONG]
+    assert got["filed_ids"] == [{"file_id": "F-9", "name": "R"}]
+    assert run([*argv[:-1], "10"]) == {"ok": False, "error": "too_large"}
+    assert run([*argv[:7], "NOJOB", argv[-1]]) == {"ok": False, "error": "no_job"}
