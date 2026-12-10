@@ -45,7 +45,12 @@ def _lane_kinds() -> dict[str, str]:
 #: the firm's short form (docs/runbooks/operator/chronology-short-form.md); a request waits and is finished by
 #: hand.
 _SHORT_FORM = "the workspace's chronology kind does not yet make the firm's short form (#4467)"
+#: Propounded sets: the $0 proof on 2026-12-10 found every drafted set off the firm's format, and the check
+#: before filing did not hold them; a set request waits and is finished by hand until all three proof matters pass.
+_SETS_HELD = "drafted propounded sets do not yet keep the firm's format (proof 2026-12-10, #4515)"
 CLOSED_BEFORE_CLAIMED: dict[tuple[str, str], str] = {
+    ("ashton-price", "document-drafter.discovery_set"): _SETS_HELD,
+    ("ashton-price", "document-drafter.revise_discovery_set"): _SETS_HELD,
     ("ashton-price", "medical-chronology-maintainer"): _SHORT_FORM,
     ("ashton-price", "medical-chronology-maintainer.update_delivered"): _SHORT_FORM,
 }
