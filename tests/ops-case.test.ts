@@ -101,7 +101,13 @@ describe('ops-case-save keeps the case documents', () => {
     const called = join(root, 'keeper-called')
     const keeper = join(root, 'keeper')
     writeFileSync(keeper, `#!/bin/bash\necho "$@" > ${JSON.stringify(called)}\n`, { mode: 0o755 })
-    const out = save({ ...vars, OPS_CASE_KEEP: keeper }, 'save', 'drafting', JOB, 'code=served_none')
+    const out = save(
+      { ...vars, OPS_CASE_KEEP: keeper },
+      'save',
+      'drafting',
+      JOB,
+      'code=served_none'
+    )
     expect(out.trim()).toBe(`SAVED drafting ${JOB} job=no final=no`)
     for (let i = 0; i < 50 && !existsSync(called); i++) await new Promise((r) => setTimeout(r, 100))
     expect(readFileSync(called, 'utf8').trim()).toBe(`one drafting ${JOB}`)
@@ -111,7 +117,12 @@ describe('ops-case-save keeps the case documents', () => {
     const { vars } = env()
     expect(spawnSync('bash', [KEEP, 'one', 'drafting', '../x'], { env: vars }).status).toBe(2)
     expect(spawnSync('bash', [KEEP, 'every'], { env: vars }).status).toBe(2)
-    const noSeat = { ...vars, OPS_SEAT_APP: '', FLY_API_TOKEN: '', HOME: join(vars.OPS_CASES, '..') }
+    const noSeat = {
+      ...vars,
+      OPS_SEAT_APP: '',
+      FLY_API_TOKEN: '',
+      HOME: join(vars.OPS_CASES, '..'),
+    }
     const r = spawnSync('bash', [KEEP, 'all'], { env: noSeat })
     expect(r.stdout.toString().trim()).toBe('CASE_KEEP REFUSED not_a_workspace')
     expect(r.status).toBe(2)
