@@ -157,12 +157,22 @@ def _made(ctx: Ctx, result: Result, reply: dict[str, Any]) -> list[dict[str, Any
         fmt = checks_mod.pack_checks(str(ctx.inputs()["pack"]), _examples(ctx)).format
         if fmt is None:
             return "change_not_proven:check_unavailable"
+        findings = _format_of(fmt, c.file)
         try:
-            conform.prove_conform(delivered[c.file], restyled, lambda data, n=c.file: fmt(n, data, ()))
+            conform.prove_conform(delivered[c.file], restyled, findings)
         except conform.Unconformed as exc:
             return f"change_not_proven:{exc.code}"
         written[c.file] = restyled
     return [{**dict(ctx.keep(name, data)), "revises": name} for name, data in written.items()]
+
+
+def _format_of(fmt: filing_check.FormatCheck, name: str) -> Any:
+    """The pack's format check on one file's bytes, as prove_conform asks it."""
+
+    def run(data: bytes) -> list[str]:
+        return list(fmt(name, data, ()))
+
+    return run
 
 
 def _attempt(ctx: Ctx, call_key: str, findings: list[dict[str, str]]) -> Outcome:

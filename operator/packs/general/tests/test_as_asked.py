@@ -386,3 +386,27 @@ def test_a_new_document_needs_the_firms_base_and_example_of_its_class(tmp_path) 
     }  # fmt: skip
     ctx = Ctx(tmp_path, {"work": made})
     assert _run(ctx).stop_code == "no_library_example"  # laid out for no class: nothing is drafted
+
+
+def test_a_format_request_restyles_formatting_only_and_is_filed_once_proven(tmp_path, monkeypatch) -> None:
+    """The request that started this: "not properly formatted, please make all appropriate corrections"."""
+    checks = Checks(format=lambda n, d, e: _double_spacing_check(d), marks=lambda d: [], examples=())
+    monkeypatch.setattr(flow.checks_mod, "pack_checks", lambda pack, ex: checks)
+    change = {"quote": "please make all appropriate corrections", "file": "Brief.docx", "kind": "conform_format"}
+    restyle = {"files": {"Brief.docx": docs.responses()},
+               "json": {"result.json": {"outcome": "done", "form": "revision", "changes": [change]}}}  # fmt: skip
+    ctx = Ctx(tmp_path, {"work": restyle, "check": CLEAN}, delivered={"Brief.docx": _single_spaced()})
+    assert isinstance(_run(ctx), Done) and ctx.effects[0][2]["revises"] == "Brief.docx"
+
+
+def test_a_format_request_that_moves_a_word_is_asked_once_more_then_not_filed(tmp_path, monkeypatch) -> None:
+    checks = Checks(format=lambda n, d, e: _double_spacing_check(d), marks=lambda d: [], examples=())
+    monkeypatch.setattr(flow.checks_mod, "pack_checks", lambda pack, ex: checks)
+    change = {"quote": "please make all appropriate corrections", "file": "Brief.docx", "kind": "conform_format"}
+    moved = _swap(docs.responses(), "Mesa Clinic", "Mesa Klinic")
+    restyle = {"files": {"Brief.docx": moved},
+               "json": {"result.json": {"outcome": "done", "form": "revision", "changes": [change]}}}  # fmt: skip
+    ctx = Ctx(tmp_path, {"work": restyle, "work-again": restyle}, delivered={"Brief.docx": _single_spaced()})
+    out = _run(ctx)
+    assert isinstance(out, NeedHelp) and out.stop_code == "change_not_proven" and out.tried == "words_moved"
+    assert ctx.effects == []

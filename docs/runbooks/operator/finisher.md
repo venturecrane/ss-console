@@ -257,6 +257,34 @@ it, and it stays off until its hold-and-check bar is met at no cost.
   every slot's decided outcomes and `<out>/slots.json` each slot's files and
   ending, for the scorer to compare with the answer key and the other runs.
 
+## The work runner's hand-over rows
+
+A request the seat has no recipe for can be handed to the firm's workspace by itself
+(`docs/plans/job-runner/workspace-handoff.md`). The seat opens a hand-over row
+(`workspace_broker/handover.py`) only for a stop on its allow-list whose reason the seat lists in
+`handover_reasons` in its `lane-proofs.yaml`. The tick offers each open row whose reason the workspace lists
+in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while the workspace runner is held
+(`workrunner.enabled_kinds` empty); the two lists must agree
+(`finisher/tests/test_workrunner_kinds_built.py`). Switched on for no firm.
+
+- The claim's kind is `as_asked`, the general kind (`operator/packs/general/kinds/as_asked`), carried by
+  `workrunner_adapters/handover_job.py` under the kind's own wall (`[limits] wall_s`, one hour). It waits
+  while any recipe document job on the workspace is live, retrying or waiting on a usage limit (the
+  `documents` group of `ops-finisher-claim`).
+- Delivered: the seat records it and the broker sends the Operator's one reply in code (`job_note_send`,
+  kind `handover_job`). Nothing for SMD to do.
+- Could not: the row goes back to SMD on the seat and SMD is paged there (`proof:smd_owed`); the claim ends
+  `done could_not:<code>` and is never taken again. What the agent saw is kept in
+  `~/workrunner/<row id>/could_not.seen` on the workspace; finish the request by hand from there.
+- Any other ending (a usage limit, the seat unreachable) waits for the next offer; the seat's own deadline
+  (three hours from opening) ends the row and pages if it never finishes.
+
+Piece 0, the $0 test that can kill it, runs on the workspace over the kept cases:
+`python -m workrunner_adapters.handover_score <cases dir> --read` (each case: `request.txt`, `prior.docx`,
+`final.docx`, `wrong*.docx`, and `label-<wrong>.json` read first). It must print `HANDOVER_SCORE PASS`.
+While #4496 and #4508 are open the shared check's format and marks parts are missing, every original is
+refused, and it says `shared_check=unavailable:format,marks`.
+
 ## The work runner's python
 
 Every work-runner job runs in the workspace's jobs venv,

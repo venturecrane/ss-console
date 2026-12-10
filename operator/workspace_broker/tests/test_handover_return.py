@@ -297,3 +297,21 @@ def test_a_hand_over_back_with_smd_is_never_replied_to(tmp_path, monkeypatch) ->
         {"action": "job_note_send", "kind": "handover_job", "job_id": owed}, peer_pid=1, peer_uid=0
     )
     assert out["outcome"] == "not_owed" and box.replies() == []
+
+
+def test_each_return_verb_is_root_only_and_answers_through_the_broker(tmp_path, monkeypatch) -> None:
+    """The four verbs as the broker's table dispatches them: root answers, the agent is refused."""
+    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({"change_to_filed", "job_stopped"}))
+    broker = _broker(tmp_path, FakeMailbox())
+    owed = _open(str(broker.audit_db_path), lambda r: "row")
+    root = {"peer_pid": 1, "peer_uid": 0}
+    assert broker.handle({"action": "handover_row", "owed_id": owed}, **root)["row"]["id"] == owed
+    stop = {"action": "handover_stop_open", "job_id": "01JAAAAAAAAAAAAAAAAAAAAAAA", "kind": "legal_memo",
+            "stop_code": "x_unclear", "request_ref": "<CAx@mail.firm.example>", "handover": True}  # fmt: skip
+    assert broker.handle(stop, **root) == {"ok": True, "opened": True}
+    deliver = {"action": "handover_deliver", "owed_id": owed, "form": "revision", "files": FILED, "answer": []}
+    assert broker.handle(deliver, **root) == {"ok": True, "delivered": True}
+    end = {"action": "handover_end", "owed_id": owed, "code": "outside_the_file"}
+    assert broker.handle(end, **root) == {"ok": True, "ended": False}  # delivered: closed, nothing to end
+    with pytest.raises(PermissionError):
+        broker.handle({"action": "handover_row", "owed_id": owed}, peer_pid=42, peer_uid=1000)

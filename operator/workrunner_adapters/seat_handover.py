@@ -28,18 +28,12 @@ _CODE = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
 
 
 class HandoverOps:
-    """Mixed into RealSeat: uses its ``_root``, ``_payload``, ``_placed``, ``layout`` and ``slug``."""
+    """Mixed into RealSeat: uses its ``_root``, ``_payload``, ``_placed``, ``broker_env`` and ``layout``."""
 
     layout: dict[str, str]
-    slug: str
 
-    def _handover(self, *args: str, stdin_path: str = "") -> dict[str, Any]:
-        from jobs import daemon  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
-
-        argv = [
-            "env", f"{daemon.SOCKET_ENV}={self.layout['BROKER_SOCKET']}",
-            self.layout["JOBS_PYTHON"], "-m", "jobs.handover_seat", *args,
-        ]  # fmt: skip
+    def _handover(self, *args: str) -> dict[str, Any]:
+        argv = ["env", self.broker_env(), self.layout["JOBS_PYTHON"], "-m", "jobs.handover_seat", *args]  # type: ignore[attr-defined]
         done = self._root(argv)  # type: ignore[attr-defined]
         try:
             return self._payload(done.stdout)  # type: ignore[attr-defined]

@@ -5,7 +5,7 @@
     python -m jobs.handover_seat end <owed id> <could-not code>
     python -m jobs.handover_seat stop-open <request.json>
 
-Root only, with ``SMD_WORKSPACE_BROKER_SOCKET`` (the workspace's ``seat_calls`` names it from the seat's
+Root only, with the broker's socket in the daemon's own variable (``daemon.SOCKET_ENV``; the workspace's ``seat_calls`` names it from the seat's
 layout, as it does for ``note_by_smd``). Each subcommand is one broker verb of
 ``workspace_broker/handover_return.py``:
 
