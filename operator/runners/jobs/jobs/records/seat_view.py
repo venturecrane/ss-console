@@ -1,5 +1,5 @@
 """What the seat reads for one records request, fresh, by code: the request's own words, the one matter they
-name, its client, the matter's listing and the firm's internal-paper marks. Reads only.
+name (or, when they name none, the one matter the request's thread is bound to: ``thread``), its client, the matter's listing and the firm's internal-paper marks. Reads only.
 
 ``plan_by_workspace`` prints it for the firm's workspace (whose two reads name files from it), and
 ``send_plan`` reads it again at the dry run and at the confirm: nothing the workspace says about the
@@ -17,7 +17,7 @@ from typing import Any
 
 from ..hand_delivery import Refused
 from ..workspace_write import Transient
-from . import matter as matter_mod
+from . import matter as matter_mod, thread as thread_mod
 
 #: The listing's word for a file at the top of the matter (``matter_files._row_view``).
 ROOT_FOLDER = "(matter root)"
@@ -98,6 +98,19 @@ def listing(client: Any, matter_id: str, folders_marked: bool) -> dict[str, dict
     return out
 
 
+def _from_thread(env: dict[str, Any], rows: list[dict[str, Any]]) -> matter_mod.Named:
+    """A request whose own words name no matter, read against its thread: a reply on a thread the Operator
+    wrote in carries that thread's matter (``thread.matters``), never one read from quoted text."""
+    try:
+        bound = thread_mod.matters(env)
+    except Exception as exc:  # could not look at the thread is never "no matter": a retry
+        raise Transient(f"the request's thread could not be read now ({type(exc).__name__})") from exc
+    try:
+        return matter_mod.from_thread(bound, rows)
+    except ValueError as exc:  # two matters in one thread: held for SMD, never a guess
+        raise Refused(str(exc)) from exc
+
+
 def read(lane: Any, env: dict[str, Any], client: Any) -> View:
     """The request, its one matter, the client and the listing, all read now."""
     request = request_of(env)
@@ -109,6 +122,8 @@ def read(lane: Any, env: dict[str, Any], client: Any) -> View:
         named = matter_mod.from_email(str(env.get("subject") or ""), str(env.get("request_text") or ""), rows)
     except ValueError as exc:
         raise Refused(str(exc)) from exc
+    if named.code == matter_mod.NO_MATTER:
+        named = _from_thread(env, rows)
     if not named.id:
         return View(request=request, named=named)
     words, folders = marks_of(lane)
@@ -123,10 +138,11 @@ def read(lane: Any, env: dict[str, Any], client: Any) -> View:
 def to_json(v: View) -> dict[str, Any]:
     """What the workspace reads: the request, the matter (or the whole-request code), the listing, the marks."""
     out: dict[str, Any] = {"request": v.request}
+    src = {"from": v.named.source} if v.named.source else {}
     if v.named.code:
         out["whole"] = v.named.code
-        return {**out, "matter": {"number": v.named.number} if v.named.number else None}
-    out["matter"] = {"id": v.named.id, "number": v.named.number, "client": v.client}
+        return {**out, "matter": {"number": v.named.number, **src} if v.named.number else None}
+    out["matter"] = {"id": v.named.id, "number": v.named.number, "client": v.client, **src}
     out["index"] = sorted(v.index.values(), key=lambda r: (r["folder"], r["name"], r["id"]))
     return {**out, "internal_words": list(v.words), "internal_folders": list(v.folders)}
 

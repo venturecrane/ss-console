@@ -92,7 +92,8 @@ def _whole(v: seat_view.View, fields: dict[str, Any]) -> str:
             raise Refused(f"the seat reads the request as {v.named.code}; the record does not")
         return v.named.code
     if matter_mod._key(fields["matter"]) != matter_mod._key(v.named.number):
-        raise Refused(f"the record's matter is not {v.named.number}, the one the request's own words name")
+        where = "request's thread is bound to" if v.named.source else "request's own words name"
+        raise Refused(f"the record's matter is not {v.named.number}, the one the {where}")
     if fields["whole"] not in (None, "not_told"):
         raise Refused("the request names one open matter; the record answers it as if it did not")
     if fields["whole"] and (fields["items"] or fields["attach"]):
@@ -232,7 +233,16 @@ def plan(lane: Any, job_id: str, env: dict[str, Any], fields: dict[str, Any], sc
     return {
         "to": to,
         "message_ref": str(env.get("message_ref") or ""),
-        "matter": {"id": v.named.id, "number": v.named.number, "client": v.client} if v.named.id else None,
+        "matter": (
+            {
+                "id": v.named.id,
+                "number": v.named.number,
+                "client": v.client,
+                **({"from": v.named.source} if v.named.source else {}),
+            }
+            if v.named.id
+            else None
+        ),
         "verdict": "held" if told else "delivered",
         "reason": f"{whole}: the reply told the person who asked" if told else "",
         "text": text,
