@@ -50,6 +50,12 @@ text = "The request covers more than one party, and code could not admit the com
 [stops.party_unknown]
 text = "The complaint's list of defendants was admitted, but the request's parties cannot be read against it with certainty (a spelling that nearly matches, one phrase that could be two parties, or none of several named)."
 
+[stops.stated_count_differs]
+text = "The request states a number of defendants that is not the number the complaint's first page names. Nothing is drafted on a guess."
+
+[stops.doe_amendment_unread]
+text = "A Doe amendment is on file and code could not read the true name it gives. Nothing is drafted without that defendant."
+
 [stops.parties_unread]
 text = "Code could not show that the request covers one party: no list of defendants was admitted and the matter's records do not name exactly one."
 

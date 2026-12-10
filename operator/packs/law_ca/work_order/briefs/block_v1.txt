@@ -1,4 +1,5 @@
-Read inputs/page1.txt: the text of the first page of a court complaint. Write one file, {out_dir}/block.json,
+Read inputs/page1.txt: the caption column of the first page of a court complaint, as code cut it from
+the page. Write one file, {out_dir}/block.json,
 and nothing else, with the Write tool, at exactly that full path (never through Bash: cat, echo, tee or a
 redirect is refused).
 

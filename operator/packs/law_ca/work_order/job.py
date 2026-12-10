@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -54,38 +55,65 @@ def _row(raw: dict[str, Any]) -> dict[str, str]:
 
 
 def pleadings(rows: list[dict[str, str]]) -> list[dict[str, str]]:
-    """The matter's pleadings by file name, each with its kind (block.pleading_kind)."""
+    """The matter's own pleadings by file name, each with its kind (block.pleading_kind): only files in its
+    pleadings folder (block.own_pleading), never an exemplar, a form or the library."""
     out = []
     for r in rows:
+        if not block_mod.own_pleading(r):
+            continue
         kind = block_mod.pleading_kind(r["name"])
         if kind is not None:
             out.append({**r, "kind": kind})
     return out
 
 
-def _records(raw: Any) -> tuple[tuple[str, ...], bool]:
-    """The matter's other-side party names, and whether our client is a defendant (a client record whose
-    roles say so)."""
+#: A role that makes our client a defendant: "Defendant" or "Defendants", never "Cross-Defendant".
+_DEFENDS = re.compile(r"(?i)^\s*defendants?\b(?!\s*-)")
+
+
+def defends(role: Any) -> bool:
+    """Whether a client record's role makes our client a defendant ("Cross-Defendant" does not)."""
+    return bool(_DEFENDS.match(str(role)))
+
+
+def _records(raw: Any) -> tuple[tuple[str, ...], tuple[str, ...], bool]:
+    """The matter's other-side party names, its client names, and whether our client is a defendant (a
+    client record whose role is defendant)."""
     rows = [p for p in (raw or {}).get("parties") or [] if isinstance(p, dict)]
     other = tuple(str(p["name"]) for p in rows if p.get("side") == "other" and p.get("name"))
-    defend = any(
-        p.get("side") == "client" and any("defendant" in str(r).lower() for r in p.get("roles") or []) for p in rows
-    )
-    return other, defend
+    clients = tuple(str(p["name"]) for p in rows if p.get("side") == "client" and p.get("name"))
+    defend = any(p.get("side") == "client" and any(defends(r) for r in p.get("roles") or []) for p in rows)
+    return other, clients, defend
+
+
+def _text(ctx: Ctx, matter: str, file_id: str) -> bytes:
+    return Path(str(ctx.read("file_text", {"matter": matter, "file": file_id})["path"])).read_bytes()
 
 
 def _page_one(ctx: Ctx, matter: str, complaint: dict[str, str] | None) -> dict[str, Any]:
+    """The complaint's page 1 as printed, and its caption column (block.caption_column), which the reads see."""
     if complaint is None:
         return {}
-    path = Path(str(ctx.read("file_text", {"matter": matter, "file": complaint["id"]})["path"]))
-    data = path.read_bytes()
+    data = _text(ctx, matter, complaint["id"])
     page = data.decode("utf-8", errors="replace").split("\f")[PAGE - 1]
     return {
         "file_id": complaint["id"],
         "text_sha256": hashlib.sha256(data).hexdigest(),
         "page": PAGE,
-        "page_ref": dict(ctx.keep("page1.txt", page.encode("utf-8"))),
+        "page_ref": dict(ctx.keep("page1-whole.txt", page.encode("utf-8"))),
+        "column_ref": dict(ctx.keep("page1.txt", block_mod.caption_column(page).encode("utf-8"))),
     }
+
+
+def _does(ctx: Ctx, matter: str, found: list[dict[str, str]]) -> dict[str, Any]:
+    """The true names the matter's Doe amendments give, read by code from each one's text; ``unread`` when
+    one's name cannot be read (the order is then held, never planned without it)."""
+    names, unread = [], False
+    for p in (p for p in found if p["kind"] == "doe_amendment"):
+        got = block_mod.doe_name(_text(ctx, matter, p["id"]).decode("utf-8", errors="replace"))
+        unread = unread or got is None
+        names += [got] if got else []
+    return {"names": names, "unread": unread}
 
 
 def index_step(ctx: Ctx) -> Outcome:
@@ -96,14 +124,15 @@ def index_step(ctx: Ctx) -> Outcome:
     rows = [_row(r) for r in json.loads(listed.read_text(encoding="utf-8")) if isinstance(r, dict) and r.get("id")]
     found = pleadings(rows)
     complaint = block_mod.operative([p for p in found if p["kind"] == "complaint"])
-    record, defend = _records(ctx.read("matter_parties", {"matter": matter}))
+    record, clients, defend = _records(ctx.read("matter_parties", {"matter": matter}))
     request = f"{given.get('subject') or ''}\n{matters.new_text(str(given['ask']))}".strip()
     kind = str(given["kind"])
     sets = propounded.read(request).sets if kind == "discovery_set" else ()
     return Done(
         {
             "briefs": BRIEFS, "pleadings": found, "complaint": complaint, "caption": _page_one(ctx, matter, complaint),
-            "record": list(record), "ours_defend": defend, "request": request,
+            "record": list(record), "clients": list(clients), "ours_defend": defend, "request": request,
+            "does": _does(ctx, matter, found), "dismissals": [p["name"] for p in found if p["kind"] == "dismissal"],
             "request_sha256": hashlib.sha256(request.encode("utf-8")).hexdigest(), "sets": list(sets),
         }
     )  # fmt: skip
@@ -141,7 +170,7 @@ def block_step(ctx: Ctx) -> Outcome:
     if not caption:
         return Done({"spans": None, "usage_micros": 0})
     brief = common.brief("block", planned["briefs"], BRIEF_DIR, BRIEFS)
-    reads = [common.ref(caption["page_ref"], "page1.txt")]
+    reads = [common.ref(caption["column_ref"], "page1.txt")]
     spans: list[str | None] = []
     spent = 0
     for keys in BLOCK_RUNS:
@@ -162,8 +191,9 @@ def plan_step(ctx: Ctx) -> Outcome:
     caption = planned["caption"]
     admitted, refused = None, None
     if caption and spans is not None:
+        column = ctx.kept(caption["column_ref"]).decode("utf-8")
         page = ctx.kept(caption["page_ref"]).decode("utf-8")
-        got = block_mod.admit(spans[0], spans[1], page)
+        got = block_mod.admit(spans[0], spans[1], column, page)
         if isinstance(got, str):
             refused = got
         else:
@@ -175,6 +205,8 @@ def plan_step(ctx: Ctx) -> Outcome:
         ref=str(given.get("request_ref") or ""), text=planned["request"], text_sha256=planned["request_sha256"],
         kind=str(given["kind"]), matter=str(given["matter"]), takes_party=str(given["kind"]) in TAKES_PARTY,
         sets=tuple(planned["sets"]), record=tuple(planned["record"]), ours_defend=bool(planned["ours_defend"]),
+        clients=tuple(planned["clients"]), doe_names=tuple(planned["does"]["names"]),
+        doe_unread=bool(planned["does"]["unread"]), dismissals=tuple(planned["dismissals"]),
     )  # fmt: skip
     made = order.plan(req, admitted)
     made["reads"] = {"spans_agree": bool(spans) and spans[0] == spans[1], "admitted": admitted is not None,
@@ -216,6 +248,7 @@ __all__ = [
     "block_step",
     "check_step",
     "index_step",
+    "defends",
     "plan_step",
     "pleadings",
     "run_step",

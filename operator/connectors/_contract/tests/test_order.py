@@ -20,10 +20,10 @@ def _admitted(block: str = BLOCK) -> order.Admitted:
     )
 
 
-def _req(text: str, record: tuple[str, ...] = (), takes_party: bool = True) -> order.Request:
+def _req(text: str, record: tuple[str, ...] = (), takes_party: bool = True, **more) -> order.Request:
     return order.Request(
         ref="r1", text=text, text_sha256="b" * 64, kind="discovery_set", matter="24-0001",
-        takes_party=takes_party, sets=("special_interrogatories",), record=record,
+        takes_party=takes_party, sets=("special_interrogatories",), record=record, **more,
     )  # fmt: skip
 
 
@@ -36,24 +36,67 @@ def _req(text: str, record: tuple[str, ...] = (), takes_party: bool = True) -> o
         ("Please send RFAs to all four defendants.", [4]),
         ("Discovery to both defendants please.", [2]),
         ("Serve the three defendants.", [3]),
-        ("Prepare sets for all four.", [4]),
         ("Serve 2 named defendants.", [2]),
         ("Prepare all three sets for the City.", []),  # sets, not parties
         ("Both RFAs and SROGs to the City.", []),  # "both" of sets
+        # review, 2026-12-09: a number not tied to "defendants" is no count of defendants
+        ("Prepare sets for all three.", []),
+        ("Both parties stipulated to a protective order.", []),
+        ("Send them to both of them.", []),
+        ("The other two were dismissed; serve the remaining defendant.", []),
         ("Draft RFAs to the City.", []),
     ],
 )
 def test_a_stated_number_of_parties_is_read_and_a_number_of_sets_is_not(text, want):
-    """FALSIFIER: drop the party noun from the counted pattern and "all three sets" reads as three parties."""
+    """FALSIFIER: count "parties", "them" or a bare "all three" and a set count or a stipulation reads as a
+    number of defendants."""
     assert order.stated_counts(text) == want
 
 
-def test_a_stated_number_that_is_not_the_admitted_count_is_a_difference():
-    """FALSIFIER: compare nothing and "all four" against three parties drafts three in silence."""
-    made = order.plan(_req("SROGs to all four defendants."), _admitted())
-    assert made["ending"] == order.PLANNED and len(made["lines"]) == 3
-    assert made["differences"] == [{"code": order.STATED_COUNT_DIFFERS, "stated": 4, "admitted": 3}]
-    assert "Your request says four defendants; the complaint's first page names three." in order.reply_lines(made)
+@pytest.mark.parametrize(
+    "text, stated", [("SROGs to all four defendants.", 4), ("SROGs to the 2 defendants we discussed.", 2)]
+)
+def test_a_stated_number_that_is_not_the_admitted_count_holds(text, stated):
+    """Review, 2026-12-09: "the 2 defendants we discussed" against three planned every defendant.
+    FALSIFIER: let a differing number plan with a reply line and two of three are drafted for three."""
+    made = order.plan(_req(text), _admitted())
+    assert made["ending"] == order.STATED_COUNT_DIFFERS and made["lines"] == []
+    assert made["differences"] == [{"code": order.STATED_COUNT_DIFFERS, "stated": stated, "admitted": 3}]
+    assert order.difference_line(made["differences"][0]).startswith(
+        f"Your request says {order._words_of(stated)} defendants"
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Please prepare SROGs to the remaining defendant; the other two were dismissed.",
+        "Please prepare SROGs to the remaining defendant; the other two defendants were dismissed.",
+        "SROGs to the defendant. Both parties stipulated to a protective order.",
+        "SROGs please, all three.",
+    ],
+)
+def test_words_that_are_no_count_of_defendants_never_plan_every_defendant(text):
+    """Review, 2026-12-09: each of these planned every defendant. FALSIFIER: count "parties" or a bare
+    "all three", or blank no "Both parties", and all three are drafted."""
+    made = order.plan(_req(text), _admitted())
+    assert made["ending"] in order.HELD and made["lines"] == []
+
+
+def test_a_stated_number_never_skips_the_shared_stops():
+    """FALSIFIER: take a stated number as every defendant before the shared rules and a near miss, an only
+    line or "the defense" for our own side plans every defendant."""
+    near = order.plan(_req("SROGs to the three defendants. The Gamma Example Board wrote."), _admitted())
+    assert near["ending"] == order.PARTY_UNKNOWN
+    only = order.plan(_req("SROGs to the three defendants, to Beta Example LLC only."), _admitted())
+    assert [p["name_as_printed"] for p in only["parties"]] == [] and only["ending"] == order.STATED_COUNT_DIFFERS
+
+
+def test_a_short_block_ending_et_al_is_never_every_defendant():
+    """Review: _every compared the block with itself, so "ALPHA CORP, et al." passed as all of them. The
+    block code admits never carries "et al." (block.py); a number of defendants is held to the count."""
+    made = order.plan(_req("SROGs to all three defendants."), _admitted("ALPHA EXAMPLE CORP"))
+    assert made["ending"] == order.STATED_COUNT_DIFFERS
 
 
 def test_a_stated_number_equal_to_the_admitted_count_is_no_difference():
@@ -71,6 +114,8 @@ def test_a_stated_number_equal_to_the_admitted_count_is_no_difference():
         "Send SROGs to the defense.",
         "SROGs to both defendants.",
         "SROGs to Alpha Example Corp only.",
+        "SROGs to Alpha Corp and Beta LLC.",  # review: two names in the words, one record party
+        "SROGs to Orson Quillfeather and Petra Marrowdale.",
     ],
 )
 def test_a_many_party_scope_with_no_admitted_list_is_held(text):
@@ -141,6 +186,13 @@ def test_a_surname_first_block_is_named_given_first_and_planned_as_printed():
 # -- the firm's own party records ---------------------------------------------------------------------------
 
 
+def test_capitals_outside_the_sending_words_count_no_names():
+    assert order.names_in_words("Thanks. Monday Morning works. SROGs to Alpha Example Corp.") == 1
+    assert order.names_in_words("SROGs to the defendant and me.") == 0
+    made = order.plan(_req("Per Judge Example Smith, SROGs to the defendant.", ("Alpha Example Corp",)), None)
+    assert made["ending"] == order.NOT_PLANNED
+
+
 def test_the_records_are_cross_checked_and_never_change_the_order():
     """FALSIFIER: drop the cross-check and a defendant the records lack (or a record party the caption lacks)
     is not said; let it change the order and a party is dropped on a stale record."""
@@ -173,11 +225,62 @@ def test_the_cross_check_compares_the_whole_block_even_when_the_order_covers_one
     assert made["ending"] == order.NOT_PLANNED and made["differences"] == []
 
 
+def test_a_block_that_does_not_split_cleanly_says_nothing_about_the_records():
+    """Review: the cross-check called printed parties missing when the block did not split. FALSIFIER: cross
+    check the planned names of an unsplit block and the firm is told a printed party is not in the records."""
+    block = "ALPHA EXAMPLE CORP, BETA EXAMPLE LLC, STATE OF CA, and DOES 1 - 100"
+    made = order.plan(
+        _req("SROGs to Alpha Example Corp and Beta Example LLC.", ("Alpha Example Corp",)), _admitted(block)
+    )
+    assert made["ending"] == order.PLANNED and made["differences"] == []
+
+
+def test_our_own_client_is_never_a_party_the_order_covers():
+    """Review: our client defends, and the plan covered our client. FALSIFIER: drop the client removal."""
+    made = order.plan(_req("SROGs to each defendant.", ("Alpha Example Corp", "Gamma Example District"), ours_defend=True,
+                           clients=("Beta Example LLC",)), _admitted())  # fmt: skip
+    assert [p["name_as_printed"] for p in made["parties"]] == ["ALPHA EXAMPLE CORP", "GAMMA EXAMPLE DISTRICT"]
+    assert made["differences"] == []  # our client is not "missing from the other side's records"
+    lost = order.plan(_req("SROGs to each defendant.", ours_defend=True, clients=("Omega Example",)), _admitted())
+    assert lost["ending"] == order.PARTY_UNKNOWN  # our client defends and is not on the block: never a guess
+
+
+def test_a_name_still_carrying_a_stray_number_holds():
+    """Review: layout text left line numbers in names ("BETA 10 LLC"). FALSIFIER: admit the name as cut."""
+    made = order.plan(
+        _req("SROGs to each defendant."), _admitted("ALPHA EXAMPLE CORP; BETA 10 EXAMPLE LLC; and DOES 1 to 5")
+    )
+    assert made["ending"] == order.PARTY_UNKNOWN
+
+
+def test_a_doe_amendment_adds_its_defendant_and_an_unread_one_holds():
+    made = order.plan(_req("SROGs to each defendant."), _admitted())
+    added = order.plan(_req("SROGs to each defendant.", doe_names=("DELTA EXAMPLE INC",)), _admitted())
+    assert [p["name_as_printed"] for p in added["parties"]] == [*THREE, "DELTA EXAMPLE INC"]
+    assert len(made["parties"]) == 3
+    named = order.plan(_req("SROGs to Delta Example Inc.", doe_names=("DELTA EXAMPLE INC",)), _admitted())
+    assert [p["name_as_printed"] for p in named["parties"]] == ["DELTA EXAMPLE INC"]
+    assert (
+        order.plan(_req("SROGs to each defendant.", doe_unread=True), _admitted())["ending"]
+        == order.DOE_AMENDMENT_UNREAD
+    )
+
+
+def test_a_dismissal_on_file_never_drops_a_party_and_is_named_in_the_reply():
+    made = order.plan(
+        _req("SROGs to each defendant still in the action.", dismissals=("Request for Dismissal.pdf",)), _admitted()
+    )
+    assert len(made["lines"]) == 3
+    assert order.reply_lines(made)[-1] == (
+        "The matter's file holds Request for Dismissal.pdf, a dismissal paper; this covers every defendant the complaint names.")  # fmt: skip
+
+
 def test_every_difference_code_has_a_sentence_and_no_dash():
     samples = [
         {"code": order.STATED_COUNT_DIFFERS, "stated": 12, "admitted": 1},
         {"code": order.PARTY_NOT_IN_RECORDS, "party": "X"},
         {"code": order.RECORD_PARTY_NOT_IN_CAPTION, "record": "Y"},
+        {"code": order.DISMISSAL_ON_FILE, "file": "Z.pdf"},
     ]
     assert {d["code"] for d in samples} == set(order.DIFFERENCES)
     said = [order.difference_line(d) for d in samples]

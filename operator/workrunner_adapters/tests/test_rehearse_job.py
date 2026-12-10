@@ -192,7 +192,9 @@ def test_every_kind_loads_and_its_note_has_a_sentence_for_every_code_its_check_c
     # The pack's kinds are the drafting lane's, the medical chronology (packs/law_ca/kinds/medical_chronology)
     # the negotiation watch's slot (packs/law_ca/kinds/negotiation_offers) and the request planner
     # (packs/law_ca/kinds/work_order).
-    assert registry.names() == tuple(sorted((*KINDS, "matter_documents", "medical_chronology", "negotiation_offers", "work_order")))
+    assert registry.names() == tuple(
+        sorted((*KINDS, "matter_documents", "medical_chronology", "negotiation_offers", "work_order"))
+    )
     assert not registry.refused
     for name in KINDS:
         kind = registry.get(name)
