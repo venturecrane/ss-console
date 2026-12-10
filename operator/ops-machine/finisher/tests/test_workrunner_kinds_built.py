@@ -45,22 +45,9 @@ def _lane_kinds() -> dict[str, str]:
 #: the firm's short form (docs/runbooks/operator/chronology-short-form.md); a request waits and is finished by
 #: hand.
 _SHORT_FORM = "the workspace's chronology kind does not yet make the firm's short form (#4467)"
-#: The drafting keys: the Captain held the workspace runner on 2026-12-09 (#4500) after two firm complaints
-#: about formatting, until every document is checked against the firm's examples before it is filed (#4496).
-_RUNNER_HELD = "the workspace runner is held until every document keeps the firm's format (#4500, #4496)"
 CLOSED_BEFORE_CLAIMED: dict[tuple[str, str], str] = {
     ("ashton-price", "medical-chronology-maintainer"): _SHORT_FORM,
     ("ashton-price", "medical-chronology-maintainer.update_delivered"): _SHORT_FORM,
-    ("ashton-price", "document-drafter.discovery_response"): _RUNNER_HELD,
-    ("ashton-price", "document-drafter.mediation_brief"): _RUNNER_HELD,
-    ("ashton-price", "document-drafter.memo"): _RUNNER_HELD,
-    ("ashton-price", "document-drafter.revise_discovery_response"): _RUNNER_HELD,
-    ("ashton-price", "document-drafter.revise_mediation_brief"): _RUNNER_HELD,
-    ("ashton-price", "document-drafter.revise_memo"): _RUNNER_HELD,
-    ("ashton-price", "document-drafter.discovery_set"): _RUNNER_HELD,
-    ("ashton-price", "document-drafter.revise_discovery_set"): _RUNNER_HELD,
-    ("ashton-price", "document-drafter.depo_outline"): _RUNNER_HELD,
-    ("ashton-price", "document-drafter.revise_depo_outline"): _RUNNER_HELD,
 }
 
 

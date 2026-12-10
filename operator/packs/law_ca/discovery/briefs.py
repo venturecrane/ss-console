@@ -23,6 +23,11 @@ disposition in the firm's own wording, and builds each exhibit from pages it rea
 the index's dates from the pages; the checker checks the definitions and the dispositions and compares
 request text by program.
 
+Changed after the first live responses came back from the attorney (2026-12-09: paragraphs not double
+spaced where the firm's are, headings not underlined): each new paragraph copies the formatting of the
+example's paragraph of the same kind (the base is a frame with no items), the briefs name the examples, and code
+checks it against them (documents/format_check.py).
+
 Changed after exhibits came out wrong (2026-12-07: a 54 MB exhibit built at 362 MB, an Exhibit A holding 14
 of the firm's 27 files): the drafter makes no PDF. It lists each exhibit's pages in result.json, and code
 cuts them from the matter's own files, names the files and writes the index lines (discovery/exhibits.py).
@@ -82,7 +87,7 @@ Your inputs folder holds:
 - base/: the firm's own base document for discovery responses, from its Document Library. Build every
   document on it. Where base/ holds more than one, a file's name says whose it is: use the one named for
   the attorney responding in this matter, and the firm's when none is.
-- examples/: the firm's own finished responses, from its Document Library. Follow their format, their
+- examples/: the firm's own finished responses, from its Document Library ({examples}). Follow their format, their
   wording for objections and dispositions, and their voice. A file's name says the kind of set and whose
   it is: for each set follow the example of the same kind of set, the responding attorney's own first,
   then the firm's. Where no example of a set's kind is there, follow the nearest and say so in "notes".
@@ -108,7 +113,11 @@ Do this:
    paper by a program (extract it, never retype it); objections and answers drawn only from the matter's
    file; the verification and the proof of service left blank, kept where the firm's examples and rules put
    them (in each response file or as separate files; with nothing saying, in each response file, and say
-   so in "notes").
+   so in "notes"). The base gives the caption and frame only. Format every item from the firm's examples:
+   make each request heading, response heading, request text and response paragraph by copying the
+   paragraph properties (pPr) and run properties (rPr) of the same kind of paragraph in an example ({examples}),
+   never with python-docx's add_paragraph and its default style, which loses the line spacing and the
+   underlining. Code checks both against the examples.
 4. Where the matter's file answers a request, write the answer. Highlight yellow only what the file does
    not answer, for the client or the attorney to supply. That the client would know a fact is no reason to
    leave out an answer the file gives.
@@ -156,7 +165,8 @@ You are checking draft discovery responses for a law firm, independently of whoe
 
 Your inputs folder holds:
 - matter/: every file on the matter, including the discovery served on our client.
-- base/: the firm's base document for discovery responses.
+- base/: the firm's base document for discovery responses (its caption and frame).
+- examples/: the firm's own finished responses ({examples}): the format and voice the draft must follow.
 - rules.txt: the firm's recorded rules for this work, numbered.
 - draft/: the draft documents and the exhibits they name: {documents}
 
@@ -190,7 +200,13 @@ out documents the file holds, wording unlike the firm's own.
 """
 
 
-def draft(*, ask: str, answers: dict[str, str], findings: list[dict[str, object]]) -> str:
+def _named(examples: list[str] | None) -> str:
+    return "; ".join(examples) if examples else "none listed"
+
+
+def draft(
+    *, ask: str, answers: dict[str, str], findings: list[dict[str, object]], examples: list[str] | None = None
+) -> str:
     said = "".join(ANSWERS.format(code=code, answer=answer) for code, answer in sorted(answers.items()))
     lines = "\n".join(
         f"- {f.get('file')}: request {f.get('request')}: {f.get('code')}"
@@ -205,9 +221,10 @@ def draft(*, ask: str, answers: dict[str, str], findings: list[dict[str, object]
         not_read=NOT_READ,
         reading=READING,
         findings=found,
+        examples=_named(examples),
     )
 
 
-def check(*, documents: list[dict[str, object]]) -> str:
+def check(*, documents: list[dict[str, object]], examples: list[str] | None = None) -> str:
     named = "; ".join(f"{d.get('file')} ({d.get('set_type')}, set {d.get('set_number')})" for d in documents)
-    return CHECK.format(documents=named, reading=READING, codes=", ".join(CHECKER_CODES))
+    return CHECK.format(documents=named, reading=READING, codes=", ".join(CHECKER_CODES), examples=_named(examples))

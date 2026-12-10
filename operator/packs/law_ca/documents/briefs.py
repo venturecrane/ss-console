@@ -4,7 +4,9 @@ Short on purpose. On 2026-12-06 a long instruction sheet caused most of a real d
 rule left 35 answers unwritten that the file held), so the general task says only: make this kind of
 document for this matter, on the firm's base, after the firm's finished example of the same kind,
 obeying every recorded rule, stating nothing the file does not support, highlighting what a person must
-supply. The firm's examples carry the format and voice. Each kind adds one short note of what it needs
+supply. The firm's examples carry the format and voice; both briefs name them, and the drafter copies each
+paragraph's formatting from the example's paragraph of the same kind, which code checks
+(documents/format_check.py, 2026-12-09). Each kind adds one short note of what it needs
 that an example alone does not give (its plugin.py). No client, firm or matter is named here.
 """
 
@@ -46,8 +48,8 @@ You are making a first draft of a {words} for a law firm, as a careful paralegal
 The firm's request, in the requester's own words: {ask}
 {answers}
 Your inputs folder holds matter/ (every file on the matter), base/ (the firm's base document), examples/
-(the firm's finished documents; a file's name says whose it is and what kind) and rules.txt (the firm's
-recorded rules, numbered).
+(the firm's finished documents; a file's name says whose it is and what kind: {examples}) and rules.txt (the
+firm's recorded rules, numbered).
 {not_read}
 
 {reading}
@@ -55,7 +57,11 @@ recorded rules, numbered).
 Make this {words} for this matter. Build it on the firm's base. Follow the firm's finished example of the
 same kind: the handling attorney's own first, then the firm's. Obey every rule in rules.txt. State nothing
 the matter's file does not support. Highlight in yellow only what a person must supply. Build each Word
-file with python-docx and put plain text in it; never write Word's XML as text.
+file with python-docx and put plain text in it; never write Word's XML as text. Keep the firm's formatting:
+the base gives the caption and frame; make every other paragraph (a title, a heading, a numbered request,
+its text, the body) by copying the paragraph properties (pPr) and run properties (rPr) of the same kind of
+paragraph in an example, never with python-docx's add_paragraph and its default style, which loses the line
+spacing and the underlining. Code checks both against the examples.
 This kind also needs: {needs}{decided}
 
 Write each document as a Word file (.docx) in your out folder, then result.json:
@@ -75,8 +81,8 @@ documents are in your inputs folder under earlier/. Write them again, fixing eve
 CHECK = """\
 You are checking a first draft of a {words} for a law firm, independently of whoever wrote it.
 
-Your inputs folder holds matter/, base/, examples/ (the firm's finished documents), rules.txt (the firm's
-recorded rules, numbered) and draft/: {documents}
+Your inputs folder holds matter/, base/, examples/ (the firm's finished documents: {examples}), rules.txt
+(the firm's recorded rules, numbered) and draft/: {documents}
 
 {reading}
 
@@ -99,7 +105,18 @@ def _stops(kind: Kind) -> str:
     return "; ".join(f'"{code}" ({when})' for code, when in asks.items())
 
 
-def draft(kind: Kind, *, ask: str, answers: dict[str, str], findings: list[dict[str, object]]) -> str:
+def _named(examples: list[str] | None) -> str:
+    return "; ".join(examples) if examples else "none listed"
+
+
+def draft(
+    kind: Kind,
+    *,
+    ask: str,
+    answers: dict[str, str],
+    findings: list[dict[str, object]],
+    examples: list[str] | None = None,
+) -> str:
     said = "".join(f"The firm answered your earlier question ({c}): {a}\n" for c, a in sorted(answers.items()))
     lines = "\n".join(
         f"- {f.get('file')}: {f.get('code')}"
@@ -118,6 +135,7 @@ def draft(kind: Kind, *, ask: str, answers: dict[str, str], findings: list[dict[
         decided=kind.told(ask, answers) if kind.told else "",
         stops=_stops(kind),
         findings=found,
+        examples=_named(examples),
     )
 
 
@@ -254,7 +272,14 @@ def check_changes(*, ask: str, changes: list[dict[str, object]]) -> str:
     return CHECK_CHANGES.format(ask=ask, reading=READING, changes=shown)
 
 
-def check(kind: Kind, *, documents: list[dict[str, object]]) -> str:
+def check(kind: Kind, *, documents: list[dict[str, object]], examples: list[str] | None = None) -> str:
     named = "; ".join(str(d.get("file")) for d in documents)
     also = f" {kind.check_also}" if kind.check_also else ""
-    return CHECK.format(words=kind.words, documents=named, reading=READING, codes=", ".join(CHECKER_CODES), also=also)
+    return CHECK.format(
+        words=kind.words,
+        documents=named,
+        reading=READING,
+        codes=", ".join(CHECKER_CODES),
+        also=also,
+        examples=_named(examples),
+    )

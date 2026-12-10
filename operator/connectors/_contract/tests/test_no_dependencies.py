@@ -27,7 +27,7 @@ def test_pyproject_declares_no_dependency() -> None:
 
 def test_imports_with_no_site_packages() -> None:
     # -I: no user site, no PYTHONPATH, no cwd; -S: no site-packages at all.
-    code = f"import sys; sys.path.insert(0, {str(PACKAGE)!r}); import records_contract.facts, records_contract.batches, records_contract.review_row"
+    code = f"import sys; sys.path.insert(0, {str(PACKAGE)!r}); import records_contract.facts, records_contract.batches, records_contract.review_row, records_contract.order"
     subprocess.run([sys.executable, "-I", "-S", "-c", code], check=True)  # noqa: S603 - our own interpreter, a fixed argv
 
 
