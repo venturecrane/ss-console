@@ -1,0 +1,79 @@
+"""The calls a hand-over's sitting makes to the firm's seat (mixed into seat_calls ``RealSeat``).
+
+Each is root's ``python -m jobs.handover_seat`` on the seat (runners/jobs/jobs/handover_seat.py), one broker
+verb of workspace_broker/handover_return.py, with the broker's socket named from the seat's layout as
+``note_by_smd``'s is:
+
+- ``handover_row``: the open hand-over row, its envelope and the documents its thread delivered;
+- ``handover_deliver``: the delivery recorded and the row closed, then the Operator's one reply sent in code
+  by the broker (``job_note_send``);
+- ``handover_end``: the row ended could-not with one code, back to SMD, paged;
+- ``handover_stop_open``: row g, a recipe job's declared stop opened as a hand-over row.
+
+Ids and codes in the log; the row's envelope reaches only this job's home.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+from workrunner_adapters.seat_errors import SeatUnreachable
+
+#: The hand-over ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
+HANDOVER_READS = frozenset({"handover_row"})
+_ID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
+_CODE = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
+
+
+class HandoverOps:
+    """Mixed into RealSeat: uses its ``_root``, ``_payload``, ``_placed``, ``layout`` and ``slug``."""
+
+    layout: dict[str, str]
+    slug: str
+
+    def _handover(self, *args: str, stdin_path: str = "") -> dict[str, Any]:
+        from jobs import daemon  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+
+        argv = [
+            "env", f"{daemon.SOCKET_ENV}={self.layout['BROKER_SOCKET']}",
+            self.layout["JOBS_PYTHON"], "-m", "jobs.handover_seat", *args,
+        ]  # fmt: skip
+        done = self._root(argv)  # type: ignore[attr-defined]
+        try:
+            return self._payload(done.stdout)  # type: ignore[attr-defined]
+        except ValueError as exc:
+            raise SeatUnreachable("no answer from the seat") from exc
+
+    def op_handover_row(self, owed_id: str) -> dict[str, Any]:
+        if not _ID.match(owed_id):
+            return {"ok": False, "error": "bad_id"}
+        return self._handover("row", owed_id)
+
+    def op_handover_end(self, owed_id: str, code: str) -> dict[str, Any]:
+        if not _ID.match(owed_id) or not _CODE.match(code):
+            return {"ok": False, "error": "bad_id"}
+        return self._handover("end", owed_id, code)
+
+    def _placed_call(self, verb: str, name: str, record: dict[str, Any]) -> dict[str, Any]:
+        path = f"/tmp/workrunner-handover-{name}.json"
+        with self._placed(path, json.dumps(record).encode()) as placed:  # type: ignore[attr-defined]
+            if not placed:
+                return {"ok": False, "error": "record_not_placed"}
+            return self._handover(verb, path)
+
+    def op_handover_deliver(self, record: dict[str, Any]) -> dict[str, Any]:
+        owed = str(record.get("owed_id") or "")
+        if not _ID.match(owed):
+            return {"ok": False, "error": "bad_id"}
+        return self._placed_call("deliver", owed, record)
+
+    def op_handover_stop_open(self, record: dict[str, Any]) -> dict[str, Any]:
+        job = str(record.get("job_id") or "")
+        if not _ID.match(job):
+            return {"ok": False, "error": "bad_id"}
+        return self._placed_call("stop-open", job, record)
+
+
+__all__ = ["HANDOVER_READS", "HandoverOps"]

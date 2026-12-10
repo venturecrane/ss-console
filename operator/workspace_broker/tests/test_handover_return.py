@@ -104,7 +104,7 @@ def test_the_workspace_reads_an_open_row_with_its_envelope(db, switched) -> None
     owed = _open(path, append)
     row = handover_return.read_row(path, owed)
     assert row["reason"] == "change_to_filed" and row["envelope"]["matter"]["number"] == "900301"
-    assert row["delivered"] == []
+    assert row["delivered"] == [] and row["matter_id"] == ""  # the refused envelope named no matter id
 
 
 def test_a_row_that_is_not_a_hand_over_or_went_back_to_smd_is_refused(db, switched) -> None:
