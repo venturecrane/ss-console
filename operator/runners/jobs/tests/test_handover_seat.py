@@ -44,11 +44,12 @@ def test_a_refused_delivery_sends_nothing(tmp_path) -> None:
 def test_the_other_subcommands_are_one_verb_each(tmp_path) -> None:
     request, calls = _broker({})
     handover_seat.run(["row", OWED], request)
+    handover_seat.run(["mail", OWED], request)
     handover_seat.run(["end", OWED, "needs_firm_input"], request)
     path = tmp_path / "s.json"
     path.write_text(json.dumps({"job_id": OWED, "kind": "legal_memo", "stop_code": "x", "handover": True}))
     handover_seat.run(["stop-open", str(path)], request)
-    assert [c["action"] for c in calls] == ["handover_row", "handover_end", "handover_stop_open"]
+    assert [c["action"] for c in calls] == ["handover_row", "handover_mail", "handover_end", "handover_stop_open"]
     assert handover_seat.run(["delete", OWED], request) == {"ok": False, "error": "usage"}
 
 

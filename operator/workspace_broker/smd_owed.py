@@ -156,6 +156,8 @@ OWED_COLUMNS = (
     "taker",
     "reason",
     "deadline_at",
+    # The request's thread, an id (handover_mail.py): the tick queues a later email's row behind it.
+    "conversation_id",
 )
 
 _OPEN_SQL_NO_JOBS = (

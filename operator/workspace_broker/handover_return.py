@@ -7,7 +7,10 @@ driver calls over the seat's own ssh (``workrunner_adapters/seat_calls.py``):
 * ``handover_row``: one open hand-over row with what the workspace lays out as inputs: the request
   email's id, the matter, the stop, the deadline, the envelope the seat recorded (the request's own
   words, as the refused job's envelope holds them) and the documents the thread's jobs delivered
-  (``DraftingLedger.proven_files``). A row not open, or not the workspace's, is refused.
+  (``DraftingLedger.proven_files``), and the request's Graph id and thread (``handover_mail``). The first
+  read is the workspace's claim (``claimed_at``). A row not open, or not the workspace's, is refused.
+* ``handover_mail``: the request email and its thread, read by id from the Operator's mailbox up to the
+  claim (``handover_mail.py``), for the workspace only;
 * ``handover_deliver``: the row delivered (recorded in ``handover_deliveries``, no audit row of its own:
   the reply's ``REPLY_BINDING`` rows and the closed owed row are the record). The filed documents (each read back by id on the matter,
   with its sha256) or an answer's checked sentences, put in code's fixed words
@@ -45,7 +48,7 @@ CREATE_SQL = (
 _ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 _KIND = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
-VERBS: tuple[str, ...] = ("handover_row", "handover_deliver", "handover_end", "handover_stop_open")
+VERBS: tuple[str, ...] = ("handover_row", "handover_mail", "handover_deliver", "handover_end", "handover_stop_open")
 
 
 class Refused(ValueError):
@@ -110,8 +113,8 @@ def _matter_id(db_path: str, env: dict[str, Any]) -> str:
     return str(row[0]) if row and row[0] else ""
 
 
-def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
-    """The open hand-over row the workspace works from. Refused unless open and the workspace's."""
+def read_open(db_path: str, owed_id: str) -> sqlite3.Row:
+    """The open hand-over row the workspace's; Refused otherwise."""
     conn = _connect(db_path)
     try:
         row = conn.execute("SELECT * FROM smd_owed WHERE id = ?", (_owed_id(owed_id),)).fetchone()
@@ -123,6 +126,24 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
         raise Refused("already_delivered", "the row is closed")
     if row["taker"] != handover.TAKER_WORKSPACE:
         raise Refused("not_the_workspaces", "the row went back to SMD")
+    return row
+
+
+def _claim(db_path: str, owed_id: str) -> None:
+    """The workspace's first read is its claim: the thread it works from ends at this moment."""
+    conn = _connect(db_path)
+    try:
+        with conn:
+            conn.execute("UPDATE smd_owed SET claimed_at = ? WHERE id = ? AND claimed_at = ''", (_iso_utc(), owed_id))
+    finally:
+        conn.close()
+
+
+def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
+    """The open hand-over row the workspace works from, claimed. Refused unless open and the workspace's."""
+    read_open(db_path, owed_id)
+    _claim(db_path, owed_id)
+    row = read_open(db_path, owed_id)
     env = _envelope(row["envelope_json"])
     return {
         "id": row["id"],
@@ -133,6 +154,9 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
         "document_class": row["document_class"],
         "matter_number": row["matter_number"],
         "deadline_at": row["deadline_at"],
+        "request_graph_id": row["request_graph_id"],
+        "conversation_id": row["conversation_id"],
+        "claimed_at": row["claimed_at"],
         "envelope": env,
         # A row with no settled matter may be answered, never filed to (the design's section 2).
         "matter_id": _matter_id(db_path, env),
@@ -193,10 +217,32 @@ def deliver(
         conn.execute(
             "UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE id = ?", (now, "handover_delivered", owed_id)
         )
+        _cover(conn, owed_id, now)
         conn.commit()
     finally:
         conn.close()
     return {"ok": True, "delivered": True}
+
+
+def _cover(conn: sqlite3.Connection, owed_id: str, now: str) -> None:
+    """A later email in the same thread that arrived before the claim was read with the thread and answered by
+    this delivery: its own row, still waiting, is closed as covered (the design's section 2). One that opened
+    after the claim stays: it waits its turn (the tick offers it once this row has ended)."""
+    row = conn.execute("SELECT conversation_id, claimed_at FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
+    if row is None or not row["conversation_id"] or not row["claimed_at"]:
+        return
+    conn.execute(
+        "UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE conversation_id = ? AND id != ? AND reason != '' "
+        "AND taker = ? AND closed_at IS NULL AND claimed_at = '' AND created_at <= ?",
+        (
+            now,
+            f"handover_covered:{owed_id}",
+            row["conversation_id"],
+            owed_id,
+            handover.TAKER_WORKSPACE,
+            row["claimed_at"],
+        ),
+    )
 
 
 def open_stop(
@@ -319,7 +365,22 @@ def _answer(fn: Callable[[], dict[str, Any]]) -> dict[str, Any]:
 def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:
     db = _db(broker)
     if action == "handover_row":
-        return _answer(lambda: {"ok": True, "row": read_row(db, str(request.get("owed_id") or ""))})
+        owed = str(request.get("owed_id") or "")
+        if broker.msgraph is not None:
+            from . import handover_mail
+
+            try:
+                handover_mail.fill(db, handover_mail.resolver(broker.msgraph))
+            except Exception:  # noqa: BLE001 - the row is answered all the same; its ids are filled later
+                pass
+        return _answer(lambda: {"ok": True, "row": read_row(db, owed)})
+    if action == "handover_mail":
+        if broker.msgraph is None:
+            return {"ok": False, "error": "no_mailbox"}
+        from . import handover_mail
+
+        ops = broker.msgraph
+        return _answer(lambda: handover_mail.mail(db, ops, str(request.get("owed_id") or "")))
     if action == "handover_deliver":
         return _answer(
             lambda: deliver(
@@ -362,6 +423,7 @@ __all__ = [
     "Refused",
     "deliver",
     "open_stop",
+    "read_open",
     "read_row",
     "verb",
 ]

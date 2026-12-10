@@ -9,7 +9,9 @@ Run on the client's ops workspace by bin/ops-workrunner-run (the claim's kind ``
 1. reads the open row from the seat (seat_handover ``handover_row``): the request's envelope, the matter,
    why it was handed over, and the documents the thread delivered; a row closed meanwhile ends
    ``already_delivered`` (another route delivered it), one back with SMD ends ``handover_not_ours``;
-2. lays out the inputs under ``<home>/<id>/inputs``: the request and the hold (``request/``), the matter's
+2. lays out the inputs under ``<home>/<id>/inputs``: the request email and its thread, read by id from the
+   Operator's mailbox up to the claim (``request/request.txt``, ``request/thread.txt``; seat_handover
+   ``handover_mail``), and the hold (``request/hold.txt``), the matter's
    files, the delivered documents (fetched by id, as the firm has them now), the firm's base and examples
    for the row's document class, and its rules;
 3. runs the REAL runner on ``as_asked`` with a Doorway that files only on the row's matter (seat_doorway)
@@ -108,9 +110,9 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
         return {"folders": folders, "ok": True, "delivered": delivered}
     for key in ("request", "matter_files", "firm_base", "examples"):
         folders[key].mkdir(parents=True, exist_ok=True)
-    env = row.get("envelope") or {}
-    request = str(env.get("request_text") or "").strip()
+    request, thread = read_request(seat, row)
     write_whole(folders["request"] / "request.txt", request + "\n")
+    write_whole(folders["request"] / "thread.txt", thread + "\n")
     hold = f"reason: {row.get('reason')}\nstop: {row.get('refusal_code')}\nkind: {row.get('kind')}\n"
     write_whole(folders["request"] / "hold.txt", hold)
     pulled = seat("pull_matter", {"matter_id": row["matter_id"], "dest": str(folders["matter_files"])})
@@ -125,6 +127,23 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
     if ok:
         (inputs / ".ready").write_text("ready\n")
     return {"folders": folders, "ok": ok, "delivered": delivered, **({} if ok else {"error": "inputs_unreadable"})}
+
+
+def _message(m: dict[str, Any]) -> str:
+    head = f"From: {m.get('sender')}\nReceived: {m.get('received_at')}\nSubject: {m.get('subject')}"
+    return f"{head}\n\n{str(m.get('text') or '').strip()}"
+
+
+def read_request(seat: SeatCall, row: dict[str, Any]) -> tuple[str, str]:
+    """(the request email, its thread up to the claim), read by id from the Operator's mailbox on the seat
+    (seat_handover ``handover_mail``); text kept in this job's home only. When the mailbox cannot give it,
+    the words the seat recorded with the row (a refused drafting request's envelope), and no thread."""
+    got = seat("handover_mail", {"owed_id": str(row["id"])})
+    if got.get("ok") and isinstance(got.get("request"), dict):
+        thread = [m for m in got.get("thread") or [] if isinstance(m, dict)]
+        return _message(got["request"]), "\n\n---\n\n".join(_message(m) for m in thread)
+    env = row.get("envelope") or {}
+    return str(env.get("request_text") or "").strip(), ""
 
 
 def run_runner(home: Path, row: dict[str, Any], doorway: SeatDoorway, worker: Worker, pack: str, cap_usd: float) -> str:

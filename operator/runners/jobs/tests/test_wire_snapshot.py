@@ -37,6 +37,7 @@ DIRECT = (
     "drafting_job_resume",
     "handover_deliver",
     "handover_end",
+    "handover_mail",
     "handover_row",
     "handover_stop_open",
     "handover_sweep",

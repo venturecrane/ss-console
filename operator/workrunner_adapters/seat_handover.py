@@ -4,7 +4,8 @@ Each is root's ``python -m jobs.handover_seat`` on the seat (runners/jobs/jobs/h
 verb of workspace_broker/handover_return.py, with the broker's socket named from the seat's layout as
 ``note_by_smd``'s is:
 
-- ``handover_row``: the open hand-over row, its envelope and the documents its thread delivered;
+- ``handover_row``: the open hand-over row, its envelope and the documents its thread delivered (its claim);
+- ``handover_mail``: the request email and its thread, read by id from the Operator's mailbox up to the claim;
 - ``handover_deliver``: the delivery recorded and the row closed, then the Operator's one reply sent in code
   by the broker (``job_note_send``);
 - ``handover_end``: the row ended could-not with one code, back to SMD, paged;
@@ -22,7 +23,7 @@ from typing import Any
 from workrunner_adapters.seat_errors import SeatUnreachable
 
 #: The hand-over ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
-HANDOVER_READS = frozenset({"handover_row"})
+HANDOVER_READS = frozenset({"handover_row", "handover_mail"})
 _ID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _CODE = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
 
@@ -44,6 +45,12 @@ class HandoverOps:
         if not _ID.match(owed_id):
             return {"ok": False, "error": "bad_id"}
         return self._handover("row", owed_id)
+
+    def op_handover_mail(self, owed_id: str) -> dict[str, Any]:
+        """The request email and its thread up to the claim, by id: text into this job's home only."""
+        if not _ID.match(owed_id):
+            return {"ok": False, "error": "bad_id"}
+        return self._handover("mail", owed_id)
 
     def op_handover_end(self, owed_id: str, code: str) -> dict[str, Any]:
         if not _ID.match(owed_id) or not _CODE.match(code):

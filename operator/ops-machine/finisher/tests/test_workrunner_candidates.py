@@ -62,26 +62,26 @@ def test_nothing_when_no_kind_is_switched_on(tmp_path: Path) -> None:
 ROW_A = "01HAAAAAAAAAAAAAAAAAAAAAAA"
 ROW_B = "01HBBBBBBBBBBBBBBBBBBBBBBB"
 OWED = [
-    {"id": ROW_B, "created_at": "2031-03-04T11:30:00.000Z", "taker": "workspace", "reason": "change_to_filed"},
-    {"id": ROW_A, "created_at": "2031-03-04T11:00:00.000Z", "taker": "workspace", "reason": "could_not_reply"},
-    {
-        "id": "01HSSSSSSSSSSSSSSSSSSSSSSS",
-        "created_at": "2031-03-04T10:00:00.000Z",
-        "taker": "smd",
-        "reason": "change_to_filed",
-    },
+    {"id": ROW_B, "created_at": "2031-03-04T11:30:00.000Z", "taker": "workspace", "reason": "change_to_filed",
+     "conversation_id": "CONV-B"},
+    {"id": ROW_A, "created_at": "2031-03-04T11:00:00.000Z", "taker": "workspace", "reason": "could_not_reply",
+     "conversation_id": "CONV-A"},
+    {"id": "01HSSSSSSSSSSSSSSSSSSSSSSS", "created_at": "2031-03-04T10:00:00.000Z", "taker": "smd",
+     "reason": "change_to_filed", "conversation_id": "CONV-B"},
     {"id": "01HTTTTTTTTTTTTTTTTTTTTTTT", "created_at": "2031-03-04T10:00:00.000Z", "taker": "", "reason": ""},
-]
+]  # fmt: skip
 
 
-def _handover(tmp: Path, kinds: list[str], reasons: list[str] | None, finisher: list[str] | None = None) -> list[str]:
+def _handover(
+    tmp: Path, kinds: list[str], reasons: list[str] | None, finisher: list[str] | None = None, owed: list | None = None
+) -> list[str]:
     _candidates(tmp, kinds)  # writes the workspaces file and the audit rows
     ws = json.loads((tmp / "ws.json").read_text())
     ws["workspaces"]["acme-law"]["finisher"] = {"enabled_kinds": finisher or []}
     if reasons is not None:
         ws["workspaces"]["acme-law"]["handover"] = {"reasons": reasons}
     (tmp / "ws.json").write_text(json.dumps(ws))
-    (tmp / "rows" / "acme-law.owed.json").write_text(json.dumps(OWED))
+    (tmp / "rows" / "acme-law.owed.json").write_text(json.dumps(OWED if owed is None else owed))
     argv = [sys.executable, str(CANDIDATES), "--workspaces", str(tmp / "ws.json"), "--rows-dir", str(tmp / "rows")]
     out = subprocess.run([*argv, "--now", NOW], capture_output=True, text=True, check=True).stdout  # noqa: S603 - this interpreter and temp paths
     return [line for line in out.splitlines() if line.endswith("\thandover")]
@@ -107,3 +107,23 @@ def test_no_hand_over_is_offered_while_the_firms_runner_is_held(tmp_path: Path) 
     assert _handover(tmp_path, [], ["change_to_filed", "could_not_reply"]) == []
     # The workspace still read for the finisher's kinds: the hold alone keeps every hand-over off.
     assert _handover(tmp_path, [], ["change_to_filed"], finisher=["revise_discovery_response"]) == []
+
+
+ROW_C = "01HCCCCCCCCCCCCCCCCCCCCCCC"
+
+
+def test_a_later_emails_row_in_the_same_thread_waits_behind_the_open_row(tmp_path: Path) -> None:
+    """FALSIFIER: offer every row and two sittings work one thread at once, answering the same email twice."""
+    later = {"id": ROW_C, "created_at": "2031-03-04T11:45:00.000Z", "taker": "workspace",
+             "reason": "change_to_filed", "conversation_id": "CONV-B"}  # fmt: skip
+    got = _handover(tmp_path, ["memo"], ["change_to_filed"], owed=[*OWED, later])
+    assert got == [f"CAND\tacme-law\tops-acme-law\t{ROW_B}\tas_asked\thandover"]
+    # The row ahead ended (delivered: no longer in the open read): the later one is next.
+    rest = [r for r in OWED if r["id"] != ROW_B] + [later]
+    got = _handover(tmp_path, ["memo"], ["change_to_filed"], owed=rest)
+    assert got == [f"CAND\tacme-law\tops-acme-law\t{ROW_C}\tas_asked\thandover"]
+
+
+def test_a_row_whose_thread_is_not_resolved_yet_is_not_offered(tmp_path: Path) -> None:
+    bare = {"id": ROW_C, "created_at": "2031-03-04T11:45:00.000Z", "taker": "workspace", "reason": "change_to_filed"}
+    assert _handover(tmp_path, ["memo"], ["change_to_filed"], owed=[bare]) == []

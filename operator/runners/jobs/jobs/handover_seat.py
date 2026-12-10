@@ -1,6 +1,7 @@
 """Root's half of a hand-over on the seat, called by the firm's workspace over the seat's own ssh.
 
     python -m jobs.handover_seat row <owed id>
+    python -m jobs.handover_seat mail <owed id>
     python -m jobs.handover_seat deliver <request.json>
     python -m jobs.handover_seat end <owed id> <could-not code>
     python -m jobs.handover_seat stop-open <request.json>
@@ -10,6 +11,8 @@ layout, as it does for ``note_by_smd``). Each subcommand is one broker verb of
 ``workspace_broker/handover_return.py``:
 
 * ``row``: the open hand-over row the workspace works from (``handover_row``);
+* ``mail``: the request email and its thread up to the claim, read by id from the Operator's mailbox
+  (``handover_mail``); text, for the workspace's job home only;
 * ``deliver``: ``{"owed_id", "form", "files", "answer"}``: the delivery recorded and the row closed
   (``handover_deliver``), then the Operator's one reply sent in code by the broker itself
   (``job_note_send``, kind ``handover_job``): no model, no gateway turn, once per hand-over. A row
@@ -53,6 +56,8 @@ def run(argv: list[str], request: Callable[[dict[str, Any]], dict[str, Any]]) ->
     """One subcommand against the broker's ``request``; the answer printed."""
     if len(argv) == 2 and argv[0] == "row":
         return request({"action": "handover_row", "owed_id": argv[1]})
+    if len(argv) == 2 and argv[0] == "mail":
+        return request({"action": "handover_mail", "owed_id": argv[1]})
     if len(argv) == 3 and argv[0] == "end":
         return request({"action": "handover_end", "owed_id": argv[1], "code": argv[2]})
     if len(argv) == 2 and argv[0] in ("deliver", "stop-open"):
