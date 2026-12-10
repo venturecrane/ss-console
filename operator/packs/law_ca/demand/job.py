@@ -223,7 +223,7 @@ def spec() -> documents.Spec:
 
     return documents.Spec(
         draft_brief=briefs.draft,
-        check_brief=lambda *, documents: briefs.check(documents=documents),
+        check_brief=briefs.check,
         checker_codes=general.CHECKER_CODES,
         need_codes=("example_needed",),
         numbered=False,

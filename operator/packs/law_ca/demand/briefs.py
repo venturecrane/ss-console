@@ -64,7 +64,7 @@ The firm's request, in the requester's own words: {ask}
 Your inputs folder holds docs/ and docs.json (the matter's documents as text, page by page "[p.N]";
 documents behind the privilege wall are not among them), notes/ (cited notes on a large file, when there
 are any), matter.json (what code decided about this demand), base/ (the firm's base document), examples/
-(the firm's finished demands of this kind) and rules.txt (the firm's recorded rules, numbered).
+(the firm's finished demands of this kind: {examples}) and rules.txt (the firm's recorded rules, numbered).
 
 {reading}
 
@@ -92,7 +92,7 @@ You are checking a first draft of a demand letter for a law firm, independently 
 
 Your inputs folder holds docs/ and docs.json (the matter's documents as text), notes/ when there are any,
 matter.json (what code decided: the variant, the bills table and its total, the drafting date), base/,
-examples/ (the firm's finished demands), rules.txt (the firm's recorded rules, numbered) and draft/: {documents}
+examples/ (the firm's finished demands: {examples}), rules.txt (the firm's recorded rules, numbered) and draft/: {documents}
 
 {reading}
 
@@ -126,8 +126,15 @@ def tokens() -> str:
     return "; ".join(f"{token} ({fill.FIELD_WORDS[field]})" for field, token in fill.TOKENS.items())
 
 
-def draft(*, ask: str, answers: dict[str, str], findings: list[dict[str, object]]) -> str:
-    """The drafter's task; ``findings`` (a revision's) are the general job's own lines."""
+def _named(examples: list[str] | None) -> str:
+    return "; ".join(examples) if examples else "none listed"
+
+
+def draft(
+    *, ask: str, answers: dict[str, str], findings: list[dict[str, object]], examples: list[str] | None = None
+) -> str:
+    """The drafter's task; ``findings`` (a revision's) are the general job's own lines; ``examples`` names the
+    firm's finished demands the document job found (documents/job.py ``_example_names``)."""
     said = "".join(f"The firm answered your earlier question ({c}): {a}\n" for c, a in sorted(answers.items()))
     lines = "\n".join(
         f"- {f.get('file')}: {f.get('code')}"
@@ -136,11 +143,13 @@ def draft(*, ask: str, answers: dict[str, str], findings: list[dict[str, object]
         for f in findings
     )
     return DRAFT.format(
-        ask=ask, answers=said, reading=READING, tokens=tokens(),
+        ask=ask, answers=said, reading=READING, tokens=tokens(), examples=_named(examples),
         findings=general.FINDINGS.format(lines=lines) if findings else "",
     )  # fmt: skip
 
 
-def check(*, documents: list[dict[str, object]]) -> str:
+def check(*, documents: list[dict[str, object]], examples: list[str] | None = None) -> str:
     named = "; ".join(str(d.get("file")) for d in documents)
-    return CHECK.format(documents=named, reading=READING, codes=", ".join(general.CHECKER_CODES))
+    return CHECK.format(
+        documents=named, reading=READING, codes=", ".join(general.CHECKER_CODES), examples=_named(examples)
+    )
