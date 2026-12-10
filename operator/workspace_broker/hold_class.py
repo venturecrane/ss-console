@@ -115,6 +115,14 @@ _RECORDS = {
     "scope_unresolved": (SMD_FINISHING, "gate_held"),
     "match_unsettled": (SMD_FINISHING, "gate_held"),
     "for_another_person": (ANOTHER_PERSON, "gate_held"),
+    # 2026-12-09, the firm's workspace route (jobs/records/send_plan.py): a whole request that could not be
+    # looked for, whose reply already told the asker why and what to send (records_contract.replies.WHOLE).
+    # The firm was told; nothing of ours is broken, so nothing pages. Such a job never rests held (its reply
+    # goes, and the review watch ends it failed with this code), so its class is never shown to anyone.
+    "no_matter": (NOTHING_IN_SCOPE, None),
+    "not_open": (NOTHING_IN_SCOPE, None),
+    "one_matter": (NOTHING_IN_SCOPE, None),
+    "not_told": (NOTHING_IN_SCOPE, None),
 }
 
 

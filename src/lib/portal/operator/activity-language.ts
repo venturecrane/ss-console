@@ -345,6 +345,12 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
   RECORDS_JOB_DELIVERED: 'NEEDS COPY. not shown to the firm before; unchanged by this fix',
   RECORDS_JOB_FAILED: 'NEEDS COPY. not shown to the firm before; unchanged by this fix',
   RECORDS_JOB_RESUME_REQUESTED: 'NEEDS COPY. not shown to the firm before; unchanged by this fix',
+  RECORDS_JOB_RELEASED:
+    'INTERNAL. The firm’s workspace handed a request for documents it took back to the wait for its kind of job. A second "started" line here is what this row replaced.',
+  RECORDS_JOB_LANE_HELD:
+    'INTERNAL. The wait note on a request for documents that has not started yet.',
+  RECORDS_JOB_PROGRESS:
+    'INSTRUMENT. A request for documents the firm’s workspace runs moved a stage or its cost so far, for SMD to tell a long run from a stuck one.',
   DRAFTING_JOB_LANE_HELD:
     'INSTRUMENT. A queued drafting job is held until its kind of job is proven on the seat, recorded so SMD’s miss collector counts the hold. Kept off this feed, and written with no matter, so the firm’s per-matter audit record and its export do not list it; the firm sees the job’s own submitted and finished lines, already mapped.',
 }

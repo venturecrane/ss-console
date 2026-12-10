@@ -46,7 +46,23 @@
     "wire": []
   },
   {
-    "audit": [],
+    "audit": [
+      {
+        "action_type": "RECORDS_JOB_LANE_HELD",
+        "actor": "workspace-broker",
+        "matter_ref": null,
+        "metadata": {
+          "cents": 0,
+          "job_id": "<ULID1>",
+          "prev_state": "queued",
+          "reason": "lane_unproven: matter-records",
+          "review_id": null,
+          "stage": null,
+          "state": "queued"
+        },
+        "skill": "matter-records"
+      }
+    ],
     "cgroup": {},
     "children": [],
     "daemon": {},
@@ -480,6 +496,7 @@
       "run/records-heartbeat.json",
       "run/records-jobs/",
       "run/records-jobs/<ULID1>/",
+      "run/records-jobs/<ULID1>/.job.lock",
       "run/records-jobs/<ULID1>/daemon.json",
       "run/records-jobs/<ULID1>/daemon.log",
       "run/records-jobs/<ULID1>/data/",
@@ -827,6 +844,7 @@
       "run/records-heartbeat.json",
       "run/records-jobs/",
       "run/records-jobs/<ULID1>/",
+      "run/records-jobs/<ULID1>/.job.lock",
       "run/records-jobs/<ULID1>/daemon.json",
       "run/records-jobs/<ULID1>/daemon.log",
       "run/records-jobs/<ULID1>/data/",
