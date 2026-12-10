@@ -32,20 +32,20 @@ READS = ("request", "matter_files", "delivered", "firm_base", "examples", "rules
 
 WORK_BRIEF = """You are finishing a request a law firm's colleague emailed, which the Operator had no recipe for.
 
-Read inputs/request/request.txt (the request and its thread) and inputs/request/hold.txt (why it was handed
-over). The matter's files are in inputs/matter, the documents already delivered in this thread in
-inputs/delivered, the firm's own base and finished examples in inputs/base and inputs/examples, and its
-rules in inputs/rules.txt. Work only from these.
+In your inputs folder: request/request.txt (the request and its thread) and request/hold.txt (why it was
+handed over); the matter's files in matter/, the documents already delivered in this thread in delivered/,
+the firm's own base and finished examples in base/ and examples/, and its rules in rules.txt. Work only
+from these.
 
-Write out/result.json with exactly these keys and nothing else:
+Write {out_dir}/result.json with exactly these keys and nothing else:
   outcome: "done" or "could_not"
   form: "revision", "new_document" or "answer"
   changes (revision): [{quote, file, target, part, kind, text}]: quote is the email's own words this change
     answers, file the delivered file's name, target and part the unit of that file, kind one of replace,
     shorten, add_sentence, caption_field, append_item, or conform_format (then leave a restyled copy of the
-    delivered file under its own name in out/, changing paragraph and run formatting only, toward the
+    delivered file under its own name in {out_dir}, changing paragraph and run formatting only, toward the
     firm's examples; never a word).
-  documents (new_document): [{path, library_class}]: a Word file you left in out/, built on the firm's base.
+  documents (new_document): [{path, library_class}]: a Word file you left in {out_dir}, built on the firm's base.
   answer (answer): [{sentence, quote, file, page}]: each sentence a plain statement, beside the exact words
     of the file it rests on, the file's name and the page.
   could_not: {code} with one of not_clear_what_is_asked, matter_not_settled, needs_firm_input,
@@ -53,12 +53,12 @@ Write out/result.json with exactly these keys and nothing else:
 Never write to anyone, never ask a question in an answer, never name a recipient, a matter or a cost.
 """
 
-CHECK_BRIEF = """You are the second reader of work done on a law firm's request. Read the request
-(inputs/request/request.txt), the delivered documents (inputs/delivered), the matter's files (inputs/matter),
-the firm's rules (inputs/rules.txt) and what the work made (inputs/made). Judge whether it does what was
-asked, all of it, from the file, for the right party and matter, by the firm's rules.
+CHECK_BRIEF = """You are the second reader of work done on a law firm's request. In your inputs folder read the
+request (request/request.txt), the delivered documents (delivered/), the matter's files (matter/), the
+firm's rules (rules.txt) and what the work made (made/). Judge whether it does what was asked, all of it,
+from the file, for the right party and matter, by the firm's rules.
 
-Write out/check.json: {"findings": [{"code", "file", "say"}]}, each code one of not_what_was_asked,
+Write {out_dir}/check.json: {"findings": [{"code", "file", "say"}]}, each code one of not_what_was_asked,
 left_undone, fact_not_in_file, wrong_party_or_matter, firm_rule_broken, or advisory for a point the attorney
 should see that does not stop the work. No findings: {"findings": []}.
 """
