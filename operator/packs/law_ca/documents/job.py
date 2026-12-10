@@ -49,7 +49,7 @@ from typing import Any
 
 from packs.law_ca.discovery import companion
 from packs.law_ca.discovery import exhibits as draft_exhibits
-from packs.law_ca.documents import briefs, code_checks, format_apply, format_check, format_signature, second_look
+from packs.law_ca.documents import briefs, code_checks, format_apply, format_check, format_strict, second_look
 from packs.law_ca.documents.revise import flow as revise_flow
 from workrunner.api import MAX_KEPT_BYTES, Ask, CheckVerdict, Ctx, Done, KeptRef, NeedHelp, Outcome, Retry
 
@@ -389,7 +389,8 @@ class Job:
         # Code writes the firm's formatting by role, from its examples, before any check reads the draft:
         # formatting is code's (format_apply.py), never the drafter's to copy.
         examples = format_check.references(_examples_dir(ctx))
-        docs = format_apply.documents(docs, lambda d: _readable(ctx, d), ctx.keep, examples, MAX_KEPT_BYTES)
+        copied = self.kind_dir.name in format_strict.KINDS
+        docs = format_apply.documents(docs, lambda d: _readable(ctx, d), ctx.keep, examples, MAX_KEPT_BYTES, copied)
         out = {"result": result, "documents": docs, "usage_micros": reply.get("usage_micros", 0)}
         if self.spec.exhibits:
             out["unfiled_pdfs"] = sorted({n for n in left | set(refused) if n.lower().endswith(".pdf")})
@@ -434,8 +435,8 @@ class Job:
         # Every kind's Word files keep the firm's spacing and underline by role (format_check).
         examples = format_check.references(_examples_dir(ctx))
         found += format_check.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
-        # and every paragraph's own pPr and rPr is one the firm writes for that kind of paragraph, to the end.
-        found += format_signature.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
+        if self.kind_dir.name in format_strict.KINDS:  # and strict.py's rule, proven on the firm's own sets
+            found += format_strict.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
         if self.spec.code_check is not None:
             said = (ctx.inputs()["ask"], self._answers(ctx))
             found += self.spec.code_check(
