@@ -45,7 +45,7 @@ def _send(broker, text: str = nv.TEXT, confirm: str | None = None, **extra) -> d
 
 def _located(broker) -> None:
     """Sent Items finds the message by its audit header."""
-    broker.msgraph._locate_sent = lambda _token, conversation_id="": {"lookup": "ok", "id": "S"}
+    broker.msgraph._locate_sent = lambda _graph_auth, conversation_id="": {"lookup": "ok", "id": "S"}
 
 
 def _posts(box) -> list[str]:
