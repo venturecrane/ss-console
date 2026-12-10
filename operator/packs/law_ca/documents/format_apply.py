@@ -26,6 +26,7 @@ DOCTYPE or ENTITY and caps each part's size.
 
 from __future__ import annotations
 
+import copy
 import io
 import re
 import zipfile
@@ -37,6 +38,7 @@ from typing import Any
 from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 
 from packs.law_ca.documents import format_check as fc
+from packs.law_ca.documents import format_signature as fs
 
 DOC = "word/document.xml"
 _W = fc.W
@@ -57,20 +59,17 @@ R_ORDER: tuple[str, ...] = tuple(
         "cs em lang eastAsianLayout specVanish oMath rPrChange"
     ).split()
 )
-#: Which element and attribute each layout name is written as, and the attributes that would override it.
-_WRITES: dict[str, tuple[str, str, tuple[str, ...]]] = {
-    "before": ("spacing", "before", ("beforeLines", "beforeAutospacing")),
-    "after": ("spacing", "after", ("afterLines", "afterAutospacing")),
-    "left": ("ind", "left", ("start", "leftChars", "startChars")),
-    "right": ("ind", "right", ("end", "rightChars", "endChars")),
-    "jc": ("jc", "val", ()),
-}
 _DECLARATION = re.compile(rb"^\s*<\?xml[^>]*\?>")
 _START_TAG = re.compile(rb"<[^?!/][^>]*>")
 _XMLNS = re.compile(rb'\sxmlns(?::([\w.-]+))?="([^"]*)"')
 
 
-def apply(data: bytes, firm: fc.Firm) -> bytes:
+def written(data: bytes, examples: list[bytes]) -> bytes:
+    """``data`` with the formatting of the firm's ``examples`` written on (``apply``)."""
+    return apply(data, fc.firm_uses(examples), fs.shapes(examples))
+
+
+def apply(data: bytes, firm: fc.Firm, shapes: fs.Shapes) -> bytes:
     """``data`` with the firm's formatting written on, or ``data`` itself when nothing is to change or code
     cannot write it back exactly."""
     if not firm.settled:
@@ -86,7 +85,8 @@ def apply(data: bytes, firm: fc.Firm) -> bytes:
     if raw is None or root is None:
         return data
     styles = fc.styles_of(fc.parse(fc.part(parts, "word/styles.xml")))
-    if not _format(root, styles, firm):
+    shaped = _shape(root, styles, shapes, {role for role, _prop in firm.unsettled})
+    if not _format(root, styles, firm) and not shaped:
         return data
     xml = _serialized(raw, root)
     return data if xml is None else _zipped(parts, xml) or data
@@ -104,15 +104,78 @@ def documents(
     firm = fc.firm_uses(examples)
     if not firm.settled:
         return docs
+    shapes = fs.shapes(examples)
     out = []
     for doc in docs:
         data = read(doc) if str(doc.get("name", "")).lower().endswith(".docx") else b""
-        new = apply(data, firm) if data else data
+        new = apply(data, firm, shapes) if data else data
         out.append({**doc, **dict(keep(str(doc["name"]), new))} if new != data and len(new) <= most else doc)
     return out
 
 
-# -- writing the values -----------------------------------------------------------------------------------
+# -- writing the firm's signatures ------------------------------------------------------------------------
+
+
+def _shape(root: ElementTree.Element, styles: fc.Styles, firm: fs.Shapes, split: set[str]) -> bool:
+    """Give each paragraph whose own formatting the firm never writes for its role the role's usual pPr, and
+    each text run the firm's usual rPr for that pPr (format_signature.nearest); True when anything changed. A
+    role the check's examples split on is left as drafted, and so is a property naming a style the draft does
+    not define."""
+    changed = False
+    for p, para in fc.roles(root, styles, whole=True):
+        pool = firm.paras.get(para.role)
+        if not pool or para.role in split:
+            continue  # unseen in the examples, or theirs split evenly: held by the library step
+        psig = fs.signature(p.find(f"{_W}pPr"))
+        best = None if fs.same(psig, pool) else fs.nearest(psig, pool, lambda s: _defined(firm.p_made[s], styles))
+        if best is not None:
+            _replace(p, "pPr", firm.p_made[best], P_ORDER)
+            psig, changed = best, True
+        runs = firm.runs[para.role].get(psig) or Counter()
+        for r in fs.text_runs(p):
+            rsig = fs.signature(r.find(f"{_W}rPr"))
+            got = None if fs.same(rsig, runs) else fs.nearest(rsig, runs, lambda s: _defined(firm.r_made[s], styles))
+            if got is not None:
+                _replace(r, "rPr", firm.r_made[got], R_ORDER)
+                changed = True
+    return changed
+
+
+def _defined(props: ElementTree.Element | None, styles: fc.Styles) -> bool:
+    """Whether every style ``props`` names is one the draft's own styles define."""
+    named = [] if props is None else [el.get(f"{_W}val") for el in props if el.tag in (f"{_W}pStyle", f"{_W}rStyle")]
+    return all(n in styles.by_id for n in named)
+
+
+def _replace(el: ElementTree.Element, tag: str, made: ElementTree.Element | None, order: tuple[str, ...]) -> None:
+    """``el``'s pPr or rPr made the firm's: a copy of ``made`` in Word's namespace only, with what the draft
+    keeps of its own (format_signature.KEEP: a section break, numbering, tracked changes, proofing)."""
+    old = el.find(f"{_W}{tag}")
+    kept = [c for c in old if c.tag[len(_W) :] in fs.KEEP] if old is not None else []
+    new = ElementTree.Element(f"{_W}{tag}")
+    for child in made if made is not None else []:
+        if child.tag.startswith(_W) and child.tag[len(_W) :] not in fs.KEEP:
+            new.append(_ours(copy.deepcopy(child)))
+    for child in kept:
+        _place(new, child, order)
+    if old is not None:
+        el.remove(old)
+    if len(new):
+        el.insert(0, new)
+
+
+def _ours(el: ElementTree.Element) -> ElementTree.Element:
+    """``el`` with only Word's own namespace, attributes and children: no prefix the draft may not declare."""
+    for key in [k for k in el.attrib if k.startswith("{") and not k.startswith(_W)]:
+        del el.attrib[key]
+    for child in [c for c in el if not c.tag.startswith(_W)]:
+        el.remove(child)
+    for child in el:
+        _ours(child)
+    return el
+
+
+# -- writing the values the check reads ---------------------------------------------------------------------
 
 
 def _format(root: ElementTree.Element, styles: fc.Styles, firm: fc.Firm) -> bool:
@@ -126,7 +189,7 @@ def _format(root: ElementTree.Element, styles: fc.Styles, firm: fc.Firm) -> bool
         if role in split:
             continue  # the library step holds the job: SMD's call, never code's guess
         if (role, fc.SPACING) in firm.settled:
-            changed |= _layout(members, styles, firm, role)
+            changed |= _spacing(members, firm, role)
         if (role, fc.UNDERLINE) in firm.settled:
             changed |= _underline(members, firm, role)
     return changed
@@ -139,7 +202,8 @@ def _targets(members: list[Any], values: list[Any], want: Any, strict: bool) -> 
     return [m for m, v in zip(members, values, strict=True) if v != want and (strict or v == usual)]
 
 
-def _layout(members: list[tuple[ElementTree.Element, fc.Para]], styles: fc.Styles, firm: fc.Firm, role: str) -> bool:
+def _spacing(members: list[tuple[ElementTree.Element, fc.Para]], firm: fc.Firm, role: str) -> bool:
+    """The line spacing the check reads, where the signature step left a paragraph unlike it."""
     strict = role in fc.STRICT
     lines = firm.settled[(role, fc.SPACING)]
     shape = firm.layout.get(role, {})
@@ -152,29 +216,7 @@ def _layout(members: list[tuple[ElementTree.Element, fc.Para]], styles: fc.Style
         spacing = _child(_props(p, "pPr"), "spacing", P_ORDER)
         spacing.set(f"{_W}line", str(line))
         spacing.set(f"{_W}lineRule", rule)
-    current = [fc.layout_of(p, styles) for p in paras]
-    changed = bool(hits)
-    for name in ("before", "after", "left", "right", "first", "jc"):
-        if name not in shape:
-            continue  # the examples split on it: left as drafted, never checked
-        for p in _targets(paras, [c[name] for c in current], shape[name], strict):
-            _write(p, name, shape[name])
-            changed = True
-    return changed
-
-
-def _write(p: ElementTree.Element, name: str, value: str) -> None:
-    if name == "first":  # one property: a first line indent, or a hanging one when negative
-        ind = _child(_props(p, "pPr"), "ind", P_ORDER)
-        for attr in ("firstLine", "hanging", "firstLineChars", "hangingChars"):
-            ind.attrib.pop(f"{_W}{attr}", None)
-        ind.set(f"{_W}{'hanging' if value.startswith('-') else 'firstLine'}", value.lstrip("-"))
-        return
-    tag, attr, overriding = _WRITES[name]
-    el = _child(_props(p, "pPr"), tag, P_ORDER)
-    for other in overriding:
-        el.attrib.pop(f"{_W}{other}", None)
-    el.set(f"{_W}{attr}", value)
+    return bool(hits)
 
 
 def _underline(members: list[tuple[ElementTree.Element, fc.Para]], firm: fc.Firm, role: str) -> bool:
@@ -201,16 +243,21 @@ def _child(parent: ElementTree.Element, tag: str, order: tuple[str, ...]) -> Ele
     found = parent.find(f"{_W}{tag}")
     if found is not None:
         return found
-    rank = order.index(tag)
+    return _place(parent, ElementTree.Element(f"{_W}{tag}"), order)
+
+
+def _place(parent: ElementTree.Element, child: ElementTree.Element, order: tuple[str, ...]) -> ElementTree.Element:
+    """``child`` inserted into ``parent`` in the place ``order`` gives it."""
+    name = child.tag[len(_W) :]
+    rank = order.index(name) if name in order else len(order)
     at = len(parent)
-    for i, child in enumerate(parent):
-        name = child.tag[len(_W) :] if child.tag.startswith(_W) else ""
-        if name in order and order.index(name) > rank:
+    for i, other in enumerate(parent):
+        mine = other.tag[len(_W) :] if other.tag.startswith(_W) else ""
+        if mine in order and order.index(mine) > rank:
             at = i
             break
-    made = ElementTree.Element(f"{_W}{tag}")
-    parent.insert(at, made)
-    return made
+    parent.insert(at, child)
+    return child
 
 
 # -- writing the part back -------------------------------------------------------------------------------

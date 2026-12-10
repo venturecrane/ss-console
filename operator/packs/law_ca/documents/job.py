@@ -49,7 +49,7 @@ from typing import Any
 
 from packs.law_ca.discovery import companion
 from packs.law_ca.discovery import exhibits as draft_exhibits
-from packs.law_ca.documents import briefs, code_checks, format_apply, format_check, second_look
+from packs.law_ca.documents import briefs, code_checks, format_apply, format_check, format_signature, second_look
 from packs.law_ca.documents.revise import flow as revise_flow
 from workrunner.api import MAX_KEPT_BYTES, Ask, CheckVerdict, Ctx, Done, KeptRef, NeedHelp, Outcome, Retry
 
@@ -434,6 +434,8 @@ class Job:
         # Every kind's Word files keep the firm's spacing and underline by role (format_check).
         examples = format_check.references(_examples_dir(ctx))
         found += format_check.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
+        # and every paragraph's own pPr and rPr is one the firm writes for that kind of paragraph, to the end.
+        found += format_signature.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
         if self.spec.code_check is not None:
             said = (ctx.inputs()["ask"], self._answers(ctx))
             found += self.spec.code_check(

@@ -141,10 +141,6 @@ def parse(data: bytes | None) -> ElementTree.Element | None:
         return None
 
 
-def _xml(parts: zipfile.ZipFile, name: str) -> ElementTree.Element | None:
-    return parse(part(parts, name))
-
-
 def styles_of(root: ElementTree.Element | None) -> Styles:
     out = Styles()
     if root is None:
@@ -282,36 +278,52 @@ def _body_paragraphs(el: ElementTree.Element) -> Iterator[ElementTree.Element]:
 
 def paragraphs(data: bytes) -> list[Para] | None:
     """Each body paragraph that has a role, in order; None when ``data`` is not a readable Word file."""
-    read = _read(data)
+    read = read_word(data)
     return None if read is None else [para for _p, para in roles(read[0], read[1])]
 
 
-def _read(data: bytes) -> tuple[ElementTree.Element, Styles] | None:
+def read_word(data: bytes) -> tuple[ElementTree.Element, Styles] | None:
     """A Word file's document part and its styles, or None when it is not a readable Word file."""
     try:
         parts = zipfile.ZipFile(io.BytesIO(data))
     except (zipfile.BadZipFile, OSError):
         return None
-    root = _xml(parts, "word/document.xml")
+    root = parse(part(parts, "word/document.xml"))
     if root is None or root.find(f"{_W}body") is None:
         return None
-    return root, styles_of(_xml(parts, "word/styles.xml"))
+    return root, styles_of(parse(part(parts, "word/styles.xml")))
 
 
-def roles(root: ElementTree.Element, styles: Styles) -> list[tuple[ElementTree.Element, Para]]:
+#: The roles of the whole-document walk (format_signature.py) the item walk leaves out: an empty paragraph,
+#: and every paragraph from the closing on (the signature and the attorney's block), by its own role.
+BLANK, CLOSED = "blank paragraphs", "closing "
+
+
+def roles(root: ElementTree.Element, styles: Styles, whole: bool = False) -> list[tuple[ElementTree.Element, Para]]:
     """Each body paragraph of a parsed document part that has a role, with its role, in order: the one role
-    walk the check and the code that writes the firm's formatting (format_apply.py) both use."""
+    walk the check and the code that writes the firm's formatting (format_apply.py) both use. ``whole`` gives
+    every body paragraph a role: an empty one BLANK, and each from the closing on its role after CLOSED."""
     body = root.find(f"{_W}body")
     out: list[tuple[ElementTree.Element, Para]] = []
     if body is None:
         return out
-    item, under = "", ""
+    item, under, closed = "", "", ""
     for p in _body_paragraphs(body):
         text = "".join(t for _r, t in _runs(p))
         if not text.strip():
+            if whole:
+                out.append((p, Para(closed + BLANK, item, spacing_of(p, styles), None)))
             continue
         if CLOSING.match(text):
-            break
+            if not whole:
+                break
+            closed, under, item = CLOSED, "", "the closing"
+        if closed:
+            caps = _in_capitals(text)
+            item = " ".join(text.split())[:60] if caps else "the closing"
+            role = closed + (CAPS_HEADING if caps else "text")
+            out.append((p, Para(role, item, spacing_of(p, styles), None)))
+            continue
         head = HEADING.match(text) or NUMBERED.match(text)
         level = None if head else _level(p, styles)
         if head:
@@ -381,7 +393,7 @@ def firm_uses(examples: Iterable[bytes]) -> Firm:
     votes: dict[tuple[str, str], Counter[Any]] = {}
     shapes: dict[tuple[str, str], Counter[str]] = {}
     for data in examples:
-        read = _read(data)
+        read = read_word(data)
         walked = roles(*read) if read is not None else []
         for key, value in _uses([para for _p, para in walked]).items():
             votes.setdefault(key, Counter())[value] += 1

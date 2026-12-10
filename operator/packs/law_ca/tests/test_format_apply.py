@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 
-from packs.law_ca.documents import format_apply, format_check, job
+from packs.law_ca.documents import format_apply, format_check, format_signature, job
 from packs.law_ca.tests import revise_support as rs
 from packs.law_ca.tests import test_format_check as fc
 
@@ -77,7 +77,7 @@ def _walk(data: bytes) -> list[tuple[ElementTree.Element, format_check.Para]]:
 def test_a_draft_in_the_frame_bases_formatting_comes_out_as_the_firms_and_passes_the_check() -> None:
     firm = format_check.firm_uses([EXAMPLE])
     assert format_check.findings("R.docx", DRAFT, firm)  # as drafted, it is held
-    out = format_apply.apply(DRAFT, firm)
+    out = format_apply.written(DRAFT, [EXAMPLE])
     assert format_check.findings("R.docx", out, firm) == []
     styles = format_check.styles_of(ElementTree.fromstring(_parts(out)["word/styles.xml"]))
     for p, para in _walk(out):
@@ -89,23 +89,21 @@ def test_a_draft_in_the_frame_bases_formatting_comes_out_as_the_firms_and_passes
         if para.role in format_check.HEADINGS:
             runs = list(p.iter(f"{W}r"))
             assert len(runs) == (2 if para.role == format_check.REQUEST_HEADING else 1)
-            assert all(r.find(f"{W}rPr/{W}u").get(f"{W}val") == "single" for r in runs)
-            assert runs[0].find(f"{W}rPr/{W}b") is not None  # the run's own bold is kept
-            # Word's order inside the properties: the style first, then spacing; underline after bold.
-            tags = [c.tag for c in p.find(f"{W}pPr")]
-            assert tags.index(f"{W}pStyle") < tags.index(f"{W}spacing")
-            assert [c.tag for c in runs[0].find(f"{W}rPr")] == [f"{W}b", f"{W}u"]
+            # exactly the firm's: its underline, and not the drafter's bold or the base's style and space after
+            assert all([c.tag for c in r.find(f"{W}rPr")] == [f"{W}u"] for r in runs)
+            assert p.find(f"{W}pPr/{W}pStyle") is None and p.find(f"{W}pPr/{W}keepNext") is not None
+    assert format_signature.findings("R.docx", out, format_signature.shapes([EXAMPLE])) == []
 
 
 def test_every_word_is_the_same_in_the_same_order() -> None:
-    out = format_apply.apply(DRAFT, format_check.firm_uses([EXAMPLE]))
+    out = format_apply.written(DRAFT, [EXAMPLE])
     assert out != DRAFT and _texts(out) == _texts(DRAFT)
 
 
 def test_a_role_the_examples_split_on_is_left_as_drafted_and_holds_the_job(tmp_path: Path) -> None:
     firm = format_check.firm_uses([EXAMPLE, SPLIT])
     assert (format_check.REQUEST_TEXT, format_check.SPACING) in firm.unsettled
-    out = format_apply.apply(DRAFT, firm)
+    out = format_apply.written(DRAFT, [EXAMPLE, SPLIT])
     before, after = _walk(DRAFT), _walk(out)
     assert [para.role for _p, para in before] == [para.role for _p, para in after]
     for (p0, para), (p1, _same) in zip(before, after, strict=True):
@@ -126,7 +124,7 @@ def test_a_role_the_examples_split_on_is_left_as_drafted_and_holds_the_job(tmp_p
 
 def test_every_other_part_is_byte_identical_and_the_roots_declarations_are_kept() -> None:
     before = _parts(DRAFT)
-    after = _parts(format_apply.apply(DRAFT, format_check.firm_uses([EXAMPLE])))
+    after = _parts(format_apply.written(DRAFT, [EXAMPLE]))
     assert list(after) == list(before) and after["word/document.xml"] != before["word/document.xml"]
     assert {k: v for k, v in after.items() if k != "word/document.xml"} == {
         k: v for k, v in before.items() if k != "word/document.xml"
@@ -142,9 +140,9 @@ def test_every_other_part_is_byte_identical_and_the_roots_declarations_are_kept(
 
 def test_a_file_already_the_firms_or_unreadable_or_with_no_examples_is_returned_as_it_was() -> None:
     firm = format_check.firm_uses([EXAMPLE])
-    assert format_apply.apply(EXAMPLE, firm) == EXAMPLE
-    assert format_apply.apply(b"not a word file", firm) == b"not a word file"
-    assert format_apply.apply(DRAFT, format_check.firm_uses([])) == DRAFT
+    assert format_apply.written(EXAMPLE, [EXAMPLE]) == EXAMPLE
+    assert format_apply.written(b"not a word file", [EXAMPLE]) == b"not a word file"
+    assert format_apply.written(DRAFT, []) == DRAFT
 
 
 def test_a_part_code_cannot_write_back_exactly_is_left_for_the_check_to_hold() -> None:
@@ -158,7 +156,7 @@ def test_a_part_code_cannot_write_back_exactly_is_left_for_the_check_to_hold() -
             if info.filename == "word/document.xml":
                 part = part.replace(b"<w:document ", b'<w:document xmlns:ns5="urn:x" ns5:k="1" ', 1)
             z.writestr(info, part)
-    assert format_apply.apply(out.getvalue(), format_check.firm_uses([EXAMPLE])) == out.getvalue()
+    assert format_apply.written(out.getvalue(), [EXAMPLE]) == out.getvalue()
 
 
 # -- in the job: written by code after every draft run, so the check finds nothing to send back ----------
