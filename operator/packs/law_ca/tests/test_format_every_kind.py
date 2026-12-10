@@ -15,6 +15,7 @@ from typing import Any
 from packs.law_ca.documents import format_check, job
 from packs.law_ca.tests import revise_support as rs
 from packs.law_ca.tests.test_document_job import Ctx
+from packs.law_ca.tests.test_format_check import _unwritable
 from workrunner.core.registry import load_plugin
 
 KINDS = Path(__file__).resolve().parents[1] / "kinds"
@@ -132,17 +133,26 @@ def _through(ctx: Ctx) -> Any:
     return j.run_step("check", ctx)
 
 
-def test_a_memo_draft_unlike_its_example_goes_back_and_is_filed_once_like_it(tmp_path: Path) -> None:
+def test_a_memo_draft_unlike_its_example_is_given_the_firms_formatting_by_code_and_filed(tmp_path: Path) -> None:
     ctx = _memo_ctx(tmp_path, MEMO_FRAME_DRAFT, MEMO_KEPT)
-    assert isinstance(_through(ctx), job.Done)
-    assert "level 1 headings" in ctx.brief_of["redraft"]
+    checked = _through(ctx)
+    assert isinstance(checked, job.Done) and "redraft" not in ctx.brief_of
+    (filed,) = checked.result["documents"]
+    firm = format_check.firm_uses([MEMO_EXAMPLE])
+    assert format_check.findings("Memo.docx", ctx.kept(filed), firm) == []
     assert "examples-1 Memo on coverage.docx" in ctx.brief_of["draft"]
     assert "examples-1 Memo on coverage.docx" in ctx.brief_of["check"]
     assert "pPr" in ctx.brief_of["draft"]
 
 
+def test_a_memo_draft_code_cannot_format_goes_back_and_is_filed_once_like_it(tmp_path: Path) -> None:
+    ctx = _memo_ctx(tmp_path, _unwritable(MEMO_FRAME_DRAFT), MEMO_KEPT)
+    assert isinstance(_through(ctx), job.Done)
+    assert "level 1 headings" in ctx.brief_of["redraft"]
+
+
 def test_a_memo_draft_still_unlike_its_example_is_held_with_nothing_filed(tmp_path: Path) -> None:
-    ctx = _memo_ctx(tmp_path, MEMO_FRAME_DRAFT, MEMO_FRAME_DRAFT)
+    ctx = _memo_ctx(tmp_path, _unwritable(MEMO_FRAME_DRAFT), _unwritable(MEMO_FRAME_DRAFT))
     checked = _through(ctx)
     assert isinstance(checked, job.NeedHelp) and checked.stop_code == format_check.CODE and ctx.effects == []
 
