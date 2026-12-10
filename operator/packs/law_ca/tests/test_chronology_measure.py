@@ -184,6 +184,22 @@ def test_a_visit_longer_than_its_share_is_taken_by_a_run_of_whole_chunks_and_nam
     assert MR.chunks_taken(chunks[:2], MR.VISIT_PAGES, random.Random(3)) == (["c0", "c1"], False)
 
 
+def test_a_visit_too_large_to_show_whole_keeps_exactly_the_rows_citing_a_page_taken() -> None:
+    """A Row's cites are (file id, file name, page): a partial visit keeps the rows citing a page the readers
+    see, matched on file name and page (2026-12-09: the 2-part unpacking failed every visit over 48 pages)."""
+    from packs.law_ca.chronology.facts.rows import Row
+
+    pages = 60  # five chunks of twelve: over VISIT_PAGES, so the visit is partial
+    packet = "=== FILE: chart.pdf (fileId F1) ===\n" + "\n".join(f"[p.{n}] note {n}" for n in range(1, pages + 1))
+    rows = [Row(f"r{n}", "dx", f"fact {n}", False, (("F1", "chart.pdf", n),)) for n in range(1, pages + 1)]
+    rows.append(Row("other", "dx", "elsewhere", False, (("F2", "other.pdf", 1),)))
+    hd = measure.FW.Headings(())
+    v = MR.take_visit("v1", {"v1": "01/02/2026\nClinic"}, rows, [packet], hd, 0, random.Random(5))
+    assert v.partial and 0 < len(v.pages()) <= MR.VISIT_PAGES
+    kept = {r.id for r in rows if any((f, p) in v.pages() for _i, f, p in r.cites)}
+    assert v.rows == len(kept) == len(v.pages()), "exactly the rows citing a taken page"
+
+
 def test_the_round_seed_comes_from_the_jobs_own_rows() -> None:
     merged = {"rows": {"sha256": "ab" * 32}}
     assert MR.seed(merged, "1") == MR.seed(merged, "1") != MR.seed(merged, "2")
