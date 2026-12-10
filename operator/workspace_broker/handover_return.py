@@ -1,0 +1,347 @@
+"""The hand-over's return, seat side (docs/plans/job-runner/workspace-handoff.md, sections 4 and 5).
+
+The firm's workspace takes an open hand-over row (``handover.py``), does the work, and reports back here
+through four root-only verbs, each run by root's ``jobs.handover_seat`` command, which the workspace
+driver calls over the seat's own ssh (``workrunner_adapters/seat_calls.py``):
+
+* ``handover_row``: one open hand-over row with what the workspace lays out as inputs: the request
+  email's id, the matter, the stop, the deadline, the envelope the seat recorded (the request's own
+  words, as the refused job's envelope holds them) and the documents the thread's jobs delivered
+  (``DraftingLedger.proven_files``). A row not open, or not the workspace's, is refused.
+* ``handover_deliver``: the row delivered (recorded in ``handover_deliveries``, no audit row of its own:
+  the reply's ``REPLY_BINDING`` rows and the closed owed row are the record). The filed documents (each read back by id on the matter,
+  with its sha256) or an answer's checked sentences, put in code's fixed words
+  (``handover_reply.compose``), are recorded in ``handover_deliveries`` and the row is closed. The
+  reply then goes out once, in code, through the broker's own ``job_note_send`` (no model, no gateway
+  turn) under the bound-reply claim as kind ``handover_job`` (``reply_binding.py``; this module's
+  :class:`HandoverLedger` marks it). A row another route
+  delivered meanwhile (closed) answers ``already_delivered``; nothing is recorded twice.
+* ``handover_end``: the workspace could not: the row ends could-not with one code of the closed list
+  (``handover.COULD_NOT``), goes back to SMD and pages (``handover.end_could_not``). What the agent saw
+  never reaches the seat: only the code.
+* ``handover_stop_open``: row g. A workspace RECIPE job that ended on a stop its kind declares
+  ``handover = true`` opens a hand-over row naming the job, when the seat has ``job_stopped`` on. A job
+  of the general kind (``as_asked``) never opens one, so a hand-over can never hand over again.
+
+Ids and codes only in every audit row (Law 15).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from typing import Any, Callable
+
+from . import handover, handover_reply
+from .audit_ledger import _iso_utc
+from .broker_context import BrokerContext
+
+CREATE_SQL = (
+    "CREATE TABLE IF NOT EXISTS handover_deliveries ("
+    "owed_id TEXT PRIMARY KEY, delivered_at TEXT NOT NULL, form TEXT NOT NULL, files_json TEXT NOT NULL, "
+    "text TEXT NOT NULL, reply_sent_at TEXT, reply_key TEXT)"
+)
+_ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
+_SHA = re.compile(r"^[0-9a-f]{64}$")
+_KIND = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+VERBS: tuple[str, ...] = ("handover_row", "handover_deliver", "handover_end", "handover_stop_open")
+
+
+class Refused(ValueError):
+    """The call cannot be done; ``code`` says why, and nothing was written."""
+
+    def __init__(self, code: str, why: str) -> None:
+        super().__init__(f"{code}: {why}")
+        self.code = code
+
+
+def _connect(db_path: str) -> sqlite3.Connection:
+    from . import smd_owed
+
+    conn = smd_owed._connect(db_path)
+    conn.execute(CREATE_SQL)
+    return conn
+
+
+def _owed_id(value: Any) -> str:
+    text = str(value or "")
+    if not _ULID.match(text):
+        raise Refused("bad_id", "the row is named by its id")
+    return text
+
+
+def _envelope(raw: Any) -> dict[str, Any]:
+    try:
+        found = json.loads(raw) if raw else {}
+    except ValueError:
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def _delivered_files(db_path: str, env: dict[str, Any]) -> list[dict[str, Any]]:
+    """The documents the thread's delivered job filed, as the ledger proved them; [] when none or unread."""
+    job = str(env.get("revise_of") or env.get("job_id") or "")
+    if not _ULID.match(job):
+        return []
+    from .drafting_ledger import DraftingLedger
+
+    try:
+        return DraftingLedger(db_path, "").proven_files(job) or []
+    except (sqlite3.Error, OSError, ValueError, TypeError):
+        return []
+
+
+def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
+    """The open hand-over row the workspace works from. Refused unless open and the workspace's."""
+    conn = _connect(db_path)
+    try:
+        row = conn.execute("SELECT * FROM smd_owed WHERE id = ?", (_owed_id(owed_id),)).fetchone()
+    finally:
+        conn.close()
+    if row is None or not row["reason"]:
+        raise Refused("no_such_row", "there is no hand-over row with that id")
+    if row["closed_at"] is not None:
+        raise Refused("already_delivered", "the row is closed")
+    if row["taker"] != handover.TAKER_WORKSPACE:
+        raise Refused("not_the_workspaces", "the row went back to SMD")
+    env = _envelope(row["envelope_json"])
+    return {
+        "id": row["id"],
+        "kind": row["kind"],
+        "reason": row["reason"],
+        "refusal_code": row["refusal_code"],
+        "request_ref": row["request_ref"],
+        "document_class": row["document_class"],
+        "matter_number": row["matter_number"],
+        "deadline_at": row["deadline_at"],
+        "envelope": env,
+        "delivered": _delivered_files(db_path, env),
+    }
+
+
+def _files(raw: Any) -> list[dict[str, Any]]:
+    out = []
+    for f in raw if isinstance(raw, list) else []:
+        if not isinstance(f, dict) or not str(f.get("file_id") or "").strip():
+            raise Refused("unproven_filing", "every filed document carries the file id it was read back under")
+        size = f.get("bytes")
+        if not isinstance(size, int) or isinstance(size, bool) or size <= 0 or not _SHA.match(str(f.get("sha256"))):
+            raise Refused("unproven_filing", "every filed document carries its read-back size and sha256")
+        out.append(
+            {
+                "file_id": str(f["file_id"]),
+                "name": str(f.get("name") or ""),
+                "bytes": size,
+                "sha256": str(f["sha256"]),
+                **({"revises": str(f["revises"])} if f.get("revises") else {}),
+            }
+        )
+    return out
+
+
+def deliver(
+    db_path: str, append: Callable[[dict[str, Any]], Any] | None, owed_id: str, form: str, files: Any, answer: Any
+) -> dict[str, Any]:
+    """Record the row delivered and close it, once. Raises Refused; ``already_delivered`` is an answer."""
+    owed_id = _owed_id(owed_id)
+    proven = _files(files)
+    if form != "answer" and not proven:
+        raise Refused("nothing_filed", "a document delivery files at least one document")
+    try:
+        text = handover_reply.compose(form, proven, answer if isinstance(answer, list) else [])
+    except handover_reply.Unworded as exc:
+        raise Refused("unworded", str(exc)) from exc
+    conn = _connect(db_path)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT closed_at, taker, reason FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
+        if row is None or not row["reason"]:
+            conn.rollback()
+            raise Refused("no_such_row", "there is no hand-over row with that id")
+        if row["closed_at"] is not None:
+            conn.rollback()
+            return {"ok": True, "delivered": False, "code": "already_delivered"}
+        if row["taker"] != handover.TAKER_WORKSPACE:
+            conn.rollback()
+            raise Refused("not_the_workspaces", "the row went back to SMD")
+        now = _iso_utc()
+        conn.execute(
+            "INSERT INTO handover_deliveries (owed_id, delivered_at, form, files_json, text) VALUES (?,?,?,?,?)",
+            (owed_id, now, form, json.dumps(proven, sort_keys=True), text),
+        )
+        conn.execute(
+            "UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE id = ?", (now, "handover_delivered", owed_id)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True, "delivered": True}
+
+
+def open_stop(
+    db_path: str,
+    append: Callable[[dict[str, Any]], Any] | None,
+    *,
+    job_id: str,
+    kind: str,
+    stop_code: str,
+    request_ref: str,
+    matter_number: str = "",
+    handover_declared: bool = False,
+) -> bool:
+    """Row g: a workspace recipe job's declared stop opens a hand-over row. False when not admitted."""
+    from . import smd_owed
+
+    if kind == handover.GENERAL_KIND or not handover_declared or not _KIND.match(kind):
+        return False
+    if not _ULID.match(job_id) or not request_ref:
+        return False
+    detail = f"{kind} job {job_id} for matter {matter_number or '(none named)'} stopped on the workspace: {stop_code}"
+    return smd_owed.record(
+        db_path,
+        append,
+        handover.KIND_WORKSPACE_STOPPED,
+        request_ref,
+        detail,
+        page=False,
+        document_class=kind,
+        matter_number=matter_number,
+        refusal_code=stop_code,
+        envelope={"job_id": job_id, "kind": kind},
+    )
+
+
+class HandoverLedger:
+    """The bound reply's view of a hand-over (``reply_binding`` kind ``handover_job``): one row per
+    delivered hand-over, its reply marked once."""
+
+    def __init__(self, db_path: str) -> None:
+        self.db_path = db_path
+
+    def read(self, owed_id: str) -> dict[str, Any] | None:
+        conn = _connect(self.db_path)
+        try:
+            row = conn.execute(
+                "SELECT o.id, o.request_ref, o.matter_number, o.taker, o.closed_at, d.form, d.text, d.files_json, "
+                "d.delivered_at, d.reply_sent_at, d.reply_key FROM smd_owed o LEFT JOIN handover_deliveries d ON d.owed_id = o.id "
+                "WHERE o.id = ? AND o.reason != ''",
+                (owed_id,),
+            ).fetchone()
+        finally:
+            conn.close()
+        if row is None:
+            return None
+        delivered = row["text"] is not None
+        return {
+            "id": row["id"],
+            # Never "held": a held row is replyable on other lanes; a hand-over back with SMD has no reply.
+            "state": "delivered" if delivered else ("could_not" if row["taker"] == handover.TAKER_SMD else "running"),
+            "attempt": 1,
+            "request_ref": row["request_ref"],
+            # No requester column: the reply goes to the sender of the email the seat recorded
+            # (reply_binding reads it from the mailbox and still holds it to inbound_allow_from).
+            "requester": "",
+            "matter_number": row["matter_number"],
+            "form": row["form"],
+            "text": row["text"] or "",
+            "reply_sent_at": row["reply_sent_at"],
+            # A reply this mailbox sent in the thread after the delivery refuses the bound one
+            # (thread_answered.after_finish): a person already answered.
+            "updated_at": row["delivered_at"] or "",
+        }
+
+    def mark_replied(self, owed_id: str, key: str = "reply") -> bool:
+        conn = _connect(self.db_path)
+        try:
+            cur = conn.execute(
+                "UPDATE handover_deliveries SET reply_sent_at = ?, reply_key = ? WHERE owed_id = ? AND "
+                "(reply_key IS NULL OR reply_key != ?)",
+                (_iso_utc(), key, owed_id, key),
+            )
+            conn.commit()
+            return cur.rowcount == 1
+        finally:
+            conn.close()
+
+    def unmark_replied(self, owed_id: str, key: str) -> None:
+        conn = _connect(self.db_path)
+        try:
+            conn.execute(
+                "UPDATE handover_deliveries SET reply_sent_at = NULL, reply_key = NULL WHERE owed_id = ? AND reply_key = ?",
+                (owed_id, key),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+
+# -- the verbs (root only) ---------------------------------------------------------------------------
+
+
+def _db(broker: BrokerContext) -> str:
+    if not broker.audit_db_path:
+        raise ValueError("no audit database on this broker")
+    return str(broker.audit_db_path)
+
+
+def _append(broker: BrokerContext) -> Callable[[dict[str, Any]], Any] | None:
+    return broker.ledger.append if broker.ledger is not None else None
+
+
+def _answer(fn: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    try:
+        return fn()
+    except Refused as exc:
+        return {"ok": False, "error": exc.code}
+
+
+def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:
+    db = _db(broker)
+    if action == "handover_row":
+        return _answer(lambda: {"ok": True, "row": read_row(db, str(request.get("owed_id") or ""))})
+    if action == "handover_deliver":
+        return _answer(
+            lambda: deliver(
+                db,
+                _append(broker),
+                str(request.get("owed_id") or ""),
+                str(request.get("form") or ""),
+                request.get("files"),
+                request.get("answer"),
+            )
+        )
+    if action == "handover_end":
+        code = str(request.get("code") or "")
+        if code not in handover.COULD_NOT or code == "deadline":
+            return {"ok": False, "error": "not_a_could_not_code"}
+        return _answer(
+            lambda: {
+                "ok": True,
+                "ended": handover.end_could_not(db, _append(broker), _owed_id(request.get("owed_id")), code),
+            }
+        )
+    if action == "handover_stop_open":
+        opened = open_stop(
+            db,
+            _append(broker),
+            job_id=str(request.get("job_id") or ""),
+            kind=str(request.get("kind") or ""),
+            stop_code=str(request.get("stop_code") or ""),
+            request_ref=str(request.get("request_ref") or ""),
+            matter_number=str(request.get("matter_number") or ""),
+            handover_declared=request.get("handover") is True,
+        )
+        return {"ok": True, "opened": opened}
+    raise ValueError(f"unknown hand-over verb {action}")
+
+
+__all__ = [
+    "VERBS",
+    "HandoverLedger",
+    "Refused",
+    "deliver",
+    "open_stop",
+    "read_row",
+    "verb",
+]

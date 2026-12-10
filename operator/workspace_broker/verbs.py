@@ -63,6 +63,7 @@ from . import (
     casefile_verbs,
     delivery_proof,
     handover,
+    handover_return,
     help_signals,
     job_notes,
     job_measures,
@@ -235,6 +236,11 @@ VERBS: tuple[Verb, ...] = (
     Verb("smd_owed_open", ROOT_OR_AGENT, smd_owed.open_verb),
     # The hand-over's clock on the seat: each lane daemon's tick ends rows past their deadline (handover.py).
     Verb("handover_sweep", _only(ROOT), handover.sweep_verb),
+    # The hand-over's return from the firm's workspace (handover_return.py): root's jobs.handover_seat.
+    Verb("handover_row", _only(ROOT), handover_return.verb),
+    Verb("handover_deliver", _only(ROOT), handover_return.verb),
+    Verb("handover_end", _only(ROOT), handover_return.verb),
+    Verb("handover_stop_open", _only(ROOT), handover_return.verb),
     # ss#2614 routine 11; compound gates per medchron_verbs.py.
     Verb("medchron_job_submit", GATEWAY_OR_ROOT, _medchron),
     Verb("medchron_job_status", GATEWAY_ROOT_OR_AGENT, _medchron_status),

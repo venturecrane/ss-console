@@ -1,0 +1,299 @@
+"""The hand-over's return, seat side (``handover_return.py``, ``handover_reply.py``): the row the workspace
+reads, the delivery it records, the could-not it ends with, row g, and the one bound reply.
+
+Every value is invented.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from workspace_broker import bound_replies, fixed_wording, handover, handover_reply, handover_return, smd_owed
+from workspace_broker.reply_binding import BindingRefused
+from workspace_broker.tests.test_reply_binding import ADMIN, GRAPH_ID, FakeMailbox, _broker, _call, _send
+
+SHA = "a" * 64
+FILED = [{"file_id": "F-1", "name": "Brief (revised).docx", "bytes": 1200, "sha256": SHA, "revises": "F-0"}]
+ANSWER = [{"sentence": "The deposition is set for March 4.", "file_name": "Notice.pdf", "page": 2}]
+
+
+@pytest.fixture
+def switched(monkeypatch):
+    def on(*reasons: str) -> None:
+        monkeypatch.setattr(handover, "switched_on", lambda: frozenset(reasons))
+
+    return on
+
+
+@pytest.fixture
+def db(tmp_path):
+    pages: list[dict] = []
+
+    def append(row: dict) -> str:
+        pages.append({"type": row["action_type"], **json.loads(row["metadata"])})
+        return f"row{len(pages)}"
+
+    return str(tmp_path / "audit.db"), append, pages
+
+
+def _open(path: str, append, ref: str = GRAPH_ID, code: str = "prior_filed_by_smd") -> str:
+    env = {"request_ref": ref, "document_class": "mediation_brief", "matter": {"number": "900301"}}
+    assert smd_owed.owe_drafting(path, append, env, code) is True
+    conn = sqlite3.connect(path)
+    try:
+        return conn.execute("SELECT id FROM smd_owed WHERE request_ref = ?", (ref,)).fetchone()[0]
+    finally:
+        conn.close()
+
+
+def _row(path: str, owed: str) -> dict:
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    try:
+        return dict(conn.execute("SELECT * FROM smd_owed WHERE id = ?", (owed,)).fetchone())
+    finally:
+        conn.close()
+
+
+# -- the words ----------------------------------------------------------------------------------------
+
+
+def test_a_document_reply_is_one_fixed_sentence_naming_the_files() -> None:
+    assert handover_reply.compose("revision", FILED, []) == (
+        'The revised document is filed on the matter as a new version of the same file: "Brief (revised).docx".'
+    )
+    two = [*FILED, {**FILED[0], "name": "Exhibit A.pdf"}]
+    assert "documents are filed" in handover_reply.compose("new_document", two, [])
+
+
+def test_an_answer_is_its_checked_sentences_inside_a_fixed_frame() -> None:
+    text = handover_reply.compose("answer", [], ANSWER)
+    assert text.startswith(handover_reply.SENTENCES["answer_lead"])
+    assert '- The deposition is set for March 4. ("Notice.pdf", page 2)' in text
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    ["Could you send the notice?", "We cannot find the notice.", "I'm unable to open it.", "Let me look into that."],
+)
+def test_an_answer_sentence_that_asks_or_states_a_limit_is_refused(sentence: str) -> None:
+    """FALSIFIER: drop _LIMIT and a question or a limit reaches the firm as an answer."""
+    with pytest.raises(handover_reply.Unworded):
+        handover_reply.compose("answer", [], [{**ANSWER[0], "sentence": sentence}])
+
+
+def test_an_answer_sentence_without_its_page_or_a_document_reply_with_answer_words_is_refused() -> None:
+    with pytest.raises(handover_reply.Unworded):
+        handover_reply.compose("answer", [], [{**ANSWER[0], "page": 0}])
+    with pytest.raises(handover_reply.Unworded):
+        handover_reply.compose("revision", FILED, ANSWER)
+    with pytest.raises(handover_reply.Unworded):
+        handover_reply.compose("answer", FILED, ANSWER)
+
+
+# -- the row the workspace reads --------------------------------------------------------------------
+
+
+def test_the_workspace_reads_an_open_row_with_its_envelope(db, switched) -> None:
+    path, append, _ = db
+    switched("change_to_filed")
+    owed = _open(path, append)
+    row = handover_return.read_row(path, owed)
+    assert row["reason"] == "change_to_filed" and row["envelope"]["matter"]["number"] == "900301"
+    assert row["delivered"] == []
+
+
+def test_a_row_that_is_not_a_hand_over_or_went_back_to_smd_is_refused(db, switched) -> None:
+    path, append, _ = db
+    owed = _open(path, append)  # switched off: today's path, not a hand-over row
+    with pytest.raises(handover_return.Refused, match="no_such_row"):
+        handover_return.read_row(path, owed)
+    switched("change_to_filed")
+    owed = _open(path, append, ref="AAMkOTHERMESSAGE00002=")
+    assert handover.end_could_not(path, append, owed, "needs_firm_input") is True
+    with pytest.raises(handover_return.Refused, match="not_the_workspaces"):
+        handover_return.read_row(path, owed)
+
+
+# -- the delivery -----------------------------------------------------------------------------------
+
+
+def test_a_delivery_is_recorded_once_and_closes_the_row(db, switched) -> None:
+    """FALSIFIER: drop the closed_at check and a second delivery records twice."""
+    path, append, pages = db
+    switched("change_to_filed")
+    owed = _open(path, append)
+    assert handover_return.deliver(path, append, owed, "revision", FILED, []) == {"ok": True, "delivered": True}
+    assert _row(path, owed)["closed_why"] == "handover_delivered"
+    again = handover_return.deliver(path, append, owed, "revision", FILED, [])
+    assert again == {"ok": True, "delivered": False, "code": "already_delivered"}
+    assert smd_owed.open_items(path)["owed"] == []
+
+
+@pytest.mark.parametrize(
+    "files",
+    [[{**FILED[0], "file_id": ""}], [{**FILED[0], "sha256": "x"}], [{**FILED[0], "bytes": 0}], []],
+)
+def test_a_delivery_whose_filing_was_not_read_back_is_refused(db, switched, files) -> None:
+    path, append, _ = db
+    switched("change_to_filed")
+    owed = _open(path, append)
+    with pytest.raises(handover_return.Refused):
+        handover_return.deliver(path, append, owed, "new_document", files, [])
+    assert _row(path, owed)["closed_at"] is None
+
+
+def test_a_delivery_on_a_row_back_with_smd_is_refused(db, switched) -> None:
+    path, append, _ = db
+    switched("change_to_filed")
+    owed = _open(path, append)
+    handover.end_could_not(path, append, owed, "outside_the_file")
+    with pytest.raises(handover_return.Refused, match="not_the_workspaces"):
+        handover_return.deliver(path, append, owed, "revision", FILED, [])
+
+
+# -- could-not --------------------------------------------------------------------------------------
+
+
+def test_the_workspace_ends_a_row_could_not_with_a_listed_code_only(db, switched, monkeypatch) -> None:
+    path, append, pages = db
+    switched("change_to_filed")
+    owed = _open(path, append)
+
+    class Broker:
+        audit_db_path = path
+        ledger = type("L", (), {"append": staticmethod(append)})()
+
+    for bad in ("deadline", "i_saw_a_name", ""):
+        assert handover_return.verb(Broker(), "handover_end", {"owed_id": owed, "code": bad}, 0, 0)["ok"] is False
+    out = handover_return.verb(Broker(), "handover_end", {"owed_id": owed, "code": "legal_judgment_needed"}, 0, 0)
+    assert out == {"ok": True, "ended": True}
+    assert _row(path, owed)["taker"] == handover.TAKER_SMD
+    assert "could_not:legal_judgment_needed" in pages[-1]["detail"]
+
+
+# -- row g --------------------------------------------------------------------------------------------
+
+
+def _stop(path, append, **over) -> bool:
+    args = {
+        "job_id": "01JAAAAAAAAAAAAAAAAAAAAAAA",
+        "kind": "mediation_brief",
+        "stop_code": "section_unclear",
+        "request_ref": "<CArowg@mail.firm.example>",
+        "handover_declared": True,
+        **over,
+    }
+    return handover_return.open_stop(path, append, **args)
+
+
+def test_row_g_opens_for_a_declared_recipe_stop_with_job_stopped_on(db, switched) -> None:
+    path, append, _ = db
+    assert _stop(path, append) is False  # switched off
+    switched("job_stopped")
+    assert _stop(path, append) is True
+    (row,) = smd_owed.open_items(path)["owed"]
+    assert (row["kind"], row["reason"], row["refusal_code"]) == (
+        "workspace_job_stopped",
+        "job_stopped",
+        "section_unclear",
+    )
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"kind": "as_asked"},  # a hand-over never hands over again
+        {"handover_declared": False},
+        {"stop_code": "work_failed"},  # a runner code
+        {"stop_code": "gate_held"},  # never-list
+        {"stop_code": "allowance_spent"},
+        {"stop_code": "Not A Code"},
+    ],
+)
+def test_row_g_never_opens_for_the_general_kind_a_runner_code_or_a_never_code(db, switched, over) -> None:
+    """FALSIFIER: drop the GENERAL_KIND check and an as_asked ending opens another hand-over, looping."""
+    path, append, _ = db
+    switched("job_stopped")
+    assert _stop(path, append, **over) is False
+    assert smd_owed.open_items(path)["owed"] == []
+
+
+# -- the one bound reply -----------------------------------------------------------------------------
+
+
+def _delivered(tmp_path: Path, monkeypatch) -> str:
+    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({"could_not_reply"}))
+    path = str(tmp_path / "audit.db")
+    assert smd_owed.owe_not_fulfilled(path, lambda r: "row", GRAPH_ID, "looking_into") is True
+    conn = sqlite3.connect(path)
+    owed = conn.execute("SELECT id FROM smd_owed").fetchone()[0]
+    conn.close()
+    handover_return.deliver(path, None, owed, "answer", [], ANSWER)
+    return owed
+
+
+def test_a_delivered_hand_over_replies_once_in_code_words_to_the_emails_sender(tmp_path, monkeypatch) -> None:
+    owed = _delivered(tmp_path, monkeypatch)
+    box = FakeMailbox()
+    broker = _broker(tmp_path, box)
+    bound = _call(broker, "msgraph_reply_bind", {"kind": "handover_job", "job_id": owed})
+    assert bound["bound"] is True and bound["sender"] == ADMIN
+    (text,) = bound["fixed_wording"]
+    assert text.startswith(handover_reply.SENTENCES["answer_lead"]) and text.endswith("Thanks,")
+    _send(broker, {"kind": "handover_job", "job_id": owed})
+    assert bound_replies.claimed(broker.audit_db_path, f"handover_job:{owed}:1:delivered")
+    with pytest.raises(BindingRefused):
+        _send(_broker(tmp_path, box), {"kind": "handover_job", "job_id": owed})
+    assert len(box.replies()) == 1
+
+
+def test_a_hand_over_reply_in_other_words_is_refused_and_keeps_its_one_reply(tmp_path, monkeypatch) -> None:
+    owed = _delivered(tmp_path, monkeypatch)
+    box = FakeMailbox()
+    binding = {"kind": "handover_job", "job_id": owed}
+    with pytest.raises(BindingRefused):
+        _call(_broker(tmp_path, box), "msgraph_reply_bound", binding, payload={"comment": "Done."}, session_id="s")
+    assert box.replies() == []
+
+
+def test_an_undelivered_hand_over_has_no_reply(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({"could_not_reply"}))
+    path = str(tmp_path / "audit.db")
+    smd_owed.owe_not_fulfilled(path, lambda r: "row", GRAPH_ID, "looking_into")
+    conn = sqlite3.connect(path)
+    owed = conn.execute("SELECT id FROM smd_owed").fetchone()[0]
+    conn.close()
+    out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "handover_job", "job_id": owed})
+    assert out["bound"] is False
+    assert fixed_wording.render("handover_job", {"state": "running", "text": "x"}) == []
+
+
+def test_the_broker_sends_a_delivered_hand_overs_reply_in_code_once(tmp_path, monkeypatch) -> None:
+    """The seat's command calls ``job_note_send`` right after the delivery: no model, no gateway turn."""
+    owed = _delivered(tmp_path, monkeypatch)
+    box = FakeMailbox()
+    broker = _broker(tmp_path, box)
+    send = {"action": "job_note_send", "kind": "handover_job", "job_id": owed}
+    assert broker.handle(send, peer_pid=1, peer_uid=0)["outcome"] == "sent"
+    assert broker.handle(send, peer_pid=1, peer_uid=0)["outcome"] == "already_sent"
+    assert len(box.replies()) == 1
+
+
+def test_a_hand_over_back_with_smd_is_never_replied_to(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({"could_not_reply"}))
+    path = str(tmp_path / "audit.db")
+    smd_owed.owe_not_fulfilled(path, lambda r: "row", GRAPH_ID, "looking_into")
+    conn = sqlite3.connect(path)
+    owed = conn.execute("SELECT id FROM smd_owed").fetchone()[0]
+    conn.close()
+    handover.end_could_not(path, lambda r: "row", owed, "needs_firm_input")
+    box = FakeMailbox()
+    out = _broker(tmp_path, box).handle(
+        {"action": "job_note_send", "kind": "handover_job", "job_id": owed}, peer_pid=1, peer_uid=0
+    )
+    assert out["outcome"] == "not_owed" and box.replies() == []
