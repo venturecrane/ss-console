@@ -54,6 +54,15 @@ text = "After its revisions a document still shows Word markup as visible text, 
 [stops.internal_mark_in_file]
 text = "After its revisions a Word file still carries a mark of ours (our name, our domain, our tools or an internal id) in its text, a header, a field or the name of a style, shape or bookmark, so it was not filed."
 
+[stops.format_role_ambiguous]
+text = "The firm's finished examples split evenly on how one kind of paragraph is spaced or whether its headings are underlined, so nothing was drafted or spent: the hold names the kind of paragraph."
+
+[stops.format_differs]
+text = "After its revisions a document still spaces its paragraphs or underlines its headings unlike the firm's finished examples, so it was not filed."
+
+[stops.internal_id_in_text]
+text = "After its revisions a document still shows one of our own internal ids (a file id, a checksum or a job id) in its text, so it was not filed."
+
 # The revision path (documents/revise/flow.py): each a hold for SMD, nothing filed, no question to the firm.
 [stops.revise_not_pinned]
 text = "The revision request does not name, in words code can read, which part of the delivered document to change (an item number, a section heading, quoted words, the caption or an item added at the end), so nothing was changed or filed."
