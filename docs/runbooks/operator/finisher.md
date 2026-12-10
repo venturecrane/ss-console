@@ -288,7 +288,15 @@ Piece 0, the $0 test that can kill it, runs on the workspace over the kept cases
 `cd ~/dev/ss-console/operator && PYTHONPATH=.:runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.handover_score ~/cases --read`.
 It reads `~/cases` as ops-case-save keeps it (`<lane>/<job>/miss.json`, the document kind from `miss.json`);
 each case scores from `request.txt`, `prior.docx`, `final.docx`, `wrong*.docx` and `label-<wrong>.json`
-(read first) kept beside its `miss.json`. A case kept with its codes alone is counted `no_documents`. The
+kept beside its `miss.json` (a set of several documents: a case per unit, `units/<file id>/`). Code writes
+each label from the evidence: the firm's correction in its own words, or its final replacing what was
+filed; a person checks the score and never writes a label. Each save keeps them (`ops-case-save` starts `ops-case-keep`),
+read by id from the seat and the matter on the workspace only; `refs.json` records the ids, and the copies
+are a cache: a missing document is read again by its ids before it is scored, and one that changed since is
+pending, never swapped. The back-fill for cases saved before: `/opt/ops/bin/ops-case-keep all`, idempotent,
+one line of counts. What a case still waits on (no firm final yet, so no label) is in its
+`pending.json` and counted `pending`, never failed. A case with neither documents nor `pending.json` is
+counted `no_documents`. The
 second read runs in folders under `~/workrunner/score` (`--work-dir`), the only root the walled wrapper
 takes. A read that could not read an input is counted `cannot_read`, never a refusal. It must print
 `HANDOVER_SCORE PASS`. While #4508 is open the shared check's marks part and the filing scrub are missing,

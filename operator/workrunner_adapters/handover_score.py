@@ -9,15 +9,19 @@ is). A case is any folder under the cases dir that holds a ``miss.json`` (ops-ca
 ``examples/``) are not cases. Its ``miss.json`` gives the document kind (``kind``, e.g. ``discovery_set``,
 or a revision's kind, its class with a revise suffix or prefix) the shared check is run for. A case with none of the documents below
 (ops-triage saves a miss with its codes alone, ``ops-triage`` ``save``) is counted ``no_documents``: never
-dropped, and the piece fails until its documents are kept beside it. Each case holds:
+dropped, and the piece fails until its documents are kept beside it (``case_keep.py``). On the workspace each kept case's missing
+documents are read again by the ids it records (``refs.json``; the copies are a cache) before it is scored.
+A case whose ``pending.json`` (written by case_keep.py) names what it still waits on (no firm final yet, so no evidence
+for a label) is counted ``pending``, by code, and neither scored nor failed. Each case holds:
 
     request.txt        the firm's request, as it came
     prior.docx         the document the request asked to change, as delivered before it
     final.docx         the document finally delivered (the original the check must ACCEPT)
     wrong*.docx        each real wrong result of the firm's job history (each must be REFUSED)
-    label-<name>.json  READ FIRST: {"code": <a blocking code>} for each wrong file, what it was wrong about,
-                       from the second read's closed list. A wrong result with no listed code means the list
-                       is short: it is counted ``unlabelled``, and the piece fails until the list is fixed
+    label-<name>.json  {"code": ...} for each wrong file, what it was wrong about: a blocking code of the
+                       second read's closed list, or the evidence case_keep.py writes it from
+                       (``firm_correction`` with the firm's words, ``replaced_by_firm_final``). A wrong
+                       result with no label is counted ``unlabelled``, and the piece fails
     check-<name>.json  the second read's verdict on that candidate (``final`` or each ``wrong*`` name)
     examples/          the firm's finished examples for the shared check's format part (optional)
 
@@ -64,7 +68,11 @@ Reader = Callable[[Path, str], Any]
 #: the one the walled wrapper takes (``workrunner-agent`` OPS_WORK). Never the system's temp folder.
 WORK_ROOT = Path.home() / "workrunner" / "score"
 #: What makes a folder a case (ops-case-save's miss.json, or the scorer's own files).
-MARKERS = ("miss.json", "request.txt", "final.docx")
+MARKERS = ("miss.json", "request.txt", "final.docx", "refs.json", "pending.json")
+#: A label code writes from the evidence a case holds (case_keep.py): the firm's correction in its own
+#: words, or its final replacing the filed result. A case exists because the firm corrected or replaced what
+#: was filed, so the filed result is the wrong one; a person checks the score, never writes the label.
+EVIDENCE = ("firm_correction", "replaced_by_firm_final")
 
 
 def _saved(case: Path, stem: str) -> Any:
@@ -85,7 +93,7 @@ def _label(case: Path, stem: str) -> str:
         code = json.loads((case / f"label-{stem}.json").read_text(encoding="utf-8")).get("code")
     except (OSError, ValueError, AttributeError):
         return ""
-    return code if code in second_read.BLOCKING else ""
+    return code if code in second_read.BLOCKING or code in EVIDENCE else ""
 
 
 def kind_of(case: Path) -> str:
@@ -107,7 +115,10 @@ def cases_in(root: Path) -> Iterator[Path]:
     """Every case under ``root``, at any depth (ops-case-save keeps ``<lane>/<job>/``); a case's own
     folders are not searched."""
     for folder in sorted(p for p in root.iterdir() if p.is_dir() and not p.is_symlink()):
-        if _is_case(folder):
+        units = folder / "units"
+        if (folder / "miss.json").is_file() and units.is_dir():  # several documents: a case per unit
+            yield from sorted(p for p in units.iterdir() if p.is_dir() and not p.is_symlink())
+        elif _is_case(folder):
             yield folder
         else:
             yield from cases_in(folder)
@@ -132,10 +143,32 @@ def unavailable(pack: str) -> list[str]:
     return [p for p in ("format", "marks") if getattr(checks, p) is None]
 
 
-def score(cases: Path, pack: str, read: Reader = _saved) -> Counter[str]:
+def pending_of(case: Path) -> dict[str, str]:
+    """What the case keeper (case_keep.py) recorded the case is still waiting on: piece -> code."""
+    try:
+        got = json.loads((case / "pending.json").read_text(encoding="utf-8")).get("pending")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return {str(k): str(v) for k, v in got.items()} if isinstance(got, dict) else {}
+
+
+def score(
+    cases: Path, pack: str, read: Reader = _saved, fetch: Callable[[Path], dict[str, str]] | None = None
+) -> Counter[str]:
+    """The counts. ``fetch`` (case_keep ``keep``, on the workspace) reads a case's missing documents again by
+    the ids it records before it is scored, and answers what it is still pending on."""
     counts: Counter[str] = Counter()
+    if fetch is not None:
+        for miss in sorted(cases.rglob("miss.json")):
+            fetch(miss.parent)
     for case in cases_in(cases):
         counts["cases"] += 1
+        pending = pending_of(case)
+        if pending:  # waiting on a document or a person's read: counted by why, never scored or failed
+            counts["pending"] += 1
+            for code in sorted(set(pending.values())):
+                counts[f"pending_{code}"] += 1
+            continue
         final = case / "final.docx"
         wrongs = sorted(case.glob("wrong*.docx"))
         if not final.is_file() and not wrongs:
@@ -166,11 +199,13 @@ def passed(c: Counter[str]) -> bool:
 def line(c: Counter[str], pack: str) -> str:
     keys = ("cases", "no_documents", "wrong", "wrong_refused", "wrong_accepted", "wrong_unread",
             "wrong_cannot_read", "unlabelled", "originals", "originals_accepted", "originals_refused",
-            "originals_unread", "originals_cannot_read")  # fmt: skip
+            "originals_unread", "originals_cannot_read", "pending")  # fmt: skip
     missing = unavailable(pack)
     shared = f"unavailable:{','.join(missing)}" if missing else "available"
     verdict = "PASS" if passed(c) else "FAIL"
-    return f"HANDOVER_SCORE {verdict} " + " ".join(f"{k}={c[k]}" for k in keys) + f" shared_check={shared}"
+    waits = sorted(k for k in c if k.startswith("pending_"))
+    counts = " ".join(f"{k}={c[k]}" for k in (*keys, *waits))
+    return f"HANDOVER_SCORE {verdict} {counts} shared_check={shared}"
 
 
 def _has_text(path: Path) -> bool:
@@ -239,6 +274,14 @@ def run_read(case: Path, stem: str, *, work_root: Path = WORK_ROOT, worker: Any 
     return _saved(case, stem)
 
 
+def _fetcher() -> Callable[[Path], dict[str, str]] | None:
+    """On the firm's workspace, the case keeper on its own seat (case_keep.py); elsewhere nothing is read."""
+    from workrunner_adapters import case_keep
+
+    seat = case_keep.workspace_seat()
+    return None if seat is None else partial(case_keep.keep, seat=seat)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.handover_score")
     ap.add_argument("cases")
@@ -251,7 +294,7 @@ def main(argv: list[str] | None = None) -> int:
         print("HANDOVER_SCORE FAIL no_cases_dir")
         return 2
     read: Reader = partial(run_read, work_root=Path(a.work_dir)) if a.read else _saved
-    counts = score(cases, a.pack, read)
+    counts = score(cases, a.pack, read, _fetcher())
     print(line(counts, a.pack))
     return 0 if passed(counts) else 1
 

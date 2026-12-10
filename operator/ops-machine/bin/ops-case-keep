@@ -1,0 +1,32 @@
+#!/bin/bash
+# ops-case-keep: keep a case's request and documents beside its miss.json, in the
+# client's ops workspace ONLY (workrunner_adapters/case_keep.py; Law 15: the
+# firm's words and documents are read with this workspace's own seat token and
+# stay under ~/cases on its own volume).
+#
+#   ops-case-keep one <lane> <job>   one case (ops-case-save starts it on each save)
+#   ops-case-keep all                the back-fill: every ~/cases/<lane>/<job>/miss.json
+#
+# Idempotent: what a case holds is never fetched again, a missing document is
+# read again by the ids the case records (refs.json), and what cannot be kept yet
+# is recorded in its pending.json by code. Prints one line of counts:
+#   CASE_KEEP cases=<n> complete=<n> pending=<n> errors=<n> pending_<code>=<n>...
+# Exit 0 done; 2 not a workspace (no seat of its own) or bad arguments.
+# Test seams: OPS_CASES, OPS_REPO, OPS_JOBS_PY.
+set -uo pipefail
+CASES="${OPS_CASES:-$HOME/cases}"
+REPO="${OPS_REPO:-$HOME/dev/ss-console}"
+PY="${OPS_JOBS_PY:-$REPO/operator/runners/jobs/.venv/bin/python}"
+TOKEN='^[a-z][a-z0-9_]{0,31}$'
+CASE='^[0-9A-Za-z][0-9A-Za-z_-]{0,79}$'
+case "${1:-}" in
+  one) [[ "${2:-}" =~ $TOKEN && "${3:-}" =~ $CASE ]] || { echo "usage: ops-case-keep one <lane> <job>" >&2; exit 2; }
+       set -- one "$2" "$3" ;;
+  all) set -- all ;;
+  *) echo "usage: ops-case-keep one <lane> <job> | all" >&2; exit 2 ;;
+esac
+# shellcheck disable=SC1091 # the workspace's own seat app and token
+[ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
+export FLY_API_TOKEN="${FLY_API_TOKEN:-}" OPS_SEAT_APP="${OPS_SEAT_APP:-}"
+cd "$REPO/operator" || exit 2
+PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" exec "$PY" -m workrunner_adapters.case_keep "$@" --cases "$CASES"

@@ -14,15 +14,34 @@
 # smd-ops calls `save` with codes only when it has no copy to give; the case
 # then says job=no, and a replay of it exits 2 (never clean).
 #
+# Each save then starts ops-case-keep in the background, which keeps the case's
+# request and documents beside its miss.json, read by id from the seat and the
+# matter, and records what it cannot keep yet (its pending.json): a save with
+# codes alone left the scorer nothing to run on (62 cases, 2026-12-10). The
+# save's line is not held for it; it logs to ~/logs/case-keep.log, counts only.
+#
 # Prints one line, codes only: SAVED / DROPPED. Exit: 0 done, 2 bad arguments.
-# Test seam: OPS_CASES (default ~/cases).
+# Test seams: OPS_CASES (default ~/cases), OPS_CASE_KEEP (the keeper), OPS_LOGS.
 set -uo pipefail
 CASES="${OPS_CASES:-$HOME/cases}"
 TOKEN='^[a-z][a-z0-9_.:+-]{0,79}$'
 LANE='^[a-z][a-z0-9_]{0,31}$'
 CASE='^[0-9A-Za-z][0-9A-Za-z_-]{0,79}$'
 
+KEEP="${OPS_CASE_KEEP:-/opt/ops/bin/ops-case-keep}"
+LOGS="${OPS_LOGS:-$HOME/logs}"
+
 die() { echo "ops-case-save: $*" >&2; exit 2; }
+
+keep_case() {  # keep_case <lane> <job>: in the background, never holding the save's line
+  [ -x "$KEEP" ] || return 0
+  mkdir -p "$LOGS"
+  if command -v setsid >/dev/null; then
+    setsid nohup "$KEEP" one "$1" "$2" >>"$LOGS/case-keep.log" 2>&1 </dev/null &
+  else
+    nohup "$KEEP" one "$1" "$2" >>"$LOGS/case-keep.log" 2>&1 </dev/null &
+  fi
+}
 
 save() {
   local lane="$1" case_id="$2"; shift 2
@@ -56,6 +75,7 @@ save() {
   [ -d "$dir/job" ] && has_job=yes
   compgen -G "$dir/final.*" >/dev/null && has_final=yes
   echo "SAVED $lane $case_id job=$has_job final=$has_final"
+  keep_case "$lane" "$case_id"
 }
 
 drop() {
