@@ -50,7 +50,8 @@ from shared.tool_registration import register_wrapped_tool
 from shared.workspace_broker import GRANT_ARG, authorize
 
 from . import approval, enforce, held_record, outbound, outbound_send, spec_read
-from .html_attach import _attach_html_body, _registered_schema_takes_html
+from .html_attach import _attach_html_body, _attach_html_body_if_dispatchable
+from .html_attach import _registered_schema_takes_html as _registered_schema_takes_html
 
 logger = logging.getLogger(__name__)
 
@@ -421,11 +422,7 @@ def on_pre_tool_call(**kwargs: Any) -> dict | None:
         # Every gate allowed. A report send gets its html half here — after the
         # scans, mirroring the GRANT_ARG mutation above (pre_tool_call arg
         # mutation reaches the tool; that is the established, live-proven path).
-        # Only when the tool's registered schema takes ``html``: this call goes on
-        # to Hermes' dispatch, whose argument check refuses a key a closed schema
-        # does not declare (see ``_registered_schema_takes_html``).
-        if _registered_schema_takes_html(tool_name, args):
-            _attach_html_body(tool_name, args)
+        _attach_html_body_if_dispatchable(tool_name, args)
         return None
     except Exception as exc:  # noqa: BLE001 — hook callbacks must be exception-safe
         logger.exception(

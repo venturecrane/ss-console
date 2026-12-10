@@ -105,3 +105,13 @@ def _registered_schema_takes_html(tool_name: str, args: dict) -> bool:
         )
         return False
     return refusal is None
+
+
+def _attach_html_body_if_dispatchable(tool_name: str, args: dict) -> bool:
+    """``_attach_html_body`` on the live pre_tool_call path, only when the tool's
+    registered schema takes ``html``: this call goes on to Hermes' dispatch, whose
+    argument check refuses a key a closed schema does not declare (see
+    ``_registered_schema_takes_html``). Returns whether the pair was attached."""
+    if not _registered_schema_takes_html(tool_name, args):
+        return False
+    return _attach_html_body(tool_name, args)
