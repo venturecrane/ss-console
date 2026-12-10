@@ -285,10 +285,14 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   (three hours from opening) ends the row and pages if it never finishes.
 
 Piece 0, the $0 test that can kill it, runs on the workspace over the kept cases:
-`python -m workrunner_adapters.handover_score <cases dir> --read` (each case: `request.txt`, `prior.docx`,
-`final.docx`, `wrong*.docx`, and `label-<wrong>.json` read first). It must print `HANDOVER_SCORE PASS`.
-While #4496 and #4508 are open the shared check's format and marks parts are missing, every original is
-refused, and it says `shared_check=unavailable:format,marks`.
+`cd ~/dev/ss-console/operator && PYTHONPATH=.:runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.handover_score ~/cases --read`.
+It reads `~/cases` as ops-case-save keeps it (`<lane>/<job>/miss.json`, the document kind from `miss.json`);
+each case scores from `request.txt`, `prior.docx`, `final.docx`, `wrong*.docx` and `label-<wrong>.json`
+(read first) kept beside its `miss.json`. A case kept with its codes alone is counted `no_documents`. The
+second read runs in folders under `~/workrunner/score` (`--work-dir`), the only root the walled wrapper
+takes. A read that could not read an input is counted `cannot_read`, never a refusal. It must print
+`HANDOVER_SCORE PASS`. While #4508 is open the shared check's marks part and the filing scrub are missing,
+every original is refused, and it says `shared_check=unavailable:marks`.
 
 ## The work runner's python
 
