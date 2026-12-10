@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import Any
 
 from . import job_measures
-from . import delivery_proof, page_store_meta, review_findings_meta
+from . import delivery_proof, handover, page_store_meta, review_findings_meta
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
 from .demand_ledger import (
@@ -366,6 +366,8 @@ class DemandVerbs:
             meta["coverage_report"] = delivery.get("coverage_report") is True
         meta = review_findings_meta.add(page_store_meta.add(meta, store), findings)
         self._audit(AUDIT_TYPES[state], meta, row["matter_id"])
+        if state in ("held", "failed"):
+            handover.on_job_ended(self._db._db_path, row, "demand")  # an admitted stop, its reason on
         return {"ok": True, "job": DemandLedger.project(row)}
 
     def _rerun(self, request: dict[str, Any]) -> dict[str, Any]:
