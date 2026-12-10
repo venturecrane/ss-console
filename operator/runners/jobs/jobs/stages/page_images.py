@@ -10,8 +10,8 @@ needed gigabytes at once. The chronology's ``vision`` stage gathered the same
 way (its byte budget split the submissions, it bounded nothing held), and
 ``billing`` rendered a whole document, and in batch mode the whole billing
 set, before the first call. Memory grew with the file, and the cap is shared:
-the demand cgroup also holds the drafting, litigation, negotiation, casefile
-and records lanes (``lane_memory.LANE_ENVS``).
+the demand cgroup also holds the drafting, litigation, negotiation and
+records lanes (``lane_memory.LANE_ENVS``).
 
 Three pieces, each bounded by a count or a byte budget, never by a file:
 
