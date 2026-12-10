@@ -14,7 +14,7 @@ Nothing is sent, filed or asked: the kind declares no effect.
 THE ANSWER KEY (--key) is the hand-finished sets for the request, written down before the run:
 ``{"parties": ["<party as the sets name it>", ...], "sets": [{"path": "<a finished set, .docx or .txt>",
 "type": "<set type>", "party": "<one of parties>"}, ...]}``. A relative path is read beside the key. The run is
-scored on the parties by count and by name (records_contract.parties ``same``), and the key's sets are
+scored on the parties by count and by name (records_contract.order ``same``), and the key's sets are
 compared across defendants per set type: each set's text with every key party's spellings masked, word by
 word against the first set of its type (difflib), so the report says how alike each set type is.
 
@@ -31,7 +31,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from records_contract import parties as party_rules
+from records_contract import order as order_rules
 from workrunner.core import intake, spend, store
 from workrunner.core.registry import Registry
 from workrunner.core.runner import Runner
@@ -99,8 +99,8 @@ def set_text(path: Path) -> str:
 
 
 def _spellings(name: str) -> list[str]:
-    got = party_rules._surname_first(name)
-    return [name] if got is None else [name, f"{got[0]} {got[1]}", got[1]]
+    got = order_rules.spellings(name)
+    return got + ([name.split(",")[0].strip()] if len(got) > 1 else [])
 
 
 def masked(text: str, names: list[str]) -> list[str]:
@@ -138,8 +138,8 @@ def score(made: dict[str, Any] | None, key: dict[str, Any]) -> dict[str, Any]:
     want = [str(n) for n in key.get("parties") or []]
     covers = made is not None and made.get("ending") in ("planned", "not_planned")
     got = [str(p["name_as_printed"]) for p in made["parties"]] if covers and made is not None else []
-    matched = [i for i, w in enumerate(want, 1) if any(party_rules.same(w, g) for g in got)]
-    extra = sum(1 for g in got if not any(party_rules.same(g, w) for w in want))
+    matched = [i for i, w in enumerate(want, 1) if any(order_rules.same(w, g) for g in got)]
+    extra = sum(1 for g in got if not any(order_rules.same(g, w) for w in want))
     return {
         "key_parties": len(want), "order_parties": len(got), "matched": len(matched),
         "missing_positions": [i for i in range(1, len(want) + 1) if i not in matched], "extra": extra,
@@ -163,17 +163,23 @@ def _drive(runner: Runner, st: store.Store, job_id: int, deadline: float) -> Non
 def report(conn: Any, job_id: int, started: float, key: dict[str, Any] | None, base: Path) -> dict[str, Any]:
     """The run as codes and counts only."""
     row = store.job(conn, job_id)
-    helped = conn.execute("SELECT stop_code FROM help_requests WHERE job_id = ? AND state = 'open'", (job_id,))
+    helped = conn.execute("SELECT stop_code, tried FROM help_requests WHERE job_id = ? AND state = 'open'", (job_id,))
+    seconds = conn.execute(
+        "SELECT COUNT(*) FROM help_requests WHERE job_id = ? AND cleared_by = 'second'", (job_id,)
+    ).fetchone()[0]
     results = {str(s): json.loads(v) for s, v in conn.execute(
         "SELECT step, result_json FROM step_results WHERE job_id = ?", (job_id,))}  # fmt: skip
-    made = results.get("plan")
+    made = results.get("read")
     found = helped.fetchone()
+    problems = str(found[1]).partition(": ")[2].split(", ") if found and ": " in str(found[1]) else []
     line: dict[str, Any] = {
         "ending": {"state": row["state"], "help": found[0] if found else None},
+        "problems": [p for p in problems if p in order_rules.PROBLEMS],
+        "sent_back": seconds,
         "order": None if made is None else {
             "ending": made["ending"], "lines": len(made["lines"]), "parties": len(made["parties"]),
-            "differences": [d["code"] for d in made["differences"]], "stated_count": made["stated_count"],
-            "reads": made["reads"], "reply_lines": len(made["reply_lines"]),
+            "excluded": sorted(e["reason"] for e in made["excluded"]), "opened": made["opened"],
+            "reply_lines": len(made["reply_lines"]),
         },
         "usage_micros": spend.spend_of(conn, job_id),
         "wall_s": round(time.monotonic() - started, 1),

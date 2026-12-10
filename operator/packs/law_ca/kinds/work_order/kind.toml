@@ -1,7 +1,8 @@
-# The request planner, dry (planner design v2, PR 1): the law pack's work_order job
-# (packs/law_ca/work_order/job.py). One request becomes a work order: which parties the work covers, one line
-# each, or a held ending. Code decides every field; two agent runs only point at the complaint's defendant
-# block, and code admits it (block.py). No effect is declared: the kind sends, files and asks nothing.
+# The request planner, dry (planner design v2, PR 1, reworked 2026-12-09): the law pack's work_order job
+# (packs/law_ca/work_order/job.py). An agent reads the request, the matter's filed papers and its party
+# records and returns a structured answer; code checks it (records_contract.order: quotes on their pages, no
+# party dropped in silence, never our own client, a stated number equal to the count, one line per party
+# and set type, a cap) and builds the order. No effect is declared: the kind sends, files and asks nothing.
 kind = "work_order"
 version = 1
 plugin = "plugin.py"
@@ -29,63 +30,46 @@ type = "str"
 type = "str"
 required = false
 
-# Two dollars a job: two short reads of one page.
+# Five dollars a job: one pick of the papers and one read of them, each with one more run at most.
 [cost]
-cap_micros = 2000000
+cap_micros = 5000000
 
+# A failed check goes back to the agent once (the second agent), then holds.
 [help]
 max_round_trips = 1
 time_limit_s = 86400
 step_in_limit_s = 172800
+second_rounds = 1
 
 [stops.work_failed]
-text = "A read of the complaint's first page did not finish: it ran out of time or budget, failed, or left no usable file twice. Nothing was planned."
+text = "A run that chooses or reads the matter's papers did not finish: it ran out of time or budget, failed, or left no usable file twice. Nothing was planned."
 
 [stops.brief_version_unknown]
 text = "The job was planned on instructions from a later release than the one now running (it was taken back). Its instructions are not in this release, so nothing was run."
 
-[stops.scope_without_parties]
-text = "The request covers more than one party, and code could not admit the complaint's list of defendants. Nothing is drafted on a guess."
+[stops.order_check_failed]
+text = "Code's checks of the agent's read did not hold (a quote not on its page, a party left out without a reason, our own client covered, a stated number of parties that is not the count, or an unknown kind of set). Nothing is drafted on it."
+second = true
 
-[stops.party_unknown]
-text = "The complaint's list of defendants was admitted, but the request's parties cannot be read against it with certainty (a spelling that nearly matches, one phrase that could be two parties, or none of several named)."
+[stops.agent_unsure]
+text = "The agent that read the request and the papers said it is not sure of something that changes who is covered. Nothing is drafted on a guess."
 
-[stops.stated_count_differs]
-text = "The request states a number of defendants that is not the number the complaint's first page names. Nothing is drafted on a guess."
+[stops.too_many_lines]
+text = "The request would make more sets than one order may carry. Nothing is drafted."
 
-[stops.doe_amendment_unread]
-text = "A Doe amendment is on file and code could not read the true name it gives. Nothing is drafted without that defendant."
-
-[stops.parties_unread]
-text = "Code could not show that the request covers one party: no list of defendants was admitted and the matter's records do not name exactly one."
-
-# Code, unpaid: the listing's pleadings, the operative complaint's first page, the party records, the request.
+# Code, unpaid: the listing, the party records and the request's own words.
 [[step]]
 id = "index"
 mode = "code"
 reads = ["matter", "ask", "subject", "kind"]
 timeout_s = 600
 
-# Two independent reads of the first page, each with one more run if its file is unusable.
+# Two runs (each with one more if its file is unusable): choose the papers, then read them; code checks the read.
 [[step]]
-id = "block"
+id = "read"
 mode = "agent"
 paid = true
+reads = ["matter", "kind", "request_ref"]
 after = ["index"]
 check = true
-timeout_s = 5400
-
-# Code, unpaid: the block admitted or refused, and the order planned by the shared rules.
-[[step]]
-id = "plan"
-mode = "code"
-reads = ["matter", "kind", "request_ref"]
-after = ["index", "block"]
-timeout_s = 600
-
-# Code, unpaid: a held ending holds the job under its own stop.
-[[step]]
-id = "settle"
-mode = "code"
-after = ["plan"]
-timeout_s = 600
+timeout_s = 7200

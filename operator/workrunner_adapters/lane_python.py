@@ -60,14 +60,13 @@ NEEDED: dict[str, tuple[str, ...]] = {
     # The document kinds: a revision's new exhibit is checked against the request's words by the contract's
     # own rule (packs/law_ca/documents/revise/pairing.py).
     # The request planner (packs/law_ca/kinds/work_order) runs ahead of a document kind, in its lane: the
-    # contract's matter reader, party rules and work order.
+    # contract's matter reader and the work order's checks.
     "drafting": (
         *COMMON,
         "docx",
         "records_contract",
         "records_contract.relate",
         "records_contract.matters",
-        "records_contract.parties",
         "records_contract.order",
     ),
     "chron": (*COMMON, "docx", "olefile", "extract_msg"),

@@ -1,39 +1,25 @@
-"""The request planner's work order: who and what a request covers, decided by code (design v2, 2026-12-09).
+"""The request planner's work order: an agent reads the request; code checks the read and keeps the safety lines.
 
-A request becomes an order: one line per party the work covers, or a held ending before any line runs. Code
-decides every field; a model only points at the complaint's defendant block, and code admits that block
-before any name is cut from it (packs/law_ca/work_order/block.py). This module is the shared half: the
-endings, the differences code can see, the order's shape and every word of the reply's covered-party list.
-Stdlib only.
+Captain's decision (2026-12-09): no more enumerating cases. Judgment goes to an agent and code keeps only
+the safety lines. One agent read (packs/law_ca/work_order/job.py) returns a structured answer
+(``ANSWER_KEYS``): the operative complaint and its caption's defendant block as printed, the defendants
+each with a quote, our client, the request's scope (which parties, which set types, a stated number of
+parties) with the request's own words, the parties it leaves out with a reason, the dismissals and Doe
+amendments it saw, and anything it is unsure of. Code decides nothing a person would read the papers for;
+it checks the answer and builds the order:
 
-Endings:
+(a) every quote is found as printed (whitespace aside) on the cited page of the cited file, whose text code
+    read itself and pinned by sha256; every request quote is in the request;
+(b) no party is dropped in silence: every defendant the read lists, every name it says the caption prints
+    (each on the caption's page as printed), every Doe amendment's name, and every party on the other side of the
+    matter's own records is a line of the order or left out with a reason the reply says;
+(c) our own client, from the matter's client record, is never planned;
+(d) a number of parties the request states, with its quote, equals the planned count;
+(e) one line per party and set type, from a closed list of set types; the reply's words are fixed; the
+    number of lines is capped.
 
-* ``planned``: an order with at least one line, one per party.
-* ``not_planned``: only when code's own read shows exactly one party and the one kind. The kind runs as
-  it does today.
-* held ``scope_without_parties``: the request's scope is many parties (an every, defense or only
-  pattern, a number of defendants above one, or two or more party names in its sending words) and no party
-  list was admitted. Nothing is drafted on a guess.
-* held ``party_unknown``: a list was admitted, but the shared party rules (records_contract.parties) stop
-  on the request against it (a near miss, one phrase naming two parties, none of several named), a name
-  cut from it still carries a stray number, or our client defends and is not found on it.
-* held ``stated_count_differs``: the request states a number of defendants ("all four defendants", "both
-  defendants") that is not the count the order would cover.
-* held ``parties_unread``: no list was admitted, the scope is not many, and the matter's records do not
-  show exactly one party: code cannot show one party, so it does not say one.
-* held ``doe_amendment_unread``: a Doe amendment is on file and code could not read the true name it gives.
-
-The order never covers our own client: a name the matter's client record names is removed by code.
-
-Differences code can see (each a fixed reply line, never a change to the order):
-
-* ``party_not_in_records`` / ``record_party_not_in_caption``: the admitted names against the matter's own
-  party records, by the shared ``same`` rule, only when the block split cleanly into whole parties.
-* ``dismissal_on_file``: a dismissal paper is on file. Until code reads dismissals the order still covers
-  every admitted defendant, and the reply names the paper; a party is never dropped on it.
-
-There is no question to the firm here: until the firm's answer can be read back, every difference is a
-reply line.
+A failed check is ``order_check_failed`` (the runner's second agent may send the read back once, then the
+request holds); an answer that is unsure of anything, or more lines than the cap, holds. Stdlib only.
 """
 
 from __future__ import annotations
@@ -42,351 +28,260 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from . import parties, party_phrase
-from .party_words import Undecided
-
-SCHEMA = 1
+SCHEMA = 2
 PLANNED, NOT_PLANNED = "planned", "not_planned"
-SCOPE_WITHOUT_PARTIES = "scope_without_parties"
-PARTY_UNKNOWN = "party_unknown"
-PARTIES_UNREAD = "parties_unread"
-STATED_COUNT_DIFFERS = "stated_count_differs"
-DOE_AMENDMENT_UNREAD = "doe_amendment_unread"
-#: The endings that hold the request: nothing runs.
-HELD = (SCOPE_WITHOUT_PARTIES, PARTY_UNKNOWN, STATED_COUNT_DIFFERS, PARTIES_UNREAD, DOE_AMENDMENT_UNREAD)
-ENDINGS = (PLANNED, NOT_PLANNED, *HELD)
+#: A check failed: the read goes back to the agent once, then the request holds.
+CHECK_FAILED = "order_check_failed"
+#: The agent said it is unsure of something: the request holds.
+AGENT_UNSURE = "agent_unsure"
+#: More lines than the cap: the request holds.
+TOO_MANY_LINES = "too_many_lines"
+HELD = (CHECK_FAILED, AGENT_UNSURE, TOO_MANY_LINES)
 
-PARTY_NOT_IN_RECORDS = "party_not_in_records"
-RECORD_PARTY_NOT_IN_CAPTION = "record_party_not_in_caption"
-DISMISSAL_ON_FILE = "dismissal_on_file"
-DIFFERENCES = (PARTY_NOT_IN_RECORDS, RECORD_PARTY_NOT_IN_CAPTION, STATED_COUNT_DIFFERS, DISMISSAL_ON_FILE)
+# The checks' codes, each named in the tried line of a failed check.
+SHAPE = "answer_shape"
+QUOTE_NOT_FOUND = "quote_not_found"
+PARTY_DROPPED = "party_dropped"
+CLIENT_PLANNED = "client_planned"
+COUNT_DIFFERS = "stated_count_differs"
+SET_TYPE_UNKNOWN = "set_type_unknown"
+NO_PARTY = "no_party_planned"
+PROBLEMS = (SHAPE, QUOTE_NOT_FOUND, PARTY_DROPPED, CLIENT_PLANNED, COUNT_DIFFERS, SET_TYPE_UNKNOWN, NO_PARTY)
 
-# -- a stated number of parties ----------------------------------------------------------------------------
+#: Why a party is left out, and the fixed words the reply says for it.
+REASONS = {
+    "dismissed": "the court file shows a dismissal for them",
+    "our_client": "they are our client",
+    "not_requested": "your request does not ask for them",
+    "not_a_defendant": "they are not a defendant in the complaint",
+}
+#: A reason that must carry a quote from the matter's papers.
+QUOTED_REASONS = ("dismissed",)
+ANSWER_KEYS = (
+    "complaint", "caption_names", "defendants", "our_client", "scope", "excluded", "dismissals",
+    "doe_amendments", "unsure",
+)  # fmt: skip
 
-_NUMBER_WORDS = "one two three four five six seven eight nine ten".split()
-_NUMBER = r"(?P<n>\d{1,2}|" + "|".join(_NUMBER_WORDS) + r")"
-#: A number of parties counts only tied to "defendants": never "parties", "them" or a count of sets.
-_BOTH = re.compile(r"(?i)\bboth\s+(?:of\s+the\s+)?(?:named\s+)?defendants\b")
-#: "the three defendants", "all four defendants", "4 named defendants".
-_COUNTED = re.compile(r"(?i)\b" + _NUMBER + r"\s+(?:named\s+)?defendants\b")
-#: An every-pattern the shared rules match on "parties" alone ("Both parties stipulated"): no defendant.
-_PARTIES_ONLY = re.compile(r"(?i)\b(?:both|all|each|every)\s+(?:of\s+the\s+)?(?:named\s+)?parties\b")
+# -- names ------------------------------------------------------------------------------------------------
 
-
-def _value(word: str) -> int:
-    w = word.lower()
-    return _NUMBER_WORDS.index(w) + 1 if w in _NUMBER_WORDS else int(w)
-
-
-def stated_counts(text: str) -> list[int]:
-    """Every number of defendants the request states, in its order ("both defendants" is two); []
-    when it states none."""
-    found: list[tuple[int, int]] = [(m.start(), 2) for m in _BOTH.finditer(text or "")]
-    found += [(m.start(), _value(m.group("n"))) for m in _COUNTED.finditer(text or "")]
-    return [n for _at, n in sorted(found)]
-
-
-def _words_of(n: int) -> str:
-    return _NUMBER_WORDS[n - 1] if 1 <= n <= len(_NUMBER_WORDS) else str(n)
+#: Words that never tell two names apart ("Inc", "the", a comma's order).
+_FILLER = frozenset("the of a an and inc llc l c corp corporation co company ltd lp llp pc".split())
 
 
-# -- the request's scope -----------------------------------------------------------------------------------
+def _words(name: str) -> frozenset[str]:
+    return frozenset(w for w in re.findall(r"[a-z0-9]+", str(name).lower()) if w not in _FILLER)
 
 
-def for_rules(text: str) -> str:
-    """The request as the shared rules read it here: without its signature or quoted reply, and with an
-    every-pattern on "parties" alone blanked ("Both parties stipulated" serves no defendant)."""
-    return _PARTIES_ONLY.sub(lambda m: " " * len(m.group(0)), parties.request_body(text))
+def same(a: str, b: str) -> bool:
+    """One party in two spellings: every distinctive word of one is in the other ("DOE, JANE" and "Jane
+    Doe"; a surname alone as a record names its person)."""
+    x, y = _words(a), _words(b)
+    return bool(x and y) and (x <= y or y <= x)
 
 
-def _reads_as_party(text: str, item: list[tuple[str, int, int]]) -> bool:
-    bare = party_phrase._bare(item)
-    words = [w for w, _a, _b in bare]
-    if not words or any(w in party_phrase.NOT_PARTY for w in words):
-        return False
-    printed = text[bare[0][1] : bare[-1][2]].split()
-    capitals = len(printed) >= 2 and all(p[:1].isupper() for p in printed if p.lower() not in parties._STOP)
-    return words[-1] in party_phrase.ENDS or words[0] in party_phrase.TITLES or capitals
+def _flat(text: str) -> str:
+    return " ".join(str(text or "").split()).lower()
 
 
-def names_in_words(text: str) -> int:
-    """How many items of the request's sending words ("to A and B") read as a party: an entity word or a
-    suffix last, a title first, or two capitalized words or more. Capitals alone in other words count
-    nothing."""
-    return sum(1 for items in party_phrase._lists(text) for it in items if _reads_as_party(text, it))
+def spellings(name: str) -> list[str]:
+    """A name as printed, and a "SURNAME, GIVEN" name given name first."""
+    parts = [p.strip() for p in str(name).split(",")]
+    return [name, f"{parts[1]} {parts[0]}"] if len(parts) == 2 and all(parts) else [name]
 
 
-def scope_many(request: str, record: tuple[str, ...]) -> bool:
-    """Whether the request's own words cover many parties: an every, defense or only pattern, a number of
-    defendants above one, two or more party names in its sending words, or more than one of the matter's
-    record parties named (one phrase that could be two counts as many)."""
-    body = for_rules(request)
-    if parties._EVERY.search(body) or parties._DEFENSE.search(body) or parties._ONLY.search(body):
-        return True
-    if any(n > 1 for n in stated_counts(body)) or names_in_words(body) > 1:
-        return True
-    if not record:
-        return False
-    try:
-        return len(parties.named_in(body, parties.candidates(list(record)))) > 1
-    except parties.PartyUnknown:
-        return True
-
-
-# -- the admitted block, and the order ---------------------------------------------------------------------
+# -- the facts code read itself ------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
-class Admitted:
-    """The complaint's defendant block as code admitted it: the names' text between the "v." mark and the
-    role word, the role word, and where it is printed (file, its text's sha256, page)."""
+class Facts:
+    """What code holds to check an answer against: the request's text, each opened file's pages (its text
+    as code read it, split at form feeds) and sha256, the matter's other-side and client records, the set
+    types the kind makes, and the cap on lines."""
 
-    block: str
-    role: str
-    file_id: str
-    sha256: str
-    page: int
-    quote: str
-
-
-def _given_first(name: str) -> str:
-    got = parties._surname_first(name)
-    return name if got is None else f"{got[0]} {got[1]}"
+    request: str
+    pages: dict[str, list[str]]
+    sha256: dict[str, str]
+    record: tuple[str, ...]
+    clients: tuple[str, ...]
+    set_types: tuple[str, ...]
+    max_lines: int
 
 
-def _record_match(name: str, record: tuple[str, ...]) -> str | None:
-    return next((r for r in record if parties.same(name, r)), None)
+def _on_page(facts: Facts, cite: Any) -> bool:
+    if not isinstance(cite, dict):
+        return False
+    pages = facts.pages.get(str(cite.get("file_id")))
+    page, quote = cite.get("page"), cite.get("quote")
+    if pages is None or type(page) is not int or not 1 <= page <= len(pages) or not isinstance(quote, str):
+        return False
+    return bool(_flat(quote)) and _flat(quote) in _flat(pages[page - 1])
 
 
-def block_parties(admitted: Admitted, record: tuple[str, ...], doe_names: tuple[str, ...] = ()) -> list[str] | None:
-    """Every party the admitted block names, cut the old way (``split``: DOES and descriptions dropped, the
-    record deciding a value code cannot split); None when the block does not split cleanly into whole
-    parties, so nothing is said about which of them the records lack."""
-    try:
-        return [n for v in (admitted.block, *doe_names) for n in parties.split(v, record)]
-    except Undecided:
-        return None
+def _in_request(facts: Facts, quote: Any) -> bool:
+    return isinstance(quote, str) and bool(_flat(quote)) and _flat(quote) in _flat(facts.request)
 
 
-def cross_check(names: list[str], record: tuple[str, ...]) -> list[dict[str, Any]]:
-    """The admitted names against the matter's party records: a name in one and not the other is a
-    difference. Never a change to the order. No records: nothing to compare, no difference."""
-    if not record:
-        return []
-    out = [{"code": PARTY_NOT_IN_RECORDS, "party": n} for n in names if _record_match(n, record) is None]
-    out += [
-        {"code": RECORD_PARTY_NOT_IN_CAPTION, "record": r} for r in record if not any(parties.same(r, n) for n in names)
-    ]
+def _named(name: str, quote: str) -> bool:
+    return any(_flat(s) in _flat(quote) for s in spellings(name))
+
+
+# -- the checks --------------------------------------------------------------------------------------------
+
+
+def _shape(answer: Any) -> bool:
+    if not isinstance(answer, dict) or any(k not in answer for k in ANSWER_KEYS):
+        return False
+    lists = ("caption_names", "defendants", "our_client", "excluded", "dismissals", "doe_amendments", "unsure")
+    scope = answer["scope"]
+    return (
+        isinstance(answer["complaint"], dict)
+        and all(isinstance(answer[k], list) for k in lists)
+        and all(isinstance(d, dict) and isinstance(d.get("name"), str) for d in answer["defendants"])
+        and all(isinstance(e, dict) and isinstance(e.get("name"), str) for e in answer["excluded"])
+        and isinstance(scope, dict)
+        and (scope.get("parties") == "all" or isinstance(scope.get("parties"), list))
+        and isinstance(scope.get("set_types"), list)
+    )
+
+
+def _quotes(answer: dict[str, Any], facts: Facts) -> list[str]:
+    """(a) Every quote on its cited page; every name inside its own quote; every request quote in the request."""
+    cap = answer["complaint"]
+    bad = not _on_page(facts, cap)
+    bad |= any(not isinstance(n, str) or not _on_page(facts, {**cap, "quote": n}) for n in answer["caption_names"])
+    for d in answer["defendants"]:
+        bad |= not _on_page(facts, d) or not _named(d["name"], str(d.get("quote")))
+    for e in answer["excluded"]:
+        if e.get("reason") in QUOTED_REASONS or e.get("quote") is not None:
+            bad |= not _on_page(facts, e)
+    for x in answer["dismissals"] + answer["doe_amendments"]:
+        bad |= not _on_page(facts, x)
+    scope = answer["scope"]
+    bad |= not _in_request(facts, scope.get("quote"))
+    stated = scope.get("stated_count")
+    if stated is not None:
+        bad |= not (
+            isinstance(stated, dict) and type(stated.get("n")) is int and _in_request(facts, stated.get("quote"))
+        )
+    return [QUOTE_NOT_FOUND] if bad else []
+
+
+def _accounted(name: str, names: list[str]) -> bool:
+    return any(same(name, n) for n in names)
+
+
+def planned(answer: dict[str, Any]) -> list[str]:
+    """The parties the order covers: the read's defendants the scope covers ("all", or those it names),
+    less every party it leaves out."""
+    scope = answer["scope"]["parties"]
+    out = []
+    for d in answer["defendants"]:
+        name = d["name"]
+        if scope != "all" and not any(isinstance(s, str) and same(name, s) for s in scope):
+            continue
+        if _accounted(name, [e["name"] for e in answer["excluded"]]) or _accounted(name, out):
+            continue
+        out.append(name)
     return out
 
 
-def count_check(stated: list[int], admitted: int) -> list[dict[str, Any]]:
-    """The first number of defendants the request states that is not the order's count."""
-    off = next((n for n in stated if n != admitted), None)
-    return [] if off is None else [{"code": STATED_COUNT_DIFFERS, "stated": off, "admitted": admitted}]
+def _dropped(answer: dict[str, Any], facts: Facts, plan: list[str]) -> list[str]:
+    """(b) Every defendant, caption name, Doe amendment's name and record party is planned or left out."""
+    left = [e["name"] for e in answer["excluded"] if e.get("reason") in REASONS]
+    known = plan + left
+    names = [d["name"] for d in answer["defendants"]] + [n for n in answer["caption_names"] if isinstance(n, str)]
+    names += [str(x.get("name")) for x in answer["doe_amendments"] if x.get("name")]
+    names += list(facts.record)
+    loose = [n for n in names if not _accounted(n, known)]
+    bad = bool(loose) or any(e.get("reason") not in REASONS for e in answer["excluded"])
+    return [PARTY_DROPPED] if bad else []
+
+
+def check(answer: Any, facts: Facts) -> tuple[list[str], list[str]]:
+    """The answer's problems (``PROBLEMS``, in that order) and the planned parties."""
+    if not _shape(answer):
+        return [SHAPE], []
+    plan = planned(answer)
+    problems = _quotes(answer, facts) + _dropped(answer, facts, plan)
+    if any(_accounted(p, list(facts.clients)) for p in plan):
+        problems.append(CLIENT_PLANNED)  # (c)
+    stated = answer["scope"].get("stated_count")
+    if isinstance(stated, dict) and stated.get("n") != len(plan):
+        problems.append(COUNT_DIFFERS)  # (d)
+    sets = answer["scope"]["set_types"]
+    if not sets or any(s not in facts.set_types for s in sets) or len(set(sets)) != len(sets):
+        problems.append(SET_TYPE_UNKNOWN)
+    if not plan:
+        problems.append(NO_PARTY)
+    return [p for p in PROBLEMS if p in problems], plan
+
+
+# -- the order and its reply ---------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class Request:
-    """What the order is planned from: the request's text, the kind the seat job is, the matter, the sets the
-    request asks for (read by the kind's own code) and the matter's other-side party records."""
-
     ref: str
-    text: str
     text_sha256: str
     kind: str
     matter: str
-    takes_party: bool
-    sets: tuple[str, ...] = ()
-    record: tuple[str, ...] = ()
-    ours_defend: bool = False
-    clients: tuple[str, ...] = ()  # the matter's client record: never a party the order covers
-    doe_names: tuple[str, ...] = ()  # true names Doe amendments on file give, read by code
-    doe_unread: bool = False  # a Doe amendment on file whose true name code could not read
-    dismissals: tuple[str, ...] = ()  # the names of dismissal papers on file
 
 
-def _party(i: int, name: str, admitted: Admitted | None, record: tuple[str, ...]) -> dict[str, Any]:
-    source = (
-        {"file_id": admitted.file_id, "sha256": admitted.sha256, "page": admitted.page, "quote": admitted.quote}
-        if admitted is not None
-        else {"record": True}
-    )
-    return {
-        "id": f"p{i}",
-        "name_as_printed": name,
-        "short_name": _given_first(name),
-        "role": admitted.role if admitted is not None else "",
-        "source": source,
-        "record_match": _record_match(name, record),
-        "notes": [],
-    }
-
-
-def _order(req: Request, ending: str, names: list[str], admitted: Admitted | None, **more: Any) -> dict[str, Any]:
-    plan = [_party(i, n, admitted, req.record) for i, n in enumerate(names, 1)]
-    lines = []
-    if ending == PLANNED:
-        evidence = "caption_block" if admitted is not None else "record"
-        lines = [
-            {"n": i, "kind": req.kind, "matter": req.matter, "to_party": p["id"], "sets": list(req.sets),
-             "evidence": {"party": evidence, "sets": "request_words"}}
-            for i, p in enumerate(plan, 1)
-        ]  # fmt: skip
-    return {
-        "v": SCHEMA,
-        "request": {"ref": req.ref, "text_sha256": req.text_sha256},
-        "ending": ending,
-        "lines": lines,
-        "parties": plan,
-        "stated_count": more.get("stated"),
-        "rules_applied": [],
-        "differences": more.get("differences", []),
-        "why": more.get("why", ""),
-    }
-
-
-#: How the shared rules say a request names none of several defendants.
-_NAMES_NONE = "the request names none of the caption's defendants"
-#: A number left in a name cut from the block: a line number or a column mark, never a party's.
-_STRAY_NUMBER = re.compile(r"(?<![\w-])\d{1,3}(?![\w-])")
-
-
-def _values(req: Request, admitted: Admitted) -> list[str]:
-    """The caption values the shared rules read: the admitted block, and each true name a Doe amendment on
-    file gives (a defendant added to the action after the complaint)."""
-    return [admitted.block, *req.doe_names]
-
-
-def _parties_of(req: Request, admitted: Admitted, body: str, stated: list[int]) -> list[str]:
-    """The parties the request covers on the admitted block, by the shared ``resolve`` and every stop it
-    makes. Only where it stops because the request names none of several defendants and the request states
-    a number of defendants above one ("all four defendants") is that every defendant; the number is then
-    held to the count (``plan``)."""
-    try:
-        got = parties.resolve(body, _values(req, admitted), req.ours_defend, req.record)
-    except parties.PartyUnknown as exc:
-        if not (str(exc).startswith(_NAMES_NONE) and any(n > 1 for n in stated)):
-            raise
-        return parties._whole(_values(req, admitted), req.record)
-    return got.planned or got.known
-
-
-def _ours(name: str, clients: tuple[str, ...]) -> bool:
-    return any(parties.same(name, c) for c in clients)
-
-
-def _covered(req: Request, admitted: Admitted, names: list[str]) -> list[str] | str:
-    """The order's parties: the request's with our own client removed. A held ending's code when a name keeps
-    a stray number or our client defends and is not on the block."""
-    whole = block_parties(admitted, req.record, req.doe_names) or names
-    if req.ours_defend and not any(_ours(n, req.clients) for n in whole):
-        return PARTY_UNKNOWN
-    names = [n for n in names if not _ours(n, req.clients)]
-    if any(_STRAY_NUMBER.search(n) for n in names):
-        return PARTY_UNKNOWN
-    return names
-
-
-def _differences(req: Request, admitted: Admitted) -> list[dict[str, Any]]:
-    whole = block_parties(admitted, req.record, req.doe_names)
-    out = [] if whole is None else cross_check([n for n in whole if not _ours(n, req.clients)], req.record)
-    return out + [{"code": DISMISSAL_ON_FILE, "file": f} for f in req.dismissals]
-
-
-def plan(req: Request, admitted: Admitted | None) -> dict[str, Any]:
-    """The order for one request (module docstring, the endings in order)."""
-    body = for_rules(req.text)
-    stated = stated_counts(body)
-    many = scope_many(req.text, req.record)
-    held = {"stated": stated or None}
-    if not req.takes_party:
-        return _order(req, NOT_PLANNED, [], None, **held)
-    if admitted is None:
-        if many:
-            return _order(req, SCOPE_WITHOUT_PARTIES, [], None, **held)
-        if len(req.record) == 1:
-            return _order(req, NOT_PLANNED, list(req.record), None, **held)
-        return _order(req, PARTIES_UNREAD, [], None, **held)
-    if req.doe_unread:
-        return _order(req, DOE_AMENDMENT_UNREAD, [], admitted, **held)
-    try:
-        names = _parties_of(req, admitted, body, stated)
-    except parties.PartyUnknown as exc:
-        return _order(req, PARTY_UNKNOWN, [], admitted, why=str(exc), **held)
-    got = _covered(req, admitted, names)
-    if isinstance(got, str) or not got:
-        return _order(req, PARTY_UNKNOWN, [], admitted, why="no party code can admit", **held)
-    count = count_check(stated, len(got))
-    if count:
-        return _order(req, STATED_COUNT_DIFFERS, [], admitted, differences=count, **held)
-    ending = NOT_PLANNED if len(got) == 1 and not many else PLANNED
-    return _order(req, ending, got, admitted, differences=_differences(req, admitted), **held)
-
-
-# -- the reply's words: fixed, filled only with admitted names ----------------------------------------------
-
-
-def _name_of(order: dict[str, Any], party_id: str) -> str:
-    return next(str(p["name_as_printed"]) for p in order["parties"] if p["id"] == party_id)
-
-
-def covered(order: dict[str, Any]) -> str:
-    """ "This covers: 1. <name>; 2. <name>." from the order's lines; "" when it has none."""
-    names = [_name_of(order, str(ln["to_party"])) for ln in order["lines"]]
-    return "This covers: " + "; ".join(f"{i}. {n}" for i, n in enumerate(names, 1)) + "." if names else ""
-
-
-def difference_line(d: dict[str, Any]) -> str:
-    """One difference's fixed sentence."""
-    if d["code"] == STATED_COUNT_DIFFERS:
-        return (
-            f"Your request says {_words_of(int(d['stated']))} defendants; "
-            f"the complaint's first page names {_words_of(int(d['admitted']))}."
-        )
-    if d["code"] == PARTY_NOT_IN_RECORDS:
-        return f"The complaint's first page names {d['party']}, who is not among the parties in the matter's records; this covers them."
-    if d["code"] == RECORD_PARTY_NOT_IN_CAPTION:
-        return f"The matter's records list {d['record']} as a party, and the complaint's first page does not name them; this does not cover them."
-    if d["code"] == DISMISSAL_ON_FILE:
-        return (
-            f"The matter's file holds {d['file']}, a dismissal paper; this covers every defendant the complaint names."
-        )
-    raise ValueError(f"no sentence for {d['code']!r}")
+def build(req: Request, answer: dict[str, Any], facts: Facts) -> dict[str, Any]:
+    """The order: its ending, one line per party and set type, the parties with their sources, and the
+    problems code found (none when planned)."""
+    problems, plan = check(answer, facts)
+    order: dict[str, Any] = {"v": SCHEMA, "request": {"ref": req.ref, "text_sha256": req.text_sha256},
+                             "problems": problems, "lines": [], "parties": [], "excluded": []}  # fmt: skip
+    if problems:
+        return {**order, "ending": CHECK_FAILED}
+    if answer["unsure"]:
+        return {**order, "ending": AGENT_UNSURE}
+    sets = list(answer["scope"]["set_types"])
+    if len(plan) * len(sets) > facts.max_lines:
+        return {**order, "ending": TOO_MANY_LINES}
+    cited = {d["name"]: d for d in answer["defendants"]}
+    order["parties"] = [
+        {"id": f"p{i}", "name_as_printed": n, "source": {k: cited[n][k] for k in ("file_id", "page", "quote")}
+         | {"sha256": facts.sha256[str(cited[n]["file_id"])]}}
+        for i, n in enumerate(plan, 1)
+    ]  # fmt: skip
+    order["lines"] = [
+        {"n": i, "kind": req.kind, "matter": req.matter, "to_party": p["id"], "set_type": s}
+        for i, (p, s) in enumerate(((p, s) for p in order["parties"] for s in sets), 1)
+    ]
+    order["excluded"] = [{"name": e["name"], "reason": e["reason"]} for e in answer["excluded"]]
+    order["scope_quote"] = answer["scope"]["quote"]
+    order["ending"] = NOT_PLANNED if len(plan) == 1 else PLANNED
+    return order
 
 
 def reply_lines(order: dict[str, Any]) -> list[str]:
-    """The reply's lines about the order: the covered-party list, then one line per difference."""
-    first = covered(order)
-    return ([first] if first else []) + [difference_line(d) for d in order["differences"]]
+    """The reply's fixed words: each party covered, then each party left out with its reason."""
+    if order["ending"] not in (PLANNED, NOT_PLANNED):
+        return []
+    names = [p["name_as_printed"] for p in order["parties"]]
+    out = ["This covers: " + "; ".join(f"{i}. {n}" for i, n in enumerate(names, 1)) + "."]
+    out += [f"Not covered: {e['name']}, because {REASONS[e['reason']]}." for e in order["excluded"]]
+    return out
 
 
 __all__ = [
-    "DIFFERENCES",
-    "DISMISSAL_ON_FILE",
-    "DOE_AMENDMENT_UNREAD",
-    "ENDINGS",
+    "AGENT_UNSURE",
+    "ANSWER_KEYS",
+    "CHECK_FAILED",
     "HELD",
     "NOT_PLANNED",
-    "PARTIES_UNREAD",
-    "PARTY_NOT_IN_RECORDS",
-    "PARTY_UNKNOWN",
     "PLANNED",
-    "RECORD_PARTY_NOT_IN_CAPTION",
-    "SCHEMA",
-    "SCOPE_WITHOUT_PARTIES",
-    "STATED_COUNT_DIFFERS",
-    "Admitted",
+    "PROBLEMS",
+    "REASONS",
+    "TOO_MANY_LINES",
+    "Facts",
     "Request",
-    "block_parties",
-    "count_check",
-    "covered",
-    "cross_check",
-    "difference_line",
-    "for_rules",
-    "names_in_words",
-    "plan",
+    "build",
+    "check",
+    "planned",
     "reply_lines",
-    "scope_many",
-    "stated_counts",
+    "same",
+    "spellings",
 ]
