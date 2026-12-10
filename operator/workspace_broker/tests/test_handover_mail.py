@@ -76,7 +76,7 @@ def _set(path: str, owed: str, **cols: str) -> None:
     try:
         with conn:
             for k, v in cols.items():
-                conn.execute(f"UPDATE smd_owed SET {k} = ? WHERE id = ?", (v, owed))  # noqa: S608 - test column names
+                conn.execute(f"UPDATE smd_owed SET {k} = ? WHERE id = ?", (v, owed))  # noqa: S608 - each column name is a keyword this test passes, never input
     finally:
         conn.close()
 
