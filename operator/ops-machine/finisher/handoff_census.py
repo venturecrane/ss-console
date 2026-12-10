@@ -28,9 +28,8 @@ WHAT IT COUNTS, since ``--since`` (default 2026-11-06, the start of the job runn
 An owed row and a could-not reply can be the same email (a "let me look into that" reply writes both),
 and a held job can also have an owed row: the table counts endings as recorded, not distinct requests.
 
-``admitted`` is the design's allow-list as of v3 (``ADMITS`` below, section 1 of the design): shut by
-default, so a code not listed there is ``no``. This file is the census's copy of that table until the
-broker has its own; the build that adds ``workspace_broker/handover.py`` moves it there.
+``admitted`` is the broker's allow-list (``workspace_broker/handover.py`` ``ADMITS``, read through
+``_admits`` below): shut by default, so a code not listed there is ``no``.
 
 THE 22 WRONG REVISIONS (``--cases``). The finisher's check accepted 7 to 15 of 22 revisions known to be
 wrong (#4305). Whether they are still kept was never measured. Per lane this counts the cases kept, how
@@ -65,31 +64,30 @@ EXPECTED_WRONG = 22
 SMD_STOP = "stopped_by_smd"
 UNREADABLE = "unreadable"
 
-#: The design's allow-list, v3 section 1: (source, code) pairs that would be handed over. Everything
-#: else is not. ``owed`` codes are ``<kind>`` or ``drafting_refused:<refusal code>``; ``job`` codes are
-#: ``<lane>:<stop code>``.
-ADMITS: frozenset[tuple[str, str]] = frozenset(
-    {
-        ("owed", "drafting_refused:prior_filed_by_smd"),
-        ("owed", "drafting_refused:prior_several_drafts"),
-        ("owed", "drafting_refused:prior_exhibits_by_smd"),
-        ("owed", "drafting_refused:revision_underway"),
-        ("owed", "drafting_addition"),
-        ("owed", "help_question"),
-        ("reply", "looking_into"),
-        ("reply", "product_limit"),
-        ("reply", "cannot_attach"),
-        ("reply", "cannot_access"),
-        ("reply", "cannot_complete"),
-        ("job", "drafting:served_prior_draft"),
-        ("job", "drafting:served_amended"),
-        ("job", "drafting:rule_uncoded"),
-        ("job", "drafting:rule_unmet"),
-        ("job", "drafting:revise_scope_unclear"),
-        ("job", "drafting:revise_set_unsupported"),
-        ("job", "drafting:revise_declaration"),
-    }
-)
+
+def _admits() -> frozenset[tuple[str, str]]:
+    """The broker's allow-list (``workspace_broker/handover.py`` ``ADMITS``) in this census's spelling:
+    ``owed`` codes are ``<kind>`` or ``drafting_refused:<refusal code>``, ``reply`` codes the could-not
+    code, ``job`` codes ``<lane>:<stop code>``. An owed ``reply_not_fulfilled`` row carries no code here,
+    so it counts as admitted whole (a ``cannot_find`` among them is counted with it)."""
+    from workspace_broker import handover  # the operator tree is on the path (candidates.py)
+
+    lane_of = {kind: lane for lane, kind in handover.JOB_KINDS.items()}
+    out: set[tuple[str, str]] = set()
+    for source, code in handover.ADMITS:
+        if source in lane_of:
+            out.add(("job", f"{lane_of[source]}:{code}"))
+        elif source == "reply_not_fulfilled":
+            out |= {("reply", code), ("owed", source)}
+        elif source == code:
+            out.add(("owed", code))
+        else:
+            out.add(("owed", f"{source}:{code}"))
+    return frozenset(out)
+
+
+#: What the census marks admitted: the broker's own table, read, never a copy.
+ADMITS: frozenset[tuple[str, str]] = _admits()
 
 _CODE = re.compile(r"^[a-z][a-z0-9_]{1,59}$")
 #: A reason's leading code: a plain token that is the whole reason or is followed by a colon.
