@@ -88,7 +88,8 @@ def _lay(path: Path, target: Path) -> None:
 
 
 def make(ctx: Any, matter: str, rows: list[dict[str, Any]], names: dict[str, str], start: int) -> dict[str, Any]:
-    """Every exhibit, kept: ``{"exhibits": [{name, sha256, size, file, pages}], "too_large": [...]}``."""
+    """Every exhibit, kept: ``{"exhibits": [{name, sha256, size, file, pages, number, part}], "too_large": [...]}``.
+    Its number is kept as a number: a later step never reads it back out of the name the firm's words made."""
     made: list[dict[str, Any]] = []
     too_large: list[dict[str, Any]] = []
     scratch = Path(str(ctx.scratch()))
@@ -114,5 +115,5 @@ def make(ctx: Any, matter: str, rows: list[dict[str, Any]], names: dict[str, str
             ref = dict(ctx.keep_file(name, local))
             path.unlink(missing_ok=True)  # kept: the cut is no longer needed (a resume cuts it again)
             (scratch / local).unlink(missing_ok=True)
-            made.append({**ref, "file": file, "pages": part_pages})
+            made.append({**ref, "file": file, "pages": part_pages, "number": n, "part": k})
     return {"exhibits": made, "too_large": too_large}

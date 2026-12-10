@@ -32,10 +32,9 @@ import json
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import common, repeats, short_form, table, values, visit_prose as VP
+from packs.law_ca.chronology import common, entry_parts as EP, repeats, short_form, table, values, visit_prose as VP
 from packs.law_ca.chronology.facts import briefs as FB, check as FC, finish as FF, write as FW
 from packs.law_ca.chronology.facts import visit as FV
-from packs.law_ca.chronology.facts.numbers import CITES, cites_of
 from packs.law_ca.chronology.pagecheck import check as PC
 from packs.law_ca.chronology.pagecheck.entry import Entry, VisitPages
 from packs.law_ca.chronology.visit_facts import packets_of, row_of
@@ -120,6 +119,7 @@ class _Writer:
         self.prose_brief = VP.brief(version, form["headings"], form["incident"])
         self.entries: list[dict[str, Any]] = []
         self.texts: dict[str, str] = {}
+        self.parts: dict[str, EP.Parts] = {}
         self.stats: dict[str, dict[str, Any]] = {}
 
     def _entry(self, v: dict[str, Any], cites: list[tuple[str, int]], facts: list[dict[str, Any]]) -> None:
@@ -132,9 +132,8 @@ class _Writer:
         date = values.us_date(iso) if iso else NO_DATE
         w = FF.write_rows(self.ask, rows, self.hd, v["vid"], FC.WORDS_PER_ROW, [date, iso] if iso else [])
         facility = v["facility"] or "the facility named in the record"
-        self.texts[v["vid"]], dropped = repeats.entry_without_repeats(
-            FW.entry(date, facility, w.paras, {r.id: r for r in rows})
-        )
+        parts, dropped = repeats.parts_without_repeats(FW.entry_parts(date, facility, w.paras, {r.id: r for r in rows}))
+        self.parts[v["vid"]], self.texts[v["vid"]] = parts, EP.render(parts)
         self._entry(v, list(dict.fromkeys((c[1], c[2]) for r in rows for c in r.cites)), _facts(rows))
         self.stats[v["vid"]] = {"words": w.words, "ceiling": w.ceiling, "calls": w.calls, "repaired": w.repaired,
                                 "shortened": w.shortened, "appended": len(w.appended), "absent": len(w.absent),
@@ -146,7 +145,8 @@ class _Writer:
         if text is None:
             return False
         self.texts[v["vid"]] = text
-        found = set(cites_of(text))
+        self.parts[v["vid"]] = EP.parse(text, self.hd, EP.names_of([v])[v["vid"]])
+        found = {k for _, para in self.parts[v["vid"]].paragraphs() for k in para.pages()}
         cited = sorted({(str(f), int(p)) for f, p in v["cited"] if (f, p) in found})
         self._entry(v, cited or [(str(f), int(p)) for f, p in v["pages"]], [])
         self.stats[v["vid"]] = {"prose": True}
@@ -192,6 +192,7 @@ def write_visits(ctx: Ctx) -> Outcome:
     # An update's rows go into the delivered chronology (``revises``), never into the form's new file.
     done = {"method": common.VISIT_FACTS, "form": form, "document": None if revises else document, "revises": revises}
     done |= {"entries": w.entries, "groups": [], "entry_texts": w.texts, "written": w.stats}
+    done["entry_parts"] = EP.as_json(w.parts)
     by_vid = {v["vid"]: v for v in cut["visits"]}
     left = [n for n in merged["no_row"] if n["vid"] not in w.texts]
     done["no_row"] = [{"date": by_vid[n["vid"]]["date"], "provider": by_vid[n["vid"]]["facility"],
@@ -199,13 +200,9 @@ def write_visits(ctx: Ctx) -> Outcome:
     return Done({**done, "usage_micros": runs.spent})
 
 
-def summary(entry: str) -> str:
-    """An entry's summary cell: its first heading, its further headings and paragraphs; the date and facility
-    lines and every citation out (the Source cell carries the pages)."""
-    blocks = entry.split("\n\n")
-    head = blocks[0].splitlines()[1].split("|", 1)[1].strip() if blocks and len(blocks[0].splitlines()) > 1 else ""
-    body = [" ".join(CITES.sub("", b).split()) for b in blocks[1:]]
-    return "\n".join(x for x in [head, *body] if x)
+def summary(entry: EP.Parts) -> str:
+    """An entry's summary cell (``entry_parts.summary``)."""
+    return EP.summary(entry)
 
 
 def _visit_pages(v: dict[str, Any], texts: dict[str, str], near: list[list[Any]]) -> VisitPages:
@@ -226,12 +223,12 @@ def _held_reason(v: dict[str, Any], r: Any) -> str:
     return f"{where}: not found on its pages after one repair: " + "; ".join(items[:6])
 
 
-def _row(e: dict[str, Any], text: str, form: dict[str, Any]) -> dict[str, Any]:
+def _row(e: dict[str, Any], parts: EP.Parts, form: dict[str, Any]) -> dict[str, Any]:
     cells = [""] * len(form["columns"])
     cells[form["date_column"]] = values.us_date(e["date"]) if e["date"] else NO_DATE
     if form["provider_column"] is not None:
         cells[form["provider_column"]] = e["provider"] or ""
-    cells[form["summary_column"]] = summary(text)
+    cells[form["summary_column"]] = summary(parts)
     return {"entries": [e["id"]], "cells": cells, "facts": e["facts"]}
 
 
@@ -276,11 +273,15 @@ def check_visits(ctx: Ctx) -> Outcome:
         final |= got[0]
         checked = got[1]
     form = written["form"]
-    rows = [_row(e, final[e["id"]], form) for e in written["entries"]]
+    hd, names = FW.Headings(tuple(form["headings"])), EP.names_of(cut["visits"])
+    # A page-checked entry's text is the check's own (its repair writes the citations it adds): read once here.
+    parts = EP.of_result(written, hd, names) | {vid: EP.parse(final[vid], hd, names[vid]) for vid in checked}
+    rows = [_row(e, parts[e["id"]], form) for e in written["entries"]]
     spec = {k: form[k] for k in ("columns", "date_column", "summary_column", "source_column")}
     done = {**spec, "rows": rows, "document": written["document"], "revises": written["revises"]}
     done["entries"] = written["entries"]
     done |= {"groups": [], "entry_texts": final, "checked": checked, "no_row": written["no_row"]}
+    done["entry_parts"] = EP.as_json(parts)
     return Done({**done, "method": common.VISIT_FACTS, "usage_micros": runs.spent})
 
 

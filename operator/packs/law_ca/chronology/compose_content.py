@@ -28,12 +28,12 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import update, values
-from packs.law_ca.chronology.facts.numbers import CITES, cite_text, cites_of
-from packs.law_ca.chronology.visit_revise import _sections
+from packs.law_ca.chronology import entry_parts as EP, update, values
+from packs.law_ca.chronology.facts.numbers import cite_text
 from packs.law_ca.chronology.visit_write import NO_DATE
 
-#: The marks the cite step puts at the end of a row's summary: one or more bracketed notes.
+#: The marks the cite step put at the end of a row's summary, read back only for a row it wrote before it kept
+#: them as the row's own ``marks``.
 _MARKS = re.compile(r"(?:\s*\[[^\[\]]+\])+\s*$")
 _MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 
@@ -60,37 +60,52 @@ def gap_lines(dates: list[str], threshold: int | None, incident: str | None) -> 
     return out
 
 
+def number(exhibit: dict[str, Any]) -> int | None:
+    """An exhibit's number as the exhibits step kept it; read from its name only for an exhibit kept before
+    2026-12-10, which has none."""
+    if type(exhibit.get("number")) is int:
+        return int(exhibit["number"])
+    m = re.match(r"Exhibit (\d+)", exhibit["name"])
+    return int(m[1]) if m else None
+
+
 def exhibit_pages(exhibits: list[dict[str, Any]]) -> dict[tuple[str, int], tuple[int, int]]:
     """Each cited (file, page) to (exhibit number, its page in that exhibit), parts counted as one exhibit."""
     out: dict[tuple[str, int], tuple[int, int]] = {}
     for x in exhibits:
-        m = re.match(r"Exhibit (\d+)", x["name"])
-        if m is None:
+        n = number(x)
+        if n is None:
             continue
-        n = int(m[1])
         have = sum(1 for (f, _), (k, _) in out.items() if f == x["file"] and k == n)
         for i, p in enumerate(x["pages"], start=have + 1):
             out[(x["file"], int(p))] = (n, i)
     return out
 
 
-def exhibit_cites(text: str, pages_of: dict[tuple[str, int], tuple[int, int]]) -> str:
-    """``text`` with each file citation turned into its exhibit citation (a page no exhibit holds is dropped)."""
+def exhibit_cites(para: EP.Para, pages_of: dict[tuple[str, int], tuple[int, int]]) -> str:
+    """The paragraph with each file citation turned into its exhibit citation (a page no exhibit holds is dropped),
+    spacing evened. Each citation is read from what code holds of it, never from its words."""
 
-    def swap(m: re.Match[str]) -> str:
-        found = [pages_of[k] for k in sorted(cites_of(m.group(0))) if k in pages_of]  # type: ignore[index]
+    def swap(c: EP.Cite) -> str:
+        found = [pages_of[k] for k in sorted(c.pages, key=lambda k: (str(k[0]), k[1])) if k in pages_of]  # type: ignore[index]
         return cite_text(found) if found else ""
 
-    return " ".join(CITES.sub(swap, text).split())
+    return " ".join("".join(x if isinstance(x, str) else swap(x) for x in para.segments).split())
 
 
-def paragraphs(entry: str, hd: Any) -> list[tuple[str, str]]:
+def paragraphs(entry: EP.Parts) -> list[tuple[str, EP.Para]]:
     """An entry's (heading, paragraph) pairs, its date and facility lines left out (``facts.write.entry``)."""
-    return [(heading, para) for heading, paras in _sections(entry, hd)[1] for para in paras]
+    return entry.paragraphs()
 
 
-def visits(rows: list[dict[str, Any]], entries: list[dict[str, Any]], texts: dict[str, str],
-           pages_of: dict[tuple[str, int], tuple[int, int]], hd: Any, summary_column: int) -> list[dict[str, Any]]:  # fmt: skip
+def _marks_of(cell: Any) -> str:
+    """The marks at the end of a summary cell, for a row the cite step wrote before 2026-12-10 (no ``marks``)."""
+    found = _MARKS.search(str(cell))
+    return " ".join(found.group(0).split()) if found else ""
+
+
+def visits(rows: list[dict[str, Any]], entries: list[dict[str, Any]], texts: dict[str, EP.Parts],
+           pages_of: dict[tuple[str, int], tuple[int, int]], summary_column: int) -> list[dict[str, Any]]:  # fmt: skip
     """Each visit of the Medical Summary, in code's date order: left cell, paragraphs, allowed citations, and the
     marks the cite step set on its row ("[Read from the page image.]", "[Not confirmed against ...]"), which the
     right cell carries after its paragraphs."""
@@ -99,11 +114,10 @@ def visits(rows: list[dict[str, Any]], entries: list[dict[str, Any]], texts: dic
     for r in update._sorted(rows):
         vid = r["entries"][0]
         e = by_id[vid]
-        paras = [(h, exhibit_cites(p, pages_of)) for h, p in paragraphs(texts[vid], hd)]
+        paras = [(h, exhibit_cites(p, pages_of)) for h, p in paragraphs(texts[vid])]
         allowed = sorted({pages_of[(c["file"], int(c["page"]))] for c in r["cites"] if (c["file"], int(c["page"])) in pages_of})  # fmt: skip
         left = [values.us_date(r["date"]) if r["date"] else NO_DATE, e["provider"] or ""]
-        found = _MARKS.search(str(r["cells"][summary_column]))
-        marks = " ".join(found.group(0).split()) if found else ""
+        marks = " ".join(" ".join(r["marks"]).split()) if "marks" in r else _marks_of(r["cells"][summary_column])
         out.append({"vid": vid, "date": r["date"], "left": left, "paragraphs": paras, "exhibits": allowed,
                     "marks": marks})  # fmt: skip
     return out
@@ -127,9 +141,9 @@ def exhibit_rows(exhibits: list[dict[str, Any]]) -> list[list[str]]:
     """One Exhibit List row per file: its number and the file it was cut from."""
     seen: dict[int, str] = {}
     for x in exhibits:
-        m = re.match(r"Exhibit (\d+)", x["name"])
-        if m is not None:
-            seen.setdefault(int(m[1]), Path(x["file"]).stem)
+        n = number(x)
+        if n is not None:
+            seen.setdefault(n, Path(x["file"]).stem)
     return [[str(n), stem] for n, stem in sorted(seen.items())]
 
 
