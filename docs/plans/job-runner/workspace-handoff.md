@@ -7,7 +7,7 @@ The line it is meant to move (`.claude/bin/lanes`, read 12-09): on `ashton-price
 ## Changes from v1 and v2
 
 1. The trigger is an allow-list of stop codes in code, shut by default. Entitlement, permission, allowance, leak, parity, gate, cut, read-back and cap stops never hand over (section 1).
-2. The check blocks on content. Documents: a closed list of blocking findings that code acts on, and a revision is only what code can prove (the named file changed, nothing else in it). Answers: code finds every quoted fact on the cited page or the answer is not sent. Sending an answer with no person's approval is marked as the Captain's call (section 4).
+2. The check blocks on content. Documents: a closed list of blocking findings that code acts on, and a revision is only what code can prove (the named file changed, nothing else in it). Answers: code finds every quoted fact on the cited page or the answer is not sent. (Corrected by the Captain 12-09: a checked answer needs no person's approval; see 15.) (section 4).
 3. The seat owns the deadline and the page: a broker sweep over open rows, in hours. The switch is on the seat beside `lane_takers`. Open rows show in the hourly triage from the minute they open (sections 2 and 5).
 4. The runner hold of #4500 is a dependency. `as_asked` is never a way around it (section 5).
 5. Piece 0 has a written pass bar, a named scorer, reads what the 22 were wrong about first, uses real wrong results from job history only, and waits for #4496, #4508 and #4499 to merge (section 7).
@@ -20,6 +20,7 @@ The line it is meant to move (`.claude/bin/lanes`, read 12-09): on `ashton-price
 12. (v3) A second code-proven revision mode, **conform format**, so the request that started this ("not properly formatted, please make all appropriate corrections") can be done: the existing proof refuses every formatting change (section 3).
 13. (v3) The pattern lists of `revise/named.py` are not a gate. The agent decides what the attorney meant and which units change, with quotes from the email; code proves only those units moved, all or none (sections 3 and 4).
 14. (v3) What share of today's SMD-owed endings this hands over is stated plainly, with what would have to be true to widen it (section 7).
+15. (v3, the Captain's correction) The `note_by_smd` approval is not a safeguard on the Operator's answers. It belongs to the hand path only (SMD sending words it typed), which the hand-over replaces; the Operator's own answers already go to the firm with nobody reading them. A checked answer goes out the way those do, through the reply-once binding. No answer waits for a person, and that call is removed (section 4).
 
 ## The shape in one paragraph
 
@@ -114,7 +115,7 @@ A block gets one re-ask of the work step with the finding, then the job ends `co
 
 **Answers: what blocks.** Each sentence of an answer carries the words it rests on, the input file and the page. Code opens that page and finds the quote, exactly, after whitespace is normalized. One quote not found, a sentence with no quote, a question, a stated limit (`reply_could_not`), or a number or name absent from the request and the quoted words: the answer is not sent.
 
-**Sending an answer with no person's approval is the Captain's call.** Today every word SMD has the Operator say passes a person (`jobs/note_by_smd.py:5-7`, `--approved-by` and a digest). Sending a checked answer by code removes that safeguard. Until he rules, an answer that passes is staged as a note's dry run and waits for one approval; nothing else in this design waits on a person.
+**A checked answer is sent by code, with no person reading it** (the Captain, 12-09). The Operator's own replies already reach the firm that way. The approval on `jobs/note_by_smd.py` belongs to the hand path, where SMD sends words a person typed; the hand-over replaces that path and does not inherit its approval. An answer whose every quoted fact code found on its cited page goes out as the Operator's reply in the thread, once, under the bound-reply claim (`workspace_broker/reply_binding.py`, the `handover_job` kind below). An answer that fails the check is not sent and the row ends `could_not`.
 
 **Filing and the record.** Once per document through the runner's doorway, read back by sha256; a revision is a new version of the same file id. The delivery is recorded on the seat by the lane-neutral recorder (`runners/jobs/jobs/hand_delivery.py`); with an ended drafting job that is today's path (`deliver_by_smd --notify`, `seat_job.py:373`). A row with no job needs a new bound-reply kind, `handover_job` (`workspace_broker/reply_binding.py:120`).
 
@@ -137,7 +138,7 @@ A block gets one re-ask of the work step with the finding, then the job ends `co
 
 Once the matching reason is on for every client seat and proven: the three admitted hand refusals as endings (`drafting_route.py:88-94`) and `_workspace_takes` (`:205`); the page to a person at the opening of an admitted row (it fires at could-not or deadline instead); the finisher (`ops-finisher-run`, `finisher.enabled_kinds`, already empty); `hand_filing_gate.py` and `no_hand_filing.py` for admitted rows; `ops-handoff <client> "<task>"` as the way an admitted request reaches a workspace.
 
-Kept: everything on the never-list, `prior_which_delivery`, the records review row, the scheduled lanes' holds, the `note_by_smd` approval unless the Captain rules, and `deliver_by_smd` and `note_by_smd` for what a person still finishes.
+Kept: everything on the never-list, `prior_which_delivery`, the records review row, the scheduled lanes' holds, and `deliver_by_smd` and `note_by_smd` for what a person still finishes.
 
 ## 7. Rollout
 
@@ -150,22 +151,21 @@ Each piece is proven at $0 on the firm's real saved inputs in its workspace; the
 - _The scorer is code_: `python -m workrunner_adapters.handover_score <cases dir>`, built on the finisher's replay (`jobs.drafting.finisher.replay --prior --final --wrong --request`, `docs/runbooks/operator/finisher.md:53`). It prints one line of counts and exits non-zero on a miss. No agent and no person scores.
 - _The pass bar, written now:_ the check **refuses all 22** (and every other real wrong result), and **accepts every delivered original**. One wrong result accepted, or one delivered original refused, is a fail. On a fail the hand-over is not built; the check is the work.
 
-| #   | Piece                                                                                                                  | $0 proof                                                                                                                                                         |
-| --- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | The row, the seat's sweep and switch, the tick's candidate line, the driver; reason `change_to_filed` (rows a, b)      | The saved cases through the real driver on a stand-in seat; the deadline and page by stopping the stand-in workspace; the twin for one new version and one reply |
-| 2   | `job_stopped` (rows f, g)                                                                                              | Saved held jobs replayed from their kept folders                                                                                                                 |
-| 3   | `could_not_reply`, `unfamiliar_request` (rows c, d): the answer form, staged for one approval unless the Captain rules | Saved "look into that" emails and help questions; every quote found by code on its page                                                                          |
-| 4   | `kind_not_built`, `format_refused` (row e)                                                                             | Saved requests of kinds with no recipe                                                                                                                           |
+| #   | Piece                                                                                                             | $0 proof                                                                                                                                                         |
+| --- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | The row, the seat's sweep and switch, the tick's candidate line, the driver; reason `change_to_filed` (rows a, b) | The saved cases through the real driver on a stand-in seat; the deadline and page by stopping the stand-in workspace; the twin for one new version and one reply |
+| 2   | `job_stopped` (rows f, g)                                                                                         | Saved held jobs replayed from their kept folders                                                                                                                 |
+| 3   | `could_not_reply`, `unfamiliar_request` (rows c, d): the answer form, sent by code under the reply-once claim     | Saved "look into that" emails and help questions; every quote found by code on its page                                                                          |
+| 4   | `kind_not_built`, `format_refused` (row e)                                                                        | Saved requests of kinds with no recipe                                                                                                                           |
 
 **How little piece 4 delivers.** A kind not built usually has no finished example in the firm's library, and without one nothing is drafted (the Document Library rule). The library held examples for five kinds on 12-07 (`map.md`, piece 2a). So for most "not built" requests the hand-over ends `no_library_example` and SMD finishes it, as today; what it adds is the record of which kind and which example to stock. It delivers by itself only a document whose class the library already holds.
 
-**What share of today's SMD-owed endings this hands over: a small one, and not measured by stop code.** The lane table gives no stop codes (`.claude/bin/lanes --json`, 12-09: it carries one top failure per lane). What it does show: of 87 drafting jobs, 69 ended `proof:job_stopped`, a job stopped and finished by SMD's hand. Those are first drafts and revisions of kinds that have a recipe, held or stopped, and v3 hands over none of them: the recipe's kinds are held (#4500), and a hold is never routed around. What v3 can reach is the remainder: changes to documents SMD filed, and at most the 27 requests answered "could not" (an upper bound for rows c and d, and answers among them still wait for one approval). So most of today's SMD-owed endings stay with SMD, and **as designed this does not yet meet the decision.** What would have to be true to widen it, most first:
+**What share of today's SMD-owed endings this hands over: a small one, and not measured by stop code.** The lane table gives no stop codes (`.claude/bin/lanes --json`, 12-09: it carries one top failure per lane). What it does show: of 87 drafting jobs, 69 ended `proof:job_stopped`, a job stopped and finished by SMD's hand. Those are first drafts and revisions of kinds that have a recipe, held or stopped, and v3 hands over none of them: the recipe's kinds are held (#4500), and a hold is never routed around. What v3 can reach is the remainder: changes to documents SMD filed, and at most the 27 requests answered "could not" (an upper bound for rows c and d). So most of today's SMD-owed endings stay with SMD, and **as designed this does not yet meet the decision.** What would have to be true to widen it, most first:
 
 1. The runner hold lifted: #4496 merged and proven on real inputs, so recipe kinds run in the workspace again. Then row g hands over a recipe job's stop, which is where the 69 are.
 2. Old-route job stops beyond row f admitted, once piece 0 shows the check refuses real wrong results for them.
 3. Document Library examples for the kinds asked for and not built (row e): without one nothing is drafted.
-4. The Captain's ruling on sending checked answers (rows c, d).
-5. A recipient and a reply form for records and the scheduled lanes.
+4. A recipient and a reply form for records and the scheduled lanes.
 
 The first step of piece 0 is therefore a count, in the firm's workspace, codes only: every open and closed `smd_owed` row and every held or stopped job since 11-06, by stop code, against the `ADMITS` table. That number goes in this section before anything is built.
 
@@ -181,7 +181,7 @@ The first step of piece 0 is therefore a count, in the firm's workspace, codes o
 | A words revision can be made and proven by code; a format change cannot yet | `packs/law_ca/documents/revise/__init__.py:1-8`, `apply.py`, `prove.py:1-14`; `prove.py:121,248,251` raise `formatting_changed`. The verdict to drop `named.py`'s pattern lists as a gate is the audit's, relayed by the lead 12-09; it is not in the repo |
 | The three check pieces are not merged                                       | `gh pr view 4496`, `4508`, `4499`: each OPEN, 12-09                                                                                                                                                                                                        |
 | What the 22 were                                                            | `runners/jobs/tests/test_finisher_lane.py:4-10`; `map.md:94`. Whether all 22 are still kept in the workspace: **not measured** (piece 0 reads it first)                                                                                                    |
-| Words SMD has the Operator say pass a person today                          | `runners/jobs/jobs/note_by_smd.py:5-7`                                                                                                                                                                                                                     |
+| The approval on SMD's notes is the hand path's, not the Operator's answers' | `runners/jobs/jobs/note_by_smd.py:5-7` (`--approved-by`); the Captain's correction, 12-09                                                                                                                                                                  |
 | The seat has a root-owned switch the broker already reads                   | `workspace_broker/lane_takers.py:1-23,81`                                                                                                                                                                                                                  |
 | A request with no job has no once-only reply claim                          | `workspace_broker/reply_binding.py:120` lists seven job kinds, none general                                                                                                                                                                                |
 | The workspace has two one-at-a-time groups and none for documents           | `ops-machine/bin/ops-finisher-claim:152`                                                                                                                                                                                                                   |
@@ -192,5 +192,4 @@ The first step of piece 0 is therefore a count, in the firm's workspace, codes o
 ## Calls that are the Captain's
 
 1. The cost cap for one hand-over (proposed: the document kinds' figure).
-2. Whether a checked answer may be sent with no person's approval. It removes the `note_by_smd` approval. Proposed: no, until piece 3's proof is in front of him; answers wait for one approval.
-3. At a could-not or a missed deadline the firm hears nothing more and SMD is paged (proposed: yes).
+2. At a could-not or a missed deadline the firm hears nothing more and SMD is paged (proposed: yes).
