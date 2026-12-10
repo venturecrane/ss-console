@@ -33,15 +33,16 @@ import json
 import re
 import threading
 from pathlib import Path
+from collections.abc import Iterator, Mapping
 from typing import Any
 
 from .. import llm, unopened
+from . import page_images
 from .base import StageRun, append_jsonl, read_json, read_jsonl
 
 PAGES_PER_CALL = 3
 WORKERS = 6
 FIRST_CAP = 8000
-GROUP_B64_BUDGET = 400_000_000
 RENDER_DPI = 115
 
 SCHEMA_NOTE = """Return ONE json object, no prose, no code fence:
@@ -83,10 +84,44 @@ OVERRIDE: this page carries too many line items to list. Set "line_items" to
 provider, the patient and the date range. Add "line_items_omitted": true."""
 
 
-def render_doc(path: str) -> tuple[dict[int, str], int, bool]:
-    """Every page rendered SERIALLY before any call fans out: rendering under
-    concurrency once returned None for 166 cited pages and the caller dropped
-    them. Workers then do network I/O only.
+def _render(page: Any, _log: Any, _name: str, _pno: int) -> str:
+    import base64
+
+    return base64.standard_b64encode(page.get_pixmap(dpi=RENDER_DPI).tobytes("png")).decode()
+
+
+class DocPages(Mapping[int, str]):
+    """A document's pages as base64 PNGs, each rendered when it is read and
+    not kept (2026-12-09: the whole document, and in batch mode the whole
+    billing set, was rendered before the first call; a pooled bill outgrew
+    the lane's memory cap). Rendering stays serialized
+    (``page_images.RENDER_LOCK``): rendering under concurrency once returned
+    None for 166 cited pages, so workers may ask for a page, never render two
+    at once. :meth:`close` drops the open document."""
+
+    def __init__(self, path: str, n: int) -> None:
+        self.path, self.n = str(path), n
+        self._pages = page_images.Pages(lambda _m: None, render=_render)
+
+    def __getitem__(self, p: int) -> str:
+        if not 1 <= int(p) <= self.n:
+            raise KeyError(p)
+        return self._pages.image(self.path, int(p), "")
+
+    def __iter__(self) -> Iterator[int]:
+        return iter(range(1, self.n + 1))
+
+    def __len__(self) -> int:
+        return self.n
+
+    def close(self) -> None:
+        with page_images.RENDER_LOCK:
+            self._pages.close()
+
+
+def render_doc(path: str) -> tuple[Mapping[int, str], int, bool]:
+    """The document's pages (rendered as each is read, ``DocPages``) and its
+    page count.
 
     The third value is True for a file locked with a password: nothing is
     rendered, and the caller records every page as a gap (``unopened``). A
@@ -94,8 +129,6 @@ def render_doc(path: str) -> tuple[dict[int, str], int, bool]:
     failed a whole job after its earlier paid stages had run. Its page count
     is never allowed below 1, so a count that reads as 0, or not at all, still
     leaves the file named."""
-    import base64
-
     import pymupdf
 
     doc = pymupdf.open(path)
@@ -107,12 +140,8 @@ def render_doc(path: str) -> tuple[dict[int, str], int, bool]:
         doc.close()
         return {}, max(n, 1), True
     n = len(doc)
-    imgs = {
-        p: base64.standard_b64encode(doc[p - 1].get_pixmap(dpi=RENDER_DPI).tobytes("png")).decode()
-        for p in range(1, n + 1)
-    }
     doc.close()
-    return imgs, n, False
+    return DocPages(path, n), n, False
 
 
 def locked_record(name: str, n: int) -> dict[str, Any]:
@@ -130,7 +159,7 @@ def locked_record(name: str, n: int) -> dict[str, Any]:
     }
 
 
-def range_messages(imgs: dict[int, str], name: str, start: int, end: int, totals_only: bool = False) -> list[dict]:
+def range_messages(imgs: Mapping[int, str], name: str, start: int, end: int, totals_only: bool = False) -> list[dict]:
     content: list[dict[str, Any]] = [
         {
             "type": "text",
@@ -175,7 +204,7 @@ class _Reader:
         self.sr, self.model = sr, model
 
     def one_call(
-        self, imgs: dict[int, str], name: str, start: int, end: int, cap: int = FIRST_CAP, totals_only: bool = False
+        self, imgs: Mapping[int, str], name: str, start: int, end: int, cap: int = FIRST_CAP, totals_only: bool = False
     ) -> tuple[dict[str, Any] | None, list[int]]:
         r = self.sr.doorway.call(
             "billing",
@@ -191,7 +220,7 @@ class _Reader:
     def read_doc(
         self,
         name: str,
-        imgs: dict[int, str],
+        imgs: Mapping[int, str],
         n: int,
         first: dict[tuple[int, int], tuple[dict | None, list | None]] | None = None,
     ) -> dict[str, Any]:
@@ -237,19 +266,10 @@ class _Reader:
                     out["chunks"].extend(res)
         return out
 
-    def batch_group(self, group: list[tuple[int, dict, dict[int, str], int]], batch_dir: Path) -> dict[int, dict]:
-        items: list[llm.Item] = []
-        first: dict[int, dict] = {}
-        for i, t, imgs, n in group:
-            first[i] = {}
-            for s, e in first_ranges(n):
-                items.append(
-                    llm.Item(
-                        custom_id=range_id(i, t["name"], s, e),
-                        messages=range_messages(imgs, t["name"], s, e),
-                        meta={"idx": i, "name": t["name"], "range": (s, e)},
-                    )
-                )
+    def batch_items(self, items: list[llm.Item], first: dict[int, dict], batch_dir: Path) -> None:
+        """One group of first-level ranges through the batch queue; each
+        answer (or ``(None, None)`` for a failure or a range still in the
+        queue, read again live by ``read_doc``) lands in ``first[doc][range]``."""
 
         def on_result(item: llm.Item, r: llm.Result | None, err: str | None) -> None:
             i, name, rng = item.meta["idx"], item.meta["name"], item.meta["range"]
@@ -272,7 +292,11 @@ class _Reader:
         for cid in s.timed_out:
             it = next(x for x in items if x.custom_id == cid)
             first[it.meta["idx"]][it.meta["range"]] = (None, None)
-        return first
+
+
+def _image_bytes(item: llm.Item) -> int:
+    """The encoded pictures one range's request carries."""
+    return sum(len(b["source"]["data"]) for b in item.messages[0]["content"] if b.get("type") == "image")
 
 
 def run(sr: StageRun) -> int:
@@ -310,33 +334,48 @@ def run(sr: StageRun) -> int:
         for i, t in pending:
             imgs, n, locked = render_doc(t["path"])
             sr.log(f"[{i}/{len(todo)}] {n:>3}pp  {t['name'][:56]}" + (LOCKED_NOTE if locked else ""))
-            finish(i, t, locked_record(t["name"], n) if locked else reader.read_doc(t["name"], imgs, n))
-    else:
-        groups: list[list] = []
-        group: list = []
-        size = 0
-        for i, t in pending:
-            imgs, n, locked = render_doc(t["path"])
             if locked:
-                sr.log(f"[{i}/{total}] {n:>3}pp  {t['name'][:56]}{LOCKED_NOTE}")
                 finish(i, t, locked_record(t["name"], n))
                 continue
-            b = sum(len(v) for v in imgs.values())
-            if group and size + b > GROUP_B64_BUDGET:
-                groups.append(group)
-                group, size = [], 0
-            group.append((i, t, imgs, n))
-            size += b
-        if group:
-            groups.append(group)
-        for group in groups:
-            sr.log(
-                f"batch: {len(group)} document(s), {sum(len(first_ranges(n)) for _, _, _, n in group)} first-level range(s)"
-            )
-            first = reader.batch_group(group, d / "batch")
-            for i, t, imgs, n in group:
+            finish(i, t, reader.read_doc(t["name"], imgs, n))
+            if isinstance(imgs, DocPages):
+                imgs.close()
+    else:
+        # Ranges are rendered as they are pulled and sent in groups of at most
+        # page_images.GROUP_B64_BUDGET bytes, one group held at a time; a
+        # document is finished once every one of its first-level ranges has
+        # come back, and its retries render again (``DocPages``).
+        first: dict[int, dict] = {}
+        open_docs: list[tuple[int, dict[str, Any], Any, int]] = []
+
+        def ranges() -> Iterator[llm.Item]:
+            for i, t in pending:
+                imgs, n, locked = render_doc(t["path"])
+                if locked:
+                    sr.log(f"[{i}/{total}] {n:>3}pp  {t['name'][:56]}{LOCKED_NOTE}")
+                    finish(i, t, locked_record(t["name"], n))
+                    continue
+                first[i] = {}
+                open_docs.append((i, t, imgs, n))
+                for s, e in first_ranges(n):
+                    yield llm.Item(
+                        custom_id=range_id(i, t["name"], s, e),
+                        messages=range_messages(imgs, t["name"], s, e),
+                        meta={"idx": i, "name": t["name"], "range": (s, e)},
+                    )
+
+        def finish_answered() -> None:
+            while open_docs and len(first[open_docs[0][0]]) == len(first_ranges(open_docs[0][3])):
+                i, t, imgs, n = open_docs.pop(0)
                 sr.log(f"[{i}/{len(todo)}] {n:>3}pp  {t['name'][:56]}")
-                finish(i, t, reader.read_doc(t["name"], imgs, n, first=first[i]))
+                finish(i, t, reader.read_doc(t["name"], imgs, n, first=first.pop(i)))
+                imgs.close()
+
+        for group in page_images.byte_groups(ranges(), _image_bytes):
+            sr.log(f"batch: {len(group)} first-level range(s)")
+            reader.batch_items(group, first, d / "batch")
+            finish_answered()
+        finish_answered()
     sr.log(f"{tin:,} input / {tout:,} output tokens")
     gaps = write_gaps(sr, read_jsonl(outp))
     if gaps:

@@ -59,7 +59,7 @@ def test_a_failed_image_page_is_not_read_and_a_resume_asks_again(tmp_path: Path)
     (tmp_path / "partial" / "X.jsonl").write_text(json.dumps({"page": 2, "text": V.FAILED}) + "\n")
     queue = [{"id": "X", "name": "r.pdf", "vision_pages": [2]}]
     files, pending = V._gather(_sr(tmp_path), queue, {"X": str(pdf)}, tmp_path / "ocr_results.jsonl")  # type: ignore[arg-type]
-    assert [p for _r, p, _b in pending] == [2] and 2 not in files["X"]["done"]
+    assert [p for _r, p in pending] == [2] and 2 not in files["X"]["done"]
 
 
 def test_a_transcribed_image_page_is_not_asked_again(tmp_path: Path) -> None:

@@ -10,25 +10,31 @@ and the prompt are the chronology's (``stages/vision.py``): one reader, one
 set of rules for an illegible token.
 
 Two pages whose image is byte for byte the same are read once and the reading
-is written to both (``repeats.same_images``). A doorway whose ``batch_stages``
+is written to both (``repeats.ImageTwins``). A doorway whose ``batch_stages``
 names ``vision`` sends the pages through the provider's batch queue at half
 the price; a page still in the queue when the wait ends stops the job
 resumably, and the resume collects it from the queue unpaid.
+
+Memory is bounded by a page count, never by the file (2026-12-09: rendering
+every queued page before the first read was killed by the demand cgroup's
+3 GB cap on a pooled scan). Each page is rendered when a worker is free to
+read it (``stages/page_images``): live, ``concurrency`` pictures at most;
+queued, one batch of at most ``page_images.GROUP_B64_BUDGET`` bytes.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable
 
 from ..limits import LimitHold
 from ..matter import paid as matter_paid, policy as matter_policy, store as page_store_mod
+from ..stages import page_images
 from ..stages.base import append_jsonl, read_jsonl
 from ..stages.pleading_margin import strip_page
-from ..stages.vision import FAILED, MAX_TOKENS, REFUSED, SYSTEM, page_item, render_page, split_handwriting_field
+from ..stages.vision import FAILED, MAX_TOKENS, REFUSED, SYSTEM, page_item, split_handwriting_field
 from . import repeats
 
 
@@ -79,10 +85,11 @@ def _queued(
     jobs: list[tuple[dict[str, Any], int, str]],
     keep: Callable[[dict[str, Any], int, str, str | None], None],
     log: Callable[[str], None],
-) -> None:
-    """Every page through the batch queue. A page that failed or was refused
-    is marked as the live path marks it; a page still in the queue is not
-    marked at all, so the stage stops and a resume collects it."""
+) -> int:
+    """One group of pages through the batch queue; returns how many are still
+    in it. A page that failed or was refused is marked as the live path marks
+    it; a page still in the queue is not marked at all, so the stage stops and
+    a resume collects it."""
     by_id = {}
     items = []
     for r, n, b64 in jobs:
@@ -109,10 +116,7 @@ def _queued(
         effort="",
         batch_dir=data / "batch-vision",
     )
-    if summary.timed_out:
-        raise BatchPending(
-            f"{len(summary.timed_out)} page(s) are still in the batch queue; a resume collects them, nothing is paid twice"
-        )
+    return len(summary.timed_out)
 
 
 class BatchPending(RuntimeError):
@@ -174,31 +178,45 @@ def run(
     rows = _rows(data, only)
     (data / "partial").mkdir(parents=True, exist_ok=True)
     st = _Store(lane, model, matter_id, log, record_to)
-    jobs: list[tuple[dict[str, Any], int, str]] = []
+    want: list[tuple[dict[str, Any], int]] = []
     for r, pages in _todo(rows):
         have = _done(data, r["id"])
         with pymupdf.open(r["source_path"]) as doc:
-            for n in pages:
-                if n not in have and n <= len(doc):
-                    hit = st.store.get(st.sha(r), n, st.method, matter_id)
-                    if hit is not None:
-                        append_jsonl(data / "partial" / f"{r['id']}.jsonl", {"page": n, "text": hit})
-                        continue
-                    jobs.append((r, n, render_page(doc[n - 1], log, str(r["name"]), n)))
-    jobs, twins = repeats.same_images(jobs)
-    repeats.save(data, "scanned", repeats.scanned_record(jobs, twins), add=True)
-    same = sum(len(v) for v in twins.values())
-    log(
-        f"transcribe: {len(jobs)} page(s) to read"
-        + (f"; {same} more carry the same image as one of them" if same else "")
-    )
+            count = len(doc)
+        for n in pages:
+            if n not in have and n <= count:
+                hit = st.store.get(st.sha(r), n, st.method, matter_id)
+                if hit is not None:
+                    append_jsonl(data / "partial" / f"{r['id']}.jsonl", {"page": n, "text": hit})
+                    continue
+                want.append((r, n))
+    log(f"transcribe: {len(want)} page(s) to render and read, one at a time")
+
+    def write(r: dict[str, Any], n: int, text: str, stop: str | None) -> None:
+        """One page's reading, stored only when the model finished it
+        (``stop``: its stop reason)."""
+        append_jsonl(data / "partial" / f"{r['id']}.jsonl", {"page": n, "text": text})
+        st.store.put(st.sha(r), n, st.method, text, matter_id, stop_reason=stop)
+
+    twins = repeats.ImageTwins()
 
     def keep(r: dict[str, Any], n: int, text: str, stop: str | None) -> None:
-        """The reading, written to the page and to every page with its image;
-        stored only when the model finished it (``stop``: its stop reason)."""
-        for row, page in [(r, n), *twins.get((str(r["id"]), n), [])]:
-            append_jsonl(data / "partial" / f"{row['id']}.jsonl", {"page": page, "text": text})
-            st.store.put(st.sha(row), page, st.method, text, matter_id, stop_reason=stop)
+        """The reading, written to the page and to every page with its image."""
+        for row, page in twins.landed(r, n, text, stop):
+            write(row, page, text, stop)
+
+    def pictures() -> Any:
+        """Each page to read with its picture, rendered as it is pulled; a page
+        whose image was already pulled is written from that page's reading
+        (now, or when it lands) and never sent."""
+        with page_images.Pages(log) as pg:
+            for r, n in want:
+                b64 = pg.image(r["source_path"], n, str(r["name"]))
+                first, read = twins.see(r, n, b64)
+                if first:
+                    yield r, n, b64
+                elif read is not None:
+                    write(r, n, *read)
 
     def one(job: tuple[dict[str, Any], int, str]) -> None:
         r, n, b64 = job
@@ -221,11 +239,25 @@ def run(
             text, stop = FAILED, None
         keep(r, n, text, stop)
 
-    if "vision" in getattr(doorway, "batch_stages", ()):
-        _queued(data, doorway, model, jobs, keep, log)
-    else:
-        with ThreadPoolExecutor(max_workers=concurrency) as ex:
-            list(ex.map(one, jobs))
+    pending = 0
+    try:
+        if "vision" in getattr(doorway, "batch_stages", ()):
+            groups = page_images.byte_groups(pictures(), lambda job: len(job[2]))
+            for group in groups:
+                pending += _queued(data, doorway, model, group, keep, log)
+                if pending:  # the queue is slow: stop here, the resume collects it before sending more
+                    groups.close()
+                    break
+        else:
+            page_images.stream_pool(pictures(), one, concurrency)
+    finally:
+        repeats.save(data, "scanned", twins.record(), add=True)
+        if twins.count:
+            log(f"transcribe: {twins.count} page(s) carried the same image as a page read once")
+    if pending:
+        raise BatchPending(
+            f"{pending} page(s) are still in the batch queue; a resume collects them, nothing is paid twice"
+        )
     st.store.flush()
     machine = []
     for r, pages in _todo(rows):
