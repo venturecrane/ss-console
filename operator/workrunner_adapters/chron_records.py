@@ -227,16 +227,19 @@ class Poppler:
         return referenced_bytes(pdf, pages)
 
 
-def cut_pdf(pieces: Sequence[Piece], dest: Path) -> None:
+def cut_pdf(pieces: Sequence[Piece], dest: Path, *, prune: bool = True) -> None:
     """One PDF of each piece's pages, pieces in order and each piece's pages in the order given, sized to
     those pages: one output document, each page copied into it with the resources it uses and no other
-    (saved with ``clean``, which drops what a page's dictionary names and its contents never draw, and
-    ``garbage`` 4, which keeps one copy of a shared object and drops every unreferenced one). No join of
+    (pdf_prune.py; saved with ``garbage`` 4, which keeps one copy of a shared object and drops every
+    unreferenced one, and never ``clean``, whose rewrite moves text off a page). No join of
     separate cuts: pdfunite kept every page's whole resource pool (2026-12-07).
 
     NoSpace when the volume fills mid-write; every other failure (the PDF library absent, a file cut short
     or not a PDF at all) is CutRefused ``cut_unreadable`` naming the piece's pages, a refused read the step
-    names them for, never a failure of the job (review, 2026-12-07: a plain ToolFailed set the job aside)."""
+    names them for, never a failure of the job (review, 2026-12-07: a plain ToolFailed set the job aside).
+
+    ``prune`` (``_insert``): each page carries what it draws and its drawing as the source has it; False is
+    the path before 2026-12-09, kept only for workrunner_adapters/cut_proof.py to compare."""
     try:
         import pymupdf  # the adapters import without the PDF library; only a cut or a photo needs it
     except ImportError as exc:
@@ -244,10 +247,11 @@ def cut_pdf(pieces: Sequence[Piece], dest: Path) -> None:
     try:
         with pymupdf.open() as out:
             for piece in pieces:
-                _insert(pymupdf, out, piece)
+                _insert(pymupdf, out, piece, prune=prune)
             # no_new_id: the same pages give the same bytes on every cut, so a resume that cuts again keeps
             # nothing twice (kept files are named by their sha256; review, 2026-12-07).
-            out.save(str(dest), garbage=4, deflate=True, clean=True, no_new_id=True)
+            # clean only on the old path: MuPDF's rewrite of a page's drawing moves text off it (pdf_prune.py).
+            out.save(str(dest), garbage=4, deflate=True, clean=not prune, no_new_id=True)
     except (CutRefused, NoSpace):
         dest.unlink(missing_ok=True)
         raise
@@ -258,13 +262,26 @@ def cut_pdf(pieces: Sequence[Piece], dest: Path) -> None:
         raise CutRefused(UNREADABLE, f"{named(pieces)}: the cut could not be written ({type(exc).__name__})") from exc
 
 
-def _insert(pymupdf: Any, out: Any, piece: Piece) -> None:
-    """One piece's pages appended to ``out``; a piece that cannot be read is refused by its own pages."""
+def _insert(pymupdf: Any, out: Any, piece: Piece, *, prune: bool = True) -> None:
+    """One piece's pages appended to ``out``; a piece that cannot be read is refused by its own pages.
+
+    ``prune`` (workrunner_adapters/pdf_prune.py): each source page's resources are cut to what it draws
+    before it is copied, its drawing untouched, so a pooled scan is never copied whole per page (a
+    driver was killed at 11 GB, 2026-12-09); the piece's pages share one graft map, and the source's
+    optional-content layers come with them. ``prune`` False is the path before 2026-12-09."""
+    from workrunner_adapters import pdf_prune
+
     pdf, pages = piece
     try:
         with pymupdf.open(str(pdf)) as source:
             for n in pages:
-                out.insert_pdf(source, from_page=n - 1, to_page=n - 1)
+                if prune:
+                    pdf_prune.prune_page(source, source[n - 1])
+                out.insert_pdf(source, from_page=n - 1, to_page=n - 1, final=not prune)
+            if prune:
+                graft = out.Graftmaps.pop(source._graft_id, None)  # the graft map insert_pdf kept (final=False)
+                if graft is not None:
+                    pdf_prune.carry_layers(pymupdf, out, source, graft)
     except Exception as exc:  # the PDF library raises many types: every one is this piece's, never the job's
         if _full(exc):
             raise NoSpace("a cut could not be written") from exc
