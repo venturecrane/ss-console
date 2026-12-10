@@ -49,7 +49,8 @@ _MAKERS = r"|(?i:(?<![a-z])operator(?![a-z])|(?<![a-z])claude(?![a-z])|anthropic
 OURS_AS_MAKER = re.compile(_OURS + _MAKERS)
 #: Our own ids as the runner and the seat write them, as whole words: a GUID, a 12 to 64 character
 #: lowercase hex (a case-system file id, a sha256 or a prefix of one) and a ULID (a job id). A hex or ULID
-#: word must mix letters and digits, so a Bates number, a date or a word in capitals is never one.
+#: word must mix letters and digits, so a Bates number, a date or a word in capitals is never one. The one
+#: home of this pattern: the workspace route's visible-text id check (#4496, ``code_checks``) imports it.
 INTERNAL_ID = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
     r"|\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{12,64}\b"

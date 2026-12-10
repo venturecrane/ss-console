@@ -170,3 +170,58 @@ def test_the_manifest_holds_the_scrubbed_bytes_so_the_tools_name_never_reaches_t
     assert file_marks.marks_in(filed) == []
     core = zipfile.ZipFile(io.BytesIO(filed)).read("docProps/core.xml").decode()
     assert "python-docx" not in core
+
+
+# ---- the release proof tool (tools/marks_proof.py) ----------------------------------------------
+
+
+def _tool():
+    import importlib.util
+
+    path = Path(__file__).resolve().parents[1] / "tools" / "marks_proof.py"
+    spec = importlib.util.spec_from_file_location("marks_proof_tool", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_the_proof_tool_files_each_document_as_the_branch_would_and_changes_no_word(tmp_path, capsys):
+    import openpyxl
+
+    filed = tmp_path / "in"
+    filed.mkdir()
+    (filed / "a.docx").write_bytes(_lay(tmp_path, _firm_file()).read_bytes())
+    d = docx.Document(io.BytesIO(_firm_file()))
+    d.core_properties.author = "python-docx"
+    (filed / "b.docx").write_bytes(_save(d))
+    wb = openpyxl.Workbook()
+    wb.active["A1"] = "SMD Imaging"  # a cell is the firm's data: never read, never changed
+    wb.save(filed / "c.xlsx")
+    rc = _tool().main(["prove", "--in", str(filed), "--out", str(tmp_path / "out")])
+    out = capsys.readouterr().out
+    assert rc == 0, out
+    assert out.count("words_changed=0") == 3 and "marks_after=0 held=0" in out
+    assert "control shape_scrubbed=1 body_mark_held=1" in out
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == ["_control", "a.docx", "b.docx", "c.xlsx"]
+    assert "Brief" not in out and "a.docx" not in out  # codes only, never a name
+
+
+def test_the_proof_tool_counts_a_changed_word(tmp_path):
+    tool = _tool()
+    before = _firm_file()
+    d = docx.Document(io.BytesIO(before))
+    d.paragraphs[0].text = "Another paragraph of some matter."
+    assert tool.compare(before, _save(d))[1] == 1
+    assert tool.compare(before, before) == ([], 0)
+
+
+def test_the_proof_tool_renders_a_drafting_kind_offline_with_no_mark(tmp_path):
+    import yaml
+
+    (tmp_path / "draft.md").write_text(firm_rules.PROBE_MD)
+    (tmp_path / "firm.yaml").write_text(yaml.safe_dump({"format": firm_data()["format"]}))
+    rc = _tool().main(
+        ["render", "--kind", "discovery_set", "--md", str(tmp_path / "draft.md"), "--format", str(tmp_path / "firm.yaml"),
+         "--out", str(tmp_path / "set.docx"), "--paper", "pleading"]
+    )  # fmt: skip
+    assert rc == 0 and file_marks.marks_in((tmp_path / "set.docx").read_bytes()) == []

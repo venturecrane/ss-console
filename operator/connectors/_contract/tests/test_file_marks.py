@@ -137,14 +137,17 @@ XL_WORKBOOK = (
 
 
 def _xlsx(
-    creator: str = "Example Paralegal", company: str = "Example Firm LLP", sheet: str = "Billing", defined: str = "Totals"
+    creator: str = "Example Paralegal",
+    company: str = "Example Firm LLP",
+    sheet: str = "Billing",
+    defined: str = "Totals",
 ) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         z.writestr("[Content_Types].xml", "<Types/>")
         z.writestr("xl/workbook.xml", XL_WORKBOOK.format(sheet=sheet, defined=defined))
         # A cell is the firm's data, never read for marks: a provider named "SMD Imaging" is a provider.
-        z.writestr("xl/sharedStrings.xml", '<sst><si><t>SMD Imaging 65a1f0c2b3d4e5f6a7b8c9d0</t></si></sst>')
+        z.writestr("xl/sharedStrings.xml", "<sst><si><t>SMD Imaging 65a1f0c2b3d4e5f6a7b8c9d0</t></si></sst>")
         z.writestr("docProps/core.xml", CORE.format(creator=creator, last=creator, description=""))
         z.writestr("docProps/app.xml", APP.format(company=company))
     return buf.getvalue()
