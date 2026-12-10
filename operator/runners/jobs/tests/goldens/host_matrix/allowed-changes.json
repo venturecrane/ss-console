@@ -5401,5 +5401,23 @@
     "3.tree.24",
     "3.tree.8",
     "3.tree.9"
-  ]
+  ],
+  "casefile__broker_down_mid_run": ["<file>"],
+  "casefile__broker_unreachable": ["<file>"],
+  "casefile__busy": ["<file>"],
+  "casefile__delivered": ["<file>"],
+  "casefile__failed": ["<file>"],
+  "casefile__held": ["<file>"],
+  "casefile__lane_unproven": ["<file>"],
+  "casefile__machine_stop": ["<file>"],
+  "casefile__no_verdict_usage": ["<file>"],
+  "casefile__orphan_envelope": ["<file>"],
+  "casefile__queued_behind_same_lane": ["<file>"],
+  "casefile__resume_failed": ["<file>"],
+  "casefile__seat_paused": ["<file>"],
+  "casefile__settings_missing": ["<file>"],
+  "casefile__stopped_by_smd_queued": ["<file>"],
+  "casefile__stopped_by_smd_running": ["<file>"],
+  "casefile__wake_lost": ["<file>"],
+  "casefile__wake_paused": ["<file>"]
 }
