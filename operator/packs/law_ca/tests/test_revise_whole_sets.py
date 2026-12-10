@@ -119,3 +119,26 @@ def test_a_reply_that_changes_no_item_holds(tmp_path: Path) -> None:
     ctx = _ctx(tmp_path, [])
     held = _through(ctx, SPEC, "discovery_set")
     assert isinstance(held, NeedHelp) and held.stop_code == ch.CHANGE_REFUSED and ctx.effects == []
+
+
+def test_a_request_for_corrections_to_whole_sets_pins_them_as_a_correction_does() -> None:
+    docs = {name: units.read(data) for name, data in _sets().items()}
+    got = named.pin("Please make corrections to the special interrogatories: Dana Roe was driving.", docs)
+    assert {t.file for t in got} == {SROG} and all(t.may_keep for t in got)
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        "Some are not double spaced where required and the headings are not underlined as required.",
+        "Please fix the formatting of the requests for production.",
+        "Correct SROG 2 to say Dana Roe was driving, and the line spacing is wrong throughout.",
+    ],
+)
+def test_a_request_about_spacing_or_underlining_is_held_before_any_paid_run(ask: str) -> None:
+    """A revision changes words in the firm's formatting and proves it did not move: it cannot make a change of
+    formatting, so such a request is held for SMD before anything is paid, never dropped beside a words change."""
+    docs = {name: units.read(data) for name, data in _sets().items()}
+    with pytest.raises(named.Unpinned) as held:
+        named.pin(ask, docs)
+    assert held.value.code == named.NOT_PINNED and "formatting" in held.value.why

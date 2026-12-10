@@ -16,8 +16,8 @@ alone, which parts of which delivered document it names; the agent then proposes
 * QUOTED words: a quoted string of at least 12 characters that occurs in exactly one paragraph of the
   delivered documents. A quoted string found nowhere is the firm's new wording, not a target.
 * The CAPTION: "caption" (court, case number and title), "case number", "court", "title".
-* WHOLE SETS reworded: a word asking for a correction ("correct", "fix", "change", "revise", "update",
-  "amend", "reword", "conform") with the sets it is about ("all RFP, RFA and SROG", "the special
+* WHOLE SETS reworded: a word asking for a correction ("correct", "corrections", "fix", "change", "revise",
+  "update", "amend", "reword", "conform") with the sets it is about ("all RFP, RFA and SROG", "the special
   interrogatories", "every request"), when the request names nothing narrower: every item of each such
   set, each one the agent MAY change (``may_keep``). It changes the items the correction touches and leaves
   the rest as they are; code admits only changes to those items, proves nothing else moved and the
@@ -405,7 +405,16 @@ def _every_targets(text: str, request: str, docs: dict[str, Units]) -> list[Targ
     return out
 
 
-_CORRECTION = re.compile(r"(?i)\b(?:correct|fix|change|revise|update|amend|edit|reword|conform)(?:s|ed|ing)?\b")
+_CORRECTION = re.compile(
+    r"(?i)\b(?:(?:correct|fix|change|revise|update|amend|edit|reword|conform)(?:s|ed|ing)?|corrections?)\b"
+)
+#: A request about how the document looks: its line spacing, its underlining, its formatting. A revision
+#: changes words in the firm's own formatting and proves the formatting did not move (prove.py), so code
+#: cannot make it: such a request is held before any paid run, never pinned as a change of words and never
+#: dropped beside one (2026-12-09: an attorney returned responses not double spaced and not underlined).
+_FORMATTING = re.compile(
+    r"(?i)\b(?:formatting|re-?format\w*|(?:double|single)[- ]?spac\w*|line\s+spacing|underlin\w*)\b"
+)
 #: Every set, named by what it is rather than by its type: "every request", "all of the discovery".
 _ALL_SETS = re.compile(r"(?i)\b(?:all|every|each)\s+(?:of\s+)?(?:the\s+|our\s+)?(?:discovery|requests?|sets?)\b")
 
@@ -541,6 +550,8 @@ def pin(request: str, docs: dict[str, Units]) -> list[Target]:
     """The targets the request names, or Unpinned. Code reads them before any paid work."""
     if not docs:
         raise Unpinned(NOT_PINNED, "no delivered document to revise")
+    if _FORMATTING.search(request):
+        raise Unpinned(NOT_PINNED, "the request asks for a change of formatting, which a revision does not make")
     got = read(request, request, docs)
     if not got:
         raise Unpinned(NOT_PINNED, "the request names no item, section, quoted words, caption field or append")

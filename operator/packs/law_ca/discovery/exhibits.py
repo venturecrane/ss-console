@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca import exhibits as cutting
+from packs.law_ca.documents import code_checks
 from packs.law_ca.documents.revise import apply as revise_apply
 from packs.law_ca.documents.revise import prove as revise_prove
 from packs.law_ca.documents.revise import units as revise_units
@@ -350,9 +351,12 @@ def cover_bytes(ctx: Any, matter: str, letter: str, title: str) -> int | None:
 
 
 def _shown(file: str) -> str:
-    """A matter file's name as the index shows it: without the "<id> " the seat lays files out under."""
+    """A matter file's name as the index shows it: without the "<id> " the seat lays files out under. The id
+    is the case system's, a GUID or hex (2026-12-09: 15 such ids reached a firm's index, cut only when all
+    digits), or digits in a fixture."""
     head, _, rest = Path(file).name.partition(" ")
-    return rest if head.isdigit() and rest else Path(file).name
+    is_id = head.isdigit() or code_checks.INTERNAL_ID.fullmatch(head) is not None
+    return rest if is_id and rest else Path(file).name
 
 
 def index_lines(made: list[Exhibit], words: set[str] | None = None) -> list[str]:

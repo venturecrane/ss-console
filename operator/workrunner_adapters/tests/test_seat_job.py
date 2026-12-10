@@ -45,6 +45,7 @@ class FakeSeat:
                 (Path(args["examples_dir"]) / f"examples-{i + 1}.docx").write_bytes(b"PK example")
             return {"ok": True, "base": 1, "examples": self.examples}
         if op == "rules":
+            assert args["requester"] == "a@firm.example"  # whose own rules go in (firm_rules.py)
             Path(args["dest"]).write_text("Use the firm's caption.")
             return {"ok": True, "rules": True}
         if op == "file":

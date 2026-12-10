@@ -163,7 +163,9 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
         return {"folders": folders, "ok": False, "delivered": delivered, "error": "inputs_no_space"}
     if pulled.get("ok"):
         note_not_read(folders["matter_files"], inputs.parent, list(pulled.get("not_read") or []))
-    rules = seat("rules", {"kind": job["document_class"], "dest": str(folders["rules"])})
+    rules = seat(
+        "rules", {"kind": job["document_class"], "dest": str(folders["rules"]), "requester": job.get("requester")}
+    )
     ok = all(x.get("ok") for x in (pulled, library, rules))
     if ok:
         (inputs / ".ready").write_text("ready\n")
