@@ -61,7 +61,17 @@ NEEDED: dict[str, tuple[str, ...]] = {
     # own rule (packs/law_ca/documents/revise/pairing.py). The demand is one of them: it drafts on the shared
     # document job, its lay-out is the jobs runner's own code (jobs/demand/workspace_layout.py), and it walls a
     # transcribed page by the contract's rule (packs/law_ca/demand/steps.py).
-    "drafting": (*COMMON, "docx", "records_contract", "records_contract.relate", "records_contract.wall"),
+    # The request planner (packs/law_ca/kinds/work_order) runs ahead of a document kind, in its lane: the
+    # contract's matter reader and the work order's checks.
+    "drafting": (
+        *COMMON,
+        "docx",
+        "records_contract",
+        "records_contract.relate",
+        "records_contract.matters",
+        "records_contract.order",
+        "records_contract.wall",
+    ),
     "chron": (*COMMON, "docx", "olefile", "extract_msg"),
     # The negotiation watch: its kind is stdlib only; its sitting splits messages and decides with the
     # jobs runner's own code (negotiation_sitting.py).
@@ -82,6 +92,7 @@ LANE_OF_KIND = {
     "revise_medical_chronology": "chron",
     "negotiation_offers": "negotiation",
     "matter_documents": "records",
+    "work_order": "drafting",
 }
 
 

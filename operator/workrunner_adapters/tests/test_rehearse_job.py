@@ -192,9 +192,10 @@ def test_every_kind_loads_and_its_note_has_a_sentence_for_every_code_its_check_c
 
     registry = Registry([rehearse_job.PACK_KINDS])
     # The pack's kinds are the drafting lane's, the medical chronology (packs/law_ca/kinds/medical_chronology)
-    # and the negotiation watch's slot (packs/law_ca/kinds/negotiation_offers); the demand is a drafting kind with
-    # its own steps (packs/law_ca/kinds/demand_letter).
-    extra = ("demand_letter", "matter_documents", "medical_chronology", "negotiation_offers")
+    # the negotiation watch's slot (packs/law_ca/kinds/negotiation_offers), the request planner
+    # (packs/law_ca/kinds/work_order), and the demand, a drafting kind with its own steps
+    # (packs/law_ca/kinds/demand_letter).
+    extra = ("demand_letter", "matter_documents", "medical_chronology", "negotiation_offers", "work_order")
     assert registry.names() == tuple(sorted((*KINDS, *extra)))
     assert not registry.refused
     for name in (*KINDS, "demand_letter"):
