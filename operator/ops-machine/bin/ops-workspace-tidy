@@ -1,0 +1,215 @@
+#!/bin/bash
+# ops-workspace-tidy (client ops workspaces; run daily by the workspace sweep,
+# .github/workflows/ops-workspace-sweep.yml, before ops-sweep): keep the home
+# volume from filling with scratch that nothing ever clears. Three steps, each
+# safe to repeat, and nothing else:
+#
+#   A. Session transcripts (~/.claude/projects/**/*.jsonl) not written for
+#      TRANSCRIPT_DAYS (7) are compressed in place with gzip. Nothing is
+#      deleted: `gunzip <file>.jsonl.gz` gives the transcript back unchanged.
+#   B. Code checkouts made for agents (~/dev/<repo>/.claude/worktrees/<name>)
+#      are removed with `git worktree remove` only when ALL hold: no change in
+#      the tree (git status is empty), no commit missing from the remote,
+#      nothing in it touched for CHECKOUT_HOURS (24), and no running process
+#      has a file open in it or works in it. The branch stays; the remote holds
+#      every commit.
+#   C. Job folders (~/work/<client>/<folder>) and archive folders
+#      (~/archive/<folder>) with nothing touched for SLIM_DAYS (14) and nothing
+#      open by a running process are slimmed to their text and data: deleted
+#      are PDFs, images (png jpg jpeg tif tiff gif bmp), .msg .eml .zip .tar .gz
+#      files, venvs (venv, .venv, pv, or any folder holding bin/python),
+#      node_modules, code checkouts (a folder with .git or package.json at its
+#      top), .docx and .xlsx files of 10 MB or more, and any other file of 5 MB
+#      or more that is not text, JSON or SQLite. Kept: .txt .json .jsonl .md
+#      .csv .tsv .yaml .yml .log .py .db .sqlite files of any size, and smaller
+#      .docx, .xlsx and other files. A folder left empty is removed.
+#      WHY (Captain, 2026-12-10): a chronology update starts from the delivered
+#      document and its exhibits in the firm's own matter, so the workspace's
+#      old copies of records and drafts are not needed; the text (answer keys,
+#      extracted facts, ledgers) is small and is kept.
+#
+# It never touches ~/outbox, ~/inbox, ~/cases, ~/workrunner, ~/dev outside the
+# agent checkouts, a repo's own checkout, or any file a running process holds
+# open: it only ever looks in the places named above.
+#
+# WHY (2026-12-10): a client workspace's volume reached 94% (8.8 GB free of
+# 147 GB). Session transcripts were 20 GB, half of them older than a week, and
+# 52 agent checkouts took 6.9 GB; nothing cleared either and nothing warned.
+# These two steps, by hand, took it to 87%. The hourly triage on smd-ops flags
+# a workspace at 85% used or more (operator/bin/lib/work_health_workspace_disk.py).
+#
+# Prints one line of counts (never a client name or a file name) and appends it
+# to ~/logs/workspace-tidy.log. Exit 0 when it ran (whatever it found), 1 when a
+# step could not run as designed. Holds ~/locks/workspace-tidy.lock while it
+# runs, which also keeps ops-idle-stop from stopping the Machine under it.
+#
+# Test seams: OPS_TIDY_OPEN_PATHS names a file of paths to treat as open (one
+# per line) in place of reading the running processes.
+#
+# The sweep streams this file to `bash -s` over fly ssh, so every line runs
+# inside main, which reads nothing from stdin (the last line).
+set -uo pipefail
+
+TRANSCRIPT_DAYS="${OPS_TIDY_TRANSCRIPT_DAYS:-7}"
+CHECKOUT_HOURS="${OPS_TIDY_CHECKOUT_HOURS:-24}"
+SLIM_DAYS="${OPS_TIDY_SLIM_DAYS:-14}"
+
+# Every path a running process has open, or works in (its cwd), one per line.
+open_paths() {
+  if [ -n "${OPS_TIDY_OPEN_PATHS:-}" ]; then cat "$OPS_TIDY_OPEN_PATHS" 2>/dev/null; return 0; fi
+  if [ -d /proc/self/fd ]; then
+    local p
+    for p in /proc/[0-9]*/fd/* /proc/[0-9]*/cwd; do readlink "$p" 2>/dev/null; done
+    return 0
+  fi
+  # No /proc (a laptop): lsof lists open files and each process's cwd.
+  command -v lsof >/dev/null 2>&1 || return 1
+  lsof -n -Fn 2>/dev/null | sed -n 's/^n//p'
+}
+
+# is_open <path>: 0 when <path>, or anything under it, is in the open list.
+is_open() {
+  awk -v p="$1" 'BEGIN {pre = p "/"} $0 == p || index($0, pre) == 1 {found = 1; exit} END {exit !found}' "$OPEN"
+}
+
+pct_used() { df -Pk "$HOME" 2>/dev/null | awk 'NR == 2 {print $5}'; }
+
+# A: compress old transcripts.
+tidy_transcripts() {
+  zipped=0; zipped_kb=0; t_open=0; t_skip=0
+  local dir="$HOME/.claude/projects" f kb
+  [ -d "$dir" ] || return 0
+  while IFS= read -r -d '' f; do
+    if is_open "$f"; then t_open=$((t_open + 1)); continue; fi
+    # An earlier copy compressed already: leave both for a person, never overwrite.
+    if [ -e "$f.gz" ]; then t_skip=$((t_skip + 1)); continue; fi
+    kb=$(du -k "$f" 2>/dev/null | cut -f1)
+    if nice gzip -6 -- "$f" 2>/dev/null; then
+      zipped=$((zipped + 1)); zipped_kb=$((zipped_kb + ${kb:-0}))
+    else
+      t_skip=$((t_skip + 1))
+    fi
+  done < <(find "$dir" -type f -name '*.jsonl' -mtime +"$TRANSCRIPT_DAYS" -print0 2>/dev/null)
+}
+
+# B: remove finished agent checkouts.
+tidy_checkouts() {
+  removed=0; k_dirty=0; k_unpushed=0; k_recent=0; k_open=0; k_refused=0
+  local repo w gitdir ahead
+  for repo in "$HOME"/dev/*/; do
+    repo="${repo%/}"
+    [ -d "$repo/.claude/worktrees" ] || continue
+    git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || continue
+    # A failed fetch leaves the remote refs as they were: commits then look
+    # unpushed, and the checkout is kept. Never the other way round.
+    if command -v timeout >/dev/null 2>&1; then timeout 120 git -C "$repo" fetch -q --all >/dev/null 2>&1 || true
+    else git -C "$repo" fetch -q --all >/dev/null 2>&1 || true; fi
+    for w in "$repo"/.claude/worktrees/*/; do
+      w="${w%/}"
+      [ -d "$w" ] || continue
+      # Only a linked git worktree (its .git is a file); anything else here is
+      # not ours to judge and stays.
+      [ -f "$w/.git" ] || { k_refused=$((k_refused + 1)); continue; }
+      # Recency first: git status itself can rewrite a checkout's index.
+      gitdir=$(git -C "$w" rev-parse --absolute-git-dir 2>/dev/null) || { k_refused=$((k_refused + 1)); continue; }
+      if [ -n "$(find "$w" "$gitdir" -path '*/node_modules' -prune -o -mmin -$((CHECKOUT_HOURS * 60)) -print 2>/dev/null | head -1)" ]; then
+        k_recent=$((k_recent + 1)); continue
+      fi
+      if is_open "$w"; then k_open=$((k_open + 1)); continue; fi
+      if [ -n "$(git -C "$w" --no-optional-locks status --porcelain 2>/dev/null || echo error)" ]; then
+        k_dirty=$((k_dirty + 1)); continue
+      fi
+      ahead=$(git -C "$w" rev-list --count HEAD --not --remotes 2>/dev/null || echo error)
+      if [ "$ahead" != 0 ]; then k_unpushed=$((k_unpushed + 1)); continue; fi
+      # No --force: git refuses a locked checkout, and that refusal stands.
+      if git -C "$repo" worktree remove "$w" >/dev/null 2>&1; then
+        removed=$((removed + 1))
+      else
+        k_refused=$((k_refused + 1))
+      fi
+    done
+    git -C "$repo" worktree prune >/dev/null 2>&1 || true
+  done
+}
+
+# C: slim old job and archive folders to their text and data.
+slim_one() {
+  local d="$1" x f kb bytes name ext before after
+  # Whole folders first: venvs, node_modules, code checkouts. Pruned, so
+  # nothing inside one is looked at again; -L is never used, so a link is
+  # never followed out of the folder.
+  while IFS= read -r -d '' x; do
+    kb=$(du -sk "$x" 2>/dev/null | cut -f1)
+    if rm -rf -- "$x"; then s_dirs=$((s_dirs + 1)); s_kb=$((s_kb + ${kb:-0})); fi
+  done < <(find "$d" -type d \( -name node_modules -o -name venv -o -name .venv -o -name pv \
+      -o -exec test -e '{}/.git' ';' -o -exec test -f '{}/package.json' ';' -o -exec test -e '{}/bin/python' ';' \) \
+      -prune -print0 2>/dev/null)
+  [ -d "$d" ] || return 0
+  while IFS= read -r -d '' f; do
+    name=$(basename "$f"); ext=""
+    case "$name" in *.*) ext=$(printf '%s' "${name##*.}" | tr '[:upper:]' '[:lower:]') ;; esac
+    bytes=$(wc -c < "$f" 2>/dev/null | tr -d ' ')
+    bytes=${bytes:-0}
+    case "$ext" in
+      txt|json|jsonl|md|csv|tsv|yaml|yml|log|py|db|sqlite) continue ;;
+      pdf|png|jpg|jpeg|tif|tiff|gif|bmp|msg|eml|zip|tar|gz) ;;
+      docx|xlsx) [ "$bytes" -ge 10485760 ] || continue ;;
+      *) [ "$bytes" -ge 5242880 ] || continue ;;
+    esac
+    kb=$(du -k "$f" 2>/dev/null | cut -f1)
+    if rm -f -- "$f"; then s_files=$((s_files + 1)); s_kb=$((s_kb + ${kb:-0})); fi
+  done < <(find "$d" -type f -print0 2>/dev/null)
+  before=$(find "$d" -type d 2>/dev/null | wc -l)
+  find "$d" -depth -type d -empty -delete 2>/dev/null
+  after=$(find "$d" -type d 2>/dev/null | wc -l)
+  s_empty=$((s_empty + before - after))
+}
+
+# The folders step C looks at: ~/work/<client>/<folder> and ~/archive/<folder>.
+slim_candidates() {
+  if [ -d "$HOME/work" ]; then find "$HOME/work" -mindepth 2 -maxdepth 2 -type d -print0 2>/dev/null; fi
+  if [ -d "$HOME/archive" ]; then find "$HOME/archive" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null; fi
+}
+
+tidy_folders() {
+  slimmed=0; s_files=0; s_dirs=0; s_empty=0; s_kb=0; s_recent=0; s_open=0
+  local d
+  while IFS= read -r -d '' d; do
+    if [ -n "$(find "$d" -mmin -$((SLIM_DAYS * 1440)) -print 2>/dev/null | head -1)" ]; then
+      s_recent=$((s_recent + 1)); continue
+    fi
+    if is_open "$d"; then s_open=$((s_open + 1)); continue; fi
+    slim_one "$d"
+    slimmed=$((slimmed + 1))
+  done < <(slim_candidates)
+}
+
+main() {
+  mkdir -p "$HOME/logs" "$HOME/locks"
+  local held
+  LOCK="$HOME/locks/workspace-tidy.lock"
+  held=$(cat "$LOCK" 2>/dev/null || true)
+  if [ -n "$held" ] && [ "$held" != $$ ] && kill -0 "$held" 2>/dev/null; then
+    echo "tidy: another run (pid $held) is still going; this one did nothing"
+    return 0
+  fi
+  echo $$ > "$LOCK"
+  OPEN=$(mktemp)
+  trap 'rm -f "$LOCK" "$OPEN"' EXIT
+  local before after
+  if ! open_paths > "$OPEN"; then
+    echo "tidy: FAIL cannot tell which files are open (no /proc and no lsof); nothing touched"
+    return 1
+  fi
+  before=$(pct_used)
+  tidy_transcripts
+  tidy_checkouts
+  tidy_folders
+  after=$(pct_used)
+  local line
+  line="tidy: transcripts compressed $zipped ($((zipped_kb / 1024)) MB before compression), kept open $t_open, skipped $t_skip; checkouts removed $removed, kept dirty $k_dirty, unpushed $k_unpushed, recent $k_recent, open $k_open, refused $k_refused; folders slimmed $slimmed (files deleted $s_files, whole folders deleted $s_dirs, empty folders removed $s_empty, $((s_kb / 1024)) MB freed), kept recent $s_recent, kept open $s_open; volume ${before:-?} used before, ${after:-?} after"
+  echo "$line"
+  echo "$(date -u +%FT%TZ) $line" >> "$HOME/logs/workspace-tidy.log"
+}
+
+main "$@" </dev/null
