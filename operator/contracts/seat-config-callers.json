@@ -36,13 +36,10 @@
     "operator/skills/records-order-chase/pre_run.py",
     "operator/skills/statute-watch/pre_run.py",
     "operator/templates/pre_run_gate.py",
-    "operator/workrunner_adapters/seat_notes.py",
     "operator/workspace_broker/ops_close.py",
     "operator/workspace_broker/sender_block.py"
    ],
-   "files_without_sites": [
-    "operator/workrunner_adapters/seat_notes.py"
-   ],
+   "files_without_sites": [],
    "rows": [
     {
      "behaviour": {
@@ -9560,7 +9557,7 @@
     "templates": 1
    },
    "fail_open": 0,
-   "files": 34,
+   "files": 33,
    "sites": 34
   },
   "customer-yaml": {

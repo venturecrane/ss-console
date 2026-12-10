@@ -33,21 +33,21 @@ SOCKET_S = 300
 #: One request to the broker's socket, read from a root-only file; the reply as one line after the mark.
 BROKER_SCRIPT = r"""
 import json, sys
-from jobs import broker_socket
+from jobs.broker_socket import connect, encode, read_reply
 sock_path, req_path, timeout = sys.argv[1], sys.argv[2], float(sys.argv[3])
 req = json.load(open(req_path, encoding="utf-8"))
 if req.get("action") not in ("note_preview", "note_send"):
     print("@@SEAT@@" + json.dumps({"ok": False, "error": "not_a_note_verb"}))
     raise SystemExit
 try:
-    s = broker_socket.connect(sock_path, timeout=timeout)
+    s = connect(sock_path, timeout=timeout)
 except OSError as exc:
     print("@@SEAT@@" + json.dumps({"ok": False, "error": "broker_unreachable", "why": type(exc).__name__}))
     raise SystemExit
 try:
     with s:
-        s.sendall(broker_socket.encode(req))
-        buf = bytes(broker_socket.read_reply(s))
+        s.sendall(encode(req))
+        buf = bytes(read_reply(s))
 except OSError as exc:
     print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_answer", "why": type(exc).__name__}))
     raise SystemExit
