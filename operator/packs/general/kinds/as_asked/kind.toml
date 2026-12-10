@@ -75,6 +75,9 @@ text = "A fact in the answer was not found on the page it cites, so the answer w
 [stops.cost_limit]
 text = "The work reached its cost limit."
 
+[stops.work_not_finished]
+text = "The work did not finish: its run failed and was not retried into a result."
+
 [stops.work_failed]
 text = "The work run did not finish or left no readable result."
 

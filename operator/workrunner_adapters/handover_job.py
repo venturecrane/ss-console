@@ -18,8 +18,10 @@ Run on the client's ops workspace by bin/ops-workrunner-run (the claim's kind ``
    or the answer's checked sentences), and the seat sends the Operator's one reply in code;
 5. ended on one of the closed could-not codes: the seat ends the row could-not and pages SMD
    (``handover_end``). What the agent saw stays here, in ``could_not.seen``; only the code leaves;
-6. any other ending (a run that failed, a usage limit, the seat unreachable): nothing reaches the seat,
-   the claim holds or retries as for any job, and the seat's own deadline ends the row and pages.
+6. a run that failed and will not become a result (a stop not on the list, the job failed): the row ends
+   ``work_not_finished`` the same way, at once. A deferral (a usage limit, no time left) or a seat that
+   could not be read reaches nothing: the claim offers it again, and the seat's own deadline ends the row
+   and pages if it never finishes (and a wall or a crash, which end this process, likewise).
 
 Prints one line, ``WORKRUNNER_END <id> <code>``, with the codes the tick already knows, plus
 ``could_not:<code>``, which the claim ends done (the row is SMD's now, and paged): never handed over again.
@@ -66,8 +68,14 @@ COULD_NOT = frozenset(
         "check_blocked",
         "answer_not_found",
         "cost_limit",
+        "work_not_finished",
     }
 )
+#: The runner's endings that are over for this sitting and will not become a result by waiting: a step's help
+#: (a stop not on the list above, such as ``work_failed``), or the job failed or cancelled. The row ends
+#: ``work_not_finished`` at once, paged. A deferral (a usage limit, no time left) and a seat that could not be
+#: read are not here: the claim offers them again, and the seat's deadline ends the row if they never finish.
+FINAL_ENDINGS = ("help_", "failed_", "cancelled_")
 #: The kind's own wall (kind.toml ``[limits] wall_s``): the runner stops taking steps this long before it.
 WALL_S = 3600
 DELIVER_MARGIN_S = 300
@@ -232,6 +240,8 @@ def run_job(
     code = "cost_limit" if end == "needs_firm:cost_limit" else end.removeprefix("help_")
     if code in COULD_NOT:
         return could_not(seat, home, owed_id, code, end)
+    if end.startswith(FINAL_ENDINGS):
+        return could_not(seat, home, owed_id, "work_not_finished", end)
     return end
 
 

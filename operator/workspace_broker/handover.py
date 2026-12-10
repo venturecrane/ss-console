@@ -217,6 +217,7 @@ COULD_NOT = frozenset(
         "check_blocked",
         "answer_not_found",
         "cost_limit",
+        "work_not_finished",
         "deadline",
     }
 )

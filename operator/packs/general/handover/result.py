@@ -39,7 +39,8 @@ COULD_NOT = (
 )
 #: What code ends a hand-over with when the work did not pass: a change not proven, a check that still
 #: blocked after its one re-ask, an answer whose quote was not found, the cost limit reached.
-CODE_COULD_NOT = ("change_not_proven", "check_blocked", "answer_not_found", "cost_limit")
+#: ``work_not_finished``: the run itself failed and was not retried into a result (the driver's own ending).
+CODE_COULD_NOT = ("change_not_proven", "check_blocked", "answer_not_found", "cost_limit", "work_not_finished")
 KEYS = frozenset({"outcome", "form", "changes", "documents", "answer", "could_not"})
 CHANGE_KEYS = frozenset({"quote", "file", "target", "part", "kind", "text", "cites"})
 DOCUMENT_KEYS = frozenset({"path", "library_class"})

@@ -181,7 +181,8 @@ def test_a_row_with_no_settled_matter_ends_could_not_before_any_work(tmp_path) -
     assert seat.ops == ["handover_row", "handover_end"]
 
 
-def test_a_failed_run_is_not_a_could_not_the_seats_deadline_pages_it(tmp_path) -> None:
+def test_a_failed_run_ends_the_row_work_not_finished_and_pages_at_once(tmp_path) -> None:
+    """Row g on the workspace: a non-delivered ending reaches the seat as a code, never waits on the deadline."""
     seat = FakeSeat()
     out = _run(tmp_path, seat, {"outcome": "done", "form": "letter"})
-    assert out == "help_work_failed" and seat.ended == "" and seat.record is None
+    assert out == "could_not:work_not_finished" and seat.ended == "work_not_finished" and seat.record is None
