@@ -121,7 +121,7 @@ def control(first_word: Path | None, out: Path) -> bool:
     doc = _parts(after)["word/document.xml"]
     shape_scrubbed = b'name="Control Shape"' in doc and _CONTROL_SHAPE.encode() not in doc
     held = [m for m in file_marks.left_after_scrub(after) if m.part == "word/document.xml" and m.where == "text"]
-    body_held = any(m.found == _CONTROL_GUID for m in held)
+    body_held = any(file_marks.unlaid(m.found) == (_CONTROL_GUID, "Control.pdf") for m in held)
     print(f"control shape_scrubbed={int(shape_scrubbed)} body_mark_held={int(body_held)}")
     return shape_scrubbed and body_held
 

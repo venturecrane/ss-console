@@ -15,7 +15,7 @@ bookmarks), and a person may be named Claude; so no broad pattern is read, only:
 * the old head our writers gave the names of the styles and shapes they made (:data:`OLD_NAME_HEAD`), in a
   style's or a drawn shape's name only, DrawingML and VML alike;
 * the whole value of a document property our writers or their libraries write (:data:`MAKER_VALUES`);
-* our ids in the words a reader sees, in the forms our writers emit them (:data:`OUR_IDS`).
+* our ids in the words a reader sees, in the forms our writers emit them (:func:`laid_name`, a ULID, a sha256).
 
 * :func:`marks_in` lists every mark: the part, where in it, and the words found.
 * :func:`scrub` fixes the marks that are ours to fix without touching a word the firm reads: the document
@@ -92,25 +92,45 @@ MAKER_VALUES = re.compile(
 )
 
 #: Our own ids, in the forms our writers emit them into a document's words:
-#: * the seat's matter-file layout, "<file id> <name>.<ext>" (``workrunner_adapters/seat_calls.py``
-#:   ``op_pull_matter``, through :func:`laid_name`): a case-system file id (a GUID or a hex) before a file's
-#:   name. An index of exhibits carried 15 of these into a firm's document (#4496). An id alone is the case
-#:   system's or the firm's, never read.
+#: * the seat's matter-file layout, :func:`laid_name` ("<file id> <name>.<ext>", written by
+#:   ``workrunner_adapters/seat_calls.py`` ``op_pull_matter``). An index of exhibits carried 15 of these into a
+#:   firm's document (#4496). It is read back only as :func:`laid_name` writes it (:func:`unlaid` round-trips
+#:   it exactly): the case system's file id in its exact shape (:data:`SEAT_FILE_ID`), one space, then one file
+#:   name that ends in an extension, inside one sentence and one line. An id alone, a shorter hex, or an id
+#:   whose next words are not a file name is the firm's or the case system's, never ours.
 #: * a job or ledger id: a ULID, 26 :data:`CROCKFORD` characters (``workspace_broker`` ``_ulid``, the
 #:   overlay's ``shared/ids.ulid``).
 #: * a sha256 as our ledgers and the filing record it: 64 lowercase hex.
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-_GUID = r"\{?[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\}?"
-_HEX = r"(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{8,64}"
+#: The case system's file id as the seat lays files out under it (the listing's ``id``, ``jobs/matter/pull.py``
+#: ``target``): 24 lowercase hex, or a canonical GUID (#4496 found both before a file's name).
+SEAT_FILE_ID = r"[0-9a-f]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+#: One file name as the seat lays it out: no line break, no sentence end (a period then a space), no quote or
+#: bracket, ending in an extension that starts with a letter, then the end of the token.
+_FILE_NAME = r"(?:[^\s.\"'<>()\[\]{}]|[ \t](?=\S)|\.(?=[^\s.]))+?\.[A-Za-z][A-Za-z0-9]{1,4}"
+_END = r"(?=[\s\"'<>()\[\]{},;:!?]|\.(?:\s|$)|$)"
+_LAID = re.compile(rf"(?<![\w-])(?P<id>{SEAT_FILE_ID}) (?P<name>{_FILE_NAME}){_END}")
 _ULID = r"(?=[0-9A-Z]*[A-Z])(?=[0-9A-Z]*[0-9])[0-7][0-9A-HJKMNP-TV-Z]{25}"
-LAID_FILE = re.compile(rf"(?<![\w-])(?:{_GUID}|{_HEX})(?= [^\s<][^<\n]*?\.[A-Za-z0-9]{{2,5}}\b)")
-OUR_IDS = re.compile(rf"{LAID_FILE.pattern}|\b{_ULID}\b|\b[0-9a-f]{{64}}\b")
+_OTHER_IDS = re.compile(rf"\b{_ULID}\b|\b[0-9a-f]{{64}}\b")
 
 
 def laid_name(file_id: str, name: str) -> str:
     """A matter file's name as the seat lays it out for a workspace: "<file id> <name>". The one home of the
-    form :data:`LAID_FILE` reads back, so a document that carries it into its words is held."""
+    form; :func:`unlaid` reads it back."""
     return f"{file_id} {name}"
+
+
+def unlaid(text: str) -> tuple[str, str] | None:
+    """(file id, name) when ``text`` is exactly what :func:`laid_name` writes for a seat file id and one file
+    name; None otherwise."""
+    m = _LAID.fullmatch(text)
+    return (m["id"], m["name"]) if m and laid_name(m["id"], m["name"]) == text else None
+
+
+def our_ids(words: str) -> list[str]:
+    """Our ids in one paragraph's words: each laid-out file name that round-trips, a ULID, a sha256."""
+    laid = [m.group(0) for m in _LAID.finditer(words) if unlaid(m.group(0)) is not None]
+    return laid + _hits(_OTHER_IDS, words)
 
 
 #: The parts whose words a reader sees.
@@ -190,7 +210,7 @@ def _part_marks(part: str, xml: bytes) -> list[Mark]:
         return []
     out: list[Mark] = []
     if _TEXT_PART.match(part):
-        out += [Mark(part, "text", f) for words in _words(root) for f in _hits(OUR_IDS, words)]
+        out += [Mark(part, "text", f) for words in _words(root) for f in our_ids(words)]
     props, styles = part in _PROPS, part == "word/styles.xml"
     for el in root.iter():
         tag, vml = _local(el.tag), el.tag.startswith(_VML)
@@ -384,16 +404,17 @@ __all__ = [
     "CODE",
     "CROCKFORD",
     "HANDLES",
-    "LAID_FILE",
     "MAKER_VALUES",
     "OLD_NAME_HEAD",
-    "OUR_IDS",
+    "SEAT_FILE_ID",
     "RENAMED_SHAPES",
     "RENAMED_STYLES",
     "Mark",
     "is_office",
     "is_word",
     "laid_name",
+    "our_ids",
+    "unlaid",
     "left_after_scrub",
     "marks_in",
     "rename_styles",
