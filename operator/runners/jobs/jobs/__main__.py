@@ -414,8 +414,10 @@ def _add_negotiate_correct_summary(sub: "argparse._SubParsersAction[argparse.Arg
 def _add_tools(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     """The commands SMD runs by hand on a seat, beside the lanes' own."""
     from . import lane_proof_cli, rewake
+    from .demand import replay as demand_replay
 
     _add_negotiate_dry_run(sub)
+    demand_replay.add(sub)
     _add_negotiate_correct_summary(sub)
     lane_proof_cli.add(sub)
     rewake.add(sub)
@@ -580,6 +582,8 @@ def _cmd_later(args: argparse.Namespace) -> int:
         from .firmbase.cli import add_parser
     elif args.cmd == "library-setup":
         from .library_setup.cli import add_parser
+    elif args.cmd == "library-list":
+        from .library_setup.listing import add_parser
     else:
         from .library_setup.stock import add_parser
     p, sub = _tree()
@@ -641,6 +645,11 @@ def _tree() -> tuple[argparse.ArgumentParser, "argparse._SubParsersAction[argpar
     )
     lk.add_argument("rest", nargs=argparse.REMAINDER)
     lk.set_defaults(fn=_cmd_later)
+    ll = sub.add_parser(
+        "library-list", help="what the firm's Document Library holds for one kind; reads only", **_LATER
+    )
+    ll.add_argument("rest", nargs=argparse.REMAINDER)
+    ll.set_defaults(fn=_cmd_later)
     _records_parser(sub)
     ng = sub.add_parser("negotiate", help="run one negotiation-watch job: new offer documents to Negotiation Details")
     ng.add_argument("job_dir")
