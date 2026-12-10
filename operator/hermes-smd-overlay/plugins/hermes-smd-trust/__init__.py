@@ -32,7 +32,6 @@ from shared import (
     provenance,
     read_volume,
     rendered_body_gate,
-    report_render,
     search_egress,
     send_anchor,
     spec_stamp,
@@ -51,6 +50,7 @@ from shared.tool_registration import register_wrapped_tool
 from shared.workspace_broker import GRANT_ARG, authorize
 
 from . import approval, enforce, held_record, outbound, outbound_send, spec_read
+from .html_attach import _attach_html_body, _registered_schema_takes_html
 
 logger = logging.getLogger(__name__)
 
@@ -76,58 +76,6 @@ _AUDIT_CUSTOMER_SLUG: str | None = None
 _MSGRAPH_SEND_TOOL = "mcp_msgraph_mail_send_message"
 _ADAPTER_MSGRAPH = "msgraph"
 _ADAPTER_AGENTMAIL = "agentmail"
-
-
-def _attach_html_body(tool_name: str, args: dict) -> bool:
-    """Give a report send an html half, rendered from the markdown it already wrote.
-
-    **Call this ONLY after every gate has returned allow.** The ordering is the
-    safety argument, not an implementation detail:
-
-    The ceiling, the taint gate, the content floor, and the fabrication scan all
-    read the send body — ``enforce._SEND_BODY_ARG_KEYS`` and
-    ``outbound._SEND_SCAN_KEYS`` both include ``html``, so an html body IS
-    scannable and a fabricated citation could not hide in one. We render after
-    those gates anyway, because the html is a PURE presentational transform of
-    the ``text`` they just scanned (``report_render`` purity invariant, held by
-    ``tests/test_report_render.py``). It therefore introduces no token of content
-    any gate has not already evaluated, and rendering before the gates would only
-    feed them the same content twice wearing markup.
-
-    If the purity invariant is ever weakened so the renderer can ADD content,
-    this call must move ahead of the gates or the argument collapses.
-
-    Idempotent and non-destructive: a model-authored html body is never
-    clobbered, and a send with no markdown block structure is left untouched.
-
-    RETURNS whether the html+plain pair was attached — i.e. whether ``text``
-    now holds the ``render_plain`` down-render rather than the bytes the caller
-    passed in. Every early return below is a case where it does NOT, and the
-    two mutations are inseparable (one statement apart, no branch between), so
-    one boolean answers honestly for both halves. The dispatch site reads it to
-    decide whether a ``plain_body_sha256`` stamp would be a fact or a lie; it is
-    a return value rather than a predicate re-derived at the call site because a
-    copy of this function's trigger conditions would be free to drift away from
-    them (and would do so silently, in a stamp nobody reads until a reconciler
-    disagrees).
-    """
-    if not outbound._is_gated_send_tool(tool_name):
-        return False
-    text = args.get("text")
-    if not isinstance(text, str) or not text.strip():
-        return False
-    existing = args.get("html")
-    if isinstance(existing, str) and existing.strip():
-        return False  # the composer supplied its own html; it wins
-    if not report_render.looks_like_report(text):
-        return False  # prose reply, not a report — leave the send exactly as it was
-    args["html"] = report_render.render_markdown(text)
-    # The text/plain half of the same fix (WS-RENDER): a reader whose client
-    # shows the text part must not see raw markdown. render_plain is strictly
-    # MARKER-SUBTRACTIVE (purity test), so the safety argument above covers it
-    # identically: it introduces no token the gates did not already scan.
-    args["text"] = report_render.render_plain(text)
-    return True
 
 
 # ---------------------------------------------------------------------------
@@ -473,7 +421,11 @@ def on_pre_tool_call(**kwargs: Any) -> dict | None:
         # Every gate allowed. A report send gets its html half here — after the
         # scans, mirroring the GRANT_ARG mutation above (pre_tool_call arg
         # mutation reaches the tool; that is the established, live-proven path).
-        _attach_html_body(tool_name, args)
+        # Only when the tool's registered schema takes ``html``: this call goes on
+        # to Hermes' dispatch, whose argument check refuses a key a closed schema
+        # does not declare (see ``_registered_schema_takes_html``).
+        if _registered_schema_takes_html(tool_name, args):
+            _attach_html_body(tool_name, args)
         return None
     except Exception as exc:  # noqa: BLE001 — hook callbacks must be exception-safe
         logger.exception(

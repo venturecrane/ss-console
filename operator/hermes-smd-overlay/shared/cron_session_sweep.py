@@ -109,6 +109,18 @@ class SweepResult:
     deleted_ids: list[str] = field(default_factory=list)
 
 
+def _carry_committed(exc: BaseException, ids: list[str]) -> None:
+    """Pin every id this pass has committed on ``exc``, the way Hermes does.
+
+    ``persistence/sqlite/housekeeping/maintenance.py`` sets ``committed_ids`` on
+    an exception raised after the delete committed; ``gateway/session_prune.py``
+    reads it to run the post-commit work and retire the ids anyway. A failure
+    on a later end reason carries the earlier reasons' ids too, so the owner
+    still retires every row that is gone from the store.
+    """
+    exc.__dict__["committed_ids"] = tuple(dict.fromkeys(ids))
+
+
 def sweep_store(
     store: Any,
     *,
@@ -118,29 +130,55 @@ def sweep_store(
     sessions_dir: Path | None = None,
     after_removed: Callable[..., None] | None = None,
 ) -> SweepResult:
-    """One pass over one Hermes store handle. Synchronous: run it off the loop."""
+    """One pass over one Hermes store handle. Synchronous: run it off the loop.
+
+    A prune that raises after its delete committed still gets its post-commit
+    work, and the exception leaves carrying every id committed so far
+    (``committed_ids``, as upstream ``gateway/session_prune.py`` handles it).
+    """
     from persistence.housekeeping.maintenance import PruneCriteria
 
     if after_removed is None:
         from session_retention import after_sessions_removed as after_removed
     now = time.time() if now is None else now
     result = SweepResult()
-    for reason in END_REASONS:
-        criteria = PruneCriteria(end_reason=reason, max_messages=0, started_before=now - min_age_s)
-        outcome = store.maintenance.prune_sessions(
-            None,
-            "cron",
-            criteria=criteria,
-            exclude_active_write_guards=True,
-            media_root=media_root,
-        )
-        ids = [str(sid) for sid in outcome.deleted_ids]
-        if ids:
+
+    def _cleanup(ids: list[str]) -> None:
+        """The post-commit work; a failure in it still carries every committed id."""
+        if not ids:
+            return
+        try:
             after_removed(
                 store, store.scope.profile_dir, ids, reason="prune", sessions_dir=sessions_dir
             )
+        except Exception as exc:
+            _carry_committed(exc, result.deleted_ids + ids)
+            raise
+
+    for reason in END_REASONS:
+        criteria = PruneCriteria(end_reason=reason, max_messages=0, started_before=now - min_age_s)
+        try:
+            outcome = store.maintenance.prune_sessions(
+                None,
+                "cron",
+                criteria=criteria,
+                exclude_active_write_guards=True,
+                media_root=media_root,
+            )
+        except Exception as exc:
+            committed = [str(sid) for sid in getattr(exc, "committed_ids", None) or ()]
+            _carry_committed(exc, result.deleted_ids + committed)
+            _cleanup(committed)
+            raise
+        ids = [str(sid) for sid in outcome.deleted_ids]
+        _cleanup(ids)
         result.deleted += int(outcome.count)
         result.deleted_ids.extend(ids)
+    if not result.deleted_ids:
+        # A pass that deleted nothing still runs the post-commit work once, as
+        # upstream's prune does: it also collects media an earlier retire left
+        # (session_retention.after_sessions_removed, "also when nothing was removed").
+        after_removed(store, store.scope.profile_dir, [], reason="prune", sessions_dir=sessions_dir)
     return result
 
 
@@ -149,7 +187,8 @@ async def owner_pass(authority: Any, *, min_age_s: float = MIN_AGE_S) -> SweepRe
 
     On the owner loop: refuse while draining, run the store work in a worker
     thread as a tracked mutation, then retire the deleted ids from the
-    gateway's memory on the loop.
+    gateway's memory on the loop. A pass that fails partway still retires
+    every id its exception says was committed.
     """
     from gateway.session_ingress_media import native_inputs_root
     from gateway.session_mutations import retire_live_sessions
@@ -161,13 +200,19 @@ async def owner_pass(authority: Any, *, min_age_s: float = MIN_AGE_S) -> SweepRe
     media_root = str(native_inputs_root())
 
     async def _apply() -> SweepResult:
-        result = await asyncio.to_thread(
-            sweep_store,
-            store,
-            media_root=media_root,
-            min_age_s=min_age_s,
-            sessions_dir=sessions_dir,
-        )
+        try:
+            result = await asyncio.to_thread(
+                sweep_store,
+                store,
+                media_root=media_root,
+                min_age_s=min_age_s,
+                sessions_dir=sessions_dir,
+            )
+        except Exception as exc:
+            committed = getattr(exc, "committed_ids", None)
+            if committed:
+                retire_live_sessions(authority, list(committed))
+            raise
         if result.deleted_ids:
             retire_live_sessions(authority, result.deleted_ids)
         return result

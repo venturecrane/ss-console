@@ -239,6 +239,107 @@ def test_negative_control_without_the_delete_the_removal_check_fails(store, monk
         assert_removed(store, sid)
 
 
+# -- a prune that fails partway (upstream gateway/session_prune.py at 3c5ed6d1) --
+
+
+class _PartialFailure(RuntimeError):
+    pass
+
+
+def _failing_prunes(store: Store, plan: dict[str, object]) -> types.SimpleNamespace:
+    """A store whose prune answers per end reason: ids deleted, or an exception to raise."""
+
+    def prune_sessions(*_a, criteria, **_kw):
+        step = plan[criteria.end_reason]
+        if isinstance(step, BaseException):
+            raise step
+        return types.SimpleNamespace(count=len(step), deleted_ids=tuple(step))
+
+    return types.SimpleNamespace(
+        maintenance=types.SimpleNamespace(prune_sessions=prune_sessions), scope=store.handle.scope
+    )
+
+
+def _raised(ids: tuple[str, ...]) -> _PartialFailure:
+    exc = _PartialFailure("fault after commit")
+    if ids:
+        exc.__dict__["committed_ids"] = ids
+    return exc
+
+
+def test_a_prune_that_raises_after_its_commit_still_gets_its_cleanup(store):
+    fake = _failing_prunes(
+        store, {sweep.SUPPRESSED_END_REASON: _raised(("a", "b")), sweep.LEGACY_END_REASON: []}
+    )
+    removed: list[list[str]] = []
+    with pytest.raises(_PartialFailure) as caught:
+        sweep.sweep_store(
+            fake, media_root=MEDIA, after_removed=lambda _s, _h, ids, **_k: removed.append(ids)
+        )
+    assert removed == [["a", "b"]]
+    assert caught.value.committed_ids == ("a", "b")
+
+
+def test_falsifier_a_raise_with_nothing_committed_cleans_nothing(store):
+    fake = _failing_prunes(store, {sweep.SUPPRESSED_END_REASON: _raised(())})
+    removed: list[list[str]] = []
+    with pytest.raises(_PartialFailure) as caught:
+        sweep.sweep_store(
+            fake, media_root=MEDIA, after_removed=lambda _s, _h, ids, **_k: removed.append(ids)
+        )
+    assert removed == []
+    assert caught.value.committed_ids == ()
+
+
+def test_a_second_reason_failure_still_carries_the_first_reasons_ids(store):
+    fake = _failing_prunes(
+        store, {sweep.SUPPRESSED_END_REASON: ["a"], sweep.LEGACY_END_REASON: _raised(("b",))}
+    )
+    removed: list[list[str]] = []
+    with pytest.raises(_PartialFailure) as caught:
+        sweep.sweep_store(
+            fake, media_root=MEDIA, after_removed=lambda _s, _h, ids, **_k: removed.append(ids)
+        )
+    assert removed == [["a"], ["b"]]
+    assert caught.value.committed_ids == ("a", "b")
+
+
+def test_a_pass_that_deletes_nothing_still_runs_the_post_commit_work_once(store):
+    """Upstream runs after_sessions_removed on every prune, so retired media an
+    earlier pass left is collected even when this one removes nothing."""
+    kept = store.cron_fire(messages=1)
+    result = store.sweep()
+    assert result.deleted_ids == []
+    assert store.removed == [[]]
+    assert store.footprint(kept) == WHOLE
+
+
+def test_the_real_post_commit_work_accepts_an_empty_pass(store, tmp_path):
+    """Hermes' own after_sessions_removed, not a stub: an empty pass is a valid call."""
+    result = sweep.sweep_store(store.handle, media_root=MEDIA, sessions_dir=tmp_path / "sessions")
+    assert result.deleted == 0
+
+
+def test_a_pass_that_deletes_runs_the_post_commit_work_only_for_what_it_deleted(store):
+    sid = store.cron_fire()
+    store.sweep()
+    assert store.removed == [[sid]]  # no extra empty call when something was removed
+
+
+def test_a_failing_cleanup_still_carries_every_committed_id(store):
+    fake = _failing_prunes(
+        store, {sweep.SUPPRESSED_END_REASON: ["a"], sweep.LEGACY_END_REASON: ["b"]}
+    )
+
+    def cleanup(_s, _h, ids, **_k):
+        if ids == ["b"]:
+            raise _PartialFailure("transcript unlink failed")
+
+    with pytest.raises(_PartialFailure) as caught:
+        sweep.sweep_store(fake, media_root=MEDIA, after_removed=cleanup)
+    assert caught.value.committed_ids == ("a", "b")
+
+
 # -- the gateway side ----------------------------------------------------------
 
 
@@ -345,3 +446,41 @@ def test_the_thread_starts_only_in_the_gateway_process(monkeypatch):
     monkeypatch.setenv("SMD_GATEWAY_PID", str(os.getpid()))
     assert sweep.start_sweeper_thread(stop_event=stop) is True
     assert sweep.start_sweeper_thread(stop_event=stop) is False  # idempotent
+
+
+def test_owner_pass_retires_the_first_reasons_ids_when_the_second_reason_fails(
+    store, gateway_stubs, monkeypatch
+):
+    real = sweep.sweep_store
+
+    def failing(_store, **kw):
+        fake = _failing_prunes(
+            store, {sweep.SUPPRESSED_END_REASON: ["a"], sweep.LEGACY_END_REASON: _raised(("b",))}
+        )
+        kw["after_removed"] = lambda *_a, **_k: None
+        return real(fake, **kw)
+
+    monkeypatch.setattr(sweep, "sweep_store", failing)
+
+    async def go():
+        return await sweep.owner_pass(_Authority(store))
+
+    with pytest.raises(_PartialFailure):
+        asyncio.run(go())
+    assert gateway_stubs.retired == [["a", "b"]]
+
+
+def test_falsifier_owner_pass_retires_nothing_when_nothing_was_committed(
+    store, gateway_stubs, monkeypatch
+):
+    def failing(_store, **_kw):
+        raise _raised(())
+
+    monkeypatch.setattr(sweep, "sweep_store", failing)
+
+    async def go():
+        return await sweep.owner_pass(_Authority(store))
+
+    with pytest.raises(_PartialFailure):
+        asyncio.run(go())
+    assert gateway_stubs.retired == []
