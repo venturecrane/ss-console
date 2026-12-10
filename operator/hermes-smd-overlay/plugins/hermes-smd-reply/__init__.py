@@ -106,6 +106,7 @@ from shared import (
     reply_could_not,
     report_render,
     request_index,
+    review_answered,
     seat_config,
     seat_layout,
     send_policy,
@@ -1271,14 +1272,13 @@ def _review_one(row: dict[str, Any]) -> None:
     if not (closed or word == "approve") or not matter_file_review.claim_exit(row):
         return
     if closed:
-        status = matter_file_review.closed_status(word)
-        # A reject's cause (wrong_file, wrong_pages, ...) rides on its audit row.
-        why = matter_file_review.finish_claimed(row, status)
         _emit_reply_event(
             action_type="REPLY_HELD",
             metadata={
-                "reason": f"matter_files_review_{status}",
-                **({"reject_reason": why} if why else {}),
+                # The row's end: a reject keeps its cause; an expiry whose
+                # request was already answered another way closes quietly with
+                # its code, never a page (shared.review_answered, 2026-12-10).
+                **review_answered.close(row, word),
                 "review_id": row.get("id"),
                 # The email the reply answers, so an expired review's page
                 # names that request (A&P 2026-11-03: "no request linked").
