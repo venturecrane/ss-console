@@ -68,17 +68,14 @@ _HAND_ANSWER = re.compile(
 #: Literal reads, one per ledger (no SQL is composed from input): every job
 #: whose reply was marked sent, with the email it answers.
 _SENT_SQL = {
-    table: "SELECT request_ref, reply_sent_at FROM " + table + " WHERE reply_sent_at IS NOT NULL"
-    for table in (
-        "casefile_jobs",
-        "demand_jobs",
-        "drafting_jobs",
-        "litigation_jobs",
-        "medchron_jobs",
-        "negotiation_jobs",
-        "note_jobs",
-        "records_jobs",
-    )
+    "casefile_jobs": "SELECT request_ref, reply_sent_at FROM casefile_jobs WHERE reply_sent_at IS NOT NULL",
+    "demand_jobs": "SELECT request_ref, reply_sent_at FROM demand_jobs WHERE reply_sent_at IS NOT NULL",
+    "drafting_jobs": "SELECT request_ref, reply_sent_at FROM drafting_jobs WHERE reply_sent_at IS NOT NULL",
+    "litigation_jobs": "SELECT request_ref, reply_sent_at FROM litigation_jobs WHERE reply_sent_at IS NOT NULL",
+    "medchron_jobs": "SELECT request_ref, reply_sent_at FROM medchron_jobs WHERE reply_sent_at IS NOT NULL",
+    "negotiation_jobs": "SELECT request_ref, reply_sent_at FROM negotiation_jobs WHERE reply_sent_at IS NOT NULL",
+    "note_jobs": "SELECT request_ref, reply_sent_at FROM note_jobs WHERE reply_sent_at IS NOT NULL",
+    "records_jobs": "SELECT request_ref, reply_sent_at FROM records_jobs WHERE reply_sent_at IS NOT NULL",
 }
 _RECORDS_SQL = "SELECT job_id, request_ref, message_ref, state, reason FROM records_jobs"
 _REPLIES_SQL = (
