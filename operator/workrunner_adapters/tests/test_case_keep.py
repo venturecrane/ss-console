@@ -160,8 +160,7 @@ def test_the_keeper_runs_on_a_workspace_only(tmp_path, monkeypatch) -> None:
     """Law 15: a client's documents are read on its own workspace, never on smd-ops or a laptop."""
     monkeypatch.delenv("OPS_SEAT_APP", raising=False)
     assert case_keep.main(["all", "--cases", str(tmp_path)]) == 2
-    monkeypatch.setenv("OPS_SEAT_APP", "hermes-firm")
-    monkeypatch.delenv("FLY_API_TOKEN", raising=False)
+    monkeypatch.setenv("OPS_SEAT_APP", "not-a-seat")
     assert case_keep.main(["all", "--cases", str(tmp_path)]) == 2
 
 
