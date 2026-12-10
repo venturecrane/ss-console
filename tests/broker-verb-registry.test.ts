@@ -133,6 +133,9 @@ const EXPECTED_VERBS = [
   'execute',
   // SMD's record that a stopped drafting job gets no hand filing, and why. Root only.
   'hand_filing_none_append',
+  // The hand-over's clock on the seat (handover.py): each lane daemon's tick
+  // ends rows past their deadline and pages. Root only.
+  'handover_sweep',
   'health',
   // ss-console#3423 increment 3: the help review's job outcomes, read-only and
   // counts-shaped (lane, state, hold class, request ref). Agent uid and root.

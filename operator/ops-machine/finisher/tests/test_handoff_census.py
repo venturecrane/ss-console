@@ -129,3 +129,27 @@ def test_an_unreadable_rows_file_is_an_error_never_an_empty_table(tmp_path: Path
     argv = [sys.executable, str(CENSUS), "--rows", str(tmp_path / "absent.json")]
     done = subprocess.run(argv, capture_output=True, text=True, check=False)  # noqa: S603 - argv is this interpreter, the script under test and temp paths; no shell
     assert done.returncode == 2 and "total" not in done.stdout
+
+
+def test_the_census_marks_what_the_broker_admits_read_from_its_own_table() -> None:
+    """The census reads ``workspace_broker/handover.py`` ``ADMITS``, never a copy of its own: a code the
+    broker admits is ``yes`` here, and a safeguard the broker keeps out is ``no``. FALSIFIER: keep a
+    census copy and the widening of 12-09 never reaches the count."""
+    import importlib.util
+
+    from workspace_broker import handover
+
+    spec = importlib.util.spec_from_file_location("_census_admits", CENSUS)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    admits = module.ADMITS
+    assert ("job", "drafting:unexpected") in admits and ("job", "medchron:update_held") in admits
+    assert ("job", "demand:no_verdict") in admits and ("owed", "reply_not_fulfilled") in admits
+    assert ("owed", "drafting_refused:prior_filed_by_smd") in admits and ("reply", "looking_into") in admits
+    assert not {c for c in admits if c[1].split(":")[-1] in handover.NEVER_CODES}
+    assert {c for c in admits if c[1].endswith("review_held")} == set()
+    assert len({c for c in admits if c[0] == "job"}) == sum(
+        1 for s, _ in handover.ADMITS if s in handover.JOB_KINDS.values()
+    )
