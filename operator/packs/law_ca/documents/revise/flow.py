@@ -273,7 +273,7 @@ def _rows(mine: list[ch.Proposed], changes: list[apply_mod.Change], units: Any, 
     return rows
 
 
-def _copied(ctx: Ctx, kind_dir: Path) -> format_strict.Library | None:
+def _copied(ctx: Ctx, kind_dir: Path) -> format_strict.Examples | None:
     """The firm's example for a kind held to strict.py's rule (format_apply.revised), None otherwise."""
     if not format_strict.held(kind_dir):
         return None
@@ -282,7 +282,7 @@ def _copied(ctx: Ctx, kind_dir: Path) -> format_strict.Library | None:
     except Exception:  # noqa: BLE001 - a refused read: no example, so no copy and no gate, as a first draft
         return None
     examples = format_check.references(folder)
-    return format_strict.library(examples) if format_strict.readable(examples) else None
+    return format_strict.Examples(examples) if format_strict.readable(examples) else None
 
 
 def _document(
@@ -339,13 +339,16 @@ def build(
     made_exhibits, touched, index_lines, known = made
     out_docs: list[dict[str, Any]] = []
     rows: list[dict[str, Any]] = []
-    lib = _copied(ctx, kind_dir)
+    pools = _copied(ctx, kind_dir)
+    fallback: list[dict[str, Any]] = []
     for name, data in documents.items():
         mine = [p for p in admitted if p.file == name and p.kind != "exhibit_add"]
         role = came.get(name, {}).get("role")
-        lib_of = (
-            None if role or not name.lower().endswith(".docx") else lib
-        )  # a set itself; never its index of exhibits or the firm's note
+        # A set itself, copied from the examples of its own kind of set; never its index of exhibits or the
+        # firm's note. One whose kind the firm has no example of is left to the format check, and recorded.
+        lib_of = None if role or not name.lower().endswith(".docx") or pools is None else pools.library(data)
+        if pools is not None and not role and name.lower().endswith(".docx") and lib_of is None:
+            fallback.append({"file": name, "code": format_strict.NO_EXAMPLE_OF_ITS_TYPE})
         one = _document(ctx, name, data, docs[name], mine, index_lines.get(name) or [], lib_of)
         if isinstance(one, NeedHelp):
             return one
@@ -368,6 +371,8 @@ def build(
         # delivered exhibits a change touched.
         "proof": [{"file": d["name"], "proven": True} for d in out_docs if d["name"] in documents],
         "touched": touched,
+        # The documents of a held kind no example of their own kind of set wrote or checked (format_strict).
+        **({"format_fallback": fallback} if fallback else {}),
     }
 
 

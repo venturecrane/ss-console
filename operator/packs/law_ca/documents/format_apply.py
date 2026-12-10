@@ -107,12 +107,14 @@ def documents(
     one that could not be read, or one that comes out larger than ``most`` bytes, as it was. ``copied``: the
     kind is held to strict.py's rule, so each paragraph is made a copy of the firm's own (format_strict)."""
     firm = fc.firm_uses(examples)
-    lib = strict.library(examples) if copied and strict.readable(examples) else None
-    if not firm.settled and lib is None:
+    pools = strict.Examples(examples) if copied and strict.readable(examples) else None
+    if not firm.settled and pools is None:
         return docs
     out = []
     for doc in docs:
         data = read(doc) if str(doc.get("name", "")).lower().endswith(".docx") else b""
+        # The examples of its own kind of set (format_strict.Examples); with none, the format check's writer.
+        lib = pools.library(data) if pools is not None and data else None
         new = apply(data, firm, lib) if data else data
         out.append({**doc, **dict(keep(str(doc["name"]), new))} if new != data and len(new) <= most else doc)
     return out
