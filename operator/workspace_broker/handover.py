@@ -212,6 +212,11 @@ COULD_NOT = frozenset(
         "outside_the_file",
         "legal_judgment_needed",
         "inputs_unreadable",
+        # Code's own endings on the workspace (packs/general/handover/result.py CODE_COULD_NOT).
+        "change_not_proven",
+        "check_blocked",
+        "answer_not_found",
+        "cost_limit",
         "deadline",
     }
 )

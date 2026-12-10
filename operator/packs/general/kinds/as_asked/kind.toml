@@ -1,0 +1,122 @@
+# Do what the firm asked: the hand-over's one general kind (docs/plans/job-runner/workspace-handoff.md,
+# section 3). A request the seat has no recipe for, handed to the firm's workspace by itself. One agent does
+# the work from the firm's own base and examples; a second, separate agent reads it; code proves a revision
+# (words: only the named units moved; format: only formatting moved, and the firm's format check now
+# passes), runs the one shared check, files once and records the delivery. The agent names no recipient, no
+# matter, no cost and no reply words: the result has no field for any of them (handover/result.py).
+kind = "as_asked"
+version = 1
+plugin = "plugin.py"
+# The claim's limit: two attempts at most.
+max_attempts = 2
+retry_backoff_s = 0
+
+# The hand-over row on the seat (its id), the matter it was handed over on, the firm's pack, and the
+# document class the library was laid out for ("" when the row names none).
+[inputs.row]
+type = "str"
+
+[inputs.matter]
+type = "str"
+
+[inputs.pack]
+type = "str"
+
+[inputs.library_class]
+type = "str"
+required = false
+
+# The document kinds' figure (discovery_responses/kind.toml). The Captain's call (the design's first call):
+# at the cap the job ends could_not cost_limit and the firm is not asked.
+[cost]
+cap_micros = 20000000
+
+# One hour per sitting; the seat's deadline (3 hours) leaves room for two.
+[limits]
+wall_s = 3600
+
+[help]
+max_round_trips = 1
+time_limit_s = 3600
+step_in_limit_s = 7200
+
+# The agent's own could-not codes (handover/result.py COULD_NOT): each ends the hand-over, SMD is paged.
+[stops.not_clear_what_is_asked]
+text = "What the request asks could not be read from the request and its thread."
+
+[stops.matter_not_settled]
+text = "The request's matter is not settled, so nothing could be filed."
+
+[stops.needs_firm_input]
+text = "The work needs something only the firm can give."
+
+[stops.no_library_example]
+text = "The firm's Document Library holds no base and finished example for this kind of document."
+
+[stops.outside_the_file]
+text = "What was asked is not in the matter's file."
+
+[stops.legal_judgment_needed]
+text = "The request needs a legal judgment, which is the attorney's."
+
+[stops.inputs_unreadable]
+text = "The request, the matter's files or the delivered documents could not be read."
+
+# Code's own endings (handover/result.py CODE_COULD_NOT).
+[stops.change_not_proven]
+text = "A change could not be written and proven in the firm's file, asked twice, so nothing was filed."
+
+[stops.check_blocked]
+text = "The second read or the shared check still blocked the work after one re-ask, so nothing was filed or sent."
+
+[stops.answer_not_found]
+text = "A fact in the answer was not found on the page it cites, so the answer was not sent."
+
+[stops.cost_limit]
+text = "The work reached its cost limit."
+
+[stops.work_failed]
+text = "The work run did not finish or left no readable result."
+
+[effects.file_document]
+text = "file the document on the handed-over matter"
+
+[[step]]
+id = "gather"
+mode = "code"
+fresh = true
+reads = ["row", "matter", "pack", "library_class"]
+timeout_s = 120
+
+[[step]]
+id = "work"
+mode = "agent"
+paid = true
+reads = ["row", "matter", "pack", "library_class"]
+after = ["gather"]
+check = true
+timeout_s = 3000
+
+[[step]]
+id = "check"
+mode = "agent"
+paid = true
+reads = ["row", "matter", "pack", "library_class"]
+after = ["work"]
+check = true
+timeout_s = 3000
+
+[[step]]
+id = "code_check"
+mode = "code"
+reads = ["row", "matter", "pack", "library_class"]
+after = ["check"]
+timeout_s = 600
+
+[[step]]
+id = "file"
+mode = "code"
+reads = ["matter"]
+after = ["code_check"]
+effects = ["file_document"]
+timeout_s = 600
