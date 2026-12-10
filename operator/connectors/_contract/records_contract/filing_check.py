@@ -16,13 +16,19 @@ A PART THE CALLER COULD NOT SUPPLY BLOCKS. ``None`` for a part is ``check_unavai
 finding: while #4496, #4508 or #4499 is unmerged, the part it carries is missing and nothing is filed.
 A part that raises is ``check_failed:<part>``, blocking too. Never a pass by default.
 
+THE SCRUB COMES FIRST, as filing does it. Filing makes a Word file ready before anything reads it
+(``jobs/filing.py`` ``ready_bytes``: every mark of ours code can fix is scrubbed), and files those bytes. A
+pack's ``ready`` is that same function: :func:`ready` runs it, and every part reads the ready bytes. A part
+read before the scrub refuses a document the scrub would clean, which is what the workspace's $0 proof found
+on the firm's own finished documents (2026-12-10). The caller files :func:`ready`'s bytes, never the raw ones.
+
 Findings are ``{"code", "file", "part"}``: codes and file names only, never document text.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 PARTS = ("format", "marks", "cut")
@@ -43,6 +49,8 @@ FormatCheck = Callable[[str, bytes, Sequence[bytes]], Sequence[str]]
 MarksCheck = Callable[[bytes], Sequence[Any]]
 #: (file name, bytes) -> the pages that differ from their source (any non-empty answer is one finding).
 CutCheck = Callable[[str, bytes], Sequence[Any]]
+#: (bytes) -> the bytes as filed: the filing scrub of an office file.
+Ready = Callable[[bytes], bytes]
 
 
 @dataclass(frozen=True)
@@ -65,10 +73,28 @@ class Checks:
     marks: MarksCheck | None = None
     cut: CutCheck | None = None
     examples: Sequence[bytes] = field(default_factory=tuple)
+    #: The filing scrub, run before every part (None: the bytes are filed as they are).
+    ready: Ready | None = None
 
 
 def _word(name: str) -> bool:
     return name.lower().endswith(".docx")
+
+
+def _office(name: str) -> bool:
+    return name.lower().endswith((".docx", ".xlsx"))
+
+
+def ready(doc: Document, checks: Checks) -> Document:
+    """``doc`` as it is filed: an office file through the pack's filing scrub, any other file as it is. A
+    scrub that raises leaves the bytes as they were (and :func:`check` blocks on it)."""
+    if checks.ready is None or not _office(doc.name):
+        return doc
+    try:
+        data = checks.ready(doc.data)
+    except Exception:  # noqa: BLE001 - check() reports it; the bytes stay as they were
+        return doc
+    return doc if data == doc.data else replace(doc, data=data)
 
 
 def _run(part: str, name: str, fn: Callable[[], Sequence[Any]]) -> list[dict[str, str]] | None:
@@ -91,6 +117,11 @@ def check(
         if getattr(checks, part) is None and _needed(part, docs):
             out.append({"code": "check_unavailable", "file": "", "part": part})
     for doc in docs:
+        if checks.ready is not None and _office(doc.name):
+            try:
+                doc = replace(doc, data=checks.ready(doc.data))
+            except Exception:  # noqa: BLE001 - a scrub that cannot run blocks, never passes
+                out.append({"code": "check_failed", "file": doc.name, "part": "ready"})
         if doc.matter != matter:
             out.append({"code": "wrong_matter", "file": doc.name, "part": "row"})
         if doc.revises and (handed_files is None or doc.revises not in handed_files):
@@ -127,4 +158,4 @@ def _parts(doc: Document, checks: Checks) -> list[dict[str, str]]:
     return out
 
 
-__all__ = ["CODES", "PARTS", "Checks", "CutCheck", "Document", "FormatCheck", "MarksCheck", "check"]
+__all__ = ["CODES", "PARTS", "Checks", "CutCheck", "Document", "FormatCheck", "MarksCheck", "Ready", "check", "ready"]

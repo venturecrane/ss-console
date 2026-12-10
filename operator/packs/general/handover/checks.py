@@ -1,13 +1,23 @@
 """The parts of the shared check a pack supplies (``records_contract.filing_check``), found by name.
 
-Each part comes from the piece of work that carries it, and is None (blocking) until that piece is merged:
+Each part is the SAME function filing uses on main, never a copy, and runs in filing's order:
 
-* format: the firm's pack's ``documents/format_check.py`` (#4496), against the firm's own examples;
-* marks: ``records_contract.file_marks`` (#4508);
+* ready: the filing scrub, ``records_contract.file_marks.scrub`` (#4508), the function ``jobs/filing.py``
+  ``ready_bytes`` runs before any row is hashed. The shared check runs it first and every part reads its
+  bytes, so a mark the scrub cleans never refuses a document;
+* marks: ``file_marks.left_after_scrub`` (#4508), what filing holds on (``jobs/filing.py`` ``marked``,
+  ``documents/code_checks.py`` ``mark_findings``);
+* format: the firm's pack's own check as ``documents/job.py`` runs it before filing: ``format_check``'s
+  ``document_findings`` for every kind (#4496), and ``format_strict``'s only for the kinds in
+  ``format_strict.KINDS``, the propounded sets (#4515);
 * cut: nothing the general kind files is cut from source pages (it files Word files only), so no
   document asks for it.
 
-The pack is named through an allow-list (:data:`FORMAT_CHECKS`), never by an import of a name the inputs give.
+A part not merged yet is None, which blocks. The pack is named through an allow-list
+(:data:`FORMAT_CHECKS`), never by an import of a name the inputs give.
+
+WHY (2026-12-10). The workspace's $0 proof accepted 0 of 5 of the firm's own finished documents: this
+module read ``marks_in`` on the raw file (before the scrub) and ran a format check that was not filing's.
 """
 
 from __future__ import annotations
@@ -16,19 +26,27 @@ from collections.abc import Callable, Sequence
 from types import ModuleType
 from typing import Any
 
-from records_contract.filing_check import Checks
+from records_contract.filing_check import Checks, FormatCheck
 
 
-def _law_ca_format() -> ModuleType | None:
+def _law_ca_format(kind: str) -> FormatCheck | None:
     try:
-        from packs.law_ca.documents import format_check  # pyright: ignore[reportAttributeAccessIssue] - #4496
+        from packs.law_ca.documents import format_check, format_strict
     except ImportError:
         return None
-    return format_check
+
+    def run(name: str, data: bytes, examples: Sequence[bytes]) -> list[str]:
+        docs = [{"name": name}]
+        found = format_check.document_findings(docs, lambda _d: data, list(examples))
+        if kind in format_strict.KINDS:  # documents/job.py: strict.py's rule, the propounded sets alone
+            found += format_strict.document_findings(docs, lambda _d: data, list(examples))
+        return [str(f.get("code") or "format_differs") for f in found]
+
+    return run
 
 
-#: Each pack's format check, by name (#4496 adds ``format_check`` to the law pack).
-FORMAT_CHECKS: dict[str, Callable[[], ModuleType | None]] = {"law_ca": _law_ca_format}
+#: Each pack's format check, by name: (document kind) -> the format part, or None when not merged.
+FORMAT_CHECKS: dict[str, Callable[[str], FormatCheck | None]] = {"law_ca": _law_ca_format}
 
 
 def _marks_module() -> ModuleType | None:
@@ -36,32 +54,20 @@ def _marks_module() -> ModuleType | None:
         from records_contract import file_marks  # pyright: ignore[reportAttributeAccessIssue] - #4508
     except ImportError:
         return None
+    if not all(hasattr(file_marks, f) for f in ("scrub", "left_after_scrub")):
+        return None
     return file_marks
 
 
-def format_findings(module: ModuleType, examples: Sequence[bytes]) -> Callable[[str, bytes], list[str]]:
-    """(file name, bytes) -> the format check's codes for that file against the firm's examples."""
-    firm = module.firm_uses(list(examples))
-
-    def run(name: str, data: bytes) -> list[str]:
-        return [str(f.get("code") or "format_differs") for f in module.findings(name, data, firm)]
-
-    return run
-
-
-def pack_checks(pack: str, examples: Sequence[bytes]) -> Checks:
-    """The shared check's parts for ``pack``; a part not merged yet is None, which blocks."""
+def pack_checks(pack: str, examples: Sequence[bytes], *, kind: str = "") -> Checks:
+    """The shared check's parts for ``pack`` and a document of ``kind`` (its document class, "" when the
+    hand-over names none); a part not merged yet is None, which blocks."""
     loader = FORMAT_CHECKS.get(pack)
-    fmt_module = loader() if loader is not None else None
-    marks_module = _marks_module()
-    fmt: Any = None
-    if fmt_module is not None:
-        found = format_findings(fmt_module, examples)
-        fmt = lambda name, data, _examples: found(name, data)  # noqa: E731 - the filing check's signature
-    marks: Any = None
-    if marks_module is not None:
-        marks = marks_module.marks_in
-    return Checks(format=fmt, marks=marks, cut=None, examples=tuple(examples))
+    fmt = loader(kind) if loader is not None else None
+    marks = _marks_module()
+    found: Any = marks.left_after_scrub if marks is not None else None
+    ready: Any = marks.scrub if marks is not None else None
+    return Checks(format=fmt, marks=found, cut=None, examples=tuple(examples), ready=ready)
 
 
-__all__ = ["FORMAT_CHECKS", "format_findings", "pack_checks"]
+__all__ = ["FORMAT_CHECKS", "pack_checks"]

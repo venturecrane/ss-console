@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from records_contract.filing_check import Checks, Document, check
+from records_contract.filing_check import Checks, Document, check, ready
 
 DOC = Document(name="Brief.docx", data=b"PK-brief", matter="M-1")
 CUT = Document(name="Exhibit A.pdf", data=b"%PDF-cut", matter="M-1", cut=True)
@@ -54,3 +54,28 @@ def test_the_rows_own_wrong_matter_and_a_version_of_a_file_not_handed_over() -> 
     mine = Document(name="Brief.docx", data=b"x", matter="M-1", revises="F-1")
     assert check([mine], matter="M-1", handed_files=frozenset({"F-1"}), checks=CLEAN) == []
     assert _codes(check([mine], matter="M-1", handed_files=None, checks=CLEAN)) == ["file_not_handed_over"]
+
+
+def test_the_filing_scrub_runs_before_every_part_reads_the_file() -> None:
+    """FALSIFIER: read the parts before the scrub and a document the scrub would clean is refused, as a firm's
+    own final was on the workspace's $0 proof. Filing scrubs first (``jobs/filing.py`` ``ready_bytes``), so the
+    check reads what is filed."""
+    seen: list[bytes] = []
+    marked = Document(name="Brief.docx", data=b"PK-brief SMD", matter="M-1")
+    checks = Checks(
+        format=lambda n, d, e: seen.append(d) or [],
+        marks=lambda d: ["SMD"] if b"SMD" in d else [],
+        ready=lambda d: d.replace(b" SMD", b""),
+    )
+    assert check([marked], matter="M-1", handed_files=None, checks=checks) == []
+    assert seen == [b"PK-brief"]
+
+
+def test_the_scrub_is_for_office_files_and_a_scrub_that_raises_blocks() -> None:
+    def boom(_d: bytes) -> bytes:
+        raise RuntimeError("x")
+
+    pdf = Document(name="Exhibit A.pdf", data=b"%PDF SMD", matter="M-1")
+    assert ready(pdf, Checks(ready=boom)) == pdf
+    found = check([DOC], matter="M-1", handed_files=None, checks=Checks(**{**CLEAN.__dict__, "ready": boom}))
+    assert {"code": "check_failed", "file": "Brief.docx", "part": "ready"} in found

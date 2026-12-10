@@ -325,14 +325,14 @@ def test_an_answer_whose_quote_is_not_on_its_page_is_not_sent(tmp_path) -> None:
 
 def test_a_revision_is_never_filed_while_a_part_of_the_shared_check_is_unmerged(tmp_path, monkeypatch) -> None:
     """#4496 and #4508 are not merged: the format and marks parts are missing, and nothing is filed."""
-    monkeypatch.setattr(flow.checks_mod, "pack_checks", lambda pack, ex: Checks(examples=tuple(ex)))
+    monkeypatch.setattr(flow.checks_mod, "pack_checks", lambda pack, ex, **_: Checks(examples=tuple(ex)))
     ctx = Ctx(tmp_path, {"work": REVISED, "check": CLEAN}, delivered={"Responses.docx": docs.responses()})
     out = _run(ctx)
     assert isinstance(out, NeedHelp) and out.stop_code == "check_blocked" and "check_unavailable" in out.tried
     assert ctx.effects == []
 
 
-def _all_parts(pack: str, examples: Any) -> Checks:
+def _all_parts(pack: str, examples: Any, **_: Any) -> Checks:
     return Checks(format=lambda n, d, e: [], marks=lambda d: [], cut=None, examples=tuple(examples))
 
 
@@ -391,7 +391,7 @@ def test_a_new_document_needs_the_firms_base_and_example_of_its_class(tmp_path) 
 def test_a_format_request_restyles_formatting_only_and_is_filed_once_proven(tmp_path, monkeypatch) -> None:
     """The request that started this: "not properly formatted, please make all appropriate corrections"."""
     checks = Checks(format=lambda n, d, e: _double_spacing_check(d), marks=lambda d: [], examples=())
-    monkeypatch.setattr(flow.checks_mod, "pack_checks", lambda pack, ex: checks)
+    monkeypatch.setattr(flow.checks_mod, "pack_checks", lambda pack, ex, **_: checks)
     change = {"quote": "please make all appropriate corrections", "file": "Brief.docx", "kind": "conform_format"}
     restyle = {"files": {"Brief.docx": docs.responses()},
                "json": {"result.json": {"outcome": "done", "form": "revision", "changes": [change]}}}  # fmt: skip
@@ -401,7 +401,7 @@ def test_a_format_request_restyles_formatting_only_and_is_filed_once_proven(tmp_
 
 def test_a_format_request_that_moves_a_word_is_asked_once_more_then_not_filed(tmp_path, monkeypatch) -> None:
     checks = Checks(format=lambda n, d, e: _double_spacing_check(d), marks=lambda d: [], examples=())
-    monkeypatch.setattr(flow.checks_mod, "pack_checks", lambda pack, ex: checks)
+    monkeypatch.setattr(flow.checks_mod, "pack_checks", lambda pack, ex, **_: checks)
     change = {"quote": "please make all appropriate corrections", "file": "Brief.docx", "kind": "conform_format"}
     moved = _swap(docs.responses(), "Mesa Clinic", "Mesa Klinic")
     restyle = {"files": {"Brief.docx": moved},
@@ -410,3 +410,79 @@ def test_a_format_request_that_moves_a_word_is_asked_once_more_then_not_filed(tm
     out = _run(ctx)
     assert isinstance(out, NeedHelp) and out.stop_code == "change_not_proven" and out.tried == "words_moved"
     assert ctx.effects == []
+
+
+# -- filing's order and the second read's own errors (the workspace's $0 proof, 2026-12-10) -------------
+
+
+def test_the_filed_bytes_are_the_scrubbed_bytes_the_check_read(tmp_path, monkeypatch) -> None:
+    """FALSIFIER: check the scrubbed bytes but file the raw ones and a mark the check never saw is filed."""
+    seen: list[bytes] = []
+
+    def parts(pack: str, examples: Any, **_: Any) -> Checks:
+        return Checks(
+            format=lambda n, d, e: seen.append(d) or [],
+            marks=lambda d: ["SMD"] if b"SMD-MARK" in d else [],
+            examples=tuple(examples),
+            ready=lambda d: d.replace(b"SMD-MARK", b""),
+        )
+
+    monkeypatch.setattr(flow.checks_mod, "pack_checks", parts)
+    monkeypatch.setattr(flow.words, "revise", lambda *a, **k: {"Responses.docx": docs.responses() + b"SMD-MARK"})
+    ctx = Ctx(tmp_path, {"work": REVISED, "check": CLEAN}, delivered={"Responses.docx": docs.responses()})
+    out = _run(ctx)
+    assert isinstance(out, Done) and out.result["filed"] == 1
+    ((_key, _target, payload),) = ctx.effects
+    assert ctx.store[payload["sha256"]] == docs.responses() == seen[0]
+
+
+def test_the_shared_check_is_given_the_handed_over_document_class(tmp_path, monkeypatch) -> None:
+    kinds: list[str] = []
+
+    def parts(pack: str, examples: Any, *, kind: str = "") -> Checks:
+        kinds.append(kind)
+        return _all_parts(pack, examples)
+
+    monkeypatch.setattr(flow.checks_mod, "pack_checks", parts)
+    ctx = Ctx(tmp_path, {"work": REVISED, "check": CLEAN}, delivered={"Responses.docx": docs.responses()})
+    ctx.ins["library_class"] = "discovery_set"
+    assert isinstance(_run(ctx), Done) and kinds == ["discovery_set"]
+
+
+def test_a_second_read_that_could_not_read_an_input_is_an_input_error_never_a_judgment(tmp_path, monkeypatch) -> None:
+    """FALSIFIER: read cannot_read as a blocking judgment and the work is asked again for nothing it did."""
+    monkeypatch.setattr(flow.checks_mod, "pack_checks", _all_parts)
+    unread = {"json": {"check.json": {"findings": [{"code": "cannot_read", "file": "request/request.txt"}]}}}
+    ctx = Ctx(tmp_path, {"work": REVISED, "check": unread}, delivered={"Responses.docx": docs.responses()})
+    out = _run(ctx)
+    assert isinstance(out, NeedHelp) and out.stop_code == "inputs_unreadable" and out.tried == "check:cannot_read"
+    assert ctx.calls == ["work", "check"] and ctx.effects == []
+
+
+def test_the_second_read_reads_cannot_read_as_its_own_code() -> None:
+    v = second_read.read({"findings": [{"code": "cannot_read", "file": "made/x.docx"}]})
+    assert v.blocks and v.cannot_read and not any(f["code"] == "left_undone" for f in v.blocking)
+    assert not v.judged and not second_read.read(None).judged and not second_read.read({"findings": "none"}).judged
+    assert second_read.read({"findings": [{"code": "left_undone"}]}).judged
+    assert not second_read.read({"findings": [{"code": "left_undone"}]}).cannot_read
+    assert "cannot_read" in flow.CHECK_BRIEF
+
+
+def test_the_format_proof_reads_against_the_firms_examples(tmp_path, monkeypatch) -> None:
+    """FALSIFIER: hand the format check no examples and it settles nothing, so every restyle proves."""
+    given: list[tuple[bytes, ...]] = []
+
+    def fmt(name: str, data: bytes, examples: Any) -> list[str]:
+        given.append(tuple(examples))
+        return _double_spacing_check(data)
+
+    monkeypatch.setattr(
+        flow.checks_mod, "pack_checks", lambda pack, ex, **_: Checks(format=fmt, marks=lambda d: [], examples=tuple(ex))
+    )
+    change = {"quote": "please make all appropriate corrections", "file": "Brief.docx", "kind": "conform_format"}
+    restyle = {"files": {"Brief.docx": docs.responses()},
+               "json": {"result.json": {"outcome": "done", "form": "revision", "changes": [change]}}}  # fmt: skip
+    ctx = Ctx(tmp_path, {"work": restyle, "check": CLEAN}, delivered={"Brief.docx": _single_spaced()})
+    (tmp_path / "examples" / "Example.docx").write_bytes(docs.responses())
+    assert isinstance(_run(ctx), Done)
+    assert given and all(g == (docs.responses(),) for g in given)

@@ -58,9 +58,15 @@ request (request/request.txt), the delivered documents (delivered/), the matter'
 firm's rules (rules.txt) and what the work made (made/). Judge whether it does what was asked, all of it,
 from the file, for the right party and matter, by the firm's rules.
 
+What the work made is the document as it would be filed: judge its content against the request. Filing it,
+sending it, saving it and replying are done by code after your read: never judge them left undone.
+
 Write {out_dir}/check.json: {"findings": [{"code", "file", "say"}]}, each code one of not_what_was_asked,
 left_undone, fact_not_in_file, wrong_party_or_matter, firm_rule_broken, or advisory for a point the attorney
-should see that does not stop the work. No findings: {"findings": []}.
+should see that does not stop the work. left_undone names a part of the request the made document does not
+do, quoted in say. If you cannot open or read the request or a document (missing, empty, unreadable), write
+one finding with code cannot_read naming that file and judge nothing: never left_undone for what you could
+not read. No findings: {"findings": []}.
 """
 
 
@@ -154,10 +160,10 @@ def _made(ctx: Ctx, result: Result, reply: dict[str, Any]) -> list[dict[str, Any
             return "change_not_proven:conform_not_returned"
         if c.file in written:
             return "change_not_proven:two_modes_one_file"
-        fmt = checks_mod.pack_checks(str(ctx.inputs()["pack"]), _examples(ctx)).format
-        if fmt is None:
+        checks = _pack_checks(ctx)
+        if checks.format is None:
             return "change_not_proven:check_unavailable"
-        findings = _format_of(fmt, c.file)
+        findings = _format_of(checks.format, c.file, checks.examples)
         try:
             conform.prove_conform(delivered[c.file], restyled, findings)
         except conform.Unconformed as exc:
@@ -166,11 +172,17 @@ def _made(ctx: Ctx, result: Result, reply: dict[str, Any]) -> list[dict[str, Any
     return [{**dict(ctx.keep(name, data)), "revises": name} for name, data in written.items()]
 
 
-def _format_of(fmt: filing_check.FormatCheck, name: str) -> Any:
-    """The pack's format check on one file's bytes, as prove_conform asks it."""
+def _pack_checks(ctx: Ctx) -> filing_check.Checks:
+    """The shared check's parts for this hand-over: its pack, the firm's examples, its document class."""
+    kind = str(ctx.inputs().get("library_class") or "")
+    return checks_mod.pack_checks(str(ctx.inputs()["pack"]), _examples(ctx), kind=kind)
+
+
+def _format_of(fmt: filing_check.FormatCheck, name: str, examples: Any) -> Any:
+    """The pack's format check on one file's bytes against the firm's examples, as prove_conform asks it."""
 
     def run(data: bytes) -> list[str]:
-        return list(fmt(name, data, ()))
+        return list(fmt(name, data, examples))
 
     return run
 
@@ -227,12 +239,16 @@ def check(ctx: Ctx) -> Outcome:
     try:
         done = ctx.result_of("work")
         verdict = _verdict(ctx, "check", done)
+        if verdict.cannot_read:
+            return NeedHelp("inputs_unreadable", tried="check:cannot_read")
         if verdict.blocks:
             again = _attempt(ctx, "rework", list(verdict.blocking))
             if not isinstance(again, Done):
                 return again
             done = again.result
             verdict = _verdict(ctx, "recheck", done)
+            if verdict.cannot_read:
+                return NeedHelp("inputs_unreadable", tried="check:cannot_read")
             if verdict.blocks:
                 codes = sorted({f["code"] for f in verdict.blocking})
                 return NeedHelp("check_blocked", tried=",".join(codes)[:200])
@@ -272,11 +288,16 @@ def code_check(ctx: Ctx) -> Outcome:
         for d in done["documents"]
     ]
     handed = frozenset(_delivered(ctx)) or None
-    checks = checks_mod.pack_checks(str(ctx.inputs()["pack"]), _examples(ctx))
+    checks = _pack_checks(ctx)
     found = filing_check.check(docs, matter=matter, handed_files=handed, checks=checks)
     if found:
         return NeedHelp("check_blocked", tried=",".join(sorted({f["code"] for f in found}))[:200])
-    return Done(done)
+    # Filed as checked: each document's ready bytes (the filing scrub), kept, never the raw ones.
+    kept = []
+    for d, doc in zip(done["documents"], docs):
+        made = filing_check.ready(doc, checks)
+        kept.append(d if made.data == doc.data else {**d, **ctx.keep(d["name"], made.data)})
+    return Done({**done, "documents": kept})
 
 
 def file(ctx: Ctx) -> Outcome:
