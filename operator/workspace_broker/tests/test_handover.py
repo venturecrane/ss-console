@@ -347,6 +347,7 @@ KEPT_OUT = (
     "monthly_budget_usd",
     "gate_refused",
     "gate_held",
+    "review_held",
     "review_rejected",
     "superseded",
     "expired",
@@ -375,7 +376,19 @@ def test_the_census_widening_is_admitted() -> None:
     assert k.ADMITS[(k.KIND_JOB_STOPPED, "unexpected")][0] == k.JOB_STOPPED
     assert k.ADMITS[(k.KIND_MEDCHRON_STOPPED, "update_held")][0] == k.JOB_STOPPED
     assert k.ADMITS[(k.KIND_DEMAND_STOPPED, "no_verdict")][0] == k.JOB_STOPPED
-    assert (k.KIND_JOB_STOPPED, "review_held") not in k.ADMITS  # a drafting review hold stays SMD's
+    assert k.ADMITS[(k.KIND_MEDCHRON_STOPPED, "unreadable")][0] == k.JOB_STOPPED
+
+
+def test_a_review_hold_is_never_handed_over_from_any_source(seat, proofs) -> None:
+    """The review-before-delivery safeguard (the firm's ``review_first``) stays SMD's in every lane, with
+    every reason switched on. FALSIFIER: admit ``review_held`` for any lane, and this fails."""
+    for source in {src for src, _code in handover.ADMITS} | set(handover.JOB_KINDS.values()):
+        assert handover.reason_for(source, "review_held") == ""
+        assert (source, "review_held") not in handover.ADMITS
+    broker, db, *_ = seat
+    proofs(*sorted(handover.REASONS))
+    _job_ends(broker, "held", "review_held: held for a person to read before it is filed")
+    assert smd_owed.open_items(db)["owed"] == []
 
 
 def test_a_chronology_that_stopped_on_an_admitted_code_is_handed_over(tmp_path, proofs) -> None:

@@ -119,15 +119,15 @@ ADMITS: dict[tuple[str, str], tuple[str, str]] = {
     # Widened on the census (12-09): chronology stops.
     (KIND_MEDCHRON_STOPPED, "unreadable"): (JOB_STOPPED, "records the chronology could not read"),
     (KIND_MEDCHRON_STOPPED, "update_held"): (JOB_STOPPED, "an update to a delivered chronology held"),
-    (KIND_MEDCHRON_STOPPED, "review_held"): (JOB_STOPPED, "the chronology's own review held it"),
     # Widened on the census (12-09): demand stops.
     (KIND_DEMAND_STOPPED, "no_verdict"): (JOB_STOPPED, "the demand run ended without a verdict"),
-    (KIND_DEMAND_STOPPED, "review_held"): (JOB_STOPPED, "the demand's own review held it"),
 }
 
-#: The stops that never hand over, by name: the design's never-list, with ``unexpected`` and
-#: ``review_held`` taken off it for the job stops above (the census, 12-09), and the census's
-#: keep-out list added (a person's own act, a safeguard, firm config, or an answer that is final).
+#: The stops that never hand over, by name: the design's never-list, with ``unexpected`` taken off it
+#: for the drafting stop above (the census, 12-09), and the census's keep-out list added (a person's
+#: own act, a safeguard, firm config, or an answer that is final). ``review_held`` stays on it in every
+#: lane: it is the review-before-delivery safeguard (the firm's ``review_first``), and removing a
+#: safeguard is the Captain's call.
 NEVER_CODES = frozenset(
     {
         "not_admin",
@@ -149,6 +149,7 @@ NEVER_CODES = frozenset(
         "parity_hold",
         "gate_refused",
         "gate_held",
+        "review_held",
         "matter_files_review",
         "cut_refused",
         "readback_mismatch",
