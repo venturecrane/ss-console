@@ -4,7 +4,9 @@
   (``<JOBS_RUN>/drafting-jobs/<job>``; still queued: ``<JOBS_RUN>/drafting-queue/<job>.json``): its envelope
   (the firm's request text, the matter, the delivered files a revision names), the delivered documents the
   revision read (each ``filed.docx``), the Word files the job made (its ``upload_manifest.json`` rows, as
-  made), and the file ids it filed (its ``delivery*.json`` rows). No write, no send.
+  made, each with the folder it sits in), the file ids it filed (its ``delivery*.json`` rows), and the
+  ``corrections``: every later job of the lane that revises one of those files, with its request text (the
+  firm's correction in its own words). No write, no send.
 
 The bytes reach only the case's own folder on the workspace (``workrunner_adapters/case_keep.py``). Ids and
 codes in the log.
@@ -34,7 +36,8 @@ def load(p):
         return json.load(open(p))
     except (OSError, ValueError):
         return None
-env = load(os.path.join(jd, "envelope.json")) if os.path.isdir(jd) else load(os.path.join(run, queue, job + ".json"))
+own = os.path.join(jd, "envelope.json") if os.path.isdir(jd) else os.path.join(run, queue, job + ".json")
+env = load(own)
 if env is None:
     print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_job"}))
     raise SystemExit
@@ -48,7 +51,8 @@ def blob(path):
     seen.add(p)
     data = open(p, "rb").read()
     total += len(data)
-    return {"name": os.path.basename(p), "data": base64.b64encode(data).decode()}
+    where = os.path.relpath(os.path.dirname(p), real)
+    return {"name": os.path.basename(p), "data": base64.b64encode(data).decode(), "dir": where}
 if os.path.isdir(jd):
     for p in sorted(glob.glob(os.path.join(jd, "**", "filed.docx"), recursive=True)):
         b = blob(p)
@@ -65,7 +69,26 @@ if os.path.isdir(jd):
         rows = rec.get("files") if isinstance(rec.get("files"), list) else [rec]
         for row in rows:
             if isinstance(row, dict) and row.get("file_id"):
-                out["filed_ids"].append({"file_id": str(row["file_id"]), "name": str(row.get("name") or "")})
+                out["filed_ids"].append({"file_id": str(row["file_id"]), "name": str(row.get("name") or ""),
+                                         "sha256": str(row.get("sha256") or "")})
+def ids_in(node):
+    if isinstance(node, dict):
+        mine = {str(node[k]) for k in ("file_id", "id") if isinstance(node.get(k), (str, int))}
+        return mine.union(*[ids_in(v) for v in node.values()])
+    if isinstance(node, list):
+        return set().union(*[ids_in(v) for v in node]) if node else set()
+    return set()
+ours = {r["file_id"] for r in out["filed_ids"]} | ids_in(env.get("revise"))
+out["corrections"] = []
+for other in sorted(glob.glob(os.path.join(run, jobs, "*", "envelope.json")) + glob.glob(os.path.join(run, queue, "*.json"))):
+    if os.path.realpath(other).startswith(real + os.sep):
+        continue
+    later = load(other)
+    if os.path.getmtime(other) <= os.path.getmtime(own):
+        continue  # an earlier job (the one that delivered the prior) is no correction of this one
+    if isinstance(later, dict) and later.get("revise") and ours & ids_in(later.get("revise")):
+        out["corrections"].append({"request_text": str(later.get("request_text") or ""),
+                                   "revise": later.get("revise"), "at": os.path.getmtime(other)})
 if total > cap:
     print("@@SEAT@@" + json.dumps({"ok": False, "error": "too_large"}))
     raise SystemExit

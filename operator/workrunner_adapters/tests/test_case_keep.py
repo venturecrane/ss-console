@@ -23,31 +23,40 @@ JOB = "01KTJ0BX0000000000000000B2"
 PRIOR, WRONG, FINAL = docs.responses(), docs.brief(), docs.responses() + b"\0"
 
 
-def _b(data: bytes, name: str = "x.docx") -> dict[str, str]:
-    return {"name": name, "data": base64.b64encode(data).decode()}
+def _b(data: bytes, name: str = "x.docx", where: str = "") -> dict[str, str]:
+    return {"name": name, "data": base64.b64encode(data).decode(), "dir": where}
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 
 class Seat:
     """The seat as the keeper asks it: ``case_job`` (the job's own record) and ``pull_files`` (by id)."""
 
-    def __init__(self, job: dict[str, Any] | None = None, current: bytes | None = FINAL) -> None:
+    def __init__(self, job: dict[str, Any] | None = None, current: Any = FINAL) -> None:
         self.job = job if job is not None else _revision()
         self.current, self.calls = current, []
+
+    def _now(self, fid: str) -> bytes | None:
+        return self.current.get(fid) if isinstance(self.current, dict) else self.current
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         self.calls.append(op)
         if op == "case_job":
             return self.job
         if op == "read_sha":
-            if self.current is None:
+            now = self._now(args["file_id"])
+            if now is None:
                 return {"ok": False, "error": "not_readable"}
-            return {"ok": True, "sha256": hashlib.sha256(self.current).hexdigest(), "version": "V-7"}
+            return {"ok": True, "sha256": hashlib.sha256(now).hexdigest(), "version": "V-7"}
         if op == "pull_files":
-            if self.current is None:
-                return {"ok": False, "error": "delivered_file_missing"}
             ((fid, name),) = args["files"].items()
-            (Path(args["dest"]) / name).write_bytes(self.current)
-            return {"ok": True, "sha256": {fid: hashlib.sha256(self.current).hexdigest()}}
+            now = self._now(fid)
+            if now is None:
+                return {"ok": False, "error": "delivered_file_missing"}
+            (Path(args["dest"]) / name).write_bytes(now)
+            return {"ok": True, "sha256": {fid: hashlib.sha256(now).hexdigest()}}
         return {"ok": False, "error": "no_such_op"}
 
 
@@ -78,7 +87,7 @@ def test_a_case_saved_with_its_codes_gets_its_request_and_documents_in_the_score
     assert (case / "prior.docx").read_bytes() == PRIOR
     assert (case / "wrong-1.docx").read_bytes() == WRONG
     assert (case / "final.docx").read_bytes() == FINAL
-    assert _pending(case) == {"label-wrong-1": "label_not_read"}  # what was wrong is read by a person first
+    assert _pending(case) == {}
     assert not list(case.glob(".*"))  # no fetch folder left behind
 
 
@@ -86,7 +95,6 @@ def test_keeping_again_is_idempotent_and_asks_the_seat_nothing_once_kept(tmp_pat
     case = _miss(tmp_path)
     case_keep.keep(case, Seat())
     before = {p.name: p.read_bytes() for p in case.iterdir() if p.name != "pending.json"}
-    (case / "label-wrong-1.json").write_text(json.dumps({"code": "left_undone"}))
     again = Seat(current=b"changed since")
     case_keep.keep(case, again)
     assert again.calls == [] and _pending(case) == {}
@@ -100,6 +108,7 @@ def test_no_firm_final_yet_is_recorded_as_pending_with_why(tmp_path) -> None:
         case_keep.keep(case, Seat(current=current))
         assert not (case / "final.docx").exists()
         assert _pending(case)["final"] == why
+        assert _pending(case)["label-wrong-1"] == "label_waits_on_final"  # no evidence yet, no label
     later = _miss(tmp_path / "later")
     case_keep.keep(later, Seat(current=WRONG))
     case_keep.keep(later, Seat(current=FINAL))  # the firm's final has come: the next keep takes it
@@ -113,7 +122,6 @@ def test_no_firm_final_yet_is_recorded_as_pending_with_why(tmp_path) -> None:
         (_revision(request_text=" "), "request", "request_text_missing"),
         ({**_revision(), "made": []}, "wrong", "no_job_result"),
         ({**_revision(), "filed": []}, "prior", "no_prior"),
-        ({**_revision(), "made": [_b(WRONG), _b(PRIOR)]}, "case", "several_documents"),
     ],
 )
 def test_what_the_seat_cannot_give_is_pending_by_its_code(tmp_path, answer, piece, why) -> None:
@@ -150,7 +158,7 @@ def test_the_back_fill_keeps_every_case_and_says_counts_only(tmp_path, capsys) -
             return super().__call__(op, args)
 
     counts = case_keep.back_fill(tmp_path, ByJob())
-    assert counts["cases"] == 3 and counts["pending_label_not_read"] == 2 and counts["pending_no_firm_final"] == 1
+    assert counts["cases"] == 3 and counts["complete"] == 1 and counts["pending_no_firm_final"] == 1
     assert counts["pending_lane_not_kept"] == 1
     line = case_keep.line(counts)
     assert line.startswith("CASE_KEEP cases=3 ") and JOB not in line and "Please" not in line
@@ -172,9 +180,7 @@ def test_the_scorer_counts_a_pending_case_as_pending_never_failed(tmp_path, monk
         checks_mod, "pack_checks", lambda pack, ex, **_: Checks(format=lambda n, d, e: [], marks=lambda d: [])
     )
     done = _miss(tmp_path, job="J1")
-    case_keep.keep(done, Seat())
-    (done / "label-wrong-1.json").write_text(json.dumps({"code": "left_undone"}))
-    case_keep.keep(done, Seat())
+    case_keep.keep(done, Seat())  # its label is code's, from the evidence: no person writes it
     for verdict, stem in (({"findings": [{"code": "left_undone"}]}, "wrong-1"), ({"findings": []}, "final")):
         (done / f"check-{stem}.json").write_text(json.dumps(verdict))
     waiting = _miss(tmp_path, job="J2")
@@ -232,7 +238,6 @@ def test_the_scorer_reads_missing_documents_by_id_before_it_scores(tmp_path, mon
     )
     case = _miss(tmp_path)
     case_keep.keep(case, Seat())
-    (case / "label-wrong-1.json").write_text(json.dumps({"code": "left_undone"}))
     (case / "check-wrong-1.json").write_text(json.dumps({"findings": [{"code": "left_undone"}]}))
     (case / "check-final.json").write_text(json.dumps({"findings": []}))
     (case / "final.docx").unlink()
@@ -273,6 +278,84 @@ def test_the_seat_script_reads_the_jobs_own_record_and_nothing_outside_its_dir(t
     assert got["ok"] and got["envelope"]["request_text"] == "Change number 5."
     assert [base64.b64decode(r["data"]) for r in got["filed"]] == [PRIOR]
     assert [base64.b64decode(r["data"]) for r in got["made"]] == [WRONG]
-    assert got["filed_ids"] == [{"file_id": "F-9", "name": "R"}]
+    assert got["filed_ids"] == [{"file_id": "F-9", "name": "R", "sha256": ""}]
+    assert [r["dir"] for r in got["made"]] == ["data/out"] and [r["dir"] for r in got["filed"]] == ["data/units/a"]
+    later = tmp_path / "run" / "drafting-jobs" / "LATER"
+    later.mkdir()
+    fix = {"request_text": "No. 5 still says No.", "revise": {"files": [{"file_id": "F-9"}]}}
+    (later / "envelope.json").write_text(json.dumps(fix))
+    import os
+
+    after = (jd / "envelope.json").stat().st_mtime + 60
+    os.utime(later / "envelope.json", (after, after))
+    (tmp_path / "run" / "drafting-jobs" / "OTHER").mkdir()
+    (tmp_path / "run" / "drafting-jobs" / "OTHER" / "envelope.json").write_text(json.dumps({"request_text": "x"}))
+    assert [c["request_text"] for c in run(argv)["corrections"]] == ["No. 5 still says No."]
     assert run([*argv[:-1], "10"]) == {"ok": False, "error": "too_large"}
     assert run([*argv[:7], "NOJOB", argv[-1]]) == {"ok": False, "error": "no_job"}
+
+
+# -- the label is code's, from the evidence (the coordinator, 2026-12-10) -----------------------------------
+
+
+def test_the_label_is_written_from_the_firms_final_with_both_shas(tmp_path) -> None:
+    """FALSIFIER: wait for a person to write the label and no case is ever scored."""
+    case = _miss(tmp_path)
+    case_keep.keep(case, Seat())
+    label = json.loads((case / "label-wrong-1.json").read_text())
+    assert label == {"code": "replaced_by_firm_final", "wrong_sha256": _sha(WRONG), "final_sha256": _sha(FINAL)}
+
+
+def test_the_label_carries_the_firms_correction_in_its_own_words(tmp_path) -> None:
+    fix = {"request_text": "Number 5 still says No; it must say Yes.", "at": 2,
+           "revise": {"files": [{"file_id": "F-1", "name": "Responses.docx"}]}}  # fmt: skip
+    noise = {"request_text": "Another matter.", "at": 1, "revise": {"files": [{"file_id": "F-7"}]}}
+    case = _miss(tmp_path)
+    case_keep.keep(case, Seat(job={**_revision(), "corrections": [noise, fix]}, current=WRONG))
+    label = json.loads((case / "label-wrong-1.json").read_text())
+    assert label == {"code": "firm_correction", "words": "Number 5 still says No; it must say Yes.",
+                     "wrong_sha256": _sha(WRONG)}  # fmt: skip
+    assert "label-wrong-1" not in _pending(case) and _pending(case)["final"] == "no_firm_final"
+
+
+def test_a_label_already_there_is_never_rewritten(tmp_path) -> None:
+    case = _miss(tmp_path)
+    (case / "label-wrong-1.json").write_text(json.dumps({"code": "left_undone"}))
+    case_keep.keep(case, Seat())
+    assert json.loads((case / "label-wrong-1.json").read_text()) == {"code": "left_undone"}
+
+
+def _two_units() -> dict[str, Any]:
+    env = {"request_text": "Fix both sets.", "matter_id": "M-1",
+           "revise": {"files": [{"file_id": "F-1", "name": "A.docx"}, {"file_id": "F-2", "name": "B.docx"}]}}  # fmt: skip
+    filed = [_b(PRIOR, "filed.docx", "data/units/a"), _b(PRIOR + b"b", "filed.docx", "data/units/b")]
+    made = [_b(WRONG, "A.docx", "data/units/a/out"), _b(WRONG + b"b", "B.docx", "data/units/b/out")]
+    return {"ok": True, "envelope": env, "filed": filed, "made": made, "filed_ids": []}
+
+
+def test_several_documents_are_a_case_per_unit_keyed_by_its_file_id(tmp_path, monkeypatch) -> None:
+    """FALSIFIER: hold every job of a set with several documents as several_documents and those cases never
+    score."""
+    from packs.general.handover import checks as checks_mod
+    from records_contract.filing_check import Checks
+
+    monkeypatch.setattr(
+        checks_mod, "pack_checks", lambda pack, ex, **_: Checks(format=lambda n, d, e: [], marks=lambda d: [])
+    )
+    case = _miss(tmp_path)
+    finals = {"F-1": FINAL, "F-2": FINAL + b"b"}
+    assert case_keep.keep(case, Seat(job=_two_units(), current=finals)) == {}
+    for fid, tail in (("F-1", b""), ("F-2", b"b")):
+        unit = case / "units" / fid
+        assert (unit / "prior.docx").read_bytes() == PRIOR + tail
+        assert (unit / "wrong-1.docx").read_bytes() == WRONG + tail
+        assert (unit / "final.docx").read_bytes() == FINAL + tail
+        assert json.loads((unit / "label-wrong-1.json").read_text())["code"] == "replaced_by_firm_final"
+        assert (unit / "request.txt").read_text() == "Fix both sets."
+        for stem, verdict in (("wrong-1", {"findings": [{"code": "left_undone"}]}), ("final", {"findings": []})):
+            (unit / f"check-{stem}.json").write_text(json.dumps(verdict))
+    again = Seat(job=_two_units(), current=finals)
+    case_keep.keep(case, again)
+    assert again.calls == []  # kept: nothing is read again
+    counts = handover_score.score(tmp_path, "law_ca")
+    assert counts["cases"] == 2 and counts["wrong"] == 2 and handover_score.passed(counts)

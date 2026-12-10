@@ -11,16 +11,17 @@ or a revision's kind, its class with a revise suffix or prefix) the shared check
 (ops-triage saves a miss with its codes alone, ``ops-triage`` ``save``) is counted ``no_documents``: never
 dropped, and the piece fails until its documents are kept beside it (``case_keep.py``). On the workspace each kept case's missing
 documents are read again by the ids it records (``refs.json``; the copies are a cache) before it is scored.
-A case whose ``pending.json`` (written by case_keep.py) names what it still waits on (no firm final yet, a label not yet
-read) is counted ``pending``, by code, and neither scored nor failed. Each case holds:
+A case whose ``pending.json`` (written by case_keep.py) names what it still waits on (no firm final yet, so no evidence
+for a label) is counted ``pending``, by code, and neither scored nor failed. Each case holds:
 
     request.txt        the firm's request, as it came
     prior.docx         the document the request asked to change, as delivered before it
     final.docx         the document finally delivered (the original the check must ACCEPT)
     wrong*.docx        each real wrong result of the firm's job history (each must be REFUSED)
-    label-<name>.json  READ FIRST: {"code": <a blocking code>} for each wrong file, what it was wrong about,
-                       from the second read's closed list. A wrong result with no listed code means the list
-                       is short: it is counted ``unlabelled``, and the piece fails until the list is fixed
+    label-<name>.json  {"code": ...} for each wrong file, what it was wrong about: a blocking code of the
+                       second read's closed list, or the evidence case_keep.py writes it from
+                       (``firm_correction`` with the firm's words, ``replaced_by_firm_final``). A wrong
+                       result with no label is counted ``unlabelled``, and the piece fails
     check-<name>.json  the second read's verdict on that candidate (``final`` or each ``wrong*`` name)
     examples/          the firm's finished examples for the shared check's format part (optional)
 
@@ -67,7 +68,11 @@ Reader = Callable[[Path, str], Any]
 #: the one the walled wrapper takes (``workrunner-agent`` OPS_WORK). Never the system's temp folder.
 WORK_ROOT = Path.home() / "workrunner" / "score"
 #: What makes a folder a case (ops-case-save's miss.json, or the scorer's own files).
-MARKERS = ("miss.json", "request.txt", "final.docx")
+MARKERS = ("miss.json", "request.txt", "final.docx", "refs.json", "pending.json")
+#: A label code writes from the evidence a case holds (case_keep.py): the firm's correction in its own
+#: words, or its final replacing the filed result. A case exists because the firm corrected or replaced what
+#: was filed, so the filed result is the wrong one; a person checks the score, never writes the label.
+EVIDENCE = ("firm_correction", "replaced_by_firm_final")
 
 
 def _saved(case: Path, stem: str) -> Any:
@@ -88,7 +93,7 @@ def _label(case: Path, stem: str) -> str:
         code = json.loads((case / f"label-{stem}.json").read_text(encoding="utf-8")).get("code")
     except (OSError, ValueError, AttributeError):
         return ""
-    return code if code in second_read.BLOCKING else ""
+    return code if code in second_read.BLOCKING or code in EVIDENCE else ""
 
 
 def kind_of(case: Path) -> str:
@@ -110,7 +115,10 @@ def cases_in(root: Path) -> Iterator[Path]:
     """Every case under ``root``, at any depth (ops-case-save keeps ``<lane>/<job>/``); a case's own
     folders are not searched."""
     for folder in sorted(p for p in root.iterdir() if p.is_dir() and not p.is_symlink()):
-        if _is_case(folder):
+        units = folder / "units"
+        if (folder / "miss.json").is_file() and units.is_dir():  # several documents: a case per unit
+            yield from sorted(p for p in units.iterdir() if p.is_dir() and not p.is_symlink())
+        elif _is_case(folder):
             yield folder
         else:
             yield from cases_in(folder)
@@ -150,9 +158,12 @@ def score(
     """The counts. ``fetch`` (case_keep ``keep``, on the workspace) reads a case's missing documents again by
     the ids it records before it is scored, and answers what it is still pending on."""
     counts: Counter[str] = Counter()
+    if fetch is not None:
+        for miss in sorted(cases.rglob("miss.json")):
+            fetch(miss.parent)
     for case in cases_in(cases):
         counts["cases"] += 1
-        pending = fetch(case) if fetch is not None and (case / "miss.json").is_file() else pending_of(case)
+        pending = pending_of(case)
         if pending:  # waiting on a document or a person's read: counted by why, never scored or failed
             counts["pending"] += 1
             for code in sorted(set(pending.values())):

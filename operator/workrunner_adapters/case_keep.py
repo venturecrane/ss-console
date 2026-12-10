@@ -20,8 +20,15 @@ What a case gets, from the job's own record on the seat (seat_cases ``case_job``
 * ``final.docx``: the document as the firm has it now, by the file id the revision named or the job filed
   (seat_calls ``pull_files``), only once it differs from both the prior and the job's result: until then
   there is no firm final yet;
-* ``label-<wrong>.json`` is NEVER written here: what a wrong result was wrong about is read by a person first
-  (the hand-over design, section 7), so it stays pending ``label_not_read`` until it is.
+* ``label-wrong-1.json``, written by CODE from the evidence (the coordinator, 2026-12-10): a case exists
+  because the firm corrected or replaced what was filed, so the job's filed result is the wrong one. The
+  label is ``firm_correction`` with the firm's own words when a later job revises the same file (its request
+  text), else ``replaced_by_firm_final`` with both sha256s; with neither yet it waits
+  (``label_waits_on_final``). A person checks the score; nobody writes a label. One already there is kept.
+
+A job of several documents (a set of units) is a case per unit, ``units/<file id>/``, each document keyed
+by the file id it was filed as (or, for a revision, the delivered file of its name), with the prior read in
+its own unit folder.
 
 THE IDS ARE THE RECORD; THE COPIES ARE A CACHE (the seat session, 2026-12-10). ``refs.json`` records what
 each document was read from: the job (lane and id, on the seat), the matter id, the request's message id,
@@ -47,6 +54,7 @@ import sys
 from base64 import b64decode
 from collections import Counter
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -54,7 +62,6 @@ from workrunner_adapters.seat_cases import CASE_LANES
 
 SeatCall = Callable[[str, dict[str, Any]], dict[str, Any]]
 CASES = Path.home() / "cases"
-LABEL_NOT_READ = "label_not_read"
 
 
 def _write(path: Path, data: bytes) -> None:
@@ -81,13 +88,11 @@ def _wrongs(case: Path) -> list[Path]:
 
 
 def _documents_kept(case: Path) -> bool:
-    """Every document the case needs is in its folder (a prior only where its ids record one)."""
+    """Every document the case needs is in its folder (a prior only where its ids record one), labelled."""
     need = ["request.txt", "final.docx", *(["prior.docx"] if "prior" in _refs(case) else [])]
-    return all((case / n).is_file() for n in need) and bool(_wrongs(case))
-
-
-def _labels(case: Path) -> dict[str, str]:
-    return {f"label-{w.stem}": LABEL_NOT_READ for w in _wrongs(case) if not (case / f"label-{w.stem}.json").is_file()}
+    wrongs = _wrongs(case)
+    labelled = all((case / f"label-{w.stem}.json").is_file() for w in wrongs)
+    return all((case / n).is_file() for n in need) and bool(wrongs) and labelled
 
 
 def _final_ids(envelope: dict[str, Any], filed_ids: list[dict[str, Any]]) -> list[str]:
@@ -95,10 +100,17 @@ def _final_ids(envelope: dict[str, Any], filed_ids: list[dict[str, Any]]) -> lis
     files the job filed."""
     revise = envelope.get("revise")
     if isinstance(revise, dict) and revise:
-        from workrunner_adapters.seat_revise import delivered_of
-
-        return sorted(delivered_of(revise))
+        return sorted(_delivered(revise))
     return sorted({str(r.get("file_id")) for r in filed_ids if isinstance(r, dict) and r.get("file_id")})
+
+
+def _delivered(revise: Any) -> dict[str, str]:
+    """A revision's delivered files, file id -> name (seat_revise ``delivered_of``)."""
+    if not isinstance(revise, dict) or not revise:
+        return {}
+    from workrunner_adapters.seat_revise import delivered_of
+
+    return delivered_of(revise)
 
 
 def _refs(case: Path) -> dict[str, Any]:
@@ -157,67 +169,150 @@ def _final(case: Path, seat: SeatCall, refs: dict[str, Any], ids: list[str]) -> 
         shutil.rmtree(fetch, ignore_errors=True)
 
 
-def _one(rows: list[Any]) -> bytes | None | str:
-    """The one document of ``rows`` as bytes, None when there is none, "several" when there are more."""
-    docs = [r for r in rows if isinstance(r, dict) and r.get("data")]
-    if len(docs) > 1:
-        return "several"
-    return b64decode(docs[0]["data"]) if docs else None
+@dataclass(frozen=True)
+class Unit:
+    """One document of a job: its folder's key ("" for a job of one document), what it was made from and
+    made as, and the file ids whose current bytes are the firm's final of it."""
+
+    key: str
+    prior: bytes | None
+    made: bytes | None
+    final_ids: tuple[str, ...]
 
 
-def _from_seat(case: Path, seat: SeatCall, lane: str, job: str, refs: dict[str, Any]) -> dict[str, str]:
-    """Every missing piece read again by the ids the case records (its job on the seat, its files on the
-    matter), and the ids recorded for a piece read the first time."""
-    got = seat("case_job", {"lane": lane, "job": job})
-    if not got.get("ok"):
-        return {"case": str(got.get("error") or "seat_unread")}
-    raw = got.get("envelope")
-    env: dict[str, Any] = raw if isinstance(raw, dict) else {}
-    refs.update({"lane": lane, "job": job})
-    refs.setdefault("matter_id", str(env.get("matter_id") or ""))
-    refs.setdefault("request_ref", str(env.get("message_ref") or ""))
+def _rows(got: dict[str, Any], key: str) -> list[dict[str, Any]]:
+    return [r for r in got.get(key) or [] if isinstance(r, dict) and r.get("data")]
+
+
+def units_of(got: dict[str, Any], env: dict[str, Any]) -> list[Unit]:
+    """The job's documents, one unit each. A job of one document is one unit, kept in the case's own
+    folder; a set of several is a unit per document, keyed by the file id it was filed as (or, for a
+    revision, the delivered file of its name), each beside the prior read in its own unit folder."""
+    filed, made, ids = _rows(got, "filed"), _rows(got, "made"), list(got.get("filed_ids") or [])
+    bytes_of = lambda r: b64decode(r["data"])  # noqa: E731 - one decode, named where it is read
+    if len(made) <= 1 and len(filed) <= 1:
+        one = Unit("", bytes_of(filed[0]) if filed else None, bytes_of(made[0]) if made else None, ())
+        return [Unit("", one.prior, one.made, tuple(_final_ids(env, ids)))]
+    delivered = {name: fid for fid, name in _delivered(env.get("revise")).items()}
+    out = []
+    for n, m in enumerate(made, start=1):
+        data = bytes_of(m)
+        fid = next((str(r["file_id"]) for r in ids if isinstance(r, dict) and r.get("file_id") and
+                    (r.get("sha256") == _sha(data) or r.get("name") == m["name"])), "")  # fmt: skip
+        fid = fid or delivered.get(str(m["name"]), "")
+        homes = [f for f in filed if str(m.get("dir") or "").startswith(str(f.get("dir") or "\0"))]
+        prior = bytes_of(max(homes, key=lambda f: len(str(f.get("dir") or "")))) if homes else None
+        out.append(Unit(fid or f"unit-{n}", prior, data, (fid,) if fid else ()))
+    return out
+
+
+def _correction(got: dict[str, Any], unit: Unit) -> str:
+    """The firm's correction of this document in its own words: the earliest later job that revises one of
+    its files (seat_cases ``corrections``), or "" when there is none."""
+    mine = set(unit.final_ids)
+    fixes = [c for c in got.get("corrections") or [] if isinstance(c, dict) and mine & set(_delivered(c.get("revise")))]
+    fixes.sort(key=lambda c: float(c.get("at") or 0))
+    return " ".join(str(fixes[0].get("request_text") or "").split()) if fixes else ""
+
+
+def _label(folder: Path, words: str) -> str:
+    """``label-wrong-1.json`` written by code from the evidence, or the code it waits on ("" when there).
+
+    A case exists because the firm corrected or replaced what was filed, so the job's own result is the
+    wrong one: its label names the firm's correction in its own words when there is one, else that the
+    firm's final replaced it, with both documents' sha256. A label already there is never rewritten."""
+    wrong, label = folder / "wrong-1.docx", folder / "label-wrong-1.json"
+    if label.is_file() or not wrong.is_file():
+        return ""
+    doc: dict[str, str]
+    if words:
+        doc = {"code": "firm_correction", "words": words, "wrong_sha256": _sha(wrong.read_bytes())}
+    elif (folder / "final.docx").is_file():
+        doc = {"code": "replaced_by_firm_final", "wrong_sha256": _sha(wrong.read_bytes()),
+               "final_sha256": _sha((folder / "final.docx").read_bytes())}  # fmt: skip
+    else:
+        return "label_waits_on_final"
+    _write(label, json.dumps(doc, sort_keys=True).encode())
+    return ""
+
+
+def _keep_unit(folder: Path, seat: SeatCall, got: dict[str, Any], env: dict[str, Any], unit: Unit) -> dict[str, str]:
+    """One document's case in ``folder``: every missing piece kept, read by the ids it records."""
+    folder.mkdir(parents=True, exist_ok=True)
+    refs = _refs(folder)
+    refs.update({k: v for k, v in got.get("ids", {}).items() if k not in refs})
     seat_job = {"from": "seat_job"}
     pending: dict[str, str] = {}
-    if not (case / "request.txt").is_file():
+    if not (folder / "request.txt").is_file():
         text = str(env.get("request_text") or "").strip()
-        why = _put(case, refs, "request", "request.txt", text.encode("utf-8"), seat_job) if text else ""
+        why = _put(folder, refs, "request", "request.txt", text.encode("utf-8"), seat_job) if text else ""
         if why or not text:
             pending["request"] = why or "request_text_missing"
-    prior, made = _one(list(got.get("filed") or [])), _one(list(got.get("made") or []))
-    if prior == "several" or made == "several":
-        return {**pending, "case": "several_documents"}
-    if env.get("revise") and not (case / "prior.docx").is_file():
-        why = _put(case, refs, "prior", "prior.docx", prior, seat_job) if isinstance(prior, bytes) else "no_prior"
+    if env.get("revise") and not (folder / "prior.docx").is_file():
+        why = _put(folder, refs, "prior", "prior.docx", unit.prior, seat_job) if unit.prior else "no_prior"
         if why:
             pending["prior"] = why
-    if not _wrongs(case):
-        why = _put(case, refs, "wrong-1", "wrong-1.docx", made, seat_job) if isinstance(made, bytes) else ""
-        if why or not isinstance(made, bytes):
+    if not _wrongs(folder):
+        why = _put(folder, refs, "wrong-1", "wrong-1.docx", unit.made, seat_job) if unit.made else ""
+        if why or not unit.made:
             pending["wrong-1" if why else "wrong"] = why or "no_job_result"
-    if not (case / "final.docx").is_file():
-        why = _final(case, seat, refs, _final_ids(env, list(got.get("filed_ids") or [])))
+    if not (folder / "final.docx").is_file():
+        why = _final(folder, seat, refs, list(unit.final_ids))
         if why:
             pending["final"] = why
+    why = _label(folder, _correction(got, unit))
+    if why:
+        pending["label-wrong-1"] = why
+    _write(folder / "refs.json", json.dumps(refs, indent=1, sort_keys=True).encode())
     return pending
 
 
+def _record(folder: Path, pending: dict[str, str]) -> None:
+    if pending:
+        _write(folder / "pending.json", json.dumps({"pending": pending}, sort_keys=True).encode())
+    else:
+        (folder / "pending.json").unlink(missing_ok=True)
+
+
+def _folders(case: Path) -> list[Path]:
+    """The case's document folders: its own, or one per unit (``units/<file id>/``)."""
+    keys = _refs(case).get("units")
+    return [case / "units" / str(k) for k in keys] if isinstance(keys, list) and keys else [case]
+
+
 def keep(case: Path, seat: SeatCall) -> dict[str, str]:
-    """Keep what the case can hold now; returns (and writes to pending.json) what it is still pending on."""
+    """Keep what the case can hold now; returns what it is still pending on (each folder's pending.json
+    holds its own), prefixed by the unit's key for a case of several documents."""
     lane, job = _miss(case)
     if lane not in CASE_LANES:
-        pending = {"case": "lane_not_kept"}
-    elif _documents_kept(case):
-        pending = {}
-    else:
-        refs = _refs(case)
-        pending = _from_seat(case, seat, lane, job, refs)
-        if refs:
-            _write(case / "refs.json", json.dumps(refs, indent=1, sort_keys=True).encode())
-    pending.update(_labels(case))
-    if pending:
-        _write(case / "pending.json", json.dumps({"pending": pending}, sort_keys=True).encode())
-    else:
-        (case / "pending.json").unlink(missing_ok=True)
+        _record(case, {"case": "lane_not_kept"})
+        return {"case": "lane_not_kept"}
+    folders = _folders(case)
+    if all(_documents_kept(f) for f in folders):
+        for f in folders:
+            _record(f, {})
+        return {}
+    got = seat("case_job", {"lane": lane, "job": job})
+    if not got.get("ok"):
+        _record(case, {"case": str(got.get("error") or "seat_unread")})
+        return {"case": str(got.get("error") or "seat_unread")}
+    raw = got.get("envelope")
+    env: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    got["ids"] = {"lane": lane, "job": job, "matter_id": str(env.get("matter_id") or ""),
+                  "request_ref": str(env.get("message_ref") or "")}  # fmt: skip
+    units = units_of(got, env)
+    out: dict[str, str] = {}
+    if units[0].key:  # several documents: a case per unit, keyed by its file id
+        top = {**_refs(case), **got["ids"], "units": [u.key for u in units]}
+        _write(case / "refs.json", json.dumps(top, indent=1, sort_keys=True).encode())
+        _record(case, {})
+        for u in units:
+            pending = _keep_unit(case / "units" / u.key, seat, got, env, u)
+            _record(case / "units" / u.key, pending)
+            out.update({f"{u.key}/{k}": v for k, v in pending.items()})
+        return out
+    pending = _keep_unit(case, seat, got, env, units[0])
+    _record(case, pending)
     return pending
 
 
