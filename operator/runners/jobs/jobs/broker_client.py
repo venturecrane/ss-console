@@ -39,6 +39,10 @@ class BrokerClient:
     def record(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any]:
         return self._request({"action": "medchron_job_record", "job_id": job_id, "state": state, "fields": fields})
 
+    def handover_sweep(self) -> dict[str, Any]:
+        """End the hand-over rows past their deadline (the broker's ``handover_sweep``, root only)."""
+        return self._request({"action": "handover_sweep"})
+
     def allowance(self, exclude_job_id: str | None = None) -> dict[str, Any]:
         """The month's page allowance and spend as the broker counts them now.
         `exclude_job_id` leaves THIS job's own row out, so a resume does not

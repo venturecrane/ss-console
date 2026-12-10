@@ -347,6 +347,10 @@ def claim_move(src: Path, dst: Path) -> bool:
 
 #: Who may take a kind whose seat route is closed (a revocation's ``taken_by``).
 TAKERS = frozenset({"workrunner"})
+#: The hand-over switch (workspace_broker/handover.py ``SWITCH_KEY``, ``REASONS``; the broker reads it,
+#: this file only checks it, and workspace_broker/tests/test_handover.py keeps the two in step).
+HANDOVER_KEY = "handover_reasons"
+HANDOVER_REASONS = frozenset({"change_to_filed", "could_not_reply", "unfamiliar_request", "job_stopped"})
 
 
 def closed_head(closed: dict[str, str]) -> str:
@@ -378,9 +382,12 @@ def validate(path: Path) -> list[str]:
         return [f"unreadable: {type(exc).__name__}: {exc}"]
     if not isinstance(doc, dict):
         return ["the file is not a mapping"]
-    problems = [f"unknown top-level key {k!r}" for k in doc if k not in ("schema", "lanes", "revoked")]
+    problems = [f"unknown top-level key {k!r}" for k in doc if k not in ("schema", "lanes", "revoked", HANDOVER_KEY)]
     if doc.get("schema") != 1:
         problems.append("schema must be 1")
+    reasons = doc.get(HANDOVER_KEY, [])
+    if not isinstance(reasons, list) or not set(reasons) <= HANDOVER_REASONS:
+        problems.append(f"{HANDOVER_KEY} must be a list of {sorted(HANDOVER_REASONS)}")
     lanes, revoked = doc.get("lanes"), doc.get("revoked")
     if not isinstance(lanes, dict):
         return [*problems, "lanes must be a mapping (use {} for none)"]
@@ -401,6 +408,8 @@ def validate(path: Path) -> list[str]:
 
 __all__ = [
     "AUTHORED_NAME",
+    "HANDOVER_KEY",
+    "HANDOVER_REASONS",
     "HOLD_PREFIX",
     "WORKSPACE_STATE",
     "closed_head",

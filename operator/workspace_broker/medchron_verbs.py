@@ -79,17 +79,8 @@ import json
 import re
 from typing import Any
 
-from . import (
-    delivery_proof,
-    hold_class,
-    medchron_coverage,
-    medchron_credits,
-    medchron_identity,
-    medchron_progress,
-    medchron_redo,
-    page_store_meta,
-    run_meta,
-)
+from . import delivery_proof, handover, hold_class, medchron_coverage, medchron_credits, medchron_identity
+from . import medchron_progress, medchron_redo, page_store_meta, run_meta
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
 from .medchron_resumable import (  # the prefixes are re-exported: tests and callers read them here
@@ -722,6 +713,8 @@ class MedchronVerbs:
         if action != AUDIT_TYPE[state] and before.get("state") != state:  # a move, said from where
             meta["prev_state"] = before["state"]
         self._audit(action, run_meta.add(page_store_meta.add(meta, store), run), row["matter_id"])
+        if state in ("held", "failed"):
+            handover.on_job_ended(self._db._db_path, row, "medchron")  # an admitted stop, its reason on
         return {"ok": True, "job": self._db.project(row)}
 
     def _backfill(self, request: dict[str, Any]) -> dict[str, Any]:
