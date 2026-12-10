@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const SAVE = join(REPO_ROOT, 'operator', 'ops-machine', 'bin', 'ops-case-save')
 const REPLAY = join(REPO_ROOT, 'operator', 'ops-machine', 'bin', 'ops-case-replay')
+const KEEP = join(REPO_ROOT, 'operator', 'ops-machine', 'bin', 'ops-case-keep')
 const JOB = '01KTJ0BX0000000000000000B2'
 // The replay registry is read by miss-collect.py, which needs PyYAML (the
 // workspace's jobs venv has it). CI's verify job may not: that one test then
@@ -37,7 +38,13 @@ function env(): { cases: string; vars: Record<string, string> } {
   const vars: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env))
     if (v !== undefined && !k.startsWith('GIT_')) vars[k] = v
-  Object.assign(vars, { OPS_CASES: join(root, 'cases'), OPS_REPO: REPO_ROOT, OPS_JOBS_PY: PY })
+  Object.assign(vars, {
+    OPS_CASES: join(root, 'cases'),
+    OPS_REPO: REPO_ROOT,
+    OPS_JOBS_PY: PY,
+    OPS_CASE_KEEP: join(root, 'no-keeper'),
+    OPS_LOGS: join(root, 'logs'),
+  })
   return { cases: join(root, 'cases'), vars }
 }
 
@@ -83,6 +90,31 @@ describe('ops-case-save', () => {
     expect(existsSync(join(cases, 'drafting', JOB, 'job', 'state.json'))).toBe(true)
     save(vars, 'drop', 'drafting', JOB)
     expect(existsSync(join(cases, 'drafting', JOB))).toBe(false)
+  })
+})
+
+describe('ops-case-save keeps the case documents', () => {
+  it('starts the keeper for the case it saved, without holding its line', async () => {
+    // FALSIFIER: save codes alone and the scorer has nothing to run on (62 cases, 2026-12-10).
+    const { cases, vars } = env()
+    const root = join(cases, '..')
+    const called = join(root, 'keeper-called')
+    const keeper = join(root, 'keeper')
+    writeFileSync(keeper, `#!/bin/bash\necho "$@" > ${JSON.stringify(called)}\n`, { mode: 0o755 })
+    const out = save({ ...vars, OPS_CASE_KEEP: keeper }, 'save', 'drafting', JOB, 'code=served_none')
+    expect(out.trim()).toBe(`SAVED drafting ${JOB} job=no final=no`)
+    for (let i = 0; i < 50 && !existsSync(called); i++) await new Promise((r) => setTimeout(r, 100))
+    expect(readFileSync(called, 'utf8').trim()).toBe(`one drafting ${JOB}`)
+  })
+
+  it('the keeper refuses ids that are not tokens, and runs on a workspace only', () => {
+    const { vars } = env()
+    expect(spawnSync('bash', [KEEP, 'one', 'drafting', '../x'], { env: vars }).status).toBe(2)
+    expect(spawnSync('bash', [KEEP, 'every'], { env: vars }).status).toBe(2)
+    const noSeat = { ...vars, OPS_SEAT_APP: '', FLY_API_TOKEN: '', HOME: join(vars.OPS_CASES, '..') }
+    const r = spawnSync('bash', [KEEP, 'all'], { env: noSeat })
+    expect(r.stdout.toString().trim()).toBe('CASE_KEEP REFUSED not_a_workspace')
+    expect(r.status).toBe(2)
   })
 })
 

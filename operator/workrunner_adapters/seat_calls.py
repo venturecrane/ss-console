@@ -79,6 +79,7 @@ from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
 from workrunner_adapters.seat_errors import error_code as error_code
 from workrunner_adapters.seat_errors import shown_name, why_not_read
 from workrunner_adapters.seat_errors import transient as transient
+from workrunner_adapters.seat_cases import CASE_READS, CaseOps
 from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, NegotiationOps
 from workrunner_adapters.seat_scripts import (
@@ -97,6 +98,7 @@ READS = (
     | CHRON_READS
     | NEGOTIATION_READS
     | HANDOVER_READS
+    | CASE_READS
 )
 READ_TRIES = 3
 READ_PAUSE_S = 10.0
@@ -139,7 +141,7 @@ def library_name(key: str, n: int, entry: dict[str, Any]) -> str:
     return f"example - {word(entry.get('set_type'), 'any set')} - {whose} - {n}.docx"
 
 
-class RealSeat(ChronOps, NegotiationOps, HandoverOps):
+class RealSeat(ChronOps, NegotiationOps, HandoverOps, CaseOps):
     """The seat, from a client workspace, as the ops user (its seat token in FLY_API_TOKEN)."""
 
     def __init__(
@@ -332,12 +334,13 @@ class RealSeat(ChronOps, NegotiationOps, HandoverOps):
         }
 
     def op_read_sha(self, matter_id: str, file_id: str) -> dict[str, Any]:
-        """One file's current bytes' sha256, folder and name, by id. Read only."""
+        """One file's current bytes' sha256, folder, name and version id, by id. Read only."""
         meta = self._connector(META_SCRIPT, matter_id, file_id)
         if not meta.get("ok") or meta.get("deleted"):
             return {"ok": False, "error": "not_readable"}
         sha = self._remote_sha(matter_id, file_id)
-        return {"ok": sha is not None, "sha256": sha, "folder_id": meta["folder_id"], "name": meta["name"]}
+        out = {"ok": sha is not None, "sha256": sha, "folder_id": meta["folder_id"], "name": meta["name"]}
+        return {**out, "version": str(meta.get("version") or "")}
 
     def _connector(self, script: str, *args: str) -> dict[str, Any]:
         """One connector script on the seat as the hermes user, through seat-probe.sh (it names the writer)."""
