@@ -177,8 +177,7 @@ class Discovery12Run(LitigationRun):
                     prev = self._prev(mid, role, k)
                     if prev is None:
                         continue
-                    check = "\nTHE RESULT TO CHECK:\n" + book.for_model(prev["result"], ctx) + reuse.NOTE
-                    docs = reuse.excerpted(ctx, docs, prev["result"])
+                    check = "\nTHE RESULT TO CHECK:\n" + book.for_model(prev["result"], ctx)
                 text = batch.user_text(self._header(m), batch.papers(ctx.line, docs), k, len(parts), check)
                 items.append(
                     Item(
@@ -239,7 +238,6 @@ class Discovery12Run(LitigationRun):
             max_tokens=batch.MAX_TOKENS,
             batch_dir=self.data / where,
             system=sections.system_for(role, self.today, self.events_enforced) + batch.only_by_tool(role),
-            effort=reuse.EFFORT.get(role),
             **batch.shape(role, self.events_enforced),
         )
         if summary.timed_out:

@@ -103,15 +103,16 @@ def test_the_read_holds_the_papers_for_an_hour_when_verify_shares_its_model(tmp_
     assert _papers_block(firsts["audit"])["cache_control"] == papers.FIVE_MINUTES
 
 
-# ---- d: the audit's own limits -----------------------------------------------------------------
-def test_the_audit_sends_its_effort_and_a_lower_max_tokens(tmp_path):
+# ---- the audit's request is main's ----------------------------------------------------------------
+def test_the_audit_keeps_its_request_shape_and_every_check_gets_the_papers_whole(tmp_path):
+    """Effort, max_tokens and cut-down papers for the checks are a separate
+    change (feat/litigation-excerpts) that waits for a measured quality
+    comparison; here the audit asks exactly as before."""
     client = ScriptedLit()
     assert _lit(tmp_path, client).run().verdict == "delivered"
     firsts = _firsts(client)
-    audit = firsts["audit"]
-    assert audit["output_config"] == {"effort": papers.AUDIT_EFFORT}
-    assert audit["max_tokens"] == papers.AUDIT_MAX_TOKENS < firsts["read"]["max_tokens"]
-    assert "output_config" not in firsts["read"]  # the read keeps the model's default, as before
+    for role in ("verify", "audit"):
+        assert "output_config" not in firsts[role] and firsts[role]["max_tokens"] == 16000, role
 
 
 # ---- the variation the fix was not built from ----------------------------------------------------
@@ -242,25 +243,17 @@ def _parts(monkeypatch: Any) -> None:
     monkeypatch.setattr(sections, "MAX_UNCONFIRMED_SHARE", 1.0)
 
 
-def test_verify_and_audit_get_the_cited_papers_whole_and_the_rest_by_their_openings(tmp_path):
+def test_the_breakdowns_verify_and_audit_get_every_paper_whole(tmp_path):
     from test_litigation_discovery12 import Scripted12
-
-    from jobs.litigation.discovery12 import reuse
 
     client = Scripted12()
     assert _d12(tmp_path, "job", _d12_docs(), client).run().verdict == "delivered"
     asked = _requests(client)
     [read] = asked["read"]
-    assert "===== page 6 =====" in _user(read)  # the read gets every paper whole
     for role in ("verify", "audit"):
         [q] = asked[role]
-        text = _user(q)
-        assert "Form Interrogatories, Set One, served by mail" in text  # cited: whole
-        assert "Responses to Form Interrogatories, Set One." in text  # cited: whole
-        assert "Request for Production Set 1.pdf" in text and reuse.MORE in text  # uncited: its opening
-        assert "===== page 3 =====" not in text and len(text) < len(_user(read)) // 2, role
-    assert asked["audit"][0]["params"]["output_config"] == {"effort": "medium"}
-    assert "output_config" not in asked["read"][0]["params"]
+        assert "===== page 6 =====" in _user(q) and _user(read).split("PAPERS:\n")[1] in _user(q), role
+        assert "output_config" not in q["params"] and q["params"]["max_tokens"] == 16000, role
 
 
 def test_one_new_paper_reads_only_the_part_it_lands_in(tmp_path, monkeypatch, _parts):
@@ -300,9 +293,8 @@ def _chars(asked: dict[str, list[dict[str, Any]]]) -> int:
 def test_a_sample_case_sends_fewer_calls_and_characters_than_before(tmp_path, monkeypatch, _parts):
     """One sample case before and after: a large case (three parts) on a list,
     then the same case on the next list with one new paper. Before is this code
-    with the two changes taken away (every part read again; every check sent
-    every paper whole). Measured: the first list 9 calls either way and about 177,000 -> 98,000
-    characters; the next list 9 -> 3 calls and about 177,000 -> 34,000 characters."""
+    with each part's reuse taken away (every part read again). Measured: the first
+    list is unchanged; the next list 9 -> 3 calls and about 176,000 -> 60,000 characters."""
     from test_litigation_discovery12 import Scripted12
 
     from jobs.litigation.discovery12 import reuse
@@ -318,12 +310,11 @@ def test_a_sample_case_sends_fewer_calls_and_characters_than_before(tmp_path, mo
     after = measure("after")
     with monkeypatch.context() as m:
         m.setattr(reuse, "place", lambda *a, **k: [])
-        m.setattr(reuse, "excerpted", lambda ctx, docs, result: docs)
         before = measure("before")
     print(f"sample case, first list: calls {before[0]} -> {after[0]}, characters {before[1]} -> {after[1]}")
     print(f"sample case, one new paper: calls {before[2]} -> {after[2]}, characters {before[3]} -> {after[3]}")
-    assert after[0] == before[0] and after[1] <= before[1] * 0.6  # the checks get openings, not whole papers
-    assert after[2] <= before[2] // 3 and after[3] <= before[3] // 5  # one part of four, and its checks cut
+    assert after[:2] == before[:2]  # a first list reads every part either way
+    assert after[2] <= before[2] // 3 and after[3] <= before[3] // 2  # one part of three is read again
 
 
 # ---- f: a held negotiation document --------------------------------------------------------------

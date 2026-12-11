@@ -483,7 +483,6 @@ def check_pass(
     )
     files, papers = papers_mod.split(listing)
     user = ask(header, want, files, f"\nTHE RESULT TO CHECK:\n{for_model(result, ctx)}\n{scope}{extra}", enforcing)
-    audit = role == "audit"
     got = run_loop(
         doorway,
         stage,
@@ -494,7 +493,5 @@ def check_pass(
         final_tool=RECORD_VERDICTS,
         tools=papers_mod.tools_for(result_tool(enforcing), RECORD_VERDICTS),
         max_iterations=max(4, int(firm.get("tool_iterations")) // 2),
-        max_tokens=papers_mod.AUDIT_MAX_TOKENS if audit else 16000,
-        effort=papers_mod.AUDIT_EFFORT if audit else None,
     )
     return {"verdicts": got.get("verdicts") or [], "settlement_reviewed": got.get("settlement_reviewed") or []}
