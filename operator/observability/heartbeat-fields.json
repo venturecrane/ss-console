@@ -342,7 +342,7 @@
       "sample": { "jobs": "202610311200-abcdef12" }
     },
     {
-      "_comment": "Migration 0149 (firm inputs adopt live). Which version of each lane's firm inputs the seat runs, from the root firm_inputs_applier's /run/smd-firm-inputs/state.json (overlay shared/fleet_facts.py read_firm_inputs): {lane: {etag8, verdict, applied_at[, rejected_etag8]}}, lanes demand|drafting|litigation|casefile|records|medchron, etag8 the first 8 hex of the marker object's ETag, verdict fetched|rejected. Validated whole by parseFirmInputs, else NULL. Plain overwrite including NULL. Read back by fleet status (operator/bin/lib/fleet/status.py).",
+      "_comment": "Migration 0149 (firm inputs adopt live). Which version of each lane's firm inputs the seat runs, from the root firm_inputs_applier's /run/smd-firm-inputs/state.json (overlay shared/fleet_facts.py read_firm_inputs): {lane: {etag8, verdict, applied_at[, rejected_etag8]}}, lanes demand|drafting|litigation|records|medchron, etag8 the first 8 hex of the marker object's ETag, verdict fetched|rejected. Validated whole by parseFirmInputs, else NULL. Plain overwrite including NULL. Read back by fleet status (operator/bin/lib/fleet/status.py).",
       "name": "firm_inputs",
       "column": "firm_inputs_json",
       "sample": {

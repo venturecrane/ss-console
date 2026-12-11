@@ -23,6 +23,13 @@
  *     "Prose lines" excludes fenced code blocks, tables, and blockquotes:
  *     a short answer quoting a 30-line test log is not a wall of text.
  *
+ *   BLOCKING, any length (2026-12-10, rule 2, the Captain: "rule 2 with the
+ *   check"): a reply that states client work was sent, filed, delivered,
+ *   finished or is running, or gives a clock time for it, in a turn whose
+ *   transcript shows no tool call that looked anything up. That day an agent
+ *   told him a message had gone out before it had. Logic and its limits:
+ *   lib/looked-up.mjs. Silent when the transcript cannot be read.
+ *
  *   No log-only rules remain. Both were deleted 2026-10-24 by Captain
  *   directive after review: DECISION-NEEDED without Stakes/My pick (347 fires,
  *   no consequence) and failure words below the fold under STATUS: OK (139
@@ -52,6 +59,7 @@ import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { createHash } from 'node:crypto'
 import { loadTriggered, matchReply, resolveMemoryDir, logFire } from './lib/situational-memory.mjs'
+import { unreadClaims, turnLookups, LOOK_IT_UP } from './lib/looked-up.mjs'
 
 const MAX_PROSE_LINES = Number(process.env.SS_REPLY_CONTRACT_MAX || 25)
 const FOLD_PROSE_LINES = 12
@@ -152,13 +160,17 @@ export function headerOk(msg) {
  * in its own words. The hardcoded fee rule stays as the floor that works when
  * the store is missing.
  */
-export function evaluate(msg, memories = []) {
+export function evaluate(msg, memories = [], turn = { known: false, lookups: [] }) {
   const memHits = matchReply(msg, memories)
   const fee = feeComparison(msg)
   const shape = evaluateShape(msg)
+  // Rule 2 (2026-12-10): a sent/filed/delivered/finished/running claim or a
+  // clock time for client work, in a turn that looked nothing up.
+  const unread = unreadClaims(msg, turn)
   const rules = []
   if (memHits.length) rules.push('memory')
   if (fee.length) rules.push('fee-comparison')
+  if (unread.length) rules.push('unread-status')
   if (shape.verdict === 'block') rules.push('shape')
   if (!rules.length) return shape
   return {
@@ -167,6 +179,7 @@ export function evaluate(msg, memories = []) {
     rules,
     memHits,
     sentences: fee,
+    unread,
     total: shape.total,
     missing: shape.missing,
   }
@@ -206,6 +219,13 @@ export function blockReason(result) {
         `Report the dollar figure with its basis as ADDED cost of goods, and stop there.`,
     )
   }
+  if (result.rules.includes('unread-status')) {
+    parts.push(
+      `[reply-contract] This reply states as fact: "${result.unread[0]}". ` +
+        `A sent, filed, delivered, finished or running claim about client work, or a clock time for it, comes from something read in the same reply. ` +
+        LOOK_IT_UP,
+    )
+  }
   if (result.rules.includes('shape')) {
     parts.push(
       `[reply-contract] This reply has ${result.total} prose lines and is missing ${result.missing.join(' and ')}. ` +
@@ -215,11 +235,8 @@ export function blockReason(result) {
     )
   }
   const content = result.rules.includes('memory') || result.rules.includes('fee-comparison')
-  parts.push(
-    content
-      ? CORRECTION_ONLY
-      : 'This bounce happens at most once per reply.',
-  )
+  if (content) parts.push(CORRECTION_ONLY)
+  else if (!result.rules.includes('unread-status')) parts.push('This bounce happens at most once per reply.')
   return parts.join(' ')
 }
 
@@ -284,6 +301,19 @@ function claimBounce(payload, msg, result) {
   }
 }
 
+/** Never log reply text: memory hits are reduced to names, fee and unread sentences to a count. */
+function logEvaluated(result) {
+  const { memHits, sentences, unread, ...logged } = result
+  if (sentences) logged.feeSentences = sentences.length
+  if (unread && unread.length) logged.unreadClaims = unread.length
+  log({
+    ts: new Date().toISOString(),
+    event: 'evaluated',
+    ...logged,
+    ...(memHits && memHits.length ? { memories: memHits.map((h) => h.name) } : {}),
+  })
+}
+
 function main() {
   let payload
   try {
@@ -308,16 +338,8 @@ function main() {
   const msg = payload.last_assistant_message
   if (typeof msg !== 'string' || msg === '') return
 
-  const result = evaluate(msg, storeMemories(payload))
-  // Never log reply text: memory hits are reduced to names, fee sentences to a count.
-  const { memHits, sentences, ...logged } = result
-  if (sentences) logged.feeSentences = sentences.length
-  log({
-    ts: new Date().toISOString(),
-    event: 'evaluated',
-    ...logged,
-    ...(memHits && memHits.length ? { memories: memHits.map((h) => h.name) } : {}),
-  })
+  const result = evaluate(msg, storeMemories(payload), turnLookups(payload.transcript_path))
+  logEvaluated(result)
   if (result.verdict !== 'block') return
   if (!claimBounce(payload, msg, result)) return
 

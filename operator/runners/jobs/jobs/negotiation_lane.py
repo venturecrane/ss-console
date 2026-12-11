@@ -53,7 +53,7 @@ STATE_ENV = "JOBS_NEGOTIATION_STATE_DIR"
 MEMORY_ENV = "SMD_NEGOTIATION_MEMORY_MAX_BYTES"
 DEFAULT_MEMORY = 1024 * 1024 * 1024
 SKILL = "negotiation-watch"
-#: The demand cgroup's other children (the case file job shares it too), declared
+#: The demand cgroup's other children, declared
 #: once as ``waits_for`` in operator/contracts/job-lanes.yaml (work-health reads it).
 BUSY_PIDS = tuple(job_lanes.LANE_CHILD_PID[lane] for lane in job_lanes.LANE_WAITS_FOR["negotiation"])
 BUSY_RETRY_SECONDS = 30.0

@@ -68,7 +68,6 @@ _HAND_ANSWER = re.compile(
 #: Literal reads, one per ledger (no SQL is composed from input): every job
 #: whose reply was marked sent, with the email it answers.
 _SENT_SQL = {
-    "casefile_jobs": "SELECT request_ref, reply_sent_at FROM casefile_jobs WHERE reply_sent_at IS NOT NULL",
     "demand_jobs": "SELECT request_ref, reply_sent_at FROM demand_jobs WHERE reply_sent_at IS NOT NULL",
     "drafting_jobs": "SELECT request_ref, reply_sent_at FROM drafting_jobs WHERE reply_sent_at IS NOT NULL",
     "litigation_jobs": "SELECT request_ref, reply_sent_at FROM litigation_jobs WHERE reply_sent_at IS NOT NULL",

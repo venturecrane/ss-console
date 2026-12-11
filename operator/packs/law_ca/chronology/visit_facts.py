@@ -28,25 +28,27 @@ from typing import Any
 
 from packs.law_ca.chronology import common
 from packs.law_ca.chronology.cut import kinds
-from packs.law_ca.chronology.facts import briefs as FB, reading as RD, visit as FV
+from packs.law_ca.chronology.facts import briefs as FB, packet as PK, reading as RD, visit as FV
 from packs.law_ca.chronology.facts.rows import Row
 from packs.law_ca.chronology.visit_runs import Failed, Runs
 from workrunner.api import Ctx, Done, NeedHelp, Outcome, Retry
 
 
-def packets_of(ctx: Ctx, cut: dict[str, Any]) -> dict[str, list[str]]:
-    return json.loads(ctx.kept(cut["packets"]))
+def packets_of(ctx: Ctx, cut: dict[str, Any]) -> dict[str, list[PK.AnyPacket]]:
+    """Each visit's packets as the cut kept them (``facts.packet``): structured, or a text a job kept before."""
+    return {vid: [PK.load(p) for p in ps] for vid, ps in json.loads(ctx.kept(cut["packets"])).items()}
 
 
-def _chunk(runs: Runs, key: str, k: int, text: str, version: str) -> dict[str, Any]:
+def _chunk(runs: Runs, key: str, k: int, chunk: PK.AnyChunk, version: str) -> dict[str, Any]:
     """One chunk's facts run, its one ``:reread`` when every row was dropped, and its gap run."""
+    text = chunk.text
     facts = runs.run(f"facts:{key}", common.brief("facts", version), [runs.text_input("pages.txt", text)],
                      "rows.json", common.FACTS_CEILING_MICROS, valid=RD.valid)  # fmt: skip
-    if FV.again(facts, text):
+    if FV.again(facts, chunk):
         again = text + FV.AGAIN_NOTE
         facts = runs.run(f"facts:{key}:reread", common.brief("facts", version), [runs.text_input("pages.txt", again)],
                          "rows.json", common.FACTS_CEILING_MICROS, valid=RD.valid)  # fmt: skip
-    gap_in = FV.gap_input(text, facts, k)
+    gap_in = FV.gap_input(chunk, facts, k)
     gap = runs.run(f"gap:{key}", FB.gap(version), [runs.text_input("pages.txt", gap_in)], "rows.json",
                    common.FACTS_CEILING_MICROS, valid=RD.valid, proposes=True)  # fmt: skip
     return {"facts": facts, "gap": gap if gap is not None else RD.valid({"rows": []})}
@@ -63,8 +65,8 @@ def facts_step(ctx: Ctx) -> Outcome:
                 return Retry()
             replies[v["vid"]] = [
                 [
-                    _chunk(runs, f"{v['vid']}:{p}.{c}", c + 1, text, planned["briefs"])
-                    for c, text in enumerate(RD.chunks(packet))
+                    _chunk(runs, f"{v['vid']}:{p}.{c}", c + 1, chunk, planned["briefs"])
+                    for c, chunk in enumerate(packet.chunks())
                 ]
                 for p, packet in enumerate(packets[v["vid"]])
             ]
@@ -76,11 +78,11 @@ def facts_step(ctx: Ctx) -> Outcome:
     return Done({**done, "usage_micros": runs.spent})
 
 
-def care_on(packet: str) -> bool:
+def care_on(packet: "str | PK.AnyPacket") -> bool:
     """A page of the packet carries care (the old route's ``care_on``: a care heading or sentence, a drug or a
     labelled value); the packet's own header lines are not read. A bare "cc" heading alone is a cover sheet's
     carbon-copy line, counted only beside a second care signal."""
-    body = "\n".join(x for x in packet.splitlines() if not x.startswith("[visit ") and not RD.headers(x))
+    body = PK.view_packet(packet).care_text()
     if kinds.blocks(body):
         return True
     hits = {m.group(0).strip().lower() for m in kinds.CARE.finditer(body)}
@@ -95,11 +97,10 @@ def row_of(raw: dict[str, Any]) -> Row:
     return Row(**{**raw, "cites": tuple(tuple(c) for c in raw["cites"])})
 
 
-def _visit(packets: list[str], replies: list[list[dict[str, Any]]]) -> tuple[list[Row], dict[str, int], str | None]:
+def _visit(packets: list[PK.AnyPacket], replies: list[list[dict[str, Any]]]) -> tuple[list[Row], dict[str, int], str | None]:  # fmt: skip
     got = []
     for p, (packet, chunks) in enumerate(zip(packets, replies, strict=True)):
-        texts = RD.chunks(packet)
-        made = [FV.Chunk(t, c["facts"], c["gap"]) for t, c in zip(texts, chunks, strict=True)]
+        made = [FV.Chunk(t, c["facts"], c["gap"]) for t, c in zip(packet.chunks(), chunks, strict=True)]
         got.append(FV.packet_rows(packet, made, f"p{p}"))
     rows, stats = FV.visit_rows(got)
     ending = None if rows else FV.no_row(stats["unparsed"], any(care_on(t) for t in packets))

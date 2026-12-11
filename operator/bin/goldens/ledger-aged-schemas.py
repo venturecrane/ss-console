@@ -57,7 +57,6 @@ LEDGERS: tuple[tuple[tuple[str, ...], str, str], ...] = (
     (("drafting_ledger.py",), "drafting_ledger", "DraftingLedger"),
     (("litigation_ledger.py",), "litigation_ledger", "LitigationLedger"),
     (("negotiation_ledger.py",), "negotiation_ledger", "NegotiationLedger"),
-    (("casefile_ledger.py", "casefile_store.py"), "casefile_store", "CasefileLedger"),
     (("records_ledger.py", "records_store.py"), "records_store", "RecordsLedger"),
     (("note_ledger.py",), "note_ledger", "NoteLedger"),
     (("library_setup_ledger.py",), "library_setup_ledger", "SetupLedger"),

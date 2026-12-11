@@ -36,7 +36,7 @@
 #                                 carrying why
 #   check_broken <id> <text>      a check that cannot be evaluated: a failure
 #   lane_authored <lane>          does this seat author medchron | demand |
-#                                 drafting | litigation | casefile | marketing (the
+#                                 drafting | litigation | marketing (the
 #                                 expectation source)
 # and the variables SEAT_ROOT (empty on a seat; a fixture tree in the tests),
 # EXPECTED_HERMES_SHA and APP_NAME.
@@ -743,23 +743,11 @@ check "litigation-state-dir-child-only" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${S
 check "litigation-textcache-dir-child-only" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_JOBS_RUN}/litigation/textcache)\" = jobs:jobs:700 ]"
 check "litigation-broker-config-matches-runner" "r=${SEAT_ROOT}${SMD_LAYOUT_SMD_CONFIG}/litigation/litigation-firm.yaml; b=${SEAT_ROOT}${SMD_LAYOUT_SMD_CONFIG}/litigation-broker-firm.yaml; if [ -f \$r ]; then [ \"\$(stat -c %U:%G:%a \$b)\" = root:workspace-broker:640 ] && cmp -s \$r \$b; else ! test -e \$b; fi"
 fi
-# The case file manager: the litigation lane's checks for its own thread,
-# queue, job dir, state dir (client facts: the child's alone, 0700) and the
-# broker's copy of its firm config. It reads through the litigation lane's text
-# cache, which the litigation checks above already hold.
-if lane_runs casefile; then
-check "casefile-lane-ticking" "t=${SEAT_ROOT}${SMD_LAYOUT_JOBS_RUN}/casefile-tick; [ -f \$t ] && [ \$(( \$(date -u +%s) - \$(stat -c %Y \$t) )) -lt 90 ]"
-check_idle "casefile-lane-idle" "$(lane_idle_cmd casefile-child.pid)"
-check "casefile-queue-root-owned" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_CASEFILE_QUEUE})\" = root:workspace-broker:770 ]"
-check "casefile-jobs-dir-root-owned-child-traversable" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_JOBS_RUN}/casefile-jobs)\" = root:jobs:710 ]"
-check "casefile-state-dir-child-only" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_JOBS_RUN}/casefile/state)\" = jobs:jobs:700 ]"
-check "casefile-broker-config-matches-runner" "r=${SEAT_ROOT}${SMD_LAYOUT_SMD_CONFIG}/casefile/casefile-firm.yaml; b=${SEAT_ROOT}${SMD_LAYOUT_SMD_CONFIG}/casefile-broker-firm.yaml; if [ -f \$r ]; then [ \"\$(stat -c %U:%G:%a \$b)\" = root:workspace-broker:640 ] && cmp -s \$r \$b; else ! test -e \$b; fi"
-fi
 # The store of paid page text (wave 5): every lane that reads a firm's pages
 # reads through it, so each such lane checks it is there and the child's alone
 # (entrypoint-lanes.sh makes it). A lane whose store is missing pays for every
 # page again and looks healthy, which only this check would see.
-for _ps_lane in medchron demand drafting litigation casefile negotiation; do
+for _ps_lane in medchron demand drafting litigation negotiation; do
   if lane_runs "${_ps_lane}"; then
     check "${_ps_lane}-page-store-dir-child-only" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_JOBS_TEXTCACHE})\" = jobs:jobs:700 ]"
   fi
@@ -777,7 +765,7 @@ unset _ps_lane
 # read from the runner itself, so a bigger default fails here before the first
 # job. An image without jobs.lane_memory exports nothing, so its lanes
 # count at their defaults, which is what that daemon would write. The
-# drafting, litigation, casefile and records lanes share the demand cgroup, so it
+# drafting, litigation and records lanes share the demand cgroup, so it
 # counts once.
 # A lane that CANNOT run a job on this seat counts zero: with no firm inputs
 # staged it refuses or defers every job (provision-customer.sh steps 2b-2f), so
@@ -873,7 +861,7 @@ else
   check_note "medchron-firm-config-absent" "not authored for this seat; runner refuses jobs by design, so the config-perm, token, controls, and gate-refusal checks are skipped"
 fi
 
-# The demand, drafting, litigation and casefile lanes' firm inputs: present on the seat
+# The demand, drafting, litigation and records lanes' firm inputs: present on the seat
 # exactly when the engagements checkout authors them (the same expectation
 # source as the medchron firm config above; provision-customer.sh stages each
 # from that path). 2026-10-14, A&P v141: the litigation inputs were in the
@@ -882,7 +870,7 @@ fi
 # lane "defer every job", which no earlier check could see: every lane check
 # above holds on an inputs-less seat BY DESIGN. FALSIFIER: empty the vault
 # prefix (or break the fetch) and reboot a seat that authors the lane.
-for _lane in demand drafting litigation casefile records; do
+for _lane in demand drafting litigation records; do
   if lane_authored "${_lane}"; then
     check "${_lane}-firm-inputs-present" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_SMD_CONFIG}/${_lane}/${_lane}-firm.yaml)\" = root:jobs:640 ]"
   else

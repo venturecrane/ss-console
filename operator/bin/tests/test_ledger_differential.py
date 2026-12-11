@@ -110,7 +110,7 @@ def test_the_same_classes_agree_on_every_row_and_print_no_row(seat_db, capsys):
     tables = {line.split(":")[0].split()[1]: line for line in out if line.startswith("table ")}
     # Every lane's jobs were read, with rows in them.
     for t in ("medchron_jobs", "demand_jobs", "drafting_jobs", "library_setup_jobs", "litigation_jobs",
-              "casefile_jobs", "negotiation_jobs", "records_jobs", "note_jobs"):  # fmt: skip
+              "negotiation_jobs", "records_jobs", "note_jobs"):  # fmt: skip
         assert t in tables and "rows=0 " not in tables[t], (t, tables.get(t))
     assert _sha(seat_db) == before, "the input copy was written"
 

@@ -13,7 +13,7 @@ reserve (the #2465 shape: a 1 GB guest went health-critical when a job and the
 gateway shared it). A cgroup a lane has not made yet counts at the cap the
 daemon WILL write: the authored machine.lane_memory_mb value when the
 customer.yaml authors one, else the code default read from the runner itself.
-The drafting, litigation, casefile and records lanes share the demand cgroup,
+The drafting, litigation and records lanes share the demand cgroup,
 so it counts once. The negotiation lane shares it too but stages no firm
 inputs, so it never makes the cgroup runnable on its own. A
 lane that cannot run a job on this seat (no firm inputs staged) counts zero; a
@@ -36,7 +36,7 @@ from pathlib import Path
 import yaml
 
 GATEWAY_RESERVE_MIB = 512
-LANES_SHARING_DEMAND = ("demand", "drafting", "litigation", "casefile", "records")
+LANES_SHARING_DEMAND = ("demand", "drafting", "litigation", "records")
 
 
 def _root() -> str:

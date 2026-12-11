@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # entrypoint-records.sh: the matter records lane's boot-time tree (ADR 0102
-# amendment 4), SOURCED by entrypoint.sh right after entrypoint-casefile.sh
-# (same shell, as root, before the broker and the jobs daemon launch). The
-# case file lane's file, its swaps made: a queue the broker writes and the root
-# daemon reads, a root-only job dir the child can traverse, the lane's state
+# amendment 4), SOURCED by entrypoint.sh right after entrypoint-litigation.sh
+# (same shell, as root, before the broker and the jobs daemon launch): a queue
+# the broker writes and the root daemon reads, a root-only job dir the child can traverse, the lane's state
 # dir (the parse cache), the page index the child reads and writes, the firm
 # inputs (records-firm.yaml), and a broker-readable copy of them (the broker
 # meters the month's budget at submit and its uid cannot open the root:jobs
@@ -25,7 +24,7 @@
 # here, not in entrypoint.sh's loop line, which the ratchet holds.
 lane_on records || return 0
 
-# The queue and job dirs, the case file lane's owners and modes: records-queue/
+# The queue and job dirs, with the litigation lane's owners and modes: records-queue/
 # is written by the broker (records_job_submit, records_job_resume) and read by
 # the root daemon; records-jobs/ is root, group jobs execute-only.
 install -d -o root -g workspace-broker -m 0770 "${JOBS_DATA_DIR}/records-queue"
@@ -71,7 +70,7 @@ export SMOKEBALL_PAGE_INDEX_DIR="${JOBS_RUN_DIR}/page-index"
 unset _RECORDS_INDEX_DIR _OLD_INDEX_DIR
 
 # The firm inputs (records-firm.yaml), staged in the vault under
-# vaults/<slug>/records/. Fail-static like the case file inputs: refreshed every
+# vaults/<slug>/records/. Fail-static like the litigation inputs: refreshed every
 # boot, the existing copy kept on a failed fetch, deferred jobs when there is none.
 export JOBS_RECORDS_INPUTS_DIR="${CONFIG_DIR}/records"
 # Versioned and validated before the swap (entrypoint-fetch-inputs.sh says how).

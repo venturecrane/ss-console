@@ -107,7 +107,9 @@ def test_every_golden_cell_is_declared_and_recorded() -> None:
         p.relative_to(ROOT).with_suffix("").as_posix() for p in ROOT.rglob("*.json") if p.name != "allowed-changes.json"
     }
     assert on_disk == set(CELLS), "a golden without a cell, or a cell without a golden"
-    assert set(ALLOWED) - {"_why"} <= set(CELLS), "an allowed entry names no cell"
+    gone = gk.removed("reader")
+    assert not gone & on_disk, "a golden named removed is still on disk"
+    assert set(ALLOWED) - {"_why"} - gone <= set(CELLS), "an allowed entry names no cell"
     assert all(len(why) > 40 for why in NOT_APPLICABLE.values()), "each not-applicable cell says why"
 
 

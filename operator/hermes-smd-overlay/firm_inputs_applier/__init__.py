@@ -1,7 +1,7 @@
 """Root firm-inputs applier: a firm's lane configuration adopted live from R2.
 
 WHAT IT IS FOR. Each job lane reads its firm's configuration (the demand,
-drafting, litigation, case file and records inputs, and the chronology lane's
+drafting, litigation and records inputs, and the chronology lane's
 ``medchron-firm.yaml``) from ``/var/lib/smd-config``. Before this applier the
 only way a published change reached a seat was a boot (the entrypoint
 fragments fetch once), so every correction to a firm's lane configuration cost

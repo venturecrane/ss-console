@@ -53,7 +53,6 @@ def ledger_classes() -> list[tuple[str, Any]]:
     since the ledger goldens: ``bin/goldens/ledger-aged-schemas.py``), from
     whichever ``workspace_broker`` this process imports."""
     from workspace_broker import (
-        casefile_store,
         demand_ledger,
         drafting_ledger,
         library_setup_ledger,
@@ -70,7 +69,6 @@ def ledger_classes() -> list[tuple[str, Any]]:
         ("DraftingLedger", drafting_ledger.DraftingLedger),
         ("SetupLedger", library_setup_ledger.SetupLedger),
         ("LitigationLedger", litigation_ledger.LitigationLedger),
-        ("CasefileLedger", casefile_store.CasefileLedger),
         ("NegotiationLedger", negotiation_ledger.NegotiationLedger),
         ("RecordsLedger", records_store.RecordsLedger),
         ("NoteLedger", note_ledger.NoteLedger),

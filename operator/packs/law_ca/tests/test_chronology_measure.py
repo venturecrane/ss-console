@@ -14,7 +14,8 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.chronology import common, measure, measure_match as MM, measure_read as MR
+from packs.law_ca.chronology import common, entry_parts as EP, measure, measure_match as MM, measure_read as MR
+from packs.law_ca.chronology.facts import write as FW
 from packs.law_ca.tests import chron_support as cs, visit_support as vs
 from workrunner.api import Done, NeedHelp
 
@@ -88,7 +89,7 @@ def test_the_readers_get_the_entry_numbered_by_code_one_in_reverse_and_the_contr
         ours, theirs = given[k].splitlines(), given[k[:-1] + "b"].splitlines()
         assert ours == list(reversed(theirs)) and ours[0].startswith("S1: ")
     hd = measure.FW.Headings(tuple(ctx.results["revise"]["form"]["headings"]))
-    every = {s for t in ctx.results["check"]["entry_texts"].values() for s in MR.split(t, hd)[0]}
+    every = {s for t in ctx.results["check"]["entry_texts"].values() for s in MR.split(EP.parse(t, hd))[0]}
     shown = {line.split(": ", 1)[1] for t in given.values() for line in t.splitlines()}
     [planted] = every - shown
     assert len(MM.numbers(planted)) == 1, "the control states exactly one value"
@@ -153,7 +154,9 @@ def test_a_repaired_entrys_new_pages_join_its_cites_and_its_row_is_rebuilt() -> 
         "facts": [],
     }
     checked = {"entry_texts": {"v1": "old"}, "entries": [entry], "rows": [{"entries": ["v1"], "cells": ["x"] * 4}]}
-    out = measure.rebuilt(checked, form, {"v1": "03/04/2025\nClinic | Findings\n\nNew fact."}, {"v1": [("f.pdf", 2)]})
+    text = "03/04/2025\nClinic | Findings\n\nNew fact."
+    parts = {"v1": EP.parse(text, FW.Headings(("Findings",)))}
+    out = measure.rebuilt(checked, form, {"v1": text}, {"v1": [("f.pdf", 2)]}, parts)
     assert out["entries"][0]["cites"] == [{"file": "f.pdf", "page": 1}, {"file": "f.pdf", "page": 2}]
     assert "New fact." in out["rows"][0]["cells"][2] and checked["entries"][0]["cites"] == [
         {"file": "f.pdf", "page": 1}
@@ -228,7 +231,7 @@ def _planted_vid(tmp: Path) -> str:
     for vid, text in ctx.results["check"]["entry_texts"].items():
         shown = {line.split(": ", 1)[1] for k in _measures(ctx) if f":{vid}:" in k
                  for line in ctx.blobs_text(k, "entry.txt").splitlines()}  # fmt: skip
-        if set(MR.split(text, hd)[0]) - shown:
+        if set(MR.split(EP.parse(text, hd))[0]) - shown:
             return vid
     raise AssertionError("no control")
 

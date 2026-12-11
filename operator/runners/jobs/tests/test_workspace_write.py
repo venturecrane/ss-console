@@ -187,6 +187,19 @@ def test_one_record_per_job_once_a_write_began(tmp_path, capsys) -> None:
     assert code == ww.REFUSED and "another record" in out["refused"] and lane.written == [3]
 
 
+def test_a_write_begun_is_finished_from_its_saved_plan_keyed_by_the_job_alone(tmp_path, capsys) -> None:
+    """Review item 8 (2026-12-09). FALSIFIER: read the record handed in and refuse it as another record."""
+    lane = _taken(tmp_path)
+    dry = _dry(lane, capsys)
+    lane.crash_after = 1
+    _confirm(lane, capsys, dry)
+    other = {"job_id": JOB, "numbers": [9]}
+    again = _dry(lane, capsys, other)
+    assert again["finishing"] is True and (again["digest"], again["plan"]) == (dry["digest"], dry["plan"])
+    code, out = _confirm(lane, capsys, again, other)
+    assert code == ww.DONE and lane.written == [3, 4, 5] and lane.states[JOB][ww.WRITTEN] == dry["digest"]
+
+
 def test_a_write_begun_holds_the_take_until_its_confirm_finishes(tmp_path, capsys) -> None:
     lane = _taken(tmp_path)
     dry = _dry(lane, capsys)

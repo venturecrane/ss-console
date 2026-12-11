@@ -10,6 +10,29 @@ https://github.com/venturecrane/crane-console/blob/main/docs/runbooks/ac-tick-wo
 
 <!-- 2-3 sentences. What changed and why. -->
 
+## Root cause
+
+<!--
+Required when the title starts with `fix` and the change touches a client
+surface (the merge check reads it: scripts/fix-kind-proof.mjs). Delete the
+section otherwise. Fix the root cause, not the symptom. Review rejects a fix
+that cannot answer all three.
+-->
+
+- Cause: <!-- the root cause in one sentence, and how many past jobs had it (the number and how it was counted) -->
+- Unseen: <!-- path of a test file this PR changes, and the variation in it the fix was NOT built from -->
+- No special lists: <!-- "none typed in", or each file that types in a name, value, matter or document and why it is not the answer to one case. A fix that depends on one is a patch and does not ship. -->
+
+<!--
+If this PR raises or removes a spend limit, or changes what a client is told
+about the engagement (letter text, scope, price), add his own words from chat:
+
+Captain approval: "<his words>" (YYYY-MM-DD)
+
+The merge check holds the PR without it (scripts/captain-approval-proof.mjs).
+Never write the quote for him.
+-->
+
 ## Linked issue
 
 <!--

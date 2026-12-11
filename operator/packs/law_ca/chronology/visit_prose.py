@@ -22,6 +22,7 @@ blocks (``map.md``). Code reads its ENTRIES block (``entries_of``):
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
@@ -39,8 +40,10 @@ MENU, INCIDENT = "{{HEADING_MENU}}", "{{WORDING:SUBJECT_INCIDENT}}"
 
 
 def brief(version: str, headings: list[str], incident: str) -> str:
-    """The prose writer's brief with the firm's heading menu and its word for the incident."""
-    return common.brief("prose", version).replace(MENU, " / ".join(headings)).replace(INCIDENT, incident)
+    """The prose writer's brief with the firm's heading menu (a JSON list, each heading one quoted string: a
+    firm heading can hold a slash) and its word for the incident."""
+    menu = json.dumps(list(headings), ensure_ascii=False)
+    return common.brief("prose", version).replace(MENU, menu).replace(INCIDENT, incident)
 
 
 def section(txt: str, name: str) -> str:
@@ -92,14 +95,14 @@ def _text(ctx: Any, runs: Runs, key: str, brief_text: str, request: str) -> str:
     raise Failed(key, "no usable map.md, twice")
 
 
-def write(ctx: Any, runs: Runs, v: dict[str, Any], packets: list[str], brief_text: str, no_date: str) -> str | None:
+def write(ctx: Any, runs: Runs, v: dict[str, Any], packets: list[Any], brief_text: str, no_date: str) -> str | None:
     """The visit's entry from its packets, or None when the writer found no medical fact; ``Held`` on a count
     of entries code does not accept."""
     frags: list[dict[str, Any]] = []
     asked: list[str] = []  # the entries as the earlier parts wrote them: what a later part is shown
     for part, packet in enumerate(packets, 1):
         so_far = "\n\n".join(asked)
-        request = packet + ("\n" + SO_FAR.format(entry=so_far) if part > 1 else "")
+        request = packet.text() + ("\n" + SO_FAR.format(entry=so_far) if part > 1 else "")
         answer = _text(ctx, runs, f"prose:{v['vid']}.{part}", brief_text, request)
         n = entry_count(answer)
         if n not in (0, 1):  # none: no medical fact in this part (the old route's ``_settle_prose``)

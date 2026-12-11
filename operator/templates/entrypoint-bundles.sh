@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # entrypoint-bundles.sh: capability bundles (ADR 0100 W3), SOURCED by
 # entrypoint-lanes.sh (same shell, as root) once the authored lanes are known and
-# BEFORE anything runs the job code: the lane fragments (casefile checks its firm
+# BEFORE anything runs the job code: the lane fragments (each checks its firm
 # inputs with /opt/jobs's python), the jobs daemon launch, and the
 # gateway, which spawns the Smokeball MCP from /opt/connectors/smokeball.
 #

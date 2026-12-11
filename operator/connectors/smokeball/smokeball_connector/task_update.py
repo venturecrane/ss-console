@@ -156,7 +156,6 @@ def full_replace_body(
     due_date: str | None = None,
     is_completed: bool | None = None,
     assignee_ids: list[str] | None = None,
-    completed_by: str | None = None,
     stamp: Callable[[str | None], str | None] | None = None,
 ) -> dict[str, Any]:
     """The whole body for a ``PUT /tasks/{id}``: ``merge_task_update``'s merged
@@ -166,9 +165,7 @@ def full_replace_body(
 
     ``stamp`` marks a changed subject (``update_task`` passes the connector's
     provenance stamp); with none, the text is written as given (a job marks its
-    own notes). ``completed_by`` names who completed the task when that is not
-    its owner (the case file apply completes as the approver); it applies only
-    to a body that completes the task."""
+    own notes)."""
     body, _ = merge_task_update(
         current,
         subject=subject,
@@ -179,8 +176,6 @@ def full_replace_body(
         staff_id=staff_id,
         stamp=stamp or _unstamped,
     )
-    if completed_by and body.get("isCompleted"):
-        body["completedByStaffId"] = completed_by
     categories = current.get("categories") if isinstance(current, dict) else None
     if categories:
         body["categories"] = categories

@@ -30,7 +30,7 @@ import { trackedFiles } from '../scripts/sprawl/sources'
 const ROOTS = ['/run/smd-jobs', '/opt/data/jobs', '/opt/jobs']
 const TOKEN = /(?<![\w.-])(\/run\/smd-jobs|\/opt\/data\/jobs|\/opt\/jobs)(?![\w-])/
 const DECLARATION = 'operator/contracts/seat-layout.yaml'
-const JOBS_IDS_PREFIX = /^(jobs_|records_|demand_|drafting_|litigation_|negotiation_|casefile_)/
+const JOBS_IDS_PREFIX = /^(jobs_|records_|demand_|drafting_|litigation_|negotiation_)/
 
 /** Why each file may still spell a jobs-family path in code, beyond the yaml's `restated:` list. */
 const ALLOWED: Record<string, string> = {

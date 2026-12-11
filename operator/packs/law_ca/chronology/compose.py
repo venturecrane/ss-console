@@ -27,7 +27,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import common, compose_check as CC, compose_content as CN, finish, table, values
+from packs.law_ca.chronology import common, compose_check as CC, compose_content as CN, entry_parts as EP, finish
+from packs.law_ca.chronology import table, values
 from packs.law_ca.chronology.facts import write as FW
 from packs.law_ca.chronology.facts.numbers import EX_CITE
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
@@ -74,8 +75,10 @@ def content(ctx: Ctx, base: bytes, delivered: bytes | None) -> dict[str, Any]:
     hd = FW.Headings(tuple(ctx.result_of("revise")["form"]["headings"]))
     made = ctx.result_of("exhibits")["exhibits"]
     pages_of = CN.exhibit_pages(made)
-    visits = CN.visits(ctx.result_of("cite")["rows"], written["entries"], written["entry_texts"], pages_of, hd,
-                       written["summary_column"])  # fmt: skip
+    # The visits' own file names are not this step's to read: an entry a job kept as a text alone (before
+    # 2026-12-10) is read by the old citation pattern.
+    parts = EP.of_result(written, hd, {})
+    visits = CN.visits(ctx.result_of("cite")["rows"], written["entries"], parts, pages_of, written["summary_column"])
     old = CC.old_dated(CC.summary_rows(delivered)) if delivered is not None else []
     every = [*(_old_visit(c, d) for c, d in old), *visits]
     records = _records(ctx)

@@ -415,18 +415,6 @@ personas:
           scheduled: false
           webhook: false
         enabled: true
-      - name: case-file-manager
-        version: pending
-        initiation:
-          manual: true
-          scheduled: true
-          webhook: false
-        enabled: true
-        settings:
-          folder_name: Case File Manager
-          library_matter_number: 2026-OPS-LIBRARY
-          scheduled_caseloads: Scott Durgan
-          scheduled_recipients: ss-probe-admin@agentmail.to
     cron:
       - skill: deadline-miss-escalator
         schedule: 0 7 * * *

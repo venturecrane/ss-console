@@ -54,14 +54,14 @@
       "name": "a proven mode of a lane proves no other mode",
       "authored": {
         "schema": 1,
-        "lanes": { "case-file-manager.full": { "evidence": "x" } },
+        "lanes": { "litigation-status.deadlines": { "evidence": "x" } },
         "revoked": []
       },
-      "events": [{ "event": "proven", "key": "case-file-manager.recheck" }],
+      "events": [{ "event": "proven", "key": "litigation-status.reassign" }],
       "expect": {
-        "case-file-manager.full": true,
-        "case-file-manager.recheck": true,
-        "case-file-manager.apply": false
+        "litigation-status.deadlines": true,
+        "litigation-status.reassign": true,
+        "litigation-status.discovery12": false
       }
     },
     {

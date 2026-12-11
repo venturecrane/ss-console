@@ -19,6 +19,10 @@ sources:
     href: https://github.com/venturecrane/ss-console/blob/main/operator/ops-machine/bin/ops-sweep
   - label: .github/workflows/ops-workspace-sweep.yml - the daily sweep
     href: https://github.com/venturecrane/ss-console/blob/main/.github/workflows/ops-workspace-sweep.yml
+  - label: operator/ops-machine/bin/ops-workspace-tidy - the daily tidy of transcripts and finished checkouts
+    href: https://github.com/venturecrane/ss-console/blob/main/operator/ops-machine/bin/ops-workspace-tidy
+  - label: operator/bin/lib/work_health_workspace_disk.py - the hourly disk check of each workspace
+    href: https://github.com/venturecrane/ss-console/blob/main/operator/bin/lib/work_health_workspace_disk.py
   - label: operator/ops-machine/laptop-offboard.py - removing verified copies from a laptop
     href: https://github.com/venturecrane/ss-console/blob/main/operator/ops-machine/laptop-offboard.py
   - label: operator/ops-machine/TRIAGE.md - the smd-ops triage agent's standing orders
@@ -148,6 +152,10 @@ Delivered work is kept 30 days after delivery, then deleted (Captain, 2026-10-17
 ## Monitoring
 
 Once a day (`ops-workspace-sweep`) GitHub starts each workspace, runs retention and the selftest over SSH, and pings that workspace's healthchecks.io check (`ops-<slug>`, daily, 6 hours grace). A failed or missing run pages. The sweep also fails 30 days before any of the workspace's tokens expire, naming the command that renews them. It fails, too, when the workspace's disk has under 8 GB free: twice the 4 GB under which the work runner stops starting jobs, so the warning comes first. A run someone starts by hand does not check that limit, so the daily sweep is where a filling disk shows.
+
+Before retention, the same sweep tidies the workspace (`bin/ops-workspace-tidy`, streamed from main, so a change reaches every workspace at the next sweep with no image rebuild). It does three things and nothing else. It compresses Claude session transcripts not written for 7 days (`gunzip` gives each back unchanged). It removes an agent's code checkout under `~/dev/<repo>/.claude/worktrees/` only when the checkout has no uncommitted change, no commit missing from GitHub, nothing touched for 24 hours, and no running process inside it. And it slims every job folder (`~/work/<client>/<folder>`) and `~/archive` folder untouched for 14 days and open by no process down to its text and data: PDFs, images, saved emails, zip and tar files, venvs, `node_modules`, code checkouts, Word and Excel files of 10 MB or more and any other file of 5 MB or more that is not text, JSON or SQLite are deleted; text, JSON, CSV, YAML, logs, Python, SQLite (answer keys, extracted facts, ledgers) and smaller Word and Excel files are kept, and a folder left empty is removed. The Captain decided this on 2026-12-10: a chronology update starts from the delivered document and its exhibits in the firm's own matter, so the workspace's old copies are not needed. It never touches `~/outbox`, `~/inbox`, `~/cases`, `~/workrunner` or a repository's own checkout. Its counts go to `~/logs/workspace-tidy.log` on the workspace. Why: on 2026-12-10 a client workspace's disk reached 94% used, mostly transcripts and finished checkouts, and nothing had warned.
+
+Every hour the triage on `smd-ops` also reads each running workspace's disk (`df` over SSH; a stopped workspace is never woken, and its last reading stands, because nothing writes to a stopped disk). At 85% used or more the workspace is listed in the work-health evaluation the way a stuck or failed job is, once as new and then as still open, and the triage agent works it; below 85% nothing is said. What the tidy cannot clear is recent or kept work, so the fix past that point is a bigger volume, which is spend.
 
 ## The honest limits
 

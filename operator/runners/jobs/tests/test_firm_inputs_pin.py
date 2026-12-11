@@ -17,7 +17,6 @@ from pathlib import Path
 
 import pytest
 
-from jobs.casefile import firm as casefile_firm
 from jobs.demand import firm as demand_firm
 from jobs.drafting import firm as drafting_firm
 from jobs.firm_inputs import pin, pin_env
@@ -29,7 +28,6 @@ LANE_MODULES = {
     "demand": demand_firm,
     "drafting": drafting_firm,
     "litigation": litigation_firm,
-    "casefile": casefile_firm,
     "records": records_firm,
 }
 

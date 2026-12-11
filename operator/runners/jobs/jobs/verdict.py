@@ -81,8 +81,8 @@ FINISHED_OUTCOMES = frozenset({"delivered", "dry_run", "held", "refused"})
 
 
 def one(job_dir: Path, out: str, verdicts: tuple[str, ...]) -> dict[str, Any] | None:
-    """A runner that writes ONE verdict object (case file, negotiation,
-    litigation, records): the file first, then stdout's last line; the first
+    """A runner that writes ONE verdict object (negotiation, litigation,
+    records): the file first, then stdout's last line; the first
     that parses as an object whose ``verdict`` is one of ``verdicts``."""
     texts = []
     try:

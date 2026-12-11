@@ -130,7 +130,7 @@ def test_the_keys_are_the_daemon_lane_names(base) -> None:
     for lane in before:
         source = index[lf.lane_root(lane, index)].read_text(encoding="utf-8")
         assert f'    LANE = "{lane}"' in source, lane
-    assert {"medchron", "drafting", "records", "casefile"} <= set(before)
+    assert {"medchron", "drafting", "records"} <= set(before)
 
 
 def test_every_lane_that_runs_a_child_has_a_fingerprint(base) -> None:

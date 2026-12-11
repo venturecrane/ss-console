@@ -167,14 +167,6 @@
    ]
   ],
   "tools": {
-   "casefile_job_status": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
-   },
-   "casefile_job_submit": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
-   },
    "correction_capture": {
     "plugin": "hermes-smd-corrections",
     "toolset": "corrections"
@@ -601,14 +593,6 @@
    ]
   ],
   "tools": {
-   "casefile_job_status": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
-   },
-   "casefile_job_submit": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
-   },
    "correction_capture": {
     "plugin": "hermes-smd-corrections",
     "toolset": "corrections"

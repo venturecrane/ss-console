@@ -58,6 +58,14 @@ Connectors are wired by `customer.yaml.connectors{}` backend prefix: `mcp:` (ven
 
 The 2026-05-24 realignment burial is complete. Removed: `smd.hooks.*` dual-surface scaffolding, Honcho interceptor, Curator interceptor, GEPA boot-check (ADR 0018 superseded), in-tree YAML validator, the pre-realignment MS Graph adapter, and the `clio/` / `dotloop/` / `shipstation/` connector dirs whose MCP-first decisions superseded them. Author-built connectors we must write ourselves (no vendor/community MCP exists) are MCP servers living in `operator/connectors/` in this tree, per ADR 0053 — Smokeball is the first. The overlay (`operator/hermes-smd-overlay/`) stays substrate-only.
 
+## What code decides in a job
+
+Operator design, not an agent rule (moved here from the operating doctrine on 2026-12-10; history and incidents are in `docs/doctrine/agent-operating-doctrine.md`, Law 18).
+
+Code decides, always: starting the job, the order of its steps, the limits, the cost cap and what happens at it, the permission level, what is filed or sent (one filing, read back), when to stop, the words of every reply, and the record.
+
+The agent does the work of the job: in a step the kind of work declares, one agent reads what the client sent and writes what was asked for, choosing what to read and how many passes to make, under the cost cap of the job. Code or a second independent read checks its result before anything is filed, sent or said. A model deciding control flow outside a declared step, with no cap and no check, stays forbidden.
+
 ## Never run a second hermes runtime beside a live gateway (the one-shot rule)
 
 **Do not run `hermes -p <profile> ...` one-shots, `hermes chat`, or any other

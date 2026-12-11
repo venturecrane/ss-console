@@ -106,7 +106,6 @@ FILTERS=()
 case "${LANE}" in
   demand|drafting) FILTERS=(--exclude "eval/*" --exclude "request-brief-*") ;;
   litigation) FILTERS=(--exclude "eval/*" --exclude "*.md") ;;
-  casefile) FILTERS=(--exclude "eval/*" --exclude "*.md" --include "prompts/*.md") ;;
   records) FILTERS=(--exclude "*" --include "records-firm.yaml") ;;
   attorneys) FILTERS=(--exclude "*" --include "attorneys.json") ;;
 esac

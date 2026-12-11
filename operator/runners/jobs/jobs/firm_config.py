@@ -19,8 +19,7 @@ A lane declares a :class:`FirmFile` and binds its public names to it::
 Every message, exit code and value is the one the lane's own loader gave
 (``tests/goldens/firm_config`` holds the answers).
 
-Five lanes use it: demand and drafting, the case file and litigation, and
-records. The chronology (``medchron/config.py``) still reads its file itself,
+Four lanes use it: demand, drafting, litigation and records. The chronology (``medchron/config.py``) still reads its file itself,
 for one reason outside its behaviour: its ``yaml.safe_load`` is a row of the
 seat-config caller table (``operator/contracts/seat-config-callers.json``; a
 false positive, since its docstring names the seat settings file), and that

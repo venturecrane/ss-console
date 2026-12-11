@@ -309,6 +309,7 @@ codes:
       figure_unclear,
       roster_unreadable,
       library_unavailable,
+      example_needed,
       batch_pending,
       filing_refused,
       upload_unfinished,
@@ -341,25 +342,8 @@ codes:
       staff_tags_unlisted,
       list_allowance,
     ]
-  # casefile/outcome.py REASON_CODES.
-  casefile:
-    [
-      scope_empty,
-      scope_unresolved,
-      inventory_unreadable,
-      fetch_unfinished,
-      disk_short,
-      read_incomplete,
-      all_matters_held,
-      filing_refused,
-      unexpected,
-      apply_refused,
-      nothing_approved,
-      library_unresolved,
-    ]
   # records/outcome.py REASON_CODES and its review hold (records_contract).
-  records:
-    [
+  records: [
       finder_failed,
       cut_refused,
       scope_unresolved,
@@ -367,6 +351,12 @@ codes:
       for_another_person,
       unexpected,
       matter_files_review,
+      # The firm's workspace route (jobs/records/send_plan.py): a whole request answered "could not", the
+      # firm told in the reply, nothing paged (proof/holds.py _RECORDS).
+      no_matter,
+      not_open,
+      one_matter,
+      not_told,
     ]
   # The note lane writes no job rows (no audit_prefix in job-lanes.yaml): it
   # has no ending of its own to list.

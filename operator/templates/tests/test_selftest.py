@@ -113,7 +113,6 @@ ALL_LANE_SKILLS = [
     "demand-letter-drafter",
     "document-drafter",
     "litigation-status",
-    "case-file-manager",
     "negotiation-watch",
     "smd-note",
 ]
@@ -242,7 +241,6 @@ LANE_RUNTIME_CHECKS = {
     "demand-lane-ticking",
     "drafting-lane-ticking",
     "litigation-lane-ticking",
-    "casefile-lane-ticking",
     "negotiation-lane-ticking",
     "note-lane-ticking",
 }

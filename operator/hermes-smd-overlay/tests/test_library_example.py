@@ -137,8 +137,9 @@ def test_an_example_must_still_be_a_word_package(tmp_path: Path) -> None:
             "a discovery_set example must say which kind of set it is",
         ),
         (
-            {"kind": "demand_letter.pre_suit", "set_type": None},
-            "no document of kind 'demand_letter.pre_suit' is drafted from an example",
+            # a demand's example is its variant's own since 2026-12-09; a plain letter still has none
+            {"kind": "letter", "set_type": None},
+            "no document of kind 'letter' is drafted from an example",
         ),
     ],
 )

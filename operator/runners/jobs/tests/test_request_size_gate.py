@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 from jobs import ledger as ledger_mod, llm, request_size as RS
-from jobs.casefile.outcome import REASON as CASEFILE_REASON
 from jobs.drafting.outcome import REASON as DRAFTING_REASON
 from jobs.limits import LimitHold
 from jobs.litigation.outcome import REASON as LITIGATION_REASON
@@ -378,7 +377,7 @@ def test_the_reason_carries_a_code_every_coded_lane_accepts() -> None:
     exc = RS.RequestTooLarge(
         stage="digest", model=BIG, custom_id="d", measured=1_050_000, limit=1_000_000, max_tokens=64_000
     )
-    for reason in (DRAFTING_REASON, LITIGATION_REASON, CASEFILE_REASON):
+    for reason in (DRAFTING_REASON, LITIGATION_REASON):
         assert reason.match(str(exc)), reason.pattern[:60]
     assert "1,050,000" in str(exc) and "1,000,000" in str(exc) and "digest" in str(exc)
 

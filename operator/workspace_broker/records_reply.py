@@ -23,6 +23,10 @@ several replies in one thread (its files split into parts,
 an email that holds a bound-reply claim, so a claim would refuse parts two and
 on. The part-two replies carry no ``for_job``; the first one is the reply.
 
+TO THE ASKER ALONE (review item 3, 2026-12-09). The release goes to the person who asked and nobody else:
+this module sets the reply's ``asker_only`` on the first part, and the sweeper sets it on every later part,
+so nobody copied on the request is copied on the reply, firm staff included.
+
 RELEASED only when the send provably did not happen: Graph refused the POST
 (4xx) and Sent Items shows nothing in the thread since the mark. Every other
 failure keeps the mark (a second email to a client is the worse error); the
@@ -123,11 +127,15 @@ def records_reply(broker: BrokerContext, action: str, request: dict[str, Any]) -
             raise MsGraphRefused("that email has already had its bound reply; this reply would answer it twice")
         return bound_ops.reply(body)
 
+    # To the person who asked and nobody else (review item 3, 2026-12-09): a records job's reply copies
+    # nobody, whatever the caller asked (``msgraph_ops.reply``'s ``asker_only``).
+    forwarded = {k: v for k, v in request.items() if k != "for_job"}
+    forwarded["payload"] = {**payload, "asker_only": True}
     try:
         result = dispatch_transmit(
             broker,
             action,
-            {k: v for k, v in request.items() if k != "for_job"},
+            forwarded,
             send=ops.send,
             reply=reply,
             refused=MsGraphRefused,

@@ -9,8 +9,7 @@ model:
   writes ``approved`` / ``held`` rows and queues the approved writes. The
   number-to-task map is code; the model never supplies an id. A thread that
   holds no casework rows falls through to ``escalation_reply_ack``, so one tool
-  serves every reply: the deadline digest's "done with 1", and a Case File
-  Manager list's approvals.
+  serves every reply, the deadline digest's "done with 1" among them.
 
 The task review (``casework_finish``), the date-prep brief (``casework_brief``)
 and its step record (``casework_step_done``) were removed 2026-11-10 with the

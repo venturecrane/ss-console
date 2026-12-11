@@ -34,6 +34,7 @@ from typing import Any
 from packs.law_ca.chronology import common, pages
 from packs.law_ca.chronology import cut as CUT
 from packs.law_ca.chronology.cut import signals as CS
+from packs.law_ca.chronology.facts import packet as PK
 from packs.law_ca.chronology.visit_runs import Failed, Runs
 from workrunner.api import Ctx, Done, NeedHelp, Outcome, Retry
 
@@ -108,9 +109,12 @@ def _batches(record: list[pages.Page]) -> list[list[pages.Page]]:
 
 
 def render(batch: list[pages.Page], texts: dict[str, str]) -> str:
-    """One label run's pages in the old route's form: the file header and each page under its mark."""
-    head = f"=== FILE: {batch[0].file} (fileId {batch[0].file}) ===\n"
-    return head + "".join(f"[p.{p.page}]\n{texts[p.key].strip()}\n" for p in batch)
+    """One label run's pages in the old route's form: the file header and each page under its mark. A record
+    line that would read as a header or a page mark is escaped, and the name printed on one line
+    (``facts.packet``): the reply names pages by number, never by parsing this text back."""
+    head = PK.header(batch[0].file, batch[0].file) + "\n"
+    shown = (("\n".join(map(PK.shown, texts[p.key].strip().split("\n"))), p.page) for p in batch)
+    return head + "".join(f"[p.{n}]\n{t}\n" for t, n in shown)
 
 
 def _valid_labels(data: Any, _attempt: int) -> dict[int, dict[str, Any]] | None:
@@ -212,7 +216,7 @@ def visits_step(ctx: Ctx) -> Outcome:
         got = CUT.cut_records(given, labelled["labels"], ctx.inputs().get("client_birth_date"))
     except CUT.PartitionError as exc:
         return NeedHelp("work_failed", tried=f"visits: {str(exc)[:300]}")
-    packets = common.keep_json(ctx, "packets.json", {v.vid: list(v.packets) for v in got.visits})
+    packets = common.keep_json(ctx, "packets.json", {v.vid: [p.to_json() for p in v.packets] for v in got.visits})
     near = {v.vid: [list(k) for k in got.printing(v.date)] for v in got.visits if v.date}
     visits = [_visit_json(v, ctx) for v in got.visits]
     residual = [[f, p, why] for (f, p), why in got.residual.items()]
