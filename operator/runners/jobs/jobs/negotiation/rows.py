@@ -28,7 +28,8 @@ add-only rule (nothing already entered is changed) holds underneath this.
 Duplicates are decided HERE, with the connector's own ``match_existing``, before
 anything is sent: ``already_present`` adds nothing and tells nobody;
 ``possible_duplicate`` (the same amount on another date) is not written and the
-firm is asked to check the letter.
+firm is asked to check the letter. A row holding the same date with no amount
+(an offer entered date-only) is the same offer: ``already_present``.
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ import re
 from datetime import date
 from typing import Any
 
-from smokeball_connector.layout_sections import ROWS, match_existing
+from smokeball_connector.layout_sections import ROWS, match_existing, norm
 
 OURS = {"demand": "Our demand", "counter_offer": "Our counter", "998_offer_by_us": "Our 998 offer"}
 THEIRS = {
@@ -164,7 +165,7 @@ def _row_kind(row: dict[str, Any]) -> str | None:
     return next((kind for prefix, kind in _ROW_KINDS if note.startswith(prefix)), None)
 
 
-def _answers(row: dict[str, Any]) -> str:
+def answers_phrase(row: dict[str, Any]) -> str:
     """ "answers our counter of 10/2/26", or, when the row's kind is unknown,
     "answers our 10/2/26 figure of $500,000"."""
     when = real_date(str(row.get("demand_date") or "")[:10])
@@ -186,7 +187,7 @@ def _number(raw: Any) -> float | None:
 
 def _answer_note(label: str, demand_row: dict[str, Any], doc: dict[str, Any], joint: bool) -> str:
     """An offer-only row's note when the figure of ours it answers is already on the tab."""
-    txt = f"{label}; {_answers(demand_row)}; from {source_phrase(doc)}"
+    txt = f"{label}; {answers_phrase(demand_row)}; from {source_phrase(doc)}"
     if joint:
         txt = "Joint, all plaintiffs. " + txt
     return txt if len(txt) <= NOTE_MAX else txt[: NOTE_MAX - 4].rsplit(" ", 1)[0] + "..."
@@ -268,6 +269,32 @@ def _refusal(plan: TabPlan, fields: dict[str, Any]) -> tuple[str, str, int | Non
         return seen[0], f"the same amount is already on row {seen[1] + 1} with a different date", seen[1]
     if seen:
         return seen[0], "", seen[1]
+    dated = date_only_row(fields, plan.rows)
+    if dated is not None:
+        return "already_present", "", dated
+    return None
+
+
+def date_only_row(fields: dict[str, Any], rows: dict[int, dict[str, Any]]) -> int | None:
+    """The row that already holds this offer with its date only, or None.
+
+    WHY (2026-12-04): an offer whose amount the reader could not confirm goes in
+    with its date only, and the firm is told to check the amount against the
+    letter. When a later read of the same letter (or a carrier restating it)
+    confirms the amount, ``match_existing`` saw an amount the row does not hold
+    and the run entered the offer AGAIN on a new row and emailed it again. A row
+    with the same side's date and no amount on that side is the same offer: it
+    is present, and its note already asks for the amount to be checked. The
+    row is never filled in (a row already on the tab is never added to)."""
+    for side in ("demand", "offer"):
+        amount, when = f"{side}_amount", f"{side}_date"
+        if amount not in fields or when not in fields:
+            continue
+        for n, existing in sorted(rows.items()):
+            if norm(amount, existing.get(amount)) is None and norm(when, existing.get(when)) == norm(
+                when, fields[when]
+            ):
+                return n
     return None
 
 
@@ -326,7 +353,8 @@ def plan_document(
     tokens: set[str],
 ) -> dict[str, Any]:
     """``{"tabs": {pidx: TabPlan}, "offers": [...]}``. Each offer is one notice
-    candidate: ``status`` is ``to_write`` (``entry`` indexes its TabPlan's
+    candidate (``others``: every other event placed, our own figures and an
+    offer already on the tab, with the same statuses and no notice): ``status`` is ``to_write`` (``entry`` indexes its TabPlan's
     args; ``date_only`` when the amount was not confirmed), ``already_present``
     (no notice), or ``not_entered`` / ``possible_duplicate`` with the
     ``reason`` the firm is told.
@@ -360,8 +388,9 @@ def plan_document(
         offers = [
             {"event": e, "status": "not_entered", "reason": reason} for e in events if e.get("kind") in OFFER_KINDS
         ]
-        return {"tabs": plans, "offers": offers, "held": held, "excluded": excluded}
-    offers = []
+        return {"tabs": plans, "offers": offers, "others": [], "held": held, "excluded": excluded}
+    offers: list[dict[str, Any]] = []
+    others: list[dict[str, Any]] = []
     host, multi = min(by_idx), len(by_idx) > 1
     for e in sorted(events, key=_dated):
         kind = str(e.get("kind"))
@@ -378,7 +407,9 @@ def plan_document(
         if not ours and kind in NOTICE_KINDS and rec["status"] != "already_present":
             rec["accepted"] = _accepted_in(shown, e)
             offers.append(rec)
-    return {"tabs": plans, "offers": offers, "held": held, "excluded": excluded}
+        else:
+            others.append(rec)
+    return {"tabs": plans, "offers": offers, "others": others, "held": held, "excluded": excluded}
 
 
 def details_for(tab: dict[str, Any], today: str) -> str:
@@ -394,6 +425,8 @@ __all__ = [
     "TabPlan",
     "admissible",
     "amount_text",
+    "answers_phrase",
+    "date_only_row",
     "details_for",
     "is_ours",
     "mdy",

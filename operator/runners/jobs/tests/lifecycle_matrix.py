@@ -800,6 +800,9 @@ DECIDE_FOR: dict[str, tuple[str, ...]] = {
     "limit_held": ("allowance approve",),
     "upload_held": ("deliver_by_smd",),
     "stage_refused": ("redo_doc",),
+    # A redo SMD held before filing, or whose replacement the page gate held
+    # (``jobs/medchron/redo_hold.py``): ``jobs.medchron.redo_release``, root.
+    "redo_held": ("redo_release",),
 }
 
 
@@ -1060,6 +1063,128 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
     # A change step 2 already served ends as it did: its act now decided by code from his quote.
     ("change_step_two_served_ends_as_before", "", "firm", ("delivered",), "", "",
      "test_drafting_revise_onepath.py::test_an_objection_added_to_response_4_keeps_its_answer"),
+    # Rule keeper R1 (2026-12-04): the firm-rules stage never halts a request over a firm rule. Each
+    # once held or failed the whole job; now delivered, the rule named in the attorney notes. A fault of
+    # ours (grid or read refused, a conflict, a recheck miss) is named to SMD every time; a rule left
+    # and nothing worse (``rule_left``) never pages. The firm hears no table line: the attorney notes
+    # name the rule (review F6, as ``endings.SILENT_DELIVERED``).
+    ("rule_grid_refused_delivers_named", "rule_unchecked_grid", "smd", ("delivered",), "", "smd_noted",
+     "test_drafting_rulebook_stage.py::test_a_refused_grid_or_rule_read_is_delivered_unchecked_and_named"),
+    ("rule_read_refused_delivers_named", "rule_unchecked_read", "smd", ("delivered",), "", "smd_noted",
+     "test_drafting_rulebook_stage.py::test_a_refused_grid_or_rule_read_is_delivered_unchecked_and_named"),
+    ("rule_conflict_delivers_named", "rule_unmet_conflict", "smd", ("delivered",), "", "smd_noted",
+     "test_drafting_rulebook_stage.py::test_a_conflict_is_left_on_its_response_and_named"),
+    ("rule_recheck_miss_delivers_as_given", "rule_unmet_recheck", "smd", ("delivered",), "", "smd_noted",
+     "test_drafting_rulebook_stage.py::test_a_made_sentence_the_recheck_cannot_find_returns_the_whole_document_as_given"),
+    ("rule_no_index_production_set_files", "rule_left", "smd", ("delivered",), "", "notes_only",
+     "test_drafting_revise_onepath_review.py::test_a_firm_rule_the_stage_left_files_the_change_and_names_the_rule"),
+    ("rule_missing_book_ground_delivers", "rule_left", "smd", ("delivered",), "", "notes_only",
+     "test_drafting_rulebook_first_draft.py::test_a_first_draft_gated_before_the_check_is_gated_again_and_named"),
+    ("rule_shared_sentence_never_cut", "rule_left", "smd", ("delivered",), "", "notes_only",
+     "test_drafting_rulebook_stage.py::test_a_sentence_that_also_says_something_else_is_never_cut"),
+    ("email_change_left_still_holds", "held_for_smd", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_revise_onepath_review.py::test_an_email_change_left_still_holds_beside_a_firm_rule_left"),
+)  # fmt: skip
+
+
+# ---- the chronology's visit-first endings (plan "chron-visit-first", piece 1, "7. Endings") ---------
+# Written before the build, from the plan's endings table, by an agent that is
+# not the builder. Each row is an exit the dag must declare (``dag.stages()``);
+# once declared, ``cells()`` makes it a running/exit.run.<stage>.<code> cell of
+# the golden above, graded on (a)-(e) like every other (regenerate with --write).
+# The firm is told nothing on any of these (plan: "Firm told nothing on any
+# hold; the watch session answers"); the cell grades firm_messages == 0.
+# The ``visit_once`` cells left the golden with that stage (2026-12-03).
+# ``visit_cut`` exit 3 (a redo begun in the retired form, refused, $0) is a
+# cell of the golden from the dag's own exit map; it has no row here.
+# Each row: (name, stage, exit code, outcome, words the exit's reason must
+# carry, the plan line it encodes). The code numbers are this answer key's
+# choice; the builder may renumber in both places.
+VISIT_FIRST_ROWS: tuple[tuple[str, str, int, str, str, str], ...] = (
+    # Partition invariant fails: a page line in no kept section, no set-aside
+    # section with a named cover and no residual window. $0, nothing written.
+    ("visit_cut_partition_refused", "visit_cut", 4, "refused", "visit_cut",
+     "Refused, visit_cut: partition invariant fails, $0"),
+    # An index request (a section code cannot date) refused or cut off after
+    # its retries: failed, resumable, every saved answer kept.
+    ("visit_cut_index_request_failed_resumable", "visit_cut", 75, "failed", "visit_cut",
+     "Failed, resumable: an index request refused or cut off after its retries"),
+    # A packet answer with zero or several entries after the one re-cut.
+    ("map_packet_not_one_entry_held", "map", 2, "held", "map",
+     "Held, map: a packet answer with zero or several entries after the re-cut"),
+    # A number, drug or negation not on a cited page, or coverage misses over
+    # the measured threshold, after the one repair request.
+    ("visit_check_fabrication_or_coverage_held", "visit_check", 2, "held", "visit_check",
+     "Held, visit_check exit 2: not on a cited page, or coverage misses over the threshold after the repair"),
+    # Any visit key with more than one entry after the re-cut: no repeats ship.
+    ("visit_check_repeat_entry_held", "visit_check", 3, "held", "visit_check",
+     "Held, visit_check exit 3: any visit key with more than one entry after the re-cut"),
+    # A repair request refused or cut off after its retries.
+    ("visit_check_repair_request_failed_resumable", "visit_check", 75, "failed", "visit_check",
+     "Failed, resumable: a repair request refused or cut off after its retries"),
+)  # fmt: skip
+
+
+# ---- the chronology's visit-first endings (plan "chron-visit-first", piece 1, "7. Endings") ---------
+# Written before the build, from the plan's endings table, by an agent that is
+# not the builder. Each row is an exit the dag must declare (``dag.stages()``);
+# once declared, ``cells()`` makes it a running/exit.run.<stage>.<code> cell of
+# the golden above, graded on (a)-(e) like every other (regenerate with --write).
+# The firm is told nothing on any of these (plan: "Firm told nothing on any
+# hold; the watch session answers"); the cell grades firm_messages == 0.
+# The ``visit_once`` cells left the golden with that stage (2026-12-03).
+# ``visit_cut`` exit 3 (a redo begun in the retired form, refused, $0) is a
+# cell of the golden from the dag's own exit map; it has no row here.
+# Each row: (name, stage, exit code, outcome, words the exit's reason must
+# carry, the plan line it encodes). The code numbers are this answer key's
+# choice; the builder may renumber in both places.
+VISIT_FIRST_ROWS: tuple[tuple[str, str, int, str, str, str], ...] = (
+    # Partition invariant fails: a page line in no kept section, no set-aside
+    # section with a named cover and no residual window. $0, nothing written.
+    ("visit_cut_partition_refused", "visit_cut", 4, "refused", "visit_cut",
+     "Refused, visit_cut: partition invariant fails, $0"),
+    # An index request (a section code cannot date) refused or cut off after
+    # its retries: failed, resumable, every saved answer kept.
+    ("visit_cut_index_request_failed_resumable", "visit_cut", 75, "failed", "visit_cut",
+     "Failed, resumable: an index request refused or cut off after its retries"),
+    # A packet answer with zero or several entries after the one re-cut.
+    ("map_packet_not_one_entry_held", "map", 2, "held", "map",
+     "Held, map: a packet answer with zero or several entries after the re-cut"),
+    # A number, drug or negation not on a cited page, or coverage misses over
+    # the measured threshold, after the one repair request.
+    ("visit_check_fabrication_or_coverage_held", "visit_check", 2, "held", "visit_check",
+     "Held, visit_check exit 2: not on a cited page, or coverage misses over the threshold after the repair"),
+    # Any visit key with more than one entry after the re-cut: no repeats ship.
+    ("visit_check_repeat_entry_held", "visit_check", 3, "held", "visit_check",
+     "Held, visit_check exit 3: any visit key with more than one entry after the re-cut"),
+    # A repair request refused or cut off after its retries.
+    ("visit_check_repair_request_failed_resumable", "visit_check", 75, "failed", "visit_check",
+     "Failed, resumable: a repair request refused or cut off after its retries"),
+)  # fmt: skip
+
+
+# ---- a redo held before it files, for SMD to add to (``jobs/medchron/redo_hold.py``, 2026-12-04) ----
+# Its three ``upload`` exits are cells of the golden above (from the dag's own
+# exit map): held, owned by SMD, paged ``redo_held``, way out ``redo_release``,
+# the firm told nothing. The release is SMD's root tool, not a broker verb, so
+# its endings are rows run by ``test_medchron_redo_hold.py``. Each row: (name,
+# upload exit or None for the tool's own refusal, the reason's code, the page
+# code, the firm's messages, the test that runs it).
+REDO_HOLD_ROWS: tuple[tuple[str, int | None, str, str | None, int, str], ...] = (
+    ("held_before_filing", 6, "redo_held_for_smd", "redo_held", 0,
+     "test_medchron_redo_hold.py::test_a_held_redo_parks_before_upload_and_files_and_sends_nothing"),
+    ("released_and_delivered_as_its_own", None, "", None, 1,
+     "test_medchron_redo_hold.py::test_released_without_a_document_files_the_jobs_own_unchanged"),
+    ("released_and_delivered_with_smds_document", None, "", None, 1,
+     "test_medchron_redo_hold.py::test_released_with_smds_document_files_it_and_records_it_replaced_the_reviewed_one"),
+    ("released_over_the_page_gate", 7, "redo_no_collapse", "redo_held", 0,
+     "test_medchron_redo_hold.py::test_a_replacement_over_the_page_gate_holds_and_leaves_the_jobs_document"),
+    ("released_unmeasured", 8, "redo_held_for_smd", "redo_held", 0,
+     "test_medchron_redo_hold.py::test_a_replacement_whose_pages_cannot_be_measured_stays_held_for_smd"),
+    ("release_unreadable_refused", None, "", None, 0,
+     "test_medchron_redo_hold.py::test_an_unreadable_replacement_is_refused_and_the_job_stays_held"),
+    ("release_of_a_cap_or_stopped_job_refused", None, "", None, 0,
+     "test_medchron_redo_hold.py::test_the_release_refuses_any_job_not_held_before_filing"),
 )  # fmt: skip
 
 

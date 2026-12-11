@@ -53,7 +53,7 @@ STATE_ENV = "JOBS_NEGOTIATION_STATE_DIR"
 MEMORY_ENV = "SMD_NEGOTIATION_MEMORY_MAX_BYTES"
 DEFAULT_MEMORY = 1024 * 1024 * 1024
 SKILL = "negotiation-watch"
-#: The demand cgroup's other children (the case file job shares it too), declared
+#: The demand cgroup's other children, declared
 #: once as ``waits_for`` in operator/contracts/job-lanes.yaml (work-health reads it).
 BUSY_PIDS = tuple(job_lanes.LANE_CHILD_PID[lane] for lane in job_lanes.LANE_WAITS_FOR["negotiation"])
 BUSY_RETRY_SECONDS = 30.0
@@ -82,6 +82,14 @@ class NegotiationBroker:
         )
         if not isinstance(v, int) or isinstance(v, bool) or v < 0:
             raise BrokerError("negotiation_job_status carried no month_cents; the job cannot be metered")
+        return v
+
+    def settings(self) -> dict[str, Any]:
+        """The seat's negotiation settings from the broker's root view (the firm's mail domains, the
+        authored design, the statuses watched): what a hold-and-check run with no job reads."""
+        v = self.client._request({"action": "negotiation_job_status", "settings": True}).get("settings")
+        if not isinstance(v, dict):
+            raise BrokerError("negotiation_job_status carried no settings for this seat")
         return v
 
 
@@ -153,35 +161,14 @@ class NegotiationLane(DraftingLane):
                 "stage": None,
                 "reason": f"no_verdict: the runner exited {code} without a verdict",
             }
-        state = "delivered" if v["verdict"] == "delivered" else "failed"
-        cents = spend.recorded_cents(self.job_dir(job_id), self.LANE, int(v.get("cents") or 0))
-        fields: dict[str, Any] = {"stage": v.get("stage"), "cents": cents}
-        for k in ("matters_total", "matters_seeded", "docs_read", "docs_failed"):
-            fields[k] = int(v.get(k) or 0)
-        fields["notices"] = [n for n in v.get("notices") or [] if isinstance(n, dict)] if state == "delivered" else []
-        if v.get("reason"):
-            fields["reason"] = str(v["reason"])[:500]
-        fields.update(page_store_mod.job_fields(self.job_dir(job_id)))  # the job's page-store counts, for its audit row
-        state, fields = proof_watch.settle(self, job_id, [v], state, fields)
-        fields.setdefault("notices", [])
-        notice_ids: list[str] = []
-        try:
-            answer = self.broker.record(job_id, state, fields)
-            notice_ids = [str(i) for i in answer.get("notice_ids") or [] if _ULID.match(str(i))]
-        except BrokerError as exc:
-            logger.error("could not record %s for %s: %s (the state file keeps it)", state, job_id, exc)
-        self._write_state(job_id, state=state, finished_at=self.clock(), reason=fields.get("reason"))
-        if state == "failed":
-            self._write_state(
-                job_id,
-                wake={"pending": True, "attempts": 0, "task": wake_task(job_id, "failed", str(v.get("stage") or ""))},
-            )
-        for nid in notice_ids:
-            self._notice_wake(nid)
-        return state
+        return report(self, job_id, v)
 
     def _notice_wake(self, notice_id: str) -> None:
-        """A terminal job dir carrying only the notice's pending wake."""
+        """A terminal job dir carrying only the notice's pending wake, written once: a repeated record of
+        the same delivery (the work runner's confirm run again after a lost answer) answers with the same
+        notice ids, and a wake already written (or already sent) is never written again."""
+        if self._daemon_state(notice_id).get("notice"):
+            return
         jd = self.job_dir(notice_id)
         jd.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._write_state(
@@ -191,6 +178,47 @@ class NegotiationLane(DraftingLane):
             finished_at=self.clock(),
             wake={"pending": True, "attempts": 0, "task": wake_task(notice_id, "notice")},
         )
+
+
+def report(lane: NegotiationLane, job_id: str, v: dict[str, Any], run: dict[str, Any] | None = None) -> str:
+    """One verdict recorded on the ledger, and its wakes: the lane's own report (``_report``) and the
+    work runner's delivery from the firm's workspace (``negotiation/enter_by_workspace.py``, ``run`` its
+    ``workrunner_delivery`` block) both come through here, so the firm is told the same way either way.
+
+    ``delivered`` carries the counts and the notices (one completion wake per notice id the broker
+    answers with: one email per notice); ``failed`` wakes once on the job's own id (SMD's shortfall
+    alert; the firm is told nothing). Run again for the same delivery, the broker answers with the
+    same notice ids (a delivered row is recorded once) and each wake is written once."""
+    state = "delivered" if v["verdict"] == "delivered" else "failed"
+    cents = spend.recorded_cents(lane.job_dir(job_id), lane.LANE, int(v.get("cents") or 0))
+    fields: dict[str, Any] = {"stage": v.get("stage"), "cents": cents}
+    for k in ("matters_total", "matters_seeded", "docs_read", "docs_failed"):
+        fields[k] = int(v.get(k) or 0)
+    fields["notices"] = [n for n in v.get("notices") or [] if isinstance(n, dict)] if state == "delivered" else []
+    if v.get("reason"):
+        fields["reason"] = str(v["reason"])[:500]
+    fields.update(page_store_mod.job_fields(lane.job_dir(job_id)))  # the job's page-store counts, for its audit row
+    state, fields = proof_watch.settle(lane, job_id, [v], state, fields)
+    fields.setdefault("notices", [])
+    if run is not None:
+        fields["run"] = run
+    notice_ids: list[str] = []
+    try:
+        answer = lane.broker.record(job_id, state, fields)
+        notice_ids = [str(i) for i in answer.get("notice_ids") or [] if _ULID.match(str(i))]
+    except BrokerError as exc:
+        if run is not None:
+            raise  # the work runner's confirm is run again; the daemon keeps nothing for it
+        logger.error("could not record %s for %s: %s (the state file keeps it)", state, job_id, exc)
+    lane._write_state(job_id, state=state, finished_at=lane.clock(), reason=fields.get("reason"))
+    if state == "failed":
+        lane._write_state(
+            job_id,
+            wake={"pending": True, "attempts": 0, "task": wake_task(job_id, "failed", str(v.get("stage") or ""))},
+        )
+    for nid in notice_ids:
+        lane._notice_wake(nid)
+    return state
 
 
 def build_lane(d: Daemon) -> NegotiationLane | None:
@@ -226,4 +254,4 @@ def start_lane(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> t
     return t
 
 
-__all__ = ["NegotiationBroker", "NegotiationLane", "build_lane", "start_lane", "wake_task"]
+__all__ = ["NegotiationBroker", "NegotiationLane", "build_lane", "report", "start_lane", "wake_task"]

@@ -453,14 +453,6 @@ skill_bindings:
       # library matter; the turn itself writes nothing to any matter.
       - { artifact: status_workbook, seam: smokeball_file, class: staff }
     outbound: derived # one bound reply (or, scheduled, one new email) to a firm administrator, counts only
-  # The case file manager: the queued job files a current File Status into
-  # each matter it read (and, on an APPLY, writes the numbered changes the
-  # firm approved); the turn itself writes nothing to any matter. Its one
-  # bound reply carries the ranked list and the numbered proposed changes.
-  case-file-manager:
-    internal:
-      - { artifact: file_status, seam: smokeball_file, class: staff }
-    outbound: derived # one bound reply in the requester's thread, a ranked list with numbered changes
   # The negotiation watch: the queued job enters each new offer on the matter's
   # Negotiation Details tab (a record: figures and dates as the document states
   # them, add-only, read back); each notice's wake sends one email, composed in
@@ -636,11 +628,18 @@ skill_bindings:
       - { artifact: checkin_prompt, seam: session_output, class: staff }
       - { artifact: checkin_record, seam: local_file, class: record }
     outbound: none
+  # Either partner changes a setting alone; the change itself is sent to nobody
+  # (2026-10-19). One routine kind sends: a `written-message` routine is a
+  # partner's own words, delivered word for word at the minute they chose, by
+  # code with no model (shared/written_messages.py), to that space's Telegram
+  # chat or, failing that, on the space lane to people[].email. Each send is a
+  # line in the written-messages ledger on the volume.
   couples-settings:
     internal:
       - { artifact: settings_confirmation, seam: session_output, class: staff }
       - { artifact: couples_settings, seam: local_file, class: record }
-    outbound: none # either partner changes a setting alone; nothing is sent to the other (2026-10-19)
+      - { artifact: written_message_ledger, seam: local_file, class: record }
+    outbound: derived # a written message, the partner's own words, to the seat's people only (people[]), never a third address
   # A partner's own words reach the other partner's chat (ADR 0097). The
   # delivered text is the sender's, under an attribution line composed in code;
   # the agent authors nothing. Telegram DM when bound, else email on the space

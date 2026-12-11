@@ -128,3 +128,61 @@ def test_a_drafting_row_agrees_with_the_lanes_tables_and_names_a_test_that_exist
     assert (e.owner, e.ends, endings.FIRM_MESSAGES[e.message]) == (owner, ends, told), (code, e)
     assert triage.TRIAGE.get(code) == cls, (code, triage.TRIAGE.get(code))
     assert inspect.isfunction(getattr(importlib.import_module(mod_file[:-3]), fn))
+
+
+# ---- the chronology's visit-first endings (``lifecycle_matrix.VISIT_FIRST_ROWS``) -----------------
+
+
+@pytest.mark.parametrize("row", __import__("lifecycle_matrix").VISIT_FIRST_ROWS, ids=lambda r: r[0])
+def test_a_visit_first_ending_is_declared_by_the_dag_and_so_becomes_a_cell(row):
+    """Each ending of the visit-first chronology (plan chron-visit-first, "7. Endings")
+    is an exit the full run's dag declares, with the row's outcome and a reason
+    naming its stage; declared, ``cells()`` grades it on (a)-(e) like every other.
+    FALSIFIER: every row fails until the builder adds ``visit_cut``, ``visit_check``
+    and the ``map`` hold to ``dag.stages()``."""
+    _name, stage, code, outcome, words, plan = row
+    got = {(s, c): (o, r) for f, s, c, o, r in exit_classes() if f == "run"}
+    assert (stage, code) in got, f"dag declares no {stage} exit {code} ({plan})"
+    o, reason = got[(stage, code)]
+    assert o == outcome, (stage, code, o)
+    assert words in reason, (stage, code, reason)
+    assert f"running/exit.run.{stage}.{code}" in cells()
+
+
+def test_the_visit_first_stages_sit_where_the_plan_puts_them_and_the_update_lane_runs_neither():
+    """visit_cut before map; visit_check between merge and group; the update
+    lane (Example 8: an update runs exactly as today) runs neither."""
+    from jobs.medchron import dag
+
+    names = [s.name for s in dag.stages()]
+    assert names.index("visit_cut") < names.index("map")
+    assert names.index("merge") < names.index("visit_check") < names.index("group")
+    upd = [s.name for s in dag.stages(update=True)]
+    assert "visit_cut" not in upd and "visit_check" not in upd
+
+
+# ---- a redo held before it files (``lifecycle_matrix.REDO_HOLD_ROWS``) ---------------------------
+
+
+@pytest.mark.parametrize("row", __import__("lifecycle_matrix").REDO_HOLD_ROWS, ids=lambda r: r[0])
+def test_a_redo_hold_row_agrees_with_the_dag_the_hold_classes_and_names_a_test_that_exists(row):
+    """Each ending of a redo held before filing: an upload exit the dag declares
+    (a cell of the golden) with the row's code, paged under the row's code and
+    released by ``redo_release``; or the release tool's own ending, run by the
+    named test."""
+    import importlib
+    from pathlib import Path
+
+    from jobs.proof import holds
+
+    _name, code, token, page, firm, where = row
+    mod_file, _, fn = where.partition("::")
+    assert (Path(__file__).parent / mod_file).is_file(), where
+    assert callable(getattr(importlib.import_module(mod_file[:-3]), fn, None)), where
+    if code is None:
+        return
+    got = {(s, c): (o, r) for f, s, c, o, r in exit_classes() if f == "run"}
+    outcome, reason = got[("upload", code)]
+    assert outcome == "held" and reason.startswith(f"{token}: ") and firm == 0
+    assert holds.classify("medchron", reason) == (holds.SMD_FINISHING, page)
+    assert f"running/exit.run.upload.{code}" in cells()

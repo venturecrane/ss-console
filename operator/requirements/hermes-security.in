@@ -18,35 +18,9 @@
 #
 # Remove a line once Hermes' lock at HERMES_UPSTREAM_SHA carries the fix.
 
-# brotlicffi 1.2.0.2 -> fix: PYSEC-2026-4323 / GHSA-9v8h-qqgm-4m35 (out-of-bounds
-# write in the Brotli decoder). Reachable: aiohttp decodes a `br` response body
-# with it. A patch release of a binding with no API change Hermes calls.
-# hermes-agent exact-pins brotlicffi==1.2.0.2 in its `messaging` extra
-# (pyproject.toml, v0.22.5), so hermes_pip_check.py tolerates that one
-# requirement, and only while the installed version is the pin below.
-brotlicffi>=1.2.1.0
-
-# tornado 6.5.10 -> fix: CVE-2026-116577, CVE-2026-115927, CVE-2026-116578
-# (fixed in 6.6). In Hermes' lock only python-telegram-bot requires it (its
-# webhook server); no seat runs a Telegram platform. A minor release of a
-# library Hermes never calls directly; python-telegram-bot's requirement is a
-# range, so the override resolves without a Hermes promotion.
-# tornado 6.6 -> fix: CVE-2026-126347 (fixed in 6.6.1, published 2026-11-13).
-tornado>=6.6.1
-
-# pyasn1 0.6.4 -> fix: CVE-2026-119194, CVE-2026-119195, CVE-2026-119196,
-# CVE-2026-119197 (fixed in 0.6.5). Reachable: google-auth decodes service
-# account keys with it through pyasn1-modules. A patch release of a decoder with
-# no API change Hermes calls. hermes-agent exact-pins pyasn1==0.6.4 in its
-# google extra (pyproject.toml, v0.22.5) as a security FLOOR ("must carry the
-# same fixed floors as uv.lock"), not for compatibility, so moving it up keeps
-# their intent; hermes_pip_check.py tolerates that one requirement, and only
-# while the installed version is the pin below.
-pyasn1>=0.6.5
-
-# oauthlib 4.0.0 -> fix: CVE-2026-49272 (fixed in 4.0.1). In Hermes' lock only
-# requests-oauthlib requires it, with no version range (google-auth-oauthlib's
-# OAuth consent flow). A patch release with no API change Hermes calls, so the
-# override resolves without a Hermes promotion.
-oauthlib>=4.0.1
-opentelemetry-api>=1.45.2
+# None at v1.0.1 (2026-12-10). Hermes' uv.lock at v1.0.1 (unchanged from rc.2-v1.0.1) carries every fix
+# the five former overrides made: brotlicffi 1.2.1.0 (PYSEC-2026-4323), tornado
+# 6.6.1, pyasn1 0.6.5, oauthlib 4.0.1 and opentelemetry-api 1.45.2, so each line
+# was removed under the rule above. compile.sh writes hermes-security.txt as its
+# header alone while this file names nothing, and the image's install of it
+# installs nothing; the mechanism stays for the next advisory.

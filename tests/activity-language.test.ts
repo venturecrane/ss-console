@@ -118,6 +118,7 @@ describe('activity-language exhaustiveness (writer parity)', () => {
         'LITIGATION_JOB_DELIVERED',
         'LITIGATION_JOB_FAILED',
         'LITIGATION_JOB_RESUME_REQUESTED',
+        // The retired case file manager lane's history (2026-12-09): display only.
         'CASEFILE_JOB_SUBMITTED',
         'CASEFILE_JOB_RUNNING',
         'CASEFILE_JOB_HELD',
@@ -270,14 +271,6 @@ describe('failure outcomes are visible to the client (ss#2320)', () => {
     ['LITIGATION_JOB_DELIVERED', 'Filed a litigation status list in the firm library'],
     ['LITIGATION_JOB_FAILED', 'Could not finish a litigation status list'],
     ['LITIGATION_JOB_RESUME_REQUESTED', 'Was asked to resume a litigation status list'],
-    ['CASEFILE_JOB_SUBMITTED', 'Started bringing case files up to date'],
-    ['CASEFILE_JOB_RUNNING', 'Is bringing case files up to date'],
-    ['CASEFILE_JOB_HELD', 'Paused bringing case files up to date and surfaced why'],
-    ['CASEFILE_JOB_DELIVERED', 'Filed a current File Status in each case file'],
-    ['CASEFILE_JOB_FAILED', 'Could not finish bringing case files up to date'],
-    ['CASEFILE_JOB_RESUME_REQUESTED', 'Was asked to resume bringing case files up to date'],
-    ['CASEFILE_LINES_PROPOSED', 'Sent numbered case file changes for your approval'],
-    ['CASEFILE_APPLY_SUBMITTED', 'Started making the case file changes you approved'],
     ['NEGOTIATION_JOB_SUBMITTED', 'Started a check for new offers'],
     ['NEGOTIATION_JOB_RUNNING', 'Is checking for new offers'],
     ['NEGOTIATION_JOB_DELIVERED', 'Checked for new offers and kept Negotiation Details current'],
@@ -415,5 +408,89 @@ describe('RULE_RETIRED_BY_SMD', () => {
     const mod = await import('../src/lib/portal/operator/activity-language')
     expect(mod.activityDisposition('RULE_RETIRED_BY_SMD')).toBe('suppressed')
     expect(mod.SUPPRESSED_ACTION_REASONS['RULE_RETIRED_BY_SMD']).toMatch(/audit record/i)
+  })
+})
+
+describe("a chronology the firm's workspace runs shows the firm one building line (2026-12-07)", () => {
+  // The broker writes the take as MEDCHRON_JOB_RUNNING, every later note on the
+  // running job (cost so far, the allowance wait, SMD's approval) as
+  // MEDCHRON_JOB_PROGRESS, and a release as MEDCHRON_JOB_RELEASED
+  // (operator/workspace_broker/medchron_take.py). These are the rows of
+  // test_medchron_allowance_overage.py's take-progress-wait-approval sequence.
+  it('a whole workspace chronology reads as one start, one building line and the filing', () => {
+    // The rows of test_medchron_allowance_overage.py's replay: submitted, the lane gate's note, the
+    // take, three cost notes, the allowance wait, the approval, a release, the take again, delivered.
+    const rows = [
+      'MEDCHRON_JOB_SUBMITTED',
+      'MEDCHRON_JOB_LANE_HELD',
+      'MEDCHRON_JOB_RUNNING',
+      ...Array<string>(5).fill('MEDCHRON_JOB_PROGRESS'),
+      'MEDCHRON_JOB_RELEASED',
+      'MEDCHRON_JOB_PROGRESS',
+      'MEDCHRON_JOB_DELIVERED',
+    ]
+    const lines = rows.map((a) => clientSummaryFor(entry(a))).filter((s) => s !== null)
+    expect(lines).toEqual([
+      'Started a medical chronology package for a matter',
+      'Is building a medical chronology package',
+      'Filed a medical chronology package on the matter',
+    ])
+  })
+
+  it('a release shows the firm nothing, never a second start', () => {
+    expect(clientSummaryFor(entry('MEDCHRON_JOB_RELEASED'))).toBeNull()
+  })
+
+  it('no records row shows the firm a line it did not see before', async () => {
+    const mod = await import('../src/lib/portal/operator/activity-language')
+    // 2026-12-09: the firm's workspace route adds its release, its wait note and its progress, each
+    // kept off the firm's feed as the chronology's and the negotiation watch's are.
+    const workspace = ['RECORDS_JOB_RELEASED', 'RECORDS_JOB_LANE_HELD', 'RECORDS_JOB_PROGRESS']
+    const records = AUDIT_ACTION_TYPES.filter((a) => a.startsWith('RECORDS_JOB_'))
+    expect(records.length).toBe(10)
+    for (const a of records) {
+      expect(clientSummaryFor(entry(a)), a).toBeNull()
+      // Its recorded ground first (activity-language-producers.test.ts), then the fact.
+      expect(mod.SUPPRESSED_ACTION_REASONS[a]).toMatch(
+        workspace.includes(a)
+          ? /^(INTERNAL|INSTRUMENT)\. /
+          : /^(NEEDS COPY|INTERNAL|INSTRUMENT)\. not shown to the firm before; unchanged by this fix$/
+      )
+    }
+  })
+})
+
+describe('a retired lane keeps its history in the client feed (casefile, retired 2026-12-09)', () => {
+  // Removing the case file manager lane does not remove the record of what it
+  // did. Its rows stay on the seat's ledger; nothing writes them any more
+  // (they are not in AUDIT_ACTION_TYPES), but the firm still reads them.
+  const HISTORY: Array<[string, string]> = [
+    ['CASEFILE_JOB_SUBMITTED', 'Started bringing case files up to date'],
+    ['CASEFILE_JOB_RUNNING', 'Is bringing case files up to date'],
+    ['CASEFILE_JOB_HELD', 'Paused bringing case files up to date and surfaced why'],
+    ['CASEFILE_JOB_DELIVERED', 'Filed a current File Status in each case file'],
+    ['CASEFILE_JOB_FAILED', 'Could not finish bringing case files up to date'],
+    ['CASEFILE_JOB_RESUME_REQUESTED', 'Was asked to resume bringing case files up to date'],
+    ['CASEFILE_LINES_PROPOSED', 'Sent numbered case file changes for your approval'],
+    ['CASEFILE_APPLY_SUBMITTED', 'Started making the case file changes you approved'],
+  ]
+
+  it.each(HISTORY)(
+    'an old %s row shows in the client feed with its wording',
+    async (action, words) => {
+      const mod = await import('../src/lib/portal/operator/activity-language')
+      // The feed's SQL-side filter asks for it, on the default view and under its category.
+      expect(mappedActionsForCategories([])).toContain(action)
+      expect(mappedActionsForCategories(['configuration'])).toContain(action)
+      // The page keeps it and renders the firm's words.
+      expect(mod.isClientVisibleAction(action)).toBe(true)
+      expect(clientSummaryFor(entry(action))).toBe(words)
+    }
+  )
+
+  it('is history only: nothing in the writer vocabulary names it', () => {
+    for (const [action] of HISTORY) {
+      expect((AUDIT_ACTION_TYPES as readonly string[]).includes(action), action).toBe(false)
+    }
   })
 })

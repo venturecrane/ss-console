@@ -134,6 +134,13 @@ ENDINGS: dict[str, Ending] = {
     # Filed with the response left as drafted and named in the notes, SMD paged.
     "phrase_missing": Ending("smd", ("delivered",), False, "phrase_missing"),
     "exhibit_unresolved": Ending("smd", ("delivered",), False, "exhibit_unresolved"),
+    # Filed, what a firm rule could not confirm named in the notes (rulebook/left_notes.py). ``rule_left``
+    # never pages; the four that lead the reason when a fault of ours left the rule do.
+    "rule_left": Ending("smd", ("delivered",), False, "none"),
+    "rule_unmet_conflict": Ending("smd", ("delivered",), False, "none"),
+    "rule_unmet_recheck": Ending("smd", ("delivered",), False, "none"),
+    "rule_unchecked_read": Ending("smd", ("delivered",), False, "none"),
+    "rule_unchecked_grid": Ending("smd", ("delivered",), False, "none"),
     # A response naming an exhibit that is not delivered is never filed (exhibit_index.missing).
     "exhibit_missing": _f(),
     # The responses filed, the exhibits held (exhibit_stage.py): SMD finishes them, the reply names only what
@@ -152,6 +159,14 @@ ENDINGS: dict[str, Ending] = {
     # A version IS on the matter, the delivery is not recorded: never resumed by the lane
     # (drafting_job_resume refuses it), finished only by drafting_job_finish_resume.
     "finisher_partial": _f(False),
+    # SMD's, before anything is paid; the firm hears nothing of a store of ours (firm_wording.hold_reason).
+    "rule_store_unusable": Ending("smd", ("held",), False, "none"),
+    # A person reads the folder on the matter: the upload never sends these names again, so a resume
+    # would stop the same way.
+    "filing_send_unknown": _f(False),
+    "filing_record_predates": _f(False),
+    # Our mark in a file the code made: a re-run makes the same file, so not resumable until the code is fixed.
+    "internal_mark_in_file": _f(False),
 }
 
 
@@ -162,7 +177,18 @@ def ending(code: str) -> Ending:
 #: Delivered endings that put no line in the attorney notes. WHY (review r32,
 #: 2026-12-02): a held exhibit set is SMD's to finish, and the firm hears no new
 #: sentence without the Captain's wording; every other delivered ending needs one.
-SILENT_DELIVERED = frozenset({"exhibit_hold"})
+#: A firm rule left is named by the firm-rules stage's own per-rule line
+#: (``rulebook/left_notes``), never by a table line (rule keeper R1, review F6).
+SILENT_DELIVERED = frozenset(
+    {
+        "exhibit_hold",
+        "rule_left",
+        "rule_unmet_conflict",
+        "rule_unmet_recheck",
+        "rule_unchecked_read",
+        "rule_unchecked_grid",
+    }
+)
 
 
 def problems() -> list[str]:

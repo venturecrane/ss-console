@@ -59,6 +59,7 @@ CODES = frozenset(
         "update_held",
         "upload_held",
         "stage_refused",
+        "redo_held",
         "limit_held",
         "identity_held",
         "repair_unconverged",
@@ -79,7 +80,6 @@ REPLY_KINDS = frozenset(
         "medchron_job",
         "negotiation_job",
         "note_job",
-        "casefile_job",
         "records_job",
     }
 )

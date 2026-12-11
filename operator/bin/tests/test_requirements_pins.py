@@ -32,7 +32,7 @@ REQUIREMENTS = OPERATOR / "requirements"
 
 #: Our own packages, resolved from the tree and installed with --no-deps; they
 #: are deliberately absent from the requirement files (a path has no hash).
-LOCAL_PACKAGES = {"operator-connector-sdk", "smokeball-connector", "jobs"}
+LOCAL_PACKAGES = {"operator-connector-sdk", "operator-records-contract", "smokeball-connector", "jobs"}
 
 PIN_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s\\]+)")
 RANGE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\s*(>=|<=|~=|!=|<|>)")
@@ -118,7 +118,8 @@ def test_hermes_security_overrides_are_exactly_the_inputs() -> None:
         for line in (REQUIREMENTS / "hermes-security.in").read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.startswith("#")
     }
-    assert inputs, "hermes-security.in names nothing"
+    # Empty is a valid state (v1.0.1: Hermes' own lock carries every fix), and
+    # then the compiled file must pin nothing either.
     assert set(_pinned(REQUIREMENTS / "hermes-security.txt")) == inputs
 
 
@@ -145,7 +146,8 @@ def test_every_pin_is_exact_and_hashed(requirements: Path) -> None:
         else:
             i += 1
     assert unhashed == [], f"{requirements.name} pins without hashes: {unhashed}"
-    assert _pinned(requirements), f"{requirements.name} pins nothing"
+    if requirements.name != "hermes-security.txt":  # overrides only; empty at v1.0.1
+        assert _pinned(requirements), f"{requirements.name} pins nothing"
 
 
 def test_the_local_packages_are_never_pinned_by_a_file() -> None:

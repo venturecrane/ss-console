@@ -1,0 +1,9 @@
+# The source roots a jobs-runner module imports from, one repo-relative path a line.
+# The seat's jobs venv installs these same three (operator/templates/jobs-runtime.sh:
+# --no-deps _sdk, _contract, then the runner), so every check that imports a lane module
+# off the seat puts exactly these on its path: operator/bin/lib/publish-firm-inputs.sh
+# (staging a firm's inputs) and operator/bin/lib/fleet/lane_validate.py (a release's
+# preflight). A new library the runner imports is added here once.
+operator/runners/jobs
+operator/connectors/_sdk
+operator/connectors/_contract

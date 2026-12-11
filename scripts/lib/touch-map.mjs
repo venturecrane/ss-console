@@ -60,6 +60,12 @@ export const TOUCH_RULES = [
   { cls: 'client-lane', re: /^operator\/workspace_broker\// },
   { cls: 'client-lane', re: /^operator\/templates\/drafting\// },
   { cls: 'client-lane', re: /^operator\/hermes-smd-overlay\/(plugins|shared)\// },
+  // The firm's documents are built from the law pack, and the firm's workspace
+  // builds and checks them through the work runner, its adapters and the
+  // finisher that claims each job: every one reaches a client.
+  { cls: 'client-lane', re: /^operator\/packs\// },
+  { cls: 'client-lane', re: /^operator\/workrunner(_adapters)?\// },
+  { cls: 'client-lane', re: /^operator\/ops-machine\/finisher\// },
 
   // seat
   { cls: 'seat', re: /^operator\/templates\// },
@@ -68,6 +74,14 @@ export const TOUCH_RULES = [
   { cls: 'seat', re: /^operator\/bin\/(provision-customer|boot-smoke-test)\.sh$/ },
   { cls: 'seat', re: /^operator\/bin\/lib\/(stage-[^/]+|medchron-vendor-[^/]+)\.sh$/ },
 ]
+
+/**
+ * Whether a path is a test, a fixture or a test kit (never a client surface).
+ * @param {string} path - repo-relative, forward slashes
+ */
+export function isTestPath(path) {
+  return TEST_PATH_RE.test(String(path ?? '').replace(/^\.\//, ''))
+}
 
 /** The classes that make a PR a client-surface PR. */
 export const CLIENT_SURFACE_CLASSES = ['send-path', 'client-lane', 'seat']

@@ -34,6 +34,10 @@
   fleet latest-image                                  print the newest completed release image
   fleet seat-image SLUG                               print the image SLUG's Machine runs now;
                                                       exit 1 = no Machine yet (a new seat)
+  fleet build-epoch SLUG                              may THIS checkout be built onto SLUG
+                                                      (provision-customer.sh --build)? exit 0 yes
+                                                      or no Machine yet, 4 its volume epoch is lower
+                                                      than the image SLUG runs, 3 could not tell
   fleet with-seat-lease SLUG -- CMD ...               run CMD holding SLUG's seat lease
                                                       (exit = CMD's; 4 if another holder deploys SLUG)
 
@@ -101,6 +105,7 @@ from .selftest_plant import SelftestPlant
 from .skills import SkillsRollout
 from .smoke import FleetSideChecks, SmokeRunner
 from .tick import TICK_WAITING, Ticker
+from .volume_epoch import cmd_build_epoch
 from .waves import Lease, SeatLease, Waves, holder_id
 
 REPO = Path(__file__).resolve().parents[4]
@@ -219,17 +224,14 @@ def _add_seat_parsers(sub: Any) -> None:
     h.add_argument("slug")
     h.add_argument("--reason", required=True)
     h.add_argument("--until", required=True, help="the condition that ends the hold, in words (recorded with it)")
-    u = sub.add_parser("unhold")
-    u.add_argument("slug")
     bz = sub.add_parser("busy")
     bz.add_argument("slug")
     bz.add_argument("--wait", action="store_true")
     bz.add_argument("--max-wait", type=float, default=1800.0)
-    uq = sub.add_parser("unquiesce")
-    uq.add_argument("slug")
     sub.add_parser("latest-image")
-    si = sub.add_parser("seat-image", help="the image a seat's Machine runs now")
-    si.add_argument("slug")
+    for name, what in (("unhold", None), ("unquiesce", None), ("seat-image", "the image a seat's Machine runs now"),
+                       ("build-epoch", "refuse a --build of a lower volume epoch than the seat runs")):  # fmt: skip
+        sub.add_parser(name, help=what).add_argument("slug")
 
 
 def _add_ci_parsers(sub: Any) -> None:
@@ -647,6 +649,7 @@ COMMANDS: dict[str, Callable[[Ctx, argparse.Namespace], int]] = {
     "selftest": cmd_selftest,
     "unquiesce": cmd_unquiesce,
     "seat-image": cmd_seat_image,
+    "build-epoch": cmd_build_epoch,
     "with-seat-lease": cmd_with_seat_lease,
     "bundle-base": cmd_bundle_base,
     "bundle-record": cmd_bundle_record,

@@ -1,0 +1,28 @@
+# Words the runner's own code (core, ports, standins, api) must never say: the
+# runner knows no model vendor and no client's trade. Everything client- or
+# job-specific is built at test time from data (seat directories, lane skills,
+# connector directories); this list holds only what no data source names.
+# Matched whole-word, case-blind, with - and _ and CamelCase read as spaces.
+
+model_vendors = ["anthropic", "openai", "claude", "gemini", "groq", "mistral", "hermes"]
+
+trade_words = [
+    "attorney",
+    "paralegal",
+    "plaintiff",
+    "defendant",
+    "deposition",
+    "litigation",
+    "lawsuit",
+    "subpoena",
+    "chronology",
+    "medical",
+    "firm",
+]
+
+# Lane keys and seat names that are also plain English the runner needs. Only
+# what the scan forces is here; each must stay a lane key, seat or connector
+# name (test_every_ordinary_word_is_still_a_data_term), with its reason.
+[ordinary_words]
+note = "the verb in note_call, the executor's record of each Ctx call, and in comments"
+records = "the verb (a signal records, an event records) and the doorway stand-in's client records"

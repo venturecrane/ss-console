@@ -33,6 +33,9 @@ NO_SIGNATURE = "no_signature"
 FIGURE_UNCLEAR = "figure_unclear"
 ROSTER_UNREADABLE = "roster_unreadable"
 LIBRARY_UNAVAILABLE = "library_unavailable"
+#: The firm's Document Library holds no finished demand of this variant to take
+#: the letter's format from (``library_pick.pick_example``): held before any spend.
+EXAMPLE_NEEDED = "example_needed"
 BATCH_PENDING = "batch_pending"
 FILING_REFUSED = "filing_refused"
 STAGE_UNFINISHED = "stage_unfinished"
@@ -40,6 +43,8 @@ STAGE_UNFINISHED = "stage_unfinished"
 #: exit other than 0 or 1). Its own code, apart from the read-back that came
 #: short after a filing (``stage_unfinished``): one cause, one signature.
 UPLOAD_UNFINISHED = "upload_unfinished"
+#: A Word file still carries a mark of ours code cannot scrub (``filing.EXIT_MARKED``): nothing was filed.
+INTERNAL_MARK_IN_FILE = "internal_mark_in_file"
 #: The catch-all: ``crashed: <ExceptionClass>: <message>``.
 CRASHED = "crashed"
 REASON_CODES = (
@@ -59,10 +64,12 @@ REASON_CODES = (
     FIGURE_UNCLEAR,
     ROSTER_UNREADABLE,
     LIBRARY_UNAVAILABLE,
+    EXAMPLE_NEEDED,
     BATCH_PENDING,
     FILING_REFUSED,
     STAGE_UNFINISHED,
     UPLOAD_UNFINISHED,
+    INTERNAL_MARK_IN_FILE,
     CRASHED,
     # coded before 2026-12-02
     "final_pass_unsettled",

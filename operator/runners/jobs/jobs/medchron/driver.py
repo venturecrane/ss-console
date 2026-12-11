@@ -94,6 +94,10 @@ class Outcome:
     # (pages, remaining, over, projected_cents) for SMD's alert and the approve
     # command's default (``allowance.py``). Never in ``reason``.
     allowance: dict[str, int] | None = None
+    # A hold on ``monthly_budget_usd`` or ``per_job_cap_usd`` carries its
+    # figures in cents (``limits.LimitHold.cost``) for ``allowance resume-limit``,
+    # which checks a raised limit against them. Never in ``reason``.
+    cost: dict[str, int] | None = None
     # 2026-11-06: ``{file id: sha256}`` of each source file this unit's
     # chronology cites (``prior_reading.cited_by_id``), kept in the delivered
     # job's ledger record so a later update recognises a re-pulled cited file
@@ -337,6 +341,14 @@ class Driver:
         call or one batch."""
         self.limits.check_each_call(self.budget.refresh(), stage)
 
+    def _before_paid(self, stage: str, projected: Any) -> None:
+        """``StageRun.before_paid``: the paid stages' check (the job's cap and the
+        month's budget against spent plus projected) for a stage that spends
+        inside an unpaid step, before its first request."""
+        self.limits.check_before_paid(
+            projected_usd=float(projected(self.pricing)), spent_usd=self.budget.refresh(), stage=stage
+        )
+
     def _before_batch(self, stage: str, items: int, chars: int) -> None:
         """The batch-mode twin. A batch is one commitment -- nothing checks
         between its items and the whole thing is billed -- so the limits see
@@ -544,6 +556,7 @@ class Driver:
         st.end("held", hold.reason)
         out = Outcome(unit.unit, "held", hold.reason, stage.name, self.budget.spent(), pages, notes)
         out.allowance = hold.allowance
+        out.cost = hold.cost
         return out
 
     def _open_seat(self):
@@ -576,6 +589,7 @@ class Driver:
             before_request=self._before_request,
             before_batch=self._before_batch,
             later_usd=lambda after: projection.later_usd(self, after, unit),
+            before_paid=self._before_paid,
         )
 
     def _execute_in_process(

@@ -74,6 +74,7 @@ from .msgraph_auth import load_credential, seat_mailbox
 from .msgraph_redirect import send_redirected
 from .recipient_policy import RecipientPolicy, authored_policy, normalize_address, sender_key
 from .request_errors import BrokerRefusal
+from .same_origin_redirects import open_same_origin
 
 GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 TOKEN_HOST = "https://login.microsoftonline.com"
@@ -371,7 +372,7 @@ class MsGraphOps:
             },
         )
         try:
-            opener = self._opener or urllib.request.urlopen
+            opener = self._opener or open_same_origin
             # token_host is https-checked at construction; the tenant id is url-quoted.
             # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             with opener(request, timeout=TIMEOUT_S) as response:
@@ -418,7 +419,7 @@ class MsGraphOps:
             },
         )
         try:
-            opener = self._opener or urllib.request.urlopen
+            opener = self._opener or open_same_origin
             # graph_base is https-checked at construction; the path is built in this module.
             # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             with opener(request, timeout=TIMEOUT_S) as response:
@@ -798,7 +799,12 @@ class MsGraphOps:
         )
         sender, policy = self._vetted_sender(source, message_id)
         redirect = self._device_redirect(payload.get("to"), sender, policy)
-        cc = [] if redirect else self._request_participants(source, sender, policy)
+        # ``asker_only`` (review item 3, 2026-12-09): a records reply goes to the person who asked and
+        # nobody else, on the files path and the words-only path alike. It only ever narrows: the sender is
+        # still the one fetched here, and nobody is copied. A records job's release sets it
+        # (``records_reply``), whatever its caller asked.
+        asker_only = payload.get("asker_only") is True
+        cc = [] if redirect or asker_only else self._request_participants(source, sender, policy)
         conversation_id = str(source.get("conversationId") or "")
         audit_token = new_row_token()
         # Read BEFORE the POST: after it, a config read that raised would turn a

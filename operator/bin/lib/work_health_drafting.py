@@ -11,6 +11,7 @@ does not ship with.
 
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 LANE = "drafting"
@@ -41,6 +42,9 @@ STEPS: dict[str, str] = {
         "A new version IS on the matter; the delivery is not recorded. Do not run the finisher or the lane "
         "again. Run drafting_job_finish_resume; if it refuses, read the matter and record by hand."
     ),
+    # A firm rule the Operator could not confirm, named in the attorney notes (rule keeper R1): nothing for
+    # SMD, so ``noted`` returns None for it and it never pages.
+    "notes_only": "Delivered: what a firm rule could not confirm is named in the attorney notes. Nothing to do.",
 }
 
 #: A code whose class line would not be true of it: its own line. WHY (review
@@ -48,15 +52,56 @@ STEPS: dict[str, str] = {
 #: ``smd_noted`` line ("named in the notes") sent SMD looking for a line that
 #: is not there.
 CODE_STEPS: dict[str, str] = {
+    # Not the request's fault (the class line says code could not read it): our installed rules store.
+    "rule_store_unusable": (
+        "Held before anything was paid: the firm's installed wording rules cannot be trusted. Read the "
+        "rule_store_unusable alert for the cause, repair the installed rules on the seat, then queue the request "
+        "again."
+    ),
+    # Not a fault to fix in code: a filing whose state only the matter's folder can tell (stages/upload.EXITS).
+    "filing_send_unknown": (
+        "A file's send failed and whether it reached the matter is unknown; running the job again sends nothing. "
+        "Read the job's folder on the matter, then finish the filing by hand and record it."
+    ),
+    "internal_mark_in_file": (
+        "A Word file the job made carries a mark of ours (our name, domain, tools or an internal id) in a part "
+        "code cannot clean, and nothing was filed. The job's log names the file and where the mark sits: fix the "
+        "code that wrote it, then run the job again."
+    ),
+    "filing_record_predates": (
+        "The job's filing record is older than the sent flag, so what was sent cannot be told from it; running the "
+        "job again sends nothing. Read the job's folder on the matter, then finish the filing by hand and record it."
+    ),
     # Not "outside what the Operator drafts": a firm rule code could not meet on this document, and
     # running it again stops the same way (endings.py: not resumable).
     "rule_unmet": (
         "A firm rule could not be met by code on this document, and running it again stops the same way. Read "
-        "the problem list saved beside the job (rulebook/refused-<document>.json), then finish the document by hand."
+        "the problem list saved beside the job (rulebook/refused-<document>-conflict.json or -recheck.json), then "
+        "finish the document by hand."
     ),
     "exhibit_hold": (
         "Delivered: the responses were filed with no exhibits and no Index of Exhibits, and the firm was told "
         "nothing of them. Read the hold's reason on the seat, then build and file the exhibits and the index."
+    ),
+    # A fault of ours left a firm rule unconfirmed (rule keeper R1): delivered and named in the notes, and
+    # named here every time, because the same fault repeats until it is fixed. The fix is in code or in the
+    # stored rules; the delivered document is never finished by hand (no person in the loop, 2026-12-04).
+    "rule_unmet_conflict": (
+        "Delivered: a firm rule would contradict a response or another firm rule, so it was left there and the "
+        "notes name it. Read rulebook/refused-<document>-conflict.json beside the job; settle the conflict in the "
+        "stored rules."
+    ),
+    "rule_unmet_recheck": (
+        "Delivered with the document as given: a change a firm rule asked could not be found again after it was "
+        "made. Read rulebook/refused-<document>-recheck.json beside the job; fix the cause in code."
+    ),
+    "rule_unchecked_read": (
+        "Delivered with the firm's rules not checked: the rule read was refused. Read "
+        "rulebook/refused-rules.json beside the job; fix the cause in code."
+    ),
+    "rule_unchecked_grid": (
+        "Delivered with a firm rule not checked: the rule grid was refused. Read rulebook/refused-<document>.json "
+        "beside the job; fix the cause in code."
     ),
 }
 
@@ -121,6 +166,11 @@ TRIAGE: dict[str, str] = {
     "rule_changed": "smd_resume",
     "phrase_missing": "smd_noted",
     "exhibit_unresolved": "smd_noted",
+    "rule_left": "notes_only",
+    "rule_unmet_conflict": "smd_noted",
+    "rule_unmet_recheck": "smd_noted",
+    "rule_unchecked_read": "smd_noted",
+    "rule_unchecked_grid": "smd_noted",
     "exhibit_missing": "smd_hand",
     "exhibit_hold": "smd_noted",
     "revise_item_left": "smd_noted",
@@ -129,16 +179,41 @@ TRIAGE: dict[str, str] = {
     "prior_draft_routed": "firm_told",
     "finisher_unfiled": "finisher_unfiled",
     "finisher_partial": "finisher_partial",
+    "rule_store_unusable": "smd_request",
+    "filing_send_unknown": "smd_fix",
+    "filing_record_predates": "smd_fix",
+    "internal_mark_in_file": "smd_fix",
 }
 
 
 def noted(lane: str, reason: Optional[str]) -> Optional[str]:
     """The triage line for a DELIVERED drafting job that left a part for SMD
-    (its reason's code is ``smd_noted``); None for every other delivery."""
-    code = str(reason or "").split(":", 1)[0].strip()
-    if lane != LANE or TRIAGE.get(code) != "smd_noted":
+    (a code its reason carries is ``smd_noted``): each such code's line; None
+    for every other delivery."""
+    if lane != LANE:
         return None
-    return CODE_STEPS.get(code, STEPS["smd_noted"])
+    # Every SMD code the reason carries, not only its first: a firm-rule defect
+    # follows the lane's own reason (an exhibit hold), and both are named
+    # (rule keeper R1, review R1-3). ``reason`` is the codes ``carried`` kept, or
+    # the reason as written.
+    text = str(reason or "").strip()
+    codes = text.split() if re.fullmatch(r"[a-z_]+( [a-z_]+)*", text) else _CODE.findall(text)
+    steps = [CODE_STEPS.get(c, STEPS["smd_noted"]) for c in dict.fromkeys(codes) if TRIAGE.get(c) == "smd_noted"]
+    return " Also: ".join(dict.fromkeys(steps)) or None
+
+
+#: A code where a delivered reason's part starts: "code: ..." first or after "; ".
+_CODE = re.compile(r"(?:^|; )([a-z_]+):")
+
+
+def carried(lane: str, reason: object) -> Optional[str]:
+    """The drafting codes a delivered reason carries, space-separated, in order:
+    only words this table knows, never the free text around them. None for
+    another lane or a reason with no code (the caller keeps its leading word)."""
+    if lane != LANE or not isinstance(reason, str):
+        return None
+    codes = [c for c in dict.fromkeys(_CODE.findall(reason.strip().lower())) if c in TRIAGE]
+    return " ".join(codes)[:200] or None
 
 
 def next_step(lane: str, code: Optional[str]) -> Optional[str]:

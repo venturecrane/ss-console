@@ -49,6 +49,17 @@ operator/npm/**
 operator/verticals/**
 operator/migrations/**
 operator/workspace_broker/**
+# 2026-12-05: the work runner rebuilt from the ground up (docs/plans/job-runner/
+# piece-1-frame.md). Its suites run here; it is on the artifact list, so a change
+# to it alone builds no seat image.
+operator/workrunner/**
+operator/workrunner_adapters/**
+operator/packs/**
+operator/ops-machine/finisher/**
+# 2026-12-07: the workspace scripts the finisher tests run (ops-finisher-claim,
+# ops-workrunner-run, ops-jobs-venv, ops-sweep). Until now a change to one of them
+# alone ran none of its tests. It builds no seat image (operator-artifact-paths.txt).
+operator/ops-machine/bin/**
 # ss#2613: the chronology-package runner. Its tests need the connector
 # client's deps, so it runs in its own venv step; a runner change must run it.
 operator/runners/**

@@ -59,6 +59,11 @@ AUTHORED_NAME = "lane-proofs.yaml"
 RUNTIME_NAME = "lane-proofs.runtime.json"
 HOLDS_DIR = "lane-holds"
 HOLD_PREFIX = "lane_unproven: "
+#: A job the firm's workspace took (``medchron/workspace_job.py``, 2026-12-07): its daemon
+#: state. ``admits`` never admits it, proven or not, so a lane proof re-opened by a
+#: rollback cannot put the seat's own route on it too; with ``claimed`` false no
+#: restart resumes it, and with no ``finished_at`` no wipe ends it.
+WORKSPACE_STATE = "workrunner"
 
 #: The skill that queues each daemon lane's jobs (the lane's ``LANE``).
 SKILLS = {lane: job_lanes.LANE_SKILL[lane] for lane in job_lanes.QUEUED_LANES}
@@ -127,12 +132,6 @@ def lane_key(lane: str, envelope: dict[str, Any]) -> str:
         # every case's discovery papers, so its first live request waits for
         # its own proof run, never riding the status list's.
         return f"{skill}.{DISCOVERY12_CLASS}"
-    if lane == "casefile":
-        # The case file manager's three modes are different jobs: a full read of
-        # the caseload, a recheck of what changed, and an APPLY that writes the
-        # changes the firm approved. Each waits for its own proof run.
-        mode = str(envelope.get("mode") or "full")
-        return f"{skill}.{mode if _CLASS_RE.match(mode) else 'unknown'}"
     if lane == "medchron" and isinstance(envelope.get("update"), dict):
         # 2026-10-13: an update INTO the delivered chronology is its own kind of
         # job (it reads the delivered document and deletes the one it replaces),
@@ -148,9 +147,24 @@ class Proofs:
     proven: dict[str, dict[str, Any]] = field(default_factory=dict)
     revoked: dict[str, str] = field(default_factory=dict)
     problems: list[str] = field(default_factory=list)
+    #: Who takes a kind the authored file revokes (``taken_by``: ``workrunner`` only).
+    revoked_taken: dict[str, str] = field(default_factory=dict)
+    #: Keys whose LAST runtime event is ``revoked``: ``{key: {"why", "at"}}``. A runtime
+    #: revocation already takes the key out of ``proven``; this keeps why and when, so a
+    #: job waiting on a lane SMD closed on purpose is never paged as a new kind of ask.
+    revoked_runtime: dict[str, dict[str, str]] = field(default_factory=dict)
 
     def is_proven(self, key: str) -> bool:
         return key in self.proven and key not in self.revoked
+
+    def revocation(self, key: str) -> dict[str, str] | None:
+        """Why and when ``key``'s proof was revoked (the authored file's ``revoked``
+        list, or the last runtime event), or None when it never was."""
+        if key in self.revoked:
+            taken = self.revoked_taken.get(key, "")
+            return {"why": self.revoked[key], "at": "", "taken_by": taken, "source": "authored"}
+        got = self.revoked_runtime.get(key)
+        return {**got, "source": "runtime"} if got else None
 
 
 def _authored(path: Path, out: Proofs) -> dict[str, dict[str, Any]]:
@@ -172,6 +186,8 @@ def _authored(path: Path, out: Proofs) -> dict[str, dict[str, Any]]:
         key = str((item or {}).get("key") or "") if isinstance(item, dict) else ""
         if KEY_RE.match(key):
             out.revoked[key] = str(item.get("why") or "")
+            if item.get("taken_by") in TAKERS:
+                out.revoked_taken[key] = str(item["taken_by"])
     return {k: dict(v or {}, source="authored") for k, v in lanes.items() if KEY_RE.match(str(k))}
 
 
@@ -200,8 +216,11 @@ def load(run_dir: Path) -> Proofs:
             continue
         if e.get("event") == "proven":
             proven[key] = {**e, "source": "runtime"}
+            out.revoked_runtime.pop(key, None)
         elif e.get("event") == "revoked":
             proven.pop(key, None)
+            taken = str(e.get("taken_by") or "") if e.get("taken_by") in TAKERS else ""
+            out.revoked_runtime[key] = {"why": str(e.get("why") or ""), "at": str(e.get("at") or ""), "taken_by": taken}
     out.proven = proven
     return out
 
@@ -261,7 +280,10 @@ def set_aside_hold(d: Any, job_id: str, dest: Path) -> Path | None:
 
 def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
     """True when the daemon may claim this envelope now. Records the hold once,
-    and clears it once, through the lane's own broker ``record``."""
+    and clears it once, through the lane's own broker ``record``. Never a job the
+    firm's workspace has taken (``WORKSPACE_STATE``)."""
+    if d._daemon_state(job_id).get("state") == WORKSPACE_STATE:
+        return False
     try:
         env = json.loads(env_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -284,7 +306,8 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
             logger.info("%s job %s released: lane %s is proven", d.LANE, job_id, key)
         return True
     if not marker.is_file():
-        why = "; ".join(proofs.problems) or ("revoked" if key in proofs.revoked else "never proven on this seat")
+        closed = proofs.revocation(key)
+        why = "; ".join(proofs.problems) or (closed_note(closed) if closed else "never proven on this seat")
         try:
             d.broker.record(job_id, state, {"reason": f"{HOLD_PREFIX}{key}"})
         except Exception as exc:  # noqa: BLE001 - retried next tick; the job is not claimed either way
@@ -300,8 +323,45 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
         # requester is told nothing (job_notes, Captain 2026-11-06).
         from . import job_notes
 
-        job_notes.tell(d, job_id, why=f"waiting on the {key} proof run")
+        page = f"{closed_head(closed)}: {why}" if closed else f"waiting on the {key} proof run"
+        job_notes.tell(d, job_id, why=page)
     return False
+
+
+def claim_move(src: Path, dst: Path) -> bool:
+    """The claim's rename of a queued envelope into its job dir; False when it is
+    gone: the workspace's take made the same atomic rename first, so of the two
+    exactly one holds the envelope."""
+    try:
+        Path(src).replace(dst)
+    except FileNotFoundError:
+        return False
+    return True
+
+
+#: Who may take a kind whose seat route is closed (a revocation's ``taken_by``).
+TAKERS = frozenset({"workrunner"})
+#: The hand-over switch (workspace_broker/handover.py ``SWITCH_KEY``, ``REASONS``; the broker reads it,
+#: this file only checks it, and workspace_broker/tests/test_handover.py keeps the two in step).
+HANDOVER_KEY = "handover_reasons"
+HANDOVER_REASONS = frozenset({"change_to_filed", "could_not_reply", "unfamiliar_request", "job_stopped"})
+
+
+def closed_head(closed: dict[str, str]) -> str:
+    """How a revoked lane's waiting job is paged: the work runner's, or a closed kind."""
+    return "waiting for the work runner" if closed.get("taken_by") == "workrunner" else "waiting"
+
+
+def closed_note(closed: dict[str, str]) -> str:
+    """A revoked lane's hold, in words: the seat's route for this kind was closed, when
+    and why (``Proofs.revocation``), and, only when the revocation says so
+    (``taken_by: workrunner``), that the firm's workspace takes it. Never "proof run":
+    re-opening a closed kind is a decision, not a command."""
+    when = f" on {closed['at'][:10]}" if closed.get("at") else ""
+    why = f' ("{closed["why"]}")' if closed.get("why") else ""
+    if closed.get("taken_by") == "workrunner":
+        return f"the seat's older route for this kind was closed{when}{why}; the firm's workspace takes it"
+    return f"this kind is closed on this seat{when}{why}"
 
 
 def validate(path: Path) -> list[str]:
@@ -316,9 +376,12 @@ def validate(path: Path) -> list[str]:
         return [f"unreadable: {type(exc).__name__}: {exc}"]
     if not isinstance(doc, dict):
         return ["the file is not a mapping"]
-    problems = [f"unknown top-level key {k!r}" for k in doc if k not in ("schema", "lanes", "revoked")]
+    problems = [f"unknown top-level key {k!r}" for k in doc if k not in ("schema", "lanes", "revoked", HANDOVER_KEY)]
     if doc.get("schema") != 1:
         problems.append("schema must be 1")
+    reasons = doc.get(HANDOVER_KEY, [])
+    if not isinstance(reasons, list) or not set(reasons) <= HANDOVER_REASONS:
+        problems.append(f"{HANDOVER_KEY} must be a list of {sorted(HANDOVER_REASONS)}")
     lanes, revoked = doc.get("lanes"), doc.get("revoked")
     if not isinstance(lanes, dict):
         return [*problems, "lanes must be a mapping (use {} for none)"]
@@ -332,12 +395,20 @@ def validate(path: Path) -> list[str]:
     for item in revoked:
         if not isinstance(item, dict) or not KEY_RE.match(str(item.get("key") or "")) or not item.get("why"):
             problems.append(f"revoked entry {item!r} needs a lane key and a why")
+        elif "taken_by" in item and item["taken_by"] not in TAKERS:
+            problems.append(f"revoked entry {item.get('key')}: taken_by must be one of {sorted(TAKERS)}")
     return problems
 
 
 __all__ = [
     "AUTHORED_NAME",
+    "HANDOVER_KEY",
+    "HANDOVER_REASONS",
     "HOLD_PREFIX",
+    "WORKSPACE_STATE",
+    "closed_head",
+    "closed_note",
+    "claim_move",
     "KEY_RE",
     "Proofs",
     "RUNTIME_NAME",

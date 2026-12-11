@@ -3,9 +3,9 @@
 The yaml is the one place a seat path is declared. This module resolves it
 (``{parent}/child`` derivations, cycle and shape checks) and renders each
 committed output: a shell file, a JSON file for the seat probe, a TypeScript
-module for the console (src/), and one Python
-module per install tree that cannot import another tree's code (the jobs
-bundle, the workspace broker, the overlay, the laptop fleet tools). The trees
+module for the console (src/), and one Python module per install tree that
+cannot import another tree's code (the jobs bundle, the workspace broker, the
+overlay, the laptop fleet tools, the Smokeball connector's venv). The trees
 are separate on a seat and the jobs bundle is built at a different commit from
 the image (ADR 0103 decision 3), which is why each carries its own generated
 copy instead of reading a shared file at runtime.
@@ -34,6 +34,7 @@ PYTHON_RELS = (
     "operator/workspace_broker/seat_layout.py",
     "operator/hermes-smd-overlay/shared/seat_layout.py",
     "operator/bin/lib/seat_layout.py",
+    "operator/connectors/smokeball/smokeball_connector/seat_layout.py",
 )
 
 _ID = re.compile(r"\A[a-z][a-z0-9_]*\Z")

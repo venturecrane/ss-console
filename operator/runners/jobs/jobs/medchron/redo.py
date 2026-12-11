@@ -4,7 +4,7 @@ The broker queues a redo only from root (``redo_form``) and only for a
 delivered, not superseded row on the same matter and clients
 (``workspace_broker.medchron_redo``). Here:
 
-* The work is the delivered job's own, rebuilt from the merge on (``redo_seed``).
+* The work is the delivered job's own, rebuilt from ``visit_cut`` on (``redo_seed``).
 * ``measure``: a chronology document's pages, measured on the rendered pages
   the way the drafting job measures a section's pages (``drafting.page_limits``:
   headless LibreOffice to PDF, then the PDF's page count). The redo's reply
@@ -35,17 +35,16 @@ NOT_NEWEST_EXIT = 4
 #: lane stamps it at every run start from the broker's status read; a job id
 #: names the newer one, anything else (``unknown``) is a read that failed.
 NO_NEWER = "none"
-#: ``visit_once``'s own record (``stages/visit_once.RECORD``), counts only.
+#: ``visit_cut``'s record of the visits it cut (``medchron/visits/record``).
 #: Never seeded from the delivered job (``redo_seed.NEVER_SEEDED``).
-VISIT_ONCE_FILE = "visit_once.json"
+VISITS_FILE = "visits.json"
 #: The new document may run at most this share of the delivered one's pages
 #: (docs/plans/chron-visit-once/plan.md, "Redo (#4315)"): a redo that saves
 #: less has not stated each visit once, whatever its record says.
 PAGES_SHARE = 0.85
-#: The counts a redo's delivered row carries from ``visit_once.json``. Any
-#: ``not_selected`` visit holds a redo (visit_once stops first, ``not_once``
-#: here is the backstop), so a delivered redo's row carries 0.
-VISIT_COUNTS = ("eligible", "composed", "not_selected", "not_selected_words", "words_before", "words_after")
+#: The counts a redo's delivered row carries from ``visits.json``
+#: (``visits.record.counts``).
+VISIT_COUNTS = ("visits", "packets", "residual_windows", "set_aside_pages", "residual_pages")
 
 Converter = Callable[[Path, Path], Path]
 
@@ -123,37 +122,35 @@ def recorded(run_dir: Path) -> int | None:
     return got if isinstance(got, int) and not isinstance(got, bool) and got > 0 else None
 
 
-def visit_once(run_dir: Path) -> dict[str, Any] | None:
-    """``visit_once.json`` as recorded, or None when missing or unreadable."""
-    try:
-        got = json.loads((Path(run_dir) / VISIT_ONCE_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return got if isinstance(got, dict) else None
+def visits(run_dir: Path) -> dict[str, Any] | None:
+    """``visits.json`` as ``visit_cut`` recorded it, or None when missing or unreadable."""
+    from .visits import record as R
+
+    return R.read(Path(run_dir))
 
 
 def not_once(run_dir: Path) -> str | None:
     """Why the redo's record does not show each visit written once, else
     None. The redo's reply says each visit is written once, so ``render``
-    holds on: no record; a record of another form, or unfinished, refused or
-    held; any visit that fell back or was left not selected; no visit
-    composed while some were eligible. ``visit_once`` itself stops a redo on
-    each of these (``stages/visit_once_redo``); this is the backstop, so the
+    holds on: no ``visits.json``; one of another form; no visit cut; a visit
+    packet answer the map held (``visit_holds.json``); no finished
+    ``visit_check`` (its counts, ``check``, written only when it passes). ``map`` and
+    ``visit_check`` hold first on each of these; this is the backstop, so the
     reply is never sent when it is not true."""
-    rec = visit_once(run_dir)
+    from .visits import record as R
+
+    rec = visits(run_dir)
     if rec is None:
-        return f"no {VISIT_ONCE_FILE} record"
-    if rec.get("form") != "once" or rec.get("in_progress") or rec.get("refused") or rec.get("held"):
-        return f"{VISIT_ONCE_FILE} records no finished run in the once form"
-    counts = {k: rec.get(k) for k in ("fell_back", "not_selected", "composed", "eligible")}
-    if any(not isinstance(v, int) or isinstance(v, bool) or v < 0 for v in counts.values()):
-        return f"{VISIT_ONCE_FILE} does not count its visits"
-    if counts["fell_back"]:
-        return f"{counts['fell_back']} visit(s) fell back to the merged write-ups"
-    if counts["not_selected"]:
-        return f"{counts['not_selected']} eligible visit(s) were left as merged"
-    if counts["eligible"] and not counts["composed"]:
-        return f"none of {counts['eligible']} eligible visit(s) was composed"
+        return f"no {VISITS_FILE} record"
+    if rec.get("form") != R.VISIT_FIRST:
+        return f"{VISITS_FILE} records no cut in the visit-first form"
+    n = (rec.get("counts") or {}).get("visits")
+    if not isinstance(n, int) or isinstance(n, bool) or n <= 0:
+        return f"{VISITS_FILE} counts no visit"
+    if (Path(run_dir) / "visit_holds.json").is_file():
+        return "a visit packet's answer held zero or several entries"
+    if not isinstance(rec.get("check"), dict):
+        return f"{VISITS_FILE} records no finished visit_check"
     return None
 
 
@@ -170,14 +167,18 @@ def too_long(before: Any, after: int) -> str | None:
 
 def visit_counts(run_dir: Path) -> dict[str, int] | None:
     """The ``VISIT_COUNTS`` the record holds, for the delivered row."""
-    rec = visit_once(run_dir) or {}
+    rec = (visits(run_dir) or {}).get("counts") or {}
     got = {k: rec[k] for k in VISIT_COUNTS if isinstance(rec.get(k), int) and not isinstance(rec.get(k), bool)}
+    from ..stages import compose_facts as CF
+
+    if n := CF.no_fact_visits(Path(run_dir)):  # visits whose pages hold no medical fact (``compose_facts``)
+        got["no_medical_content"] = n
     return got or None
 
 
 def delivery_block(env: dict[str, Any], slug_dir: Path) -> dict[str, Any] | None:
     """``{"of", "pages_before", "pages_after", "admin_pages",
-    "firm_admin_pages", "visit_once"}`` for a redo's delivered row, None for
+    "firm_admin_pages", "visits"}`` for a redo's delivered row, None for
     any other job. A count not on record is left out; the reply then states
     nothing rather than the wrong words (``delivered_matter._redo``). The
     two forms decide the reply's second sentence."""
@@ -199,7 +200,12 @@ def delivery_block(env: dict[str, Any], slug_dir: Path) -> dict[str, Any] | None
             out["firm_admin_pages"] = firm
         got = visit_counts(slug_dir / "runs" / str(units[0]))
         if got is not None:
-            out["visit_once"] = got
+            out["visits"] = got
+        from .redo_hold import delivery_fields
+
+        rel = delivery_fields(slug_dir / "runs" / str(units[0]))
+        if rel is not None:
+            out["released"] = rel  # SMD's release of a redo held before filing (``redo_hold``)
     return out
 
 
@@ -221,7 +227,7 @@ __all__ = [
     "UNMEASURED_EXIT",
     "Unmeasured",
     "VISIT_COUNTS",
-    "VISIT_ONCE_FILE",
+    "VISITS_FILE",
     "delivery_block",
     "measure",
     "newer",
@@ -230,6 +236,6 @@ __all__ = [
     "recorded",
     "too_long",
     "visit_counts",
-    "visit_once",
+    "visits",
     "written_form",
 ]

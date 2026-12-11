@@ -8,7 +8,10 @@ otherwise each offer-related document saved since the cursor is fetched, read
 becomes a notice (``notice``). The matter's cursor moves only AFTER its writes
 read back, and only past the documents actually handled: a document whose
 fetch, text or read failed stays new for the next run (three failures and it is
-handed to the firm as "not entered, please check the letter").
+handed to the firm as "not entered, please check the letter"). A document kept
+new only because one of its rows was held is read again, and its retry plans
+only what the earlier read did not enter or announce (``state``: handled
+offers), so the firm hears of each offer once.
 
 The verdict is ONE JSON object (stdout's only line and ``verdict.json``):
 ``delivered`` with counts and the notices, or ``failed`` (our machinery: the
@@ -29,7 +32,6 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import os
 from pathlib import Path
 from typing import Any, Callable
 
@@ -37,7 +39,7 @@ from .. import arrivals, limits as limits_mod, paid
 from ..matter import paid as matter_paid, pull as matter_pull, store as page_store_mod
 from ..stages.base import read_jsonl
 from . import extract as read_mod, notice as notice_mod, offer_check, rows as rows_mod, summary as summary_mod
-from . import text as text_mod
+from . import seat_view, state as state_mod, text as text_mod
 from .job import load as load_job
 from .select import extension, full_name, select
 
@@ -48,30 +50,13 @@ MAX_ATTEMPTS = 3
 EXIT = {"delivered": 0, "held": 1, "failed": 2}
 
 
-STATE_ENV = "JOBS_NEGOTIATION_STATE_DIR"
+STATE_ENV = state_mod.STATE_ENV
 
 
 def default_state_dir() -> Path:
-    """The lane's persistent state on the volume: the arrivals cursors and the
-    per-document read attempts."""
-    if os.environ.get(STATE_ENV):
-        return Path(os.environ[STATE_ENV])
-    return Path(os.environ.get(arrivals.DATA_ENV) or arrivals.DEFAULT_DATA_DIR) / "negotiation" / "state"
-
-
-def _saved_on_or_after(f: dict[str, Any], cutoff: dt.datetime) -> bool:
-    """Whether a file's ``dateCreated`` is at or after ``cutoff``. A file with
-    no readable creation time is taken as older (seeded), never as a flood."""
-    raw = str(f.get("created") or "").strip()
-    if not raw:
-        return False
-    try:
-        when = dt.datetime.fromisoformat(raw.replace("Z", "+00:00"))
-    except ValueError:
-        return False
-    if when.tzinfo is None:
-        when = when.replace(tzinfo=dt.timezone.utc)
-    return when >= cutoff
+    """The lane's persistent state on the volume (``state``): the arrivals
+    cursors, the per-document read attempts and the offers already handled."""
+    return state_mod.state_dir()
 
 
 def _dump(path: Path, obj: Any) -> None:
@@ -159,17 +144,9 @@ class NegotiationRun:
     @property
     def layout(self) -> Any:
         """The connector's layout tools, bound to this job's client and the
-        firm's authored negotiation design (the child cannot read the seat's
-        customer.yaml, so the lane stamps the design into job.json)."""
+        firm's authored negotiation design (``seat_view.bind_layout``)."""
         if self._layout is None:
-            from smokeball_connector import layout_tools
-            from smokeball_connector.layout_config import LayoutConfig
-
-            client = self.seat.client
-            layout_tools._client = lambda: client
-            design = self.job.negotiation_design
-            layout_tools.load_layout_config = lambda path=None: LayoutConfig(negotiation_design=design)
-            self._layout = layout_tools
+            self._layout = seat_view.bind_layout(self.seat, self.job.negotiation_design)
         return self._layout
 
     @property
@@ -200,32 +177,39 @@ class NegotiationRun:
         self.state.mkdir(parents=True, exist_ok=True)
         _dump(self.state / "attempts.json", value)
 
+    def _handled(self) -> dict[str, dict[str, list[dict[str, Any]]]]:
+        got = _load(self.state / state_mod.HANDLED, {})
+        return got if isinstance(got, dict) else {}
+
+    def _set_handled(self, handled: dict[str, Any], mid: str, mine: dict[str, list[dict[str, Any]]]) -> None:
+        """Keep the matter's handled offers only for the documents that stay
+        new; a document whose cursor moved on needs none."""
+        if not mine and mid not in handled:
+            return
+        if mine:
+            handled[mid] = mine
+        else:
+            handled.pop(mid, None)
+        self.state.mkdir(parents=True, exist_ok=True)
+        _dump(self.state / state_mod.HANDLED, handled)
+
+    def _remember(self, mine: dict[str, list[dict[str, Any]]], fid: str, plan: dict, tabs: list) -> None:
+        """Record what this read of the document settled: every offer to the
+        client it entered or announced (whatever its status: each got its
+        email, or was entered quietly), and each figure of ours that is on the
+        tab. A figure of ours that was not written is planned again."""
+        tokens = self._tokens(tabs)
+        got = list(mine.get(fid, []))
+        got += [state_mod.handled_entry(rec, False) for rec in plan["offers"]]
+        for rec in plan.get("others", []):
+            if rec.get("status") in ("written", "already_present"):
+                got.append(state_mod.handled_entry(rec, rows_mod.is_ours(rec["event"], tokens)))
+        if got:
+            mine[fid] = got
+
     # ---- one matter -------------------------------------------------------------
     def _tabs(self, mid: str) -> list[dict[str, Any]]:
-        got = self.layout.get_matter_layouts(mid, section="Negotiation Details")
-        if not isinstance(got, dict) or got.get("status") != "ok":
-            raise RuntimeError("the matter's Negotiation Details could not be read")
-        tabs = []
-        names: dict[int, str] | None = None
-        for item in got.get("items") or []:
-            view = item.get("negotiation") or {}
-            try:
-                pidx = int(item.get("parent_index") or 0)
-            except (TypeError, ValueError):
-                pidx = 0
-            name = str(item.get("description") or "")
-            if not name:
-                names = self._plaintiff_names(mid) if names is None else names
-                name = names.get(pidx, "")
-            tabs.append(
-                {
-                    "plaintiff_index": pidx,
-                    "name": name,
-                    "rows": view.get("rows") or [],
-                    "details": view.get("details"),
-                }
-            )
-        return tabs
+        return seat_view.tabs(self.layout, self.seat, mid, self.log)
 
     def _fetch(self, mid: str, f: dict[str, Any]) -> Path | None:
         """The document's bytes on the job's disk; a content duplicate resolves
@@ -233,24 +217,6 @@ class NegotiationRun:
         mdir = self.data / "m" / mid
         matter_pull.fetch_all(self.seat, mid, [matter_pull.target(f)], mdir, self.log)
         return matter_pull.resolve({r["id"]: r for r in read_jsonl(mdir / "pulled.jsonl")}, str(f["id"]))
-
-    def _plaintiff_names(self, mid: str) -> dict[int, str]:
-        """{plaintiff index: name} from the matter's Plaintiff contacts. A tab
-        carries no name of its own (the firm's data, 2026-10-10: a reader could
-        not tell which plaintiff an offer named). A failed read names no one."""
-        out: dict[int, str] = {}
-        try:
-            matter = self.seat.client.get(f"/matters/{mid}")
-            for i, p in enumerate(((matter or {}).get("items") or {}).get("Plaintiff") or []):
-                cid = ((p or {}).get("contact") or {}).get("id")
-                if cid:
-                    c = self.seat.client.get(f"/contacts/{cid}") or {}
-                    person, org = c.get("person") or {}, c.get("company") or c.get("organisation") or {}
-                    first_last = (person.get("firstName"), person.get("lastName"))
-                    out[i] = " ".join(x for x in first_last if x) or str(org.get("name") or "")
-        except Exception as exc:  # noqa: BLE001 - names help the reader; their absence never stops a matter
-            self.log(f"negotiation: plaintiff names could not be read ({type(exc).__name__})")
-        return out
 
     def _text(self, mid: str, f: dict[str, Any]) -> str:
         path = self._fetch(mid, f)
@@ -274,7 +240,7 @@ class NegotiationRun:
             entries = res.get("entries") or [] if isinstance(res, dict) else []
             if status == "written":
                 self.counts["rows_read_back"] += sum(1 for x in entries if x.get("status") == "written")
-            for rec in plan["offers"]:
+            for rec in [*plan["offers"], *plan.get("others", [])]:
                 if rec.get("plaintiff_index") != pidx or rec.get("status") != "to_write":
                     continue
                 if status in ("written", "nothing_to_write"):
@@ -292,7 +258,7 @@ class NegotiationRun:
                 for rec in plan["offers"]:
                     if rec.get("plaintiff_index") == pidx and rec.get("status") == "written":
                         rec["summary_stale"] = True
-        for rec in plan["offers"]:
+        for rec in [*plan["offers"], *plan.get("others", [])]:
             if rec.get("status") == "to_write":
                 rec.update(status="not_entered", reason="the tab could not be updated")
             if rec.get("status") == "possible_duplicate":
@@ -363,19 +329,6 @@ class NegotiationRun:
         self.state.mkdir(parents=True, exist_ok=True)
         _dump(self.state / "seed-quiet.json", {k: v for k, v in value.items() if v})
 
-    def _uncovered(self, mid: str) -> bool:
-        """True when no Negotiation Details tab on the matter holds an offer
-        and the Operator may write one: what the file says about offers has
-        never been entered. A failed read is NOT uncovered (never a flood)."""
-        try:
-            tabs = self._tabs(mid)
-        except Exception as exc:  # noqa: BLE001 - "could not look" must not read as "nothing there"
-            self.log(f"negotiation: a seeded matter's tabs could not be read ({type(exc).__name__})")
-            return False
-        if not tabs or not any(rows_mod.operator_kept(t) for t in tabs):
-            return False
-        return not any(r.get("offer_amount") or r.get("offer_date") for t in tabs for r in t["rows"])
-
     def _seed(self, mid: str, files: list[dict[str, Any]]) -> dict[str, str]:
         """A matter the lane has never seen. Files saved before
         ``seed_saved_before`` (all of them when it is unauthored) are what an
@@ -388,15 +341,13 @@ class NegotiationRun:
         files are read too, and their offers ENTERED QUIETLY: written to the
         tab, never emailed as new (they are not new; the firm has had them)."""
         self.counts["matters_seeded"] += 1
-        cutoff = self.job.seed_saved_before
-        handled = [f for f in files if cutoff is None or not _saved_on_or_after(f, cutoff)]
-        early = [f for f in handled if select(f)]
-        if early and self._uncovered(mid):
+        handled, early = seat_view.seed_split(
+            files, self.job.seed_saved_before, lambda: seat_view.uncovered(lambda: self._tabs(mid), self.log)
+        )
+        if early:
             quiet = self._quiet()
             quiet[mid] = sorted({*quiet.get(mid, []), *(str(f["id"]) for f in early)})
             self._set_quiet(quiet)
-            ids = {str(f["id"]) for f in early}
-            handled = [f for f in handled if str(f["id"]) not in ids]
         arrivals.commit(LANE, mid, handled, data=self.state)
         return arrivals.manifest_of(handled)
 
@@ -409,6 +360,8 @@ class NegotiationRun:
         new = [f for f in arrivals.new_since(files, prior) if select(f)]
         quiet = set(self._quiet().get(mid, []))
         failed: set[str] = set()
+        handled = self._handled()
+        mine: dict[str, list[dict[str, Any]]] = handled.get(mid) or {}
         if new and not self.stopped:
             tabs = self._tabs(mid)
             attempts = self._attempts()
@@ -418,6 +371,9 @@ class NegotiationRun:
                 try:
                     text = self._text(mid, f)
                     events = read_mod.read_document(self.doorway, doc, text, [r for t in tabs for r in t["rows"]], tabs)
+                    # A retry of a document kept new for a held row plans only
+                    # what it did not already enter or announce (``state``).
+                    events = state_mod.unhandled(events, mine.get(fid, []), self._tokens(tabs))
                     checked = offer_check.screen(self.doorway, doc, text, events, self._tokens(tabs), fid)
                 except limits_mod.LimitHold as exc:
                     self.stopped = exc.reason
@@ -440,6 +396,10 @@ class NegotiationRun:
                 plan["held"] = list(plan.get("held") or []) + checked["held"]
                 self._planned(matter, f, events, plan, tabs)
                 self._write(mid, plan, tabs)
+                self._remember(mine, fid, plan, tabs)
+                # Kept at once: a matter that fails after this document's
+                # notices went out must not announce them again on its retry.
+                self._set_handled(handled, mid, mine)
                 if self._hold(matter, f, doc, plan, attempts):
                     failed.add(fid)
                 for rec in plan["offers"]:
@@ -454,6 +414,7 @@ class NegotiationRun:
             self._set_attempts(attempts)
         elif new:
             failed.update(str(f["id"]) for f in new)
+        self._set_handled(handled, mid, {fid: got for fid, got in mine.items() if fid in failed})
         rows = [f for f in files if str(f.get("id")) not in failed]
         rows += [{"id": fid, "modified": prior[fid]} for fid in failed if fid in prior]
         arrivals.commit(LANE, mid, rows, data=self.state)
@@ -474,6 +435,7 @@ class NegotiationRun:
         for h in plan.get("held") or []:
             e = h["event"]
             rec = {
+                "matter_id": str(matter.get("id") or ""),
                 "matter_number": matter.get("number") or "",
                 "file_id": str(f.get("id")),
                 "file": doc["name"],

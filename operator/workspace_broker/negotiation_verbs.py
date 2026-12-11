@@ -33,11 +33,15 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from . import delivery_proof, page_store_meta
+from . import job_measures
+from . import delivery_proof, page_store_meta, run_meta
 from .broker_context import BrokerContext
+from .lane_take import LANE_HELD, PROGRESS, note_kind
 from .medchron_ledger import admins_from_customer_yaml
 from .negotiation_intake import (
     cron_row_live,
+    firm_domains,
+    firm_names,
     firm_words,
     matter_statuses,
     negotiation_design,
@@ -53,6 +57,7 @@ from .negotiation_ledger import (
     COUNT_FIELDS,
     SKILL_NAME,
     STATES,
+    RELEASE_EDGE,
     EnvelopeError,
     NegotiationLedger,
     SubmitRefused,
@@ -66,6 +71,24 @@ AUDIT_TYPES = {
     "failed": "NEGOTIATION_JOB_FAILED",
 }
 RESUME_AUDIT_TYPE = "NEGOTIATION_JOB_RESUME_REQUESTED"
+#: The release edge's own row (``RELEASE_EDGE``): the firm's workspace handed a job it took back to the
+#: lane gate's wait. Never NEGOTIATION_JOB_SUBMITTED: that is the slot's one submission.
+RELEASED_AUDIT_TYPE = "NEGOTIATION_JOB_RELEASED"
+#: Same-state notes that get rows of their own (2026-12-08), so the ops machine's pickup and the hourly
+#: work-health read a negotiation run's wait and progress from the audit ledger as they read the
+#: chronology's (``medchron_take``): the lane gate's note on a waiting run (``queued``, reason
+#: ``lane_unproven: <key>``), and a note while the firm's workspace runs it (``running``, a
+#: ``workrunner`` reason: its stage or its cost so far). Any other same-state record writes no row.
+LANE_HELD_AUDIT_TYPE = "NEGOTIATION_JOB_LANE_HELD"
+PROGRESS_AUDIT_TYPE = "NEGOTIATION_JOB_PROGRESS"
+
+
+def note_audit_type(state: str, fields: dict[str, Any], row: dict[str, Any]) -> str | None:
+    """The row a same-state record writes, or None (``lane_take.note_kind``, every lane's rule)."""
+    kind = note_kind("queued", state, fields, row)
+    return {LANE_HELD: LANE_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}.get(kind or "")
+
+
 if AUDIT_TYPES != AUDIT_TYPE:
     raise RuntimeError("negotiation_verbs.AUDIT_TYPES and negotiation_ledger.AUDIT_TYPE disagree")
 
@@ -176,7 +199,21 @@ class NegotiationVerbs:
         if full:
             month, cents = self.month_cents(str(request.get("exclude_job_id") or ""))
             out.update({"month": month, "month_cents": cents})
+            if request.get("settings") is True:
+                out["settings"] = self.seat_settings()
         return out
+
+    def seat_settings(self) -> dict[str, Any]:
+        """What the seat's negotiation commands read when no run is queued (a hold-and-check run of
+        given documents, ``jobs.negotiation.plan_by_workspace --files|--held``): the firm's own mail
+        domains, the authored negotiation design and the matter statuses watched. Root's view only."""
+        settings = settings_of(skill_entry(self.customer_yaml))
+        return {
+            "firm_domains": firm_domains(self.customer_yaml),
+            "firm_names": firm_names(self.customer_yaml),
+            "negotiation_design": negotiation_design(self.customer_yaml),
+            "matter_statuses": matter_statuses(settings),
+        }
 
     # -- submit ---------------------------------------------------------------
     def _submit(self, request: dict[str, Any], *, peer_uid: int | None, from_gateway: bool) -> dict[str, Any]:
@@ -203,6 +240,8 @@ class NegotiationVerbs:
                 "matter_statuses": matter_statuses(settings),
                 "negotiation_design": negotiation_design(self.customer_yaml),
                 "firm_words": firm_words(settings),
+                "firm_domains": firm_domains(self.customer_yaml),
+                "firm_names": firm_names(self.customer_yaml),
                 "seed_saved_before": seed,
                 "per_job_cap_usd": min(usd(settings, "per_job_cap_usd") or DEFAULT_PER_JOB_USD, monthly),
                 "monthly_budget_usd": monthly,
@@ -252,7 +291,7 @@ class NegotiationVerbs:
         if monthly is None:
             raise _Refused("the negotiation watch's monthly budget is not authored on this seat; nothing was queued")
         month, cents = self.month_cents()
-        if cents >= int(round(monthly * 100)):
+        if cents >= int(round(monthly * 100)) and not job_measures.lifted():  # the seat's limits.mode: proceed
             raise _Refused(f"this month's negotiation watch budget is spent ({month}); nothing was queued")
         return monthly, cents
 
@@ -265,9 +304,11 @@ class NegotiationVerbs:
             raise ValueError("negotiation_job_record requires job_id, a known state, and a fields object")
         fields = dict(fields)
         store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
+        run = run_meta.take(fields)  # audit-only: the run record (run_meta.py): the workspace's take, end, delivery
         row = self._db.record(job_id, state, dict(fields))
         ids = list(row.get("notice_ids") or [])
-        if row.get("prev_state") == state:
+        note = note_audit_type(state, fields, row) if row.get("prev_state") == state else None
+        if row.get("prev_state") == state and note is None:
             return {"ok": True, "job": NegotiationLedger.project(row), "notice_ids": ids}
         meta: dict[str, Any] = {
             "job_id": job_id,
@@ -278,7 +319,8 @@ class NegotiationVerbs:
             "notices": len(ids),
             **{k: row.get(k) for k in COUNT_FIELDS},
         }
-        self._audit(AUDIT_TYPES[state], page_store_meta.add(meta, store))
+        action = note or (RELEASED_AUDIT_TYPE if (row.get("prev_state"), state) == RELEASE_EDGE else AUDIT_TYPES[state])
+        self._audit(action, run_meta.add(page_store_meta.add(meta, store), run))
         return {"ok": True, "job": NegotiationLedger.project(row), "notice_ids": ids}
 
     def _resume(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -317,10 +359,14 @@ def negotiation_dispatch(
 
 __all__ = [
     "AUDIT_TYPES",
+    "LANE_HELD_AUDIT_TYPE",
+    "PROGRESS_AUDIT_TYPE",
+    "RELEASED_AUDIT_TYPE",
     "RESUME_AUDIT_TYPE",
     "VERBS",
     "NegotiationVerbs",
     "month_window",
     "negotiation_dispatch",
+    "note_audit_type",
     "slot_ref",
 ]

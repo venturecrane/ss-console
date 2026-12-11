@@ -168,4 +168,108 @@ def _every_lane_proven(request: pytest.FixtureRequest, monkeypatch: pytest.Monke
     monkeypatch.setattr(lane_proof, "admits", lambda *a, **k: True)
 
 
+#: The switches under which a test writes goldens rather than checks them.
+GOLDEN_WRITERS = (
+    "JOBS_GOLDENS_OUT",
+    "JOBS_WRITE_FILING_FROZEN",
+    "JOBS_WRITE_HOST_GOLDENS",
+    "JOBS_WRITE_KIT_GOLDENS",
+    "JOBS_WRITE_LANE_GOLDENS",
+    "JOBS_WRITE_LIFECYCLE_GOLDENS",
+    "JOBS_WRITE_WIRE",
+)
+
+
+class RequestBehindTheDoor:
+    """A drafting job whose request cannot be read while its door is open
+    (``request_additions.py``): an attorney's addition the daemon answers
+    ``applied`` must reach every decision the job takes from the request. Every
+    other attribute is the job's own."""
+
+    def __init__(self, job: Any) -> None:
+        object.__setattr__(self, "_job", job)
+
+    def __getattr__(self, name: str) -> Any:
+        job = object.__getattribute__(self, "_job")
+        if name == "request_text":
+            from jobs import request_additions
+
+            if not (Path(job.job_dir) / request_additions.DOOR).exists():
+                raise AssertionError(
+                    "a drafting stage read the request while its door was open: words the daemon answers "
+                    "'applied' after this never reach what it decided (close the door first: run._close_request)"
+                )
+        return getattr(job, name)
+
+
+@pytest.fixture(autouse=True)
+def _request_read_only_behind_the_door(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every DraftingRun a test builds or walks reads its request only behind a
+    closed door. The class of the 2026-12-04 review's DC1: a discovery set's plan
+    was frozen from the request before the door closed, so an attorney's "also
+    requests for admission" was told it reached the job and was never drafted.
+    The job is guarded while the run is built and while it walks, across every
+    end-to-end test in the suite; a test that calls one stage directly is not a
+    walk and reads freely. ReviseRun walks by its own ``_walk`` and closes its
+    door first (``test_drafting_door_in_the_walk.py``).
+
+    A golden writer stands it down: the goldens job lays this suite over the
+    merge-base tree to RECORD the base's behaviour (``bin/goldens/
+    integrity_families.OVERLAY``), and a guard that ended the base's walks would
+    record a failure the base never had. A writer asserts nothing; the suite run
+    on this tree is where the guard holds."""
+    if any(os.environ.get(k) for k in GOLDEN_WRITERS):
+        return
+    import contextvars
+
+    from jobs.drafting import run as run_mod
+
+    walking: contextvars.ContextVar[bool] = contextvars.ContextVar("walking", default=False)
+    load = run_mod.job_mod.load
+
+    def guarded_load(job_dir: Any) -> Any:
+        job = load(job_dir)
+        return RequestBehindTheDoor(job) if walking.get() else job
+
+    def scoped(fn: Any) -> Any:
+        def inner(self: Any, *a: Any, **k: Any) -> Any:
+            token = walking.set(True)
+            try:
+                if fn.__name__ == "_walk" and not isinstance(self.job, RequestBehindTheDoor):
+                    self.job = RequestBehindTheDoor(self.job)
+                return fn(self, *a, **k)
+            finally:
+                walking.reset(token)
+                if isinstance(self.__dict__.get("job"), RequestBehindTheDoor):
+                    self.job = object.__getattribute__(self.job, "_job")
+
+        inner.__name__ = fn.__name__
+        # The same dict: a test that sets a keyword default on the class's
+        # __init__ (test_paid_call_goldens.py: ``today``) still reaches it.
+        inner.__kwdefaults__ = fn.__kwdefaults__
+        return inner
+
+    monkeypatch.setattr(run_mod.job_mod, "load", guarded_load)
+    monkeypatch.setattr(run_mod.DraftingRun, "__init__", scoped(run_mod.DraftingRun.__init__))
+    monkeypatch.setattr(run_mod.DraftingRun, "_walk", scoped(run_mod.DraftingRun._walk))
+
+
 os.environ.setdefault("JOBS_TEST", "1")
+
+
+@pytest.fixture(autouse=True)
+def _demand_example(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The demand job takes its letter's format from the firm's own finished
+    demand in the library (``library_pick.pick_example``). A test about anything
+    else is given its own reference as that demand: it carries no letter's
+    lines, so the format it gives is the reference's own and the letter is
+    unchanged. A test marked ``real_demand_example`` reads the library."""
+    if request.node.get_closest_marker("real_demand_example"):
+        return
+    from jobs.demand import library_pick
+
+    def pick(run: Any) -> Path:
+        return run._reference or run.firm.input_path("house_reference")
+
+    # raising=False: the goldens job runs this conftest over the merge-base tree, which has none
+    monkeypatch.setattr(library_pick, "pick_example", pick, raising=False)

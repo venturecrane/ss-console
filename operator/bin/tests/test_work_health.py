@@ -125,22 +125,6 @@ def test_a_job_running_past_its_lane_limit_is_stuck():
     assert "201208" in items[0].what and "running" in items[0].what
 
 
-def test_a_case_file_job_is_read_and_held_to_its_own_lane_limit():
-    """FALSIFIER: drop CASEFILE from LANE_PREFIXES and a stuck case file job
-    is silence, never an item."""
-    rows = [
-        _job("CASEFILE", "SUBMITTED", NOW - timedelta(hours=7)),
-        _job("CASEFILE", "RUNNING", NOW - timedelta(hours=7) + timedelta(seconds=5)),
-    ]
-    items = wh.job_items(SEAT, rows, CFG, NOW)
-    assert _kinds(items) == ["job_stuck"] and "case file" in items[0].what
-    inside = [
-        _job("CASEFILE", "SUBMITTED", NOW - timedelta(hours=1)),
-        _job("CASEFILE", "RUNNING", NOW - timedelta(minutes=59)),
-    ]
-    assert wh.job_items(SEAT, inside, CFG, NOW) == []
-
-
 def test_a_job_running_inside_its_lane_limit_is_not_stuck():
     rows = [
         _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=1)),
@@ -210,6 +194,25 @@ def test_a_drafting_job_delivered_with_its_exhibits_held_is_listed_for_smd():
     assert delivered(None) == []
 
 
+def test_a_delivery_with_an_exhibit_hold_and_a_firm_rule_defect_names_both():
+    """Rule keeper R1 review R1-3: the ledger kept only a reason's first word, so
+    a firm rule's defect after an exhibit hold never reached the hourly mail.
+    Every known code it carries is kept (never the free text) and each is named."""
+    from bin.lib import work_health_drafting as triage
+
+    reason = "exhibit_hold: invented text; rule_unmet_conflict: rule_unmet_conflict 1, shared_sentence 2"
+    rows = [
+        _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=2), matter_number="201208"),
+        _job("DRAFTING", "DELIVERED", NOW - timedelta(hours=1), reason=reason),
+    ]
+    (held,) = [i for i in wh.job_items(SEAT, rows, CFG, NOW) if i.kind == "job_held"]
+    assert "(exhibit_hold rule_unmet_conflict)" in held.what and "invented" not in held.what
+    assert triage.CODE_STEPS["exhibit_hold"] in held.todo and triage.CODE_STEPS["rule_unmet_conflict"] in held.todo
+    # a firm rule left and nothing worse never pages
+    rows[1] = _job("DRAFTING", "DELIVERED", NOW - timedelta(hours=1), reason="rule_left: shared_sentence 1")
+    assert [i for i in wh.job_items(SEAT, rows, CFG, NOW) if i.kind == "job_held"] == []
+
+
 def test_a_bad_ending_answered_by_a_later_delivery_on_the_matter_drops_off():
     rows = [
         _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=3), job_id="A", matter_number="201208"),
@@ -267,7 +270,7 @@ def test_real_rows_a_job_delivered_only_after_hand_resumes_is_an_item():
     rows = _real_rows()
     now = datetime(2026, 11, 9, 17, 0, tzinfo=UTC)
     items = wh.job_items(SEAT, rows, CFG, now)
-    assert [i.kind for i in items] == ["job_hand_step"]
+    assert [i.kind for i in items] == ["job_hand_helped"]
     hand = items[0]
     assert _HAND_JOB in hand.key and _CLEAN_JOB not in hand.key
     assert "only after a person stepped in 10 times" in hand.what
@@ -283,7 +286,7 @@ def test_real_rows_the_clean_job_alone_is_no_item_and_the_hand_job_is_by_its_res
     assert clean and wh.job_items(SEAT, clean, CFG, now) == []
     # The resume rows alone make it a hand step: drop every FAILED row and it is still one.
     no_fail = [r for r in rows if not r["action_type"].endswith("_FAILED")]
-    assert [i.kind for i in wh.job_items(SEAT, no_fail, CFG, now)] == ["job_hand_step"]
+    assert [i.kind for i in wh.job_items(SEAT, no_fail, CFG, now)] == ["job_hand_helped"]
     # And with no resume and no bad ending, the same delivery is clean.
     straight = [r for r in no_fail if not r["action_type"].endswith("_RESUME_REQUESTED")]
     assert wh.job_items(SEAT, straight, CFG, now) == []
@@ -309,7 +312,7 @@ def test_a_delivery_after_the_lane_gate_hold_counts_as_a_hand_step():
         _job("MEDCHRON", "DELIVERED", NOW - timedelta(hours=1), job_id="M1"),
     ]
     items = wh.job_items(SEAT, rows, CFG, NOW)
-    assert [i.kind for i in items] == ["job_hand_step"] and "lane proof" in items[0].what
+    assert [i.kind for i in items] == ["job_hand_helped"] and "lane proof" in items[0].what
 
 
 def test_a_job_the_finisher_delivered_says_the_operator_finished_it():
@@ -324,7 +327,7 @@ def test_a_job_the_finisher_delivered_says_the_operator_finished_it():
         _job("DRAFTING", "DELIVERED", NOW - timedelta(minutes=50), job_id="D1", finished_by="operator"),
     ]
     items = wh.job_items(SEAT, rows, CFG, NOW)
-    assert [i.kind for i in items] == ["job_hand_step"]
+    assert [i.kind for i in items] == ["job_hand_helped"]
     assert "was finished by the Operator" in items[0].what and "person stepped in" not in items[0].what
     rows[-1] = _job("DRAFTING", "DELIVERED", NOW - timedelta(minutes=50), job_id="D1")
     assert "only after a person stepped in" in wh.job_items(SEAT, rows, CFG, NOW)[0].what
@@ -1077,7 +1080,7 @@ def test_a_proof_failure_after_a_released_hold_is_reported():
     ]  # fmt: skip
     # job_items sees a delivery that needed a hand (the release): that is its own
     # fact, the hand step, and never stands in for the proof failure below.
-    assert _kinds(wh.job_items(SEAT, rows, CFG, NOW)) == ["job_hand_step"]
+    assert _kinds(wh.job_items(SEAT, rows, CFG, NOW)) == ["job_hand_helped"]
     assert _kinds(proof.delivery_proof_items(SEAT, rows, CFG, NOW)) == ["job_failed"]
     # A hold AFTER the proof failure is the job's own line already: one line, not two.
     later = [*rows, _job("MEDCHRON", "HELD", NOW - timedelta(hours=7), job_id="J9", reason="update_held: x")]
@@ -1384,3 +1387,150 @@ def test_the_could_not_shortfall_is_not_listed_twice():
     }
     items, _ = src.shortfall_items(SEAT, [row], CFG, NOW, [])
     assert items == []
+
+
+# -- a lane SMD closed on purpose: the work runner takes it (2026-12-07) ---------------
+
+CHRON = "medical-chronology-maintainer"
+
+
+def test_a_job_waiting_on_a_revoked_lane_is_the_work_runners_not_a_proof_to_run():
+    """The firm's seat, 12:23 MST: a chronology waited on a lane revoked because the work
+    runner in the firm's workspace takes that kind, and the reading said "waiting on SMD's
+    proof run" with the proof command, the one act that would send it down the closed
+    route. FALSIFIER: drop the revoked check in ``job_items`` and this reads proof run."""
+    note = f"lane_unproven: {CHRON}"
+    fresh = [_job("MEDCHRON", "SUBMITTED", NOW - timedelta(minutes=20), job_id="M1", reason=note)]
+    assert wh.job_items(SEAT, fresh, CFG, NOW, revoked={CHRON}) == []  # the pickup has not had its hour yet
+    late = [_job("MEDCHRON", "SUBMITTED", NOW - timedelta(hours=2), job_id="M1", reason=note)]
+    items = wh.job_items(SEAT, late, CFG, NOW, revoked={CHRON})
+    assert _kinds(items) == ["job_held"]
+    assert "waiting for the work runner in the firm's workspace: medical-chronology-maintainer" in items[0].what
+    assert "ops-machine.md" in items[0].todo
+    assert "proof" not in items[0].what + items[0].todo and "lane-proof.sh" not in items[0].todo
+
+
+def test_a_drafting_job_on_a_revoked_lane_reads_from_the_seats_card():
+    rows = [_job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=3))]
+    card = {
+        "job_lane": "drafting",
+        "lane_key": "document-drafter.memo",
+        "event_at": (NOW - timedelta(hours=3) + timedelta(seconds=40)).isoformat(),
+    }
+    items = wh.job_items(SEAT, rows, CFG, NOW, None, [card], revoked={"document-drafter.memo"})
+    assert _kinds(items) == ["job_held"] and "waiting for the work runner" in items[0].what
+
+
+def test_a_job_the_workspace_took_is_not_waiting_on_a_proof():
+    """After the take the newest row is RUNNING with a ``workrunner`` reason: the job
+    runs in the firm's workspace. FALSIFIER: read any lane note in the job's history and
+    this running job reads "waiting on SMD's proof run"."""
+    rows = [
+        _job("MEDCHRON", "SUBMITTED", NOW - timedelta(minutes=50), job_id="M2"),
+        _job("MEDCHRON", "SUBMITTED", NOW - timedelta(minutes=49), job_id="M2", reason=f"lane_unproven: {CHRON}"),
+        _job("MEDCHRON", "RUNNING", NOW - timedelta(minutes=30), job_id="M2",
+             reason=f"workrunner: taken by the firm's workspace ({CHRON})"),
+    ]  # fmt: skip
+    for revoked in (set(), {CHRON}):
+        assert wh.job_items(SEAT, rows, CFG, NOW, revoked=revoked) == []
+
+
+@pytest.mark.parametrize("lane,key", [("MEDCHRON", CHRON), ("RECORDS", "matter-records")])
+def test_a_job_the_workspace_handed_back_waits_again(lane, key):
+    """The release writes ``*_JOB_RELEASED`` (never a second SUBMITTED). FALSIFIER: skip
+    that row and the job reads as the workspace's, running, long after it was handed back."""
+    took = f"workrunner: taken by the firm's workspace ({key})"
+    rows = [
+        _job(lane, "SUBMITTED", NOW - timedelta(hours=4), job_id="M3"),
+        _job(lane, "RUNNING", NOW - timedelta(hours=3), job_id="M3", reason=took),
+        _row(f"{lane}_JOB_RELEASED", NOW - timedelta(hours=2), job_id="M3", state="submitted", prev_state="running",
+             reason=f"lane_unproven: {key}"),
+    ]  # fmt: skip
+    items = wh.job_items(SEAT, rows, CFG, NOW, revoked={key})
+    assert _kinds(items) == ["job_held"]
+    assert f"waiting for the work runner in the firm's workspace: {key}" in items[0].what
+
+
+@pytest.mark.parametrize("note", ["MEDCHRON_JOB_LANE_HELD", "MEDCHRON_JOB_SUBMITTED"])
+def test_the_chronologys_lane_note_is_read_in_either_shape(note):
+    """The lane gate's note is MEDCHRON_JOB_LANE_HELD since 2026-12-07; a job already waiting on the seat
+    carries the SUBMITTED note written before. FALSIFIER: skip the new row and a waiting chronology reads as
+    a queued job past its limit, never as the work runner's or a proof to run."""
+    rows = [
+        _job("MEDCHRON", "SUBMITTED", NOW - timedelta(hours=2, minutes=1), job_id="M4"),
+        _row(note, NOW - timedelta(hours=2), job_id="M4", state="submitted", reason=f"lane_unproven: {CHRON}"),
+    ]
+    items = wh.job_items(SEAT, rows, CFG, NOW, revoked={CHRON})
+    assert _kinds(items) == ["job_held"]
+    assert f"waiting for the work runner in the firm's workspace: {CHRON}" in items[0].what
+    items = wh.job_items(SEAT, rows, CFG, NOW, revoked=set())
+    assert _kinds(items) == ["job_held"] and "waiting on SMD's proof run" in items[0].what
+
+
+def _retaken(at_take: datetime, delivered: bool) -> list[dict]:
+    """Submitted, the lane note, the take, a release, the take again (a PROGRESS row from submitted,
+    workspace_broker/medchron_take.py), and the delivery when ``delivered``."""
+    took = f"workrunner: taken by the firm's workspace ({CHRON})"
+    note = f"lane_unproven: {CHRON}"
+    rows = [
+        _job("MEDCHRON", "SUBMITTED", at_take - timedelta(hours=1), job_id="M5"),
+        _row("MEDCHRON_JOB_LANE_HELD", at_take - timedelta(minutes=50), job_id="M5", state="submitted", reason=note),
+        _row("MEDCHRON_JOB_RUNNING", at_take - timedelta(minutes=40), job_id="M5", state="running", reason=took),
+        _row("MEDCHRON_JOB_RELEASED", at_take - timedelta(minutes=30), job_id="M5", state="submitted",
+             prev_state="running", reason=note),
+        _row("MEDCHRON_JOB_PROGRESS", at_take, job_id="M5", state="running", prev_state="submitted", reason=took),
+    ]  # fmt: skip
+    if delivered:
+        rows.append(_row("MEDCHRON_JOB_DELIVERED", at_take + timedelta(minutes=30), job_id="M5", state="delivered"))
+    return rows
+
+
+def test_a_chronology_taken_again_after_a_release_reads_as_running():
+    """FALSIFIER: read the re-take's PROGRESS row as a moment only and the job reads as waiting for the
+    work runner while it runs, and is never flagged when it runs past its lane's limit."""
+    assert wh.job_items(SEAT, _retaken(NOW - timedelta(minutes=10), False), CFG, NOW, revoked={CHRON}) == []
+    late = wh.job_items(SEAT, _retaken(NOW - timedelta(hours=13), False), CFG, NOW, revoked={CHRON})
+    assert _kinds(late) == ["job_stuck"]
+
+
+def test_a_chronology_the_workspace_delivered_is_not_a_hand_step():
+    """The wait at a lane the seat closed FOR the workspace is the route, not a person stepping in. FALSIFIER:
+    count it and every chronology the workspace delivers reads "only after a person stepped in"."""
+    rows = _retaken(NOW - timedelta(hours=1), True)
+    assert wh.job_items(SEAT, rows, CFG, NOW, revoked={CHRON}) == []
+    open_lane = wh.job_items(SEAT, rows, CFG, NOW, revoked=set())  # a lane waiting on SMD's proof: a step
+    assert _kinds(open_lane) == [wh.HAND_HELPED] and "held for SMD's lane proof" in open_lane[0].what
+
+
+@pytest.mark.parametrize("note", ["MEDCHRON_JOB_LANE_HELD", "MEDCHRON_JOB_SUBMITTED"])
+def test_a_cleared_lane_note_ends_the_hold(note):
+    """Sequence D: an old-route chronology noted at its lane gate, the note cleared (reason "", the kind
+    proven again), then run. FALSIFIER: look past the clearing and the running job reads as held at the
+    lane gate, never as running or stuck."""
+
+    def rows(started: datetime) -> list[dict]:
+        return [
+            _job("MEDCHRON", "SUBMITTED", started - timedelta(minutes=20), job_id="M6"),
+            _row(note, started - timedelta(minutes=15), job_id="M6", state="submitted",
+                 reason=f"lane_unproven: {CHRON}"),
+            _row(note, started - timedelta(minutes=10), job_id="M6", state="submitted", reason=""),
+            _row("MEDCHRON_JOB_RUNNING", started, job_id="M6", state="running", reason=None),
+        ]  # fmt: skip
+
+    assert wh.job_items(SEAT, rows(NOW - timedelta(minutes=30)), CFG, NOW, revoked=set()) == []
+    assert _kinds(wh.job_items(SEAT, rows(NOW - timedelta(hours=13)), CFG, NOW, revoked=set())) == ["job_stuck"]
+
+
+def test_the_seats_authored_revocations_are_read_from_the_checkout(tmp_path):
+    from bin.lib import work_health_revoked as rv
+
+    (tmp_path / "seat-a").mkdir()
+    (tmp_path / "seat-a" / "lane-proofs.yaml").write_text(
+        "schema: 1\nlanes: {}\nrevoked:\n  - key: document-drafter.memo\n    why: closed\n    taken_by: workrunner\n"
+        "  - key: demand-letter-drafter\n    why: a defect, fix first\n"
+    )
+    # Only the work runner's: a lane closed for a defect reads as it always did.
+    assert rv.revoked_keys("seat-a", tmp_path) == {"document-drafter.memo"}
+    assert rv.revoked_keys("no-such-seat", tmp_path) == set()
+    firm = rv.revoked_keys(SEAT)  # the firm's own file, this checkout
+    assert {"document-drafter.memo", CHRON, f"{CHRON}.update_delivered"} <= firm

@@ -701,7 +701,7 @@ def test_condense_shortens_routine_entries_and_rejects_invented_citations(
     d.mkdir(parents=True)
     pre = "Prior Medical History\n\nOld history. (Exhibit 1 - p. 1)\n\n"
     second = LONG_PT.replace("02/03/2026", "02/05/2026")
-    (d / "entries_scoped_final.md").write_text(pre + "\n\n".join([MAJOR, LONG_PT, second]))
+    (d / "entries_final.md").write_text(pre + "\n\n".join([MAJOR, LONG_PT, second]))
     monkey = condense_stage.PAUSE_SECONDS
     condense_stage.PAUSE_SECONDS = 0
     try:

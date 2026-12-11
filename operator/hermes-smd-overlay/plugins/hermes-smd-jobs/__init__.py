@@ -211,8 +211,9 @@ def register(ctx: Any) -> None:
     except Exception as exc:  # never let worker launch break plugin registration
         logger.warning("hermes-smd-jobs: worker thread launch failed: %s", exc)
     # The skipped-cron session sweep (shared/cron_session_sweep.py): the empty
-    # sessions every gated cron fire leaves open are ended and deleted through
-    # Hermes' own APIs, a bounded pass every two hours, gateway process only.
+    # sessions every gated cron fire leaves (ended by Hermes as cron_suppressed
+    # since v1.0, then kept 90 days) are deleted through Hermes' own prune, a
+    # pass every two hours, gateway process only.
     try:
         from shared.cron_session_sweep import start_sweeper_thread
 

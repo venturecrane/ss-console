@@ -29,96 +29,19 @@ from dataclasses import dataclass
 import unicodedata
 from typing import Any
 
+from records_contract.internal import names_folder
+from records_contract.relate import _MONTHS, CREDENTIALS, STOP, _words, date_tokens, score, tokens
+from records_contract.whole import KIND as _KIND
+from records_contract.whole import names_whole, narrowed, text_matches
+from records_contract.whole import stem as _stem
+
 #: Files kept for a record before the tie-break (the job then keeps the best 3).
 TOP = 8
-STOP = frozenset(
-    "a an and any all as at by for from in into me my of on or our please send the their this to with records record "
-    "copy copies file files documents document notes note report reports visit visits every each attached attach "
-    "email emails".split()
-)
-CREDENTIALS = frozenset("md m d do psyd phd abpp atr bc faaos faoa dr np pa rn".split())
-_MONTHS = "january february march april may june july august september october november december".split()
 _WORD = re.compile(r"[a-z0-9]+")
-_MDY = re.compile(r"\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b")
-
-
-def _norm(token: str) -> str:
-    return token.lstrip("0") or "0" if token.isdigit() else token
-
-
-def tokens(text: Any) -> set[str]:
-    """Casefolded letter-or-digit runs, numbers without leading zeros."""
-    return {_norm(t) for t in _WORD.findall(str(text or "").casefold())}
-
-
-def date_tokens(dates: Any) -> set[str]:
-    """Each date's year, month (number, name, 3-letter name) and day."""
-    out: set[str] = set()
-    for d in dates if isinstance(dates, list) else [dates] if dates else []:
-        out |= tokens(d) - CREDENTIALS
-        for m, day, year in _MDY.findall(str(d)):
-            if 1 <= int(m) <= 12:
-                name = _MONTHS[int(m) - 1]
-                out |= {name, name[:3], _norm(m), _norm(day), year[-2:] if len(year) == 2 else year}
-    for name in list(out):
-        if name in _MONTHS:
-            out.add(name[:3])
-    return out
-
-
-def _words(rec: dict[str, Any]) -> tuple[set[str], set[str], set[str]]:
-    hints = rec.get("hints") or {}
-    provider = tokens(hints.get("provider")) - STOP - CREDENTIALS
-    dates = date_tokens(hints.get("dates") or hints.get("date"))
-    asked = tokens(rec.get("asked")) - STOP - CREDENTIALS - provider - dates
-    return provider, asked, dates
-
-
-def score(name: Any, rec: dict[str, Any]) -> int:
-    have = tokens(name)
-    provider, asked, dates = _words(rec)
-    return 2 * len(provider & have) + len(asked & have) + len(dates & have)
-
-
-#: Words a request can carry beside a file's own name and still mean the whole file.
-_WHOLE_EXTRA = frozenset("whole entire full complete copy attached attach pdf page pages pp folder".split())
 
 
 def is_pdf(row: dict[str, Any]) -> bool:
     return str(row.get("fileExtension") or "").strip().lower().lstrip(".") == "pdf"
-
-
-_PAGE_RANGE = re.compile(r"\bpages?\s+\d", re.I)
-#: Words that frame a file's name without narrowing it (2026-11-24, live: "the
-#: file named <name>.pdf on matter 900417" was cut to 4 pages because "named"
-#: and the matter number read as extra words).
-_FRAMING = frozenset("file named called titled entitled document folder pdf msg matter".split())
-#: "on matter 900417", "in matter no. 2026-PI-101", "matter #900417": the matter
-#: the request is about, never a part of the file.
-_MATTER_REF = re.compile(r"\bmatter\s+(?:no\.?\s*|number\s+|#\s*)?[\w./-]*\d[\w./-]*", re.I)
-_PAGE_COUNT = re.compile(r"\b(\d+)[\s-]pages?\b", re.I)
-
-
-def names_folder(rec: dict[str, Any], folder: Any) -> bool:
-    """Do the record's words name ``folder`` as a folder: its name followed by
-    the word "folder" ("from the Discovery folder")? Only then do the folder's
-    words frame a file's name (re-review of #4210: "the Banner ER records" is
-    the ER part of Banner.pdf, never Banner.pdf because it sits in a folder ER)."""
-    name = " ".join(_WORD.findall(str(folder or "").casefold()))
-    if not name:
-        return False
-    asked = " ".join(_WORD.findall(str(rec.get("asked") or "").casefold()))
-    return re.search(rf"\b{re.escape(name)} folder\b", asked) is not None
-
-
-def narrowed(rec: dict[str, Any]) -> bool:
-    """Does the record ask for a PART of a document: a date of service or a
-    page range in its hints, or a page range in its own words ("page 3 of",
-    "pages 12-14")? Only then is a found document cut to pages."""
-    hints = rec.get("hints") or {}
-    if hints.get("dates") or hints.get("date") or hints.get("pages"):
-        return True
-    return _PAGE_RANGE.search(str(rec.get("asked") or "")) is not None
 
 
 #: Our own and the firm's internal papers: never a record sent out, unless the
@@ -203,9 +126,6 @@ def internal(name: Any, rec: dict[str, Any], marks: Marks = NO_MARKS, folder: An
     return bool(marks.folders) and _internal_folder(rec, folder, tuple(marks.folders))
 
 
-#: Kinds of document: filler for scoring (:data:`STOP`), but "the MRI report"
-#: is not "the MRI records", so a name must carry them to BE the document.
-_KIND = frozenset("records record notes note report reports visit visits".split())
 #: Words a document's own name may carry beside the record's: a copy's state,
 #: the file type, articles.
 _AS_FILED = frozenset("copy final signed executed conformed scanned pdf msg a an the of".split())
@@ -252,35 +172,6 @@ def is_the_document(rec: dict[str, Any], name: Any, marks: Marks = NO_MARKS) -> 
     return names_the_document(rec, name, marks) and _document_words(rec) <= have and extra_words(rec, name) == 0
 
 
-def names_whole(rec: dict[str, Any], label: Any, folder: Any = "") -> bool:
-    """Does the record NAME the file called ``label`` (a file's name, or its
-    folder's), asking for the whole of it? Code, never a model: every word of
-    the label (stop words aside) is in the record's words, and the record asks
-    for nothing narrower: no date or page range in its hints, and no word
-    beyond the label's but stop words, "whole", "copy", "attached" and the
-    like, and a page count ("the 17-page declaration"). "the ER visit of 3/2
-    from the hospital records" names a part of a file, never the file.
-    Framing around the name is not narrowing: "the file named X.pdf on matter
-    900417", "the document called X", "file X.pdf from the Y folder" (the
-    file's own ``folder``)."""
-    if narrowed(rec):
-        return False
-    raw = str(rec.get("asked") or "")
-    counts = set(_PAGE_COUNT.findall(raw))  # "the 17-page declaration"
-    # Kinds of document count ("report" is not "records", 2026-12-03): "the
-    # MRI report" never names "MRI Records.pdf", nor "MRI.pdf" whole.
-    stop = STOP - _KIND
-    asked = {_stem(t) for t in tokens(_MATTER_REF.sub(" ", raw)) - stop - CREDENTIALS}
-    want = {_stem(t) for t in tokens(label) - stop - CREDENTIALS - {"pdf"}}
-    if not want - {_stem(k) for k in _KIND} or not want <= asked:  # a kind alone names nothing
-        return False
-    framed = {_stem(t) for t in tokens(folder) - stop - CREDENTIALS} if names_folder(rec, folder) else set()
-    extra = asked - want - _WHOLE_EXTRA - _FRAMING - framed
-    if extra and (extra - {t for t in extra if t.isdigit() and t in counts} or not asked & {"page", "pages"}):
-        return False
-    return True
-
-
 #: The kinds of matter file a record can be found in: a PDF, and an Outlook
 #: email, which the job turns into a PDF of its own (``emails.py``, 2026-11-24:
 #: an attorney's parent statements sat in 262 emails on the matter).
@@ -289,23 +180,6 @@ EXTENSIONS = frozenset({"pdf", "msg"})
 
 def extension(row: dict[str, Any]) -> str:
     return str(row.get("fileExtension") or "").strip().lower().lstrip(".")
-
-
-def _stem(token: str) -> str:
-    """A word without a plural ``s``, so "statements" meets "statement"."""
-    return token[:-1] if len(token) > 3 and token.endswith("s") and not token.endswith("ss") else token
-
-
-def text_matches(text: Any, rec: dict[str, Any]) -> int:
-    """How many of the record's words a text carries (an email's subject and
-    body, or a file's name), when it carries every one of them (plurals aside),
-    else 0. Code, no model: the candidates the page finder is then paid to read."""
-    provider, asked, dates = _words(rec)
-    want = {_stem(t) for t in provider | asked}
-    have = {_stem(t) for t in tokens(text)}
-    if not want or not want <= have:
-        return 0
-    return len(want) + len(dates & tokens(text))
 
 
 def rank(

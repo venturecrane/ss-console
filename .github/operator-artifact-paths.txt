@@ -38,3 +38,17 @@ operator/connectors/smokeball/**
 operator/requirements/jobs.txt
 operator/requirements/medchron.txt
 operator/requirements/connector-smokeball.txt
+
+# The work runner (2026-12-05, docs/plans/job-runner/piece-1-frame.md). It ships to
+# no seat until piece 2 gives it a publisher: listing it here keeps a change to it
+# from building a seat image meanwhile. The Dockerfile must not COPY it;
+# test_every_file_the_seat_image_copies_is_on_the_image_path_list would not catch
+# that, because an artifact path is allowed as a COPY source.
+operator/workrunner/**
+operator/workrunner_adapters/**
+operator/packs/**
+operator/ops-machine/finisher/**
+# The client workspaces' own scripts (operator/ops-machine/bin): installed on a workspace by
+# bin/ops-workspace update, never in a seat image. Listed for their tests (operator-substrate-paths.txt);
+# here so a change to one builds no seat image.
+operator/ops-machine/bin/**

@@ -290,8 +290,8 @@ def test_the_body_on_a_firms_file_carries_the_role_the_check_reads_and_the_firms
         styles=firm_file,
     )  # fmt: skip
     filed = docx.Document(str(path))
-    assert "SMD Body" in {p.style.name for p in filed.paragraphs if p.text.strip()}
-    assert filed.styles["SMD Body"].base_style.name == "Normal"
+    assert "Document Body" in {p.style.name for p in filed.paragraphs if p.text.strip()}
+    assert filed.styles["Document Body"].base_style.name == "Normal"
     assert filed.styles["Normal"].font.name == "Arial" and filed.styles["Normal"].font.size == Pt(10)
 
 
@@ -301,7 +301,7 @@ def test_the_chat_tools_render_on_a_firms_file_is_unchanged():
     from smokeball_connector.docx_format import render_document
 
     blob, _report = render_document("# I. Heading\n\nBody.", "memo", _firm_file())
-    assert "SMD Body" not in {s.name for s in docx.Document(io.BytesIO(blob)).styles}
+    assert "Document Body" not in {s.name for s in docx.Document(io.BytesIO(blob)).styles}
 
 
 # ---- 4. running-title words ------------------------------------------------------------------

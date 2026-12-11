@@ -40,7 +40,7 @@ from .. import firm_wording
 from ..demand import deliver, finalpass, quotefix, summarize
 from . import caption_stage, citefix, compose, converge, format_check, gate, nestquote, page_limits, pincheck, quote_end
 from . import base_lay, counts, firm_frame, library_pick, pleading, prerender, render, review as review_mod, sets
-from . import library_examples as examples
+from . import folder, library_examples as examples
 from . import grounding, notes as notes_mod, parties as parties_mod, settle as settle_mod, response_owned, unit_holds
 from . import amended, exhibit_index, exhibit_plan, exhibit_stage, repair_budget, repair_guard, served as served_mod
 from .meetconfer import memo as mc_memo
@@ -367,7 +367,9 @@ class Finish(FinishReview):
         if not self._is_done(u.stage("gate")):
             return self._gate_run(u, md)
         final = (u.data / FINAL).read_text(encoding="utf-8")
-        if rule_hook.gated(self, self._gate_json(u)):
+        # The manifest names what was filed: a resume after it never remakes a
+        # document against it (review F8: readback_mismatch, notes off the reason).
+        if self._is_done("manifest") or rule_hook.gated(self, self._gate_json(u)):
             return final
         # Gated by a release before the firm's-words check: done again on the
         # gated text, as a format repair reopens it (rulebook.hook.FIRM_CHECK).
@@ -461,7 +463,7 @@ class Finish(FinishReview):
         label = re.sub(r'[\\/:*?"<>|]', "", u.label) if u else ""
         draft = f"{self._title} - {label} - {self.job.matter_number} - {self.date_stamp}" if u and u.key else base
         return {
-            "folder": f"{self._title} {self.date_stamp} (Operator {self.job.job_id[-6:]})",
+            "folder": folder.folder_name(self._title, self.date_stamp, self.job.job_id),
             "draft": f"{draft}.docx",
             "notes": f"{base} - attorney notes.docx",
         }

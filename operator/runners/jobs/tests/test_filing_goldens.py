@@ -1,6 +1,6 @@
 """Every way of filing work into a firm's Smokeball, recorded from today's code.
 
-``goldens/filing/cells.json`` is the committed matrix: nine lanes (the filing
+``goldens/filing/cells.json`` is the committed matrix: eight lanes (the filing
 call each lane makes, ``filing_scenes.py``) by the endings below, each cell
 either recorded in ``goldens/filing/<lane>/<ending>.json`` or declared not
 applicable there with its reason. A cell missing from either side fails
@@ -262,7 +262,10 @@ def test_every_golden_cell_is_declared_and_recorded():
     want = {f"{lane}/{e}" for lane, e in CELLS} | {f"resume/{s}" for s in FROZEN}
     assert recorded == want
     assert {p.name for p in ROOT.glob("frozen-*.json")} == {f"frozen-{s['record']}.json" for s in FROZEN.values()}
-    assert set(ALLOWED) - {"_why"} <= want, "an allowed list names no cell"
+    gone = gk.removed("filing")
+    assert not gone & recorded, "a golden named removed is still on disk"
+    # ``cells`` names what a change drops from the matrix itself (cells.json).
+    assert set(ALLOWED) - {"_why", "cells"} - gone <= want, "an allowed list names no cell"
 
 
 @pytest.mark.parametrize("lane,ending", CELLS, ids=[f"{lane}/{e}" for lane, e in CELLS])

@@ -1,0 +1,88 @@
+"""The short Python programs the seat driver runs ON the seat (seat_calls.py), each printing one JSON
+document after the sentinel ``@@SEAT@@``. Kept apart from the calls that run them so each file stays
+small; they are data to seat_calls, never imported on the seat.
+"""
+
+LIBRARY_SCRIPT = """
+import base64, json, sys
+root = sys.argv[1] + "/library"
+kind = sys.argv[2]
+try:
+    doc = json.load(open(root + "/accepted.json"))
+except (OSError, ValueError):
+    print("@@SEAT@@" + json.dumps({"ok": True, "base": [], "examples": []}))
+    raise SystemExit
+def blob(e):
+    data = base64.b64encode(open(root + "/files/" + e["sha256"] + ".docx", "rb").read()).decode()
+    return {"data": data, "attorney": e.get("attorney"), "set_type": e.get("set_type"), "accepted_at": e.get("accepted_at")}
+mine = [e for e in doc.get("entries") or [] if isinstance(e, dict) and e.get("kind") == kind]
+base = [e for e in mine if e.get("contract") != "example"]
+examples = [e for e in mine if e.get("contract") == "example"]
+print("@@SEAT@@" + json.dumps({"ok": True, "base": [blob(e) for e in base], "examples": [blob(e) for e in examples]}))
+"""
+
+FILE_SCRIPT = """
+import json, os, sys
+from smokeball_connector.client import build_client_from_env
+mid, folder_id, folder_name, path, name = sys.argv[1:6]
+data = open(path, "rb").read()
+os.remove(path)  # first: whatever fails below, the draft's bytes do not stay in /tmp
+c = build_client_from_env()
+if not folder_id:
+    made = c.create_folder(mid, folder_name) or {}
+    folder_id = str(made.get("id") or made.get("folderId") or "")
+if not folder_id:
+    print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_folder"}))
+    raise SystemExit
+c.add_file(mid, name, data, folder_id=folder_id)
+print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": folder_id}))
+"""
+
+#: The matter's responsible attorney by name, the drafting lane's own read (form_letter_facts.responsible_attorney).
+ATTORNEY_SCRIPT = """
+import json, sys
+from smokeball_connector.client import build_client_from_env
+from smokeball_connector.form_letter_facts import responsible_attorney
+c = build_client_from_env()
+matter = c.get("/matters/" + sys.argv[1]) or {}
+print("@@SEAT@@" + json.dumps({"ok": True, "responsible_attorney": responsible_attorney(c, matter)}))
+"""
+
+#: One file's version id, folder, full name and whether it is deleted, read by id on the seat.
+META_SCRIPT = """
+import json, sys
+from smokeball_connector.client import build_client_from_env
+mid, fid = sys.argv[1:3]
+m = build_client_from_env().request("GET", "/matters/" + mid + "/documents/files/" + fid) or {}
+print("@@SEAT@@" + json.dumps({"ok": True, "version": str(m.get("versionId") or ""),
+    "folder_id": str((m.get("folder") or {}).get("id") or ""),
+    "name": str(m.get("name") or "") + str(m.get("fileExtension") or ""), "deleted": m.get("isDeleted") is not False}))
+"""
+
+#: A new version of one file, in place, handed the version, folder and name just read (compare and stop).
+VERSION_SCRIPT = """
+import json, os, sys
+from smokeball_connector.client import build_client_from_env
+mid, fid, version, folder, name, path = sys.argv[1:7]
+data = open(path, "rb").read()
+os.remove(path)
+build_client_from_env().add_file_version(
+    mid, fid, data, expected_version=version, expected_folder=folder, expected_name=name)
+print("@@SEAT@@" + json.dumps({"ok": True}))
+"""
+
+#: The request email's Graph id by its internetMessageId, read only. The index keeps the Graph id as
+#: ``vendor_message_id``, the column note_by_smd's own ``--recent`` lists as the Graph id.
+GRAPH_ID_SCRIPT = """
+import json, sqlite3, sys
+db, ref = sys.argv[1:3]
+try:
+    c = sqlite3.connect("file:" + db + "?mode=ro", uri=True, timeout=5.0)
+    row = c.execute(
+        "SELECT vendor_message_id FROM requests WHERE internet_message_id = ? AND internet_message_id != '' "
+        "ORDER BY received_at DESC LIMIT 1", (ref,)).fetchone()
+except sqlite3.Error:
+    print("@@SEAT@@" + json.dumps({"ok": False, "error": "index_unreadable"}))
+    raise SystemExit
+print("@@SEAT@@" + json.dumps({"ok": True, "graph_id": str(row[0] or "") if row else ""}))
+"""

@@ -35,7 +35,7 @@ from typing import Any, Callable
 import yaml
 
 from .. import config as config_mod, decision_rules, decisions, job as job_mod
-from ..dag import _visit_once_run
+from .. import dag_visits
 from ..probes import SYNTHETIC_FIRM
 from ...stages import (
     assemble,
@@ -236,9 +236,10 @@ def _seed_front(b: Build, sr: StageRun) -> None:
 def _back_half(b: Build, sr: StageRun) -> None:
     rd = b.slug_dir / "runs" / b.unit
     rd.mkdir(parents=True, exist_ok=True)
+    _run(b, sr, "visit_cut", dag_visits.visit_cut)  # the sample firm writes windows: records the form, cuts nothing
     (rd / "map-01.md").write_text(answer_key.map_text(b.plan), encoding="utf-8")
     for name, fn in (("repair_truncated", repair.run), ("assemble", assemble.run), ("merge", merge.run),
-                     ("visit_once", _visit_once_run), ("group", group.run),
+                     ("visit_check", dag_visits.visit_check), ("group", group.run),
                      ("filter", scope.run), ("exhibits", exhibits.run)):  # fmt: skip
         _run(b, sr, name, fn)
     # condense, answered: the authored entries are already the short form.

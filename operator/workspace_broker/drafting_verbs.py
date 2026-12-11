@@ -58,13 +58,14 @@ from pathlib import Path
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
+from . import job_measures
 from . import delivery_proof, drafting_additions, drafting_finish, drafting_progress, library_setup_verbs
-from . import drafting_lane_held, drafting_waiting, page_store_meta, smd_owed
+from . import drafting_lane_held, drafting_waiting, handover, page_store_meta, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
 from .drafting_intake import operator_library_number, resolve_request_graph_id
-from .drafting_route import EXHIBITS_BY_SMD, FILED_BY_SMD, SEVERAL_DRAFTS, RouteRefused, route
+from .drafting_route import EXHIBITS_BY_SMD, FILED_BY_SMD, SEVERAL_DRAFTS, WHICH_DELIVERY, RouteRefused, route
 from .drafting_threads import ThreadUnknown, graph_thread_of
 from .drafting_ledger import (
     ALLOWANCE_KEY,
@@ -192,10 +193,12 @@ REFUSAL_OUR_CODES = frozenset(
         REVISION_UNDERWAY,
         PARTLY_FILED,
     }
-) | {EXHIBITS_BY_SMD}
+) | {EXHIBITS_BY_SMD, WHICH_DELIVERY}
 #: SMD's hand work on filed documents (``drafting_route``): the refusal's sentence,
 #: which names job ids only, rides on the owed item so SMD sees which job.
-REFUSAL_HAND_CODES = frozenset({FILED_BY_SMD, SEVERAL_DRAFTS, EXHIBITS_BY_SMD, REVISION_UNDERWAY, PARTLY_FILED})
+REFUSAL_HAND_CODES = frozenset(
+    {FILED_BY_SMD, SEVERAL_DRAFTS, EXHIBITS_BY_SMD, WHICH_DELIVERY, REVISION_UNDERWAY, PARTLY_FILED}
+)
 #: The same request email already queued a job: not a refusal of the request.
 REFUSAL_DUPLICATE_CODE = "already_queued"
 REFUSAL_CODES = REFUSAL_FIRM_CODES | REFUSAL_OUR_CODES | {REFUSAL_DUPLICATE_CODE}
@@ -457,7 +460,7 @@ class DraftingVerbs:
             envelope = drafting_additions.with_carried_words(envelope, self._db.read(revise["prior_job_id"]))
         # A revision is the delivered draft finished as asked: no draft is
         # counted, so a spent allowance never blocks it (its spend is capped).
-        if revise is None and state["remaining"] <= 0:
+        if revise is None and state["remaining"] <= 0 and not job_measures.lifted():
             return refused(
                 f"this cycle's drafting allowance is spent ({state['used']} of {state['allowance']} in "
                 f"{state['cycle']}); nothing was queued",
@@ -581,6 +584,8 @@ class DraftingVerbs:
                 if isinstance(delivery.get(key), list):
                     meta[f"{key}_count"] = len(delivery[key])
         self._audit(AUDIT_TYPES[state], page_store_meta.add({**meta, **by}, store), row["matter_id"])
+        if state in ("held", "failed"):
+            handover.on_job_ended(self._db._db_path, row)  # an admitted stop, its reason on: a hand-over row
         drafting_waiting.run_after(self, row)
         return {"ok": True, "job": DraftingLedger.project(row)}
 

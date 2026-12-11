@@ -60,7 +60,6 @@ Ported from
 ``ss-console/operator/adapter/resolve_skill_pins.py``.
 """
 
-import copy
 import hashlib
 import logging
 import os
@@ -77,7 +76,6 @@ except ImportError as exc:  # pragma: no cover - import-time guard
         "PyYAML is required by bootstrap.translate; install with `pip install pyyaml`"
     ) from exc
 
-from bootstrap import plugin_selection
 from bootstrap.cron_materialize import (
     CronMaterializeError,
     CronStore,
@@ -86,6 +84,7 @@ from bootstrap.cron_materialize import (
 )
 from bootstrap.mcp_registry import MCP_CONNECTOR_REGISTRY
 from bootstrap.role_persona import RolePersonaError, load_role_persona
+from bootstrap.upstream_pins import pin_upstream_defaults
 from bootstrap.validate import validate_customer_yaml
 from shared import capabilities, output_checklist_rules, seat_config
 from shared.cron_containment import containment_active, containment_reason, sentinel_path
@@ -1001,7 +1000,8 @@ def _materialize_webhook_platform(
 
     A trusted front-door (overlay ``webhook_gate``) verifies the vendor's own
     signature header and forwards to Hermes' adapter on localhost signed with
-    the adapter's generic HMAC V2 (``shared/forward_signature.py``), so the
+    Standard Webhooks (``shared/forward_signature.py``; no route pins a
+    ``signature`` scheme, so the adapter accepts it), so the
     adapter re-verifies with this same secret. Returns ``{}`` when there are no routable connectors so
     configs for customers without inbound webhooks stay byte-identical.
     """
@@ -1586,14 +1586,17 @@ def _persona_config(
     # `max_concurrent_children` pins the v0.18 (v2026.7.1) fan-out cap of 3.
     # Hermes v0.20 raised the default to 10 (config_defaults.py:1865 @
     # v2026.8.18) and unified the async cap into it; a pin bump must not 3x the
-    # parallel-subagent cost ceiling as a side effect. `max_iterations` (50 ->
-    # 250 upstream) is deliberately NOT pinned: Hermes' config migration 36
-    # rewrites an explicit 50 back to 250 at every boot
-    # (hermes_cli/config_migrations.py:757-786 @ v2026.8.18), so pinning it would
-    # only produce a per-boot rewrite war; 250 is accepted and recorded in
-    # ss-console docs/runbooks/operator/hermes-v0.20-upgrade-plan.md.
+    # parallel-subagent cost ceiling as a side effect. `max_iterations: 250`
+    # (Hermes v1.0.1 promotion): v0.20 raised the per-child budget 50 -> 250,
+    # which we accepted unpinned (docs/runbooks/operator/hermes-v0.20-upgrade-plan.md);
+    # v1.0 removes the cap altogether (config_defaults.py delegation.max_iterations
+    # None, migration 57). An unlimited subagent has no cost ceiling, so the
+    # v0.22.5 value is pinned. Migration 57 rewrites a 250 only in a file
+    # stamped below version 57; this file carries no _config_version, which
+    # v1.0 treats as current-schema and gives only its legacy-key steps
+    # (hermes_cli/config_migrations.py), so the pin holds.
     escalation_model = (customer.get("escalation_model") or "").strip()
-    delegation: dict[str, Any] = {"max_concurrent_children": 3}
+    delegation: dict[str, Any] = {"max_concurrent_children": 3, "max_iterations": 250}
     if escalation_model:
         delegation["model"] = escalation_model
     config["delegation"] = delegation
@@ -1815,43 +1818,9 @@ def _persona_config(
     title_generation = _title_generation_pin(customer)
     if title_generation:
         config["auxiliary"] = {"title_generation": title_generation}
-    # Pins for upstream defaults that changed between Hermes v2026.9.14 and
-    # v0.22.5 (#3564), appended last for the same reason as the block above.
-    # plugins.load_timeout_seconds: 0. v0.22 gives every plugin's import and
-    #   register() a 10s deadline and skips a plugin that overruns it
-    #   (hermes_cli/plugins_loader.py). A 1 GB seat's cold plugin crawl takes
-    #   minutes (the 2026-09-01 incident measured about four), so the trust,
-    #   audit and inbound plugins could be skipped on a slow boot and the
-    #   activation gate would then refuse to serve. 0 loads inline with no
-    #   deadline, which is what v2026.9.14 did.
-    # sessions.auto_prune: true. v2026.9.14 pruned ended sessions past
-    #   retention_days (90) by default; v0.22.5 turns that off and, while the key
-    #   is unset, posts a "prune old sessions?" question to each served profile's
-    #   home channel when the disk holding state.db runs low
-    #   (gateway/run_housekeeping_disk.py). A seat has no one to answer it, and
-    #   its home channel can be a client's. The key keeps v2026.9.14's pruning
-    #   and asks nothing.
-    config["plugins"] = {
-        "load_timeout_seconds": 0,
-        **copy.deepcopy(plugin_selection.OVERLAY_SELECTION),
-    }
-    config["sessions"] = {"auto_prune": True}
-    # plugins.enabled / plugins.entries and security.allow_lazy_installs
-    # (ss-console#3564 re-promotion): the overlay is SELECTED here, in the file,
-    # instead of by `hermes plugins enable`. From v0.22 that command runs the
-    # package manager's admission, which commits an empty dependency generation
-    # under /opt/data/installs; every later hermes process then drops the venv's
-    # site-packages from sys.path, and the gateway booted without yaml, aiohttp,
-    # anthropic or the overlay's own packages (the reverted #3567, upstream
-    # NousResearch/hermes-agent#136015). The loader reads only this list
-    # (hermes_cli/plugins_discovery.py gate_manifest), and allow_lazy_installs:
-    # false stops any non-explicit dependency sync, read from the ACTIVE home's
-    # config (pm/install.py lazy_installs_allowed). See bootstrap/plugin_selection.py.
-    security = config.get("security")
-    config["security"] = {
-        **(security if isinstance(security, dict) else {}),
-        **copy.deepcopy(plugin_selection.SECURITY_PIN),
-    }
+    # Pins for upstream defaults that changed at the v0.22.5 (#3564) and v1.0.1
+    # promotions, appended last for the same reason as the block above.
+    pin_upstream_defaults(config)
 
     return config
 

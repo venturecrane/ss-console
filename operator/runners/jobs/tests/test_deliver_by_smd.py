@@ -117,9 +117,10 @@ def test_a_failed_job_becomes_delivered_with_the_record_the_next_update_reads(tm
     _deliver(d)
     assert [(s, sorted(f)) for _, s, f in broker.records] == [
         ("running", []),
-        ("delivered", ["cents", "covered", "delivery", "documents", "folder_id", "pages", "run"]),
+        ("delivered", ["cents", "covered", "delivery", "documents", "folder_id", "pages", "pages_debit", "run"]),
     ]
     fields = broker.records[-1][2]
+    assert fields["pages_debit"] is True  # every delivery recorded from 2026-12-07 debits its pages
     assert fields["folder_id"] == "folder-7" and fields["covered"] == RECORD["covered"]
     assert fields["delivery"]["files"][0]["file_id"] == "file-new"
     assert fields["delivery"]["replaced"] == {"file_id": "file-old"}
@@ -350,3 +351,67 @@ def test_notify_refuses_a_file_not_on_the_matter_today_and_writes_nothing(tmp_pa
     with pytest.raises(dbs.Refused, match=match):
         dbs.plan(d, JOB, json.loads(json.dumps(RECORD)), update=True, **_notify(rows))
     assert broker.records == [] and JOB not in d._wakes_pending()
+
+
+# -- an addition to a delivered job (2026-12-10) --------------------------------------------------------------
+#
+# A chronology the firm's workspace delivered reached the firm with no exhibits; SMD filed them by hand, and
+# this tool refused the job as already delivered, so the hand fix had no delivery record.
+
+ADDED = {
+    "folder_id": "folder-7",
+    "files": [
+        {"file_id": "ex-1", "name": "Exhibit 1 - Clinic - 03-04-2025 (Medical Records).pdf", "bytes": 900, "sha256": "c" * 64},
+        {"file_id": "ex-2", "name": "Exhibit 2 - Lab - 03-09-2025 (Medical Records).pdf", "bytes": 800, "sha256": "d" * 64},
+    ],
+    "exhibits": ["ex-1", "ex-2"],
+}  # fmt: skip
+DELIVERED_STATE = {"claimed": True, "state": "delivered", "finished_at": 1.0, "delivered_by": "workrunner"}
+
+
+def test_files_added_to_a_delivered_job_are_recorded_as_an_addition_to_its_delivery(tmp_path):
+    d, broker = _seat(tmp_path, row_state="delivered", state=dict(DELIVERED_STATE))
+    broker.rows[JOB]["folder_id"] = "folder-7"
+    p = dbs.plan_addition(d, JOB, json.loads(json.dumps(ADDED)), by="scott")
+    dbs.apply(d, p)
+    ((job, state, fields),) = broker.records
+    assert (job, state, sorted(fields)) == (JOB, "delivered", ["delivery_addition", "run"])
+    assert fields["delivery_addition"]["files"] == [{**f} for f in ADDED["files"]]
+    assert (
+        fields["delivery_addition"]["exhibits"] == ["ex-1", "ex-2"] and fields["delivery_addition"]["by"] == "smd:scott"
+    )
+    assert fields["run"]["event"] == "hand_delivery" and fields["run"]["by"] == "smd"
+    proven = [r for r in broker.proof_requests if r["action"] == "delivery_proof_record"]
+    assert [f["file_id"] for f in proven[0]["files"]] == ["ex-1", "ex-2"]
+    assert d._daemon_state(JOB) == DELIVERED_STATE  # no state, no wake, no email
+    assert p["email"] and "WILL" not in p["email"]
+
+
+def test_an_addition_needs_a_delivered_job_the_delivery_folder_and_who_filed_it(tmp_path):
+    d, _broker = _seat(tmp_path, row_state="failed")
+    with pytest.raises(dbs.Refused, match="only to a delivered job"):
+        dbs.plan_addition(d, JOB, json.loads(json.dumps(ADDED)), by="scott")
+    d, broker = _seat(tmp_path / "b", row_state="delivered", state=dict(DELIVERED_STATE))
+    broker.rows[JOB]["folder_id"] = "folder-other"
+    with pytest.raises(dbs.Refused, match="not the delivery's"):
+        dbs.plan_addition(d, JOB, json.loads(json.dumps(ADDED)), by="scott")
+    broker.rows[JOB]["folder_id"] = "folder-7"
+    with pytest.raises(dbs.Refused, match="--by"):
+        dbs.plan_addition(d, JOB, json.loads(json.dumps(ADDED)), by="workrunner")
+    with pytest.raises(dbs.Refused, match="exhibits"):
+        dbs.plan_addition(d, JOB, {**json.loads(json.dumps(ADDED)), "exhibits": ["not-added"]}, by="scott")
+
+
+def test_an_addition_is_written_only_with_the_dry_runs_digest(tmp_path, capsys):
+    d, broker = _seat(tmp_path, row_state="delivered", state=dict(DELIVERED_STATE))
+
+    def make(lane):
+        return dbs.plan_addition(lane, JOB, json.loads(json.dumps(ADDED)), by="scott")
+
+    assert dbs.run(d, make, dry_run=True, confirm=None, need_confirm=True, done="ok") == 0
+    assert broker.records == []
+    digest = dbs.plan_addition(d, JOB, json.loads(json.dumps(ADDED)), by="scott")["digest"]
+    assert dbs.run(d, make, dry_run=False, confirm="0" * 16, need_confirm=True, done="ok") == 2
+    assert broker.records == []
+    assert dbs.run(d, make, dry_run=False, confirm=digest, need_confirm=True, done="ok") == 0
+    assert [s for _j, s, _f in broker.records] == ["delivered"]

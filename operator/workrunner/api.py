@@ -1,0 +1,248 @@
+"""The only import surface for a plug-in: Ctx, the four outcomes, the check verdict, the ports.
+
+A step cannot end a job or summon a person. It returns one of four outcomes;
+the runner decides everything else (the order of steps, limits, cost, what is
+filed and sent, the words of every response, and when a person checks).
+
+Everything that crosses Ctx is JSON: a step's inputs, results, the requests it
+makes and the payloads it stages. The step runs in a child process and every
+Ctx call is one JSON line each way.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+# The shared agent loop: plug-in-side code that touches only Ctx, kept in this package so every
+# kind uses the one loop. agent.py imports this module only inside run_agent, so there is no cycle.
+from workrunner.agent import Tool, ToolError, run_agent
+from workrunner.ports.approver import Approver
+from workrunner.ports.client import ClientAnswers
+from workrunner.ports.clock import Clock
+from workrunner.ports.doorway import Doorway
+from workrunner.ports.errors import (
+    CostLimitReached,
+    LeaseLost,
+    LibraryUnavailable,
+    NotSupported,
+    ReceiverError,
+    StopRequested,
+    WorkDeferred,
+)
+from workrunner.ports.helper import Helper
+from workrunner.ports.kept import MAX_KEPT_BYTES, KeptRef
+from workrunner.ports.level import LevelPort
+from workrunner.ports.library import LibraryPort
+from workrunner.ports.model import Model, ModelReply
+from workrunner.ports.responder import Responder
+from workrunner.ports.worker import Worker, WorkerReply
+
+__all__ = [
+    "MAX_KEPT_BYTES",
+    "Approver",
+    "Ask",
+    "CheckVerdict",
+    "ClientAnswers",
+    "Clock",
+    "CostLimitReached",
+    "Ctx",
+    "Done",
+    "Doorway",
+    "Helper",
+    "KeptRef",
+    "LeaseLost",
+    "LevelPort",
+    "LibraryPort",
+    "LibraryUnavailable",
+    "LibraryView",
+    "Model",
+    "ModelReply",
+    "NeedHelp",
+    "NotSupported",
+    "Outcome",
+    "Plugin",
+    "ReceiverError",
+    "Responder",
+    "Retry",
+    "StopRequested",
+    "Worker",
+    "WorkDeferred",
+    "WorkerReply",
+    "Tool",
+    "ToolError",
+    "outcome_to_wire",
+    "run_agent",
+]
+
+
+@dataclass(frozen=True)
+class Done:
+    """The step's result, saved once and never paid for twice."""
+
+    result: Any
+
+
+@dataclass(frozen=True)
+class Retry:
+    """Run the step again. The attempt is counted against ``max_attempts``."""
+
+
+@dataclass(frozen=True)
+class Ask:
+    """Ask the client the question the kind declares under this code. The words are the declaration's."""
+
+    question_code: str
+
+
+@dataclass(frozen=True)
+class NeedHelp:
+    """Blocked: ask the ops workspace. ``stop_code`` is declared in ``[stops.<code>]``."""
+
+    stop_code: str
+    tried: str = ""
+
+
+Outcome = Done | Retry | Ask | NeedHelp
+
+
+@dataclass(frozen=True)
+class CheckVerdict:
+    ok: bool
+    detail: str = ""
+
+
+def outcome_to_wire(outcome: Outcome) -> dict[str, Any]:
+    if isinstance(outcome, Done):
+        return {"type": "done", "result": outcome.result}
+    if isinstance(outcome, Retry):
+        return {"type": "retry"}
+    if isinstance(outcome, Ask):
+        return {"type": "ask", "code": outcome.question_code}
+    if isinstance(outcome, NeedHelp):
+        return {"type": "need_help", "stop_code": outcome.stop_code, "tried": outcome.tried}
+    raise TypeError(f"a step returned {type(outcome).__name__}, not Done, Retry, Ask or NeedHelp")
+
+
+class LibraryView(Protocol):
+    """The client's library as a step sees it. Every document read is fingerprinted into the step's memo."""
+
+    def examples(self, document_kind: str) -> list[dict[str, Any]]: ...
+
+    def read(self, doc_id: str) -> dict[str, Any]: ...
+
+
+class Ctx(Protocol):
+    """What a step may touch. Each method is one round trip to the runner."""
+
+    library: LibraryView
+
+    def inputs(self) -> dict[str, Any]:
+        """Only the inputs the step declares in ``reads``."""
+        ...
+
+    def result_of(self, step_id: str) -> Any:
+        """The saved result of a step named in this step's ``after``; any other is refused."""
+        ...
+
+    def answer(self, question_code: str) -> str | None:
+        """The client's answer to this declared question, if one is held for the job."""
+        ...
+
+    def clearance(self) -> str | None:
+        """What the helper said when it cleared this step's obstacle, if it did."""
+        ...
+
+    def second_note(self) -> dict[str, Any] | None:
+        """The second agent's note for this step, while its newest clearance is the second agent's.
+
+        ``{"note": <words for the step's next run>, "held": [<kept files the runs it set aside left>]}``,
+        or None (no clearance, or a person's: a person's words never reach a brief this way).
+        """
+        ...
+
+    def saved(self) -> Any:
+        """What this step saved on an earlier attempt in this generation, or None."""
+        ...
+
+    def save(self, value: Any) -> None:
+        """Keep a value across attempts of this step (an agent's finished passes)."""
+        ...
+
+    def model(self, call_key: str, request: dict[str, Any]) -> ModelReply:
+        """The only path to the model. Reserves first; raises CostLimitReached at a limit.
+
+        A call whose key and request match a settled call replays it at no cost.
+        """
+        ...
+
+    def work(
+        self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int, max_cost_micros: int | None = None
+    ) -> dict[str, Any]:
+        """One whole agent run on a task, through the same cost choke point as ``model``.
+
+        ``reads`` are kept-file references, or ``{"source", "query", "as"}`` naming a Doorway read that
+        gives a path, laid out in the run's inputs folder. With ``max_cost_micros`` (one batch of a
+        many-run step), the run reserves that ceiling against the job's cap and allowance and the agent's
+        budget for it is the ceiling; without it, the run reserves the job's whole remaining room. Raises
+        CostLimitReached when the reservation does not fit. Returns ``{ok, files, files_refused, result,
+        usage_micros, error_code}``, ``files`` being kept references to what the run left in its out
+        folder. A run whose key and request match a settled one is replayed, never run again, except one
+        that ended ``usage_limit`` or ``no_time_left``: that is paid for, the call raises WorkDeferred
+        (the runner puts the job back in the queue, not as an attempt), and the next call runs again.
+        After help is cleared, the one run whose ending sent the step to help runs anew; the step's
+        other settled runs replay.
+        """
+        ...
+
+    def effect(self, key: str, target: str, payload: dict[str, Any]) -> None:
+        """Stage an outside act for when the step commits.
+
+        ``key`` names the act: its verb as declared in the step's ``effects``,
+        optionally followed by ``:<suffix>`` when the step makes two of one verb.
+        ``target`` says where in the receiver it goes.
+        """
+        ...
+
+    def read(self, target: str, query: dict[str, Any]) -> Any:
+        """What the client's system holds now, through the doorway."""
+        ...
+
+    def keep(self, name: str, data: bytes) -> KeptRef:
+        """Store bytes for this job and return their reference, written whole before it returns.
+
+        At most MAX_KEPT_BYTES. The same bytes kept twice are stored once.
+        """
+        ...
+
+    def scratch(self) -> str:
+        """An empty folder of this attempt's own, for a file too large to hold in memory; removed after it."""
+        ...
+
+    def keep_file(self, name: str, file: str) -> KeptRef:
+        """Keep a file the step wrote in its ``scratch()`` folder, by its name there, and return its reference.
+
+        The bytes never cross the pipe. At most MAX_KEPT_BYTES, refused by its size before it is read.
+        """
+        ...
+
+    def kept(self, ref: KeptRef) -> bytes:
+        """The bytes of a reference this job kept. Refused for another job's reference, or bytes that changed.
+
+        Not a source read: it adds nothing to the step's fingerprints (the sha256 already fixes the bytes).
+        """
+        ...
+
+    def should_pause(self) -> bool:
+        """True when the runner is releasing: return promptly. May raise StopRequested."""
+        ...
+
+    def now(self) -> float: ...
+
+
+class Plugin(Protocol):
+    """A kind's plugin.py: two module-level functions."""
+
+    def run_step(self, step_id: str, ctx: Ctx) -> Outcome: ...
+
+    def check_step(self, step_id: str, ctx: Ctx, result: Any) -> CheckVerdict: ...

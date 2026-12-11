@@ -14,7 +14,7 @@
  *  - bin/ops-finisher-tick wakes a stopped workspace, hands each candidate to
  *    the claim, and mails a held claim once through ops-triage's sender.
  */
-import { execFileSync, spawnSync } from 'node:child_process'
+import { type ChildProcess, execFileSync, spawn, spawnSync } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
@@ -39,7 +39,18 @@ const CLAIM = join(BIN, 'ops-finisher-claim')
 const SEAT = join(BIN, 'finisher-seat')
 
 const dirs: string[] = []
+const holders: ChildProcess[] = []
 afterEach(() => {
+  while (holders.length) holders.pop()!.kill('SIGKILL')
+  for (const d of dirs)
+    for (const pid of existsSync(join(d, 'bg-pids'))
+      ? readFileSync(join(d, 'bg-pids'), 'utf8').trim().split('\n')
+      : [])
+      try {
+        process.kill(Number(pid), 'SIGKILL')
+      } catch {
+        // already gone
+      }
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 const tmp = (p: string) => {
@@ -732,7 +743,9 @@ exit 99
 echo "$*" >> "$HOME/fly.log"
 ${tokenGate}case "$1 $2" in
   "machine list") ${listBody} ;;
-  "machine start") touch "$HOME/started" ;;
+  "machine start") touch "$HOME/started"
+    # A command that outlives the tick, as fly's background agent does.
+    [ -f "$HOME/spawn-child" ] && { sleep 30 </dev/null >/dev/null 2>&1 & echo $! >> "$HOME/bg-pids"; } ;;
   "ssh console") cmd="\${@: -1}"
     case "$cmd" in
       "echo finisher-awake") echo finisher-awake ;;
@@ -746,7 +759,7 @@ esac
     )
     for (const f of ['bin/ss-env', 'fakebin/fly']) chmodSync(join(home, f), 0o755)
     // ops-triage --mail sends through ss-env; the tick finds it beside itself.
-    for (const s of ['ops-finisher-tick', 'ops-triage'])
+    for (const s of ['ops-finisher-tick', 'ops-checkout-lib.sh', 'ops-triage'])
       symlinkSync(join(BIN, s), join(home, 'opsbin', s))
     const env: Record<string, string> = {}
     if (!opts.cleanEnv)
@@ -762,7 +775,8 @@ esac
       HOME: home,
       PATH: `${join(home, 'fakebin')}:${process.env.PATH ?? '/usr/bin:/bin'}`,
       OPS_WORKSPACES_JSON: join(home, 'ws.json'),
-      OPS_REPO: REPO_ROOT,
+      // Not the repo the test runs in: the tick brings OPS_REPO's checkout to origin's main.
+      OPS_REPO: join(home, 'repo'),
       OPS_FINISHER_SLEEP: '0',
     })
     const read = (f: string) =>
@@ -790,6 +804,58 @@ esac
     expect(t.log).not.toContain('has no Machine')
     expect(t.read('fly.log')).toContain('machine start m1 -a ops-acme-law')
     expect(t.log).toContain(`acme-law ${JOB_A} memo (unexpected): STARTED`)
+  })
+
+  it('while an earlier tick holds the lock it runs nothing and logs who holds it, stuck past 3 hours', async () => {
+    const t = setup({
+      cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tunexpected\n`,
+      report: '',
+    })
+    mkdirSync(join(t.home, 'state'))
+    const code = [
+      'import fcntl, os, sys, time',
+      'fd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT, 0o600)',
+      'fcntl.flock(fd, fcntl.LOCK_EX)',
+      'os.write(fd, f"{os.getpid()} {int(time.time()) - 4 * 3600}\\n".encode())',
+      'print("ready", flush=True)',
+      'time.sleep(60)',
+    ].join('\n')
+    const holder = spawn('python3', ['-c', code, join(t.home, 'state', 'finisher-tick.lock')], {
+      stdio: ['ignore', 'pipe', 'inherit'],
+    })
+    holders.push(holder)
+    await new Promise<void>((resolve) => holder.stdout.once('data', () => resolve()))
+    execFileSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick')], {
+      env: t.env,
+      stdio: 'pipe',
+    })
+    expect(t.read('logs/finisher-tick.log')).toMatch(
+      new RegExp(
+        `previous tick still running: lock held by pid ${holder.pid} since \\S+ \\(240 minutes\\), past the 180-minute bound`
+      )
+    )
+    expect(t.read('fly.log')).toBe('') // nothing woken
+  })
+
+  it('a command the tick started that outlives it does not hold the lock', () => {
+    // MUTATION: let the tick's commands inherit the lock (fd 9 of the shell, before 2026-12-09) and
+    // the leftover child holds it: every later tick logs "previous tick still running" and does nothing.
+    const t = setup({
+      cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tunexpected\n`,
+      report: '',
+    })
+    writeFileSync(join(t.home, 'spawn-child'), '')
+    const tick = () =>
+      execFileSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick')], {
+        env: t.env,
+        stdio: 'pipe',
+      })
+    tick()
+    expect(t.read('bg-pids').trim()).not.toBe('') // the child is still running
+    rmSync(join(t.home, 'started')) // stopped again, so the next tick starts it again
+    tick()
+    expect(t.read('logs/finisher-tick.log')).not.toContain('still running')
+    expect(t.read('fly.log').match(/machine start/g)).toHaveLength(2)
   })
 
   it('wakes the newest Machine, not the first listed (the workspace moved Machines 2026-12-02)', () => {
@@ -892,7 +958,7 @@ esac
         HOME: t.home,
         PATH: `${join(t.home, 'fakebin')}:${process.env.PATH ?? '/usr/bin:/bin'}`,
         OPS_WORKSPACES_JSON: join(t.home, 'ws.json'),
-        OPS_REPO: REPO_ROOT,
+        OPS_REPO: join(t.home, 'repo'),
         OPS_FINISHER_SLEEP: '0',
       },
       stdio: 'pipe',

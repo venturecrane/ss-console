@@ -30,13 +30,13 @@ OPERATOR = Path(__file__).resolve().parents[2]
 SCRIPT = OPERATOR / "templates" / "jobs-runtime.sh"
 DOCKERFILE = OPERATOR / "templates" / "Dockerfile"
 
-# The build-time import smoke, verbatim from the replaced RUN line (Dockerfile:712 at 84f47cbc2).
+# The build-time import smoke, from the replaced RUN line (Dockerfile:712 at 84f47cbc2), less the
+# case file lane's three modules (retired 2026-12-09).
 IMPORT_LIST = (
     "import jobs.daemon, jobs.stages.upload, jobs.demand_lane, jobs.demand.run, "
     "jobs.drafting_lane, jobs.drafting.run, jobs.negotiation_lane, jobs.negotiation.run, "
     "jobs.note_lane, jobs.note_by_smd, jobs.litigation_lane, jobs.litigation.run, "
-    "striprtf.striprtf, smokeball_connector.docx_format, docx, jobs.casefile_lane, jobs.casefile.run, "
-    "jobs.casefile.firm, records_contract.review_row, records_contract.batches, records_contract.facts, "
+    "striprtf.striprtf, smokeball_connector.docx_format, docx, records_contract.review_row, records_contract.batches, records_contract.facts, "
     "jobs.records_lane, jobs.records.run, jobs.records.firm"
 )
 
@@ -124,7 +124,7 @@ def test_connectors_runs_exactly_the_replaced_connector_loop(box: dict[str, Path
     assert _log(box) == [
         f"uv venv {v}",
         f"uv pip install --python {v}/bin/python --no-cache --no-config --require-hashes -r /app/requirements/connector-smokeball.txt",
-        f"uv pip install --python {v}/bin/python --no-cache --no-deps /app/connectors/_sdk /app/connectors/smokeball/",
+        f"uv pip install --python {v}/bin/python --no-cache --no-deps /app/connectors/_sdk /app/connectors/_contract /app/connectors/smokeball/",
         "chmod -R a+rX /opt/connectors",
     ]
 
@@ -156,7 +156,7 @@ def _expected_connector_lines() -> list[str]:
     return [
         f"uv venv {v}",
         f"uv pip install --python {v}/bin/python --no-cache --no-config --require-hashes -r /app/requirements/connector-smokeball.txt",
-        f"uv pip install --python {v}/bin/python --no-cache --no-deps /app/connectors/_sdk /app/connectors/smokeball/",
+        f"uv pip install --python {v}/bin/python --no-cache --no-deps /app/connectors/_sdk /app/connectors/_contract /app/connectors/smokeball/",
     ]
 
 
@@ -212,6 +212,6 @@ def test_the_dockerfile_runs_the_script_where_the_replaced_lines_ran() -> None:
         i for ln, i in at.items() if "gen-image-capabilities.py /app/image-capabilities.json" in ln
     )
     code = "\n".join(lines)
-    for gone in ("uv venv /opt/jobs", "/opt/connectors/${name}", "jobs.casefile.firm", "command -v antiword"):
+    for gone in ("uv venv /opt/jobs", "/opt/connectors/${name}", "jobs.records.firm", "command -v antiword"):
         assert gone not in code, f"the Dockerfile builds the job runtime itself again ({gone}); use jobs-runtime.sh"
     assert os.access(SCRIPT, os.R_OK)

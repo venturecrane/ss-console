@@ -65,13 +65,12 @@ def test_the_generated_python_reads_back_the_declaration() -> None:
     assert mod.JOB_LANES == tuple(lane.name for lane in decl.lanes)
     for name, _comment, value in gen.constants(decl):
         assert getattr(mod, name) == value, name
-    # Not vacuous: the declaration holds today's eight lanes and their columns.
+    # Not vacuous: the declaration holds today's seven lanes and their columns.
     assert set(mod.JOB_LANES) == {
         "medchron",
         "demand",
         "drafting",
         "litigation",
-        "casefile",
         "negotiation",
         "note",
         "records",
@@ -81,11 +80,11 @@ def test_the_generated_python_reads_back_the_declaration() -> None:
 
 @pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
 def test_the_shell_output_sources_and_answers() -> None:
-    script = f'. "{ROOT / gen.SHELL_REL}"; smd_lane_skill casefile; echo "$SMD_FIRM_INPUT_DIR_LANES"; smd_lane_skill nope || echo none'
+    script = f'. "{ROOT / gen.SHELL_REL}"; smd_lane_skill records; echo "$SMD_FIRM_INPUT_DIR_LANES"; smd_lane_skill nope || echo none'
     out = subprocess.run(  # noqa: S603 - a fixed bash argv sourcing the committed generated file
         ["bash", "-c", script], capture_output=True, text=True, check=True
     ).stdout.splitlines()
-    assert out == ["case-file-manager", "demand drafting litigation casefile records", "none"]
+    assert out == ["matter-records", "demand drafting litigation records", "none"]
 
 
 def _lanes_yaml(body: str) -> str:

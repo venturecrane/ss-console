@@ -13,7 +13,9 @@ reply verb's file path, and it is narrower than a send on purpose:
   ``msgraph_ops`` already applies), and not typed as anything but
   ``firm_staff`` in ``scope.outbound_roster``. A device redirect is refused.
   A copied participant of the request goes on the reply only if the same three
-  hold for them; anyone else is left off.
+  hold for them; anyone else is left off. A records reply (``asker_only``,
+  review item 3, 2026-12-09) copies nobody at all: it goes to the person who
+  asked alone.
 * **Bytes the broker hashed.** Each file is named by a handle into the broker's
   own spool (``attachment_intake``) and the sha256 the caller expects; the
   broker reads its copy and refuses unless its own hash is that one.
@@ -44,6 +46,7 @@ import yaml
 from . import agentmail_attachments, attachment_intake
 from .msgraph_redirect import _addresses, _create_draft, _discard, _read
 from .recipient_policy import RecipientPolicy, normalize_address
+from .same_origin_redirects import open_same_origin
 
 CONFIG_BLOCK = "matter_file_delivery"
 PDF_CONTENT_TYPE = "application/pdf"
@@ -139,7 +142,8 @@ def vet(customer_path: Path, spool: Path, payload: dict[str, Any]) -> list[tuple
 
 
 def people(customer_path: Path, policy: RecipientPolicy, sender: str, redirect: str, cc: list[str]) -> list[str]:
-    """The copies a files reply keeps, after refusing a sender who is not staff."""
+    """The copies a files reply keeps, after refusing a sender who is not staff. A records reply passes
+    none (``asker_only``): it goes to the person who asked alone."""
     if redirect:
         raise FilesRefused("matter files never go to a device's stand-in; reply to the person who asked")
     if not may_receive(customer_path, policy, sender):
@@ -172,7 +176,7 @@ def _raw_get(ops: Any, path: str) -> bytes:
         method="GET",
         headers={"Authorization": f"Bearer {ops._bearer(ops._read_credential_path, role='read')}"},
     )
-    opener = ops._opener or urllib.request.urlopen
+    opener = ops._opener or open_same_origin
     # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected - graph_base is https-checked by MsGraphOps and the path is built in this module
     with opener(request, timeout=60) as response:
         return response.read()

@@ -96,14 +96,16 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from . import msgraph_lookup, note_filed, note_identifiers
+from . import note_recipients as note_recipients_rule
 from .broker_context import BrokerContext
+from .fixed_wording import SLOT_FILE, SLOT_NAME
 from .msgraph_ops import MsGraphOps, MsGraphRefused, MsGraphTransportError
 from .note_ledger import AUDIT_TYPE, NEW_MESSAGE_REF_PREFIX, SKILL_NAME, NoteExists, NoteLedger, text_digest
 from .recipient_policy import authored_policy, normalize_address, sender_key
 from .reply_binding import RECENCY_DAYS
 from . import seat_config
 
-VERBS: tuple[str, ...] = ("note_preview", "note_record", "note_job_status")
+VERBS: tuple[str, ...] = ("note_preview", "note_record", "note_job_status", "note_send")
 MAX_TEXT = 2000
 MAX_APPROVER = 120
 MAX_SUBJECT = 200
@@ -111,6 +113,10 @@ MAX_MATTERS = 20
 RECIPIENTS_KEY = "scheduled_recipients"
 _RUN = re.compile(r"^\d{3,10}$")
 EM_DASH = "—"
+#: The reply matcher's slots (``fixed_wording.SLOT_NAME``, ``SLOT_FILE``): an
+#: approved note carrying one would let the send's word check accept other words
+#: in its place, so a note never carries them (critique fix 8, 2026-12-09).
+TEMPLATE_SLOTS = (SLOT_NAME, SLOT_FILE)
 _GRAPH_ID = re.compile(r"^[A-Za-z0-9=_-]{16,512}$")
 _JOB_ID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _ANCHOR_SELECT = "id,subject,body,toRecipients,ccRecipients"
@@ -154,6 +160,13 @@ def _text_checks(text: Any, approved_by: Any) -> tuple[str, str]:
         raise NoteRefused(f"the note is {len(text)} characters; a note is at most {MAX_TEXT}")
     if EM_DASH in text:
         raise NoteRefused("the note contains an em dash; this seat's mail carries none. Rewrite it without one")
+    slots = [s for s in TEMPLATE_SLOTS if s in text]
+    if slots:
+        raise NoteRefused(
+            "the note still holds the template placeholder "
+            + " and ".join(slots)
+            + "; write the real words in its place (nothing was recorded)"
+        )
     who = approved_by.strip() if isinstance(approved_by, str) else ""
     if not who or len(who) > MAX_APPROVER or "\n" in who:
         raise NoteRefused("approved_by must name who approved these exact words (one line)")
@@ -161,27 +174,17 @@ def _text_checks(text: Any, approved_by: Any) -> tuple[str, str]:
 
 
 def note_recipients(customer_path: Any) -> list[str] | None:
-    """The smd-note skill's authored ``settings.scheduled_recipients``,
-    canonical, or None when the yaml cannot be read. An unlisted or disabled
-    skill authors nobody."""
+    """Who a new-message note may reach (``note_recipients.authored``: the
+    seat-level ``scope.note_recipients`` when authored, else the smd-note
+    skill's ``settings.scheduled_recipients``), canonical, or None when the
+    yaml cannot be read."""
     from pathlib import Path
 
     try:
         doc = seat_config.load(Path(str(customer_path)), encoding="utf-8", on_missing="raise") or {}
     except Exception:  # noqa: BLE001 - unreadable config authors nobody, and says so
         return None
-    for persona in (doc.get("personas") or []) if isinstance(doc, dict) else []:
-        for skill in (persona or {}).get("skills") or []:
-            if not isinstance(skill, dict) or skill.get("name") != SKILL_NAME or skill.get("enabled") is not True:
-                continue
-            settings = skill.get("settings")
-            value = settings.get(RECIPIENTS_KEY) if isinstance(settings, dict) else None
-            if isinstance(value, str):
-                value = value.split(",")
-            if not isinstance(value, list):
-                return []
-            return [normalize_address(v) for v in value if isinstance(v, str) and normalize_address(v)]
-    return []
+    return note_recipients_rule.authored(doc)
 
 
 def _subject_check(subject: Any) -> str:
@@ -228,7 +231,9 @@ def _filed_of(raw: Any) -> list[dict[str, str]]:
 
 def _unproven(broker: BrokerContext, shas: list[str], thread: str) -> list[str]:
     """The shas no delivery proof of a job in ``thread`` carries (``note_filed``)."""
-    return note_filed.unproven(broker.audit_db_path, shas, thread)
+    if not shas:
+        return []
+    return note_filed.unproven(broker.audit_db_path, shas, thread, note_filed.mailbox_thread(_ops(broker)))
 
 
 def _thread_texts(ops: MsGraphOps, found: dict[str, str], policy: Any) -> list[str]:
@@ -270,7 +275,8 @@ def preview_new_message(
         raise NoteRefused(f"{to} is not a Named Administrator on this seat (scope.admins)")
     if to not in authored:
         raise NoteRefused(
-            f"{to} is not authored for a new-message note on this seat (the smd-note skill's settings.{RECIPIENTS_KEY})"
+            f"{to} is not authored for a new-message note on this seat (scope.{note_recipients_rule.SEAT_KEY}, or "
+            f"the smd-note skill's settings.{RECIPIENTS_KEY})"
         )
     subject = _subject_check(request.get("subject"))
     text, who = _text_checks(request.get("text"), request.get("approved_by"))
@@ -415,6 +421,10 @@ def preview_verb(
         p = preview(broker, request)
     except NoteRefused as exc:
         return _refusal(str(exc))
+    if request.get("send") is True:  # a preview for note_send: the row and the filing wait are read, not refused
+        from .note_send import for_send
+
+        return {"ok": True, "accepted": True, **p, **for_send(broker, p)}
     existing = ledger(broker).find(p["request_ref"], p["text"], _ledger_subject(p))
     if existing:
         return _refusal(f"{_already(p)} as note job {existing}", job_id=existing)
@@ -432,6 +442,36 @@ def _already(p: dict[str, Any]) -> str:
     return "these words were already recorded on that email"
 
 
+def audit_recorded(broker: BrokerContext, job_id: str, p: dict[str, Any], **extra: str) -> None:
+    """The one NOTE_JOB_RECORDED row: ids, the text's digest, the requester's
+    key, who approved it and the mode; never the text, the subject or a
+    matter's name (the audit record is a file the firm exports). ``extra``
+    names the verb that recorded it when that is not ``note_record``."""
+    if broker.ledger is None:
+        return
+    meta: dict[str, Any] = {
+        "job_id": job_id,
+        "text_digest": text_digest(p["text"]),
+        "requester_key": sender_key(p["sender"]),
+        "approved_by": p["approved_by"],
+        "cc_count": len(p["cc"]),
+        "mode": p["mode"],
+        **extra,
+    }
+    if p["mode"] == "new_message":
+        meta["matter_numbers"] = [m["number"] for m in p["matters"]]
+    broker.ledger.append(
+        {
+            "action_type": AUDIT_TYPE,
+            "actor": "workspace-broker",
+            "actor_role": "broker",
+            "skill_name": SKILL_NAME,
+            "matter_ref": None,
+            "metadata": json.dumps(meta, sort_keys=True, separators=(",", ":")),
+        }
+    )
+
+
 def record_verb(
     broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
 ) -> dict[str, Any]:
@@ -445,7 +485,10 @@ def record_verb(
             "confirm does not match a fresh preview of this note (the words, the email, its copy list or "
             "a matter changed since the dry run); run the dry run again and read it"
         )
-    unfiled = _unproven(broker, list(p.get("filed") or []), str(p.get("conversation_id") or ""))
+    try:
+        unfiled = _unproven(broker, list(p.get("filed") or []), str(p.get("conversation_id") or ""))
+    except note_filed.ThreadUnreadable as exc:
+        return _refusal(exc.reason())
     if unfiled:
         return _refusal(
             f"{len(unfiled)} document(s) the note cites as filed are not recorded as filed for a job in this "
@@ -463,35 +506,7 @@ def record_verb(
         )
     except NoteExists as exc:
         return _refusal(f"{_already(p)} as note job {exc.job_id}", job_id=exc.job_id)
-    if broker.ledger is not None:
-        broker.ledger.append(
-            {
-                "action_type": AUDIT_TYPE,
-                "actor": "workspace-broker",
-                "actor_role": "broker",
-                "skill_name": SKILL_NAME,
-                "matter_ref": None,
-                "metadata": json.dumps(
-                    {
-                        "job_id": job_id,
-                        "text_digest": text_digest(p["text"]),
-                        "requester_key": sender_key(p["sender"]),
-                        "approved_by": p["approved_by"],
-                        "cc_count": len(p["cc"]),
-                        "mode": p["mode"],
-                        # Numbers only, never a matter's name: the audit
-                        # record is a file the firm exports.
-                        **(
-                            {"matter_numbers": [m["number"] for m in p["matters"]]}
-                            if p["mode"] == "new_message"
-                            else {}
-                        ),
-                    },
-                    sort_keys=True,
-                    separators=(",", ":"),
-                ),
-            }
-        )
+    audit_recorded(broker, job_id, p)
     return {
         "ok": True,
         "accepted": True,
@@ -521,6 +536,7 @@ __all__ = [
     "MAX_TEXT",
     "VERBS",
     "NoteRefused",
+    "audit_recorded",
     "ledger",
     "note_recipients",
     "preview",

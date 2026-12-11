@@ -40,13 +40,19 @@ SET_CLASSES = frozenset({SET_CLASS, "discovery_set"})
 MAX_UNITS = LANE_REVISE_MAX_UNITS["drafting"]
 #: The jobs read back per matter: every delivery of the class a thread can hold.
 MAX_JOBS = 50
-#: A served set's label words -> its type, the runner's ``served.SET_TYPES``.
+#: A served set's label words -> its type, the runner's ``served.SET_TYPES``. The
+#: short names are the firm's own ("the amended RFA responses", 2026-12-08).
 _NAMES = (
-    (re.compile(r"form\s+interrogator", re.I), "form_interrogatories"),
-    (re.compile(r"special\s+interrogator", re.I), "special_interrogatories"),
-    (re.compile(r"production", re.I), "requests_for_production"),
-    (re.compile(r"admission", re.I), "requests_for_admission"),
+    (re.compile(r"form\s+interrogator|\bfrogs?\b", re.I), "form_interrogatories"),
+    (re.compile(r"special\s+interrogator|\bsrogs?\b", re.I), "special_interrogatories"),
+    (re.compile(r"production|\brfpd?s?\b", re.I), "requests_for_production"),
+    (re.compile(r"admission|\brfas?\b", re.I), "requests_for_admission"),
 )
+
+
+def set_types_named(text: str) -> set[str]:
+    """Every kind of served set a text names (an email may name several)."""
+    return {kind for pat, kind in _NAMES if pat.search(text or "")}
 
 
 def set_type_of(name: str, served_rows: list[Any]) -> str:
@@ -104,4 +110,63 @@ def collect(
     return block, ""
 
 
-__all__ = ["MAX_JOBS", "MAX_UNITS", "SET_CLASS", "SET_CLASSES", "collect", "set_type_of"]
+#: A filed file that is not a set's document: an exhibit PDF and the old lane's index of them.
+EXHIBIT_ROLES = ("exhibit", "exhibit_index")
+
+
+def exhibit_files(db: Any, delivered: list[dict[str, Any]], job_ids: set[str]) -> list[dict[str, Any]]:
+    """Every exhibit file the named deliveries filed, by file id, the newest proof of each
+    kept (``delivered`` is newest first), for a revision the firm's workspace makes: it lays
+    them out with the sets and changes them and their index itself (``seat_revise``)."""
+    out: dict[str, dict[str, Any]] = {}
+    for row in delivered:
+        if str(row["id"]) not in job_ids:
+            continue
+        for f in db.proven_files(row["id"]) or []:
+            if f.get("role") in EXHIBIT_ROLES and f["file_id"] not in out:
+                keep = {k: f[k] for k in ("file_id", "name", "size", "sha256", "role")}
+                out[f["file_id"]] = keep | {"prior_job_id": str(row["id"]), "folder_id": str(row["folder_id"])}
+    return list(out.values())
+
+
+def _filed_kinds(row: dict[str, Any]) -> set[str]:
+    try:
+        files = (json.loads(row.get("delivery_json") or "{}") or {}).get("files") or []
+    except (TypeError, ValueError):
+        return set()
+    return {k for f in files if isinstance(f, dict) for k in set_types_named(str(f.get("name") or ""))}
+
+
+def every_filed(
+    db: Any, delivered: list[dict[str, Any]], block: dict[str, Any], kinds: frozenset[str] | None
+) -> tuple[dict[str, Any] | None, str]:
+    """A change asked of KINDS of paper ("correct all RFP, RFA and SROG", 2026-12-08) reaches every
+    filed paper of those kinds on the matter, whichever request filed it and in whichever thread,
+    SMD's hand deliveries included, each by its file id (the newest copy); ``kinds`` None is every
+    paper of the class. They are added to the thread's own units, never in place of them: which
+    units the instruction touches is the runner's reading (``set_units.in_scope``). The thread's
+    prior job, folder and notes are kept. (None, job id) when one cannot be identified."""
+
+    def holds(row: dict[str, Any]) -> bool:
+        return kinds is None or bool(_filed_kinds(row) & kinds)
+
+    wide, bad = collect(db, delivered, holds)
+    if wide is None:
+        return (None, bad) if bad else (block, "")
+    have = {u["file_id"] for u in block["units"]}
+    more = [u for u in wide["units"] if u["file_id"] not in have and (kinds is None or u["set_type"] in kinds)]
+    return {**block, "units": [*block["units"], *more]}, ""
+
+
+__all__ = [
+    "EXHIBIT_ROLES",
+    "MAX_JOBS",
+    "MAX_UNITS",
+    "SET_CLASS",
+    "SET_CLASSES",
+    "collect",
+    "every_filed",
+    "exhibit_files",
+    "set_type_of",
+    "set_types_named",
+]

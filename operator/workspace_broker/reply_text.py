@@ -23,7 +23,7 @@ reading rule is ``logic_in_code``'s, and it is read fresh on every call).
   the bind carries any text (the model reads tool results, so a key there could
   change what it writes), and the send renders on the broker side only, sends the
   model's words and records whether they differed. The one exception is what refused before this
-  switch existed: a held litigation or case file reply has been refused other
+  switch existed: a held litigation reply has been refused other
   words since the 2026-10-24 incident, and observing must not reopen that.
 
 A DRAFTING JOB'S REPLY IS SENT IN CODE ON EVERY SEAT (2026-11-05, A&P,
@@ -44,6 +44,7 @@ from typing import Any, Callable
 
 from .broker_context import BrokerContext
 from .logic_in_code import FIXED_WORDING, load_switch
+from .medchron_take import reply_in_code
 
 logger = logging.getLogger(__name__)
 
@@ -60,8 +61,12 @@ def code_sent(kind: str, row: dict[str, Any] | None) -> bool:
     """Whether this job's reply is sent in the broker's words whatever the seat's
     switch says: a ``CODE_SENT_KINDS`` kind, or SMD's redo of a delivered
     chronology (``medchron_redo``, 2026-12-02), whose reply is one fixed sentence
-    with measured page counts that no model may reword."""
-    return kind in CODE_SENT_KINDS or (kind == "medchron_job" and bool(row) and bool((row or {}).get("redo_of")))
+    with measured page counts that no model may reword; or (2026-12-07) a
+    chronology the work runner delivered from the firm's workspace
+    (``medchron_take.reply_in_code``), new or update."""
+    if kind in CODE_SENT_KINDS:
+        return True
+    return kind == "medchron_job" and bool(row) and (bool((row or {}).get("redo_of")) or reply_in_code(row))
 
 
 def wording_reads(broker: BrokerContext, kind: str, row: dict[str, Any]) -> dict[str, Any]:

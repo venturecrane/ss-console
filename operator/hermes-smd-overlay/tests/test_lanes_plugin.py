@@ -172,9 +172,6 @@ def test_the_three_tools_register_function_shaped_and_require_the_socket():
         # The litigation status job's two (litigation.py).
         "litigation_job_submit",
         "litigation_job_status",
-        # The Case File Manager's two (casefile.py); its apply has no tool.
-        "casefile_job_submit",
-        "casefile_job_status",
         # The negotiation watch's one (negotiation.py): scheduled only, no submit.
         "negotiation_job_status",
         # An SMD note's one (note.py): root records the note, no submit.
@@ -359,6 +356,9 @@ def test_medchron_jobs_runtime_read_projects_rows(broker):
     assert "work_digest" in runtime_read._MEDCHRON_JOBS_COLUMNS
     # A redo's pages are left out of the firm's use by this column.
     assert "redo_of" in runtime_read._MEDCHRON_JOBS_COLUMNS
+    # A delivery recorded to debit its pages at any cents: without it the console would leave a
+    # subscription chronology's pages out of the firm's use.
+    assert "pages_debit" in runtime_read._MEDCHRON_JOBS_COLUMNS
     sent(broker.requests, "medchron_job_list")
 
 
@@ -554,7 +554,6 @@ def test_every_tool_has_exactly_one_lane_owner_and_every_lane_is_a_job_lane():
         **plugin.litigation.TOOLS,
         **plugin.negotiation.TOOLS,
         **plugin.note.TOOLS,
-        **plugin.casefile.TOOLS,
         **plugin.records.TOOLS,
     }
     assert set(owners) == set(every), "a tool with no lane owner"

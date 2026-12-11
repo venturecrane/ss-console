@@ -287,8 +287,8 @@ resolves the template itself, the same way every time; you never pick one). With
 no such file, or no `document_class`, nothing is made and the refusal is "Not
 made here: SMD will prepare this one."; reply only "Let me look into that. I'll
 reply in this thread.", never a substitute note. The firm's template carries the
-typography: letterhead, fonts, spacing, the named styles `SMD Body`, `SMD Item
-Label`, `SMD Item Text`, `SMD Heading 1-3`, `SMD Caption`, `SMD Signature`.
+typography: letterhead, fonts, spacing, the named styles `Document Body`, `Item
+Label`, `Item Text`, `Document Heading 1-3`, `Case Caption`, `Signature Block`.
 Nothing you write chooses a font, a margin, or a spacing.
 
 **Which of the firm's edits reach the next draft is per-element, and

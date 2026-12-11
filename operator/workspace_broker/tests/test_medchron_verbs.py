@@ -190,8 +190,8 @@ def _deliver(v, job_id, **fields):
     call(v, "medchron_job_record", peer_uid=ROOT, job_id=job_id, state="delivered", fields=fields)
 
 
-def test_allowance_counts_the_cycles_pages_and_submit_stops_at_the_crossing(verbs):
-    v, _, _ = verbs
+def test_allowance_counts_the_cycles_pages_and_a_spent_allowance_still_takes_the_request(verbs):
+    v, _, queue = verbs
     a = call(v, "medchron_allowance")
     assert (a["allowance"], a["used"], a["remaining"], a["authored"]) == (1000, 0, 1000, True)
     assert a["unit"] == "pages" and a["pages_used"] == 0 and a["cents_used"] == 0
@@ -208,9 +208,15 @@ def test_allowance_counts_the_cycles_pages_and_submit_stops_at_the_crossing(verb
     r = call(v, "medchron_job_submit", envelope=second)
     assert r["accepted"] and r["allowance_remaining_pages"] == 400 and r["unit"] == "pages"
     _deliver(v, r["job_id"], documents=45, pages=450, cents=100)
+    # Used above the allowance (1,050 of 1,000): nothing goes negative, and the
+    # request is accepted with 0 pages left, so the runner holds it on the page
+    # allowance before anything is read, for SMD to approve the overage the firm
+    # agreed to or decline it (the Captain, 2026-12-05: never a refusal).
+    a = call(v, "medchron_allowance")
+    assert (a["used"], a["remaining"]) == (1050, 0)
     r = call(v, "medchron_job_submit", envelope=third)
-    assert r["accepted"] is False
-    assert "page allowance is spent (1,050 of 1,000 pages in" in r["reason"]
+    assert r["accepted"] is True and r["allowance_remaining_pages"] == 0
+    assert json.loads((queue / f"{r['job_id']}.json").read_text())["allowance_remaining_pages"] == 0
 
 
 def test_submit_refuses_when_no_allowance_is_authored(verbs, tmp_path):
@@ -275,6 +281,76 @@ def test_a_job_debits_the_month_whenever_it_recorded_cents(verbs):
     call(v, "medchron_job_record", peer_uid=ROOT, job_id=free, state="held", fields={"pages": 9_000, "cents": 0})
     a = call(v, "medchron_allowance")
     assert a["used"] == 150 and a["cents_used"] == 440  # a ZERO-CENT hold does NOT debit
+
+    # A hold never carries the page-debit flag: the recorder sets it on a delivery only.
+    with pytest.raises(ValueError, match="only on a delivered row"):
+        call(v, "medchron_job_record", peer_uid=ROOT, job_id=free, state="held",
+             fields={"pages": 9_000, "cents": 0, "pages_debit": True})  # fmt: skip
+    assert call(v, "medchron_allowance")["used"] == 150
+
+    # A delivery recorded before 2026-12-07 at zero cents carries no flag: it counts exactly as it did.
+    _deliver(v, free, pages=400, cents=0, documents=12, folder_id="f-old")
+    a = call(v, "medchron_allowance")
+    assert a["used"] == 150 and a["cents_used"] == 440
+
+    # A chronology read on SMD's subscription is delivered at zero cents by the recorder, which flags it:
+    # its pages are the firm's all the same, debited once, and the month's money (cents_used, the firm's
+    # month budget) is untouched.
+    sub = call(v, "medchron_job_submit", envelope=other(204))["job_id"]
+    _deliver(v, sub, pages=400, cents=0, documents=12, folder_id="f-sub", pages_debit=True)
+    a = call(v, "medchron_allowance")
+    assert a["used"] == 550 and a["cents_used"] == 440
+    assert call(v, "medchron_allowance")["used"] == 550  # read again: still once
+
+
+def test_the_page_debit_column_is_added_to_an_existing_ledger_and_its_rows_count_as_before(tmp_path):
+    """The migration: a seat's ledger from before 2026-12-07 gains ``pages_debit`` when the broker opens
+    it (``medchron_update.ADDED_COLUMNS``), every existing row reads 0, and an existing delivered row at
+    zero cents with pages stays out of the debit. Read back from the file."""
+    import sqlite3
+
+    from workspace_broker.medchron_ledger import CREATE_SQL, MedchronLedger
+    from workspace_broker.medchron_update import ADDED_COLUMNS
+
+    db = str(tmp_path / "audit.db")
+    conn = sqlite3.connect(db)
+    conn.execute(CREATE_SQL)
+    have = {r[1] for r in conn.execute("PRAGMA table_info(medchron_jobs)")}
+    for column, alter in ADDED_COLUMNS:
+        if column not in have and column != "pages_debit":
+            conn.execute(alter)
+    now = call_now()
+    conn.execute(
+        "INSERT INTO medchron_jobs (id, created_at, updated_at, state, matter_id, matter_number, envelope_digest, "
+        "pages, cents) VALUES ('OLDHAND', ?, ?, 'delivered', 'm-9', '2026-PI-9', 'd', 2474, 0)",
+        (now, now),
+    )
+    conn.commit()
+    conn.close()
+    (tmp_path / "customer.yaml").write_text(CUSTOMER_YAML)
+    v = MedchronVerbs(
+        MedchronLedger(db, tmp_path / "queue"),
+        customer_yaml=str(tmp_path / "customer.yaml"),
+        customer_slug="example",
+        audit_append=LedgerWriter(db).append,
+        gateway_pid=GATEWAY_PID,
+        resolve_agent_uid=lambda: AGENT_UID,
+    )
+    assert call(v, "medchron_allowance")["used"] == 0  # the old hand delivery: not counted, as before
+    conn = sqlite3.connect(db)
+    try:
+        columns = {r[1]: r for r in conn.execute("PRAGMA table_info(medchron_jobs)")}
+        assert "pages_debit" in columns and columns["pages_debit"][3] == 1  # NOT NULL, default 0
+        assert conn.execute("SELECT pages_debit FROM medchron_jobs WHERE id='OLDHAND'").fetchone() == (0,)
+    finally:
+        conn.close()
+
+
+def call_now() -> str:
+    from datetime import UTC, datetime
+
+    t = datetime.now(UTC)
+    return t.strftime("%Y-%m-%dT%H:%M:%S.") + f"{t.microsecond // 1000:03d}Z"
 
 
 def test_exclude_job_id_leaves_out_exactly_that_row(verbs):
@@ -521,8 +597,8 @@ def test_resume_refuses_when_a_twin_already_delivered_the_same_work(verbs):
     assert not (queue / f".resume-{stale}.json").exists()
 
 
-def _held_job(v, reason: str) -> str:
-    j = call(v, "medchron_job_submit", envelope=envelope())["job_id"]
+def _held_job(v, reason: str, **env) -> str:
+    j = call(v, "medchron_job_submit", envelope=envelope(**env))["job_id"]
     call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state="running", fields={})
     call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state="held", fields={"reason": reason, "pages": 10})
     return j
@@ -541,6 +617,74 @@ def test_a_job_held_at_the_audit_gate_resumes_through_the_same_verb(verbs):
     call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state="running", fields={})
     with pytest.raises(PermissionError):
         call(v, "medchron_job_resume", peer_uid=AGENT_UID, job_id=j, reason="x", redo=[])
+
+
+VISIT_CHECK_HOLD = (
+    "visit_check held: a number, drug or negation is not on a page its entry cites, or the entries leave out "
+    "more of their kept pages than the threshold, after the repair; the firm is told nothing; last output: "
+    "visit_check: HELD, 1 visit(s) or residual entries fail ({'number': 1}), 0 visit(s) without an entry"
+)
+
+
+def test_a_job_held_at_the_visit_check_resumes_through_the_same_verb(verbs):
+    """2026-12-07: a chronology held at the visit check on one residual entry
+    whose date its cited page's text layer misprinted. The cause was ours and
+    was corrected, and the verb refused the resume: the only way out was root
+    writing the daemon's marker by hand. Same marker, reason and redo rules."""
+    v, _ledger, queue = verbs
+    j = _held_job(v, VISIT_CHECK_HOLD)
+    out = call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="date widens to its page", redo=[])
+    marker = json.loads((queue / f".resume-{j}.json").read_text())
+    assert out["queued"] is True and marker["redo"] == [] and marker["reason"] == "date widens to its page"
+    with pytest.raises(PermissionError):
+        call(v, "medchron_job_resume", peer_uid=AGENT_UID, job_id=j, reason="x", redo=[])
+    repeat = VISIT_CHECK_HOLD.replace("a number, drug or negation is not on a page its entry cites", "a visit has")
+    other = _held_job(v, repeat, matter={"id": "m-9", "number": "2026-PI-109", "title": "Other v. Other"})
+    assert call(v, "medchron_job_resume", peer_uid=ROOT, job_id=other, reason="re-cut", redo=[])["queued"] is True
+
+
+def test_a_visit_check_hold_takes_no_release_and_no_limit_flag(verbs):
+    """The visit check's hold resumes as a plain re-run: it has no review to
+    release past and no dollar limit to have been raised."""
+    v, _ledger, queue = verbs
+    j = _held_job(v, VISIT_CHECK_HOLD)
+    with pytest.raises(ValueError, match="not held by the pre-delivery review"):
+        call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="x", redo=[], release_review=True)
+    with pytest.raises(ValueError, match="not held on a dollar limit"):
+        call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="x", redo=[], limit_raised_by="Scott")
+    assert not (queue / f".resume-{j}.json").exists()
+
+
+BUDGET_HOLD = (
+    "monthly_budget_usd: this run's projected cost added to the month's spend to date would exceed "
+    "the monthly cost budget; the package was not started before compose"
+)
+
+
+def test_a_job_held_on_a_dollar_limit_resumes_once_smd_raised_it(verbs):
+    """2026-12-06: nothing released a dollar hold. Root's resume with
+    ``limit_raised_by`` (``jobs.medchron.allowance resume-limit``) queues it at
+    the stage it held; a resume without it, or on another hold, is refused."""
+    v, _ledger, queue = verbs
+    j = _held_job(v, BUDGET_HOLD)
+    with pytest.raises(ValueError, match="not failed"):
+        call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="budget raised", redo=[])
+    out = call(
+        v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="budget raised", redo=[], limit_raised_by="Scott"
+    )
+    marker = json.loads((queue / f".resume-{j}.json").read_text())
+    assert out["queued"] is True and marker["limit_raised_by"] == "Scott" and marker["redo"] == []
+    other = _held_job(v, AUDIT_HOLD, matter={"id": "m-9", "number": "2026-PI-109", "title": "Other v. Other"})
+    with pytest.raises(ValueError, match="not held on a dollar limit"):
+        call(v, "medchron_job_resume", peer_uid=ROOT, job_id=other, reason="x", redo=[], limit_raised_by="Scott")
+
+
+def test_only_root_resumes_a_dollar_hold(verbs):
+    v, _ledger, queue = verbs
+    j = _held_job(v, BUDGET_HOLD)
+    with pytest.raises(PermissionError):
+        call(v, "medchron_job_resume", peer_uid=AGENT_UID, job_id=j, reason="x", redo=[], limit_raised_by="Scott")
+    assert not (queue / f".resume-{j}.json").exists()
 
 
 AUDIT_HOLD = "audit coverage: a live claim is not finally SUPPORTED; last output: GATE FAIL"
@@ -628,6 +772,7 @@ def test_an_update_review_hold_resumes_through_the_same_verb(verbs):
         "per_job_cap_usd: this run's projected cost would exceed the job's cost cap before audit",
         "the per-job spending cap was reached (cap_usd)",
         "seat paused (sticky stop HARD_STOP)",
+        "a note naming visit_check held: in the middle is not a visit check hold",
         "",
     ],
 )

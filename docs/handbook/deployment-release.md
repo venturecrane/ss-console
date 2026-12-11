@@ -407,9 +407,9 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   2026-12-02). A job pauses for a release only when the release does not change that kind of
   job's own code. The kinds a release may pause are listed in `operator/fleet/drain-lanes.yaml`:
   drafting and the chronology, whose safe points come after work already saved, so a resumed job
-  pays for nothing twice. Records and casefile are not listed because their safe points do not yet
-  save the paid work done so far (a resumed records job asks the matching question again, a
-  casefile job drops a matter's review part way); each is listed once its lane saves that work.
+  pays for nothing twice. Records is not listed because its safe points do not yet save the paid
+  work done so far (a resumed records job asks the matching question again); it is listed once
+  the lane saves that work.
   Changing the list is an ordinary PR and needs no seat release. The first real pause on each
   lane is read back from its "paused for this release:" line (below). Only a release that
   changes the jobs bundle alone can pause a job; an image release waits as before, because drafting
@@ -571,7 +571,11 @@ Two workflows run the release (ADR 0096).
   in `scripts/lib/seat-registries.ts` and written into
   `operator/fleet/rings.yaml`). Twenty client seats cost about two seat
   restarts after staging, not four waves or a two-hour line, and a defect only
-  a client seat shows stops at the canary. Between waves the run asks whether a
+  a client seat shows stops at the canary. A canary that does not finish (still
+  busy with a client job after the wait, or no verdict on whether the release
+  works) proves nothing, so the rest of the ring waits; the next run tries the
+  release on another seat of the ring first, so one stuck seat never holds the
+  ring back (2026-12-04). Between waves the run asks whether a
   newer image has landed and hands off to the next run if so. Each ring takes the newest
   release that has baked on the ring before it: the newest goes as far as its
   own bakes allow, and while it waits, an older release that already passed the
@@ -980,7 +984,9 @@ every push to main it compiles each seat's config into a **signed seat spec**
 (`scripts/compile-seat-spec.ts`): one canonical description of what the seat is
 configured to run (the `customer.yaml` digest, the lane-proofs seed, each lane's
 firm-input manifest digest, the skills release) and what that requires of the
-seat's image. It writes `vaults/<slug>/customer.yaml`, the spec at
+seat's image. It writes `vaults/<slug>/lane-proofs.yaml` (validated first by
+`python -m jobs.lane_proof`; a refused file holds the whole seat and fails the
+job), `vaults/<slug>/customer.yaml`, the spec at
 `fleet/specs/<slug>/<sha256>.json`, and last the pointer
 `vaults/<slug>/spec-pointer.json`, which carries an Ed25519 signature over the
 spec's bytes. The signing key is a secret of the protected `seat-spec` GitHub
@@ -988,7 +994,14 @@ environment and of nothing else, read only when the repository variable
 `SEAT_SPEC_ENABLED` is `true`; without it the publisher still publishes
 `customer.yaml` and skips the spec with a warning. Seats whose `customer.yaml`
 did not change in the push are converged too, so a push range that was never
-processed is healed by the next one.
+processed is healed by the next one. The seat's root config applier adopts a
+changed `lane-proofs.yaml` within a poll interval
+(`config_applier/lane_proofs.py`), so a merged revocation or proof reaches the
+lane-proof gate with no restart or release; before 2026-12-09 only the
+provisioner wrote that object, and PR #4475's revocations reached no seat. One
+publisher runs at a time, and a run whose commit is no longer main's head when
+it reaches a seat writes nothing more, so an older merge never puts its bytes
+back over a newer one.
 
 A push compiles each spec against the image the seat runs at that moment, which
 for a schema-changing release is still the older image. So after any release
@@ -1042,6 +1055,18 @@ still applies `customer.yaml` exactly as before. The fleet-alerts worker pages
 spec than the published pointer 15 minutes after it was written. A published
 config reaches the seat on its next boot; fields the seat applies live are
 picked up sooner by the ADR 0044 poller.
+
+### A change that crosses the seat and the firm's workspace
+
+A firm's ops workspace (`operator/ops-machine/`) runs its own image, released by
+`bin/ops-workspace update <slug>`, and the work runner's code from its checkout of
+main. A change whose seat half must be live before the workspace half acts names
+the order in its commit message and here. The one standing case (2026-12-07):
+the workspace's agent on SMD's Claude subscription.
+
+**Release order: the seat before the workspaces.** The seat half (the image, for the chronology ledger's page debit in `operator/workspace_broker/medchron_ledger.py`, and the jobs bundle, for `deliver_by_smd`) is released to a firm's seat BEFORE that firm's workspace gets the image with the subscription wrapper (`bin/ops-workspace update <slug>`). A workspace on the subscription delivers a chronology at 0 cents; an older seat refuses that record after the chronology is filed on the matter, so the firm gets no reply and the delivery goes unrecorded. Check the seat first: it reports the release that carries the change (`fleet status`), and only then update the workspace. On the seat, the image (which adds the `pages_debit` column) lands no later than the jobs bundle: a delivery recorded by the new bundle on an older image loses its flag and counts by its cents only.
+
+**Rollback.** Never revert the ledger and console half (`_DEBITS_SQL` in `medchron_ledger.py`, `monthTotals` in `src/lib/admin/medchron-jobs-read.ts`, and the recorder's `pages_debit`) on its own: that drops the pages of every new 0-cent delivery from the firm's debit and lets later deliveries escape the overage check. To roll back, revert the workspace half (`workrunner-agent`, `worker_cli.py`, `accounts.py`), or put the workspaces back on an image with the metered wrapper; the seat half stays.
 
 ### Driving the shadow firm (a runtime change's `(runtime)` proof)
 
@@ -1168,7 +1193,7 @@ the new name and deletes.
 
 1. **The firm inputs in engagements.** For each lane A&P runs, author
    `operator/customers/ap-staging/<lane>/` in `venturecrane/engagements`
-   (medchron `firm.yaml`; demand, drafting, litigation, casefile and records
+   (medchron `firm.yaml`; demand, drafting, litigation and records
    `<lane>-firm.yaml` with what each pins), in A&P's shape with fictional
    content: pilot-smokeball's fictional exemplars where engagements has them,
    never an A&P document (Law 15). Merge to engagements main.
@@ -1342,7 +1367,7 @@ fleet reads that output into the four classes above
 
 Two expectation sources differ by transport, and the list asks each transport
 for them rather than knowing either. Whether a seat authors a runner lane
-(medchron, demand, drafting, litigation, casefile): over ssh, the engagements checkout,
+(medchron, demand, drafting, litigation, records): over ssh, the engagements checkout,
 as provisioning reads it; in the image, whether the live `customer.yaml`
 enables the lane's skill. The Hermes pin the running Hermes must equal: over
 ssh, the release's pin or this checkout's Dockerfile; in the image, the pin the

@@ -23,9 +23,17 @@ WHO DECIDES. Either partner, alone: every change applies at once (Captain,
 a scheduled run has no asker and is refused. A turn that read outside content
 is refused too, the same injection defense the record-store write follows.
 
-The handlers decide everything themselves; there is no hook whose order
-matters. They raise nothing to Hermes: every refusal is a sentence for the
-model, and nothing is changed by one.
+WRITTEN MESSAGES. A ``written-message`` routine carries a partner's own words
+and an exact minute (``couples_settings.CODE_KINDS``). It is sent by a minute
+ticker in the gateway process (``shared.written_messages``), started at
+register, with no model call. The one hook, ``pre_llm_call``, shows a turn the
+written messages its space received in the last two days, quoted as data, and
+shows the partner who set one any that may not have arrived: a message the bot
+posted is in no Hermes session's history.
+
+The handlers decide everything themselves; the hook only adds context. They
+raise nothing to Hermes: every refusal is a sentence for the model, and nothing
+is changed by one.
 """
 
 from __future__ import annotations
@@ -38,6 +46,7 @@ from shared import couples_gate
 from shared import couples_settings as cs
 from shared import couples_settings_text as cst
 from shared import space as space_mod
+from shared import written_messages as wm
 from shared.tool_registration import register_wrapped_tool
 
 logger = logging.getLogger(__name__)
@@ -55,7 +64,7 @@ _CHANGE_ITEM = {
         "start": {"type": "string", "description": "HH:MM, 24-hour."},
         "end": {"type": "string", "description": "HH:MM, 24-hour."},
         "lead_days": {"type": "integer", "minimum": 0, "maximum": cs.MAX_LEAD_DAYS},
-        "kind": {"type": "string", "enum": list(cs.KINDS)},
+        "kind": {"type": "string", "enum": list(cs.ALL_KINDS)},
         "for": {
             "type": "string",
             "description": "A person id from people, or 'shared' for a routine both get.",
@@ -65,7 +74,17 @@ _CHANGE_ITEM = {
             "items": {"type": "string", "enum": list(couples_gate.DAYS)},
             "minItems": 1,
         },
-        "time": {"type": "string", "description": "HH:MM, 24-hour, on the quarter hour."},
+        "time": {
+            "type": "string",
+            "description": "HH:MM, 24-hour; on the quarter hour except for a written-message.",
+        },
+        "text": {
+            "type": "string",
+            "description": "written-message only: the partner's words, copied character for "
+            "character, exactly as they gave them.",
+            "minLength": 1,
+            "maxLength": cs.MAX_TEXT_CHARS,
+        },
         "routine": {"type": "string", "description": "A routine id from couples_settings_read."},
         "until": {"type": "string", "description": "YYYY-MM-DD, paused through this date."},
     },
@@ -85,11 +104,13 @@ TOOLS: dict[str, tuple[str, dict[str, Any]]] = {
         "Change the couple's schedule or settings. Ops: set_timezone {timezone}; "
         "set_checkin_topics {topics}; set_quiet_hours {person,start,end}; "
         "clear_quiet_hours {person}; set_dates_lead_days {person,lead_days}; "
-        "set_paused_topics {person,topics}; add_routine {kind,for,days,time}; "
-        "change_routine {routine,days?,time?}; pause_routine {routine,until}; "
+        "set_paused_topics {person,topics}; add_routine {kind,for,days,time,text?}; "
+        "change_routine {routine,days?,time?,text?}; pause_routine {routine,until}; "
         "resume_routine {routine}; remove_routine {routine}. Either partner may make "
-        "any change; it applies now. Times are on the quarter hour. The result gives "
-        "the exact lines to restate to the person.",
+        "any change; it applies now. Times are on the quarter hour, except a "
+        "written-message (a partner's own words sent word for word to a person id or "
+        "'shared'), which takes any minute and needs text. The result gives the exact "
+        "lines to restate to the person.",
         {
             "type": "object",
             "properties": {
@@ -214,6 +235,8 @@ def _change_handler(args: dict[str, Any], **kwargs: Any) -> str:
         doc = cs.load()
         after = cs.simulate(changes, doc, kinds, current)
         summary = cst.describe(changes, doc, cfg)
+        # The log keeps the same lines without a written message's words.
+        logged = cst.describe(changes, doc, cfg, quote=False)
     except cs.SettingsError as exc:
         return _REFUSED.format(tool=TOOL_CHANGE, why=str(exc))
     except Exception as exc:  # noqa: BLE001 — the config itself is unreadable
@@ -221,7 +244,7 @@ def _change_handler(args: dict[str, Any], **kwargs: Any) -> str:
         return _REFUSED.format(tool=TOOL_CHANGE, why="the seat's settings could not be checked")
     try:
         after = cs.apply_changes(
-            changes, kinds=kinds, changed_by=speaker.id, summary=summary, space=current
+            changes, kinds=kinds, changed_by=speaker.id, summary=logged, space=current
         )
     except cs.SettingsError as exc:
         return _REFUSED.format(tool=TOOL_CHANGE, why=str(exc))
@@ -233,6 +256,22 @@ def _change_handler(args: dict[str, Any], **kwargs: Any) -> str:
 
 
 _HANDLERS = {TOOL_READ: _read_handler, TOOL_CHANGE: _change_handler}
+
+
+def on_pre_llm_call(**kwargs: Any) -> dict | None:
+    """Show a turn the written messages its space received lately, and the
+    partner who set one any that may not have arrived. Never raises."""
+    try:
+        session_id = str(kwargs.get("session_id") or "")
+        cfg = space_mod.space_config()
+        if cfg is None:
+            return None
+        current = space_mod.resolve_space(session_id or None, config=cfg)
+        block = wm.context_block(current, cfg)
+        return {"context": block} if block else None
+    except Exception:  # noqa: BLE001 — never raise out of a hook
+        logger.warning("hermes-smd-couples-settings: pre_llm_call failed", exc_info=True)
+        return None
 
 
 def register(ctx: Any) -> None:
@@ -255,7 +294,9 @@ def register(ctx: Any) -> None:
             description=description,
             emoji="",
         )
+    ctx.register_hook("pre_llm_call", on_pre_llm_call)
+    wm.start_ticker()
     logger.info("hermes-smd-couples-settings registered %d tools", len(TOOLS))
 
 
-__all__ = ["TOOLS", "TOOL_CHANGE", "TOOL_READ", "register"]
+__all__ = ["TOOLS", "TOOL_CHANGE", "TOOL_READ", "on_pre_llm_call", "register"]

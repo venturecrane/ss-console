@@ -17,9 +17,6 @@ AUDIT_VOLUME_DB = "/opt/data/audit/audit.db"
 BROKER_PYTHON = "/opt/workspace-broker/.venv/bin/python"
 BROKER_ROOT = "/opt/workspace-broker"
 BROKER_SOCKET = "/run/smd-workspace-broker/broker.sock"
-CASEFILE_BROKER_FIRM_YAML = "/var/lib/smd-config/casefile-broker-firm.yaml"
-CASEFILE_INPUTS = "/var/lib/smd-config/casefile"
-CASEFILE_QUEUE = "/run/smd-jobs/casefile-queue"
 CASEWORK_LEDGER = "/opt/data/audit/casework-ledger.jsonl"
 CONNECTORS_ROOT = "/opt/connectors"
 CUSTOMER_YAML = "/var/lib/smd-config/customer.yaml"
@@ -39,6 +36,7 @@ INSTALLS = "/opt/data/installs"
 JOBS_BIN = "/opt/jobs/.venv/bin/jobs"
 JOBS_BUNDLE = "/opt/jobs"
 JOBS_DATA = "/opt/data/jobs"
+JOBS_PAGE_INDEX = "/opt/data/jobs/page-index"
 JOBS_PRICING = "/opt/jobs/anthropic_pricing.json"
 JOBS_PYTHON = "/opt/jobs/.venv/bin/python"
 JOBS_QUEUE = "/run/smd-jobs/queue"
@@ -79,9 +77,6 @@ PATHS: dict[str, str] = {
     "broker_python": BROKER_PYTHON,
     "broker_root": BROKER_ROOT,
     "broker_socket": BROKER_SOCKET,
-    "casefile_broker_firm_yaml": CASEFILE_BROKER_FIRM_YAML,
-    "casefile_inputs": CASEFILE_INPUTS,
-    "casefile_queue": CASEFILE_QUEUE,
     "casework_ledger": CASEWORK_LEDGER,
     "connectors_root": CONNECTORS_ROOT,
     "customer_yaml": CUSTOMER_YAML,
@@ -101,6 +96,7 @@ PATHS: dict[str, str] = {
     "jobs_bin": JOBS_BIN,
     "jobs_bundle": JOBS_BUNDLE,
     "jobs_data": JOBS_DATA,
+    "jobs_page_index": JOBS_PAGE_INDEX,
     "jobs_pricing": JOBS_PRICING,
     "jobs_python": JOBS_PYTHON,
     "jobs_queue": JOBS_QUEUE,

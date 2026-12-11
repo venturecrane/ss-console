@@ -481,7 +481,7 @@ def test_merge_in_code_unions_and_orders_and_the_falsifier_passes(
     assert merged.startswith("01/02/2026\nExample Clinic | Patient Complaints & Limitations\n")
     assert merged.index("Medical Diagnoses") < merged.index("Treatment Recommendations")
     assert merged.count("Cervical strain.") == 1 and "Physical therapy twice weekly." in merged
-    # The baseline visit_once composes from: the same bytes as merged.md.
+    # The text merge composed from: the same bytes as merged.md.
     assert (d / "merged_union.md").read_bytes() == (d / "merged.md").read_bytes()
     route = json.loads((d / "merge_route.json").read_text())
     assert route["code"] == [1] and route["routed"] == []

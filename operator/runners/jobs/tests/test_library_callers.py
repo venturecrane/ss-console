@@ -65,7 +65,12 @@ WRAPPERS = {(f"{JOBS}/drafting/library_pick.py", "pick_base"): [(f"{JOBS}/drafti
 CALLERS = {
     "chat_tool": [(f"{CONNECTOR}/server.py", "_render_with_format")],
     "drafting_job": [(f"{JOBS}/drafting/finish.py", "_render_unit"), (f"{JOBS}/drafting/placing.py", "_place_unit")],
-    "demand_job": [(f"{JOBS}/demand/run.py", "_select_format"), (f"{JOBS}/demand/run.py", "_build_deliverables")],
+    "demand_job": [
+        (f"{JOBS}/demand/run.py", "_select_format"),
+        (f"{JOBS}/demand/run.py", "_build_deliverables"),
+        # the $0 replay of a finished job: the job's own select and render, filing nothing
+        (f"{JOBS}/demand/replay.py", "replay"),
+    ],
 }
 #: The functions that write a document's Word bytes.
 ENTRY_POINTS = {
@@ -125,6 +130,10 @@ WORD_WRITERS = {
     f"{JOBS}/demand/house.py": "the demand writer (ENTRY_POINTS)",
     f"{JOBS}/demand/plain_docx.py": "the plain work notes (EXEMPT render_plain)",
     f"{JOBS}/demand/review.py": "the review's own report to SMD, not a firm document",
+    f"{JOBS}/firmbase/example_apply.py": (
+        "edits the rendered file in place: the format of the firm's own finished document from its "
+        "library (the demand's, via deliver.follow_example), written onto the letter already made"
+    ),
     f"{JOBS}/drafting/brief_base.py": "the firm-base plan: fills the base the resolver chose",
     f"{JOBS}/drafting/memo_base.py": "the firm-base plan for a memo: fills the base the resolver chose",
     f"{JOBS}/drafting/memo_charts.py": (
@@ -154,6 +163,18 @@ WORD_WRITERS = {
     f"{JOBS}/library_setup/demand_make.py": (
         "makes a firm's demand library file from its tagged house reference (`jobs library-stock`): "
         "each prototype keeps its formatting and only its tag; it is the file later demands are made in"
+    ),
+    f"{JOBS}/library_setup/chronology_make.py": (
+        "makes a firm's chronology base from one of its finished chronologies (`jobs library-stock`): "
+        "its headings and table header row kept, the case removed; it is the file later chronologies are made in"
+    ),
+    f"{JOBS}/library_setup/fonts.py": (
+        "drops the font files Word saved inside a library file (`jobs library-stock`), the font names kept; "
+        "it writes the library file, never a document made from one"
+    ),
+    f"{JOBS}/library_setup/links.py": (
+        "drops the links that leave a library file (`jobs library-stock`), the linked text kept; "
+        "it writes the library file, never a document made from one"
     ),
     f"{JOBS}/firmbase/base.py": "repackages a firm base's document part",
     f"{JOBS}/stages/render.py": "a record product (the chronology), which reads no library file",
@@ -279,9 +300,21 @@ def graph():
 # ---- guard 1: through the resolver ------------------------------------------------------
 
 
+#: A producing path outside the connector and the jobs runner, with where it reads the library instead.
+OUTSIDE = {
+    "chronology_job": (
+        "the chronology job (packs/law_ca/chronology) is run by the job runner: it reads the seat's "
+        "accepted ledger for its kind, base and examples, through workrunner_adapters/seat_scripts.py "
+        "LIBRARY_SCRIPT (tested in workrunner_adapters/tests), and its write step makes the document in "
+        "that base"
+    ),
+}
+
+
 def test_every_producing_path_in_the_registry_has_a_caller_and_an_adapter():
     kinds = yaml.safe_load(REGISTRY.read_text("utf-8"))["kinds"]
-    paths = {p for k in kinds for p in k["produced_by"]}
+    paths = {p for k in kinds for p in k["produced_by"]} - set(OUTSIDE)
+    assert set(OUTSIDE) <= {p for k in kinds for p in k["produced_by"]}, "an OUTSIDE path the registry no longer names"
     assert paths == set(ADAPTERS) == set(CALLERS), (
         f"registry paths {sorted(paths)}: a new producing path needs its adapter and caller here"
     )
@@ -321,6 +354,7 @@ HANDS_ON = [
     (f"{JOBS}/drafting/finish.py", "_render_unit", "lay_out", "styles=made_in.styles"),
     (f"{JOBS}/drafting/placing.py", "_place_unit", "render", "made_in.styles"),
     (f"{JOBS}/demand/run.py", "_build_deliverables", "render_demand", "self._reference"),
+    (f"{JOBS}/demand/run.py", "_build_deliverables", "render_demand", "example=self._example"),
     (f"{JOBS}/demand/run.py", "_select_format", "select", "self"),
 ]
 

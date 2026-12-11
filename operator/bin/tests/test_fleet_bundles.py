@@ -453,6 +453,7 @@ def test_a_seat_already_on_a_newer_bundle_is_not_moved_back() -> None:
 # -- the CLI ----------------------------------------------------------------------------------
 def test_bundle_record_writes_a_bundle_row_and_base_prefers_this_merges_image(
     capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     store = FakeStore()
     sha = "1" * 40
@@ -469,6 +470,17 @@ def test_bundle_record_writes_a_bundle_row_and_base_prefers_this_merges_image(
     assert capsys.readouterr().out.strip() == f"{release()['image_ref']}@{DIGEST}"
     # No image built at this commit and none completed: refused, never a guess.
     assert cli.main(["bundle-base", "--sha", "2" * 40], ctx=ctx) == 4
+    # Held seats keep every image incomplete; an image a seat finished its
+    # rollout on is the base for a merge that built no image of its own.
+    from bin.lib.fleet import artifact_tick
+
+    monkeypatch.setattr(artifact_tick, "_built_from_main", lambda ctx, sha: True)
+    rid = release()["release_id"]
+    store.start_rollout({"rollout_id": "ro-1", "release_id": rid, "customer_slug": "ap-staging"})
+    store.update_rollout("ro-1", "done")
+    capsys.readouterr()
+    assert cli.main(["bundle-base", "--sha", "2" * 40], ctx=ctx) == 0
+    assert capsys.readouterr().out.strip() == f"{release()['image_ref']}@{DIGEST}"
 
 
 def test_fleet_status_shows_what_each_seat_runs_its_bundles_at() -> None:

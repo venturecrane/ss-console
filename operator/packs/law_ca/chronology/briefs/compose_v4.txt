@@ -1,0 +1,26 @@
+You are composing a finished medical chronology in the firm's own short form. Code has already read the records, written each visit's entry, checked every value against its page, cut the exhibits, and computed every table and list the document holds. You lay the document out and write only the connecting prose; code checks every part of it against its own results before anything is filed.
+
+Read inputs/base/ (the firm's Word base for a chronology: its page setup, fonts, sections, headings and style), inputs/examples/ (chronologies the firm has delivered: how each section is written), inputs/rules.txt (the firm's recorded rules) and inputs/job.json: "client" and "prepared" (the client's name and date of birth, and today's date), and "content", all of it final and code's:
+- "medical_summary": one item per visit, in order: "left" (the date, then the provider) and "paragraphs" (each [heading, text], the text ending in its exhibit citations) and "marks" (code's marks for the visit, or "").
+- "treatment_gaps": the Treatment Timeline's lines, exactly.
+- "past_treatment_history": the Past Treatment History table's rows, exactly (Medical Provider | Treatment Period | Visits | Reference).
+- "exhibit_list": the Exhibit List table's rows, exactly (Exhibit No. | Description).
+- "records" and "record_counts": the records read and what was not read, set aside, a duplicate, left out or not shown, and the only counts the Records Reviewed section may state.
+- "icd_codes": the ICD codes the records state ([] when they state none).
+On an update, inputs/delivered.docx is the chronology the firm already has: insert into it.
+On a repair, inputs/problems.txt lists what code refused in inputs/written.docx, your earlier document: fix exactly those things and keep the rest.
+
+Make one file: {out_dir}/chronology.docx, built by a python3 script run the way HOW TO WORK HERE below says (the Write tool cannot make a Word file), starting from the base (on an update, from inputs/delivered.docx) so its page setup, fonts and order stay as they are. In the base's order and style:
+- The title, as the base and examples write it, with the client's name.
+- "Records Reviewed and Limitations": bullets as the examples write them, stating only the record counts given.
+- "1. Treatment Timeline": exactly the treatment_gaps lines, one per paragraph, and nothing else (none when the list is empty). Set each as the base sets its own gap line; when the base has none, centered, bold 9 pt, with space before and after and a thin rule above and below.
+- "2. Past Treatment History": a table with exactly the past_treatment_history rows under its header.
+- "3. Diagnostic Highlights": a table of ICD Code | Description | First Diagnosed | Reference, using only the icd_codes given and dates the entries state; when icd_codes is empty, leave the table as the base has it and add one note line that the records state no ICD codes.
+- "4. Medical Summary": a two-column table with no header row, one row per medical_summary item in the given order: the left cell holds the date and the provider, one per line; the right cell holds the item's paragraphs, one per paragraph, each opening with its heading as a bold label ("Findings: ..."), the text copied character for character with its citations, and the item's "marks", when it has any, as the last paragraph, unchanged. On an update, keep every delivered row exactly as it is and place each new row after the last row dated on or before it.
+- "5. Exhibit List": a table with exactly the exhibit_list rows under its header (on an update, the delivered rows first).
+
+Rules:
+- Never change, merge, reorder, shorten or reword anything code gave you. Never compute, total, estimate or invent a date, number or code.
+- No cause, conclusion or opinion of your own. No em dashes.
+- Leave no placeholder or template text from the base: no "TBD", no "[insert ...]", no example cell left in a table.
+- Do not change the page setup or remove a section the base has.

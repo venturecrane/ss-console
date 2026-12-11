@@ -14,7 +14,7 @@ from one to the other without touching the order. `exit_map` turns a stage's
 exit code into the outcome vocabulary; anything unmapped and non-zero is
 `failed`. Ported so far: list_matter, download, extract, index_msg, fold_msg,
 extract_after_fold (PR 2); vision, billing_extract, build_units (PR 4); map,
-repair_truncated, assemble, merge (PR 5); visit_once (2026-12-02); group, filter, exhibits,
+repair_truncated, assemble, merge (PR 5); visit_cut and visit_check (2026-12-03); group, filter, exhibits,
 condense, summarize (PR 6); the audit loop (PR 7); build_doc, the classifiers,
 the strip, the coverage gate, the billing chart and worksheet (PR 8); identity, the ICD
 fetch, render and manifest (PR 9); the pre-delivery review (2026-10-13); the two
@@ -28,8 +28,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
 from .dag_check import stages_from as stages_from, validate as _validate
-from ..stages import visit_once_redo as _VISIT_ONCE_REDO
-from .dag_visit_once import rehearse as _visit_once_rehearse, run as _visit_once_run, unpaid as _visit_once_unpaid
+from . import dag_visits as _visits
 from .job import Job, Unit
 from ..stages import (
     assemble as _assemble,
@@ -141,6 +140,12 @@ _STRIP_COMMON: dict[int, tuple[str, str]] = {
 }
 
 
+#: What a rebuilt exhibit set reopens (``build_doc`` reopens the gates and
+#: the audit in turn).
+EXHIBIT_NUMBERING = ("condense", "summarize", "build_doc", "classify_nonrecord", "decide_control")
+EXHIBIT_NUMBERING += ("classify_scanned", "strip_falsify", "strip_dry", "strip_apply", "exhibit_merge")
+
+
 STAGES: tuple[Stage, ...] = (
     # ---- $0: selection, pull, extract ------------------------------------
     Stage(
@@ -242,15 +247,32 @@ STAGES: tuple[Stage, ...] = (
     # which names every excluded file to the firm; decided after the document
     # they could only be disclosed by rebuilding it (Curtis, redo_doc).
     Stage("decide_orphans", "", _slug_unit, requires=("identity",), decision="orphans"),
+    # Visit first (plan chron-visit-first): every visit cut out of the pages
+    # before the writer runs, $0. The unit's visits form is decided and
+    # recorded here (``dag_visits.visit_cut``); in the `each_writeup` form it
+    # cuts nothing and map sends its windows as before.
+    Stage(
+        "visit_cut",
+        "",
+        _slug_unit,
+        requires=("decide_orphans",),
+        runner=_visits.visit_cut,
+        exit_map=_visits.VISIT_CUT_EXITS,
+    ),
     # ---- paid: composition ------------------------------------------------
     Stage(
         "map",
         "",
         lambda c: [c.slug, c.unit.unit, f"units/{c.unit.unit}.json"],
         paid=True,
-        requires=("decide_orphans",),
+        requires=("visit_cut",),
         runner=_compose.run,
         exit_map={
+            2: (
+                HELD,
+                "map held: a visit packet's answer holds zero or several entries after the one re-cut pass "
+                "(visit_recut.json; visit_holds.json names the packets); the firm is told nothing",
+            ),
             1: (
                 FAILED,
                 "map incomplete: a chunk has no output and no recorded reason (a pipeline defect; "
@@ -293,8 +315,8 @@ STAGES: tuple[Stage, ...] = (
         _slug_unit,
         paid=True,
         requires=("assemble",),
-        # A redone merge rewrites merged_union.md, which visit_once composes from.
-        invalidates=("visit_once",),
+        # A redone merge rewrites merged.md, which visit_check checks.
+        invalidates=("visit_check",),
         runner=_merge.run,
         rehearse=_merge.rehearse,
         exit_map={
@@ -304,46 +326,33 @@ STAGES: tuple[Stage, ...] = (
             5: (REFUSED, "merge falsifier: an entry was lost"),
         },
     ),
-    # 2026-12-02: each visit stated once, composed from its cited pages
-    # (``stages/visit_once``, docs/plans/chron-visit-once). Reads
-    # merged_union.md, rewrites merged.md with the same entries in the same
-    # order. In the `each_writeup` form (``form.visits_form``) it copies the
-    # union and spends nothing. The update lane does not run it.
+    # Visit first (plan chron-visit-first, "4. Checks"): every number, drug and
+    # negation of each visit's one entry on a page it cites, every clinical
+    # value, drug and negated finding of its kept pages in it, one repair
+    # request per failing visit. Rewrites merged.md. In the `each_writeup`
+    # form it spends nothing and changes nothing; the update lane does not run it.
     Stage(
-        "visit_once",
+        "visit_check",
         "",
         _slug_unit,
         paid=True,
         requires=("merge",),
-        # A redone visit_once rewrites merged.md, which group and filter read
+        # A redone visit_check rewrites merged.md, which group and filter read
         # (one level: the driver reopens only the stages named here).
         invalidates=("group", "filter"),
-        unpaid_when=_visit_once_unpaid,
-        runner=_visit_once_run,
-        rehearse=_visit_once_rehearse,
-        exit_map={
-            2: (
-                HELD,
-                "visit_once held: the first visits fell back or stayed over 70% of their words; nothing more was spent",
-            ),
-            3: (
-                REFUSED,
-                "visit_once: the redo did not start (prior applied edits exceed 8% of projected sentences); "
-                "nothing was spent",
-            ),
-            _VISIT_ONCE_REDO.EXIT_REDO: (
-                HELD,
-                "redo_no_collapse: visit_once: the redo cannot state every eligible visit once",
-            ),
-        },
+        unpaid_when=_visits.visit_check_unpaid,
+        runner=_visits.visit_check,
+        exit_map=_visits.VISIT_CHECK_EXITS,
     ),
-    Stage("group", "", _slug_unit, requires=("visit_once",), runner=_group.run),
+    Stage("group", "", _slug_unit, requires=("visit_check",), runner=_group.run),
     Stage(
         "filter",
         "",
         lambda c: [*_slug_unit_date(c), c.job.injuries],
         paid=True,
-        requires=("group", "visit_once"),
+        requires=("group", "visit_check"),
+        # A redone filter rewrites entries_scoped.md, which exhibits reads.
+        invalidates=("exhibits",),
         runner=_scope.run,
         exit_map={1: (REFUSED, "filter refused: merged clusters missing")},
     ),
@@ -352,9 +361,14 @@ STAGES: tuple[Stage, ...] = (
         "",
         _slug_unit,
         requires=("filter",),
+        # A rebuild starts the exhibit numbering over from the original records
+        # (``exhibit_rebuild.reset_after``): every stage that reads or writes on the
+        # numbers reopens, so a resume that names exhibits alone cannot keep a
+        # body, labels, a strip or a merge made on the earlier numbers.
+        invalidates=EXHIBIT_NUMBERING,
         runner=_exhibits.run,
         # A cited file in the unresolved lane is settled by rule since 2026-10-24.
-        exit_map={1: (REFUSED, "exhibits: a citation names no built exhibit, or entries_scoped.md is missing")},
+        exit_map={1: (REFUSED, "exhibits: a citation names no exhibit, no entries_scoped.md, or SMD edits renumbered")},
     ),
     Stage("condense", "", _slug_unit, paid=True, requires=("exhibits",), runner=_condense.run),
     Stage(

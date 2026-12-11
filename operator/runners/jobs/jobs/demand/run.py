@@ -49,7 +49,7 @@ from typing import Any, Callable
 
 from operator_connector_sdk.library import readers
 
-from .. import firm_wording, limits as limits_mod, paid, proof_mode, request_size
+from .. import filing, firm_wording, limits as limits_mod, paid, proof_mode, request_size
 from ..matter import store as page_store_mod
 from ..proof import review as proof_review
 from . import (
@@ -78,6 +78,7 @@ from . import (
     summarize,
     transcribe,
     vendor,
+    workspace_layout,
 )
 from . import outcome as oc
 from .outcome import DemandFailed, DemandHold, GateQuotesLeft, Verdict
@@ -145,6 +146,8 @@ class DemandRun:
         self._repairs: dict[str, list[str]] = {}
         #: The reference file the demand is written in (``library_pick``), set with the format.
         self._reference: Path | None = None
+        #: The firm's own finished demand the letter's format is taken from (``library_pick.pick_example``).
+        self._example: Path | None = None
         self.vendor_factory = vendor_factory or vendor.from_env
 
     # ---- plumbing ------------------------------------------------------------------
@@ -219,27 +222,16 @@ class DemandRun:
         self._check_facts()  # before the stage is marked done, so a resume reads the matter again
 
     def _check_facts(self) -> None:
-        errs = facts_mod.blocking_errors(self._json("facts.json"))
-        if errs:
-            raise DemandFailed(
-                oc.coded(
-                    oc.FACTS_UNREAD,
-                    "the matter record could not be read in full, so the privilege wall and the "
-                    "letter's names cannot be checked: " + "; ".join(errs)[:400],
-                )
-            )
+        workspace_layout.check_facts(self._json("facts.json"))
 
     def _pull(self) -> None:
         f = self._json("facts.json")
         pull.run(self.seat, self.job.matter_id, self.firm, set(f.get("client_emails") or []), self.data, self.log)
 
     def _estimate(self) -> None:
-        if self.job.allowance_remaining is not None and self.job.allowance_remaining <= 0 and not self.budget.refresh():
-            raise limits_mod.LimitHold(
-                "demand_allowance_per_cycle",
-                "demand_allowance_per_cycle: this cycle's demands are used, counting the ones in progress; "
-                "nothing was spent",
-            )
+        if not self.budget.refresh():  # a demand that has spent is already counted in its cycle
+            limits_mod.check_count(self.limits, self.job.allowance_remaining, "demand_allowance_per_cycle",
+                                   "this cycle's demands are used, counting the ones in progress")  # fmt: skip
         est = self._json("preflight.json")["estimate"]
         spent = self.budget.refresh()
         try:
@@ -443,7 +435,9 @@ class DemandRun:
             md = (self.data / FINAL).read_text(encoding="utf-8")
             client = crosscheck.matched_client(md, self._json("facts.json"), deliver.front_keys(self.firm))
             try:
-                path, end_lists, fmt_notes = deliver.render_demand(self.firm, md, out, client, self._reference)
+                path, end_lists, fmt_notes = deliver.render_demand(
+                    self.firm, md, out, client, self._reference, example=self._example
+                )
             except deliver.FormatRefused as exc:
                 raise DemandFailed(
                     oc.coded(oc.FORMAT_REFUSED, "the format check refused the demand file: ")
@@ -479,6 +473,8 @@ class DemandRun:
             # The upload stage's own sha read-back: the bytes on the matter are
             # not ours. A failure that pages SMD, never a firm-side hold.
             raise DemandFailed(str(rec["said"]))
+        if rec["exit"] == filing.EXIT_MARKED:  # a mark of ours left in a Word file: nothing was filed
+            raise DemandFailed(oc.coded(oc.INTERNAL_MARK_IN_FILE, deliver.marked_reason(rec, coded=False)))
         if rec["exit"] == 1:
             # The matter's own state refused it (a same-named folder already
             # there): a person at the firm decides, so it holds.
@@ -486,7 +482,10 @@ class DemandRun:
                 oc.coded(oc.FILING_REFUSED, f"filing refused: {rec.get('said') or 'the upload stage refused'}")
             )
         if rec["exit"] != 0:
-            raise DemandFailed(oc.coded(oc.UPLOAD_UNFINISHED, f"file: {review_stage.SHORT}"))
+            # A send of unknown outcome, or a record older than the sent flag, is no short read-back:
+            # the upload stage's own sentence says which (review 2026-12-04).
+            why = deliver.unresolved(rec["exit"]) or review_stage.SHORT
+            raise DemandFailed(oc.coded(oc.UPLOAD_UNFINISHED, f"file: {why}"))
         return Verdict(
             "delivered",
             stage="file",
@@ -557,11 +556,7 @@ class DemandRun:
         self._stage("pull", self._pull)
         self._stage("preflight", lambda: preflight.run(self.data, self.firm, self._json("facts.json"), self.log))
         self._estimate()
-        prem = {
-            **self.firm.data["premise"],
-            "_firm_signature": self.firm.data["format"]["firm_signature"],
-            "_firm_domains": list(self.firm.firm_domains),
-        }
+        prem = workspace_layout.premise_settings(self.firm)
         self._stage("premise", lambda: premise.run(self.data, self.job, self._json("facts.json"), prem, self.long_date))
         if not self._json("premise.json")["passed"]:
             return self._coverage((self.data / "coverage-report.md").read_text(encoding="utf-8"), gated=False)
@@ -585,16 +580,7 @@ class DemandRun:
         each gap holds the job and names itself."""
         if not self.job.wants("demand"):
             return
-        variant = self._json("premise.json").get("variant") or {}
-        name = variant.get("variant")
-        if name not in ("pre_suit", "litigation"):
-            raise DemandHold(
-                oc.coded(
-                    oc.DEMAND_KIND_UNCLEAR, "the file does not say whether this is a pre-suit or a litigation demand: "
-                )
-                + "; ".join(variant.get("evidence") or ["no evidence either way"])[:300]
-                + ". Nothing was spent."
-            )
+        name = workspace_layout.variant_of(self._json("premise.json"))
         # Whose demand, in which format, and which file it is written in (library_pick).
         self.firm, self._reference = library_pick.select(self, name)
 

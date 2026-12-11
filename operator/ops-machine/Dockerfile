@@ -14,7 +14,7 @@ FROM ghcr.io/astral-sh/uv:0.9.30 AS uv
 
 FROM docker.io/library/debian:13.4
 
-ARG FLYCTL_VERSION=0.4.115
+ARG FLYCTL_VERSION=0.5.27
 ARG INFISICAL_VERSION=0.43.141
 ARG GH_VERSION=2.102.0
 ARG CLAUDE_CODE_VERSION=2.1.301
@@ -24,7 +24,12 @@ RUN apt-get update \
       ca-certificates curl git tmux jq ripgrep sqlite3 openssh-client less procps \
       python3 python3-venv python3-pip build-essential unzip cron gnupg sudo locales \
       poppler-utils chromium \
+      python3-docx \
  && rm -rf /var/lib/apt/lists/*
+# python3-docx: the work runner's walled agent builds and reads Word files with the system python3 as the
+# finisher user (bin/workrunner-agent), which sees no venv and has no network to install anything. Its own
+# canary, `workrunner-agent --canary`, failed "python-docx importable" on the first image that carried it
+# (2026-12-07); the rehearsals had run as the ops user, whose tools venv has the library.
 
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
@@ -75,7 +80,12 @@ RUN useradd --uid 1001 --create-home --shell /bin/bash finisher \
       echo 'a file outside /home/finisher is owned by uid 1001 (finisher); a tarball kept its uid' >&2; exit 1; fi
 COPY finisher/BRIEF.md finisher/settings.json /opt/ops/finisher/
 COPY finisher/sudoers /etc/sudoers.d/smd-finisher
-RUN chmod 0644 /opt/ops/finisher/* \
+# The work runner's no-network runner (finisher/offline): root-owned and 0755, so the finisher user runs
+# it and cannot change it; bin/workrunner-agent allows python3 and four others only through it.
+COPY finisher/offline /opt/ops/finisher/offline
+RUN chmod 0644 /opt/ops/finisher/BRIEF.md /opt/ops/finisher/settings.json \
+ && chown root:root /opt/ops/finisher/offline \
+ && chmod 0755 /opt/ops/finisher/offline \
  && chmod 0440 /etc/sudoers.d/smd-finisher \
  && visudo -cf /etc/sudoers.d/smd-finisher
 

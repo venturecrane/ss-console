@@ -77,6 +77,29 @@ def _map_unread_lines(d: Path, unit: str | None) -> list[str]:
     return o
 
 
+#: Pages of a visit the fact-list writer read and found no medical fact on (``compose_facts``, A VISIT WITH NO ROW).
+NO_FACT_SAY = "The following pages were read and hold no medical fact of a visit, so no entry was written for them:\n"
+
+
+def _no_fact_lines(d: Path, unit: str | None) -> list[str]:
+    """The pages of each visit ``compose_facts`` recorded as holding no medical fact
+    (``visit_facts/<vid>.json``, ``no_fact_pages``); nothing when none was."""
+    files: dict[str, set[int]] = {}
+    runs = d / "runs"
+    for p in sorted(
+        (runs / unit).glob("visit_facts/*.json") if unit is not None else runs.glob("*/visit_facts/*.json")
+    ):
+        rec = read_json(p, {}) or {}
+        for x in rec.get("no_fact_pages") or [] if isinstance(rec, dict) and rec.get("no_fact") else []:
+            if isinstance(x, list) and len(x) == 2 and isinstance(x[0], str) and isinstance(x[1], list):
+                files.setdefault(x[0], set()).update(int(n) for n in x[1] if isinstance(n, int))
+    if not files:
+        return []
+    return ["", NO_FACT_SAY] + [
+        f'* "{_shown(name)}" - {_pages(sorted(ps))}' for name, ps in sorted(files.items()) if ps
+    ]
+
+
 def _admin_left_out_lines(d: Path, unit: str | None) -> list[str]:
     """The administrative pages the maps left out by the firm's setting
     (``chronology.admin_pages: omit``), naming only the classes the maps'
@@ -170,6 +193,17 @@ def _prior_history_lines(d: Path, unit: str | None) -> list[str]:
         "The pre-incident records are itemized entry by entry in the chronology; no separate summary of the "
         "prior medical history is included.",
     ]
+
+
+def _relation_lines(d: Path, unit: str | None) -> list[str]:
+    """The visit-first form's two sections, counted (``medchron/visits/layout``):
+    the visits under Other Medical History and the pages under Other Pages in the Records."""
+    from ..medchron.visits import layout
+
+    out: list[str] = []
+    for p in _unit_files(d, unit, "runs", "relation.json"):
+        out += layout.limitations_lines(layout.relation(p.parent), len(layout.history_rows(p.parent)))
+    return out
 
 
 #: Attachment kinds the email index drops that could hold a record: a kind it

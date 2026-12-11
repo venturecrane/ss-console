@@ -106,7 +106,6 @@ FILTERS=()
 case "${LANE}" in
   demand|drafting) FILTERS=(--exclude "eval/*" --exclude "request-brief-*") ;;
   litigation) FILTERS=(--exclude "eval/*" --exclude "*.md") ;;
-  casefile) FILTERS=(--exclude "eval/*" --exclude "*.md" --include "prompts/*.md") ;;
   records) FILTERS=(--exclude "*" --include "records-firm.yaml") ;;
   attorneys) FILTERS=(--exclude "*" --include "attorneys.json") ;;
 esac
@@ -125,9 +124,18 @@ _included() { # <relpath> -> 0 when the filters keep it
 
 # ---------- 1. the runner and the validator ----------
 if [ -d "${RUNNER}/operator/runners/jobs/jobs" ]; then
-  PYPATH="${RUNNER}/operator/runners/jobs"; PKG="jobs"
+  PYPATH="${RUNNER}/operator/runners/jobs"; PKG="jobs"; EXTRA_PYPATH=""
+  # Every other root the seat's jobs venv installs (operator/runners/jobs/import-roots):
+  # a lane module that imports one must import here too, or a valid input is refused
+  # as "does not validate" (records, after #4508 imported records_contract).
+  if [ -f "${RUNNER}/operator/runners/jobs/import-roots" ]; then
+    while IFS= read -r root; do
+      case "${root}" in '' | '#'* | operator/runners/jobs) continue ;; esac
+      if [ -d "${RUNNER}/${root}" ]; then EXTRA_PYPATH="${EXTRA_PYPATH}:${RUNNER}/${root}"; fi
+    done < "${RUNNER}/operator/runners/jobs/import-roots"
+  fi
 elif [ -d "${RUNNER}/operator/runners/medchron/medchron" ]; then
-  PYPATH="${RUNNER}/operator/runners/medchron"; PKG="medchron"
+  PYPATH="${RUNNER}/operator/runners/medchron"; PKG="medchron"; EXTRA_PYPATH=""
 else
   _say "the runner checkout at ${RUNNER} carries no jobs runner; nothing was judged or written"
   exit 4
@@ -175,7 +183,11 @@ fi
 
 vrc=0
 if [ "${LANE}" = "medchron" ]; then
-  vout="$(PYTHONPATH="${PYPATH}" uv run --quiet --with pyyaml python3 - "${VMOD}" "${STAGE}/${MARKER}" 2>&1 <<'PY'
+  # httpx: the runner's config check reaches the stage modules for two lists of class names, and those import
+  # the seat client (2026-12-06: a publish of a one-line budget change was reported "refused" with a traceback,
+  # because the runner the seat ran needed httpx and this environment had only pyyaml). A check that crashes
+  # for any reason other than the config's own refusal is "could not run" (4), never "refused" (1).
+  vout="$(PYTHONPATH="${PYPATH}${EXTRA_PYPATH}" uv run --quiet --with pyyaml --with httpx python3 - "${VMOD}" "${STAGE}/${MARKER}" 2>&1 <<'PY'
 import importlib, sys
 try:
     config = importlib.import_module(sys.argv[1])
@@ -187,11 +199,14 @@ try:
 except config.ConfigError as exc:
     print(f"medchron firm config: {exc}")
     sys.exit(1)
+except Exception as exc:  # the check crashed: the file was not judged
+    print(f"medchron firm validator could not run: {type(exc).__name__}: {exc}")
+    sys.exit(4)
 print(f"medchron firm config OK ({cfg.slug})")
 PY
 )" || vrc=$?
 else
-  vout="$(PYTHONPATH="${PYPATH}" uv run --quiet --with pyyaml python3 -m "${VMOD}" "${STAGE}" 2>&1)" || vrc=$?
+  vout="$(PYTHONPATH="${PYPATH}${EXTRA_PYPATH}" uv run --quiet --with pyyaml python3 -m "${VMOD}" "${STAGE}" 2>&1)" || vrc=$?
 fi
 if [ -n "${VLOG}" ]; then
   printf '%s\n' "${vout}" > "${VLOG}"

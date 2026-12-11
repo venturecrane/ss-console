@@ -22,25 +22,44 @@ if [ "${1:-}" = --mail ]; then
   send_email "$2" "$3"; exit $?
 fi
 STATE="$HOME/state"; mkdir -p "$STATE" "$HOME/logs"
-# One triage at a time, as bin/ops-finisher-tick: a run still handing a replay
-# over or waiting on its agent must not overlap the next hour (r38 P2), which
-# would read and rewrite the same miss queue.
-if command -v flock >/dev/null 2>&1; then
-  exec 9>"$STATE/triage.lock"
-  flock -n 9 || { echo "previous triage still running"; exit 0; }
-fi
 REPO="$HOME/dev/ss-console"
 now=$(date -u +%Y%m%dT%H%M)
 body="$STATE/wh-body-$now.txt"
 log="$HOME/logs/triage-$now.log"
-exec >>"$log" 2>&1
 
 # Heartbeat (healthchecks.io check smd-ops-triage, hourly, 30 min grace). A run
 # that finishes pings success; one that fails pings /fail; a Machine or cron
 # that stops running pings nothing, and Healthchecks emails after the grace.
 # This is the backstop that replaced the GitHub Actions work-health digest.
+# ping_hc <path> [body]: the body is what Healthchecks shows with the ping.
 HC=$(cat "$HOME/.ops-hc-url" 2>/dev/null || true)
-ping_hc() { [ -n "$HC" ] && curl -fsS -m 10 --retry 3 "$HC$1" >/dev/null 2>&1 || true; }
+ping_hc() {
+  [ -n "$HC" ] || return 0
+  if [ -n "${2:-}" ]; then curl -fsS -m 10 --retry 3 --data-raw "$2" "$HC$1" >/dev/null 2>&1 || true
+  else curl -fsS -m 10 --retry 3 "$HC$1" >/dev/null 2>&1 || true; fi
+}
+
+# One triage at a time, as bin/ops-finisher-tick: a run still handing a replay
+# over or waiting on its agent must not overlap the next hour (r38 P2), which
+# would read and rewrite the same miss queue. The lock is held by
+# bin/ops-lock-run, which runs this script again under it, and by nothing this
+# script starts: until 2026-12-09 it was fd 9 of this shell, every command
+# inherited it, and fly's background agent, started by a run on 2026-12-07,
+# kept it, so every later hour exited "still running" with nobody told. A busy
+# lock is a failed run now: one line in this hour's log and a /fail ping that
+# says who holds it, and that it is stuck once held past 3 hours.
+if [ "${OPS_TRIAGE_LOCKED:-}" != 1 ]; then
+  here="$(cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")" && pwd)"
+  OPS_TRIAGE_LOCKED=1 "$here/ops-lock-run" "$STATE/triage.lock" "$0" "$@"
+  rc=$?
+  [ "$rc" -eq 75 ] || exit "$rc"
+  held="previous triage still running: lock $("$here/ops-lock-run" --held "$STATE/triage.lock" 10800); this run did nothing"
+  echo "$(date -u +%FT%TZ) $held" >> "$log"
+  ping_hc "/fail" "$held"
+  exit 0
+fi
+exec >>"$log" 2>&1
+
 miss_rc=0  # the miss collector's exit (below): a failed collector pages like a failed evaluation
 trap 'rc=$?; [ "$miss_rc" -eq 0 ] || rc=1; if [ $rc -eq 0 ]; then ping_hc ""; else ping_hc "/fail"; fi' EXIT
 ping_hc "/start"
@@ -205,14 +224,29 @@ report_err="$STATE/triage-report-$now.err"
 # (stderr, ANSI-coloured) became line 1, `head -1` never matched the Subject,
 # and every triage email from at least 10-17 was titled "report (format not
 # followed)", hiding "N need you" from the subject. tests/ops-triage.test.ts.
-(cd "$REPO" && "$HOME/bin/ss-env" claude -p "$prompt" \
+# The prompt goes in on STDIN, never as an argument. One argument is capped at 128 KB by the kernel, and
+# the prompt carries every fix still waiting: on 2026-12-05 those reached 141 KB, every run from 23:47 UTC
+# ended "ss-env: Argument list too long" (exit 126) before the agent started, the window never advanced,
+# and nothing was triaged until a session noticed on 12-07.
+(cd "$REPO" && printf '%s' "$prompt" | "$HOME/bin/ss-env" claude -p \
    --max-budget-usd 5 \
    --permission-mode default \
    --allowedTools "Read" "Grep" "Glob" "Bash(fly status:*)" "Bash(fly logs:*)" \
      "Bash(operator/bin/seat-probe.sh:*)" "Bash(python3 operator/bin/work-health.py:*)" \
      "Bash(.claude/bin/requests:*)" "Bash(.claude/bin/register list:*)" "Bash(gh pr list:*)" "Bash(gh issue list:*)" \
    --output-format text) > "$report" 2> "$report_err"
-echo "agent exit=$?"
+agent_rc=$?
+echo "agent exit=$agent_rc"
+# A failed agent with no report has triaged nothing. Until 2026-12-04 its exit
+# was only echoed: empty stdout fell to "format not followed", the email body
+# came out empty, the empty-body branch committed the window and the heartbeat
+# pinged healthy, so the NEW items were never looked at. Now the window stays
+# where it was, the non-zero exit pings /fail, and the next hour retries.
+# A failed agent that still wrote a well-formed report is handled as before.
+if [ "$agent_rc" -ne 0 ] && ! grep -q '^Subject: ' "$report"; then
+  echo "agent failed (exit $agent_rc) and wrote no Subject line; window not committed, next hour retries; stdout $report, stderr $report_err"
+  exit "$agent_rc"
+fi
 
 # The subject is the FIRST "Subject: " line, wherever it is; that line (and the
 # blank line after it) is dropped from the emailed body.
@@ -255,7 +289,16 @@ email="$STATE/triage-email-$now.txt"
 } > "$email"
 # An email with nothing in it is not sent: Resend refuses an empty text with a
 # 422, which would keep the window and report this run as failed.
-if ! grep -q '[^[:space:]]' "$email"; then echo "empty email body; nothing sent; report kept at $report"; commit_window; exit 0; fi
+# The window moves on only for a report the agent finished: one that exited 0
+# and carried its Subject line. An empty body from anything else is a run that
+# triaged nothing, so it keeps the window and fails (tests/ops-triage.test.ts).
+if ! grep -q '[^[:space:]]' "$email"; then
+  if [ "$agent_rc" -ne 0 ] || [ -z "$subject_line" ]; then
+    echo "empty email body from an unfinished agent run (exit $agent_rc); window not committed; report kept at $report"
+    exit 1
+  fi
+  echo "empty email body; nothing sent; report kept at $report"; commit_window; exit 0
+fi
 send_email "$subject" "$email"
 sent=$?
 # An unsent report keeps the window, so the same items are triaged next hour,

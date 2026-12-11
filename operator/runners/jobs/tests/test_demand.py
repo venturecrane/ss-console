@@ -838,6 +838,19 @@ def test_a_resume_after_a_short_read_back_files_the_same_bytes_under_the_same_da
     assert all("10-06-26" in f["name"] or not f["name"].startswith("Gap") for f in v2.files)
 
 
+@pytest.mark.parametrize("code", [3, 4])
+def test_an_unresolved_filing_says_what_the_upload_said_never_a_short_read_back(tmp_path, pricing, monkeypatch, code):
+    """Review 2026-12-04: a send whose outcome is unknown (3) and a record older
+    than the sent flag (4) read "the read-back is short", a wait that resolves
+    itself; neither does. FALSIFIER: give every non-zero exit SHORT's sentence."""
+    from jobs.demand import deliver as demand_deliver
+    from jobs.stages import upload
+
+    monkeypatch.setattr(demand_deliver, "file_to_matter", lambda *a, **k: {"exit": code, "said": "upload: stopped"})
+    _r, v, _ = _run(tmp_path, pricing, seat_with(standard_docs()), ScriptedClient())
+    assert v.outcome == "failed" and v.reason == f"upload_unfinished: file: {upload.EXITS[code][1]}"
+
+
 # ---- premise: text, not only names; G1 is a carrier's own document ---------------------
 def test_an_acceptance_found_only_in_a_documents_text_fails_g4(tmp_path, pricing):
     docs = standard_docs() + [

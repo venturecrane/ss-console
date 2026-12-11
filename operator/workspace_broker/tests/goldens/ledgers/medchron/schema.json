@@ -22,7 +22,7 @@
             [
               "table",
               "medchron_jobs",
-              "CREATE TABLE medchron_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT, request_ref TEXT, envelope_digest TEXT NOT NULL, documents INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, work_digest TEXT, covered_json TEXT, client_keys TEXT, reply_sent_at TEXT, reply_key TEXT, kind TEXT, stage TEXT, expected_finish TEXT, redo_of TEXT, superseded_by TEXT)"
+              "CREATE TABLE medchron_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT, request_ref TEXT, envelope_digest TEXT NOT NULL, documents INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, work_digest TEXT, covered_json TEXT, client_keys TEXT, reply_sent_at TEXT, reply_key TEXT, kind TEXT, stage TEXT, expected_finish TEXT, redo_of TEXT, superseded_by TEXT, pages_debit INTEGER NOT NULL DEFAULT 0, measures_json TEXT, limits_json TEXT)"
             ]
           ],
           "table_info": [
@@ -50,7 +50,10 @@
             [21, "stage", "TEXT", 0, null, 0],
             [22, "expected_finish", "TEXT", 0, null, 0],
             [23, "redo_of", "TEXT", 0, null, 0],
-            [24, "superseded_by", "TEXT", 0, null, 0]
+            [24, "superseded_by", "TEXT", 0, null, 0],
+            [25, "pages_debit", "INTEGER", 1, "0", 0],
+            [26, "measures_json", "TEXT", 0, null, 0],
+            [27, "limits_json", "TEXT", 0, null, 0]
           ]
         },
         "medchron_page_credits": {
@@ -105,7 +108,7 @@
             [
               "table",
               "medchron_jobs",
-              "CREATE TABLE medchron_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT, request_ref TEXT, envelope_digest TEXT NOT NULL, documents INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, work_digest TEXT, covered_json TEXT, client_keys TEXT, reply_sent_at TEXT, reply_key TEXT, kind TEXT, stage TEXT, expected_finish TEXT, redo_of TEXT, superseded_by TEXT)"
+              "CREATE TABLE medchron_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT, request_ref TEXT, envelope_digest TEXT NOT NULL, documents INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, work_digest TEXT, covered_json TEXT, client_keys TEXT, reply_sent_at TEXT, reply_key TEXT, kind TEXT, stage TEXT, expected_finish TEXT, redo_of TEXT, superseded_by TEXT, pages_debit INTEGER NOT NULL DEFAULT 0, measures_json TEXT, limits_json TEXT)"
             ]
           ],
           "table_info": [
@@ -133,7 +136,10 @@
             [21, "stage", "TEXT", 0, null, 0],
             [22, "expected_finish", "TEXT", 0, null, 0],
             [23, "redo_of", "TEXT", 0, null, 0],
-            [24, "superseded_by", "TEXT", 0, null, 0]
+            [24, "superseded_by", "TEXT", 0, null, 0],
+            [25, "pages_debit", "INTEGER", 1, "0", 0],
+            [26, "measures_json", "TEXT", 0, null, 0],
+            [27, "limits_json", "TEXT", 0, null, 0]
           ]
         },
         "medchron_page_credits": {
@@ -188,7 +194,7 @@
             [
               "table",
               "medchron_jobs",
-              "CREATE TABLE medchron_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT, request_ref TEXT, envelope_digest TEXT NOT NULL, documents INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, work_digest TEXT, covered_json TEXT, client_keys TEXT, reply_sent_at TEXT, reply_key TEXT, kind TEXT, stage TEXT, expected_finish TEXT, redo_of TEXT, superseded_by TEXT)"
+              "CREATE TABLE medchron_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT, request_ref TEXT, envelope_digest TEXT NOT NULL, documents INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, work_digest TEXT, covered_json TEXT, client_keys TEXT, reply_sent_at TEXT, reply_key TEXT, kind TEXT, stage TEXT, expected_finish TEXT, redo_of TEXT, superseded_by TEXT, pages_debit INTEGER NOT NULL DEFAULT 0, measures_json TEXT, limits_json TEXT)"
             ]
           ],
           "table_info": [
@@ -216,7 +222,10 @@
             [21, "stage", "TEXT", 0, null, 0],
             [22, "expected_finish", "TEXT", 0, null, 0],
             [23, "redo_of", "TEXT", 0, null, 0],
-            [24, "superseded_by", "TEXT", 0, null, 0]
+            [24, "superseded_by", "TEXT", 0, null, 0],
+            [25, "pages_debit", "INTEGER", 1, "0", 0],
+            [26, "measures_json", "TEXT", 0, null, 0],
+            [27, "limits_json", "TEXT", 0, null, 0]
           ]
         },
         "medchron_page_credits": {
@@ -271,7 +280,7 @@
             [
               "table",
               "medchron_jobs",
-              "CREATE TABLE medchron_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT, request_ref TEXT, envelope_digest TEXT NOT NULL, documents INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, covered_json TEXT, work_digest TEXT, client_keys TEXT, reply_sent_at TEXT, reply_key TEXT, kind TEXT, stage TEXT, expected_finish TEXT, redo_of TEXT, superseded_by TEXT)"
+              "CREATE TABLE medchron_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT, request_ref TEXT, envelope_digest TEXT NOT NULL, documents INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, covered_json TEXT, work_digest TEXT, client_keys TEXT, reply_sent_at TEXT, reply_key TEXT, kind TEXT, stage TEXT, expected_finish TEXT, redo_of TEXT, superseded_by TEXT, pages_debit INTEGER NOT NULL DEFAULT 0, measures_json TEXT, limits_json TEXT)"
             ]
           ],
           "table_info": [
@@ -299,7 +308,10 @@
             [21, "stage", "TEXT", 0, null, 0],
             [22, "expected_finish", "TEXT", 0, null, 0],
             [23, "redo_of", "TEXT", 0, null, 0],
-            [24, "superseded_by", "TEXT", 0, null, 0]
+            [24, "superseded_by", "TEXT", 0, null, 0],
+            [25, "pages_debit", "INTEGER", 1, "0", 0],
+            [26, "measures_json", "TEXT", 0, null, 0],
+            [27, "limits_json", "TEXT", 0, null, 0]
           ]
         },
         "medchron_page_credits": {
@@ -354,7 +366,7 @@
             [
               "table",
               "medchron_jobs",
-              "CREATE TABLE medchron_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT, request_ref TEXT, envelope_digest TEXT NOT NULL, documents INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, covered_json TEXT, client_keys TEXT, work_digest TEXT, reply_sent_at TEXT, reply_key TEXT, kind TEXT, stage TEXT, expected_finish TEXT, redo_of TEXT, superseded_by TEXT)"
+              "CREATE TABLE medchron_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT, request_ref TEXT, envelope_digest TEXT NOT NULL, documents INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, covered_json TEXT, client_keys TEXT, work_digest TEXT, reply_sent_at TEXT, reply_key TEXT, kind TEXT, stage TEXT, expected_finish TEXT, redo_of TEXT, superseded_by TEXT, pages_debit INTEGER NOT NULL DEFAULT 0, measures_json TEXT, limits_json TEXT)"
             ]
           ],
           "table_info": [
@@ -382,7 +394,10 @@
             [21, "stage", "TEXT", 0, null, 0],
             [22, "expected_finish", "TEXT", 0, null, 0],
             [23, "redo_of", "TEXT", 0, null, 0],
-            [24, "superseded_by", "TEXT", 0, null, 0]
+            [24, "superseded_by", "TEXT", 0, null, 0],
+            [25, "pages_debit", "INTEGER", 1, "0", 0],
+            [26, "measures_json", "TEXT", 0, null, 0],
+            [27, "limits_json", "TEXT", 0, null, 0]
           ]
         },
         "medchron_page_credits": {
@@ -437,7 +452,7 @@
             [
               "table",
               "medchron_jobs",
-              "CREATE TABLE medchron_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT, request_ref TEXT, envelope_digest TEXT NOT NULL, documents INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, covered_json TEXT, client_keys TEXT, work_digest TEXT, reply_sent_at TEXT, reply_key TEXT, kind TEXT, stage TEXT, expected_finish TEXT, redo_of TEXT, superseded_by TEXT)"
+              "CREATE TABLE medchron_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT, request_ref TEXT, envelope_digest TEXT NOT NULL, documents INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, covered_json TEXT, client_keys TEXT, work_digest TEXT, reply_sent_at TEXT, reply_key TEXT, kind TEXT, stage TEXT, expected_finish TEXT, redo_of TEXT, superseded_by TEXT, pages_debit INTEGER NOT NULL DEFAULT 0, measures_json TEXT, limits_json TEXT)"
             ]
           ],
           "table_info": [
@@ -465,7 +480,10 @@
             [21, "stage", "TEXT", 0, null, 0],
             [22, "expected_finish", "TEXT", 0, null, 0],
             [23, "redo_of", "TEXT", 0, null, 0],
-            [24, "superseded_by", "TEXT", 0, null, 0]
+            [24, "superseded_by", "TEXT", 0, null, 0],
+            [25, "pages_debit", "INTEGER", 1, "0", 0],
+            [26, "measures_json", "TEXT", 0, null, 0],
+            [27, "limits_json", "TEXT", 0, null, 0]
           ]
         },
         "medchron_page_credits": {
@@ -520,7 +538,7 @@
         [
           "table",
           "medchron_jobs",
-          "CREATE TABLE medchron_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT, request_ref TEXT, envelope_digest TEXT NOT NULL, documents INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, covered_json TEXT, client_keys TEXT, work_digest TEXT, reply_sent_at TEXT, reply_key TEXT, kind TEXT, stage TEXT, expected_finish TEXT, redo_of TEXT, superseded_by TEXT)"
+          "CREATE TABLE medchron_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, requester TEXT, request_ref TEXT, envelope_digest TEXT NOT NULL, documents INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, covered_json TEXT, client_keys TEXT, work_digest TEXT, reply_sent_at TEXT, reply_key TEXT, kind TEXT, stage TEXT, expected_finish TEXT, redo_of TEXT, superseded_by TEXT, pages_debit INTEGER NOT NULL DEFAULT 0, measures_json TEXT, limits_json TEXT)"
         ]
       ],
       "table_info": [
@@ -548,7 +566,10 @@
         [21, "stage", "TEXT", 0, null, 0],
         [22, "expected_finish", "TEXT", 0, null, 0],
         [23, "redo_of", "TEXT", 0, null, 0],
-        [24, "superseded_by", "TEXT", 0, null, 0]
+        [24, "superseded_by", "TEXT", 0, null, 0],
+        [25, "pages_debit", "INTEGER", 1, "0", 0],
+        [26, "measures_json", "TEXT", 0, null, 0],
+        [27, "limits_json", "TEXT", 0, null, 0]
       ]
     },
     "medchron_page_credits": {

@@ -762,9 +762,9 @@ def test_the_whole_dag_runs_in_process_without_the_frozen_pipeline(
         "repair_truncated",
         "assemble",
         "merge",
-        # visit_once is checked by name from the order (below): the paid-call
-        # goldens replay this test over the merge-base tree, which has no such stage.
-        *[n for n in ("visit_once",) if n in dag.BY_NAME],
+        # visit_cut and visit_check are checked by name from the order: the paid-call
+        # goldens replay this test over the merge-base tree, which has no such stages.
+        *[n for n in ("visit_cut", "visit_check") if n in dag.BY_NAME],
         "group",
         "filter",
         "exhibits",

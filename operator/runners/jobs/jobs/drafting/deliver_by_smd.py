@@ -75,6 +75,7 @@ import argparse
 import json
 import os
 import sys
+from pathlib import Path
 from typing import Any
 
 from .. import budget, daemon as daemon_mod, drafting_lane, hand_delivery, hand_notify, run_record, seat_config, spend
@@ -92,7 +93,12 @@ RECORDABLE_FROM = frozenset({"failed"})
 #: Daemon states of a job that has ended (the stop's own is `stopped_by_smd`).
 ENDED_DAEMON = frozenset({"failed", "stopped_by_smd"})
 #: The roles the lane files under (`drafting/finish.py`); the revise path keys on them.
-ROLES = ("draft", "attorney_notes")
+#: An exhibit PDF and an exhibit index filed beside the responses (2026-12-07: the work
+#: runner cuts them in code) keep their own roles, as the lane's own build files them
+#: (``exhibit_stage``, ``exhibit_change``): a change request's units are its drafts only
+#: (``drafting_revise_units.collect``), and the broker holds a change to a delivery
+#: with exhibits for SMD (``drafting_route._exhibits_by_smd``).
+ROLES = ("draft", "attorney_notes", "exhibit", "exhibit_index")
 QUIET = hand_notify.NO_WAKE
 #: What the tool needs from the daemon's environment (`daemon.build`, `drafting_lane.build_lane`).
 #: The rate card is one of them: without it a job's spend is priced from a path the seat does not
@@ -106,8 +112,11 @@ ENV = (
 )
 
 
-def parse_record(rec: Any) -> dict[str, Any]:
-    """The folder and the filed files, each complete."""
+def parse_record(rec: Any, *, revision: bool = False) -> dict[str, Any]:
+    """The folder and the filed files, each complete. A first draft's record names a draft. A revision's
+    (``revision``) may name none when it changed only exhibits: then every file is a new version of a
+    delivered one (``revises``), and nothing else is filed (2026-12-08: an exhibit-only revision was filed
+    and could never be recorded or answered)."""
     if not isinstance(rec, dict):
         raise Refused("the record must be a JSON object")
     folder_id = str(rec.get("folder_id") or "").strip()
@@ -123,8 +132,12 @@ def parse_record(rec: Any) -> dict[str, Any]:
         if role not in ROLES:
             raise Refused(f"record.files role must be one of {list(ROLES)}")
         out.append({**clean, "role": role})
-    if not any(f["role"] == "draft" for f in out):
-        raise Refused("record.files must name at least one filed draft (role draft)")
+    versions_only = all(isinstance(f, dict) and f.get("revises") for f in files)
+    if not any(f["role"] == "draft" for f in out) and not (revision and versions_only):
+        raise Refused(
+            "record.files must name at least one filed draft (role draft), or, for a revision, only new "
+            "versions of delivered files (each with revises)"
+        )
     if len({f["file_id"] for f in out}) != len(out):
         raise Refused("record.files names one file id twice")
     checked = rec.get("firm_rules_checked", False)
@@ -173,7 +186,7 @@ def plan(
     ``notify``; ``quiet`` is the old flag and changes nothing. ``by``: who at
     SMD filed it, on the delivered row's audit (``smd:<by>``)."""
     del quiet
-    facts = parse_record(rec)
+    facts = parse_record(rec, revision=_is_revision(d, job_id))
     files = [{"name": f["name"], "size": f["bytes"], "role": f["role"]} for f in facts["files"]]
     row = _recordable_row(d, job_id, facts, files)
     answers = check_answers(d.job_dir(job_id), rec, unchecked_reason=unchecked_reason)
@@ -225,6 +238,16 @@ def plan(
             "wake": hand_notify.wake(task, notify),
         },
     }
+
+
+def _is_revision(d: Any, job_id: str) -> bool:
+    """Whether the job's envelope is a revision's (its ``revise`` block); unreadable is not one, and
+    ``_recordable_row`` refuses that job anyway."""
+    try:
+        env = json.loads((Path(d.job_dir(job_id)) / "envelope.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(env, dict) and bool(env.get("revise"))
 
 
 def _recordable_row(d: Any, job_id: str, facts: dict[str, Any], files: list[dict[str, Any]]) -> dict[str, Any]:

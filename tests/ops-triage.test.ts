@@ -14,7 +14,7 @@
  * GIT_* IS STRIPPED and `git` is a stub: the script fetches and detaches its
  * repo clone, and this fixture must never touch the real repository.
  */
-import { execFileSync } from 'node:child_process'
+import { type ChildProcess, execFileSync, spawn, spawnSync } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
@@ -43,9 +43,42 @@ const WORK_HEALTH_BODY = `Subject: [SMD Work] 2 need attention (1 new)
 `
 
 const homes: string[] = []
+const holders: ChildProcess[] = []
 afterEach(() => {
+  while (holders.length) holders.pop()!.kill('SIGKILL')
+  for (const home of homes)
+    for (const pid of existsSync(join(home, 'bg-pids'))
+      ? readFileSync(join(home, 'bg-pids'), 'utf8').trim().split('\n')
+      : [])
+      try {
+        process.kill(Number(pid), 'SIGKILL')
+      } catch {
+        // already gone
+      }
   while (homes.length) rmSync(homes.pop()!, { recursive: true, force: true })
 })
+
+/** Hold <lock> as a stuck earlier run would, saying it has held it since <since> (epoch seconds). */
+async function holdLock(lock: string, since: number): Promise<ChildProcess> {
+  const code = [
+    'import fcntl, os, sys, time',
+    'fd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT, 0o600)',
+    'fcntl.flock(fd, fcntl.LOCK_EX)',
+    'os.ftruncate(fd, 0)',
+    'os.write(fd, f"{os.getpid()} {sys.argv[2]}\\n".encode())',
+    'print("ready", flush=True)',
+    'time.sleep(60)',
+  ].join('\n')
+  const holder = spawn('python3', ['-c', code, lock, String(since)], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  holders.push(holder)
+  await new Promise<void>((resolve, reject) => {
+    holder.stdout.once('data', () => resolve())
+    holder.once('exit', () => reject(new Error('the lock holder exited')))
+  })
+  return holder
+}
 
 /** Run ops-triage once against a fake HOME. `agentOut`/`agentErr` are what the
  *  fake `claude` prints. Returns the fake HOME, whether or not anything was sent. */
@@ -62,7 +95,13 @@ const SIZE_OK: SizeCheck = {
 function runTriageSilently(
   agentOut: string,
   agentErr = '',
-  opts: { size?: SizeCheck; home?: string; miss?: { out: string; rc: number } } = {}
+  opts: {
+    size?: SizeCheck
+    home?: string
+    miss?: { out: string; rc: number }
+    agentRc?: number
+    expectExit?: number
+  } = {}
 ): string {
   const home = opts.home ?? mkdtempSync(join(tmpdir(), 'ops-triage-'))
   if (!opts.home) homes.push(home)
@@ -71,6 +110,7 @@ function runTriageSilently(
   writeFileSync(join(home, 'wh-body.txt'), WORK_HEALTH_BODY)
   writeFileSync(join(home, 'agent-out.txt'), agentOut)
   writeFileSync(join(home, 'agent-err.txt'), agentErr)
+  writeFileSync(join(home, 'agent-rc.txt'), String(opts.agentRc ?? 0))
   const size = opts.size ?? SIZE_OK
   writeFileSync(join(home, 'size-out.txt'), size.out)
   writeFileSync(join(home, 'size-rc.txt'), String(size.rc))
@@ -82,12 +122,17 @@ function runTriageSilently(
   // Every send appends its subject to sent-all; sent-subject is the last one.
   const ssEnv = `#!/bin/bash
 printf '%s\\n' "$(cat "$HOME/infisical-line")" >&2
-if [ "$1" = python3 ] && [ "$2" = bin/work-health.py ]; then echo work-health >> "$HOME/order-log"; cat "$HOME/wh-body.txt"; exit 0; fi
+if [ "$1" = python3 ] && [ "$2" = bin/work-health.py ]; then
+  echo work-health >> "$HOME/order-log"
+  # A command that outlives the run, as fly's background agent does.
+  [ -f "$HOME/spawn-child" ] && { sleep 30 </dev/null >/dev/null 2>&1 & echo $! >> "$HOME/bg-pids"; }
+  cat "$HOME/wh-body.txt"; exit 0
+fi
 if [ "$1" = bash ] && [ "\${2##*/}" = ops-workspace-size ] && [ "$3" = check ]; then
   cat "$HOME/size-out.txt"; exit "$(cat "$HOME/size-rc.txt")"
 fi
 if [ "$1" = python3 ] && [ "$2" = bin/miss-collect.py ]; then cat "$HOME/miss-out.txt"; exit "$(cat "$HOME/miss-rc.txt")"; fi
-if [ "$1" = claude ]; then cat "$HOME/agent-out.txt"; cat "$HOME/agent-err.txt" >&2; exit 0; fi
+if [ "$1" = claude ]; then printf '%s\\n' "$#" > "$HOME/agent-argc"; cat > "$HOME/agent-stdin"; cat "$HOME/agent-out.txt"; cat "$HOME/agent-err.txt" >&2; exit "$(cat "$HOME/agent-rc.txt")"; fi
 if [ "$1" = python3 ] && [ "$2" = - ]; then
   cat >/dev/null
   printf '%s' "$3" > "$HOME/sent-subject"; cp "$4" "$HOME/sent-body"; printf '%s\\n' "$3" >> "$HOME/sent-all"
@@ -122,7 +167,13 @@ esac
     if (v !== undefined && !k.startsWith('GIT_')) env[k] = v
   env.HOME = home
   env.PATH = `${join(home, 'fakebin')}:${process.env.PATH ?? '/usr/bin:/bin'}`
-  execFileSync('bash', [SCRIPT], { env, stdio: 'pipe' })
+  const run = spawnSync('bash', [SCRIPT], { env, stdio: 'pipe' })
+  if (run.status !== (opts.expectExit ?? 0)) {
+    throw new Error(
+      `ops-triage exited ${run.status}, expected ${opts.expectExit ?? 0}; log:\n` +
+        execFileSync('bash', ['-c', 'cat "$1"/logs/*', '_', home]).toString()
+    )
+  }
   return home
 }
 
@@ -233,6 +284,66 @@ describe('ops-triage report subject', () => {
     const { subject, body } = runTriage('I could not finish.\n')
     expect(subject).toBe('[SMD Ops] Triage: report (format not followed)')
     expect(body).toContain('I could not finish.')
+  })
+
+  // 2026-12-04 review: a failed agent with empty stdout and only infisical's
+  // banner on stderr used to fall to an empty email, commit the window and
+  // ping healthy, so the new items were never triaged.
+  it('keeps the window and fails when the agent exits non-zero without a report', () => {
+    const home = mkdtempSync(join(tmpdir(), 'ops-triage-'))
+    homes.push(home)
+    writeFileSync(join(home, '.ops-hc-url'), 'https://hc.invalid/x')
+    runTriageSilently('', '', { home, agentRc: 1, expectExit: 1 })
+    expect(existsSync(join(home, 'sent-subject'))).toBe(false)
+    expect(existsSync(join(home, 'state', 'triage-since'))).toBe(false)
+    const pinged = readFileSync(join(home, 'curl-log'), 'utf8')
+    expect(pinged).toContain('https://hc.invalid/x/fail')
+    expect(pinged).not.toMatch(/hc\.invalid\/x\s*$/m)
+  })
+
+  // 2026-12-05: 141 KB of waiting fixes went to the agent as one argument, past the kernel's 128 KB cap
+  // on a single argument; every run ended "Argument list too long" before the agent started and nothing
+  // was triaged for over a day. The prompt now goes in on stdin.
+  it('hands the agent its prompt on stdin, however many fixes are waiting', () => {
+    const home = mkdtempSync(join(tmpdir(), 'ops-triage-'))
+    homes.push(home)
+    mkdirSync(join(home, 'state', 'fixes'), { recursive: true })
+    const waiting = ('- WAITING-FIX-MARKER ' + 'x'.repeat(180) + '\n').repeat(1000)
+    writeFileSync(join(home, 'state', 'fixes', 'old.txt'), waiting)
+    runTriageSilently(REPORT, '', { home })
+    const stdin = readFileSync(join(home, 'agent-stdin'), 'utf8')
+    expect(stdin.length).toBeGreaterThan(128 * 1024)
+    expect(stdin).toContain('WAITING-FIX-MARKER')
+    expect(stdin).toContain("You are SMD's ops triage agent")
+    // No argument carries the prompt: every argument is a short flag or tool name.
+    expect(Number(readFileSync(join(home, 'agent-argc'), 'utf8'))).toBeLessThan(40)
+    expect(readFileSync(join(home, 'sent-subject'), 'utf8')).toBe(
+      '[SMD Ops] Triage: 1 handled, 2 need you'
+    )
+  })
+
+  it('keeps the window when the agent exits non-zero with text but no Subject line', () => {
+    const home = runTriageSilently('Stopped: budget reached.\n', '', {
+      agentRc: 1,
+      expectExit: 1,
+    })
+    expect(existsSync(join(home, 'sent-subject'))).toBe(false)
+    expect(existsSync(join(home, 'state', 'triage-since'))).toBe(false)
+  })
+
+  it('handles a well-formed report as before even when the agent exits non-zero', () => {
+    const home = runTriageSilently(REPORT, '', { agentRc: 1 })
+    expect(readFileSync(join(home, 'sent-subject'), 'utf8')).toBe(
+      '[SMD Ops] Triage: 1 handled, 2 need you'
+    )
+    expect(readFileSync(join(home, 'state', 'triage-since'), 'utf8')).toMatch(/^20/)
+  })
+
+  it('does not commit an empty-body report from an agent that exited non-zero', () => {
+    const report = 'Subject: [SMD Ops] Triage: 1 handled, 1 need you\n\nHANDLED (1)\n- one.\n'
+    const home = runTriageSilently(report, '', { agentRc: 1, expectExit: 1 })
+    expect(existsSync(join(home, 'sent-subject'))).toBe(false)
+    expect(existsSync(join(home, 'state', 'triage-since'))).toBe(false)
   })
 
   it('keeps agent stderr out of the email, naming the file only when it holds more than infisical', () => {
@@ -381,15 +492,51 @@ describe('ops-triage miss collector step', () => {
     expect(order[0]).toBe('work-health')
   })
 
-  it('does nothing while an earlier run holds the triage lock', () => {
+  const triageLog = (home: string) =>
+    readdirSync(join(home, 'logs'))
+      .filter((f) => f.startsWith('triage-'))
+      .map((f) => readFileSync(join(home, 'logs', f), 'utf8'))
+      .join('')
+
+  it('does nothing while an earlier run holds the triage lock, and says so: a /fail ping and a log line', async () => {
+    // MUTATION: exit on a busy lock without the ping (as before 2026-12-09) and nobody is told.
     const home = seeded([REPLAY], 'started')
-    mkdirSync(join(home, 'fakebin'), { recursive: true })
-    writeFileSync(join(home, 'fakebin', 'flock'), '#!/bin/bash\nexit 1\n') // the lock is held
-    chmodSync(join(home, 'fakebin', 'flock'), 0o755)
+    const holder = await holdLock(
+      join(home, 'state', 'triage.lock'),
+      Math.floor(Date.now() / 1000) - 120
+    )
     runTriageSilently(QUIET, '', { home })
     expect(existsSync(join(home, 'order-log'))).toBe(false)
     expect(existsSync(join(home, 'fly-ssh-log'))).toBe(false)
     expect(readFileSync(join(home, 'state', 'miss-queue.jsonl'), 'utf8').trim()).toBe(REPLAY)
+    const held = `previous triage still running: lock held by pid ${holder.pid} since`
+    expect(triageLog(home)).toContain(held)
+    expect(pings(home)).toContain(`--data-raw ${held}`)
+    expect(pings(home)).toContain('https://hc.invalid/x/fail')
+    expect(pings(home)).not.toContain('past the')
+  })
+
+  it('says a lock held past 3 hours is stuck', async () => {
+    const home = seeded([], 'stopped')
+    await holdLock(join(home, 'state', 'triage.lock'), Math.floor(Date.now() / 1000) - 4 * 3600)
+    runTriageSilently(QUIET, '', { home })
+    expect(pings(home)).toMatch(
+      /held by pid \d+ since \S+ \(240 minutes\), past the 180-minute bound/
+    )
+  })
+
+  it('a command the run started that outlives it does not hold the lock', () => {
+    // MUTATION: let the script's commands inherit the lock (fd 9 of the shell, before 2026-12-09)
+    // and the leftover child holds it: the next hour finds it busy and runs nothing.
+    const home = seeded([], 'stopped')
+    writeFileSync(join(home, 'spawn-child'), '')
+    runTriageSilently(QUIET, '', { home })
+    expect(readFileSync(join(home, 'bg-pids'), 'utf8').trim()).not.toBe('') // the child is still running
+    rmSync(join(home, 'order-log'))
+    runTriageSilently(QUIET, '', { home })
+    expect(readFileSync(join(home, 'order-log'), 'utf8')).toContain('work-health') // the next run ran
+    expect(triageLog(home)).not.toContain('still running')
+    expect(pings(home)).not.toContain('/fail')
   })
 
   it('drops a queued item whose ids are not plain tokens instead of running it', () => {

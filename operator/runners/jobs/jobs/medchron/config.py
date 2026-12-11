@@ -25,6 +25,7 @@ import yaml
 from .. import seat_layout
 from ..deadline import NETWORK_RETRY_S
 from ..firm_inputs import pin
+from .visit_classes import HOLD_CLASSES, REPAIR_CLASSES
 
 ENV_PATH = "MEDCHRON_FIRM_CONFIG"
 DEFAULT_PATH = seat_layout.MEDCHRON_FIRM_YAML
@@ -112,6 +113,36 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # a large matter's audit time is close to claims / workers; Curtis
         # (2026-10-22) had 4,902 claims and a client waiting.
         "audit_workers": ("int", False),
+        # Kept-page values (a number, a drug, a negated finding) a visit's one
+        # entry may leave out after visit_check's repair before the job holds
+        # (stages/visit_check.py). Absent means 0.
+        "visit_check_max_misses": ("int", False),
+        # Which visit_check classes hold the job (stages/visit_check.py
+        # HOLD_CLASSES); every other class is reported in visit_check.json and
+        # the job goes on. Absent means citation, number, repeats.
+        "visit_check_hold": ("list[str]", False),
+        # Which visit_check flags ask the model for a paid repair (stages/
+        # visit_check.py REPAIR_CLASSES); the rest are recorded, never asked.
+        # Absent means citation, number, length.
+        "visit_repair_on": ("list[str]", False),
+        # New paid requests a resume of a held map may make (stages/
+        # map_resume.py); over it the job holds before paying. Absent means 5.
+        "resume_new_paid_max": ("int", False),
+        # Each visit's word ceiling (medchron/visits/words.py): the lesser of
+        # kept pages x visit_words_per_page and visit_words_cap by the visit's
+        # kind (own, discharge, study, session), never under visit_words_floor.
+        # Absent means 60 a page, caps 2600/3200/1200/600, floor 500: a guard,
+        # never a target (the writer keeps every finding and stops when stated).
+        "visit_words_per_page": ("int", False),
+        # The fact-list writer (stages/compose_facts): words an entry may run
+        # to a row (absent 9.5), the pages an extract request reads at most
+        # (absent 12; 0 reads a packet whole), and the gap pass that reads each
+        # chunk again for what its rows missed (absent means on).
+        "visit_words_per_row": ("float", False),
+        "visit_extract_pages": ("int", False),
+        "visit_gap_pass": ("bool", False),
+        "visit_words_cap": ("map", False),
+        "visit_words_floor": ("int", False),
     },
     "chronology": {
         "treatment_gap_days": ("int", True),
@@ -136,12 +167,26 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # the map lists what it left out (``medchron/left_out``); absent means
         # `include`, the form every chronology before 2026-12-02 was written in.
         "admin_pages": ("str", False),
-        # once | each_writeup. How a visit written up by several windows reads:
-        # `once` states each visit once, composed from its cited pages by the
-        # `visit_once` stage; `each_writeup` keeps every window's write-up as
-        # merged, the form every chronology before 2026-12-02 was written in.
-        # Absent means `each_writeup`. Recorded per unit (``medchron/form``).
+        # visit_first | each_writeup. How the writer reads the records:
+        # `visit_first` cuts every visit out of the pages before the writer
+        # runs and writes each visit once from every print of it
+        # (``visit_cut``, ``visit_check``; plan chron-visit-first);
+        # `each_writeup` writes each window of pages as it comes, the form
+        # every chronology before 2026-12-03 was written in. `once` (the
+        # retired recompose's value) is read as `visit_first`. Absent means
+        # `each_writeup`. Recorded per unit at ``visit_cut`` (``medchron/form``).
         "visits": ("str", False),
+        # The visit-first shortening rules turned off (``visits/switches``):
+        # each one off restores the safe form (a visit written as treatment,
+        # a page kept in its window). Absent means every rule on.
+        "visits_off": ("list[str]", False),
+        # fact_list | prose. How a visit-first visit's entry is written:
+        # `fact_list` lists each packet's facts as rows, joins them by code and
+        # writes the entry once from the list (``stages/compose_facts``);
+        # `prose` writes it from the pages, the form before 2026-12-04.
+        # Absent means `fact_list`. Recorded per unit at its first map
+        # (``medchron/form.visit_writer``), so a resumed job keeps its writer.
+        "visit_writer": ("str", False),
     },
     "budget": {
         "per_job_cap_usd": ("float", True),
@@ -192,9 +237,24 @@ ENTRY_DETAILS = {"standard", "full"}
 ADMIN_INCLUDE, ADMIN_OMIT = "include", "omit"
 ADMIN_PAGES_FORMS = {ADMIN_INCLUDE, ADMIN_OMIT}
 #: `chronology.visits`: `each_writeup` is how visits read before it existed,
-#: `once` the form the ``visit_once`` stage composes.
-VISITS_ONCE, VISITS_EACH = "once", "each_writeup"
-VISITS_FORMS = {VISITS_ONCE, VISITS_EACH}
+#: `visit_first` the form ``visit_cut`` cuts and ``visit_check`` checks.
+#: `once` is the retired recompose's value (``visit_once``, removed
+#: 2026-12-03): a firm file still saying it reads as `visit_first`.
+VISITS_FIRST, VISITS_EACH, VISITS_ONCE = "visit_first", "each_writeup", "once"
+VISITS_FORMS = {VISITS_FIRST, VISITS_EACH}
+#: What a firm file may say: the two forms, and the retired value.
+VISITS_SETTINGS = VISITS_FORMS | {VISITS_ONCE}
+#: `chronology.visit_writer`: the visit-first writer (``stages/compose_facts``).
+WRITER_FACTS, WRITER_PROSE = "fact_list", "prose"
+VISIT_WRITERS = {WRITER_FACTS, WRITER_PROSE}
+
+
+def visits_setting(value: Any) -> str:
+    """A `chronology.visits` value as a form: `once` is `visit_first`,
+    absent or anything unknown is `each_writeup`."""
+    if value == VISITS_ONCE:
+        return VISITS_FIRST
+    return str(value) if value in VISITS_FORMS else VISITS_EACH
 
 
 @dataclass(frozen=True)
@@ -247,9 +307,16 @@ class FirmConfig:
 
     @property
     def visits(self) -> str:
-        """`chronology.visits`, absent meaning `each_writeup` (the form
-        written before the setting existed)."""
-        return str(self.get("chronology", "visits") or VISITS_EACH)
+        """`chronology.visits` as a form (``visits_setting``): absent meaning
+        `each_writeup` (the form written before the setting existed), the
+        retired `once` meaning `visit_first`."""
+        return visits_setting(self.get("chronology", "visits"))
+
+    @property
+    def visit_writer(self) -> str:
+        """`chronology.visit_writer`, absent meaning `fact_list`."""
+        got = self.get("chronology", "visit_writer")
+        return str(got) if got in VISIT_WRITERS else WRITER_FACTS
 
     @property
     def itemize_all_pre_incident(self) -> bool:
@@ -354,6 +421,10 @@ def _audit_lever_checks(levers: dict[str, Any]) -> list[str]:
     workers = levers.get("audit_workers")
     if workers is not None and not 1 <= int(workers) <= MAX_AUDIT_WORKERS:
         out.append(f"levers.audit_workers: between 1 and {MAX_AUDIT_WORKERS}")
+    for lever, known in (("visit_check_hold", HOLD_CLASSES), ("visit_repair_on", REPAIR_CLASSES)):
+        bad = sorted({str(c) for c in levers.get(lever) or ()} - set(known))
+        if bad:
+            out.append(f"levers.{lever}: unknown class(es) {bad}; expected among {list(known)}")
     return out
 
 
@@ -364,10 +435,16 @@ def _chronology_checks(chron: dict[str, Any]) -> list[str]:
         ("pre_incident_history", PRE_INCIDENT_POLICIES),
         ("entry_detail", ENTRY_DETAILS),
         ("admin_pages", ADMIN_PAGES_FORMS),
-        ("visits", VISITS_FORMS),
+        ("visits", VISITS_SETTINGS),
+        ("visit_writer", VISIT_WRITERS),
     ):
         if chron.get(key) not in (None, *allowed):
             out.append(f"chronology.{key}: expected one of {sorted(allowed)}")
+    from .visits.switches import NAMES
+
+    bad = sorted(set(chron.get("visits_off") or []) - set(NAMES)) if isinstance(chron.get("visits_off"), list) else []
+    if bad:
+        out.append(f"chronology.visits_off: unknown switch(es) {bad}; expected among {list(NAMES)}")
     return out
 
 

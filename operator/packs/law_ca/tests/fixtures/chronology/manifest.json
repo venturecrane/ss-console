@@ -1,0 +1,130 @@
+{
+  "matter": "FX-0412",
+  "client": {
+    "name": "Dana Whitcombe",
+    "birth_date": "1984-03-17"
+  },
+  "case": "new",
+  "files": [
+    {
+      "file": "Saguaro_Valley_Ortho_Notes.pdf",
+      "page_count": 4,
+      "pages": [
+        {
+          "page": 1,
+          "has_text_layer": true,
+          "printed_patient": "Dana Whitcombe",
+          "printed_birth_date": "03/17/1984",
+          "text": "records/Saguaro_Valley_Ortho_Notes/page-01.txt",
+          "image": null
+        },
+        {
+          "page": 2,
+          "has_text_layer": true,
+          "printed_patient": "Dana Whitcombe",
+          "printed_birth_date": "03/17/1984",
+          "text": "records/Saguaro_Valley_Ortho_Notes/page-02.txt",
+          "image": null
+        },
+        {
+          "page": 3,
+          "has_text_layer": true,
+          "printed_patient": "Dana Whitcombe",
+          "printed_birth_date": "03/17/1984",
+          "text": "records/Saguaro_Valley_Ortho_Notes/page-03.txt",
+          "image": "records/Saguaro_Valley_Ortho_Notes/page-03.image.txt"
+        },
+        {
+          "page": 4,
+          "has_text_layer": true,
+          "printed_patient": "Lionel Whitcombe",
+          "printed_birth_date": "11/02/1951",
+          "text": "records/Saguaro_Valley_Ortho_Notes/page-04.txt",
+          "image": null
+        }
+      ]
+    },
+    {
+      "file": "Palo_Verde_PT_Records.pdf",
+      "page_count": 4,
+      "pages": [
+        {
+          "page": 1,
+          "has_text_layer": true,
+          "printed_patient": "Dana Whitcombe",
+          "printed_birth_date": "03/17/1984",
+          "text": "records/Palo_Verde_PT_Records/page-01.txt",
+          "image": null
+        },
+        {
+          "page": 2,
+          "has_text_layer": true,
+          "printed_patient": null,
+          "printed_birth_date": null,
+          "text": "records/Palo_Verde_PT_Records/page-02.txt",
+          "image": null
+        },
+        {
+          "page": 3,
+          "has_text_layer": true,
+          "printed_patient": "Dana Whitcombe",
+          "printed_birth_date": "03/17/1984",
+          "text": "records/Palo_Verde_PT_Records/page-03.txt",
+          "image": null
+        },
+        {
+          "page": 4,
+          "has_text_layer": false,
+          "printed_patient": "Dana Whitcombe",
+          "printed_birth_date": "03/17/1984",
+          "text": null,
+          "image": "records/Palo_Verde_PT_Records/page-04.image.txt"
+        }
+      ]
+    },
+    {
+      "file": "Saguaro_Valley_Imaging.pdf",
+      "page_count": 2,
+      "pages": [
+        {
+          "page": 1,
+          "has_text_layer": true,
+          "printed_patient": "Dana Whitcombe",
+          "printed_birth_date": "03/17/1984",
+          "text": "records/Saguaro_Valley_Imaging/page-01.txt",
+          "image": null
+        },
+        {
+          "page": 2,
+          "has_text_layer": true,
+          "printed_patient": "Dana Whitcombe",
+          "printed_birth_date": "03/17/1984",
+          "text": "records/Saguaro_Valley_Imaging/page-02.txt",
+          "image": null
+        }
+      ]
+    },
+    {
+      "file": "Saguaro_Valley_Billing.pdf",
+      "page_count": 2,
+      "pages": [
+        {
+          "page": 1,
+          "has_text_layer": true,
+          "printed_patient": "Dana Whitcombe",
+          "printed_birth_date": "03/17/1984",
+          "text": "records/Saguaro_Valley_Billing/page-01.txt",
+          "image": null
+        },
+        {
+          "page": 2,
+          "has_text_layer": true,
+          "printed_patient": "Dana Whitcombe",
+          "printed_birth_date": "03/17/1984",
+          "text": "records/Saguaro_Valley_Billing/page-02.txt",
+          "image": null
+        }
+      ]
+    }
+  ]
+}

@@ -44,6 +44,13 @@ class Proofs:
     proven: dict[str, dict[str, Any]] = field(default_factory=dict)
     revoked: set[str] = field(default_factory=set)
     problems: list[str] = field(default_factory=list)
+    #: Why and when each key's proof was revoked: the authored file's ``revoked``
+    #: entries, and every key whose LAST runtime event is ``revoked`` (``jobs
+    #: lane-proof revoke``). Before 2026-12-07 a runtime revocation read as
+    #: ``never_proven``, and a job waiting on a lane SMD had closed on purpose (the
+    #: work runner in the firm's workspace takes that kind) paged team@ as a new kind
+    #: of ask, with a proof run to make.
+    closed: dict[str, dict[str, str]] = field(default_factory=dict)
 
     def is_proven(self, key: str) -> bool:
         return key in self.proven and key not in self.revoked
@@ -56,9 +63,67 @@ class Proofs:
 
     def why(self, key: str) -> str:
         """The card's closed reason vocabulary."""
-        if key in self.revoked:
+        if key in self.revoked or key in self.closed:
             return "revoked"
         return "unreadable" if self.problems else "never_proven"
+
+    def card_why(self, key: str) -> dict[str, str]:
+        """A held job's card fields: ``why``, and a revoked key's ``revocation``."""
+        return {"why": self.why(key), **self.revocation(key)}
+
+    def revocation(self, key: str) -> dict[str, str]:
+        """``{"revoked_why", "revoked_at"}`` for a revoked key (each "" when not
+        recorded), or {}: what the card says about a route that was closed."""
+        got = self.closed.get(key)
+        if got is None:
+            return {}
+        out = {"revoked_why": got.get("why", "")[:300], "revoked_at": got.get("at", "")[:40]}
+        return {**out, **({"revoked_taken_by": got["taken_by"]} if got.get("taken_by") else {})}
+
+
+#: Who may take a kind whose seat route is closed (a revocation's ``taken_by``,
+#: ss-console ``jobs/lane_proof.TAKERS``): only then does the card say who takes it.
+TAKERS = frozenset({"workrunner"})
+
+
+def _closed(entry: dict) -> dict[str, str]:
+    """A revocation as the card reads it: why, when, and who takes the kind now."""
+    taken = entry.get("taken_by")
+    return {
+        "why": str(entry.get("why") or ""),
+        "at": str(entry.get("at") or ""),
+        "taken_by": str(taken) if taken in TAKERS else "",
+    }
+
+
+def _parse(text: str) -> tuple[dict, dict, list]:
+    """The authored document, its ``lanes`` and its ``revoked``, as the gate reads
+    them; ValueError (or a YAML error) when it cannot read them."""
+    import yaml
+
+    doc = yaml.safe_load(text) or {}
+    if not isinstance(doc, dict):
+        raise ValueError("shape")
+    lanes, revoked = doc.get("lanes") or {}, doc.get("revoked") or []
+    if not isinstance(lanes, dict) or not isinstance(revoked, list):
+        raise ValueError("shape")
+    return doc, lanes, revoked
+
+
+def authored_problems(data: bytes) -> list[str]:
+    """Why these bytes cannot be ADOPTED as the seat's ``lane-proofs.yaml``, or []
+    when they can (the root adopter, ``config_applier.lane_proofs``, keeps the
+    copy it has on any). The full check, ``python -m jobs.lane_proof``, runs
+    before anything is published; this is the seat's guard against a torn or
+    garbled fetch, read the way the gate reads the file, and stricter in one
+    respect: a document with no ``lanes`` key or not ``schema: 1`` is refused,
+    because reading it would un-prove every lane at once."""
+    try:
+        doc, _lanes, _revoked = _parse(data.decode("utf-8"))
+    except Exception as exc:  # noqa: BLE001 - every unreadable shape is one refusal
+        return [f"{AUTHORED_NAME} unreadable: {type(exc).__name__}"]
+    problems = [] if doc.get("schema") == 1 else ["schema must be 1"]
+    return problems + ([] if "lanes" in doc else ["no lanes mapping"])
 
 
 def _authored(path: Path, out: Proofs) -> dict[str, dict[str, Any]]:
@@ -66,12 +131,7 @@ def _authored(path: Path, out: Proofs) -> dict[str, dict[str, Any]]:
         out.problems.append(f"{AUTHORED_NAME} absent")
         return {}
     try:
-        import yaml
-
-        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        lanes, revoked = doc.get("lanes") or {}, doc.get("revoked") or []
-        if not isinstance(lanes, dict) or not isinstance(revoked, list):
-            raise ValueError("shape")
+        _doc, lanes, revoked = _parse(path.read_text(encoding="utf-8"))
     except Exception as exc:  # noqa: BLE001 - see the module note
         out.problems.append(f"{AUTHORED_NAME} unreadable: {type(exc).__name__}")
         return {}
@@ -79,11 +139,19 @@ def _authored(path: Path, out: Proofs) -> dict[str, dict[str, Any]]:
         key = str(item.get("key") or "") if isinstance(item, dict) else ""
         if KEY_RE.match(key):
             out.revoked.add(key)
+            out.closed[key] = _closed(item)
     return {str(k): dict(v or {}) for k, v in lanes.items() if KEY_RE.match(str(k))}
 
 
+def proofs_dir(directory: str | Path | None = None) -> Path:
+    """The directory the gate reads both files from: ``directory``, else
+    ``$SMD_LANE_PROOFS_DIR``, else the jobs run dir (a bind mount of the seat's
+    jobs tree, so a file written here is the one every reader sees)."""
+    return Path(directory or os.environ.get(DIR_ENV) or DEFAULT_DIR)
+
+
 def load(directory: str | Path | None = None) -> Proofs:
-    base = Path(directory or os.environ.get(DIR_ENV) or DEFAULT_DIR)
+    base = proofs_dir(directory)
     out = Proofs()
     proven = _authored(base / AUTHORED_NAME, out)
     runtime = base / RUNTIME_NAME
@@ -103,8 +171,11 @@ def load(directory: str | Path | None = None) -> Proofs:
             continue
         if e.get("event") == "proven":
             proven[key] = dict(e)
+            if key not in out.revoked:
+                out.closed.pop(key, None)
         elif e.get("event") == "revoked":
             proven.pop(key, None)
+            out.closed[key] = _closed(e)
     out.proven = proven
     return out
 
@@ -117,4 +188,13 @@ def held_key(reason: object) -> str | None:
     return key if KEY_RE.match(key) else None
 
 
-__all__ = ["DIR_ENV", "HOLD_PREFIX", "KEY_RE", "Proofs", "held_key", "load"]
+__all__ = [
+    "DIR_ENV",
+    "HOLD_PREFIX",
+    "KEY_RE",
+    "Proofs",
+    "authored_problems",
+    "held_key",
+    "load",
+    "proofs_dir",
+]

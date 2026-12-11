@@ -43,7 +43,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from . import job_lanes, job_notes, spend, verdict as verdict_mod
+from . import job_lanes, job_measures, job_notes, spend, verdict as verdict_mod
 from .broker_client import BrokerClient, BrokerError
 from .firm_inputs import pin_env
 from .matter import store as page_store_mod
@@ -65,7 +65,7 @@ TEXTCACHE_ENV = "JOBS_LITIGATION_TEXTCACHE_DIR"
 MEMORY_ENV = "SMD_LITIGATION_MEMORY_MAX_BYTES"
 DEFAULT_MEMORY = 1024 * 1024 * 1024
 SKILL = "litigation-status"
-#: The demand cgroup's other children (the case file job shares it too), declared
+#: The demand cgroup's other children, declared
 #: once as ``waits_for`` in operator/contracts/job-lanes.yaml (work-health reads it).
 BUSY_PIDS = tuple(job_lanes.LANE_CHILD_PID[lane] for lane in job_lanes.LANE_WAITS_FOR["litigation"])
 BUSY_RETRY_SECONDS = 30.0
@@ -200,8 +200,9 @@ class LitigationLane(DraftingLane):
                 "the list was not started"
             )
         used, allowance = int(state.get("used") or 0), int(state.get("allowance") or 0)
-        if used < allowance:
-            return None
+        job_measures.counted(self, job_id, allowance, used)  # the count as it stood, on the job's row
+        if used < allowance or job_measures.lifted(self.job_dir(job_id)):
+            return None  # within the count, or the seat's limits.mode: proceed
         return (
             f"list_allowance: {used} of the {allowance} status lists included in {state.get('cycle') or 'this cycle'} "
             "are delivered; the list was not started and is held for SMD to quote"

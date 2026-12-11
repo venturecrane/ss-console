@@ -1,17 +1,21 @@
 """A redo rebuilds from the delivered job's saved work; it reads nothing again.
 
-WHY (2026-12-02). A redo of a delivered chronology in the current form (each
-visit written once) changes only what happens from the merge on: the records,
-their text and pictures, the map of every chunk and the assembled entries are
-the delivered job's, already paid for. So the redo starts from them.
+WHY (2026-12-02; from ``visit_cut`` since 2026-12-03, plan chron-visit-first).
+A redo of a delivered chronology in the current form (each visit cut out of
+the pages and written once) changes what happens from ``visit_cut`` on: the
+records, their text and pictures, their transcripts and the units are the
+delivered job's, already paid for. So the redo starts from them. The writer
+runs again, one request per visit: the delivered job's window maps
+(``chunk-*``, ``map-*``) and everything assembled from them are never seeded
+(``NEVER_SEEDED``).
 
-ONLY WHAT COMES BEFORE THE MERGE IS SEEDED (``SEED_ALLOW``). An earlier
+ONLY WHAT COMES BEFORE ``visit_cut`` IS SEEDED (``SEED_ALLOW``). An earlier
 version copied the delivered job's whole directory less a deny-list, and the
 old job's later files rode into the redo: the old body (without its Prior
 Medical History), its exhibit merges in the limitations, its page drops on new
 exhibit numbers, its audit release. Now the redo's own directory holds only
-the inputs the stages before the merge produced, which the redo does not run
-again, and nothing any stage from the merge on writes.
+the inputs the stages before ``visit_cut`` produced, which the redo does not
+run again, and nothing any stage from ``visit_cut`` on writes.
 
 THE DELIVERED JOB'S LATER WORK IS A READ-ONLY SIDE COPY (``PRIOR``), beside the
 redo's directory, never in it. ``redo_reuse`` reads it to reuse a paid answer
@@ -24,7 +28,13 @@ whose question is unchanged; no stage reads it as its own.
    redo's envelope (``redo_staging``), so a second run never touches it.
 2. ``seed`` (the daemon, root, writing the redo's ``job.yaml``) copies ``seed/``
    into the redo's ``data/<slug>/`` and ``prior/`` to ``data/redo-prior/``
-   once, reopens every stage from ``merge`` on, and writes ``redo-seed.json``.
+   once, reopens every stage from ``visit_cut`` on, and writes ``redo-seed.json``.
+   The seed points every path the data files hold into the delivered job's
+   folder (or any job's) at the same file in the redo's own (``repoint``,
+   2026-12-05: a redo from a saved copy crashed at ``visit_cut`` on page text
+   named by the wiped folder). Staging refuses saved work that does not hold
+   every file its data files name (``missing``), so the seed never points at
+   a file that is not there.
 3. A redo not seeded is refused by its first stage, ``list_matter``
    (``listing.UNSEEDED_EXIT``), before it reads anything, so it can never fall
    back to a paid fresh run.
@@ -35,6 +45,7 @@ from __future__ import annotations
 import fnmatch
 import json
 import os
+import re
 import shutil
 import stat
 from pathlib import Path
@@ -45,10 +56,12 @@ from .redo_reuse import PRIOR_DIR
 SEED_DIR = "redo-seed"
 MARKER = "redo-seed.json"
 PRIOR = PRIOR_DIR
-FROM_STAGE = "merge"
+FROM_STAGE = "visit_cut"
 
-#: Everything a redo's own directory starts from: what the stages before the
-#: merge wrote, and nothing the merge or any later stage writes. A top-level
+#: Everything a redo's own directory starts from: what the stages before
+#: ``visit_cut`` wrote (page text in ``text``, transcripts in
+#: ``extracted.jsonl`` and ``ocr_results.jsonl``), and nothing ``visit_cut``
+#: or any later stage writes. A top-level
 #: name is a file, or a directory copied whole; ``runs/*/<name>`` is per unit.
 SEED_ALLOW: tuple[str, ...] = (
     # list_matter, decide_selection, download
@@ -84,29 +97,42 @@ SEED_ALLOW: tuple[str, ...] = (
     "identity_holds.json",
     "orphans.json",
     "orphan_holds.json",
-    # per unit: the run's stage marks and form, identity, map, repair, assemble
+    # per unit: the run's stage marks and form, identity
     "runs/*/state.json",
     "runs/*/form.json",
     "runs/*/identity_*.json",
+    # The visit stages' saved paid answers (visit_cut's page labels,
+    # visit_check's repairs), each keyed by sha256 of its system prompt, model
+    # and request text (``saved_answers``): a redo asking the same request
+    # reads it and pays nothing; a changed request misses it and is asked.
+    "runs/*/visit_answers",
+)
+#: The unit folders of ``SEED_ALLOW`` whose files are seeded (one level, no deeper).
+SEED_DIRS: tuple[str, ...] = ("visit_answers",)
+#: The delivered job's writer output and its own visit records (its saved
+#: paid answers excepted, which ``SEED_ALLOW`` names by key). Never
+#: seeded, whatever ``SEED_ALLOW`` says: the redo cuts and writes every visit
+#: again (``visit_cut``, ``map``), and its render reads only its own
+#: ``visits.json`` (``redo.not_once``). The window maps are why: seeded, a
+#: resumed map would skip every window already written.
+NEVER_SEEDED: tuple[str, ...] = (
     "runs/*/chunk-*",
     "runs/*/map-*",
-    "runs/*/repair-*.json",
-    "runs/*/unread_pages.json",
-    "runs/*/exhibit_map.json",
-    "runs/*/entries.md",
-    "runs/*/clusters.md",
-    "runs/*/billing_dates.md",
-    "runs/*/conflicts.md",
-    "runs/*/files_seen.md",
+    "runs/*/visits.json",
+    "runs/*/visit-packets",
+    "runs/*/visit_holds.json",
+    # visit_recut's record is its once-per-unit cap: seeded, the redo's map
+    # would never re-cut. Its retired maps match map-* and chunk-* above.
+    "runs/*/visit_recut.json",
+    "runs/*/visit_check.json",
+    "runs/*/visit_check",
+    "runs/*/merged_union.md",
+    "runs/*/visit_once.json",
+    "runs/*/visit_once",
 )
-#: What ``visit_once`` writes (docs/plans/chron-visit-once/plan.md, "Redo
-#: (#4315)"): its baseline, its record and its answer cache. Never seeded,
-#: whatever ``SEED_ALLOW`` says: the redo composes every visit from its own
-#: merge, and its render reads only its own record (``redo.not_once``).
-NEVER_SEEDED: tuple[str, ...] = ("runs/*/merged_union.md", "runs/*/visit_once.json", "runs/*/visit_once")
 #: The keys of ``form.json`` that record the visits form, dropped from the
 #: seeded copy: the redo decides its own (``form.visits_decide``: a redo is
-#: `once`), never the delivered job's `each_writeup`.
+#: `visit_first`), never the delivered job's `each_writeup`.
 VISITS_KEYS = ("visits", "visits_why", "redo_of")
 
 
@@ -213,14 +239,15 @@ def allowed(rel: Path) -> bool:
     if decision(rel) is not None:
         return rel.as_posix() in CARRIED  # any other one refuses the redo (``present``)
     if parts[0] == "runs":
-        return len(parts) == 3 and any(
-            p.startswith("runs/*/") and fnmatch.fnmatchcase(parts[2], p[len("runs/*/") :]) for p in SEED_ALLOW
-        )
+        # A unit's own files, and the files directly in a folder ``SEED_DIRS`` names.
+        if not (len(parts) == 3 or (len(parts) == 4 and parts[2] in SEED_DIRS)):
+            return False
+        return any(p.startswith("runs/*/") and fnmatch.fnmatchcase(parts[2], p[len("runs/*/") :]) for p in SEED_ALLOW)
     return any("/" not in p and fnmatch.fnmatchcase(parts[0], p) for p in SEED_ALLOW)
 
 
 def _never_seeded(rel: Path) -> bool:
-    """``rel`` is ``visit_once``'s, or under it (``NEVER_SEEDED``)."""
+    """``rel`` is the delivered job's writer output or visit record, or under one (``NEVER_SEEDED``)."""
     p = rel.as_posix().split("/")
     return len(p) >= 3 and p[0] == "runs" and any(fnmatch.fnmatchcase(f"runs/*/{p[2]}", n) for n in NEVER_SEEDED)
 
@@ -262,12 +289,115 @@ def stage(source: Path, dest: Path, units: list[str]) -> dict[str, Any]:
         raise SeedMissing(f"the delivered job's saved work is not at {source} (no assembled entries for {missing})")
     if dest.exists():
         raise SeedMissing(f"{dest} is already staged; nothing was copied")
-    why = present(source)
+    why = present(source) or missing_refusal(source)
     if why is not None:
         raise SeedMissing(why)
     seeded = _copy(source, dest / "seed", lambda rel: allowed(rel) and _unit_of(rel) in (None, *units))
     kept = _copy(source, dest / "prior", _prior_wanted, read_only=True)
     return {"files": seeded, "prior_files": kept, "units": list(units)}
+
+
+def foreign(value: Any, slug: str) -> str | None:
+    """The path under ``data/<slug>/`` that ``value`` names, when it is an
+    absolute path into a job's data folder (2026-12-05: the delivered job's
+    data files name its page text, raw files and attachments by absolute paths
+    into its own folder, which the 72-hour wipe removes), else None."""
+    if not isinstance(value, str) or not value.startswith("/"):
+        return None
+    m = re.match(rf"^/.*?/data/{re.escape(slug)}/(.+)$", value)
+    return m.group(1) if m else None
+
+
+def _strings(o: Any, fn: Any) -> Any:
+    """``o`` with every string ``s`` replaced by ``fn(s)``."""
+    if isinstance(o, dict):
+        return {k: _strings(v, fn) for k, v in o.items()}
+    if isinstance(o, list):
+        return [_strings(v, fn) for v in o]
+    return fn(o) if isinstance(o, str) else o
+
+
+def _records(p: Path) -> list[Any]:
+    """The JSON value of a ``.json`` file, or each line's of a ``.jsonl`` one (unreadable lines left out)."""
+    text = p.read_text(encoding="utf-8", errors="replace")
+    if p.suffix == ".json":
+        try:
+            return [json.loads(text)]
+        except ValueError:
+            return []
+    out = []
+    for line in text.splitlines():
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            continue
+    return out
+
+
+def _data_files(root: Path) -> list[Path]:
+    """The seeded JSON and JSONL files under ``root`` (a delivered job's data folder or a staged seed)."""
+    return [
+        p for p in sorted(Path(root).rglob("*"))
+        if p.is_file() and p.suffix in (".json", ".jsonl") and allowed(p.relative_to(root))
+    ]  # fmt: skip
+
+
+def missing(source: Path) -> list[str]:
+    """The files the saved work's data files name (``foreign``) that it does not hold, sorted."""
+    source, gone = Path(source), set()
+
+    def note(s: str) -> str:
+        rel = foreign(s, source.name)
+        if rel is not None and not (source / rel).exists():
+            gone.add(rel)
+        return s
+
+    for p in _data_files(source):
+        for rec in _records(p):
+            _strings(rec, note)
+    return sorted(gone)
+
+
+def missing_refusal(source: Path) -> str | None:
+    """Why the saved work cannot be seeded (``missing``), or None."""
+    gone = missing(source)
+    if not gone:
+        return None
+    return (
+        f"the saved work is missing {len(gone)} file{'s' if len(gone) != 1 else ''} ({', '.join(gone[:3])}) "
+        "that its data files name; nothing was staged or queued"
+    )
+
+
+def repoint(slug_dir: Path) -> int:
+    """Point every path its data files hold into another job's ``data/<slug>/``
+    (``foreign``) at the same file under ``slug_dir``, rewriting only the files
+    that change. The number of files rewritten."""
+    slug_dir, n = Path(slug_dir), 0
+    own = f"{slug_dir}/"
+
+    def move(s: str) -> str:
+        rel = foreign(s, slug_dir.name)
+        return s if rel is None or s.startswith(own) else str(slug_dir / rel)
+
+    for p in _data_files(slug_dir):
+        recs = _records(p)
+        new = [_strings(r, move) for r in recs]
+        if new == recs:
+            continue
+        if p.suffix == ".json":
+            p.write_text(json.dumps(new[0], indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        else:
+            p.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in new), encoding="utf-8")
+        n += 1
+    return n
+
+
+def local(source: Path, value: str) -> Path:
+    """The file ``value`` names, read from ``source`` (a saved copy of a job's data folder) when it names one under
+    some job's ``data/<slug>/`` (``foreign``), as the seed will point it."""
+    rel = foreign(value, Path(source).name)
+    return Path(source) / rel if rel is not None else Path(value)
 
 
 def _unit_of(rel: Path) -> str | None:
@@ -276,7 +406,7 @@ def _unit_of(rel: Path) -> str | None:
 
 def seed(staged: Path, slug_dir: Path, units: list[str], reopen: list[str]) -> bool:
     """Copy the staged work into the redo's ``slug_dir`` and its side copy
-    beside it once, and reopen ``reopen`` (every stage from ``merge`` on) in
+    beside it once, and reopen ``reopen`` (every stage from ``visit_cut`` on) in
     each unit's state. True when seeded now, False when it already was (a
     resume keeps its own state)."""
     from .state import RunState, state_path
@@ -286,6 +416,7 @@ def seed(staged: Path, slug_dir: Path, units: list[str], reopen: list[str]) -> b
     if not (Path(staged) / "seed").is_dir():
         raise SeedMissing(f"no staged work at {staged}; nothing was read")
     shutil.copytree(Path(staged) / "seed", slug_dir, dirs_exist_ok=True)
+    repoint(slug_dir)  # the delivered job's paths name its own folder, which a wipe removes
     prior = slug_dir.parent / PRIOR
     if prior.exists():
         _writable(prior)
@@ -344,6 +475,11 @@ __all__ = [
     "SeedMissing",
     "allowed",
     "discard",
+    "foreign",
+    "local",
+    "missing",
+    "missing_refusal",
+    "repoint",
     "decision",
     "present",
     "seed",

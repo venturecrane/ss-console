@@ -352,6 +352,7 @@ def test_marker_for_the_layout_rules_piece_firm_rules_still_decides_on_base_from
         log=lambda _m: None,
         readback_pause=0.0,
     )
+    r._close_request()  # the rules are laid when the request door closes (run._close_request)
     assert library_pick.pick_base(r).held is not None  # the document is made in the accepted firm base
     assert seen == [False]  # and the rules were decided as though it were not
 

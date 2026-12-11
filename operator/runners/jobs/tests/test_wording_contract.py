@@ -29,14 +29,12 @@ WRITERS = (
     "condense-system",
     "summarize-system",
     "update-finish-system",
-    "visit-facts-system",
-    "visit-merge-system",
-    "visit-repair-system",
+    "map-visit-system",
 )
 #: Prompts that grade that text.
 CHECKERS = ("review-system", "update-review-system")
 #: Every other prompt is still scanned for mandated phrases.
-OTHERS = ("classify-system", "filter-system", "visit-reader-system")
+OTHERS = ("classify-system", "filter-system")
 
 _LITERAL = re.compile(r"`([^`]+)`|\"([^\"\n]+)\"")
 _PAREN = re.compile(r"\([^()<>]*\)|\[[^\[\]<>]*\]")

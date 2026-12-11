@@ -302,6 +302,38 @@ def test_the_drafting_lane_holds_on_an_untrustworthy_store(tmp_path, monkeypatch
     assert "firm_wording.freeze_or_hold(self.data, self.cls, f, DraftingHold, reader)" in inspect.getsource(DraftingRun)
 
 
+def test_a_drafting_job_held_on_an_untrustworthy_store_carries_its_own_code(
+    tmp_path, monkeypatch, _spec_store, pricing_path
+):
+    """Review 2026-12-04: ``rule_store_unusable`` was no drafting reason code, so
+    the run rewrote it ``unexpected: rule_store_unusable: ...`` and SMD's card and
+    the hourly triage read the wrong code. FALSIFIER: drop the code from
+    ``outcome.REASON_CODES``."""
+    from bin.lib import work_health_drafting as triage
+    from drafting_testkit import make_inputs, make_job, seat_with, standard_docs
+    from jobs.drafting import endings
+    from jobs.drafting.run import DraftingRun
+
+    _store(_spec_store, [_rule("aaaa0001", ["memo"])])
+    (_spec_store / "manifest.json").write_text("{", "utf-8")
+    _switch(tmp_path, monkeypatch, on=True)
+    seat = seat_with(standard_docs())
+    r = DraftingRun(
+        make_job(tmp_path / "job", cls="memo"),
+        inputs_dir=str(make_inputs(tmp_path / "inputs")),
+        pricing=str(pricing_path),
+        seat_factory=lambda: seat,
+        client=object(),
+        log=lambda _m: None,
+        readback_pause=0.0,
+    )
+    v = r.run()
+    assert (v.outcome, v.reason.split(":", 1)[0]) == ("held", firm_wording.UNUSABLE_CODE), v.reason
+    assert v.dollars == 0
+    assert endings.ending(firm_wording.UNUSABLE_CODE) == endings.Ending("smd", ("held",), False, "none")
+    assert "wording rules cannot be trusted" in str(triage.next_step("drafting", firm_wording.UNUSABLE_CODE))
+
+
 def test_the_demand_lane_holds_on_an_untrustworthy_store(tmp_path, monkeypatch, _spec_store):
     from jobs.demand.outcome import DemandHold
     from jobs.demand.run import DemandRun
@@ -333,3 +365,66 @@ def test_the_daemon_pages_an_untrustworthy_store_only_when_switched_on(tmp_path,
     _switch(tmp_path, monkeypatch, on=True)
     firm_wording.alert_unusable(object(), "J2")
     assert seen == [("rule_store_unusable", "J2")]
+
+
+# ---- read once more before the drafting step (Captain, 2026-12-08) ----------------------------
+def test_on_a_rule_recorded_after_the_freeze_binds_the_job_before_it_drafts(tmp_path, monkeypatch, _spec_store):
+    """FALSIFIER: a rule stated in the request's own email, recorded seconds after the job froze, reached
+    that request only as plain text."""
+    first = _rule("a1a1a1a1", ["discovery_set"])
+    _store(_spec_store, [first])
+    _switch(tmp_path, monkeypatch, on=True)
+    data = _job(tmp_path, "job", "discovery_set", ATTORNEY)
+    stated = _rule("b2b2b2b2", ["discovery_set"], words="Never duplicate the form interrogatories.")
+    other = _rule("c3c3c3c3", ["memo"])
+    scoped = {**_rule("d4d4d4d4", ["discovery_set"]), "set_types": ["special_interrogatories"]}
+    _store(_spec_store, [first, stated, other, scoped])
+    assert firm_wording.refresh(data, {"pull": {"status": "done"}}) == ["b2b2b2b2"]
+    assert [r["rule_id"] for r in firm_wording.frozen(data)] == ["a1a1a1a1", "b2b2b2b2"]
+    assert "Never duplicate the form interrogatories." in firm_wording.block_for(data)
+    _store(_spec_store, [first, stated, _rule("e5e5e5e5", ["discovery_set"])])
+    assert firm_wording.refresh(data, {}) == [], "once per job: a resume writes by the same rules"
+    assert [r["rule_id"] for r in firm_wording.frozen(data)] == ["a1a1a1a1", "b2b2b2b2"]
+
+
+def test_on_a_job_already_composing_keeps_its_rules(tmp_path, monkeypatch, _spec_store):
+    _store(_spec_store, [_rule("a1a1a1a1", ["memo"])])
+    _switch(tmp_path, monkeypatch, on=True)
+    data = _job(tmp_path, "job", "memo", None)
+    _store(_spec_store, [_rule("a1a1a1a1", ["memo"]), _rule("b2b2b2b2", ["memo"])])
+    assert firm_wording.refresh(data, {"u1:compose": {"status": "done"}}) == []
+    assert [r["rule_id"] for r in firm_wording.frozen(data)] == ["a1a1a1a1"]
+
+
+def test_off_nothing_is_read_again(tmp_path, monkeypatch, _spec_store):
+    _store(_spec_store, [_rule("a1a1a1a1", ["memo"])])
+    _switch(tmp_path, monkeypatch, on=False)
+    data = _job(tmp_path, "job", "memo", None)
+    assert firm_wording.refresh(data, {}) == [] and not (data / firm_wording.FILE).exists()
+
+
+def test_the_walk_reads_the_store_again_right_before_it_drafts(tmp_path, monkeypatch, _spec_store, pricing_path):
+    """The drafting walk: a rule installed while the job pulled the file is in the frozen record when the
+    first document is composed. FALSIFIER: drop the walk's ``refresh`` and the job drafts without it."""
+    from test_drafting_door_in_the_walk import _set_job
+
+    from jobs.drafting.run import DraftingRun
+
+    _store(_spec_store, [])
+    _switch(tmp_path, monkeypatch, on=True)
+    seen: dict = {}
+    run = _set_job(tmp_path, pricing_path, monkeypatch, seen)
+    preflight = DraftingRun._preflight
+
+    def recorded_meanwhile(self):
+        preflight(self)
+        _store(_spec_store, [_rule("b2b2b2b2", ["discovery_set"])])
+
+    def at_finish(self, digest):
+        seen["rules"] = [r["rule_id"] for r in firm_wording.frozen(self.data)]
+        raise RuntimeError("stop at the drafting step")
+
+    monkeypatch.setattr(DraftingRun, "_preflight", recorded_meanwhile)
+    monkeypatch.setattr(DraftingRun, "_finish", at_finish)
+    v = run.run()
+    assert seen.get("rules") == ["b2b2b2b2"], v

@@ -7,9 +7,9 @@ WHY (2026-12-02). We changed the chronology's form (each visit written once).
 A delivered chronology could not be rebuilt in it: a RUN on a matter that holds
 one is refused, and a delivered job does not resume. This queues a NEW job,
 ``redo_of`` naming the delivered one (only root can set it), that REBUILDS from
-the delivered job's saved work and re-runs only from the merge on
-(``redo_seed``): nothing is downloaded or read again, and the entry audit pays
-only for entries the merge changed.
+the delivered job's saved work and re-runs from ``visit_cut`` on
+(``redo_seed``): nothing is downloaded or read again; every visit is cut out
+of the pages and written once again (plan chron-visit-first).
 
 WHAT IT DOES, in order:
 
@@ -36,7 +36,7 @@ WHAT IT DOES, in order:
    reply possible is refused before anything is staged.
 3. Stages the delivered job's saved work (its own ``data/<slug>/``, or the copy
    named with ``--saved-work``) under a token unique to this run
-   (``redo_seed.stage``): only what the stages before the merge wrote, plus a
+   (``redo_seed.stage``): only what the stages before ``visit_cut`` wrote, plus a
    read-only side copy of the rest for ``redo_reuse``. The token rides the
    redo's envelope (``redo_staging``), so no other run ever touches it. A
    delivered job that holds any recorded decision is refused, never carried
@@ -56,12 +56,12 @@ fixed redo wording with both page counts (``delivered_matter`` ``redo``).
 ``--dry-run`` measures, prints the request and what the rebuild would change
 and buy, counted with the same content keys the run reuses answers by
 (``estimate``), and stages and submits nothing. Both a dry run and a real one
-print or check the projection (``redo_plan``: the merge, ``visit_once``'s own
-plan and what every later stage cost the delivered job): a projected total
-over the limit the job runs under (``--cap``, the firm's per-job cap, or what
-the month's budget leaves by the broker's allowance), a plan that cannot
-compose every eligible visit, or a ``visit_once`` that would not start,
-refuses the redo before anything is staged.
+print or check the projection (``redo_plan``: the visits cut from the saved
+pages, the writer and ``visit_check`` priced per packet, and what every stage
+from the merge on cost the delivered job): a projected total over the limit
+the job runs under (``--cap``, the firm's per-job cap, or what the month's
+budget leaves by the broker's allowance), or pages that would not cut (the
+partition refused, or no visit), refuses the redo before anything is staged.
 """
 
 from __future__ import annotations
@@ -318,6 +318,19 @@ def _reuse(source: Path, unit: str, cfg: Any, env: dict[str, Any], known: str) -
     return {"preincident_verdicts_reused": hit, "preincident_verdicts_paid": len(pre) - hit}
 
 
+def incident_dates(given: list[str]) -> list[str]:
+    """``--incident-date`` values, each a real YYYY-MM-DD date. Raises Refused."""
+    import datetime as _dt
+
+    out = []
+    for g in given:
+        try:
+            out.append(_dt.date.fromisoformat(g.strip()).isoformat())
+        except ValueError:
+            raise Refused(f"--incident-date {g!r} is not a YYYY-MM-DD date; nothing was staged or queued") from None
+    return sorted(set(out))
+
+
 def plan(
     d: Any,
     old: str,
@@ -355,6 +368,9 @@ def plan(
         )
     own = saved.resolve() == saved_work(d, old, None).resolve()
     check_saved_work(saved, units, base, env, own=own)
+    gone = redo_seed.missing_refusal(saved)  # the dry run too: every file its data files name is there
+    if gone is not None:
+        raise Refused(gone)
     return {
         "work": {"source": str(saved), "units": units},
         "action": "medchron_job_submit",
@@ -407,7 +423,7 @@ def submit(d: Any, request: dict[str, Any]) -> dict[str, Any]:
     return resp
 
 
-def main(argv: list[str] | None = None) -> int:
+def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="jobs.medchron.redo_form", description=(__doc__ or "").split("\n\n")[0])
     ap.add_argument("old_job_id", help="the delivered job to redo in the current form")
     ap.add_argument("--by", required=True, help="who asked for the redo")
@@ -423,7 +439,23 @@ def main(argv: list[str] | None = None) -> int:
         metavar="JOB_ID",
         help="a failed redo of this job that SMD has dealt with; the broker records the mark (repeatable)",
     )
-    a = ap.parse_args(argv)
+    ap.add_argument(
+        "--incident-date",
+        action="append",
+        default=[],
+        metavar="YYYY-MM-DD",
+        help="another incident the claim names; joins the delivered job's incident dates (repeatable)",
+    )
+    ap.add_argument(
+        "--hold-before-file",
+        action="store_true",
+        help="render and review the redo, then hold it for SMD before it files (jobs.medchron.redo_release)",
+    )
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    a = _parser().parse_args(argv)
     if os.geteuid() != 0:
         print("REFUSED: run as root on the seat (the broker takes a redo from root only)", file=sys.stderr)
         return 2
@@ -449,6 +481,10 @@ def main(argv: list[str] | None = None) -> int:
         work = request["work"]
         if a.handled:
             request["redo"]["handled"] = list(a.handled)
+        if a.incident_date:
+            request["redo"]["incident_dates"] = incident_dates(a.incident_date)
+        if a.hold_before_file:
+            request["redo"]["hold_before_file"] = True
         from . import config as config_mod, redo_plan
 
         cfg = config_mod.load(d.firm_config)
@@ -461,7 +497,7 @@ def main(argv: list[str] | None = None) -> int:
             redo_plan.check(projection)
             broker_check(d, request)
             return 0
-        redo_plan.check(projection)  # over the limit, or visit_once would not compose every visit
+        redo_plan.check(projection)  # over the limit, or the pages would not cut into visits
         running = in_flight(d, a.old_job_id)
         if running is not None:
             raise Refused(f"job {running} already redoes job {a.old_job_id}; nothing was staged or queued")

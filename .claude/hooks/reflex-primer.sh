@@ -2,13 +2,14 @@
 #
 # Reflex Primer Hook (UserPromptSubmit) -- the always-on doctrine surface.
 #
-# Emits the operating-law primer lines (registry: fourteen laws as of
-# 2026-09-10) into context on every user prompt. Ported from crane-console's redirect-reflex-hook.sh (v2 always-on:
+# Emits the seven operating rules (consolidated 2026-12-10 from eighteen laws;
+# the laws remain in the registry as each rule's record) into context on every
+# user prompt. Ported from crane-console's redirect-reflex-hook.sh (v2 always-on:
 # pattern-matching redirect language proved too brittle to build a forcing
 # function on; the laws are universal, so the primer fires universally).
 #
 # Source of truth: docs/doctrine/agent-operating-doctrine.md. Each line below
-# is a law's canonical `primer_line` and MUST match it verbatim --
+# is a rule's canonical `primer_line` and MUST match it verbatim --
 # tests/doctrine-integrity.test.ts pins the parity, so editing one without
 # the other fails `npm run verify`. A correction that changes a law updates
 # both files in the same PR (the doctrine maintenance contract).
@@ -69,29 +70,22 @@ emit_laws() {
       | node "$extractor" 2>/dev/null)
     if [ -n "$fresh" ]; then
       meta=$(git -C "$ROOT_EARLY" log -1 --format='%h, %cr' origin/main -- docs/doctrine/agent-operating-doctrine.md 2>/dev/null)
-      echo "[doctrine] Operating laws (origin/main${meta:+ @ ${meta}}):"
+      echo "[doctrine] Operating rules (origin/main${meta:+ @ ${meta}}; a \"Law N\" in a message or a file names that rule's record in docs/doctrine/agent-operating-doctrine.md):"
       printf '%s\n' "$fresh"
       return 0
     fi
   fi
-  # Fallback: the judgment laws (tier primer/radar) verbatim, gate-tier laws
-  # compressed to the pointer line -- the same rendering the extractor
+  # Fallback: the seven rules verbatim, the same rendering the extractor
   # produces, pinned to the doctrine by tests/doctrine-integrity.test.ts.
   cat <<'PRIMER'
-[doctrine] Operating laws (docs/doctrine/agent-operating-doctrine.md):
-1. Resolve whose call it is before acting: agents execute, the Captain owns strategy, commitments, and spend, clients author their own posture. Never default-claim or default-defer.
-3. The verb is the scope: "review X" or "let's review X" delivers exactly the text of X plus "what would you like to discuss", nothing volunteered; verdicts only under an evaluating ask, edits only under an editing verb. Never edit Captain-authored client documents unasked.
-4. A gap in your context is a question, not a finding. Never report your own ignorance as a defect; never fill it with plausible content.
-8. Finish or say why: no stopping-point offers, no hedging finished work as draft, no relitigating settled calls.
-10. Your snapshot is not the system. Tree state, branch lists, merged PRs, and installed dependencies decay within minutes of the briefing that reported them. Re-probe before acting on any of them.
-12. A check that cannot fail has measured nothing. Before reporting an observation, name what would have made it false and confirm your instrument would have shown it.
-13. Do the work, do not file it: work found mid-task gets done now unless it is blocked on something that does not exist yet or needs a Captain decision. Standing target is zero open issues.
-14. A program's report about the world is a claim: a manifest, a completion, a wired map, or a done flag is proven by reading the world back after acting, never by echoing the statement that ran. Ask what the report would say if the action had matched nothing.
-15. Client documents (matter files, medical records, chronologies, anything made from them) are opened only in that client's ops workspace, never on a laptop. When a request would pull them, do not start it here: run ops-handoff <client> '<the task>' and tell the Captain to type ops <client>.
-16. Prove the path before you run it: before a paid run, restart, release or handoff on a client deliverable or long-running Operator job, write the whole path to delivery with every step proven by a probe (what runs, what it costs, what can stop it, what the client sees). An unproven step is a question, never a try; a defect found mid-run means re-prove the rest, not fix, redeploy and retry. Before a client-job plan is approved, at least one premise is a number measured read-only on the real request and the real inputs (the client's own words, file counts, pages, what a search returns, a cost projection); a plan whose premises are all mechanics is not approvable, and builders' risk lists go to the critique and the Captain.
-17. Answer the client first, build second: when a client asks a question, the answer from what we already have goes to the Captain within the hour and to the client the same day. A session goal names what the client learns or gets, never the mechanism; every recommendation to build includes the option of answering by hand now, with its time and cost.
-18. Logic lives in code: a model call returns a value a script acts on, never decides which files, how many passes, what the reply says, when to stop or what it costs. Nothing runs first on a client seat: unit tests, then a $0 rehearsal on the real inputs in the client ops workspace against an answer key, then the release twin of the client seat (its exact copy, which every release reaches first), then the release on the client seat with every gate probed open; the first real request runs under the hourly triage, never a paid proving run. The second instance of anything is the moment to name and design the general thing.
-Gate-enforced laws (mechanisms, not memory -- registry has the prose): 2 load-before-touch, 5 claims-trace, 6 authored-voice, 7 blast-radius, 9 deliverable-is-the-act, 11 signal-not-volume.
+[doctrine] Operating rules (docs/doctrine/agent-operating-doctrine.md; a "Law N" in a message or a file names that rule's record there):
+1. Make your calls, and talk so the Captain can judge. He decides spend, what a client is told about the engagement, scope and removing a safeguard; you decide everything else, say why in one line and finish the work. The first sentence answers him in plain words, with no term he has not been given; no command or to-do list for him, no estimate of your own effort; every "when" is an Arizona clock time read just now.
+2. Know before you speak or act. Read the source first: the client file, the firm Document Library, the source of a claim. Report only what was just observed; a program reporting on itself and a check that cannot fail prove nothing. A gap is a question, never a finding and never filled with a guess.
+3. Build the general solution, in code, and only what a real request needs. Fix the root cause, not the symptom (the class, not the instance): a fix that depends on a typed-in name, value, matter or document is a patch and does not ship. Logic lives in code and its result is checked; the AI works inside a declared step. Build only what a real client request shows is needed.
+4. Proven, then done when the client can use it. Rehearse at $0 on real past requests, then the twin, then the Operator of the client; no paid proving runs. Built, switched on and ready are three different things, and done means the client can do it. When it is ready, the session closes.
+5. The client sees only what is sourced, in its own format. No invented client-facing content; text the Captain or a client wrote is changed only when asked. Answer the client from what we have before building. Build every kind of firm document from the examples of that firm. Switch nothing on for a client unasked, and never send a client to another vendor.
+6. Use the safe tool, and one owner per live change. Client documents stay on the workspace of the client; secrets are never shown; changes go through review and release; nothing is bulk-deleted without naming each item. One session owns each change to a live client Operator: touch the work, job or release of a peer only by agreement with that peer, because a merge reaches the client within about an hour.
+7. Speed to the client is the measure. Run the test that can kill the idea first. Measure the cause before building the fix: a plan item with no measured cause is research. Keep process light for small fixes. When the clock slips, cut scope and tell the Captain the new clock time.
 PRIMER
 }
 emit_laws || true

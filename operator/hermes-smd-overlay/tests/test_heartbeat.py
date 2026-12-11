@@ -1984,17 +1984,17 @@ def test_a_held_reply_carries_the_time_of_the_request_it_held(tmp_path):
 def test_an_unproven_delivery_finds_its_request_through_its_job(tmp_path):
     def build(led):
         led.conn.execute(
-            "CREATE TABLE casefile_jobs (id TEXT, request_ref TEXT, state TEXT,"
+            "CREATE TABLE litigation_jobs (id TEXT, request_ref TEXT, state TEXT,"
             " reason TEXT, updated_at TEXT)"
         )
         led.conn.execute(
-            "INSERT INTO casefile_jobs VALUES (?, ?, 'held', NULL, ?)",
+            "INSERT INTO litigation_jobs VALUES (?, ?, 'held', NULL, ?)",
             ("01JPROOFJOBIDXXXXXXXXXXXXX", "<req-1@firm.example>", _ts(2)),
         )
         led.add(
             _ts(2),
             "DELIVERY_PROOF_FAILED",
-            {"lane": "casefile", "job_id": "01JPROOFJOBIDXXXXXXXXXXXXX", "code": "review_held"},
+            {"lane": "litigation", "job_id": "01JPROOFJOBIDXXXXXXXXXXXXX", "code": "review_held"},
         )
 
     event = _shortfalls(tmp_path, build, [_REQ]).events[0]
@@ -2012,13 +2012,13 @@ def test_no_index_or_no_match_links_nothing_and_leaves_no_hint(tmp_path):
 
 
 def test_generic_job_status_miss_after_the_lane_tool_answered_is_not_a_shortfall(tmp_path):
-    """The A&P 2026-10-28 01:03Z page, replayed: a case-file DELIVER turn read
-    the job with ``casefile_job_status`` (ok), then asked the chronology-only
+    """The A&P 2026-10-28 01:03Z page, replayed with a lane that still runs: a
+    DELIVER turn read the job with ``litigation_job_status`` (ok), then asked the chronology-only
     ``job_status``, which said "no such job". The reply went out. FALSIFIER:
     remove ``_lane_status_answered`` and this pages once."""
 
     def build(led):
-        _call(led, _ts(3), "casefile_job_status", "ok", session=_PERSON_SESSION)
+        _call(led, _ts(3), "litigation_job_status", "ok", session=_PERSON_SESSION)
         _call(led, _ts(2), "job_status", "error", session=_PERSON_SESSION, error_type="no such job")
 
     assert _shortfalls(tmp_path, build).count == 0
@@ -2028,7 +2028,7 @@ def test_generic_job_status_miss_with_no_lane_answer_still_pages_as_no_such_job(
     def build(led):
         _call(led, _ts(2), "job_status", "error", session=_PERSON_SESSION, error_type="no such job")
         # A lane status in ANOTHER session is not this session's answer.
-        _call(led, _ts(1), "casefile_job_status", "ok", session=_MAIL_SESSION)
+        _call(led, _ts(1), "litigation_job_status", "ok", session=_MAIL_SESSION)
 
     facts = _shortfalls(tmp_path, build)
     assert facts.count == 1 and facts.events[0]["code"] == "no_such_job"
@@ -2898,6 +2898,7 @@ def test_the_proof_vocabulary_matches_the_broker_list():
         "update_held",
         "upload_held",
         "stage_refused",
+        "redo_held",
         "limit_held",
         "identity_held",
         "repair_unconverged",
@@ -2916,7 +2917,6 @@ def test_the_proof_vocabulary_matches_the_broker_list():
         "litigation",
         "negotiation",
         "note",
-        "casefile",
         "records",
     }
 

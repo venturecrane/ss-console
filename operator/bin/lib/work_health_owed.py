@@ -6,7 +6,9 @@ THE NO-LOOKBACK READ (shared with ``work_health_proof``'s owed served sets):
         {"owed": [row, ...], "owed_jobs": [job, ...]}, or None when the seat
         could not be read (the caller then falls back to the windowed rows).
         row: {"id", "created_at", "kind", "request_ref", "document_class",
-              "matter_number", "refusal_code", "detail"}  (broker smd_owed table)
+              "matter_number", "refusal_code", "detail", "taker", "reason",
+              "deadline_at"}  (broker smd_owed table; the last three a
+              hand-over's, workspace_broker/handover.py)
         job: {"id", "state", "matter_number", "message_ref", "delivery_json"}
              one DELIVERED drafting_jobs row whose delivery_json.served_sets
              has a set with status != "filed" or told != true.
@@ -108,6 +110,11 @@ _WHAT = {
     "rule_install_failed": (
         "A rule a firm person was told is recorded did not install at {at} ({detail}). Request email {ref}."
     ),
+    "rule_stated_unrecorded": (
+        "A drafting rule a firm person stated at {at} could not be recorded as stated ({detail}). They were told "
+        "the rule is noted and are waiting on nothing, but no document uses it until we record it. Request "
+        "email {ref}."
+    ),
     "reply_not_fulfilled": (
         "A firm person's request was answered at {at} without what they asked ({detail}): the reply told them "
         "the Operator could not do it, or that it would look into it and reply in the thread, so the answer is "
@@ -117,7 +124,25 @@ _WHAT = {
         "Ours to record: a rule a firm person stated was read back twice with no plain yes at {at} ({detail}). They "
         "were told we'll do it that way from now on and are waiting on nothing. Request email {ref}."
     ),
+    "drafting_job_stopped": (
+        "A drafting job stopped on a step outside what the Operator drafts at {at} ({detail}); the requester was "
+        "told it is in hand, so the document is owed. Request email {ref}."
+    ),
+    "medchron_job_stopped": (
+        "A medical chronology job stopped at {at} ({detail}); the requester was told it is in hand, so the "
+        "chronology is owed. Request email {ref}."
+    ),
+    "demand_job_stopped": (
+        "A demand job stopped at {at} ({detail}); the requester was told it is in hand, so the demand is owed. "
+        "Request email {ref}."
+    ),
 }
+#: A hand-over row (``workspace_broker/handover.py``): its ``taker`` says who has it now.
+_WITH_WORKSPACE = "With the firm's workspace (hand-over {reason}) since {at}, due back by {due}: "
+_WORKSPACE_TODO = (
+    "Nothing to do while the workspace has it: if it is not delivered by {due} the seat ends it and pages SMD."
+)
+_COULD_NOT = "Handed to the firm's workspace ({reason}), which could not finish it; ours again: "
 _TODO = {
     "drafting_waiting": (
         "Make the change by hand on the draft that job filed (runbook drafting-deliver-by-smd), or resume the job "
@@ -155,6 +180,10 @@ _TODO = {
     "help_question": (
         "Answer in that thread through the SMD note lane (it sends from the Operator's mailbox), then close it in "
         "work-health-closed.yaml (job: {owed})."
+    ),
+    "rule_stated_unrecorded": (
+        "Read that email and record the rule now (runbook smd-records-client-rule); recording it closes this. "
+        "Send the firm nothing about it. Close it in work-health-closed.yaml (job: {owed}) if it is not a rule."
     ),
     "rule_stated": (
         "Read that email and record the rule with the administrator path. Send the firm nothing about it. Then "
@@ -209,6 +238,8 @@ def _line(seat: str, owed_id: str, ts: datetime, md: dict) -> Item:
         kind, "Answer it through the SMD note lane, then close it in work-health-closed.yaml (job: {owed})."
     )
     detail = str(md.get("detail") or "no detail").rstrip(".")
+    reason, taker = str(md.get("reason") or ""), str(md.get("taker") or "")
+    due = parse_ts(md.get("deadline_at"))
     promised = kind in INTERNAL_KINDS and kind in _PROMISED and NO_SEND not in detail
     if promised:  # opened before 2026-12-02: the person was promised a confirmation
         what, todo = _PROMISED[kind]
@@ -219,7 +250,13 @@ def _line(seat: str, owed_id: str, ts: datetime, md: dict) -> Item:
         "ref": str(md.get("request_ref") or "(none recorded)"),
         "owed": owed_id,
         "job": ended.group(1) if ended else "(the job named in the detail)",
+        "reason": reason,
+        "due": hhmm(due) if due is not None else "(no deadline recorded)",
     }
+    if reason and taker == "workspace":
+        what, todo = _WITH_WORKSPACE + what, _WORKSPACE_TODO
+    elif reason:
+        what = _COULD_NOT + what
     kind_of_item = KIND_RULE_TASK if kind in INTERNAL_KINDS and not promised else KIND
     return item(seat, kind_of_item, f"owed:{owed_id}", ts, what.format(**fill), todo.format(**fill), job=owed_id)
 

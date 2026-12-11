@@ -514,6 +514,28 @@ rather than commands, and each one was learned from a delivered defect:
 - **`merge_code.py` replaces `merge_run.py` in the stage list.** It unions
   same-day clusters in code and routes only disagreement candidates to the
   model; `merge_falsify` is a hard exit on a lost citation, paragraph, or entry.
+- **`visit_cut` runs before `map`, `visit_check` between `merge` and `group`**
+  (plan chron-visit-first). In the visit-first form (`chronology.visits:
+visit_first`, and every redo) `visit_cut` cuts each visit out of the pages,
+  at no model cost, and `map` writes one request per visit from every print of it, so a
+  visit printed in five files is written once, not five times. Inside `map`,
+  one re-cut pass (`visit_recut`, no model cost, once per unit) moves pages an answer
+  shows belong to another visit and rewrites only the changed packets; a
+  packet still answered with other than one entry holds the job. `visit_check`
+  holds a visit whose number, drug or negation is not on a page it cites. In
+  the `each_writeup` form both do nothing and `map` writes 12-page windows.
+  The recompose that ran after `merge` (`visit_once`) is removed.
+- **Each visit is written from a fact list** (`chronology.visit_writer`,
+  absent meaning `fact_list`; `prose` is the earlier one-request writer).
+  The reader lists the visit's facts as rows, a dozen pages at a time with a
+  second pass for what it missed; code merges rows that state the same fact;
+  one request writes the entry from the rows alone, never from the pages. Code
+  then checks every row is stated (in one sentence, or across one paragraph)
+  and every number is held by a row, asks once for a repair, writes any row
+  still missing as a sentence of its own paragraph, and asks once for a
+  shorter entry when it runs over its length ceiling. Code writes every
+  citation: one a paragraph, pages as ranges. Each visit's record is
+  `visit_facts/<visit>.json` in the run folder.
 - **The audit runs in image mode by default.** `SMD_AUDIT_MODE=text` (cached
   page text with image fallback) passed its validation bar on one delivered
   matter and missed it by one reverse control on another (2026-08-27); it stays

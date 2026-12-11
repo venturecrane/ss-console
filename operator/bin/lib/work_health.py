@@ -34,7 +34,7 @@ from typing import Any, Optional
 
 import yaml
 
-from bin.lib import job_lanes, seat_purpose, work_health_drafting
+from bin.lib import job_lanes, seat_purpose, work_health_drafting, work_health_revoked, work_health_smd_holds
 
 CONTRACT_PATH = Path(__file__).resolve().parents[2] / "contracts" / "work-health.yaml"
 
@@ -47,7 +47,8 @@ LANE_PREFIXES = dict(job_lanes.AUDIT_PREFIX_LANE)
 #: (``operator/runners/jobs/jobs/smd_stop.py``), which records who stopped the
 #: job and why: decided work, not open work (triage, 2026-11-06).
 _CLOSED_REASONS = frozenset({"superseded", "closed", "cancelled", "canceled", "stopped_by_smd"})
-IN_FLIGHT = {"SUBMITTED": "queued", "QUEUED": "queued", "RUNNING": "running"}
+#: ``RELEASED``: the firm's workspace handed the job back to its lane gate's wait (``*_JOB_RELEASED``).
+IN_FLIGHT = {"SUBMITTED": "queued", "QUEUED": "queued", "RELEASED": "queued", "RUNNING": "running"}
 #: A running job's progress row: not a state, the instant it last moved (``Job.moved``).
 PROGRESS = "PROGRESS"
 ENDED_BAD = {"HELD": "held", "FAILED": "failed"}
@@ -168,10 +169,12 @@ RANK = {
     "job_held": 22,
     "job_failed": 24,
     "job_hand_step": 26,
+    "job_hand_helped": 26,
     "rule_to_record": 27,
     "auth_failed": 30,
     "connector_alert": 31,
     "heartbeat_stale": 32,
+    "workspace_disk": 33,
     "auth_unchecked": 34,
     "missed_slot": 40,
     "schedule_paused": 41,
@@ -295,6 +298,9 @@ class Job:
     #: files-pulled count changed, 2026-11-24). A long pull that keeps moving is
     #: not stuck; one whose count froze is, from the last move. Not a state.
     moved: Optional[datetime] = None
+    #: The lane key the job's lane-gate note names (``lane_unproven: <key>``), a code key
+    #: only: what ``work_health_revoked`` matches against the seat's revoked lanes.
+    lane_note: Optional[str] = None
     #: Who finished a job delivered after a hold or failure: "operator" when the
     #: finisher filed it (``finished_by`` on its DELIVERED row), else a person.
     finished_by: Optional[str] = None
@@ -342,7 +348,7 @@ def jobs_from_rows(rows: list[dict]) -> list[Job]:
         match = _JOB_TYPE.match(str(row.get("action_type") or ""))
         if not match:
             continue
-        state = match.group(2)
+        state = work_health_revoked.row_state(LANE_PREFIXES[match.group(1)], match.group(2), meta(row))
         if state == PROGRESS:
             md = meta(row)
             if isinstance(md.get("job_id"), str) and md["job_id"]:
@@ -365,7 +371,11 @@ def jobs_from_rows(rows: list[dict]) -> list[Job]:
         if state == "RESUME_REQUESTED":
             job.resumes.append(ts)
             continue
-        job.events.append((ts, state, reason_token(md.get("reason"))))
+        token = reason_token(md.get("reason"))
+        if state == "DELIVERED":  # every code it carries: an exhibit hold and a firm rule's defect both
+            token = work_health_drafting.carried(lane, md.get("reason")) or token
+        job.events.append((ts, state, token))
+        job.lane_note = work_health_revoked.note_key(md.get("reason")) or job.lane_note
         if state == "DELIVERED":
             job.finished_by = "operator" if md.get("finished_by") == "operator" else None
         if isinstance(md.get("matter_number"), str) and md["matter_number"]:
@@ -379,16 +389,17 @@ def jobs_from_rows(rows: list[dict]) -> list[Job]:
     return [job for job in jobs.values() if job.events]
 
 
-def hand_steps(job: Job) -> list[str]:
+def hand_steps(job: Job, closed: frozenset[str] | set[str] = frozenset()) -> list[str]:
     """Each point a person had to step in before this job delivered, in ledger
     order: a hold or failure it came back from (only a person releases a held
     job or resumes a failed one), and every resume a person asked for. Empty for
-    a job that ran straight through."""
+    a job that ran straight through. ``closed``: the lane keys the seat closed FOR
+    the firm's workspace; a wait at one is the route to it, not a person's step."""
     steps: list[tuple[datetime, str]] = []
     for ts, state, reason in job.events[:-1]:
         if state in ENDED_BAD:
             steps.append((ts, f"{ENDED_BAD[state]}{f' ({reason})' if reason else ''} {hhmm(ts)}"))
-        elif reason and reason.startswith("lane_unproven"):
+        elif reason and reason.startswith("lane_unproven") and job.lane_note not in closed:
             steps.append((ts, f"held for SMD's lane proof {hhmm(ts)}"))
     steps += [(ts, f"resumed by hand {hhmm(ts)}") for ts in job.resumes]
     return [text for _ts, text in sorted(steps, key=lambda pair: pair[0])]
@@ -442,26 +453,6 @@ def load_closed(path: Path = CLOSED_PATH) -> set[tuple[str, str]]:
     return out
 
 
-def _lane_hold(job: Job, holds: Optional[list[dict]]) -> Optional[str]:
-    """The lane key a queued job is held on by the lane gate (PR #3148), or None.
-
-    Medchron writes the hold as a second SUBMITTED row with reason
-    "lane_unproven: <key>". The other lanes record it as a same-state ledger
-    note, which writes NO audit row, so their signal is the seat's
-    ``lane_unproven`` request card (D1 operator_request_cards, job_lane set)
-    for the same lane at the job's submit time."""
-    for _t, _s, reason in reversed(job.events):
-        if reason and reason.startswith("lane_unproven"):
-            return "unproven lane"
-    for card in holds or []:
-        at = parse_ts(card.get("event_at"))
-        if card.get("job_lane") != job.lane or at is None:
-            continue
-        if job.submitted_at - timedelta(minutes=5) <= at <= job.submitted_at + timedelta(minutes=30):
-            return str(card.get("lane_key") or "unproven lane")
-    return None
-
-
 def _queue_clock(job: Job, jobs: list[Job], cfg: Config, now: datetime) -> Optional[datetime]:
     """When a queued job's wait began to count, or None while it is still
     rightly waiting.
@@ -502,8 +493,12 @@ def job_items(
     now: datetime,
     closed: Optional[set[tuple[str, str]]] = None,
     holds: Optional[list[dict]] = None,
+    revoked: Optional[set[str]] = None,
 ) -> list[Item]:
+    """``revoked``: the lane keys the seat's authored file revokes (a job waiting on one
+    is the work runner's, ``work_health_revoked``); None reads them from this checkout."""
     jobs = jobs_from_rows(rows)
+    closed_lanes = work_health_revoked.revoked_keys(seat) if revoked is None else revoked
     out: list[Item] = []
     for job in jobs:
         if closed and (seat, job.job_id) in closed:
@@ -511,7 +506,11 @@ def job_items(
         ts, state, reason = job.last
         lane = cfg.lanes[job.lane]
         name = _job_name(job, cfg)
-        lane_key = _lane_hold(job, holds) if state in IN_FLIGHT else None
+        lane_key = work_health_revoked.lane_hold(job, holds, parse_ts) if state in IN_FLIGHT else None
+        waiting = work_health_revoked.closed_wait(seat, job, name, lane_key, closed_lanes, now, item)
+        if waiting is not None:  # a lane SMD closed on purpose: the work runner's, never a proof to run
+            out += waiting
+            continue
         if lane_key:
             # Held by the lane gate (PR #3148) until SMD's proof run: waiting,
             # not running and not stuck.
@@ -555,24 +554,38 @@ def job_items(
                 # Ended on purpose by a person ("superseded": a relaunch replaced
                 # this attempt): decided work, not open work.
                 continue
-            why = f" ({reason})" if reason else ""
-            kind = "job_held" if state == "HELD" else "job_failed"
-            out.append(
-                item(
-                    seat,
-                    kind,
-                    f"{job.lane}:{job.job_id}:{state}:{len(job.events)}",
-                    ts,
-                    f"The {name} {ENDED_BAD[state]}{why} at {hhmm(ts)}.",
-                    work_health_drafting.next_step(job.lane, reason)
-                    or "Decide: rerun, release, or tell the requester why; nothing reaches them until someone does.",
-                    job=job.job_id,
-                )
-            )
+            out.append(_waiting_on_smd(seat, job, name, state, reason) or _ended_item(seat, job, name))
         elif state == "DELIVERED":
-            out += [i for i in (_noted_item(seat, job, name, cfg, now), _hand_step_item(seat, job, name, cfg, now))
+            out += [i for i in (_noted_item(seat, job, name, cfg, now), _hand_step_item(seat, job, name, cfg, now, closed_lanes))
                     if i is not None]  # fmt: skip
     return out
+
+
+def _ended_item(seat: str, job: Job, name: str) -> Item:
+    """A job that ended held or failed: open work until someone decides."""
+    ts, state, reason = job.last
+    why = f" ({reason})" if reason else ""
+    kind = "job_held" if state == "HELD" else "job_failed"
+    return item(
+        seat,
+        kind,
+        f"{job.lane}:{job.job_id}:{state}:{len(job.events)}",
+        ts,
+        f"The {name} {ENDED_BAD[state]}{why} at {hhmm(ts)}.",
+        work_health_drafting.next_step(job.lane, reason)
+        or "Decide: rerun, release, or tell the requester why; nothing reaches them until someone does.",
+        job=job.job_id,
+    )
+
+
+def _waiting_on_smd(seat: str, job: Job, name: str, state: str, reason: Optional[str]) -> Optional[Item]:
+    """The waiting line for a hold SMD asked for (``work_health_smd_holds``), else None."""
+    said = work_health_smd_holds.said(job.lane, state, reason)
+    if said is None:
+        return None
+    ts = job.last[0]
+    return item(seat, "job_held", f"{job.lane}:{job.job_id}:{reason}:{len(job.events)}", ts,
+                f"The {name} {said[0]} (since {hhmm(ts)}).", said[1], job=job.job_id)  # fmt: skip
 
 
 def _noted_item(seat: str, job: Job, name: str, cfg: Config, now: datetime) -> Optional[Item]:
@@ -587,19 +600,29 @@ def _noted_item(seat: str, job: Job, name: str, cfg: Config, now: datetime) -> O
                 job=job.job_id)  # fmt: skip
 
 
-def _hand_step_item(seat: str, job: Job, name: str, cfg: Config, now: datetime) -> Optional[Item]:
+#: A job that DELIVERED, but only after a person stepped in. The requester has
+#: the work and waits on nothing; the cause is SMD's to make code. Its own kind,
+#: not ``job_hand_step`` (work SMD still owes a firm person), so the two-hour
+#: "still waiting" reminder never mails it as owed (2026-12-05: two such lines
+#: reached the Captain worded as a firm person waiting on us).
+HAND_HELPED = "job_hand_helped"
+
+
+def _hand_step_item(
+    seat: str, job: Job, name: str, cfg: Config, now: datetime, closed: frozenset[str] | set[str] = frozenset()
+) -> Optional[Item]:
     """Delivered, but only because a person stepped in: the requester got the
     work, and the cause of the hand step is still in the code. Every manual fix
     becomes code, so this is work too, not a success."""
     ts = job.last[0]
     if now - ts > timedelta(hours=cfg.ended_job_hours):
         return None
-    steps = hand_steps(job)
+    steps = hand_steps(job, closed)
     if not steps:
         return None
     return item(
         seat,
-        "job_hand_step",
+        HAND_HELPED,
         f"{job.lane}:{job.job_id}:DELIVERED",
         ts,
         (

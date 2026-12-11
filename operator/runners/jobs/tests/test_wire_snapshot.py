@@ -35,6 +35,8 @@ from wire_kit import locked, read, target, union
 DIRECT = (
     "attachment_put",
     "drafting_job_resume",
+    "handover_sweep",
+    "job_measures_record",
     "job_note_send",
     "library_edit_status",
     "library_edit_submit",
@@ -48,6 +50,7 @@ DIRECT = (
     "medchron_units_backfill",
     "note_preview",
     "note_record",
+    "note_send",
 )
 
 

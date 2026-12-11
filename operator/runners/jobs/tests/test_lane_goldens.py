@@ -71,15 +71,6 @@ def _litigation(tmp_path: Path, mp: Any, held: bool = False) -> tuple[Any, Any]:
     return client.records, lane._daemon_state(jid)
 
 
-def _casefile(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
-    import test_casefile_lane as t
-
-    lane, client = t._lane(tmp_path)
-    jid = t._submit(lane, client)
-    tick = lane.tick()
-    return {"tick": tick, "records": client.records}, lane._daemon_state(jid)
-
-
 def _negotiation(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
     import test_negotiation_lane as t
 
@@ -121,7 +112,6 @@ def _medchron_rehearsed(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
 
 
 CASES: dict[str, Callable[[Path, Any], tuple[Any, Any]]] = {
-    "casefile": _casefile,
     "demand": _demand,
     "drafting": _drafting,
     "litigation": _litigation,
@@ -135,7 +125,9 @@ CASES: dict[str, Callable[[Path, Any], tuple[Any, Any]]] = {
 
 def test_every_golden_has_a_case_and_an_allowed_list():
     files = {p.stem for p in GOLDENS.glob("*.json")} - {"allowed-changes"}
-    assert files == set(CASES) == set(ALLOWED) - {"_why"}
+    gone = gk.removed("lane_endings")
+    assert files == set(CASES) == set(ALLOWED) - {"_why"} - gone
+    assert not gone & files, "a golden named removed is still on disk"
 
 
 @pytest.mark.parametrize("case", sorted(CASES))

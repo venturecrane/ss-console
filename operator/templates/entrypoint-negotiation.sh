@@ -18,8 +18,10 @@ install -d -o root -g jobs -m 0710 "${JOBS_DATA_DIR}/negotiation-jobs"
 export SMD_NEGOTIATION_QUEUE_DIR="${JOBS_RUN_DIR}/negotiation-queue"
 
 # The watch's state on the volume: each open matter's file cursor and the
-# per-document read attempts. The child (uid jobs) owns and writes it; it
-# names file ids and matter ids, so it is 0700 and never leaves the volume.
+# per-document read attempts, and the offers a retried document already had
+# entered or announced. The child (uid jobs) owns and writes it; it names file
+# ids, matter ids and offer amounts, so it is 0700 and never leaves the volume
+# (purge one matter: python -m jobs.negotiation.state purge --matter <id>).
 install -d -o root -g jobs -m 0750 "${JOBS_DATA_DIR}/negotiation"
 install -d -o jobs -g jobs -m 0700 "${JOBS_DATA_DIR}/negotiation/state"
 export JOBS_NEGOTIATION_STATE_DIR="${JOBS_RUN_DIR}/negotiation/state"

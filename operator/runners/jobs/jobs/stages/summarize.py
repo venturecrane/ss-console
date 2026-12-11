@@ -19,6 +19,10 @@ the body (under itemize_all they already are), recorded in
 prior_history_itemized.json and disclosed in the limitations. The heading is
 set here in code (row 10), so build_doc never refuses on its wording.
 
+In the visit-first form (``runs/<unit>/relation.json``) no block is written
+and no call is made: every entry is itemized, and build_doc prints the
+visits relation.json calls history under Other Medical History.
+
 Under `chronology.pre_incident_history: itemize_all` the block is written and
 checked exactly the same way, and the body after it carries EVERY entry,
 pre- and post-incident, in date order: the firm asked that no pre-incident
@@ -157,6 +161,14 @@ def run(sr: StageRun) -> int:
     else:
         sr.log(f"{sr.unit.unit}: {len(pre)} pre-incident entries -> summary, {len(post)} post-incident kept in full")
     (d / FALLBACK).unlink(missing_ok=True)
+    from ..medchron.visits import layout
+
+    if layout.relation(d) is not None:
+        # Visit first: no Prior Medical History block. Every entry is itemized;
+        # build_doc prints the visits relation.json calls history in their own section.
+        (d / "entries_scoped_final.md").write_text("\n\n".join(sorted(entries, key=_iso)), encoding="utf-8")
+        sr.log(f"no Prior Medical History block: relation.json placed every visit ({len(pre)} pre-incident)")
+        return 0
     if not pre:
         (d / "entries_scoped_final.md").write_text("\n\n".join(post), encoding="utf-8")
         return 0

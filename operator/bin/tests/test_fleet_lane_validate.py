@@ -169,3 +169,29 @@ def test_each_lane_s_validator_imports_in_a_bare_interpreter(lane: str) -> None:
     r2.objects[f"vaults/ap-staging/{marker}"] = b"{}\n"
     # An empty map is not valid for any lane; the point is that the validator RAN and counted.
     assert LaneValidator(CommandRunner(), REPO, r2).validates("ap-staging", lane, _head()) is False
+
+
+def test_the_child_imports_from_every_root_the_seats_jobs_venv_installs() -> None:
+    """2026-12-10: #4508 made the records lane import records_contract (operator/connectors/_contract);
+    the child put only the runner root on its path, so off a dev venv every records marker could not
+    be asked and the release tick halted at ap-staging. FALSIFIER: archive and path the runner root
+    alone and the child's path names no _contract or _sdk."""
+
+    class Spy(CommandRunner):
+        def __init__(self) -> None:
+            self.argvs: list[list[str]] = []
+
+        def run(self, argv, **kwargs):  # type: ignore[no-untyped-def,override]
+            self.argvs.append(list(argv))
+            return super().run(argv, **kwargs)
+
+    spy = Spy()
+    r2 = FakeR2()
+    r2.objects["vaults/ap-staging/records/records-firm.yaml"] = GOOD
+    LaneValidator(spy, REPO, r2).validates("ap-staging", "records", _head())
+    child = next(a for a in spy.argvs if "-c" in a)
+    path = child[child.index("-c") + 2]
+    archive = next(a for a in spy.argvs if "archive" in a)
+    for root in ("operator/runners/jobs", "operator/connectors/_sdk", "operator/connectors/_contract"):
+        assert root in archive, root
+        assert path.count(root) == 1, root

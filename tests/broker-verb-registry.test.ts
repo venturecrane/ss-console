@@ -78,15 +78,6 @@ const EXPECTED_VERBS = [
   'attachment_put',
   'audit_append',
   'authorize',
-  // The case file job's request edge (casefile_verbs.py): submit, status and
-  // apply-submit gateway, agent or root; record, resume and close root only.
-  // Apply-submit queues the APPLY a person's numbered approval asked for.
-  'casefile_apply_submit',
-  'casefile_job_close',
-  'casefile_job_record',
-  'casefile_job_resume',
-  'casefile_job_status',
-  'casefile_job_submit',
   // Case-manager casework ledger: proposals, a person's verdicts, and the task
   // writes they authorize. Agent uid only, validated and stamped server-side.
   'casework_event_append',
@@ -142,6 +133,9 @@ const EXPECTED_VERBS = [
   'execute',
   // SMD's record that a stopped drafting job gets no hand filing, and why. Root only.
   'hand_filing_none_append',
+  // The hand-over's clock on the seat (handover.py): each lane daemon's tick
+  // ends rows past their deadline and pages. Root only.
+  'handover_sweep',
   'health',
   // ss-console#3423 increment 3: the help review's job outcomes, read-only and
   // counts-shaped (lane, state, hold class, request ref). Agent uid and root.
@@ -154,6 +148,9 @@ const EXPECTED_VERBS = [
   'job_idem_complete',
   'job_list',
   'job_list_claimable',
+  // Every job's measurements and the limits it ran under, on its lane's row
+  // (job_measures.py, Captain 2026-12-08). Root only: the daemon and the workspace.
+  'job_measures_record',
   // A code-sent job's reply sent by the broker for the runner daemon
   // (job_notes.py): a held, failed or waiting drafting job's note. Root only.
   'job_note_send',
@@ -230,6 +227,9 @@ const EXPECTED_VERBS = [
   'note_job_status',
   'note_preview',
   'note_record',
+  // Root only (note_send.py, 2026-12-09): the broker records a note and sends
+  // its recorded words itself, once, with no model and no wake.
+  'note_send',
   'ops_ask_sent',
   // Root only: SMD closes an ops card whose requester was already answered.
   'ops_close_by_smd',
@@ -252,6 +252,9 @@ const EXPECTED_VERBS = [
   // against his own email, and reads where it stands (rule_record_verbs.py).
   'rule_record_by_smd',
   'rule_record_probe',
+  // Agent only, on a rules-by-hand seat: a rule an attorney stated in an email,
+  // recorded as stated on the same checks and path (rule_record_stated.py).
+  'rule_record_stated',
   // Root only: SMD retires an installed rule as a duplicate of a surviving one,
   // through the install path, and reads whether the store converged (rule_retire_verbs.py).
   'rule_retire_by_smd',

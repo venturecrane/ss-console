@@ -20,6 +20,18 @@ selection to ``wording-rules.json`` in the job's data. Compose and repair read o
 a resumed job writes by the rules it started with. A rule for another kind or
 another attorney is never in it.
 
+READ ONCE MORE BEFORE THE DRAFTING STEP (Captain, 2026-12-08). A rule an
+administrator writes applies at once, and the email that asked for a document
+may state rules for it: the seat records them in the same turn, seconds after
+the job froze its rules. :func:`refresh` runs once, right before the job's
+first document is composed: every rule now in force for the job's kind,
+attorney and reader that it did not freeze is added (never one taken away), so
+a rule stated in the request's own email, or recorded while the job read the
+file, binds the request. A rule limited to set types is not added then: its
+check runs before anything is paid (``drafting/rules_uncoded.before_spend``).
+Once composing has begun the rules stand as they are, and a store that cannot
+be read then adds nothing.
+
 DARK UNTIL THE SEAT IS SWITCHED ON. The seat's ``logic_in_code.wording_rules``
 (read through the connector's copy of ``logic_in_code.py``, which this venv
 installs). In ``observe``, every seat's value until it is switched on,
@@ -167,6 +179,67 @@ def freeze(data: Path, kind: str, attorney: Any, reader: str | None = None) -> l
     return rules
 
 
+#: Set on the frozen record once :func:`refresh` read the store again; the ids it added beside it.
+REFRESHED = "refreshed"
+ADDED = "added_before_drafting"
+
+
+def _composing(state: dict[str, Any]) -> bool:
+    """Has any document of the job been composed (a ``compose`` stage done, a unit's or the job's)?"""
+    return any(
+        (key == "compose" or str(key).endswith(":compose")) and isinstance(v, dict) and v.get("status") == "done"
+        for key, v in state.items()
+    )
+
+
+def refresh(data: Path, state: dict[str, Any]) -> list[str]:
+    """Before the job's first document is composed, add every rule now in force for it that it did not
+    freeze; once per job. Returns the ids added. Never raises: a store that cannot be read adds nothing."""
+    rec = record(data)
+    if rec is None or rec.get(REFRESHED) or _composing(state) or not switched_on():
+        return []
+    try:
+        store = wording_rules_store.read(_spec_dir())
+    except Exception:  # noqa: BLE001 - the rules the job froze stand
+        return []
+    if store.status == wording_rules_store.UNUSABLE:
+        return []
+    had = list(rec.get("rules") or [])
+    known = {str(r.get("rule_id")) for r in had} | {str(a) for r in had for a in r.get("aliases") or []}
+    keys = {_text_key(r) for r in had}
+    kind = str(rec.get("kind") or "")
+    now = fold(wording_rules_store.applicable(store.rules, kind, rec.get("attorney"), rec.get("reader")))
+    new = [r for r in now if str(r["rule_id"]) not in known and _text_key(r) not in keys and not r.get("set_types")]
+    rec.update({"rules": had + new, REFRESHED: True, ADDED: [str(r["rule_id"]) for r in new]})
+    path = Path(data) / FILE
+    tmp = path.with_name(f".{FILE}.tmp")
+    tmp.write_text(json.dumps(rec, indent=1, sort_keys=True), encoding="utf-8")
+    tmp.replace(path)
+    return rec[ADDED]
+
+
+def refreeze(data: Path, attorney: str, state: dict[str, Any]) -> bool:
+    """Before the job's first document is composed, the rules frozen again for ``attorney`` when they were
+    frozen for another (a drafting request that names an attorney other than the matter's is read only once
+    its door closes, after the freeze: drafting/attorney_voice.py). True when they were. A store that cannot
+    be read keeps the rules the job froze."""
+    rec = record(data)
+    same = rec is not None and wording_rules_store.name_key(rec.get("attorney")) == wording_rules_store.name_key(
+        attorney
+    )
+    if rec is None or same or _composing(state) or not switched_on():
+        return False
+    path = Path(data) / FILE
+    kept = path.read_bytes()
+    path.unlink()
+    try:
+        freeze(data, str(rec.get("kind") or ""), attorney, rec.get("reader"))
+    except StoreUnusable:
+        path.write_bytes(kept)
+        return False
+    return True
+
+
 def demand_kind(job: Any) -> str | None:
     """A demand job's kind for the rules, or None when it drafts no letter."""
     return DEMAND_KIND if job.wants("demand") else None
@@ -297,6 +370,7 @@ __all__ = [
     "covers",
     "fold",
     "freeze",
+    "refresh",
     "frozen",
     "record",
     "rules_for",
@@ -304,6 +378,7 @@ __all__ = [
     "stated",
     "demand_kind",
     "freeze_or_hold",
+    "refreeze",
     "hold_reason",
     "switched_on",
 ]

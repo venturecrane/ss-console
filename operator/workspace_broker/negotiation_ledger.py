@@ -9,6 +9,7 @@ monotonic job states:
 
     queued    -> running | failed
     running   -> delivered | failed
+    running   -> queued         (only a job the firm's workspace took, given back: ``RELEASE_EDGE``)
     failed    -> running        (a resume, root only, with a reason)
 
 ``failed`` is OUR machinery; the firm is told nothing (the reply binding
@@ -38,6 +39,7 @@ from typing import Any
 
 from .audit_ledger import _iso_utc, _ulid
 from .lane_ledger import RecentJobs, SpendMeter, StateRecord
+from .lane_take import guard_release, release_table
 
 STATES = ("queued", "running", "delivered", "failed")
 TERMINAL = frozenset({"delivered", "failed"})
@@ -48,6 +50,10 @@ _ALLOWED_NEXT = {
     "delivered": set(),
     "failed": {"running"},
 }
+#: The release edge (``lane_take.release_table``): the firm's workspace gives a job it took back to the
+#: lane gate's wait, ``queued`` with its ``lane_unproven: <key>`` note (``jobs.negotiation.workspace_job``).
+#: Off the table above, and illegal, word for word, for any row the workspace did not take.
+RELEASE_EDGE = ("running", "queued")
 SKILL_NAME = "negotiation-watch"
 KIND = "negotiation"
 COUNT_FIELDS = ("matters_total", "matters_seeded", "docs_read", "docs_failed")
@@ -60,6 +66,7 @@ _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[A-Za-z]{2,}$")
 _SLOT_REF = re.compile(r"^scheduled:\d{4}-\d{2}-\d{2}T\d{2}$")
 _GUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 _WORD = re.compile(r"^[a-z]{3,40}$")
+_DOMAIN = re.compile(r"^(?=.{3,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
 _SEED = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 _MATTER_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 
@@ -123,6 +130,31 @@ def _usd(req: dict[str, Any], key: str) -> float:
     return float(v)
 
 
+#: Keys a run may carry beyond the fixed set. ``firm_domains`` (2026-12-08): the firm's own mail domains,
+#: the whole-domain grants of its organization roster, which the seat's workspace route decides whose
+#: message makes an offer by (``negotiation_intake.firm_domains``). The broker's submit always sets it;
+#: the old route reads nothing from it.
+OPTIONAL_KEYS = frozenset({"firm_domains", "firm_names"})
+
+
+def _firm_keys(req: dict[str, Any]) -> dict[str, Any]:
+    if "firm_domains" not in req and "firm_names" not in req:
+        return {}
+    domains = req.get("firm_domains", [])
+    if not (isinstance(domains, list) and all(isinstance(d, str) and _DOMAIN.match(d) for d in domains)):
+        raise EnvelopeError("firm_domains must be the firm's mail domains, lowercase")
+    out: dict[str, Any] = {"firm_domains": sorted(set(domains))}
+    if "firm_names" in req:
+        names = req["firm_names"]
+        ok = isinstance(names, list) and all(
+            isinstance(n, str) and len(n.split()) >= 2 and len(n) <= 120 for n in names
+        )
+        if not ok:
+            raise EnvelopeError("firm_names must be the firm's names, each two words or more")
+        out["firm_names"] = list(names)
+    return out
+
+
 def validate_envelope(req: Any) -> dict[str, Any]:
     """The RESOLVED envelope (the broker's, after the requester and the
     authored settings are filled in), normalized, or ``EnvelopeError``."""
@@ -138,8 +170,10 @@ def validate_envelope(req: Any) -> dict[str, Any]:
         "per_job_cap_usd",
         "monthly_budget_usd",
     }
-    if not isinstance(req, dict) or set(req) != keys:
-        raise EnvelopeError(f"a negotiation envelope carries exactly {sorted(keys)}")
+    if not isinstance(req, dict) or set(req) - OPTIONAL_KEYS != keys:
+        raise EnvelopeError(
+            f"a negotiation envelope carries exactly {sorted(keys)}, and may carry {sorted(OPTIONAL_KEYS)}"
+        )
     if req["trigger"] != "scheduled":
         raise EnvelopeError('trigger must be "scheduled"')
     who = req["requester"]
@@ -170,6 +204,7 @@ def validate_envelope(req: Any) -> dict[str, Any]:
         "matter_statuses": [s.strip() for s in statuses],
         "negotiation_design": design,
         "firm_words": list(words),
+        **_firm_keys(req),
         "seed_saved_before": seed,
         "per_job_cap_usd": _usd(req, "per_job_cap_usd"),
         "monthly_budget_usd": _usd(req, "monthly_budget_usd"),
@@ -244,6 +279,13 @@ class NegotiationLedger(StateRecord, RecentJobs, SpendMeter):
 
     JOBS = "negotiation_jobs"
     SPEND = "negotiation_spend"
+
+    def _next(self) -> dict[str, Any]:
+        """The lane's table of moves plus the release edge (``lane_take``)."""
+        return release_table(_ALLOWED_NEXT, RELEASE_EDGE)
+
+    def _guard(self, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
+        guard_release(job_id, cur, state, fields, RELEASE_EDGE)
 
     def _create(self, conn: sqlite3.Connection) -> None:
         for sql in CREATE_SQLS:
@@ -456,6 +498,7 @@ __all__ = [
     "AUDIT_TYPE",
     "COUNT_FIELDS",
     "KIND",
+    "RELEASE_EDGE",
     "SKILL_NAME",
     "STATES",
     "EnvelopeError",

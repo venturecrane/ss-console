@@ -7,6 +7,21 @@ rc=0
 ok() { printf 'PASS %s\n' "$1"; }
 bad() { printf 'FAIL %s\n' "$1"; rc=1; }
 
+# A medical chronology runs over several ticks; a Machine restart mid-way resumes it only when the claim
+# can tell this boot from the one it started under (bin/ops-finisher-claim, BOOT). The boot id is READ: a
+# /proc file reports size 0 however much it holds, so `-s` failed this check on every workspace
+# (2026-12-07). OPS_BOOT_ID_FILE names another file, and `ops-selftest --boot-id` runs this check alone
+# (tests).
+BOOT_ID_FILE="${OPS_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}"
+boot_id() {
+  [ -n "$(cat "$BOOT_ID_FILE" 2>/dev/null)" ] && ok "boot id readable (a restart mid-chronology resumes it)" \
+    || bad "no boot id at $BOOT_ID_FILE (a restart mid-chronology would wait out its wall)"
+}
+if [ "${1:-}" = --boot-id ]; then
+  boot_id
+  exit "$rc"
+fi
+
 claude --version >/dev/null 2>&1 && ok "claude installed" || bad "claude"
 { [ -f "$HOME/.claude/.credentials.json" ] || [ -f "$HOME/.claude.json" ]; } && ok "claude login present" || bad "claude login missing (claude, then /login)"
 gh auth status >/dev/null 2>&1 && ok "github login" || bad "github login missing (gh auth login)"
@@ -79,9 +94,25 @@ if [ -f /etc/smd-ops-workspace ]; then
     printf '%s\n' "$canary" | grep -E '^(PASS|FAIL) '
     printf '%s\n' "$canary" | grep -q '^PASS finisher: runs as finisher' || bad "finisher canary did not run (sudo -u finisher: $(printf '%s' "$canary" | head -1 | cut -c1-80))"
     [ "$crc" -eq 0 ] || rc=1
+    # The work runner's walled agent (bin/workrunner-agent): python has no network, python-docx imports as
+    # the finisher user, any other program is refused. Not run here until 2026-12-07, when the first image
+    # that carried it had no python-docx for that user and only a hand-run canary showed it.
+    wr=$(sudo -n /opt/ops/bin/workrunner-agent --canary 2>&1)
+    wrc=$?
+    printf '%s\n' "$wr" | grep -E '^(PASS|FAIL) '
+    printf '%s\n' "$wr" | grep -q '^PASS workrunner-agent: ' || bad "workrunner-agent canary did not run ($(printf '%s' "$wr" | head -1 | cut -c1-80))"
+    [ "$wrc" -eq 0 ] || rc=1
   else
     bad "no finisher user in this image"
   fi
+  # The boot id (boot_id, above). Then what is open now, in plain counts: a chronology "continuing"
+  # between ticks is normal, not a fault.
+  boot_id
+  open=$(/opt/ops/bin/ops-finisher-claim list 2>/dev/null | awk '$2 ~ /^(revise_)?medical_chronology$/ {print $5}' | sort | uniq -c | awk '{printf "%s %s, ", $1, $2}')
+  ok "chronology claims on this workspace: ${open:-none}"
+  # Chronologies waiting on SMD (an allowance approval or an answer only SMD gives), and the oldest wait.
+  wt=$(/opt/ops/bin/ops-finisher-claim waiting 2>/dev/null | awk '/^WAITING_CHRONOLOGIES / {print $2 " waiting on SMD, oldest " $4 " days"}')
+  ok "chronologies ${wt:-waiting on SMD: unread}"
   for r in ss-console engagements; do
     [ -d "$HOME/dev/$r/.git" ] && ok "repo $r cloned" || bad "repo $r missing (run ops-bootstrap)"
   done

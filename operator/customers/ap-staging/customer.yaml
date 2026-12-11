@@ -49,6 +49,20 @@ firm_identity:
 seat:
   kind: preprod
   product: operator
+# The twin carries its client's limits setting (2026-12-08), so the release that
+# turns it on is rehearsed here first.
+# The Captain's standing order for the firm this seat twins (2026-12-08, "we are lifting all of
+# the limits for now. track them so we can price/charge for them"): no cost or
+# volume limit stops, holds or refuses a job. The chronology page allowance,
+# each lane's monthly budget, the per-job cost cap and the per-cycle document
+# counts are all passed. Every job's row keeps its measurements and the limits
+# it ran under, so what it went past is read and charged
+# (python3 -m workspace_broker.job_measures --month YYYY-MM). Wall-clock limits,
+# attempt counts, the disk floor, the seat's daily cost stop and every
+# correctness check still hold. Absent, every limit binds. Read by the broker
+# (workspace_broker/job_measures.py).
+limits:
+  mode: proceed
 output_classes:
   staff:
     voice_spec: expected
@@ -477,16 +491,6 @@ personas:
           discovery_breakdown: 'on'
           file_to_matter_id: '84693f0c-ddc7-4d9d-8921-26dce238f96c' # OPS-OPERATOR-LIBRARY in SMD's staging tenant (read 2026-11-10)
           scheduled_recipients: ScottDurgan@smdopslab.onmicrosoft.com
-      - name: case-file-manager
-        version: pending
-        initiation:
-          manual: true
-          scheduled: false
-          webhook: false
-        enabled: true
-        settings:
-          folder_name: Case File Manager
-          file_to_matter_id: '84693f0c-ddc7-4d9d-8921-26dce238f96c' # OPS-OPERATOR-LIBRARY in SMD's staging tenant (read 2026-11-10)
       - name: matter-records
         version: pending
         initiation:
@@ -862,6 +866,8 @@ logic_in_code:
   wording_rules: enforce
   # Mirrors ashton-price (2026-11-23): rules are recorded by SMD, no read-back loop.
   rules_by_hand: enforce
+  # Mirrors ashton-price (2026-12-06): the library accepts finished examples.
+  library_examples: enforce
   # A revise of a filed propounded set writes through the paper
   # writer (PR #4266). On the twin first; ashton-price follows once a proof
   # job here files (the difference in twin.yaml goes with that change).

@@ -34,7 +34,7 @@ left out by rule and disclosed in the delivered package
 from __future__ import annotations
 
 #: The firm-safe tokens. Each skill (litigation-status, medical-chronology-
-#: maintainer, case-file-manager) carries wording for every one;
+#: maintainer) carries wording for every one;
 #: ``tests/hold-class-wording`` pins that.
 SMD_FINISHING = "smd_finishing"  # ours; nothing new is on the matter
 SMD_FINISHING_FILED = "smd_finishing_filed"  # ours; the update is filed, the earlier version still beside it
@@ -82,6 +82,8 @@ _UPDATE_HELD = (
     ("still reads present after its delete", SMD_FINISHING_FILED, "upload_held"),
     ("is no longer in its folder", SMD_FINISHING, "upload_held"),
     ("not every new file is proven", SMD_FINISHING, "upload_held"),
+    # A delivered visit-first chronology (update_base exit 3): SMD finishes it.
+    ("which an update does not carry yet", SMD_FINISHING, "update_held"),
 )
 
 _LITIGATION = {
@@ -100,21 +102,6 @@ _LITIGATION = {
     "list_allowance": (SMD_FINISHING, "limit_held"),
 }
 
-#: The case file manager (lane ``casefile``). Any other code it emits
-#: (envelope_invalid, config_missing, inventory_unreadable, fetch_unfinished,
-#: disk_short, read_incomplete, readback_mismatch, stage_unfinished, limit,
-#: no_verdict, unexpected, rehearsal, apply_refused, library_unresolved) is ours and pages
-#: ``gate_held``, the same default as litigation.
-_CASEFILE = {
-    "scope_empty": (NOTHING_IN_SCOPE, None),
-    "scope_unresolved": (STAFF_UNRESOLVED, None),
-    "filing_refused": (SMD_FINISHING, "upload_held"),
-    "all_matters_held": (SMD_FINISHING, "gate_held"),
-    # An APPLY that found no approved line to write: SMD looks at why.
-    "nothing_approved": (SMD_FINISHING, "gate_held"),
-}
-
-
 #: Matter records (lane ``records``, ADR 0102 amendment 4). Every records reply
 #: waits in an SMD review row, so the firm hears nothing from a hold directly;
 #: each one pages. A delivered reply waiting for SMD's release is
@@ -128,6 +115,14 @@ _RECORDS = {
     "scope_unresolved": (SMD_FINISHING, "gate_held"),
     "match_unsettled": (SMD_FINISHING, "gate_held"),
     "for_another_person": (ANOTHER_PERSON, "gate_held"),
+    # 2026-12-09, the firm's workspace route (jobs/records/send_plan.py): a whole request that could not be
+    # looked for, whose reply already told the asker why and what to send (records_contract.replies.WHOLE).
+    # The firm was told; nothing of ours is broken, so nothing pages. Such a job never rests held (its reply
+    # goes, and the review watch ends it failed with this code), so its class is never shown to anyone.
+    "no_matter": (NOTHING_IN_SCOPE, None),
+    "not_open": (NOTHING_IN_SCOPE, None),
+    "one_matter": (NOTHING_IN_SCOPE, None),
+    "not_told": (NOTHING_IN_SCOPE, None),
 }
 
 
@@ -144,6 +139,10 @@ def _medchron(reason: str) -> tuple[str, str | None]:
         return REROUTED_TO_UPDATE, None
     if reason.startswith("refused: "):
         return SMD_FINISHING, "stage_refused"
+    if reason.startswith(("redo_held_for_smd:", "redo_no_collapse: upload:")):
+        # SMD's own hold of a redo before it files (``medchron/redo_hold``,
+        # 2026-12-04): waiting on SMD to add to it and release it, not a failure.
+        return SMD_FINISHING, "redo_held"
     if reason.startswith(_LIMIT_SETTINGS):
         return SMD_FINISHING, "limit_held"
     if reason.startswith("update_held:"):
@@ -162,7 +161,7 @@ def _medchron(reason: str) -> tuple[str, str | None]:
 def classify(lane: str, reason: str | None) -> tuple[str, str | None]:
     """``(hold class, page code or None)`` for a HELD job's reason.
 
-    On the chronology, litigation, casefile and records lanes a reason this module does not know
+    On the chronology, litigation and records lanes a reason this module does not know
     is ours (``smd_finishing``) and pages: an unrecognised hold must never reach
     the firm as a question, and never go unseen by SMD."""
     text = str(reason or "").strip()
@@ -170,8 +169,6 @@ def classify(lane: str, reason: str | None) -> tuple[str, str | None]:
         return SMD_FINISHING, None  # watch.settle pages these under their own code
     if lane == "litigation":
         return _LITIGATION.get(_code(text), (SMD_FINISHING, "gate_held"))
-    if lane == "casefile":
-        return _CASEFILE.get(_code(text), (SMD_FINISHING, "gate_held"))
     if lane == "records":
         return _RECORDS.get(_code(text), (SMD_FINISHING, "gate_held"))
     if lane == "medchron":

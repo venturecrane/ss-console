@@ -1,0 +1,348 @@
+# A medical chronology from a matter's records, or new records added to one: the law pack's chronology job
+# (packs/law_ca/chronology/job.py), by its one method: the client's pages cut into visits by code, each visit's
+# facts read as a list and written as its entry. Code decides whose each page is, every citation, every date
+# and number against its page, the billing totals, the exhibits, what counts as read, and files once.
+kind = "medical_chronology"
+# Version 2 adds the visit-facts method's steps (labels, visits, facts, merge, revise). A job of version 1 goes on
+# under it; one already past ``whose`` when it lands goes to help, as the frame refuses new steps behind a
+# job's place (workrunner/core/versions.py). A job planned on the retired gist method goes to help at its
+# next step after planning (method_retired).
+# Version 3 adds ``measure`` (measure.py) after ``check``: a job already past ``check`` when it lands goes to help,
+# as the frame refuses a new step behind a job's place, so no job files unmeasured.
+# Version 4 adds ``compose`` (compose.py) after ``exhibits``: the chronology written in the firm's short form from
+# its library, checked by code; a job past ``exhibits`` when it lands goes to help and is re-run.
+# Version 5 adds ``group`` (provider_groups.py) after ``cite``: code's first pass at each file's provider, then one
+# agent run proposing the provider groups with their printed evidence, each checked by code against the pages; a
+# job past ``cite`` when it lands goes to help and is re-run.
+version = 5
+resumes_from = [1, 2, 3, 4]
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+
+[inputs.matter]
+type = "str"
+
+[inputs.ask]
+type = "str"
+
+# The matter's client as the seat's envelope gives them: whose each page is is decided against these. A
+# joint matter is one job per client.
+[inputs.client_name]
+type = "str"
+
+[inputs.client_birth_date]
+type = "str"
+required = false
+
+# On a joint matter, the other clients, each {name, birth_date, other_names}: their pages are theirs, left
+# out of this client's chronology and never counted as another patient's.
+[inputs.co_clients]
+type = "list"
+required = false
+
+# Other names the matter's client record holds for them (a maiden or married name), each "First Last".
+[inputs.client_other_names]
+type = "list"
+required = false
+
+# The pages left in the firm's cycle allowance; 0 or below when the cycle is already past it. Read by code
+# at the pages step: a job over what is left asks before anything is read.
+[inputs.pages_left]
+type = "int"
+
+# Pages past the allowance SMD has already approved for this job (the approval row the overage is billed
+# from). When what is left plus this covers the job's pages, it proceeds without asking.
+[inputs.allowance_approved_pages]
+type = "int"
+required = false
+
+# The seat's own threshold for a treatment gap (customer.yaml medchron ``chronology.treatment_gap_days``): a
+# gap line is stated for consecutive visits more than this many days apart, the later one after the incident.
+# Unset: the chronology states no treatment gap.
+# The firm's provider alias table (each {match, label}: a regex and the provider it names) and its status
+# suffix regex, from its chronology settings on the seat: the exhibits group a provider's names as the old
+# route does (records_contract/providers.py).
+[inputs.provider_aliases]
+type = "list"
+required = false
+
+[inputs.provider_suffix]
+type = "str"
+required = false
+
+[inputs.treatment_gap_days]
+type = "int"
+required = false
+
+# The matter's incident date (YYYY-MM-DD) as the request's envelope gives it.
+[inputs.incident_date]
+type = "str"
+required = false
+
+# New records added to a chronology the firm already has (served as the reads "covered" and "delivered").
+[inputs.revise]
+type = "bool"
+required = false
+
+# A ceiling on what one job may spend; the seat passes the firm's own at submit.
+[cost]
+cap_micros = 450000000
+
+[help]
+max_round_trips = 2
+time_limit_s = 86400
+step_in_limit_s = 172800
+
+[questions.example_needed]
+text = "a medical chronology your firm has delivered before on another matter, as a Word file, and the Word file you build chronologies on if it is not already there. Please add them to your Document Library; we follow your own format and voice, and we start once they are there."
+
+[questions.over_page_allowance]
+text = "whether to go past this month's page allowance: the records for this chronology run past the pages left in your allowance, and reading them would add a cost to your account. Nothing has been read yet. Please reply yes to go ahead, or no to stop here."
+
+[questions.no_new_records]
+text = "the new records to add: we found no records on the matter that the chronology does not already cover. Please file them on the matter, or tell us where they are."
+
+[questions.named_file_not_read]
+text = "a file your request names: it is on the matter, but we could not open it (it may be in a form we cannot read, or it could not be downloaded). Please file a PDF copy of it on the matter, or reply yes to go ahead without it."
+
+[stops.base_not_short_form]
+text = "The firm's chronology base in its Document Library is not in the short form (a portrait page with the sections Records Reviewed and Limitations, Treatment Timeline, a Past Treatment History table, a Diagnostic Highlights table, a two-column Medical Summary and an Exhibit List), so nothing was read. The reason names what the base lacks."
+
+[stops.named_file_not_read]
+text = "The firm's request names a file that could not be opened, and its answer was not a plain yes to going ahead without it."
+
+[stops.brief_version_unknown]
+text = "The job was planned on instructions from a later release than the one now running (it was taken back). Its instructions are not in this release, so nothing was run: run it on the release it was planned on, or start it again."
+
+[stops.method_retired]
+text = "This chronology was planned on a way of making chronologies that has been retired, so nothing more was read or filed. It needs to be asked for again."
+
+[stops.entry_held]
+text = "An entry of the chronology still states something its visit's pages do not, after one correction, so nothing was filed. The reason names the visit and what was not found."
+
+[stops.bar_not_met]
+text = "Measured on a sample of its visits, the chronology did not meet the bar (under 1% of key facts missing and under 1% of sentences wrong), after one repair round where the misses alone were over it. Nothing was filed. The reason gives the counts and names the misses."
+
+[stops.measure_void]
+text = "The chronology's measure against the bar could not count: a reader left no usable answer, or the sentence planted as a control was not found missing by both readers. Nothing was filed."
+
+[stops.layout_refused]
+text = "The chronology written in the firm's short form did not pass code's check after one repair (a section missing or out of order, a timeline row not as code wrote it, an exhibit list that does not match the exhibits, a date or number no record of the job states, or placeholder text left in). Nothing was filed. The reason names what was refused."
+
+[stops.exhibits_missing]
+text = "The chronology's exhibits are missing: none was made for its rows, or it cites an exhibit or a page that no exhibit filed with it holds. Nothing was filed. The reason names each citation that does not land."
+
+[stops.provider_name_not_clinical]
+text = "A provider name the chronology would title an exhibit with is printed only on a file's cover or certification pages (a records custodian or copy service), on none of its visit pages. Nothing was filed. The reason gives a count only."
+
+[stops.provider_name_vendor]
+text = "Every name the chronology could title an exhibit with is a records custodian's or copy service's, stamped across the files of several providers, so no provider's name stands for it. Nothing was filed. The reason gives a count only."
+
+[stops.provider_name_unsafe]
+text = "A provider name the chronology would title an exhibit with holds the client's name or is a form's title (an authorization, a release, a request for records, a subpoena). Nothing was filed. The reason gives a count only."
+
+[stops.work_failed]
+text = "A reading, writing or checking run did not finish: it ran out of time or budget, failed, or left no usable result."
+
+[stops.records_unreadable]
+text = "The matter's records could not be listed page by page, so nothing was read."
+
+[stops.allowance_declined]
+text = "The firm answered no to going past its page allowance; nothing was read."
+
+[stops.allowance_answer_unclear]
+text = "The firm's answer to going past its page allowance was not a plain yes or no; nothing was read until a person reads it."
+
+[stops.no_records]
+text = "No file of the matter's records looks like a medical record or bill, so nothing was read."
+
+[stops.client_identity_unclear]
+text = "More than half of the pages read name another patient than the client, so the chronology was not written: the client's name or birth date may not be what the records show."
+
+[stops.no_entries]
+text = "No visit was kept from the records: every page was left out or nothing was read as a visit."
+
+[stops.citation_missing]
+text = "A row of the chronology cites no page, so it was not filed."
+
+[stops.citation_impossible]
+text = "A row of the chronology cites a page that is not in the records, not the client's, or entries that are not one visit, so it was not filed."
+
+[stops.chronology_unreadable]
+text = "The chronology's Word file could not be read or written, so nothing was filed."
+
+[effects.file_document]
+text = "file the medical chronology, its review notes, billing worksheet and exhibits on the matter"
+
+[[step]]
+id = "library"
+mode = "code"
+fresh = true
+reads = ["matter"]
+asks = ["example_needed"]
+timeout_s = 60
+
+# Code, unpaid: every file of the records (on an update, only those the covered record lacks), and each
+# file's first two pages kept for the sorter.
+[[step]]
+id = "inventory"
+mode = "code"
+reads = ["matter", "ask", "revise"]
+after = ["library"]
+asks = ["no_new_records", "named_file_not_read"]
+timeout_s = 1800
+
+# One cheap run per group of files: medical record, medical bill, or other. Code decides from it.
+[[step]]
+id = "sort"
+mode = "agent"
+paid = true
+after = ["inventory"]
+check = true
+timeout_s = 14400
+
+# Code, unpaid: the allowance check on the records' and bills' pages, then the batch plan. Nothing is
+# read by an agent past the allowance before a yes.
+[[step]]
+id = "pages"
+mode = "code"
+reads = ["matter", "pages_left", "allowance_approved_pages"]
+after = ["inventory", "sort"]
+asks = ["over_page_allowance"]
+timeout_s = 1800
+
+# One records run per batch, each under its own ceiling: who each page is of, and its billed lines.
+[[step]]
+id = "read"
+mode = "agent"
+paid = true
+after = ["pages"]
+check = true
+timeout_s = 25200
+
+[[step]]
+id = "whose"
+mode = "code"
+reads = ["client_name", "client_birth_date", "client_other_names", "co_clients"]
+after = ["pages", "read"]
+timeout_s = 600
+
+# The method's steps (visit_steps.py, visit_facts.py). Labels: page pictures transcribed, then every record page of the client's labelled, 10 pages a run.
+[[step]]
+id = "labels"
+mode = "agent"
+paid = true
+reads = ["matter"]
+after = ["pages", "whose"]
+check = true
+timeout_s = 28800
+
+# Code, unpaid: the client's pages cut into visits (packs/law_ca/chronology/cut).
+[[step]]
+id = "visits"
+mode = "code"
+reads = ["client_birth_date"]
+after = ["pages", "whose", "labels"]
+timeout_s = 1800
+
+# One visit at a time, 12 pages a run, then a gap run.
+[[step]]
+id = "facts"
+mode = "agent"
+paid = true
+after = ["pages", "visits"]
+check = true
+timeout_s = 43200
+
+[[step]]
+id = "merge"
+mode = "code"
+after = ["pages", "visits", "facts"]
+timeout_s = 600
+
+[[step]]
+id = "write"
+mode = "agent"
+paid = true
+reads = ["matter", "ask", "revise"]
+after = ["pages", "whose", "visits", "merge"]
+check = true
+timeout_s = 28800
+
+# The visit-facts method's reviser (visit_revise.py): each entry written from rows read again against the
+# chunks its facts were read from, its additions checked and inserted by code.
+[[step]]
+id = "revise"
+mode = "agent"
+paid = true
+after = ["pages", "labels", "visits", "merge", "write"]
+check = true
+timeout_s = 28800
+
+[[step]]
+id = "check"
+mode = "agent"
+paid = true
+reads = ["matter"]
+after = ["pages", "whose", "labels", "visits", "write", "revise"]
+check = true
+timeout_s = 28800
+
+# The chronology measured against the bar on a sample of its visits: two readers per chunk, code's counts, a
+# planted control, one repair round through the reviser (measure.py). Nothing after it runs unless MET.
+[[step]]
+id = "measure"
+mode = "agent"
+paid = true
+after = ["pages", "visits", "merge", "revise", "check"]
+check = true
+timeout_s = 28800
+
+# Code decides every citation and value; it pays only for the image reads it asks for.
+[[step]]
+id = "cite"
+mode = "agent"
+paid = true
+reads = ["matter"]
+after = ["pages", "whose", "write", "check", "measure"]
+check = true
+timeout_s = 7200
+
+# One agent run proposes which files are one provider, with the evidence printed on their pages; code checks
+# each group against the pages and holds a provider name that holds the client's name or a form's title.
+[[step]]
+id = "group"
+mode = "agent"
+paid = true
+reads = ["matter", "revise", "client_name", "client_other_names", "co_clients", "provider_aliases", "provider_suffix"]
+after = ["pages", "labels", "visits", "measure", "cite"]
+check = true
+timeout_s = 3600
+
+[[step]]
+id = "exhibits"
+mode = "code"
+reads = ["matter", "revise"]
+after = ["pages", "measure", "cite", "group"]
+timeout_s = 3600
+
+# One run writes the whole chronology in the firm's short form from its library; code checks every section
+# (compose.py, compose_check.py), one repair run, then a hold.
+[[step]]
+id = "compose"
+mode = "agent"
+paid = true
+reads = ["matter", "revise", "client_name", "client_birth_date", "treatment_gap_days", "incident_date"]
+after = ["pages", "whose", "visits", "merge", "revise", "check", "measure", "cite", "exhibits"]
+check = true
+timeout_s = 7200
+
+[[step]]
+id = "file"
+mode = "code"
+reads = ["matter", "revise", "client_name"]
+after = ["pages", "read", "whose", "labels", "visits", "facts", "write", "revise", "check", "measure", "cite", "group",
+         "exhibits", "compose"]
+effects = ["file_document"]
+timeout_s = 600

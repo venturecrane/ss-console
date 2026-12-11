@@ -2,6 +2,13 @@
 
     python -m jobs.medchron.allowance approve <job_id> --by "<name>" [--pages N] [--dry-run]
     python -m jobs.medchron.allowance decline <job_id> --by "<name>" [--dry-run]
+    python -m jobs.medchron.allowance resume-limit <job_id> --by "<name>" [--dry-run]
+    python -m jobs.medchron.allowance approved <job_id>     (read only: the pages approved for the job)
+
+A job the firm's workspace took and held on the allowance (``workspace.py``
+``hold-allowance``, 2026-12-07) is approved and declined the same way: approve
+writes the same approval file and the same billable approval row, through the
+record that puts the job back ``running`` in the workspace, and wakes no daemon.
     python -m jobs.medchron.allowance credit --pages N --by "<name>" --why "<reason>" [--job <job_id>] [--dry-run]
 
 Root only, on the seat, with the jobs venv's python: the same uid and
@@ -41,7 +48,21 @@ decision needs, and these two commands are the decision:
   patient names; it is stored on the seat, never shown on the console.
 
 What approve and decline refuse: a job not held on the page allowance; a job the daemon is
-running or has queued; a decision already recorded for this hold.
+running or has queued; a decision already recorded for this hold. Approve also
+refuses (2026-12-05) when the hold's projected cost of reading the pages would not
+fit the month's ``monthly_budget_usd`` or the job's cap: approved, the job would
+hold on that dollar limit instead, so the limit is raised first and the job
+waits in this hold meanwhile.
+
+* **resume-limit** (2026-12-06) is for a job that held on ``monthly_budget_usd``
+  or ``per_job_cap_usd`` anyway (the real cost ran past the projection). Raise
+  the limit in the firm's ``medchron-firm.yaml`` first; it refuses until the held
+  step's projected cost fits the live limits (a hold that stopped mid-stage, at a
+  paid call, recorded no projection: it is checked only for the limit no longer
+  being reached, and may hold again at no cost), then resumes the job at the stage
+  it held (finished stages and their paid work are kept) through the broker's
+  ``medchron_job_resume`` with ``limit_raised_by``. The runner re-checks both
+  limits before every paid stage and call.
 """
 
 from __future__ import annotations
@@ -54,7 +75,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import run_record
-from ..limits import ALLOWANCE_SETTING
+from ..limits import ALLOWANCE_SETTING, BUDGET_SETTING, CAP_SETTING
 from ..resume import MARKER_PREFIX
 
 APPROVAL_FILE = "allowance-approval.json"
@@ -110,12 +131,16 @@ def _figures(outcomes: list[Any]) -> dict[str, int] | None:
     return None
 
 
-def _matter_number(d: Any, job_id: str) -> str:
+def _envelope(d: Any, job_id: str) -> dict[str, Any]:
     try:
         env = json.loads((d.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return "?"
-    return str((env.get("matter") or {}).get("number") or "?")
+        return {}
+    return env if isinstance(env, dict) else {}
+
+
+def _matter_number(d: Any, job_id: str) -> str:
+    return str((_envelope(d, job_id).get("matter") or {}).get("number") or "?")
 
 
 def alert_detail(job_id: str, matter: str, fig: dict[str, int]) -> str:
@@ -144,20 +169,49 @@ def on_hold(d: Any, job_id: str, outcomes: list[Any], reason: str) -> str | None
 
 
 # ---- the decisions --------------------------------------------------------------
-def _check_held(d: Any, job_id: str, by: str) -> tuple[dict[str, Any], dict[str, Any]]:
+#: The reason of a job the firm's workspace runs while it waits for SMD's approval of
+#: pages past the allowance (``workspace_job.hold_allowance``). The row stays
+#: ``running``: the ops machine's pickup re-offers only a ``workrunner`` row.
+WORKSPACE_WAITING = "workrunner: waiting on page allowance approval"
+
+
+def workspace_held(st: dict[str, Any], row: dict[str, Any] | None = None) -> bool:
+    """A job the firm's workspace took that waits on the allowance (its row, when given, says so too)."""
+    from ..lane_proof import WORKSPACE_STATE
+
+    waits = row is None or (
+        row.get("state") == "running" and str(row.get("reason") or "").startswith(WORKSPACE_WAITING)
+    )
+    return st.get("state") == WORKSPACE_STATE and isinstance(st.get("allowance_hold"), dict) and waits
+
+
+def _held_on(
+    d: Any, job_id: str, by: str, settings: tuple[str, ...], what: str
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The broker row and daemon state of a job held on one of ``settings``,
+    idle and not queued; refused otherwise."""
     if not by.strip():
         raise Refused("--by is required: who decided")
     row = d.broker.status(job_id)
     if row is None:
         raise Refused(f"there is no chronology job {job_id}")
     reason = str(row.get("reason") or "")
-    if row.get("state") != "held" or not reason.startswith(ALLOWANCE_SETTING):
-        raise Refused(f"job {job_id} is {row.get('state')} ({reason[:80]}), not held on the page allowance")
+    if ALLOWANCE_SETTING in settings and workspace_held(d._daemon_state(job_id), row):
+        # The firm's workspace runs it (workspace_job.py): no daemon holds it, and its
+        # envelope stays readable in the queue while the take is open.
+        return row, d._daemon_state(job_id)
+    if row.get("state") != "held" or not reason.startswith(settings):
+        raise Refused(f"job {job_id} is {row.get('state')} ({reason[:80]}), not held on {what}")
     st = d._daemon_state(job_id)
     if st.get("state") != "held":
         raise Refused(f"the daemon does not hold job {job_id} (it reads {st.get('state')}); nothing was written")
     if (d.queue / f"{job_id}.json").exists() or (d.queue / f"{MARKER_PREFIX}{job_id}.json").exists():
         raise Refused(f"job {job_id} is already queued to run; nothing was written")
+    return row, st
+
+
+def _check_held(d: Any, job_id: str, by: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    row, st = _held_on(d, job_id, by, (ALLOWANCE_SETTING,), "the page allowance")
     dec = st.get("allowance_decision")
     attempt = int(st.get("attempts") or 1)
     if isinstance(dec, dict) and (dec.get("decision") == "declined" or int(dec.get("attempt") or 0) == attempt):
@@ -165,14 +219,138 @@ def _check_held(d: Any, job_id: str, by: str) -> tuple[dict[str, Any], dict[str,
     return row, st
 
 
+def _live_limits(d: Any, job_id: str) -> tuple[int, int, bool]:
+    """The month's budget and this job's cap, in cents, from the firm config
+    as it is NOW (the applier swaps it live) and the job's own ``cap_usd``
+    (a redo's, ``redo_form``), plus whether that own cap is the one binding:
+    it can only lower the firm's (``driver``), so raising the firm's
+    ``per_job_cap_usd`` does nothing for such a job."""
+    from . import config as config_mod
+
+    try:
+        cfg = config_mod.load(getattr(d, "firm_config", None))
+    except config_mod.ConfigError as exc:
+        raise Refused(
+            f"the firm config could not be read to check the cost limits ({exc}); nothing was written"
+        ) from exc
+    cap, own = cfg.per_job_cap_usd, False
+    env_cap = _envelope(d, job_id).get("cap_usd")
+    if isinstance(env_cap, (int, float)) and not isinstance(env_cap, bool) and float(env_cap) < cap:
+        cap, own = float(env_cap), True
+    return int(round(cfg.monthly_budget_usd * 100)), int(round(cap * 100)), own
+
+
+def _raise_what(setting: str, own_cap: bool) -> str:
+    """The one limit a person raises to lift ``setting``, where it lives."""
+    if setting == CAP_SETTING and own_cap:
+        return (
+            "the job's own cap_usd (in its envelope.json, set by the redo that made it; "
+            "it is below the firm's per_job_cap_usd)"
+        )
+    return f"{setting} in the firm's medchron-firm.yaml"
+
+
+def _misfit(budget: int, cap: int, *, proj: int, month: int, spent: int) -> str | None:
+    """The dollar limit ``proj`` more cents would not fit, or None. The same
+    comparisons as ``limits.check_before_paid``, in cents."""
+    if month >= budget or month + proj > budget:
+        return BUDGET_SETTING
+    if spent >= cap or spent + proj > cap:
+        return CAP_SETTING
+    return None
+
+
+def _dollar_refusal(d: Any, job_id: str, row: dict[str, Any], hold: dict[str, Any]) -> str | None:
+    """Why an approval would only move the job into a dollar hold, or None.
+
+    Approved anyway, a job whose reading the month's budget (or the job's cap)
+    cannot pay for holds at its first paid stage on that dollar limit
+    (2026-12-05). So the approval is refused while the job is still in the
+    page-allowance hold; ``resume-limit`` is for a dollar hold that happens
+    anyway. The figure is the hold's ``projected_cents``, the cost of READING
+    the job's pages only; the later paid stages are not in it, so passing here
+    is necessary, not sufficient."""
+    budget, cap, own = _live_limits(d, job_id)
+    proj = int(hold.get("projected_cents") or 0)
+    month, spent = int(d.broker.allowance().get("cents_used") or 0), int(row.get("cents") or 0)
+    setting = _misfit(budget, cap, proj=proj, month=month, spent=spent)
+    if setting is None:
+        return None
+    return (
+        f"approving would only hold job {job_id} on {setting}: reading its pages is projected at {proj:,} cents; "
+        f"{month:,} of the month's {budget:,} cents are used and the job has spent {spent:,} of its {cap:,}. "
+        f"Raise {_raise_what(setting, own)} first, then approve; "
+        "the job stays held on the page allowance"
+    )
+
+
+# ---- a hold on a dollar limit (2026-12-06) -----------------------------------------
+def _cost_figures(d: Any, job_id: str) -> dict[str, int] | None:
+    """The held unit's dollar figures from the runner's verdict
+    (``limits.LimitHold.cost``); None for a hold written before they existed."""
+    from .. import verdict as verdict_mod
+
+    for o in verdict_mod.read(d.job_dir(job_id), ""):
+        fig = o.get("cost") if isinstance(o, dict) and o.get("outcome") == "held" else None
+        if isinstance(fig, dict) and all(isinstance(fig.get(k), int) for k in ("projected_cents", "spent_cents")):
+            return {"projected_cents": int(fig["projected_cents"]), "spent_cents": int(fig["spent_cents"])}
+    return None
+
+
+def plan_resume_limit(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
+    """Resume a job held on ``monthly_budget_usd`` or ``per_job_cap_usd`` once
+    the limit is raised so the held step fits, read from the live firm config
+    and the month's cents. It resumes at the stage it held: the runner skips
+    every finished stage, so paid work is kept, and re-checks both limits
+    before every paid stage and call. A hold with no recorded figures (written
+    before 2026-12-06) is checked only for the limit no longer being reached."""
+    row, _st = _held_on(d, job_id, by, (BUDGET_SETTING, CAP_SETTING), "a dollar limit")
+    budget, cap, own = _live_limits(d, job_id)
+    fig = _cost_figures(d, job_id) or {"projected_cents": 0, "spent_cents": int(row.get("cents") or 0)}
+    proj, spent = fig["projected_cents"], fig["spent_cents"]
+    month = int(d.broker.allowance(exclude_job_id=job_id).get("cents_used") or 0) + spent
+    setting = _misfit(budget, cap, proj=proj, month=month, spent=spent)
+    if setting is not None:
+        raise Refused(
+            f"job {job_id} would hold again on {setting}: its next step is projected at {proj:,} cents; "
+            f"{month:,} of the month's {budget:,} cents are used and the job has spent {spent:,} of its {cap:,}. "
+            f"Raise {_raise_what(setting, own)} first, then resume"
+        )
+    return {
+        "job_id": job_id,
+        "resume": {
+            "action": "medchron_job_resume",
+            "job_id": job_id,
+            "reason": f"dollar limit raised by SMD; resumed at the held stage ({by.strip()})",
+            "redo": [],
+            "limit_raised_by": by.strip(),
+        },
+    }
+
+
+def apply_resume_limit(d: Any, p: dict[str, Any]) -> None:
+    from ..broker_client import BrokerError
+
+    try:
+        d.broker._request(p["resume"])
+    except (BrokerError, OSError, ValueError) as exc:
+        raise Refused(f"the broker refused the resume ({exc}); nothing was queued") from exc
+    d._write_state(p["job_id"], limit_resume={"by": p["resume"]["limit_raised_by"], "at": d.clock()})
+
+
 def plan_approve(d: Any, job_id: str, *, by: str, pages: int | None) -> dict[str, Any]:
-    _row, st = _check_held(d, job_id, by)
+    row, st = _check_held(d, job_id, by)
     raw = st.get("allowance_hold")
     hold: dict[str, Any] = raw if isinstance(raw, dict) else {}
     n = pages if pages is not None else hold.get("over")
     if not isinstance(n, int) or isinstance(n, bool) or n <= 0:
         raise Refused("the hold carries no overrun figure; name the pages to approve with --pages N (N > 0)")
+    dollars = _dollar_refusal(d, job_id, row, hold)
+    if dollars is not None:
+        raise Refused(dollars)
     attempt = int(st.get("attempts") or 1)
+    if workspace_held(st):
+        return _plan_workspace_approve(d, job_id, n=n, by=by.strip(), attempt=attempt)
     return {
         "job_id": job_id,
         "decision": {"decision": "approved", "pages": n, "by": by.strip(), "attempt": attempt},
@@ -187,12 +365,84 @@ def plan_approve(d: Any, job_id: str, *, by: str, pages: int | None) -> dict[str
     }
 
 
+def _plan_workspace_approve(
+    d: Any, job_id: str, *, n: int, by: str, attempt: int, actor: str = "smd", who: str = "by SMD"
+) -> dict[str, Any]:
+    """A workspace job's approval: no daemon to resume, so the record that puts the job
+    back running in the workspace carries the approval, and its audit row is the one the
+    overage is billed from.
+
+    ``n`` is the pages past the allowance the job needs IN ALL (the wait's ``over``, or
+    ``--pages``). Approvals ADD, as the old route's do: each approval appends to the
+    approval file and bills its own pages (``approved_pages`` sums them). So an
+    approval the file already covers is ALREADY SO, writes no approval and no billing
+    row, and only moves the job back to running; a larger one writes, and bills, only
+    the difference. One job's pages are never billed twice (a release keeps the file,
+    ``workspace_take.keep_only``, bound by ``workspace_job.BINDING``)."""
+    have = approved_pages(d.job_dir(job_id))
+    if have >= n:
+        reason = f"workrunner: allowance overage already approved: {have:,} pages"
+        return {"job_id": job_id, "already": True, "approved_pages": have, "record": ("running", {"reason": reason})}
+    add = n - have
+    reason = f"workrunner: allowance overage approved {who}: {add:,} pages ({by})"
+    return {
+        "job_id": job_id,
+        "decision": {"decision": "approved", "pages": add, "by": by, "attempt": attempt},
+        "record": (
+            "running",
+            {
+                "reason": reason,
+                "allowance_overage": {"pages": add, "by": by},
+                # Whose step, said so: SMD's, or the firm's standing setting (``approve_standing``).
+                **run_record.fields_for(d, "release", by=actor, code="allowance_overage"),
+            },
+        ),
+    }
+
+
+#: Who approved an overage the firm's standing setting approved (``workspace_broker.job_measures``): the
+#: setting, never a person, on the approval file and the billing row.
+STANDING_BY = "standing setting limits.mode: proceed"
+
+
+def approve_standing(d: Any, job_id: str, *, need: int, pages: int, left: int) -> dict[str, Any]:
+    """A workspace job past the page allowance, on a seat whose firm set ``proceed``: the same approval
+    ``approve`` writes (the approval file and the ``running`` record whose audit row the overage is billed
+    from), for ``need`` pages past the allowance in all, attributed to the setting. The wait is recorded
+    first (``workspace_job.hold_allowance``), as the broker admits an approval only from it, and left at
+    once. Already so when the approvals on file cover ``need``: nothing is written, nothing billed twice.
+    Refused when the seat does not carry the setting. The dollar limits are not touched: the runner checks
+    them before every paid step."""
+    from ..workspace_take import Already
+    from . import workspace_job
+
+    if (d.broker.allowance(exclude_job_id=job_id) or {}).get("overage") != "proceed":
+        raise Refused("this seat's chronology does not carry limits.mode: proceed")
+    if not isinstance(need, int) or isinstance(need, bool) or need <= 0:
+        raise Refused("the pages past the allowance must be a positive integer")
+    if approved_pages(d.job_dir(job_id)) >= need:
+        raise Already(f"job {job_id}'s approvals already cover {need:,} pages past the allowance")
+    try:
+        workspace_job.hold_allowance(d, job_id, by="workrunner", pages=pages, left=left, over=need)
+    except Already:
+        pass  # the wait with these figures is already recorded
+    attempt = int(d._daemon_state(job_id).get("attempts") or 1)
+    p = _plan_workspace_approve(
+        d, job_id, n=need, by=STANDING_BY, attempt=attempt, actor="code", who="by the firm's standing setting"
+    )
+    apply_approve(d, p)
+    return {"ok": True, "job_id": job_id, "approved_pages": approved_pages(d.job_dir(job_id))}
+
+
 def apply_approve(d: Any, p: dict[str, Any]) -> None:
     """The approval file first, then the broker's resume: a marker the daemon
     could claim before the file existed would only hold again. A refused
     resume takes the approval back out."""
     from ..broker_client import BrokerError
 
+    if p.get("already"):  # covered by an approval already on file: no file, no billing row
+        d.broker.record(p["job_id"], *p["record"])
+        return
     job_id, dec = p["job_id"], p["decision"]
     jd = d.job_dir(job_id)
     path = jd / APPROVAL_FILE
@@ -201,7 +451,10 @@ def apply_approve(d: Any, p: dict[str, Any]) -> None:
     write_approval(jd, pages=dec["pages"], by=dec["by"], attempt=dec["attempt"], at=at)
     d._chown_child(path)
     try:
-        d.broker._request(p["resume"])
+        if "record" in p:  # a workspace-held job (plan_approve): back to the workspace, no daemon woken
+            d.broker.record(job_id, *p["record"])
+        else:
+            d.broker._request(p["resume"])
     except (BrokerError, OSError, ValueError) as exc:
         if before is None:
             path.unlink(missing_ok=True)
@@ -320,35 +573,52 @@ def main(argv: list[str] | None = None) -> int:
     d_ap.add_argument("job_id")
     d_ap.add_argument("--by", required=True, help="who declined")
     d_ap.add_argument("--dry-run", action="store_true")
+    r_ap = sub.add_parser("resume-limit", help="resume a job held on a dollar limit, once the limit is raised")
+    r_ap.add_argument("job_id")
+    r_ap.add_argument("--by", required=True, help="who raised the limit")
+    r_ap.add_argument("--dry-run", action="store_true")
     c_ap = sub.add_parser("credit", help="waive pages from the cycle page allowance (SMD's own miss)")
     c_ap.add_argument("--pages", type=int, required=True, help="pages the firm is not charged for")
     c_ap.add_argument("--by", required=True, help="who waived them")
     c_ap.add_argument("--why", required=True, help="what is not charged, and why (no patient names)")
     c_ap.add_argument("--job", default=None, help="the job the waived pages are read by (optional)")
     c_ap.add_argument("--dry-run", action="store_true")
+    sub.add_parser("approved", help="print the pages SMD approved past the allowance for a job").add_argument("job_id")
     a = ap.parse_args(argv)
     from . import lane as lane_mod
 
     d = lane_mod.build()
     if a.cmd == "credit":
         return _main_credit(d, a)
+    if a.cmd == "approved":
+        jd = d.job_dir(a.job_id)
+        print(json.dumps({"job_id": a.job_id, "approved_pages": approved_pages(jd), "approvals": _approvals(jd)}))
+        return 0
+    plans = {"approve": lambda: plan_approve(d, a.job_id, by=a.by, pages=a.pages)}
+    plans["decline"] = lambda: plan_decline(d, a.job_id, by=a.by)
+    plans["resume-limit"] = lambda: plan_resume_limit(d, a.job_id, by=a.by)
+    applies = {"approve": apply_approve, "decline": apply_decline, "resume-limit": apply_resume_limit}
     try:
-        if a.cmd == "approve":
-            p = plan_approve(d, a.job_id, by=a.by, pages=a.pages)
-        else:
-            p = plan_decline(d, a.job_id, by=a.by)
+        p = plans[a.cmd]()
         print(json.dumps({"dry_run": a.dry_run, **p}, indent=1, default=str))
         if a.dry_run:
             return 0
-        (apply_approve if a.cmd == "approve" else apply_decline)(d, p)
+        applies[a.cmd](d, p)
     except (Refused, OSError, ValueError) as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2
-    if a.cmd == "approve":
-        print(f"approved {p['decision']['pages']:,} pages on {a.job_id}; the daemon re-queues it on its next tick")
-    else:
-        print(f"declined {a.job_id}; the job ended failed and the requester has not been told")
+    if p.get("already"):
+        print(f"already approved: {p['approved_pages']:,} pages cover {a.job_id}; no approval written, nothing billed")
+        return 0
+    print(_DONE[a.cmd].format(job=a.job_id, pages=p.get("decision", {}).get("pages", 0)))
     return 0
+
+
+_DONE = {
+    "approve": "approved {pages:,} pages on {job}; it goes on where it waits (the daemon's queue, or the workspace)",
+    "decline": "declined {job}; the job ended failed and the requester has not been told",
+    "resume-limit": "resumed {job} at the stage it held; the daemon re-queues it on its next tick",
+}
 
 
 def credit_wake_lines(broker: Any, job_id: str, state: str, fields: dict[str, Any]) -> list[str]:

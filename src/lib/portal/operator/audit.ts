@@ -192,6 +192,28 @@ export const AUDIT_ACTION_TYPES = [
   // 2026-10-29: SMD waived pages from the cycle page allowance (root-only verb).
   'MEDCHRON_ALLOWANCE_CREDITED',
   'MEDCHRON_JOB_FAILED',
+  // 2026-12-07: the firm's workspace handed a chronology back to its lane gate's wait.
+  'MEDCHRON_JOB_RELEASED',
+  'MEDCHRON_JOB_PROGRESS',
+  'MEDCHRON_JOB_LANE_HELD',
+  // 2026-12-10: files SMD added by hand to a delivered chronology (its missing exhibits).
+  'MEDCHRON_DELIVERY_ADDED',
+  // SMD's root-only coverage bookkeeping for a chronology.
+  'MEDCHRON_COVERAGE_BACKFILLED',
+  'MEDCHRON_UNITS_BACKFILLED',
+  'MEDCHRON_COVERAGE_RECOMPUTED',
+  // The records lane: one row per records-job transition, its lane-gate note and the release.
+  'RECORDS_JOB_SUBMITTED',
+  'RECORDS_JOB_RUNNING',
+  'RECORDS_JOB_HELD',
+  'RECORDS_JOB_REVIEW',
+  'RECORDS_JOB_DELIVERED',
+  'RECORDS_JOB_FAILED',
+  'RECORDS_JOB_RESUME_REQUESTED',
+  // 2026-12-09: the firm's workspace handed a records job back to its lane gate's wait.
+  'RECORDS_JOB_RELEASED',
+  'RECORDS_JOB_LANE_HELD',
+  'RECORDS_JOB_PROGRESS',
   'DEMAND_JOB_SUBMITTED',
   'DEMAND_JOB_RUNNING',
   'DEMAND_JOB_HELD',
@@ -223,19 +245,15 @@ export const AUDIT_ACTION_TYPES = [
   'LITIGATION_JOB_DELIVERED',
   'LITIGATION_JOB_FAILED',
   'LITIGATION_JOB_RESUME_REQUESTED',
-  'CASEFILE_JOB_SUBMITTED',
-  'CASEFILE_JOB_RUNNING',
-  'CASEFILE_JOB_HELD',
-  'CASEFILE_JOB_DELIVERED',
-  'CASEFILE_JOB_FAILED',
-  'CASEFILE_JOB_RESUME_REQUESTED',
-  'CASEFILE_LINES_PROPOSED',
-  'CASEFILE_APPLY_SUBMITTED',
   'NEGOTIATION_JOB_SUBMITTED',
   'NEGOTIATION_JOB_RUNNING',
   'NEGOTIATION_JOB_DELIVERED',
   'NEGOTIATION_JOB_FAILED',
   'NEGOTIATION_JOB_RESUME_REQUESTED',
+  // 2026-12-08: the firm's workspace handed a negotiation watch run back to its lane gate's wait.
+  'NEGOTIATION_JOB_RELEASED',
+  'NEGOTIATION_JOB_LANE_HELD',
+  'NEGOTIATION_JOB_PROGRESS',
   // An SMD note: SMD recorded approved words for the Operator to send a firm
   // colleague in her own thread. Written by the workspace broker (note_verbs.py).
   'NOTE_JOB_RECORDED',

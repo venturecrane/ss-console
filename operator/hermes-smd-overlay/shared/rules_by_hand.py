@@ -11,6 +11,15 @@ wonders, they ask). SMD's own task to record the rule is kept durably
 and SMD records it by hand, sending the firm nothing more. If the broker cannot
 keep that task, nothing is said about the rule.
 
+A RULE AN ADMINISTRATOR WRITES APPLIES AT ONCE (Captain, 2026-12-08). An
+attorney's drafting request stated three standing rules, the sentence went out,
+and the rules waited 16 minutes on a ``rule_stated`` item that pages nobody. Now
+``establish_propose`` records the rule in the same turn, from the person's own
+words, and says :data:`SAY` only once it is in the wording store
+(``shared.stated_rules``). Nobody but a firm administrator's rule is recorded;
+SMD hears of a rule only when the write itself fails (``rule_stated_unrecorded``,
+which pages), and the firm is then told nothing about later work.
+
 Only an exact ``enforce`` turns it on. Absent, ``observe``, or a config that
 cannot be read is the behavior before this existed.
 
@@ -27,8 +36,9 @@ from shared import inbound, logic_in_code, provenance, rule_confirm, smd_owed
 
 logger = logging.getLogger(__name__)
 
-#: The one acknowledgment, the reply's required block (``shared.turn_says``). It
-#: promises no later message and asks nothing back.
+#: The one acknowledgment, the reply's required block (``shared.turn_says``). For a
+#: stated rule it is said only once the rule is in the wording store
+#: (``shared.stated_rules``). It promises no later message and asks nothing back.
 SAY = "Got it, we'll do it that way from now on."
 
 #: What the model is told when the broker did not record the rule.
@@ -54,9 +64,12 @@ REPLY_NONE_NOTE = (
 #: The standing note on every attributed turn while the switch is on, in place
 #: of the read-back instructions.
 NUDGE = (
-    "When someone tells you how work should read from now on, call establish_propose with the "
-    "rule in their words. It returns the one sentence your reply carries about it. Say nothing "
-    "else about the rule: no id, no tag, no read-back, no request to confirm, no list of rules."
+    "When someone states a standing rule for their work (always, never, a firm rule), call "
+    "establish_propose once per rule, with `quote` set to their exact words for it, copied "
+    "character for character from their own message, and the kinds of document it covers. It "
+    "returns the one sentence your reply carries about it. Say nothing else about the rule: no id, "
+    "no tag, no read-back, no request to confirm, no list of rules, and never a promise about "
+    'later work ("from now on", "going forward") unless that sentence is it.'
 )
 
 #: What establish_pending and a rule's establish_submit return while it is on.
@@ -83,7 +96,7 @@ def _origin(session_id: Any) -> Any | None:
         return None
 
 
-def record(session_id: Any, what: str, send: Any = None) -> bool:
+def record(session_id: Any, what: str, send: Any = None, kind: str = smd_owed.KIND_RULE) -> bool:
     """Record the owed item against this turn's email. True only when written."""
     origin = _origin(session_id)
     if origin is None:
@@ -94,14 +107,14 @@ def record(session_id: Any, what: str, send: Any = None) -> bool:
     # from an older one whose person was promised a confirmation
     # (bin/lib/work_health_owed.py NO_SEND).
     detail = f"{what}; record it by hand, send them nothing; from {sender or '(sender unknown)'}"
-    return smd_owed.record(smd_owed.KIND_RULE, ref, detail, send=send)
+    return smd_owed.record(kind, ref, detail, send=send)
 
 
-def propose_answer(session_id: Any, send: Any = None) -> dict[str, str]:
-    """``establish_propose``'s whole result while the switch is on."""
-    if record(session_id, "rule stated", send=send):
-        return {"say": SAY}
-    return {"say": "none", "instruction": NONE_INSTRUCTION}
+def propose_tool(*args: Any) -> str:
+    """``establish_propose`` while the switch is on (``shared.stated_rules.propose_tool``)."""
+    from shared import stated_rules  # it reads this module's sentence and owed record
+
+    return stated_rules.propose_tool(*args)
 
 
 def reply_note(session_id: Any, send: Any = None) -> str:
@@ -134,7 +147,7 @@ __all__ = [
     "NOTHING_NOTE",
     "SAY",
     "on",
-    "propose_answer",
+    "propose_tool",
     "record",
     "reply_for",
     "reply_note",

@@ -215,16 +215,16 @@ VOLUME_TEXT_STORES: tuple[dict[str, str], ...] = (
         "probe": f"test ! -d {seat_layout.SMOKEBALL_EXTRACT_CACHE}",
     },
     {
-        "path": f"{seat_layout.JOBS_DATA}/page-index/",
+        "path": f"{seat_layout.JOBS_PAGE_INDEX}/",
         "what": "the page finder's index (what each page of a matter PDF says, per file sha256)",
         "purge": "python -m smokeball_connector.page_finder purge --matter <id>",
-        "probe": f"test ! -d {seat_layout.JOBS_DATA}/page-index",
+        "probe": "python -m smokeball_connector.page_finder probe --matter <id>",
     },
     {
-        "path": f"{seat_layout.JOBS_DATA}/casefile/state/",
-        "what": "the case file manager's state (each matter's last File Status)",
-        "purge": "python -m jobs.casefile.state purge --matter <id>",
-        "probe": f"test ! -d {seat_layout.JOBS_DATA}/casefile/state",
+        "path": f"{seat_layout.JOBS_DATA}/negotiation/state/",
+        "what": "the negotiation watch's state (file cursors, held rows, offers already handled: amounts, dates)",
+        "purge": "python -m jobs.negotiation.state purge --matter <id>",
+        "probe": f"test ! -d {seat_layout.JOBS_DATA}/negotiation/state",
     },
 )
 

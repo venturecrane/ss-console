@@ -23,8 +23,9 @@ from types import SimpleNamespace
 from typing import Callable
 
 from .. import filing
-from ..filing import EXIT_PRE_FLAG, EXIT_REFUSED, EXIT_SEND_UNKNOWN, EXIT_SHORT, FOLDER_SUFFIX_LIMIT
+from ..filing import EXIT_MARKED, EXIT_PRE_FLAG, EXIT_REFUSED, EXIT_SEND_UNKNOWN, EXIT_SHORT, FOLDER_SUFFIX_LIMIT
 from ..proof.readback import READBACK_PAUSE_SECONDS, READBACK_TRIES
+from ..medchron import redo_hold as _redo_hold
 from .base import StageRun
 
 #: The stage's exits (dag.py reads EXITS). Only EXIT_SHORT is a wait the daemon
@@ -45,6 +46,11 @@ EXITS = {
     ),
     EXIT_SEND_UNKNOWN: ("held", "upload: a send failed and its outcome is unknown; a person reads the folder"),
     EXIT_PRE_FLAG: ("held", "upload: delivery.json predates the sent flag; a person reads the folder"),
+    EXIT_MARKED: (
+        "held",
+        "internal_mark_in_file: upload: a Word file carries a mark of ours (our name, domain, tools or an "
+        "internal id) that code cannot scrub; nothing was filed",
+    ),
 }
 #: A redo, when the firm has had a newer chronology since the one redone (read
 #: live just before filing, ``medchron/redo_live``). Not a filing exit.
@@ -54,6 +60,8 @@ EXITS[EXIT_REDO_NOT_NEWEST] = (
     "redo_refused:not_newest: upload: the firm has had a newer chronology on this matter than the one redone, "
     "or that could not be read, just before filing; nothing was filed",
 )
+#: A redo SMD asked to hold before it files (``medchron/redo_hold``): exits 6-8.
+EXITS.update(_redo_hold.EXITS)
 
 
 def run(
@@ -62,7 +70,11 @@ def run(
     pause: float = READBACK_PAUSE_SECONDS,
     tries: int = READBACK_TRIES,
     ask_newer: Callable[[Path], str] | None = None,
+    convert: Callable[..., Path] | None = None,
 ) -> int:
+    held = _redo_hold.before_filing(sr, convert=convert)
+    if held:
+        return held
     if getattr(sr.job, "redo_of", None):
         from ..medchron import redo, redo_live
 

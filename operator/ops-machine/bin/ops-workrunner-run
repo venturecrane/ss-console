@@ -1,0 +1,234 @@
+#!/bin/bash
+# ops-workrunner-run <job> <attempt>: one work-runner attempt on a drafting job
+# still waiting on the seat, run as ops under ops-job on a client workspace
+# (started by `ops-finisher-claim start <job> <kind> workrunner`, detached).
+#
+# It runs operator/workrunner_adapters/seat_job.py from this workspace's
+# checkout (OPS_REPO, default ~/dev/ss-console), brought to main first (else it
+# waits needs_smd:workrunner_checkout_stuck), with the jobs runner's venv, which
+# must hold every module the job's lane imports (made or refreshed by
+# ops-jobs-venv under a lock, else it waits needs_smd:workrunner_no_jobs_venv,
+# needs_smd:workrunner_stale_install or needs_smd:workrunner_lock_timeout; the driver reads the matter through the
+# jobs runner's own ssh seat), reaching the seat with the workspace's seat token (from ~/.ops-secrets).
+# The agent itself runs walled, as the unix user finisher, through bin/workrunner-agent, on SMD's Claude
+# subscription: the client's metered key (ANTHROPIC_API_KEY in ~/.ops-secrets) is taken out of this
+# script's environment before anything starts, so neither the driver nor the agent ever holds it. With no
+# subscription account to run on, the job waits needs_smd:workrunner_no_subscription.
+#
+# The ending is the driver's last line, "WORKRUNNER_END <job> <code>":
+#   delivered, already_delivered -> the claim ends done
+#   asked_firm:example_needed  -> asked: the runner asked the firm for an example
+#                                  in the requester's thread; not mailed, and the
+#                                  claim is offered again on a slow beat
+#                                  (ops-finisher-claim, OPS_WORKRUNNER_ASK_BEAT_SECONDS)
+#                                  to read the library for it
+#   asked_firm:<other code>    -> held with that code: the firm was asked in the
+#                                  thread and its reply is carried back by SMD
+#   needs_firm:<question code>  -> held with that code: the question could not be
+#                                  asked; the tick mails team@ so SMD asks
+#   continue:<progress marker>  -> continue (a chronology's run stopped at a safe
+#                                  point, 40 minutes before its wall or on a usage
+#                                  limit; the marker, a-z0-9_.,- only, says how far
+#                                  it got): no attempt counted, nothing mailed, the
+#                                  next tick runs it again. The same marker three
+#                                  times running ends it held workrunner_no_progress
+#                                  (ops-finisher-claim end).
+#   waiting_allowance:<n>_pages,<n>_left,<n>_approved
+#   needs_smd:<code>            -> waiting: the job waits on SMD (an approval past
+#                                  the page allowance, or an answer only SMD can
+#                                  give); nothing was sent to the firm. No attempt
+#                                  counted; team@ is mailed once per job and code;
+#                                  offered again at most once an hour.
+#   waiting_usage:<marker>      -> waiting: the Claude accounts' usage limit stopped
+#                                  the sitting; offered again after 30 minutes,
+#                                  mailed once only if the same marker waits 3 hours.
+#   anything else (a question for the firm, help, could not, a seat refusal)
+#                               -> the claim ends held with that code; the tick
+#                                  mails it to team@ once, and the seat job is
+#                                  left waiting, nothing more filed or sent
+#   no line at all              -> held "crash_rc<N>"
+# Codes only in its log (~/logs/workrunner-<job>-a<attempt>.log).
+set -uo pipefail
+# The bounds on one attempt, each written once. Before the driver: the fetch, the wait for the venv lock and
+# the check with any refresh; then the wall and the kill after it. The claim takes the job again once its
+# wall plus GRACE has passed since it started (ops-finisher-claim), so the three before the driver plus
+# KILL_AFTER must stay inside GRACE (test_workrunner_python.py checks it from --bounds).
+FETCH_S="${OPS_WORKRUNNER_FETCH_SECONDS:-300}"
+LOCK_S="${OPS_WORKRUNNER_LOCK_SECONDS:-900}"
+REFRESH_S="${OPS_WORKRUNNER_REFRESH_SECONDS:-600}"
+WALL="${OPS_WORKRUNNER_WALL_SECONDS:-25200}"
+KILL_AFTER="${OPS_WORKRUNNER_KILL_AFTER_SECONDS:-60}"
+if [ "${1:-}" = --bounds ]; then
+  echo "fetch=$FETCH_S lock=$LOCK_S refresh=$REFRESH_S wall=$WALL kill_after=$KILL_AFTER"
+  exit 0
+fi
+job="${1:-}"; attempt="${2:-}"
+[[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] && [[ "$attempt" =~ ^[12]$ ]] \
+  || { echo "usage: ops-workrunner-run <job> <attempt 1|2> | --bounds" >&2; exit 2; }
+BIN="${OPS_FINISHER_BIN:-/opt/ops/bin}"
+REPO="${OPS_REPO:-$HOME/dev/ss-console}"
+log="$HOME/logs/workrunner-$job-a$attempt.log"
+mkdir -p "$HOME/logs" "$HOME/workrunner"
+chmod 0700 "$HOME/workrunner"
+
+end() { "$BIN/ops-finisher-claim" end "$job" "$attempt" "$1" "$2" | tee -a "$log"; }
+
+# shellcheck disable=SC1091
+[ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
+# The Operator uses the client's key; the workspace's agent uses the subscription (the Captain, 2026-12-07).
+unset ANTHROPIC_API_KEY
+if [ -z "${FLY_API_TOKEN:-}" ] || [ -z "${OPS_SEAT_APP:-}" ]; then end held no_seat_token; exit 0; fi
+export FLY_API_TOKEN
+
+# The driver and the pack run from this checkout, so it takes main's newest commit first, and runs only on a
+# commit main had, by bin/ops-checkout-lib.sh (the one way a checkout is moved; the tick moves smd-ops's
+# checkout with it too): on main, with no tracked file changed, no commit of its own, then fetched (bounded:
+# a stalled transfer after a minute, the whole fetch after OPS_WORKRUNNER_FETCH_SECONDS, 300) and
+# fast-forwarded. When the fetch fails (the network, GitHub), the job runs on the commit it has, logged as
+# such, but only while the last fetch that worked is under a day old: a fetch that fails on every offer
+# becomes a wait, so it is seen. Anything else is never run on: the job waits for SMD
+# (needs_smd:workrunner_checkout_stuck), mailed once and offered again hourly, each offer trying again; the
+# run's log says which check stopped it.
+stamp() { date -u +%FT%TZ; }
+stuck() { echo "$(stamp) $1" >> "$log"; return 1; }
+# shellcheck source=ops-checkout-lib.sh
+. "$(cd "$(dirname "$0")" && pwd)/ops-checkout-lib.sh"
+CHECKOUT_REPO="$REPO" CHECKOUT_FETCH_S="$FETCH_S" CHECKOUT_LOG="$log" CHECKOUT_ERR="$log"
+runner_checkout() {
+  checkout_to_main || { stuck "$CHECKOUT_WHY"; return 1; }
+  [ -f "$REPO/operator/workrunner_adapters/lane_python.py" ] \
+    || { stuck "checkout has no lane check (older than it)"; return 1; }
+  # This image's wrapper runs the agent on the subscription only, and takes an account where an older
+  # worker passes a dollar budget: a checkout whose worker predates it is never run on.
+  grep -q no_subscription "$REPO/operator/workrunner_adapters/worker_cli.py" 2>/dev/null \
+    || { stuck "checkout's worker is older than this image's subscription wrapper"; return 1; }
+}
+if ! runner_checkout; then
+  end waiting needs_smd:workrunner_checkout_stuck
+  exit 0
+fi
+echo "$(stamp) checkout $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)" >> "$log"
+
+# THE RELEASE GATE. No job runs on an image whose walled agent has not been proven here: the wrapper's
+# canary (bin/workrunner-agent --canary) runs the agent as a job runs it, on the subscription, through the
+# no-network python with python-docx, and marks this image passed. Not passed yet, it is run now, once per
+# offer; still not passed, the job waits for SMD (needs_smd:workrunner_canary_failed): never a run on the
+# firm's key, never a job on an unproven wall. The canary's own lines go to this run's log.
+AGENT="${OPS_WORKRUNNER_AGENT:-sudo -n /opt/ops/bin/workrunner-agent}"
+canary_passed() { $AGENT --canary-passed >/dev/null 2>>"$log"; }
+if ! canary_passed; then
+  echo "$(stamp) the walled agent's canary has not passed on this image; running it" >> "$log"
+  $AGENT --canary >>"$log" 2>&1
+  if ! canary_passed; then
+    end waiting needs_smd:workrunner_canary_failed
+    exit 0
+  fi
+fi
+
+# THE PYTHON. The jobs runner's venv, and nothing else: a step runs in a child that sees only this python's
+# own site-packages (workrunner/core/executor.py CHILD_ENV), so every module the job's lane imports must be
+# installed in it, read from this checkout, at the checkout's pins (workrunner_adapters/lane_python.py, per
+# lane: a chronology is never held for the records contract). Check, refresh and check again happen under
+# one lock beside the venv, so a second claim re-checks there and never refreshes under another's job.
+# Absent, or not right for this job's lane: ops-jobs-venv makes or refreshes it (a healthy venv is never
+# touched). Still not right (a refresh that failed: a package index or the disk), the job waits for SMD,
+# needs_smd:workrunner_no_jobs_venv or needs_smd:workrunner_stale_install: no attempt counted, mailed once,
+# offered again hourly, and every offer tries the refresh again, so it recovers on its own. These waits and
+# the checkout's are one family to the claim (ops-finisher-claim, workrunner_environment): a cause that
+# changes between offers is not mailed again, and the mail and this log say which cause it is.
+PY="$REPO/operator/runners/jobs/.venv/bin/python"
+kind=$(sed -n 's/.*"kind": *"\([a-z_]*\)".*/\1/p' "$HOME/finisher/claims/$job.json" 2>/dev/null | head -1)
+# The check sees the venv exactly as a step's child does: PYTHONPATH the operator tree alone
+# (workrunner/core/executor.py CHILD_ENV), so the jobs runner it reads is the venv's own install.
+lane_ok() {
+  [ -x "$PY" ] && (cd "$REPO/operator" && PYTHONPATH="$REPO/operator" \
+    "$PY" -m workrunner_adapters.lane_python --check-kind "${kind:-unknown}") >/dev/null 2>>"$log"
+}
+venv_ready() {
+  lane_ok && return 0
+  "$BIN/ops-jobs-venv" "$REPO" >>"$log" 2>&1 || echo "$(date -u +%FT%TZ) ops-jobs-venv failed" >> "$log"
+  [ -x "$PY" ] || return 1
+  lane_ok || return 2
+}
+mkdir -p "$REPO/operator/runners/jobs"
+# The lock is the kernel's (fcntl.flock on a file beside the venv), held by python3 while bash runs the
+# check: one code path on the workspace and on a laptop's tests. A lock not had in 15 minutes
+# (OPS_WORKRUNNER_LOCK_SECONDS, 900) is its own wait, needs_smd:workrunner_lock_timeout: another claim's
+# refresh has held it that long, which says nothing about this job's install.
+# The check and any refresh are bounded too (OPS_WORKRUNNER_REFRESH_SECONDS, 600): this runs before the
+# wall's watchdog, so an unbounded refresh could outlive the claim's wall and grace. Past the bound the
+# whole process group is killed and the job waits, as for a refresh that failed.
+export -f lane_ok venv_ready
+export PY kind REPO BIN log
+python3 -c '
+import fcntl, os, signal, subprocess, sys
+def no_lock(*_):
+    sys.exit(5)
+signal.signal(signal.SIGALRM, no_lock)
+signal.alarm(int(sys.argv[3]))
+with open(sys.argv[1], "w") as fh:
+    fcntl.flock(fh, fcntl.LOCK_EX)
+    signal.alarm(0)
+    run = subprocess.Popen(["bash", "-c", "venv_ready"], start_new_session=True)
+    try:
+        sys.exit(run.wait(timeout=int(sys.argv[2])))
+    except subprocess.TimeoutExpired:
+        os.killpg(run.pid, signal.SIGKILL)
+        run.wait()
+        sys.exit(4)
+' "$REPO/operator/runners/jobs/.venv.lock" "$REFRESH_S" "$LOCK_S"
+ready=$?
+case "$ready" in
+  0) ;;
+  1) end waiting needs_smd:workrunner_no_jobs_venv; exit 0 ;;
+  5) echo "$(stamp) the jobs venv lock was not had in ${LOCK_S}s" >> "$log"
+     end waiting needs_smd:workrunner_lock_timeout; exit 0 ;;
+  *) end waiting needs_smd:workrunner_stale_install; exit 0 ;;
+esac
+# THE WALL. The claim takes this job again as attempt 2 once WALL plus its grace has passed
+# (bin/ops-finisher-claim, WR_WALL and GRACE, the same setting), so this attempt must be over by then:
+# at WALL the driver and every process it started (its own process group) are stopped, TERM and then KILL
+# after KILL_AFTER, well inside the grace. A run stopped there ends held "workrunner_wall_clock", which
+# the tick mails as a filing that may be on the matter. The driver itself stops taking steps half an hour
+# before WALL, counted from its own start (seat_job.py WALL_S), so a normal run delivers inside it.
+outf="$HOME/workrunner/.out-$job-a$attempt"
+walled="$HOME/workrunner/.wall-$job-a$attempt"
+rm -f "$outf" "$walled"
+set -m  # each background job its own process group, so a kill reaches the whole driver
+(cd "$REPO/operator" && PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" exec "$PY" -m workrunner_adapters.seat_job \
+  "$job" --seat-app "$OPS_SEAT_APP" --repo "$REPO" --home "$HOME/workrunner") >"$outf" 2>>"$log" &
+drv=$!
+(sleep "$WALL"; : > "$walled"; kill -TERM -- "-$drv" 2>/dev/null; sleep "$KILL_AFTER"; kill -KILL -- "-$drv" 2>/dev/null) &
+dog=$!
+set +m
+wait "$drv"
+rc=$?
+kill -TERM -- "-$dog" 2>/dev/null
+out=$(cat "$outf" 2>/dev/null)
+rm -f "$outf"
+if [ -e "$walled" ]; then
+  rm -f "$walled"
+  printf '%s rc=%s stopped at the wall (%ss)\n' "$(date -u +%FT%TZ)" "$rc" "$WALL" >> "$log"
+  end held workrunner_wall_clock
+  exit 0
+fi
+line=$(printf '%s\n' "$out" | grep '^WORKRUNNER_END ' | tail -1)
+printf '%s rc=%s %s\n' "$(date -u +%FT%TZ)" "$rc" "${line:-no driver line}" >> "$log"
+code=$(printf '%s' "$line" | awk '{print $3}' | tr -cd 'a-z0-9_.:,-' | cut -c1-120)
+case "$code" in
+  delivered|delivered:not_marked|already_delivered) end "done" "$code" ;;
+  # The one rule for a job waiting on the firm: asked for a library example, it waits and is offered
+  # again; any other question waits for SMD.
+  asked_firm:example_needed) end asked "$code" ;;
+  asked_firm:*|needs_firm:*) end held "$code" ;;
+  # A chronology that stopped at a safe point before the wall or on a usage limit: not an attempt, not
+  # mailed; the claim offers it again next tick, and holds it once the same marker repeats three times.
+  continue|continue:*) end continue "$code" ;;
+  # Waiting on SMD (an approval past the page allowance, or an answer only SMD gives); nothing was sent to
+  # the firm. Not an attempt; mailed once per job and code; offered again at most once an hour.
+  # A usage limit's wait: the same ending, offered again after 30 minutes and mailed only after 3 hours.
+  waiting_allowance:*|needs_smd:*|waiting_usage:*) end waiting "$code" ;;
+  "") end held "crash_rc$rc" ;;
+  *) end held "workrunner_$code" ;;
+esac
+exit 0

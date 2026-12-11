@@ -23,6 +23,7 @@ import pytest
 from test_drafting_revise_propounded_run import NAMES, SROG, PropSeat, ScriptClient, _run, op, set_doc
 from test_drafting_revise_propounded_run import world  # noqa: F401 - the seat fixture the job tests share
 
+from jobs import filing
 from jobs.drafting import set_items
 from jobs.drafting.paper import blocks, ops as paper_ops, write as paper_write
 from jobs.drafting.revise import (
@@ -174,7 +175,7 @@ def test_with_the_switch_absent_the_markdown_writer_files_as_before(world, monke
     res = ps.revise_unit(md, unit, [pp.Op("add", "add two more", number_quote="two more")],
                          pp_oracle(["Describe the invented cause.", "Identify every invented witness."]))  # fmt: skip
     su.edit_file(world / "filed.docx", res.md, world / "today.docx")
-    assert _parts(seat.files["file-0001"][-1]) == _parts((world / "today.docx").read_bytes())
+    assert _parts(seat.files["file-0001"][-1]) == _parts(filing.ready_bytes((world / "today.docx").read_bytes()))
     assert json.loads((run.data / "state.json").read_text())[ppr.SWITCH] == ppr.OBSERVE
 
 
@@ -204,7 +205,7 @@ def test_under_enforce_the_paper_writer_files_with_the_same_proof_keys(world, mo
     assert not (d / "revised.md").exists()
     (world / "f.docx").write_bytes(filed)
     ppr.render(world / "f.docx", ops, None, world / "want.docx")
-    assert _parts(seat.files["file-0001"][-1]) == _parts((world / "want.docx").read_bytes())
+    assert _parts(seat.files["file-0001"][-1]) == _parts(filing.ready_bytes((world / "want.docx").read_bytes()))
     assert v.proof is not None and {"changes", "set_lines", "sets_left"} <= set(v.proof)
     assert v.proof["changes"][0] == f"{NAMES[SROG]} (4 special interrogatories, now 6):"
     (line,) = v.proof["set_lines"]

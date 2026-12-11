@@ -138,6 +138,16 @@ REASON_CODES = (
     "rule_changed",
     "phrase_missing",
     "exhibit_unresolved",
+    # The firm-rules stage never halts a request over a firm rule (rule keeper R1, 2026-12-04,
+    # rulebook/left_notes.py): delivered, what a rule could not confirm named in the attorney notes.
+    # ``rule_left``: a rule left and nothing worse, never paging SMD. The other four lead the reason
+    # when one of our own faults left the rule: a clause in conflict, a recheck miss (the whole
+    # document as given), the rules unread, the grid refused; the hourly triage names each.
+    "rule_left",
+    "rule_unmet_conflict",
+    "rule_unmet_recheck",
+    "rule_unchecked_read",
+    "rule_unchecked_grid",
     # A first draft still names an exhibit that will not be delivered (no document left in it, or
     # not in the firm's table) after its repairs: nothing is filed; SMD finishes the set by hand.
     "exhibit_missing",
@@ -156,6 +166,19 @@ REASON_CODES = (
     # recorded; only drafting_job_finish_resume finishes it, never the finisher or the lane again.
     "finisher_unfiled",
     "finisher_partial",
+    # The firm's installed wording rules cannot be trusted (``firm_wording.hold_reason``): held before
+    # anything is paid, SMD's. Before 2026-12-04 it was not listed, so the run wrote ``unexpected: ...``.
+    "rule_store_unusable",
+    # The upload stage's own exits other than filed, refused and short (``stages/upload.EXITS``): a send
+    # whose outcome is unknown, and a filing record older than the ``sent`` flag. Failed, SMD alerted, a
+    # person reads the folder on the matter; a re-run resolves neither. Before 2026-12-04 both read
+    # "the read-back is short".
+    "filing_send_unknown",
+    "filing_record_predates",
+    # A Word file about to be filed still carries a mark of ours code cannot scrub (``jobs/filing.py``
+    # EXIT_MARKED, ``records_contract.file_marks``): nothing was filed; failed, SMD alerted, a defect in the
+    # code that made the file.
+    "internal_mark_in_file",
 )
 REASON = re.compile(r"^(" + "|".join(REASON_CODES) + r"): ")
 

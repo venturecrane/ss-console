@@ -38,7 +38,7 @@ LAYOUT = gen.load(ROOT / gen.CONTRACT_REL)
 # is bumped (then re-pin every id at the new number).
 PINNED = {
     "volume": {
-        "number": "2",
+        "number": "3",
         "paths": {
             "attachment_spool": "/opt/data/attachment-spool",
             "casework_ledger": "/opt/data/audit/casework-ledger.jsonl",
@@ -46,6 +46,7 @@ PINNED = {
             "escalation_ledger": "/opt/data/audit/escalation-ledger.jsonl",
             "installs": "/opt/data/installs",
             "jobs_data": "/opt/data/jobs",
+            "jobs_page_index": "/opt/data/jobs/page-index",
             "profiles": "/opt/data/profiles",
             "records_queue_volume": "/opt/data/jobs/records-queue",
             "records_state": "/opt/data/jobs/records-state",
@@ -184,7 +185,7 @@ def test_the_pin_fails_on_a_moved_or_vanished_id_and_passes_an_addition(tmp_path
     assert found["moved"] and "jobs_data" in found["moved"][0]
     assert found["vanished"] and "records_state" in found["vanished"][0]
     assert found["added"] == []
-    assert _moved("volume", "3") != [], "a bumped number must make the pin stale"
+    assert _moved("volume", "4") != [], "a bumped number must make the pin stale"
 
 
 def test_a_bad_layout_is_refused(tmp_path: Path) -> None:

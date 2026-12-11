@@ -127,6 +127,10 @@ def _delivered_work(root: Path, unit: str = "alpha") -> Path:
         "collapse.json",
     ):
         (run / name).write_text("{}")
+    # A saved paid answer (visit_cut's index request) and visit_recut's cap.
+    (run / "visit_answers").mkdir()
+    (run / "visit_answers" / "index-0a1b.json").write_text("{}")
+    (run / "visit_recut.json").write_text("{}")
     st = RunState.load_or_new(state_path(src.parent, "example", unit), slug="example", unit=unit)
     for name in [x.name for x in dag.stages()]:
         st.start(name, input_sha=None)
@@ -154,10 +158,8 @@ SEEDED = {
     "text/d-1.txt",
     "raw/f1.pdf",
     "units/alpha.json",
-    "runs/alpha/clusters.md",
-    "runs/alpha/entries.md",
-    "runs/alpha/map-001.md",
     "runs/alpha/state.json",
+    "runs/alpha/visit_answers/index-0a1b.json",
 }
 
 
@@ -179,8 +181,15 @@ def test_a_staged_redo_holds_exactly_the_allow_list_and_a_read_only_side_copy(tm
     # The matcher itself: a later stage's file is never on the list.
     for rel in ("runs/alpha/entries_scoped_final.md", "runs/alpha/exhibit_merges.json", "drops.json",
                 "runs/alpha/tripwire-release.json", "runs/alpha/entry_read/N1.read1.json", "out/alpha/x.pdf",
-                "runs/alpha/merged.md", "runs/alpha/collapse.json", "runs/alpha/sub/entries.md"):  # fmt: skip
+                "runs/alpha/merged.md", "runs/alpha/collapse.json", "runs/alpha/sub/entries.md",
+                "runs/alpha/map-001.md", "runs/alpha/chunk-0001.md", "runs/alpha/clusters.md",
+                "runs/alpha/entries.md", "runs/alpha/visits.json", "runs/alpha/visit-packets/001.txt",
+                "runs/alpha/visit_recut.json", "runs/alpha/map-03.md.retired", "runs/alpha/chunk-03.txt.retired",
+                "runs/alpha/visit_check.json", "runs/alpha/visit_check/entries.md.orig"):  # fmt: skip
         assert not redo_seed.allowed(Path(rel)), rel
+    # The visit stages' saved paid answers ride along: keyed by their request,
+    # a redo asking the same request reads one and pays nothing.
+    assert redo_seed.allowed(Path("runs/alpha/visit_answers/index-0a1b.json"))
     with pytest.raises(redo_seed.SeedMissing, match="already staged"):
         redo_seed.stage(src, dest, ["alpha"])
     with pytest.raises(redo_seed.SeedMissing):
@@ -200,7 +209,7 @@ def test_a_second_staging_never_touches_one_already_staged(tmp_path: Path) -> No
     assert _files(first) == before
 
 
-def test_the_seed_reopens_every_stage_from_the_merge_on_once(tmp_path: Path) -> None:
+def test_the_seed_reopens_every_stage_from_visit_cut_on_once(tmp_path: Path) -> None:
     src = _delivered_work(tmp_path)
     staged = redo_seed.staging(tmp_path / "run", TOKEN)
     redo_seed.stage(src, staged, ["alpha"])
@@ -210,9 +219,10 @@ def test_the_seed_reopens_every_stage_from_the_merge_on_once(tmp_path: Path) -> 
     assert _files(slug) == SEEDED | {redo_seed.MARKER}
     assert (slug.parent / redo_seed.PRIOR / "runs" / "alpha" / "entries_scoped_final.md").is_file()
     st = RunState.load_or_new(state_path(slug.parent, "example", "alpha"), slug="example", unit="alpha")
-    before = [x.name for x in dag.stages()][: [x.name for x in dag.stages()].index("merge")]
-    assert all(st.is_done(n) for n in before) and "download" in before and "map" in before
-    assert not any(st.is_done(n) for n in reopen) and {"merge", "group", "render", "upload"} <= set(reopen)
+    before = [x.name for x in dag.stages()][: [x.name for x in dag.stages()].index("visit_cut")]
+    assert all(st.is_done(n) for n in before) and "download" in before and "build_units" in before
+    assert not any(st.is_done(n) for n in reopen)
+    assert {"visit_cut", "map", "merge", "visit_check", "group", "render", "upload"} <= set(reopen)
     assert st.outcome is None and st.dollars() == 0.0
     assert not staged.exists()
     # A resume keeps its own state: the seed is never laid down twice.
@@ -229,7 +239,7 @@ def test_the_lane_seeds_a_redo_from_its_own_staging_when_it_writes_the_job(tmp_p
     redo_seed.stage(src, redo_seed.staging(d.run_dir, TOKEN), ["alpha"])
     slug = tmp_path / "jobs" / "J1" / "data" / "example"
     d._seed_redo({"redo_of": OLD, "redo_staging": TOKEN, "units": [{"unit": "alpha"}]}, slug)
-    assert (slug / redo_seed.MARKER).is_file() and (slug / "runs" / "alpha" / "clusters.md").is_file()
+    assert (slug / redo_seed.MARKER).is_file() and (slug / "units" / "alpha.json").is_file()
     # Nothing staged under its token: logged, and the job's own first stage refuses it.
     d._seed_redo({"redo_of": OLD, "redo_staging": f"{OLD}-0009", "units": [{"unit": "alpha"}]}, tmp_path / "o")
     d._seed_redo({"redo_of": OLD, "units": [{"unit": "alpha"}]}, tmp_path / "p")
@@ -332,11 +342,11 @@ PRE = (
 )
 
 
-def test_the_filter_asks_again_only_about_a_visit_visit_once_recomposed(tmp_path: Path, firm_config_path: Path) -> None:
+def test_the_filter_asks_again_about_every_visit_the_redo_wrote_anew(tmp_path: Path, firm_config_path: Path) -> None:
     """Keyed by the visit (date and provider key), model, prompt and injuries
     (docs/plans/chron-visit-once/plan.md, "Redo (#4315)"): a visit the redo's
-    own merge only reworded is reused; one ``visit_once`` recomposed (in
-    ``merged.md``, not in ``merged_union.md``) is asked again."""
+    own merge only reworded is reused; in the visit-first form (``visits.json``)
+    every entry of ``merged.md`` was written anew and is asked again."""
     from jobs.stages import scope
 
     slug = _seeded(tmp_path)
@@ -355,8 +365,8 @@ def test_the_filter_asks_again_only_about_a_visit_visit_once_recomposed(tmp_path
     # Reworded by the redo's merge, not recomposed: the delivered verdict stands.
     got = scope._verdicts(sr, d, scope.split_entries(reworded))  # type: ignore[arg-type]
     assert got == {1: ("OMIT", "unrelated allergy visit"), 2: ("MATERIAL", "prior neck")} and door.sent == []
-    # Recomposed by visit_once: asked again, the other visit still reused.
-    (d / "merged_union.md").write_text(PRE.split("\n\n")[1])
+    # Written anew in the visit-first form: asked again, the other visit still reused.
+    (d / "visits.json").write_text(json.dumps(DONE))
     (d / "merged.md").write_text(reworded.split("\n\n")[1])
     got = scope._verdicts(sr, d, scope.split_entries(reworded))  # type: ignore[arg-type]
     assert got == {1: ("OMIT", "unrelated allergy visit"), 2: ("MATERIAL", "recomposed visit, asked again")}
@@ -496,10 +506,11 @@ def test_render_stops_a_redo_whose_pages_cannot_be_measured() -> None:
     assert outcome == dag.FAILED and reason.startswith("render_unmeasured: ") and "nothing was filed" in reason
 
 
-# -- "each visit is written once" is true only when visit_once recorded it ----------
+# -- "each visit is written once" is true only when visit_cut and visit_check recorded it --
 
 
-DONE = {"form": "once", "eligible": 9, "composed": 9, "fell_back": 0, "not_selected": 0, "not_selected_words": 0}
+COUNTS = {"visits": 9, "packets": 9, "residual_windows": 1, "set_aside_pages": 4, "residual_pages": 3}
+DONE = {"form": "visit_first", "counts": COUNTS, "packets": [], "check": {"checked": 9, "held_visits": 0}}
 
 
 def _render_sr(
@@ -527,21 +538,21 @@ def _render_sr(
     "rec",
     [
         None,  # no record
-        {**DONE, "fell_back": 1, "fell_back_by_reason": {"reader": 1}},
         {**DONE, "form": "each_writeup"},
-        {"in_progress": True, "start_spent_usd": 3.0},
-        {**DONE, "held": "a visit fell back"},
-        {**DONE, "refused": "the delivered job's side copy (redo-prior) is missing"},
+        {**DONE, "counts": {**COUNTS, "visits": 0}},  # no visit cut
+        {**DONE, "counts": {**COUNTS, "visits": "9"}},  # a count not on record
+        {k: v for k, v in DONE.items() if k != "check"},  # visit_check never finished
+        {k: v for k, v in DONE.items() if k != "packets"},  # unreadable as a cut
     ],
 )
-def test_render_holds_a_redo_whose_visit_once_record_does_not_show_each_visit_once(
+def test_render_holds_a_redo_whose_visits_record_does_not_show_each_visit_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rec: Any
 ) -> None:
     from jobs.stages import render
 
     sr, run = _render_sr(tmp_path, monkeypatch)
     if rec is not None:
-        (run / redo.VISIT_ONCE_FILE).write_text(json.dumps(rec))
+        (run / redo.VISITS_FILE).write_text(json.dumps(rec))
     assert render.run(sr) == redo.NO_COLLAPSE_EXIT  # type: ignore[arg-type]
     outcome, reason = dag.BY_NAME["render"].exit_map[redo.NO_COLLAPSE_EXIT]
     assert outcome == dag.HELD and reason.startswith("redo_no_collapse: ") and "nothing was filed" in reason
@@ -549,26 +560,20 @@ def test_render_holds_a_redo_whose_visit_once_record_does_not_show_each_visit_on
     assert render.run(sr) == 0  # type: ignore[arg-type]  # not a redo: no record needed
 
 
-@pytest.mark.parametrize(
-    ("over", "code"),
-    [
-        ({}, 0),
-        ({"composed": 6, "not_selected": 3, "not_selected_words": 4100}, 3),  # the budget left 3 as merged
-        ({"composed": 0}, 3),  # none composed while 9 were eligible
-        ({"composed": "9"}, 3),  # a count not on record
-    ],
-)
-def test_render_holds_a_redo_that_left_a_visit_as_merged_or_composed_none(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, over: dict[str, Any], code: int
+@pytest.mark.parametrize("held", [False, True])
+def test_render_holds_a_redo_whose_map_held_a_visit_packet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, held: bool
 ) -> None:
     """Render's backstop (2026-12-03): the reply says each visit is written
-    once, so a record with any visit left as merged, or none composed while
-    some were eligible, holds; visit_once itself stops such a redo first."""
+    once, so a visit packet whose answer the map held (``visit_holds.json``)
+    holds the redo; ``map`` and ``visit_check`` stop such a redo first."""
     from jobs.stages import render
 
     sr, run = _render_sr(tmp_path, monkeypatch)
-    (run / redo.VISIT_ONCE_FILE).write_text(json.dumps({**DONE, **over}))
-    assert render.run(sr) == code  # type: ignore[arg-type]
+    (run / redo.VISITS_FILE).write_text(json.dumps(DONE))
+    if held:
+        (run / "visit_holds.json").write_text("[]")
+    assert render.run(sr) == (redo.NO_COLLAPSE_EXIT if held else 0)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(("before", "after", "code"), [(40, 34, 0), (40, 35, 3), (40, 40, 3), (None, 10, 3)])
@@ -578,7 +583,7 @@ def test_render_holds_a_redo_whose_pages_did_not_fall_under_85_percent(
     from jobs.stages import render
 
     sr, run = _render_sr(tmp_path, monkeypatch, after=after, before=before)
-    (run / redo.VISIT_ONCE_FILE).write_text(json.dumps(DONE))
+    (run / redo.VISITS_FILE).write_text(json.dumps(DONE))
     assert render.run(sr) == code  # type: ignore[arg-type]
     assert code in (0, redo.NO_COLLAPSE_EXIT)
 
@@ -589,7 +594,7 @@ def test_render_holds_a_redo_when_the_firm_has_a_newer_chronology(
     from jobs.stages import render
 
     sr, run = _render_sr(tmp_path, monkeypatch, newer="01M8TBR8000000000000000009")
-    (run / redo.VISIT_ONCE_FILE).write_text(json.dumps(DONE))
+    (run / redo.VISITS_FILE).write_text(json.dumps(DONE))
     assert render.run(sr) == redo.NOT_NEWEST_EXIT  # type: ignore[arg-type]
     outcome, reason = dag.BY_NAME["render"].exit_map[redo.NOT_NEWEST_EXIT]
     assert outcome == dag.HELD and reason.startswith("redo_refused:not_newest: ") and "nothing was filed" in reason
@@ -658,11 +663,10 @@ def test_a_redos_delivered_row_carries_both_counts(tmp_path: Path) -> None:
     assert fields["delivery"]["redo"] == {"of": OLD, "pages_before": 41, "pages_after": 19, "admin_pages": "include"}
     run = tmp_path / "jobs" / "J1" / "data" / "example" / "runs" / "alpha"
     # The record's counts ride the row; nothing else of the record does.
-    rec = {**DONE, "words_before": 90, "words_after": 50, "dollars": 12.5, "fell_back_by_reason": {}}
-    (run / redo.VISIT_ONCE_FILE).write_text(json.dumps(rec))
+    rec = {**DONE, "counts": {**COUNTS, "pages_per_visit_max": 12}, "visits": [{"vid": "v1"}]}
+    (run / redo.VISITS_FILE).write_text(json.dumps(rec))
     d._redo_fields("J1", fields)
-    want = {"eligible": 9, "composed": 9, "not_selected": 0, "not_selected_words": 0}
-    assert fields["delivery"]["redo"]["visit_once"] == {**want, "words_before": 90, "words_after": 50}
+    assert fields["delivery"]["redo"]["visits"] == COUNTS
 
 
 def test_an_ordinary_delivery_carries_no_redo_block(tmp_path: Path) -> None:

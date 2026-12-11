@@ -143,6 +143,18 @@ class Job:
     # before the submit. ``render`` holds a redo whose new document runs over
     # ``redo.PAGES_SHARE`` of them, or when this is not on record.
     redo_pages_before: int | None = None
+    # A redo only (``redo_form --hold-before-file``): rendered and reviewed,
+    # then held before ``upload`` until SMD releases it (``redo_release``).
+    redo_hold_before_file: bool = False
+    # A request covering more than one accident (two matters, two dates of
+    # loss): every other incident date, YYYY-MM-DD (``incident.dates``).
+    # ``incident_date`` stays the one the rest of the pipeline reads.
+    other_incident_dates: list[str] = field(default_factory=list)
+
+    @property
+    def incident_dates(self) -> list[str]:
+        """Every incident date of the request, sorted, ``incident_date`` among them."""
+        return sorted({self.incident_date, *self.other_incident_dates} - {""})
 
     @property
     def joint(self) -> bool:
@@ -293,6 +305,9 @@ def parse(data: Any, *, path: Path) -> Job:
     source = str(_req(incident, "source", "job.incident"))
     if source not in INCIDENT_SOURCES:
         raise JobError(f"job.incident.source: expected one of {sorted(INCIDENT_SOURCES)}")
+    others = incident.get("dates") or []
+    if not isinstance(others, list) or not all(DATE_RE.match(str(d)) for d in others):
+        raise JobError("job.incident.dates: expected a list of YYYY-MM-DD")
     units = _parse_units(data)
     if len(units) > 1 and any(not u.folder_prefix for u in units):
         raise JobError("job.units: a joint matter needs folder_prefix on every unit")
@@ -342,6 +357,8 @@ def parse(data: Any, *, path: Path) -> Job:
         redo_of=str(data["redo_of"]) if _JOB_ID.match(str(data.get("redo_of") or "")) else None,
         redo_newer=_redo_newer(data.get("redo_newer")),
         redo_pages_before=_opt_nonneg_int(data, "redo_pages_before") or None,
+        redo_hold_before_file=data.get("redo_hold_before_file") is True,
+        other_incident_dates=sorted({str(d) for d in others} - {date}),
     )
 
 

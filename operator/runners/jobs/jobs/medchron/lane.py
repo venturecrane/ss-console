@@ -182,6 +182,7 @@ class MedchronLane(Daemon):
             "update",
             "redo_of",  # 2026-12-02: SMD's redo (``medchron/redo.py``)
             "redo_pages_before",  # its render holds over ``redo.PAGES_SHARE`` of these
+            "redo_hold_before_file",  # held before upload until ``redo_release``
         ):
             if env.get(key) is not None:
                 doc[key] = env[key]
