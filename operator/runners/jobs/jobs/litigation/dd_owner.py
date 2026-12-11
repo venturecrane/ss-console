@@ -5,16 +5,13 @@ value read back from such a row is ours, so its label says "computed", not
 "Discovery Details", and the coming filler updates it (a firm row it never
 touches). This is the one place that decides.
 
-A row is SMD's when either holds:
-
-* its Notes carry the marker SMD writes, "Due (computed)";
-* its written values equal what SMD would propose for that row: the caller
-  passes the due date this code computes for the same set (the row's own tab
-  and set, matched by ``discsets``), and the row's Due is that date.
-
-The second exists because the marker is on only 58 of the 93 rows written by
-hand before the filler (2026-12-03, the workspace's record): by the marker
-alone, 35 of SMD's own rows read as the firm's and would never be updated.
+A row is SMD's only when its Notes carry the marker SMD writes, "Due
+(computed)". Nothing else claims a row: a firm entry whose Due happens to
+equal the date SMD would compute is the firm's correct entry, and claiming it
+would hand it to the filler to overwrite (2026-12-03 review; an equal-value
+rule did that). SMD rows written by hand without the marker (35 of 93 before
+the filler, the workspace's record) read as the firm's until a record of what
+SMD wrote names them: the safe side, since the filler then leaves them alone.
 """
 
 from __future__ import annotations
@@ -22,18 +19,12 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from . import discdetails as dd
-
 FIRM = "firm"
 OPERATOR = "operator"
 #: The marker SMD writes in a row's Notes when it computed the Due.
 COMPUTED_MARK = re.compile(r"(?i)\bdue\s*\(\s*computed\s*\)")
 
 
-def owner(row: dict[str, Any], proposed: str | None = None) -> str:
-    """``OPERATOR`` for a row SMD wrote, else ``FIRM``. ``proposed``: the ISO
-    due date SMD would write for this row's set, when there is one."""
-    if COMPUTED_MARK.search(str(row.get("notes") or "")):
-        return OPERATOR
-    due = dd.to_iso(row.get("due"))
-    return OPERATOR if proposed is not None and due is not None and due == proposed else FIRM
+def owner(row: dict[str, Any]) -> str:
+    """``OPERATOR`` for a row whose Notes carry SMD's marker, else ``FIRM``."""
+    return OPERATOR if COMPUTED_MARK.search(str(row.get("notes") or "")) else FIRM

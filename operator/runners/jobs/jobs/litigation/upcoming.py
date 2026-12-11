@@ -21,7 +21,10 @@ Discovery Details screen (``discdetails.pull``):
     filing date).
 
 Every date there is ``{date, tag, source: {name}}``; ``tag`` is one of
-``TAGS``. A value with no date (``date`` None) prints "Not in file", and an
+``TAGS``. Each passes the gates' own date rules first (``gate``): a refused
+one is "Not in file" with ``refused`` (the rule) and ``refused_date``. A
+deponent row whose name fits two people carries ``note``. A value with no date (``date`` None)
+prints "Not in file", and an
 empty ``rows`` list prints "Not in file" for the section. The state keeps
 none of this: like the calendar's court dates, it is read fresh for each list.
 """
@@ -31,7 +34,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any, Callable
 
-from . import depos, discdetails, discsets, respdue
+from . import depos, discdetails, discsets, gates, respdue
 
 #: Every source tag a printed date carries.
 TAGS = (
@@ -71,6 +74,33 @@ def defendant_dates(m: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def gate(v: dict[str, Any], today: dt.date, ahead: bool = False, unsourced: bool = False) -> dict[str, Any]:
+    """``v``, or "Not in file" with ``refused`` naming the rule when the gates'
+    own date rules (``gates.date_problems``) refuse it: a date with no source,
+    not YYYY-MM-DD, or in the future where only a past date can be true (a
+    set served, responses served, a deposition taken, a transcript in, a
+    defendant's dates). ``ahead``: a date that may be in the future (a due
+    date, a deposition's Date Set). ``unsourced``: a held date that may name
+    no paper (a defendant's date; it prints "source not recorded")."""
+    bad = [
+        r
+        for r in gates.date_problems("upcoming", v, today.isoformat(), "")
+        if not (ahead and r == "future date") and not (unsourced and r == "date without source")
+    ]
+    if not bad:
+        return v
+    keep = {k: v[k] for k in ("basis",) if k in v}
+    return {**depos.NONE, **keep, "refused": bad[0], "refused_date": v.get("date")}
+
+
+def _gate_rows(
+    rows: list[dict[str, Any]], fields: tuple[str, ...], ahead: tuple[str, ...], today: dt.date, unsourced: bool = False
+) -> None:
+    for r in rows:
+        for f in fields:
+            r[f] = gate(r[f], today, f in ahead, unsourced)
+
+
 def add(
     shown: list[dict[str, Any]],
     calendar: dict[str, list[dict[str, Any]]] | None,
@@ -79,14 +109,18 @@ def add(
     text_of: respdue.TextOf,
     today: dt.date,
 ) -> list[dict[str, Any]]:
-    """``shown`` with ``discovery``, ``depositions`` and ``defendant_dates`` set on each matter, in place."""
+    """``shown`` with ``discovery``, ``depositions`` and ``defendant_dates`` set
+    on each matter, in place, every date passed through ``gate``."""
     for m in shown:
         mid = str(m.get("matter_id"))
         mine, files = details.get(mid), files_of(mid)
         m["discovery"] = discsets.discovery(m, mine, files, text_of)
+        _gate_rows(m["discovery"]["rows"], ("served", "due", "responses_served"), ("due",), today)
         events = calendar.get(mid) if calendar is not None else None
         m["depositions"] = depos.depositions(m, events, mine, files, today)
+        _gate_rows(m["depositions"]["rows"], depos.FIELDS, ("date_set",), today)
         m["defendant_dates"] = defendant_dates(m)
+        _gate_rows(m["defendant_dates"], DEFENDANT_FIELDS, (), today, unsourced=True)
     return shown
 
 
