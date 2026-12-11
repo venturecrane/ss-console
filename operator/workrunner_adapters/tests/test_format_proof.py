@@ -130,7 +130,9 @@ def test_a_numbered_draft_of_a_typed_example_is_held_structure_and_the_notes_fil
     drafts.mkdir()
     (drafts / "d16.docx").write_bytes(numbered_set(n=4))
     (drafts / companion.NAME).write_bytes(b"PK not scored")
+    older = "Special Interrogatories - M-1 - 2026-11-30 - attorney notes.docx"  # an older job's notes
+    (drafts / older).write_bytes(b"PK not scored either")
     said: list[str] = []
     assert format_proof.run(ex, drafts, None, said.append) == 0, "\n".join(said)
     assert any(s.startswith("draft d16.docx (firm):") and s.endswith("labels kept -> HELD-STRUCTURE") for s in said)
-    assert not any(companion.NAME in s for s in said)
+    assert not any(companion.NAME in s or older in s for s in said)

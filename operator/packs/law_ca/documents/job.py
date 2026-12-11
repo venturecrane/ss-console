@@ -303,10 +303,10 @@ def _example_names(ctx: Ctx) -> list[str]:
 
 
 def filed_documents(names: Iterable[str]) -> list[str]:
-    """The files a drafted job files as its documents: its Word files, never code's own note to the attorney
-    (companion.NAME), which code makes. The format proof scores the same files
+    """The files a drafted job files as its documents: its Word files, never a note to the attorney under any
+    name a job has filed one (companion.is_note), which code makes. The format proof scores the same files
     (workrunner_adapters/format_proof.py)."""
-    return [n for n in names if n.lower().endswith(".docx") and n != companion.NAME]
+    return [n for n in names if n.lower().endswith(".docx") and not companion.is_note(n)]
 
 
 def _held(ctx: Ctx, code: str, tried: str, findings: list[dict[str, Any]]) -> Outcome:
