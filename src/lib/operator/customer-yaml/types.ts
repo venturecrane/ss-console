@@ -909,6 +909,12 @@ export interface Scope {
    * whoever wrote in. See {@link DeviceSenderEntry}.
    */
   device_senders: DeviceSenderEntry[]
+  /**
+   * Who a new-message SMD note may reach: exact addresses, each on `admins`
+   * (`sections-note-recipients.ts`). Present only when authored; absent, the
+   * smd-note skill's `settings.scheduled_recipients` is read instead.
+   */
+  note_recipients?: string[]
 }
 
 /**
@@ -1546,6 +1552,9 @@ export type ValidationErrorCode =
   /** `scope.device_senders` names a domain, a device the seat does not answer,
    * a target off `scope.admins`, an unknown key, or a device twice. */
   | 'InvalidDeviceSenders'
+  /** `scope.note_recipients` is not person-shaped, repeats an address, or names
+   * somebody who is not on `scope.admins`. */
+  | 'InvalidNoteRecipients'
   | 'LegacyEntitlementField'
   /** A skill setting with a closed vocabulary holds another value
    * (`settings.recipients` is only ever `roster`). */

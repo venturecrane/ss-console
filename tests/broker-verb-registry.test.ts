@@ -227,6 +227,9 @@ const EXPECTED_VERBS = [
   'note_job_status',
   'note_preview',
   'note_record',
+  // Root only (note_send.py, 2026-12-09): the broker records a note and sends
+  // its recorded words itself, once, with no model and no wake.
+  'note_send',
   'ops_ask_sent',
   // Root only: SMD closes an ops card whose requester was already answered.
   'ops_close_by_smd',

@@ -50,6 +50,7 @@ DIRECT = (
     "medchron_units_backfill",
     "note_preview",
     "note_record",
+    "note_send",
 )
 
 

@@ -20977,6 +20977,29 @@
           "job_id": "<ULID1>"
         }
       }
+    ],
+    "note_send": [
+      {
+        "reply": {
+          "error": "ValueError",
+          "message": "note verbs need the msgraph transmit and the audit ledger on a Graph seat",
+          "ok": false
+        },
+        "request": {
+          "action": "note_send"
+        }
+      },
+      {
+        "reply": {
+          "error": "ValueError",
+          "message": "note verbs need the msgraph transmit and the audit ledger on a Graph seat",
+          "ok": false
+        },
+        "request": {
+          "action": "note_send",
+          "job_id": "<ULID1>"
+        }
+      }
     ]
   },
   "verbs": {
@@ -23976,6 +23999,24 @@
       ]
     },
     "note_record": {
+      "replies": [
+        {
+          "error": "str",
+          "message": "str",
+          "ok": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
+        }
+      ]
+    },
+    "note_send": {
       "replies": [
         {
           "error": "str",

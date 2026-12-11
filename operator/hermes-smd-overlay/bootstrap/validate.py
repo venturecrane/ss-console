@@ -36,7 +36,7 @@ except ImportError as exc:  # pragma: no cover - import-time guard
         "PyYAML is required by bootstrap.validate; install with `pip install pyyaml`"
     ) from exc
 
-from bootstrap import skill_settings_rules
+from bootstrap import scope_people, skill_settings_rules
 from bootstrap.secret_scan import finding_to_error, scan_parsed_value, scan_raw_yaml
 from shared import logic_in_code
 
@@ -251,10 +251,11 @@ def validate_customer_yaml(customer_yaml: Path) -> list[str]:
     _validate_send_policy(cfg, errors)
     _validate_webhook_triggers(cfg, errors)
     _validate_scope_entitlements(cfg, errors)
-    _validate_scope_admins(cfg, errors)
+    errors.extend(scope_people.admins_errors(cfg.get("scope"), _canon_roster_address))
     _validate_outbound_roster(cfg, errors)
     _validate_staff_send_as(cfg, errors)
     _validate_device_senders(cfg, errors)
+    errors.extend(scope_people.note_recipients_errors(cfg.get("scope"), _canon_roster_address))
     _validate_record_stores(cfg, errors)
     _validate_people_roster(cfg, errors)
     _validate_couples_cron(cfg, errors)
@@ -1000,51 +1001,6 @@ def _canon_roster_address(raw: str) -> str | None:
     if len(labels) < 2 or any(label == "" for label in labels):
         return None
     return f"{local}@{domain}"
-
-
-def _validate_scope_admins(cfg: dict[str, Any], errors: list[str]) -> None:
-    """Validate ``scope.admins`` — the Operator-admin allow list (ss ADR 0085 §2).
-
-    Each entry must be an EXACT person email address (``local@domain``),
-    canonicalized lowercase. ``@domain`` grants are rejected outright: an admin
-    is a person, and a domain grant would make every colleague on the firm's
-    domain an establishment authority — precisely the widening §2 exists to
-    prevent. Duplicates (after canonicalization) are rejected so the authored
-    list stays reviewable as the literal set of people who speak for the firm.
-    """
-    scope = cfg.get("scope")
-    if not isinstance(scope, dict):
-        return
-    raw = scope.get("admins")
-    if raw is None:
-        return
-    if not isinstance(raw, list):
-        _err(f"scope.admins must be a list; got {type(raw).__name__}", errors)
-        return
-    seen: set[str] = set()
-    for i, entry in enumerate(raw):
-        prefix = f"scope.admins[{i}]"
-        if not isinstance(entry, str) or not entry.strip():
-            _err(f"{prefix}: must be a non-empty string email address", errors)
-            continue
-        canon = _canon_roster_address(entry)
-        if canon is None:
-            _err(
-                f"{prefix}: {entry!r} must be an exact person address (local@domain)",
-                errors,
-            )
-            continue
-        if canon.startswith("@"):
-            _err(
-                f"{prefix}: {entry!r} is a domain grant; an Operator admin is a "
-                "person, not a domain (ss ADR 0085 §2) — author the exact address",
-                errors,
-            )
-            continue
-        if canon in seen:
-            _err(f"{prefix}: duplicate admin address {canon!r}", errors)
-            continue
-        seen.add(canon)
 
 
 def _validate_outbound_roster(cfg: dict[str, Any], errors: list[str]) -> None:
