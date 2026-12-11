@@ -23,7 +23,24 @@ if [ "${1:-}" = --boot-id ]; then
 fi
 
 claude --version >/dev/null 2>&1 && ok "claude installed" || bad "claude"
-{ [ -f "$HOME/.claude/.credentials.json" ] || [ -f "$HOME/.claude.json" ]; } && ok "claude login present" || bad "claude login missing (claude, then /login)"
+# What the claude shim would run on now (names only; the dry launch prints no value). A client workspace
+# (its ~/.ops-secrets holds the client's own key) runs Claude on that key and holds no subscription token
+# (the Captain, 2026-12-11); smd-ops runs on the Captain's accounts or the stored /login.
+launch=$(TMUX_PANE='' OPS_CLAUDE_SHIM_DRY=1 /opt/ops/bin/claude 2>&1)
+acct=$(printf '%s' "$launch" | sed -n 's/^account=\([A-Za-z-]*\).*/\1/p')
+letters=$( { compgen -v CLAUDE_OAUTH_TOKEN_ | sed -n 's/^CLAUDE_OAUTH_TOKEN_\([A-Z]\)$/\1/p'
+  [ -f "$HOME/.claude-oauth" ] && sed -n 's/^export CLAUDE_OAUTH_TOKEN_\([A-Z]\)=.*/\1/p' "$HOME/.claude-oauth"; } | sort -u | tr '\n' ' ')
+if [ "$acct" = client-key ]; then
+  printf '%s' "$launch" | grep -q 'key_var=ANTHROPIC_API_KEY token_var=none' && ok "claude runs on the client's own key (API billing), no account token" \
+    || bad "the claude shim's client launch is not on the key alone: $launch"
+  [ -z "$letters" ] && [ ! -e "$HOME/.claude-oauth" ] && ok "holds no Claude subscription token" \
+    || bad "a Claude subscription token is on this client workspace (${letters:-~/.claude-oauth}); the entrypoint removes ~/.claude-oauth at boot, and the Fly secrets CLAUDE_OAUTH_TOKEN_<letter> should be unset"
+elif [ -f /etc/smd-ops-workspace ]; then
+  # A client workspace that has lost its key: Claude is refused here, never run on the subscription.
+  bad "this client workspace has no client key in ~/.ops-secrets: Claude is refused (set the Fly secret OPS_TOOL_ANTHROPIC_API_KEY and restart)"
+else
+  { [ -f "$HOME/.claude/.credentials.json" ] || [ -f "$HOME/.claude.json" ]; } && ok "claude login present" || bad "claude login missing (claude, then /login)"
+fi
 gh auth status >/dev/null 2>&1 && ok "github login" || bad "github login missing (gh auth login)"
 
 # No ~/bin copy of an image script may shadow the image's own (2026-11-09:
@@ -40,16 +57,12 @@ done
 # watcher which moves a limit-stuck session to the other one is scheduled, and
 # that no account token can reach a tool. Names only; the dry launch prints the
 # variable name it would set, never a value.
-launch=$(TMUX_PANE='' OPS_CLAUDE_SHIM_DRY=1 /opt/ops/bin/claude 2>&1)
-acct=$(printf '%s' "$launch" | sed -n 's/^account=\([A-Za-z]*\).*/\1/p')
-letters=$( { compgen -v CLAUDE_OAUTH_TOKEN_ | sed -n 's/^CLAUDE_OAUTH_TOKEN_\([A-Z]\)$/\1/p'
-  [ -f "$HOME/.claude-oauth" ] && sed -n 's/^export CLAUDE_OAUTH_TOKEN_\([A-Z]\)=.*/\1/p' "$HOME/.claude-oauth"; } | sort -u | tr '\n' ' ')
 # shellcheck disable=SC2086
-[ -n "$acct" ] && ok "claude account resolves: $acct ($(/opt/ops/bin/ops-claude-accounts status $letters | tr '\n' ' '))" \
-  || bad "the claude shim resolves no account: $launch"
+[ "$acct" = client-key ] || [ -f /etc/smd-ops-workspace ] || { [ -n "$acct" ] && ok "claude account resolves: $acct ($(/opt/ops/bin/ops-claude-accounts status $letters | tr '\n' ' '))" \
+  || bad "the claude shim resolves no account: $launch"; }
 crontab -l 2>/dev/null | grep -q '/opt/ops/bin/ops-claude-failover' && ok "limit watcher scheduled (cron, every minute)" \
   || bad "limit watcher not in the ops crontab (the entrypoint adds it at boot)"
-if [ "$acct" != login ]; then
+if [ "$acct" != login ] && ! { [ -z "$acct" ] && [ -f /etc/smd-ops-workspace ]; }; then   # a token session, or the client's key: tools get ops-tool-env
   printf '%s' "$launch" | grep -q 'env_file=/opt/ops/bin/ops-tool-env' && ok "tools get ops-tool-env (tokens unset)" \
     || bad "token session would not hand tools ops-tool-env"
 fi
@@ -75,8 +88,8 @@ if [ -f /etc/smd-ops-workspace ]; then
     # Claude must run through the shim, or it runs on the client's own key
     # (2026-10-19: an auto-updated copy in ~/.npm-global shadowed it).
     first=$(bash -lc 'command -v claude' 2>/dev/null)   # login shell: .bash_profile -> .bashrc
-    [ "$first" = /opt/ops/bin/claude ] && ok "claude resolves to the key-stripping shim" \
-      || bad "claude resolves to ${first:-nothing}, not /opt/ops/bin/claude (sessions would bill the client's key)"
+    [ "$first" = /opt/ops/bin/claude ] && ok "claude resolves to the shim" \
+      || bad "claude resolves to ${first:-nothing}, not /opt/ops/bin/claude (sessions would skip the shim's credential rules)"
     # The auto-mode rules that let sessions do hand answers on the seat
     # (2026-11-24: without them every seat write was refused).
     jq -e --arg s "$OPS_SEAT_APP" '.autoMode.allow | map(select(contains($s))) | length > 0' \

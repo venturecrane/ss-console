@@ -13,18 +13,22 @@ window learn of a used-up account from each other:
 
 A run is pinned to one account by ``OPS_CLAUDE_ACCOUNT_ORDER=<acct>``, the shim's own setting.
 
-The walled agent (bin/workrunner-agent) runs on the same subscription accounts, never the client's
-metered key (the Captain, 2026-12-07: "The Operator uses the API key, ops workspace uses the
-subscription"). It does not run through the shim: the root wrapper runs the real program as the unix
+On a client workspace (one whose tool secrets hold the client's own key) there are no accounts:
+Claude runs on that key (the Captain, 2026-12-11: "yes, move the workspace to API billing", reversing
+2026-12-07 for client workspaces). The shim lists no account, so ``MachineAccounts.detect`` is None,
+and the walled agent's wrapper answers ``--accounts`` with its metered usage line, so ``probe_wall``
+says METERED and a run is given a dollar budget and its cost counted; no usage-limit failover applies.
+
+Elsewhere the walled agent (bin/workrunner-agent) runs on the same subscription accounts, never a
+metered key. It does not run through the shim: the root wrapper runs the real program as the unix
 user ``finisher``, handing it the one account token it is told to use. ``WallAccounts`` asks the wrapper
 which accounts it holds a token for (``workrunner-agent --accounts``, names only, in the Machine's
 order), and picks and marks them with ``ops-claude-accounts`` as the shim and the watcher do, so a
 window and a walled run learn of a used-up account from each other. Only lettered accounts: the stored
 ``/login`` is a refreshing login the wall cannot share without handing over ops's own credentials.
 
-Until a workspace runs an image with that wrapper, its installed wrapper is the metered one, which answers
-``--accounts`` with its own usage line; ``probe_wall`` tells the two apart, so the runner runs that image's
-agent exactly as before rather than leave the firm's request waiting on SMD's release.
+A metered wrapper (a client workspace's, or any image's from before 2026-12-07) answers ``--accounts``
+with its own usage line; ``probe_wall`` tells the two apart.
 """
 
 from __future__ import annotations
@@ -111,11 +115,12 @@ KEEP = ("PATH", "HOME", "LANG", "LC_ALL", "TZ", "USER", "LOGNAME")
 
 
 #: What the installed wrapper is, as ``--accounts`` shows it. SUBSCRIPTION: it answers with the accounts
-#: it holds a token for (none is still this kind). METERED: the wrapper of an image from before 2026-12-07,
-#: which refuses ``--accounts`` with its usage line naming a dollar budget, and runs the agent on the
-#: client's key. UNKNOWN: no answer either way (sudo refused, the wrapper absent, a timeout).
+#: it holds a token for (none is still this kind). METERED: a client workspace's wrapper (2026-12-11), or
+#: one of an image from before 2026-12-07, which refuses ``--accounts`` with its usage line naming a dollar
+#: budget, and runs the agent on the client's key. UNKNOWN: no answer either way (sudo refused, the
+#: wrapper absent, a timeout).
 SUBSCRIPTION, METERED, UNKNOWN = "subscription", "metered", "unknown"
-#: The refusal the pre-subscription wrapper gives any argument list it does not take: its usage line.
+#: The metered wrapper's usage line, in its answer to ``--accounts``.
 METERED_USAGE = "<budget_usd> <timeout_s>"
 
 

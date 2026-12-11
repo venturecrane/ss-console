@@ -148,11 +148,51 @@ workspace lists either yet.
   ended `workrunner_claim_stale`. With a filing begun, it expires as before
   and is mailed "do not finish by hand".
 
-## The work runner's agent runs on the subscription
+## The work runner's agent runs on the firm's own key
 
-The Operator on the firm's seat uses the firm's own Anthropic key. The
-workspace's agent uses SMD's Claude subscription, never that key (the Captain,
-2026-12-07). `bin/ops-workrunner-run` takes `ANTHROPIC_API_KEY` out of its own
+Since 2026-12-11 the workspace's agent runs on the firm's own metered Anthropic
+key and never on SMD's Claude subscription (the Captain, 2026-12-11: "yes, move
+the workspace to API billing", reversing 2026-12-07 for client workspaces;
+Anthropic's consumer terms allow automated use of a subscription only through
+an API key). A Machine is a client workspace when `/home/ops/.ops-secrets`
+holds `ANTHROPIC_API_KEY` (the entrypoint writes it from the workspace's
+`OPS_TOOL_ANTHROPIC_API_KEY`); the claude shim and the wrapper decide the same
+way, from that file, never from a name.
+
+- `sudo -n /opt/ops/bin/workrunner-agent --accounts` answers
+  `CLIENT_KEY ... usage: workrunner-agent <inputs_dir> <out_dir> <budget_usd>
+<timeout_s>` (exit 2). The runner reads that as the metered wrapper: it
+  reserves from the job's cost cap, passes the run's own spending bound as a
+  dollar budget (at most $50 a run, `WALLED_MAX_USD`), and counts the run's
+  reported cost (`total_cost_usd` in the agent's JSON result) against the
+  job's cap and the month's allowance; the seat is told those cents as for any
+  metered run. One line in the run's log says so: "workrunner-agent: the
+  metered wrapper: the agent runs on the firm's own key ...".
+- The wrapper, as root, reads the key from `/home/ops/.ops-secrets` (ops's own
+  regular file, opened without following a link) and gives it to the agent as
+  `ANTHROPIC_API_KEY` in its environment only, with no
+  `CLAUDE_CODE_OAUTH_TOKEN`, in a config dir of the run's own that holds no
+  login, under `claude -p --max-budget-usd <budget>`. Print mode uses an
+  environment key whenever one is set (Claude Code 2.1.301). An account letter
+  is refused (`CLIENT_KEY_ONLY`, exit 2).
+- The scan below catches the key as it catches a token (`sk-ant-`).
+- The canary's last line must run on the key (`apiKeySource`
+  `ANTHROPIC_API_KEY`), under a $0.50 cap, and its pass mark is keyed to the
+  credential too, so a pass on the subscription never counts for the key.
+  `ops-selftest` shows `PASS workrunner-agent: the agent runs on the client's
+key, no subscription token`.
+
+A client workspace (`/etc/smd-ops-workspace` present) with no key in
+`~/.ops-secrets` fails closed: the wrapper answers every call `NO_CLIENT_KEY`
+(exit 5), its canary fails and no pass counts, and the job waits
+`needs_smd:workrunner_no_client_key`. It never runs on the subscription, whatever
+tokens the Machine holds. Set `OPS_TOOL_ANTHROPIC_API_KEY` on the workspace app
+and restart.
+
+### On a Machine with no client key: the subscription
+
+The rest of this section is how the wall runs where there is no client key
+(and how client workspaces ran from 2026-12-07 to 2026-12-11). `bin/ops-workrunner-run` takes `ANTHROPIC_API_KEY` out of its own
 environment before anything starts, and sudo hands `bin/workrunner-agent`
 nothing from ops's environment. The wrapper, as root, reads one account's token
 (`CLAUDE_OAUTH_TOKEN_<letter>`) from `/home/ops/.claude-oauth`, the file the
@@ -218,11 +258,10 @@ wrapper, settings and runner (`/var/lib/smd-finisher/workrunner-canary.json`),
 so a new image starts unproven. A checkout whose worker is older than this
 wrapper waits `needs_smd:workrunner_checkout_stuck`.
 
-How to tell a workspace has crossed over, as ops on it:
-`sudo -n /opt/ops/bin/workrunner-agent --accounts` prints the account letters
-(exit 0), not `REFUSED_HERE usage: ... <budget_usd> <timeout_s>`; and
-`ops-selftest` shows `PASS workrunner-agent: the agent runs on the subscription,
-no API key`.
+How to tell a client workspace is on the firm's key, as ops on it:
+`sudo -n /opt/ops/bin/workrunner-agent --accounts` prints `CLIENT_KEY ...`
+(exit 2); and `ops-selftest` shows `PASS workrunner-agent: the agent runs on the
+client's key, no subscription token`.
 
 **Release order: the seat before the workspaces.** The seat half (the image, for the chronology ledger's page debit in `operator/workspace_broker/medchron_ledger.py`, and the jobs bundle, for `deliver_by_smd`) is released to a firm's seat BEFORE that firm's workspace gets the image with the subscription wrapper (`bin/ops-workspace update <slug>`). A workspace on the subscription delivers a chronology at 0 cents; an older seat refuses that record after the chronology is filed on the matter, so the firm gets no reply and the delivery goes unrecorded. Check the seat first: it reports the release that carries the change (`fleet status`), and only then update the workspace. On the seat, the image (which adds the `pages_debit` column) lands no later than the jobs bundle: a delivery recorded by the new bundle on an older image loses its flag and counts by its cents only.
 
@@ -468,8 +507,9 @@ What clears it:
 | `waiting_allowance`                                                                                            | Approve the pages on the seat, as root with the jobs venv: `python -m jobs.medchron.allowance approve <job> --by NAME` (`--dry-run` first; `decline` refuses them). The 2026-10-28 entry in the handbook's incident-response page says what the approval records. The workspace takes the job again within the hour.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `needs_smd:<code>`                                                                                             | The code names what is missing (for example `example_needed`: the firm's Document Library has no chronology base or example; `no_new_records`: an update found no records newer than the delivered chronology; `named_file_not_read`: a file the request names could not be read). Settle it, and the workspace looks again within the hour.                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `needs_smd:workrunner_checkout_stuck`                                                                          | The workspace's `~/dev/ss-console` is not on a commit main had, or cannot fetch. The run's log (`~/logs/workrunner-<job>-a<n>.log`) names the check. As ops on the workspace: `git -C ~/dev/ss-console status`; put changes and any commit of its own on a branch, back on main; or, for a fetch that has failed for a day, `git -C ~/dev/ss-console fetch origin main` and fix what it prints (the network, the credential). The next offer runs the job. A stale git lock (the log says `cannot lock ref ... File exists` or `Unable to create ... index.lock`) does not show in `git status`: with no git process running (`pgrep -u ops git` prints nothing), remove the `.lock` file under `~/dev/ss-console/.git` that the log names, and the next offer runs. |
-| `needs_smd:workrunner_no_subscription`                                                                         | No Claude subscription account that works for the agent: `sudo -n /opt/ops/bin/workrunner-agent --accounts` prints no letter, or every account's token was refused (the run's log). Stage the account tokens (`bin/ops-workspace accounts <slug>` from a laptop). The next offer runs the job.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `needs_smd:workrunner_canary_failed`                                                                           | The walled agent's canary has not passed on this image. As ops: `sudo -n /opt/ops/bin/workrunner-agent --canary` and read its FAIL line (no account, the agent not on the subscription, or the no-network python without python-docx). Fix that; the next offer runs the canary again and then the job.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `needs_smd:workrunner_no_subscription`                                                                         | No Claude subscription account that works for the agent, on a Machine with no client key: `sudo -n /opt/ops/bin/workrunner-agent --accounts` prints no letter, or every account's token was refused (the run's log). A client workspace never waits this way: its `--accounts` answers `CLIENT_KEY`; if it does not, its `~/.ops-secrets` has lost the key (check `OPS_TOOL_ANTHROPIC_API_KEY` is a Fly secret, then restart).                                                                                                                                                                                                                                                                                                                                       |
+| `needs_smd:workrunner_no_client_key`                                                                           | A client workspace that has lost its key: `sudo -n /opt/ops/bin/workrunner-agent --accounts` answers `NO_CLIENT_KEY` (exit 5). Set the Fly secret `OPS_TOOL_ANTHROPIC_API_KEY` on the workspace app and restart it; the next offer runs the canary on the key and then the job. Never stage subscription tokens instead.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `needs_smd:workrunner_canary_failed`                                                                           | The walled agent's canary has not passed on this image. As ops: `sudo -n /opt/ops/bin/workrunner-agent --canary` and read its FAIL line (no account, the agent not on the credential it should be: the client's key on a client workspace, the subscription elsewhere; or the no-network python without python-docx). Fix that; the next offer runs the canary again and then the job.                                                                                                                                                                                                                                                                                                                                                                               |
 | `needs_smd:workrunner_no_jobs_venv`, `needs_smd:workrunner_stale_install`, `needs_smd:workrunner_lock_timeout` | The jobs venv is absent, could not be refreshed, or its lock was held past 15 minutes. As ops on the workspace: `/opt/ops/bin/ops-finisher-claim list` for a claim still refreshing, then `/opt/ops/bin/ops-jobs-venv ~/dev/ss-console`, read what it prints (a package index or the disk) and fix that. For `installed copies remain`, remove what it names. For a `conflict ... (its files reach outside site-packages)` line, a link in the jobs venv leads into the checkout or outside the venv: remove that link by hand. A `conflict` line without that ending is another distribution's folder (see "The work runner's python"). Then run it again until it says `jobs venv ready` or `current`. The next offer runs the job.                                |
 
 ## A held claim
