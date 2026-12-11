@@ -125,14 +125,15 @@ _included() { # <relpath> -> 0 when the filters keep it
 # ---------- 1. the runner and the validator ----------
 if [ -d "${RUNNER}/operator/runners/jobs/jobs" ]; then
   PYPATH="${RUNNER}/operator/runners/jobs"; PKG="jobs"; EXTRA_PYPATH=""
-  # The jobs venv on the seat also carries the connector SDK and the records
-  # contract (operator/templates/Dockerfile, the jobs venv; CI's jobs recipe):
-  # a lane module that imports either must import here too, or a valid input is
-  # refused as "does not validate" (records, after #4508 imported
-  # records_contract).
-  for pkg_root in "${RUNNER}/operator/connectors/_sdk" "${RUNNER}/operator/connectors/_contract"; do
-    if [ -d "${pkg_root}" ]; then EXTRA_PYPATH="${EXTRA_PYPATH}:${pkg_root}"; fi
-  done
+  # Every other root the seat's jobs venv installs (operator/runners/jobs/import-roots):
+  # a lane module that imports one must import here too, or a valid input is refused
+  # as "does not validate" (records, after #4508 imported records_contract).
+  if [ -f "${RUNNER}/operator/runners/jobs/import-roots" ]; then
+    while IFS= read -r root; do
+      case "${root}" in '' | '#'* | operator/runners/jobs) continue ;; esac
+      if [ -d "${RUNNER}/${root}" ]; then EXTRA_PYPATH="${EXTRA_PYPATH}:${RUNNER}/${root}"; fi
+    done < "${RUNNER}/operator/runners/jobs/import-roots"
+  fi
 elif [ -d "${RUNNER}/operator/runners/medchron/medchron" ]; then
   PYPATH="${RUNNER}/operator/runners/medchron"; PKG="medchron"; EXTRA_PYPATH=""
 else
