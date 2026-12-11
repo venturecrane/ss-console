@@ -272,6 +272,7 @@ def test_the_workspaces_seat_op_lays_out_the_voice_from_the_seats_stores(seat, m
     """RealSeat's ``voice`` op, its script run here on the fixture's spec store: only the ssh hop is replaced."""
     import subprocess
 
+    from operator_connector_sdk.library import roster as roster_mod
     from workrunner_adapters import seat_calls, voice_inputs
 
     real = seat_calls.RealSeat("hermes-example", OPERATOR.parent, log=lambda _line: None)
@@ -282,7 +283,7 @@ def test_the_workspaces_seat_op_lays_out_the_voice_from_the_seats_stores(seat, m
         return subprocess.run(here, capture_output=True, check=True)  # noqa: S603 - this interpreter, a fixed script
 
     def read_file(path: str) -> bytes | None:
-        local = {voice_inputs.SPECS: seat.spec, "/var/lib/smd-config/attorneys": seat.roster}
+        local = {seat_calls.SPECS: seat.spec, roster_mod.DEFAULT_DIR: seat.roster}
         for prefix, there in local.items():
             if path.startswith(prefix + "/"):
                 p = there / path[len(prefix) + 1 :]

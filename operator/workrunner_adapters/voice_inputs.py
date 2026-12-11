@@ -28,7 +28,6 @@ from workrunner_adapters import firm_rules
 
 #: The examples folder's voice subfolder, its brief and its record.
 FOLDER, TEXT, RECORD = "voice", "voice.txt", "voice.json"
-SPECS = "/var/lib/smd-config/specs"
 
 #: Every accepted example of one kind, with its file id and digest (the library script's shape, plus ids).
 VOICE_SCRIPT = """
@@ -130,6 +129,8 @@ class VoiceOps:
     def voice_stores(self, kind: str) -> dict[str, Any] | None:
         """What the voice is chosen from, read from the seat once: the kind's accepted examples, the roster,
         the wording rules and a reader of the spec store; None when the library could not be read."""
+        from workrunner_adapters.seat_calls import SPECS  # the seat's spec store, named once there
+
         got = self._payload(self._root(["python3", "-I", "-c", VOICE_SCRIPT, SPECS, kind]).stdout)  # type: ignore[attr-defined]
         if not got.get("ok"):
             return None
