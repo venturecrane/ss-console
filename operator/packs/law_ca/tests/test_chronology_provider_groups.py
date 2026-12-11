@@ -122,7 +122,9 @@ def test_the_firms_own_exhibit_lists_set_the_level_the_grouping_run_is_given(tmp
 COMPANY = {"A.pdf": "Desert Imaging, Inc.", "B.pdf": "Desert Imaging, Inc."}  # code merged "Inc." and "Inc"
 COMPANY_PAGES = {
     ("A.pdf", 1): "Desert Imaging, Inc. MRI report.",
-    ("B.pdf", 1): "Desert Imaging, Inc CT report. Read at Saguaro Radiology Partners.",
+    ("B.pdf", 1): "Desert Imaging, Inc CT report. "
+    + "Findings unremarkable. " * 20
+    + "Read at Saguaro Radiology Partners, 500 N Oak Street.",  # the reading group's own address beside it
 }
 
 
@@ -260,6 +262,9 @@ def test_a_name_on_a_page_label_counts_for_an_image_only_file(tmp_path: Path, mo
     # A chiropractor's name was on two page labels and nowhere in the page text: the check read the text alone.
     ctx = s.Ctx(tmp_path)
     assert s.run(ctx, until="cite")[0] == "cite"
+    for e in ctx.results["measure"]["entries"]:  # code's first pass names no provider for the file
+        if any(c["file"] == "Palo_Verde_PT_Records.pdf" for c in e["cites"]):
+            e["provider"] = ""
     pt = [k for k in ctx.results["labels"]["labels"] if k.startswith("Palo_Verde_PT_Records.pdf#")]
     for k in pt[:2]:
         ctx.results["labels"]["labels"][k]["facility"] = "Desert Spine Chiropractic"
@@ -404,6 +409,9 @@ def test_a_name_on_a_visit_page_label_no_row_cites_still_counts(tmp_path: Path, 
     ctx = s.Ctx(tmp_path)
     assert s.run(ctx, until="cite")[0] == "cite"
     file = "Palo_Verde_PT_Records.pdf"
+    for e in ctx.results["measure"]["entries"]:  # 201146's shape: code's first pass names no provider for it
+        if any(c["file"] == file for c in e["cites"]):
+            e["provider"] = ""
     ctx.results["labels"]["labels"][f"{file}#98"] = {"page": 98, "facility": "Desert Spine Chiropractic"}
     visit = next(v for v in ctx.results["visits"]["visits"] if any(p[0] == file for p in v["pages"]))
     visit["pages"].append([file, 98])
@@ -419,3 +427,40 @@ def test_a_name_on_a_visit_page_label_no_row_cites_still_counts(tmp_path: Path, 
     monkeypatch.setattr(s, "group_answer", renamed)
     assert s.run(ctx)[0] == "file"
     assert ctx.results["group"]["file_provider"][file] == "Desert Spine Chiropractic"
+
+
+# -- the burden of evidence is on the name that overrides (seat probe at 2cd12a7fe, 2026-12-10) -----------------
+
+#: 201146's shape: a records vendor's banner on 14 of its file's 25 pages, no address or phone of its own; the
+#: clinic's name and address printed on its care pages.
+BANNER = "Copyline Release Services"
+CLINIC_PAGES = {
+    n: (f"{BANNER} " if n <= 14 else "")
+    + (f"Sun Valley Urgent Care, 300 E Broad Street. Visit note {n}." if n % 5 == 1 else f"Visit note {n}.")
+    for n in range(1, 26)
+}  # fmt: skip
+
+
+def test_a_banner_with_no_address_of_its_own_never_displaces_a_clinic_printed_on_its_care_pages() -> None:
+    first = {"UC.pdf": "Sun Valley Urgent Care"}
+    text = " ".join(CLINIC_PAGES.values())
+    proposed = {"groups": [{"name": BANNER, "files": [{"file": "UC.pdf"}]}]}
+    got, verdicts = PG.checked(proposed, first, lambda f, p: CLINIC_PAGES.get(p, ""), lambda f: text)
+    assert got == first
+    assert verdicts[0]["accepted"] is False and verdicts[0]["why"].startswith("retitles Sun Valley Urgent Care")
+
+
+def test_a_rename_with_its_own_printed_address_replaces_a_department_name() -> None:
+    first = {"Rad.pdf": "Radiology Department"}
+    text = "Radiology Department report. " + "Findings unremarkable. " * 20 + "Mesa Imaging Center, 77 W Pine Avenue."
+    proposed = {"groups": [{"name": "Mesa Imaging Center", "files": [{"file": "Rad.pdf"}]}]}
+    got, verdicts = PG.checked(proposed, first, lambda f, p: text, lambda f: text)
+    assert got == {"Rad.pdf": "Mesa Imaging Center"} and verdicts[0]["accepted"] is True
+
+
+def test_a_rename_of_a_file_code_could_not_name_stands_on_its_printed_name() -> None:
+    first = {"Chiro.pdf": "Unattributed Records"}
+    text = "Desert Spine Chiropractic. Adjustment, lumbar."
+    proposed = {"groups": [{"name": "Desert Spine Chiropractic", "files": [{"file": "Chiro.pdf"}]}]}
+    got, _v = PG.checked(proposed, first, lambda f, p: text, lambda f: text)
+    assert got == {"Chiro.pdf": "Desert Spine Chiropractic"}

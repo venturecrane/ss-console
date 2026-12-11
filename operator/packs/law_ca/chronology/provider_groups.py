@@ -173,6 +173,49 @@ def printed_name(name: str, files: list[str], text_of: Callable[[str], str]) -> 
     return any(_printed(text_of(f), name) for f in files)
 
 
+#: Words either side of a name a printed address or phone must sit within to be that name's own.
+BESIDE_WORDS = 30
+
+
+def _contact_beside(name: str, text: str) -> bool:
+    """Whether ``text`` prints an address or a phone number beside ``name`` (within BESIDE_WORDS words of it): a
+    provider's own letterhead, never a banner standing alone."""
+    words, want = _words(text).split(), _words(name).split()
+    if not want:
+        return False
+    for i in range(len(words) - len(want) + 1):
+        if words[i : i + len(want)] == want:
+            near = " ".join(words[max(0, i - BESIDE_WORDS) : i + len(want) + BESIDE_WORDS])
+            if PM.contacts(near):
+                return True
+    return False
+
+
+def _retitle_refused(name: str, files: list[str], first: dict[str, str], text_of: Callable[[str], str]) -> str:
+    """Why the agent may not retitle these files away from code's first-pass name; '' when it may.
+
+    The name that overrides carries the burden (2026-12-10: a copy vendor's banner, on 14 of its file's 25 pages
+    with no address of its own, displaced the clinic printed on the care pages). A new name stands only where
+    code's name fails its own check (no clinical page of its files prints it), or where the new name has an
+    address or phone printed beside it on those pages and code's name has none. A group named for one of its
+    members' code names, or that joins several of code's providers, is a merge, not a retitle: the merge's own
+    evidence checks decide it."""
+    if _words(name) in {_words(first[f]) for f in files}:
+        return ""  # the same name as a member's, but for capitals and punctuation
+    if len({first[f] for f in files} - {EX.UNATTRIBUTED}) > 1:
+        return ""  # a merge of several of code's providers: its own evidence checks decide it (``checked``)
+    for code_name in sorted({first[f] for f in files}):
+        mine = [f for f in files if first[f] == code_name]
+        if code_name == EX.UNATTRIBUTED or not printed_name(code_name, mine, text_of):
+            continue  # (a) code's name fails its own check
+        if any(_contact_beside(name, text_of(f)) for f in mine) and not any(
+            _contact_beside(code_name, text_of(f)) for f in mine
+        ):
+            continue  # (b) the new name carries printed provider evidence code's name lacks
+        return f"retitles {code_name} with no printed address or phone of its own that {code_name} lacks"
+    return ""
+
+
 def _split_justified(parts: list[set[str]], evidence: dict[str, set[str]]) -> bool:
     """Whether a group code's first pass made may be split as ``parts``: each part has a file whose evidence was
     found printed on its page, and no two parts' evidence is the same text (two different providers printed)."""
@@ -236,6 +279,8 @@ def checked(
                 why = "its name is not printed on its files' pages"
             elif len(files) > 1 and _system_line(members, text_of, [f for f in first if f not in files]):
                 why = "joined only by a phone printed on another provider's pages"
+        if not why:
+            why = _retitle_refused(name, files, first, text_of)
         if not why:
             taken.update(files)
             out.update({f: name for f in files})
@@ -436,7 +481,8 @@ def group_step(ctx: Ctx) -> Outcome:
     # files of several providers, never titles one (201146 exhibit 3, 2026-12-10). Code's first pass stands in;
     # when it is a vendor's too, the job holds.
     pages_of = {f: read.any_pages(f) for f in first}
-    measured = vendors(sorted(set(final.values()) | set(first.values())), first, pages_of, page_text)
+    proposed = {str(v["name"]) for v in verdicts if v.get("name")}
+    measured = vendors(sorted(set(final.values()) | set(first.values()) | proposed), first, pages_of, page_text)
     stamped = stamps(measured)
     for f, name in list(final.items()):
         if name in stamped and first[f] not in stamped:
