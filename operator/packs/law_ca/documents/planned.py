@@ -7,7 +7,9 @@ that named several parties, or none by name, was finished by hand (two requests 
 The steps, declared in the kind's kind.toml before ``draft``:
 
 - ``order_index`` (code, unpaid): the planner's index (work_order ``index_step``): the matter's listing, its
-  party records and the request's own words.
+  party records and the request's own words. A request that names no set this kind makes (form interrogatories
+  only) asks the kind's one fixed question, ``set_unclear``, as the drafter asked it before (the Captain's
+  2026-12-05 call: a job may ask the firm one fixed question from its list), and nothing is planned or paid.
 - ``order`` (agent): the planner's read (work_order ``read``), checked by code (records_contract.order). An
   order code holds (``order.HELD``) drafts nothing and asks the firm nothing: the seat driver ends it
   ``needs_smd:<code>`` (workrunner_adapters/seat_order.py). Who the parties are is never a question to the
@@ -36,7 +38,7 @@ from packs.law_ca.chronology import common
 from packs.law_ca.documents import propounded
 from packs.law_ca.work_order import job as work_order
 from records_contract import order
-from workrunner.api import Ctx, Done, NeedHelp, Outcome
+from workrunner.api import Ask, Ctx, Done, NeedHelp, Outcome
 
 INDEX, ORDER = "order_index", "order"
 #: The order's set types are not the sets code read from the request: held, nothing drafted (kind.toml).
@@ -67,9 +69,19 @@ def _revising(ctx: Ctx) -> bool:
 SKIPPED = {"skipped": "revision"}
 
 
+#: The kind's one fixed question when the request names no set the planner can plan (form interrogatories only):
+#: asked exactly as the drafter asked it before the plan (kind.toml ``[questions.set_unclear]``), never held.
+NO_SET = "set_unclear"
+
+
 def index_step(ctx: Ctx) -> Outcome:
-    """The planner's index; a revision plans nothing."""
-    return Done(dict(SKIPPED)) if _revising(ctx) else work_order.index_step(ctx)
+    """The planner's index; a revision plans nothing. A request that names no set this kind makes (form
+    interrogatories only) asks the kind's fixed question before anything is read or paid for."""
+    if _revising(ctx):
+        return Done(dict(SKIPPED))
+    if not propounded.read(str(ctx.inputs().get("ask") or "")).sets:
+        return Ask(NO_SET)
+    return work_order.index_step(ctx)
 
 
 def order_step(ctx: Ctx, kind: str) -> Outcome:
@@ -250,6 +262,7 @@ def findings(plan: list[Line], listed: list[dict[str, Any]]) -> list[dict[str, A
 
 __all__ = [
     "INDEX",
+    "NO_SET",
     "NEEDS_SMD",
     "NOT_FOLLOWED",
     "ORDER",

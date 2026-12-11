@@ -157,6 +157,8 @@ id = "order_index"
 mode = "code"
 reads = ["matter", "ask", "subject", "revise"]
 after = ["library"]
+# A request for form interrogatories only names no set this kind makes: the kind's own fixed question, as before.
+asks = ["set_unclear"]
 timeout_s = 600
 
 [[step]]

@@ -116,16 +116,17 @@ print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "to
 class PlannedSeat:
     """The seat as the planned job sees it: one matter with two filed papers and its party records."""
 
-    def __init__(self) -> None:
+    def __init__(self, ask: str = ASK) -> None:
         self.ops: list[str] = []
         self.delivered: list[dict[str, Any]] = []
         self.filed: list[str] = []
+        self.ask, self.asked = ask, []  # type: ignore[var-annotated]
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         self.ops.append(f"{op}:{'confirm' if args.get('confirm') else 'dry'}" if op in ("deliver", "ask") else op)
         if op == "envelope":
             job = {"job_id": JOB, "matter_id": "m-9", "matter_number": "M-9", "document_class": "discovery_set",
-                   "message_ref": "<req-9@firm.example>", "requester": "a@firm.example", "request_text": ASK}  # fmt: skip
+                   "message_ref": "<req-9@firm.example>", "requester": "a@firm.example", "request_text": self.ask}  # fmt: skip
             return {"ok": True, "job": job}
         if op == "matter_attorney":
             return {"ok": True, "whose": {"key": "lee park", "name": "Lee Park", "source": "matter"}}
@@ -164,6 +165,11 @@ class PlannedSeat:
         if op == "deliver":
             self.delivered.append(args["record"])
             return {"ok": True, "digest": "d9" if not args["confirm"] else None}
+        if op == "ask":
+            if args["confirm"]:
+                self.asked.append(args["text"])
+                return {"ok": True, "asked": "recorded"}
+            return {"ok": True, "digest": "q9"}
         return {"ok": False, "error": "no_such_op"}
 
 
@@ -270,3 +276,23 @@ def test_the_seats_listing_names_each_live_file_with_its_folder_and_a_page_read_
     assert json.loads(dest.read_text()) == [{"id": "a", "name": "Complaint.pdf", "folder": "Pleadings"}]
     assert Ops().op_page_readings("not-a-sha", [1]) == {"ok": False, "error": "bad_query"}  # nothing sent
     assert Ops().op_page_readings("a" * 64, []) == {"ok": False, "error": "bad_query"}
+
+
+def test_a_request_for_form_interrogatories_only_asks_its_one_fixed_question_once_and_drafts_nothing(
+    tmp_path: Path,
+) -> None:
+    """The Captain's call (2026-12-05, restored in #4546): a job may ask the firm one fixed question from its
+    list. A request that names no set this kind makes asks set_unclear exactly as before the plan, once per job;
+    only a held order waits on SMD. FALSIFIER: plan it, and it ends needs_smd with the firm never asked."""
+    from workrunner.core.registry import Registry
+    from workrunner.core import responses
+
+    seat = PlannedSeat(ask="Please serve form interrogatories on each defendant.")
+    assert _run(tmp_path, seat, _read()) == "asked_firm:set_unclear"
+    decl = Registry([seat_job.PACK_KINDS]).get("discovery_set").decl  # type: ignore[union-attr]
+    assert seat.asked == [responses.NEED_PREFIX + responses.question_text(decl, "set_unclear")]
+    assert not (tmp_path / "drafter-brief.txt").exists() and "matter_listing" in seat.ops
+    assert not {"file", "stop", "deliver:dry", "deliver:confirm"} & set(seat.ops)
+    again = PlannedSeat(ask=seat.ask)
+    assert _run(tmp_path, again, _read()) == "asked_firm:set_unclear"  # the next offer asks nothing more
+    assert again.asked == [] and "ask:dry" not in again.ops
