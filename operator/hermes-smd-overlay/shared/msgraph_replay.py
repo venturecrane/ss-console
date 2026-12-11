@@ -14,8 +14,9 @@ with the route secret, and POSTs to the same loopback adapter the poller uses.
 On a 2xx that started a turn the file is renamed ``<file>.replayed`` so the
 recovery is visible and idempotent; on anything else the file is left untouched.
 A 2xx is not by itself a delivery: the adapter answers HTTP 200
-``{"status":"duplicate"}`` when the request id is in its 1h in-memory
-idempotency cache, and HTTP 200 ``{"status":"ignored"}`` for a filtered event.
+``{"status":"duplicate"}`` when a delivery under the same request id (the signed
+``webhook-id``, ``shared/forward_signature.py``) is already committed in its
+durable admission ledger, and HTTP 200 ``{"status":"ignored"}`` for a filtered event.
 Both dropped the item, so both exit 1 with the file left in place. A replay enters the
 model ONLY through the same fenced webhook door as live mail — this tool grants
 nothing that the poller does not.
@@ -56,12 +57,9 @@ logger = logging.getLogger("hermes-smd-msgraph-replay")
 
 _SIGNING_SECRET_ENV = "WEBHOOK_SECRET_MSGRAPH"
 
-#: The Hermes webhook adapter's idempotency TTL (``_idempotency_ttl = 3600`` in
-#: hermes ``gateway/platforms/webhook.py``). In-memory: a gateway restart clears it.
-_ADAPTER_IDEMPOTENCY_TTL_S = 3600
-
 #: 2xx answers from the adapter that mean it did NOT start a turn. ``duplicate``
-#: is the idempotency cache hit (HTTP 200); ``ignored`` is an event/filter/script
+#: is a delivery already committed under the same ``webhook-id`` (HTTP 200, hermes
+#: ``gateway/platforms/webhook_ingress.py`` ``_webhook_retry``); ``ignored`` is an event/filter/script
 #: drop (HTTP 200). Neither is a delivery.
 _DROPPED_STATUSES = frozenset({"duplicate", "ignored"})
 
@@ -188,7 +186,7 @@ def rewake(
 
     Run on the seat, as the hermes user. A reply already committed for this
     email in the RUNNING gateway is held as a duplicate; the adapter drops a
-    repeat within its 1 h idempotency window. Both are reported, never forced.
+    repeat of a delivery it already committed. Both are reported, never forced.
 
     Success is a started turn, not an accepted POST: after the adapter's 2xx
     this waits (up to ``wait_s``) for the router's outcome journal and exits 1
@@ -254,8 +252,9 @@ def replay(
     """Replay one dead-letter file. Returns the process exit code.
 
     ``forward_fn`` returns ``(status, response_body)``; the body is read because
-    the adapter answers HTTP 200 ``{"status":"duplicate"}`` for an idempotency
-    cache hit, which dropped the replay rather than delivering it."""
+    the adapter answers HTTP 200 ``{"status":"duplicate"}`` for a delivery already
+    committed under the same ``webhook-id``, which dropped the replay rather than
+    delivering it."""
     try:
         with open(path, encoding="utf-8") as fh:
             letter = json.load(fh)
@@ -275,8 +274,10 @@ def replay(
         )
         return 2
     body, message_id = built
-    timestamp, signature = forward_signature.sign_forward(body, signing_secret)
     request_id = request_id or hashlib.sha256(message_id.encode("utf-8")).hexdigest()
+    timestamp, signature = forward_signature.sign_forward(
+        body, signing_secret, request_id=request_id
+    )
     forward = forward_fn or _post_forward
     try:
         status, payload = forward(
@@ -291,16 +292,14 @@ def replay(
     adapter_status = _adapter_status(payload)
     if adapter_status == "duplicate":
         logger.error(
-            "replay: NOT delivered. The adapter answered HTTP %d status=duplicate: it "
-            "dropped the item because X-Request-ID %s was already seen within its %ds "
-            "in-memory idempotency cache (the poller or an earlier replay sent this "
-            "message less than an hour ago). File left in place. The cache entry "
-            "expires %ds after that earlier send, or on a gateway restart; confirm no "
-            "new webhook:msgraph session ran, then replay again after that.",
+            "replay: NOT delivered. The adapter answered HTTP %d status=duplicate: a "
+            "delivery under webhook-id %s is already committed in its admission "
+            "ledger (the poller or an earlier replay already sent this message). "
+            "File left in place. Find the webhook:msgraph session that delivery "
+            "started; to have the seat answer the email again, use --message-id "
+            "(a re-wake, which carries a fresh id).",
             status,
             request_id,
-            _ADAPTER_IDEMPOTENCY_TTL_S,
-            _ADAPTER_IDEMPOTENCY_TTL_S,
         )
         return 1
     if adapter_status in _DROPPED_STATUSES:

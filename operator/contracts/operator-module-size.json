@@ -21,7 +21,7 @@
     "operator/hermes-smd-overlay/plugins/hermes-smd-trust/__init__.py": 865,
     "operator/hermes-smd-overlay/plugins/hermes-smd-trust/enforce.py": 901,
     "operator/hermes-smd-overlay/plugins/hermes-smd-trust/outbound.py": 1102,
-    "operator/hermes-smd-overlay/plugins/hermes-smd-webhook-router/__init__.py": 752,
+    "operator/hermes-smd-overlay/plugins/hermes-smd-webhook-router/__init__.py": 750,
     "operator/hermes-smd-overlay/shared/heartbeat.py": 1604,
     "operator/hermes-smd-overlay/shared/ical.py": 508,
     "operator/hermes-smd-overlay/shared/record_store.py": 565,

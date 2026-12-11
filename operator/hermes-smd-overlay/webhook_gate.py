@@ -12,11 +12,12 @@ scheme bridge, dispatching per route slug (``_VERIFIERS``):
   public POST (vendor scheme)  ->  this gate (per-vendor verify)
                                ->  localhost:8644 (Hermes adapter, Generic verify)
 
-On the forward hop the gate signs the exact forwarded bytes with the adapter's
-generic HMAC V2 (``X-Webhook-Signature-V2`` over ``"<timestamp>.<body>"`` plus
-``X-Webhook-Timestamp``, same secret string; ``shared/forward_signature.py``) so
-the adapter re-verifies inside its replay window, and sets ``X-Request-ID`` to
-the Svix delivery id so the adapter's idempotency cache dedupes vendor retries. Only the gate is exposed publicly (Fly ``http_service`` points at
+On the forward hop the gate signs the exact forwarded bytes with Standard
+Webhooks (``webhook-id`` / ``webhook-timestamp`` / ``webhook-signature``, same
+secret string; ``shared/forward_signature.py``) so the adapter re-verifies
+inside its replay window, with ``webhook-id`` = the vendor's delivery id: the
+adapter keys the delivery on that signed id, so a vendor retry the gate re-signs
+is the same delivery. Only the gate is exposed publicly (Fly ``http_service`` points at
 ``GATE_PORT``); the gateway's 8644 stays loopback-reachable.
 
 Security posture: the gate is the deterministic auth boundary. A forged POST
@@ -199,7 +200,7 @@ def verify_smokeball_signature(
 # Gate-level replay guard for metadata-only schemes. ``RequestId`` is inside the
 # signed string, so only a signature-valid delivery reaches here; rejecting a
 # duplicate RequestId at the edge (before any forward / agent work) is
-# defense-in-depth atop the downstream adapter's X-Request-ID idempotency. This
+# defense-in-depth atop the downstream adapter's webhook-id idempotency. This
 # does NOT close first-arrival body forgery (the body is unsigned) — that is
 # bounded by the untrusted-body posture + the re-fetch handler.
 _REPLAY_TTL_SECONDS = SMOKEBALL_TIMESTAMP_TOLERANCE_SECONDS + 60
@@ -225,7 +226,7 @@ def _replay_record(request_id: str, now: float | None = None) -> None:
     Recording at verification, before the forward, turned the vendor's retry of
     a delivery we answered 503 (gateway still booting) into a 401 "replay": the
     one delivery that was never handled was the one we refused. Two concurrent
-    identical deliveries can both pass the check; the adapter's X-Request-ID
+    identical deliveries can both pass the check; the adapter's webhook-id
     idempotency dedupes those."""
     if not request_id:
         return
@@ -363,7 +364,7 @@ def _stamp_source(body: bytes, route: str, event_id: str = "") -> bytes:
     so it can only read the replay-protection event id from the BODY (top-level
     ``event_id``/``id``). Smokeball's payload carries no such field — its unique
     per-delivery id is the ``RequestId`` HEADER (which the gate consumed for the
-    signature and sets as ``X-Request-ID``). So the gate, the only place that knows
+    signature and forwards as ``webhook-id``). So the gate, the only place that knows
     that verified id, stamps it as top-level ``event_id`` when absent. Without it
     the router refuses to route ("missing event id required for replay protection")
     and the skill never fires (caught on the first real Smokeball matter.updated)."""
@@ -412,7 +413,7 @@ def _stamp_source(body: bytes, route: str, event_id: str = "") -> bytes:
 # ---- PER-VENDOR VERIFICATION DISPATCH ----------------------------------------
 # Each route adapter pulls ITS OWN headers, runs the vendor's verifier, and
 # returns ``(ok, request_id)`` — the request_id (the vendor's delivery id) flows
-# to ``X-Request-ID`` for the downstream adapter's idempotency dedupe. The
+# to the signed ``webhook-id`` for the downstream adapter's idempotency dedupe. The
 # pure crypto fns stay header-agnostic (unit-testable in isolation). A route with
 # no registered verifier is rejected (fail-closed) by the handler, which closes
 # the prior hole where any secret-bearing route fell through to Svix.
@@ -769,7 +770,7 @@ def _drive_agent_turn(
     BODY so the route prompt renders it into the turn's user_message, and the
     agent-side result-sink stores the completed turn's answer under it for us to
     collect). The correlation id is ALSO the Hermes delivery/dedup id
-    (X-Request-ID), so it MUST stay unique per call — which is why it cannot
+    (``webhook-id``), so it MUST stay unique per call — which is why it cannot
     double as the conversation key.
 
     Continuity is supplied in the overlay (see ``mcp_thread_store``): when the
@@ -1310,9 +1311,12 @@ class _Handler(BaseHTTPRequestHandler):
 
         Body: HandoffEnvelope JSON (see ss-console/src/lib/operator/mcp/webhook-transport.ts).
         Dispatches to the Hermes agent loop via the same internal loopback the Svix routes
-        use (HMAC V2 over the forwarded bytes with WEBHOOK_SECRET_MCP, so the adapter
+        use (Standard Webhooks over the forwarded bytes with WEBHOOK_SECRET_MCP, so the adapter
         re-verifies; ``shared/forward_signature.py``). WEBHOOK_SECRET_HANDOFF == WEBHOOK_SECRET_MCP so the adapter
-        satisfies its secret lookup. Returns 202 + {accepted, handoff_id} synchronously;
+        satisfies its secret lookup. The adapter keys the delivery on the signed
+        ``webhook-id`` (the handoff_id), so a console retry the gate re-signs is the
+        same delivery: the router plugin runs no replay check of its own for a
+        handoff. Returns 202 + {accepted, handoff_id} synchronously;
         the agent works the task async and reports via its authored output channels.
         """
         secret = os.environ.get("WEBHOOK_SECRET_MCP")
@@ -1539,9 +1543,9 @@ class _Handler(BaseHTTPRequestHandler):
         # forwarded bytes.
         body = _stamp_source(body, route, event_id=request_id)
 
-        # Forward to the Hermes adapter with the generic V2 headers it verifies
-        # (hex HMAC over "<timestamp>.<bytes>", same secret) + the Svix delivery
-        # id as the idempotency key so the adapter dedupes vendor retries.
+        # Forward to the Hermes adapter signed with Standard Webhooks (same
+        # secret), the vendor delivery id as the signed webhook-id: the adapter's
+        # idempotency key, so it dedupes vendor retries we re-sign.
         headers = forward_signature.forward_headers(
             body,
             secret,
