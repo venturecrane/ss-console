@@ -48,6 +48,7 @@ import hashlib
 import hmac
 import time
 import uuid
+from collections.abc import Mapping
 
 ID_HEADER = "webhook-id"
 TIMESTAMP_HEADER = "webhook-timestamp"
@@ -56,16 +57,47 @@ SIGNATURE_HEADER = "webhook-signature"
 _WHSEC_PREFIX = "whsec_"
 
 
+_SECRET_ENV_PREFIX = "WEBHOOK_SECRET_"
+
+
+class UnusableSecret(ValueError):
+    """A route secret the adapter refuses every signature under. The message
+    never carries the secret or any part of it."""
+
+
 def signing_key(secret: str) -> bytes:
     """The HMAC key the adapter derives from *secret*: the base64 decode of what
-    follows ``whsec_``, else the secret's raw bytes. A malformed ``whsec_`` value
-    raises ``ValueError``: the adapter refuses every signature under it."""
-    if secret.startswith(_WHSEC_PREFIX):
+    follows ``whsec_``, else the secret's raw bytes.
+
+    Raises :class:`UnusableSecret` where the adapter (``_validate_svix_signature``)
+    refuses every signature: a ``whsec_`` value that is not strict base64, or one
+    that decodes to an empty or all-NUL/whitespace key. The gate's own vendor
+    check decodes leniently, so such a secret passes vendor verification and is
+    first refused here; a caller answers 503, so the vendor retries rather than
+    the delivery being lost to a dropped connection."""
+    if not secret.startswith(_WHSEC_PREFIX):
+        return secret.encode("utf-8")
+    try:
+        key = base64.b64decode(secret.removeprefix(_WHSEC_PREFIX), validate=True)
+    except (binascii.Error, ValueError):
+        raise UnusableSecret("whsec_ secret is not strict base64") from None
+    if not key.strip(b"\x00 \t\r\n\x0b\x0c"):
+        raise UnusableSecret("whsec_ secret decodes to an empty key")
+    return key
+
+
+def unusable_route_secrets(environ: Mapping[str, str]) -> list[str]:
+    """The names (never the values) of the set ``WEBHOOK_SECRET_*`` variables
+    that cannot sign a forward: the gate checks them once at boot."""
+    names = []
+    for name, value in sorted(environ.items()):
+        if not (name.startswith(_SECRET_ENV_PREFIX) and value):
+            continue
         try:
-            return base64.b64decode(secret.removeprefix(_WHSEC_PREFIX), validate=True)
-        except (binascii.Error, ValueError) as exc:
-            raise ValueError("whsec_ secret is not valid base64") from exc
-    return secret.encode("utf-8")
+            signing_key(value)
+        except UnusableSecret:
+            names.append(name)
+    return names
 
 
 def expected_signature(secret: str, msg_id: str, timestamp: str, body: bytes) -> str:

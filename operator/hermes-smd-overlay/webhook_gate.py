@@ -779,7 +779,8 @@ def _drive_agent_turn(
     conversation; after the reply lands we append this exchange. The thread key
     is principal-namespaced, so a caller can only ever read/extend their own
     thread. Returns the stored payload (``{"answer": ...}``) or None on forward
-    failure / timeout.
+    failure / timeout; raises ``forward_signature.UnusableSecret`` when the route
+    secret cannot sign the hop, which each caller answers with 503 (retry).
     """
     secret = _route_secret(MCP_ROUTE)
     if not secret:
@@ -860,8 +861,12 @@ def _mcp_tools_call(req: dict, *, principal_subject: str) -> tuple[int, dict]:
     if thread_id is not None and not isinstance(thread_id, str):
         return 200, _rpc_err(req_id, _JSON_RPC_INVALID_PARAMS, "'thread_id' must be a string")
 
-    result = _drive_agent_turn(message, principal_subject=principal_subject, thread_id=thread_id)
-    if result is None:
+    try:
+        turn = _drive_agent_turn(message, principal_subject=principal_subject, thread_id=thread_id)
+    except forward_signature.UnusableSecret:
+        logger.error("mcp: route %s secret cannot sign the forward hop", MCP_ROUTE)
+        return 503, _rpc_err(req_id, _JSON_RPC_INTERNAL_ERROR, "Operator unavailable; retry later")
+    if turn is None:
         return 200, _rpc_ok(
             req_id,
             {
@@ -874,7 +879,7 @@ def _mcp_tools_call(req: dict, *, principal_subject: str) -> tuple[int, dict]:
                 "isError": True,
             },
         )
-    answer = result.get("answer")
+    answer = turn.get("answer")
     text = answer if isinstance(answer, str) else json.dumps(answer)
     return 200, _rpc_ok(req_id, {"content": [{"type": "text", "text": text}]})
 
@@ -887,7 +892,8 @@ def _mcp_turn(req: dict) -> tuple[int, dict]:
     ``(http_status, response_body)``. The ``principal_subject`` is asserted by the
     console (which authenticated the caller and enforced the grant kill-switch),
     so it is required and namespaces the conversation thread. 400 on a malformed
-    field, 504 on turn timeout, 200 ``{reply, thread_id}`` on success.
+    field, 504 on turn timeout, 503 (retry) when the route secret cannot sign the
+    forward hop, 200 ``{reply, thread_id}`` on success.
     """
     if not isinstance(req, dict):
         return 400, {"error": "invalid body"}
@@ -901,10 +907,14 @@ def _mcp_turn(req: dict) -> tuple[int, dict]:
     if thread_id is not None and not isinstance(thread_id, str):
         return 400, {"error": "thread_id must be a string"}
 
-    result = _drive_agent_turn(message, principal_subject=principal_subject, thread_id=thread_id)
-    if result is None:
+    try:
+        turn = _drive_agent_turn(message, principal_subject=principal_subject, thread_id=thread_id)
+    except forward_signature.UnusableSecret:
+        logger.error("mcp: route %s secret cannot sign the forward hop", MCP_ROUTE)
+        return 503, {"error": "operator unavailable", "retry": True}
+    if turn is None:
         return 504, {"error": "turn_timeout"}
-    answer = result.get("answer")
+    answer = turn.get("answer")
     reply = answer if isinstance(answer, str) else json.dumps(answer)
     return 200, {"reply": reply, "thread_id": thread_id}
 
@@ -986,7 +996,8 @@ def _mcp_dispatch(req: dict, *, principal_subject: str = "") -> tuple[int, dict 
 
     Returns ``(http_status, json_rpc_response | None)``. The ``initialized``
     notification gets 202 + no body (per JSON-RPC, a notification has no
-    response); every other method returns 200 + a JSON-RPC response object.
+    response); every other method returns 200 + a JSON-RPC response object, except
+    a ``tools/call`` whose route secret cannot sign the forward hop (503, retry).
 
     ``principal_subject`` is the authenticated caller, threaded to ``tools/call``
     so the conversation thread is namespaced to that identity. The unauthenticated
@@ -1024,24 +1035,38 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:  # route through logging
         logger.info("gate %s - " + fmt, self.address_string(), *args)
 
-    def _json(self, status: int, obj: dict) -> None:
-        data = json.dumps(obj).encode()
+    def _send_json_bytes(self, status: int, data: bytes, *, no_store: bool = False) -> None:
+        """Write one JSON response whose body is already encoded."""
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
+        if no_store:
+            self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
 
+    def _json(self, status: int, obj: dict) -> None:
+        self._send_json_bytes(status, json.dumps(obj).encode())
+
     def _json_nostore(self, status: int, obj: dict) -> None:
         """Like ``_json`` but with ``Cache-Control: no-store`` — runtime reads
         return tenant audit data that must never be cached by any proxy."""
-        data = json.dumps(obj).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+        self._send_json_bytes(status, json.dumps(obj).encode(), no_store=True)
+
+    def _read_json_object(self) -> dict | None:
+        """The request body as a JSON object (``{}`` when empty or not an
+        object). Answers 413 or 400 itself and returns None."""
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > _MAX_BODY_BYTES:
+            self._json(413, {"error": "payload too large"})
+            return None
+        raw = self.rfile.read(length) if length else b""
+        try:
+            req = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:  # noqa: BLE001
+            self._json(400, {"error": "invalid json"})
+            return None
+        return req if isinstance(req, dict) else {}
 
     def _html(self, status: int, body: str) -> None:
         data = body.encode()
@@ -1153,17 +1178,10 @@ class _Handler(BaseHTTPRequestHandler):
         ):
             self._json(401, {"error": "unauthorized"})
             return
-        length = int(self.headers.get("Content-Length") or 0)
-        if length > _MAX_BODY_BYTES:
-            self._json(413, {"error": "payload too large"})
+        req = self._read_json_object()
+        if req is None:
             return
-        raw = self.rfile.read(length) if length else b""
-        try:
-            req = json.loads(raw.decode("utf-8")) if raw else {}
-        except Exception:  # noqa: BLE001
-            self._json(400, {"error": "invalid json"})
-            return
-        status, body = _sticky_stop_clear(req if isinstance(req, dict) else {})
+        status, body = _sticky_stop_clear(req)
         self._json(status, body)
 
     def _handle_sticky_stop_set(self) -> None:
@@ -1187,17 +1205,10 @@ class _Handler(BaseHTTPRequestHandler):
         ):
             self._json(401, {"error": "unauthorized"})
             return
-        length = int(self.headers.get("Content-Length") or 0)
-        if length > _MAX_BODY_BYTES:
-            self._json(413, {"error": "payload too large"})
+        req = self._read_json_object()
+        if req is None:
             return
-        raw = self.rfile.read(length) if length else b""
-        try:
-            req = json.loads(raw.decode("utf-8")) if raw else {}
-        except Exception:  # noqa: BLE001
-            self._json(400, {"error": "invalid json"})
-            return
-        status, body = _sticky_stop_set(req if isinstance(req, dict) else {})
+        status, body = _sticky_stop_set(req)
         self._json(status, body)
 
     def _handle_entitlement_set(self) -> None:
@@ -1222,17 +1233,10 @@ class _Handler(BaseHTTPRequestHandler):
         ):
             self._json(401, {"error": "unauthorized"})
             return
-        length = int(self.headers.get("Content-Length") or 0)
-        if length > _MAX_BODY_BYTES:
-            self._json(413, {"error": "payload too large"})
+        req = self._read_json_object()
+        if req is None:
             return
-        raw = self.rfile.read(length) if length else b""
-        try:
-            req = json.loads(raw.decode("utf-8")) if raw else {}
-        except Exception:  # noqa: BLE001
-            self._json(400, {"error": "invalid json"})
-            return
-        status, body = _entitlement_set(req if isinstance(req, dict) else {})
+        status, body = _entitlement_set(req)
         self._json(status, body)
 
     def _handle_mcp_turn(self) -> None:
@@ -1368,9 +1372,10 @@ class _Handler(BaseHTTPRequestHandler):
 
         # Stamp provenance (source = handoff) and forward to Hermes adapter.
         body = _stamp_source(raw, HANDOFF_ROUTE)
-        headers = forward_signature.forward_headers(body, secret, request_id=handoff_id[:64])
         conn = http.client.HTTPConnection(GATEWAY_HOST, GATEWAY_PORT, timeout=30)
         try:
+            # Inside the try: an unusable route secret answers 503 (retry), not a drop.
+            headers = forward_signature.forward_headers(body, secret, request_id=handoff_id[:64])
             conn.request("POST", f"/webhooks/{HANDOFF_ROUTE}", body=body, headers=headers)
             resp = conn.getresponse()
             resp.read()  # drain; we do not proxy the body
@@ -1385,7 +1390,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self._json(503, {"error": "gateway error", "retry": True})
                 return
         except Exception as exc:
-            logger.error("gate: handoff forward failed: %s", exc)
+            logger.error("gate: forward on route %s failed: %s", HANDOFF_ROUTE, exc)
             self._json(503, {"error": "gateway unavailable", "retry": True})
             return
         finally:
@@ -1546,16 +1551,20 @@ class _Handler(BaseHTTPRequestHandler):
         # Forward to the Hermes adapter signed with Standard Webhooks (same
         # secret), the vendor delivery id as the signed webhook-id: the adapter's
         # idempotency key, so it dedupes vendor retries we re-sign.
-        headers = forward_signature.forward_headers(
-            body,
-            secret,
-            request_id=request_id,
-            content_type=self.headers.get("Content-Type", "application/json"),
-        )
         # Forward over a fixed loopback host:port (http.client, not a dynamic
         # URL) — route is charset-validated above and only forms the path.
         conn = http.client.HTTPConnection(GATEWAY_HOST, GATEWAY_PORT, timeout=30)
         try:
+            # Signed inside the try: a route secret that cannot sign the hop
+            # (forward_signature.UnusableSecret, a whsec_ value the vendor check
+            # decoded leniently) answers 503 below, so the vendor retries rather
+            # than losing the delivery to a dropped connection.
+            headers = forward_signature.forward_headers(
+                body,
+                secret,
+                request_id=request_id,
+                content_type=self.headers.get("Content-Type", "application/json"),
+            )
             conn.request("POST", f"/webhooks/{route}", body=body, headers=headers)
             resp = conn.getresponse()
             payload = resp.read()
@@ -1566,8 +1575,8 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
-        except Exception as exc:  # gateway down / cold-start race
-            logger.error("gate: forward failed: %s", exc)
+        except Exception as exc:  # gateway down / cold-start race / unusable secret
+            logger.error("gate: forward on route %s failed: %s", route, exc)
             # 503 invites a vendor retry while the gateway finishes booting.
             self._json(503, {"error": "gateway unavailable", "retry": True})
         finally:
@@ -1622,6 +1631,10 @@ def main() -> int:
     port = int(os.environ.get("WEBHOOK_GATE_PORT", DEFAULT_GATE_PORT))
     assert svix_self_check(), "webhook-gate Svix self-check failed"
     assert smokeball_self_check(), "webhook-gate Smokeball self-check failed"
+    # Names only, never values: a route whose secret cannot sign the forward hop
+    # answers 503 on every delivery until the secret is fixed.
+    for name in forward_signature.unusable_route_secrets(os.environ):
+        logger.critical("gate: %s cannot sign the forward hop; its route answers 503", name)
     httpd = ThreadingHTTPServer(("0.0.0.0", port), _Handler)
     logger.info(
         "webhook-gate listening on 0.0.0.0:%d -> %s:%d (HMAC self-check ok)",

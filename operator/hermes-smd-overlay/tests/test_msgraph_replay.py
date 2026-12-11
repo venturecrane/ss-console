@@ -247,7 +247,11 @@ def test_replay_duplicate_200_from_the_real_forward_is_not_a_delivery(
     assert rc == 1
     assert letter.exists()
     assert not letter.with_suffix(".json.replayed").exists()
-    assert "duplicate" in caplog.text and "NOT delivered" in caplog.text
+    # Already delivered under this id (the earlier attempt may have committed with
+    # its answer lost): the message says so and steers to that session first.
+    assert "already delivered under this id" in caplog.text
+    assert "started no turn" in caplog.text and "before re-waking" in caplog.text
+    assert "NOT delivered" not in caplog.text
     # The adapter keys the delivery on the signed webhook-id: the poller's id for
     # this message, so a replay of mail that did get through answers duplicate.
     rid = hashlib.sha256(b"m1").hexdigest()

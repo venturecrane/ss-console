@@ -60,7 +60,8 @@ _SIGNING_SECRET_ENV = "WEBHOOK_SECRET_MSGRAPH"
 #: 2xx answers from the adapter that mean it did NOT start a turn. ``duplicate``
 #: is a delivery already committed under the same ``webhook-id`` (HTTP 200, hermes
 #: ``gateway/platforms/webhook_ingress.py`` ``_webhook_retry``); ``ignored`` is an event/filter/script
-#: drop (HTTP 200). Neither is a delivery.
+#: drop (HTTP 200). Neither starts a turn: a duplicate's turn, if any, was started
+#: by the earlier delivery under the same id.
 _DROPPED_STATUSES = frozenset({"duplicate", "ignored"})
 
 #: How long a re-wake waits for its turn to start. The adapter answers before
@@ -253,8 +254,8 @@ def replay(
 
     ``forward_fn`` returns ``(status, response_body)``; the body is read because
     the adapter answers HTTP 200 ``{"status":"duplicate"}`` for a delivery already
-    committed under the same ``webhook-id``, which dropped the replay rather than
-    delivering it."""
+    committed under the same ``webhook-id``: this replay starts no turn, because that
+    earlier delivery (the poller's, or an attempt whose answer was lost) already did."""
     try:
         with open(path, encoding="utf-8") as fh:
             letter = json.load(fh)
@@ -292,12 +293,12 @@ def replay(
     adapter_status = _adapter_status(payload)
     if adapter_status == "duplicate":
         logger.error(
-            "replay: NOT delivered. The adapter answered HTTP %d status=duplicate: a "
-            "delivery under webhook-id %s is already committed in its admission "
-            "ledger (the poller or an earlier replay already sent this message). "
-            "File left in place. Find the webhook:msgraph session that delivery "
-            "started; to have the seat answer the email again, use --message-id "
-            "(a re-wake, which carries a fresh id).",
+            "replay: already delivered under this id. The adapter answered HTTP %d "
+            "status=duplicate: webhook-id %s is committed in its admission ledger "
+            "(the poller, or an earlier attempt whose answer was lost, delivered it). "
+            "This replay started no turn; file left in place. Find that delivery's "
+            "webhook:msgraph session before re-waking with --message-id (a re-wake "
+            "carries a fresh id and answers the email again).",
             status,
             request_id,
         )
