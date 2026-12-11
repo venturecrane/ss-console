@@ -103,7 +103,7 @@ OWNED = frozenset({"smd_resume", "smd_fix", "smd_hand", "smd_check", "smd_reques
 ENDED = {"DRAFTING_JOB_HELD": "held", "DRAFTING_JOB_FAILED": "failed"}
 #: A job still waiting this long after its last state row is the work runner's to take.
 QUEUED_MINUTES = 3
-#: How far back a workspace with the work runner on is read: a job the runner asked the firm about
+#: How far back a workspace with the work runner on is read: a job held for SMD on its kind's question
 #: waits on the seat up to the question's deadline (workrunner/core/waits.py WAIT_S, 7 days), and
 #: is offered again only while its SUBMITTED row is inside the read. A day more covers the edge.
 QUEUED_WINDOW_HOURS = 8 * 24

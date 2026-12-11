@@ -70,19 +70,3 @@ build_client_from_env().add_file_version(
     mid, fid, data, expected_version=version, expected_folder=folder, expected_name=name)
 print("@@SEAT@@" + json.dumps({"ok": True}))
 """
-
-#: The request email's Graph id by its internetMessageId, read only. The index keeps the Graph id as
-#: ``vendor_message_id``, the column note_by_smd's own ``--recent`` lists as the Graph id.
-GRAPH_ID_SCRIPT = """
-import json, sqlite3, sys
-db, ref = sys.argv[1:3]
-try:
-    c = sqlite3.connect("file:" + db + "?mode=ro", uri=True, timeout=5.0)
-    row = c.execute(
-        "SELECT vendor_message_id FROM requests WHERE internet_message_id = ? AND internet_message_id != '' "
-        "ORDER BY received_at DESC LIMIT 1", (ref,)).fetchone()
-except sqlite3.Error:
-    print("@@SEAT@@" + json.dumps({"ok": False, "error": "index_unreadable"}))
-    raise SystemExit
-print("@@SEAT@@" + json.dumps({"ok": True, "graph_id": str(row[0] or "") if row else ""}))
-"""

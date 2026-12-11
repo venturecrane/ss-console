@@ -24,18 +24,15 @@ job of a kind whose lane proof is absent waits QUEUED on the seat, unrun
    waiting, and returns the ending as a code for the claim
    (bin/ops-finisher-claim end), which the tick mails to team@ and the hourly
    check shows;
-5. a job waiting on the firm (the kind asked its declared question) asks it
-   itself, once: the kind's words exactly as the runner composes its
-   ``need_something`` message (workrunner/core/responses.py), sent as an SMD
-   note in the requester's own thread through the seat's dry run and digest
-   (seat_calls ``ask``). Asked, it ends ``asked_firm:<code>``; any failure to
-   ask sends nothing more and ends ``needs_firm:<code>``, for SMD to ask. A
-   later run of a job asked ``example_needed`` reads the firm's library first,
-   before the matter: still no base and example, it ends ``asked_firm`` again
-   and sends nothing; both there, it answers the open question through the
-   runner's own signal (workrunner/core/signals.py ``answer``) and the job goes
-   on. The other questions are answered in the thread, which nothing carries
-   back yet, so they wait for SMD.
+5. a job waiting on a question its kind declares (the runner's open wait, ``served_missing``,
+   ``which_set``, ``witness_needed``, ``question_needed``, ``example_needed`` and the like) never
+   asks the firm (no client loops: any message we cause in the attorney's thread asks nothing, and
+   the next thing he gets is the deliverable): it ends ``needs_smd:<code>``, mailed to SMD once,
+   nothing filed or sent, the seat job left waiting. A later run reads the open wait before the
+   matter and sends nothing: still waiting, it ends ``needs_smd:<code>`` again without running; a
+   job held ``example_needed`` reads the firm's library first, and once it holds a base and an
+   example the open question is answered through the runner's own signal (workrunner/core/
+   signals.py ``answer``) and the job goes on.
 6. a kind whose firm library holds no base and no finished example never asks
    the firm (no client loops): the kind holds before any paid work
    (``library_empty``, packs/law_ca/documents/job.py) and the job ends
@@ -75,7 +72,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from workrunner.core import intake, responses, signals, spend, store, work
+from workrunner.core import intake, signals, spend, store, work
 from workrunner.core.registry import Registry
 from workrunner.core.runner import Runner
 from workrunner.core.runtime import Runtime
@@ -116,7 +113,7 @@ WALL_S = int(os.environ.get("OPS_WORKRUNNER_WALL_SECONDS") or 25200)
 DELIVER_MARGIN_S = 1800
 #: When this process started: the runner's deadline counts from here, not from the end of the pulls.
 STARTED = time.monotonic()
-#: The one question a later run can see answered without the firm's reply: the library holds it.
+#: The one question a later run can see answered by itself: SMD stocks the firm's library.
 LIBRARY_QUESTION = "example_needed"
 #: A kind with no base and no example in the firm's library: held for SMD, never asked (documents/job.py).
 LIBRARY_EMPTY = "library_empty"
@@ -260,7 +257,7 @@ def ending(conn: Any, job_id: int, first_marker: str | None = None) -> str:
         "SELECT stop_code, tried FROM help_requests WHERE job_id = ? AND state = 'open'", (job_id,)
     ).fetchone()
     if wait is not None:
-        return f"needs_firm:{wait[0]}"
+        return f"needs_smd:{wait[0]}"  # a question the kind declares: held for SMD, never asked of the firm
     if helped is not None and CREDENTIAL_IN_OUTPUT in str(helped[1] or ""):
         # A run's output held a credential: nothing of it came back. Named, so the held claim's mail says so.
         return f"help_{CREDENTIAL_IN_OUTPUT}"
@@ -284,42 +281,6 @@ def open_wait(home: Path, job_id: str) -> tuple[int, int, str, float] | None:
     finally:
         st.conn.close()
     return None if row is None else (int(row[0]), int(row[1]), str(row[2]), float(row[3]))
-
-
-def ask_firm(seat: SeatCall, home: Path, job: dict[str, Any], kind: str) -> str:
-    """Ask the open question in the requester's thread, once. ``asked_firm:<code>``, else ``needs_firm:<code>``."""
-    waiting = open_wait(home, str(job["job_id"]))
-    if waiting is None:
-        return "needs_firm:none"
-    _, wait_id, code, _ = waiting
-    marks = home / "asked.json"
-    asked = json.loads(marks.read_text()) if marks.exists() else {}
-    if f"{code}:{wait_id}" in asked:
-        return f"asked_firm:{code}"
-    kind_def = Registry([PACK_KINDS]).get(kind)
-    ref = str(job.get("message_ref") or "")
-    if kind_def is None or code not in kind_def.decl.questions or not ref:
-        return f"needs_firm:{code}"  # not the kind's own question, or no thread to ask it in
-    decl = kind_def.decl
-    ask = {
-        "job": str(job["job_id"]),
-        "request_ref": ref,
-        "text": responses.NEED_PREFIX + responses.question_text(decl, code),
-        "approved_by": f"work runner, fixed question {code} of {decl.kind} v{decl.version}",
-    }
-    dry = seat("ask", {**ask, "confirm": None})
-    if not dry.get("ok") or not dry.get("digest"):
-        return f"needs_firm:{code}"
-    live = seat("ask", {**ask, "confirm": dry["digest"]})
-    if not live.get("ok"):
-        # The note may be recorded on the seat though the call's answer was lost (an ssh timeout): the
-        # same confirm again answers "already recorded" then, so the firm is never asked twice.
-        live = seat("ask", {**ask, "confirm": dry["digest"]})
-    if not live.get("ok"):
-        return f"needs_firm:{code}"
-    asked[f"{code}:{wait_id}"] = {"at": time.time(), "asked": live.get("asked")}
-    marks.write_text(json.dumps(asked, indent=1))
-    return f"asked_firm:{code}"
 
 
 def example_arrived(seat: SeatCall, job: dict[str, Any], inputs: Path) -> bool:
@@ -366,18 +327,18 @@ def answer_wait(home: Path, job_id: str, runner_job: int, wait_id: int, state_di
         st.conn.close()
 
 
-def picked_up(seat: SeatCall, home: Path, job: dict[str, Any]) -> str | None:
-    """A job this driver already asked: ``asked_firm:<code>`` while it still waits on the firm, or None
-    to run it (not asked, or its example arrived and the question was answered)."""
+def held_for_smd(seat: SeatCall, home: Path, job: dict[str, Any]) -> str | None:
+    """A job held on an open question: ``needs_smd:<code>`` while it still waits, nothing run or sent, or
+    None to run it (no open question; past its deadline, which only the runner's own tick ends; or held
+    ``example_needed`` and the firm's library now holds a base and an example, answered here)."""
     waiting = open_wait(home, str(job["job_id"]))
-    marks = home / "asked.json"
-    if waiting is None or not marks.exists():
+    if waiting is None:
         return None
     runner_job, wait_id, code, deadline = waiting
-    if f"{code}:{wait_id}" not in json.loads(marks.read_text()) or time.time() >= deadline:
-        return None  # not asked yet; or past its deadline, which only the runner's own tick ends
+    if time.time() >= deadline:
+        return None
     if code != LIBRARY_QUESTION or not example_arrived(seat, job, home / "inputs"):
-        return f"asked_firm:{code}"
+        return f"needs_smd:{code}"
     answer_wait(home, str(job["job_id"]), runner_job, wait_id)
     return None
 
@@ -458,9 +419,9 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
     if unbuilt([klass]):
         return f"kind_not_built:{klass}"  # switched on with no kind in the pack: held and mailed, never skipped
     kind = KIND_OF[klass]
-    waiting = picked_up(seat, home, job)
-    if waiting is not None:
-        return waiting  # still waiting on the firm: the library was read, and nothing else
+    held = held_for_smd(seat, home, job)
+    if held is not None:
+        return held  # still held for SMD: the library was read, and nothing else
     laid = lay_out(seat, job, home / "inputs")
     if not laid["ok"]:
         return str(laid.get("error") or "inputs_not_pulled")  # a revision that cannot be laid out names why
@@ -478,8 +439,6 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
         end = run_runner(home, kind, job, doorway, make_worker(), cap_usd)
     except ValueError:
         return f"kind_refused_inputs:{kind}"  # the kind does not take these inputs (a revision it was not built for)
-    if end.startswith("needs_firm:"):
-        return ask_firm(seat, home, job, kind)
     if end == f"help_{LIBRARY_EMPTY}":
         return f"needs_smd:{LIBRARY_EMPTY}"  # held for SMD, the firm sent nothing (point 6 above)
     if end != "finished":

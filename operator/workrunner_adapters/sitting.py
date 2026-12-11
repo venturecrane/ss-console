@@ -218,10 +218,9 @@ def after(s: Sitting, end: str) -> str:
     if end == "help_usage_limit":
         # The frame's own stop after usage limits in a row: held for SMD like the other waits, one email.
         return "needs_smd:usage_limit"
-    if end.startswith("needs_firm:"):
-        # Never asked of the firm: held for SMD, one email, the same ending every sitting until the cause is
-        # gone. The seat keeps its last progress note; the code is in this ending only.
-        return f"needs_smd:{end.split(':', 1)[1]}"
+    # A question the kind declares comes back ``needs_smd:<code>`` (seat_job.ending): never asked of the firm,
+    # held for SMD, one email, the same ending every sitting until the cause is gone. The seat keeps its
+    # last progress note; the code is in this ending only.
     if end.startswith("could_not_"):
         # A true could-not (a stop the kind declares, nothing to work from): the seat row ends failed.
         s.seat(f"{s.lane}_end", {"job": s.job_id, "code": end_code(end), "cents": s.cents()})
