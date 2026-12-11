@@ -98,6 +98,8 @@ ACCOUNT_REFUSED = re.compile(
 )
 #: The walled wrapper's own first word when the run's output held a credential: nothing was copied back.
 CREDENTIAL_IN_OUTPUT = "CREDENTIAL_IN_OUTPUT"
+#: What a wrapper that takes a run's model answers to ``--takes-model`` (bin/workrunner-agent).
+TAKES_MODEL = "TAKES_MODEL"
 #: The walled wrapper's own first word when it refused for want of the account's token (exit 2, nothing run).
 NO_SUBSCRIPTION = "NO_SUBSCRIPTION"
 #: The no-network runner: a fixed script that runs one of ``BASH_OFFLINE`` in a new user and network
@@ -175,6 +177,7 @@ def default_command(task: WorkTask) -> list[str]:
         "--restricted",
         "--strict-mcp-config",
         "--no-session-persistence",
+        *named_model(task),
         "--allowedTools",
         *allowed,
         "--add-dir",
@@ -183,19 +186,34 @@ def default_command(task: WorkTask) -> list[str]:
     ]
 
 
+def named_model(task: WorkTask) -> list[str]:
+    """``--model <name>`` when the task names the model its run is on (documents/models.py), else nothing: the
+    program's own choice, as every run before 2026-12-11."""
+    model = task.get("model")
+    return ["--model", str(model)] if model else []
+
+
+def _walled_model(task: WorkTask) -> list[str]:
+    """The wrapper's optional fifth argument: the model, when the task names one (bin/workrunner-agent)."""
+    model = task.get("model")
+    return [str(model)] if model else []
+
+
 def metered_walled_command(task: WorkTask) -> list[str]:
     """The command line of the metered wrapper: the agent on the client's own key, under the run's dollar
     budget. A client workspace's wrapper answers this way (2026-12-11: it reads the key itself, as root); so
     did every wrapper before 2026-12-07 (the key handed through sudo)."""
     budget = budget_usd(task, WALLED_MAX_USD)
-    return [*WALLED_AGENT, task["inputs_dir"], task["out_dir"], f"{budget:.2f}", str(task["limits"]["timeout_s"])]
+    timeout = str(task["limits"]["timeout_s"])
+    return [*WALLED_AGENT, task["inputs_dir"], task["out_dir"], f"{budget:.2f}", timeout, *_walled_model(task)]
 
 
 def walled_command(task: WorkTask, account: str) -> list[str]:
     """The agent as the finisher user on subscription ``account``, through the root wrapper that copies
     its folders in and out. No dollar budget: the run is bounded by its wall clock, its turn cap and the
     account's usage limit."""
-    return [*WALLED_AGENT, task["inputs_dir"], task["out_dir"], account, str(task["limits"]["timeout_s"])]
+    timeout = str(task["limits"]["timeout_s"])
+    return [*WALLED_AGENT, task["inputs_dir"], task["out_dir"], account, timeout, *_walled_model(task)]
 
 
 #: Written in a brief where a result file's path goes: the prompt puts the run's own out folder there, so the
@@ -402,6 +420,21 @@ class WalledWorker(CliWorker):
     def __init__(self, *, accounts: Accounts | None = None, deadline: float | None = None) -> None:
         super().__init__(grace_s=WALLED_GRACE_S, accounts=accounts, offline=WALLED_OFFLINE, deadline=deadline)
         self._wall: str | None = SUBSCRIPTION if accounts is not None else None
+        self._takes_model: bool | None = None
+
+    def takes_model(self) -> bool:
+        """Whether the installed wrapper takes a run's model (its fifth argument): asked once. The runner's code
+        comes from main's checkout and the wrapper from the image, so a wrapper older than the model setting
+        is given no model rather than refused (its run is on the program's own choice, as before)."""
+        if self._takes_model is None:
+            try:
+                said = subprocess.run(  # noqa: S603 - the root wrapper through its one sudo rule; no shell
+                    [*WALLED_AGENT, "--takes-model"], capture_output=True, text=True, timeout=60, check=False
+                )
+                self._takes_model = said.returncode == 0 and TAKES_MODEL in said.stdout
+            except (OSError, subprocess.TimeoutExpired):
+                return False  # not kept: the next run asks again
+        return self._takes_model
 
     def wall(self) -> str:
         """What the installed wrapper is: asked once, and once more when it gives no answer. A wrapper that
@@ -429,6 +462,8 @@ class WalledWorker(CliWorker):
         return self.wall() == METERED
 
     def argv(self, task: WorkTask, account: str | None = None) -> Sequence[str]:
+        if task.get("model") and not self.takes_model():
+            task = cast(WorkTask, {k: v for k, v in task.items() if k != "model"})
         if account is not None:
             return walled_command(task, account)
         if self.wall() == METERED:

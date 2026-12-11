@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -76,6 +77,23 @@ CEILING = "ceiling"
 # key in its space.
 SECOND_RUN = "second_run"
 SECOND_KEY = "second-"
+#: A model's name or alias as the agent program takes one (its ``--model``).
+MODEL_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-]{0,63}$")
+
+
+def _request(
+    brief: str, reads: list[Any], timeout_s: int, max_cost_micros: int | None, model: str | None
+) -> dict[str, Any]:
+    """A work run's request as it is hashed and settled. The ceiling and the model are in it only when given,
+    so a run asked without them hashes as it always did and still replays."""
+    request: dict[str, Any] = {"brief": brief, "reads": reads, "timeout_s": int(timeout_s)}
+    if max_cost_micros is not None:
+        request["max_cost_micros"] = int(max_cost_micros)
+    if model is not None:
+        if not MODEL_NAME.match(str(model)):
+            raise CtxRefused("a work run's model is a model's name or alias: letters, digits, dots and dashes")
+        request["model"] = str(model)
+    return request
 
 
 def keeps(reply: ModelReply) -> bool:
@@ -92,15 +110,13 @@ def ctx_work(
     reads: list[Any],
     timeout_s: int,
     max_cost_micros: int | None = None,
+    model: str | None = None,
 ) -> dict[str, Any]:
     if max_cost_micros is not None and (isinstance(max_cost_micros, bool) or int(max_cost_micros) <= 0):
         raise CtxRefused("a work run's ceiling is a positive number of micros")
     if call_key.startswith(SECOND_KEY):
         raise CtxRefused(f"a work run's key may not start {SECOND_KEY!r}: those are the runner's own")
-    request: dict[str, Any] = {"brief": brief, "reads": reads, "timeout_s": int(timeout_s)}
-    if max_cost_micros is not None:
-        # Only when given, so a run asked without one hashes as it always did and still replays.
-        request["max_cost_micros"] = int(max_cost_micros)
+    request = _request(brief, reads, timeout_s, max_cost_micros, model)
 
     def price() -> int:
         if not metered(rt.ports.worker):
@@ -484,6 +500,8 @@ def _run_in(
             "budget_micros": _budget(rt, run, request, reserved),
         },
     }
+    if request.get("model"):
+        task["model"] = str(request["model"])
     reply = rt.ports.worker.run(idem_key, task)
     # A run that came back is paid for and is settled whatever its files are: one that cannot be kept
     # is named in the reply for the kind to act on. Raising here lost three finished runs' replies and

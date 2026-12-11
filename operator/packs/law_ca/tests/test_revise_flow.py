@@ -113,7 +113,7 @@ class Ctx:
         assert ref["size"] <= MAX_KEPT_BYTES
         return self.blobs[ref["sha256"]]
 
-    def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int) -> dict[str, Any]:
+    def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int, **_: Any) -> dict[str, Any]:
         self.calls.append(call_key)
         self.briefs[call_key] = brief
         self.work_reads[call_key] = reads

@@ -16,6 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from packs.law_ca.discovery.briefs import NOT_READ, READING
+from packs.law_ca.documents.prepared import CHECK_INPUTS, DRAFT_INPUTS
 
 #: What the checker of any of these kinds may name; anything else is kept as unclassified.
 CHECKER_CODES = (
@@ -47,9 +48,10 @@ You are making a first draft of a {words} for a law firm, as a careful paralegal
 
 The firm's request, in the requester's own words: {ask}
 {answers}
-Your inputs folder holds matter/ (every file on the matter), base/ (the firm's base document), examples/
-(the firm's finished documents; a file's name says whose it is and what kind: {examples}) and rules.txt (the
-firm's recorded rules, numbered).
+Your inputs folder holds base/ (the firm's base document), examples/ (the firm's finished documents; a
+file's name says whose it is and what kind: {examples}), rules.txt (the firm's recorded rules, numbered) and
+the matter, prepared by code:
+{matter}
 {not_read}
 
 {reading}
@@ -81,8 +83,9 @@ documents are in your inputs folder under earlier/. Write them again, fixing eve
 CHECK = """\
 You are checking a first draft of a {words} for a law firm, independently of whoever wrote it.
 
-Your inputs folder holds matter/, base/, examples/ (the firm's finished documents: {examples}), rules.txt
-(the firm's recorded rules, numbered) and draft/: {documents}
+Your inputs folder holds base/, examples/ (the firm's finished documents: {examples}), rules.txt (the firm's
+recorded rules, numbered), draft/: {documents}, and of the matter:
+{matter}
 
 {reading}
 
@@ -136,6 +139,7 @@ def draft(
         stops=_stops(kind),
         findings=found,
         examples=_named(examples),
+        matter=DRAFT_INPUTS,
     )
 
 
@@ -151,8 +155,9 @@ Code read from the request that it asks to change these parts, and only these. E
 has it now:
 {targets}
 
-Your inputs folder holds matter/ (every file on the matter), rules.txt (the firm's recorded rules,
-numbered) and delivered/ (the documents as the firm has them; read them, never write them).
+Your inputs folder holds rules.txt (the firm's recorded rules, numbered), delivered/ (the documents as the
+firm has them; read them, never write them) and the matter, prepared by code:
+{matter}
 {not_read}
 
 {reading}
@@ -206,8 +211,8 @@ yours to judge.
 
 The firm's request, in the requester's own words: {ask}
 
-Your inputs folder holds matter/ (every file on the matter) and rules.txt (the firm's recorded rules,
-numbered).
+Your inputs folder holds rules.txt (the firm's recorded rules, numbered) and, of the matter, text/: the text
+of each matter file a change cites, page by page.
 
 {reading}
 
@@ -259,6 +264,7 @@ def propose(
         exhibits=PROPOSE_EXHIBITS if exhibits else "",
         whole=PROPOSE_WHOLE if whole else "",
         again=AGAIN.format(lines=lines) if again else "",
+        matter=DRAFT_INPUTS,
     )
 
 
@@ -282,4 +288,5 @@ def check(kind: Kind, *, documents: list[dict[str, object]], examples: list[str]
         codes=", ".join(CHECKER_CODES),
         also=also,
         examples=_named(examples),
+        matter=CHECK_INPUTS,
     )
