@@ -19,16 +19,25 @@ machine that holds no client papers):
 
 ``WalledWorker``: on a client workspace the agent runs the way the finisher
 does, through ``sudo -n /opt/ops/bin/workrunner-agent`` (ops-machine/bin): as
-the unix user ``finisher``, on SMD's Claude subscription (one of the Machine's
-lettered accounts, named on the command line; the wrapper hands the agent that
-account's token and never an API key), with the finisher's proven flags (print
-mode, ``--permission-mode default`` with path-scoped allow-lists, the
-finisher's settings), under the wrapper's own wall clock and turn cap. It is
-bounded by those and by the account's usage limit, never by dollars: its runs
-are ``metered = False`` and the runner settles them at 0 (workrunner/ports/
-worker.py). With no account the wrapper holds a token for, nothing is started
-and the reply is ``no_subscription``: the job waits on SMD, never runs on the
-client's metered key. That wrapper runs as root, which this process cannot
+the unix user ``finisher``, with the finisher's proven flags (print mode,
+``--permission-mode default`` with path-scoped allow-lists, the finisher's
+settings), under the wrapper's own wall clock and turn cap. Which credential it
+runs on is the installed wrapper's, read from ``--accounts``
+(``WallAccounts.probe_wall``):
+
+- a client workspace (the Captain, 2026-12-11: "yes, move the workspace to API
+  billing"): the wrapper answers with its metered usage line, so the run is
+  ``metered``: the runner reserves from the job's cap, passes the run's own
+  spending bound as a dollar budget (``metered_walled_command``, at most
+  ``WALLED_MAX_USD``), the wrapper runs the agent on the client's own key under
+  ``--max-budget-usd`` and the run's reported cost is counted;
+- a Machine with no client key: SMD's Claude subscription (one of the
+  Machine's lettered accounts, named on the command line; the wrapper hands the
+  agent that account's token and never an API key), bounded by the clock, the
+  turns and the account's usage limit, never by dollars: its runs are
+  ``metered = False`` and the runner settles them at 0 (workrunner/ports/
+  worker.py). With no account the wrapper holds a token for, nothing is started
+  and the reply is ``no_subscription``. That wrapper runs as root, which this process cannot
 kill, so its own wall clock is the one that ends a run; this side waits
 ``WALLED_GRACE_S`` longer.
 
@@ -175,9 +184,9 @@ def default_command(task: WorkTask) -> list[str]:
 
 
 def metered_walled_command(task: WorkTask) -> list[str]:
-    """The command line of the wrapper an image from before 2026-12-07 installed: the agent on the client's
-    metered key (handed through sudo), under the dollar budget the runner reserved. Used only while that is
-    the installed wrapper (``WalledWorker``); it goes with the image."""
+    """The command line of the metered wrapper: the agent on the client's own key, under the run's dollar
+    budget. A client workspace's wrapper answers this way (2026-12-11: it reads the key itself, as root); so
+    did every wrapper before 2026-12-07 (the key handed through sudo)."""
     budget = budget_usd(task, WALLED_MAX_USD)
     return [*WALLED_AGENT, task["inputs_dir"], task["out_dir"], f"{budget:.2f}", str(task["limits"]["timeout_s"])]
 
@@ -376,13 +385,13 @@ class WalledWorker(CliWorker):
     The installed wrapper is asked once, at the first question about a run and never when the worker is
     made (``WallAccounts.probe_wall``):
 
-    - the subscription wrapper: the agent runs on the Machine's subscription accounts and on nothing else.
-      Its runs bill no metered key (``metered`` is False: the runner reserves nothing and settles each at
-      0). With no account it holds a token for, nothing is started and the reply is ``no_subscription``:
-      the job waits on SMD, never a fall-back to the client's key;
-    - the wrapper of an image from before the subscription path: the agent runs exactly as it did, on the
-      client's key through sudo and metered, with one line in the run's log saying so. So a firm's request
-      never waits on the order SMD releases an image in;
+    - the metered wrapper: a client workspace's (since 2026-12-11), or an image's from before 2026-12-07.
+      The agent runs on the client's own key, metered: the runner reserves from the job's cap and the run
+      is given a dollar budget and its cost counted, with one line in the run's log saying so;
+    - the subscription wrapper (a Machine with no client key): the agent runs on the Machine's
+      subscription accounts and on nothing else. Its runs bill no metered key (``metered`` is False: the
+      runner reserves nothing and settles each at 0). With no account it holds a token for, nothing is
+      started and the reply is ``no_subscription``: the job waits on SMD, never a fall-back to a key;
     - neither answered, twice: nothing is started (``worker_unavailable``); the sitting ends to be taken
       again, and the next run asks again.
 
@@ -408,15 +417,15 @@ class WalledWorker(CliWorker):
         self._wall, self.accounts = wall, accounts
         if wall == METERED:
             print(
-                "workrunner-agent: this workspace's image has the metered wrapper, so the agent runs on the "
-                "firm's key as before; the image with the subscription wrapper moves it onto the subscription",
+                "workrunner-agent: the metered wrapper: the agent runs on the firm's own key, under a dollar budget from "
+                "the job's cap",
                 file=sys.stderr,
             )
         return wall
 
     @property
     def metered(self) -> bool:  # type: ignore[override]
-        """Whether its runs bill a metered key: only on the pre-subscription wrapper."""
+        """Whether its runs bill a metered key: on the metered wrapper (a client workspace's)."""
         return self.wall() == METERED
 
     def argv(self, task: WorkTask, account: str | None = None) -> Sequence[str]:
@@ -442,8 +451,9 @@ class WalledWorker(CliWorker):
 
 
 def walled(deadline: float | None = None, accounts: Accounts | None = None) -> WalledWorker:
-    """The worker a client workspace runs: the walled agent on the Machine's subscription accounts, waited
-    on past its own wall clock, each run held to the time left before ``deadline``."""
+    """The worker a client workspace runs: the walled agent on the credential its installed wrapper names
+    (the client's own key on a client workspace), waited on past its own wall clock, each run held to the
+    time left before ``deadline``."""
     return WalledWorker(accounts=accounts, deadline=deadline)
 
 
