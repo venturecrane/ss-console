@@ -41,6 +41,58 @@ def test_two_equal_charges_on_one_day_are_both_admitted_only_when_both_reads_hav
     assert bills.total(bills.agree(two, two[:1])) == 4000
 
 
+def _at(row: dict[str, object], page: int) -> dict[str, object]:
+    return {**row, "page": page}
+
+
+def test_an_agreed_charge_is_cited_at_the_page_both_agreeing_reads_name() -> None:
+    """The cited page is the agreeing reads', never another row's: a first read that also lists the charge at a
+    different amount on the account summary (page 1) still cites the page both reads agree on (page 3)."""
+    first = [_at(_row("Example Ortho", "$9,999.00"), 1), _at(_row("Example Ortho", "$2,450.00"), 3)]
+    rows = bills.agree(first, [_at(_row("Example Ortho", "$2,450.00"), 3)])
+    admitted = bills.admitted(rows)
+    assert [(r["amount"], r["page"]) for r in admitted] == [(245000, 3)]
+
+
+def test_line_items_that_sum_to_the_other_reads_total_are_agreed_with_the_line_detail() -> None:
+    """Two reads at different granularity: one gives a bill's five lines, the other its one total; equal sums
+    are agreement, and the bill is admitted line by line, each in the total."""
+    lines = [
+        _at(_row("Example Spine", amount, when), page)
+        for amount, when, page in (
+            ("$300.00", "02/01/2026", 1), ("$150.00", "02/08/2026", 1), ("$150.00", "02/15/2026", 2),
+            ("$200.00", "02/22/2026", 2), ("$700.00", "03/01/2026", 3),
+        )
+    ]  # fmt: skip
+    rows = bills.agree(lines, [_at(_row("Example Spine", "$1,500.00", "02/01/2026"), 3)])
+    assert all(r["agreed"] for r in rows) and bills.total(rows) == 150000
+    assert [(r["from"], r["page"]) for r in rows] == [(r["from"], r["page"]) for r in lines]
+    assert not bills.disputed_amounts(rows)
+
+
+def test_a_total_and_line_items_that_do_not_sum_to_it_stay_disputed() -> None:
+    """FALSIFIER: admit any two reads of one bill at different granularity and a misread line passes."""
+    lines = [_row("Example Spine", "$300.00", "02/01/2026"), _row("Example Spine", "$150.00", "02/08/2026")]
+    rows = bills.agree(lines, [_row("Example Spine", "$500.00", "02/01/2026")])
+    assert bills.total(rows) == 0 and not any(r["agreed"] for r in rows)
+
+
+def test_the_second_read_may_be_the_detailed_one_and_another_bill_is_untouched() -> None:
+    """A variation not built from the case that found it: the second read gives three lines of one provider's
+    bill and the first read one total; another provider's bill in the same file agrees as before; a bill in
+    another file with the same provider is never summed with it."""
+    first = [_row("Example PT", "$600.00", "04/01/2026"), _row("Example Imaging", "$800.00", "04/03/2026"),
+             _row("Example PT", "$90.00", "05/01/2026", file="doc-2 other.pdf.txt")]  # fmt: skip
+    second = [_row("Example PT", "$200.00", "04/01/2026"), _row("Example PT", "$200.00", "04/08/2026"),
+              _row("Example PT", "$200.00", "04/15/2026"), _row("Example Imaging", "$800.00", "04/03/2026")]  # fmt: skip
+    rows = bills.agree(first, second)
+    pt = [r for r in rows if r["provider"] == "Example PT" and r["file"] == F]
+    assert [r["amount"] for r in pt] == [20000, 20000, 20000] and all(r["agreed"] for r in pt)
+    other = [r for r in rows if r["file"] != F]
+    assert len(other) == 1 and not other[0]["agreed"]  # one read only: a blank, never folded into the other file
+    assert bills.total(rows) == 60000 + 80000
+
+
 def test_a_read_naming_a_file_it_was_not_given_says_nothing_about_it() -> None:
     raw = {"bills": [{"provider": "Example PT", "from": "x", "amount": "$1.00", "file": "elsewhere.txt"}]}
     assert bills.parse(raw, {F})["bills"] == []
