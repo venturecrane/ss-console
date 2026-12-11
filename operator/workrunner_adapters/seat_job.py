@@ -97,6 +97,8 @@ KIND_OF = {
 }
 #: Not a drafting class: the chronology lane's own job (seat_chron_job.py), checked against the pack like the rest.
 CHRONOLOGY = "medical_chronology"
+#: Beside a job's inputs: the attorney its files and rules were chosen for (library_choice.Whose).
+WHOSE = "whose.json"
 DEFAULT_CAP_USD = 30.0
 SHA256 = re.compile(r"[0-9a-f]{64}")
 #: The claim's wall clock (bin/ops-finisher-claim ``WR_WALL``, the same setting), at which
@@ -150,6 +152,15 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
         return {"folders": folders, "ok": True, "delivered": delivered}
     for key in ("matter_files", "firm_base", "examples"):
         folders[key].mkdir(parents=True, exist_ok=True)
+    # Whose files and rules: the matter's attorney, or one the request names (library_choice.py), decided
+    # before anything else is read; an attorney the roster does not list stops the job here, unspent.
+    asked = seat("matter_attorney", {"matter_id": job["matter_id"], "request": str(job.get("request_text") or "")})
+    if not asked.get("ok"):
+        return {"folders": folders, "ok": False, "delivered": delivered, "error": "inputs_not_pulled"}
+    whose = dict(asked["whose"])
+    if whose.get("hold"):
+        return {"folders": folders, "ok": False, "delivered": delivered, "error": str(whose["hold"])}
+    (inputs / WHOSE).write_text(json.dumps(whose, sort_keys=True), encoding="utf-8")
     pulled = seat("pull_matter", {"matter_id": job["matter_id"], "dest": str(folders["matter_files"])})
     library = seat(
         "library",
@@ -157,15 +168,14 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
             "kind": job["document_class"],
             "base_dir": str(folders["firm_base"]),
             "examples_dir": str(folders["examples"]),
+            "whose": whose,
         },
     )
     if pulled.get("error") == "no_space":
         return {"folders": folders, "ok": False, "delivered": delivered, "error": "inputs_no_space"}
     if pulled.get("ok"):
         note_not_read(folders["matter_files"], inputs.parent, list(pulled.get("not_read") or []))
-    rules = seat(
-        "rules", {"kind": job["document_class"], "dest": str(folders["rules"]), "requester": job.get("requester")}
-    )
+    rules = seat("rules", {"kind": job["document_class"], "dest": str(folders["rules"]), "whose": whose})
     ok = all(x.get("ok") for x in (pulled, library, rules))
     if ok:
         (inputs / ".ready").write_text("ready\n")
@@ -308,10 +318,16 @@ def example_arrived(seat: SeatCall, job: dict[str, Any], inputs: Path) -> bool:
     shutil.rmtree(fresh, ignore_errors=True)
     (fresh / "base").mkdir(parents=True)
     (fresh / "examples").mkdir()
-    got = seat(
-        "library",
-        {"kind": job["document_class"], "base_dir": str(fresh / "base"), "examples_dir": str(fresh / "examples")},
-    )
+    args: dict[str, Any] = {
+        "kind": job["document_class"],
+        "base_dir": str(fresh / "base"),
+        "examples_dir": str(fresh / "examples"),
+    }
+    try:  # the attorney the job was laid out for (lay_out), so the refreshed files are the same attorney's
+        args["whose"] = json.loads((inputs / WHOSE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    got = seat("library", args)
     if not got.get("ok") or not got.get("base") or not got.get("examples"):
         shutil.rmtree(fresh, ignore_errors=True)
         return False

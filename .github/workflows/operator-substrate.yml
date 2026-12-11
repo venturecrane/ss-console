@@ -128,10 +128,13 @@ jobs:
       # invariants 1-5 load the hermes-smd-trust plugin itself
       # (safety_substrate/invariants/trust_plugin.py), which imports
       # records_contract, so the records contract goes in beside the overlay as
-      # it does in the seat's Hermes venv (stdlib only).
+      # it does in the seat's Hermes venv (stdlib only). The connector SDK's
+      # library package goes in too: the workspace route chooses a job's
+      # examples and attorney through it (workrunner_adapters/library_choice.py),
+      # as the workspace's jobs venv has it; the parts it uses are stdlib only.
       - name: Install the overlay's shared package (the filters the gateway runs)
         if: steps.changes.outputs.relevant == 'true'
-        run: python3 -m pip install --quiet --no-deps -e ./operator/hermes-smd-overlay ./operator/connectors/_contract
+        run: python3 -m pip install --quiet --no-deps -e ./operator/hermes-smd-overlay ./operator/connectors/_contract ./operator/connectors/_sdk
 
       - name: Run ruff
         if: steps.changes.outputs.relevant == 'true'
