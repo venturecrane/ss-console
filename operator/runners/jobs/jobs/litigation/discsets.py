@@ -21,8 +21,9 @@ The firm's second markup (2026-12-03). One row per set:
     The firm's Discovery Details entry for the set when there is one: tagged
     ``Discovery Details``, or ``computed`` when SMD wrote it (``dd_owner``).
     Otherwise the date served + 30 days, + the method's days, rolled to the
-    next court day (``respdue``): ``papers`` when the set's proof of service
-    names the method, ``computed`` when it does not.
+    next court day (``respdue``). It takes the weaker tag of its inputs:
+    ``papers`` only when the date served was read from the papers and the
+    set's proof of service names the method; else ``computed``.
 ``responses_served``
     The screen's Answered; else, for a set served on the client, the read's
     cited date; else a date in the name of the responses' own file.
@@ -119,20 +120,29 @@ def _served(s: dict[str, Any], row: dict[str, Any] | None, files: list[dict[str,
     return dict(NONE)
 
 
-def _due(row: dict[str, Any] | None, served: dict[str, Any], method: str | None, src_name: str) -> dict[str, Any]:
+def _due(
+    row: dict[str, Any] | None, served: dict[str, Any], method: str | None, src_name: str, place: str = rd.PLACE_CA
+) -> dict[str, Any]:
+    """The set's due date. A worked-out date is only as good as its weaker
+    input: ``papers`` only when both the date served and the method were read
+    from the set's own papers; a date served from a file name or the screen
+    makes it ``computed``."""
     on = served["date"]
-    computed, rule = rd.due_from_service(dt.date.fromisoformat(on), method) if on else (None, "")
+    computed, rule = rd.due_from_service(dt.date.fromisoformat(on), method, place) if on else (None, "")
     proposal = computed.isoformat() if computed else None
     basis = {"served": on, "method": method, "rule": rule}
     screen = dd.to_iso((row or {}).get("due"))
     if screen:
-        who = dd_owner.owner(row or {}, proposal)
+        who = dd_owner.owner(row or {})
         tag = rd.TAG_COMPUTED if who == dd_owner.OPERATOR else dd.SCREEN
+        # The screen's date names the date served only when it is the one worked out from it.
+        if screen != proposal:
+            basis = {**basis, "served": None, "method": None}
         return {**_v(screen, tag, dd.SCREEN), "basis": {**basis, "rule": _DD_RULE[who]}}
     if not proposal:
         return {**NONE, "basis": basis}
-    return {**_v(proposal, rd.TAG_PAPERS if method else rd.TAG_COMPUTED, src_name or served["source"]["name"]),
-            "basis": basis}  # fmt: skip
+    tag = rd.TAG_PAPERS if method and served["tag"] == rd.TAG_PAPERS else rd.TAG_COMPUTED
+    return {**_v(proposal, tag, src_name or served["source"]["name"]), "basis": basis}
 
 
 def _responder_words(m: dict[str, Any], s: dict[str, Any]) -> set[str]:
@@ -177,7 +187,7 @@ def _set_row(
     m: dict[str, Any], s: dict[str, Any], row: dict[str, Any] | None, files: list, text_of: rd.TextOf
 ) -> dict[str, Any]:
     src = s["read"].get("source") or {}
-    method = rd.method_in(text_of(str(m.get("matter_id")), str(src.get("file_id")))) if src else None
+    text = text_of(str(m.get("matter_id")), str(src.get("file_id"))) if src else None
     served = _served(s, row, files)
     return {
         "direction": s["direction"],
@@ -185,7 +195,7 @@ def _set_row(
         "set": s["set"],
         "party": s["party"],
         "served": served,
-        "due": _due(row, served, method, str(src.get("name") or "")),
+        "due": _due(row, served, rd.method_in(text), str(src.get("name") or ""), rd.mail_place(text)),
         "responses_served": _responses(m, s, row, files),
     }
 

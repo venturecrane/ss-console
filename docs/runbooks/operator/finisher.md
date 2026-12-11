@@ -294,6 +294,38 @@ takes. A read that could not read an input is counted `cannot_read`, never a ref
 `HANDOVER_SCORE PASS`. The shared check is filing's own (the scrub, the marks and the law pack's format
 check), and the line ends `shared_check=available`.
 
+## The work runner's demand
+
+One more kind, `demand_letter`, is the demand and its gap audit, the law pack's kind run on the firm's
+workspace (`operator/workrunner_adapters/demand_sitting.py`). No workspace lists it. Switching it on is
+two changes kept in step by `test_workrunner_kinds_built.py`: `demand_letter` in the firm's
+`workrunner.enabled_kinds`, and the seat's `demand-letter-drafter` lane proof revoked with
+`taken_by: workrunner`. The revocation reaches the seat only by its R2 vault copy, read at the next
+restart, never by a release.
+
+- **Which demands.** `candidates.py` reads the lane's own seat rows (`DEMAND_JOB_*`): a demand whose
+  submission row was read and that carries the lane-hold note `lane_unproven: demand-letter-drafter`, or
+  that the workspace already holds. A demand with any row of the old lane at work (running with no
+  `workrunner` reason, held, delivered or failed, a hand delivery included) is never offered, whatever
+  follows.
+- **Its cap** is the firm's own: `budget.per_job_cap_usd` in its `demand-firm.yaml` (plus what SMD
+  approved past it for that job), read on the seat by `jobs.demand.workspace_job inputs`, within what
+  `monthly_budget_usd` has left this month. Raising it is that one line of the firm's settings.
+- **A demand.** The seat's inputs and the lane's own pull are read, the lane's own code lays the matter
+  out (`jobs/demand/workspace_layout.py`), and the kind runs. The filings are recorded by the lane's own
+  recorder, `jobs.demand.deliver_by_smd --by workrunner --notify`, which reads each one back by id and
+  sha256 and has the Operator send its own reply in the request thread.
+- **No example of its variant.** When the firm's library holds no base and no finished example of the
+  demand's variant (`demand_letter.pre_suit` or `demand_letter.litigation`), the job is held for SMD
+  before anything is paid (`needs_smd:library_empty`), and nobody at the firm is sent anything (no client
+  loops). SMD builds that demand by hand from the firm's nearest finished demands and stocks the final
+  into the library, so the next one runs by itself. Every drafting kind holds the same way when its
+  library holds no base and no example.
+- **A $0 practice run** of a demand the seat still keeps:
+  `python -m workrunner_adapters.seat_job <job_id> --dry --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
+  Every write is logged and answered as done; `<out>/filed/` holds what would be filed and
+  `<out>/record.json` the recorder's file list.
+
 ## The work runner's python
 
 Every work-runner job runs in the workspace's jobs venv,

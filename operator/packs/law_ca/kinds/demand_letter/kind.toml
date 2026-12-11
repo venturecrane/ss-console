@@ -24,8 +24,14 @@ type = "str"
 type = "list"
 required = false
 
+# What the job may still spend, in micros, as the lane's sitting passes it at submit (lane_sitting ``sit``):
+# on the firm's workspace, the firm's own per-job cap (workrunner_adapters/demand_sitting.py ``before_take``).
+[inputs.cap_left_micros]
+type = "int"
+required = false
+
 [cost]
-cap_micros = 30000000
+cap_micros = 60000000
 
 [help]
 max_round_trips = 2
@@ -104,6 +110,9 @@ text = "A document the request asked for was not made under the name it was give
 [stops.gap_contradicts_bills]
 text = "The gap audit says a provider has no records while the letter's bills carry a bill of it. Nothing was filed."
 
+[stops.library_empty]
+text = "The firm's Document Library holds no base and no finished example of this kind of document, so nothing was drafted or spent. SMD builds this one from the firm's nearest finished documents and adds it to the library; the firm is not asked."
+
 [effects.file_document]
 text = "file the draft demand, its gap audit and the attorney's notes, or the Coverage Posture Report, on the matter"
 
@@ -115,15 +124,15 @@ mode = "code"
 reads = ["matter", "wants"]
 timeout_s = 120
 
-# Code, unpaid: the variant's library slot must hold an accepted base and a finished example before any paid
-# work on a demand; a gap audit alone and a coverage report ask for nothing.
+# Code, unpaid: the variant's library slot must hold an accepted base or a finished example before any paid
+# work on a demand, else the job is held for SMD (library_empty); the firm is never asked. A gap audit alone
+# and a coverage report need neither.
 [[step]]
 id = "library"
 mode = "code"
 fresh = true
 reads = ["matter"]
 after = ["layout"]
-asks = ["example_needed"]
 timeout_s = 60
 
 [[step]]

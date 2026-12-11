@@ -220,6 +220,10 @@ export const AUDIT_ACTION_TYPES = [
   'DEMAND_JOB_DELIVERED',
   'DEMAND_JOB_FAILED',
   'DEMAND_JOB_RESUME_REQUESTED',
+  // 2026-12-11: the firm's workspace handed a demand back to its lane gate's wait, and its two notes.
+  'DEMAND_JOB_RELEASED',
+  'DEMAND_JOB_LANE_HELD',
+  'DEMAND_JOB_PROGRESS',
   'DRAFTING_JOB_SUBMITTED',
   'DRAFTING_JOB_RUNNING',
   'DRAFTING_JOB_HELD',

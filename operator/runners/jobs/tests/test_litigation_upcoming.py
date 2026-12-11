@@ -204,7 +204,8 @@ def test_the_screens_entry_wins_the_due_and_gives_the_answered_date():
     rows = {(r["kind"], r["party"]): r for r in discsets.discovery(m, details, [], text_of)["rows"]}
     delta = rows[(dd.INTERROGATORIES, "Delta Example")]
     assert (delta["due"]["date"], delta["due"]["tag"]) == ("2026-10-01", "Discovery Details")
-    assert delta["due"]["basis"]["served"] == "2026-09-15" and "firm's entry" in delta["due"]["basis"]["rule"]
+    # 10/01 is not worked out from 9/15, so the basis names no date served.
+    assert delta["due"]["basis"]["served"] is None and "firm's entry" in delta["due"]["basis"]["rule"]
     assert delta["responses_served"] == {
         "date": "2026-10-02",
         "tag": "Discovery Details",
@@ -234,7 +235,7 @@ def test_a_screen_row_two_sets_could_be_stands_as_its_own_row():
     ]
 
 
-def test_a_screen_row_smd_wrote_reads_computed_by_its_marker_or_its_values():
+def test_a_screen_row_smd_wrote_reads_computed_by_its_marker_only():
     s = _set("Form interrogatories, set one", "2026-09-15", "f-mail", served_by="Delta Example")
     m = matter(discovery_served_on_client=[s])
 
@@ -246,13 +247,13 @@ def test_a_screen_row_smd_wrote_reads_computed_by_its_marker_or_its_values():
 
     # The marker: SMD's, whatever the date.
     assert due_of({"due": "10/23/2026", "notes": "Due (computed)"}) == ("2026-10-23", "computed")
-    # No marker, but the Due is exactly what SMD proposes for this set (9/15 by mail: 10/20): SMD's.
-    assert due_of({"due": "10/20/2026"}) == ("2026-10-20", "computed")
-    assert dd_owner.owner({"due": "10/20/2026"}, "2026-10-20") == dd_owner.OPERATOR
+    # No marker, and the Due is exactly what SMD would propose (9/15 by mail: 10/20): still the
+    # firm's correct entry, never claimed (the filler would overwrite it).
+    assert due_of({"due": "10/20/2026", "notes": "calendared"}) == ("2026-10-20", "Discovery Details")
+    assert dd_owner.owner({"due": "10/20/2026"}) == dd_owner.FIRM
     # A Due the firm set to something else is the firm's.
     assert due_of({"due": "10/30/2026", "notes": "extended per meet and confer"}) == ("2026-10-30", "Discovery Details")
-    assert dd_owner.owner({"due": "10/30/2026"}, "2026-10-20") == dd_owner.FIRM
-    assert dd_owner.owner({"due": "10/30/2026"}) == dd_owner.FIRM
+    assert dd_owner.owner({"due": "10/30/2026", "notes": "Due (computed)"}) == dd_owner.OPERATOR
 
 
 def test_responses_served_from_the_read_or_the_responses_own_file_name():

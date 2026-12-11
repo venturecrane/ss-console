@@ -36,6 +36,12 @@ job of a kind whose lane proof is absent waits QUEUED on the seat, unrun
    runner's own signal (workrunner/core/signals.py ``answer``) and the job goes
    on. The other questions are answered in the thread, which nothing carries
    back yet, so they wait for SMD.
+6. a kind whose firm library holds no base and no finished example never asks
+   the firm (no client loops): the kind holds before any paid work
+   (``library_empty``, packs/law_ca/documents/job.py) and the job ends
+   ``needs_smd:library_empty``, mailed to SMD once, nothing sent to the firm.
+   SMD's workspace builds it by hand from the firm's nearest finals and stocks
+   the final into the library, so the next request of the kind runs by itself.
 
 A REVISION (lane key ``document-drafter.revise_<class>``) is the same kind run
 again on the firm's change: the job's envelope carries ``revise`` (the broker's
@@ -97,6 +103,8 @@ KIND_OF = {
 }
 #: Not a drafting class: the chronology lane's own job (seat_chron_job.py), checked against the pack like the rest.
 CHRONOLOGY = "medical_chronology"
+#: Not a drafting class either: the demand lane's own job (demand_sitting.py), its kind the pack's of the same name.
+DEMAND = "demand_letter"
 #: Beside a job's inputs: the attorney its files and rules were chosen for (library_choice.Whose).
 WHOSE = "whose.json"
 DEFAULT_CAP_USD = 30.0
@@ -110,6 +118,8 @@ DELIVER_MARGIN_S = 1800
 STARTED = time.monotonic()
 #: The one question a later run can see answered without the firm's reply: the library holds it.
 LIBRARY_QUESTION = "example_needed"
+#: A kind with no base and no example in the firm's library: held for SMD, never asked (documents/job.py).
+LIBRARY_EMPTY = "library_empty"
 
 
 def unbuilt(enabled: list[str]) -> list[str]:
@@ -122,7 +132,8 @@ def unbuilt(enabled: list[str]) -> list[str]:
     out = []
     for name in enabled:
         bare = name.removeprefix("revise_")
-        kind = CHRONOLOGY if bare == CHRONOLOGY else KIND_OF.get(bare)
+        # A demand has no revision kind: only the bare name is built.
+        kind = CHRONOLOGY if bare == CHRONOLOGY else DEMAND if name == DEMAND else KIND_OF.get(bare)
         if kind is None or registry.get(kind) is None:
             out.append(name)
     return out
@@ -469,6 +480,8 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
         return f"kind_refused_inputs:{kind}"  # the kind does not take these inputs (a revision it was not built for)
     if end.startswith("needs_firm:"):
         return ask_firm(seat, home, job, kind)
+    if end == f"help_{LIBRARY_EMPTY}":
+        return f"needs_smd:{LIBRARY_EMPTY}"  # held for SMD, the firm sent nothing (point 6 above)
     if end != "finished":
         # Row g: a stop the kind declares ``handover = true`` opens a hand-over row (handover_stops.py).
         from workrunner_adapters.handover_stops import open_if_declared

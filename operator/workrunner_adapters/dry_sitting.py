@@ -33,6 +33,10 @@ seat that cannot answer is read through the approval file itself. Each such fall
 dry run (``enter_by_workspace --dry-run`` writes nothing, so it is passed through as a read), nothing
 entered or emailed.
 
+A DEMAND the seat still keeps (``<job_id>``, its queued envelope or its job dir's copy) is driven the same way
+(demand_sitting.py): the seat's inputs and the lane's own pull read, the lay-out and the kind run, every
+filing copied into ``<out>/filed/``, and the recorder's ``--filed`` list kept as ``<out>/record.json``.
+
 ``--worker subscription`` (the default here) runs the agent on the workspace's own subscription, as a
 rehearsal does (worker_cli ``CliWorker``), so a dry sitting costs nothing metered; ``walled`` is the real
 sitting's walled agent on the client's key.
@@ -56,13 +60,14 @@ from workrunner_adapters import chron_records
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_chron import chron_argv
+from workrunner_adapters.seat_demand import DEMAND_READS, deliver_argv, demand_argv
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, enter_argv, negotiation_argv
 
 #: The ops that only read the seat: passed through. Every other op is a write and never sent.
 READ_OPS = frozenset(
     {"envelope", "chron_envelope", "chron_facts", "chron_approved", "chron_approval_file", "client_names",
      "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha", "matter_attorney", "voice"}
-) | NEGOTIATION_READS  # fmt: skip
+) | NEGOTIATION_READS | DEMAND_READS  # fmt: skip
 #: Why a record was not checked by the recorder's code in this process (written to record-check.txt).
 NOT_CHECKED: list[str] = []
 #: A synthetic job (built from --matter): no row on the seat to read an approval of.
@@ -165,9 +170,12 @@ class DrySeat:
         if op in verbs:
             verb, *rest = verbs[op]
             return shlex.join(chron_argv(self.layout, verb, job, *rest))
-        if op.startswith("negotiation_") and op.removeprefix("negotiation_") in take_verbs(args):
-            verb, *rest = take_verbs(args)[op.removeprefix("negotiation_")]
-            return shlex.join(negotiation_argv(self.layout, verb, job, *rest))
+        for prefix, argv_of in (("negotiation_", negotiation_argv), ("demand_", demand_argv)):
+            if op.startswith(prefix) and op.removeprefix(prefix) in take_verbs(args):
+                verb, *rest = take_verbs(args)[op.removeprefix(prefix)]
+                return shlex.join(argv_of(self.layout, verb, job, *rest))
+        if op == "demand_deliver":
+            return shlex.join(deliver_argv(self.layout, job, list(args["filed"]), args.get("confirm")))
         if op == "negotiation_enter":
             record = str(self.out / "negotiation" / f"{job}.json")
             return shlex.join(enter_argv(self.layout, job, record, args.get("confirm"), args.get("plan")))
@@ -224,6 +232,15 @@ class DrySeat:
     def dry_deliver(self, job: str, record: dict[str, Any], confirm: str | None) -> dict[str, Any]:
         """A document job's delivery (jobs.drafting.deliver_by_smd): its record kept, answered as recorded."""
         (self.out / "record.json").write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
+        return {"ok": True, "digest": "dry"} if confirm is None else {"ok": True}
+
+    def dry_demand_deliver(self, job: str, filed: list[list[str]], confirm: str | None) -> dict[str, Any]:
+        """A demand's delivery (jobs.demand.deliver_by_smd --by workrunner): each filing by id and role kept as
+        its record, answered as recorded; the score is taken at the confirm."""
+        record = {"job": job, "filed": [list(f) for f in filed]}
+        (self.out / "record.json").write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
+        if confirm is not None and self.on_record is not None:
+            self.on_record(record)
         return {"ok": True, "digest": "dry"} if confirm is None else {"ok": True}
 
     def dry_chron_deliver(self, job: str, record: dict[str, Any], update: bool, confirm: str | None) -> dict[str, Any]:

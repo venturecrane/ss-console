@@ -353,6 +353,12 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
     'INTERNAL. The wait note on a request for documents that has not started yet.',
   RECORDS_JOB_PROGRESS:
     'INSTRUMENT. A request for documents the firm’s workspace runs moved a stage or its cost so far, for SMD to tell a long run from a stuck one.',
+  DEMAND_JOB_RELEASED:
+    'INTERNAL. The firm’s workspace handed a gap audit and draft demand it took back to the wait for its kind of job. A second "started" line here is what this row replaced.',
+  DEMAND_JOB_LANE_HELD:
+    'INTERNAL. The wait note on a gap audit and draft demand that has not started yet. The firm sees the job’s own started line, already mapped.',
+  DEMAND_JOB_PROGRESS:
+    'INSTRUMENT. A gap audit and draft demand the firm’s workspace runs moved a stage or its cost so far, for SMD to tell a long run from a stuck one.',
   DRAFTING_JOB_LANE_HELD:
     'INSTRUMENT. A queued drafting job is held until its kind of job is proven on the seat, recorded so SMD’s miss collector counts the hold. Kept off this feed, and written with no matter, so the firm’s per-matter audit record and its export do not list it; the firm sees the job’s own submitted and finished lines, already mapped.',
 }
