@@ -62,6 +62,15 @@ which carries ``trigger``) read, and a lane-hold note ``lane_unproven:
 negotiation-watch`` on it, or a take of it already the workspace's. With
 ``negotiation_offers`` not listed, nothing is offered for the lane.
 
+And, for the work runner, each DEMAND waiting on the seat (``lane_waiting`` with ``DEMAND``), of
+``demand_letter`` in the workspace's ``workrunner.enabled_kinds``, read from the lane's own rows
+(``DEMAND_JOB_*``, workspace_broker/demand_verbs.py and demand_take.py): its first SUBMITTED row (the broker's
+submission, which carries ``deliverables``) read, and a lane-hold note ``lane_unproven:
+demand-letter-drafter`` on it, or a take of it already the workspace's. A demand with ANY row of the old
+route at work (running with no ``workrunner`` reason, held, delivered, failed: ``old_route``) is never
+offered, whatever follows: the workspace never claims or re-drives a demand the old lane ran or SMD filed by
+hand. With ``demand_letter`` not listed, nothing is offered for the lane.
+
     CAND <workspace> <app> <job_id> <kind> <reason code>
     UNREAD <workspace> <why>          (a seat this run could not read; never "none")
 
@@ -128,6 +137,10 @@ class WaitingLane:
     first: str
     #: A row read as the state it returns the job to.
     read_as: dict[str, str] = field(default_factory=dict)
+    #: Whether a job with any row of the seat's own route at work (``old_route``), anywhere in its history, is
+    #: never offered again, whatever rows follow. The demand's rule (2026-12-11): the workspace never claims or
+    #: re-drives a demand the old lane ran, held, ended, or that SMD recorded by hand.
+    old_route_final: bool = False
 
 
 def _lane_row(prefix: str, states: str) -> re.Pattern[str]:
@@ -158,8 +171,21 @@ NEGOTIATION = WaitingLane(
     first="trigger",
     read_as={"RELEASED": "SUBMITTED", "PROGRESS": "RUNNING"},
 )
+#: The demand and its gap audit (workspace_broker/demand_ledger.py: no QUEUED, a waiting demand stays
+#: SUBMITTED; its lane-gate note, progress and release have rows of their own since 2026-12-11,
+#: workspace_broker/demand_take.py). Its first SUBMITTED row is the broker's submission, which carries
+#: ``deliverables``. A demand the old lane ever touched is never offered (``old_route_final``).
+DEMAND = WaitingLane(
+    row=_lane_row("DEMAND_JOB", "SUBMITTED|RUNNING|HELD|DELIVERED|FAILED"),
+    waiting="SUBMITTED",
+    kinds={"demand-letter-drafter": "demand_letter"},
+    take_key=re.compile(r"\((demand-letter-drafter)\)"),
+    first="deliverables",
+    read_as={"RELEASED": "SUBMITTED", "PROGRESS": "RUNNING"},
+    old_route_final=True,
+)
 #: Every lane with its own state rows the work runner takes waiting jobs from, in the order they are read.
-WAITING_LANES = (CHRON, NEGOTIATION)
+WAITING_LANES = (CHRON, NEGOTIATION, DEMAND)
 #: Every such lane's keys -> the work runner's kind for each (the two-switch check reads it).
 LANE_KINDS = {key: kind for lane in WAITING_LANES for key, kind in lane.kinds.items()}
 DEFAULT_WORKSPACES = Path(__file__).resolve().parents[1] / "workspaces.json"
@@ -272,7 +298,16 @@ def lane_jobs(rows: Iterable[dict[str, Any]], lane: WaitingLane) -> dict[str, di
         if m.group(1) == "LANE_HELD" and job_id not in out:
             continue  # a note on a job whose state rows were not read notes nothing
         job = out.setdefault(
-            job_id, {"kind": None, "state": None, "at": None, "reason": "", "submitted": False, "redo": False}
+            job_id,
+            {
+                "kind": None,
+                "state": None,
+                "at": None,
+                "reason": "",
+                "submitted": False,
+                "redo": False,
+                "old_route": False,
+            },
         )
         reason = md["reason"] if isinstance(md.get("reason"), str) else ""
         if m.group(1) == lane.waiting and lane.first in md and "state" not in md:
@@ -286,11 +321,22 @@ def lane_jobs(rows: Iterable[dict[str, Any]], lane: WaitingLane) -> dict[str, di
             job["kind"] = lane.kinds.get(key.group(1))
         if m.group(1) == "PROGRESS" and not reason.startswith(WORKSPACE_RUNNING):
             continue  # a note on a job's own state that names no take: changes nothing
+        if lane.old_route_final and old_route(m.group(1), reason):
+            job["old_route"] = True
         if m.group(1) != "LANE_HELD":  # the note leaves the job in the state it is in
             job["state"] = lane.read_as.get(m.group(1), m.group(1))
         job["at"] = _ts(row.get("ts"))
         job["reason"] = reason
     return out
+
+
+def old_route(row: str, reason: str) -> bool:
+    """Whether a lane row shows the seat's own route at the job, or the job ended: running with no
+    ``workrunner`` reason (the old lane claimed it, a person resumed it, or SMD's hand delivery recorded it),
+    held, delivered or failed. The workspace's own take and progress carry a ``workrunner`` reason."""
+    if row == "RUNNING":
+        return not reason.startswith(WORKSPACE_RUNNING)
+    return row in ("HELD", "DELIVERED", "FAILED")
 
 
 def lane_waiting(
@@ -304,7 +350,7 @@ def lane_waiting(
         return []
     out = []
     for job_id, job in lane_jobs(rows, lane).items():
-        if not job["submitted"] or job["redo"] or job["kind"] not in kinds or job["at"] is None:
+        if not job["submitted"] or job["redo"] or job["old_route"] or job["kind"] not in kinds or job["at"] is None:
             continue
         if job["state"] == lane.waiting and job["reason"].startswith(LANE_HOLD):
             if now - job["at"] < timedelta(minutes=QUEUED_MINUTES):

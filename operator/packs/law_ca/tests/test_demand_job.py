@@ -122,10 +122,13 @@ def test_the_gap_audit_alone_drafts_nothing_and_asks_for_no_example(tmp_path: Pa
     assert "draft" not in ctx.calls and "check" not in ctx.calls
 
 
-def test_a_demand_with_no_example_in_its_variants_slot_asks_before_any_paid_run(tmp_path: Path) -> None:
-    ds.lay_out(tmp_path)
+def test_a_demand_with_no_example_in_its_variants_slot_is_held_for_smd_before_any_paid_run(tmp_path: Path) -> None:
+    """A litigation demand whose slot is empty: held for SMD (library_empty), never a question to the firm."""
+    ds.lay_out(tmp_path, variant="litigation")
     ctx = ds.Ctx(tmp_path, _runs(), library=0)
-    assert ds.run_all(ctx, _job()) == Ask("example_needed") and ctx.calls == []
+    out = ds.run_all(ctx, _job())
+    assert isinstance(out, NeedHelp) and out.stop_code == "library_empty" and ctx.calls == []
+    assert "demand_letter.litigation" in out.tried and not isinstance(out, Ask)
 
 
 @pytest.mark.parametrize("code", steps.LAYOUT_STOPS)

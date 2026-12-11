@@ -434,6 +434,7 @@ jobs:
           # The work runner's PDF cuts, in the venv that has the PDF library: the
           # substrate job has none, so there these tests skip (importorskip). The
           # cut's memory, its source maps and the filed-cut audit (2026-12-09). Half 1.
+          # And the demand on the firm's workspace (2026-12-11), whose lay-out is the jobs runner's own code.
           # poppler-utils: a cut counts and splits its pages with poppler, as the
           # workspace and the seat image (operator/templates/Dockerfile) have it.
           if [ "$HALF" = 1 ]; then
@@ -441,7 +442,8 @@ jobs:
             sudo apt-get install -y -qq --no-install-recommends poppler-utils
             PYTHONPATH="$PWD" /tmp/jobsv/bin/python -m pytest -q -rs -p no:cacheprovider \
               workrunner_adapters/tests/test_chron_cuts.py workrunner_adapters/tests/test_chron_records.py \
-              workrunner_adapters/tests/test_doc_pages.py workrunner_adapters/tests/test_cut_audit.py
+              workrunner_adapters/tests/test_doc_pages.py workrunner_adapters/tests/test_cut_audit.py \
+              workrunner_adapters/tests/test_demand_sitting.py
           fi
 
       # Every broker verb the runner's source names is frozen in the wire

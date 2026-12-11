@@ -28,7 +28,7 @@ from packs.law_ca.demand import bills, briefs, checks, fill, steps
 from packs.law_ca.discovery import companion
 from packs.law_ca.documents import briefs as general, code_checks
 from packs.law_ca.documents import job as documents
-from workrunner.api import Ask, Ctx, Done, KeptRef, NeedHelp, Outcome
+from workrunner.api import Ctx, Done, KeptRef, NeedHelp, Outcome
 
 KIND = "demand_letter"
 COVERAGE_DISPUTED = "coverage_disputed"
@@ -85,13 +85,14 @@ class DemandJob(documents.Job):
 
     def _library(self, ctx: Ctx) -> Outcome:
         """The variant's slot must hold a base or a finished example (the newest is then the base, the document
-        job's own rule, ``documents.asks_for_library``); nothing to ask on the other paths."""
+        job's own rule, ``documents.library_empty``); else the demand is held for SMD before any paid run, never
+        asked of the firm. Nothing to hold on the other paths."""
         if self._path(ctx) != "demand":
             return Done({"skipped": self._path(ctx)})
         held = ctx.read("library", _slot(ctx))
         base, examples = int(held.get("base") or 0), int(held.get("examples") or 0)
-        if documents.asks_for_library(base, examples):
-            return Ask("example_needed")
+        if documents.library_empty(base, examples):
+            return documents.held_for_library(f"its slot {_slot(ctx)['slot']}")
         return Done({"base": base, "examples": examples})
 
     def _draft(

@@ -26,6 +26,10 @@ def test_every_switched_on_work_runner_kind_is_built() -> None:
     enabled = [k for ws in spaces.values() for k in ((ws.get("workrunner") or {}).get("enabled_kinds") or [])]
     assert unbuilt(enabled) == []
     assert unbuilt(["letter", "revise_letter"]) == ["letter", "revise_letter"]  # the check can fail
+    # The demand counts as built now its driver exists (workrunner_adapters/demand_sitting.py); it has no
+    # revision kind, so that name never does.
+    assert unbuilt(["demand_letter", "revise_demand_letter"]) == ["revise_demand_letter"]
+    assert _lane_kinds()["demand-letter-drafter"] == "demand_letter"
 
 
 def _lane_kinds() -> dict[str, str]:
