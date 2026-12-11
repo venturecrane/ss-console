@@ -25,6 +25,9 @@ ALLOWED_PREFIXES = ("packs.law_ca",)
 # words by its rule (records_contract.relate, documents/revise/pairing.py).
 ALLOWED_PREFIXES += ("records_contract",)
 ALLOWED_EXACT = ("workrunner.api",)
+# The falling order for which of a firm's examples a document is held to: stdlib only by its own rule, the one
+# copy the seat's drafting lane and the workspace route both take (documents/subkinds.py).
+ALLOWED_EXACT += ("operator_connector_sdk.library.pick",)
 
 
 def _allowed(module: str) -> bool:

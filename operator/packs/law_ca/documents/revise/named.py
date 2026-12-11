@@ -248,10 +248,16 @@ def set_type_of(file: str, units: Units) -> str | None:
     if cap is not None:
         title = _text_of_parts(cap)
     for text in (title, file):
-        hit = [k for k, pat in NAMED_SETS.items() if pat.search(text)]
-        if len(hit) == 1:
-            return hit[0]
+        hit = set_type_in(text)
+        if hit is not None:
+            return hit
     return None
+
+
+def set_type_in(text: str) -> str | None:
+    """The one set type ``text`` (a title, a file name) names; None when it names none or more than one."""
+    hit = [k for k, pat in NAMED_SETS.items() if pat.search(text)]
+    return hit[0] if len(hit) == 1 else None
 
 
 def _text_of_parts(unit: Any) -> str:

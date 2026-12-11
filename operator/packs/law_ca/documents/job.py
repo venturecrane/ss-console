@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import json
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -51,7 +51,17 @@ from records_contract import file_marks
 
 from packs.law_ca.discovery import companion
 from packs.law_ca.discovery import exhibits as draft_exhibits
-from packs.law_ca.documents import briefs, code_checks, format_apply, format_check, format_strict, second_look
+from packs.law_ca.documents import (
+    briefs,
+    chosen,
+    code_checks,
+    format_apply,
+    format_check,
+    format_strict,
+    reference,
+    second_look,
+    subkinds,
+)
 from packs.law_ca.documents.revise import flow as revise_flow
 from workrunner.api import MAX_KEPT_BYTES, Ask, CheckVerdict, Ctx, Done, KeptRef, NeedHelp, Outcome, Retry
 
@@ -281,12 +291,22 @@ def _examples_dir(ctx: Ctx) -> Path | None:
 
 
 def _example_names(ctx: Ctx) -> list[str]:
-    """The firm's examples by file name, as the briefs list them."""
+    """The firm's examples by file name, as the briefs list them; where the workspace chose them for the job's
+    attorney (documents/chosen.py), the attorney is named first, so the brief says whose they are."""
     folder = _examples_dir(ctx)
     try:
-        return sorted(p.name for p in folder.iterdir() if p.suffix.lower() == ".docx") if folder else []
+        names = sorted(p.name for p in folder.iterdir() if p.suffix.lower() == ".docx") if folder else []
     except OSError:
         return []
+    whose = chosen.attorney_words(chosen.read(folder))
+    return [f"chosen for {whose}, their own where they have them and the firm's where not", *names] if whose else names
+
+
+def filed_documents(names: Iterable[str]) -> list[str]:
+    """The files a drafted job files as its documents: its Word files, never a note to the attorney under any
+    name a job has filed one (companion.is_note), which code makes. The format proof scores the same files
+    (workrunner_adapters/format_proof.py)."""
+    return [n for n in names if n.lower().endswith(".docx") and not companion.is_note(n)]
 
 
 def _held(ctx: Ctx, code: str, tried: str, findings: list[dict[str, Any]]) -> Outcome:
@@ -331,10 +351,18 @@ class Job:
         if base == 0 or examples == 0:
             return Ask("example_needed")
         # Every kind: the examples are the formatting's reference; split evenly on a role, it is SMD's call, unpaid.
-        firm = format_check.firm_uses(format_check.references(_examples_dir(ctx)))
-        if firm.unsettled:
-            return NeedHelp(format_check.UNSETTLED, tried=format_check.unsettled_why(firm)[:300])
+        # Read per kind of set the request names (subkinds.asked): a split in a kind it does not ask for, or
+        # between two kinds, is no split.
+        refs = format_check.references(_examples_dir(ctx))
+        for group in subkinds.asked(str(ctx.inputs().get("ask") or ""), refs):
+            firm = format_check.firm_uses(group)
+            if firm.unsettled:
+                return NeedHelp(format_check.UNSETTLED, tried=format_check.unsettled_why(firm)[:300])
         return Done({"base": base, "examples": examples})
+
+    def _references(self, ctx: Ctx) -> reference.References:
+        """The firm's examples as laid out for the job, answered per document (reference.py)."""
+        return reference.References(format_check.references(_examples_dir(ctx)), format_strict.held(self.kind_dir))
 
     def _answers(self, ctx: Ctx) -> dict[str, str]:
         """The firm's answers to the kind's questions it has answered."""
@@ -399,8 +427,7 @@ class Job:
         # Filed: the Word files result.json lists. A file it leaves out is never filed unchecked, a file named
         # as code's own note is code's to make, never the drafter's, and an exhibit is cut by code from the
         # pages result.json names (discovery/exhibits.py): a PDF the run left is never filed, only named.
-        listed = {d["file"] for d in _listed(result) if d["file"].lower().endswith(".docx")}
-        wanted = listed - {companion.NAME}
+        wanted = set(filed_documents(d["file"] for d in _listed(result)))
         left = {str(f.get("name")) for f in reply["files"]}
         if any(name not in left for name in wanted):
             return NeedHelp("work_failed", tried="listed_not_made")  # saved under another name: never one short
@@ -410,10 +437,15 @@ class Job:
         docs = [f for f in reply["files"] if f.get("name") in wanted]
         # Code writes the firm's formatting by role, from its examples, before any check reads the draft:
         # formatting is code's (format_apply.py), never the drafter's to copy.
-        examples = format_check.references(_examples_dir(ctx))
-        copied = self.kind_dir.name in format_strict.KINDS
-        docs = format_apply.documents(docs, lambda d: _readable(ctx, d), ctx.keep, examples, MAX_KEPT_BYTES, copied)
+        refs = self._references(ctx)  # the one answer the writer and both checks take (reference.py)
+        docs = format_apply.documents(docs, lambda d: _readable(ctx, d), ctx.keep, refs, MAX_KEPT_BYTES)
         out = {"result": result, "documents": docs, "usage_micros": reply.get("usage_micros", 0)}
+        choice = chosen.read(_examples_dir(ctx))
+        if choice:  # whose examples and rules, and each file's tier, as the workspace chose them
+            out["examples_choice"] = choice
+        fallback = reference.fallbacks(docs, lambda d: _readable(ctx, d), refs)
+        if fallback:  # a document with no example of its own kind of set: the format check's alone
+            out["format_fallback"] = fallback
         if self.spec.exhibits:
             out["unfiled_pdfs"] = sorted({n for n in left | set(refused) if n.lower().endswith(".pdf")})
         return Done(out)
@@ -457,11 +489,9 @@ class Job:
         found += ids
         if self.spec.counted:
             found += code_checks.count_findings(_listed(drafted["result"]))
-        # Every kind's Word files keep the firm's spacing and underline by role (format_check).
-        examples = format_check.references(_examples_dir(ctx))
-        found += format_check.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
-        if self.kind_dir.name in format_strict.KINDS:  # and strict.py's rule, proven on the firm's own sets
-            found += format_strict.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
+        # Every kind's Word files keep the firm's spacing and underline by role (format_check), and a held kind's
+        # strict.py's rule, each against the reference the writer wrote it to (reference.py).
+        found += reference.findings(drafted["documents"], lambda d: _readable(ctx, d), self._references(ctx))
         if self.spec.code_check is not None:
             said = (ctx.inputs()["ask"], self._answers(ctx))
             found += self.spec.code_check(
