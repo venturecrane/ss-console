@@ -123,10 +123,10 @@ function disagreement(
 }
 
 describe('the registry itself', () => {
-  it('declares fourteen kinds, each once, each with a known producer', () => {
+  it('declares sixteen kinds, each once, each with a known producer', () => {
     expect(registry.version).toBe(1)
-    expect(KINDS).toHaveLength(14)
-    expect(new Set(KINDS).size).toBe(14)
+    expect(KINDS).toHaveLength(16)
+    expect(new Set(KINDS).size).toBe(16)
     for (const k of registry.kinds) {
       expect(k.library_title, k.key).toMatch(/^[A-Z][A-Za-z ]+$/)
       expect(Array.isArray(k.variants), k.key).toBe(true)
@@ -219,17 +219,23 @@ describe('every copy of the kind list agrees with the registry', () => {
     expect(disagreement(members(ACCEPT, PY_DOCUMENT_CLASSES, DQ), KINDS, 'ordered')).toBeNull()
   })
 
-  it('every kind is made by the chat tool but the chronology, which only its job makes', () => {
-    // A medical chronology is made by the chronology job alone (packs/law_ca/chronology):
-    // no chat turn renders one, so it is in the library's lists and not the renderer's.
+  it('every kind is made by the chat tool but the few only a job makes, which come last', () => {
+    // A medical chronology is made by the chronology job alone (packs/law_ca/chronology);
+    // a pleadings chart and a response to an OSC by the drafting job's law-pack kinds alone,
+    // which check every value they state on its cited page (packs/law_ca/documents/cited.py).
+    // No chat turn renders them, so they are in the library's lists and not the renderer's.
+    const JOB_ONLY = ['medical_chronology', 'pleadings_chart', 'osc_response']
     expect(byProducer('chronology_job')).toEqual(['medical_chronology'])
     expect(registry.kinds.find((k) => k.key === 'medical_chronology')?.produced_by).toEqual([
       'chronology_job',
     ])
+    for (const key of ['pleadings_chart', 'osc_response'])
+      expect(registry.kinds.find((k) => k.key === key)?.produced_by, key).toEqual(['drafting_job'])
+    expect(KINDS.slice(-JOB_ONLY.length)).toEqual(JOB_ONLY)
     expect(
       disagreement(
         RENDERED,
-        KINDS.filter((k) => k !== 'medical_chronology'),
+        KINDS.filter((k) => !JOB_ONLY.includes(k)),
         'ordered'
       )
     ).toBeNull()

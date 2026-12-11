@@ -153,7 +153,15 @@ class VoiceOps:
 
 
 #: The kinds a firm's drafting job makes (seat_job.KIND_OF's classes).
-KINDS = ("discovery_response", "discovery_set", "mediation_brief", "memo", "depo_outline")
+KINDS = (
+    "discovery_response",
+    "discovery_set",
+    "mediation_brief",
+    "memo",
+    "depo_outline",
+    "pleadings_chart",
+    "osc_response",
+)
 
 
 def proof(stores: Any, kinds: tuple[str, ...] = KINDS) -> list[dict[str, Any]]:

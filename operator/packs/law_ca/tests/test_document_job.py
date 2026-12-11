@@ -305,7 +305,8 @@ def test_each_drafting_kind_lets_the_second_agent_attend_a_failed_run_and_nothin
     from workrunner.core.registry import Registry
 
     planned = {"discovery_set": ("work_failed", "order_check_failed")}
-    for name in ("discovery_responses", "discovery_set", "mediation_brief", "legal_memo", "depo_outline"):
+    kinds = ("discovery_responses", "discovery_set", "mediation_brief", "legal_memo", "depo_outline")
+    for name in (*kinds, "pleadings_chart", "osc_response"):
         found = Registry([KINDS]).get(name)
         assert found is not None, name
         assert found.decl.second_stops == planned.get(name, ("work_failed",)), name

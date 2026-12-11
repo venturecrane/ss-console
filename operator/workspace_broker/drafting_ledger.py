@@ -102,7 +102,15 @@ _ALLOWED_NEXT = {
 }
 #: The document classes the lane can draft. A seat switches each on in the
 #: skill's ``enabled_classes`` setting; one not listed there is refused.
-DOCUMENT_CLASSES = ("mediation_brief", "discovery_set", "discovery_response", "memo", "depo_outline")
+DOCUMENT_CLASSES = (
+    "mediation_brief",
+    "discovery_set",
+    "discovery_response",
+    "memo",
+    "depo_outline",
+    "pleadings_chart",
+    "osc_response",
+)
 #: How a refusal names a class to the requester.
 CLASS_LABEL = {
     "mediation_brief": "a mediation brief",
@@ -110,6 +118,8 @@ CLASS_LABEL = {
     "discovery_response": "discovery responses",
     "memo": "a memo",
     "depo_outline": "a deposition outline",
+    "pleadings_chart": "a pleadings chart",
+    "osc_response": "a response to an Order to Show Cause",
 }
 ALLOWANCE_KEY = "drafting_allowance_per_cycle"
 CLASSES_KEY = "enabled_classes"

@@ -10,10 +10,12 @@
 # ops-jobs-venv under a lock, else it waits needs_smd:workrunner_no_jobs_venv,
 # needs_smd:workrunner_stale_install or needs_smd:workrunner_lock_timeout; the driver reads the matter through the
 # jobs runner's own ssh seat), reaching the seat with the workspace's seat token (from ~/.ops-secrets).
-# The agent itself runs walled, as the unix user finisher, through bin/workrunner-agent, on SMD's Claude
-# subscription: the client's metered key (ANTHROPIC_API_KEY in ~/.ops-secrets) is taken out of this
-# script's environment before anything starts, so neither the driver nor the agent ever holds it. With no
-# subscription account to run on, the job waits needs_smd:workrunner_no_subscription.
+# The agent itself runs walled, as the unix user finisher, through bin/workrunner-agent. On a client
+# workspace it runs on the client's own metered key (2026-12-11), which the wrapper reads as root from
+# ~/.ops-secrets and gives the agent alone, under a dollar budget from the job's cap; the key is taken out
+# of this script's environment before anything starts, so the driver never holds it. On a Machine with no
+# client key it runs on SMD's Claude subscription, and with no account the job waits
+# needs_smd:workrunner_no_subscription.
 #
 # The ending is the driver's last line, "WORKRUNNER_END <job> <code>":
 #   delivered, already_delivered -> the claim ends done
@@ -77,7 +79,7 @@ end() { "$BIN/ops-finisher-claim" end "$job" "$attempt" "$1" "$2" | tee -a "$log
 
 # shellcheck disable=SC1091
 [ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
-# The Operator uses the client's key; the workspace's agent uses the subscription (the Captain, 2026-12-07).
+# The driver never holds the client's key: the walled wrapper reads it itself, as root (2026-12-11).
 unset ANTHROPIC_API_KEY
 if [ -z "${FLY_API_TOKEN:-}" ] || [ -z "${OPS_SEAT_APP:-}" ]; then end held no_seat_token; exit 0; fi
 export FLY_API_TOKEN
@@ -100,8 +102,8 @@ runner_checkout() {
   checkout_to_main || { stuck "$CHECKOUT_WHY"; return 1; }
   [ -f "$REPO/operator/workrunner_adapters/lane_python.py" ] \
     || { stuck "checkout has no lane check (older than it)"; return 1; }
-  # This image's wrapper runs the agent on the subscription only, and takes an account where an older
-  # worker passes a dollar budget: a checkout whose worker predates it is never run on.
+  # A worker older than 2026-12-07 cannot read which credential this image's wrapper runs on (the client's
+  # key, or an account where it would pass a budget): a checkout whose worker predates it is never run on.
   grep -q no_subscription "$REPO/operator/workrunner_adapters/worker_cli.py" 2>/dev/null \
     || { stuck "checkout's worker is older than this image's subscription wrapper"; return 1; }
 }
@@ -112,17 +114,23 @@ fi
 echo "$(stamp) checkout $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)" >> "$log"
 
 # THE RELEASE GATE. No job runs on an image whose walled agent has not been proven here: the wrapper's
-# canary (bin/workrunner-agent --canary) runs the agent as a job runs it, on the subscription, through the
-# no-network python with python-docx, and marks this image passed. Not passed yet, it is run now, once per
-# offer; still not passed, the job waits for SMD (needs_smd:workrunner_canary_failed): never a run on the
-# firm's key, never a job on an unproven wall. The canary's own lines go to this run's log.
+# canary (bin/workrunner-agent --canary) runs the agent as a job runs it, on the credential this Machine
+# runs on (the client's key on a client workspace), through the no-network python with python-docx, and
+# marks this image passed. Not passed yet, it is run now, once per
+# offer; still not passed, the job waits for SMD (needs_smd:workrunner_canary_failed): never a job on an
+# unproven wall. The canary's own lines go to this run's log.
 AGENT="${OPS_WORKRUNNER_AGENT:-sudo -n /opt/ops/bin/workrunner-agent}"
 canary_passed() { $AGENT --canary-passed >/dev/null 2>>"$log"; }
 if ! canary_passed; then
   echo "$(stamp) the walled agent's canary has not passed on this image; running it" >> "$log"
   $AGENT --canary >>"$log" 2>&1
   if ! canary_passed; then
-    end waiting needs_smd:workrunner_canary_failed
+    # A client workspace that has lost its key fails its canary every time (the wrapper refuses it, nothing
+    # is run): it waits on SMD under its own reason, never on the subscription (2026-12-11).
+    case "$($AGENT --accounts 2>>"$log")" in
+      NO_CLIENT_KEY*) end waiting needs_smd:workrunner_no_client_key ;;
+      *) end waiting needs_smd:workrunner_canary_failed ;;
+    esac
     exit 0
   fi
 fi

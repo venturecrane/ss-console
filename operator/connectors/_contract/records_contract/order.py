@@ -115,14 +115,19 @@ class Facts:
     roles: tuple[str, ...] = ()
 
 
-def _on_page(facts: Facts, cite: Any) -> bool:
-    if not isinstance(cite, dict):
-        return False
-    pages = facts.pages.get(str(cite.get("file_id")))
-    page, quote = cite.get("page"), cite.get("quote")
+def on_page(pages: list[str] | None, page: Any, quote: Any) -> bool:
+    """Whether ``quote`` is printed (whitespace and case aside) on page ``page`` (from 1) of a file whose text
+    code read itself, ``pages`` split at form feeds. The one quote check: the work order's, and the law pack's
+    cited values (packs/law_ca/documents/cited.py)."""
     if pages is None or type(page) is not int or not 1 <= page <= len(pages) or not isinstance(quote, str):
         return False
     return bool(_flat(quote)) and _flat(quote) in _flat(pages[page - 1])
+
+
+def _on_page(facts: Facts, cite: Any) -> bool:
+    if not isinstance(cite, dict):
+        return False
+    return on_page(facts.pages.get(str(cite.get("file_id"))), cite.get("page"), cite.get("quote"))
 
 
 def _in_request(facts: Facts, quote: Any) -> bool:
@@ -340,6 +345,7 @@ __all__ = [
     "build",
     "check",
     "checked_reply_lines",
+    "on_page",
     "planned",
     "reply_lines",
     "same",
