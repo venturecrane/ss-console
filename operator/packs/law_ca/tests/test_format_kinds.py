@@ -343,3 +343,15 @@ def test_body_paragraphs_with_a_run_split_unlike_the_firms_meet_both_checks_afte
     assert format_strict.offenders(out, lib.ref)[0] == {}
     assert format_check.findings("R.docx", out, firm) == []
     assert _texts(out) == _texts(draft)
+
+
+def test_a_set_whose_labels_name_no_kind_is_read_by_its_title() -> None:
+    """Proof 4 of #4523: requests labelled "REQUEST NO. 1:" name no kind of set; the title does."""
+    for title, kind in (
+        ("PLAINTIFF'S REQUESTS FOR ADMISSION TO DEFENDANT, SET ONE", "requests_for_admission"),
+        ("PLAINTIFF'S REQUESTS FOR PRODUCTION OF DOCUMENTS, SET ONE", "requests_for_production"),
+        ("PLAINTIFF'S SPECIAL INTERROGATORIES TO DEFENDANT, SET ONE", "special_interrogatories"),
+    ):
+        body = f'<w:p><w:pPr><w:jc w:val="center"/></w:pPr>{_r(title)}</w:p>'
+        body += "".join(f"<w:p>{_r(f'REQUEST NO. {i}:', _U)}</w:p><w:p>{_r(f'Item {i}.')}</w:p>" for i in (1, 2))
+        assert format_strict.subkind(_docx(body)) == kind, title

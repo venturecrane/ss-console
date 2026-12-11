@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from packs.law_ca.documents import format_strict
+from packs.law_ca.tests.test_format_check import _docx
 from packs.law_ca.tests.test_format_kinds import _RESP_DOUBLE, _RESP_SINGLE, _r, _responses, _typed
 from workrunner_adapters import format_proof
 
@@ -46,3 +47,56 @@ def test_a_check_that_flags_nothing_fails_the_proof(tmp_path: Path, monkeypatch:
     said: list[str] = []
     assert format_proof.run(_library(tmp_path / "ex"), None, None, said.append) > 0
     assert any("MISSED" in s for s in said)
+
+
+def _rfp(n: int) -> bytes:
+    body = "".join(
+        f"<w:p>{_RESP_DOUBLE}{_r(f'REQUEST FOR PRODUCTION NO. {i}:', UNDER)}</w:p><w:p>{_RESP_DOUBLE}{_r(f'All papers {i}.')}</w:p>"
+        for i in range(1, n + 1)
+    )
+    return _docx(body)
+
+
+def test_a_draft_the_proof_cannot_score_fails_it(tmp_path: Path) -> None:
+    drafts = tmp_path / "drafts"
+    drafts.mkdir()
+    (drafts / "p.docx").write_bytes(_rfp(3))  # requests for production: no example of that kind, none untyped
+    said: list[str] = []
+    assert format_proof.run(_library(tmp_path / "ex"), drafts, None, said.append) > 0
+    assert any("UNSCORED" in s for s in said)
+
+
+def test_with_only_an_example_naming_no_set_type_the_drafts_fall_to_it_and_are_scored(tmp_path: Path) -> None:
+    """A4's shape: the firm's one response example names no set type; every typed draft is held to it."""
+    ex = tmp_path / "ex"
+    ex.mkdir()
+    body = f"<w:p>{_RESP_SINGLE}{_r('Lee Park, Esq. (SBN 000001)')}</w:p>"
+    body += "".join(
+        f"<w:p>{_RESP_DOUBLE}{_r('Responding Party ', BOLD)}{_r(f'objects to {k}.')}</w:p>" for k in range(3)
+    )
+    untyped = _docx(body)  # a response whose words name no kind of set
+    (ex / "example - any set - firm - 1.docx").write_bytes(untyped)
+    assert format_strict.subkind(untyped) is None
+    drafts = tmp_path / "drafts"
+    drafts.mkdir()
+    (drafts / "d02.docx").write_bytes(_responses(_RESP_SINGLE, lambda k: [_r(f"Responding Party objects to {k}.")], 5))
+    said: list[str] = []
+    format_proof.run(ex, drafts, None, said.append)
+    assert any(s.startswith("draft d02.docx (firm_any_set):") for s in said), "\n".join(said)
+
+
+def test_a_plant_goes_into_a_role_the_tier_settles_and_the_format_check_flags_it(tmp_path: Path) -> None:
+    """Proof 4 of #4523: three plants went into the headings in capitals, which a final with one underlined and
+    one plain leaves unsettled, so the format check, which reads only what is settled, could not flag them."""
+    body = f"<w:p>{_RESP_SINGLE}{_r('PLAINTIFF S SPECIAL INTERROGATORIES, SET ONE')}</w:p>"
+    body += f"<w:p>{_RESP_DOUBLE}{_r('DEFINITIONS', UNDER)}</w:p>"
+    for i in (1, 2, 3):
+        body += f"<w:p>{_RESP_DOUBLE}{_r(f'SPECIAL INTERROGATORY NO. {i}:', UNDER)}</w:p>"
+        body += f"<w:p>{_RESP_DOUBLE}{_r(f'State item {i}.')}</w:p>"
+    ex = tmp_path / "ex"
+    ex.mkdir()
+    (ex / "example - special interrogatories - firm - 1.docx").write_bytes(_docx(body))
+    said: list[str] = []
+    assert format_proof.run(ex, None, None, said.append) == 0, "\n".join(said)
+    assert any(s.startswith("  plant heading underline turned:") and "flagged" in s for s in said)
+    assert any(s.startswith("  plant body line spacing changed:") and "flagged" in s for s in said)

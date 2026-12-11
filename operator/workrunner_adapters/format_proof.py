@@ -81,7 +81,10 @@ def scores(data: bytes, reference: list[bytes]) -> tuple[int, int]:
 # -- the plants -------------------------------------------------------------------------------------------------
 
 
-def _edit(data: bytes, change: Callable[[ElementTree.Element, fc.Styles], bool]) -> bytes | None:
+Plant = Callable[[ElementTree.Element, fc.Styles, fc.Firm], bool]
+
+
+def _edit(data: bytes, change: Plant, firm: fc.Firm) -> bytes | None:
     """``data`` with ``change`` made to its document part, or None when it found nothing to change."""
     parts = zipfile.ZipFile(io.BytesIO(data))
     raw = fc.part(parts, fa.DOC)
@@ -89,7 +92,7 @@ def _edit(data: bytes, change: Callable[[ElementTree.Element, fc.Styles], bool])
     if raw is None or root is None:
         return None
     styles = fc.styles_of(fc.parse(fc.part(parts, "word/styles.xml")))
-    if not change(root, styles):
+    if not change(root, styles, firm):
         return None
     xml = fa._serialized(raw, root, {})
     return None if xml is None else fa._zipped(parts, {fa.DOC: xml})
@@ -99,7 +102,7 @@ def _first(root: ElementTree.Element, styles: fc.Styles, roles: tuple[str, ...])
     return [p for p, para in fc.roles(root, styles) if para.role in roles]
 
 
-def plant_justified(root: ElementTree.Element, styles: fc.Styles) -> bool:
+def plant_justified(root: ElementTree.Element, styles: fc.Styles, _firm: fc.Firm) -> bool:
     body = _first(root, styles, BODY_ROLES)
     if not body:
         return False
@@ -107,7 +110,7 @@ def plant_justified(root: ElementTree.Element, styles: fc.Styles) -> bool:
     return True
 
 
-def plant_size(root: ElementTree.Element, styles: fc.Styles) -> bool:
+def plant_size(root: ElementTree.Element, styles: fc.Styles, _firm: fc.Firm) -> bool:
     body = [p for p in _first(root, styles, BODY_ROLES) if fs.word_runs(p)]
     if not body:
         return False
@@ -116,34 +119,47 @@ def plant_size(root: ElementTree.Element, styles: fc.Styles) -> bool:
     return True
 
 
-def plant_underline(root: ElementTree.Element, styles: fc.Styles) -> bool:
-    walked = [(p, para) for p, para in fc.roles(root, styles) if para.role in HEADING_ROLES]
-    if not walked:
+def _settled_role(
+    root: ElementTree.Element, styles: fc.Styles, firm: fc.Firm, roles: tuple[str, ...], prop: str
+) -> tuple[str, list[tuple[ElementTree.Element, fc.Para]]] | None:
+    """The first role of ``roles`` the final has whose ``prop`` the tier settles, with its paragraphs: the check
+    reads only what the examples settle (format_check.firm_uses), so a plant elsewhere asks of it nothing it
+    claims (proof 4 of #4523: three plants went into a role the tier left unsettled)."""
+    walked = fc.roles(root, styles)
+    for role in roles:
+        members = [(p, para) for p, para in walked if para.role == role]
+        if members and (role, prop) in firm.settled:
+            return role, members
+    return None
+
+
+def plant_underline(root: ElementTree.Element, styles: fc.Styles, firm: fc.Firm) -> bool:
+    found = _settled_role(root, styles, firm, HEADING_ROLES, fc.UNDERLINE)
+    if found is None:
         return False
-    for p, para in walked:  # every heading of the role, so the check's own reading of it turns
-        if para.role != walked[0][1].role:
-            continue
+    role, members = found
+    turned = "none" if firm.settled[(role, fc.UNDERLINE)] else "single"
+    for p, _para in members:  # every heading of the role, so the check's own reading of it turns
         for r in fs.word_runs(p):
-            u = fa._child(fa._props(r, "rPr"), "u", fa.R_ORDER)
-            u.set(f"{_W}val", "none" if para.underline else "single")
+            fa._child(fa._props(r, "rPr"), "u", fa.R_ORDER).set(f"{_W}val", turned)
     return True
 
 
-def plant_spacing(root: ElementTree.Element, styles: fc.Styles) -> bool:
-    walked = [(p, para) for p, para in fc.roles(root, styles) if para.role in BODY_ROLES]
-    if not walked:
+def plant_spacing(root: ElementTree.Element, styles: fc.Styles, firm: fc.Firm) -> bool:
+    found = _settled_role(root, styles, firm, BODY_ROLES, fc.SPACING)
+    if found is None:
         return False
-    role = walked[0][1].role
-    for p, para in walked:
-        if para.role == role:
-            spacing = fa._child(fa._props(p, "pPr"), "spacing", fa.P_ORDER)
-            spacing.set(f"{_W}line", "360" if para.spacing != 1.5 else "240")
-            spacing.set(f"{_W}lineRule", "auto")
+    role, members = found
+    line = "240" if firm.settled[(role, fc.SPACING)] != 1.0 else "480"  # a spacing the tier does not settle
+    for p, _para in members:
+        spacing = fa._child(fa._props(p, "pPr"), "spacing", fa.P_ORDER)
+        spacing.set(f"{_W}line", line)
+        spacing.set(f"{_W}lineRule", "auto")
     return True
 
 
 #: Each plant, and which checks must flag it.
-PLANTS: dict[str, tuple[Callable[[ElementTree.Element, fc.Styles], bool], bool, bool]] = {
+PLANTS: dict[str, tuple[Plant, bool, bool]] = {
     "justified body paragraph": (plant_justified, True, False),
     "run size the firm never uses": (plant_size, True, False),
     "heading underline turned": (plant_underline, True, True),
@@ -170,10 +186,11 @@ def run(examples: Path, drafts: Path | None, attorney: str | None, say: Callable
         say(
             f"final {f.name} ({f.set_type}, {tier}): strict {strict_n}, format check {check_n} -> {'pass' if ok else 'FAIL'}"
         )
+        firm = fc.firm_uses(subkinds.same_kind(f.data, ref))
         for plant, (change, by_strict, by_check) in PLANTS.items():
-            planted = _edit(f.data, change)
+            planted = _edit(f.data, change, firm)
             if planted is None:
-                say(f"  plant {plant}: nothing of that kind in this final")
+                say(f"  plant {plant}: nothing of that kind, or nothing the tier settles, in this final")
                 continue
             s, c = scores(planted, ref)
             caught = (s > 0 or not by_strict) and (c > 0 or not by_check)
@@ -182,8 +199,9 @@ def run(examples: Path, drafts: Path | None, attorney: str | None, say: Callable
     for d in sorted(drafts.glob("*.docx")) if drafts is not None else []:
         data = d.read_bytes()
         tier, ref = tier_of(files, fs.subkind(data), attorney)
-        if not ref:
-            say(f"draft {d.name}: no example of its kind for this attorney (format check alone)")
+        if not ref:  # a draft the proof cannot score proves nothing: a failed control, never a pass
+            failed += 1
+            say(f"draft {d.name} ({fs.subkind(data)}): no example in the falling order -> UNSCORED")
             continue
         lib, firm = fs.library(ref), fc.firm_uses(subkinds.same_kind(data, ref))
         out = fa.apply(data, firm, lib)

@@ -301,9 +301,10 @@ class Examples:
         self._libs: dict[str | None, Library] = {}
 
     def library(self, data: bytes) -> Library | None:
-        """The copy library of the examples of ``data``'s own kind of set, or None when the firm has none."""
-        kind = subkind(data)
-        if kind not in self.by:
+        """The copy library of the examples of ``data``'s own kind of set, else of those that name none
+        (subkinds.group_for, the falling order both routes take), or None when the firm has neither."""
+        kind = subkinds.group_for(subkind(data), self.by)
+        if kind is False:
             return None
         if kind not in self._libs:
             self._libs[kind] = library(self.by[kind])
