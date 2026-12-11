@@ -1862,7 +1862,9 @@
     "2.readers.busy_probe.busy",
     "2.readers.busy_probe.facts.turns.0.reply_open",
     "2.readers.busy_probe.reasons",
-    "2.wire"
+    "2.wire",
+    "2.readers.busy_probe.reasons.0",
+    "2.wire.1"
   ],
   "drafting__lane_unproven": [
     "1.audit",
@@ -3833,7 +3835,9 @@
     "2.readers.busy_probe.busy",
     "2.readers.busy_probe.facts.turns.0.reply_open",
     "2.readers.busy_probe.reasons",
-    "2.wire"
+    "2.wire",
+    "2.readers.busy_probe.reasons.0",
+    "2.wire.0"
   ],
   "litigation__lane_unproven": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
