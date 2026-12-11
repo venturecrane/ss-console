@@ -102,7 +102,10 @@ class Spec:
     exhibits: bool  # its documents may name exhibit files the draft makes
     counted: bool = False  # result.json states the count of requests asked for and written (code_checks)
     code_check: CodeCheck | None = None  # the kind's own code checks of what it made, beside the general ones
-    code_codes: tuple[str, ...] = ()  # every code ``code_check`` may give
+    code_codes: tuple[str, ...] = ()  # every code ``code_check`` and ``page_check`` may give
+    # The kind's check of each value its documents state against the matter page result.json cites for it
+    # (documents/cited.py): (ctx, listed, documents, read) -> findings. Its codes are in code_codes.
+    page_check: Callable[..., list[dict[str, Any]]] | None = None
     # The kind's own codes that hold a draft, beside code_checks.HOLD; each also a declared stop of the kind.
     hold_codes: tuple[str, ...] = ()
     # What every run of the kind reads, when it is not the matter's whole file (_inputs): a kind whose runs
@@ -481,6 +484,10 @@ class Job:
         # Every kind's Word files keep the firm's spacing and underline by role (format_check), and a held kind's
         # strict.py's rule, each against the reference the writer wrote it to (reference.py).
         found += reference.findings(drafted["documents"], lambda d: _readable(ctx, d), self._references(ctx))
+        if self.spec.page_check is not None:
+            found += self.spec.page_check(
+                ctx, _listed(drafted["result"]), drafted["documents"], partial(_readable, ctx)
+            )
         if self.spec.code_check is not None:
             said = (ctx.inputs()["ask"], self._answers(ctx))
             found += self.spec.code_check(

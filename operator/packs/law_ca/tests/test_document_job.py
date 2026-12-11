@@ -302,7 +302,8 @@ def test_a_rerun_naming_as_much_as_the_held_run_goes_on(tmp_path: Path) -> None:
 def test_each_drafting_kind_lets_the_second_agent_attend_a_failed_run_and_nothing_else() -> None:
     from workrunner.core.registry import Registry
 
-    for name in ("discovery_responses", "discovery_set", "mediation_brief", "legal_memo", "depo_outline"):
+    kinds = ("discovery_responses", "discovery_set", "mediation_brief", "legal_memo", "depo_outline")
+    for name in (*kinds, "pleadings_chart", "osc_response"):
         found = Registry([KINDS]).get(name)
         assert found is not None, name
         assert found.decl.second_stops == ("work_failed",), name

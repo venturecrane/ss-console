@@ -16,6 +16,8 @@ TITLES = {
     "discovery_response": "Discovery Responses",
     "memo": "Memo",
     "depo_outline": "Deposition Outline",
+    "pleadings_chart": "Pleadings Chart",
+    "osc_response": "Response to OSC",
 }
 
 

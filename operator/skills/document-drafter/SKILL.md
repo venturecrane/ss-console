@@ -92,6 +92,8 @@ The request names one of these, in the firm's own words. Each maps to one class:
 | our responses to their discovery: objections and answers to interrogatories, RFAs or RFPs served on our client                                     | `discovery_response` |
 | a drafted memo document (a case or legal memo to the file or the attorney); never a note in the record                                             | `memo`               |
 | a deposition outline, depo outline, questions for a deposition                                                                                     | `depo_outline`       |
+| a pleadings chart, a pleadings and parties chart: one matter's pleadings with its parties and their counsel                                        | `pleadings_chart`    |
+| a response to an Order to Show Cause (an OSC response) on one matter                                                                               | `osc_response`       |
 
 One email may ask for two documents (a memo and a depo outline): submit one job per
 class, each on its own call. An ask that fits none of these (a demand is never this

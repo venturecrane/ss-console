@@ -97,6 +97,8 @@ DOCUMENT_CLASSES = (
     "trial_binder",
     "production_list",
     "medical_chronology",
+    "pleadings_chart",
+    "osc_response",
 )
 
 #: The registry's variants, for the kinds that have them (the rest have none).
