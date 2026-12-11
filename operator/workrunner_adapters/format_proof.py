@@ -257,7 +257,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--drafts", type=Path, default=None)
     ap.add_argument("--attorney", default=None, help="the drafts' attorney key (the matter's), else the firm's")
     a = ap.parse_args(argv)
-    return 1 if run(a.examples, a.drafts, a.attorney) else 0
+    # The library keys an attorney by the name folded (library.caller.attorney_key): "Lee Park" is "lee park".
+    attorney = " ".join(a.attorney.split()).casefold() if a.attorney else None
+    return 1 if run(a.examples, a.drafts, attorney) else 0
 
 
 if __name__ == "__main__":

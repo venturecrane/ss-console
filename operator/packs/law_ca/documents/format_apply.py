@@ -26,6 +26,7 @@ DOCTYPE or ENTITY and caps each part's size.
 
 from __future__ import annotations
 
+import copy
 import io
 import re
 import zipfile
@@ -90,15 +91,60 @@ def apply(data: bytes, firm: fc.Firm, lib: strict.Library | None = None) -> byte
     if raw is None or root is None:
         return data
     styles = fc.of_file(parts, root)  # its numbered paragraphs' labels too, as the check reads them
+    across = _styles_across(parts, lib) if lib is not None else None
+    if across is not None:  # the firm's style definitions: a copied paragraph renders as the firm's does
+        styles = fc.of_file(parts, root, across[1])
     names = strict.prefixes(raw)
     lists = fn.Numbering.of(parts)
-    if not (strict.write(root, names, styles, lib, lists) if lib is not None else _format(root, styles, firm)):
+    wrote = strict.write(root, names, styles, lib, lists) if lib is not None else _format(root, styles, firm)
+    if not wrote and across is None:
         return data
     xml = _serialized(raw, root, lib.names if lib is not None else {})
     if xml is None:
         return data
     more = _lists(parts, lists) if lists.changed else {}
+    if more is not None and across is not None:
+        more[strict.STYLES] = across[0]
     return data if more is None else _zipped(parts, {DOC: xml, **more}) or data
+
+
+def _styles_across(parts: zipfile.ZipFile, lib: strict.Library) -> tuple[bytes, ElementTree.Element] | None:
+    """The draft's styles part with the firm's definitions brought across (its defaults, and each of its styles
+    in place of the draft's of the same id, the rest added), as bytes and parsed; None when they are the same
+    already or either part cannot be read or written back exactly.
+
+    WHY (2026-12-10, proof 5 of #4523). strict.py's rule compares a paragraph's own properties, and the format
+    check its effective spacing: a body paragraph with no spacing of its own takes it from its style chain and
+    the file's defaults. The writer copied the firm's own properties exactly, and 13 response drafts still
+    rendered double spaced through the drafter's template, where the firm's single spacing came from the
+    firm's styles. A copied paragraph now renders through the firm's own definitions."""
+    raw = fc.part(parts, strict.STYLES)
+    mine, theirs = fc.parse(raw), fc.parse(lib.styles_xml)
+    if raw is None or mine is None or theirs is None:
+        return None
+    changed = False
+    for el in theirs:
+        if el.tag == f"{_W}docDefaults":
+            old = mine.find(f"{_W}docDefaults")
+            at = list(mine).index(old) if old is not None else 0
+            same = old is not None and ElementTree.tostring(old) == ElementTree.tostring(el)
+        elif el.tag == f"{_W}style":
+            sid = el.get(f"{_W}styleId")
+            old = next((s for s in mine.findall(f"{_W}style") if s.get(f"{_W}styleId") == sid), None)
+            at = list(mine).index(old) if old is not None else len(mine)
+            same = old is not None and ElementTree.tostring(old) == ElementTree.tostring(el)
+        else:
+            continue
+        if same:
+            continue
+        if old is not None:
+            mine.remove(old)
+        mine.insert(at, copy.deepcopy(el))
+        changed = True
+    if not changed:
+        return None
+    xml = _serialized(raw, mine, strict.prefixes(lib.styles_xml or b""))
+    return None if xml is None else (xml, mine)
 
 
 def _lists(parts: zipfile.ZipFile, lists: fn.Numbering) -> dict[str, bytes] | None:

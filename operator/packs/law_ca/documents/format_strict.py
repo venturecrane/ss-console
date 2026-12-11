@@ -56,6 +56,7 @@ from packs.law_ca.documents import format_check as fc
 from packs.law_ca.documents import format_numbering as fn
 
 _W = fc.W
+STYLES = "word/styles.xml"
 #: Beside a kind's kind.toml: the example files that prove the rule on the kind (``held``).
 FORMAT = "format.toml"
 #: A document of a held kind with no example of its own kind of set among the firm's (``Examples``): written
@@ -324,6 +325,9 @@ class Library:
     names: dict[str, str]  # every prefix the examples declare, by namespace
     #: What the format check settles from the same examples, which the writer meets too (``_by_role``).
     firm: fc.Firm = field(default_factory=lambda: fc.Firm({}, ()))
+    #: The first example's styles part as written: what a copied paragraph's inherited formatting comes from
+    #: (format_apply brings its definitions across, so a copy renders as the firm's does).
+    styles_xml: bytes | None = None
 
 
 def _in_tables(root: ElementTree.Element) -> set[int]:
@@ -349,6 +353,8 @@ def library(examples: Iterable[bytes]) -> Library:
             continue
         for uri, prefix in doc.names.items():
             lib.names.setdefault(uri, prefix)
+        if lib.styles_xml is None:
+            lib.styles_xml = fc.part(zipfile.ZipFile(io.BytesIO(data)), STYLES)
         styles = _styles(data, doc.root)
         paras, tables = _fc_paras(doc.root, styles), _in_tables(doc.root)
         for p in paragraphs(doc):

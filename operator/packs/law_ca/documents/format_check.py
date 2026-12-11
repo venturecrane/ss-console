@@ -123,10 +123,13 @@ def _xml(parts: zipfile.ZipFile, name: str) -> ElementTree.Element | None:
     return parse(part(parts, name))
 
 
-def of_file(parts: zipfile.ZipFile, root: ElementTree.Element) -> Styles:
+def of_file(
+    parts: zipfile.ZipFile, root: ElementTree.Element, styles_root: ElementTree.Element | None = None
+) -> Styles:
     """A Word file's styles, with the labels its numbered paragraphs show (rendered.py), for ``root``, the
-    document part read from the same file: what every reader of roles takes."""
-    styles = styles_of(parse(part(parts, "word/styles.xml")))
+    document part read from the same file: what every reader of roles takes. ``styles_root``: the styles part
+    as code is about to write it (format_apply brings the firm's definitions across), in place of the file's."""
+    styles = styles_of(styles_root if styles_root is not None else parse(part(parts, "word/styles.xml")))
     numbering = part(parts, rendered.PART)
     styles.labels = rendered.of_root(root, numbering)
     return styles

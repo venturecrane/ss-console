@@ -37,6 +37,7 @@ class Reference:
     firm: fc.Firm  # what the format check settles from them
     lib: fs.Library | None  # strict.py's copy library from the same files; None for a kind not held, or none found
     found: bool  # whether the falling order found any example for the document
+    tier: str | None = None  # where in the falling order (library/pick.py), e.g. other_set_type
 
 
 class References:
@@ -49,12 +50,12 @@ class References:
         self._kept: dict[object, Reference] = {}
 
     def of(self, data: bytes) -> Reference:
-        at = subkinds.group_for(subkinds.of(data), self.groups)
+        tier, at = subkinds.group_for(subkinds.of(data), self.groups)
         if at not in self._kept:
             own = self.groups[at] if at is not False else []
             lib = fs.library(own) if self.held and own else None
             firm = lib.firm if lib is not None else fc.firm_uses(own or self.examples)
-            self._kept[at] = Reference(own or self.examples, firm, lib, bool(own))
+            self._kept[at] = Reference(own or self.examples, firm, lib, bool(own), tier)
         return self._kept[at]
 
 

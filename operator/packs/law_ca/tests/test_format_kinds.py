@@ -231,19 +231,22 @@ def test_a_set_formatted_as_another_kind_is_held_and_copied_from_its_own_kinds_e
     )
 
 
-def test_a_document_with_no_example_of_its_kind_is_the_format_checks_alone_and_recorded() -> None:
+def test_a_document_with_no_example_of_its_kind_falls_to_another_kinds_and_with_none_is_recorded() -> None:
+    """Proof 5 of #4523: a firm's one example of a kind no draft shared held every draft. The firm's own of one
+    other kind of set is the last tier (library/pick.py, other_set_type): the checks compare formatting, never
+    a label's words. With no example at all, the format check alone, recorded."""
     body = "".join(
         f"<w:p><w:r><w:t>REQUEST FOR PRODUCTION NO. {i}:</w:t></w:r></w:p><w:p><w:r><w:t>All papers {i}.</w:t></w:r></w:p>"
         for i in range(1, 4)
     )
     rfp = _docx(body)
-    examples = [SROG_1, RFA_1]
     assert format_strict.subkind(rfp) == "requests_for_production"
-    refs = reference.References(examples, held=True)
-    assert refs.of(rfp).lib is None and not refs.of(rfp).found
-    assert reference.fallbacks([{"name": "P.docx"}], lambda _d: rfp, refs) == [
-        {"file": "P.docx", "code": format_strict.NO_EXAMPLE_OF_ITS_TYPE}
-    ]
+    refs = reference.References([SROG_1, RFA_1], held=True)
+    ref = refs.of(rfp)
+    assert ref.tier == "other_set_type" and ref.examples == [RFA_1] and ref.lib is not None
+    assert reference.fallbacks([{"name": "P.docx"}], lambda _d: rfp, refs) == []
+    none = reference.References([b"PK not a word file"], held=True)
+    assert not none.of(rfp).found and none.of(rfp).lib is None
 
 
 # -- the spacing and underline check, per kind of set too -----------------------------------------------------

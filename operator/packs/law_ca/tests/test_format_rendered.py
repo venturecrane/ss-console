@@ -167,3 +167,60 @@ def test_the_writer_writes_to_what_the_check_reads_where_kinds_differ() -> None:
     keep = lambda n, b: kept.setdefault(n, b) and {}  # noqa: E731
     format_apply.documents([{"name": "R.docx"}], lambda _d: draft, keep, refs, 10**7)
     assert reference.findings([{"name": "R.docx"}], lambda _d: kept["R.docx"], refs) == []
+
+
+# -- a copied paragraph renders through the firm's own styles (proof 5 of #4523) --------------------------------
+
+
+def _with_styles(data: bytes, line: str, body_style_line: str | None = None) -> bytes:
+    """``data`` with a styles part whose defaults space every paragraph ``line``, and a Normal style that
+    spaces it ``body_style_line`` when given."""
+    import io
+    import zipfile
+
+    normal = (
+        f'<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/>'
+        f'<w:pPr><w:spacing w:line="{body_style_line}" w:lineRule="auto"/></w:pPr></w:style>'
+        if body_style_line
+        else '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'
+    )
+    styles = (
+        f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles {NS}><w:docDefaults><w:pPrDefault><w:pPr>'
+        f'<w:spacing w:after="0" w:line="{line}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>{normal}'
+        "</w:styles>"
+    )
+    src, out = zipfile.ZipFile(io.BytesIO(data)), io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for info in src.infolist():
+            z.writestr(info, styles if info.filename == "word/styles.xml" else src.read(info.filename))
+    return out.getvalue()
+
+
+def _plain_set(n: int) -> bytes:
+    """Requests and their text with no spacing of their own: what spaces them is the file's styles."""
+    body = f'<w:p><w:pPr><w:jc w:val="center"/></w:pPr>{_run("DEFINITIONS")}</w:p>'
+    body += "".join(f"<w:p>{_run(f'This paragraph explains point {k}.')}</w:p>" for k in range(n))
+    for i in range(1, 3):
+        body += f'<w:p><w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>REQUEST FOR ADMISSION NO. {i}:</w:t></w:r></w:p>'
+        body += f"<w:p>{_run(f'Admit fact {i}.')}</w:p>"
+    return rs.docx(body)
+
+
+@pytest.mark.parametrize("by", ["defaults", "normal style"])
+def test_a_draft_whose_styles_space_unlike_the_firms_renders_as_the_firms_after_the_writer(by: str) -> None:
+    """The firm's body is single spaced by its styles, the drafter's template double spaces every paragraph:
+    strict.py's rule passes the draft (no paragraph has spacing of its own), the format check holds it. The
+    writer brings the firm's style definitions across, so every paragraph renders as the firm's does."""
+    firm_line, ours = ("240", "480")
+    example = (
+        _with_styles(_plain_set(3), firm_line) if by == "defaults" else _with_styles(_plain_set(3), "480", firm_line)
+    )
+    draft = _with_styles(_plain_set(9), ours) if by == "defaults" else _with_styles(_plain_set(9), "240", ours)
+    refs = reference.References([example], held=True)
+    assert format_strict.offenders(draft, refs.of(draft).lib.ref)[0] == {}  # type: ignore[union-attr]
+    assert reference.findings([{"name": "R.docx"}], lambda _d: draft, refs)  # the check holds the spacing
+    kept: dict[str, bytes] = {}
+    keep = lambda n, b: kept.setdefault(n, b) and {}  # noqa: E731
+    format_apply.documents([{"name": "R.docx"}], lambda _d: draft, keep, refs, 10**7)
+    assert reference.findings([{"name": "R.docx"}], lambda _d: kept["R.docx"], refs) == []
+    assert code_checks.paragraphs(kept["R.docx"]) == code_checks.paragraphs(draft)  # every word as it was
