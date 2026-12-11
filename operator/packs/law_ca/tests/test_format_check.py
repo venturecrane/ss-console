@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.documents import format_check, job
+from packs.law_ca.documents import format_check, job, reference
 from packs.law_ca.tests import revise_support as rs
 from packs.law_ca.tests.test_document_job import Ctx
 
@@ -125,7 +125,7 @@ def test_examples_that_disagree_go_by_the_majority_and_an_even_split_is_left_uns
 
 
 def test_no_example_checks_nothing_and_an_unreadable_draft_finds_nothing() -> None:
-    assert format_check.document_findings([{"name": "R.docx"}], lambda _d: COPIED_BASE, []) == []
+    assert reference.findings([{"name": "R.docx"}], lambda _d: COPIED_BASE, reference.References([], held=False)) == []
     assert format_check.findings("R.docx", b"not a word file", format_check.firm_uses([EXAMPLE])) == []
 
 

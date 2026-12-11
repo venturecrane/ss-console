@@ -38,7 +38,7 @@ from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused
 from packs.law_ca.documents import format_apply as fa
 from packs.law_ca.documents import format_check as fc
 from packs.law_ca.documents import format_strict as fs
-from packs.law_ca.documents import subkinds
+from packs.law_ca.documents import reference
 
 _W = fc.W
 _NAME = re.compile(r"example - (.+?) - (.+?) - \d+\.docx$")
@@ -71,10 +71,11 @@ def tier_of(files: list[Final], set_type: str | None, attorney: str | None) -> t
     return tier, [f.data for f in found]
 
 
-def scores(data: bytes, reference: list[bytes]) -> tuple[int, int]:
-    """(strict.py's offenders, the format check's findings) of one file against a tier's files."""
-    bad, _first = fs.offenders(data, fs.reference(reference))
-    found = fc.findings("proof.docx", data, fc.firm_uses(subkinds.same_kind(data, reference)))
+def scores(data: bytes, ref: reference.Reference) -> tuple[int, int]:
+    """(strict.py's offenders, the format check's findings) of one file against its reference (reference.py,
+    the one answer the job's writer and checks take)."""
+    bad = fs.offenders(data, ref.lib.ref)[0] if ref.lib is not None else {}
+    found = fc.findings("proof.docx", data, ref.firm) if ref.firm.settled else []
     return sum(bad.values()), len(found)
 
 
@@ -91,7 +92,7 @@ def _edit(data: bytes, change: Plant, firm: fc.Firm) -> bytes | None:
     root = fc.parse(raw)
     if raw is None or root is None:
         return None
-    styles = fc.styles_of(fc.parse(fc.part(parts, "word/styles.xml")))
+    styles = fc.of_file(parts, root)
     if not change(root, styles, firm):
         return None
     xml = fa._serialized(raw, root, {})
@@ -179,9 +180,9 @@ def why_left(data: bytes, lib: fs.Library, firm: fc.Firm) -> list[str]:
     carry, what the tier settles, and what the writer had to copy from (formatting only, no words)."""
     parts = zipfile.ZipFile(io.BytesIO(data))
     root = fc.parse(fc.part(parts, fa.DOC))
-    styles = fc.styles_of(fc.parse(fc.part(parts, "word/styles.xml")))
     if root is None:
         return ["the draft cannot be read"]
+    styles = fc.of_file(parts, root)
     walked = fc.roles(root, styles)
     out = []
     for role, prop in fc.off([para for _p, para in walked], firm):
@@ -207,19 +208,20 @@ def run(examples: Path, drafts: Path | None, attorney: str | None, say: Callable
     failed = 0
     for f in files:
         tier, ref = tier_of(files, f.set_type, f.attorney)
-        strict_n, check_n = scores(f.data, ref)
+        mine = reference.References(ref, held=True).of(f.data)
+        strict_n, check_n = scores(f.data, mine)
         ok = strict_n == 0 and check_n == 0
         failed += not ok
         say(
             f"final {f.name} ({f.set_type}, {tier}): strict {strict_n}, format check {check_n} -> {'pass' if ok else 'FAIL'}"
         )
-        firm = fc.firm_uses(subkinds.same_kind(f.data, ref))
+        firm = mine.firm
         for plant, (change, by_strict, by_check) in PLANTS.items():
             planted = _edit(f.data, change, firm)
             if planted is None:
                 say(f"  plant {plant}: nothing of that kind, or nothing the tier settles, in this final")
                 continue
-            s, c = scores(planted, ref)
+            s, c = scores(planted, mine)
             caught = (s > 0 or not by_strict) and (c > 0 or not by_check)
             failed += not caught
             say(f"  plant {plant}: strict {s}, format check {c} -> {'flagged' if caught else 'MISSED'}")
@@ -230,9 +232,14 @@ def run(examples: Path, drafts: Path | None, attorney: str | None, say: Callable
             failed += 1
             say(f"draft {d.name} ({fs.subkind(data)}): no example in the falling order -> UNSCORED")
             continue
-        lib, firm = fs.library(ref), fc.firm_uses(subkinds.same_kind(data, ref))
+        mine = reference.References(ref, held=True).of(data)
+        lib, firm = mine.lib, mine.firm
+        if lib is None:
+            failed += 1
+            say(f"draft {d.name} ({fs.subkind(data)}): its reference holds no example strict.py can read -> UNSCORED")
+            continue
         out = fa.apply(data, firm, lib)
-        s, c = scores(out, ref)
+        s, c = scores(out, mine)
         same = _words(out) == _words(data)
         failed += bool(s or c or not same)
         say(

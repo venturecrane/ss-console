@@ -22,7 +22,7 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.documents import format_apply, format_check, format_strict, job
+from packs.law_ca.documents import format_apply, format_check, format_strict, job, reference
 from packs.law_ca.tests.test_document_job import Ctx
 from packs.law_ca.tests.test_format_check import _docx
 from workrunner.core.registry import load_plugin
@@ -64,12 +64,12 @@ def _examples(kind_dir: Path, folder: Path) -> dict[str, bytes]:
 
 def _left_out(examples: dict[str, bytes]) -> dict[str, tuple[dict[str, int], int]]:
     """Each example scored as a held-out document: strict.py's rule against the other examples of its own
-    kind of set (format_strict.Examples), and the format check against all the others. An example with no
+    kind of set (reference.References), and the format check against all the others. An example with no
     sibling of its kind gets no strict score ({}), as a draft with none is the format check's alone."""
     out = {}
     for name, data in examples.items():
         others = [d for n, d in examples.items() if n != name]
-        lib = format_strict.Examples(others).library(data)
+        lib = reference.References(others, held=True).of(data).lib
         bad = dict(format_strict.offenders(data, lib.ref)[0]) if lib is not None else {}
         out[name] = (bad, len(format_check.findings(name, data, format_check.firm_uses(others))))
     return out
@@ -82,8 +82,8 @@ def _gate(kind_dir: Path, folder: Path) -> None:
     missing = [n for n in names if not (folder / n).is_file()]
     assert not missing, f"{kind_dir.name} names example fixtures the repo does not hold: {missing}"
     examples = _examples(kind_dir, folder)
-    pools = format_strict.Examples(examples.values())
-    assert any(len(group) >= 2 for group in pools.by.values()), f"{kind_dir.name}: no two examples of one kind"
+    pools = reference.References(examples.values(), held=True)
+    assert any(len(group) >= 2 for group in pools.groups.values()), f"{kind_dir.name}: no two examples of one kind"
     for name, (bad, found) in _left_out(examples).items():
         assert not bad and not found, f"{kind_dir.name}/{name}: {bad}, {found} format findings"
 
@@ -160,9 +160,10 @@ def test_an_example_code_cannot_read_holds_nothing_and_writes_nothing() -> None:
     """No readable example is no reference: the page-break seed alone would hold every paragraph."""
     draft = _word(FIXTURES / "legal_memo", "draft.xml")
     assert not format_strict.readable([b"PK not a word file"])
-    assert format_strict.document_findings([{"name": "D.docx"}], lambda _d: draft, [b"PK not a word file"]) == []
+    refs = reference.References([b"PK not a word file"], held=True)
+    assert reference.findings([{"name": "D.docx"}], lambda _d: draft, refs) == []
     docs = [{"name": "D.docx"}]
-    kept = format_apply.documents(docs, lambda _d: draft, lambda *_a: {}, [b"PK not a word file"], 10**7, True)
+    kept = format_apply.documents(docs, lambda _d: draft, lambda *_a: {}, refs, 10**7)
     assert kept == docs
 
 
@@ -215,13 +216,14 @@ def test_a_set_formatted_as_another_kind_is_held_and_copied_from_its_own_kinds_e
     draft = _typed("SPECIAL INTERROGATORY", 4, heading=_HEAD["REQUEST FOR ADMISSION"], rpr=_B)
     examples = [SROG_1, SROG_2, RFA_1, RFA_2]
     assert format_strict.offenders(draft, format_strict.reference(examples))[0] == {}  # pooled: passes
-    own = format_strict.Examples(examples).library(draft)
+    refs = reference.References(examples, held=True)
+    own = refs.of(draft).lib
     assert own is not None and format_strict.offenders(draft, own.ref)[0]
-    found = format_strict.document_findings([{"name": "S.docx"}], lambda _d: draft, examples)
+    found = reference.findings([{"name": "S.docx"}], lambda _d: draft, refs)
     assert len(found) == 1 and found[0]["code"] == format_check.CODE
     kept: dict[str, bytes] = {}
     out = format_apply.documents(
-        [{"name": "S.docx"}], lambda _d: draft, lambda n, b: kept.setdefault(n, b) and {}, examples, 10**7, True
+        [{"name": "S.docx"}], lambda _d: draft, lambda n, b: kept.setdefault(n, b) and {}, refs, 10**7
     )
     assert out and format_strict.offenders(kept["S.docx"], own.ref)[0] == {}
     assert _texts(kept["S.docx"]) == _texts(draft) and b'<w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/>' not in (
@@ -237,9 +239,9 @@ def test_a_document_with_no_example_of_its_kind_is_the_format_checks_alone_and_r
     rfp = _docx(body)
     examples = [SROG_1, RFA_1]
     assert format_strict.subkind(rfp) == "requests_for_production"
-    assert format_strict.Examples(examples).library(rfp) is None
-    assert format_strict.document_findings([{"name": "P.docx"}], lambda _d: rfp, examples) == []
-    assert format_strict.fallbacks([{"name": "P.docx"}], lambda _d: rfp, examples) == [
+    refs = reference.References(examples, held=True)
+    assert refs.of(rfp).lib is None and not refs.of(rfp).found
+    assert reference.fallbacks([{"name": "P.docx"}], lambda _d: rfp, refs) == [
         {"file": "P.docx", "code": format_strict.NO_EXAMPLE_OF_ITS_TYPE}
     ]
 
@@ -256,9 +258,12 @@ def test_the_format_check_compares_each_set_with_its_own_kinds_examples() -> Non
     pooled = format_check.findings("S.docx", SROG_2, format_check.firm_uses(examples))
     assert pooled and "underlined" in pooled[0]["say"]  # the admissions' majority held the interrogatories
     for draft in (SROG_2, _typed("REQUEST FOR ADMISSION", 5, rpr="<w:rPr><w:b/></w:rPr>")):
-        assert format_check.document_findings([{"name": "D.docx"}], lambda _d, x=draft: x, examples) == []
+        assert (
+            reference.findings([{"name": "D.docx"}], lambda _d, x=draft: x, reference.References(examples, held=False))
+            == []
+        )
     wrong = _typed("SPECIAL INTERROGATORY", 4, rpr="<w:rPr><w:b/></w:rPr>")  # an admission's heading look
-    assert format_check.document_findings([{"name": "D.docx"}], lambda _d: wrong, examples)
+    assert reference.findings([{"name": "D.docx"}], lambda _d: wrong, reference.References(examples, held=False))
 
 
 class _LibraryCtx(Ctx):

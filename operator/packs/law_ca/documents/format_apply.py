@@ -39,7 +39,7 @@ from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused
 from packs.law_ca.documents import format_check as fc
 from packs.law_ca.documents import format_numbering as fn
 from packs.law_ca.documents import format_strict as strict
-from packs.law_ca.documents import subkinds
+from packs.law_ca.documents import reference
 
 DOC = "word/document.xml"
 _W = fc.W
@@ -89,7 +89,7 @@ def apply(data: bytes, firm: fc.Firm, lib: strict.Library | None = None) -> byte
     root = fc.parse(raw)
     if raw is None or root is None:
         return data
-    styles = fc.styles_of(fc.parse(fc.part(parts, "word/styles.xml")))
+    styles = fc.of_file(parts, root)  # its numbered paragraphs' labels too, as the check reads them
     names = strict.prefixes(raw)
     lists = fn.Numbering.of(parts)
     if not (strict.write(root, names, styles, lib, lists) if lib is not None else _format(root, styles, firm)):
@@ -120,35 +120,30 @@ def documents(
     docs: list[dict[str, Any]],
     read: Callable[[dict[str, Any]], bytes],
     keep: Callable[[str, bytes], Any],
-    examples: list[bytes],
+    refs: reference.References,
     most: int,
-    copied: bool = False,
 ) -> list[dict[str, Any]]:
     """Each made Word file with the firm's formatting written on, kept again under its own name; any other file,
-    one that could not be read, or one that comes out larger than ``most`` bytes, as it was. ``copied``: the
-    kind is held to strict.py's rule, so each paragraph is made a copy of the firm's own (format_strict)."""
-    pools = strict.Examples(examples) if copied and strict.readable(examples) else None
-    if not fc.firm_uses(examples).settled and pools is None:
-        return docs
+    one that could not be read, or one that comes out larger than ``most`` bytes, as it was. Each is written to
+    its own reference (reference.py, the one both checks read): for a kind held to strict.py's rule, each
+    paragraph made a copy of the firm's own (format_strict); else the format check's values by role."""
     out = []
     for doc in docs:
         data = read(doc) if str(doc.get("name", "")).lower().endswith(".docx") else b""
-        # What the format check settles from the examples of its own kind of set (subkinds.py).
-        firm = fc.firm_uses(subkinds.same_kind(data, examples)) if data else fc.firm_uses([])
-        # The examples of its own kind of set (format_strict.Examples); with none, the format check's writer.
-        lib = pools.library(data) if pools is not None and data else None
-        new = apply(data, firm, lib) if data else data
+        ref = refs.of(data) if data else None
+        new = apply(data, ref.firm, ref.lib) if ref is not None else data
         out.append({**doc, **dict(keep(str(doc["name"]), new))} if new != data and len(new) <= most else doc)
     return out
 
 
-def revised(data: bytes, lib: strict.Library | None) -> bytes | str:
-    """A revised set written as the firm's own paragraphs (``apply`` with ``lib``), or why it is held: a set is
-    revised with the same guarantee it was first filed with (documents/revise/flow.py). No ``lib``, as it was."""
-    if lib is None:
+def revised(data: bytes, ref: reference.Reference | None) -> bytes | str:
+    """A revised document written as the firm's own paragraphs to its reference (reference.py), or why it is
+    held: it is revised with the same guarantee it was first filed with (documents/revise/flow.py). A kind not
+    held to strict.py's rule, or a document with no example, as it was."""
+    if ref is None or ref.lib is None:
         return data
-    written = apply(data, fc.firm_uses([]), lib)
-    bad, _first = strict.offenders(written, lib.ref)
+    written = apply(data, ref.firm, ref.lib)
+    bad, _first = strict.offenders(written, ref.lib.ref)
     if bad:
         return "paragraphs unlike the firm's example: " + ", ".join(f"{n} {r}" for r, n in sorted(bad.items()))
     return written

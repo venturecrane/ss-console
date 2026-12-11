@@ -56,6 +56,7 @@ from packs.law_ca.documents import (
     format_apply,
     format_check,
     format_strict,
+    reference,
     second_look,
     subkinds,
 )
@@ -330,6 +331,10 @@ class Job:
                 return NeedHelp(format_check.UNSETTLED, tried=format_check.unsettled_why(firm)[:300])
         return Done({"base": base, "examples": examples})
 
+    def _references(self, ctx: Ctx) -> reference.References:
+        """The firm's examples as laid out for the job, answered per document (reference.py)."""
+        return reference.References(format_check.references(_examples_dir(ctx)), format_strict.held(self.kind_dir))
+
     def _answers(self, ctx: Ctx) -> dict[str, str]:
         """The firm's answers to the kind's questions it has answered."""
         found = {code: ctx.answer(code) for code in self.spec.need_codes}
@@ -404,14 +409,13 @@ class Job:
         docs = [f for f in reply["files"] if f.get("name") in wanted]
         # Code writes the firm's formatting by role, from its examples, before any check reads the draft:
         # formatting is code's (format_apply.py), never the drafter's to copy.
-        examples = format_check.references(_examples_dir(ctx))
-        copied = format_strict.held(self.kind_dir)
-        docs = format_apply.documents(docs, lambda d: _readable(ctx, d), ctx.keep, examples, MAX_KEPT_BYTES, copied)
+        refs = self._references(ctx)  # the one answer the writer and both checks take (reference.py)
+        docs = format_apply.documents(docs, lambda d: _readable(ctx, d), ctx.keep, refs, MAX_KEPT_BYTES)
         out = {"result": result, "documents": docs, "usage_micros": reply.get("usage_micros", 0)}
         choice = chosen.read(_examples_dir(ctx))
         if choice:  # whose examples and rules, and each file's tier, as the workspace chose them
             out["examples_choice"] = choice
-        fallback = format_strict.fallbacks(docs, lambda d: _readable(ctx, d), examples) if copied else []
+        fallback = reference.fallbacks(docs, lambda d: _readable(ctx, d), refs)
         if fallback:  # a document with no example of its own kind of set: the format check's alone
             out["format_fallback"] = fallback
         if self.spec.exhibits:
@@ -454,11 +458,9 @@ class Job:
         found += code_checks.id_findings(drafted["documents"], lambda d: _readable(ctx, d))
         if self.spec.counted:
             found += code_checks.count_findings(_listed(drafted["result"]))
-        # Every kind's Word files keep the firm's spacing and underline by role (format_check).
-        examples = format_check.references(_examples_dir(ctx))
-        found += format_check.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
-        if format_strict.held(self.kind_dir):  # and strict.py's rule, for a kind that names its example files
-            found += format_strict.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
+        # Every kind's Word files keep the firm's spacing and underline by role (format_check), and a held kind's
+        # strict.py's rule, each against the reference the writer wrote it to (reference.py).
+        found += reference.findings(drafted["documents"], lambda d: _readable(ctx, d), self._references(ctx))
         if self.spec.code_check is not None:
             said = (ctx.inputs()["ask"], self._answers(ctx))
             found += self.spec.code_check(

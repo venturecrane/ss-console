@@ -29,6 +29,8 @@ import re
 import zipfile
 from typing import Any
 
+from packs.law_ca.documents import rendered, word_parts
+
 #: Code's findings that keep a draft from being filed when the one revision leaves them.
 HOLD = ("exhibit_not_made", "markup_in_text", "placeholder_in_paper", "format_differs", "internal_id_in_text")
 #: Visible text that is Word's markup, as python-docx would read it, once or twice escaped.
@@ -58,12 +60,22 @@ COUNT_SAY = (
 
 def paragraphs(data: bytes) -> list[str] | None:
     """A Word file's visible text, one string per paragraph (table cells included), or None when it is not
-    a readable Word file."""
+    a readable Word file. A numbered paragraph's text starts with the label Word shows for it (rendered.py:
+    a request numbered "REQUEST FOR ADMISSION NO. 1:" by its list, not typed), then a tab."""
     try:
-        xml = zipfile.ZipFile(io.BytesIO(data)).read("word/document.xml").decode("utf-8", "replace")
+        parts = zipfile.ZipFile(io.BytesIO(data))
+        xml = parts.read("word/document.xml").decode("utf-8", "replace")
     except (zipfile.BadZipFile, KeyError, OSError):
         return None
-    return [html.unescape("".join(_RUN_TEXT.findall(paragraph))) for paragraph in xml.split("</w:p>")]
+    numbering = word_parts.part(parts, rendered.PART)  # the one guarded reader: refused when unsafe
+    chunks = xml.split("</w:p>")
+    lists = rendered.levels(numbering)
+    shown = rendered.labels((rendered.chunk_key(c) for c in chunks), lists) if lists else [None] * len(chunks)
+    out = []
+    for chunk, label in zip(chunks, shown, strict=True):
+        words = html.unescape("".join(_RUN_TEXT.findall(chunk)))
+        out.append(f"{label.text}{rendered.GAP}{words}" if label is not None else words)
+    return out
 
 
 def markup_in(data: bytes) -> bool:
