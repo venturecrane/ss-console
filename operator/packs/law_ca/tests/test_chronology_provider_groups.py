@@ -578,3 +578,70 @@ def test_a_form_title_file_joins_the_printed_sibling_and_the_provider_is_one_exh
     assert got == {"KP1.pdf": "Kaiser Permanente", "KP2.pdf": "Kaiser Permanente", "ROI.pdf": "Kaiser Permanente"}
     assert merged[0]["into"] == "Kaiser Permanente"
     assert PG.unsafe_names(sorted(set(got.values()) | {"KP Roseville ED", "Kaiser"}), ["Dana Whitcombe"]) == []
+
+
+MMC = "MMC Hospital"
+FIM = "Family & Internal Medicine - El Dorado Hills"
+MARSHALL = {"MMC.pdf": "Marshall Medical Center Emergency Department. Visit note. 120 pages.",
+            "FIM1.pdf": "Marshall Medical Center Family & Internal Medicine - El Dorado Hills. Office visit.",
+            "FIM2.pdf": "Family & Internal Medicine - El Dorado Hills, a Marshall Medical Center clinic. Visit."}  # fmt: skip
+MARSHALL_FIRST = {"MMC.pdf": MMC, "FIM1.pdf": FIM, "FIM2.pdf": FIM}
+
+
+def test_a_merged_exhibit_takes_the_system_name_printed_across_its_members_whatever_the_agent_called_it() -> None:
+    # 201146 exhibit 1: a hospital (1 file) and a clinic (2 files) merged; the hand title is Marshall Medical
+    # Center, neither member's code name. Runs titled it "MMC Hospital" in one and "MARSHALL MEDICAL CENTER" in
+    # another: code decides it from the records, the same on every run.
+    pages = {"MMC.pdf": 1, "FIM1.pdf": 30, "FIM2.pdf": 40}  # the clinic covers the most pages
+    candidates = {"MMC.pdf": {"Marshall Medical Center", MMC}, "FIM1.pdf": {FIM}, "FIM2.pdf": {FIM}}
+    for agent in ("MARSHALL MEDICAL CENTER", MMC, FIM, "Marshall Hospital", "Family Medicine"):
+        final = dict.fromkeys(MARSHALL_FIRST, agent)
+        got = PG.titles(final, MARSHALL_FIRST, set(), candidates, pages, MARSHALL.get)
+        assert set(got.values()) == {"Marshall Medical Center"}, agent
+
+
+def test_a_merge_with_no_shared_printed_name_takes_the_member_covering_the_most_pages_then_by_name() -> None:
+    texts = {"A.pdf": "Valley Imaging. Report.", "B.pdf": "Ridge Orthopedics. Visit.", "C.pdf": "Ridge Orthopedics."}
+    first = {"A.pdf": "Valley Imaging", "B.pdf": "Ridge Orthopedics", "C.pdf": "Ridge Orthopedics"}
+    for agent in ("Valley Imaging", "Ridge Ortho Group", "Imaging and Ortho"):
+        got = PG.titles(dict.fromkeys(first, agent), first, set(), {}, {"A.pdf": 9, "B.pdf": 2, "C.pdf": 3}, texts.get)
+        assert set(got.values()) == {"Valley Imaging"}, agent
+        tie = PG.titles(dict.fromkeys(first, agent), first, set(), {}, {"A.pdf": 5, "B.pdf": 2, "C.pdf": 3}, texts.get)
+        assert set(tie.values()) == {"Ridge Orthopedics"}, agent  # 5 pages each: by name
+
+
+def test_the_agents_name_titles_only_with_an_address_or_phone_beside_it_that_the_code_names_lack() -> None:
+    texts = {"A.pdf": "Sutter Roseville Medical Center, 1 Medical Plaza Dr, Roseville CA 95661, (916) 781-1000. "
+                      "Visit note for the patient.",
+             "B.pdf": "Sutter Roseville Medical Center. Imaging report."}  # fmt: skip
+    first = {"A.pdf": "SRMC", "B.pdf": "SRMC"}
+    got = PG.titles(dict.fromkeys(first, "Sutter Roseville Medical Center"), first, set(), {}, {}, texts.get)
+    assert set(got.values()) == {"Sutter Roseville Medical Center"}
+    texts["A.pdf"] = texts["A.pdf"].replace(
+        "Sutter Roseville Medical Center,", "SRMC, Sutter Roseville Medical Center,"
+    )
+    got = PG.titles(dict.fromkeys(first, "Sutter Roseville Medical Center"), first, set(), {}, {}, texts.get)
+    assert set(got.values()) == {"SRMC"}  # the same address is beside code's name: no evidence of its own
+
+
+def test_the_kaiser_shape_gives_kaiser_permanente_whatever_the_agent_proposes() -> None:
+    form = "Authorization to Release Records - Dana Whitcombe"
+    first = {"KP1.pdf": "Kaiser Permanente", "KP2.pdf": "Kaiser Permanente", "ROI.pdf": form}
+    pages = {"KP1.pdf": "Kaiser Permanente Roseville emergency department. Visit note.",
+             "KP2.pdf": "Kaiser Permanente follow-up. Visit note.",
+             "ROI.pdf": "Kaiser. Authorization to release records of Dana Whitcombe."}  # fmt: skip
+    unsafe = set(PG.unsafe_names(sorted(set(first.values())), ["Dana Whitcombe"]))
+    proposals = [
+        [{"name": "KP Roseville ED", "files": ["KP1.pdf", "KP2.pdf"]}, {"name": "Kaiser", "files": ["ROI.pdf"]}],
+        [{"name": "Kaiser Permanente Roseville", "files": ["KP1.pdf", "KP2.pdf", "ROI.pdf"]}],
+        [{"name": "KAISER", "files": ["KP1.pdf", "KP2.pdf", "ROI.pdf"]}],
+        [{"name": "Kaiser Permanente", "files": ["KP1.pdf", "KP2.pdf"]}],
+    ]
+    labels = {"ROI.pdf": {"Kaiser"}}  # the labels step read the form's facility as printed
+    for groups in proposals:
+        proposed = {"groups": [{"name": g["name"], "files": [{"file": f} for f in g["files"]]} for g in groups]}
+        got, _v = PG.checked(proposed, first, lambda f, p: pages[f], pages.get, unsafe)
+        got = PG.settled_names(got, first, pages.get)
+        got, _m = PG.merge_unsafe(got, first, unsafe, pages.get, labels)
+        got = PG.titles(got, first, unsafe, {}, {"KP1.pdf": 3, "KP2.pdf": 2, "ROI.pdf": 1}, pages.get)
+        assert got == dict.fromkeys(first, "Kaiser Permanente"), groups

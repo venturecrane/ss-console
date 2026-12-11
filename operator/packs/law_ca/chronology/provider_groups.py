@@ -351,28 +351,124 @@ def stamps(measured: dict[str, dict[str, int]]) -> set[str]:
 
 
 def merge_unsafe(
-    final: dict[str, str], first: dict[str, str], unsafe: set[str], text_of: Callable[[str], str]
+    final: dict[str, str],
+    first: dict[str, str],
+    unsafe: set[str],
+    text_of: Callable[[str], str],
+    candidates: dict[str, set[str]] | None = None,
 ) -> tuple[dict[str, str], list[dict[str, Any]]]:
     """Files whose code name is unsafe (the client's name, a form's title) joined to a sibling group on the merge
     rules' printed evidence (provider_merge.py): 202924's release form, printing "Kaiser", joins the Kaiser
-    Permanente group. The sibling's name stands: a group of only unsafe-named files never names the merge."""
+    Permanente group. The sibling's name stands: a group of only unsafe-named files never names the merge.
+
+    Such a group is tried under its own name, then under each safe provider name code read on its pages
+    (``candidates``) that is printed there, so the join never rests on what the agent called it (a run whose
+    agent proposal was refused leaves the form Unattributed, and it joins the same)."""
     files_of: dict[str, list[str]] = {}
     for f, name in final.items():
         files_of.setdefault(name, []).append(f)
     lone = {n for n, fs in files_of.items() if all(first[f] in unsafe for f in fs)}
     if not lone or len(files_of) < 2:
         return final, []
-    into, joined = PM.merges(list(files_of), files_of, text_of)
     out, made = dict(final), []
     for name in sorted(lone):
-        siblings = [n for n in files_of if into[n] == into[name] and n not in lone]
+        siblings, joined = _siblings(name, files_of, lone, unsafe, text_of, candidates or {})
         if not siblings:
             continue
         target = max(siblings, key=lambda n: (len(files_of[n]), -list(files_of).index(n)))
         out.update({f: target for f in files_of[name]})
-        why = next((m for m in joined if name in m["names"]), {})
+        why = joined
         made.append({"names": [name, target], "into": target, "rule": why.get("rule"), "evidence": why.get("evidence")})
     return out, made
+
+
+def _siblings(
+    name: str,
+    files_of: dict[str, list[str]],
+    lone: set[str],
+    unsafe: set[str],
+    text_of: Callable[[str], str],
+    candidates: dict[str, set[str]],
+) -> tuple[list[str], dict[str, Any]]:
+    """The safe groups a lone unsafe group joins, and the merge that joined them, trying its name first."""
+    mine = files_of[name]
+    tries = [name] + sorted(
+        {
+            c
+            for f in mine
+            for c in candidates.get(f, set())
+            if c not in unsafe and c != EX.UNATTRIBUTED and printed_name(c, mine, text_of)
+        }  # fmt: skip
+    )
+    for alias in tries:
+        if alias != name and alias in files_of and alias not in lone:
+            return [alias], {"rule": "printed", "evidence": alias}
+        trial = {(alias if n == name else n): fs for n, fs in files_of.items()}
+        into, joined = PM.merges(list(trial), trial, text_of)
+        siblings = [n for n in trial if into[n] == into[alias] and n not in lone and n != alias]
+        if siblings:
+            return siblings, next((m for m in joined if alias in m["names"]), {})
+    return [], {}
+
+
+def _own_contacts(name: str, others: set[str], files: list[str], text_of: Callable[[str], str]) -> bool:
+    """Whether an address or phone is printed beside ``name`` on ``files`` that is beside none of ``others``."""
+    mine = {c for f in files for c in contacts_beside(name, text_of(f))}
+    theirs = {c for f in files for n in others - {name} for c in contacts_beside(n, text_of(f))}
+    return bool(mine - theirs)
+
+
+def titles(
+    final: dict[str, str],
+    first: dict[str, str],
+    shut: set[str],
+    candidates: dict[str, set[str]],
+    page_count: dict[str, int],
+    text_of: Callable[[str], str],
+) -> dict[str, str]:
+    """Every exhibit's title, decided by code from the records, so the same records always give the same titles
+    whatever the agent proposed (201146 exhibit 1 came out "MMC Hospital" in one run and "MARSHALL MEDICAL CENTER"
+    in another; 202924's Kaiser as "KP Roseville ED"). For each exhibit, from its members' code names that may
+    title one (``shut``: the client's name, a form's title, a copy vendor's stamp, Unattributed never may):
+
+    1. a merge of several of them takes a provider name code reads (``candidates``: a file's visits' providers and
+       its page labels' facilities) that is printed on the clinical pages of every member's files: the system or
+       facility name they share (201146: a hospital and a clinic both printing Marshall Medical Center), its
+       fullest form first, then by name;
+    2. failing that, or for one member, the member code name covering the most pages, then by name;
+    3. the exhibit's current name (the agent's) only when an address or phone is printed beside it on its files'
+       clinical pages that is beside none of the names above.
+
+    An exhibit no member code name may title keeps its checked name."""
+    groups: dict[str, list[str]] = {}
+    for f, name in final.items():
+        groups.setdefault(name, []).append(f)
+    out = dict(final)
+    used: set[str] = set()
+    for current, files in sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        members: dict[str, list[str]] = {}
+        for f in files:
+            if first[f] not in shut and first[f] != EX.UNATTRIBUTED:
+                members.setdefault(first[f], []).append(f)
+        if not members:
+            continue
+        pick = ""
+        if len(members) > 1:
+            pool = sorted({c for f in files for c in candidates.get(f, set())} | set(members))
+            mine = [f for fs in members.values() for f in fs]
+            shared = [c for c in pool if c not in shut and all(printed_name(c, [f], text_of) for f in mine)]
+            if shared:
+                # The fullest form printed everywhere ("Kaiser Permanente" over "Kaiser"), then by name.
+                pick = min(shared, key=lambda c: (-len(c.split()), c))
+        if not pick:
+            pick = min(members, key=lambda n: (-sum(page_count.get(f, 0) for f in members[n]), n))
+        if current != pick and current not in shut and _own_contacts(current, {pick, *members}, files, text_of):
+            pick = current
+        if pick in used:
+            pick = current  # two exhibits are never given one title: a split that was let stand stays split
+        used.add(pick)
+        out.update({f: pick for f in files})
+    return out
 
 
 def settled_names(out: dict[str, str], first: dict[str, str], text_of: Callable[[str], str]) -> dict[str, str]:
@@ -460,6 +556,28 @@ class _Read:
         for f, pgs in self.cited.items():
             self.clinical.setdefault(f, set()).update(pgs)
 
+    @property
+    def page_count(self) -> dict[str, int]:
+        """Each records file's pages."""
+        out: dict[str, int] = {}
+        for k in self.by_page:
+            f = k.rpartition("#")[0]
+            out[f] = out.get(f, 0) + 1
+        return out
+
+    def candidates(self, entries: list[dict[str, Any]], canon: PR.Canon) -> dict[str, set[str]]:
+        """Each file's provider names code reads: its visits' providers and its pages' label facilities."""
+        out: dict[str, set[str]] = {}
+        for e in entries:
+            name = str(e.get("provider") or "").strip()
+            for c in e.get("cites") or [] if name and not PR.PLACEHOLDER.search(name) else []:
+                out.setdefault(str(c["file"]), set()).add(canon(name))
+        for k, label in self.labels.items():
+            name = str((label or {}).get("facility") or "").strip()
+            if name and not PR.PLACEHOLDER.search(name):
+                out.setdefault(k.rpartition("#")[0], set()).add(canon(name))
+        return out
+
     def page_text(self, file: str, page: int) -> str:
         """A page as the labels step read it: its text (a transcription for an image-only page) and the facility
         its label names; a page the labels step did not read, its text layer."""
@@ -532,8 +650,12 @@ def group_step(ctx: Ctx) -> Outcome:
         return NeedHelp(VENDOR, tried=f"{len(stamped)} names are stamped across several providers' files "
                                       "(a records custodian or copy service) and no provider's name stands in")  # fmt: skip
     # A file still under an unsafe code name joins a sibling its pages name, on the merge rules' evidence.
-    final, unsafe_merges = merge_unsafe(final, first, unsafe, text_of)
+    cands = read.candidates(entries, canon)
+    final, unsafe_merges = merge_unsafe(final, first, unsafe, text_of, cands)
     merged = [*merged, *unsafe_merges]
+    # Code titles every exhibit from the records, merge or not: the same records give the same titles.
+    shut = unsafe | stamped
+    final = titles(final, first, shut, cands, read.page_count, text_of)
     # Every name the job saw, the agent's refused ones too: a form's title or the client's name in any of them
     # holds the job (a confidentiality check, never a quiet fallback). A code name no file is left under has been
     # replaced and titles nothing.
@@ -545,9 +667,13 @@ def group_step(ctx: Ctx) -> Outcome:
     if bad:
         ctx.save({"unsafe": len(bad)})  # a count only: the names themselves may be the client's
         return NeedHelp(UNSAFE, tried=f"{len(bad)} provider names hold the client's name or a form's title")
+    # The unsafe strings the job saw (each flagged name): the file step searches the whole written chronology for
+    # them before anything is filed (filing.py).
+    flagged = sorted(set(unsafe_names(sorted(set(first.values()) | asked), _client(ctx))))
     return Done({"file_provider": final, "file_first": first, "code_merges": merged, "groups": verdicts,
-                 "agent_ran": ran, "level": level, "vendors": measured, "usage_micros": spent})  # fmt: skip
+                 "agent_ran": ran, "level": level, "vendors": measured, "flagged": flagged,
+                 "usage_micros": spent})  # fmt: skip
 
 
 __all__ = ["FORM_TITLE", "GROUP_CEILING_MICROS", "NOT_CLINICAL", "UNSAFE", "VENDOR", "stamps", "vendors", "checked", "code_providers", "firm_lists",
-           "group_step", "level_of", "merge_unsafe", "not_clinical", "printed_name", "settled_names", "unsafe_names"]  # fmt: skip
+           "group_step", "level_of", "merge_unsafe", "not_clinical", "titles", "printed_name", "settled_names", "unsafe_names"]  # fmt: skip

@@ -347,3 +347,42 @@ def test_initials_and_the_name_spelled_out_merge_on_printed_evidence_and_alike_i
     spelled = {**printed, "ANC - Mesa.pdf": "ANC Mesa: a location of Arizona Neurology Center. Follow-up."}
     into, _m = PM.merges(names, files, spelled.get)  # the full name printed on the initials' own pages
     assert into["ANC - Mesa"] == into["Arizona Neurology Center"]
+
+
+def _docx(body: str) -> bytes:
+    import io
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as z:
+        z.writestr("word/document.xml", f"<w:document><w:body>{body}</w:body></w:document>")
+    return buffer.getvalue()
+
+
+class _Grouped:
+    def __init__(self, flagged: list[str]) -> None:
+        self.flagged = flagged
+
+    def result_of(self, step: str) -> dict[str, object]:
+        assert step == "group"
+        return {"flagged": self.flagged}
+
+
+def test_a_flagged_name_planted_in_the_prose_is_found_before_anything_is_filed() -> None:
+    from packs.law_ca.chronology import filing
+
+    form = "Authorization to Release Records - Dana Whitcombe"
+    # The form's title split across two runs of one paragraph of prose, as Word writes it, with an entity.
+    prose = ("<w:p><w:r><w:t>Seen for follow-up; see Authorization to Release </w:t></w:r>"
+             "<w:r><w:t>Records - Dana  Whitcombe (Exhibit 1 - p. 3).</w:t></w:r></w:p>")  # fmt: skip
+    clean = "<w:p><w:r><w:t>Seen for follow-up at Kaiser Permanente (Exhibit 1 - p. 3).</w:t></w:r></w:p>"
+    ctx: Any = _Grouped([form])
+    none: Any = _Grouped([])
+    titles = ["Exhibit 1 - Kaiser Permanente - 01-02-2025 - 03-04-2025 (Medical Records).pdf"]
+    assert filing.unsafe_in(ctx, [_docx(prose)], titles) == 1
+    assert filing.unsafe_in(ctx, [_docx(clean)], titles) == 0
+    assert (
+        filing.unsafe_in(ctx, [_docx(clean), _docx(f"<w:p><w:r><w:t>{form}</w:t></w:r></w:p>")], titles) == 1
+    )  # the review notes
+    assert filing.unsafe_in(ctx, [_docx(clean)], [f"Exhibit 2 - {form} - 01-02-2025 (Medical Records).pdf"]) == 1
+    assert filing.unsafe_in(none, [_docx(prose)], titles) == 0  # the client's name alone is a chronology's subject

@@ -19,10 +19,15 @@ that is billed).
 
 from __future__ import annotations
 
+import html
+import io
+import re
+import zipfile
 from typing import Any
 
 from packs.law_ca.chronology import compose_check as CC
 from packs.law_ca.chronology import compose, exhibits, finish, pages, paper, table, values, visit_steps
+from packs.law_ca.chronology import provider_groups as PG
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
 
@@ -173,6 +178,33 @@ def _exhibits_held(ctx: Ctx, data: bytes, revising: bool) -> list[str]:
     return exhibits.missing(text, listed, made, delivered, rows=len(ctx.result_of("cite")["rows"]))
 
 
+_TAG = re.compile(r"<[^>]+>")
+_BREAK = re.compile(r"</w:p>|</w:tc>|<w:tab/>|<w:br/>|</si>|</c>")
+
+
+def _doc_text(doc: bytes) -> str:
+    """Every word of a written Word or Excel file, from every part (body, headers, footers, notes, cells)."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(doc)) as z:
+            parts = [z.read(n).decode("utf-8", "replace") for n in z.namelist() if n.endswith(".xml")]
+    except zipfile.BadZipFile:
+        return doc.decode("utf-8", "replace")
+    return " ".join(html.unescape(_TAG.sub("", _BREAK.sub(" ", x))) for x in parts)
+
+
+def unsafe_in(ctx: Ctx, docs: list[bytes], names: list[str]) -> int:
+    """How many of the job's flagged strings (each name the group step flagged: the client's name in a provider
+    name, a form's title) appear anywhere the firm reads: the chronology's every part (titles, exhibit list,
+    prose), the review notes, the worksheet, the exhibits' file names. The client's own name alone is expected in
+    a chronology (its title, its records); a flagged name is never (202924: a form title holding the client's
+    name was replaced as a title, and its text could still have reached the prose)."""
+    flagged = [" ".join(f.split()).casefold() for f in ctx.result_of("group").get("flagged") or [] if f.strip()]
+    if not flagged:
+        return 0
+    seen = " \n ".join(" ".join(t.split()).casefold() for t in [*map(_doc_text, docs), *names])
+    return sum(1 for f in flagged if f in seen)
+
+
 def file_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
     revising = ctx.inputs().get("revise") is True
     matter = str(ctx.inputs()["matter"])
@@ -182,13 +214,19 @@ def file_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
         # Nothing is filed: a chronology whose exhibits are missing is not one the firm can use (2026-12-10).
         return NeedHelp(EXHIBITS_MISSING, tried="; ".join(held)[:900])
     suffix = "_update" if revising else ""
-    documents = [{**dict(ctx.keep(name, data)), **({"revises": revises} if revises else {})}]
-    notes = dict(ctx.keep(words[f"notes_file{suffix}"], paper.review_notes(words, _found(ctx, words))))
-    documents.append({**notes, "role": "attorney_notes"})
+    notes_doc = paper.review_notes(words, _found(ctx, words))
     billing = ctx.result_of("cite")["billing"]
-    if billing or not revising:
-        documents.append(dict(ctx.keep(words[f"worksheet_file{suffix}"], paper.worksheet(words, billing))))
+    sheet = paper.worksheet(words, billing) if billing or not revising else None
     exhibit_list = ctx.result_of("exhibits")["exhibits"]
+    found = unsafe_in(ctx, [data, notes_doc, *([sheet] if sheet else [])], [x["name"] for x in exhibit_list])
+    if found:
+        # Nothing is filed: a flagged string (a form's title holding the client's name) is in what the firm reads.
+        return NeedHelp(PG.UNSAFE, tried=f"{found} flagged names appear in the chronology, its notes or exhibits")
+    documents = [{**dict(ctx.keep(name, data)), **({"revises": revises} if revises else {})}]
+    notes = dict(ctx.keep(words[f"notes_file{suffix}"], notes_doc))
+    documents.append({**notes, "role": "attorney_notes"})
+    if sheet is not None:
+        documents.append(dict(ctx.keep(words[f"worksheet_file{suffix}"], sheet)))
     documents += [{k: x[k] for k in ("name", "sha256", "size")} for x in exhibit_list]
     for i, doc in enumerate(documents):
         payload = {"name": doc["name"], "sha256": doc["sha256"], "size": doc["size"], "matter": matter}
