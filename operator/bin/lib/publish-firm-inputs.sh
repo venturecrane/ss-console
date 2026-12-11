@@ -124,9 +124,17 @@ _included() { # <relpath> -> 0 when the filters keep it
 
 # ---------- 1. the runner and the validator ----------
 if [ -d "${RUNNER}/operator/runners/jobs/jobs" ]; then
-  PYPATH="${RUNNER}/operator/runners/jobs"; PKG="jobs"
+  PYPATH="${RUNNER}/operator/runners/jobs"; PKG="jobs"; EXTRA_PYPATH=""
+  # The jobs venv on the seat also carries the connector SDK and the records
+  # contract (operator/templates/Dockerfile, the jobs venv; CI's jobs recipe):
+  # a lane module that imports either must import here too, or a valid input is
+  # refused as "does not validate" (records, after #4508 imported
+  # records_contract).
+  for pkg_root in "${RUNNER}/operator/connectors/_sdk" "${RUNNER}/operator/connectors/_contract"; do
+    if [ -d "${pkg_root}" ]; then EXTRA_PYPATH="${EXTRA_PYPATH}:${pkg_root}"; fi
+  done
 elif [ -d "${RUNNER}/operator/runners/medchron/medchron" ]; then
-  PYPATH="${RUNNER}/operator/runners/medchron"; PKG="medchron"
+  PYPATH="${RUNNER}/operator/runners/medchron"; PKG="medchron"; EXTRA_PYPATH=""
 else
   _say "the runner checkout at ${RUNNER} carries no jobs runner; nothing was judged or written"
   exit 4
@@ -178,7 +186,7 @@ if [ "${LANE}" = "medchron" ]; then
   # the seat client (2026-12-06: a publish of a one-line budget change was reported "refused" with a traceback,
   # because the runner the seat ran needed httpx and this environment had only pyyaml). A check that crashes
   # for any reason other than the config's own refusal is "could not run" (4), never "refused" (1).
-  vout="$(PYTHONPATH="${PYPATH}" uv run --quiet --with pyyaml --with httpx python3 - "${VMOD}" "${STAGE}/${MARKER}" 2>&1 <<'PY'
+  vout="$(PYTHONPATH="${PYPATH}${EXTRA_PYPATH}" uv run --quiet --with pyyaml --with httpx python3 - "${VMOD}" "${STAGE}/${MARKER}" 2>&1 <<'PY'
 import importlib, sys
 try:
     config = importlib.import_module(sys.argv[1])
@@ -197,7 +205,7 @@ print(f"medchron firm config OK ({cfg.slug})")
 PY
 )" || vrc=$?
 else
-  vout="$(PYTHONPATH="${PYPATH}" uv run --quiet --with pyyaml python3 -m "${VMOD}" "${STAGE}" 2>&1)" || vrc=$?
+  vout="$(PYTHONPATH="${PYPATH}${EXTRA_PYPATH}" uv run --quiet --with pyyaml python3 -m "${VMOD}" "${STAGE}" 2>&1)" || vrc=$?
 fi
 if [ -n "${VLOG}" ]; then
   printf '%s\n' "${vout}" > "${VLOG}"
