@@ -23,6 +23,7 @@ THE RULES, each with the mutation that breaks it:
 
 from __future__ import annotations
 
+import ast
 import sys
 from pathlib import Path
 
@@ -31,7 +32,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from test_reply_binding import AGENT_UID, GATEWAY_PID, FakeMailbox, _ack_in_thread, _broker, _call, _drafting_job
-from workspace_broker import fixed_wording, reply_text, stop_note
+from workspace_broker import fixed_wording, job_lanes, reply_text, stop_note
 from workspace_broker.drafting_ledger import DraftingLedger
 from workspace_broker.reply_binding import BindingRefused
 
@@ -194,3 +195,28 @@ def test_job_note_send_is_root_only_and_drafting_only(tmp_path: Path) -> None:
         from workspace_broker import job_notes
 
         job_notes.send_verb(_broker(tmp_path, box), "job_note_send", {"kind": "demand_job", "job_id": job}, 1, 0)
+
+
+def test_the_broker_and_the_runner_read_one_silent_list() -> None:
+    """One list (2026-12-11): ``SILENT_KINDS`` is the generated
+    ``SILENT_STOP_JOB_KINDS``, and the runner's copy of that generated module
+    holds the same kinds, so the runner's reply watch skips exactly the held
+    jobs this broker refuses a reply (jobs/proof/watch.py ``arm_reply_watch``).
+    FALSIFIER: give stop_note its own literal set again, or edit one generated
+    module by hand, and this fails."""
+    root = Path(__file__).resolve().parents[2]
+    runner = root / "runners" / "jobs" / "jobs" / "job_lanes.py"
+    tree = ast.parse(runner.read_text(encoding="utf-8"))
+    (value,) = [
+        n.value
+        for n in tree.body
+        if isinstance(n, ast.AnnAssign) and getattr(n.target, "id", "") == "SILENT_STOP_JOB_KINDS"
+    ]
+    assert stop_note.SILENT_KINDS == frozenset(job_lanes.SILENT_STOP_JOB_KINDS) == frozenset(ast.literal_eval(value))
+    note = ast.parse((root / "workspace_broker" / "stop_note.py").read_text(encoding="utf-8"))
+    (assigned,) = [
+        n.value
+        for n in note.body
+        if isinstance(n, ast.Assign) and [getattr(t, "id", "") for t in n.targets] == ["SILENT_KINDS"]
+    ]
+    assert ast.unparse(assigned) == "frozenset(SILENT_STOP_JOB_KINDS)"

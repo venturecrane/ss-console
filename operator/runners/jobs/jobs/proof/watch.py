@@ -264,16 +264,26 @@ def wake_owed(d: Any, state: str, reason: Any) -> bool:
     return holds.classify("medchron", reason)[0] == holds.REROUTED_TO_UPDATE
 
 
+def held_reply_refused(d: Any) -> bool:
+    """Whether the broker refuses every reply on a held job of this lane: its
+    kind is in ``job_lanes.SILENT_STOP_JOB_KINDS``, the list the broker's
+    ``stop_note.SILENT_KINDS`` is (the firm hears nothing of a stop, SMD is
+    paged by the hold's own alert or ``job_notes.tell``; Captain, 2026-11-06)."""
+    return REPLY_KIND.get(d.LANE) in job_lanes.SILENT_STOP_JOB_KINDS
+
+
 def arm_reply_watch(d: Any, job_id: str) -> None:
     """After a DELIVER wake is consumed: watch for the requester's reply when
     one is owed (the job ended delivered or held, and it has a requester; a
     negotiation notice is always owed its one email). A held chronology is owed
-    no reply (``wake_owed``): its only watch is the reroute's."""
+    no reply (``wake_owed``): its only watch is the reroute's. A held job of a
+    silent kind is owed none either (``held_reply_refused``): the broker
+    refuses that reply, so a watch could only page ``reply_unproven`` falsely."""
     st = d._daemon_state(job_id)
     if st.get("state") not in ("delivered", "held"):
         return
     _arm_reroute(d, job_id, st)
-    if d.LANE == "medchron" and st.get("state") == "held":
+    if st.get("state") == "held" and (d.LANE == "medchron" or held_reply_refused(d)):
         return
     if not (st.get("notice") or _requester(d, job_id)):
         return  # a rehearsal submission: nobody is owed a reply
@@ -465,6 +475,7 @@ __all__ = [
     "arm_reply_watch",
     "check_reply_watches",
     "check_reroutes",
+    "held_reply_refused",
     "in_proof_run",
     "settle",
     "wake_lost",

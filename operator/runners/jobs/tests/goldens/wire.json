@@ -3413,13 +3413,6 @@
             "action": "str",
             "job_id": "str",
             "kind": "str",
-            "requester": "str",
-            "since": "str"
-          },
-          {
-            "action": "str",
-            "job_id": "str",
-            "kind": "str",
             "thread": "bool"
           }
         ]
@@ -9052,27 +9045,6 @@
             "detail": "str",
             "job_id": "str",
             "lane": "str"
-          }
-        ]
-      },
-      "delivery_reply_status": {
-        "replies": [
-          {
-            "channel": "str",
-            "expected_key": "str",
-            "holds": "int",
-            "ok": "bool",
-            "replies": [],
-            "sends_to_requester": "int"
-          }
-        ],
-        "requests": [
-          {
-            "action": "str",
-            "job_id": "str",
-            "kind": "str",
-            "requester": "str",
-            "since": "str"
           }
         ]
       },

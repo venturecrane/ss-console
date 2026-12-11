@@ -425,12 +425,6 @@
           "job_stopped:drafting_job:<ULID1>:1:held": "<CLOCK+0.0>"
         },
         "reason": "format: the layout did not hold",
-        "reply_watch": {
-          "attempt": 1,
-          "due": "<CLOCK+1200.0>",
-          "kind": "drafting_job",
-          "state": "held"
-        },
         "resume_redo": [],
         "resume_release": false,
         "resume_release_held": false,
@@ -453,7 +447,7 @@
     "log": [],
     "readers": {
       "busy_probe": {
-        "busy": true,
+        "busy": false,
         "facts": {
           "children": [],
           "errors": [],
@@ -473,12 +467,12 @@
           "turns": [
             {
               "file": "drafting-jobs/<ULID1>",
-              "reply_open": true,
+              "reply_open": false,
               "sent_ago_s": 0.0
             }
           ]
         },
-        "reasons": ["drafting-jobs/<ULID1>: DELIVER turn started 0s ago, its reply not yet seen"]
+        "reasons": []
       },
       "fleet_facts_lane_counts": {
         "queued": 0,
@@ -545,23 +539,6 @@
           "job_id": "<ULID1>",
           "kind": "drafting_job",
           "thread": true
-        }
-      },
-      {
-        "reply": {
-          "channel": "agentmail",
-          "expected_key": "drafting_job:<ULID1>:1:held",
-          "holds": 0,
-          "ok": true,
-          "replies": [],
-          "sends_to_requester": 0
-        },
-        "request": {
-          "action": "delivery_reply_status",
-          "job_id": "<ULID1>",
-          "kind": "drafting_job",
-          "requester": "admin@firm.example",
-          "since": "<TS>"
         }
       }
     ]
