@@ -15,6 +15,10 @@ so a paper that came only by email is on the matter too.
 A matter's documents asked for by a colleague are rehearsed with ``--kind matter_documents --src <dir>
 [--index <listing.json>] --ask-file <email text> --matter <number>`` (records_rehearsal.py), nothing sent.
 
+A demand and its gap audit are rehearsed with ``--kind demand_letter --src <dir> --firm <demand inputs>
+--facts <matter record .json> --ask "<words>" --matter <number> [--base ... --examples ... --rules ...]``
+(demand_rehearsal.py): the lay-out in the jobs runner's own code, then the kind, nothing sent.
+
 A request is planned (the request planner's ``work_order`` kind) with ``--kind work_order --src <dir>
 [--index <listing.json>] --ask-file <email text> --matter <number> [--parties <party records.json>]
 --key <key.json>`` (order_rehearsal.py), scored against the hand-finished sets; nothing sent.
@@ -119,6 +123,17 @@ def _skip(counts: dict[str, Any], kind: str) -> None:
 
 
 # -- the Doorway: the folders as the firm's system, filing into out/filed ---------------------------
+
+
+def base_from_examples(base: Path, examples: Path) -> None:
+    """No base given: the newest of the examples (by time, then name) is copied in as the base, as the seat lays
+    out a kind whose library holds examples and no base (seat_calls.py ``op_library``)."""
+    if any(p.suffix.lower() == ".docx" for p in base.iterdir()):
+        return
+    found = [p for p in examples.iterdir() if p.suffix.lower() == ".docx"] if examples.is_dir() else []
+    if found:
+        newest = max(found, key=lambda p: (p.stat().st_mtime, p.name))
+        shutil.copy2(newest, base / newest.name)
 
 
 def library_counts(folders: dict[str, Path]) -> dict[str, int]:
@@ -268,7 +283,9 @@ def run_job(args: argparse.Namespace) -> dict[str, Any]:
     examples.mkdir(parents=True, exist_ok=True)
     base = out / "base"
     base.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(args.base, base / Path(args.base).name)
+    if args.base:
+        shutil.copy2(args.base, base / Path(args.base).name)
+    base_from_examples(base, examples)
     folders = {"matter_files": out / "matter", "firm_base": base, "examples": examples, "rules": Path(args.rules)}
     if args.delivered:
         folders["delivered"] = Path(args.delivered)
@@ -321,6 +338,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--index", default=None, help="matter_documents: the matter's listing (records_rehearsal.py)")
     ap.add_argument("--ask-file", default=None, help="matter_documents: the request email's text, as a file")
     ap.add_argument("--subject", default=None, help="matter_documents: the request email's subject")
+    ap.add_argument("--firm", default=None, help="demand_letter: the demand inputs (demand-firm.yaml's folder)")
+    ap.add_argument("--facts", default=None, help="demand_letter: the matter record's fields, as JSON")
+    ap.add_argument("--roster", default=None, help="demand_letter: the firm's attorney roster folder")
+    ap.add_argument("--wants", default=None, help="demand_letter: gap_audit, demand, or both (the default)")
     ap.add_argument("--matter", default=None)
     ap.add_argument("--parties", default=None, help="work_order: the matter's party records (order_rehearsal.py)")
     ap.add_argument("--key", default=None, help="work_order: the answer key, the hand-finished sets")
@@ -341,6 +362,15 @@ def main(argv: list[str] | None = None) -> int:
         from workrunner_adapters import case_folder  # the chronology's case, scored; nothing filed anywhere
 
         line = case_folder.run_case(args)
+        print(json.dumps(line, sort_keys=True))
+        return 0 if line["ending"]["state"] == "finished" else 1
+    if args.kind == "demand_letter":
+        from workrunner_adapters import demand_rehearsal  # the lay-out in the jobs runner's code; nothing sent
+
+        need = [f"--{k}" for k in ("src", "firm", "facts", "ask", "matter") if getattr(args, k) is None]
+        if need:
+            parser.error(f"the arguments are required for demand_letter: {', '.join(need)}")
+        line = demand_rehearsal.run(args, PACK_KINDS)
         print(json.dumps(line, sort_keys=True))
         return 0 if line["ending"]["state"] == "finished" else 1
     if args.kind == "matter_documents":
