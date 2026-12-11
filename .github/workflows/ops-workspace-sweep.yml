@@ -95,6 +95,21 @@ jobs:
           up=0
           for i in $(seq 1 30); do fly ssh console -a "$APP" -u ops -C true >/dev/null 2>&1 && { up=1; break; }; sleep 5; done
           if [ "$up" = 1 ]; then
+            # The tidy first (operator/ops-machine/bin/ops-workspace-tidy):
+            # compress week-old session transcripts, remove finished agent
+            # checkouts, slim job and archive folders untouched for 14 days to
+            # their text and data. It is streamed
+            # from this checkout of main, so a merged change reaches every
+            # workspace at the next sweep without a workspace image build. A
+            # run cut at its 10 minutes is not a failure: what is left is done
+            # tomorrow, and the sweep's own volume line below still pages a
+            # volume too full.
+            timeout 600 fly ssh console -a "$APP" -u ops --pty=false -C "bash -s" \
+              < operator/ops-machine/bin/ops-workspace-tidy 2>/dev/null | tee tidy.txt
+            tidied=${PIPESTATUS[0]}
+            if [ "$tidied" -eq 124 ]; then echo "tidy: stopped at its 10-minute cap; the rest runs at the next sweep"
+            elif [ "$tidied" -ne 0 ]; then echo "FAIL ops-workspace-tidy exited $tidied"; rc=1
+            elif ! grep -q '^tidy: ' tidy.txt; then echo "FAIL ops-workspace-tidy did not report"; rc=1; fi
             # stderr stays dropped (the run prints counts and names only); the
             # exit status is reported instead, and 124 means the 15-minute cap.
             timeout 900 fly ssh console -a "$APP" -u ops -C /opt/ops/bin/ops-sweep 2>/dev/null | tee sweep.txt
