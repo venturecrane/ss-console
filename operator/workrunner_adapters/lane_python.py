@@ -90,8 +90,10 @@ NEEDED: dict[str, tuple[str, ...]] = {
     # jobs runner's own code (negotiation_sitting.py).
     "negotiation": COMMON,
     # Documents from one matter's file: the kind is the records contract's rules and nothing else
-    # (packs/law_ca/matter_documents/job.py).
+    # (packs/law_ca/matter_documents/job.py); its sitting fetches the files the runs open through the seat's
+    # own pull, the jobs runner's code (records_sitting.py, seat_calls ``pull_files``).
     "records": (
+        *COMMON,
         "records_contract",
         "records_contract.internal",
         "records_contract.matters",

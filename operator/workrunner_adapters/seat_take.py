@@ -32,6 +32,8 @@ BY = "workrunner"
 DONE, REFUSED, PARTWAY, ALREADY = 0, 2, 3, 4
 #: The verbs every lane's take answers.
 TAKE_VERBS = ("take", "progress", "release", "end")
+#: A seat writer's exit when what it would write now is not what the workspace read (workspace_write.py).
+CHANGED = 5
 
 
 @dataclass(frozen=True)
@@ -83,6 +85,24 @@ def confirmed_answer(done: subprocess.CompletedProcess[bytes], already: tuple[st
     if "Nothing was written: job" in out and any(a in out for a in already):
         return {"ok": True, "error": "already_delivered"}
     return None
+
+
+def written_answer(
+    done: subprocess.CompletedProcess[bytes], already: tuple[str, ...], changed: str, extra: tuple[str, ...] = ()
+) -> dict[str, Any]:
+    """A lane's seat writer's answer (runners/jobs/jobs/workspace_write.py, dry run then ``--confirm <digest>
+    --plan <plan>``): on a dry run its two digests (and the lane's own ``extra`` keys), ``ok`` on a confirm,
+    ``already_delivered`` when the record is already the job's, ``changed`` (the lane's code for it) when the
+    seat moved since the workspace read it (exit 5: nothing written)."""
+    if done.returncode == CHANGED:
+        return {"ok": False, "error": changed}
+    got = answer_of(done)
+    if done.returncode == DONE and got.get("already"):
+        return {"ok": True, "error": "already_delivered"}
+    shared = confirmed_answer(done, already)
+    if shared is not None:
+        return shared
+    return {"ok": True, "digest": got.get("digest"), "plan": got.get("plan"), **{k: got.get(k) for k in extra}}
 
 
 class TakeOps:
