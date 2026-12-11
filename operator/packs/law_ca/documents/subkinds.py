@@ -49,14 +49,15 @@ def grouped(examples: Iterable[bytes]) -> dict[str | None, list[bytes]]:
     return out
 
 
-def group_for(kind: str | None, groups: dict[str | None, list[bytes]]) -> str | None | bool:
-    """Which group of examples a document of ``kind`` is held to, by the falling order both routes take
-    (operator_connector_sdk.library.pick): its own kind of set's, else those that name none; False when
-    neither is there. The files are one attorney's tier already (the workspace lays out no other)."""
+def group_for(kind: str | None, groups: dict[str | None, list[bytes]]) -> tuple[str | None, str | None | bool]:
+    """(the tier, the group) of examples a document of ``kind`` is held to, by the falling order both routes
+    take (operator_connector_sdk.library.pick): its own kind of set's, else those that name none, else one
+    other kind's; (None, False) when the firm has none. The files are one attorney's tier already (the
+    workspace lays out no other)."""
     import operator_connector_sdk.library.pick as pick  # pyright: ignore[reportMissingImports] - the jobs venv's
 
-    _tier, found = pick.chosen(list(groups), kind, None, lambda k: (k, None))
-    return found[0] if found else False
+    tier, found = pick.chosen(list(groups), kind, None, lambda k: (k, None))
+    return (tier, found[0]) if found else (None, False)
 
 
 def same_kind(data: bytes, examples: list[bytes]) -> list[bytes]:
@@ -64,7 +65,7 @@ def same_kind(data: bytes, examples: list[bytes]) -> list[bytes]:
     the firm has neither (the format check's reading before kinds; strict.py's rule leaves such a document to
     it, format_strict)."""
     groups = grouped(examples)
-    at = group_for(of(data), groups)
+    _tier, at = group_for(of(data), groups)
     return groups[at] if at is not False else examples
 
 

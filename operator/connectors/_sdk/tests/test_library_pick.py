@@ -33,17 +33,20 @@ def test_the_falling_order_is_the_attorneys_then_the_firms_of_the_type_then_of_n
         (pick.FIRM, ["firm-srog"]),
         (pick.ATTORNEY_ANY_SET, ["lee-any"]),
         (pick.FIRM_ANY_SET, ["firm-any"]),
+        (pick.OTHER_SET_TYPE, ["firm-rfa"]),
     ]
     assert _chosen(FILES, SROG, "lee park") == (pick.ATTORNEY, ["lee-srog"])
     assert _chosen(FILES, RFA, "lee park") == (pick.FIRM, ["firm-rfa"])
     assert _chosen(FILES, SROG, None) == (pick.FIRM, ["firm-srog"])
 
 
-def test_with_no_example_of_the_type_it_falls_past_the_type_never_to_another_type() -> None:
+def test_with_no_example_of_the_type_it_falls_past_the_type_and_last_to_one_other_type() -> None:
     assert _chosen(FILES, RFP, "lee park") == (pick.ATTORNEY_ANY_SET, ["lee-any"])
     assert _chosen(FILES, RFP, "ann roe") == (pick.FIRM_ANY_SET, ["firm-any"])
     typed_only = [f for f in FILES if f["set_type"] is not None]
-    assert _chosen(typed_only, RFP, "lee park") == (None, [])
+    # the firm's own of one other kind of set, the first by name, never an attorney's and never two kinds
+    assert _chosen(typed_only, RFP, "lee park") == (pick.OTHER_SET_TYPE, ["firm-rfa"])
+    assert _chosen([f for f in typed_only if f["attorney"]], RFP, "lee park") == (None, [])
 
 
 def test_a_document_of_no_kind_of_set_takes_the_untyped_tiers() -> None:
@@ -57,3 +60,5 @@ def test_a_drafter_reads_its_types_tiers_and_falls_past_the_type_only_when_they_
         (pick.FIRM, ["firm-srog"]),
     ]
     assert [(t, _ids(f)) for t, f in pick.drafted_from(FILES, RFP, None, _key)] == [(pick.FIRM_ANY_SET, ["firm-any"])]
+    typed_only = [f for f in FILES if f["set_type"] is not None]
+    assert [f for _t, f in pick.drafted_from(typed_only, RFP, None, _key) if f] == []  # never another kind's

@@ -60,9 +60,12 @@ def _rfp(n: int) -> bytes:
 def test_a_draft_the_proof_cannot_score_fails_it(tmp_path: Path) -> None:
     drafts = tmp_path / "drafts"
     drafts.mkdir()
-    (drafts / "p.docx").write_bytes(_rfp(3))  # requests for production: no example of that kind, none untyped
+    (drafts / "p.docx").write_bytes(_rfp(3))  # requests for production, for the firm: it has no example at all
+    ex = _library(tmp_path / "ex")
+    for f in ex.glob("* - firm - *.docx"):
+        f.unlink()  # only attorneys' examples left: nothing in the firm's falling order
     said: list[str] = []
-    assert format_proof.run(_library(tmp_path / "ex"), drafts, None, said.append) > 0
+    assert format_proof.run(ex, drafts, None, said.append) > 0
     assert any("UNSCORED" in s for s in said)
 
 
