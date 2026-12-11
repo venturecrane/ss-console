@@ -123,47 +123,6 @@ class JobsBrokerClient:
         """One job's state, stage and counts (never matter facts)."""
         return self._request({"action": "litigation_job_status", "job_id": job_id})
 
-    # -- the Case File Manager (ss-console operator/workspace_broker/casefile_verbs.py) --
-    def casefile_submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
-        """``accepted`` with a ``job_id``, or ``accepted: False`` with a ``reason``."""
-        return self._request({"action": "casefile_job_submit", "envelope": envelope})
-
-    def casefile_status(self, job_id: str) -> dict[str, Any]:
-        """One job's state, stage and counts (never matter facts)."""
-        return self._request({"action": "casefile_job_status", "job_id": job_id})
-
-    def casefile_apply(
-        self,
-        thread_ref: str,
-        approver: str,
-        message_ref: str,
-        request_text: str,
-        numbers: list[int],
-    ) -> dict[str, Any]:
-        """Queue the apply of the lines this reply named (``numbers``) and
-        approved on ``thread_ref``; the broker builds the set. Called by the casework reply path, never a turn's tool.
-
-        Carries the seat's Smokeball token age (``connector_check.token_ages``,
-        the heartbeat's own reader; None when unknown): the broker holds an
-        apply when the connection is about to lapse (``casefile_schedule``)."""
-        from shared.connector_check import token_ages
-
-        try:
-            age = token_ages().get("smokeball")
-        except Exception:  # noqa: BLE001 - unknown is refused by the broker, never guessed
-            age = None
-        return self._request(
-            {
-                "action": "casefile_apply_submit",
-                "thread_ref": thread_ref,
-                "approver": approver,
-                "message_ref": message_ref,
-                "request_text": request_text,
-                "numbers": list(numbers),
-                "smokeball_token_age_seconds": age,
-            }
-        )
-
     # -- a matter-records request (ss-console operator/workspace_broker/records_verbs.py) --
     def records_submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
         """``accepted`` with a ``job_id`` and the ``ack`` sentence to relay, or

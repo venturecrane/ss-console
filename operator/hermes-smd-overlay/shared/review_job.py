@@ -47,7 +47,6 @@ DEFAULT_AUDIT_DB = seat_layout.AUDIT_VOLUME_DB
 #: job has no request thread of the kind a hand reply answers. None of the three
 #: is looked for here; ``--job`` still names them.
 _TABLES = {
-    "casefile_job": "casefile_jobs",
     "demand_job": "demand_jobs",
     "drafting_job": "drafting_jobs",
     "litigation_job": "litigation_jobs",

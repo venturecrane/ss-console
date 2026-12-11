@@ -20,7 +20,6 @@ What each lane's ledger row says, mirrored from ``lane_key``:
   their own keys (lane_proof.py:108-122); a ``status`` list is the skill alone
   (lane_proof.py:134, the fall-through), which is the key that list is proven
   under. A NULL report (a row older than the column) names no kind.
-* casefile: ``mode`` (lane_proof.py:123-128).
 * every other lane: no class column, so no kind. Their keys depend on the
   envelope (a chronology update, lane_proof.py:129-133), not on the row.
 
@@ -36,7 +35,7 @@ import sqlite3
 
 from shared import job_lanes, lane_proofs
 
-#: A drafting class and a case file mode: lane_proof.py ``_CLASS_RE``.
+#: A drafting class: lane_proof.py ``_CLASS_RE``.
 _CLASS_RE = re.compile(r"^[a-z_]{1,40}$")
 #: The litigation reports that are their own key (lane_proof.py:108-122).
 _LITIGATION_KEYED = frozenset({"deadlines", "reassign", "discovery12"})
@@ -57,11 +56,6 @@ KIND_SQL = {
         "SELECT request_ref, state, reason, NULL AS matter_number, updated_at, attempt,"
         " report AS job_class, id"
         " FROM litigation_jobs WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
-    ),
-    "casefile": (
-        "SELECT request_ref, state, reason, NULL AS matter_number, updated_at, attempt,"
-        " mode AS job_class, id"
-        " FROM casefile_jobs WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
     ),
 }
 

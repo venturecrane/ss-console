@@ -107,30 +107,6 @@ ROWS = [
         },
     ),
     (
-        "casefile_job",
-        {
-            "state": "delivered",
-            "mode": "full",
-            "matters_total": 40,
-            "matters_read": 9,
-            "matters_current": 31,
-            "matters_held": 2,
-            "lines_proposed": 4,
-            "metrics_json": json.dumps({"billing_count": {"Open": 38, "Pending": 2}}),
-            "delivery_json": _files(("workbook", "Case file review 11-04-26.xlsx")),
-        },
-    ),
-    (
-        "casefile_job",
-        {
-            "state": "delivered",
-            "mode": "apply",
-            "outcomes_json": json.dumps(
-                [{"n": 1, "outcome": "completed"}, {"n": 2, "outcome": "x"}]
-            ),
-        },
-    ),
-    (
         "medchron_job",
         {
             "state": "delivered",

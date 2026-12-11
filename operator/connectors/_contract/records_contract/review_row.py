@@ -54,9 +54,7 @@ STATUS_EXPIRED = "expired"
 REASON_CHARS = 500
 #: The job kinds a held reply can be recorded as the reply of (the broker's
 #: ``reply_binding.JOB_KINDS``): ``job`` is ``{"kind": <one>, "job_id": <ULID>}``.
-JOB_KINDS = frozenset(
-    {"casefile_job", "demand_job", "drafting_job", "litigation_job", "medchron_job", "negotiation_job", "note_job"}
-)
+JOB_KINDS = frozenset({"demand_job", "drafting_job", "litigation_job", "medchron_job", "negotiation_job", "note_job"})
 JOB_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 #: ``job`` of a row SMD approved as answering no job (``approve --no-job``).
 #: Not digested: it records the decision, it does not change what is sent.

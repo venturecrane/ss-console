@@ -3,7 +3,7 @@
 Before this module the filing was written four times: a new dated folder
 (``stages/upload.py``, driven by demand and drafting through a stand-in and by
 the chronology update), a standing folder (``litigation/deliver.py``, used by
-litigation, casefile, deadlines and discovery12), a new version of a filed file
+litigation, deadlines and discovery12), a new version of a filed file
 (``drafting/revise/versions.py``) and a library file
 (``library_setup/file.py``). Each re-coded the send record, the read-back
 retries and the full-filename rule, and two disagreed on what a send that

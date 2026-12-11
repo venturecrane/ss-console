@@ -27,7 +27,6 @@ LANES = (
     "litigation_lane",
     "negotiation_lane",
     "note_lane",
-    "casefile_lane",
     "records_lane",
     "medchron",
 )
@@ -66,10 +65,6 @@ def _module(name: str) -> Any:
         from . import note_lane
 
         return note_lane
-    if name == "casefile_lane":
-        from . import casefile_lane
-
-        return casefile_lane
     if name == "records_lane":
         from . import records_lane
 

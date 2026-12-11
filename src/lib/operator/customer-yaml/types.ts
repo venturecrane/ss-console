@@ -1237,7 +1237,7 @@ export const OBSERVABILITY_DEFAULTS: Observability = {
  * unauthored means the runner's code default (medchron 2560, demand 1024).
  * The seat entrypoint exports them to the jobs daemon
  * (operator/runners/jobs/jobs/lane_memory.py holds the same bounds).
- * `demand` caps the cgroup the drafting, litigation, negotiation and casefile
+ * `demand` caps the cgroup the drafting, litigation, negotiation and records
  * lanes share.
  */
 export interface LaneMemoryMb {

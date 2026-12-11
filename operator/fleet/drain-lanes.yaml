@@ -18,10 +18,9 @@
 # waiting_idle, as before. Nothing is ever killed.
 #
 # Not listed, and why:
-#   * records and casefile: their checkpoints do not save paid work yet. A
-#     records job resumed re-asks the match call for every unsaved pair, and a
-#     casefile job abandons a matter's review part way. Each is added once its
-#     lane saves that work at the checkpoint (the seat must mark it too).
+#   * records: its checkpoints do not save paid work yet. A records job
+#     resumed re-asks the match call for every unsaved pair. It is added once
+#     the lane saves that work at the checkpoint (the seat must mark it too).
 #
 # medchron (the chronology) is listed because its safe points sit after saved
 # work (stage boundaries; vision batches re-attach; calls in flight finish and

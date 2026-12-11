@@ -50,12 +50,12 @@ def test_handoff_route_rides_beside_the_mcp_route(monkeypatch):
 # the handoff prompt names the skill file (the 2026-10-28 pilot defect)
 # ---------------------------------------------------------------------------
 #
-# A casefile DELIVER wake ran on a webhook turn with no skill_view and no skill
+# A job DELIVER wake ran on a webhook turn with no skill_view and no skill
 # index, under a prompt that said only "using your skills exactly as their files
 # direct". The model guessed paths, read a skills root (refused), and wrote a
 # digest memo instead of sending the reply. Each test below fails on that prompt.
 
-_ENABLED = "case-file-manager"
+_ENABLED = "litigation-status"
 _DISABLED = "demand-letter-drafter"
 _PERSONA = {
     "slug": "operator",

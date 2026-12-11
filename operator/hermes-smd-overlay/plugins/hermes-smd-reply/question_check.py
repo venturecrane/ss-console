@@ -23,7 +23,7 @@ a seat of any other vertical, and every line of the turn's required blocks
 
 Skills that told the model to ask the firm a question on purpose, as of this
 check (each now gets the redraft): demand-letter-drafter, document-drafter,
-litigation-status and case-file-manager ("reply asking which matter"),
+litigation-status ("reply asking which matter"),
 file-work-requests (which plaintiff), medical-chronology-maintainer (which date
 of birth or incident date), combined-post-intake and vendor-invoice-intake
 (which matter). None is allowed past it: the rule has no exception. A matter is

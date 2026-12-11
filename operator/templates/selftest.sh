@@ -269,8 +269,8 @@ check_lever() {
 
 # The in-image expectation source: the live customer.yaml, narrowed by what the
 # boot's fetch found in the vault. A lane is authored when the skill that
-# drives it is enabled for any persona, UNLESS (demand, drafting, litigation and,
-# since 2026-10-26, casefile: every lane whose inputs come from the vault)
+# drives it is enabled for any persona, UNLESS (demand, drafting, litigation and
+# records: every lane whose inputs come from the vault)
 # this boot's fetch recorded a clean `absent`: the vault was listed and holds no
 # inputs for the lane, which is how a seat that enables a lane's skill but
 # authors no inputs for it looks (pilot-smokeball's demand lane: the skill is
@@ -311,7 +311,6 @@ lane_skill() {
     demand) echo demand-letter-drafter ;;
     drafting) echo document-drafter ;;
     litigation) echo litigation-status ;;
-    casefile) echo case-file-manager ;;
     records) echo matter-records ;;
     marketing) echo marketing-request-router ;;
     *) return 1 ;;
@@ -357,7 +356,7 @@ any_lane_runs() {
 lane_authored() {
   [ "${ENABLED_READ}" = 1 ] || return 0
   printf '%s\n' "${ENABLED_SKILLS}" | grep -qxF "$(lane_skill "$1")" || return 1
-  case "$1" in medchron|demand|drafting|litigation|casefile|records|marketing) ! lane_inputs_absent "$1" ;; *) return 0 ;; esac
+  case "$1" in medchron|demand|drafting|litigation|records|marketing) ! lane_inputs_absent "$1" ;; *) return 0 ;; esac
 }
 
 # ---------- one run ----------

@@ -118,6 +118,7 @@ describe('activity-language exhaustiveness (writer parity)', () => {
         'LITIGATION_JOB_DELIVERED',
         'LITIGATION_JOB_FAILED',
         'LITIGATION_JOB_RESUME_REQUESTED',
+        // The retired case file manager lane's history (2026-12-09): display only.
         'CASEFILE_JOB_SUBMITTED',
         'CASEFILE_JOB_RUNNING',
         'CASEFILE_JOB_HELD',
@@ -270,14 +271,6 @@ describe('failure outcomes are visible to the client (ss#2320)', () => {
     ['LITIGATION_JOB_DELIVERED', 'Filed a litigation status list in the firm library'],
     ['LITIGATION_JOB_FAILED', 'Could not finish a litigation status list'],
     ['LITIGATION_JOB_RESUME_REQUESTED', 'Was asked to resume a litigation status list'],
-    ['CASEFILE_JOB_SUBMITTED', 'Started bringing case files up to date'],
-    ['CASEFILE_JOB_RUNNING', 'Is bringing case files up to date'],
-    ['CASEFILE_JOB_HELD', 'Paused bringing case files up to date and surfaced why'],
-    ['CASEFILE_JOB_DELIVERED', 'Filed a current File Status in each case file'],
-    ['CASEFILE_JOB_FAILED', 'Could not finish bringing case files up to date'],
-    ['CASEFILE_JOB_RESUME_REQUESTED', 'Was asked to resume bringing case files up to date'],
-    ['CASEFILE_LINES_PROPOSED', 'Sent numbered case file changes for your approval'],
-    ['CASEFILE_APPLY_SUBMITTED', 'Started making the case file changes you approved'],
     ['NEGOTIATION_JOB_SUBMITTED', 'Started a check for new offers'],
     ['NEGOTIATION_JOB_RUNNING', 'Is checking for new offers'],
     ['NEGOTIATION_JOB_DELIVERED', 'Checked for new offers and kept Negotiation Details current'],
@@ -463,6 +456,41 @@ describe("a chronology the firm's workspace runs shows the firm one building lin
           ? /^(INTERNAL|INSTRUMENT)\. /
           : /^(NEEDS COPY|INTERNAL|INSTRUMENT)\. not shown to the firm before; unchanged by this fix$/
       )
+    }
+  })
+})
+
+describe('a retired lane keeps its history in the client feed (casefile, retired 2026-12-09)', () => {
+  // Removing the case file manager lane does not remove the record of what it
+  // did. Its rows stay on the seat's ledger; nothing writes them any more
+  // (they are not in AUDIT_ACTION_TYPES), but the firm still reads them.
+  const HISTORY: Array<[string, string]> = [
+    ['CASEFILE_JOB_SUBMITTED', 'Started bringing case files up to date'],
+    ['CASEFILE_JOB_RUNNING', 'Is bringing case files up to date'],
+    ['CASEFILE_JOB_HELD', 'Paused bringing case files up to date and surfaced why'],
+    ['CASEFILE_JOB_DELIVERED', 'Filed a current File Status in each case file'],
+    ['CASEFILE_JOB_FAILED', 'Could not finish bringing case files up to date'],
+    ['CASEFILE_JOB_RESUME_REQUESTED', 'Was asked to resume bringing case files up to date'],
+    ['CASEFILE_LINES_PROPOSED', 'Sent numbered case file changes for your approval'],
+    ['CASEFILE_APPLY_SUBMITTED', 'Started making the case file changes you approved'],
+  ]
+
+  it.each(HISTORY)(
+    'an old %s row shows in the client feed with its wording',
+    async (action, words) => {
+      const mod = await import('../src/lib/portal/operator/activity-language')
+      // The feed's SQL-side filter asks for it, on the default view and under its category.
+      expect(mappedActionsForCategories([])).toContain(action)
+      expect(mappedActionsForCategories(['configuration'])).toContain(action)
+      // The page keeps it and renders the firm's words.
+      expect(mod.isClientVisibleAction(action)).toBe(true)
+      expect(clientSummaryFor(entry(action))).toBe(words)
+    }
+  )
+
+  it('is history only: nothing in the writer vocabulary names it', () => {
+    for (const [action] of HISTORY) {
+      expect((AUDIT_ACTION_TYPES as readonly string[]).includes(action), action).toBe(false)
     }
   })
 })

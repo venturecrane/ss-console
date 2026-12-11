@@ -285,8 +285,7 @@ def test_a_provider_with_no_contact_is_added_then_linked(tenant: _Tenant) -> Non
     out = _add(provider_name="Northside Imaging Center")
     assert out["status"] == "written", out
     assert out["contact_created"] is True
-    # The new contact's id rides the result, so a caller journals it as its own write
-    # (the 10-28 pilot proof: the Case File Manager's apply never could).
+    # The new contact's id rides the result, so a caller journals it as its own write.
     assert out["contact_id"] == "c-new-0"
     create, link, _patch = tenant.writes()
     assert create[1] == "/contacts" and create[2] == {"company": {"name": "Northside Imaging Center"}}
@@ -671,11 +670,6 @@ def _note(source: dict[str, Any]) -> str:
     )
 
 
-def test_a_note_from_a_matter_document_never_says_scanned_mail() -> None:
-    """A Case File Manager row comes from a bill already in the matter, not the
-    mail room's split scan. FALSIFIER: the old note said "(pages 1-1 of the
-    scanned mail)" on every row, an untrue sentence on the firm's tab."""
-    matter = _note({"file_name": "Bill.pdf", "first_page": 1, "last_page": 1, "origin": "matter"})
-    assert "scanned mail" not in matter and "in the matter's documents" in matter
+def test_a_note_names_the_pages_of_the_scanned_mail() -> None:
     mail = _note({"file_name": "Mail.pdf", "first_page": 2, "last_page": 3, "from_scan": True})
     assert "(pages 2-3 of the scanned mail)" in mail

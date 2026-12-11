@@ -57,7 +57,7 @@ TESTS = Path(__file__).resolve().parent
 NEW = TESTS.parents[2]
 WORKER = TESTS / "host_cross_version_worker.py"
 #: The lanes whose host this check holds (the families moved onto the one host).
-LANES = ("medchron", "demand", "note", "drafting", "library_setup", "litigation", "casefile", "negotiation", "records")
+LANES = ("medchron", "demand", "note", "drafting", "library_setup", "litigation", "negotiation", "records")
 
 #: Ticks per cell's steps (``host_matrix_cells.STEPS``); a run that ticks a
 #: different number of times fails, so a changed step list cannot go unseen.

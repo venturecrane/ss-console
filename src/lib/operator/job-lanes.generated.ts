@@ -9,7 +9,6 @@ export const LANE_SKILL = {
   demand: 'demand-letter-drafter',
   drafting: 'document-drafter',
   litigation: 'litigation-status',
-  casefile: 'case-file-manager',
   negotiation: 'negotiation-watch',
   note: 'smd-note',
   records: 'matter-records',
@@ -21,7 +20,6 @@ export const LANE_EMAIL_LABEL = {
   demand: 'demand',
   drafting: 'drafting',
   litigation: 'litigation list',
-  casefile: 'case file',
   negotiation: 'negotiation',
 } as const
 
@@ -31,7 +29,6 @@ export const FIRM_INPUT_LANES: readonly string[] = [
   'demand',
   'drafting',
   'litigation',
-  'casefile',
   'records',
 ]
 
@@ -44,7 +41,6 @@ export const LANE_FIRM_MODULE = {
   demand: 'jobs.demand.firm',
   drafting: 'jobs.drafting.firm',
   litigation: 'jobs.litigation.firm',
-  casefile: 'jobs.casefile.firm',
   records: 'jobs.records.firm',
 } as const
 

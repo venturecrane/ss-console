@@ -66,11 +66,9 @@ def _fixture_firms(tmp: Path) -> dict[str, tuple[Callable[[Any], list[str]], dic
     a problem a substituted id raises is that id's."""
     import yaml
 
-    import casefile_testkit
     import demand_testkit
     import drafting_testkit
     import litigation_testkit
-    from jobs.casefile import firm as cf
     from jobs.demand import firm as dm
     from jobs.drafting import firm as dr
     from jobs.litigation import firm as lt
@@ -91,7 +89,6 @@ def _fixture_firms(tmp: Path) -> dict[str, tuple[Callable[[Any], list[str]], dic
     for lane, validate, data, prefix in (
         ("drafting", dr.validate, written(drafting_testkit.make_inputs, "drafting", dr.CONFIG_NAME), ("models",)),
         ("demand", dm.validate, written(demand_testkit.make_inputs, "demand", dm.CONFIG_NAME), ("models",)),
-        ("casefile", cf.validate, written(casefile_testkit.make_inputs, "casefile", cf.CONFIG_NAME), ("models",)),
         ("litigation", lt.validate, written(litigation_testkit.make_inputs, "litigation", lt.CONFIG_NAME), ("models",)),
         ("medchron", mc.validate, copy.deepcopy(SYNTHETIC_FIRM), ("models", "tiers")),
     ):

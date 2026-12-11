@@ -26,13 +26,12 @@ class _Client:
         return {"ok": True, "job": dict(self.job)}
 
     status = demand_status = drafting_status = litigation_status = _one
-    casefile_status = negotiation_status = note_status = _one
+    negotiation_status = note_status = _one
 
 
 LANES = [
     # (submodule or "" for the package, tool, the job the broker returned)
     ("litigation", "litigation_job_status", {"state": "delivered", "reply_text": TEXT}),
-    ("casefile", "casefile_job_status", {"state": "delivered", "mode": "full", "reply_text": TEXT}),
     (
         "negotiation",
         "negotiation_job_status",

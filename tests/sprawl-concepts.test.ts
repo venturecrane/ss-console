@@ -22,7 +22,7 @@ describe('job-lane-lists', () => {
       { path: 'a/quoted.py', text: 'LANES = ("medchron", "demand", "drafting", "records")' },
       {
         path: 'a/keys.ts',
-        text: 'const T = {\n  medchron: 1,\n  demand: 2,\n  note: 3,\n  casefile: 4,\n}',
+        text: 'const T = {\n  medchron: 1,\n  demand: 2,\n  note: 3,\n  records: 4,\n}',
       },
       {
         path: 'a/case.sh',
@@ -101,7 +101,7 @@ describe('lane-skill-tables', () => {
       },
       {
         path: 'c/oneline.sh',
-        text: 'case "$1" in medchron) s=medical-chronology-maintainer ;; demand) s=demand-letter-drafter ;; drafting) s=document-drafter ;; casefile) s=case-file-manager ;; esac',
+        text: 'case "$1" in medchron) s=medical-chronology-maintainer ;; demand) s=demand-letter-drafter ;; drafting) s=document-drafter ;; records) s=matter-records ;; esac',
       },
     ]
     expect(found('lane-skill-tables', files)).toEqual(['c/oneline.sh', 'c/table.py'])

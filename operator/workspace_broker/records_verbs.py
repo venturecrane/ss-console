@@ -1,5 +1,5 @@
 """The ``records_*`` broker verbs: the request edge of the matter records lane
-(``matter-records``), registered the way the case file lane's are:
+(``matter-records``), registered the way the litigation lane's are:
 ``verbs.py`` declares each verb's peer classes and checks them first, and
 asserts at import that its records rows and ``VERBS`` below agree.
 

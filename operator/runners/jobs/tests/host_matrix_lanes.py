@@ -67,15 +67,6 @@ def _litigation_env(seat: Seat) -> dict[str, str]:
     }
 
 
-def _casefile_env(seat: Seat) -> dict[str, str]:
-    from casefile_testkit import make_inputs
-
-    return {
-        "JOBS_CASEFILE_INPUTS_DIR": str(make_inputs(seat.root / "inputs" / "casefile")),
-        "JOBS_CASEFILE_STATE_DIR": str(seat.root / "state" / "casefile"),
-    }
-
-
 def _negotiation_env(seat: Seat) -> dict[str, str]:
     return {"JOBS_NEGOTIATION_STATE_DIR": str(seat.root / "state" / "negotiation")}
 
@@ -177,12 +168,6 @@ def _submit_litigation(b: Any, seat: Seat) -> str:
     )
 
 
-def _submit_casefile(b: Any, seat: Seat) -> str:
-    from casefile_testkit import envelope
-
-    return b.casefile._db.submit({k: v for k, v in envelope().items() if k not in ("kind", "job_id")})
-
-
 def _submit_negotiation(b: Any, seat: Seat) -> str:
     return b.negotiation._db.submit(
         {
@@ -241,12 +226,6 @@ def _litigation_mod() -> Any:
     return litigation_lane
 
 
-def _casefile_mod() -> Any:
-    from jobs import casefile_lane
-
-    return casefile_lane
-
-
 def _negotiation_mod() -> Any:
     from jobs import negotiation_lane
 
@@ -276,8 +255,6 @@ KITS: dict[str, LaneKit] = {
                              _drafting_mod, "SMD_DRAFTING_QUEUE_DIR", "drafting"),
     "litigation": LaneKit("litigation", _litigation_env, _submit_litigation, ("JOBS_LITIGATION_INPUTS",),
                           "demand-child.pid", _litigation_mod, "SMD_LITIGATION_QUEUE_DIR", "litigation"),
-    "casefile": LaneKit("casefile", _casefile_env, _submit_casefile, ("JOBS_CASEFILE_INPUTS_DIR",), "child.pid",
-                        _casefile_mod, "SMD_CASEFILE_QUEUE_DIR", "casefile"),
     "negotiation": LaneKit("negotiation", _negotiation_env, _submit_negotiation, (), "demand-child.pid",
                            _negotiation_mod, "SMD_NEGOTIATION_QUEUE_DIR", "negotiation"),
     "records": LaneKit("records", _records_env, _submit_records, ("JOBS_RECORDS_INPUTS_DIR",), "demand-child.pid",

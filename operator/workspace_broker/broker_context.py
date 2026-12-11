@@ -45,7 +45,6 @@ if TYPE_CHECKING:
     from .job_ledger import JobLedgerWriter
     from .demand_verbs import DemandVerbs
     from .drafting_verbs import DraftingVerbs
-    from .casefile_verbs import CasefileVerbs
     from .records_verbs import RecordsVerbs
     from .litigation_verbs import LitigationVerbs
     from .negotiation_verbs import NegotiationVerbs
@@ -91,8 +90,6 @@ class BrokerContext(Protocol):
     def litigation(self) -> LitigationVerbs | None: ...
     @property
     def negotiation(self) -> NegotiationVerbs | None: ...
-    @property
-    def casefile(self) -> CasefileVerbs | None: ...
     @property
     def records(self) -> RecordsVerbs | None: ...
     @property

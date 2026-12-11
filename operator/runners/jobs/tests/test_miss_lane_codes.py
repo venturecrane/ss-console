@@ -14,7 +14,7 @@ import pytest
 from bin.lib import miss_signature as ms
 from bin.lib import miss_subs as mx
 
-LANES = ("medchron", "demand", "negotiation", "litigation", "casefile", "records")
+LANES = ("medchron", "demand", "negotiation", "litigation", "records")
 
 
 @pytest.fixture(scope="module")
@@ -36,7 +36,6 @@ def _medchron_codes() -> set[str]:
 def _lane_codes() -> dict[str, set[str]]:
     from jobs import limits, retention
     from jobs import run_record as rr
-    from jobs.casefile import outcome as casefile_out
     from jobs.demand import outcome as demand_out
     from jobs.demand import run as demand_run
     from jobs.litigation import outcome as litigation_out
@@ -52,7 +51,6 @@ def _lane_codes() -> dict[str, set[str]]:
         "demand": set(demand_out.REASON_CODES) | {demand_run.FINAL_PASS_UNSETTLED},
         "negotiation": {"inventory_unreadable"},
         "litigation": set(litigation_out.REASON_CODES) | set(holds._LITIGATION),
-        "casefile": set(casefile_out.REASON_CODES) | set(holds._CASEFILE),
         "records": set(records_out.REASON_CODES) | set(holds._RECORDS),
     }
 

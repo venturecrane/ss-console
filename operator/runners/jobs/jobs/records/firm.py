@@ -3,7 +3,7 @@
 Delivered from the firm's vault (``vaults/<slug>/records/``) into
 ``$JOBS_RECORDS_INPUTS_DIR`` by ``entrypoint-records.sh``, root-owned and
 read-only to the job's uid. A schema miss DEFERS a job once, then fails it
-``config_missing`` (the lane), the case file lane's shape.
+``config_missing`` (the lane), the litigation lane's shape.
 
 Closed key set, every key required; a misspelled key is an error, never a
 default::

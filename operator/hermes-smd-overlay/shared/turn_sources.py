@@ -14,8 +14,7 @@ negotiation job <ULID>." (the negotiation-watch skill; the id is a notice's,
 one wake per new offer, or a failed job's) or "... for note job <ULID>." (the
 smd-note skill: a note SMD recorded on the seat, ss-console note_by_smd.py, sent
 as a reply in the requesting colleague's own thread, or, when its wake carries
-"Trigger: scheduled.", as ONE new message the broker addresses) or "... for
-casefile job <ULID>." (the case-file-manager skill). The earliest
+"Trigger: scheduled.", as ONE new message the broker addresses). The earliest
 mention decides the kind. It is recorded at ``pre_llm_call`` from the gateway's
 sender id (``webhook:handoff``), never from anything the model writes.
 """
@@ -60,7 +59,7 @@ WAKE_REDO = re.compile(r"^Redo: yes\.?\s*$", re.MULTILINE)
 class TurnSources:
     """session id -> the handoff wake that opened it, with the job it names: the
     kind (``demand_job`` / ``drafting_job`` / ``medchron_job`` /
-    ``litigation_job`` / ``negotiation_job`` / ``note_job`` / ``casefile_job``) and id, or ("", ""). Cron turns need no record: the
+    ``litigation_job`` / ``negotiation_job`` / ``note_job``) and id, or ("", ""). Cron turns need no record: the
     scheduler stamps them in the session id itself."""
 
     def __init__(self, max_sessions: int = 256) -> None:
