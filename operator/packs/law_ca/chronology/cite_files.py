@@ -6,10 +6,10 @@ Its citations had no exhibit to land on, so every paragraph lost its citation an
 chronology. A row may only cite files the records' inventory holds. A name it cites that is not one:
 
 * a recorded duplicate (``pages`` ``duplicates``: the same bytes as a kept file) is cited as its kept twin;
-* the same name with a copy suffix (" (1)", " (2)") before its extension, when the name without it is listed, is
-  cited as that file (a copy of one file, as a download names it twice);
 * anything else drops the row, with its reason recorded, so the visit is named in the review notes as not
-  written, never filed with a citation that lands nowhere.
+  written, never filed with a citation that lands nowhere. A name alone proves nothing: "X (1).pdf" may be a
+  second, different file a pull renamed to avoid a clash, and mapped to "X.pdf" its citations would land on
+  another file's pages. Only bytes the layout recorded as the same make two names one file.
 
 The names are mapped in the rows' citations, the visits' own citations and the visits' texts alike.
 """
@@ -21,8 +21,6 @@ from typing import Any
 
 from packs.law_ca.chronology.facts.numbers import FILE_CITE, file_name
 
-#: A copy's suffix before a file's extension: "Notes (1).pdf".
-COPY = re.compile(r"\s*\(\d+\)(?=\.[A-Za-z0-9]{1,5}$)")
 #: The recorded reason of a row dropped for citing a file the records do not hold.
 NOT_IN_RECORDS = "cites_file_not_in_records"
 
@@ -42,10 +40,7 @@ def resolve(name: str, listed: set[str], dupes: dict[str, str]) -> str | None:
     """The listed file ``name`` stands for, or None when the records hold no such file."""
     if name in listed:
         return name
-    if name in dupes:
-        return dupes[name]
-    plain = COPY.sub("", name)
-    return plain if plain != name and plain in listed else None
+    return dupes.get(name)
 
 
 def _named(entry: dict[str, Any], text: str) -> set[str]:
@@ -89,4 +84,4 @@ def mapped_text(text: str, alias: dict[str, str]) -> str:
     return FILE_CITE.sub(swap, text)
 
 
-__all__ = ["COPY", "NOT_IN_RECORDS", "aliases", "hold_to_records", "mapped_text", "resolve"]
+__all__ = ["NOT_IN_RECORDS", "aliases", "hold_to_records", "mapped_text", "resolve"]

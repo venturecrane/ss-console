@@ -483,21 +483,38 @@ def test_an_agent_split_of_codes_merge_needs_different_addresses_beside_each_par
     assert verdicts[-1]["why"].startswith("code's merge kept: no address or phone printed beside each part")
 
 
-def test_a_row_citing_a_copys_name_is_mapped_to_its_listed_file_and_one_the_records_lack_is_dropped(
-    tmp_path: Path,
-) -> None:
-    # 201146 row 184 cited "(FILE: <name> (1).pdf, p. ...)" in all ten paragraphs, a file no step after cite held.
+def _with_copy_name(tmp_path: Path, duplicate: bool) -> s.Ctx:
     ctx = s.Ctx(tmp_path)
     assert s.run(ctx, until="measure")[0] == "measure"
+    if duplicate:  # the layout recorded "(1)" as the same bytes as the listed imaging file
+        kept = next(f for f in ctx.results["pages"]["inventory"] if f["file"] == "Saguaro_Valley_Imaging.pdf")
+        kept["file_id"] = kept.get("file_id") or "img-1"
+        ctx.results["pages"]["duplicates"] = [*ctx.results["pages"]["duplicates"],
+                                              {"file": "Saguaro_Valley_Imaging (1).pdf", "file_id": "dup-1",
+                                               "duplicate_of": kept["file_id"]}]  # fmt: skip
     m = ctx.results["measure"]
-    first_vid, last_vid = m["entries"][0]["id"], m["entries"][-1]["id"]
-    m["entry_texts"][first_vid] = m["entry_texts"][first_vid].replace(
+    vid = m["entries"][0]["id"]
+    m["entry_texts"][vid] = m["entry_texts"][vid].replace(
         "Saguaro_Valley_Imaging.pdf", "Saguaro_Valley_Imaging (1).pdf"
-    )  # a copy's name: the listed file is meant
-    m["entries"][-1]["cites"] = [{"file": "Gone Records (1).pdf", "page": 1}]  # no such file at all
+    )
     assert s.run(ctx)[0] == "file"
-    cited = ctx.results["cite"]
+    return ctx
+
+
+def test_a_recorded_duplicates_name_is_cited_as_its_listed_file(tmp_path: Path) -> None:
+    # 201146 row 184 cited "(FILE: <name> (1).pdf, p. ...)" in all ten paragraphs, a file no step after cite held.
+    cited = _with_copy_name(tmp_path, duplicate=True).results["cite"]
     assert cited["file_alias"] == {"Saguaro_Valley_Imaging (1).pdf": "Saguaro_Valley_Imaging.pdf"}
-    assert [(d["file"], d["why"]) for d in cited["dropped"]] == [("Gone Records (1).pdf", "cites_file_not_in_records")]
-    assert any(n["provider"] for n in cited["not_written"])  # the dropped visit is named in the notes
-    assert last_vid in cited["dropped"][0]["entries"]
+    assert cited["dropped"] == []
+
+
+def test_a_copy_name_that_is_not_a_recorded_duplicate_is_never_mapped_by_its_name(tmp_path: Path) -> None:
+    # "X (1).pdf" may be a second, different file a pull renamed: mapped by name, its citations would land on X's
+    # pages. Not proven the same bytes, the row is dropped and named, never mapped.
+    ctx = _with_copy_name(tmp_path, duplicate=False)
+    cited = ctx.results["cite"]
+    assert cited["file_alias"] == {}
+    assert [(d["file"], d["why"]) for d in cited["dropped"]] == [
+        ("Saguaro_Valley_Imaging (1).pdf", "cites_file_not_in_records")
+    ]
+    assert cited["not_written"]  # the dropped visit is named in the review notes
