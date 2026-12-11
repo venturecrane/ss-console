@@ -50,9 +50,10 @@ class References:
         self._kept: dict[object, Reference] = {}
 
     def of(self, data: bytes) -> Reference:
-        tier, at = subkinds.group_for(subkinds.of(data), self.groups)
+        found = subkinds.group_for(subkinds.of(data), self.groups)
+        tier, at = found if found is not None else (None, False)
         if at not in self._kept:
-            own = self.groups[at] if at is not False else []
+            own = self.groups[at] if found is not None and at is not False else []
             lib = fs.library(own) if self.held and own else None
             firm = lib.firm if lib is not None else fc.firm_uses(own or self.examples)
             self._kept[at] = Reference(own or self.examples, firm, lib, bool(own), tier)
@@ -72,8 +73,40 @@ def findings(documents: list[dict[str, Any]], read: Read, refs: References) -> l
         ref = refs.of(data)
         out += fc.findings(name, data, ref.firm) if ref.firm.settled else []
         found = fs.finding(name, data, ref.lib) if ref.lib is not None else None
+        if found is not None and structure_differs(data, ref):
+            found = {**found, "say": structure_say(data, ref)}  # what the redraft must change: the structure
         out += [found] if found is not None else []
     return out
+
+
+#: What a draft whose labels are shown another way than its example's is sent back with (the job's one
+#: revision before filing, documents/job.py ``_filed_with_note``): code never converts one into the other.
+STRUCTURE_SAY = {
+    fc.TYPED_LABELS: (
+        "The firm's example types each request's label (such as REQUEST FOR ADMISSION NO. 1:) as a paragraph of "
+        "its own, formatted as the example's labels, with the request's text in the paragraph after it; this "
+        "draft numbers its requests with Word's list numbering instead. Type each label as its own paragraph, "
+        "as the example does, and take every label's and request's formatting from the example."
+    ),
+    fc.NUMBERED_LABELS: (
+        "The firm's example numbers its requests with Word's list numbering, the label (such as REQUEST FOR "
+        "ADMISSION NO. 1:) shown by the list on the request's own paragraph; this draft types each label as "
+        "words. Number the requests with the example's list numbering, as the example does, and take every "
+        "request's formatting from the example."
+    ),
+}
+
+
+def structure_differs(data: bytes, ref: Reference) -> bool:
+    """Whether a draft shows its labels another way than every example it is held to does."""
+    mine = fc.label_structure(data)
+    theirs = set().union(*(fc.label_structure(e) for e in ref.examples)) if ref.examples else set()
+    return bool(mine and theirs and not mine & theirs)
+
+
+def structure_say(data: bytes, ref: Reference) -> str:
+    theirs = set().union(*(fc.label_structure(e) for e in ref.examples))
+    return STRUCTURE_SAY[fc.TYPED_LABELS if fc.TYPED_LABELS in theirs else fc.NUMBERED_LABELS]
 
 
 def fallbacks(documents: list[dict[str, Any]], read: Read, refs: References) -> list[dict[str, Any]]:

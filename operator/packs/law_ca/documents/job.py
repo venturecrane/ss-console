@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import json
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -280,6 +280,13 @@ def _example_names(ctx: Ctx) -> list[str]:
     return [f"chosen for {whose}, their own where they have them and the firm's where not", *names] if whose else names
 
 
+def filed_documents(names: Iterable[str]) -> list[str]:
+    """The files a drafted job files as its documents: its Word files, never code's own note to the attorney
+    (companion.NAME), which code makes. The format proof scores the same files
+    (workrunner_adapters/format_proof.py)."""
+    return [n for n in names if n.lower().endswith(".docx") and n != companion.NAME]
+
+
 def _held(ctx: Ctx, code: str, tried: str, findings: list[dict[str, Any]]) -> Outcome:
     """Help, with the findings kept so a report of a held job can read them."""
     ctx.save({"findings": findings})
@@ -398,8 +405,7 @@ class Job:
         # Filed: the Word files result.json lists. A file it leaves out is never filed unchecked, a file named
         # as code's own note is code's to make, never the drafter's, and an exhibit is cut by code from the
         # pages result.json names (discovery/exhibits.py): a PDF the run left is never filed, only named.
-        listed = {d["file"] for d in _listed(result) if d["file"].lower().endswith(".docx")}
-        wanted = listed - {companion.NAME}
+        wanted = set(filed_documents(d["file"] for d in _listed(result)))
         left = {str(f.get("name")) for f in reply["files"]}
         if any(name not in left for name in wanted):
             return NeedHelp("work_failed", tried="listed_not_made")  # saved under another name: never one short

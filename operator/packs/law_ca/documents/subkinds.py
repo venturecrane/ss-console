@@ -35,10 +35,10 @@ def of(data: bytes) -> str | None:
     if found is not None:
         return found.kind
     try:
-        units = revise_units.read(data)
+        title = revise_units.read(data).caption("title")
     except ValueError:
         return None
-    return named.set_type_of("", units)
+    return named.set_type_in(" ".join(str(v) for v in title.parts.values())) if title is not None else None
 
 
 def grouped(examples: Iterable[bytes]) -> dict[str | None, list[bytes]]:
@@ -49,15 +49,15 @@ def grouped(examples: Iterable[bytes]) -> dict[str | None, list[bytes]]:
     return out
 
 
-def group_for(kind: str | None, groups: dict[str | None, list[bytes]]) -> tuple[str | None, str | None | bool]:
+def group_for(kind: str | None, groups: dict[str | None, list[bytes]]) -> tuple[str, str | None] | None:
     """(the tier, the group) of examples a document of ``kind`` is held to, by the falling order both routes
     take (operator_connector_sdk.library.pick): its own kind of set's, else those that name none, else one
-    other kind's; (None, False) when the firm has none. The files are one attorney's tier already (the
+    other kind's; None when the firm has none. The files are one attorney's tier already (the
     workspace lays out no other)."""
     import operator_connector_sdk.library.pick as pick  # pyright: ignore[reportMissingImports] - the jobs venv's
 
     tier, found = pick.chosen(list(groups), kind, None, lambda k: (k, None))
-    return (tier, found[0]) if found else (None, False)
+    return (str(tier), found[0]) if found else None
 
 
 def same_kind(data: bytes, examples: list[bytes]) -> list[bytes]:
@@ -65,8 +65,8 @@ def same_kind(data: bytes, examples: list[bytes]) -> list[bytes]:
     the firm has neither (the format check's reading before kinds; strict.py's rule leaves such a document to
     it, format_strict)."""
     groups = grouped(examples)
-    _tier, at = group_for(of(data), groups)
-    return groups[at] if at is not False else examples
+    at = group_for(of(data), groups)
+    return groups[at[1]] if at is not None else examples
 
 
 def asked(ask: str, examples: list[bytes]) -> list[list[bytes]]:

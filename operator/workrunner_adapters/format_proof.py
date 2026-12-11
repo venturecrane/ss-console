@@ -38,7 +38,7 @@ from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused
 from packs.law_ca.documents import format_apply as fa
 from packs.law_ca.documents import format_check as fc
 from packs.law_ca.documents import format_strict as fs
-from packs.law_ca.documents import reference
+from packs.law_ca.documents import code_checks, job, propounded, reference
 
 _W = fc.W
 _NAME = re.compile(r"example - (.+?) - (.+?) - \d+\.docx$")
@@ -168,6 +168,12 @@ PLANTS: dict[str, tuple[Plant, bool, bool]] = {
 }
 
 
+def _labels(data: bytes) -> tuple[int, ...]:
+    """Every request label a file shows, as the propounded check reads them (rendered labels included)."""
+    made = propounded.made(code_checks.paragraphs(data) or [])
+    return made.labels if made is not None else ()
+
+
 def _words(data: bytes) -> list[str]:
     """Every word of a file's document part, read through the format check's part reader (format_check.part
     refuses a DOCTYPE or an entity and caps the part's size before expat reads it)."""
@@ -225,7 +231,8 @@ def run(examples: Path, drafts: Path | None, attorney: str | None, say: Callable
             caught = (s > 0 or not by_strict) and (c > 0 or not by_check)
             failed += not caught
             say(f"  plant {plant}: strict {s}, format check {c} -> {'flagged' if caught else 'MISSED'}")
-    for d in sorted(drafts.glob("*.docx")) if drafts is not None else []:
+    names = sorted(p.name for p in drafts.glob("*.docx")) if drafts is not None else []
+    for d in [drafts / n for n in job.filed_documents(names)] if drafts is not None else []:  # never the notes
         data = d.read_bytes()
         tier, ref = tier_of(files, fs.subkind(data), attorney)
         if not ref:  # a draft the proof cannot score proves nothing: a failed control, never a pass
@@ -241,6 +248,12 @@ def run(examples: Path, drafts: Path | None, attorney: str | None, say: Callable
         out = fa.apply(data, firm, lib)
         s, c = scores(out, mine)
         same = _words(out) == _words(data)
+        # A draft whose labels are shown another way than its example's (Word's numbering against typed words)
+        # is held by strict.py's rule, never converted: correct when every label is kept and nothing else is
+        # off (reference.structure_differs; the job sends it back to the drafter once, with that reason).
+        if s and not c and same and reference.structure_differs(out, mine) and _labels(out) == _labels(data):
+            say(f"draft {d.name} ({tier}): after the writer strict {s}, labels kept -> HELD-STRUCTURE")
+            continue
         failed += bool(s or c or not same)
         say(
             f"draft {d.name} ({tier}): after the writer strict {s}, format check {c}, words {'same' if same else 'CHANGED'}"
@@ -252,7 +265,7 @@ def run(examples: Path, drafts: Path | None, attorney: str | None, say: Callable
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     ap.add_argument("examples", type=Path)
     ap.add_argument("--drafts", type=Path, default=None)
     ap.add_argument("--attorney", default=None, help="the drafts' attorney key (the matter's), else the firm's")

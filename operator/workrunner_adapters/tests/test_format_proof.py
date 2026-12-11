@@ -113,3 +113,24 @@ def test_what_the_writer_left_is_named_by_role_and_formatting_never_by_words() -
     (line,) = format_proof.why_left(draft, format_strict.library([example]), format_check.firm_uses([example]))
     assert line.startswith("body paragraphs spacing: 7 paragraphs carry ['1.0'], the tier settles 2.0")
     assert "Secret" not in line
+
+
+def test_a_numbered_draft_of_a_typed_example_is_held_structure_and_the_notes_file_is_never_scored(
+    tmp_path: Path,
+) -> None:
+    """Proof 6 of #4523: d16 to d18 are held by strict.py's rule with every label kept, the right outcome
+    (the writer never converts label structure); d15, the attorney's notes, is not a filed document."""
+    from packs.law_ca.discovery import companion
+    from packs.law_ca.tests.test_format_rendered import numbered_set, typed_set
+
+    ex = tmp_path / "ex"
+    ex.mkdir()
+    (ex / "example - requests for admission - firm - 1.docx").write_bytes(typed_set())
+    drafts = tmp_path / "drafts"
+    drafts.mkdir()
+    (drafts / "d16.docx").write_bytes(numbered_set(n=4))
+    (drafts / companion.NAME).write_bytes(b"PK not scored")
+    said: list[str] = []
+    assert format_proof.run(ex, drafts, None, said.append) == 0, "\n".join(said)
+    assert any(s.startswith("draft d16.docx (firm):") and s.endswith("labels kept -> HELD-STRUCTURE") for s in said)
+    assert not any(companion.NAME in s for s in said)

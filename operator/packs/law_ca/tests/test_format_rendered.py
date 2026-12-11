@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from packs.law_ca.documents import code_checks, format_apply, format_check, format_strict, propounded, reference
+from packs.law_ca.documents import code_checks, format_apply, format_check, format_strict, job, propounded, reference
 from packs.law_ca.tests import revise_support as rs
 from packs.law_ca.tests.test_format_numbering import NS, _with
 
@@ -224,3 +225,40 @@ def test_a_draft_whose_styles_space_unlike_the_firms_renders_as_the_firms_after_
     format_apply.documents([{"name": "R.docx"}], lambda _d: draft, keep, refs, 10**7)
     assert reference.findings([{"name": "R.docx"}], lambda _d: kept["R.docx"], refs) == []
     assert code_checks.paragraphs(kept["R.docx"]) == code_checks.paragraphs(draft)  # every word as it was
+
+
+# -- a label-structure difference goes back to the drafter once within the job, then holds (proof 6) -----------
+
+
+def _structure_ctx(tmp: Path, first: bytes, fixed: bytes) -> Any:
+    from packs.law_ca.tests.test_document_job import Ctx
+
+    (tmp / "examples").mkdir()
+    (tmp / "examples" / "examples-1 RFA Set One.docx").write_bytes(typed_set())
+    listed = {"documents": [{"file": "A.docx", "set_type": "requests_for_admission", "requests": ["1", "2", "3"]}]}
+    verdicts = [{"request": str(i), "verdict": "ok"} for i in (1, 2, 3)]
+    clean = {"check.json": {"documents": [{"file": "A.docx", "requests": verdicts}]}}
+    runs = {"draft": {"A.docx": first, "result.json": listed}, "redraft": {"A.docx": first, "result.json": listed}}
+    runs |= {"holdfix": {"A.docx": fixed, "result.json": listed}, "check": clean, "recheck": clean}
+    return Ctx(runs=runs, tmp=tmp)
+
+
+def _through(ctx: Any) -> Any:
+    from workrunner.core.registry import load_plugin
+
+    j = load_plugin(HERE.parent / "kinds" / "discovery_set" / "plugin.py", "_format_rendered_set").JOB
+    ctx.results["draft"] = j.run_step("draft", ctx).result
+    return j.run_step("check", ctx)
+
+
+def test_a_numbered_draft_of_a_typed_example_goes_back_once_with_the_reason_and_is_filed_typed(tmp_path: Path) -> None:
+    ctx = _structure_ctx(tmp_path, numbered_set(), typed_set())
+    checked = _through(ctx)
+    assert "as a paragraph of its own" in ctx.brief_of["holdfix"]  # the one revision, with the reason
+    assert isinstance(checked, job.Done), getattr(checked, "tried", "")
+
+
+def test_a_draft_still_numbered_after_the_revision_is_held_and_nothing_is_filed(tmp_path: Path) -> None:
+    ctx = _structure_ctx(tmp_path, numbered_set(), numbered_set())
+    checked = _through(ctx)
+    assert isinstance(checked, job.NeedHelp) and checked.stop_code == format_check.CODE and ctx.effects == []

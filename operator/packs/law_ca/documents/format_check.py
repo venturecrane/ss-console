@@ -288,6 +288,27 @@ def _read(data: bytes) -> tuple[ElementTree.Element, Styles] | None:
     return root, of_file(parts, root)
 
 
+NUMBERED_LABELS, TYPED_LABELS = "numbered", "typed"
+
+
+def label_structure(data: bytes) -> set[str]:
+    """How a Word file shows its request and response labels: by Word's list numbering on the request's own
+    paragraph (``numbered``, rendered.py), typed as words (``typed``), both, or neither (no labels, or a file
+    code cannot read). The writer never converts one into the other (format_strict.numbered)."""
+    read = _read(data)
+    body = read[0].find(f"{_W}body") if read is not None else None
+    if read is None or body is None:
+        return set()
+    out: set[str] = set()
+    for p in _body_paragraphs(body):
+        label = read[1].labels.get(id(p))
+        if label is not None and (HEADING.match(label.text) or NUMBERED.match(label.text)):
+            out.add(NUMBERED_LABELS)
+        elif HEADING.match("".join(t for _r, t in _runs(p))):
+            out.add(TYPED_LABELS)
+    return out
+
+
 def roles(root: ElementTree.Element, styles: Styles) -> list[tuple[ElementTree.Element, Para]]:
     """Each body paragraph of a parsed document part that has a role, with its role, in order: the one role
     walk the check and the code that writes the firm's formatting (format_apply.py) both use."""
