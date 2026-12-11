@@ -50,6 +50,8 @@ from typing import Any
 # each part's size before parsing, and expat resolves no external entity (as hermes-smd-overlay safe_package.py).
 from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 
+from packs.law_ca.documents import subkinds
+
 CODE = "format_differs"
 #: The examples split evenly on a role, any role: held before any paid run (the library step), the role named.
 UNSETTLED = "format_role_ambiguous"
@@ -431,7 +433,7 @@ def _say(role: str, prop: str, items: list[str], firm: Any) -> str:
     )
 
 
-def _off(paras: list[Para], firm: Firm) -> dict[tuple[str, str], list[str]]:
+def off(paras: list[Para], firm: Firm) -> dict[tuple[str, str], list[str]]:
     """Where a draft differs from the firm: each strict paragraph unlike the examples, and each other role whose
     own most common value is unlike them (named by the paragraphs that carry it)."""
     off: dict[tuple[str, str], list[str]] = {}
@@ -448,7 +450,7 @@ def _off(paras: list[Para], firm: Firm) -> dict[tuple[str, str], list[str]]:
 
 def findings(file: str, data: bytes, firm: Firm) -> list[dict[str, Any]]:
     """One finding per role and property of a drafted Word file that differs from what the examples settle."""
-    off = _off(paragraphs(data) or [], firm)
+    found = off(paragraphs(data) or [], firm)
     return [
         {
             "file": file,
@@ -457,7 +459,7 @@ def findings(file: str, data: bytes, firm: Firm) -> list[dict[str, Any]]:
             "rule": None,
             "say": _say(role, prop, items, firm.settled[(role, prop)]),
         }
-        for (role, prop), items in off.items()
+        for (role, prop), items in found.items()
     ]
 
 
@@ -477,12 +479,13 @@ def document_findings(
     documents: list[dict[str, Any]], read: Callable[[dict[str, Any]], bytes], examples: list[bytes]
 ) -> list[dict[str, Any]]:
     """Code's findings on every made Word file, against the firm's examples; ``read(ref)`` gives a file's bytes."""
-    firm = firm_uses(examples)
-    if not firm.settled:
-        return []
-    return [
-        f
-        for d in documents
-        if str(d.get("name", "")).lower().endswith(".docx")
-        for f in findings(str(d["name"]), read(d), firm)
-    ]
+    out: list[dict[str, Any]] = []
+    for d in documents:
+        if not str(d.get("name", "")).lower().endswith(".docx"):
+            continue
+        data = read(d)
+        # The examples of its own kind of set (subkinds.py): a firm's admissions may differ from its
+        # interrogatories. With none of its kind, every example, as before kinds were read.
+        firm = firm_uses(subkinds.same_kind(data, examples))
+        out += findings(str(d["name"]), data, firm) if firm.settled else []
+    return out

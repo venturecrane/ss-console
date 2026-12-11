@@ -37,7 +37,9 @@ from typing import Any
 from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 
 from packs.law_ca.documents import format_check as fc
+from packs.law_ca.documents import format_numbering as fn
 from packs.law_ca.documents import format_strict as strict
+from packs.law_ca.documents import subkinds
 
 DOC = "word/document.xml"
 _W = fc.W
@@ -89,10 +91,29 @@ def apply(data: bytes, firm: fc.Firm, lib: strict.Library | None = None) -> byte
         return data
     styles = fc.styles_of(fc.parse(fc.part(parts, "word/styles.xml")))
     names = strict.prefixes(raw)
-    if not (strict.write(root, names, styles, lib) if lib is not None else _format(root, styles, firm)):
+    lists = fn.Numbering.of(parts)
+    if not (strict.write(root, names, styles, lib, lists) if lib is not None else _format(root, styles, firm)):
         return data
     xml = _serialized(raw, root, lib.names if lib is not None else {})
-    return data if xml is None else _zipped(parts, xml) or data
+    if xml is None:
+        return data
+    more = _lists(parts, lists) if lists.changed else {}
+    return data if more is None else _zipped(parts, {DOC: xml, **more}) or data
+
+
+def _lists(parts: zipfile.ZipFile, lists: fn.Numbering) -> dict[str, bytes] | None:
+    """The numbering part with the lists the writer added, as its own file holds it; a draft that had none gets
+    one, declared in its content types and its document's relationships. None when it cannot be written: the
+    draft is left as it was, and the check decides."""
+    if lists.root is None:
+        return None
+    if lists.raw is not None:
+        xml = _serialized(lists.raw, lists.root, {})
+        return None if xml is None else {fn.PART: xml}
+    declared = fn.with_part(fc.part(parts, fn.TYPES), fc.part(parts, fn.RELS))
+    if declared is None:
+        return None
+    return {fn.PART: fn.new_part(lists.root), fn.TYPES: declared[0], fn.RELS: declared[1]}
 
 
 def documents(
@@ -106,13 +127,16 @@ def documents(
     """Each made Word file with the firm's formatting written on, kept again under its own name; any other file,
     one that could not be read, or one that comes out larger than ``most`` bytes, as it was. ``copied``: the
     kind is held to strict.py's rule, so each paragraph is made a copy of the firm's own (format_strict)."""
-    firm = fc.firm_uses(examples)
-    lib = strict.library(examples) if copied and examples else None
-    if not firm.settled and lib is None:
+    pools = strict.Examples(examples) if copied and strict.readable(examples) else None
+    if not fc.firm_uses(examples).settled and pools is None:
         return docs
     out = []
     for doc in docs:
         data = read(doc) if str(doc.get("name", "")).lower().endswith(".docx") else b""
+        # What the format check settles from the examples of its own kind of set (subkinds.py).
+        firm = fc.firm_uses(subkinds.same_kind(data, examples)) if data else fc.firm_uses([])
+        # The examples of its own kind of set (format_strict.Examples); with none, the format check's writer.
+        lib = pools.library(data) if pools is not None and data else None
         new = apply(data, firm, lib) if data else data
         out.append({**doc, **dict(keep(str(doc["name"]), new))} if new != data and len(new) <= most else doc)
     return out
@@ -285,13 +309,16 @@ def _serialized(raw: bytes, root: ElementTree.Element, extra: dict[str, str]) ->
     return head + between + tag[:end] + kept + tag[end:] + text[new.end() :]
 
 
-def _zipped(parts: zipfile.ZipFile, xml: bytes) -> bytes | None:
-    """The file with its document part replaced and every other part, and its order, byte for byte."""
+def _zipped(parts: zipfile.ZipFile, new: dict[str, bytes]) -> bytes | None:
+    """The file with the parts in ``new`` replaced (or added, after the rest) and every other part, and its
+    order, byte for byte."""
     out = io.BytesIO()
     try:
         with zipfile.ZipFile(out, "w") as z:
             for info in parts.infolist():
-                z.writestr(info, xml if info.filename == DOC else parts.read(info))
+                z.writestr(info, new.get(info.filename, b"") or parts.read(info))
+            for name in [n for n in new if n not in parts.namelist()]:
+                z.writestr(name, new[name], zipfile.ZIP_DEFLATED)
             z.comment = parts.comment
     except (zipfile.BadZipFile, OSError, ValueError):
         return None
