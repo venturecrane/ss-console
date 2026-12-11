@@ -25,7 +25,9 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -283,6 +285,39 @@ def hermes_src() -> str:
     return HERMES_SRC
 
 
+#: Timer threads a plugin's ``register`` starts that the harness keeps from
+#: running. The establishment plugin's rule-lapse sweeper asks the broker
+#: ``establish_install_check`` and ``establish_pending`` every 30 seconds; in a
+#: session-long harness it landed inside a drive's broker window and failed
+#: ``test_a_banned_send_is_refused_before_hermes_dispatches_it`` on a request
+#: no tool call made (CI 2026-12-11, #4512, #4546, #4552). Its passes are unit
+#: tested (``_sweep_lapses_once``, ``run_sweep_once``); the job worker's sweeps
+#: are kept off the same way, by never starting it (``_broker.py``).
+_HELD_TIMER_THREADS = frozenset({"smd-rule-lapse-sweeper"})
+
+
+@contextmanager
+def _timer_threads_held(names: frozenset[str]) -> Iterator[set[str]]:
+    """While open, a thread named in ``names`` is created but never started.
+
+    Yields the names actually held, so the caller can prove each one was: a
+    renamed thread would otherwise start unseen and the flake would return."""
+    held: set[str] = set()
+    original = threading.Thread.start
+
+    def start(self: threading.Thread) -> None:
+        if self.name in names:
+            held.add(self.name)
+            return
+        original(self)
+
+    threading.Thread.start = start  # type: ignore[method-assign]
+    try:
+        yield held
+    finally:
+        threading.Thread.start = original  # type: ignore[method-assign]
+
+
 @pytest.fixture(scope="session")
 def harness(hermes_src: str) -> Iterator[Harness]:
     # AF_UNIX paths are capped near 104 bytes on macOS; pytest's tmp paths are
@@ -325,7 +360,12 @@ def harness(hermes_src: str) -> Iterator[Harness]:
 
         from hermes_cli.plugins import discover_plugins
 
-        discover_plugins(force=True)
+        with _timer_threads_held(_HELD_TIMER_THREADS) as held:
+            discover_plugins(force=True)
+        assert held == _HELD_TIMER_THREADS, (
+            f"register started none of {sorted(_HELD_TIMER_THREADS - held)}: "
+            "a renamed or moved timer thread would run against the stub broker"
+        )
         built = Harness(
             root=root,
             profile=profile,
