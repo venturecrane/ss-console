@@ -68,6 +68,7 @@ from ..attorneys.seat import roster_for
 from ..matter import store as page_store_mod
 from ..proof import readback as readback_mod, review as proof_review
 from . import (
+    attorney_voice,
     caption as caption_mod,
     caption_stage,
     compose,
@@ -572,6 +573,8 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
         self._close_request()
         if self.cls in COURT_CLASSES:
             self._stage("caption", self._caption)
+        # Behind the door: a request naming another attorney takes that attorney's rules (attorney_voice.py).
+        attorney_voice.refreeze_for_named(self, self._state())
         firm_wording.refresh(self.data, self._state())  # a rule recorded since the job froze, before it drafts
         self._finish(digest)
         return self._file()

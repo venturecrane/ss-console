@@ -56,6 +56,56 @@ def first_number(delivered_names: list[str]) -> int:
     return max(found, default=0) + 1
 
 
+def _cited(rows: list[dict[str, Any]], entries: list[dict[str, Any]]) -> dict[str, set[int]]:
+    """Each cited file's cited pages (``plan``)."""
+    cited: dict[str, set[int]] = {}
+    by_id = {e["id"]: e for e in entries if e.get("id")}
+    for row in rows:
+        # The row's citations and its visits' own: a visit's paragraph may cite a page its row does not.
+        visit = [c for i in row.get("entries") or [] for c in (by_id.get(i) or {}).get("cites") or []]
+        for c in [*row["cites"], *visit]:
+            cited.setdefault(str(c["file"]), set()).add(int(c["page"]))
+    return cited
+
+
+def _file_dates(
+    rows: list[dict[str, Any]], entries: list[dict[str, Any]], billing: list[dict[str, Any]] | None
+) -> dict[str, set[str]]:
+    """Each file's dates: its visits', its rows', its billed lines' (``plan``)."""
+    dates: dict[str, set[str]] = {}
+    for e in entries:
+        for f in {str(c["file"]) for c in e.get("cites") or []}:
+            if e.get("date"):
+                dates.setdefault(f, set()).add(str(e["date"]))
+    for row in rows:  # a row's own date, and its visits'
+        for c in row["cites"]:
+            if row.get("date"):
+                dates.setdefault(str(c["file"]), set()).add(str(row["date"]))
+    for line in billing or []:
+        if line.get("date") and line.get("file"):
+            dates.setdefault(str(line["file"]), set()).add(str(line["date"]))
+    return dates
+
+
+def _provider_dates(
+    entries: list[dict[str, Any]], provider: dict[str, str], first: dict[str, str] | None
+) -> dict[str, set[str]]:
+    """Each provider's visits' dates: the fallback of an exhibit whose pages carry none (``plan``)."""
+    every: dict[str, set[str]] = {}
+    spoken = {" ".join(re.findall(r"[a-z0-9]+", p.casefold())): p for p in set(provider.values())}
+    for f, name in (first or {}).items():  # a visit naming a file's provider as code's first pass named it
+        if f in provider:
+            spoken.setdefault(" ".join(re.findall(r"[a-z0-9]+", name.casefold())), provider[f])
+    for e in entries:
+        named = {provider[f] for f in {str(c["file"]) for c in e.get("cites") or []} if f in provider}
+        said = spoken.get(" ".join(re.findall(r"[a-z0-9]+", str(e.get("provider") or "").casefold())))
+        named |= {said} if said else set()
+        for prov in named:
+            if e.get("date"):
+                every.setdefault(prov, set()).add(str(e["date"]))
+    return every
+
+
 def plan(
     rows: list[dict[str, Any]],
     entries: list[dict[str, Any]],
@@ -78,42 +128,14 @@ def plan(
     that cites any file of its provider or names it as code's first pass (``first``) or the group step named it,
     whatever the group is called, as the old route falls back to the provider's first date. Never an
     empty span when any date is known; with none at all the file step holds the title (``missing``)."""
-    cited: dict[str, set[int]] = {}
-    by_id = {e["id"]: e for e in entries if e.get("id")}
-    for row in rows:
-        # The row's citations and its visits' own: a visit's paragraph may cite a page its row does not.
-        visit = [c for i in row.get("entries") or [] for c in (by_id.get(i) or {}).get("cites") or []]
-        for c in [*row["cites"], *visit]:
-            cited.setdefault(str(c["file"]), set()).add(int(c["page"]))
+    cited = _cited(rows, entries)
     if provider is None:
         provider = PG.code_providers(rows, entries)[0]
-    dates: dict[str, set[str]] = {}
-    for e in entries:
-        for f in {str(c["file"]) for c in e.get("cites") or []}:
-            if e.get("date"):
-                dates.setdefault(f, set()).add(str(e["date"]))
-    for row in rows:  # a row's own date, and its visits'
-        for c in row["cites"]:
-            if row.get("date"):
-                dates.setdefault(str(c["file"]), set()).add(str(row["date"]))
-    for line in billing or []:
-        if line.get("date") and line.get("file"):
-            dates.setdefault(str(line["file"]), set()).add(str(line["date"]))
+    dates = _file_dates(rows, entries, billing)
     groups: dict[str, list[str]] = {}
     for f in cited:
         groups.setdefault(provider.get(f) or EX.UNATTRIBUTED, []).append(f)
-    every: dict[str, set[str]] = {}  # each provider's visits' dates: the fallback of an exhibit whose pages carry none
-    spoken = {" ".join(re.findall(r"[a-z0-9]+", p.casefold())): p for p in set(provider.values())}
-    for f, name in (first or {}).items():  # a visit naming a file's provider as code's first pass named it
-        if f in provider:
-            spoken.setdefault(" ".join(re.findall(r"[a-z0-9]+", name.casefold())), provider[f])
-    for e in entries:
-        named = {provider[f] for f in {str(c["file"]) for c in e.get("cites") or []} if f in provider}
-        said = spoken.get(" ".join(re.findall(r"[a-z0-9]+", str(e.get("provider") or "").casefold())))
-        named |= {said} if said else set()
-        for prov in named:
-            if e.get("date"):
-                every.setdefault(prov, set()).add(str(e["date"]))
+    every = _provider_dates(entries, provider, first)
     spans: dict[str, list[str]] = {}
     for prov, files in groups.items():
         own = {d for f in files for d in dates.get(f, ())}

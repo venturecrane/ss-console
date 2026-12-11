@@ -289,6 +289,10 @@ class Drafter:
     #: (``library_examples.attach``): when set, they stand in for the firm
     #: file's exemplar paths (``[]``: none of this kind); None reads the paths.
     library: list[Any] | None = None
+    #: The unit's voice block (``attorney_voice.brief``): which of its examples
+    #: carry the firm's baseline and which its attorney's own, and the attorney's
+    #: recorded preferences; ``""`` sends what was sent before the voice existed.
+    voice: str = ""
 
     def __init__(
         self,
@@ -360,7 +364,7 @@ class Drafter:
         for the same firm inputs and set type (the paths in authored order)."""
         parts = []
         if self.library is not None:
-            for ex in self.library[:EXEMPLARS_USED]:
+            for ex in self.library:  # chosen per layer by library_examples, EXEMPLARS_USED each
                 t = ex.text[:EXEMPLAR_CHARS]
                 parts.append(
                     f"=== EXEMPLAR: {ex.label} (the firm's own document; its FORMAT and VOICE, never its facts) ===\n{t}"
@@ -378,6 +382,7 @@ class Drafter:
         blocks = [
             "## THE HOUSE STYLE (the attorney's own drafting instructions; binding)\n\n" + self.firm.style,
             *([self.wording] if self.wording else []),
+            *([self.voice] if self.voice else []),
             "## THE SKELETON (structure is fixed; fill it)\n\n" + self.skeleton(),
             self.firm.prompt(self.cls, "compose"),
         ]
