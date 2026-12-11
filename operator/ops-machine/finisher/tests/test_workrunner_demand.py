@@ -14,6 +14,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import yaml
+
 FINISHER = Path(__file__).resolve().parents[1]
 CANDIDATES = FINISHER / "candidates.py"
 NOW = "2031-03-04T12:00:00Z"
@@ -134,5 +136,6 @@ def test_a_workspace_that_takes_the_demand_has_the_seat_route_closed() -> None:
         name for name, ws in workspaces.items() if KIND in ((ws or {}).get("workrunner") or {}).get("enabled_kinds", [])
     ]
     for name in on:
-        proofs = (FINISHER.parents[1] / "customers" / name / "lane-proofs.yaml").read_text()
-        assert "key: demand-letter-drafter\n" in proofs and "taken_by: workrunner" in proofs, name
+        doc = yaml.safe_load((FINISHER.parents[1] / "customers" / name / "lane-proofs.yaml").read_text()) or {}
+        taken = {str(r.get("key")): str(r.get("taken_by") or "") for r in doc.get("revoked") or []}
+        assert taken.get("demand-letter-drafter") == "workrunner", name
