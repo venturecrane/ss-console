@@ -174,11 +174,12 @@ def test_without_the_rule_the_review_holds_as_it_did_that_night(tmp_path, pricin
 
 # ---- the resume: the cached list is scrubbed, not bought again -----------------------------------
 def test_a_list_cached_before_the_rule_is_corrected_on_resume_without_a_new_gap_audit(tmp_path, pricing, monkeypatch):
+    real = gapaudit.firm_words
     monkeypatch.setattr(gapaudit, "firm_words", lambda s: s)
     client = ScriptedClient(gap=SAID)
     _r, v = _run(tmp_path, pricing, client)
     assert v.outcome == "failed" and v.reason.startswith("review_held:")
-    monkeypatch.undo()
+    monkeypatch.setattr(gapaudit, "firm_words", real)  # the rule back; every other stand-in kept
     data = tmp_path / "job" / "data"
     paid = client.stages()
     # SMD's redo of the review alone: the render mark stands, the same bytes

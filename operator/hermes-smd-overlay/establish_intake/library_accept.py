@@ -133,6 +133,9 @@ EXAMPLE_KINDS = (
     "memo",
     "depo_outline",
     "medical_chronology",
+    # a demand's example is its variant's own (``jobs/demand/library_pick.pick_example``)
+    "demand_letter.pre_suit",
+    "demand_letter.litigation",
 )
 #: A demand prototype's tag, the only words its body may hold (``demand/house.py``).
 PROTO_TAG = re.compile(r"\APROTO:\w+\Z")

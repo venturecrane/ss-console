@@ -57,13 +57,25 @@ def front_keys(firm: Any) -> tuple[str, ...]:
 
 
 def render_demand(
-    firm: Any, draft_md: str, out_dir: Path, client_label: str, reference: Path | None = None
+    firm: Any,
+    draft_md: str,
+    out_dir: Path,
+    client_label: str,
+    reference: Path | None = None,
+    *,
+    example: Path | None = None,
 ) -> tuple[Path, str, list[str]]:
     """The house file, its attorney notes, and the format check's notes.
     Raises FormatRefused when the file is off-format: nothing is filed.
 
     ``reference`` is the file the job's resolver answer names
     (``library_pick.pick_reference``); None is the pinned reference, as before.
+
+    ``example`` is the firm's own finished demand (``library_pick.pick_example``):
+    the letter takes its format from it (tables, cell alignment, spacing, the
+    signature block, the initials, the exhibit heading), and a letter that
+    still differs from it is refused. There is no letter without one: our
+    house template is never the format on its own (2026-12-09).
 
     The layout is the responsible attorney's format (``firm.variant``). The
     title may name the client (``Attorney for {client}``): it is filled from
@@ -133,7 +145,27 @@ def render_demand(
     )
     if not res.ok:
         raise FormatRefused(res.fails)
+    follow_example(path, example)
     return path, notes, [*expiry_notes, *res.notes]
+
+
+def follow_example(path: Path, example: Path | None) -> None:
+    """The letter rewritten in the format of the firm's own finished demand, or
+    FormatRefused naming each place it still differs. Raises without one."""
+    from ..firmbase import example_apply
+    from ..firmbase.example_format import FormatUnreadable
+
+    if example is None:
+        raise FormatRefused(["no finished demand of the firm's was chosen to take the format from"])
+    try:
+        made, left = example_apply.follow(path.read_bytes(), example.read_bytes())
+    except FormatUnreadable as exc:
+        raise FormatRefused([f"the firm's finished demand cannot be read: {exc}"]) from None
+    if left:
+        raise FormatRefused([f"differs from the firm's own demand: {d}" for d in left])
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_bytes(made)
+    tmp.replace(path)
 
 
 def render_plain(md: str, out_dir: Path, name: str, author: str) -> Path:
