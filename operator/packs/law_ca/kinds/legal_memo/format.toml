@@ -6,5 +6,8 @@
 # firm's accepted documents of the kind: tests/test_format_kinds.py scores each against the others and must
 # find no offender, so the rule never holds the firm's own format. A kind that names none keeps the format
 # check alone until an example fixture of it is in the repo.
+# Memos name none (2026-12-10, proof 3 of #4523): the firm's own four memos differ from each other under
+# strict.py's rule, and all four pass the format check, so strict would hold a real memo. The format check
+# alone; tests/fixtures/format/legal_memo/ stays for the tests that use a memo's shape.
 [format]
-examples = ["example.xml", "accepted.xml"]
+examples = []
