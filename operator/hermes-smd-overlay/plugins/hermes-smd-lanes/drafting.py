@@ -78,6 +78,8 @@ DOCUMENT_CLASSES = (
     "discovery_response",
     "memo",
     "depo_outline",
+    "pleadings_chart",
+    "osc_response",
 )
 
 
