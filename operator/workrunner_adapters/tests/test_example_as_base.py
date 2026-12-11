@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.documents import job
-from workrunner.api import Ask, Done, NeedHelp
+from workrunner.api import Ask, Done
 from workrunner_adapters.rehearse_job import base_from_examples
 from workrunner_adapters.seat_calls import RealSeat
 
@@ -60,7 +60,7 @@ def test_a_memo_kind_with_one_example_and_no_base_takes_the_example_as_its_base_
 ) -> None:
     got, base = _lay(tmp_path, {"ok": True, "base": [], "examples": [_entry(b"PK the firm's memo", "2026-11-01")]})
     assert got == {"ok": True, "base": 1, "examples": 1} and base == [b"PK the firm's memo"]
-    assert not job.library_empty(0, 1)
+    assert not job.asks_for_library(0, 1)
     out = _memo_job()._library(_Ctx({"base": 0, "examples": 1}))
     assert not isinstance(out, Ask)
 
@@ -79,14 +79,12 @@ def test_the_newest_example_is_the_base(tmp_path: Path) -> None:
     assert base == [b"PK newest"]
 
 
-def test_no_base_and_no_example_is_held_for_smd_and_asks_no_one(tmp_path: Path) -> None:
-    """FALSIFIER: take a base from nothing and a job runs with no firm document at all. And no client loops
-    (2026-12-11): the hold is SMD's, never a question to the firm."""
+def test_no_base_and_no_example_still_asks(tmp_path: Path) -> None:
+    """FALSIFIER: take a base from nothing and a job runs with no firm document at all."""
     got, base = _lay(tmp_path, {"ok": True, "base": [], "examples": []})
     assert got == {"ok": True, "base": 0, "examples": 0} and base == []
-    assert job.library_empty(0, 0)
-    out = _memo_job()._library(_Ctx({"base": 0, "examples": 0}))
-    assert isinstance(out, NeedHelp) and out.stop_code == job.LIBRARY_EMPTY and not isinstance(out, Ask)
+    assert job.asks_for_library(0, 0)
+    assert isinstance(_memo_job()._library(_Ctx({"base": 0, "examples": 0})), Ask)
 
 
 def test_a_real_base_wins_over_any_example(tmp_path: Path) -> None:

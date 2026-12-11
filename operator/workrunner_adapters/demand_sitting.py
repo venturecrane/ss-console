@@ -14,11 +14,9 @@ One waiting demand (the seat's demand lane, ``demand-letter-drafter``) is one ru
   free decisions written by its own code (jobs/demand/workspace_layout.py ``lay_out``, the one copy both
   routes run: the facts check, the privilege wall, the premise, pre-suit or litigation, who signs, the
   figure); then, for a demand, the firm's base and finished examples of THAT variant's library slot
-  (``demand_letter.<variant>``) and its rules. A variant with no base and no example lays out empty slots,
-  and the kind holds the demand for SMD before any paid run (``documents.library_empty``): the sitting ends
-  ``needs_smd:library_empty`` with the take kept, mailed to SMD once, and the firm is sent nothing (no client
-  loops: nothing we cause in an attorney's thread asks anything). SMD's workspace builds that demand by hand
-  from the firm's nearest finals and stocks the final into the library, so the next one runs by itself;
+  (``demand_letter.<variant>``) and its rules. A variant with no base and no example lays out empty slots:
+  the kind asks for them before any paid run (``documents.asks_for_library``), and demand_ask.py asks the
+  firm in the request's thread, once;
 - the doorway: the lay-out's folder for code and its ``scan/`` part for the transcribing run; the slot's base
   and examples; each document filed on the job's matter (the envelope's ``file_to`` when it names one) and
   read back by sha256 (seat_doorway.py), under the role code gave it;
@@ -239,7 +237,7 @@ def done(s: LaneSitting) -> None:
     (s.home / INPUTS).unlink(missing_ok=True)
 
 
-#: The demand's row of sitting_lanes.LANE_JOBS: its pieces of the shared driver.
+#: The demand's pieces of the shared driver; sitting_lanes.py's row adds demand_ask.py's question path.
 PIECES = LaneJob(
     lane="demand",
     envelope_op="demand_envelope",

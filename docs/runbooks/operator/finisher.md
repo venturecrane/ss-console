@@ -279,11 +279,9 @@ restart, never by a release.
   recorder, `jobs.demand.deliver_by_smd --by workrunner --notify`, which reads each one back by id and
   sha256 and has the Operator send its own reply in the request thread.
 - **No example of its variant.** When the firm's library holds no base and no finished example of the
-  demand's variant (`demand_letter.pre_suit` or `demand_letter.litigation`), the job is held for SMD
-  before anything is paid (`needs_smd:library_empty`), and nobody at the firm is sent anything (no client
-  loops). SMD builds that demand by hand from the firm's nearest finished demands and stocks the final
-  into the library, so the next one runs by itself. Every drafting kind holds the same way when its
-  library holds no base and no example.
+  demand's variant (`demand_letter.pre_suit` or `demand_letter.litigation`), the firm is asked once in
+  its thread before anything is paid (`asked_firm:example_needed`); each later sitting reads the slot
+  again and goes on once the example is there.
 - **A $0 practice run** of a demand the seat still keeps:
   `python -m workrunner_adapters.seat_job <job_id> --dry --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
   Every write is logged and answered as done; `<out>/filed/` holds what would be filed and
