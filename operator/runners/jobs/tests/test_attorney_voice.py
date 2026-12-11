@@ -166,7 +166,24 @@ def test_a_request_naming_another_attorney_gets_that_attorneys_voice_and_rules(s
     run = _run(seat, ANN, "Please draft responses for Bo Grant to sign.")
     system = _drafted(run).compose_system()
     assert _voice(run)["attorney"] == "bo grant" and "bo-srog" in system and "ann-srog" not in system
-    assert attorney_voice.rules_facts(run, {"responsible_attorney": ANN})["responsible_attorney"] == BO
+    # The job's rules were frozen for the matter's attorney before the request's door closed; behind it,
+    # before anything is composed, they are frozen again for the attorney the request names.
+    from jobs import firm_wording
+
+    (run.data / firm_wording.FILE).unlink(missing_ok=True)
+    firm_wording.freeze(run.data, RESPONSE, ANN, None)
+    assert attorney_voice.refreeze_for_named(run, {})
+    rec = firm_wording.record(run.data)
+    assert rec["attorney"] == BO and [r["rule_id"] for r in rec["rules"]] == ["f1f1f1f1", "b1b1b1b1"]
+    assert not attorney_voice.refreeze_for_named(run, {})  # once: now it is that attorney's
+
+
+def test_the_request_is_read_for_an_attorney_only_behind_its_door(seat) -> None:
+    run = _run(seat, ANN, "Please draft responses for Bo Grant to sign.")
+    run._door_closed = False
+    assert attorney_voice.named(run) is None and attorney_voice.whose(run).name == ANN
+    run._door_closed = True
+    assert attorney_voice.named(run) == BO and attorney_voice.whose(run).name == BO
 
 
 def test_the_record_carries_the_voice_by_ids_and_codes() -> None:

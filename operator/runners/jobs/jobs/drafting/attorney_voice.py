@@ -31,9 +31,13 @@ CHOICE = "voice.json"
 
 
 def named(run: Any) -> str | None:
-    """The roster attorney the request names, by staff name; None when it names none (or no roster is read)."""
+    """The roster attorney the request names, by staff name; None when it names none, no roster is read, or
+    the request's door is still open (``DraftingRun._close_request``): the request is read only behind it, so
+    a stage before it (the rules' freeze, the exemplar gate) takes the matter's attorney."""
     from ..demand import terms
 
+    if getattr(run, "_door_closed", True) is False:
+        return None
     roster = roster_for(run)
     if roster.status != roster_mod.OK:
         return None
@@ -41,11 +45,14 @@ def named(run: Any) -> str | None:
     return terms.named_attorney(request, {p.name: [p.name] for p in roster.attorneys})
 
 
-def rules_facts(run: Any, facts: dict[str, Any]) -> dict[str, Any]:
-    """``facts`` with the attorney the wording rules are chosen for: the one the request names, else the
-    matter's responsible attorney as the record gives it."""
+def refreeze_for_named(run: Any, state: dict[str, Any]) -> bool:
+    """Behind the request's door and before anything is composed: when the request names an attorney other
+    than the one the job's wording rules were frozen for (the matter's, before the door), that attorney's
+    rules are frozen instead (``firm_wording.refreeze``). True when they were."""
+    from .. import firm_wording
+
     who = named(run)
-    return {**facts, "responsible_attorney": who} if who else facts
+    return bool(who) and firm_wording.refreeze(run.data, who, state)
 
 
 def whose(run: Any) -> Attorney | None:
@@ -126,4 +133,4 @@ def brief(choice: dict[str, Any], labels: dict[str, str]) -> str:
     return voice_mod.brief(as_voice(choice["voice"]), choice.get("name"), labels, prefs)
 
 
-__all__ = ["CHOICE", "brief", "choose", "keep", "kept", "named", "rules_facts", "whose"]
+__all__ = ["CHOICE", "brief", "choose", "keep", "kept", "named", "refreeze_for_named", "whose"]

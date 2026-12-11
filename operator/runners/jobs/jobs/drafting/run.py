@@ -68,6 +68,7 @@ from ..attorneys.seat import roster_for
 from ..matter import store as page_store_mod
 from ..proof import readback as readback_mod, review as proof_review
 from . import (
+    attorney_voice,
     caption as caption_mod,
     caption_stage,
     compose,
@@ -499,12 +500,7 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
         self._stage("destination", self._destination)
         f = self._json("facts.json")
         reader = readers.reader_for(self.cls)  # the registry's reader of this class
-        # The rules of the attorney the document is for: the one the request names, else the matter's.
-        from .attorney_voice import rules_facts
-
-        firm_wording.freeze_or_hold(
-            self.data, self.cls, rules_facts(self, f), DraftingHold, reader
-        )  # before anything is paid
+        firm_wording.freeze_or_hold(self.data, self.cls, f, DraftingHold, reader)  # before anything is paid
         who = library_pick.matter_attorney_or_stop(self)  # who signs is settled before anything is paid, too
         self._exemplar(who)
         self._stage(
@@ -575,6 +571,8 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
         self._close_request()
         if self.cls in COURT_CLASSES:
             self._stage("caption", self._caption)
+        # Behind the door: a request naming another attorney takes that attorney's rules (attorney_voice.py).
+        attorney_voice.refreeze_for_named(self, self._state())
         firm_wording.refresh(self.data, self._state())  # a rule recorded since the job froze, before it drafts
         self._finish(digest)
         return self._file()
