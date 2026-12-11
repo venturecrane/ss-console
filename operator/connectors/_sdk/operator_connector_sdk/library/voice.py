@@ -9,10 +9,10 @@ whichever route drafts it. Which attorney is not decided here: the caller passes
 
 THE TWO LAYERS, each from the firm's own documents and records, never from words SMD wrote:
 
-* ``firm``: the firm's baseline. Its own finished documents of this kind (and kind of set) accepted into
-  the Document Library for no attorney (pick.tiers' firm tier), and its firm-wide wording rules.
-* ``own``: the attorney's variation. That attorney's own finished documents of this kind (pick.tiers'
-  attorney tier), the wording rules that name that attorney, and the preferences that attorney recorded
+* ``firm``: the firm's baseline. Its own finished documents of this kind accepted into the Document Library
+  for no attorney, and its firm-wide wording rules.
+* ``own``: the attorney's variation. That attorney's own finished documents of this kind, the wording rules
+  that name that attorney, and the preferences that attorney recorded
   about their own work (the seat's root-installed ``preferences/``, matched by the roster's emails for the
   attorney; spec_applier/preferences.py installs them, shared/person_prefs.py names the manifest).
 
@@ -112,11 +112,17 @@ def _key(item: Any) -> tuple[str | None, str | None]:
 
 
 def finals(examples: Iterable[Any], set_type: str | None, attorney: str | None) -> tuple[list[Any], list[Any]]:
-    """(the firm's baseline finals, the attorney's own) of this kind of set, each in acceptance order: the two
-    tiers of the one rule both routes take (pick.tiers). ``examples`` are ledger entries or dicts with
-    ``set_type`` and ``attorney`` (the attorney's key, None for the firm's own)."""
-    got = dict(pick.tiers(list(examples), set_type, attorney, _key))
-    return got.get(pick.FIRM, []), got.get(pick.ATTORNEY, [])
+    """(the firm's baseline finals, the attorney's own) for a document of this kind of set (None for a kind with
+    none), each in the falling order: the files a drafter reads (pick.drafted_from, the one rule both routes
+    take), split by whose each file is, never by a tier's name. A file accepted for no attorney is the firm's;
+    one accepted for the attorney is theirs. ``examples`` are ledger entries or dicts with ``set_type`` and
+    ``attorney`` (the attorney's key, None for the firm's own)."""
+    firm: list[Any] = []
+    own: list[Any] = []
+    for _tier, found in pick.drafted_from(list(examples), set_type, attorney, _key):
+        for item in found:
+            (own if _key(item)[1] is not None else firm).append(item)
+    return firm, own
 
 
 def select(

@@ -321,3 +321,45 @@ def test_the_workspaces_seat_op_lays_out_the_voice_from_the_seats_stores(seat, m
     assert "This document is Ann Field's" in told and "> Never use Latin phrases." in told
     assert "examples/voice/special interrogatories - firm - 1.docx" in told
     assert [p.name for p in examples.iterdir() if p.suffix == ".docx"] == []  # the format checks' folder is untouched
+
+
+def test_a_kind_with_no_set_types_keeps_the_attorneys_voice_on_both_routes(seat, monkeypatch) -> None:
+    """A memo's finals name no kind of set: the seat's lane and the workspace still give Ann's own beside the
+    firm's, and the same record."""
+    from workrunner_adapters import voice_inputs
+
+    memo = "memo"
+    entries = []
+    for fid, who in (("firm-memo", None), ("ann-memo", "ann field")):
+        e = lt.entry(seat.lib, fid, memo, _paper(fid), attorney=who)
+        entries.append(replace(e, contract=EXAMPLE, set_type=None, accepted_by=f"smd:from-firm-filing:{fid}"))
+    lt.install(seat.spec, *seat.entries, *entries)
+    manifest = json.loads((seat.spec / "manifest.json").read_text())
+    blob = (seat.spec / wording_rules_store.WORDING_REL).read_bytes()
+    manifest[wording_rules_store.MANIFEST_KEY] = {
+        wording_rules_store.WORDING_REL: {"sha256": hashlib.sha256(blob).hexdigest()}
+    }
+    (seat.spec / "manifest.json").write_text(json.dumps(manifest))
+    run = _run(seat, ANN, "Please draft a memo on the lien.")
+    run.cls = memo
+    unit = run.data / "u1"
+    unit.mkdir()
+    d = LE.attach(compose.Drafter(unit, None, run.firm, memo, "the request", [], 1, print, skeleton="S"), run, "u1")
+    system = d.compose_system()
+    on_the_seat = _voice(run)
+    assert on_the_seat["code"] == voice.OWN
+    assert on_the_seat["own"]["finals"] == ["ann-memo"] and on_the_seat["firm"]["finals"] == ["firm-memo"]
+    assert "LIBRARY EXAMPLE ann-memo\n" in system and "LIBRARY EXAMPLE firm-memo\n" in system
+    ws = [
+        {"file_id": e.file_id, "sha256": e.sha256, "attorney": e.attorney, "set_type": None, "data": ""}
+        for e in entries
+    ]
+    chosen = voice_inputs.select(
+        memo,
+        {"key": "ann field", "name": ANN},
+        ws,
+        (seat.roster / "attorneys.json").read_bytes(),
+        blob,
+        lambda rel: (seat.spec / rel).read_bytes() if (seat.spec / rel).is_file() else None,
+    )
+    assert chosen["voices"][""].to_json() == on_the_seat

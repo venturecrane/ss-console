@@ -90,3 +90,26 @@ def test_a_preference_reaches_the_brief_only_for_its_attorney(tmp_path: Path) ->
     pref = _prefs(tmp_path, "ann@firm.example", "No Latin.")
     nobody = voice.select(EXAMPLES, SROG, None, prefs=[pref])
     assert nobody.own.preferences == () and "No Latin" not in voice.brief(nobody, None, {}, [pref])
+
+
+UNTYPED = [
+    {"file_id": "firm-memo", "set_type": None, "attorney": None},
+    {"file_id": "ann-memo", "set_type": None, "attorney": "ann field"},
+]
+
+
+def test_a_kind_with_no_set_types_takes_both_layers_from_files_that_name_none() -> None:
+    """A memo, a mediation brief or a deposition outline names no kind of set, and its finals name none."""
+    ann = voice.select(UNTYPED, None, "ann field")
+    assert ann.code == voice.OWN and ann.own.finals == ("ann-memo",) and ann.firm.finals == ("firm-memo",)
+    cy = voice.select(UNTYPED, None, "cy hale")
+    assert cy.code == voice.BASELINE_ONLY and cy.firm.finals == ("firm-memo",)
+    assert voice.select(UNTYPED, None, None).code == voice.NO_ATTORNEY
+
+
+def test_a_typed_document_with_none_of_its_kind_takes_the_files_that_name_none_never_another_kind() -> None:
+    """The drafter's own fall (pick.drafted_from): its kind of set's files, else those naming none."""
+    mixed = [*UNTYPED, {"file_id": "firm-rfa", "set_type": "requests_for_admission", "attorney": None}]
+    v = voice.select(mixed, SROG, "ann field")
+    assert v.own.finals == ("ann-memo",) and v.firm.finals == ("firm-memo",)
+    assert "firm-rfa" not in (*v.own.finals, *v.firm.finals)
