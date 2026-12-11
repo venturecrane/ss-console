@@ -17,7 +17,14 @@ send one; the seat's ``job_reply`` treats those codes as SMD's already, not as
 an undelivered reply. Kept out of ``reply_binding.py``, which sits at its
 module size ceiling.
 
-HOW A KIND LEAVES. Remove it from ``SILENT_KINDS`` and its held reply binds as
+ONE LIST. ``SILENT_KINDS`` is the lanes marked ``silent_stops`` in
+operator/contracts/job-lanes.yaml, generated into this tree's ``job_lanes`` and
+the runner's: the runner arms no reply watch on a held job the broker refuses
+here (``jobs/proof/watch.arm_reply_watch``), so it never pages
+``reply_unproven`` for a reply nobody may send.
+
+HOW A KIND LEAVES. Drop ``silent_stops`` from its lane in job-lanes.yaml and
+regenerate (operator/bin/gen-job-lanes.py); its held reply binds as
 it did before 2026-11-06 (drafting: ``delivered_matter.drafting``'s held words;
 litigation: its hold class's fixed wording); failed
 and waiting jobs were never replied on before #3816 either way.
@@ -27,11 +34,13 @@ from __future__ import annotations
 
 from typing import Any
 
+from .job_lanes import SILENT_STOP_JOB_KINDS
+
 #: The job kinds whose stopped states the requester is told nothing about.
 #: Litigation joined the same day (the Captain's same words), its held
 #: replies included: until then a held list was replied on in its hold
 #: class's fixed wording.
-SILENT_KINDS = frozenset({"drafting_job", "litigation_job"})
+SILENT_KINDS = frozenset(SILENT_STOP_JOB_KINDS)
 
 #: A drafting hold whose cause is in the request or the file: SMD's page says
 #: so, because the firm would have been asked for it (``delivered_matter.drafting``).

@@ -101,6 +101,12 @@ LANE_REVISE_MAX_UNITS: dict[str, int] = {
     "drafting": 30,
 }
 
+#: Job kinds whose held, failed or waiting job tells the requester nothing (SMD is paged; the broker refuses the reply).
+SILENT_STOP_JOB_KINDS: tuple[str, ...] = (
+    "drafting_job",
+    "litigation_job",
+)
+
 #: Job kinds whose wake may be a scheduled run's (no request email).
 SCHEDULED_JOB_KINDS: tuple[str, ...] = (
     "litigation_job",

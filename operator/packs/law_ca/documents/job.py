@@ -79,11 +79,6 @@ CHECK_RUNS = ("check", "redraft", "redraft-exhibits", "recheck", "holdfix", "hol
 STEP_MARGIN_S = 1800
 #: A delivered file the firm changed after the revision read it: nothing is filed (declared in kind.toml).
 DELIVERED_CHANGED = "revise_delivered_changed"
-#: A kind with no accepted base and no finished example in the firm's library: held for SMD before any paid work,
-#: never a question to the firm (no client loops: nothing we cause in an attorney's thread asks anything). SMD's
-#: workspace builds that one by hand from the firm's nearest finals and stocks the final into the library, so the
-#: next request of the kind runs by itself (2026-12-11).
-LIBRARY_EMPTY = "library_empty"
 #: The most of a reviewer's own words one finding carries back to the drafter (documents/verdicts.py).
 SAY_MAX = verdicts.SAY_MAX
 #: A finding the checker names by any other word is kept as this (documents/verdicts.py).
@@ -258,16 +253,10 @@ def _layout(ctx: Ctx) -> file_marks.Layout | None:
         return None
 
 
-def library_empty(base: int, examples: int) -> bool:
-    """Whether a job holds for SMD before any paid work (``LIBRARY_EMPTY``): only when it has neither an accepted
-    base nor a finished example of the kind. An example alone is the firm's own document, and the newest is the
-    base. The firm is never asked."""
+def asks_for_library(base: int, examples: int) -> bool:
+    """Whether a job must ask the firm before any paid work: only when it holds neither an accepted base nor a
+    finished example of the kind. An example alone is the firm's own document, and the newest is the base."""
     return base == 0 and examples == 0
-
-
-def held_for_library(what: str) -> Outcome:
-    """The hold for an empty library slot, the same for every kind: SMD's, with no message to the firm."""
-    return NeedHelp(LIBRARY_EMPTY, tried=f"the firm's Document Library holds no base and no finished example of {what}")
 
 
 def _examples_dir(ctx: Ctx, spec: Spec | None = None) -> Path | None:
@@ -339,13 +328,13 @@ class Job:
     # -- the steps --------------------------------------------------------------------------------------
 
     def _library(self, ctx: Ctx) -> Outcome:
-        """Code decides before any paid work: a kind with no accepted base and no finished example is held for SMD
-        (``LIBRARY_EMPTY``), never asked of the firm. With examples and no base, the newest example is laid out as
-        the base (the firm's own document: workrunner_adapters/seat_calls.py ``op_library``)."""
+        """Code decides before any paid work: a kind with no accepted base and no finished example asks. With
+        examples and no base, the newest example is laid out as the base (the firm's own document, so nobody is
+        asked: workrunner_adapters/seat_calls.py ``op_library``)."""
         held = ctx.read("library", {"matter": ctx.inputs()["matter"]})
         base, examples = int(held.get("base") or 0), int(held.get("examples") or 0)
-        if library_empty(base, examples):
-            return held_for_library("this kind of document")
+        if asks_for_library(base, examples):
+            return Ask("example_needed")
         # Every kind: the examples are the formatting's reference; split evenly on a role, it is SMD's call, unpaid.
         # Read per kind of set the request names (subkinds.asked): a split in a kind it does not ask for, or
         # between two kinds, is no split.

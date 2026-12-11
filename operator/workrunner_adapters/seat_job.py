@@ -36,12 +36,6 @@ job of a kind whose lane proof is absent waits QUEUED on the seat, unrun
    runner's own signal (workrunner/core/signals.py ``answer``) and the job goes
    on. The other questions are answered in the thread, which nothing carries
    back yet, so they wait for SMD.
-6. a kind whose firm library holds no base and no finished example never asks
-   the firm (no client loops): the kind holds before any paid work
-   (``library_empty``, packs/law_ca/documents/job.py) and the job ends
-   ``needs_smd:library_empty``, mailed to SMD once, nothing sent to the firm.
-   SMD's workspace builds it by hand from the firm's nearest finals and stocks
-   the final into the library, so the next request of the kind runs by itself.
 
 A REVISION (lane key ``document-drafter.revise_<class>``) is the same kind run
 again on the firm's change: the job's envelope carries ``revise`` (the broker's
@@ -118,8 +112,6 @@ DELIVER_MARGIN_S = 1800
 STARTED = time.monotonic()
 #: The one question a later run can see answered without the firm's reply: the library holds it.
 LIBRARY_QUESTION = "example_needed"
-#: A kind with no base and no example in the firm's library: held for SMD, never asked (documents/job.py).
-LIBRARY_EMPTY = "library_empty"
 
 
 def unbuilt(enabled: list[str]) -> list[str]:
@@ -269,9 +261,12 @@ def ending(conn: Any, job_id: int, first_marker: str | None = None) -> str:
     return f"{state}_{row['reason_code'] or 'none'}"
 
 
-def open_wait(home: Path, job_id: str) -> tuple[int, int, str, float] | None:
-    """(runner job, wait, question code, deadline) of the seat job's open question to its client, or None."""
-    db = home / "state" / "state.db"
+def open_wait(
+    home: Path, job_id: str, *, state_dir: Path | None = None, submit_key: str | None = None
+) -> tuple[int, int, str, float] | None:
+    """(runner job, wait, question code, deadline) of the seat job's open question to its client, or None.
+    ``state_dir`` and ``submit_key``: a lane sitting's own runner state and job key (demand_ask.py)."""
+    db = (state_dir or home / "state") / "state.db"
     if not db.exists():
         return None
     st = store.Store(db)
@@ -279,16 +274,25 @@ def open_wait(home: Path, job_id: str) -> tuple[int, int, str, float] | None:
         row = st.conn.execute(
             "SELECT j.id, w.id, w.code, w.deadline FROM waits w JOIN jobs j ON j.id = w.job_id WHERE j.submit_key = ? "
             "AND w.state = 'open' AND w.wait_kind = 'client_answer' ORDER BY w.id DESC LIMIT 1",
-            (job_id,),
+            (submit_key or job_id,),
         ).fetchone()
     finally:
         st.conn.close()
     return None if row is None else (int(row[0]), int(row[1]), str(row[2]), float(row[3]))
 
 
-def ask_firm(seat: SeatCall, home: Path, job: dict[str, Any], kind: str) -> str:
-    """Ask the open question in the requester's thread, once. ``asked_firm:<code>``, else ``needs_firm:<code>``."""
-    waiting = open_wait(home, str(job["job_id"]))
+def ask_firm(
+    seat: SeatCall,
+    home: Path,
+    job: dict[str, Any],
+    kind: str,
+    *,
+    state_dir: Path | None = None,
+    submit_key: str | None = None,
+) -> str:
+    """Ask the open question in the requester's thread, once. ``asked_firm:<code>``, else ``needs_firm:<code>``.
+    The one copy every lane asks through: a lane sitting passes its own runner state and job key (demand_ask.py)."""
+    waiting = open_wait(home, str(job["job_id"]), state_dir=state_dir, submit_key=submit_key)
     if waiting is None:
         return "needs_firm:none"
     _, wait_id, code, _ = waiting
@@ -366,19 +370,31 @@ def answer_wait(home: Path, job_id: str, runner_job: int, wait_id: int, state_di
         st.conn.close()
 
 
-def picked_up(seat: SeatCall, home: Path, job: dict[str, Any]) -> str | None:
+def picked_up(
+    seat: SeatCall,
+    home: Path,
+    job: dict[str, Any],
+    *,
+    state_dir: Path | None = None,
+    submit_key: str | None = None,
+    arrived: Callable[[], bool] | None = None,
+) -> str | None:
     """A job this driver already asked: ``asked_firm:<code>`` while it still waits on the firm, or None
-    to run it (not asked, or its example arrived and the question was answered)."""
-    waiting = open_wait(home, str(job["job_id"]))
+    to run it (not asked, or its example arrived and the question was answered). ``arrived``: a lane's own
+    library re-read (demand_ask.py reads the variant's slot); the document job's by default."""
+    job_id = str(job["job_id"])
+    waiting = open_wait(home, job_id, state_dir=state_dir, submit_key=submit_key)
     marks = home / "asked.json"
     if waiting is None or not marks.exists():
         return None
     runner_job, wait_id, code, deadline = waiting
     if f"{code}:{wait_id}" not in json.loads(marks.read_text()) or time.time() >= deadline:
         return None  # not asked yet; or past its deadline, which only the runner's own tick ends
-    if code != LIBRARY_QUESTION or not example_arrived(seat, job, home / "inputs"):
+    if code != LIBRARY_QUESTION:
         return f"asked_firm:{code}"
-    answer_wait(home, str(job["job_id"]), runner_job, wait_id)
+    if not (arrived() if arrived is not None else example_arrived(seat, job, home / "inputs")):
+        return f"asked_firm:{code}"
+    answer_wait(home, job_id, runner_job, wait_id, state_dir=state_dir)
     return None
 
 
@@ -480,8 +496,6 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
         return f"kind_refused_inputs:{kind}"  # the kind does not take these inputs (a revision it was not built for)
     if end.startswith("needs_firm:"):
         return ask_firm(seat, home, job, kind)
-    if end == f"help_{LIBRARY_EMPTY}":
-        return f"needs_smd:{LIBRARY_EMPTY}"  # held for SMD, the firm sent nothing (point 6 above)
     if end != "finished":
         # Row g: a stop the kind declares ``handover = true`` opens a hand-over row (handover_stops.py).
         from workrunner_adapters.handover_stops import open_if_declared

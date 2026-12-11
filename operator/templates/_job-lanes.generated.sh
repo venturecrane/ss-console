@@ -31,6 +31,8 @@ SMD_LANE_WAITS_FOR_KEYS='litigation negotiation records'
 # Lane -> the most filed documents one revision of its job takes (the broker refuses more; the job checks).
 smd_lane_revise_max_units() { case "$1" in drafting) echo '30' ;; *) return 1 ;; esac; }
 SMD_LANE_REVISE_MAX_UNITS_KEYS='drafting'
+# Job kinds whose held, failed or waiting job tells the requester nothing (SMD is paged; the broker refuses the reply).
+SMD_SILENT_STOP_JOB_KINDS='drafting_job litigation_job'
 # Job kinds whose wake may be a scheduled run's (no request email).
 SMD_SCHEDULED_JOB_KINDS='litigation_job negotiation_job note_job'
 # Lanes that write a request card row.
