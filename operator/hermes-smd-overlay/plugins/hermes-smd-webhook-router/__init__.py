@@ -93,8 +93,12 @@ _REPLAY = verify.ReplayCache()
 
 # Inbound header names carrying the provider signature material. Lower-cased
 # for case-insensitive lookup. Provider-specific; defaults are generic.
-_SIGNATURE_HEADER = "x-webhook-signature"  # legacy V1 (body-only), tests and older callers
-_SIGNATURE_V2_HEADER = "x-webhook-signature-v2"  # what the gate and the poller send
+# Hermes' generic HMAC V2 only (``"<timestamp>.<body>"``, timestamp header
+# required), what the gate and the poller send (shared/forward_signature.py).
+# Body-only V1 (``x-webhook-signature``) is refused: from v1.0 Hermes' own
+# adapter always rejects it (gateway/platforms/webhook.py), and a body-only MAC
+# never expires.
+_SIGNATURE_V2_HEADER = "x-webhook-signature-v2"
 _TIMESTAMP_HEADER = "x-webhook-timestamp"
 _EVENT_ID_HEADER = "x-webhook-id"
 
@@ -508,7 +512,7 @@ def _verification_failure(kwargs: dict[str, Any], payload: Any) -> str | None:
     # attacker cannot reach this hook without first clearing both upstream
     # verifiers, so this is not a bypass.
     if headers is not None:
-        signature = _header(headers, _SIGNATURE_V2_HEADER) or _header(headers, _SIGNATURE_HEADER)
+        signature = _header(headers, _SIGNATURE_V2_HEADER)
         timestamp = _header(headers, _TIMESTAMP_HEADER)
         raw_body = _raw_body_for(kwargs, payload)
         try:
@@ -516,7 +520,8 @@ def _verification_failure(kwargs: dict[str, Any], payload: Any) -> str | None:
                 secret=_SIGNING_SECRET,
                 raw_body=raw_body,
                 signature=signature,
-                timestamp=timestamp,
+                # V2 only: a missing timestamp is "", refused as invalid.
+                timestamp=timestamp or "",
             )
         except verify.WebhookVerificationError as exc:
             return f"signature verification failed: {exc}"

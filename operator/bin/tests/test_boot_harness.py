@@ -77,7 +77,7 @@ def healthy_bundle() -> dict[str, Any]:
             "install_facts_venv_keys": {},
         },
         "imports": {m: {"rc": 0, "detail": ""} for m in ("aiohttp_yaml_in_venv", *collect.OVERLAY_MODULES)},
-        "http": {"gate_health": 200, "adapter_unsigned_handoff": 401},
+        "http": {"gate_health": 200, "adapter_unsigned_handoff": 404},
         "cron": {
             "planted": True,
             "persona": "crane",
@@ -189,6 +189,8 @@ def test_the_rel_7e968373_shared_import_crash_loop_fails() -> None:
         (lambda b: b["imports"]["aiohttp_yaml_in_venv"].update(rc=1), "webhook-adapter-up"),
         (lambda b: b["http"].update(gate_health="ConnectionRefusedError"), "webhook-adapter-up"),
         (lambda b: b["http"].update(adapter_unsigned_handoff=202), "webhook-adapter-up"),
+        (lambda b: b.update(webhook_routes={"operator": ["mcp", "msgraph"]}), "webhook-adapter-up"),
+        (lambda b: b.update(webhook_routes=None), "webhook-adapter-up"),
         (lambda b: b["filesystem"].update(install_facts_venv_keys={"/f.json": ["venv"]}), "no-runtime-env-build"),
         (lambda b: b["plugins_enabled"].update({"/p/config.yaml": []}), "plugins-enabled-key-written"),
         (
@@ -441,3 +443,11 @@ def test_a_twin_source_is_deslugged_with_its_own_slug() -> None:
     text = f"customer_id: {twin}\nnote: vaults/{twin}/x\n"
     assert fixture._deslug(text, twin) == "customer_id: boot-harness\nnote: vaults/boot-harness/x\n"
     assert fixture._deslug("customer_id: scott\n", "scott") == "customer_id: scott\n"
+
+
+def test_a_handoff_route_in_the_profile_passes_the_webhook_check() -> None:
+    # The pair to the two mutations above: v1.0 404s an unknown route and a bad
+    # signature alike, so the authored route set is what proves the route exists.
+    bundle = healthy_bundle()
+    bundle["webhook_routes"] = {"operator": ["handoff", "mcp"]}
+    assert "webhook-adapter-up" not in failed(bundle, HEALTHY_LOG)

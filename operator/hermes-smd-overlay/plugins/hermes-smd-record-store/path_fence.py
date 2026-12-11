@@ -154,17 +154,25 @@ def _session_key(kwargs: dict[str, Any]) -> str:
 def _hermes_spillover() -> tuple[str, Callable[[str], str]] | None:
     """Hermes' spillover dir and file-name rule, or ``None`` when unimportable
     (then no spillover file is readable: fail closed)."""
+    # tools.results since v1.0 (tools.tool_result_storage is a deprecated shim).
+    # The spillover writer names a file ``_safe_result_filename(call id)``, whose
+    # extension defaults to "txt"; the "ext" argument v1.0 added is used only
+    # for the pruned-result archive, another directory, so it is fixed here.
     try:
-        from tools.tool_result_storage import _safe_result_filename, get_spillover_dir
+        from tools.results import _safe_result_filename, get_spillover_dir
     except Exception:  # noqa: BLE001 - outside a Hermes process there is no spillover
         return None
-    return os.path.realpath(str(get_spillover_dir())), _safe_result_filename
+    return os.path.realpath(str(get_spillover_dir())), lambda call_id: _safe_result_filename(
+        call_id, "txt"
+    )
 
 
 def _hermes_resolve(path: str, task_id: str) -> str | None:
     """Where Hermes' own file tools would resolve ``path`` for this task."""
     try:
-        from tools.file_tools_paths import _resolve_path_for_task
+        from terminal_backends.workspace_paths import (
+            _resolve_path_for_task,  # tools.file_tools_paths before v1.0
+        )
     except Exception:  # noqa: BLE001 - outside a Hermes process
         return None
     try:

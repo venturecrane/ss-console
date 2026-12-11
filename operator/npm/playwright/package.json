@@ -1,0 +1,8 @@
+{
+  "name": "operator-seat-playwright",
+  "private": true,
+  "description": "The seat image's Playwright CLI, lock-pinned, used only at build to install the Chromium headless shell the casefile lane prints with (operator/runners/jobs/jobs/casefile/book.py). Hermes stopped carrying playwright in its own npm lock at v1.0 (it moved to pnpm and takes Chromium from its pm lock), so the image pins it here. 1.62.1 is the version Hermes v0.22.5's lock installed, so the headless shell revision on seats does not move. operator/templates/Dockerfile runs `npm ci` here.",
+  "dependencies": {
+    "playwright": "1.62.1"
+  }
+}

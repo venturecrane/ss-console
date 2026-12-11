@@ -18,7 +18,7 @@
     "hermes-smd-overlay/bootstrap/cron_materialize.py::materialize_cron": 87,
     "hermes-smd-overlay/bootstrap/translate.py::_drop_unrunnable": 84,
     "hermes-smd-overlay/bootstrap/translate.py::_materialize_webhook_platform": 125,
-    "hermes-smd-overlay/bootstrap/translate.py::_persona_config": 124,
+    "hermes-smd-overlay/bootstrap/translate.py::_persona_config": 115,
     "hermes-smd-overlay/bootstrap/translate.py::translate_customer_yaml": 123,
     "hermes-smd-overlay/bundle_installer/installer.py::decide": 86,
     "hermes-smd-overlay/establish_intake/intake.py::EstablishIntake._install": 133,

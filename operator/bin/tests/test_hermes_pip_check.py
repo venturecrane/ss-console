@@ -3,10 +3,12 @@
 Two kinds of mismatch are deliberate in the Hermes venv, and a plain
 ``uv pip check`` would fail the build on both:
 
-* our override (hermes-security.txt): since the v0.22.5 promotion
-  (ss-console#3564) brotlicffi moves past hermes-agent's own exact pin
-  (``brotlicffi==1.2.0.2``) to close PYSEC-2026-4323. Tolerated only for that
-  requirer, only at the version hermes-security.txt installs;
+* our override (hermes-security.txt): a package moved past an exact pin
+  hermes-agent declares, to close an advisory. Tolerated only for that
+  requirer, only at the version hermes-security.txt installs. At v1.0.1 the
+  file overrides nothing (Hermes' own lock carries every fix), so TOLERATED is
+  empty and these tests exercise the rule on a synthetic row (the v0.22.5
+  brotlicffi override, PYSEC-2026-4323);
 * Hermes' own uv.lock overrides: browser-harness pins ``pillow==12.3.0`` and
   Hermes' lock overrides it to 13.0.0. Tolerated only at the version the lock
   resolved, the rule Hermes' installer applies (pm/pip_check.py at v0.22.5).
@@ -33,8 +35,15 @@ assert _spec and _spec.loader
 check = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(check)
 
-PIN = check.pinned_version(REQUIREMENTS / "hermes-security.txt", "brotlicffi")
+# The v0.22.5 override, as a synthetic row: hermes-security.txt pins nothing at v1.0.1.
+PIN = "1.2.1.0"
 PINS = {"brotlicffi": PIN}
+
+
+@pytest.fixture(autouse=True)
+def _brotlicffi_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(check, "TOLERATED", {"brotlicffi": "hermes-agent"})
+
 
 LOCK = """\
 version = 1
@@ -78,24 +87,34 @@ BROTLI_OK = f"The package `hermes-agent` requires `brotlicffi==1.2.0.2`, but `{P
 PILLOW_OK = "The package `browser-harness` requires `pillow==12.3.0`, but `13.0.0` is installed"
 
 
-def test_the_override_pin_is_read_from_the_file() -> None:
-    assert PIN and PIN != "1.2.0.2"
+def test_the_override_pin_is_read_from_a_requirements_file(tmp_path: Path) -> None:
+    reqs = tmp_path / "hermes-security.txt"
+    reqs.write_text("brotlicffi==1.2.1.0 \\\n    --hash=sha256:00\n", encoding="utf-8")
+    assert check.pinned_version(reqs, "brotlicffi") == "1.2.1.0"
+    assert check.pinned_version(reqs, "pyasn1") is None
 
 
-def test_the_tolerated_table_is_exactly_the_overrides_that_break_a_hermes_pin() -> None:
+def test_the_shipped_tolerated_table_is_empty_because_nothing_is_overridden() -> None:
     """A TOLERATED row exists only for an override that breaks an exact pin
-    (brotlicffi: hermes-agent pins 1.2.0.2; pyasn1: it pins 0.6.4). An override inside its requirer's
-    range needs none: tornado 6.6 satisfies python-telegram-bot 22.8's
-    ``tornado~=6.5``, so ``uv pip check`` reports nothing for it; oauthlib 4.0.1
-    satisfies requests-oauthlib's unranged ``oauthlib`` requirement."""
+    hermes-agent declares. At v1.0.1 hermes-security.txt pins nothing: Hermes'
+    lock and its own pins carry brotlicffi 1.2.1.0 and pyasn1 0.6.5, the two
+    rows v0.22.5 needed. FALSIFIER: a row left behind with no override would
+    tolerate nothing (its pin reads None), so it is dead weight; this fails on it."""
     names = {
         check._norm(line.split("==", 1)[0])
         for line in (REQUIREMENTS / "hermes-security.txt").read_text(encoding="utf-8").splitlines()
         if line and line[0].isalnum()
     }
-    # opentelemetry-api 1.45.2 is a patch inside its requirers' ranges (CVE-2026-126360).
-    assert set(check.TOLERATED) == names - {"tornado", "oauthlib", "opentelemetry-api"}
-    assert set(check.TOLERATED) == {"brotlicffi", "pyasn1"}
+    assert names == set()
+    _spec2 = importlib.util.spec_from_file_location("hermes_pip_check_fresh", REQUIREMENTS / "hermes_pip_check.py")
+    assert _spec2 and _spec2.loader
+    fresh = importlib.util.module_from_spec(_spec2)
+    _spec2.loader.exec_module(fresh)
+    assert fresh.TOLERATED == {}
+
+
+def test_an_override_the_file_does_not_pin_tolerates_nothing() -> None:
+    assert check.judge(_uv(BROTLI_OK), 1, {"brotlicffi": None}) == [BROTLI_OK]
 
 
 def test_a_clean_venv_passes() -> None:

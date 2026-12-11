@@ -7,9 +7,13 @@ worker thread died. ``tests/fixtures/hermes_state/v2026.9.14-empty-state.db``
 is a real v2026.9.14 file: ``SessionDB(db_path=...)`` then ``close()`` with
 Hermes 345cd2b057a452236de401d3534b8502a7465e8d on Python 3.13, nothing else.
 
-The stubbed tests pin the control flow. The real-Hermes test reproduces the
-race and proves the fix against the pinned Hermes (HERMES_AGENT_SRC; required
-in CI, skipped locally without it).
+The stubbed tests pin the control flow. The real-Hermes test runs the open
+against the pinned Hermes (HERMES_AGENT_SRC; required in CI, skipped locally
+without it). At v1.0.1 (rc.2, 3c5ed6d1) the race no longer reproduces: one
+open migrates the v2026.9.14 file straight to schema 35. The retry branch stays
+for one release as a guard (it costs nothing when the first open succeeds), and
+the opens go through ``persistence_assembly``, not the ``hermes_state.SessionDB``
+deprecation shim that v0.27 removes.
 """
 
 from __future__ import annotations
@@ -115,8 +119,9 @@ def _real(tmp_path: Path, db: Path) -> subprocess.CompletedProcess:
 
 def _hermes_open(db: Path) -> str:
     code = (
-        "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); from hermes_state import SessionDB\n"
-        "try:\n    SessionDB(db_path=Path(sys.argv[2])).close(); print('ok')\n"
+        "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1])\n"
+        "from persistence_assembly import open_persistence, profile_scope\n"
+        "try:\n    open_persistence(profile_scope(home=Path(sys.argv[2]).parent), eager=True).close(); print('ok')\n"
         "except Exception as e:\n    print(type(e).__name__, e)\n"
     )
     env = {
@@ -133,26 +138,18 @@ def _hermes_open(db: Path) -> str:
     ).stdout.strip()
 
 
-def test_real_v2026_9_14_empty_db_reproduces_the_race_and_the_fix_opens_it(tmp_path):
-    raw = tmp_path / "raw" / "state.db"
-    raw.parent.mkdir()
-    shutil.copy(FIXTURE, raw)
+def test_real_v2026_9_14_empty_db_migrates_in_one_open_on_the_pinned_hermes(tmp_path):
     fixed = tmp_path / "fixed" / "state.db"
     fixed.parent.mkdir()
     shutil.copy(FIXTURE, fixed)
     assert state_db_open.schema_version(fixed) == 30
 
     done = _real(tmp_path, fixed)
-    # FALSIFIER: the race is real on the pinned Hermes. If Hermes ever fixes it,
-    # this assertion fails and the workaround's retry branch can be retired.
-    assert _hermes_open(raw).startswith("OperationalError no such savepoint"), (
-        "race no longer reproduces"
-    )
     assert done.returncode == 0, done.stderr[-2000:]
-    assert (
-        "opening once more" in done.stdout and "30 -> 32 after a retry, integrity ok" in done.stdout
-    )
-    assert state_db_open.schema_version(fixed) == 32
+    # The v0.22.5 savepoint race is gone at the pinned Hermes: one open, no retry.
+    assert "opening once more" not in done.stdout, done.stdout
+    assert "30 -> 35, integrity ok" in done.stdout, done.stdout
+    assert state_db_open.schema_version(fixed) == 35
     # The gateway's own open is now clean, which is what the job worker does.
     assert _hermes_open(fixed) == "ok"
     # A second boot does one open and no rescan.

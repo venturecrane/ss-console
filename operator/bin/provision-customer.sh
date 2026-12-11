@@ -146,6 +146,16 @@ source "${BIN_DIR}/lib/build-source-guard.sh"
 
 assert_build_source_is_current
 
+# ---------- Step 0-b: --build never moves a seat to an older volume layout ----------
+# The decision and its reasons live in lib/build-epoch-guard.sh (`fleet
+# build-epoch`). It runs before anything is staged, so a refusal touches nothing.
+if [ "${BUILD_FROM_SOURCE}" = 1 ]; then
+  # shellcheck source=lib/build-epoch-guard.sh
+  source "${BIN_DIR}/lib/build-epoch-guard.sh"
+  assert_build_epoch_not_lower "${BIN_DIR}" "${SLUG}" \
+    || die "--build refused: this checkout's volume epoch (operator/fleet/volume-epoch) is lower than, or cannot be checked against, the image hermes-${SLUG} runs (reason above)"
+fi
+
 # ---------- Step 0: verify operator R2 credentials ----------
 # These live in the operator's local shell (e.g., direnv / .envrc); they are
 # used by `aws s3 cp` for the customer.yaml upload below. The same logical

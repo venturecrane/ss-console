@@ -374,7 +374,7 @@ def test_translate_omits_delegation_model_when_no_escalation_model(tmp_path):
         skills_dir=str(skills_dir),
     )
     config = yaml.safe_load((hermes_home / "profiles" / "marcus" / "config.yaml").read_text())
-    assert config["delegation"] == {"max_concurrent_children": 3}
+    assert config["delegation"] == {"max_concurrent_children": 3, "max_iterations": 250}
     assert "model" not in config["delegation"]
 
 
@@ -397,9 +397,9 @@ def test_translate_pins_upstream_defaults_that_flipped_in_v0_20(tmp_path):
     config = yaml.safe_load(raw)
     assert config["agent"]["max_turns"] == 90
     assert config["delegation"]["max_concurrent_children"] == 3
-    # max_iterations is deliberately NOT pinned: Hermes' migration 36 rewrites
-    # an explicit 50 to 250 at every boot, so a pin would only fight it.
-    assert "max_iterations" not in config["delegation"]
+    # max_iterations: the v0.20-v0.22.5 value, pinned since v1.0 made the
+    # default unlimited (no per-child cost ceiling).
+    assert config["delegation"]["max_iterations"] == 250
     assert config["tools"] == {"tool_search": {"enabled": "off"}}
     assert config["approvals"] == {"mode": "manual"}
     # No timeout key: the gateway approval wait is 300s at both tags.
@@ -408,7 +408,7 @@ def test_translate_pins_upstream_defaults_that_flipped_in_v0_20(tmp_path):
     # A delivered routine is only what the agent wrote: no "Cronjob Response"
     # header, no "stop reminder" footer (captain-mark, 2026-10-26).
     assert config["cron"] == {"wrap_response": False}
-    assert list(config)[-8:] == [
+    assert list(config)[-9:] == [
         "tools",
         "approvals",
         "display",
@@ -416,8 +416,11 @@ def test_translate_pins_upstream_defaults_that_flipped_in_v0_20(tmp_path):
         "auxiliary",
         "plugins",
         "sessions",
+        "prompt_caching",
         "security",
     ]
+    # v1.0's "auto" cache tier would put telegram turns on 1h (2x write cost).
+    assert config["prompt_caching"] == {"cache_ttl": "5m"}
 
 
 def test_translate_sizes_the_loop_watchdog_budget_to_the_seat(tmp_path):
@@ -454,7 +457,7 @@ def test_translate_sizes_the_loop_watchdog_budget_to_the_seat(tmp_path):
     assert config["gateway"]["loop_watchdog"] is True
     assert config["gateway"]["loop_watchdog_max_strikes"] in (6, 12)
     # Still appended before the pin-only keys.
-    assert list(config)[-9:] == [
+    assert list(config)[-10:] == [
         "gateway",
         "tools",
         "approvals",
@@ -463,6 +466,7 @@ def test_translate_sizes_the_loop_watchdog_budget_to_the_seat(tmp_path):
         "auxiliary",
         "plugins",
         "sessions",
+        "prompt_caching",
         "security",
     ]
 
@@ -488,6 +492,8 @@ def test_translate_pins_upstream_defaults_that_changed_in_v0_22(tmp_path):
         "the standalone pin clobbered the watchdog block"
     )
     assert config["plugins"]["load_timeout_seconds"] == 0
+    # v1.0 "host" isolation would run the overlay outside the gateway process.
+    assert config["plugins"]["isolation"] == "in_process"
     assert config["sessions"] == {"auto_prune": True}
     assert config["agent"]["auto_recovery_cycles"] == 0
     assert config["agent"]["max_turns"] == 90
@@ -515,6 +521,7 @@ def test_translate_selects_the_overlay_without_plugins_enable(tmp_path):
         config = yaml.safe_load(path.read_text())
         assert config["plugins"] == {
             "load_timeout_seconds": 0,
+            "isolation": "in_process",
             "enabled": ["hermes-smd-overlay"],
             "entries": {"hermes-smd-overlay": {"allow_tool_override": False}},
         }

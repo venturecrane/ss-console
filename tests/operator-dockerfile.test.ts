@@ -484,8 +484,12 @@ describe('Operator Machine Python is pinned and hash-checked', () => {
     expect(referenced.size).toBeGreaterThanOrEqual(3)
     for (const file of referenced) {
       const text = readFileSync(resolve('operator/requirements', file), 'utf8')
-      expect(/^[a-z0-9][a-z0-9._-]*==/m.test(text), `${file} pins nothing`).toBe(true)
-      expect(/--hash=sha256:/.test(text), `${file} carries no hashes`).toBe(true)
+      // hermes-security.txt holds overrides only, and overrides nothing at
+      // v1.0.1; uv installs an empty file with a warning and exit 0.
+      if (file !== 'hermes-security.txt') {
+        expect(/^[a-z0-9][a-z0-9._-]*==/m.test(text), `${file} pins nothing`).toBe(true)
+        expect(/--hash=sha256:/.test(text), `${file} carries no hashes`).toBe(true)
+      }
       expect(/^[a-z0-9][a-z0-9._-]*\s*(>=|<=|~=|<|>)/m.test(text), `${file} carries a range`).toBe(
         false
       )
@@ -546,8 +550,9 @@ describe('Operator Machine Python is pinned and hash-checked', () => {
    * DP-1 (2026-10-27 code review): hermes-security.txt overrides named
    * Hermes-locked packages, hash-locked, into the Hermes venv after `uv sync`;
    * the check that follows tolerates only hermes-agent's own pin on each.
-   * Since the v0.22.5 promotion (#3564) the one override is brotlicffi
-   * (PYSEC-2026-4323); v0.22.5's lock carries the certifi and urllib3 fixes.
+   * At the v1.0.1 promotion the file overrides nothing: Hermes' own lock
+   * carries every fix the five v0.22.5 overrides made. The install stays, so
+   * the next advisory is one line in hermes-security.in.
    */
   it('the Hermes venv gets hermes-security.txt hash-locked after uv sync and before the check', () => {
     const idx = (re: RegExp) => commands.findIndex((c) => re.test(c))
@@ -568,18 +573,10 @@ describe('Operator Machine Python is pinned and hash-checked', () => {
     expect(flat).not.toMatch(/uv pip check --python \/opt\/hermes\/\.venv\/bin\/python/)
     const pinned = readFileSync(resolve('operator/requirements/hermes-security.txt'), 'utf8')
     const names = [...pinned.matchAll(/^([a-z0-9][a-z0-9._-]*)==/gm)].map((m) => m[1]).sort()
-    // tornado 6.6 (2026-10-28): three advisories on 6.5.10, inside
-    // python-telegram-bot's `tornado~=6.5` range, so no pip-check exception.
-    // pyasn1 0.6.5 (2026-10-30): four advisories on 0.6.4, past hermes-agent's
-    // exact floor pin, so tolerated in hermes_pip_check.py like brotlicffi.
-    // oauthlib 4.0.1 (2026-11-05): CVE-2026-49272 on 4.0.0; only
-    // requests-oauthlib requires it, unranged, so no pip-check exception.
-    // opentelemetry-api 1.45.2 (2026-11-13): CVE-2026-126360 on 1.45.1; a patch
-    // inside its requirers' ranges, so no pip-check exception either.
-    expect(
-      names,
-      'hermes-security.txt overrides only brotlicffi, oauthlib, opentelemetry-api, pyasn1 and tornado'
-    ).toEqual(['brotlicffi', 'oauthlib', 'opentelemetry-api', 'pyasn1', 'tornado'])
+    // v1.0.1 (2026-12-10): Hermes' lock carries brotlicffi 1.2.1.0, tornado
+    // 6.6.1, pyasn1 0.6.5, oauthlib 4.0.1 and opentelemetry-api 1.45.2, so
+    // every v0.22.5 override was removed (hermes-security.in's rule).
+    expect(names, 'hermes-security.txt overrides nothing at v1.0.1').toEqual([])
   })
 
   it("compile.sh exports Hermes' lock with the same extras the image's uv sync installs", () => {
@@ -612,8 +609,51 @@ describe('Operator Machine npm installs are lock-pinned', () => {
     expect(npmCommands.length).toBeGreaterThanOrEqual(2)
   })
 
-  it('every npm install is npm ci', () => {
-    expect(npmCommands.filter((c) => !/^npm ci\b/.test(c))).toEqual([])
+  it("every npm install is npm ci, and none runs over the Hermes tree (v1.0 refuses npm; its pnpm comes from Hermes' lock, sha256-checked)", () => {
+    const nonCi = npmCommands.filter((c) => !/^npm ci\b/.test(c))
+    // FALSIFIER: the v0.22.5 image ran `npm ci` and `npx playwright` in
+    // /opt/hermes and `npm run build` in web/ and ui-tui/; v1.0's preinstall
+    // check fails all of them.
+    const flat = DOCKERFILE_CODE.replace(/\\\n/g, ' ')
+    // npx as a command; the image still links /usr/local/bin/npx from npm.
+    const banned = [/(?<![\w/.-])npx\s/, /npm run build/].filter((re) => re.test(flat))
+    const steps = [
+      'json.load(open("pm/lock.json"))["packages"]["pnpm"]',
+      'echo "$3  /tmp/pnpm.tgz" | sha256sum -c -',
+      'test "$(pnpm --version)" = "$pnpm_version"',
+      'node scripts/build/node-deps.mjs --source /opt/hermes --workspace ui-tui --workspace web',
+      'node scripts/build/tui.mjs --source /opt/hermes --out',
+      'node scripts/build/web.mjs --source /opt/hermes --icons',
+    ]
+    // The frontend build needs the venv (generate_icons.py): it follows uv sync.
+    const afterUvSync =
+      flat.indexOf('uv sync --frozen') < flat.indexOf('scripts/build/node-deps.mjs')
+    expect({ nonCi, banned, missing: steps.filter((s) => !flat.includes(s)), afterUvSync }).toEqual(
+      {
+        nonCi: [],
+        banned: [],
+        missing: [],
+        afterUvSync: true,
+      }
+    )
+  })
+
+  it('the playwright lock the image installs from exists, pins playwright exactly, and is hashed', () => {
+    const pkg = JSON.parse(
+      readFileSync(resolve('operator/npm/playwright/package.json'), 'utf8')
+    ) as {
+      dependencies: Record<string, string>
+    }
+    expect(pkg.dependencies.playwright).toMatch(/^\d+\.\d+\.\d+$/)
+    const lock = JSON.parse(
+      readFileSync(resolve('operator/npm/playwright/package-lock.json'), 'utf8')
+    ) as { packages: Record<string, { version?: string; integrity?: string }> }
+    expect(lock.packages['node_modules/playwright']?.version).toBe(pkg.dependencies.playwright)
+    expect(lock.packages['node_modules/playwright-core']?.version).toBe(pkg.dependencies.playwright)
+    const unhashed = Object.entries(lock.packages)
+      .filter(([k, v]) => k !== '' && !v.integrity)
+      .map(([k]) => k)
+    expect(unhashed, 'lock entries without an integrity hash').toEqual([])
   })
 
   it('the clio-mcp lock the image installs from exists and pins @oktopeak/clio-mcp exactly', () => {
@@ -657,9 +697,9 @@ describe('Dockerfile: one image for every seat, layers cached across releases (f
     const shaArg = firstIndex(/^ARG SS_CONSOLE_SHA\b/)
     const heavy = [
       /^RUN apt-get update/,
-      /^RUN npm ci/,
+      /^RUN cd \/opt\/playwright-cli && npm ci/,
       /^RUN uv sync/,
-      /^RUN cd web && npm run build/,
+      /node scripts\/build\/node-deps\.mjs/,
       /^COPY operator\/hermes-smd-overlay\/ \/app\/overlay-src\//,
       /^COPY operator\/hermes-smd-overlay\/ \/app\/overlay-pack\//,
     ].map(firstIndex)

@@ -23,18 +23,19 @@ THE FIX IS TWO HALVES IN TWO PROCESSES. Neither works alone:
    Hermes' ``create_custom_toolset`` so that name resolves to exactly
    ``read_file``. It must run at PLUGIN LOAD, before the first turn:
    ``get_tool_definitions`` memoizes on ``registry._generation``
-   (``model_tools.py:251,321``) and ``create_custom_toolset`` mutates
+   (``tools/schemas.py`` ``_tool_defs_cache`` at v1.0.1) and ``create_custom_toolset`` mutates
    ``TOOLSETS`` without bumping it, so a late registration can land behind a
    stale memo and be invisible for the life of the process.
 
 WHY THE BOOT ASSERTION EXISTS. Shipping half 1 without half 2 fails SILENTLY.
 ``_get_platform_tools`` keeps an unknown name via ``explicit_passthrough``
-(``tools_config.py:1620``), ``validate_toolset`` returns False, and the one
+(``tools/toolsets.py`` ``_get_platform_tools`` at v1.0.1), ``validate_toolset`` returns False, and the one
 warning Hermes would log is suppressed because gateway callers pass
 ``quiet_mode=True``. The surface stays ``read_file``-less with nothing in the
 logs — the same shape as the original defect, now with a config block that
 looks like the fix. So :func:`assert_read_file_on_webhook` re-derives the
-surface the way a real webhook turn does (``gateway/run.py:12592-12599``:
+surface the way a real webhook turn does (``gateway/run_turn.py``
+``_resolve_turn_toolsets`` at v1.0.1:
 ``_get_platform_tools`` -> ``get_tool_definitions`` with the agent's
 ``disabled_toolsets``) and the activation gate ``_die``s when ``read_file`` is
 absent. A check that cannot fail has measured nothing; this one fails on the
@@ -186,7 +187,7 @@ def register_webhook_read_toolset() -> None:
     dict, so re-running (the activation gate force-rediscovers plugins) yields
     the same definition rather than a duplicate.
     """
-    from toolsets import create_custom_toolset
+    from tools.toolsets import create_custom_toolset  # ``toolsets`` before v1.0
 
     create_custom_toolset(
         WEBHOOK_READ_TOOLSET,
@@ -198,7 +199,8 @@ def register_webhook_read_toolset() -> None:
 def resolve_webhook_tool_names(config: dict[str, Any]) -> set[str]:
     """Names of the tools a webhook turn would be offered, on this config.
 
-    Mirrors the turn path at ``gateway/run.py:12592-12599`` exactly — the same
+    Mirrors the turn path (``gateway/run_turn.py`` ``_resolve_turn_toolsets``
+    at v1.0.1) exactly — the same
     two calls, in the same order, with the same arguments — so what this returns
     is what the model would actually see, not a re-derivation that could agree
     with the code while disagreeing with the runtime.
@@ -219,8 +221,10 @@ def resolve_webhook_tool_names(config: dict[str, Any]) -> set[str]:
 def resolve_platform_tool_names(config: dict[str, Any], platform: str) -> set[str]:
     """The same resolution as :func:`resolve_webhook_tool_names`, for any
     platform (``shared.couples_surface`` checks telegram too)."""
-    from hermes_cli.tools_config import _get_platform_tools
-    from model_tools import get_tool_definitions
+    # tools.toolsets and tools.schemas since v1.0 (hermes_cli.tools_config
+    # re-exports the first; model_tools is a compatibility module).
+    from tools.schemas import get_tool_definitions
+    from tools.toolsets import _get_platform_tools
 
     enabled = sorted(_get_platform_tools(config, platform))
     disabled = (config.get("agent") or {}).get("disabled_toolsets") or None
