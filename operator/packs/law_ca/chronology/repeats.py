@@ -18,8 +18,9 @@ import re
 from typing import Any
 
 from packs.law_ca.chronology.cut import contained as CT
+from packs.law_ca.chronology.facts.numbers import CITES
 
-_CITED = re.compile(r"\((?:Exhibit \d+[^()]*|FILE:[^()]*)\)")
+_CITED = CITES  # the one citation pattern (facts/numbers.py)
 _CITE_END = re.compile(_CITED.pattern + r"\.?\s*$")
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9(])")
 

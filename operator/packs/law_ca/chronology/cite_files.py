@@ -23,6 +23,36 @@ from packs.law_ca.chronology.facts.numbers import FILE_CITE, file_name
 
 #: The recorded reason of a row dropped for citing a file the records do not hold.
 NOT_IN_RECORDS = "cites_file_not_in_records"
+#: The recorded reason of a row whose cited name stands for two listed files alike.
+NAME_COLLISION = "cites_name_of_two_files"
+
+
+def name_key(name: str) -> str:
+    """A file name as a citation is compared with the records: its spacing collapsed and its capitals folded.
+    A pull's stored name can carry two spaces where a citation written from it carries one (201146: the whole
+    visit lost its citations over a double space)."""
+    return " ".join(str(name).split()).casefold()
+
+
+def by_key(names: set[str]) -> dict[str, str | None]:
+    """Each name's key to the one stored name it stands for; None for a key two stored names share."""
+    out: dict[str, str | None] = {}
+    for n in sorted(names):
+        k = name_key(n)
+        out[k] = None if k in out and out[k] != n else n
+    return out
+
+
+def canonical(text: str, names: set[str]) -> str:
+    """``text`` with each FILE citation naming the stored file it stands for (``name_key``); a name standing for
+    none, or for two, is left as written."""
+    keyed = by_key(names)
+
+    def swap(m: re.Match[str]) -> str:
+        stored = keyed.get(name_key(file_name(m.group(1))))
+        return m.group(0).replace(m.group(1), stored, 1) if stored and stored != m.group(1) else m.group(0)
+
+    return FILE_CITE.sub(swap, text)
 
 
 def aliases(planned: dict[str, Any]) -> dict[str, str]:
@@ -37,10 +67,14 @@ def aliases(planned: dict[str, Any]) -> dict[str, str]:
 
 
 def resolve(name: str, listed: set[str], dupes: dict[str, str]) -> str | None:
-    """The listed file ``name`` stands for, or None when the records hold no such file."""
+    """The listed file ``name`` stands for (by ``name_key``: spacing and capitals aside), or None when the records
+    hold no such file, or two files the key cannot tell apart."""
     if name in listed:
         return name
-    return dupes.get(name)
+    stored = by_key(listed | set(dupes)).get(name_key(name))
+    if stored is None:
+        return None
+    return stored if stored in listed else dupes.get(stored)
 
 
 def _named(entry: dict[str, Any], text: str) -> set[str]:
@@ -63,9 +97,10 @@ def hold_to_records(
             named |= _named(by_id.get(i) or {}, texts.get(i, ""))
         lost = sorted(f for f in named if resolve(f, listed, dupes) is None)
         if lost:
-            dropped.append(
-                {"row": n, "entries": list(row.get("entries") or []), "file": lost[0], "why": NOT_IN_RECORDS}
-            )
+            keyed = by_key(listed | set(dupes))
+            two = name_key(lost[0]) in keyed and keyed[name_key(lost[0])] is None
+            why = NAME_COLLISION if two else NOT_IN_RECORDS
+            dropped.append({"row": n, "entries": list(row.get("entries") or []), "file": lost[0], "why": why})
             continue
         alias |= {f: str(resolve(f, listed, dupes)) for f in named if f not in listed}
         kept.append(row)
@@ -84,4 +119,14 @@ def mapped_text(text: str, alias: dict[str, str]) -> str:
     return FILE_CITE.sub(swap, text)
 
 
-__all__ = ["NOT_IN_RECORDS", "aliases", "hold_to_records", "mapped_text", "resolve"]
+__all__ = [
+    "NAME_COLLISION",
+    "NOT_IN_RECORDS",
+    "by_key",
+    "canonical",
+    "name_key",
+    "aliases",
+    "hold_to_records",
+    "mapped_text",
+    "resolve",
+]

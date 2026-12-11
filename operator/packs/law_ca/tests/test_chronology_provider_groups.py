@@ -518,3 +518,40 @@ def test_a_copy_name_that_is_not_a_recorded_duplicate_is_never_mapped_by_its_nam
         ("Saguaro_Valley_Imaging (1).pdf", "cites_file_not_in_records")
     ]
     assert cited["not_written"]  # the dropped visit is named in the review notes
+
+
+# -- a stored name's double space (201146 row 184, 2026-12-10) ---------------------------------------------------
+
+STORED = "Mesa Neuro  2-03-26 (1).pdf"  # as the pull stored it: two spaces
+TYPED = "Mesa Neuro 2-03-26 (1).pdf"  # as a citation was written: one
+
+
+def test_a_citation_with_one_space_resolves_to_the_stored_name_with_two_and_cites_its_exhibit_pages() -> None:
+    from packs.law_ca.chronology import cite_files, compose_content as CN
+
+    planned = {"inventory": [{"file": STORED, "file_id": "f9"}], "duplicates": []}
+    rows = [{"entries": ["v1"], "cites": [{"file": STORED, "page": 2}]}]
+    entries = [{"id": "v1", "cites": [{"file": STORED, "page": 2}]}]
+    texts = {"v1": f"Exam: reflexes normal. (FILE: {TYPED}, p. 2)"}
+    kept, _fixed, alias, dropped = cite_files.hold_to_records(rows, entries, texts, planned)
+    assert kept == rows and dropped == [] and alias == {TYPED: STORED}
+    mapped = cite_files.mapped_text(texts["v1"], alias)
+    assert CN.exhibit_cites(mapped, {(STORED, 2): (4, 7)}) == "Exam: reflexes normal. (Exhibit 4 - p. 7)"
+
+
+def test_the_prose_writers_typed_name_is_written_as_the_records_store_it() -> None:
+    from packs.law_ca.chronology import cite_files
+
+    assert cite_files.canonical(f"Seen. (FILE: {TYPED.upper()}, p. 1)", {STORED}) == f"Seen. (FILE: {STORED}, p. 1)"
+
+
+def test_a_name_two_stored_files_share_under_the_key_is_dropped_with_that_reason() -> None:
+    from packs.law_ca.chronology import cite_files
+
+    planned = {"inventory": [{"file": "Mesa Neuro  1.pdf"}, {"file": "MESA NEURO 1.pdf"}], "duplicates": []}
+    rows = [{"entries": ["v1"], "cites": []}]
+    entries = [{"id": "v1", "cites": []}]
+    _k, _f, alias, dropped = cite_files.hold_to_records(
+        rows, entries, {"v1": "x (FILE: mesa neuro 1.pdf, p. 1)"}, planned
+    )
+    assert alias == {} and [d["why"] for d in dropped] == ["cites_name_of_two_files"]
