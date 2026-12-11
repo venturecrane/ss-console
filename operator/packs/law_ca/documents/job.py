@@ -59,6 +59,7 @@ from packs.law_ca.documents import (
     second_look,
     subkinds,
 )
+from packs.law_ca.documents.voice_note import with_voice
 from packs.law_ca.documents.revise import flow as revise_flow
 from workrunner.api import MAX_KEPT_BYTES, Ask, CheckVerdict, Ctx, Done, KeptRef, NeedHelp, Outcome, Retry
 
@@ -347,7 +348,7 @@ class Job:
             ask=ctx.inputs()["ask"], answers=self._answers(ctx), findings=findings or [], **named
         )
         second = ctx.second_note()  # the second agent's note, while its clearance is the step's newest
-        brief = second_look.with_note(brief, second)
+        brief = with_voice(second_look.with_note(brief, second), _examples_dir(ctx))  # whose voice (voice_note.py)
         reads = _inputs(ctx)
         if findings:
             docs = ctx.result_of("draft")["documents"] if earlier is None else earlier
@@ -427,7 +428,7 @@ class Job:
         reads = [*_inputs(ctx), *(_kept(d, f"draft/{d['name']}") for d in drafted["documents"])]
         wanted = _listed(drafted["result"])
         named = {"examples": _example_names(ctx)}
-        brief = self.spec.check_brief(documents=wanted, **named)
+        brief = with_voice(self.spec.check_brief(documents=wanted, **named), _examples_dir(ctx))
         reply = ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S)
         verdict = _json_file(ctx, reply, "check.json") if reply.get("ok") else None
         if verdict is None or not isinstance(verdict.get("documents"), list):

@@ -56,10 +56,10 @@ from operator_connector_sdk.library import (
     resolve_entry,
 )
 from operator_connector_sdk.library import pick
-from operator_connector_sdk.library.caller import EXAMPLES, RECORD_NAME, LazyStore, add_to_record
+from operator_connector_sdk.library.caller import EXAMPLES, RECORD_NAME, VOICE, LazyStore, add_to_record
 
 from ..matter import word
-from . import exemplars
+from . import attorney_voice, exemplars
 from .brief_base import unfit
 from .firm_rules import _spec_dir
 from .set_types import SET_TYPES
@@ -91,12 +91,11 @@ def candidates(ledger: Ledger, cls: str, set_type: str | None, attorney: str | N
 
 
 def _attorney(run: Any, cls: str, ledger: Ledger) -> str | None:
-    """The matter attorney's key, looked up only when the library holds an attorney's own example of ``cls``."""
+    """The document's attorney's key (``attorney_voice.whose``: the matter's, unless the request names
+    another), looked up only when the library holds an attorney's own example of ``cls``."""
     if not any(e.is_example and e.kind == cls and e.attorney is not None for e in ledger.entries):
         return None
-    from .library_pick import matter_attorney_or_stop
-
-    who = matter_attorney_or_stop(run)
+    who = attorney_voice.whose(run)
     return who.key if who is not None else None
 
 
@@ -135,7 +134,7 @@ def _loaded(run: Any, cls: str, files: list[dict[str, Any]]) -> list[Example]:
         res = resolve_entry(store, entry, copies_dir(_spec_dir()))
         if res.status != RESOLVED or res.data is None or hashlib.sha256(res.data).hexdigest() != f["sha256"]:
             raise unfit(f"the firm's document library cannot give this document's example ({res.status})")
-        out.append(Example(f"the firm's Document Library file {f['file_id']}", word.docx_text(res.data)))
+        out.append(Example(_label(f["file_id"]), word.docx_text(res.data)))
     return out
 
 
@@ -143,8 +142,6 @@ def attach(drafter: Any, run: Any, key: str) -> Any:
     """``drafter`` with its unit's library examples set (``Drafter.library``),
     chosen once and kept in the unit's folder. Unchanged when the library holds
     no example for the unit: the firm file's paths are read as before."""
-    from .compose import EXEMPLARS_USED
-
     path = Path(drafter.data) / CHOICE
     if path.is_file():
         choice = json.loads(path.read_text(encoding="utf-8"))
@@ -157,10 +154,34 @@ def attach(drafter: Any, run: Any, key: str) -> Any:
         tmp.write_text(json.dumps(choice, indent=1, sort_keys=True) + "\n", encoding="utf-8")
         tmp.replace(path)
     if choice["source"] == LIBRARY:
-        drafter.library = _loaded(run, drafter.cls, choice["files"][:EXEMPLARS_USED])
+        drafter.library = _loaded(run, drafter.cls, _voiced(drafter, run, choice))
     elif choice["source"] == NONE:
         drafter.library = []  # the firm's paths had none of this kind either
     return drafter
+
+
+def _label(file_id: str) -> str:
+    return f"the firm's Document Library file {file_id}"
+
+
+def _voiced(drafter: Any, run: Any, choice: dict[str, Any]) -> list[dict[str, Any]]:
+    """The unit's voice (``attorney_voice``), chosen once from the unit's library examples and kept beside
+    it, set on the drafter as its compose block; returns the files the drafter reads: the attorney's own
+    first finished document of the kind, then the firm's first, one per layer (a document with no attorney,
+    or whose attorney has none of the kind, reads the firm's alone)."""
+    from .compose import EXEMPLARS_USED
+
+    files = choice["files"]
+    kept = attorney_voice.kept(drafter.data)
+    if kept is None:
+        typed = [{**f, "set_type": choice["set_type"]} for f in files]
+        kept = attorney_voice.choose(run, typed, choice["set_type"], _spec_dir())
+        attorney_voice.keep(drafter.data, kept)
+    layers = kept["voice"]
+    ids = list(dict.fromkeys([*layers["own"]["finals"][:EXEMPLARS_USED], *layers["firm"]["finals"][:EXEMPLARS_USED]]))
+    drafter.voice = attorney_voice.brief(kept, {i: _label(i) for i in ids})
+    by_id = {f["file_id"]: f for f in files}
+    return [by_id[i] for i in ids if i in by_id]
 
 
 def _kind(cls: str, set_type: str | None) -> str:
@@ -186,6 +207,12 @@ def notes(run: Any, data: Path, firm_note: list[str]) -> list[str]:
             u = json.loads(f.read_text(encoding="utf-8"))
             block[u["unit"]] = {k: u[k] for k in ("source", "set_type", "files", "replaced")}
         add_to_record(run.data, EXAMPLES, block)
+        voices = {}
+        for f in sorted(Path(run.data).rglob(attorney_voice.CHOICE)):
+            unit = json.loads((f.parent / CHOICE).read_text(encoding="utf-8"))["unit"]
+            voices[unit] = json.loads(f.read_text(encoding="utf-8"))["voice"]
+        if voices:
+            add_to_record(run.data, VOICE, voices)
     kind = _kind(run.cls, c["set_type"])
     if c["source"] == LIBRARY:
         return [f"Written in the wording and voice of the firm's own {kind} from its Document Library."]
