@@ -292,6 +292,14 @@ def test_staff_get_their_files_through_a_verified_draft(tmp_path: Path, spool: P
     assert [c[1].rsplit("/", 1)[-1] for c in send_calls] == ["send"]
 
 
+def test_an_asker_only_reply_copies_nobody_even_firm_staff(tmp_path: Path, spool: Path) -> None:
+    """Review item 3 (2026-12-09): a records reply goes to the person who asked and nobody else; staff
+    copied on the request are left off too. FALSIFIER: ignore ``asker_only`` and the paralegal is copied."""
+    graph = DraftGraph(cc=["paralegal@firm.example"])
+    out = _reply(_ops(tmp_path, graph), _files(spool, PDF), asker_only=True)
+    assert graph.sent and graph.draft["ccRecipients"] == [] and out["recipients"] == [STAFF]
+
+
 @pytest.mark.parametrize(
     ("sender", "fragment"),
     [("outsider@else.example", "firm's own staff"), ("client@firm.example", "firm's own staff")],

@@ -14,6 +14,7 @@ from typing import Any
 
 from .audit_ledger import _iso_utc, _ulid
 from .lane_ledger import RecentJobs, ReplyOnce, SpendMeter
+from .lane_take import guard_release, release_table
 from .records_ledger import (
     ADDED_COLUMNS,
     ALLOWED_NEXT,
@@ -25,6 +26,7 @@ from .records_ledger import (
     KIND,
     LIVE_STATES,
     PROJECTION,
+    RELEASE_EDGE,
     SubmitRefused,
     digest,
     resolve,
@@ -64,7 +66,8 @@ class RecordsLedger(ReplyOnce, RecentJobs, SpendMeter):
     SPEND = "records_spend"
 
     def _next(self) -> dict[str, set[str]]:
-        return ALLOWED_NEXT
+        """The lane's table of moves plus the release edge (``lane_take``)."""
+        return release_table(ALLOWED_NEXT, RELEASE_EDGE)
 
     def _create(self, conn: sqlite3.Connection) -> None:
         for sql in (CREATE_SQL, CREATE_LINES_SQL, *CREATE_INDEXES):
@@ -164,6 +167,7 @@ class RecordsLedger(ReplyOnce, RecentJobs, SpendMeter):
 
     def _guard(self, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
         self._closed_guard(job_id, cur, state)
+        guard_release(job_id, cur, state, fields, RELEASE_EDGE)
 
     def _apply(
         self, conn: sqlite3.Connection, job_id: str, cur: sqlite3.Row, state: str, f: dict[str, Any], now: str

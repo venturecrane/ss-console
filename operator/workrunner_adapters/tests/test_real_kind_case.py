@@ -185,3 +185,17 @@ def _real_kind(monkeypatch: pytest.MonkeyPatch) -> None:
     from workrunner_adapters import rehearse_job as rj
 
     monkeypatch.setattr(case_folder, "PACK_KINDS", rj.PACK_KINDS)
+
+
+def test_the_saved_job_replays_through_the_structured_carriers_as_the_old_reader_read_it(tmp_path: Path) -> None:
+    """chron_carrier_replay on a finished job's own state: every packet, fact row and entry the carriers give is
+    what the old text readers gave on the same saved data ($0, counts only)."""
+    from workrunner_adapters import chron_carrier_replay as replay
+
+    assert _run(tmp_path, "new")["ending"]["state"] == "finished"
+    got = replay.replay([tmp_path / "state"])
+    assert got["jobs"] == 1 and got["unreadable"] == 0 and got["packets"] > 0 and got["entries"] > 0
+    assert got["rows_carrier"] == got["rows_old_reader"] > 0
+    assert not any(got[k] for k in ("packets_differ", "rows_regressed", "entries_not_printed_back",
+                                    "entries_parts_not_their_text", "summaries_differ")), got  # fmt: skip
+    assert replay.main(["--state", str(tmp_path / "state")]) == 0

@@ -731,9 +731,6 @@ RUN command -v soffice >/dev/null || { echo "FATAL: soffice is missing (drafting
 # The litigation status job (jobs/litigation/) ships in the same venv too:
 # striprtf (hash-pinned in jobs.txt) reads .rtf court papers, the apt
 # antiword above reads .doc, and its inputs come from vaults/<slug>/litigation/.
-# The case file manager (jobs/casefile/) ships in the same venv: it reads
-# with the litigation job's extractors and text cache, and its inputs come from
-# vaults/<slug>/casefile/ (casefile-firm.yaml and prompts/).
 #
 # THE IMAGE NO LONGER BUILDS THE RUNNER OR THE SMOKEBALL CONNECTOR (ADR 0100
 # W5, 2026-11-02). Both ship only in the `jobs` bundle (scripts/
@@ -759,7 +756,7 @@ COPY operator/contracts/ /app/contracts/
 # Bootstrap entrypoint
 COPY operator/templates/bootstrap.sh /app/bootstrap.sh
 COPY operator/templates/entrypoint.sh /app/entrypoint.sh
-# The retrying vault fetch the demand, drafting, litigation and case file lanes' firm
+# The retrying vault fetch the demand, drafting, litigation and records lanes' firm
 # inputs share (2026-10-14: a single silent failed fetch at boot left a lane
 # without inputs for a whole release). Sourced before the lane files.
 COPY operator/templates/entrypoint-fetch-inputs.sh /app/entrypoint-fetch-inputs.sh
@@ -777,10 +774,6 @@ COPY operator/templates/entrypoint-drafting.sh /app/entrypoint-drafting.sh
 # The litigation status lane's twin (queue, job dirs, state dir, firm inputs
 # from vaults/<slug>/litigation/ and the broker's copy of its budget).
 COPY operator/templates/entrypoint-litigation.sh /app/entrypoint-litigation.sh
-# The case file manager's twin (queue, job dirs, state dir, firm inputs from
-# vaults/<slug>/casefile/ validated at boot, the broker's copy of its budget;
-# the text cache is the litigation lane's).
-COPY operator/templates/entrypoint-casefile.sh /app/entrypoint-casefile.sh
 # The matter-records lane's twin (ADR 0102 amendment 4): queue, job dirs, the
 # page index moved to the lane's own directory, firm inputs from
 # vaults/<slug>/records/ and the broker's copy of its budget.

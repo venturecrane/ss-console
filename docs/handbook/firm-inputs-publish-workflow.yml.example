@@ -43,7 +43,6 @@ on:
       - 'operator/customers/*/demand/**'
       - 'operator/customers/*/drafting/**'
       - 'operator/customers/*/litigation/**'
-      - 'operator/customers/*/casefile/**'
       - 'operator/customers/*/records/**'
       - 'operator/customers/*/medchron/**'
       # The firm's attorney roster (attorneys.json), read by every document path.
@@ -81,7 +80,7 @@ jobs:
           DISPATCH_SLUG: ${{ inputs.slug }}
         run: |
           set -euo pipefail
-          lanes='demand|drafting|litigation|casefile|records|medchron|attorneys'
+          lanes='demand|drafting|litigation|records|medchron|attorneys'
           if [ -n "${DISPATCH_SLUG:-}" ]; then
             [[ "$DISPATCH_SLUG" =~ ^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$ ]] || { echo "::error::not a seat slug"; exit 1; }
             changed="$(find "operator/customers/${DISPATCH_SLUG}" -mindepth 1 -maxdepth 1 -type d | sed 's#^operator/customers/##')"
@@ -213,7 +212,7 @@ jobs:
 #   ## Publishing a firm's configuration
 #
 #   A merge to main that changes anything under
-#   `operator/customers/<slug>/{demand,drafting,litigation,casefile,records,medchron}/`
+#   `operator/customers/<slug>/{demand,drafting,litigation,records,medchron}/`
 #   publishes that firm's lane inputs to its seat
 #   (`.github/workflows/publish-firm-inputs.yml`). The workflow checks each
 #   changed lane against the exact version of the Operator the seat runs (the

@@ -55,7 +55,6 @@ def _trees():
         _M.ledgers = (
             _M.drafting_ledger.DraftingLedger,
             importlib.import_module("workspace_broker.litigation_ledger").LitigationLedger,
-            importlib.import_module("workspace_broker.casefile_store").CasefileLedger,
             importlib.import_module("workspace_broker.medchron_ledger").MedchronLedger,
             importlib.import_module("workspace_broker.demand_ledger").DemandLedger,
             importlib.import_module("workspace_broker.records_store").RecordsLedger,
@@ -117,15 +116,9 @@ _INSERT = {
         "INSERT INTO litigation_jobs (" + _COMMON + ", trigger, requester, scope_key, scope_json,"
         " file_to_matter_id, report) VALUES (" + _COMMON_V + ", :x, :x, :x, :x, :x, :report)"
     ),
-    "casefile": (
-        "INSERT INTO casefile_jobs ("
-        + _COMMON
-        + ", trigger, mode, requester, scope_key, scope_json)"
-        " VALUES (" + _COMMON_V + ", :x, :mode, :x, :x, :x)"
-    ),
-    # A casefile table older than both the attempt and the mode columns.
-    "casefile_old": (
-        "INSERT INTO casefile_jobs (id, created_at, updated_at, state, request_ref)"
+    # A litigation table older than both the attempt and the report columns.
+    "litigation_old": (
+        "INSERT INTO litigation_jobs (id, created_at, updated_at, state, request_ref)"
         " VALUES (:id, :created_at, :updated_at, :state, :request_ref)"
     ),
     "medchron": (
@@ -207,7 +200,6 @@ CASES = [
     (4, "litigation", {"report": "deadlines"}, {"report": "deadlines"}, "litigation-status.deadlines"),
     (5, "litigation", {"report": "discovery12"}, {"report": "discovery12"}, "litigation-status.discovery12"),
     (6, "litigation", {"report": "status"}, {"report": "status"}, "litigation-status"),
-    (7, "casefile", {"mode": "recheck"}, {"mode": "recheck"}, "case-file-manager.recheck"),
     (8, "demand", {}, None, None),
     (9, "records", {}, None, None),
 ]  # fmt: skip
@@ -254,7 +246,7 @@ def test_a_null_or_malformed_class_is_no_kind_never_the_bare_skill():
     assert rk.kind_of("drafting", None) is None
     assert rk.kind_of("drafting", "Discovery Response") is None
     assert rk.kind_of("drafting", "") is None
-    assert rk.kind_of("casefile", "../apply") is None
+    assert rk.kind_of("litigation", "../apply") is None
     assert rk.kind_of("litigation", None) is None
     assert rk.kind_of("litigation", "something_new") is None
     assert rk.kind_of("medchron", "update_delivered") is None
@@ -289,14 +281,14 @@ def test_a_ledger_older_than_attempt_still_reads(tmp_path):
     conn = sqlite3.connect(db)
     conn.execute(CREATE_TABLE_SQL)
     conn.execute(
-        "CREATE TABLE casefile_jobs (id TEXT PRIMARY KEY, created_at TEXT, updated_at TEXT,"
+        "CREATE TABLE litigation_jobs (id TEXT PRIMARY KEY, created_at TEXT, updated_at TEXT,"
         " state TEXT, request_ref TEXT, reason TEXT)"
     )
     conn.commit()
     conn.close()
-    _insert(db, "casefile_old", 1)
+    _insert(db, "litigation_old", 1)
     [card] = _decide(db, [_request(1)])
-    assert card["job"] == {"lane": "casefile", "state": "delivered", "reason": None, "kind": None}
+    assert card["job"] == {"lane": "litigation", "state": "delivered", "reason": None, "kind": None}
 
 
 def test_a_text_withholding_seat_keeps_the_kind(tmp_path):

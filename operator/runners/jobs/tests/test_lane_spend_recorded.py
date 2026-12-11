@@ -76,14 +76,6 @@ def _litigation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int
     return lane, lambda: _tuple_cents(client)
 
 
-def _casefile(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int | None]]:
-    import test_casefile_lane as t
-
-    lane, client = t._lane(tmp_path)
-    t._submit(lane, client)
-    return lane, lambda: _tuple_cents(client)
-
-
 def _negotiation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int | None]]:
     import test_negotiation_lane as t
 
@@ -112,7 +104,6 @@ LANES = {
     "demand": _demand,
     "drafting": _drafting,
     "litigation": _litigation,
-    "casefile": _casefile,
     "negotiation": _negotiation,
     "records": _records,
     "medchron": _medchron,

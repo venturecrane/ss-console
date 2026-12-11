@@ -229,6 +229,12 @@ def _summary(blocks: list[tuple[str, Any]], exp: Expected) -> list[str]:
     return []
 
 
+def _folded(rows: list[list[str]]) -> list[list[str]]:
+    """Code's rows with each cell's spacing folded as ``_table`` folds the document's: a provider or a file name
+    may hold a line separator, which a cell prints as a space."""
+    return [[" ".join(str(c).split()) for c in r] for r in rows]
+
+
 def _exact(name: str, got: Any, want: Any) -> list[str]:
     return [] if got == want else [f'"{name}" is not what code computed']
 
@@ -269,8 +275,8 @@ def problems(docx: bytes, exp: Expected) -> list[str]:
     out = _summary(get(SUMMARY), exp)
     out += _exact(TIMELINE, _lines(get(TIMELINE)), [" ".join(g.split()) for g in exp.gaps])  # spacing aside
     out += _gap_looks(xml, exp)
-    out += _exact(HISTORY, _table(get(HISTORY)), exp.history)
-    out += _exact(EXHIBITS, _table(get(EXHIBITS)), exp.exhibit_rows)
+    out += _exact(HISTORY, _table(get(HISTORY)), _folded(exp.history))
+    out += _exact(EXHIBITS, _table(get(EXHIBITS)), _folded(exp.exhibit_rows))
     out += _diagnostic(get(DIAGNOSTIC), exp)
     out += _values(RECORDS, get(RECORDS), exp.record_pool) + _values("", get(""), exp.pool)
     for name in ("", RECORDS, TIMELINE, HISTORY, EXHIBITS, *((DIAGNOSTIC,) if exp.icd else ())):

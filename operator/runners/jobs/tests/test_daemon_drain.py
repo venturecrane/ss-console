@@ -80,7 +80,6 @@ QUEUE_ENVS = (
     "SMD_DRAFTING_QUEUE_DIR",
     "SMD_LITIGATION_QUEUE_DIR",
     "SMD_NEGOTIATION_QUEUE_DIR",
-    "SMD_CASEFILE_QUEUE_DIR",
     "SMD_RECORDS_QUEUE_DIR",
 )
 
@@ -110,7 +109,7 @@ def _wait_for(pred, timeout: float) -> bool:
 
 def test_sigterm_drains_every_lane_and_exits_stopped(tmp_path: Path) -> None:
     names = _lane_names()
-    assert len(names) == len(lanes.LANES) == 8 and "medchron" in names
+    assert len(names) == len(lanes.LANES) == 7 and "medchron" in names
     run = tmp_path / "run"
     run.mkdir()
     env = {k: v for k, v in os.environ.items() if k not in (lanes.AUTHORED_ENV,)}

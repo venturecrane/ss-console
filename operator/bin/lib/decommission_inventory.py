@@ -221,12 +221,6 @@ VOLUME_TEXT_STORES: tuple[dict[str, str], ...] = (
         "probe": "python -m smokeball_connector.page_finder probe --matter <id>",
     },
     {
-        "path": f"{seat_layout.JOBS_DATA}/casefile/state/",
-        "what": "the case file manager's state (each matter's last File Status)",
-        "purge": "python -m jobs.casefile.state purge --matter <id>",
-        "probe": f"test ! -d {seat_layout.JOBS_DATA}/casefile/state",
-    },
-    {
         "path": f"{seat_layout.JOBS_DATA}/negotiation/state/",
         "what": "the negotiation watch's state (file cursors, held rows, offers already handled: amounts, dates)",
         "purge": "python -m jobs.negotiation.state purge --matter <id>",

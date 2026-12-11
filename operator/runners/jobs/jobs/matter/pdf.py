@@ -4,8 +4,7 @@ Each lane keeps the open it always used (``policy``'s ``library``), because a
 corrupt or locked file fails differently under each and that failure is what
 the lane records:
 
-* :func:`court_layers`: the litigation lane, the case file manager and the
-  negotiation watch. pymupdf, from bytes or a path, under the MuPDF lock; the
+* :func:`court_layers`: the litigation lane and the negotiation watch. pymupdf, from bytes or a path, under the MuPDF lock; the
   page images vision needs are rendered and the document closed BEFORE the
   first vision call.
 * :func:`record_layers`: demand's preflight. pymupdf with each page's image

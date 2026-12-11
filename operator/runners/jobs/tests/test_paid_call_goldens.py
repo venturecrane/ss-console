@@ -362,14 +362,6 @@ def _litigation_cap(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
     t.test_the_cap_stops_the_run_inside_a_read(tmp)
 
 
-def _casefile(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
-    import test_casefile_run as t
-
-    t.test_full_job_delivers_and_proposes_only_what_passes(
-        inspect.unwrap(t.env)(tmp, mp, rq.getfixturevalue("pricing_path"))
-    )
-
-
 def _negotiation(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
     import test_negotiation_proof as t
 
@@ -411,7 +403,6 @@ def _medchron_update(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
 
 
 def _run_classes() -> dict[str, list[type]]:
-    from jobs.casefile.run import CasefileRun
     from jobs.demand.run import DemandRun
     from jobs.drafting.run import DraftingRun
     from jobs.litigation.run import LitigationRun
@@ -420,7 +411,6 @@ def _run_classes() -> dict[str, list[type]]:
     from jobs.records.run import RecordsRun
 
     return {
-        "casefile": [CasefileRun],
         "demand": [DemandRun],
         "drafting": [DraftingRun],
         "litigation": [LitigationRun],
@@ -432,7 +422,6 @@ def _run_classes() -> dict[str, list[type]]:
 
 #: case -> (lane, the case, whether its events are compared in order)
 CASES: dict[str, tuple[str, Callable[..., Any], bool]] = {
-    "casefile": ("casefile", _casefile, False),
     "demand": ("demand", _demand, False),
     "demand_estimate_hold": ("demand", _demand_estimate_hold, True),
     "drafting": ("drafting", _drafting, False),

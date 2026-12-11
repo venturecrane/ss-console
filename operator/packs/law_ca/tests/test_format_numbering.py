@@ -225,3 +225,9 @@ def test_run_formats_are_compared_as_the_set_a_paragraph_uses(tmp_path: Path) ->
     # A run format the example never uses with that paragraph formatting is still an offender.
     bold = _doc(f"<w:p>{BODY_P}{_run('Plain ')}{_run('bold', '<w:rPr><w:b/></w:rPr>')}</w:p>")
     assert dict(format_strict.offenders(bold, format_strict.reference([example]))[0]) == {"text": 1}
+
+
+def test_the_firms_own_document_numbering_its_list_its_own_way_comes_out_byte_identical() -> None:
+    """An accepted file whose list is the example's under another number is the firm's own: unchanged."""
+    assert _written(SAME_LIST_OTHER_NUMBER) == SAME_LIST_OTHER_NUMBER
+    assert _written(EXAMPLE) == EXAMPLE

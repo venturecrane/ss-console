@@ -23,7 +23,7 @@ from bin.lib import miss_subs as mx
 
 OPERATOR = Path(__file__).resolve().parents[2]
 J1 = "01KTJ0BX0000000000000000A1"
-LANES = ("medchron", "demand", "negotiation", "litigation", "casefile", "records")
+LANES = ("medchron", "demand", "negotiation", "litigation", "records")
 
 
 @pytest.fixture(scope="module")
