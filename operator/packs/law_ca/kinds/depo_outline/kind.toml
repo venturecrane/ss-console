@@ -100,17 +100,19 @@ text = "The new exhibit's next letter or number in its own document's set of exh
 [stops.revise_delivered_changed]
 text = "A delivered document the revision replaces was changed by the firm after the revision read it, so nothing was filed: the revision must be made again on the document as it is now."
 
+[stops.library_empty]
+text = "The firm's Document Library holds no base and no finished example of this kind of document, so nothing was drafted or spent. SMD builds this one from the firm's nearest finished documents and adds it to the library; the firm is not asked."
+
 [effects.file_document]
 text = "file the draft deposition outline on the matter"
 
-# Code, unpaid, before any paid work: no accepted base or no accepted finished example of this kind in
-# the firm's Document Library asks the firm for one (the firm's own format and voice come from them).
+# Code, unpaid, before any paid work: no accepted base and no finished example of this kind in the firm's
+# Document Library holds the job for SMD (library_empty); the firm is never asked.
 [[step]]
 id = "library"
 mode = "code"
 fresh = true
 reads = ["matter", "ask"]
-asks = ["example_needed"]
 timeout_s = 60
 
 [[step]]
