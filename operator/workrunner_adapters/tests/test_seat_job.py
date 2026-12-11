@@ -50,6 +50,9 @@ class FakeSeat:
             assert args["whose"]["name"] == "Lee Park"  # the matter's attorney's rules, not the requester's
             Path(args["dest"]).write_text("Use the firm's caption.")
             return {"ok": True, "rules": True}
+        if op == "voice":  # the same attorney's voice, laid out beside the examples (voice_inputs.py)
+            assert args["whose"]["name"] == "Lee Park" and args["dest"].endswith("examples")
+            return {"ok": True, "finals": 0, "codes": []}
         if op == "file":
             data = Path(args["path"]).read_bytes()
             sha = hashlib.sha256(data).hexdigest() if self.readback == "ok" else "mismatch"
@@ -97,6 +100,7 @@ def test_a_finished_job_files_once_then_stops_then_delivers_dry_run_then_confirm
         "pull_matter",
         "library",
         "rules",
+        "voice",
         "file",
         "measures",
         "stop",
@@ -146,6 +150,7 @@ def test_no_finished_example_waits_on_the_firm_with_nothing_filed_or_sent(tmp_pa
         "pull_matter",
         "library",
         "rules",
+        "voice",
         "measures",
     ]  # no filing, no stop, no delivery
     assert not (tmp_path / "checks").exists()  # and no paid run

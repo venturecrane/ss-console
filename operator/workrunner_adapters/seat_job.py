@@ -176,7 +176,8 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
     if pulled.get("ok"):
         note_not_read(folders["matter_files"], inputs.parent, list(pulled.get("not_read") or []))
     rules = seat("rules", {"kind": job["document_class"], "dest": str(folders["rules"]), "whose": whose})
-    ok = all(x.get("ok") for x in (pulled, library, rules))
+    voice = seat("voice", {"kind": job["document_class"], "whose": whose, "dest": str(folders["examples"])})
+    ok = all(x.get("ok") for x in (pulled, library, rules, voice))  # voice: voice_inputs.py
     if ok:
         (inputs / ".ready").write_text("ready\n")
     return {"folders": folders, "ok": ok, "delivered": delivered}

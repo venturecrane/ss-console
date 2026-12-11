@@ -218,6 +218,28 @@ def refresh(data: Path, state: dict[str, Any]) -> list[str]:
     return rec[ADDED]
 
 
+def refreeze(data: Path, attorney: str, state: dict[str, Any]) -> bool:
+    """Before the job's first document is composed, the rules frozen again for ``attorney`` when they were
+    frozen for another (a drafting request that names an attorney other than the matter's is read only once
+    its door closes, after the freeze: drafting/attorney_voice.py). True when they were. A store that cannot
+    be read keeps the rules the job froze."""
+    rec = record(data)
+    same = rec is not None and wording_rules_store.name_key(rec.get("attorney")) == wording_rules_store.name_key(
+        attorney
+    )
+    if rec is None or same or _composing(state) or not switched_on():
+        return False
+    path = Path(data) / FILE
+    kept = path.read_bytes()
+    path.unlink()
+    try:
+        freeze(data, str(rec.get("kind") or ""), attorney, rec.get("reader"))
+    except StoreUnusable:
+        path.write_bytes(kept)
+        return False
+    return True
+
+
 def demand_kind(job: Any) -> str | None:
     """A demand job's kind for the rules, or None when it drafts no letter."""
     return DEMAND_KIND if job.wants("demand") else None
@@ -356,6 +378,7 @@ __all__ = [
     "stated",
     "demand_kind",
     "freeze_or_hold",
+    "refreeze",
     "hold_reason",
     "switched_on",
 ]

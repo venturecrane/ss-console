@@ -50,7 +50,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import readers as readers_mod, roster as roster_mod
+from . import readers as readers_mod, roster as roster_mod, voice as voice_mod
 from .ledger import LedgerRead
 from .resolver import NONE_ACCEPTED, RESOLVED, Attorney, Resolution
 from .store import FiledVersion, LibraryFile, LibraryStore, LibraryUnavailable, VersionListing
@@ -107,7 +107,10 @@ EXAMPLES = "examples"
 EXAMPLE_SOURCES = ("library", "firm_inputs", "none")
 _EXAMPLE_KEYS = frozenset({"source", "set_type", "files", "replaced"})
 _EXAMPLE_FILE_KEYS = frozenset({"file_id", "version", "sha256", "accepted_by", "attorney"})
-_OPTIONAL_KEYS = frozenset({FIRM_EDIT, LAYOUT_PRECEDENCE, READER, FRAME, EXAMPLES})
+#: The voice each drafted unit was written in (``voice.Voice.to_json``, by unit key): the attorney, the code,
+#: and each layer's library file ids, wording rule ids and preference digests. Ids and codes only.
+VOICE = "voice"
+_OPTIONAL_KEYS = frozenset({FIRM_EDIT, LAYOUT_PRECEDENCE, READER, FRAME, EXAMPLES, VOICE})
 _RECORD_KEYS = frozenset({"schema_version", "path", "kind", "resolution", "base", "overridden"})
 _EDIT_KEYS = frozenset({"status", "code", "version", "replaces_version", "sha256", "accepted_at", "install"})
 EDIT_USED = "used"
@@ -330,6 +333,7 @@ def record_problems(doc: Any) -> list[str]:
     out += readers_mod.record_problems(doc[READER]) if READER in doc else []
     out += _frame_problems(doc[FRAME]) if FRAME in doc else []
     out += examples_problems(doc[EXAMPLES]) if EXAMPLES in doc else []
+    out += voice_mod.record_problems(doc[VOICE]) if VOICE in doc else []
     if doc["schema_version"] != RECORD_SCHEMA_VERSION:
         out.append(f"schema {doc['schema_version']!r}")
     if doc["path"] not in PATHS:
@@ -378,7 +382,7 @@ def examples_problems(block: Any) -> list[str]:
 def add_to_record(directory: str | Path, key: str, block: dict[str, Any]) -> Path:
     """The record already beside the document, with one optional key added.
     Raises ``ValueError`` when there is no record, or the result is not one."""
-    if key not in (LAYOUT_PRECEDENCE, FRAME, EXAMPLES):
+    if key not in (LAYOUT_PRECEDENCE, FRAME, EXAMPLES, VOICE):
         raise ValueError(f"{key!r} is not a key a record gains after it is written")
     try:
         doc = json.loads((Path(directory) / RECORD_NAME).read_text(encoding="utf-8"))
@@ -426,6 +430,7 @@ __all__ = [
     "RECORD_SCHEMA_VERSION",
     "SOURCES",
     "STARTER",
+    "VOICE",
     "BaseUsed",
     "LazyStore",
     "MatterAttorney",
