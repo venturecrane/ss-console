@@ -1,22 +1,27 @@
-"""The provider names a record prints at the head of its pages, read by code (2026-12-11).
+"""The provider names a record prints as its source at the head of its pages, read by code (2026-12-11).
 
-An exhibit's title is chosen by code from the names the job saw (``provider_groups.titles``). Until this module
-those were code's first-pass names, the providers and page labels code read, and the names the agent proposed:
-a therapist whose name was printed at the head of every page of her three files, but named in no visit row and
-no label, was titled only in a run whose agent happened to propose her name, and "Unattributed Records" in a
-run where it did not. No title may need the agent: code reads the names itself, here.
+An exhibit's title is chosen by code from the names the job saw (``provider_titles.titles``). No title may need
+the agent's proposal: a therapist whose name was printed at the head of every page of her three files, in no
+visit row and no label, was titled only in runs whose agent proposed her. Code reads such names itself, here.
 
-``names(pages)``: from the head of each page (its first HEAD_LINES lines, where a letterhead or a running header
-sits), every segment that reads as a provider:
+``names(pages, lower)`` reads, from the head of each page (its first HEAD_LINES lines), only text a page prints
+as its source, never a section heading or a form's field:
 
-* a person and a credential, "Name, LMFT" (the credentials of ``records_contract.providers.CRED``, in capitals),
-  and the person alone;
-* a facility: a few words carrying a facility word ("Center", "Clinic", "Therapy"...) and at least one proper
-  word that is neither a facility word nor a word of a document's own title ("Progress Note", "Emergency
-  Department Record" and "Physical Therapy Evaluation" name a page, not a provider).
+* **a provider field**: ``Label: value`` whose label names who gave the care (``PROVIDER_LABEL``: provider,
+  therapist, clinician, rendering, attending...); its value is the name. Any other ``Label: value``
+  ("Department: ...", "Class: ...") is a form's field and gives nothing;
+* **a letterhead**: a line with an address or a phone on it or on the line after it (``provider_merge.contacts``),
+  the name being the part of the line before them;
+* **a bare full name**: a line that is only a person's name, two to four capitalised words, or that name and a
+  credential.
+
+Every name read must be a NAME by a test of the job's own text, not a list of words: it carries a proper word,
+one the job's pages never print in lowercase (``lower``: every word they do). "Past Medical History", "ED Care
+Timeline", "Fax Services" and "Hospital INFO" are made of words the pages also print in lowercase prose; "Mercy",
+"Marshall" and a person's surname are not. A bare name passes only if every one of its words is proper.
 
 A name read here is only a candidate: ``titles`` takes it only where it is printed on every member file of an
-exhibit, a stamp or a name holding the client's never titles, and rules 1 and 2 still choose.
+exhibit, a shut name (a stamp, the client's, a form's title) never titles, and rules 1 and 2 still choose.
 """
 
 from __future__ import annotations
@@ -24,71 +29,90 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
+from packs.law_ca.chronology import provider_merge as PM
 from records_contract import providers as PR
 
-#: The lines at the head of a page where a letterhead or running header sits.
+#: The lines at the head of a page where a letterhead, a running header or a provider field sits.
 HEAD_LINES = 6
-#: A facility name's length, in words.
+#: A name's length, in words.
 MAX_WORDS = 8
-
-#: Words of a document's or a page's own title: a header made only of these and facility words names the page.
-DOC_WORDS = frozenset(
-    "record records note notes report reports evaluation progress visit visits patient summary discharge history "
-    "physical form forms page date encounter assessment plan order orders result results name dob information "
-    "chart office admission consultation consult procedure operative daily initial final follow up treatment "
-    "of and the for to at in on by with re".split()
+#: A field label naming who gave the care: its value is a provider's name.
+PROVIDER_LABEL = re.compile(
+    r"(?i)^(?:(?:treating|rendering|attending|referring|primary|performing|supervising)\s+)?"
+    r"(?:provider|therapist|clinician|counsel(?:or|lor)|physician|practitioner|doctor|rendering|attending|"
+    r"seen\s+by|treated\s+by|signed\s+by)(?:\s+name)?$"
 )
-
-#: A person and a credential, the credential set apart and written as credentials are, in capitals
-#: (``providers.NAME_CRED`` reads case-blind, so "Emergency Department Record" ends in "RD" there).
-_PERSON = re.compile(rf"^(?P<name>{PR.NAME}?),?\s+(?:{PR.CRED})\.?$")
+_FIELD = re.compile(r"^(?P<label>[A-Za-z][A-Za-z .'/&-]{0,40}?)\s*:\s*(?P<value>\S.*)$")
+_PERSON = re.compile(rf"^(?P<name>{PR.NAME}?)(?:,?\s+(?:{PR.CRED})\.?)?$")
 _SPLIT = re.compile(r"\s{2,}|\t|\s[|•·]\s")
-_PART = re.compile(r"\s*,\s*")
+_WORD = re.compile(r"[A-Za-z][A-Za-z'&-]*")
+
+
+def lowercase_words(pages: Iterable[str]) -> set[str]:
+    """Every word ``pages`` print in lowercase: the job's ordinary vocabulary, against which a name is proper."""
+    return {w for p in pages for w in _WORD.findall(p or "") if w.islower()}
 
 
 def _clean(text: str) -> str:
-    return " ".join(text.split()).strip(" -:;,.|")
+    return " ".join(text.split()).strip(" -:;,.|()")
 
 
-def _facility(part: str) -> str | None:
-    """``part`` when it reads as a facility's name, else None."""
-    words = part.split()
-    if not 2 <= len(words) <= MAX_WORDS or re.search(r"\d", part) or not PR.FACILITY_WORD.search(part):
+def _proper(word: str, lower: set[str]) -> bool:
+    return len(word) >= 2 and word[0].isupper() and word.casefold() not in lower
+
+
+def _name(text: str, lower: set[str], person_only: bool = False) -> str | None:
+    """``text`` as a name when it is one by the module's test, else None."""
+    name = _clean(text)
+    words = _WORD.findall(name)
+    if not 2 <= len(words) <= MAX_WORDS or re.search(r"\d", name):
         return None
-    proper = [w for w in re.findall(r"[A-Za-z][A-Za-z'&-]*", part)
-              if w[0].isupper() and not PR.FACILITY_WORD.fullmatch(w) and w.casefold() not in DOC_WORDS]  # fmt: skip
-    if not proper or any(w[0].islower() and w.casefold() not in DOC_WORDS for w in words):
-        return None
-    return part
+    if person_only:
+        m = _PERSON.match(name)
+        person = _WORD.findall(m["name"]) if m else []
+        ok = 2 <= len(person) <= 4 and all(w[0].isupper() and not w.isupper() and _proper(w, lower) for w in person)
+        return name if ok else None
+    return name if any(_proper(w, lower) for w in words) else None
 
 
-def _from_segment(segment: str) -> set[str]:
-    seg = _clean(segment)
-    if not seg:
-        return set()
-    m = _PERSON.match(seg)
-    if m:
-        person = _clean(m["name"])
-        words = re.findall(r"[A-Za-z]+", person)
-        if 2 <= len(words) <= 4 and not any(PR.FACILITY_WORD.fullmatch(w) or w.casefold() in DOC_WORDS for w in words):
-            return {seg, person}
-    out = set()
-    for part in _PART.split(seg):
-        hit = _facility(_clean(part))
-        if hit:
-            out.add(hit)
+def _contact(text: str) -> bool:
+    return any(c.startswith(("phone:", "address:")) for c in PM.contacts(text))
+
+
+def _before_contact(line: str) -> str:
+    """The part of a letterhead line before its address or phone."""
+    m = re.search(r"\(?\b\d", line)
+    return line[: m.start()] if m else line
+
+
+def _from_line(line: str, after: str, lower: set[str]) -> set[str]:
+    out: set[str] = set()
+    for segment in _SPLIT.split(line):
+        seg = _clean(segment)
+        field = _FIELD.match(seg)
+        if field:
+            if PROVIDER_LABEL.match(_clean(field["label"])):
+                got = _name(field["value"], lower)
+                out |= {got} if got else set()
+            continue  # any other "Label: value" is a form's field, never a name
+        bare = _name(seg, lower, person_only=True)
+        if bare and _clean(segment) == _clean(line):
+            out.add(bare)
+    if not _FIELD.match(_clean(line)) and (_contact(line) or _contact(after)):
+        for part in re.split(r"\s*,\s*", _before_contact(line)):
+            got = _name(part, lower)
+            out |= {got} if got else set()
     return out
 
 
-def names(pages: Iterable[str]) -> set[str]:
-    """The provider names printed at the head of ``pages`` (the module's rule)."""
+def names(pages: Iterable[str], lower: set[str]) -> set[str]:
+    """The provider names ``pages`` print at their heads as their source (the module's rule)."""
     out: set[str] = set()
     for page in pages:
-        lines = [ln for ln in (page or "").splitlines() if ln.strip()][:HEAD_LINES]
-        for line in lines:
-            for segment in _SPLIT.split(line):
-                out |= _from_segment(segment)
+        lines = [ln for ln in (page or "").splitlines() if ln.strip()][: HEAD_LINES + 1]
+        for i, line in enumerate(lines[:HEAD_LINES]):
+            out |= _from_line(line, lines[i + 1] if i + 1 < len(lines) else "", lower)
     return out
 
 
-__all__ = ["DOC_WORDS", "HEAD_LINES", "MAX_WORDS", "names"]
+__all__ = ["HEAD_LINES", "MAX_WORDS", "PROVIDER_LABEL", "lowercase_words", "names"]
