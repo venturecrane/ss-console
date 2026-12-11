@@ -14,6 +14,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import yaml
+
 FINISHER = Path(__file__).resolve().parents[1]
 CANDIDATES = FINISHER / "candidates.py"
 NOW = "2031-03-04T12:00:00Z"
@@ -127,10 +129,13 @@ def test_a_workspace_without_the_kind_switched_on_is_offered_nothing_for_the_lan
     assert _candidates(tmp_path, ROWS, ["medical_chronology", "negotiation_offers"]) == []
 
 
-def test_no_workspace_has_the_demand_switched_on() -> None:
-    """The switch is a separate change the seat monitor clears; this one ships dark."""
+def test_a_workspace_that_takes_the_demand_has_the_seat_route_closed() -> None:
+    """Switched on for a firm only with the seat's old demand route closed to the workspace (2026-12-11)."""
     workspaces = json.loads((FINISHER.parent / "workspaces.json").read_text())["workspaces"]
     on = [
         name for name, ws in workspaces.items() if KIND in ((ws or {}).get("workrunner") or {}).get("enabled_kinds", [])
     ]
-    assert on == []
+    for name in on:
+        doc = yaml.safe_load((FINISHER.parents[1] / "customers" / name / "lane-proofs.yaml").read_text()) or {}
+        taken = {str(r.get("key")): str(r.get("taken_by") or "") for r in doc.get("revoked") or []}
+        assert taken.get("demand-letter-drafter") == "workrunner", name
