@@ -857,7 +857,7 @@
       "refused/ascii": "raise MsGraphBrokerUnavailable connects=1"
      },
      "calls": [
-      "operator/hermes-smd-overlay/shared/msgraph_broker.py:378 broker_socket.request(socket_path, payload, timeout=timeout, lone_surrogates=\"raise\")"
+      "operator/hermes-smd-overlay/shared/msgraph_broker.py:385 broker_socket.request(socket_path, payload, timeout=timeout, lone_surrogates=\"raise\")"
      ],
      "file": "operator/hermes-smd-overlay/shared/msgraph_broker.py",
      "kind": "function",
@@ -3722,7 +3722,7 @@
       "yaml-syntax-error": "return empty:dict fd0eecc3dff2f4d8 reads=1"
      },
      "calls": [
-      "operator/bin/work-health.py:100 seat_config.load(CUSTOMERS / slug / \"customer.yaml\", encoding=\"utf-8\", on_missing=\"raise\")"
+      "operator/bin/work-health.py:101 seat_config.load(CUSTOMERS / slug / \"customer.yaml\", encoding=\"utf-8\", on_missing=\"raise\")"
      ],
      "file": "operator/bin/work-health.py",
      "kind": "function",
@@ -4724,6 +4724,7 @@
       "scope.email_folders_visible",
       "scope.email_folders_visible.[]",
       "scope.email_keyword_blocks",
+      "scope.note_recipients",
       "scope.outbound_roster",
       "scope.staff_send_as",
       "scope.trust_ceiling",
@@ -4887,6 +4888,7 @@
       "scope.email_folders_visible",
       "scope.email_folders_visible.[]",
       "scope.email_keyword_blocks",
+      "scope.note_recipients",
       "scope.outbound_roster",
       "scope.staff_send_as",
       "scope.trust_ceiling",
@@ -5145,6 +5147,7 @@
       "scope.email_folders_visible",
       "scope.email_folders_visible.[]",
       "scope.email_keyword_blocks",
+      "scope.note_recipients",
       "scope.outbound_roster",
       "scope.staff_send_as",
       "scope.trust_ceiling",
@@ -5239,7 +5242,7 @@
       "yaml-syntax-error": "return empty:dict fd0eecc3dff2f4d8 reads=1"
      },
      "calls": [
-      "operator/hermes-smd-overlay/plugins/hermes-smd-reply/__init__.py:1001 seat_config.load(_YAML_PATH, encoding=\"utf-8\", on_missing=\"raise\")"
+      "operator/hermes-smd-overlay/plugins/hermes-smd-reply/__init__.py:1008 seat_config.load(_YAML_PATH, encoding=\"utf-8\", on_missing=\"raise\")"
      ],
      "file": "operator/hermes-smd-overlay/plugins/hermes-smd-reply/__init__.py",
      "kind": "function",
@@ -5785,6 +5788,7 @@
       "scope.email_folders_visible",
       "scope.email_folders_visible.[]",
       "scope.email_keyword_blocks",
+      "scope.note_recipients",
       "scope.outbound_roster",
       "scope.staff_send_as",
       "scope.trust_ceiling",
@@ -6023,7 +6027,7 @@
       "yaml-syntax-error": "return none 74234e98afe7498f reads=1"
      },
      "calls": [
-      "operator/runners/jobs/jobs/records_lane.py:165 seat_config.parse(fh)"
+      "operator/runners/jobs/jobs/records_lane.py:170 seat_config.parse(fh)"
      ],
      "file": "operator/runners/jobs/jobs/records_lane.py",
      "kind": "function",
@@ -7452,7 +7456,7 @@
       "yaml-syntax-error": "return none 74234e98afe7498f reads=1"
      },
      "calls": [
-      "operator/workspace_broker/note_verbs.py:170 seat_config.load(Path(str(customer_path)), encoding=\"utf-8\", on_missing=\"raise\")"
+      "operator/workspace_broker/note_verbs.py:184 seat_config.load(Path(str(customer_path)), encoding=\"utf-8\", on_missing=\"raise\")"
      ],
      "file": "operator/workspace_broker/note_verbs.py",
      "kind": "function",
@@ -7474,7 +7478,9 @@
       "personas.[]",
       "personas.[].skills",
       "personas.[].skills.[]",
-      "personas.[].skills.[].name"
+      "personas.[].skills.[].name",
+      "scope",
+      "scope.note_recipients"
      ],
      "status": "executable",
      "symbol": "note_recipients",
@@ -7483,7 +7489,7 @@
     {
      "behaviour": {
       "block-malformed": "return value:SeatFacts 323a1db4aa7d02a8 reads=1",
-      "block-malformed-deep": "return value:SeatFacts 323a1db4aa7d02a8 reads=1",
+      "block-malformed-deep": "return value:SeatFacts 571eb5ca1a7aec8b reads=1",
       "block-missing": "return value:SeatFacts 323a1db4aa7d02a8 reads=1",
       "empty": "return value:SeatFacts 323a1db4aa7d02a8 reads=1",
       "good": "return value:SeatFacts 2635b69a6a17c51d reads=1",
@@ -7541,6 +7547,7 @@
       "scope.admins",
       "scope.device_senders",
       "scope.inbound_allow_from",
+      "scope.note_recipients",
       "scope.outbound_roster",
       "scope.rule_requests_to",
       "scope.staff_send_as",
@@ -7622,7 +7629,7 @@
       "yaml-syntax-error": "raise ParserError reads=1"
      },
      "calls": [
-      "operator/workspace_broker/records_verbs.py:118 seat_config.load(Path(path), encoding=\"utf-8\", on_missing=\"raise\")"
+      "operator/workspace_broker/records_verbs.py:129 seat_config.load(Path(path), encoding=\"utf-8\", on_missing=\"raise\")"
      ],
      "file": "operator/workspace_broker/records_verbs.py",
      "kind": "function",
@@ -7987,7 +7994,7 @@
       "name": "CUSTOMER_SLUG"
      },
      "calls": [
-      "operator/hermes-smd-overlay/config_applier/__main__.py:326 _require_env(_ENV_SLUG)"
+      "operator/hermes-smd-overlay/config_applier/__main__.py:342 _require_env(_ENV_SLUG)"
      ],
      "file": "operator/hermes-smd-overlay/config_applier/__main__.py",
      "kind": "function",
@@ -8381,7 +8388,7 @@
       "whitespace": "return value:HeartbeatEmitter 0737ea95319900a2"
      },
      "calls": [
-      "operator/hermes-smd-overlay/shared/heartbeat.py:2677 seat_config.slug(on_missing=\"none\", alternate=\"first\")"
+      "operator/hermes-smd-overlay/shared/heartbeat.py:2670 seat_config.slug(on_missing=\"none\", alternate=\"first\")"
      ],
      "file": "operator/hermes-smd-overlay/shared/heartbeat.py",
      "kind": "function",
@@ -8721,7 +8728,7 @@
       "name": "CUSTOMER_SLUG"
      },
      "calls": [
-      "operator/runners/jobs/jobs/daemon.py:695 _require(\"CUSTOMER_SLUG\")"
+      "operator/runners/jobs/jobs/daemon.py:696 _require(\"CUSTOMER_SLUG\")"
      ],
      "file": "operator/runners/jobs/jobs/daemon.py",
      "kind": "function",
