@@ -29,12 +29,15 @@ deleted file, or one whose extension changed, is held.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from pathlib import Path
 from typing import Any, Callable
 
-from ...filing import full_name
+from records_contract import file_marks
+
+from ...filing import full_name, marked, ready_file
 from ...proof.readback import READBACK_PAUSE_SECONDS, remote_sha
 from ..outcome import DraftingFailed, DraftingHold
 from ..paper import fingerprint
@@ -45,6 +48,22 @@ ORDER = ("draft", "attorney_notes")
 TRIES = 16
 PAUSE_SECONDS = READBACK_PAUSE_SECONDS
 SHORT = "stage_unfinished: file: a new version did not read back as ours after its retries"
+
+
+def _ready(p: dict[str, Any], log: Callable[[str], None]) -> dict[str, Any]:
+    """The plan entry with its file made ready (``filing.ready_file``: no mark of ours code can fix) and its
+    hash taken from those bytes. A mark code cannot scrub stops it before anything is written over. The same
+    every attempt, so a resume compares the same hash."""
+    blob = ready_file(Path(p["local_path"]))
+    if marked([{"name": p["name"], "local_path": p["local_path"]}], log):
+        raise DraftingFailed(
+            f"{file_marks.CODE}: the new version of the {p['role']} carries a mark of ours; nothing was written over"
+        )
+    return {**p, "sha256": hashlib.sha256(blob).hexdigest(), "bytes": len(blob)}
+
+
+def _order(p: dict[str, Any]) -> int:
+    return ORDER.index(p["role"]) if p["role"] in ORDER else len(ORDER)
 
 
 def _meta(seat: Any, matter_id: str, file_id: str) -> dict[str, Any]:
@@ -128,7 +147,7 @@ def file_versions(
 
     scratch = data / "readback"
     proven: list[dict[str, Any]] = []
-    for p in sorted(plan, key=lambda x: ORDER.index(x["role"]) if x["role"] in ORDER else len(ORDER)):
+    for p in [_ready(x, log) for x in sorted(plan, key=_order)]:  # every file ready, or none sent
         # A set revision files several drafts: each is its own entry, by ``key``.
         rec = state.setdefault(str(p.get("key") or p["role"]), {})
         fid = str(p["file_id"])

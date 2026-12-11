@@ -9,6 +9,12 @@ the note beside the filed documents.
   "xml:space"). A real propounded set showed 129 such paragraphs (2026-12-07): the drafter had written the
   file's XML as text. Read from word/document.xml with the standard library: the pack may not import
   python-docx, and the step process has no promise of it (only the walled agent's python does).
+- ``internal_mark_in_file``: a Word file that carries a mark of ours, in the form our own writers make it
+  (records_contract.file_marks: our domain or handles anywhere, the old "SMD" head of a style's or a drawn
+  shape's name, a property our writers fill), that code cannot scrub. The firm's own ids and names are never
+  read as ours. What code can scrub (the properties, a shape's name in DrawingML and VML, the role styles' old
+  names) is scrubbed before filing (``job.py``), never sent back. An id in the words is ``internal_id_in_text``'s.
+  A real brief carried "SMD Pleading Line Numbers" as its box's name (2026-12-09).
 - ``format_differs``: a drafted paragraph whose line spacing, or a heading whose underline, is none the firm's
   base and examples use for the same role (format_check.py). The attorney sent back the first live responses
   for both (2026-12-09).
@@ -29,8 +35,17 @@ import re
 import zipfile
 from typing import Any
 
+from records_contract import file_marks
+
 #: Code's findings that keep a draft from being filed when the one revision leaves them.
-HOLD = ("exhibit_not_made", "markup_in_text", "placeholder_in_paper", "format_differs", "internal_id_in_text")
+HOLD = (
+    "exhibit_not_made",
+    "markup_in_text",
+    "placeholder_in_paper",
+    "format_differs",
+    "internal_id_in_text",
+    file_marks.CODE,
+)
 #: Visible text that is Word's markup, as python-docx would read it, once or twice escaped.
 MARKUP = ("<w:", "</w:", "&lt;w:", "&lt;/w:", "xml:space")
 _RUN_TEXT = re.compile(r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>")
@@ -49,6 +64,11 @@ ID_SAY = (
 MARKUP_SAY = (
     "The document shows Word markup (text such as <w:t> or xml:space) as visible words. Build the Word file "
     "with python-docx and put plain text in its paragraphs and table cells; never write the file's XML as text."
+)
+MARK_SAY = (
+    "The Word file carries a mark of ours: {marks}. Build it with no mark of ours anywhere in it: never SMD, our "
+    "domain, our tools or an internal id, in the text, a header, a field, or the name of a style, shape or "
+    "bookmark. Name each style and shape plainly, as the firm would."
 )
 COUNT_SAY = (
     "The request asks for at least {asked} requests and this set has {written}. Write the set to the count "
@@ -94,6 +114,28 @@ def count_findings(listed: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if asked is not None and (written is None or written < asked):
             say = COUNT_SAY.format(asked=asked, written=written if written is not None else "no stated count")
             out.append({"file": d["file"], "request": None, "code": "count_short", "rule": None, "say": say})
+    return out
+
+
+def mark_findings(
+    documents: list[dict[str, Any]],
+    read: Any,
+    layout: file_marks.Layout | None = None,
+    said: frozenset[str] = frozenset(),
+) -> list[dict[str, Any]]:
+    """One finding per made Word file or workbook that keeps a mark of ours code cannot scrub; ``read(ref)``
+    gives its bytes. ``layout``: the job's own layout record, so a matter file laid out as "<id> <name>" is
+    held exactly as it was laid. An id in the words of a file in ``said`` (``id_findings`` already named
+    it) is said once, there; a ULID or a checksum in the words is always ``id_findings``' own."""
+    out = []
+    for d in documents:
+        left = file_marks.left_after_scrub(read(d), layout) if file_marks.is_office(str(d.get("name", ""))) else []
+        laid = (layout.laid | layout.file_ids) if layout is not None else frozenset()
+        left = [m for m in left if m.where != "text" or (m.found in laid and d["name"] not in said)]
+        if left:
+            marks = "; ".join(m.line() for m in left[:3])
+            say = MARK_SAY.format(marks=marks)
+            out.append({"file": d["name"], "request": None, "code": file_marks.CODE, "rule": None, "say": say})
     return out
 
 

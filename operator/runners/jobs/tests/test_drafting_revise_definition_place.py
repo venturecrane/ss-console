@@ -25,6 +25,7 @@ from test_drafting_revise_propounded_paper import _add_client, _kit_seat, _parts
 from test_drafting_revise_propounded_run import NAMES, SROG, _run
 from test_drafting_revise_propounded_run import world  # noqa: F401 - the seat fixture the job tests share
 
+from jobs import filing
 from jobs.drafting import paper_profiles
 from jobs.drafting.paper import blocks, learn, ops as paper_ops
 from jobs.drafting.paper.carry import Refused
@@ -461,4 +462,4 @@ def test_a_firm_with_a_profile_files_the_paper_writers_set(world, monkeypatch: p
     ops = json.loads((d / ppr.OPS_FILE).read_text())
     (world / "f.docx").write_bytes(filed)
     ppr.render(world / "f.docx", ops, prof, world / "want.docx")
-    assert _parts(seat.files["file-0001"][-1]) == _parts((world / "want.docx").read_bytes())
+    assert _parts(seat.files["file-0001"][-1]) == _parts(filing.ready_bytes((world / "want.docx").read_bytes()))
