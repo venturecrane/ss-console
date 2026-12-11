@@ -309,6 +309,7 @@ codes:
       figure_unclear,
       roster_unreadable,
       library_unavailable,
+      example_needed,
       batch_pending,
       filing_refused,
       upload_unfinished,

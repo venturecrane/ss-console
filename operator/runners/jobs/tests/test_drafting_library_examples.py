@@ -347,7 +347,9 @@ def test_stocking_an_untyped_example_of_a_kind_with_no_set_types_is_made():
     assert made is not None and made.set_type is None
 
 
-@pytest.mark.parametrize("kind", ["demand_letter.pre_suit", "demand_letter"])
+# A demand's example is its variant's own since 2026-12-09 (test_demand_firm_example_format.py); a
+# demand with no variant, or a plain letter, still takes none.
+@pytest.mark.parametrize("kind", ["letter", "demand_letter"])
 def test_stocking_refuses_an_example_of_a_kind_nothing_drafts_from(kind, tmp_path, monkeypatch):
     assert stock.example_made(kind, _paper("filed"), None)[1]["code"] == "kind_has_no_examples"
     paper = tmp_path / "d.docx"
