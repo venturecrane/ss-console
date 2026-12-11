@@ -100,10 +100,12 @@ def test_every_document_kind_says_in_its_own_data_which_rule_holds_it() -> None:
     assert format_strict.held(KINDS / "discovery_set")  # sets stay on the rule #4515 put them on
 
 
-def test_a_kind_with_no_example_fixture_keeps_the_format_check_alone() -> None:
+def test_a_kind_that_names_no_example_keeps_the_format_check_alone() -> None:
+    """Briefs and outlines have no example fixture; memos have, and name none by decision (their format.toml):
+    the firm's own memos differ from each other under strict.py's rule (proof 3 of #4523)."""
+    assert set(DOCUMENT_KINDS) - set(HELD) == {"depo_outline", "legal_memo", "mediation_brief"}
     for kind in set(DOCUMENT_KINDS) - set(HELD):
         assert format_strict.examples_named(KINDS / kind) == ()
-        assert not [p for p in (FIXTURES / kind).glob("*.xml") if p.name != "draft.xml"], kind
 
 
 @pytest.mark.parametrize("kind", HELD)
@@ -298,3 +300,46 @@ def test_a_split_within_the_kind_asked_for_still_holds_before_any_spend(tmp_path
     split = [SROG_1, _typed("SPECIAL INTERROGATORY", 4, rpr="<w:rPr><w:b/></w:rPr>"), RFA_BOLD_1]
     found = _library(tmp_path, "Please draft special interrogatories.", split)
     assert isinstance(found, job.NeedHelp) and found.stop_code == format_check.UNSETTLED
+
+
+# -- d01's shape (proof 3 of #4523): body paragraphs no firm paragraph matches run for run --------------------
+
+_RESP_SINGLE = '<w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr>'
+_RESP_DOUBLE = '<w:pPr><w:spacing w:line="480" w:lineRule="auto"/><w:ind w:firstLine="720"/></w:pPr>'
+_RESP_HEAD = '<w:pPr><w:spacing w:line="480" w:lineRule="auto"/></w:pPr>'
+
+
+def _r(text: str, r_pr: str = "") -> str:
+    return f'<w:r>{r_pr}<w:t xml:space="preserve">{text}</w:t></w:r>'
+
+
+def _responses(body_p_pr: str, body_runs: Any, n: int) -> bytes:
+    """Responses: a single spaced caption line, a preliminary statement of ``n`` body paragraphs, two items."""
+    body = f"<w:p>{_RESP_SINGLE}{_r('Lee Park, Esq. (SBN 000001)')}</w:p>"
+    body += f"<w:p>{_RESP_HEAD}{_r('PRELIMINARY STATEMENT', _U)}</w:p>"
+    body += "".join(f"<w:p>{body_p_pr}{''.join(body_runs(k))}</w:p>" for k in range(n))
+    for i in (1, 2):
+        body += f"<w:p>{_RESP_HEAD}{_r(f'SPECIAL INTERROGATORY NO. {i}:', _U)}</w:p><w:p>{_RESP_DOUBLE}{_r(f'State item {i}.')}</w:p>"
+        body += f"<w:p>{_RESP_HEAD}{_r(f'RESPONSE TO SPECIAL INTERROGATORY NO. {i}:', _U)}</w:p>"
+        body += f"<w:p>{_RESP_DOUBLE}{_r('Responding Party answers.')}</w:p>"
+    return _docx(body + f"<w:p>{_RESP_SINGLE}{_r('DATED: December 1, 2026')}</w:p>")
+
+
+def test_body_paragraphs_with_a_run_split_unlike_the_firms_meet_both_checks_after_the_writer() -> None:
+    """The firm's body paragraphs carry a bold lead-in and a plain run; the draft's carry one plain run, single
+    spaced like the caption, so strict.py's rule passes them and the format check holds them. The writer
+    copied nothing before (no firm body paragraph matches run for run): now the role's settled paragraph
+    formatting, each run keeping a format the firm uses with it."""
+    example = _responses(
+        _RESP_DOUBLE, lambda k: [_r("Responding Party ", "<w:rPr><w:b/></w:rPr>"), _r(f"objects to point {k}.")], 3
+    )
+    draft = _responses(_RESP_SINGLE, lambda k: [_r(f"Responding Party objects to point {k}.")], 10)
+    lib, firm = format_strict.library([example]), format_check.firm_uses([example])
+    assert format_strict.offenders(draft, lib.ref)[0] == {}
+    assert [f["say"].split(" under ")[0] for f in format_check.findings("R.docx", draft, firm)] == [
+        "The body paragraphs"
+    ]
+    out = format_apply.apply(draft, firm, lib)
+    assert format_strict.offenders(out, lib.ref)[0] == {}
+    assert format_check.findings("R.docx", out, firm) == []
+    assert _texts(out) == _texts(draft)

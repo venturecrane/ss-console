@@ -587,7 +587,7 @@ def _settled_in(entry: Entry, fc_role: str, firm: fc.Firm) -> bool:
 
 
 def _by_role(
-    root: ElementTree.Element, names: dict[str, str], styles: fc.Styles, lib: Library, mine: fn.Numbering
+    root: ElementTree.Element, names: dict[str, str], styles: fc.Styles, lib: Library, numbering: fn.Numbering
 ) -> bool:
     """Where the format check would still hold the draft (a role spaced or underlined unlike what the firm's
     examples settle, format_check.off), each paragraph it reads there copied again from a firm paragraph of
@@ -614,6 +614,49 @@ def _by_role(
             mine = (role(p), fc_role, id(p) in tables)
             found = _choose(p, rprs, mine, lib, styles, lambda e, r=fc_role: _settled_in(e, r, lib.firm))
             if found is not None:
-                _copy(p, runs, *found, mine)
+                _copy(p, runs, *found, numbering)
                 changed = True
+            elif RUN_SET in DEPARTURES:
+                changed |= _copy_layout(p, runs, rprs, mine, lib, styles, fc_role, numbering)
     return changed
+
+
+def _copy_layout(
+    p: ElementTree.Element,
+    runs: list[ElementTree.Element],
+    rprs: list[str],
+    mine: tuple[str, str | None, bool],
+    lib: Library,
+    styles: fc.Styles,
+    fc_role: str,
+    numbering: fn.Numbering,
+) -> bool:
+    """A paragraph no firm paragraph of its role matches run for run (proof 3 of #4523: the firm's body
+    paragraphs carry a bold lead-in and a plain run, the draft's one plain run, so ``_choose`` found none and the
+    check held 9 to 13 body paragraphs of 13 drafts): the role's settled paragraph formatting copied, and each
+    word run keeping a format the firm uses with that paragraph formatting, else taking its usual one. Under
+    ``run_formats_as_set`` the result is the firm's by construction. True when copied."""
+    fits_role = [
+        e
+        for e in lib.entries
+        if _settled_in(e, fc_role, lib.firm)
+        and e.sig[2] == page_break(p)
+        and e.in_table == mine[2]
+        and (e.sig[1] or not runs)
+        and _usable(e, styles)
+    ]
+    if not fits_role:
+        return False
+    entry = max(fits_role, key=lambda e: e.count)
+    used = _formats_with(lib, entry.sig[0])
+    _copy_p_pr(p, entry.p_pr)
+    fn.remap(p.find(f"{_W}pPr"), entry.lists, numbering)
+    for r, value in zip(runs, rprs, strict=True):
+        if value not in used:
+            _copy_r_pr(r, entry.r_pr.get(entry.usual))
+    return True
+
+
+def _formats_with(lib: Library, p_pr: str) -> set[str]:
+    """Every run format the firm's examples use with this paragraph formatting."""
+    return {s for e in lib.entries if e.sig[0] == p_pr for s in e.sig[1]}
