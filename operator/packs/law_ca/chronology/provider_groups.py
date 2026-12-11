@@ -194,7 +194,8 @@ def checked(
       two different providers (``_split_justified``).
     * A refused group's files keep code's first pass."""
     groups = proposed.get("groups") if isinstance(proposed, dict) else None
-    together = [{f for f, p in first.items() if p == q} for q in set(first.values())]
+    # Unattributed Records is the absence of a merge: never a group code made, never a floor.
+    together = [{f for f, p in first.items() if p == q} for q in set(first.values()) if q != EX.UNATTRIBUTED]
     out = dict(first)
     verdicts: list[dict[str, Any]] = []
     taken: set[str] = set()
@@ -210,10 +211,23 @@ def checked(
         elif not printed_name(name, files, text_of):
             why = "its name is not printed on its files' pages"
         elif len(files) > 1 and not any(set(files) <= t for t in together):
-            bad = next((m["file"] for m in members if not _verified(m, page_text)), None)
-            if bad is not None:
-                why = f"evidence for {bad} is not printed on the page it names"
-            elif _system_line(members, text_of, [f for f in first if f not in files]):
+            # A file whose evidence is not printed on the page it names is refused alone; the rest stay, each
+            # on its own evidence (one unverifiable string sent a whole group back, 2026-12-10).
+            # A member code's first pass already put with another member is vouched for by that merge.
+            def vouched(f: str) -> bool:
+                return first[f] != EX.UNATTRIBUTED and any(o != f and first[o] == first[f] for o in files)
+
+            dropped = [str(m["file"]) for m in members if not vouched(str(m["file"])) and not _verified(m, page_text)]
+            if dropped:
+                verdicts.append({"name": name, "files": dropped, "accepted": False,
+                                 "why": "evidence not printed on the page it names"})  # fmt: skip
+                members = [m for m in members if str(m["file"]) not in dropped]
+                files = [f for f in files if f not in dropped]
+            if not files:
+                why = "no member's evidence is printed on the page it names"
+            elif not printed_name(name, files, text_of):
+                why = "its name is not printed on its files' pages"
+            elif len(files) > 1 and _system_line(members, text_of, [f for f in first if f not in files]):
                 why = "joined only by a phone printed on another provider's pages"
         if not why:
             taken.update(files)
@@ -301,19 +315,29 @@ def group_step(ctx: Ctx) -> Outcome:
     folder = Path(str(ctx.read("records", {"matter": str(ctx.inputs()["matter"])})["path"]))
     by_page = {p["file"] + "#" + str(p["page"]): p for f in ctx.result_of("pages")["inventory"] for p in f["pages"]}
 
+    labels = ctx.result_of("labels")["labels"]
+
     def page_text(file: str, page: int) -> str:
+        """A page as the labels step read it: its text (a transcription for an image-only page) and the facility
+        its label names; a page the labels step did not read, its text layer."""
         k = pages.key(file, page)
+        label = str((labels.get(k) or {}).get("facility") or "")
         if k in texts:
-            return texts[k]
+            return f"{texts[k]}\n{label}"
         raw = by_page.get(k)
         page_obj = pages.from_json(raw) if raw else None
-        return pages.text(folder, page_obj) if page_obj and page_obj.has_text else ""
+        return (pages.text(folder, page_obj) if page_obj and page_obj.has_text else "") + f"\n{label}"
 
     cited = {str(c["file"]): sorted({int(x["page"]) for r in rows for x in r["cites"] if x["file"] == c["file"]})
              for r in rows for c in r["cites"]}  # fmt: skip
+    every_page = {}
+    for k in [*texts, *labels]:
+        f, _, pg = k.rpartition("#")
+        every_page.setdefault(f, set()).add(int(pg))
 
     def text_of(file: str) -> str:
-        return "\n".join(page_text(file, pg) for pg in cited.get(file, []))
+        """Every page of a file the labels step read (any page label or transcription), and its cited pages."""
+        return "\n".join(page_text(file, pg) for pg in sorted(every_page.get(file, set()) | set(cited.get(file, []))))
 
     aliases = ctx.inputs().get("provider_aliases") or []
     canon = PR.Canon(aliases, "", str(ctx.inputs().get("provider_suffix") or ""))

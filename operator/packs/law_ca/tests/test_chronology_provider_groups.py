@@ -62,7 +62,8 @@ def test_evidence_not_printed_on_the_page_it_names_is_refused_and_the_files_stay
     ]}]}  # fmt: skip
     got, verdicts = PG.checked(proposed, FIRST, page_text, text_of)
     assert got["SVO notes.pdf"] == "SVO" and got["Ortho visit.pdf"] == "Saguaro Valley Orthopedics"
-    assert verdicts[0]["accepted"] is False and "SVO notes.pdf" in verdicts[0]["why"]
+    assert verdicts[0] == {"name": "Saguaro Valley Orthopedics", "files": ["SVO notes.pdf"], "accepted": False,
+                           "why": "evidence not printed on the page it names"}  # fmt: skip
 
 
 def test_a_join_on_a_system_wide_phone_line_is_refused() -> None:
@@ -208,3 +209,71 @@ def test_the_group_step_records_the_level_and_its_counts(tmp_path: Path) -> None
     assert s.run(ctx)[0] == "file"
     assert ctx.results["group"]["level"] == {"level": "system", "lists": 0, "system_rows": 0, "facility_rows": 0}
     assert json.loads(ctx.given["group"]["groups_in.json"])["group_level"] == "system"
+
+
+# -- the rerun at 00b92b614 (2026-12-10) ------------------------------------------------------------------------
+
+LOOSE = {"Clinic C.pdf": "Clinic C", "U1.pdf": "Unattributed Records", "U2.pdf": "Unattributed Records"}
+LOOSE_PAGES = {
+    ("Clinic C.pdf", 1): "Clinic C, 12 W Elm Street.",
+    ("U1.pdf", 1): "Follow-up. Clinic C, 12 W Elm Street.",
+    ("U2.pdf", 1): "A page no provider heads.",
+}
+
+
+def _lp(file: str, page: int) -> str:
+    return LOOSE_PAGES.get((file, page), "")
+
+
+def _lt(file: str) -> str:
+    return " ".join(t for (f, _p), t in LOOSE_PAGES.items() if f == file)
+
+
+def test_unattributed_records_is_never_a_floor() -> None:
+    # 201146 went from 7 exhibits to 6: an accepted agent group was undone because two unattributed files
+    # were taken for a group code had made.
+    proposed = {"groups": [{"name": "Clinic C", "files": [
+        {"file": "Clinic C.pdf", "evidence": [{"page": 1, "text": "Clinic C, 12 W Elm Street"}]},
+        {"file": "U1.pdf", "evidence": [{"page": 1, "text": "Clinic C, 12 W Elm Street"}]},
+    ]}]}  # fmt: skip
+    got, _v = PG.checked(proposed, LOOSE, _lp, _lt)
+    assert got == {"Clinic C.pdf": "Clinic C", "U1.pdf": "Clinic C", "U2.pdf": "Unattributed Records"}
+
+
+def test_one_unverifiable_member_is_refused_alone_and_the_rest_of_the_group_stands() -> None:
+    first = {"A.pdf": "Clinic C", "B.pdf": "Clinic C West", "Z.pdf": "Zed Imaging"}
+    pages = {("A.pdf", 1): "Clinic C letterhead. 12 W Elm Street.", ("B.pdf", 1): "Clinic C West, 12 W Elm Street.",
+             ("Z.pdf", 1): "Zed Imaging report."}  # fmt: skip
+    proposed = {"groups": [{"name": "Clinic C", "files": [
+        {"file": "A.pdf", "evidence": [{"page": 1, "text": "12 W Elm Street"}]},
+        {"file": "B.pdf", "evidence": [{"page": 1, "text": "12 W Elm Street"}]},
+        {"file": "Z.pdf", "evidence": [{"page": 1, "text": "Clinic C, 12 W Elm Street"}]},  # not on Z's page
+    ]}]}  # fmt: skip
+    got, verdicts = PG.checked(proposed, first, lambda f, p: pages.get((f, p), ""),
+                               lambda f: " ".join(t for (g, _p), t in pages.items() if g == f))  # fmt: skip
+    assert got == {"A.pdf": "Clinic C", "B.pdf": "Clinic C", "Z.pdf": "Zed Imaging"}
+    assert {"name": "Clinic C", "files": ["Z.pdf"], "accepted": False,
+            "why": "evidence not printed on the page it names"} in verdicts  # fmt: skip
+
+
+def test_a_name_on_a_page_label_counts_for_an_image_only_file(tmp_path: Path, monkeypatch: Any) -> None:
+    # A chiropractor's name was on two page labels and nowhere in the page text: the check read the text alone.
+    ctx = s.Ctx(tmp_path)
+    assert s.run(ctx, until="cite")[0] == "cite"
+    pt = [k for k in ctx.results["labels"]["labels"] if k.startswith("Palo_Verde_PT_Records.pdf#")]
+    for k in pt[:2]:
+        ctx.results["labels"]["labels"][k]["facility"] = "Desert Spine Chiropractic"
+    real = s.group_answer
+
+    def renamed(kept: dict[str, bytes]) -> dict[str, Any]:
+        got = real(kept)
+        for g in got["groups"]:
+            if any(f["file"] == "Palo_Verde_PT_Records.pdf" for f in g["files"]):
+                g["name"] = "Desert Spine Chiropractic"
+        return got
+
+    monkeypatch.setattr(s, "group_answer", renamed)
+    assert s.run(ctx)[0] == "file"
+    assert ctx.results["group"]["file_provider"]["Palo_Verde_PT_Records.pdf"] == "Desert Spine Chiropractic"
+    notes = s.text_of(s.filed(ctx, "Medical Chronology - Review Notes.docx"))
+    assert "One exhibit per health system, the level the firm's own exhibit lists use (0 lists" in notes

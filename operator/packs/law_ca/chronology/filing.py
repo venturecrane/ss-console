@@ -85,6 +85,8 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
         "not_read": ctx.result_of("pages")["not_read"],
         "words": ctx.result_of("pages")["words"],
         "duplicates": _duplicates(ctx.result_of("pages")),
+        # The level the exhibits were grouped at, counted from the firm's own exhibit lists (provider_groups.py).
+        "grouping": [ctx.result_of("group")["level"]] if ctx.result_of("group").get("level") else [],
     }
 
 
@@ -216,6 +218,7 @@ def file_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
             # Provider names merged as one provider, each with its rule and evidence (provider_merge.py).
             "provider_merges": ctx.result_of("group").get("code_merges") or [],
             "provider_groups": ctx.result_of("group").get("groups") or [],
+            "provider_level": ctx.result_of("group").get("level"),
             # The bar the chronology met before it was filed (measure.py): the delivery record carries it.
             "bar": finish.written(ctx)["bar"],
         }
