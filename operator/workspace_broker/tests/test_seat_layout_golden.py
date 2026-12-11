@@ -14,12 +14,10 @@ from types import ModuleType
 
 import pytest
 
-from workspace_broker import casefile_scheduled, casefile_verbs, litigation_intake, ops_close, records_verbs
+from workspace_broker import litigation_intake, ops_close, records_verbs
 
 #: Imported by name (never from a string), one per golden module.
-MODULES: dict[str, ModuleType] = {
-    m.__name__: m for m in (casefile_scheduled, casefile_verbs, litigation_intake, ops_close, records_verbs)
-}
+MODULES: dict[str, ModuleType] = {m.__name__: m for m in (litigation_intake, ops_close, records_verbs)}
 
 GOLDEN = json.loads((Path(__file__).parent / "fixtures" / "seat_layout_golden.json").read_text("utf-8"))
 
@@ -31,5 +29,5 @@ def test_a_module_default_is_the_literal_it_replaced(key: str) -> None:
 
 
 def test_the_golden_covers_every_migrated_default() -> None:
-    assert len(GOLDEN) == 5
+    assert len(GOLDEN) == 3
     assert sorted(MODULES) == sorted({k.split(":")[0] for k in GOLDEN})

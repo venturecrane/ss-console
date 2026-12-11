@@ -73,7 +73,18 @@ CHRONOLOGY = "medical_chronology"
 #: The kinds an example may be stocked for: the drafting kinds
 #: (``jobs/drafting/firm.CLASSES``) and the chronology the chronology job writes
 #: (``packs/law_ca/chronology``), each of which reads its kind's examples.
-EXAMPLE_KINDS = ("mediation_brief", "discovery_set", "discovery_response", "memo", "depo_outline", "medical_chronology")
+#: A demand's example is its variant's (2026-12-09): the demand job takes the
+#: letter's format from the firm's finished demand of that variant
+#: (``jobs/demand/library_pick.pick_example``), never from another variant's.
+EXAMPLE_KINDS = (
+    "mediation_brief",
+    "discovery_set",
+    "discovery_response",
+    "memo",
+    "depo_outline",
+    "medical_chronology",
+    *DEMAND_KINDS,
+)
 EXAMPLE = "example"
 
 

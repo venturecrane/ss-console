@@ -2,8 +2,6 @@
   "facts": {
     "claude-fable-5": {
       "firm validators (every problem, when this id is set at the key of a clean fixture)": {
-        "casefile:models.audit": [],
-        "casefile:models.read": [],
         "demand:models.audit": [],
         "demand:models.compose": [],
         "demand:models.digest": [],
@@ -46,8 +44,6 @@
     },
     "claude-fable-5-1": {
       "firm validators (every problem, when this id is set at the key of a clean fixture)": {
-        "casefile:models.audit": [],
-        "casefile:models.read": [],
         "demand:models.audit": [],
         "demand:models.compose": [],
         "demand:models.digest": [],
@@ -82,8 +78,6 @@
     },
     "claude-fable-5-2": {
       "firm validators (every problem, when this id is set at the key of a clean fixture)": {
-        "casefile:models.audit": [],
-        "casefile:models.read": [],
         "demand:models.audit": [],
         "demand:models.compose": [],
         "demand:models.digest": [],
@@ -118,8 +112,6 @@
     },
     "claude-haiku-4-5-20251001": {
       "firm validators (every problem, when this id is set at the key of a clean fixture)": {
-        "casefile:models.audit": [],
-        "casefile:models.read": [],
         "demand:models.audit": [],
         "demand:models.compose": [],
         "demand:models.digest": [],
@@ -170,8 +162,6 @@
     },
     "claude-haiku-5-5": {
       "firm validators (every problem, when this id is set at the key of a clean fixture)": {
-        "casefile:models.audit": [],
-        "casefile:models.read": [],
         "demand:models.audit": [],
         "demand:models.compose": [],
         "demand:models.digest": [],
@@ -222,8 +212,6 @@
     },
     "claude-mythos-5-1": {
       "firm validators (every problem, when this id is set at the key of a clean fixture)": {
-        "casefile:models.audit": [],
-        "casefile:models.read": [],
         "demand:models.audit": [],
         "demand:models.compose": [],
         "demand:models.digest": [],
@@ -268,8 +256,6 @@
     },
     "claude-opus-4-7": {
       "firm validators (every problem, when this id is set at the key of a clean fixture)": {
-        "casefile:models.audit": [],
-        "casefile:models.read": [],
         "demand:models.audit": [],
         "demand:models.compose": [],
         "demand:models.digest": [],
@@ -320,8 +306,6 @@
     },
     "claude-opus-4-8": {
       "firm validators (every problem, when this id is set at the key of a clean fixture)": {
-        "casefile:models.audit": [],
-        "casefile:models.read": [],
         "demand:models.audit": [],
         "demand:models.compose": [],
         "demand:models.digest": [],
@@ -372,8 +356,6 @@
     },
     "claude-opus-5": {
       "firm validators (every problem, when this id is set at the key of a clean fixture)": {
-        "casefile:models.audit": [],
-        "casefile:models.read": [],
         "demand:models.audit": [],
         "demand:models.compose": [],
         "demand:models.digest": [],
@@ -410,8 +392,6 @@
     },
     "claude-opus-5-5": {
       "firm validators (every problem, when this id is set at the key of a clean fixture)": {
-        "casefile:models.audit": [],
-        "casefile:models.read": [],
         "demand:models.audit": [],
         "demand:models.compose": [],
         "demand:models.digest": [],
@@ -452,8 +432,6 @@
     },
     "claude-sonnet-4-6": {
       "firm validators (every problem, when this id is set at the key of a clean fixture)": {
-        "casefile:models.audit": [],
-        "casefile:models.read": [],
         "demand:models.audit": [],
         "demand:models.compose": [],
         "demand:models.digest": [],
@@ -504,8 +482,6 @@
     },
     "claude-sonnet-5": {
       "firm validators (every problem, when this id is set at the key of a clean fixture)": {
-        "casefile:models.audit": [],
-        "casefile:models.read": [],
         "demand:models.audit": [],
         "demand:models.compose": [],
         "demand:models.digest": [],
@@ -542,8 +518,6 @@
     },
     "claude-sonnet-5-5": {
       "firm validators (every problem, when this id is set at the key of a clean fixture)": {
-        "casefile:models.audit": [],
-        "casefile:models.read": [],
         "demand:models.audit": [],
         "demand:models.compose": [],
         "demand:models.digest": [],
@@ -636,7 +610,7 @@
     "claude-sonnet-5": {
       "batch": false,
       "cases": {
-        "__set": ["casefile", "demand", "drafting", "litigation", "medchron", "medchron_update"]
+        "__set": ["demand", "drafting", "litigation", "medchron", "medchron_update"]
       },
       "max_tokens_max": 128000,
       "tool_choice_types": {

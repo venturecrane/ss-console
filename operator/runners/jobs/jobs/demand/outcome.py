@@ -33,6 +33,9 @@ NO_SIGNATURE = "no_signature"
 FIGURE_UNCLEAR = "figure_unclear"
 ROSTER_UNREADABLE = "roster_unreadable"
 LIBRARY_UNAVAILABLE = "library_unavailable"
+#: The firm's Document Library holds no finished demand of this variant to take
+#: the letter's format from (``library_pick.pick_example``): held before any spend.
+EXAMPLE_NEEDED = "example_needed"
 BATCH_PENDING = "batch_pending"
 FILING_REFUSED = "filing_refused"
 STAGE_UNFINISHED = "stage_unfinished"
@@ -59,6 +62,7 @@ REASON_CODES = (
     FIGURE_UNCLEAR,
     ROSTER_UNREADABLE,
     LIBRARY_UNAVAILABLE,
+    EXAMPLE_NEEDED,
     BATCH_PENDING,
     FILING_REFUSED,
     STAGE_UNFINISHED,

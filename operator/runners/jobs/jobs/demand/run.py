@@ -145,6 +145,8 @@ class DemandRun:
         self._repairs: dict[str, list[str]] = {}
         #: The reference file the demand is written in (``library_pick``), set with the format.
         self._reference: Path | None = None
+        #: The firm's own finished demand the letter's format is taken from (``library_pick.pick_example``).
+        self._example: Path | None = None
         self.vendor_factory = vendor_factory or vendor.from_env
 
     # ---- plumbing ------------------------------------------------------------------
@@ -440,7 +442,9 @@ class DemandRun:
             md = (self.data / FINAL).read_text(encoding="utf-8")
             client = crosscheck.matched_client(md, self._json("facts.json"), deliver.front_keys(self.firm))
             try:
-                path, end_lists, fmt_notes = deliver.render_demand(self.firm, md, out, client, self._reference)
+                path, end_lists, fmt_notes = deliver.render_demand(
+                    self.firm, md, out, client, self._reference, example=self._example
+                )
             except deliver.FormatRefused as exc:
                 raise DemandFailed(
                     oc.coded(oc.FORMAT_REFUSED, "the format check refused the demand file: ")

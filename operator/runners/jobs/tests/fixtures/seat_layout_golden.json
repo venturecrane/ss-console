@@ -1,6 +1,4 @@
 {
-  "jobs.casefile.book:DEFAULT_BROWSERS": "/opt/hermes/.playwright",
-  "jobs.casefile.firm:DEFAULT_DIR": "/var/lib/smd-config/casefile",
   "jobs.demand.firm:DEFAULT_DIR": "/var/lib/smd-config/demand",
   "jobs.drafting.firm:DEFAULT_DIR": "/var/lib/smd-config/drafting",
   "jobs.drafting.firm_rules:DEFAULT_DIR": "/var/lib/smd-config/specs",

@@ -3,7 +3,7 @@ amendment 4). A staff member's email asked for named records on a matter; the
 Operator's turn queued this job (``records_job_submit``) and said one fixed
 sentence. Nothing else in a turn touches the records.
 
-The case file lane's shape (it subclasses ``DraftingLane`` for the loop, the
+The litigation lane's shape (it subclasses ``DraftingLane`` for the loop, the
 back-off and the demand cgroup):
 
 * its own queue (``SMD_RECORDS_QUEUE_DIR``), job dirs ``<run_dir>/records-jobs``,
@@ -76,9 +76,9 @@ DEFAULT_CUSTOMER_YAML = seat_layout.CUSTOMER_YAML
 CONFIG_BLOCK = "matter_file_delivery"
 #: The env the child gets beyond the daemon's allow-list.
 CHILD_ENV = (INPUTS_ENV, STATE_ENV, INDEX_ENV, "SMOKEBALL_PAGE_FINDER_MODEL", "SMOKEBALL_VISION_MODEL")
-#: A job does not START while any of these is live: the case file lane's set
-#: (it shares the demand cgroup, and a chronology or litigation child shares
-#: the Machine), plus the case file child itself, which waits on this lane's.
+#: A job does not START while any of these is live: the demand cgroup's other
+#: children (it shares that cgroup), and a chronology or litigation child,
+#: which shares the Machine.
 #: Declared once, as ``waits_for`` in operator/contracts/job-lanes.yaml, which
 #: work-health reads too: a job queued behind one of these is not stuck.
 BUSY_PIDS = tuple(job_lanes.LANE_CHILD_PID[lane] for lane in job_lanes.LANE_WAITS_FOR["records"])

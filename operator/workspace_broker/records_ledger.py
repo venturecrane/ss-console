@@ -2,9 +2,8 @@
 member asked the Operator by email for named records on a matter, and the
 records lane finds the pages, cuts the files and writes one SMD review row.
 
-A sibling of ``casefile_ledger`` (it imports nothing from that lane, so a
-change there cannot move this lane's contract). Its own tables on the same
-audit db file, the same broker writer, the same monotonic states plus
+Its own tables on the same audit db file, the same broker writer, the same
+monotonic states plus
 ``review``::
 
     queued    -> running | held | failed

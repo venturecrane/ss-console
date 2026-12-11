@@ -19,7 +19,7 @@ stage paid for:
   ``readback_mismatch``, which pages SMD (wrong content on the firm's matter,
   never a lag).
 
-Casefile, deadlines and discovery12 file through ``file_workbook`` too, each
+Deadlines and discovery12 file through ``file_workbook`` too, each
 with its own ``record``.
 """
 
