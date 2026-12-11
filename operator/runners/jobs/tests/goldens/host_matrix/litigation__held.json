@@ -545,12 +545,6 @@
           "gate_held:1": "<CLOCK+0.0>"
         },
         "reason": "limit_held: the per-job cap was reached",
-        "reply_watch": {
-          "attempt": 1,
-          "due": "<CLOCK+1200.0>",
-          "kind": "litigation_job",
-          "state": "held"
-        },
         "resume_redo": [],
         "resume_release": false,
         "resume_release_held": false,
@@ -573,7 +567,7 @@
     "log": [],
     "readers": {
       "busy_probe": {
-        "busy": true,
+        "busy": false,
         "facts": {
           "children": [],
           "errors": [],
@@ -593,12 +587,12 @@
           "turns": [
             {
               "file": "litigation-jobs/<ULID1>",
-              "reply_open": true,
+              "reply_open": false,
               "sent_ago_s": 0.0
             }
           ]
         },
-        "reasons": ["litigation-jobs/<ULID1>: DELIVER turn started 0s ago, its reply not yet seen"]
+        "reasons": []
       },
       "fleet_facts_lane_counts": {
         "queued": 0,
@@ -650,24 +644,6 @@
         "path": "/webhooks/handoff"
       }
     ],
-    "wire": [
-      {
-        "reply": {
-          "channel": "agentmail",
-          "expected_key": "litigation_job:<ULID1>:1:held",
-          "holds": 0,
-          "ok": true,
-          "replies": [],
-          "sends_to_requester": 0
-        },
-        "request": {
-          "action": "delivery_reply_status",
-          "job_id": "<ULID1>",
-          "kind": "litigation_job",
-          "requester": "admin@firm.example",
-          "since": "<TS>"
-        }
-      }
-    ]
+    "wire": []
   }
 ]
