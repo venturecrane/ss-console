@@ -424,7 +424,9 @@ def test_a_file_is_covered_only_when_every_page_is_in_a_settled_batch() -> None:
 def test_an_insertion_that_would_change_a_firms_row_is_refused_and_nothing_filed(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
-    """The composer loses the firm's first row, twice: code's check refuses it and nothing is filed."""
+    """The composer loses the firm's first row, twice: code's check refuses it and nothing is filed. A job planned on
+    briefs before v5, whose composer still writes the whole document (from v5 code writes every row itself)."""
+    monkeypatch.setattr(common, "BRIEFS", "v4")
     rows = {r["id"]: r["cells"] for r in s.KEY["update"]["must_stay_byte_identical"]}
     ctx = s.Ctx(tmp_path, "update")
     (tmp_path / "delivered" / s.CHRONOLOGY).write_bytes(s.short_form_docx([rows["R1"], rows["R3"]]))

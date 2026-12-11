@@ -327,8 +327,8 @@ reads = ["matter", "revise"]
 after = ["pages", "measure", "cite", "group"]
 timeout_s = 3600
 
-# One run writes the whole chronology in the firm's short form from its library; code checks every section
-# (compose.py, compose_check.py), one repair run, then a hold.
+# Code builds the chronology in the firm's short form; one run writes only the narrative code cannot (briefs v5 on;
+# compose_narrative.py, compose_build.py); code checks every section (compose_check.py), one repair run, a hold.
 [[step]]
 id = "compose"
 mode = "agent"

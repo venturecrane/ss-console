@@ -9,7 +9,8 @@ from typing import Any
 
 #: The brief version a job is planned with; recorded in the ``pages`` result and used for the whole job,
 #: so a release that adds a brief never changes a running job's requests (named risk 2).
-BRIEFS = "v4"
+#: v5 (2026-12-11): the form run writes form.json alone; the compose run writes only the narrative.
+BRIEFS = "v5"
 
 #: How a chronology is made: ONE method, ``visit_facts``, cuts the client's pages into visits by code and reads
 #: each visit's facts as a list (visit_steps.py, visit_write.py), for a new chronology and an update alike. The

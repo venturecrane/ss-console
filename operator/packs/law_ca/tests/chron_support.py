@@ -163,6 +163,8 @@ def visit_answer(call_key: str, kept: dict[str, bytes]) -> dict[str, Any] | None
     if call_key.startswith("measure:"):
         return {"measure.json": measure_answer(kept, facts_answer)}
     if call_key.startswith("compose"):
+        if "write" in json.loads(kept["job.json"]):  # briefs v5 on: only the narrative
+            return {"narrative.json": narrative_answer(kept)}
         return {"chronology.docx": compose_answer(kept)}
     if call_key == "group":
         return {"groups.json": group_answer(kept)}
@@ -225,6 +227,20 @@ def compose_answer(kept: dict[str, bytes]) -> bytes:
         ("heading", "4. Medical Summary"), ("table", rows),
         ("heading", "5. Exhibit List"), ("table", [EXHIBIT_HEADS, *c["exhibit_list"]]),
     ]))  # fmt: skip
+
+
+def narrative_answer(kept: dict[str, bytes]) -> dict[str, Any]:
+    """A correct narrative writer: only the parts job.json asks for, stating only what it gives."""
+    job = json.loads(kept["job.json"])
+    read = job["records"]["read"]
+    said: dict[str, Any] = {
+        "title": [f"Medical Chronology: {job['client']['name']}"],
+        "records": [f"{len(read)} files were reviewed, {sum(f['pages'] for f in read)} pages in all."],
+        "diagnostic_note": "The records state no ICD codes.",
+        "diagnostic": [[c, "Stated diagnosis", (job["icd_mentions"][c] or [{"date": ""}])[0]["date"], ""]
+                       for c in job["icd_codes"]],
+    }  # fmt: skip
+    return {k: v for k, v in said.items() if k in job["write"]}
 
 
 _LABEL = re.compile(r"^S(\d+): (.*)$")
