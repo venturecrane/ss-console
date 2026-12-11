@@ -30,6 +30,7 @@ import zipfile
 from dataclasses import dataclass
 
 from lxml import etree
+from smokeball_connector.docx_format_types import NAMED_STYLES
 
 from .base import Source
 
@@ -37,7 +38,11 @@ CORE = "docProps/core.xml"
 CUSTOM = "docProps/custom.xml"
 ROOT_RELS = "_rels/.rels"
 _OPERATOR = re.compile(r"(?i)\bSMD\b|\boperator\b|python-docx")
-_OUR_STYLES = re.compile(r"(?i)^(SMD |Brief ?(Body|Heading))")
+#: Our role styles by name: under their names before 2026-12-09 ("SMD Body"), the renderer's names now
+#: (``NAMED_STYLES``: the file carries no name of ours, records_contract.file_marks), and the brief styles.
+_OUR_STYLES = re.compile(
+    r"(?i)^(SMD |Brief ?(Body|Heading))|^(?:" + "|".join(re.escape(n) for n in NAMED_STYLES) + r")$"
+)
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _APP = "docProps/app.xml"
 _PEOPLE = {"creator", "lastModifiedBy", "title", "subject", "description", "keywords", "category"}

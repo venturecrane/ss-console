@@ -9,6 +9,7 @@ the firm recorded it in rules.txt.
 
 from __future__ import annotations
 
+import fnmatch
 import io
 import re
 import zipfile
@@ -16,6 +17,18 @@ from typing import Any
 from html import escape
 
 NAME = "Check before serving.docx"
+#: Every name a job has filed its notes to the attorney under, as a lower-case name pattern: this note's, and
+#: the drafting lane's "<title> - <matter> - <date> - attorney notes.docx" (jobs/drafting/finish.py
+#: ``_names``), which a revision on this route finds beside the drafts it revises. A notes file is never a
+#: filed document (documents/job.py ``filed_documents``, and so never scored by the format proof).
+NOTE_NAMES = (NAME.lower(), "* - attorney notes.docx")
+
+
+def is_note(name: str) -> bool:
+    """Whether a file name is one of the notes a job files beside its documents, under any name it has used."""
+    return any(fnmatch.fnmatchcase(name.lower(), pattern) for pattern in NOTE_NAMES)
+
+
 TITLE = "Check before serving"
 LEAD = (
     "An independent check of this first draft noted the points below after its one revision. "

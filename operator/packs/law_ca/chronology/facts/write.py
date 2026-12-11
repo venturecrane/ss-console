@@ -28,9 +28,10 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from packs.law_ca.chronology import entry_parts as EP
 from packs.law_ca.chronology.facts import check as FC
 from packs.law_ca.chronology.facts.negation import content, sentences
-from packs.law_ca.chronology.facts.numbers import CITES, cite_text, number_keys
+from packs.law_ca.chronology.facts.numbers import CITES, number_keys
 from packs.law_ca.chronology.facts.rows import Row, digits
 
 
@@ -38,13 +39,13 @@ def _heading_key(line: str) -> str:
     return re.sub(r"\s+", " ", line.strip().rstrip(":")).lower().replace(" and ", " & ")
 
 
-#: Separators the menu is joined by, in order of preference; the first no heading holds is used.
-MENU_SEPARATORS = (" | ", " ; ", " ~ ", " # ", " \u00a7 ", " \u2016 ")
-
-
 @dataclass(frozen=True)
 class Headings:
-    """The firm's heading menu, in its order (the old route's ``merge_falsify.Headings``)."""
+    """The firm's heading menu, in its order (the old route's ``merge_falsify.Headings``).
+
+    The menu reaches a writer as a JSON list (``menu``), each heading one quoted string, never a text joined by a
+    separator a heading can hold ("Discharge / Discontinuation in Care", #4505); a reply's heading maps back onto
+    that closed list by ``canon_heading``, never by splitting a display string."""
 
     canon: tuple[str, ...]
 
@@ -53,24 +54,11 @@ class Headings:
         Both sides are read the same way: the old route's copy read only `line` so, and so never matched a
         menu heading spelled with "and"."""
         s = _heading_key(line)
-        whole = next((h for h in self.canon if _heading_key(h) == s), None)
-        if whole is not None or not s:
-            return whole
-        # A firm heading may hold " / " ("Discharge / Discontinuation in Care"); a reply naming one half of
-        # exactly one such heading names that heading. A half two headings share names neither.
-        halves = [h for h in self.canon if " / " in h and s in {_heading_key(x) for x in h.split(" / ")}]
-        return halves[0] if len(halves) == 1 else None
-
-    def separator(self) -> str:
-        """The first of `MENU_SEPARATORS` no menu heading holds, so the menu cannot be read as more headings."""
-        sep = next((sep for sep in MENU_SEPARATORS if not any(sep.strip() in h for h in self.canon)), None)
-        if sep is None:
-            raise ValueError("every menu separator is held by a firm heading")
-        return sep
+        return next((h for h in self.canon if _heading_key(h) == s), None) if s else None
 
     def menu(self) -> str:
-        """The menu as the write brief names it. Never joined by " / ": a firm heading can hold one."""
-        return self.separator().join(self.canon)
+        """The menu as a brief names it: a JSON list of the headings, in order."""
+        return json.dumps(list(self.canon), ensure_ascii=False)
 
 
 @dataclass
@@ -265,23 +253,24 @@ def joined(paras: list[Para], most: int = JOIN_WORDS) -> list[Para]:
     return out
 
 
+def entry_parts(date: str, facility: str, paras: list[Para], by_id: dict[str, Row]) -> EP.Parts:
+    """The entry in the house form, as parts (``entry_parts``): the date and facility, each heading's paragraphs
+    joined (``joined``), every paragraph citing the pages its rows were read from, one citation per file."""
+    out = EP.Parts(date, facility)
+    for p in joined(paras):
+        if not out.sections or out.sections[-1].heading != p.heading:
+            out.sections.append(EP.Section(p.heading))
+        cites = {(c[1], c[2]) for rid in p.rows for c in by_id[rid].cites}
+        out.sections[-1].paras.append(EP.code_para(p.text, cites))
+    return out
+
+
 def entry(date: str, facility: str, paras: list[Para], by_id: dict[str, Row]) -> str:
     """The entry in the house form: the date line, the facility line naming the
     first heading, each further heading on its own line, the paragraphs under a
     heading joined (``joined``), every paragraph ending with ONE citation of the
     pages its rows were read from, pages as ranges, one bracket per file."""
-    if not paras:
-        return ""
-    paras = joined(paras)
-    lines = [date, f"{facility} | {paras[0].heading}"]
-    cur = paras[0].heading
-    for p in paras:
-        if p.heading != cur:
-            lines += ["", p.heading]
-            cur = p.heading
-        cites = {(c[1], c[2]) for rid in p.rows for c in by_id[rid].cites}
-        lines += ["", f"{p.text} {cite_text(cites)}"]
-    return "\n".join(lines)
+    return EP.render(entry_parts(date, facility, paras, by_id))
 
 
 def cite_words(entry_text: str) -> int:
@@ -294,5 +283,5 @@ def repeats(paras: list[Para], ignore: list[str]) -> int:
 
 
 __all__ = ["GROUPS", "JOIN_WORDS", "OVER", "SPLIT_AT", "Headings", "Para", "appended", "attach", "body", "cite_words",
-           "entry", "groups", "in_paragraph", "joined", "paragraphs", "repeats", "request", "restated", "unstated",
+           "entry", "entry_parts", "groups", "in_paragraph", "joined", "paragraphs", "repeats", "request", "restated", "unstated",
            "verdicts", "words"]  # fmt: skip

@@ -17,7 +17,6 @@ import pytest
 from workspace_broker import job_measures as jm
 from workspace_broker.demand_ledger import DemandLedger, SubmitRefused as DemandRefused
 from workspace_broker.drafting_ledger import DraftingLedger, SubmitRefused as DraftingRefused
-from workspace_broker.tests import test_casefile_verbs as cf
 from workspace_broker.tests import test_demand_ledger as dl
 from workspace_broker.tests import test_demand_verbs as dmv
 from workspace_broker.tests import test_drafting_ledger as dr
@@ -26,7 +25,6 @@ from workspace_broker.tests import test_litigation_verbs as lv
 from workspace_broker.tests import test_negotiation_verbs as nv
 from workspace_broker.tests import test_records_verbs as rv
 
-seat_cf = cf.seat
 seat_dv = dv.seat
 seat_dmv = dmv.seat
 seat_lv = lv.seat
@@ -267,14 +265,6 @@ def test_a_spent_records_month_queues_under_the_setting(seat_rv, lifted) -> None
     job = rv.submit(b)["job_id"]
     rv.root(b, "records_job_record", job_id=job, state="running", cents=10_000)
     assert rv.submit(b, message_ref=rv.REF + "2")["accepted"] is True
-
-
-def test_a_spent_casefile_month_queues_under_the_setting(seat_cf, tmp_path, lifted) -> None:
-    (tmp_path / "casefile-broker-firm.yaml").write_text("monthly_budget_usd: 1\nper_job_cap_usd: 1\n")
-    b = seat_cf["broker"]
-    b.casefile._now = lambda: datetime.now(timezone.utc)
-    cf.deliver_with_lines(seat_cf)
-    assert cf.submit(b, message_ref="<again@mail.firm.example>")["accepted"] is True
 
 
 # -- a lane keyed by job_id (records) ------------------------------------------------------------

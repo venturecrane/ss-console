@@ -242,8 +242,8 @@ class RecordsRun(RunBase):
             return self.job.matter_id
         if not self.job.matter_number:
             raise RecordsHold("scope_unresolved: the request named no matter")
-        # The case file lane's resolution: the number against the firm's open
-        # (and pending) matters, exactly one or a hold (``matter.resolve_number``).
+        # The number against the firm's open (and pending) matters, exactly one or a hold
+        # (``matter.resolve_number``).
         return matter_mod.resolve_number(self.client, self.job.matter_number)
 
     def _fetch(self, mid: str, file_id: str, files: dict[str, Any]) -> bool:

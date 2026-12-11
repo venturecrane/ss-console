@@ -41,11 +41,13 @@ from __future__ import annotations
 
 import json
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from typing import Any
+
+from records_contract import file_marks
 
 from packs.law_ca.discovery import companion
 from packs.law_ca.discovery import exhibits as draft_exhibits
@@ -56,6 +58,7 @@ from packs.law_ca.documents import (
     format_apply,
     format_check,
     format_strict,
+    reference,
     second_look,
     subkinds,
     verdicts,
@@ -189,6 +192,18 @@ def _readable(ctx: Ctx, doc: dict[str, Any]) -> bytes:
         return b""
 
 
+def _scrubbed(ctx: Ctx, documents: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each made Word file as it is filed: what of ours code can fix (records_contract.file_marks.scrub: the
+    properties python-docx writes, a drawing's name, the role styles' old names) fixed and kept anew; a file
+    with nothing to fix, or one a step may not read whole, is the same reference."""
+    out = []
+    for d in documents:
+        data = _readable(ctx, d) if file_marks.is_office(str(d.get("name", ""))) else b""
+        clean = file_marks.scrub(data) if data else data
+        out.append({**d, **dict(ctx.keep(d["name"], clean))} if clean != data else d)
+    return out
+
+
 def _listed(result: dict[str, Any]) -> list[dict[str, Any]]:
     """result.json's documents, each with a file name that is a string; any other entry names nothing."""
     documents = result.get("documents")
@@ -229,6 +244,14 @@ def _rules_text(ctx: Ctx) -> str:
         return ""
 
 
+def _layout(ctx: Ctx) -> file_marks.Layout | None:
+    """The job's own record of the matter files it laid out (seat_calls ``pull_matter``), or None."""
+    try:
+        return file_marks.read_layout(Path(str(ctx.read("matter_files", {"matter": ctx.inputs()["matter"]})["path"])))
+    except Exception:  # noqa: BLE001 - a refused read: no record, so no laid name is held
+        return None
+
+
 def _examples_dir(ctx: Ctx, spec: Spec | None = None) -> Path | None:
     """The firm's examples folder as the runs read it (the kind's own query where it has one), or None when the
     read is refused."""
@@ -249,6 +272,13 @@ def _example_names(ctx: Ctx, spec: Spec | None = None) -> list[str]:
         return []
     whose = chosen.attorney_words(chosen.read(folder))
     return [f"chosen for {whose}, their own where they have them and the firm's where not", *names] if whose else names
+
+
+def filed_documents(names: Iterable[str]) -> list[str]:
+    """The files a drafted job files as its documents: its Word files, never a note to the attorney under any
+    name a job has filed one (companion.is_note), which code makes. The format proof scores the same files
+    (workrunner_adapters/format_proof.py)."""
+    return [n for n in names if n.lower().endswith(".docx") and not companion.is_note(n)]
 
 
 def _held(ctx: Ctx, code: str, tried: str, findings: list[dict[str, Any]]) -> Outcome:
@@ -305,6 +335,12 @@ class Job:
             if firm.unsettled:
                 return NeedHelp(format_check.UNSETTLED, tried=format_check.unsettled_why(firm)[:300])
         return Done({"base": base, "examples": examples})
+
+    def _references(self, ctx: Ctx) -> reference.References:
+        """The firm's examples as laid out for the job, answered per document (reference.py)."""
+        return reference.References(
+            format_check.references(_examples_dir(ctx, self.spec)), format_strict.held(self.kind_dir)
+        )
 
     def _answers(self, ctx: Ctx) -> dict[str, str]:
         """The firm's answers to the kind's questions it has answered."""
@@ -369,8 +405,7 @@ class Job:
         # Filed: the Word files result.json lists. A file it leaves out is never filed unchecked, a file named
         # as code's own note is code's to make, never the drafter's, and an exhibit is cut by code from the
         # pages result.json names (discovery/exhibits.py): a PDF the run left is never filed, only named.
-        listed = {d["file"] for d in _listed(result) if d["file"].lower().endswith(".docx")}
-        wanted = listed - {companion.NAME}
+        wanted = set(filed_documents(d["file"] for d in _listed(result)))
         left = {str(f.get("name")) for f in reply["files"]}
         if any(name not in left for name in wanted):
             return NeedHelp("work_failed", tried="listed_not_made")  # saved under another name: never one short
@@ -380,14 +415,13 @@ class Job:
         docs = [f for f in reply["files"] if f.get("name") in wanted]
         # Code writes the firm's formatting by role, from its examples, before any check reads the draft:
         # formatting is code's (format_apply.py), never the drafter's to copy.
-        examples = format_check.references(_examples_dir(ctx, self.spec))
-        copied = format_strict.held(self.kind_dir)
-        docs = format_apply.documents(docs, lambda d: _readable(ctx, d), ctx.keep, examples, MAX_KEPT_BYTES, copied)
+        refs = self._references(ctx)  # the one answer the writer and both checks take (reference.py)
+        docs = format_apply.documents(docs, lambda d: _readable(ctx, d), ctx.keep, refs, MAX_KEPT_BYTES)
         out = {"result": result, "documents": docs, "usage_micros": reply.get("usage_micros", 0)}
         choice = chosen.read(_examples_dir(ctx, self.spec))
         if choice:  # whose examples and rules, and each file's tier, as the workspace chose them
             out["examples_choice"] = choice
-        fallback = format_strict.fallbacks(docs, lambda d: _readable(ctx, d), examples) if copied else []
+        fallback = reference.fallbacks(docs, lambda d: _readable(ctx, d), refs)
         if fallback:  # a document with no example of its own kind of set: the format check's alone
             out["format_fallback"] = fallback
         if self.spec.exhibits:
@@ -427,14 +461,15 @@ class Job:
         found = _missing_exhibits(drafted) if self.spec.exhibits else []
         found += [dict(f) for f in drafted.get("exhibit_findings") or []]  # noted, never held
         found += code_checks.markup_findings(drafted["documents"], lambda d: _readable(ctx, d))
-        found += code_checks.id_findings(drafted["documents"], lambda d: _readable(ctx, d))
+        ids = code_checks.id_findings(drafted["documents"], lambda d: _readable(ctx, d))
+        said = frozenset(f["file"] for f in ids)
+        found += code_checks.mark_findings(drafted["documents"], lambda d: _readable(ctx, d), _layout(ctx), said)
+        found += ids
         if self.spec.counted:
             found += code_checks.count_findings(_listed(drafted["result"]))
-        # Every kind's Word files keep the firm's spacing and underline by role (format_check).
-        examples = format_check.references(_examples_dir(ctx, self.spec))
-        found += format_check.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
-        if format_strict.held(self.kind_dir):  # and strict.py's rule, for a kind that names its example files
-            found += format_strict.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
+        # Every kind's Word files keep the firm's spacing and underline by role (format_check), and a held kind's
+        # strict.py's rule, each against the reference the writer wrote it to (reference.py).
+        found += reference.findings(drafted["documents"], lambda d: _readable(ctx, d), self._references(ctx))
         if self.spec.code_check is not None:
             said = (ctx.inputs()["ask"], self._answers(ctx))
             found += self.spec.code_check(
@@ -472,22 +507,25 @@ class Job:
         noted = [*noted, *(dict(f) for f in notes_of_code)]
         if holds:
             codes = sorted({f["code"] for f in holds})
-            named = (
+            stops = (
                 "markup_in_text",
                 "internal_id_in_text",
+                file_marks.CODE,
                 "placeholder_in_paper",
                 format_check.CODE,
                 *self.spec.hold_codes,
             )
-            stop = next((c for c in named if c in codes), "draft_check_failed")
+            stop = next((c for c in stops if c in codes), "draft_check_failed")
             return _held(ctx, stop, f"{len(holds)} findings: {', '.join(codes)}", first or holds)
         made = {d["name"] for d in drafted["documents"]}
         noted = [{**f, "file": f["file"] if f.get("file") in made else None} for f in noted]
-        done = {**drafted, "findings": first, "noted": noted}
+        done = {**drafted, "documents": _scrubbed(ctx, drafted["documents"]), "findings": first, "noted": noted}
         if not noted:
             return Done(done)
-        data = companion.docx(noted, self.notes, companion.rules_of(_rules_text(ctx)), self.spec.note_lead)
-        done["documents"] = [*drafted["documents"], dict(ctx.keep(companion.NAME, data))]
+        data = file_marks.scrub(
+            companion.docx(noted, self.notes, companion.rules_of(_rules_text(ctx)), self.spec.note_lead)
+        )
+        done["documents"] = [*done["documents"], dict(ctx.keep(companion.NAME, data))]
         return Done(done)
 
     def _check(self, ctx: Ctx) -> Outcome:

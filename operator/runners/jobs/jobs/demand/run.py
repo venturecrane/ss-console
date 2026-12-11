@@ -49,7 +49,7 @@ from typing import Any, Callable
 
 from operator_connector_sdk.library import readers
 
-from .. import firm_wording, limits as limits_mod, paid, proof_mode, request_size
+from .. import filing, firm_wording, limits as limits_mod, paid, proof_mode, request_size
 from ..matter import store as page_store_mod
 from ..proof import review as proof_review
 from . import (
@@ -146,6 +146,8 @@ class DemandRun:
         self._repairs: dict[str, list[str]] = {}
         #: The reference file the demand is written in (``library_pick``), set with the format.
         self._reference: Path | None = None
+        #: The firm's own finished demand the letter's format is taken from (``library_pick.pick_example``).
+        self._example: Path | None = None
         self.vendor_factory = vendor_factory or vendor.from_env
 
     # ---- plumbing ------------------------------------------------------------------
@@ -433,7 +435,9 @@ class DemandRun:
             md = (self.data / FINAL).read_text(encoding="utf-8")
             client = crosscheck.matched_client(md, self._json("facts.json"), deliver.front_keys(self.firm))
             try:
-                path, end_lists, fmt_notes = deliver.render_demand(self.firm, md, out, client, self._reference)
+                path, end_lists, fmt_notes = deliver.render_demand(
+                    self.firm, md, out, client, self._reference, example=self._example
+                )
             except deliver.FormatRefused as exc:
                 raise DemandFailed(
                     oc.coded(oc.FORMAT_REFUSED, "the format check refused the demand file: ")
@@ -469,6 +473,8 @@ class DemandRun:
             # The upload stage's own sha read-back: the bytes on the matter are
             # not ours. A failure that pages SMD, never a firm-side hold.
             raise DemandFailed(str(rec["said"]))
+        if rec["exit"] == filing.EXIT_MARKED:  # a mark of ours left in a Word file: nothing was filed
+            raise DemandFailed(oc.coded(oc.INTERNAL_MARK_IN_FILE, deliver.marked_reason(rec, coded=False)))
         if rec["exit"] == 1:
             # The matter's own state refused it (a same-named folder already
             # there): a person at the firm decides, so it holds.

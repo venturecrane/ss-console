@@ -6,9 +6,10 @@ mismatch, and the image runs this instead so the build fails on anything else.
 
 1. **Our overrides** (``TOLERATED``). hermes-security.txt moves a package off
    the version hermes-agent's own pyproject exact-pins, to the release that
-   fixes a named advisory. At v0.22.5 that is brotlicffi: hermes-agent pins
-   ``brotlicffi==1.2.0.2`` in its ``messaging`` extra, and the image installs
-   1.2.1.0 (PYSEC-2026-4323). The table names each package with the ONE
+   fixes a named advisory. At v1.0.1 there is none (hermes-security.in is
+   empty: Hermes' own pins carry every fix), so the table is empty; at v0.22.5
+   it held brotlicffi and pyasn1, both exact-pinned by hermes-agent. The table
+   names each package with the ONE
    requirer whose pin it breaks, and the mismatch is tolerated only while the
    installed version is exactly the version hermes-security.txt pins.
 
@@ -20,7 +21,7 @@ mismatch, and the image runs this instead so the build fails on anything else.
    records the overrides it applied (``[manifest] overrides``); a report line
    is tolerated exactly when it names an overridden dependency installed at the
    version the lock resolved. This is the rule Hermes' own installer applies
-   (``pm/pip_check.py`` at v0.22.5).
+   (``pm/pip_check.py``, v0.22.5 and v1.0.1).
 
 Every other incompatibility uv reports (any other package, any other requirer,
 a missing package, an installed version that is not the pin) fails, as does any
@@ -48,7 +49,8 @@ from pathlib import Path
 
 #: package -> the single requirer whose exact pin our override breaks.
 #: Each row is a line in hermes-security.in; nothing else is negotiable.
-TOLERATED: dict[str, str] = {"brotlicffi": "hermes-agent", "pyasn1": "hermes-agent"}
+#: Empty at v1.0.1: hermes-security.in overrides nothing.
+TOLERATED: dict[str, str] = {}
 
 _COUNT = re.compile(r"^Found (\d+) incompatibilit(?:y|ies)$")
 _LINE = re.compile(r"^The package `([^`]+)` requires `([^`]+)`, but (.+)$")

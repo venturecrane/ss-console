@@ -358,7 +358,7 @@ describe('boot smoke reports every check, not just the first red (ss#2487)', () 
   it('the demo seat enables no lane skill, so every lane reads absent', () => {
     const { out } = run([])
     expect(out).toContain('medchron-firm-config-absent')
-    for (const lane of ['demand', 'drafting', 'litigation', 'casefile', 'records']) {
+    for (const lane of ['demand', 'drafting', 'litigation', 'records']) {
       expect(out).toContain(`${lane}-firm-inputs-absent`)
     }
   }, 90_000)

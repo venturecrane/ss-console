@@ -40,7 +40,11 @@ MISSING_MODULE = re.compile(r"No module named '?([A-Za-z0-9_.]+)'?")
 ERROR_LINE = re.compile(r"\b(ERROR|CRITICAL|FATAL)\b|Traceback \(most recent call last\)")
 PLUGIN_LOAD_FAILED = re.compile(r"Failed to load plugin|failed to register")
 AIOHTTP_MISSING = "aiohttp not installed"
-ADAPTER_REFUSAL_CODES = (400, 401, 403)
+# What the Hermes webhook adapter answers an unsigned POST. From v1.0 a bad or
+# missing signature answers 404, the same as an unknown route, so a probe cannot
+# enumerate route names (gateway/platforms/webhook.py at rc.2-v1.0.1); before
+# v1.0 it was 401. Anything else (a 2xx) means the adapter accepted it.
+ADAPTER_REFUSAL_CODES = (400, 401, 403, 404)
 
 
 @dataclass(frozen=True)
@@ -146,7 +150,19 @@ def check_webhook(bundle: dict[str, Any] | None, logs: str) -> Verdict:
             False,
             f"adapter :8644 unsigned POST answered {http.get('adapter_unsigned_handoff')!r}, want a refusal",
         )
-    return Verdict(name, True, "gate /health 200; adapter answers and refuses an unsigned webhook")
+    # v1.0 answers 404 for a route it does not know as well as for a bad
+    # signature, so the refusal above proves the adapter is up, not that the
+    # handoff route exists (the #2616 class: job wakes 404, then stall). A bundle
+    # collected before this read existed carries no "webhook_routes" key.
+    if "webhook_routes" in bundle:
+        routes = bundle.get("webhook_routes")
+        if not isinstance(routes, dict) or not routes:
+            return Verdict(name, False, f"could not read the profiles' webhook routes: {routes!r}")
+        if not any("handoff" in (names or []) for names in routes.values()):
+            return Verdict(name, False, f"no profile config authors a handoff webhook route: {routes!r}")
+    return Verdict(
+        name, True, "gate /health 200; adapter answers and refuses an unsigned webhook; handoff route authored"
+    )
 
 
 def _selftest_checks(bundle: dict[str, Any] | None) -> dict[str, dict[str, Any]]:

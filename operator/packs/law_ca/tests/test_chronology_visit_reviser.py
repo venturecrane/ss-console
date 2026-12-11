@@ -161,8 +161,7 @@ def test_the_reviser_reads_each_chunk_the_facts_run_read_transcribed_pages_too_w
 def test_the_reviser_keeps_the_facts_steps_chunk_boundaries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from packs.law_ca.chronology.facts import reading
 
-    whole = reading.chunks
-    monkeypatch.setattr(reading, "chunks", lambda packet, most=1: whole(packet, most))  # one page a chunk
+    monkeypatch.setattr(reading, "PAGES", 1)  # one page a chunk
     ctx = vs.Ctx(tmp_path)
     cs.run(ctx)
     facts = [k.removeprefix("facts:") for k, _ in ctx.calls if k.startswith("facts:") and k.count(":") == 2]

@@ -66,7 +66,7 @@ class CouplesSurfaceError(RuntimeError):
 
 def register_couples_toolset() -> None:
     """Create the toolset in the live process. Idempotent."""
-    from toolsets import create_custom_toolset
+    from tools.toolsets import create_custom_toolset  # ``toolsets`` before v1.0
 
     create_custom_toolset(
         COUPLES_NO_FILE_WRITES, _DESCRIPTION, tools=list(COUPLES_NO_FILE_WRITES_TOOLS)

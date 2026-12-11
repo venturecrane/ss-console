@@ -71,6 +71,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from records_contract import file_marks
+
 from workrunner_adapters import firm_rules, library_choice
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_chron import CHRON_READS, ChronOps
@@ -287,21 +289,27 @@ class RealSeat(ChronOps, NegotiationOps):
 
     def op_pull_matter(self, matter_id: str, dest: str) -> dict[str, Any]:
         """The matter's files in ``dest``, one copy: each download MOVED from the download folder, which is
-        removed after and before (a killed attempt's cache names files already moved). A file not fetched
+        removed after and before (a killed attempt's cache names files already moved). Each exact name laid
+        out is recorded beside ``dest`` (``file_marks.write_layout``). A file not fetched
         is answered by name and reason (``not_read``), never silent; a full disk ends ``no_space``."""
         shutil.rmtree(Path(dest).parent / ".pull", ignore_errors=True)
         rows = self._pull(matter_id, dest, None)
         folder = Path(dest)
         for old in folder.iterdir():  # a pull run again lays out afresh, never beside an earlier one
             shutil.rmtree(old) if old.is_dir() else old.unlink()
-        laid, not_read = 0, []
+        laid, not_read, written = 0, [], []
         for row in rows:
             if row.get("ok") and row.get("path"):
-                os.replace(row["path"], fit_name(folder, f"{row['id']} {shown_name(row)}"))
+                target = fit_name(folder, file_marks.laid_name(str(row["id"]), shown_name(row)))
+                os.replace(row["path"], target)
+                written.append((str(row["id"]), target.name))
                 laid += 1
             elif not row.get("ok"):
                 not_read.append({"name": shown_name(row), "why": why_not_read(row)})
         shutil.rmtree(folder.parent / ".pull", ignore_errors=True)
+        # Every exact name laid out, beside the folder: the no-marks check holds these strings, and only these,
+        # in a document the job makes (records_contract.file_marks.read_layout).
+        file_marks.write_layout(folder, written)
         if any(f["why"] == "no_space" for f in not_read):
             return {"ok": False, "error": "no_space", "files": laid}
         return {"ok": True, "files": laid, "not_read": not_read}

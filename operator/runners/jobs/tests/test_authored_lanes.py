@@ -5,7 +5,7 @@ from __future__ import annotations
 import types
 from pathlib import Path
 
-from jobs import casefile_lane, demand_lane, drafting_lane, lanes, litigation_lane, negotiation_lane, note_lane
+from jobs import demand_lane, drafting_lane, lanes, litigation_lane, negotiation_lane, note_lane
 from jobs import records_lane
 from jobs.medchron import lane as medchron_lane
 
@@ -18,7 +18,6 @@ def _record_starts(monkeypatch) -> list[str]:
         ("litigation", litigation_lane),
         ("negotiation", negotiation_lane),
         ("note", note_lane),
-        ("casefile", casefile_lane),
         ("records", records_lane),
         ("medchron", medchron_lane),
     ):
@@ -47,7 +46,7 @@ def test_an_entrypoint_from_before_the_list_starts_every_lane(monkeypatch) -> No
     started = _record_starts(monkeypatch)
     monkeypatch.delenv(lanes.AUTHORED_ENV, raising=False)
     lanes.start_lanes(object(), stop=lambda: True, poll_seconds=1.0)
-    assert started == ["demand", "drafting", "litigation", "negotiation", "note", "casefile", "records", "medchron"]
+    assert started == ["demand", "drafting", "litigation", "negotiation", "note", "records", "medchron"]
 
 
 def test_a_lane_not_started_leaves_no_beat_behind(monkeypatch, tmp_path: Path) -> None:
