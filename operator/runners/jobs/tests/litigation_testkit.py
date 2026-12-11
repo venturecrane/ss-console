@@ -93,9 +93,24 @@ def matter_docs() -> list[tuple[str, str, bytes, str]]:
     ]
 
 
-#: The stage a matter with files has unless a test sets one (the firm's default
-#: litigation stage); a matter with no files has none (a 404).
+#: The stage a matter with files has unless a test sets one (a default
+#: litigation stage); a matter with no files is in a stage before suit.
 DEFAULT_STAGE = "Complaint Filed"
+PRE_SUIT_STAGE = "Client Treating"
+
+
+def stage_answer(mid: str, name: str, deleted: bool = False) -> dict[str, Any]:
+    """``GET /matters/{id}/stages`` as the seat answers it (the probe, 2026-12-03); invented ids."""
+
+    def link(kind: str, i: str) -> dict[str, str]:
+        return {"id": i, "href": f"/{kind}/{i}", "rel": kind}
+
+    return {
+        "id": f"ms-{mid}", "versionId": "v1", "matter": link("matters", mid), "stageSet": link("stagesets", "ss-1"),
+        "stage": {"id": f"st-{name[:4]}", "versionId": "v1", "name": name, "isDeleted": deleted,
+                  "lastUpdated": 639000000000000000},
+        "lastUpdated": 639000000000000000,
+    }  # fmt: skip
 
 
 class NotFound404(Exception):
@@ -124,10 +139,10 @@ class Client:
             err = self.seat.stage_errors.get(mid)
             if err is not None:
                 raise err
-            name = self.seat.stages.get(mid, DEFAULT_STAGE if mid in self.seat.per else None)
+            name = self.seat.stages.get(mid, DEFAULT_STAGE if mid in self.seat.per else PRE_SUIT_STAGE)
             if name is None:
                 raise NotFound404(path)
-            return {"matter": {"id": mid}, "stage": {"id": "st-1", "name": name, "isDeleted": False}}
+            return stage_answer(mid, name)
         if path.startswith("/matters/") and "/layouts" in path:
             # GET /matters/{id}/layouts[/{item}]: the matter's tabs (``discdetails.pull``).
             parts = path.split("/")

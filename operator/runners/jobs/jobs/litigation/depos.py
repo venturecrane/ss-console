@@ -6,9 +6,14 @@ The firm's markups (2026-12-03):
 
 * Date Set and Date Taken come from the matter's deposition calendar entries
   (``courtdates.pull``, the same read the court dates use), leaving out the
-  entries about a deposition that are not the deposition: its prep, its notice,
-  its subpoena, a due or last-day reminder. The next entry on or after today is
-  the Date Set; the latest before today is the Date Taken. Tagged "calendar".
+  entries about a deposition that are not the deposition: its prep, its notice
+  ("Notice of", "depo notice served", "NOD"; "noticed by" and "confirmed" are
+  the deposition), its subpoena, a due or last-day reminder; and an entry
+  cancelled, vacated, off calendar, or continued or rescheduled TO another
+  day, which never sets either date ("continued from 10/5" is the deposition;
+  on the screen only cancelled, vacated or off calendar clears a date). The next
+  entry on or after today is the Date Set; the latest before today is the
+  Date Taken. Tagged "calendar".
 * The Discovery Details screen's Depositions tab (``discdetails.py``: Party,
   Deponent, Description, Date, Court Reporter, Notes) gives a Date Set or Date
   Taken the calendar does not have, tagged "Discovery Details"; and a
@@ -20,7 +25,10 @@ The firm's markups (2026-12-03):
 Who is deposed is read from the words: the screen's Deponent, an entry's words
 after "of" ("Depo of Gamma Example, noticed by Defendant"), a transcript's name.
 Entries whose name words one holds all of the other's are one deponent
-("Gamma" and "Gamma Example"; a shared surname alone is two people). An entry naming no one, only a
+("Gamma" and "Gamma Example"; a shared surname alone is two people); a name
+that fits two deponents ("Dr. Smith" beside Jane and Robert Smith) joins
+neither and stands as its own row, its dates "Not in file", ``note`` saying
+why. An entry naming no one, only a
 side ("Depo of Plaintiff", "PMQ"), belongs to the one deponent of that role, or
 stands as its own row named as written. The role: a word of a plaintiff's name
 (the case name's left side), or the word "plaintiff", is the plaintiff; a
@@ -47,10 +55,21 @@ ROLE_PLAINTIFF, ROLE_DEFENDANT, ROLE_WITNESS = "plaintiff", "defendant", "witnes
 _ROLE_OF = {PLAINTIFF: ROLE_PLAINTIFF, DEFENDANTS: ROLE_DEFENDANT}
 FIELDS = ("date_set", "date_taken", "transcript_in")
 _DEPO = re.compile(r"(?i)\bdepo(s|sitions?)?\b")
+#: An entry about a deposition that is not the deposition: its notice (the
+#: paper: "Notice of Depo", "Depo notice served", "Send depo notice", a
+#: re-notice, "NOD"), prep, subpoena, serving or sending, a due or last-day
+#: reminder. "Noticed by Defendant" and "CONFIRMED" are the deposition itself.
 _NOT_THE_DEPO = re.compile(
-    r"(?i)\bprep\w*|\bnotice\w*|\bsubpoena\w*|\bSDT\b|\bdue\b|\blast\s+day\b|\bdeadline\b|\breminder\b|"
-    r"\boutline\b|\bsummary\b|\bconfirm\w*|\bserve\b|\bobjection\w*"
+    r"(?i)\bprep\w*|\b(re-?)?notice\b|\bNOD\b|\bsubpoena\w*|\bSDT\b|\bdue\b|\blast\s+day\b|\bdeadline\b|"
+    r"\breminder\b|\boutline\b|\bsummary\b|\bserved?\b|\bsend\b|\bobjection\w*"
 )
+#: A calendar entry for a deposition not happening on its date: cancelled,
+#: vacated, off calendar, or moved TO another day. One moved FROM another day
+#: ("continued from 10/5", "RESCHEDULED", "reset from") is the deposition.
+_OFF = re.compile(r"(?i)\bcancel+\w*|\bvacat\w*|\boff[- ]calendar\b|\b(continued|resched\w*|reset)\s+(to|until)\b")
+#: A Discovery Details row whose date is not a deposition: cancelled, vacated
+#: or off calendar. "Continued from 10/5 by stipulation" keeps its date.
+_OFF_SCREEN = re.compile(r"(?i)\bcancel+\w*|\bvacat\w*|\boff[- ]calendar\b")
 _TRANSCRIPT = re.compile(r"(?i)\btranscripts?\b")
 _EMAIL = re.compile(r"(?i)^\s*(re|fw|fwd)\s*:")
 _SIDE_WORDS = {
@@ -78,6 +97,8 @@ _NOTE_DATE = re.compile(
     re.I,
 )
 NONE: dict[str, Any] = {"date": None, "tag": None, "source": None}
+#: A row's note when its name fits more than one deponent.
+AMBIGUOUS = "names more than one deponent"
 _ORDER = {ROLE_PLAINTIFF: 0, ROLE_DEFENDANT: 1, ROLE_WITNESS: 2}
 
 
@@ -121,7 +142,7 @@ def side_of(text: str, words: dict[str, set[str]]) -> str | None:
     return None
 
 
-def same_name(a: set[str], b: set[str]) -> bool:
+def same_name(a: set[str] | frozenset[str], b: set[str] | frozenset[str]) -> bool:
     """Two names are one person when one's words are all in the other's
     ("Gamma" and "Gamma Example"); a shared surname alone is not enough
     ("Gamma Example" and "Delta Example")."""
@@ -170,11 +191,13 @@ def _entries(
     out: list[tuple[str, str, Any]] = []
     for r in rows:
         if r.get("tab") == dd.DEPOSITIONS:
-            out.append(("screen", str(r.get("deponent") or r.get("party") or ""), r))
+            off = _OFF_SCREEN.search(str(r.get("description") or ""))
+            out.append(("screen", str(r.get("deponent") or r.get("party") or ""), {**r, "date": None} if off else r))
     for e in events:
         subj = " ".join(str(e.get("subject") or "").split())
         day = str(e.get("startTime") or "")[:10]
-        if e.get("isDeleted") or not _DEPO.search(subj) or _NOT_THE_DEPO.search(subj) or not dd.to_iso(day):
+        skip = _NOT_THE_DEPO.search(subj) or _OFF.search(subj)
+        if e.get("isDeleted") or not _DEPO.search(subj) or skip or not dd.to_iso(day):
             continue
         who = _deponent_text(subj) or subj
         out.append(("calendar", who, (day, courtdates.LTB if e.get("ltb") else courtdates.STAFF)))
@@ -189,7 +212,7 @@ def _entries(
 
 
 def _new(name: str, role: str) -> dict[str, Any]:
-    return {"deponent": name, "role": role, "words": set(), "calendar": [], "screen": [], "file": []}
+    return {"deponent": name, "role": role, "calendar": [], "screen": [], "file": []}
 
 
 def _role(text: str, words: dict[str, set[str]]) -> str:
@@ -197,25 +220,43 @@ def _role(text: str, words: dict[str, set[str]]) -> str:
     return _ROLE_OF[side] if side else ROLE_WITNESS
 
 
+def _homes(entries: list[tuple[str, str, Any]]) -> list[frozenset[str]]:
+    """The people the screen and the calendar name: each fullest name (one no
+    other name holds all of). A transcript's file name carries words that are
+    not a name ("(old)"), so it joins a person and never defines one."""
+    named = {frozenset(nw) for k, who, _p in entries if k != "file" and (nw := _name_words(who))}
+    return [s for s in named if not any(s < o for o in named)]
+
+
 def _group(entries: list[tuple[str, str, Any]], words: dict[str, set[str]]) -> list[dict[str, Any]]:
     """One deponent per name; an entry naming only a side joins the one deponent
-    of that role, or stands as its own (a transcript alone does not)."""
-    people: list[dict[str, Any]] = []
+    of that role, or stands as its own (a transcript alone does not). A name
+    that fits more than one deponent ("Dr. Smith" beside Jane and Robert
+    Smith) joins neither: it stands as its own row, every date "Not in file"."""
+    homes = _homes(entries)
+    by_home: dict[frozenset[str], dict[str, Any]] = {}
+    unsure: dict[str, dict[str, Any]] = {}
     loose = []
     for kind, who, payload in entries:
         nw = _name_words(who)
         if not nw:
             loose.append((kind, who, payload))
             continue
-        p = next((p for p in people if same_name(p["words"], nw)), None)
-        if p is None:
-            p = _new(_clean_name(who), _role(who, words))
-            people.append(p)
-        p["words"] |= nw
-        p[kind].append(payload)
+        fits = [h for h in homes if same_name(nw, h)]
+        if not fits:  # a transcript naming no one the screen or calendar names: its own deponent
+            homes.append(frozenset(nw))
+            fits = homes[-1:]
+        if len(fits) != 1:
+            name = _clean_name(who)
+            unsure.setdefault(name.lower(), {**_new(name, _role(who, words)), "note": AMBIGUOUS})
+            continue
+        if fits[0] not in by_home:
+            by_home[fits[0]] = _new(_clean_name(who), _role(who, words))
+        by_home[fits[0]][kind].append(payload)
+    people = list(by_home.values()) + list(unsure.values())
     for kind, who, payload in loose:
         role = _role(who, words)
-        same = [p for p in people if p["role"] == role]
+        same = [p for p in people if p["role"] == role and "note" not in p]
         if role == ROLE_WITNESS or (not same and kind == "file"):
             continue
         p = same[0] if len(same) == 1 else None
@@ -228,6 +269,8 @@ def _group(entries: list[tuple[str, str, Any]], words: dict[str, set[str]]) -> l
 
 def _row(p: dict[str, Any], t: str) -> dict[str, Any]:
     row: dict[str, Any] = {"deponent": p["deponent"], "role": p["role"], **{f: dict(NONE) for f in FIELDS}}
+    if "note" in p:
+        row["note"] = p["note"]
     cal = p["calendar"]
     ahead, past = (sorted(x for x in cal if x[0] >= t), sorted(x for x in cal if x[0] < t))
     if ahead:
