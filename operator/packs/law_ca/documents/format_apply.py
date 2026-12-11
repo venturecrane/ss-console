@@ -89,7 +89,13 @@ def apply(data: bytes, firm: fc.Firm, lib: strict.Library | None = None) -> byte
         return data
     styles = fc.styles_of(fc.parse(fc.part(parts, "word/styles.xml")))
     names = strict.prefixes(raw)
+    numbered = _numbered(root)
     if not (strict.write(root, names, styles, lib) if lib is not None else _format(root, styles, firm)):
+        return data
+    if any(p.find(f"{_W}pPr/{_W}numPr") is None for p in numbered):
+        # A Word-numbered label ("REQUEST FOR ADMISSION NO. 1:") lives in numbering.xml, not in the words, so
+        # the words check cannot see one lost. The writer never removes a paragraph's list number: the
+        # draft goes on as drafted and strict's rule holds it before anything is filed.
         return data
     xml = _serialized(raw, root, lib.names if lib is not None else {})
     return data if xml is None else _zipped(parts, xml) or data
@@ -203,6 +209,11 @@ def _underline(members: list[tuple[ElementTree.Element, fc.Para]], firm: fc.Firm
         for r in p.iter(f"{_W}r"):  # every run of the paragraph, as the check reads its words
             _child(_props(r, "rPr"), "u", R_ORDER).set(f"{_W}val", kind)
     return bool(hits)
+
+
+def _numbered(root: ElementTree.Element) -> list[ElementTree.Element]:
+    """The paragraphs that carry a list number: Word shows each one's number as a label."""
+    return [p for p in root.iter(f"{_W}p") if p.find(f"{_W}pPr/{_W}numPr") is not None]
 
 
 def _props(el: ElementTree.Element, tag: str) -> ElementTree.Element:

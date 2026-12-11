@@ -258,3 +258,31 @@ def test_a_revised_set_code_cannot_write_back_is_held_and_nothing_is_filed(tmp_p
     ctx, checked = _revised(tmp_path, _unwritable(DRAFT))
     assert isinstance(checked, job.NeedHelp) and checked.stop_code == format_check.CODE and ctx.effects == []
     assert "propose" in ctx.calls and "check" not in ctx.calls  # held before any check is paid for
+
+
+def _list_numbers(data: bytes) -> int:
+    return zipfile.ZipFile(io.BytesIO(data)).read("word/document.xml").count(b"numPr>") // 2
+
+
+def test_a_word_numbered_set_keeps_every_label_the_writer_never_removes_a_list_number() -> None:
+    """FALSIFIER: drop the list-number guard in ``format_apply.apply`` and this fails. A set whose labels are
+    Word's own list numbering ("REQUEST FOR ADMISSION NO. %1:" lives in numbering.xml), against a firm example
+    that types its labels: copying the typed request's pPr deletes every numPr, so every label, and the words
+    check cannot see it. The draft comes back with every list number, and strict's rule holds it."""
+    from packs.law_ca.tests import revise_support as rs
+
+    num = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="7"/></w:numPr>'
+    typed = rs.docx(
+        rs.para(rs.run("REQUEST FOR ADMISSION NO. 1:", '<w:rPr><w:b/><w:u w:val="single"/></w:rPr>'))
+        + rs.para(rs.run("Admit the light was red."), p_pr='<w:pPr><w:jc w:val="both"/></w:pPr>')
+    )
+    drafted = rs.docx(
+        "".join(
+            rs.para(rs.run(f"Admit fact {i}."), p_pr=f'<w:pPr>{num}<w:jc w:val="left"/></w:pPr>') for i in (1, 2, 3)
+        )
+    )
+    out = format_apply.apply(drafted, format_check.firm_uses([typed]), format_strict.library([typed]))
+    assert _list_numbers(drafted) == 3
+    assert _list_numbers(out) == 3
+    bad, _first = format_strict.offenders(out, format_strict.reference([typed]))
+    assert bad, "a numbered draft against a typed example is held by strict's rule, not filed"
