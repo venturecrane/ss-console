@@ -127,10 +127,12 @@ def test_a_workspace_without_the_kind_switched_on_is_offered_nothing_for_the_lan
     assert _candidates(tmp_path, ROWS, ["medical_chronology", "negotiation_offers"]) == []
 
 
-def test_no_workspace_has_the_demand_switched_on() -> None:
-    """The switch is a separate change the seat monitor clears; this one ships dark."""
+def test_a_workspace_that_takes_the_demand_has_the_seat_route_closed() -> None:
+    """Switched on for a firm only with the seat's old demand route closed to the workspace (2026-12-11)."""
     workspaces = json.loads((FINISHER.parent / "workspaces.json").read_text())["workspaces"]
     on = [
         name for name, ws in workspaces.items() if KIND in ((ws or {}).get("workrunner") or {}).get("enabled_kinds", [])
     ]
-    assert on == []
+    for name in on:
+        proofs = (FINISHER.parents[1] / "customers" / name / "lane-proofs.yaml").read_text()
+        assert "key: demand-letter-drafter\n" in proofs and "taken_by: workrunner" in proofs, name
