@@ -11,7 +11,7 @@ import pytest
 
 from workrunner.ports.errors import NotSupported
 from workrunner_adapters import seat_calls, seat_job
-from workrunner_adapters.tests.test_seat_job import JOB, REF, FakeSeat, _run
+from workrunner_adapters.tests.test_seat_job import JOB, FakeSeat, _run
 
 REPO = Path(__file__).resolve().parents[3]
 ID_A = "1:1:file:x:file_document:0"
@@ -140,26 +140,6 @@ def test_a_queue_file_is_gone_only_when_the_seat_says_so(tmp_path: Path, monkeyp
     dropped, ran = _real(monkeypatch, tmp_path, [(255, b""), (255, b""), (255, b"")])
     got = dropped("envelope", {"job": JOB})
     assert got["error"].startswith("seat_unreachable") and len(ran) == 3
-
-
-class _AskLost(FakeSeat):
-    """The first confirm's answer is lost (the note was recorded); the same confirm again says already."""
-
-    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-        if op == "ask" and args["confirm"] and "ask:confirm" not in self.ops:
-            self.ops.append("ask:confirm")
-            return {"ok": False, "error": "TimeoutExpired"}
-        if op == "ask" and args["confirm"]:
-            self.ops.append("ask:confirm")
-            return {"ok": True, "asked": "already"}
-        return super().__call__(op, args)
-
-
-def test_a_question_whose_answer_was_lost_is_confirmed_again_not_left_to_smd(tmp_path: Path) -> None:
-    """Fix 3."""
-    seat = _AskLost(ref=REF)
-    assert _run(tmp_path, seat, "missing") == "asked_firm:served_missing"
-    assert seat.ops[-3:] == ["ask:dry", "ask:confirm", "ask:confirm"]
 
 
 def test_a_drafts_bytes_never_stay_in_the_seats_tmp_when_filing_fails(

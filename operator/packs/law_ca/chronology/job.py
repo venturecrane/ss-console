@@ -57,7 +57,7 @@ def _revising(ctx: Ctx) -> bool:
 
 
 def library(ctx: Ctx) -> Outcome:
-    """Code decides before any paid work: no accepted base, or no accepted example, asks the firm; a base that is
+    """Code decides before any paid work: no accepted base, or no accepted example, holds for SMD (example_needed); a base that is
     not in the short form goes to SMD (short_form.py), before anything is read."""
     held = ctx.read("library", {"matter": _matter(ctx)})
     base, examples = int(held.get("base") or 0), int(held.get("examples") or 0)

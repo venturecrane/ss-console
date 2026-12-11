@@ -193,7 +193,7 @@ def test_a_true_could_not_ends_the_seat_row_with_its_code_and_a_wait_never_does(
     sitting = job.Sitting(JOB, tmp_path, seat, seat.envelope(), {"limits": {}})
     assert job.after(sitting, {}, "could_not_no_records") == "could_not_no_records"
     assert seat.calls == [("chron_end", {"job": JOB, "code": "no_records", "cents": 0})]
-    assert job.after(sitting, {}, "needs_firm:example_needed") == "needs_smd:example_needed"
+    assert job.after(sitting, {}, "needs_smd:example_needed") == "needs_smd:example_needed"
     assert len(seat.calls) == 1  # a wait leaves the seat row as it is
 
 

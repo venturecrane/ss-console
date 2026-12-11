@@ -875,9 +875,13 @@ def test_a_document_jobs_existing_endings_and_emails_are_unchanged(tmp_path: Pat
                    "boot": "boot-a", "state": "done", "reason": "delivered", "ended_at": t + 5, "reported": False}  # fmt: skip
     other = "01HDYYYYYYYYYYYYYYYYYYYYYY"
     _claim(home, "start", other, "memo", "workrunner", now=t)
-    _claim(home, "end", other, "1", "asked", "asked_firm:example_needed", now=t + 1)
+    # No claim ends "asked": the firm is never asked (no client loops). A kind's question waits on SMD.
+    env = {"PATH": os.environ["PATH"], "HOME": str(home), "OPS_FINISHER_NOW": str(t + 1)}
+    argv = [str(BIN / "ops-finisher-claim"), "end", other, "1", "asked", "needs_smd:example_needed"]
+    assert subprocess.run(argv, env=env, capture_output=True, text=True).returncode == 2  # noqa: S603 - the script under test
+    _claim(home, "end", other, "1", "waiting", "needs_smd:example_needed", now=t + 1)
     assert _claim(home, "start", other, "memo", "workrunner", now=t + 2).split() == [
-        "ASKED", other, "asked_firm:example_needed", str(t + 1 + 3600)
+        "WAITING", other, "needs_smd:example_needed", str(t + 1 + 3600)
     ]  # fmt: skip
     subject, body, _ = _tick(tmp_path / "tick", f"HELD {DRAFT} discovery_response 1 workrunner_could_not")
     assert subject == f"[SMD Ops] Finisher held: acme drafting job {DRAFT[-8:]}"

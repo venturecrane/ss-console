@@ -23,19 +23,23 @@ JOB = "01HZZZZZZZZZZZZZZZZZZZZZZZ"
 
 class FakeSeat:
     def __init__(
-        self, *, readback: str = "ok", examples: int = 1, ref: str = "", ask: str = "ok", base: int = 1
+        self,
+        *,
+        readback: str = "ok",
+        examples: int = 1,
+        ref: str = "",
+        base: int = 1,
+        klass: str = "discovery_response",
     ) -> None:
         self.ops: list[str] = []
         self.readback = readback
         self.examples, self.base = examples, base
-        self.ref, self.ask = ref, ask
-        self.asked: list[dict[str, Any]] = []
+        self.ref, self.klass = ref, klass
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-        sends = op in ("deliver", "ask")
-        self.ops.append(f"{op}:{'confirm' if args['confirm'] else 'dry'}" if sends else op)
+        self.ops.append(f"{op}:{'confirm' if args.get('confirm') else 'dry'}" if op == "deliver" else op)
         if op == "envelope":
-            job = {"job_id": JOB, "matter_id": "m-1", "matter_number": "M-1", "document_class": "discovery_response"}
+            job = {"job_id": JOB, "matter_id": "m-1", "matter_number": "M-1", "document_class": self.klass}
             job |= {"message_ref": self.ref} if self.ref else {}
             return {"ok": True, "job": {**job, "requester": "a@firm.example", "request_text": "responses please"}}
         if op == "matter_attorney":  # the matter's attorney, not whoever sent the request (library_choice.py)
@@ -71,11 +75,6 @@ class FakeSeat:
             return {"ok": True}
         if op == "deliver":
             return {"ok": True, "digest": "abc123" if not args["confirm"] else None}
-        if op == "ask":
-            if self.ask == "refused":
-                return {"ok": False, "error": "note_refused_2"}
-            self.asked.append(args)
-            return {"ok": True, "digest": "d1"} if not args["confirm"] else {"ok": True, "asked": "recorded"}
         return {"ok": False, "error": "no_such_op"}
 
 
@@ -114,7 +113,7 @@ def test_a_finished_job_files_once_then_stops_then_delivers_dry_run_then_confirm
 
 def test_a_question_for_the_firm_files_nothing_and_sends_nothing(tmp_path: Path) -> None:
     seat = FakeSeat()
-    assert _run(tmp_path, seat, "missing") == "needs_firm:served_missing"
+    assert _run(tmp_path, seat, "missing") == "needs_smd:served_missing"
     assert not {"file", "stop", "deliver:dry", "deliver:confirm"} & set(seat.ops)
 
 
@@ -146,6 +145,8 @@ def test_a_filing_for_another_matter_is_refused_before_the_seat(tmp_path: Path) 
 
 REF = "<request-1@firm.example>"
 SENDS = {"file", "stop", "deliver:dry", "deliver:confirm"}
+#: Every op that could put words in a firm's thread. The driver calls none of them; each test checks none was tried.
+MESSAGES = {"ask", "note_send", "note_preview"}
 
 
 def test_no_base_and_no_finished_example_is_held_for_smd_and_the_firm_is_sent_nothing(tmp_path: Path) -> None:
@@ -163,50 +164,77 @@ def test_no_base_and_no_finished_example_is_held_for_smd_and_the_firm_is_sent_no
         "voice",
         "measures",
     ]  # no ask, no filing, no stop, no delivery
-    assert seat.asked == [] and not (tmp_path / "checks").exists()  # no message and no paid run
+    assert not (tmp_path / "checks").exists()  # no message and no paid run
     again = FakeSeat(examples=0, base=0, ref=REF)
     assert _run(tmp_path, again, "ok") == "needs_smd:library_empty"
-    assert again.asked == [] and not SENDS & set(again.ops) and not any(o.startswith("ask") for o in again.ops)
+    assert not (SENDS | MESSAGES) & set(again.ops)
 
 
-def test_the_firm_is_asked_the_kinds_question_once_across_two_runs(tmp_path: Path) -> None:
-    from workrunner.core import responses
-    from workrunner.core.declaration import load
-
+def test_a_kinds_question_is_held_for_smd_and_never_asked_of_the_firm_across_two_runs(tmp_path: Path) -> None:
+    """No client loops (an attorney at the firm, 2026-11-23): any message we cause in his thread asks nothing.
+    The kind's declared question ends the job held for SMD, even with a thread to ask in; the next run reads
+    the open question first and ends the same, with no matter pulled, no run and no message."""
     first = FakeSeat(ref=REF)
-    assert _run(tmp_path, first, "missing") == "asked_firm:served_missing"
-    assert first.ops[-2:] == ["ask:dry", "ask:confirm"] and not SENDS & set(first.ops)
-    decl = load(seat_job.PACK_KINDS / "discovery_responses" / "kind.toml")
-    assert first.asked[0]["text"] == responses.NEED_PREFIX + responses.question_text(decl, "served_missing")
-    assert first.asked[0]["request_ref"] == REF and first.asked[1]["confirm"] == "d1"
-    again = FakeSeat(ref=REF)
-    assert _run(tmp_path, again, "missing") == "asked_firm:served_missing"
-    assert again.ops == ["envelope"]  # no matter, no run, no second ask
-
-
-def test_a_refused_dry_run_sends_nothing_and_leaves_it_to_smd(tmp_path: Path) -> None:
-    seat = FakeSeat(ref=REF, ask="refused")
-    assert _run(tmp_path, seat, "missing") == "needs_firm:served_missing"
-    assert "ask:dry" in seat.ops and "ask:confirm" not in seat.ops and not SENDS & set(seat.ops)
+    assert _run(tmp_path, first, "missing") == "needs_smd:served_missing"
+    assert not (SENDS | MESSAGES) & set(first.ops)
     assert not (tmp_path / "workrunner" / JOB / "asked.json").exists()
+    again = FakeSeat(ref=REF)
+    assert _run(tmp_path, again, "missing") == "needs_smd:served_missing"
+    assert again.ops == ["envelope"]  # no matter, no run, no message
 
 
-def test_a_request_with_no_graph_id_on_the_seat_sends_no_note(monkeypatch: Any) -> None:
-    import subprocess
+#: An agent that stops at its first draft on the question named in FAKE_NEED.
+NEEDS = """\
+import json, os, re, sys
+from pathlib import Path
+task = sys.stdin.read()
+out = Path(re.search(r"Your out folder \\(write only here\\): (.+)", task).group(1).strip())
+(out / "result.json").write_text(json.dumps({"documents": [], "need": os.environ["FAKE_NEED"]}))
+print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "total_cost_usd": 0.25,
+                  "permission_denials": []}))
+"""
 
-    from workrunner_adapters import seat_calls
 
-    seat = seat_calls.RealSeat("hermes-example", Path(__file__).resolve().parents[3], log=lambda _line: None)
-    ran: list[list[str]] = []
+def _held(tmp: Path, seat: FakeSeat, need: str, cap_usd: float) -> str:
+    (tmp / "needs.py").write_text(NEEDS)
+    os.environ["FAKE_NEED"] = need
+    try:
+        return seat_job.run_job(
+            JOB,
+            home_root=tmp / "workrunner",
+            seat=seat,
+            make_worker=lambda: CliWorker(f"{sys.executable} {tmp / 'needs.py'}"),
+            cap_usd=cap_usd,
+        )
+    finally:
+        del os.environ["FAKE_NEED"]
 
-    def root(argv: list[str], stdin: bytes = b"") -> subprocess.CompletedProcess[bytes]:
-        ran.append(argv)
-        return subprocess.CompletedProcess(argv, 0, b'@@SEAT@@{"ok": true, "graph_id": ""}\n', b"")
 
-    monkeypatch.setattr(seat, "_root", root)
-    args = {"job": JOB, "request_ref": REF, "text": "t", "approved_by": "w"}
-    assert seat("ask", {**args, "confirm": None}) == {"ok": False, "error": "no_request_email"}
-    assert len(ran) == 1 and "jobs.note_by_smd" not in ran[0]  # the index read only: no text placed, no note
+def test_a_deposition_outline_short_a_witness_is_held_for_smd_twice_and_messages_nobody(tmp_path: Path) -> None:
+    """A variation the fix was not built from: another kind (a deposition outline) and another of its declared
+    questions (``witness_needed``), with a thread to ask in. Two runs in a row end ``needs_smd:witness_needed``
+    and nothing is filed or sent to anyone; the second run does not run the kind again."""
+    runs = []
+    for _ in range(2):
+        seat = FakeSeat(ref="<depo-request-7@lawfirm.example>", klass="depo_outline")
+        runs.append((_held(tmp_path, seat, "witness_needed", 12.0), seat.ops))
+    assert [end for end, _ in runs] == ["needs_smd:witness_needed", "needs_smd:witness_needed"]
+    assert all(not (SENDS | MESSAGES) & set(ops) for _, ops in runs)
+    assert runs[1][1] == ["envelope"]  # held: the open question read, nothing pulled or run
+
+
+def test_a_job_held_for_an_example_goes_on_by_itself_once_the_library_holds_one(tmp_path: Path) -> None:
+    """The one hold SMD clears without touching the job: the firm's library stocked with a base and an example.
+    The next run answers the open question through the runner's own signal and delivers, messaging nobody."""
+    first = FakeSeat()
+    assert _held(tmp_path, first, "example_needed", 20.0) == "needs_smd:example_needed"
+    assert not (SENDS | MESSAGES) & set(first.ops)
+    shelf = FakeSeat(examples=0)
+    assert _run(tmp_path, shelf, "ok") == "needs_smd:example_needed"  # not stocked yet: the library read, nothing else
+    assert shelf.ops == ["envelope", "library"]
+    stocked = FakeSeat()
+    assert _run(tmp_path, stocked, "ok") == "delivered"
+    assert not MESSAGES & set(stocked.ops)
 
 
 def test_a_library_file_is_named_for_whose_it_is_and_the_kind_of_set() -> None:

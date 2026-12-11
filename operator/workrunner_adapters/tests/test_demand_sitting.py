@@ -147,9 +147,6 @@ class Seat:
         self.recorded = [list(f) for f in filed]
         return {"ok": True}
 
-    def op_ask(self, job: str, request_ref: str, text: str, approved_by: str, confirm: str | None) -> dict[str, Any]:
-        return {"ok": True, "digest": "a" * 16} if confirm is None else {"ok": True, "asked": "recorded"}
-
 
 class Agents:
     """The kind's agent runs behind the worker port: each reads what it was given and writes its answer."""

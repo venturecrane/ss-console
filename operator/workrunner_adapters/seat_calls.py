@@ -44,12 +44,8 @@ code, so no seat release is needed:
   workrunner --notify``, dry run, then ``--confirm <digest>``, root
   (docs/runbooks/operator/drafting-deliver-by-smd.md): the Operator's own
   mailbox sends the one bound reply.
-- ``ask``: the kind's declared question, in the requester's own thread, as an
-  SMD note (``python -m jobs.note_by_smd <graph id> --text-file F --approved-by
-  WHO``, dry run, then ``--confirm <digest> --wait-min 0``, root;
-  runners/jobs/jobs/note_by_smd.py, docs/runbooks/operator/smd-note.md). The
-  request's Graph id is read from the seat's request index by the job's
-  ``message_ref`` (its internetMessageId), read only.
+The firm is never asked anything from here (no client loops): a question a job's kind declares
+holds the job for SMD (seat_job.py ``needs_smd:<code>``).
 
 Every op answers ``{"ok": bool, ...}`` with an ``error`` code when not ok, and
 is logged as its op and that code only. A medical chronology's own are in seat_chron.py; an SMD
@@ -91,12 +87,11 @@ from workrunner_adapters.seat_scripts import (
     FILE_SCRIPT,
     META_SCRIPT,
     VERSION_SCRIPT,
-    GRAPH_ID_SCRIPT,
 )
 
 SeatCall = Callable[[str, dict[str, Any]], dict[str, Any]]
 #: The ops that only read the seat, asked again READ_TRIES times READ_PAUSE_S apart when the connection fails (a
-#: first read failed once on the twin, 2026-12-06). A write (file, stop, deliver, ask) is asked once: it may have landed.
+#: first read failed once on the twin, 2026-12-06). A write (file, stop, deliver) is asked once: it may have landed.
 READS = (
     frozenset("envelope pull_files pull_matter library rules read_sha matter_attorney voice".split())
     | CHRON_READS
@@ -523,54 +518,3 @@ class RealSeat(ChronOps, NegotiationOps, DemandOps, NoteOps, VoiceOps):
         except ValueError:
             plan = {}
         return {"ok": True, "digest": plan.get("digest")}
-
-    def _graph_id(self, request_ref: str) -> dict[str, Any]:
-        index = self.layout["REQUESTS_DB"]  # the seat's request index (seat_layout.REQUESTS_DB)
-        got = self._payload(self._root(["python3", "-I", "-c", GRAPH_ID_SCRIPT, index, request_ref]).stdout)
-        if got.get("ok") and not got.get("graph_id"):
-            return {"ok": False, "error": "no_request_email"}
-        return got
-
-    def op_ask(self, job: str, request_ref: str, text: str, approved_by: str, confirm: str | None) -> dict[str, Any]:
-        """The fixed question as an SMD note in the request's thread: the dry run's digest, or the record.
-
-        The confirm run waits no minutes (``--wait-min 0``): the note is recorded and its wake queued
-        before the command polls, the daemon's note lane sends it, and the reply watch pages SMD if it
-        never goes (note_by_smd.py ``run``). So "recorded note job" is the ending this op waits for.
-        note_by_smd reads no daemon environment, so the broker socket, the run dir and the slug are
-        named here, under the jobs runner's own names for them, from the seat's layout.
-        """
-        found = self._graph_id(request_ref)
-        if not found.get("ok"):
-            return found
-        from jobs import daemon, seat_config  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
-
-        path = f"/tmp/workrunner-ask-{job}.txt"
-        with self._placed(path, text.encode()) as placed:
-            if not placed:
-                return {"ok": False, "error": "text_not_placed"}
-            return self._note(found, path, approved_by, confirm, daemon, seat_config)
-
-    def _note(
-        self, found: dict[str, Any], path: str, approved_by: str, confirm: str | None, daemon: Any, seat_config: Any
-    ) -> dict[str, Any]:
-        """note_by_smd on the placed text: the dry run's digest, or the confirm run's record."""
-        argv = [
-            "env", f"{daemon.SOCKET_ENV}={self.layout['BROKER_SOCKET']}",
-            f"{daemon.RUN_DIR_ENV}={self.layout['JOBS_RUN']}", f"{seat_config.SLUG_VAR}={self.slug}",
-            self.layout["JOBS_PYTHON"], "-m", "jobs.note_by_smd", str(found["graph_id"]), "--text-file", path,
-            "--approved-by", approved_by, "--recorded-by", BY,
-        ]  # fmt: skip
-        if confirm is None:
-            done = self._root(argv + ["--dry-run"])
-            lines = done.stdout.decode("utf-8", "replace").splitlines()
-            digest = next((ln.split(":", 1)[1].strip() for ln in lines if ln.startswith("digest:")), "")
-            if done.returncode != 0 or not digest:
-                return {"ok": False, "error": f"note_refused_{done.returncode}"}
-            return {"ok": True, "digest": digest}
-        done = self._root(argv + ["--confirm", confirm, "--wait-min", "0"])
-        if b"recorded note job " in done.stdout:
-            return {"ok": True, "asked": "recorded"}
-        if b"were already recorded on that email" in done.stderr:
-            return {"ok": True, "asked": "already"}  # once per email and words: the note ledger's own rule
-        return {"ok": False, "error": f"note_refused_{done.returncode}"}

@@ -17,15 +17,6 @@
 #
 # The ending is the driver's last line, "WORKRUNNER_END <job> <code>":
 #   delivered, already_delivered -> the claim ends done
-#   asked_firm:example_needed  -> asked: the runner asked the firm for an example
-#                                  in the requester's thread; not mailed, and the
-#                                  claim is offered again on a slow beat
-#                                  (ops-finisher-claim, OPS_WORKRUNNER_ASK_BEAT_SECONDS)
-#                                  to read the library for it
-#   asked_firm:<other code>    -> held with that code: the firm was asked in the
-#                                  thread and its reply is carried back by SMD
-#   needs_firm:<question code>  -> held with that code: the question could not be
-#                                  asked; the tick mails team@ so SMD asks
 #   continue:<progress marker>  -> continue (a chronology's run stopped at a safe
 #                                  point, 40 minutes before its wall or on a usage
 #                                  limit; the marker, a-z0-9_.,- only, says how far
@@ -35,14 +26,15 @@
 #                                  (ops-finisher-claim end).
 #   waiting_allowance:<n>_pages,<n>_left,<n>_approved
 #   needs_smd:<code>            -> waiting: the job waits on SMD (an approval past
-#                                  the page allowance, or an answer only SMD can
-#                                  give); nothing was sent to the firm. No attempt
+#                                  the page allowance, a question the job's kind
+#                                  declares, or an answer only SMD can give);
+#                                  nothing was sent to the firm, never asked of it. No attempt
 #                                  counted; team@ is mailed once per job and code;
 #                                  offered again at most once an hour.
 #   waiting_usage:<marker>      -> waiting: the Claude accounts' usage limit stopped
 #                                  the sitting; offered again after 30 minutes,
 #                                  mailed once only if the same marker waits 3 hours.
-#   anything else (a question for the firm, help, could not, a seat refusal)
+#   anything else (help, could not, a seat refusal)
 #                               -> the claim ends held with that code; the tick
 #                                  mails it to team@ once, and the seat job is
 #                                  left waiting, nothing more filed or sent
@@ -217,15 +209,11 @@ printf '%s rc=%s %s\n' "$(date -u +%FT%TZ)" "$rc" "${line:-no driver line}" >> "
 code=$(printf '%s' "$line" | awk '{print $3}' | tr -cd 'a-z0-9_.:,-' | cut -c1-120)
 case "$code" in
   delivered|delivered:not_marked|already_delivered) end "done" "$code" ;;
-  # The one rule for a job waiting on the firm: asked for a library example, it waits and is offered
-  # again; any other question waits for SMD.
-  asked_firm:example_needed) end asked "$code" ;;
-  asked_firm:*|needs_firm:*) end held "$code" ;;
   # A chronology that stopped at a safe point before the wall or on a usage limit: not an attempt, not
   # mailed; the claim offers it again next tick, and holds it once the same marker repeats three times.
   continue|continue:*) end continue "$code" ;;
-  # Waiting on SMD (an approval past the page allowance, or an answer only SMD gives); nothing was sent to
-  # the firm. Not an attempt; mailed once per job and code; offered again at most once an hour.
+  # Waiting on SMD (an approval past the page allowance, a question the kind declares, or an answer only
+  # SMD gives); nothing was sent to the firm, which is never asked (no client loops). Not an attempt; mailed once per job and code; offered again at most once an hour.
   # A usage limit's wait: the same ending, offered again after 30 minutes and mailed only after 3 hours.
   waiting_allowance:*|needs_smd:*|waiting_usage:*) end waiting "$code" ;;
   "") end held "crash_rc$rc" ;;

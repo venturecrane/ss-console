@@ -12,7 +12,7 @@ import pytest
 
 from packs.law_ca.tests import revise_support
 from workrunner_adapters import seat_job
-from workrunner_adapters.tests.test_seat_job import JOB, REF, FakeSeat, _run
+from workrunner_adapters.tests.test_seat_job import JOB, FakeSeat, _run
 
 
 def test_every_class_switched_on_has_the_drafting_lanes_folder_title() -> None:
@@ -177,7 +177,7 @@ def test_a_new_version_is_read_back_until_it_lands(monkeypatch: pytest.MonkeyPat
     assert got["ok"] and got["sha256"] == ours and sent == ["fi-si"]
 
 
-def test_the_root_files_a_delivery_or_a_question_puts_in_the_seats_tmp_are_removed_however_it_ends(
+def test_the_root_file_a_delivery_puts_in_the_seats_tmp_is_removed_however_it_ends(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import subprocess
@@ -191,15 +191,13 @@ def test_the_root_files_a_delivery_or_a_question_puts_in_the_seats_tmp_are_remov
         ran.append(argv)
         if "jobs.drafting.deliver_by_smd" in argv:
             return subprocess.CompletedProcess(argv, 1, b"", b"refused")  # the delivery fails
-        if "jobs.note_by_smd" in argv:
-            return subprocess.CompletedProcess(argv, 0, b"recorded note job 1\n", b"")  # the question succeeds
-        return subprocess.CompletedProcess(argv, 0, b'@@SEAT@@{"ok": true, "graph_id": "g-1"}\n', b"")
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
 
     monkeypatch.setattr(seat, "_root", root)
     assert not seat("deliver", {"job": JOB, "record": {"files": []}, "confirm": None})["ok"]
-    assert seat("ask", {"job": JOB, "request_ref": REF, "text": "t", "approved_by": "w", "confirm": "d1"})["ok"]
+    assert seat("ask", {"job": JOB, "confirm": None}) == {"ok": False, "error": "no_such_op"}  # nothing asks the firm
     removed = [argv[-1] for argv in ran if argv[:2] == ["rm", "-f"]]
-    assert removed == [f"/tmp/workrunner-record-{JOB}.json", f"/tmp/workrunner-ask-{JOB}.txt"]
+    assert removed == [f"/tmp/workrunner-record-{JOB}.json"]
 
 
 def _exhibit_receipt() -> dict[str, Any]:

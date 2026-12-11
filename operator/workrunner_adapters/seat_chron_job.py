@@ -333,7 +333,7 @@ def drive_unit(
             runner.close()
         end = sitting.ending(s, st, job_id)
         st.conn.close()
-        over = s.gate == "allowance" or end == f"needs_firm:{ALLOWANCE_QUESTION}"
+        over = s.gate == "allowance" or end == f"needs_smd:{ALLOWANCE_QUESTION}"
         if not (turn == 1 and over and overage_proceeds(s)):
             return end
         if not approve_standing(s, job_pages(s) if s.gate == "allowance" else None):
@@ -344,6 +344,6 @@ def drive_unit(
 def after(s: Sitting, unit: dict[str, Any], end: str) -> str:
     """A client's job that did not finish this sitting: the allowance question held on the seat's own
     allowance wait, anything else as every lane's (sitting.py ``after``)."""
-    if end == f"needs_firm:{ALLOWANCE_QUESTION}":
+    if end == f"needs_smd:{ALLOWANCE_QUESTION}":
         return hold_allowance(s)
     return sitting.after(s, end)
