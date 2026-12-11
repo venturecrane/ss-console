@@ -109,7 +109,7 @@ text = "file the draft memo on the matter"
 id = "library"
 mode = "code"
 fresh = true
-reads = ["matter"]
+reads = ["matter", "ask"]
 asks = ["example_needed"]
 timeout_s = 60
 

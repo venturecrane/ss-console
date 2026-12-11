@@ -41,7 +41,7 @@ import io
 import re
 import zipfile
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -49,6 +49,10 @@ from typing import Any
 # stdlib ElementTree because the jobs venv carries no defusedxml: _xml refuses any DOCTYPE or ENTITY and caps
 # each part's size before parsing, and expat resolves no external entity (as hermes-smd-overlay safe_package.py).
 from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
+
+from packs.law_ca.documents import rendered
+from packs.law_ca.documents.word_parts import MAX_PART_BYTES as MAX_PART_BYTES
+from packs.law_ca.documents.word_parts import parse, part
 
 CODE = "format_differs"
 #: The examples split evenly on a role, any role: held before any paid run (the library step), the role named.
@@ -90,13 +94,6 @@ FIX = (
     "paragraph in the firm's example in examples/ (the base gives only the caption and frame); never add a "
     "paragraph in python-docx's default style."
 )
-#: The most of one XML part code reads: a model-written file is untrusted (a part far past any real
-#: document's is refused rather than read).
-MAX_PART_BYTES = 64 * 1024 * 1024
-#: A declaration that could expand into more than the file holds: refused before parsing, as the overlay
-#: does without defusedxml (hermes-smd-overlay/establish_intake/safe_package.py), which the jobs venv does
-#: not carry.
-_DECLARED = re.compile(rb"<!(?:DOCTYPE|ENTITY)", re.IGNORECASE)
 
 
 @dataclass
@@ -117,32 +114,25 @@ class Styles:
     p_default: ElementTree.Element | None = None
     r_default: ElementTree.Element | None = None
     para_default: str | None = None
-
-
-def part(parts: zipfile.ZipFile, name: str) -> bytes | None:
-    """One part of an untrusted Word file as its bytes, or None: too large, or declaring a DOCTYPE or an entity,
-    is refused before expat reads it (expat resolves no external entity)."""
-    try:
-        if parts.getinfo(name).file_size > MAX_PART_BYTES:
-            return None
-        data = parts.read(name)
-    except (KeyError, zipfile.BadZipFile, OSError):
-        return None
-    return None if _DECLARED.search(data) else data
-
-
-def parse(data: bytes | None) -> ElementTree.Element | None:
-    """A part ``part`` gave, parsed, or None."""
-    if data is None:
-        return None
-    try:
-        return ElementTree.fromstring(data)  # a DOCTYPE or ENTITY was refused by part()
-    except ElementTree.ParseError:
-        return None
+    #: Each numbered paragraph's label as Word shows it (rendered.py), by the paragraph's id(): set by
+    #: ``of_file`` for the document part it was read with, so the role walk reads what Word shows.
+    labels: dict[int, rendered.Label] = field(default_factory=dict)
 
 
 def _xml(parts: zipfile.ZipFile, name: str) -> ElementTree.Element | None:
     return parse(part(parts, name))
+
+
+def of_file(
+    parts: zipfile.ZipFile, root: ElementTree.Element, styles_root: ElementTree.Element | None = None
+) -> Styles:
+    """A Word file's styles, with the labels its numbered paragraphs show (rendered.py), for ``root``, the
+    document part read from the same file: what every reader of roles takes. ``styles_root``: the styles part
+    as code is about to write it (format_apply brings the firm's definitions across), in place of the file's."""
+    styles = styles_of(styles_root if styles_root is not None else parse(part(parts, "word/styles.xml")))
+    numbering = part(parts, rendered.PART)
+    styles.labels = rendered.of_root(root, numbering)
+    return styles
 
 
 def styles_of(root: ElementTree.Element | None) -> Styles:
@@ -295,7 +285,28 @@ def _read(data: bytes) -> tuple[ElementTree.Element, Styles] | None:
     root = _xml(parts, "word/document.xml")
     if root is None or root.find(f"{_W}body") is None:
         return None
-    return root, styles_of(_xml(parts, "word/styles.xml"))
+    return root, of_file(parts, root)
+
+
+NUMBERED_LABELS, TYPED_LABELS = "numbered", "typed"
+
+
+def label_structure(data: bytes) -> set[str]:
+    """How a Word file shows its request and response labels: by Word's list numbering on the request's own
+    paragraph (``numbered``, rendered.py), typed as words (``typed``), both, or neither (no labels, or a file
+    code cannot read). The writer never converts one into the other (format_strict.numbered)."""
+    read = _read(data)
+    body = read[0].find(f"{_W}body") if read is not None else None
+    if read is None or body is None:
+        return set()
+    out: set[str] = set()
+    for p in _body_paragraphs(body):
+        label = read[1].labels.get(id(p))
+        if label is not None and (HEADING.match(label.text) or NUMBERED.match(label.text)):
+            out.add(NUMBERED_LABELS)
+        elif HEADING.match("".join(t for _r, t in _runs(p))):
+            out.add(TYPED_LABELS)
+    return out
 
 
 def roles(root: ElementTree.Element, styles: Styles) -> list[tuple[ElementTree.Element, Para]]:
@@ -307,7 +318,9 @@ def roles(root: ElementTree.Element, styles: Styles) -> list[tuple[ElementTree.E
         return out
     item, under = "", ""
     for p in _body_paragraphs(body):
-        text = "".join(t for _r, t in _runs(p))
+        label = styles.labels.get(id(p))
+        words = "".join(t for _r, t in _runs(p))
+        text = f"{label.text}{rendered.GAP}{words}" if label is not None else words
         if not text.strip():
             continue
         if CLOSING.match(text):
@@ -318,7 +331,13 @@ def roles(root: ElementTree.Element, styles: Styles) -> list[tuple[ElementTree.E
             item = " ".join(head.group(0).split()).rstrip(":")
             role = RESPONSE_HEADING if head.group(1) else REQUEST_HEADING
             under = RESPONSE_TEXT if head.group(1) else REQUEST_TEXT
-            out.append((p, Para(role, item, spacing_of(p, styles), _heading_underlined(p, styles, head.end()))))
+            if label is not None and head.end() <= len(label.text) + len(rendered.GAP):
+                underlined = bool(label.underline)  # a heading Word numbers: its level's own underline
+            else:
+                underlined = _heading_underlined(
+                    p, styles, head.end() - (len(label.text) + len(rendered.GAP) if label else 0)
+                )
+            out.append((p, Para(role, item, spacing_of(p, styles), underlined)))
         elif level is not None or _in_capitals(text):
             item, under = " ".join(text.split())[:60], ""
             role = f"level {level} headings" if level is not None else CAPS_HEADING
@@ -431,7 +450,7 @@ def _say(role: str, prop: str, items: list[str], firm: Any) -> str:
     )
 
 
-def _off(paras: list[Para], firm: Firm) -> dict[tuple[str, str], list[str]]:
+def off(paras: list[Para], firm: Firm) -> dict[tuple[str, str], list[str]]:
     """Where a draft differs from the firm: each strict paragraph unlike the examples, and each other role whose
     own most common value is unlike them (named by the paragraphs that carry it)."""
     off: dict[tuple[str, str], list[str]] = {}
@@ -448,7 +467,7 @@ def _off(paras: list[Para], firm: Firm) -> dict[tuple[str, str], list[str]]:
 
 def findings(file: str, data: bytes, firm: Firm) -> list[dict[str, Any]]:
     """One finding per role and property of a drafted Word file that differs from what the examples settle."""
-    off = _off(paragraphs(data) or [], firm)
+    found = off(paragraphs(data) or [], firm)
     return [
         {
             "file": file,
@@ -457,7 +476,7 @@ def findings(file: str, data: bytes, firm: Firm) -> list[dict[str, Any]]:
             "rule": None,
             "say": _say(role, prop, items, firm.settled[(role, prop)]),
         }
-        for (role, prop), items in off.items()
+        for (role, prop), items in found.items()
     ]
 
 
@@ -471,18 +490,3 @@ def references(*folders: Path | None) -> list[bytes]:
             continue
         out += [p.read_bytes() for p in files if p.suffix.lower() == ".docx" and p.is_file()]
     return out
-
-
-def document_findings(
-    documents: list[dict[str, Any]], read: Callable[[dict[str, Any]], bytes], examples: list[bytes]
-) -> list[dict[str, Any]]:
-    """Code's findings on every made Word file, against the firm's examples; ``read(ref)`` gives a file's bytes."""
-    firm = firm_uses(examples)
-    if not firm.settled:
-        return []
-    return [
-        f
-        for d in documents
-        if str(d.get("name", "")).lower().endswith(".docx")
-        for f in findings(str(d["name"]), read(d), firm)
-    ]
