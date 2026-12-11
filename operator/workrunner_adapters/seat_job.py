@@ -98,6 +98,9 @@ KIND_OF = {
     # The pack cannot call a kind "memo": that is one of the runner's own words (test_c_names_nothing.py).
     "memo": "legal_memo",
     "depo_outline": "depo_outline",
+    # Asked for by the firm on 2026-12-03; each value it states is checked on its cited page (documents/cited.py).
+    "pleadings_chart": "pleadings_chart",
+    "osc_response": "osc_response",
 }
 #: Not a drafting class: the chronology lane's own job (seat_chron_job.py), checked against the pack like the rest.
 CHRONOLOGY = "medical_chronology"

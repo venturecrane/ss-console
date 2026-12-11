@@ -101,9 +101,15 @@ def test_every_document_kind_says_in_its_own_data_which_rule_holds_it() -> None:
 
 
 def test_a_kind_that_names_no_example_keeps_the_format_check_alone() -> None:
-    """Briefs and outlines have no example fixture; memos have, and name none by decision (their format.toml):
+    """Briefs, outlines, pleadings charts and OSC responses have no example fixture; memos have, and name none by decision (their format.toml):
     the firm's own memos differ from each other under strict.py's rule (proof 3 of #4523)."""
-    assert set(DOCUMENT_KINDS) - set(HELD) == {"depo_outline", "legal_memo", "mediation_brief"}
+    assert set(DOCUMENT_KINDS) - set(HELD) == {
+        "depo_outline",
+        "legal_memo",
+        "mediation_brief",
+        "osc_response",
+        "pleadings_chart",
+    }
     for kind in set(DOCUMENT_KINDS) - set(HELD):
         assert format_strict.examples_named(KINDS / kind) == ()
 
