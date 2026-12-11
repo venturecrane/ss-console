@@ -124,7 +124,7 @@ def expected(ctx: Ctx, job: dict[str, Any], base: bytes, delivered: bytes | None
     )  # fmt: skip
 
 
-def _inputs(ctx: Ctx, base: bytes, delivered: bytes | None) -> dict[str, Any]:
+def job_inputs(ctx: Ctx, base: bytes, delivered: bytes | None) -> dict[str, Any]:
     client = {"name": ctx.inputs()["client_name"], "birth_date": values.us_date(ctx.inputs().get("client_birth_date"))}
     return {
         "client": client,
@@ -158,13 +158,19 @@ def _no_repair(ctx: Ctx, reply: dict[str, Any]) -> str:
     return f"the repair wrote no {ANSWER} and gave no reason ({reply.get('error_code') or 'it ended without one'})"
 
 
-def compose_step(ctx: Ctx) -> Outcome:
-    version = ctx.result_of("pages")["briefs"]
+def firm_base(ctx: Ctx) -> bytes:
+    """The firm's short-form base (the first Word file of its base folder; the library step checked it)."""
     base_dir = Path(str(ctx.read("firm_base", _matter(ctx))["path"]))
-    base = next((p.read_bytes() for p in sorted(base_dir.iterdir()) if p.suffix.lower() == ".docx"), b"")
+    return next((p.read_bytes() for p in sorted(base_dir.iterdir()) if p.suffix.lower() == ".docx"), b"")
+
+
+def compose_step(ctx: Ctx) -> Outcome:
+    """A job planned on briefs before v5: one run writes the whole document (compose_narrative.py is the step)."""
+    version = ctx.result_of("pages")["briefs"]
+    base = firm_base(ctx)
     try:
         delivered = delivered_now(ctx, finish.written(ctx))
-        inputs = _inputs(ctx, base, delivered)
+        inputs = job_inputs(ctx, base, delivered)
         exp = expected(ctx, inputs, base, delivered)
     except (table.TableError, OSError, KeyError, ValueError) as exc:  # the delivered chronology cannot be read
         return NeedHelp("chronology_unreadable", tried=str(exc)[:300])
@@ -192,4 +198,4 @@ def compose_step(ctx: Ctx) -> Outcome:
     return Done({"document": common.ref(kept), "refused_first": first, "repaired": bool(first), "usage_micros": spent})
 
 
-__all__ = ["ANSWER", "STOP", "compose_step", "delivered_now", "expected"]
+__all__ = ["ANSWER", "STOP", "compose_step", "delivered_now", "expected", "firm_base", "job_inputs"]
