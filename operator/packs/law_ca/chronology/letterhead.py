@@ -11,7 +11,8 @@ as its source, never a section heading or a form's field:
   therapist, clinician, rendering, attending...); its value is the name. Any other ``Label: value``
   ("Department: ...", "Class: ...") is a form's field and gives nothing;
 * **a letterhead**: a line with an address or a phone on it or on the line after it (``provider_merge.contacts``),
-  the name being the part of the line before them;
+  the name being the part of the line before them; never a fax transmission header (a time or a page count on
+  the line), and never a fax service's own name;
 * **a bare full name**: a line that is only a person's name, two to four capitalised words, or that name and a
   credential.
 
@@ -65,7 +66,7 @@ def _name(text: str, lower: set[str], person_only: bool = False) -> str | None:
     """``text`` as a name when it is one by the module's test, else None."""
     name = _clean(text)
     words = _WORD.findall(name)
-    if not 2 <= len(words) <= MAX_WORDS or re.search(r"\d", name):
+    if not 2 <= len(words) <= MAX_WORDS or re.search(r"\d", name) or _SENDER.search(name):
         return None
     if person_only:
         m = _PERSON.match(name)
@@ -75,8 +76,16 @@ def _name(text: str, lower: set[str], person_only: bool = False) -> str | None:
     return name if any(_proper(w, lower) for w in words) else None
 
 
+#: A transmission header, the line a sending fax machine stamps: a time of day or a page count on it.
+_TRANSMISSION = re.compile(r"(?i)\b\d{1,2}:\d{2}\b|\bpage\s+\d+\s+(?:of|/)\s*\d+\b")
+#: The word a transmission service names itself by: a name carrying it is the sender's service, never a provider.
+_SENDER = re.compile(r"(?i)\b(?:e-?)?fax\b")
+
+
 def _contact(text: str) -> bool:
-    return any(c.startswith(("phone:", "address:")) for c in PM.contacts(text))
+    """An address or a phone on ``text``, never on a fax transmission header (its sender's number is no
+    letterhead, 2026-12-11)."""
+    return not _TRANSMISSION.search(text) and any(c.startswith(("phone:", "address:")) for c in PM.contacts(text))
 
 
 def _before_contact(line: str) -> str:

@@ -555,7 +555,7 @@ def _titled(
     final: dict[str, str],
     first: dict[str, str],
     shut: set[str],
-    pool: set[str],
+    pool: dict[str, int],
     read: _Read,
     text_of: Callable[[str], str],
     page_text: Callable[[str, int], str],
@@ -636,9 +636,12 @@ def group_step(ctx: Ctx) -> Outcome:
               and ("not printed" in str(v.get("why")) or "stamped" in str(v.get("why")))} - accepted  # fmt: skip
     # And the names the records print at the head of their pages, read by code: no title needs the agent's
     # proposal (letterhead.py). One holding the client's name or a form's title is never a candidate.
-    printed = set().union(*(LH.names(read.all_page_texts(f)) for f in first)) if first else set()
+    lower = LH.lowercase_words(t for f in first for t in read.all_page_texts(f))
+    printed = set().union(*(LH.names(read.all_page_texts(f), lower) for f in first)) if first else set()
     printed -= set(unsafe_names(sorted(printed), _client(ctx)))
-    pool = (set(first.values()) | proposed | {c for cs in cands.values() for c in cs} | printed) - barred
+    sources = [set(first.values()), proposed, {c for cs in cands.values() for c in cs}, printed]
+    out_w = {_words(b) for b in barred}
+    pool = {n: sum(n in src for src in sources) for n in set().union(*sources) if _words(n) not in out_w}
     final = _titled(final, first, shut, pool, read, text_of, page_text)
     # Every name the job saw, the agent's refused ones too: a form's title or the client's name in any of them
     # holds the job (a confidentiality check, never a quiet fallback). A code name no file is left under has been

@@ -7,7 +7,7 @@ that module stays under the 500-line ceiling; the code is unchanged).
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 
 from records_contract import exhibits as EX
 from records_contract import providers as PR
@@ -54,29 +54,35 @@ def _ranked(
     files: list[str],
     first: dict[str, str],
     shut: set[str],
-    pool: set[str],
+    pool: dict[str, int],
     page_count: dict[str, int],
     pages: dict[str, list[str]],
     clinical: Callable[[str], str],
 ) -> list[str]:
     """An exhibit's possible titles, best first (``titles``): names printed on every member file, by the pages
     printing them; then member code names by the pages they cover. Empty: nothing safe and printed."""
+    # Every shut and refused name is compared folded (whitespace, case, punctuation): "Name." is "Name".
+    closed = {_words(n) for n in shut}
     members: dict[str, list[str]] = {}
     for f in files:
         n = first[f]
-        if n not in shut and n != EX.UNATTRIBUTED and not PR.PLACEHOLDER.search(n):
+        if _words(n) not in closed and n != EX.UNATTRIBUTED and not PR.PLACEHOLDER.search(n):
             members.setdefault(n, []).append(f)
     # A member's code name no clinical page of its own files prints was refused as not printed: it titles nothing.
     refused = {n for n, fs in members.items() if not any(_printed(clinical(f), n) for f in fs)}
     members = {n: fs for n, fs in members.items() if n not in refused}
+    closed |= {_words(n) for n in refused}
+    support = {_words(n): 0 for n in [*pool, *members]}
+    for n, k in pool.items():
+        support[_words(n)] += k
     # No member: the bundle's files are code's unattributed ones, and a name printed on every one may title it.
     mine = [f for fs in members.values() for f in fs] or list(files)
     norm = {f: _norm_pages(pages[f]) for f in mine}
     out: list[str] = []
     if len(members) != 1:
         on: dict[str, int] = {}
-        for c in sorted(pool | set(members)):
-            if c in shut or c in refused or c == EX.UNATTRIBUTED or PR.PLACEHOLDER.search(c):
+        for c in sorted(set(pool) | set(members)):
+            if _words(c) in closed or c == EX.UNATTRIBUTED or PR.PLACEHOLDER.search(c):
                 continue
             per = [_on(c, norm[f]) for f in mine]
             if all(per):
@@ -86,7 +92,9 @@ def _ranked(
         # count whenever some run's agent happened to propose it.
         whole = {c: f" {_words(c)} " for c in on}
         on = {c: k for c, k in on.items() if not any(w != whole[c] and whole[c] in w for w in whole.values())}
-        for c in sorted(on, key=lambda c: (-on[c], _words(c), c)):
+        # A tie in printed pages goes to the name more sources gave (code's first pass, the visits and labels it
+        # read, the page heads, the agent): a fixed rule that a stray header read once can never win.
+        for c in sorted(on, key=lambda c: (-on[c], -support[_words(c)], _words(c), c)):
             out.append(_casing(c, [t for f in mine for t in pages[f]]))
     by_pages = sorted(members, key=lambda n: (-sum(page_count.get(f, 0) for f in members[n]), n))
     return list(dict.fromkeys([*out, *by_pages]))
@@ -96,7 +104,7 @@ def titles(
     final: dict[str, str],
     first: dict[str, str],
     shut: set[str],
-    pool: Iterable[str],
+    pool: Iterable[str] | Mapping[str, int],
     page_count: dict[str, int],
     page_texts: Callable[[str], list[str]],
     clinical: Callable[[str], str] | None = None,
@@ -107,22 +115,23 @@ def titles(
 
     ``pool``: every name the job saw that may title an exhibit (code's first-pass names, the providers and page
     labels code read, the names the agent proposed, never one refused as not printed or as a stamp), each a
-    candidate for every exhibit; code takes one only where its own search finds it printed on every member file
+    candidate for every exhibit, a mapping giving how many sources gave each; code takes one only where its own search finds it printed on every member file
     (``page_texts``: every page of the file read, its cover too; rerun 10: a therapist's name printed on all three
     of her files was in no visit row). An exhibit's members are its files' code names that may title one: never
     ``shut`` (the client's name, a form's title, a copy vendor's stamp), Unattributed or a placeholder, and never
-    a name no clinical page (``clinical``) of its own files prints (201143: four unattributed files titled
-    a name refused as not printed). Then:
+    a name no clinical page (``clinical``) of its own files prints (201143: four unattributed files were titled
+    with a name refused as not printed). Every comparison with a shut name is folded. Then:
 
     1. a merge of several members takes the candidate printed on every member file that is printed on the most
-       of their pages, in the casing they most often print it, then by name;
+       of their pages, then the one more sources gave, in the casing the pages most often print it, then by name;
     2. failing that, or for one member, the member code name covering the most pages, then by name;
     3. an exhibit with no member (code's unattributed files) takes the candidate printed on every one of its
        files, as rule 1 picks; else "Unattributed Records".
 
     Two exhibits never share a title: the later (exhibits in order of size, then of their first file) takes its
     next title; one with none left joins the exhibit of its best title."""
-    names = {str(n) for n in pool if str(n).strip()}
+    weights = dict(pool) if isinstance(pool, Mapping) else dict.fromkeys(pool, 1)
+    names = {str(n): int(k) for n, k in weights.items() if str(n).strip()}
     seen = clinical or (lambda f: "\n".join(page_texts(f)))
     groups: dict[str, list[str]] = {}
     for f, name in final.items():

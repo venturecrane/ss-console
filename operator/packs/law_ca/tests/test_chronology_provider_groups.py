@@ -195,7 +195,11 @@ def test_an_unsafe_name_from_codes_first_pass_holds_the_job_too(tmp_path: Path) 
     for e in ctx.results["measure"]["entries"]:
         e["provider"] = "HIPAA Authorization"  # every visit names a form's title as its provider
     step, outcome = s.run(ctx)
-    assert step == "group" and isinstance(outcome, NeedHelp) and outcome.stop_code == PG.UNSAFE and ctx.effects == []
+    # A provider name printed on the records may now title the files the form's title was on (letterhead.py), so
+    # the hold can come at the file step's whole-chronology search, where the form's title is still in the
+    # visits' own provider cells. Either way: held for an unsafe name, nothing filed.
+    assert step in {"group", "file"} and isinstance(outcome, NeedHelp) and outcome.stop_code == PG.UNSAFE
+    assert ctx.effects == []
 
 
 def test_the_level_is_counted_from_every_exhibit_list_and_system_unless_clearly_facility() -> None:
