@@ -125,6 +125,17 @@ def _skip(counts: dict[str, Any], kind: str) -> None:
 # -- the Doorway: the folders as the firm's system, filing into out/filed ---------------------------
 
 
+def base_from_examples(base: Path, examples: Path) -> None:
+    """No base given: the newest of the examples (by time, then name) is copied in as the base, as the seat lays
+    out a kind whose library holds examples and no base (seat_calls.py ``op_library``)."""
+    if any(p.suffix.lower() == ".docx" for p in base.iterdir()):
+        return
+    found = [p for p in examples.iterdir() if p.suffix.lower() == ".docx"] if examples.is_dir() else []
+    if found:
+        newest = max(found, key=lambda p: (p.stat().st_mtime, p.name))
+        shutil.copy2(newest, base / newest.name)
+
+
 def library_counts(folders: dict[str, Path]) -> dict[str, int]:
     """How many accepted bases and finished examples the run was given: the kind's ``library`` step reads it."""
 
@@ -272,7 +283,9 @@ def run_job(args: argparse.Namespace) -> dict[str, Any]:
     examples.mkdir(parents=True, exist_ok=True)
     base = out / "base"
     base.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(args.base, base / Path(args.base).name)
+    if args.base:
+        shutil.copy2(args.base, base / Path(args.base).name)
+    base_from_examples(base, examples)
     folders = {"matter_files": out / "matter", "firm_base": base, "examples": examples, "rules": Path(args.rules)}
     if args.delivered:
         folders["delivered"] = Path(args.delivered)

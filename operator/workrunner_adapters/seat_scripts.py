@@ -14,7 +14,7 @@ except (OSError, ValueError):
     raise SystemExit
 def blob(e):
     data = base64.b64encode(open(root + "/files/" + e["sha256"] + ".docx", "rb").read()).decode()
-    return {"data": data, "attorney": e.get("attorney"), "set_type": e.get("set_type")}
+    return {"data": data, "attorney": e.get("attorney"), "set_type": e.get("set_type"), "accepted_at": e.get("accepted_at")}
 mine = [e for e in doc.get("entries") or [] if isinstance(e, dict) and e.get("kind") == kind]
 base = [e for e in mine if e.get("contract") != "example"]
 examples = [e for e in mine if e.get("contract") == "example"]

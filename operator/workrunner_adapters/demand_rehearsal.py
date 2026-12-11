@@ -35,7 +35,7 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner_adapters.accounts import MachineAccounts
-from workrunner_adapters.rehearse_job import FolderDoorway, _drive, _results
+from workrunner_adapters.rehearse_job import FolderDoorway, _drive, _results, base_from_examples
 from workrunner_adapters.worker_cli import CliWorker
 
 KIND = "demand_letter"
@@ -86,6 +86,7 @@ def _folders(args: argparse.Namespace, out: Path, data: Path) -> dict[str, Path]
     examples.mkdir(parents=True, exist_ok=True)
     if args.base:
         shutil.copy2(args.base, base / Path(args.base).name)
+    base_from_examples(base, examples)
     rules = Path(args.rules) if args.rules else out / "rules.txt"
     if not args.rules:
         rules.write_text("", encoding="utf-8")

@@ -84,12 +84,13 @@ class DemandJob(documents.Job):
         return str(ctx.result_of("layout")["path"])
 
     def _library(self, ctx: Ctx) -> Outcome:
-        """The variant's slot must hold a base and a finished example; nothing to ask on the other paths."""
+        """The variant's slot must hold a base or a finished example (the newest is then the base, the document
+        job's own rule, ``documents.asks_for_library``); nothing to ask on the other paths."""
         if self._path(ctx) != "demand":
             return Done({"skipped": self._path(ctx)})
         held = ctx.read("library", _slot(ctx))
         base, examples = int(held.get("base") or 0), int(held.get("examples") or 0)
-        if base == 0 or examples == 0:
+        if documents.asks_for_library(base, examples):
             return Ask("example_needed")
         return Done({"base": base, "examples": examples})
 

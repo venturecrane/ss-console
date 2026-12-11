@@ -253,6 +253,12 @@ def _layout(ctx: Ctx) -> file_marks.Layout | None:
         return None
 
 
+def asks_for_library(base: int, examples: int) -> bool:
+    """Whether a job must ask the firm before any paid work: only when it holds neither an accepted base nor a
+    finished example of the kind. An example alone is the firm's own document, and the newest is the base."""
+    return base == 0 and examples == 0
+
+
 def _examples_dir(ctx: Ctx, spec: Spec | None = None) -> Path | None:
     """The firm's examples folder as the runs read it (the kind's own query where it has one), or None when the
     read is refused."""
@@ -322,10 +328,12 @@ class Job:
     # -- the steps --------------------------------------------------------------------------------------
 
     def _library(self, ctx: Ctx) -> Outcome:
-        """Code decides before any paid work: no accepted base, or no accepted example of this kind, asks."""
+        """Code decides before any paid work: a kind with no accepted base and no finished example asks. With
+        examples and no base, the newest example is laid out as the base (the firm's own document, so nobody is
+        asked: workrunner_adapters/seat_calls.py ``op_library``)."""
         held = ctx.read("library", {"matter": ctx.inputs()["matter"]})
         base, examples = int(held.get("base") or 0), int(held.get("examples") or 0)
-        if base == 0 or examples == 0:
+        if asks_for_library(base, examples):
             return Ask("example_needed")
         # Every kind: the examples are the formatting's reference; split evenly on a role, it is SMD's call, unpaid.
         # Read per kind of set the request names (subkinds.asked): a split in a kind it does not ask for, or

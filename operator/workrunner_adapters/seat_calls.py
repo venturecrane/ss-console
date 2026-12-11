@@ -242,14 +242,22 @@ class RealSeat(ChronOps, NegotiationOps, NoteOps, VoiceOps):
             raise SeatUnreachable("no library from the seat")
         who = library_choice.Whose.of(whose) if whose is not None else None
         kept: dict[str, list[dict[str, Any]]] = {}
+        laid: dict[str, list[dict[str, Any]]] = {}
         for folder, key in ((base_dir, "base"), (examples_dir, "examples")):
             entries = list(got.get(key) or [])
             picked = library_choice.choose(entries, who) if who is not None else [(e, "") for e in entries]
-            kept[key] = []
+            kept[key], laid[key] = [], [e for e, _tier in picked]
             for i, (entry, tier) in enumerate(picked):
                 name = library_name(key, i + 1, entry)
                 (Path(folder) / name).write_bytes(base64.b64decode(entry["data"]))
                 kept[key].append({"name": name, "set_type": entry.get("set_type"), "tier": tier})
+        if not kept["base"] and laid["examples"]:
+            # No accepted base: the newest of the job's own examples is its base. It is still the firm's own
+            # document, so nobody is asked; only no base and no example asks (documents/job.py _library).
+            newest = max(laid["examples"], key=lambda e: str(e.get("accepted_at") or ""))
+            name = library_name("base", 1, newest)
+            (Path(base_dir) / name).write_bytes(base64.b64decode(newest["data"]))
+            kept["base"].append({"name": name, "set_type": newest.get("set_type"), "tier": "example"})
         if who is not None:
             library_choice.write_choice(Path(examples_dir), who, kept)
         return {"ok": bool(got.get("ok")), "base": len(kept["base"]), "examples": len(kept["examples"])}

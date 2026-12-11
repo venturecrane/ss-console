@@ -83,6 +83,7 @@ def _job(
     mode: str,
     *,
     examples: bool = True,
+    base: bool = True,
     kind: str | None = None,
     delivered: bool = False,
     ask: str = "responses to the discovery",
@@ -101,7 +102,8 @@ def _job(
     os.environ["FAKE_MODE"] = mode
     args = rehearse_job.build_parser().parse_args(
         [
-            "--src", str(tmp / "src"), "--base", str(tmp / "base.docx"), "--rules", str(tmp / "rules.txt"),
+            "--src", str(tmp / "src"), *(["--base", str(tmp / "base.docx")] if base else []),
+            "--rules", str(tmp / "rules.txt"),
             "--examples", str(tmp / "examples"),
             "--ask", ask, "--matter", "M-1", "--out", str(tmp / "out"),
             "--state", str(tmp / "state"), "--worker-cmd", f"{sys.executable} {tmp / 'fake.py'} {tmp}",
@@ -257,8 +259,8 @@ def test_findings_fixed_by_the_one_revision_are_filed(tmp_path: Path) -> None:
     assert line["findings_first_check"] == {"text_not_as_served": 1}
 
 
-def test_no_finished_example_asks_the_firm_before_any_paid_run(tmp_path: Path) -> None:
-    line = _job(tmp_path, "ok", examples=False)
+def test_no_base_and_no_finished_example_asks_the_firm_before_any_paid_run(tmp_path: Path) -> None:
+    line = _job(tmp_path, "ok", examples=False, base=False)
     assert line["ending"]["question"] == "example_needed"
     assert line["usage_micros"] == 0 and not (tmp_path / "checks").exists()  # no draft or check run at all
 
