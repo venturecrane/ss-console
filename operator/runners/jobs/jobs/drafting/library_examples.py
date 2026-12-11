@@ -55,6 +55,7 @@ from operator_connector_sdk.library import (
     read_installed,
     resolve_entry,
 )
+from operator_connector_sdk.library import pick
 from operator_connector_sdk.library.caller import EXAMPLES, RECORD_NAME, LazyStore, add_to_record
 
 from ..matter import word
@@ -79,12 +80,13 @@ class Example:
 
 
 def candidates(ledger: Ledger, cls: str, set_type: str | None, attorney: str | None) -> list[Entry]:
-    """The library's examples for one unit, best first (module rule 1), each file once."""
-    order = [(set_type, attorney), (set_type, None)]
+    """The library's examples for one unit, best first (module rule 1), each file once: the tiers of the one
+    rule both routes take (operator_connector_sdk.library.pick), the attorney's own, then the firm's."""
+    mine = [e for e in ledger.entries if e.is_example and e.kind == cls]
     out: list[Entry] = []
-    for st, who in dict.fromkeys(order):
+    for _tier, found in pick.tiers(mine, set_type, attorney, lambda e: (e.set_type, e.attorney)):
         seen = {x.sha256 for x in out}
-        out += [e for e in ledger.examples_for(cls, st, who) if e.sha256 not in seen]
+        out += [e for e in found if e.sha256 not in seen]
     return out
 
 
