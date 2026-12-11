@@ -114,7 +114,9 @@ def visits(rows: list[dict[str, Any]], entries: list[dict[str, Any]], texts: dic
         own = {k: v for k, v in pages_of.items() if k in mine}
         paras = [(h, exhibit_cites(p, own)) for h, p in paragraphs(texts[vid], hd)]
         allowed = sorted(set(own.values()))
-        left = [values.us_date(r["date"]) if r["date"] else NO_DATE, e["provider"] or ""]
+        # The provider as code read it for the visit; a visit with none has the date alone (an empty line can
+        # never be read back from a cell, so it would refuse a correct row).
+        left = [values.us_date(r["date"]) if r["date"] else NO_DATE, *([e["provider"]] if e["provider"] else [])]
         found = _MARKS.search(str(r["cells"][summary_column]))
         marks = " ".join(found.group(0).split()) if found else ""
         out.append({"vid": vid, "date": r["date"], "left": left, "paragraphs": paras, "exhibits": allowed,
@@ -126,7 +128,7 @@ def history(rows: list[dict[str, Any]]) -> list[list[str]]:
     """One Past Treatment History row per provider, in order of first visit: provider, period, visits, exhibits."""
     by: dict[str, list[dict[str, Any]]] = {}
     for v in rows:
-        by.setdefault(v["left"][1], []).append(v)
+        by.setdefault(v["left"][1] if len(v["left"]) > 1 else "", []).append(v)
     out = []
     for provider, vs in sorted(by.items(), key=lambda kv: min((v["date"] or "9999") for v in kv[1])):
         dated = sorted(v["date"] for v in vs if v["date"])

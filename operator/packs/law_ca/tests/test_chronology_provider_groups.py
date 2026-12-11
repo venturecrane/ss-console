@@ -336,3 +336,48 @@ def test_a_visit_citing_a_page_outside_its_row_still_composes_and_files(tmp_path
     )
     step, outcome = s.run(ctx)
     assert step == "file", outcome
+
+
+# -- the seat rerun at 17d78af9f (2026-12-10) -------------------------------------------------------------------
+
+
+def test_the_agents_title_from_a_copy_vendors_banner_falls_back_to_codes_name(tmp_path: Path, monkeypatch: Any) -> None:
+    # 201146 exhibit 3: code's first pass titled it with the clinic; the grouping run renamed it to the
+    # release-of-information vendor's banner, printed only on a page no visit cites.
+    ctx = s.Ctx(tmp_path)
+    assert s.run(ctx, until="cite")[0] == "cite"
+    file = "Palo_Verde_PT_Records.pdf"
+    ctx.results["labels"]["labels"][f"{file}#99"] = {"page": 99, "facility": "ROI Global Service Area"}
+    # the vendor's cover page cut into the visit beside its care pages, cited by none of them
+    visit = next(v for v in ctx.results["visits"]["visits"] if any(p[0] == file for p in v["pages"]))
+    visit["pages"].append([file, 99])
+    real = s.group_answer
+
+    def renamed(kept: dict[str, bytes]) -> dict[str, Any]:
+        got = real(kept)
+        for g in got["groups"]:
+            if any(f["file"] == file for f in g["files"]):
+                g["name"] = "ROI Global Service Area"
+        return got
+
+    monkeypatch.setattr(s, "group_answer", renamed)
+    assert s.run(ctx)[0] == "file"
+    provider = ctx.results["group"]["file_provider"][file]
+    assert provider == ctx.results["group"]["file_first"][file] and "ROI" not in provider
+
+
+def test_a_provider_already_joined_to_one_side_is_not_a_third_provider_for_the_phone_veto() -> None:
+    # 201143: NPIC-California-Tele, joined to NPIC-Concord by address, prints the phone NPIC-Concord shares with
+    # the full name; the veto counted it as a third provider and the neurology center split 18 + 15.
+    from packs.law_ca.chronology import provider_merge as PM
+
+    names = ["Neuro Performance & Injury Center", "NPIC-Concord", "NPIC-California-Tele", "Valley Lab"]
+    files = {n: [f"{n}.pdf"] for n in names}
+    printed = {
+        "Neuro Performance & Injury Center.pdf": "Neuro Performance & Injury Center. (925) 555-0142.",
+        "NPIC-Concord.pdf": "NPIC Concord, 1800 Willow Pass Road. (925) 555-0142.",
+        "NPIC-California-Tele.pdf": "NPIC telehealth, 1800 Willow Pass Road. (925) 555-0142.",
+        "Valley Lab.pdf": "Valley Lab results. (925) 555-0999.",
+    }
+    into, _merged = PM.merges(names, files, printed.get)
+    assert len({into[n] for n in names[:3]}) == 1 and into["Valley Lab"] == "Valley Lab"

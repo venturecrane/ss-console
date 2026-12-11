@@ -246,3 +246,24 @@ def test_the_kind_declares_compose_before_file_and_its_stop() -> None:
     order = list(decl.order)
     assert order.index("exhibits") < order.index("compose") < order.index("file")
     assert "layout_refused" in decl.stops and "compose" in next(s.after for s in decl.steps if s.id == "file")
+
+
+def test_a_visit_whose_provider_is_not_an_exhibit_name_keeps_its_provider_line(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    # 201146 was held layout_refused: 66 of 245 Medical Summary rows came back with the date alone, each a
+    # visit's provider that is not one of the exhibits' names. The left cell is code's to write.
+    real = cs.compose_answer
+
+    def dropped(kept: dict[str, bytes]) -> bytes:
+        job = json.loads(kept["job.json"])
+        for v in job["content"]["medical_summary"]:
+            v["left"] = v["left"][:1]  # the composer leaves the provider line out of the left cell
+        return real({**kept, "job.json": json.dumps(job).encode()})
+
+    monkeypatch.setattr(cs, "compose_answer", dropped)
+    ctx = cs.Ctx(tmp_path)
+    step, outcome = cs.run(ctx)
+    assert step == "file" and isinstance(outcome, Done), outcome
+    rows = CC.summary_rows(cs.filed(ctx, cs.CHRONOLOGY))
+    assert all(len([x for x in left.splitlines() if x.strip()]) == 2 for left, _right in rows)

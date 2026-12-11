@@ -343,17 +343,20 @@ def group_step(ctx: Ctx) -> Outcome:
     for k in [*texts, *labels]:
         f, _, pg = k.rpartition("#")
         every_page.setdefault(f, set()).add(int(pg))
-    clinical: dict[str, set[int]] = {}  # the pages of a visit: the record's own care pages, never its cover
-    for v in ctx.result_of("visits")["visits"]:
-        for f, pg in v.get("pages") or []:
-            clinical.setdefault(str(f), set()).add(int(pg))
+    # The clinical pages: those a visit's facts were read from and cite. A visit's cut can take in a cover or a
+    # certification page beside its care pages (201146: a copy vendor's banner on a page of the visit), so the
+    # pages it cites, never all of its pages, are where a provider's name must be printed.
+    clinical: dict[str, set[int]] = {}
+    for e in entries:
+        for c in e.get("cites") or []:
+            clinical.setdefault(str(c["file"]), set()).add(int(c["page"]))
     for f, pgs in cited.items():
         clinical.setdefault(f, set()).update(pgs)
 
     def text_of(file: str) -> str:
         """A file's clinical pages as the labels step read them (their text or transcription and their page
-        labels): the pages of its visits and its cited pages. Never a cover, certification or transmittal page,
-        where a records custodian or copy vendor prints its own banner (2026-12-10)."""
+        labels): the pages its visits cite. Never a cover, certification or transmittal page, where a records
+        custodian or copy vendor prints its own banner (2026-12-10)."""
         return "\n".join(page_text(file, pg) for pg in sorted(clinical.get(file, set())))
 
     def any_text_of(file: str) -> str:
@@ -384,6 +387,13 @@ def group_step(ctx: Ctx) -> Outcome:
         return NeedHelp(NOT_CLINICAL, tried=f"{len(vendor)} provider names are printed only on cover or "
                                             "certification pages, not on any visit page")  # fmt: skip
     final = settled_names(final, first, text_of)
+    # Every exhibit's final title, whoever proposed it: one printed only on non-clinical pages (a copy vendor's
+    # banner) is refused for code's first pass (201146 exhibit 3, 2026-12-10).
+    for f, name in list(final.items()):
+        if name != first[f] and not_clinical({f: name}, text_of, any_text_of):
+            final[f] = first[f]
+            verdicts.append({"name": name, "files": [f], "accepted": False,
+                             "why": "printed only on non-clinical pages"})  # fmt: skip
     # Every name the job saw, the agent's refused ones too: a form's title or the client's name in any of them
     # holds the job (a confidentiality check, never a quiet fallback).
     asked = {str(v["name"]) for v in verdicts if v.get("name")}

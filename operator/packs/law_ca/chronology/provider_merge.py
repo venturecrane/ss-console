@@ -156,31 +156,45 @@ def merges(
             found_on[n] = set().union(*(contacts(text_of(f) or "") for f in files_of.get(n, []))) if text_of else set()
         return found_on[n]
 
-    for i, a in enumerate(order):
-        for b in order[i + 1 :]:
-            if _words(a) == _words(b):
-                join(a, b, "same_name", " ".join(_words(a)))
-                continue
-            same = [
-                k
-                for k in sorted(keys(a) & keys(b))
-                if f" {' '.join(k)} " in f" {text(a)} " and f" {' '.join(k)} " in f" {text(b)} "
-            ]
-            if same:
-                join(a, b, "same_name", " ".join(same[0]) + " (printed on both)")
-                continue
-            shared = sorted(printed(a) & printed(b)) if related(a, b) else []
-            # A phone printed on a third provider's pages is a system line (a health system's main number on a
-            # hospital's and a pediatric clinic's pages, 2026-12-10): it joins nothing. An address or a
-            # physician still does.
-            others = [n for n in order if n not in (a, b)]
-            shared = [x for x in shared if not x.startswith("phone:") or not any(x in printed(n) for n in others)]
-            if shared:
-                join(a, b, "same_evidence", shared[0])
-            elif related(a, b) and (named_on(b, a) or named_on(a, b)):
-                # One name printed in full on the other's pages: initials and the name spelled out, a sub-brand
-                # and its system's name on its own letterhead.
-                join(a, b, "same_evidence", f"name:{' '.join(_words(b if named_on(b, a) else a))}")
+    def _pair(a: str, b: str) -> bool:
+        """Join ``a`` and ``b`` when a rule allows; whether they were joined."""
+        if _words(a) == _words(b):
+            join(a, b, "same_name", " ".join(_words(a)))
+            return True
+        same = [
+            k
+            for k in sorted(keys(a) & keys(b))
+            if f" {' '.join(k)} " in f" {text(a)} " and f" {' '.join(k)} " in f" {text(b)} "
+        ]
+        if same:
+            join(a, b, "same_name", " ".join(same[0]) + " (printed on both)")
+            return True
+        shared = sorted(printed(a) & printed(b)) if related(a, b) else []
+        # A phone printed on a third provider's pages is a system line (a health system's main number on a
+        # hospital's and a pediatric clinic's pages, 2026-12-10): it joins nothing. A provider already joined
+        # to either side is not a third provider. An address or a physician still joins.
+        others = [n for n in order if root(n) not in (root(a), root(b))]
+        shared = [x for x in shared if not x.startswith("phone:") or not any(x in printed(n) for n in others)]
+        if shared:
+            join(a, b, "same_evidence", shared[0])
+            return True
+        if related(a, b) and (named_on(b, a) or named_on(a, b)):
+            # One name printed in full on the other's pages: initials and the name spelled out, a sub-brand
+            # and its system's name on its own letterhead.
+            join(a, b, "same_evidence", f"name:{' '.join(_words(b if named_on(b, a) else a))}")
+            return True
+        return False
+
+    # Until nothing more joins: a pair refused on a phone its own group's other members print is retried once
+    # those members are joined to one side (201143, 2026-12-10).
+    joined = True
+    while joined:
+        joined = False
+        for i, a in enumerate(order):
+            for b in order[i + 1 :]:
+                if root(a) != root(b) and _pair(a, b):
+                    joined = True
+
     groups: dict[str, list[str]] = {}
     for n in order:
         groups.setdefault(root(n), []).append(n)

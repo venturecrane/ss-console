@@ -149,6 +149,7 @@ def compose_step(ctx: Ctx) -> Outcome:
     if delivered is not None:
         reads.append(common.ref(dict(ctx.keep("delivered.docx", delivered))))
     reply, doc, spent = _run(ctx, "compose", reads, version)
+    doc = CC.with_code_left_cells(doc, exp) if doc is not None else None  # code's own date and provider
     first = CC.problems(doc, exp) if doc is not None else [f"no {ANSWER} was written"]
     found = first
     if first:
@@ -157,6 +158,7 @@ def compose_step(ctx: Ctx) -> Outcome:
             again.append(common.ref(dict(ctx.keep("written.docx", doc))))
         reply, doc, cost = _run(ctx, "compose:repair", again, version)
         spent += cost
+        doc = CC.with_code_left_cells(doc, exp) if doc is not None else None
         found = CC.problems(doc, exp) if doc is not None else [f"no {ANSWER} was written"]
     if found or doc is None:
         return NeedHelp(STOP, tried="; ".join(found)[:900])

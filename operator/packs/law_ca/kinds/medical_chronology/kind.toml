@@ -313,7 +313,7 @@ id = "group"
 mode = "agent"
 paid = true
 reads = ["matter", "revise", "client_name", "client_other_names", "co_clients", "provider_aliases", "provider_suffix"]
-after = ["pages", "labels", "visits", "measure", "cite"]
+after = ["pages", "labels", "measure", "cite"]
 check = true
 timeout_s = 3600
 
