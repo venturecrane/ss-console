@@ -36,6 +36,23 @@ ROLLOUT_STATES = frozenset(
     }
 )
 
+# A seat's latest rollout is the one that ENDED last, or one still running that
+# started after every other ended. Ordering by start alone let a run that found
+# the seat leased by another deploy of the same release (it records waiting_idle
+# and ends at once) mask that deploy's later "done": 2026-12-10, ap-staging was
+# on the release with a 100/100 self-test and ashton-price was refused twice
+# because its twin read "not done". A row that never ended (a crashed run) ranks
+# by its start, so it cannot hide every later rollout.
+LATEST_ORDER = "COALESCE(finished_at, started_at) DESC, started_at DESC, rollout_id DESC"
+
+
+def latest_rollouts_sql(select: str, where: str) -> str:
+    """``select`` over each seat's latest rollout among the rows ``where`` keeps."""
+    return (
+        f"{select} FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY customer_slug "  # noqa: S608 - callers pass constants and ids.sql_str literals
+        f"ORDER BY {LATEST_ORDER}) AS latest_rank FROM fleet_rollouts {where}) WHERE latest_rank = 1"
+    )
+
 
 class D1:
     """Run SQL against the console database and return result rows."""
@@ -168,10 +185,7 @@ class FleetStore:
         return rows[0] if rows else None
 
     def last_rollouts(self) -> dict[str, dict[str, Any]]:
-        rows = self.d1.query(
-            "SELECT r.* FROM fleet_rollouts r JOIN (SELECT customer_slug, MAX(started_at) AS m FROM fleet_rollouts "
-            "GROUP BY customer_slug) x ON r.customer_slug = x.customer_slug AND r.started_at = x.m"
-        )
+        rows = self.d1.query(latest_rollouts_sql("SELECT *", ""))
         return {r["customer_slug"]: r for r in rows}
 
     # -- rollouts -------------------------------------------------------------
@@ -206,13 +220,8 @@ class FleetStore:
         seat is done, and a seat left waiting_idle or held keeps it incomplete.
         """
         rid = ids.sql_str(ids.release_id(release_id))
-        rows = self.d1.query(
-            "SELECT r.customer_slug FROM fleet_rollouts r JOIN (SELECT customer_slug, MAX(started_at) AS m "  # noqa: S608 - values are ids.sql_str hex literals, ids-validated identifiers or constants
-            f"FROM fleet_rollouts WHERE release_id = {rid} GROUP BY customer_slug) x "
-            "ON r.customer_slug = x.customer_slug AND r.started_at = x.m "
-            f"WHERE r.release_id = {rid} AND r.state = 'done'"
-        )
-        return {r["customer_slug"] for r in rows}
+        rows = self.d1.query(latest_rollouts_sql("SELECT customer_slug, state", f"WHERE release_id = {rid}"))
+        return {r["customer_slug"] for r in rows if r.get("state") == "done"}
 
     def release_latest(self, release_id: str) -> dict[str, dict[str, Any]]:
         """Each seat's latest rollout OF THIS RELEASE: {slug: {state, finished_at, detail}}.
@@ -223,9 +232,7 @@ class FleetStore:
         """
         rid = ids.sql_str(ids.release_id(release_id))
         rows = self.d1.query(
-            "SELECT r.customer_slug, r.state, r.finished_at, r.detail FROM fleet_rollouts r JOIN (SELECT customer_slug, "  # noqa: S608 - values are ids.sql_str hex literals, ids-validated identifiers or constants
-            f"MAX(started_at) AS m FROM fleet_rollouts WHERE release_id = {rid} GROUP BY customer_slug) x "
-            f"ON r.customer_slug = x.customer_slug AND r.started_at = x.m WHERE r.release_id = {rid}"
+            latest_rollouts_sql("SELECT customer_slug, state, finished_at, detail", f"WHERE release_id = {rid}")
         )
         return {
             r["customer_slug"]: {
