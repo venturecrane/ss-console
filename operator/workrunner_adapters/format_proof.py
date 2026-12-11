@@ -174,6 +174,33 @@ def _words(data: bytes) -> list[str]:
     return [] if root is None else [t.text or "" for t in root.iter(f"{_W}t")]
 
 
+def why_left(data: bytes, lib: fs.Library, firm: fc.Firm) -> list[str]:
+    """For each role and property the format check still holds after the writer: what the draft's paragraphs
+    carry, what the tier settles, and what the writer had to copy from (formatting only, no words)."""
+    parts = zipfile.ZipFile(io.BytesIO(data))
+    root = fc.parse(fc.part(parts, fa.DOC))
+    styles = fc.styles_of(fc.parse(fc.part(parts, "word/styles.xml")))
+    if root is None:
+        return ["the draft cannot be read"]
+    walked = fc.roles(root, styles)
+    out = []
+    for role, prop in fc.off([para for _p, para in walked], firm):
+        members = [(p, para) for p, para in walked if para.role == role]
+        have = sorted({str(para.spacing if prop == fc.SPACING else para.underline) for _p, para in members})
+        entries = [e for e in lib.entries if e.fc_role == role]
+        settled = [
+            e for e in entries if (e.spacing if prop == fc.SPACING else e.underline) == firm.settled[(role, prop)]
+        ]
+        usable = [e for e in settled if fs._usable(e, styles)]
+        p_prs = sorted({fs.clean(p.find(f"{_W}pPr"), {})[:80] for p, _para in members})[:3]
+        out.append(
+            f"{role} {prop}: {len(members)} paragraphs carry {have}, the tier settles {firm.settled[(role, prop)]}; "
+            f"firm paragraphs of the role {len(entries)}, with the settled value {len(settled)}, usable in the "
+            f"draft {len(usable)}; the draft's paragraph formatting {p_prs}"
+        )
+    return out
+
+
 def run(examples: Path, drafts: Path | None, attorney: str | None, say: Callable[[str], None] = print) -> int:
     """The proof; the number of controls that failed."""
     files = finals(examples)
@@ -211,6 +238,8 @@ def run(examples: Path, drafts: Path | None, attorney: str | None, say: Callable
         say(
             f"draft {d.name} ({tier}): after the writer strict {s}, format check {c}, words {'same' if same else 'CHANGED'}"
         )
+        for line in why_left(out, lib, firm) if c else []:
+            say(f"  left: {line}")
     say(f"controls failed: {failed}")
     return failed
 
