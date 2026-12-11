@@ -424,7 +424,7 @@ def test_a_resumed_failed_job_runs_its_child_again(tmp_path: Path, seat: dict[st
     assert lane.jobs_run == 2 and len(_rows(seat)) == 1
 
 
-@pytest.mark.parametrize("pid", ["casefile-child.pid", "child.pid", "litigation-child.pid", "demand-child.pid"])
+@pytest.mark.parametrize("pid", ["child.pid", "litigation-child.pid", "demand-child.pid"])
 def test_a_records_job_waits_while_a_sharing_child_runs(tmp_path: Path, seat: dict[str, Path], pid: str) -> None:
     import os
 
@@ -443,24 +443,6 @@ def test_a_demand_cgroup_lane_waits_while_a_records_child_runs(tmp_path: Path, w
 
     cls = {"litigation": LitigationLane, "negotiation": NegotiationLane}[which]
     lane = cls(
-        run_dir=tmp_path,
-        broker=None,
-        runner_cmd=[],
-        customer_slug="example",
-        sticky_db=str(tmp_path / "sticky.db"),
-        cgroup_root=tmp_path / "cg",
-    )
-    assert lane._busy() is False
-    (tmp_path / "records-child.pid").write_text(str(os.getpid()))
-    assert lane._busy() is True
-
-
-def test_a_casefile_job_waits_while_a_records_child_runs(tmp_path: Path) -> None:
-    import os
-
-    from jobs import casefile_lane
-
-    lane = casefile_lane.CasefileLane(
         run_dir=tmp_path,
         broker=None,
         runner_cmd=[],

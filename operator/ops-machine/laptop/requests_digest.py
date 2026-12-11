@@ -55,7 +55,6 @@ JOB_TIMES = ("created_at", "submitted_at", "updated_at")
 #: tests/ops-requests.test.ts fails when the Operator code creates one this
 #: map lacks.
 JOB_QUERIES = {
-    "casefile_jobs": "select * from casefile_jobs",
     "demand_jobs": "select * from demand_jobs",
     "drafting_jobs": "select * from drafting_jobs",
     "library_setup_jobs": "select * from library_setup_jobs",

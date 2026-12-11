@@ -17,6 +17,7 @@ import re
 from datetime import date
 from pathlib import Path
 
+from ..filing import ready_file
 from .base import StageRun
 
 
@@ -44,7 +45,7 @@ def run(sr: StageRun) -> int:
         if not p.is_file():
             sr.log(f"missing deliverable: {fname}")
             return 1
-        data = p.read_bytes()
+        data = ready_file(p)  # a Word file with no mark of ours (filing.ready_file)
         manifest.append(
             {
                 "name": fname,

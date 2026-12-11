@@ -65,7 +65,12 @@ WRAPPERS = {(f"{JOBS}/drafting/library_pick.py", "pick_base"): [(f"{JOBS}/drafti
 CALLERS = {
     "chat_tool": [(f"{CONNECTOR}/server.py", "_render_with_format")],
     "drafting_job": [(f"{JOBS}/drafting/finish.py", "_render_unit"), (f"{JOBS}/drafting/placing.py", "_place_unit")],
-    "demand_job": [(f"{JOBS}/demand/run.py", "_select_format"), (f"{JOBS}/demand/run.py", "_build_deliverables")],
+    "demand_job": [
+        (f"{JOBS}/demand/run.py", "_select_format"),
+        (f"{JOBS}/demand/run.py", "_build_deliverables"),
+        # the $0 replay of a finished job: the job's own select and render, filing nothing
+        (f"{JOBS}/demand/replay.py", "replay"),
+    ],
 }
 #: The functions that write a document's Word bytes.
 ENTRY_POINTS = {
@@ -125,6 +130,10 @@ WORD_WRITERS = {
     f"{JOBS}/demand/house.py": "the demand writer (ENTRY_POINTS)",
     f"{JOBS}/demand/plain_docx.py": "the plain work notes (EXEMPT render_plain)",
     f"{JOBS}/demand/review.py": "the review's own report to SMD, not a firm document",
+    f"{JOBS}/firmbase/example_apply.py": (
+        "edits the rendered file in place: the format of the firm's own finished document from its "
+        "library (the demand's, via deliver.follow_example), written onto the letter already made"
+    ),
     f"{JOBS}/drafting/brief_base.py": "the firm-base plan: fills the base the resolver chose",
     f"{JOBS}/drafting/memo_base.py": "the firm-base plan for a memo: fills the base the resolver chose",
     f"{JOBS}/drafting/memo_charts.py": (
@@ -345,6 +354,7 @@ HANDS_ON = [
     (f"{JOBS}/drafting/finish.py", "_render_unit", "lay_out", "styles=made_in.styles"),
     (f"{JOBS}/drafting/placing.py", "_place_unit", "render", "made_in.styles"),
     (f"{JOBS}/demand/run.py", "_build_deliverables", "render_demand", "self._reference"),
+    (f"{JOBS}/demand/run.py", "_build_deliverables", "render_demand", "example=self._example"),
     (f"{JOBS}/demand/run.py", "_select_format", "select", "self"),
 ]
 

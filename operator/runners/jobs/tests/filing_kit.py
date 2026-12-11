@@ -3,7 +3,7 @@
 WHY. Filing finished work into a firm's Smokeball is written four times
 (``stages/upload.py`` and the two update stages over it, demand and drafting
 through ``demand/deliver.file_to_matter``; ``litigation/deliver.file_workbook``
-for litigation and casefile; ``drafting/revise/versions.file_versions``;
+for litigation; ``drafting/revise/versions.file_versions``;
 ``library_setup/file.file_library``). Wave 3 folds them onto one module, and a
 duplicate file on a firm's matter is the failure that must never happen. So
 before any of that code moves, this records what TODAY's code does, cell by

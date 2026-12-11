@@ -38,6 +38,16 @@ c.add_file(mid, name, data, folder_id=folder_id)
 print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": folder_id}))
 """
 
+#: The matter's responsible attorney by name, the drafting lane's own read (form_letter_facts.responsible_attorney).
+ATTORNEY_SCRIPT = """
+import json, sys
+from smokeball_connector.client import build_client_from_env
+from smokeball_connector.form_letter_facts import responsible_attorney
+c = build_client_from_env()
+matter = c.get("/matters/" + sys.argv[1]) or {}
+print("@@SEAT@@" + json.dumps({"ok": True, "responsible_attorney": responsible_attorney(c, matter)}))
+"""
+
 #: One file's version id, folder, full name and whether it is deleted, read by id on the seat.
 META_SCRIPT = """
 import json, sys

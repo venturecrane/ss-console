@@ -227,6 +227,18 @@ jobs:
         if: steps.changes.outputs.relevant == 'true'
         run: python3 -m pip install --quiet httpx==0.28.1 lxml==6.1.3 pydantic==2.13.5 mcp==2.2.0
 
+      # The connector SDK: the workspace route chooses a job's attorney and
+      # examples through its library package (workrunner_adapters/
+      # library_choice.py), and the pack holds each document to the falling
+      # order in library/pick.py, as the workspace's jobs venv has them
+      # (ops-machine/bin/ops-jobs-venv). Its package imports the MCP server
+      # base, whose pinned mcp and pydantic the step above installs; after the
+      # pyright step, as those are, so the pyright baseline's environment does
+      # not move. --no-deps: its dependencies are those pins.
+      - name: Install the connector SDK (the library rule both drafting routes take)
+        if: steps.changes.outputs.relevant == 'true'
+        run: python3 -m pip install --quiet --no-deps -e ./operator/connectors/_sdk
+
       # shellcheck never ran anywhere before 2026-09-10; five `shellcheck
       # disable` directives sat in workflow run: blocks, which no linter reads.
       # The generated env-array file is excluded (no shebang by design).
@@ -416,6 +428,18 @@ jobs:
           # (runners/jobs/tests/conftest.py, SPREAD_FILES). The suite is
           # tmp_path-isolated, so parallel files share nothing.
           /tmp/jobsv/bin/python -m pytest -c runners/jobs/pyproject.toml "${files[@]}" -q -rs --numprocesses=4 --dist=loadfile
+          # The work runner's PDF cuts, in the venv that has the PDF library: the
+          # substrate job has none, so there these tests skip (importorskip). The
+          # cut's memory, its source maps and the filed-cut audit (2026-12-09). Half 1.
+          # poppler-utils: a cut counts and splits its pages with poppler, as the
+          # workspace and the seat image (operator/templates/Dockerfile) have it.
+          if [ "$HALF" = 1 ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends poppler-utils
+            PYTHONPATH="$PWD" /tmp/jobsv/bin/python -m pytest -q -rs -p no:cacheprovider \
+              workrunner_adapters/tests/test_chron_cuts.py workrunner_adapters/tests/test_chron_records.py \
+              workrunner_adapters/tests/test_doc_pages.py workrunner_adapters/tests/test_cut_audit.py
+          fi
 
       # Every broker verb the runner's source names is frozen in the wire
       # snapshot (runners/jobs/tests/goldens/wire.json, test_wire_snapshot.py).
@@ -597,9 +621,10 @@ jobs:
           # ruamel.yaml and psutil: the tests that import the pinned Hermes
           # source (HERMES_AGENT_SRC, below) need them since v0.22.5, which
           # reads YAML through ruamel (hermes_yaml.py) and imports psutil from
-          # tools/file_tools.py. Versions are the ones v0.22.5's uv.lock pins.
+          # tools/file_tools.py; since v1.0.1 that import chain also loads
+          # python-dotenv. Versions are the ones the pinned uv.lock pins.
           uv pip install --python /tmp/overlayv/bin/python -e "./operator/hermes-smd-overlay[dev]" ./operator/connectors/_contract ruff==0.15.17 \
-            ruamel.yaml==0.18.16 psutil==7.2.2
+            ruamel.yaml==0.18.16 psutil==7.2.2 python-dotenv==1.2.4
 
       - name: ruff check + format (overlay)
         if: steps.changes.outputs.relevant == 'true'

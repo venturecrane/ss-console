@@ -535,8 +535,11 @@ def test_a_citation_with_one_space_resolves_to_the_stored_name_with_two_and_cite
     texts = {"v1": f"Exam: reflexes normal. (FILE: {TYPED}, p. 2)"}
     kept, _fixed, alias, dropped = cite_files.hold_to_records(rows, entries, texts, planned)
     assert kept == rows and dropped == [] and alias == {TYPED: STORED}
-    mapped = cite_files.mapped_text(texts["v1"], alias)
-    assert CN.exhibit_cites(mapped, {(STORED, 2): (4, 7)}) == "Exam: reflexes normal. (Exhibit 4 - p. 7)"
+    from packs.law_ca.chronology import entry_parts as EP
+
+    parts = cite_files.mapped_parts(EP.Parts("", "", [EP.Section("Exam", [EP.Para(EP.segments(texts["v1"]))])]), alias)
+    para = parts.sections[0].paras[0]
+    assert CN.exhibit_cites(para, {(STORED, 2): (4, 7)}) == "Exam: reflexes normal. (Exhibit 4 - p. 7)"
 
 
 def test_the_prose_writers_typed_name_is_written_as_the_records_store_it() -> None:

@@ -59,4 +59,5 @@ def test_the_brief_is_the_old_writers_prompt_word_for_word(monkeypatch: pytest.M
     old = OLD_CV.system_prompt(prompts.load("map-system", _Cfg())).strip()
     assert old in common.brief("prose", "v4")
     filled = VP.brief("v4", ["Findings", "Diagnoses"], "the accident")
-    assert VP.MENU not in filled and VP.INCIDENT not in filled and "Findings / Diagnoses" in filled
+    # The menu is a JSON list, each heading one quoted string: a firm heading can hold a slash.
+    assert VP.MENU not in filled and VP.INCIDENT not in filled and '["Findings", "Diagnoses"]' in filled

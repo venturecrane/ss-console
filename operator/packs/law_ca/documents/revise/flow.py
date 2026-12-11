@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.discovery import companion
-from packs.law_ca.documents import briefs, second_look
+from packs.law_ca.documents import briefs, format_apply, format_check, format_strict, reference, second_look
 from packs.law_ca.documents.revise import apply as apply_mod
 from packs.law_ca.documents.revise import changes as ch
 from packs.law_ca.documents.revise import exhibits, implied, named, pairing, prove, units as units_mod
@@ -273,8 +273,27 @@ def _rows(mine: list[ch.Proposed], changes: list[apply_mod.Change], units: Any, 
     return rows
 
 
+def _copied(ctx: Ctx, kind_dir: Path) -> reference.References | None:
+    """The firm's examples for a kind held to strict.py's rule, answered per document (reference.py, the one
+    answer the first draft's writer and checks take), None otherwise."""
+    if not format_strict.held(kind_dir):
+        return None
+    try:
+        folder = Path(str(ctx.read("examples", {"matter": _matter(ctx)})["path"]))
+    except Exception:  # noqa: BLE001 - a refused read: no example, so no copy and no gate, as a first draft
+        return None
+    examples = format_check.references(folder)
+    return reference.References(examples, held=True) if format_strict.readable(examples) else None
+
+
 def _document(
-    ctx: Ctx, name: str, data: bytes, units: Any, mine: list[ch.Proposed], extra: list[str]
+    ctx: Ctx,
+    name: str,
+    data: bytes,
+    units: Any,
+    mine: list[ch.Proposed],
+    extra: list[str],
+    ref: reference.Reference | None = None,
 ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]] | NeedHelp:
     """One delivered document with its changes written, proven and kept; (None, []) when none touch it."""
     changes = [ch.compose(p, units) for p in mine]
@@ -300,7 +319,10 @@ def _document(
     held = implied.set_checks(name, units, after, len(appends))
     if held is not None:
         return held
-    return {**dict(ctx.keep(name, after)), "revises": name}, _rows(mine, changes, units, after)
+    filed = format_apply.revised(after, ref)  # the words are proven above; this moves formatting alone
+    if isinstance(filed, str):
+        return NeedHelp(format_check.CODE, tried=f"{name}: {filed}"[:300])
+    return {**dict(ctx.keep(name, filed)), "revises": name}, _rows(mine, changes, units, after)
 
 
 def build(
@@ -318,14 +340,21 @@ def build(
     made_exhibits, touched, index_lines, known = made
     out_docs: list[dict[str, Any]] = []
     rows: list[dict[str, Any]] = []
+    pools = _copied(ctx, kind_dir)
+    fallback: list[dict[str, Any]] = []
     for name, data in documents.items():
         mine = [p for p in admitted if p.file == name and p.kind != "exhibit_add"]
-        one = _document(ctx, name, data, docs[name], mine, index_lines.get(name) or [])
+        role = came.get(name, {}).get("role")
+        # A set itself, copied from the examples of its own kind of set; never its index of exhibits or the
+        # firm's note. One whose kind the firm has no example of is left to the format check, and recorded.
+        ref = None if role or not name.lower().endswith(".docx") or pools is None else pools.of(data)
+        if ref is not None and ref.lib is None:
+            fallback.append({"file": name, "code": format_strict.NO_EXAMPLE_OF_ITS_TYPE})
+        one = _document(ctx, name, data, docs[name], mine, index_lines.get(name) or [], ref)
         if isinstance(one, NeedHelp):
             return one
         doc, its_rows = one
         if doc is not None:
-            role = came.get(name, {}).get("role")
             out_docs.append({**doc, "role": role} if role == "exhibit_index" else doc)
             rows += its_rows
     unknown = implied.unknown_label(rows, known) or implied.misnamed(admitted, folder, ask, came)
@@ -343,6 +372,8 @@ def build(
         # delivered exhibits a change touched.
         "proof": [{"file": d["name"], "proven": True} for d in out_docs if d["name"] in documents],
         "touched": touched,
+        # The documents of a held kind no example of their own kind of set wrote or checked (format_strict).
+        **({"format_fallback": fallback} if fallback else {}),
     }
 
 

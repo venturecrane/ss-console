@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.documents import format_check, job
+from packs.law_ca.documents import format_check, job, reference
 from packs.law_ca.tests import revise_support as rs
 from packs.law_ca.tests.test_document_job import Ctx
 
@@ -125,7 +125,7 @@ def test_examples_that_disagree_go_by_the_majority_and_an_even_split_is_left_uns
 
 
 def test_no_example_checks_nothing_and_an_unreadable_draft_finds_nothing() -> None:
-    assert format_check.document_findings([{"name": "R.docx"}], lambda _d: COPIED_BASE, []) == []
+    assert reference.findings([{"name": "R.docx"}], lambda _d: COPIED_BASE, reference.References([], held=False)) == []
     assert format_check.findings("R.docx", b"not a word file", format_check.firm_uses([EXAMPLE])) == []
 
 
@@ -183,6 +183,20 @@ def _ctx(tmp: Path, first: bytes, again: bytes, examples: tuple[bytes, ...] = (E
     return Ctx(runs=runs, tmp=tmp)
 
 
+def _unwritable(data: bytes) -> bytes:
+    """``data`` with a namespace prefix code would not write back exactly, so code leaves its formatting as
+    drafted (format_apply.py) and the check alone decides: the path every other draft no longer takes."""
+    src = zipfile.ZipFile(io.BytesIO(data))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for info in src.infolist():
+            part = src.read(info.filename)
+            if info.filename == "word/document.xml":
+                part = part.replace(b"<w:document ", b'<w:document xmlns:ns5="urn:x" ns5:k="1" ', 1)
+            z.writestr(info, part)
+    return out.getvalue()
+
+
 def _job() -> job.Job:
     from workrunner.core.registry import load_plugin
 
@@ -198,7 +212,7 @@ def _through(ctx: Ctx) -> Any:
 def test_a_draft_that_lost_the_firms_formatting_goes_back_with_codes_say_and_is_filed_once_fixed(
     tmp_path: Path,
 ) -> None:
-    ctx = _ctx(tmp_path, COPIED_BASE, KEPT)
+    ctx = _ctx(tmp_path, _unwritable(COPIED_BASE), KEPT)
     checked = _through(ctx)
     assert isinstance(checked, job.Done)
     assert "The request headings at REQUEST FOR PRODUCTION NO. 1" in ctx.brief_of["redraft"]
@@ -206,7 +220,7 @@ def test_a_draft_that_lost_the_firms_formatting_goes_back_with_codes_say_and_is_
 
 
 def test_a_draft_still_unlike_the_firms_after_its_revisions_is_held_for_smd(tmp_path: Path) -> None:
-    ctx = _ctx(tmp_path, COPIED_BASE, COPIED_BASE)
+    ctx = _ctx(tmp_path, _unwritable(COPIED_BASE), _unwritable(COPIED_BASE))
     checked = _through(ctx)
     assert isinstance(checked, job.NeedHelp) and checked.stop_code == format_check.CODE
     assert "format_differs" in ctx.brief_of["holdfix"] and ctx.effects == []

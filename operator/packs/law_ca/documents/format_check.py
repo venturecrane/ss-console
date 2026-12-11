@@ -41,7 +41,7 @@ import io
 import re
 import zipfile
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -50,10 +50,15 @@ from typing import Any
 # each part's size before parsing, and expat resolves no external entity (as hermes-smd-overlay safe_package.py).
 from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 
+from packs.law_ca.documents import rendered
+from packs.law_ca.documents.word_parts import MAX_PART_BYTES as MAX_PART_BYTES
+from packs.law_ca.documents.word_parts import parse, part
+
 CODE = "format_differs"
 #: The examples split evenly on a role, any role: held before any paid run (the library step), the role named.
 UNSETTLED = "format_role_ambiguous"
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+W = _W
 #: Word's single line, in twentieths of a point.
 SINGLE = 240
 #: A request's or a response's heading, at the start of its paragraph.
@@ -89,13 +94,6 @@ FIX = (
     "paragraph in the firm's example in examples/ (the base gives only the caption and frame); never add a "
     "paragraph in python-docx's default style."
 )
-#: The most of one XML part code reads: a model-written file is untrusted (a part far past any real
-#: document's is refused rather than read).
-MAX_PART_BYTES = 64 * 1024 * 1024
-#: A declaration that could expand into more than the file holds: refused before parsing, as the overlay
-#: does without defusedxml (hermes-smd-overlay/establish_intake/safe_package.py), which the jobs venv does
-#: not carry.
-_DECLARED = re.compile(rb"<!(?:DOCTYPE|ENTITY)", re.IGNORECASE)
 
 
 @dataclass
@@ -116,26 +114,28 @@ class Styles:
     p_default: ElementTree.Element | None = None
     r_default: ElementTree.Element | None = None
     para_default: str | None = None
+    #: Each numbered paragraph's label as Word shows it (rendered.py), by the paragraph's id(): set by
+    #: ``of_file`` for the document part it was read with, so the role walk reads what Word shows.
+    labels: dict[int, rendered.Label] = field(default_factory=dict)
 
 
 def _xml(parts: zipfile.ZipFile, name: str) -> ElementTree.Element | None:
-    """One part of an untrusted Word file, or None: too large, or declaring a DOCTYPE or an entity, is refused
-    before expat reads it (expat resolves no external entity)."""
-    try:
-        if parts.getinfo(name).file_size > MAX_PART_BYTES:
-            return None
-        data = parts.read(name)
-    except (KeyError, zipfile.BadZipFile, OSError):
-        return None
-    if _DECLARED.search(data):
-        return None
-    try:
-        return ElementTree.fromstring(data)  # a DOCTYPE or ENTITY was refused above
-    except ElementTree.ParseError:
-        return None
+    return parse(part(parts, name))
 
 
-def _styles(root: ElementTree.Element | None) -> Styles:
+def of_file(
+    parts: zipfile.ZipFile, root: ElementTree.Element, styles_root: ElementTree.Element | None = None
+) -> Styles:
+    """A Word file's styles, with the labels its numbered paragraphs show (rendered.py), for ``root``, the
+    document part read from the same file: what every reader of roles takes. ``styles_root``: the styles part
+    as code is about to write it (format_apply brings the firm's definitions across), in place of the file's."""
+    styles = styles_of(styles_root if styles_root is not None else parse(part(parts, "word/styles.xml")))
+    numbering = part(parts, rendered.PART)
+    styles.labels = rendered.of_root(root, numbering)
+    return styles
+
+
+def styles_of(root: ElementTree.Element | None) -> Styles:
     out = Styles()
     if root is None:
         return out
@@ -174,23 +174,77 @@ def _para_style(p: ElementTree.Element, styles: Styles) -> str | None:
 
 def spacing_of(p: ElementTree.Element, styles: Styles) -> float:
     """A paragraph's line spacing in lines, to the half line (an exact 24 point line is two at 12 point)."""
-    layers = [p.find(f"{_W}pPr")] + [s.find(f"{_W}pPr") for s in _chain(styles, _para_style(p, styles))]
-    for layer in [*layers, styles.p_default]:
-        line = _val(layer, "spacing", "line")
-        if line is not None and line.lstrip("-").isdigit():
-            return round(abs(int(line)) / SINGLE * 2) / 2
+    for layer in _p_layers(p, styles):
+        lines = lines_of(_val(layer, "spacing", "line"))
+        if lines is not None:
+            return lines
     return 1.0
 
 
-def _underlined(r: ElementTree.Element, p: ElementTree.Element, styles: Styles) -> bool:
+def lines_of(line: str | None) -> float | None:
+    """A spacing element's line value in lines, to the half line, or None when it is not a number."""
+    if line is None or not line.lstrip("-").isdigit():
+        return None
+    return round(abs(int(line)) / SINGLE * 2) / 2
+
+
+def _underline_val(r: ElementTree.Element, p: ElementTree.Element, styles: Styles) -> str | None:
+    """A run's underline as Word resolves it (the run, its character style, the paragraph style, the
+    defaults), or None when no layer sets one."""
     r_pr = r.find(f"{_W}rPr")
     layers = [r_pr, *(s.find(f"{_W}rPr") for s in _chain(styles, _val(r_pr, "rStyle", "val")))]
     layers += [s.find(f"{_W}rPr") for s in _chain(styles, _para_style(p, styles))]
     for layer in [*layers, styles.r_default]:
         u = layer.find(f"{_W}u") if layer is not None else None
         if u is not None:
-            return (u.get(f"{_W}val") or "single") not in ("none", "0", "false", "off")
-    return False
+            return u.get(f"{_W}val") or "single"
+    return None
+
+
+def _underlined(r: ElementTree.Element, p: ElementTree.Element, styles: Styles) -> bool:
+    return (_underline_val(r, p, styles) or "none") not in ("none", "0", "false", "off")
+
+
+def _p_layers(p: ElementTree.Element, styles: Styles) -> list[ElementTree.Element | None]:
+    """Where a paragraph's properties come from, nearest first: its own, its style chain's, the defaults."""
+    own = [p.find(f"{_W}pPr")] + [s.find(f"{_W}pPr") for s in _chain(styles, _para_style(p, styles))]
+    return [*own, styles.p_default]
+
+
+def _first(layers: list[ElementTree.Element | None], tag: str, *attrs: str) -> tuple[str, str] | None:
+    """The nearest layer's value of the first of ``attrs`` it sets on ``tag``, with the attribute's name."""
+    for layer in layers:
+        el = layer.find(f"{_W}{tag}") if layer is not None else None
+        if el is None:
+            continue
+        for attr in attrs:
+            value = el.get(f"{_W}{attr}")
+            if value is not None:
+                return attr, value
+    return None
+
+
+#: The paragraph layout code writes for a role (format_apply.py), each as Word resolves it, with Word's own
+#: value where no layer sets it: before and after the paragraph, the line and its rule, the indents, the
+#: alignment. ``first`` is the first line's indent, a hanging indent negative.
+LAYOUT = ("before", "after", "line", "lineRule", "left", "right", "first", "jc")
+
+
+def layout_of(p: ElementTree.Element, styles: Styles) -> dict[str, str]:
+    """A paragraph's effective layout, by LAYOUT's names, every value a string as Word writes it."""
+    layers = _p_layers(p, styles)
+    out: dict[str, str] = {}
+    for key in ("before", "after", "line", "lineRule"):
+        found = _first(layers, "spacing", key)
+        out[key] = found[1] if found else {"line": str(SINGLE), "lineRule": "auto"}.get(key, "0")
+    for key, attrs in (("left", ("left", "start")), ("right", ("right", "end"))):
+        found = _first(layers, "ind", *attrs)
+        out[key] = found[1] if found else "0"
+    first = _first(layers, "ind", "hanging", "firstLine")
+    out["first"] = "0" if first is None else (f"-{first[1]}" if first[0] == "hanging" else first[1])
+    found = _first(layers, "jc", "val")
+    out["jc"] = found[1] if found else "left"
+    return out
 
 
 def _runs(p: ElementTree.Element) -> list[tuple[ElementTree.Element, str]]:
@@ -218,19 +272,55 @@ def _body_paragraphs(el: ElementTree.Element) -> Iterator[ElementTree.Element]:
 
 def paragraphs(data: bytes) -> list[Para] | None:
     """Each body paragraph that has a role, in order; None when ``data`` is not a readable Word file."""
+    read = _read(data)
+    return None if read is None else [para for _p, para in roles(read[0], read[1])]
+
+
+def _read(data: bytes) -> tuple[ElementTree.Element, Styles] | None:
+    """A Word file's document part and its styles, or None when it is not a readable Word file."""
     try:
         parts = zipfile.ZipFile(io.BytesIO(data))
     except (zipfile.BadZipFile, OSError):
         return None
     root = _xml(parts, "word/document.xml")
-    body = root.find(f"{_W}body") if root is not None else None
-    if body is None:
+    if root is None or root.find(f"{_W}body") is None:
         return None
-    styles = _styles(_xml(parts, "word/styles.xml"))
-    out: list[Para] = []
+    return root, of_file(parts, root)
+
+
+NUMBERED_LABELS, TYPED_LABELS = "numbered", "typed"
+
+
+def label_structure(data: bytes) -> set[str]:
+    """How a Word file shows its request and response labels: by Word's list numbering on the request's own
+    paragraph (``numbered``, rendered.py), typed as words (``typed``), both, or neither (no labels, or a file
+    code cannot read). The writer never converts one into the other (format_strict.numbered)."""
+    read = _read(data)
+    body = read[0].find(f"{_W}body") if read is not None else None
+    if read is None or body is None:
+        return set()
+    out: set[str] = set()
+    for p in _body_paragraphs(body):
+        label = read[1].labels.get(id(p))
+        if label is not None and (HEADING.match(label.text) or NUMBERED.match(label.text)):
+            out.add(NUMBERED_LABELS)
+        elif HEADING.match("".join(t for _r, t in _runs(p))):
+            out.add(TYPED_LABELS)
+    return out
+
+
+def roles(root: ElementTree.Element, styles: Styles) -> list[tuple[ElementTree.Element, Para]]:
+    """Each body paragraph of a parsed document part that has a role, with its role, in order: the one role
+    walk the check and the code that writes the firm's formatting (format_apply.py) both use."""
+    body = root.find(f"{_W}body")
+    out: list[tuple[ElementTree.Element, Para]] = []
+    if body is None:
+        return out
     item, under = "", ""
     for p in _body_paragraphs(body):
-        text = "".join(t for _r, t in _runs(p))
+        label = styles.labels.get(id(p))
+        words = "".join(t for _r, t in _runs(p))
+        text = f"{label.text}{rendered.GAP}{words}" if label is not None else words
         if not text.strip():
             continue
         if CLOSING.match(text):
@@ -241,13 +331,19 @@ def paragraphs(data: bytes) -> list[Para] | None:
             item = " ".join(head.group(0).split()).rstrip(":")
             role = RESPONSE_HEADING if head.group(1) else REQUEST_HEADING
             under = RESPONSE_TEXT if head.group(1) else REQUEST_TEXT
-            out.append(Para(role, item, spacing_of(p, styles), _heading_underlined(p, styles, head.end())))
+            if label is not None and head.end() <= len(label.text) + len(rendered.GAP):
+                underlined = bool(label.underline)  # a heading Word numbers: its level's own underline
+            else:
+                underlined = _heading_underlined(
+                    p, styles, head.end() - (len(label.text) + len(rendered.GAP) if label else 0)
+                )
+            out.append((p, Para(role, item, spacing_of(p, styles), underlined)))
         elif level is not None or _in_capitals(text):
             item, under = " ".join(text.split())[:60], ""
             role = f"level {level} headings" if level is not None else CAPS_HEADING
-            out.append(Para(role, item, spacing_of(p, styles), _heading_underlined(p, styles, len(text))))
+            out.append((p, Para(role, item, spacing_of(p, styles), _heading_underlined(p, styles, len(text)))))
         else:
-            out.append(Para(under or BODY, item, spacing_of(p, styles), None))
+            out.append((p, Para(under or BODY, item, spacing_of(p, styles), None)))
     return out
 
 
@@ -276,10 +372,10 @@ def _uses(paras: list[Para]) -> dict[tuple[str, str], Any]:
         counts.setdefault((para.role, SPACING), Counter())[para.spacing] += 1
         if para.underline is not None:
             counts.setdefault((para.role, UNDERLINE), Counter())[para.underline] += 1
-    return {key: top for key, counter in counts.items() if (top := _majority(counter)) is not None}
+    return {key: top for key, counter in counts.items() if (top := majority(counter)) is not None}
 
 
-def _majority(counter: Counter[Any]) -> Any:
+def majority(counter: Counter[Any]) -> Any:
     """The one value counted more than any other, or None when two share the most."""
     ranked = counter.most_common(2)
     if not ranked or (len(ranked) == 2 and ranked[0][1] == ranked[1][1]):
@@ -293,17 +389,42 @@ class Firm:
 
     settled: dict[tuple[str, str], Any]
     unsettled: tuple[tuple[str, str], ...]  # every role the examples split evenly on: the job is held
+    #: Each role's paragraph layout by LAYOUT's names, and a heading role's underline as "u", each the value
+    #: most examples use; a name they split on is absent. Code writes it (format_apply.py), never checks it.
+    layout: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 def firm_uses(examples: Iterable[bytes]) -> Firm:
     """Each role's value as the firm's examples give it: the value most of them use (each example's own most
     common one). Examples split evenly on a role leave it unsettled: never a guess."""
     votes: dict[tuple[str, str], Counter[Any]] = {}
+    shapes: dict[tuple[str, str], Counter[str]] = {}
     for data in examples:
-        for key, value in _uses(paragraphs(data) or []).items():
+        read = _read(data)
+        walked = roles(*read) if read is not None else []
+        for key, value in _uses([para for _p, para in walked]).items():
             votes.setdefault(key, Counter())[value] += 1
-    settled = {key: top for key, counter in votes.items() if (top := _majority(counter)) is not None}
-    return Firm(settled, tuple(sorted(k for k in votes if k not in settled)))
+        for key, value in _layouts(walked, read[1] if read is not None else Styles()).items():
+            shapes.setdefault(key, Counter())[value] += 1
+    settled = {key: top for key, counter in votes.items() if (top := majority(counter)) is not None}
+    layout: dict[str, dict[str, str]] = {}
+    for (role, name), counter in shapes.items():
+        if (top := majority(counter)) is not None:
+            layout.setdefault(role, {})[name] = top
+    return Firm(settled, tuple(sorted(k for k in votes if k not in settled)), layout)
+
+
+def _layouts(walked: list[tuple[ElementTree.Element, Para]], styles: Styles) -> dict[tuple[str, str], str]:
+    """One example's own most common layout value for each role and name, as _uses counts the check's."""
+    counts: dict[tuple[str, str], Counter[str]] = {}
+    for p, para in walked:
+        for name, value in layout_of(p, styles).items():
+            counts.setdefault((para.role, name), Counter())[value] += 1
+        if para.underline:  # the kind of underline an underlined heading carries
+            kind = next((u for r, t in _runs(p) if t.strip() and (u := _underline_val(r, p, styles))), None)
+            if kind:
+                counts.setdefault((para.role, "u"), Counter())[kind] += 1
+    return {key: top for key, counter in counts.items() if (top := majority(counter)) is not None}
 
 
 def unsettled_why(firm: Firm) -> str:
@@ -329,7 +450,7 @@ def _say(role: str, prop: str, items: list[str], firm: Any) -> str:
     )
 
 
-def _off(paras: list[Para], firm: Firm) -> dict[tuple[str, str], list[str]]:
+def off(paras: list[Para], firm: Firm) -> dict[tuple[str, str], list[str]]:
     """Where a draft differs from the firm: each strict paragraph unlike the examples, and each other role whose
     own most common value is unlike them (named by the paragraphs that carry it)."""
     off: dict[tuple[str, str], list[str]] = {}
@@ -346,7 +467,7 @@ def _off(paras: list[Para], firm: Firm) -> dict[tuple[str, str], list[str]]:
 
 def findings(file: str, data: bytes, firm: Firm) -> list[dict[str, Any]]:
     """One finding per role and property of a drafted Word file that differs from what the examples settle."""
-    off = _off(paragraphs(data) or [], firm)
+    found = off(paragraphs(data) or [], firm)
     return [
         {
             "file": file,
@@ -355,7 +476,7 @@ def findings(file: str, data: bytes, firm: Firm) -> list[dict[str, Any]]:
             "rule": None,
             "say": _say(role, prop, items, firm.settled[(role, prop)]),
         }
-        for (role, prop), items in off.items()
+        for (role, prop), items in found.items()
     ]
 
 
@@ -369,18 +490,3 @@ def references(*folders: Path | None) -> list[bytes]:
             continue
         out += [p.read_bytes() for p in files if p.suffix.lower() == ".docx" and p.is_file()]
     return out
-
-
-def document_findings(
-    documents: list[dict[str, Any]], read: Callable[[dict[str, Any]], bytes], examples: list[bytes]
-) -> list[dict[str, Any]]:
-    """Code's findings on every made Word file, against the firm's examples; ``read(ref)`` gives a file's bytes."""
-    firm = firm_uses(examples)
-    if not firm.settled:
-        return []
-    return [
-        f
-        for d in documents
-        if str(d.get("name", "")).lower().endswith(".docx")
-        for f in findings(str(d["name"]), read(d), firm)
-    ]

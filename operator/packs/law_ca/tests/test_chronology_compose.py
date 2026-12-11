@@ -10,7 +10,14 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.chronology import compose_check as CC, compose_content as CN, paper, short_form, table
+from packs.law_ca.chronology import (
+    compose_check as CC,
+    compose_content as CN,
+    entry_parts as EP,
+    paper,
+    short_form,
+    table,
+)
 from packs.law_ca.tests import chron_support as cs
 from workrunner.api import Done, NeedHelp
 
@@ -79,7 +86,8 @@ def test_a_files_pages_are_cited_by_their_exhibit_and_place_in_it() -> None:
     made = [{"name": "Exhibit 3 - Ortho.pdf", "file": "Ortho.pdf", "pages": [2, 5]}]
     pages = CN.exhibit_pages(made)
     assert pages == {("Ortho.pdf", 2): (3, 1), ("Ortho.pdf", 5): (3, 2)}
-    assert CN.exhibit_cites("Pain 6/10. (FILE: Ortho.pdf, p. 5)", pages) == "Pain 6/10. (Exhibit 3 - p. 2)"
+    para = EP.Para(EP.segments("Pain 6/10. (FILE: Ortho.pdf, p. 5)", ["Ortho.pdf"]))
+    assert CN.exhibit_cites(para, pages) == "Pain 6/10. (Exhibit 3 - p. 2)"
     assert CN.exhibit_rows(made) == [["3", "Ortho"]]
 
 
@@ -294,6 +302,7 @@ def test_a_paragraph_citing_a_page_of_its_visits_cut_keeps_its_citation(tmp_path
     m["entry_texts"][vid] = m["entry_texts"][vid].replace(
         "(FILE: Saguaro_Valley_Imaging.pdf, p. 1-2)", "(FILE: Saguaro_Valley_Ortho_Notes.pdf, p. 4)", 1
     )
+    (m.get("entry_parts") or {}).pop(vid, None)  # the entry read from its text, as edited
     step, outcome = cs.run(ctx)
     assert step == "file" and isinstance(outcome, Done), outcome
     job = json.loads(ctx.given["compose"]["job.json"])["content"]["visits"]

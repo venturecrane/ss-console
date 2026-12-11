@@ -58,6 +58,7 @@ from collections.abc import Iterable, Iterator
 from typing import Any
 
 from lxml import etree
+from smokeball_connector.docx_format_types import LEGACY_STYLE_NAMES, NAMED_STYLES
 
 from .. import word_revisions
 from ..firmbase.base import DOCUMENT, W
@@ -72,18 +73,9 @@ _REVISIONS = word_revisions.QNAMES
 _COMMENTS = frozenset(f"{W}{t}" for t in ("commentRangeStart", "commentRangeEnd", "commentReference", "comment"))
 STYLES_PART = "word/styles.xml"
 DOCUMENT_RELS = "word/_rels/document.xml.rels"
-#: The styles the renderer reads by name when they are there (the starter's contract) and Word's base style.
-RENDERER_STYLES = (
-    "Normal",
-    "SMD Body",
-    "SMD Item Label",
-    "SMD Item Text",
-    "SMD Heading 1",
-    "SMD Heading 2",
-    "SMD Heading 3",
-    "SMD Caption",
-    "SMD Signature",
-)
+#: The styles the renderer reads by name when they are there (the starter's contract, under its names now and
+#: before 2026-12-09) and Word's base style.
+RENDERER_STYLES = ("Normal", *NAMED_STYLES, *LEGACY_STYLE_NAMES)
 
 
 def clean(blob: bytes) -> bytes:

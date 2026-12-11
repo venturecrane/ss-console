@@ -174,6 +174,7 @@ RANK = {
     "auth_failed": 30,
     "connector_alert": 31,
     "heartbeat_stale": 32,
+    "workspace_disk": 33,
     "auth_unchecked": 34,
     "missed_slot": 40,
     "schedule_paused": 41,

@@ -357,6 +357,12 @@ ACCEPTED_ACTION_TYPES = frozenset(
         "RECORDS_JOB_DELIVERED",
         "RECORDS_JOB_FAILED",
         "RECORDS_JOB_RESUME_REQUESTED",
+        # 2026-12-09: the firm's workspace handed a records job back to its lane gate's wait
+        # (workspace_broker/records_ledger.RELEASE_EDGE), and the same-state notes of the lane gate's
+        # wait and of progress while the workspace runs it (records_verbs.NOTE_AUDIT_TYPES).
+        "RECORDS_JOB_RELEASED",
+        "RECORDS_JOB_LANE_HELD",
+        "RECORDS_JOB_PROGRESS",
         # The verified reply binding's verdicts (operator/workspace_broker/reply_binding.py).
         "REPLY_BINDING",
         # Proven delivery (operator/workspace_broker/delivery_proof.py): a job whose
@@ -405,19 +411,6 @@ ACCEPTED_ACTION_TYPES = frozenset(
         "LITIGATION_JOB_DELIVERED",
         "LITIGATION_JOB_FAILED",
         "LITIGATION_JOB_RESUME_REQUESTED",
-        # The case file job (a File Status filed into each matter of a caseload,
-        # then a ranked list with numbered changes the firm approves; an APPLY
-        # writes the approved ones). The litigation job's shape
-        # (operator/workspace_broker/casefile_verbs.py; the proposed lines are
-        # appended at the bound reply by operator/workspace_broker/reply_binding.py).
-        "CASEFILE_JOB_SUBMITTED",
-        "CASEFILE_JOB_RUNNING",
-        "CASEFILE_JOB_HELD",
-        "CASEFILE_JOB_DELIVERED",
-        "CASEFILE_JOB_FAILED",
-        "CASEFILE_JOB_RESUME_REQUESTED",
-        "CASEFILE_LINES_PROPOSED",
-        "CASEFILE_APPLY_SUBMITTED",
         "NEGOTIATION_JOB_SUBMITTED",
         "NEGOTIATION_JOB_RUNNING",
         "NEGOTIATION_JOB_DELIVERED",

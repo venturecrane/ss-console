@@ -40,6 +40,8 @@ from typing import Any
 
 from operator_connector_sdk.library import (
     NONE_ACCEPTED,
+    UNUSABLE,
+    Entry,
     PROTOTYPES,
     REFUSED,
     RESOLVED,
@@ -49,11 +51,14 @@ from operator_connector_sdk.library import (
     copies_dir,
     read_installed,
     resolve,
+    resolve_entry,
     slot_name,
 )
 from operator_connector_sdk.library.caller import (
     ACCEPTED,
     DEMAND_JOB,
+    EXAMPLES,
+    add_to_record,
     NOT_STARTED,
     PINNED,
     BaseUsed,
@@ -72,6 +77,7 @@ from ..attorneys.seat import roster_for
 from . import house_crabtree, terms
 from .outcome import (
     FIGURE_UNCLEAR,
+    EXAMPLE_NEEDED,
     LIBRARY_UNAVAILABLE,
     NO_FORMAT_FOR_KIND,
     NO_SIGNATURE,
@@ -85,6 +91,10 @@ from .signers import signer_for, who_signs
 KIND = "demand_letter"
 #: Where an accepted reference is written for the writer to open.
 REFERENCE_NAME = "library-reference.docx"
+#: Where the firm's finished demand, whose format the letter takes, is written.
+EXAMPLE_NAME = "library-example.docx"
+#: The ledger fields an example's record names.
+_EXAMPLE_FILE_KEYS = ("file_id", "version", "sha256", "accepted_by", "attorney")
 
 
 def spec_dir() -> Path:
@@ -189,7 +199,9 @@ def select(run: Any, variant: str) -> tuple[Any, Path | None]:
             ) from None
     run.firm = firm.select(variant, signs, figure)
     run.firm.data["_who"] = who
-    return run.firm, pick_reference(run)
+    reference = pick_reference(run)
+    run._example = pick_example(run) if reference is not None else None
+    return run.firm, reference
 
 
 def pick_reference(run: Any) -> Path | None:
@@ -241,6 +253,54 @@ def pick_reference(run: Any) -> Path | None:
     return dest
 
 
+def examples(ledger: Any, slot: str, attorney: str | None) -> list[Entry]:
+    """The library's finished demands for one variant's slot, best first: the
+    matter attorney's own, then the firm's. Never another variant's: a demand
+    to defense counsel on a filed suit has its own caption, addressee and RE
+    block (``house._re_block``), so a pre-suit letter is never its format."""
+    out: list[Entry] = []
+    for who in dict.fromkeys((attorney, None)):
+        seen = {e.sha256 for e in out}
+        out += [e for e in ledger.examples_for(slot, None, who) if e.sha256 not in seen]
+    return out
+
+
+def pick_example(run: Any) -> Path:
+    """The firm's own finished demand of this variant, from its Document Library:
+    the letter's format is taken from it (``firmbase.example_apply``), never from
+    our house template. None in the library holds the job (``example_needed``)
+    before anything is spent; a library that cannot be read stops it for SMD.
+    The file is written into the job's data folder and named in the record."""
+    firm = run.firm
+    slot = slot_name(KIND, firm.variant_name)
+    spec = spec_dir()
+    read = read_installed(spec)
+    if read.status == UNUSABLE:
+        raise _stop(run, Resolution(REFUSED, slot, f"the library's ledger cannot be read ({read.reason})"))
+    matter, _known = _attorneys(run, firm, _who(run))
+    found = examples(read.ledger, slot, matter.key if matter is not None else None) if read.ledger else []
+    if not found:
+        raise DemandHold(
+            coded(
+                EXAMPLE_NEEDED,
+                f"the firm's Document Library holds no finished {firm.variant_name.replace('_', '-')} demand "
+                "to take this letter's format from; it is never written in our own template. Nothing was spent.",
+            )
+        )
+    store = LazyStore(lambda: open_store(run.seat))
+    entry = found[0]
+    res = resolve_entry(store, entry, copies_dir(spec))
+    if res.status != RESOLVED or res.data is None:
+        raise _stop(run, res)
+    dest = run.data / EXAMPLE_NAME
+    part = dest.with_name(f".{dest.name}.tmp")
+    part.write_bytes(res.data)
+    part.replace(dest)
+    files = [{k: getattr(entry, k) for k in _EXAMPLE_FILE_KEYS}]
+    add_to_record(run.data, EXAMPLES, {slot: {"source": "library", "set_type": None, "files": files, "replaced": []}})
+    return dest
+
+
 def decided(firm: Any) -> list[str]:
     """What code decided from the request before drafting (``select``), as
     matter-field lines for the drafter: who signs, and, in the crabtree layout,
@@ -265,4 +325,15 @@ def decided(firm: Any) -> list[str]:
     return out
 
 
-__all__ = ["KIND", "REFERENCE_NAME", "decided", "open_store", "pick_reference", "select", "spec_dir"]
+__all__ = [
+    "EXAMPLE_NAME",
+    "KIND",
+    "REFERENCE_NAME",
+    "decided",
+    "examples",
+    "open_store",
+    "pick_example",
+    "pick_reference",
+    "select",
+    "spec_dir",
+]

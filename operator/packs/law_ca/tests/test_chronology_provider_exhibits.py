@@ -88,8 +88,13 @@ def test_an_exhibit_holds_the_providers_whole_records_in_date_order_cut_as_one_p
 def test_a_citation_is_the_page_within_the_exhibit_and_the_list_names_each_exhibit(tmp_path: Path) -> None:
     made = _made(tmp_path)
     pages_of = CN.exhibit_pages(made)
-    assert CN.exhibit_cites("Bill. (FILE: Ortho Bill.pdf, p. 1)", pages_of) == "Bill. (Exhibit 1 - p. 5)"
-    assert CN.exhibit_cites("PT. (FILE: PT Notes.pdf, p. 2)", pages_of) == "PT. (Exhibit 2 - p. 2)"
+    from packs.law_ca.chronology import entry_parts as EP
+
+    def cites(text: str) -> str:
+        return CN.exhibit_cites(EP.Para(EP.segments(text)), pages_of)
+
+    assert cites("Bill. (FILE: Ortho Bill.pdf, p. 1)") == "Bill. (Exhibit 1 - p. 5)"
+    assert cites("PT. (FILE: PT Notes.pdf, p. 2)") == "PT. (Exhibit 2 - p. 2)"
     assert CN.exhibit_rows(made) == [
         ["1", "Desert Ortho - 03-04-2025 - 04-16-2025 (Medical Records & Bills)"],
         ["2", "Mesa PT - 05-02-2025 (Medical Records)"],

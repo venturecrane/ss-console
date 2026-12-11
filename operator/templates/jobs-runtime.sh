@@ -79,7 +79,7 @@ connector() {
 # The build-time import smoke: every lane module the runner ships, plus the two
 # readers the litigation job needs. FAILS THE BUILD, not a seat.
 import_check() {
-  "$1" -c "import jobs.daemon, jobs.stages.upload, jobs.demand_lane, jobs.demand.run, jobs.drafting_lane, jobs.drafting.run, jobs.negotiation_lane, jobs.negotiation.run, jobs.note_lane, jobs.note_by_smd, jobs.litigation_lane, jobs.litigation.run, striprtf.striprtf, smokeball_connector.docx_format, docx, jobs.casefile_lane, jobs.casefile.run, jobs.casefile.firm, records_contract.review_row, records_contract.batches, records_contract.facts, jobs.records_lane, jobs.records.run, jobs.records.firm"
+  "$1" -c "import jobs.daemon, jobs.stages.upload, jobs.demand_lane, jobs.demand.run, jobs.drafting_lane, jobs.drafting.run, jobs.negotiation_lane, jobs.negotiation.run, jobs.note_lane, jobs.note_by_smd, jobs.litigation_lane, jobs.litigation.run, striprtf.striprtf, smokeball_connector.docx_format, docx, records_contract.review_row, records_contract.batches, records_contract.facts, jobs.records_lane, jobs.records.run, jobs.records.firm"
   command -v antiword >/dev/null || { echo "FATAL: antiword is missing (the litigation job and the negotiation watch read .doc with it)"; exit 1; }
 }
 

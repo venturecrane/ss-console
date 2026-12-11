@@ -49,6 +49,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from records_contract import file_marks
+
 from .. import filing
 from ..filing import SendRecord, full_name
 from ..proof.readback import READBACK_PAUSE_SECONDS, READBACK_TRIES
@@ -221,6 +223,12 @@ def _retire(
 
 def _filed_exit(sr: StageRun, filed: filing.Filed, tries: int) -> int | None:
     """The stage's exit for a filing that did not end proven, else None."""
+    if filed.status == "marked":
+        # A Word file still carries a mark of ours (filing.marked logged where): nothing was sent.
+        sr.log(
+            f"update_held: {file_marks.CODE}: a new file carries a mark of ours; the delivered chronology is untouched"
+        )
+        return EXIT_HELD
     if filed.status in ("held", "refused"):
         return EXIT_SEND_UNKNOWN if filed.status == "held" else EXIT_REFUSED
     if filed.status == "short":

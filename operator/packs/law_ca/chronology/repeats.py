@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from packs.law_ca.chronology import entry_parts as EP
 from packs.law_ca.chronology.cut import contained as CT
 from packs.law_ca.chronology.facts.numbers import CITES
 
@@ -95,6 +96,28 @@ def drop_repeats(frags: list[dict[str, Any]]) -> int:
             gone.add(left[0][0])
         e["text"] = "" if k and not left else _tidy([ln for i, ln in enumerate(lines) if i not in gone])
     return n
+
+
+def parts_without_repeats(parts: EP.Parts) -> tuple[EP.Parts, int]:
+    """An entry's parts (``entry_parts``) with each paragraph an earlier one holds removed (the module's rules),
+    and how many were. A heading every paragraph of which went goes with them. The paragraphs and headings are
+    code's own, so nothing is told apart by its look (a short line, a citation at its end)."""
+    earlier: list[CT.Facts] = []
+    n = 0
+    sections = []
+    for sec in parts.sections:
+        kept = []
+        for para in sec.paras:
+            body = para.bare()
+            parts_of = [x for x in _SENTENCE.split(body.strip()) if x.strip()]
+            if parts_of and all(any(CT.holds(CT.facts(0, x), [q]) for q in earlier) for x in parts_of):
+                n += 1
+                continue
+            earlier.append(CT.facts(0, body))
+            kept.append(para)
+        if kept:
+            sections.append(EP.Section(sec.heading, kept, sec.block))
+    return EP.Parts(parts.date, parts.facility, sections, parts.head), n
 
 
 def entry_without_repeats(text: str) -> tuple[str, int]:

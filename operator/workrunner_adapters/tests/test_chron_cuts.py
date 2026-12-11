@@ -477,7 +477,7 @@ def test_three_pieces_of_two_files_come_out_in_order_each_page_as_its_source(tmp
     assert _pages_of(pymupdf, dest) == len(order)
     for n, (source, at) in enumerate(order, start=1):
         assert _drawn(pymupdf, dest, n) == _drawn(pymupdf, source, at)
-    assert sorted(x.name for x in dest.parent.iterdir()) == ["Exhibit 3.pdf"]  # no partial left
+    assert sorted(x.name for x in dest.parent.iterdir()) == ["Exhibit 3.pdf", "Exhibit 3.pdf.map.json"]  # no partial
 
 
 def test_the_pooled_shape_across_pieces_weighs_only_its_pages(tmp_path: Path) -> None:
@@ -561,6 +561,28 @@ def test_a_page_drawn_through_a_pattern_is_bounded_by_its_share_and_kept(tmp_pat
     cut = chron_pages.cut_pages(records, tmp_path / "cuts", "h1", [1], chron_records.Poppler())
     assert cut.stat().st_size > chron_pages.CUT_FLOOR * 1.25  # the scan, whole: past the floor alone
     assert _drawn(pymupdf, cut, 1)[1] == _drawn(pymupdf, source, 1)[1]  # rendered, the page is its source page
+
+
+def test_every_cut_has_its_source_map_beside_it(tmp_path: Path) -> None:
+    """2026-12-09: 15 filed cuts could not be checked against their sources, no map was kept. Each cut now
+    names, for each of its pages in order, its source file's sha256 and page, and its own sha256."""
+    import hashlib
+
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    one, two = tmp_path / "one.pdf", tmp_path / "two.pdf"
+    _per_page(pymupdf, one, 6)
+    _per_page(pymupdf, two, 4)
+    dest = tmp_path / "cuts" / "cut-x.pdf"
+    dest.parent.mkdir()
+    chron_pages.cut_pieces([(one, [5, 2]), (two, [3])], dest, chron_records.Poppler())
+    side = json.loads((tmp_path / "cuts" / "cut-x.pdf.map.json").read_text())
+    sha = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in (one, two, dest)}
+    assert side["cut_sha256"] == sha[dest]
+    assert side["pages"] == [
+        {"cut_page": 1, "source_sha256": sha[one], "source_page": 5},
+        {"cut_page": 2, "source_sha256": sha[one], "source_page": 2},
+        {"cut_page": 3, "source_sha256": sha[two], "source_page": 3},
+    ]
 
 
 _PEAK_OF_A_CUT = """

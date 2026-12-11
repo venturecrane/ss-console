@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from packs.law_ca.chronology.facts import check as FC, finish as NF, write as FW
+from packs.law_ca.chronology.facts import briefs as FB, check as FC, finish as NF, write as FW
 from packs.law_ca.chronology.facts.numbers import CITES, cite_text
 from packs.law_ca.chronology.facts.rows import Row
 
@@ -294,3 +294,17 @@ def test_restated_rows_are_removed_by_the_shorten_even_when_left_loose() -> None
     assert [q["task"] for q in seen] == ["write", "shorten"] and seen[1]["restated"] == ["R1"]
     assert not w.refused and [p.text for p in w.paras] == [p["text"] for p in once]
     assert FW.restated(rows, w.paras) == [] and w.loose == ["R1"]
+
+
+SLASH_MENU = FW.Headings(("Chief Complaint", "Discharge / Discontinuation in Care", "Assessment and Plan"))
+
+
+def test_a_firm_heading_that_holds_a_slash_is_one_quoted_heading_of_the_menu() -> None:
+    """A real build (2026-12-09): the menu was joined by " / ", the agent read the firm's "Discharge /
+    Discontinuation in Care" as two headings and wrote "Discharge" (#4505). The menu is now a JSON list, so the
+    heading is one quoted string, and a reply maps back onto the list whole: a half of it is no heading."""
+    assert json.loads(SLASH_MENU.menu()) == list(SLASH_MENU.canon)
+    for line in ("Discharge / Discontinuation in Care", "discharge / discontinuation in care:"):
+        assert SLASH_MENU.canon_heading(line) == "Discharge / Discontinuation in Care", line
+    assert SLASH_MENU.canon_heading("Discharge") is None and SLASH_MENU.canon_heading("") is None
+    assert '"Discharge / Discontinuation in Care"' in FB.write_visit("v4", SLASH_MENU, "the Subject Incident")

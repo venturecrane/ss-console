@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from packs.law_ca.chronology import entry_parts as EP
 from packs.law_ca.chronology.facts.numbers import FILE_CITE, file_name
 
 #: The recorded reason of a row dropped for citing a file the records do not hold.
@@ -119,11 +120,30 @@ def mapped_text(text: str, alias: dict[str, str]) -> str:
     return FILE_CITE.sub(swap, text)
 
 
+def mapped_parts(parts: EP.Parts, alias: dict[str, str]) -> EP.Parts:
+    """A visit's parts with each citation's page of a mapped name on its listed file (``mapped_text`` for the
+    parts the steps hand each other)."""
+    if not alias:
+        return parts
+
+    def page(k: tuple[Any, int]) -> tuple[Any, int]:
+        name = file_name(str(k[0]))
+        return (alias[name], k[1]) if name in alias else k
+
+    def seg(s: EP.Segment) -> EP.Segment:
+        return EP.Cite(tuple(page(k) for k in s.pages), s.raw) if isinstance(s, EP.Cite) else s
+
+    sections = [EP.Section(x.heading, [EP.Para([seg(s) for s in p.segments]) for p in x.paras], x.block)
+                for x in parts.sections]  # fmt: skip
+    return EP.Parts(parts.date, parts.facility, sections, parts.head)
+
+
 __all__ = [
     "NAME_COLLISION",
     "NOT_IN_RECORDS",
     "by_key",
     "canonical",
+    "mapped_parts",
     "name_key",
     "aliases",
     "hold_to_records",
