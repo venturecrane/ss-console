@@ -18,10 +18,12 @@ from __future__ import annotations
 import io
 import zipfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from packs.law_ca.documents import format_apply, format_check, format_strict, job
+from packs.law_ca.tests.test_document_job import Ctx
 from packs.law_ca.tests.test_format_check import _docx
 from workrunner.core.registry import load_plugin
 
@@ -238,3 +240,61 @@ def test_a_document_with_no_example_of_its_kind_is_the_format_checks_alone_and_r
     assert format_strict.fallbacks([{"name": "P.docx"}], lambda _d: rfp, examples) == [
         {"file": "P.docx", "code": format_strict.NO_EXAMPLE_OF_ITS_TYPE}
     ]
+
+
+# -- the spacing and underline check, per kind of set too -----------------------------------------------------
+
+#: Admissions whose headings are bold and not underlined, beside interrogatories whose headings are underlined.
+RFA_BOLD_1 = _typed("REQUEST FOR ADMISSION", 3, rpr="<w:rPr><w:b/></w:rPr>")
+RFA_BOLD_2 = _typed("REQUEST FOR ADMISSION", 4, rpr="<w:rPr><w:b/></w:rPr>")
+
+
+def test_the_format_check_compares_each_set_with_its_own_kinds_examples() -> None:
+    examples = [SROG_1, RFA_BOLD_1, RFA_BOLD_2]
+    pooled = format_check.findings("S.docx", SROG_2, format_check.firm_uses(examples))
+    assert pooled and "underlined" in pooled[0]["say"]  # the admissions' majority held the interrogatories
+    for draft in (SROG_2, _typed("REQUEST FOR ADMISSION", 5, rpr="<w:rPr><w:b/></w:rPr>")):
+        assert format_check.document_findings([{"name": "D.docx"}], lambda _d, x=draft: x, examples) == []
+    wrong = _typed("SPECIAL INTERROGATORY", 4, rpr="<w:rPr><w:b/></w:rPr>")  # an admission's heading look
+    assert format_check.document_findings([{"name": "D.docx"}], lambda _d: wrong, examples)
+
+
+class _LibraryCtx(Ctx):
+    def __init__(self, tmp: Path, ask: str, examples: list[bytes]) -> None:
+        super().__init__(runs={}, tmp=tmp)
+        self.ask = ask
+        (tmp / "examples").mkdir()
+        for i, data in enumerate(examples):
+            (tmp / "examples" / f"example {i}.docx").write_bytes(data)
+
+    def inputs(self) -> dict[str, Any]:
+        return {"matter": "M-1", "ask": self.ask}
+
+    def read(self, target: str, query: dict[str, Any]) -> Any:
+        return {"base": 1, "examples": 2} if target == "library" else super().read(target, query)
+
+
+def _library(tmp: Path, ask: str, examples: list[bytes]) -> Any:
+    j = load_plugin(KINDS / "discovery_set" / "plugin.py", "_format_kinds_library").JOB
+    return j.run_step("library", _LibraryCtx(tmp, ask, examples))
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        "Please draft special interrogatories to the defendant.",
+        "Please draft discovery to the defendant.",  # no kind named: each kind on its own
+        "Please draft requests for admission and special interrogatories.",
+    ],
+)
+def test_kinds_that_differ_from_each_other_hold_no_job(tmp_path: Path, ask: str) -> None:
+    # One interrogatories example underlined, one admissions example not: pooled, an even split.
+    examples = [SROG_1, RFA_BOLD_1]
+    assert format_check.firm_uses(examples).unsettled
+    assert isinstance(_library(tmp_path, ask, examples), job.Done)
+
+
+def test_a_split_within_the_kind_asked_for_still_holds_before_any_spend(tmp_path: Path) -> None:
+    split = [SROG_1, _typed("SPECIAL INTERROGATORY", 4, rpr="<w:rPr><w:b/></w:rPr>"), RFA_BOLD_1]
+    found = _library(tmp_path, "Please draft special interrogatories.", split)
+    assert isinstance(found, job.NeedHelp) and found.stop_code == format_check.UNSETTLED

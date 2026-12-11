@@ -42,7 +42,7 @@ from typing import Any
 # stdlib ElementTree for the reason format_check.py gives; every part is read through format_check.part().
 from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 
-from packs.law_ca.documents import code_checks, propounded
+from packs.law_ca.documents import subkinds
 from packs.law_ca.documents import format_check as fc
 from packs.law_ca.documents import format_numbering as fn
 
@@ -244,13 +244,8 @@ SAY = (
 )
 
 
-def subkind(data: bytes) -> str | None:
-    """The kind of set a Word file is, read from its own request labels as the propounded check reads them
-    (propounded.made): a set or a response to one names its requests' kind. None for a document with no
-    request label (a memo, a brief, an outline, an index of exhibits, a file code cannot read)."""
-    paras = code_checks.paragraphs(data)
-    found = propounded.made(paras) if paras is not None else None
-    return found.kind if found is not None else None
+#: The kind of set a Word file is, from its own request labels (subkinds.py); None for one that names none.
+subkind = subkinds.of
 
 
 class Examples:

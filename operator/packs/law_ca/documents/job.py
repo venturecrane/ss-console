@@ -49,7 +49,7 @@ from typing import Any
 
 from packs.law_ca.discovery import companion
 from packs.law_ca.discovery import exhibits as draft_exhibits
-from packs.law_ca.documents import briefs, code_checks, format_apply, format_check, format_strict, second_look
+from packs.law_ca.documents import briefs, code_checks, format_apply, format_check, format_strict, second_look, subkinds
 from packs.law_ca.documents.revise import flow as revise_flow
 from workrunner.api import MAX_KEPT_BYTES, Ask, CheckVerdict, Ctx, Done, KeptRef, NeedHelp, Outcome, Retry
 
@@ -309,9 +309,13 @@ class Job:
         if base == 0 or examples == 0:
             return Ask("example_needed")
         # Every kind: the examples are the formatting's reference; split evenly on a role, it is SMD's call, unpaid.
-        firm = format_check.firm_uses(format_check.references(_examples_dir(ctx)))
-        if firm.unsettled:
-            return NeedHelp(format_check.UNSETTLED, tried=format_check.unsettled_why(firm)[:300])
+        # Read per kind of set the request names (subkinds.asked): a split in a kind it does not ask for, or
+        # between two kinds, is no split.
+        refs = format_check.references(_examples_dir(ctx))
+        for group in subkinds.asked(str(ctx.inputs().get("ask") or ""), refs):
+            firm = format_check.firm_uses(group)
+            if firm.unsettled:
+                return NeedHelp(format_check.UNSETTLED, tried=format_check.unsettled_why(firm)[:300])
         return Done({"base": base, "examples": examples})
 
     def _answers(self, ctx: Ctx) -> dict[str, str]:
