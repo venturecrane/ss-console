@@ -27,7 +27,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import common, compose_check as CC, compose_content as CN, finish, table, values
+from packs.law_ca.chronology import (
+    cite_files,
+    common,
+    compose_check as CC,
+    compose_content as CN,
+    finish,
+    table,
+    values,
+)
 from packs.law_ca.chronology.facts import write as FW
 from packs.law_ca.chronology.facts.numbers import EX_CITE
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
@@ -77,7 +85,9 @@ def content(ctx: Ctx, base: bytes, delivered: bytes | None) -> dict[str, Any]:
     pages_of = CN.exhibit_pages(made)
     cut = {v["vid"]: [tuple(p) for p in v.get("pages") or []] for v in ctx.result_of("visits")["visits"]}
     provider_of = {f: str(x["provider"]) for x in made if x.get("provider") for f in x.get("files") or []}
-    visits = CN.visits(ctx.result_of("cite")["rows"], written["entries"], written["entry_texts"], pages_of, hd,
+    alias = ctx.result_of("cite").get("file_alias") or {}  # a duplicate's or copy's name, its listed file's
+    texts = {k: cite_files.mapped_text(t, alias) for k, t in written["entry_texts"].items()}
+    visits = CN.visits(ctx.result_of("cite")["rows"], written["entries"], texts, pages_of, hd,
                        written["summary_column"], cut, provider_of)  # fmt: skip
     old = CC.old_dated(CC.summary_rows(delivered)) if delivered is not None else []
     every = [*(_old_visit(c, d) for c, d in old), *visits]

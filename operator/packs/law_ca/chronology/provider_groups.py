@@ -177,18 +177,19 @@ def printed_name(name: str, files: list[str], text_of: Callable[[str], str]) -> 
 BESIDE_WORDS = 30
 
 
-def _contact_beside(name: str, text: str) -> bool:
-    """Whether ``text`` prints an address or a phone number beside ``name`` (within BESIDE_WORDS words of it): a
+def contacts_beside(name: str, text: str) -> set[str]:
+    """The addresses and phone numbers ``text`` prints beside ``name`` (within BESIDE_WORDS words of it): a
     provider's own letterhead, never a banner standing alone."""
     words, want = _words(text).split(), _words(name).split()
-    if not want:
-        return False
-    for i in range(len(words) - len(want) + 1):
+    found: set[str] = set()
+    for i in range(len(words) - len(want) + 1) if want else ():
         if words[i : i + len(want)] == want:
-            near = " ".join(words[max(0, i - BESIDE_WORDS) : i + len(want) + BESIDE_WORDS])
-            if PM.contacts(near):
-                return True
-    return False
+            found |= PM.contacts(" ".join(words[max(0, i - BESIDE_WORDS) : i + len(want) + BESIDE_WORDS]))
+    return found
+
+
+def _contact_beside(name: str, text: str) -> bool:
+    return bool(contacts_beside(name, text))
 
 
 def _retitle_refused(name: str, files: list[str], first: dict[str, str], text_of: Callable[[str], str]) -> str:
@@ -216,12 +217,15 @@ def _retitle_refused(name: str, files: list[str], first: dict[str, str], text_of
     return ""
 
 
-def _split_justified(parts: list[set[str]], evidence: dict[str, set[str]]) -> bool:
-    """Whether a group code's first pass made may be split as ``parts``: each part has a file whose evidence was
-    found printed on its page, and no two parts' evidence is the same text (two different providers printed)."""
+def _split_justified(parts: dict[str, set[str]], text_of: Callable[[str], str]) -> bool:
+    """Whether a group code's first pass made may be split as ``parts`` (each part's name and files): the split
+    carries the burden, as a rename does. Each part's name has an address or phone printed beside it on its own
+    files' clinical pages, and no two parts share one: two different providers printed. Two spellings of one
+    provider at one address are no split (201143, 2026-12-10: 33 files merged on name, address and phone, split
+    28 + 5 by the agent)."""
     seen: list[set[str]] = []
-    for part in parts:
-        mine = set().union(*(evidence.get(f, set()) for f in part))
+    for name, files in parts.items():
+        mine = set().union(*(contacts_beside(name, text_of(f)) for f in files))
         if not mine or any(mine & other for other in seen):
             return False
         seen.append(mine)
@@ -249,7 +253,6 @@ def checked(
     out = dict(first)
     verdicts: list[dict[str, Any]] = []
     taken: set[str] = set()
-    evidence: dict[str, set[str]] = {}
     for g in groups if isinstance(groups, list) else []:
         g = g if isinstance(g, dict) else {}
         name = str(g.get("name") or "").strip()
@@ -284,19 +287,17 @@ def checked(
         if not why:
             taken.update(files)
             out.update({f: name for f in files})
-            for m in members:
-                if _verified(m, page_text):
-                    evidence[str(m["file"])] = {_words(str(e.get("text"))) for e in _evidence(m)}
         verdicts.append({"name": name, "files": files, "accepted": not why, "why": why})
     for group in together:
         if len(group) < 2 or len({out[f] for f in group}) < 2:
             continue
-        parts = [{f for f in group if out[f] == q} for q in dict.fromkeys(out[f] for f in sorted(group))]
-        if not _split_justified(parts, evidence):
+        parts = {q: {f for f in group if out[f] == q} for q in dict.fromkeys(out[f] for f in sorted(group))}
+        if not _split_justified(parts, text_of):
             keep = out[min(group, key=lambda f: list(first).index(f))]  # the code group stays whole, together
             out.update({f: keep for f in group})
             verdicts.append({"name": keep, "files": sorted(group), "accepted": True,
-                             "why": "code's merge kept: no printed evidence of two different providers"})  # fmt: skip
+                             "why": "code's merge kept: no address or phone printed beside each part's name that "
+                                    "the other lacks"})  # fmt: skip
     return out, verdicts
 
 

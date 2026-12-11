@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.chronology import compose_check as CC
-from packs.law_ca.chronology import cites, common, exhibits, pages, values
+from packs.law_ca.chronology import cite_files, cites, common, exhibits, pages, values
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
 
@@ -191,11 +191,15 @@ def _earliest(dates: list[str | None]) -> str | None:
 def cite_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
     planned, held, written_rows = ctx.result_of("pages"), ctx.result_of("whose"), written(ctx)
     entries, groups = _entries(written_rows)
+    # Every file a row cites is a file of the records (cite_files.py): a duplicate or a copy's name is mapped to
+    # its listed file, and a row citing anything else is dropped with its reason, never composed (201146).
+    texts = written_rows.get("entry_texts") or {}
+    kept_rows, entries, alias, dropped = cite_files.hold_to_records(written_rows["rows"], entries, texts, planned)
     by_id = {e["id"]: e for e in entries}
     client = {k for k, v in held["verdicts"].items() if v["verdict"] == "client"}
     src = Pages(ctx, planned["inventory"], planned["briefs"])
     rows, checks, holds = [], [], []
-    for i, row in enumerate(written_rows["rows"]):
+    for i, row in enumerate(kept_rows):
         found, code = cites.row_cites(row, by_id, groups, client)
         if code is not None:
             holds.append({"row": i + 1, "code": code, "entries": row["entries"]})
@@ -231,6 +235,7 @@ def cite_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
     missing = [{"date": e["date"], "provider": e["provider"]} for e in entries if e["id"] not in written_ids]
     missing += [{"date": n["date"], "provider": n["provider"]} for n in written_rows.get("no_row") or []]
     done = {"rows": finished, "checks": checks, "billing": billing, "not_written": missing}
+    done |= {"file_alias": alias, "dropped": dropped}
     return Done(
         {
             **done,
@@ -260,7 +265,13 @@ def exhibits_step(ctx: Ctx) -> Outcome:
     # Each file's provider as the group step settled it: code's first pass, the agent's checked groups.
     grouped = ctx.result_of("group")
     billing = ctx.result_of("cite")["billing"]
-    entries = written(ctx)["entries"]
+    alias = ctx.result_of("cite").get("file_alias") or {}
+    listed = set(whole)
+    entries = [
+        {**e, "cites": [{**c, "file": alias.get(c["file"], c["file"])} for c in e.get("cites") or []
+                        if alias.get(c["file"], c["file"]) in listed]}
+        for e in written(ctx)["entries"]
+    ]  # fmt: skip
     made = exhibits.make(ctx, _matter(ctx), rows, entries, whole, start, grouped["file_provider"], billing,
                          grouped.get("file_first"))  # fmt: skip
     return Done(made)

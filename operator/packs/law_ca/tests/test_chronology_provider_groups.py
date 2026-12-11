@@ -121,7 +121,7 @@ def test_the_firms_own_exhibit_lists_set_the_level_the_grouping_run_is_given(tmp
 
 COMPANY = {"A.pdf": "Desert Imaging, Inc.", "B.pdf": "Desert Imaging, Inc."}  # code merged "Inc." and "Inc"
 COMPANY_PAGES = {
-    ("A.pdf", 1): "Desert Imaging, Inc. MRI report.",
+    ("A.pdf", 1): "Desert Imaging, Inc. MRI report. 12 S Elm Street.",
     ("B.pdf", 1): "Desert Imaging, Inc CT report. "
     + "Findings unremarkable. " * 20
     + "Read at Saguaro Radiology Partners, 500 N Oak Street.",  # the reading group's own address beside it
@@ -464,3 +464,40 @@ def test_a_rename_of_a_file_code_could_not_name_stands_on_its_printed_name() -> 
     proposed = {"groups": [{"name": "Desert Spine Chiropractic", "files": [{"file": "Chiro.pdf"}]}]}
     got, _v = PG.checked(proposed, first, lambda f, p: text, lambda f: text)
     assert got == {"Chiro.pdf": "Desert Spine Chiropractic"}
+
+
+def test_an_agent_split_of_codes_merge_needs_different_addresses_beside_each_part() -> None:
+    # 201143: code merged all 33 neurology files on name, address and phone; the agent proposed its two spellings
+    # as two groups and both were accepted (28 + 5). One provider at one address is no split.
+    first = {f"N{n}.pdf": "Neuro Performance & Injury Center" for n in range(1, 5)}
+    pages = {f"N{n}.pdf": ("Neuro Performance & Injury Center" if n < 3 else "Neuro Performance and Injury Ctr")
+             + ", 1800 Willow Pass Road. (925) 555-0142. Visit note." for n in range(1, 5)}  # fmt: skip
+    split = {"groups": [
+        {"name": "Neuro Performance & Injury Center", "files": [
+            {"file": f"N{n}.pdf", "evidence": [{"page": 1, "text": "1800 Willow Pass Road"}]} for n in (1, 2)]},
+        {"name": "Neuro Performance and Injury Ctr", "files": [
+            {"file": f"N{n}.pdf", "evidence": [{"page": 1, "text": "1800 Willow Pass Road"}]} for n in (3, 4)]},
+    ]}  # fmt: skip
+    got, verdicts = PG.checked(split, first, lambda f, p: pages.get(f, ""), lambda f: pages.get(f, ""))
+    assert set(got.values()) == {"Neuro Performance & Injury Center"}
+    assert verdicts[-1]["why"].startswith("code's merge kept: no address or phone printed beside each part")
+
+
+def test_a_row_citing_a_copys_name_is_mapped_to_its_listed_file_and_one_the_records_lack_is_dropped(
+    tmp_path: Path,
+) -> None:
+    # 201146 row 184 cited "(FILE: <name> (1).pdf, p. ...)" in all ten paragraphs, a file no step after cite held.
+    ctx = s.Ctx(tmp_path)
+    assert s.run(ctx, until="measure")[0] == "measure"
+    m = ctx.results["measure"]
+    first_vid, last_vid = m["entries"][0]["id"], m["entries"][-1]["id"]
+    m["entry_texts"][first_vid] = m["entry_texts"][first_vid].replace(
+        "Saguaro_Valley_Imaging.pdf", "Saguaro_Valley_Imaging (1).pdf"
+    )  # a copy's name: the listed file is meant
+    m["entries"][-1]["cites"] = [{"file": "Gone Records (1).pdf", "page": 1}]  # no such file at all
+    assert s.run(ctx)[0] == "file"
+    cited = ctx.results["cite"]
+    assert cited["file_alias"] == {"Saguaro_Valley_Imaging (1).pdf": "Saguaro_Valley_Imaging.pdf"}
+    assert [(d["file"], d["why"]) for d in cited["dropped"]] == [("Gone Records (1).pdf", "cites_file_not_in_records")]
+    assert any(n["provider"] for n in cited["not_written"])  # the dropped visit is named in the notes
+    assert last_vid in cited["dropped"][0]["entries"]
