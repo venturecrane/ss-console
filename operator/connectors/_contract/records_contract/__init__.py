@@ -12,6 +12,8 @@
 * :mod:`records_contract.matters`: which matter a request's own new words name.
 * :mod:`records_contract.picks`: each item's one outcome, settled by code from independent reads.
 * :mod:`records_contract.wall`: the privilege wall on an email's parties, decided by addresses alone.
+* :mod:`records_contract.exhibits`: a chronology's exhibits as the firm names and numbers them.
+* :mod:`records_contract.providers`: which provider a chronology's records file is, by the firm's rules.
 * :mod:`records_contract.file_marks`: no mark of ours inside a Word file a lane files.
 * :mod:`records_contract.safe_xml`: an Office part read as XML that expands and fetches nothing.
 
@@ -21,12 +23,14 @@ Stdlib only, by rule (see README.md).
 from records_contract import (
     asked,
     batches,
+    exhibits,
     facts,
     file_marks,
     internal,
     limits,
     matters,
     picks,
+    providers,
     relate,
     replies,
     review_row,
@@ -38,12 +42,14 @@ from records_contract import (
 __all__ = [
     "asked",
     "batches",
+    "exhibits",
     "facts",
     "file_marks",
     "internal",
     "limits",
     "matters",
     "picks",
+    "providers",
     "relate",
     "replies",
     "review_row",

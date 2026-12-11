@@ -7,7 +7,8 @@ or also-known-as name; an empty list when it holds none), ``co_clients`` on a jo
 other clients, each with their birth date and other names: their pages are theirs, not another patient's), ``pages_left`` (the cycle's pages left as the seat
 counts them, 0 or below once the cycle is past it), ``allowance_approved_pages`` (the overage pages SMD
 approved for this job, when any), ``treatment_gap_days`` (the seat's own threshold for a treatment gap, when
-set), ``incident_date`` (the envelope's incident date, YYYY-MM-DD, when it has one) and ``revise`` (an update).
+set), ``provider_aliases`` and ``provider_suffix`` (the firm's provider alias table and status suffix, when
+set: the exhibits group a provider's names by them), ``incident_date`` (the envelope's incident date, YYYY-MM-DD, when it has one) and ``revise`` (an update).
 """
 
 from __future__ import annotations
@@ -51,6 +52,12 @@ def unit_inputs(s: Sitting, unit: dict[str, Any], ask: str) -> dict[str, Any]:
     gap = limits.get("treatment_gap_days")
     if isinstance(gap, int) and not isinstance(gap, bool):
         inputs["treatment_gap_days"] = gap  # unset: the chronology states no treatment gap
+    got = s.facts.get("providers")
+    named: dict[str, Any] = got if isinstance(got, dict) else {}
+    if named.get("aliases"):  # the firm's alias table: the exhibits group a provider's names by it
+        inputs["provider_aliases"] = list(named["aliases"])
+    if named.get("status_suffix_regex"):
+        inputs["provider_suffix"] = str(named["status_suffix_regex"])
     incident = str((s.env.get("incident") or {}).get("date") or "").strip()
     incident = incident if re.fullmatch(r"\d{4}-\d{2}-\d{2}", incident) else iso_date(incident)
     if incident:

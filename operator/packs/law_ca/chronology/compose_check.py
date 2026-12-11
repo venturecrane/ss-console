@@ -190,7 +190,7 @@ def visit_problem(cells: list[str], v: dict[str, Any], headings: tuple[str, ...]
     """'' when the row is the visit as code holds it; else what differs."""
     if len(cells) != 2:
         return "is not two cells"
-    if [" ".join(x.split()) for x in cells[0].splitlines() if x.strip()] != v["left"]:
+    if [" ".join(x.split()) for x in cells[0].splitlines() if x.strip()] != left_lines(v["left"]):
         return "does not hold code's date and provider"
     lines = [_unlabelled(" ".join(x.split()), headings) for x in cells[1].splitlines() if x.strip()]
     marks = " ".join(str(v.get("marks") or "").split())
@@ -207,17 +207,66 @@ def visit_problem(cells: list[str], v: dict[str, Any], headings: tuple[str, ...]
     return ""
 
 
+def _order(exp: Expected) -> list[tuple[str, int]]:
+    """The Medical Summary's rows in order, each a delivered row (``old``) or code's visit (``new``)."""
+    if exp.old_rows is not None:
+        placed = update._placed([(("old", i), d) for i, (_, d) in enumerate(exp.old_rows)],
+                                [(("new", j), v["date"] or "") for j, v in enumerate(exp.visits)])  # fmt: skip
+        return [x for x, _ in placed]
+    return [("new", j) for j in range(len(exp.visits))]
+
+
+def left_lines(left: list[str]) -> list[str]:
+    """Code's left cell as it reads back from a cell: each line's spacing collapsed, an empty line gone."""
+    return [" ".join(x.split()) for part in left for x in str(part).splitlines() if x.strip()]
+
+
+def with_code_rows(docx: bytes, exp: Expected) -> bytes:
+    """The composed chronology with every visit row that does not hold code's visit rewritten from code's own
+    values: its left cell code's date and provider, one per line; its right cell each paragraph under its heading
+    and the visit's marks last.
+
+    Every word of a visit row is code's, never the composer's to write: on 201146 the composer left the provider
+    line out of 66 of 245 rows, and a row it got wrong sent the whole chronology to a repair run that wrote no
+    file. A row is rewritten only where its first line is code's date for the visit in that place, so no row is
+    moved; a delivered row is never touched; a row that already holds code's visit keeps its own layout."""
+    try:
+        xml = table.read_xml(docx)
+    except table.TableError:
+        return docx
+    order = _order(exp)
+    for t in table.spans(xml, "w:tbl"):
+        rows = table.spans(xml, "w:tr", t.start + 1, t.end)
+        cells = [table.cells_of(xml[r.start : r.end]) for r in rows]
+        if len(rows) != len(order) or any(len(c) != 2 for c in cells):
+            continue
+        out = xml
+        for r, (kind, i), cs in reversed(list(zip(rows, order, cells, strict=True))):
+            v = exp.visits[i] if kind == "new" else None
+            lines = [" ".join(x.split()) for x in cs[0].splitlines() if x.strip()]
+            if (
+                v is None
+                or not lines
+                or not lines[0].startswith(v["left"][0])
+                or not visit_problem(cs, v, exp.headings)
+            ):
+                continue
+            right = [f"{h}: {t}" if h else t for h, t in v["paragraphs"]] + ([v["marks"]] if v.get("marks") else [])
+            row = xml[r.start : r.end]
+            tcs = table.spans(row, "w:tc")
+            left_xml = table.cell_with(row[tcs[0].start : tcs[0].end], "\n".join(left_lines(v["left"])))
+            right_xml = table.cell_with(row[tcs[1].start : tcs[1].end], "\n".join(right))
+            row = row[: tcs[0].start] + left_xml + row[tcs[0].end : tcs[1].start] + right_xml + row[tcs[1].end :]
+            out = out[: r.start] + row + out[r.end :]
+        return table.with_xml(docx, out) if out != xml else docx
+    return docx
+
+
 def _summary(blocks: list[tuple[str, Any]], exp: Expected) -> list[str]:
     rows = _table(blocks, header=False, raw=True)
     if rows is None:
         return [f'"{SUMMARY}" is not one table']
-    order: list[tuple[str, int]]
-    if exp.old_rows is not None:
-        placed = update._placed([(("old", i), d) for i, (_, d) in enumerate(exp.old_rows)],
-                                [(("new", j), v["date"] or "") for j, v in enumerate(exp.visits)])  # fmt: skip
-        order = [x for x, _ in placed]
-    else:
-        order = [("new", j) for j in range(len(exp.visits))]
+    order = _order(exp)
     if len(rows) != len(order):
         return [f'"{SUMMARY}" holds {len(rows)} rows; code has {len(order)} visits']
     for n, (cells, (kind, i)) in enumerate(zip(rows, order, strict=True), start=1):
@@ -323,4 +372,4 @@ def old_dated(rows: list[list[str]]) -> list[tuple[list[str], str | None]]:
 
 __all__ = ["DIAGNOSTIC", "EXHIBITS", "HISTORY", "ICD", "RECORDS", "SUMMARY", "TIMELINE", "Expected", "filler_of",
            "listed_exhibits", "old_dated", "pool_of", "problems", "sections", "summary_rows", "values_of",
-           "visit_problem"]  # fmt: skip
+           "left_lines", "visit_problem", "with_code_rows"]  # fmt: skip

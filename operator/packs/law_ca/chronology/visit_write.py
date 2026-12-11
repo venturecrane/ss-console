@@ -32,7 +32,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import common, entry_parts as EP, repeats, short_form, table, values, visit_prose as VP
+from packs.law_ca.chronology import cite_files, common, entry_parts as EP, repeats, short_form, table, values
+from packs.law_ca.chronology import visit_prose as VP
 from packs.law_ca.chronology.facts import briefs as FB, check as FC, finish as FF, write as FW
 from packs.law_ca.chronology.facts import visit as FV
 from packs.law_ca.chronology.pagecheck import check as PC
@@ -144,6 +145,9 @@ class _Writer:
         text = VP.write(self.ctx, self.runs, v, packets, self.prose_brief, NO_DATE)
         if text is None:
             return False
+        # The prose writer types each citation's file name: it is written as the records store it (201146: a
+        # stored name's double space came back single, and the visit's citations matched no file).
+        text = cite_files.canonical(text, {str(f) for f, _p in [*v["pages"], *v["cited"]]})
         self.texts[v["vid"]] = text
         self.parts[v["vid"]] = EP.parse(text, self.hd, EP.names_of([v])[v["vid"]])
         found = {k for _, para in self.parts[v["vid"]].paragraphs() for k in para.pages()}

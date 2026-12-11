@@ -108,6 +108,13 @@ def review_notes(said: dict[str, str], found: dict[str, Any]) -> bytes:
         ("not_read", lambda f: said[f"not_read_{f['reason']}"].format(file=f["file"])),
         ("words", lambda f: said[f"word_{f['reason']}"].format(file=f["file"])),
         ("duplicates", lambda f: said["duplicate_line"].format(file=f["file"], kept=f["kept"])),
+        (
+            "grouping",
+            lambda f: said["grouping_line"].format(
+                level=said[f"grouping_level_{f['level']}"],
+                **{k: f[k] for k in ("lists", "system_rows", "facility_rows")},
+            ),
+        ),
     )
     for section, line in sections:
         items = found.get(section) or []

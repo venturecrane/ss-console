@@ -7,7 +7,8 @@
 - ``chron_facts``: one read-only program on the seat, root, in the jobs venv,
   with the daemon's broker socket: the firm's per-job cap and month budget
   (``jobs.medchron.config``, the job's own ``cap_usd`` when lower) and its
-  ``chronology.treatment_gap_days`` (None when unset), the month's
+  ``chronology.treatment_gap_days`` (None when unset), its provider alias table and status suffix (the
+  exhibits group a provider's names by them, records_contract/providers.py), the month's
   cents spent and the cycle's pages left without this job (the broker's
   ``medchron_allowance``), the files every
   delivered chronology on the matter covers (``medchron_job_status`` by matter),
@@ -73,6 +74,11 @@ out["limits"] = {
 }
 gap = cfg.get("chronology", "treatment_gap_days")
 out["limits"]["treatment_gap_days"] = gap if isinstance(gap, int) and not isinstance(gap, bool) else None
+aliases = cfg.get("providers", "aliases") or []
+out["providers"] = {
+    "aliases": [{"match": str(a["match"]), "label": str(a["label"])} for a in aliases if isinstance(a, dict) and a.get("match") and a.get("label")],
+    "status_suffix_regex": str(cfg.get("folders", "status_suffix_regex") or ""),
+}
 cov = (b._request({"action": "medchron_job_status", "matter_id": matter_id}).get("matter") or {})
 out["covered"] = sorted(str(x) for x in cov.get("covered_document_ids") or [])
 out["names"] = {

@@ -75,7 +75,17 @@ NEEDED: dict[str, tuple[str, ...]] = {
         "records_contract.order",
         "records_contract.wall",
     ),
-    "chron": (*COMMON, "docx", "olefile", "extract_msg"),
+    # The chronology's exhibits are named and numbered by the contract's one copy of the firm's standard,
+    # shared with the old route (packs/law_ca/chronology/exhibits.py).
+    "chron": (
+        *COMMON,
+        "docx",
+        "olefile",
+        "extract_msg",
+        "records_contract",
+        "records_contract.exhibits",
+        "records_contract.providers",
+    ),
     # The negotiation watch: its kind is stdlib only; its sitting splits messages and decides with the
     # jobs runner's own code (negotiation_sitting.py).
     "negotiation": COMMON,
