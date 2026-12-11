@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.documents import format_apply, format_check, format_strict, job
+from packs.law_ca.documents import format_apply, format_check, format_strict, job, reference
 from packs.law_ca.tests import test_revise_flow as rf
 from packs.law_ca.tests.test_document_job import Ctx
 from packs.law_ca.tests.test_format_check import _docx, _unwritable
@@ -113,7 +113,7 @@ def _strict_py(tmp: Path, draft: bytes, example: bytes) -> tuple[dict[str, int],
 
 
 def _port(draft: bytes, example: bytes) -> tuple[dict[str, int], dict[str, list[int]]]:
-    """The port as strict.py has it: no departure (format_strict.DEPARTURES are tested on their own)."""
+    """The port as strict.py has it: no departure (format_strict.DEPARTURES are tested on their own below)."""
     bad, first = format_strict.offenders(draft, format_strict.reference([example], ()), ())
     return dict(bad), {k: v[:12] for k, v in first.items()}
 
@@ -175,7 +175,7 @@ def test_a_page_break_stands_alone_in_an_unformatted_paragraph() -> None:
 
 
 def test_no_example_or_an_unreadable_draft_finds_nothing() -> None:
-    assert format_strict.document_findings([{"name": "X.docx"}], lambda _d: DRAFT, []) == []
+    assert reference.findings([{"name": "X.docx"}], lambda _d: DRAFT, reference.References([], held=True)) == []
     assert format_strict.offenders(b"not a word file", format_strict.reference([EXAMPLE]))[0] == {}
 
 

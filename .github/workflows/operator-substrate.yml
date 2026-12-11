@@ -227,6 +227,18 @@ jobs:
         if: steps.changes.outputs.relevant == 'true'
         run: python3 -m pip install --quiet httpx==0.28.1 lxml==6.1.3 pydantic==2.13.5 mcp==2.2.0
 
+      # The connector SDK: the workspace route chooses a job's attorney and
+      # examples through its library package (workrunner_adapters/
+      # library_choice.py), and the pack holds each document to the falling
+      # order in library/pick.py, as the workspace's jobs venv has them
+      # (ops-machine/bin/ops-jobs-venv). Its package imports the MCP server
+      # base, whose pinned mcp and pydantic the step above installs; after the
+      # pyright step, as those are, so the pyright baseline's environment does
+      # not move. --no-deps: its dependencies are those pins.
+      - name: Install the connector SDK (the library rule both drafting routes take)
+        if: steps.changes.outputs.relevant == 'true'
+        run: python3 -m pip install --quiet --no-deps -e ./operator/connectors/_sdk
+
       # shellcheck never ran anywhere before 2026-09-10; five `shellcheck
       # disable` directives sat in workflow run: blocks, which no linter reads.
       # The generated env-array file is excluded (no shebang by design).
