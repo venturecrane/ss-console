@@ -29,7 +29,7 @@ import pytest
 
 AGENT = Path(__file__).resolve().parents[2] / "bin" / "workrunner-agent"
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from workrunner_adapters.accounts import METERED, WallAccounts  # noqa: E402
+from workrunner_adapters.accounts import METERED, WallAccounts  # noqa: E402 - imported after the sys.path line above, which makes the runner importable
 
 #: Made-up credentials: the test only checks where they go.
 KEY = "sk-ant-api03-test-client-key-0123456789"
