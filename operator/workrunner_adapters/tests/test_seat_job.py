@@ -144,16 +144,9 @@ def test_a_filing_for_another_matter_is_refused_before_the_seat(tmp_path: Path) 
     assert raised and seat.ops == []
 
 
-REF = "<request-1@firm.example>"
-SENDS = {"file", "stop", "deliver:dry", "deliver:confirm"}
-
-
-def test_no_base_and_no_finished_example_is_held_for_smd_and_the_firm_is_sent_nothing(tmp_path: Path) -> None:
-    """No client loops (2026-12-11): a drafting kind whose library holds no base and no finished example never asks
-    in the attorney's thread, even with a thread to ask in; it is held for SMD before any paid run, and a second run
-    of it sends nothing either. SMD's workspace builds it from the firm's nearest finals."""
-    seat = FakeSeat(examples=0, base=0, ref=REF)
-    assert _run(tmp_path, seat, "ok") == "needs_smd:library_empty"
+def test_no_base_and_no_finished_example_waits_on_the_firm_with_nothing_filed_or_sent(tmp_path: Path) -> None:
+    seat = FakeSeat(examples=0, base=0)
+    assert _run(tmp_path, seat, "ok") == "needs_firm:example_needed"
     assert seat.ops == [
         "envelope",
         "matter_attorney",
@@ -162,33 +155,50 @@ def test_no_base_and_no_finished_example_is_held_for_smd_and_the_firm_is_sent_no
         "rules",
         "voice",
         "measures",
-    ]  # no ask, no filing, no stop, no delivery
-    assert seat.asked == [] and not (tmp_path / "checks").exists()  # no message and no paid run
-    again = FakeSeat(examples=0, base=0, ref=REF)
-    assert _run(tmp_path, again, "ok") == "needs_smd:library_empty"
-    assert again.asked == [] and not SENDS & set(again.ops) and not any(o.startswith("ask") for o in again.ops)
+    ]  # no filing, no stop, no delivery
+    assert not (tmp_path / "checks").exists()  # and no paid run
+
+
+REF = "<request-1@firm.example>"
+SENDS = {"file", "stop", "deliver:dry", "deliver:confirm"}
 
 
 def test_the_firm_is_asked_the_kinds_question_once_across_two_runs(tmp_path: Path) -> None:
     from workrunner.core import responses
     from workrunner.core.declaration import load
 
-    first = FakeSeat(ref=REF)
-    assert _run(tmp_path, first, "missing") == "asked_firm:served_missing"
+    first = FakeSeat(examples=0, base=0, ref=REF)
+    assert _run(tmp_path, first, "ok") == "asked_firm:example_needed"
     assert first.ops[-2:] == ["ask:dry", "ask:confirm"] and not SENDS & set(first.ops)
     decl = load(seat_job.PACK_KINDS / "discovery_responses" / "kind.toml")
-    assert first.asked[0]["text"] == responses.NEED_PREFIX + responses.question_text(decl, "served_missing")
+    assert first.asked[0]["text"] == responses.NEED_PREFIX + responses.question_text(decl, "example_needed")
     assert first.asked[0]["request_ref"] == REF and first.asked[1]["confirm"] == "d1"
-    again = FakeSeat(ref=REF)
-    assert _run(tmp_path, again, "missing") == "asked_firm:served_missing"
-    assert again.ops == ["envelope"]  # no matter, no run, no second ask
+    again = FakeSeat(examples=0, base=0, ref=REF)
+    assert _run(tmp_path, again, "ok") == "asked_firm:example_needed"
+    assert again.ops == ["envelope", "library"]  # the library read alone: no matter, no run, no second ask
+
+
+def test_examples_but_no_base_takes_the_newest_example_as_its_base_and_asks_nobody(tmp_path: Path) -> None:
+    """A kind whose library holds two finished examples and no accepted base: the job runs on the firm's own
+    document, nobody is asked, and it is delivered."""
+    seat = FakeSeat(examples=2, base=0, ref=REF)
+    assert _run(tmp_path, seat, "ok") == "delivered"
+    assert seat.asked == [] and not any(o.startswith("ask") for o in seat.ops)
+    assert not (tmp_path / "workrunner" / JOB / "asked.json").exists()
 
 
 def test_a_refused_dry_run_sends_nothing_and_leaves_it_to_smd(tmp_path: Path) -> None:
-    seat = FakeSeat(ref=REF, ask="refused")
-    assert _run(tmp_path, seat, "missing") == "needs_firm:served_missing"
+    seat = FakeSeat(examples=0, base=0, ref=REF, ask="refused")
+    assert _run(tmp_path, seat, "ok") == "needs_firm:example_needed"
     assert "ask:dry" in seat.ops and "ask:confirm" not in seat.ops and not SENDS & set(seat.ops)
     assert not (tmp_path / "workrunner" / JOB / "asked.json").exists()
+
+
+def test_an_example_added_later_answers_the_question_and_the_job_is_delivered(tmp_path: Path) -> None:
+    assert _run(tmp_path, FakeSeat(examples=0, base=0, ref=REF), "ok") == "asked_firm:example_needed"
+    later = FakeSeat(examples=1, ref=REF)
+    assert _run(tmp_path, later, "ok") == "delivered"
+    assert later.ops == ["envelope", "library", "file", "measures", "stop", "deliver:dry", "deliver:confirm"]
 
 
 def test_a_request_with_no_graph_id_on_the_seat_sends_no_note(monkeypatch: Any) -> None:

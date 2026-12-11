@@ -259,9 +259,9 @@ def test_findings_fixed_by_the_one_revision_are_filed(tmp_path: Path) -> None:
     assert line["findings_first_check"] == {"text_not_as_served": 1}
 
 
-def test_no_base_and_no_finished_example_is_held_for_smd_before_any_paid_run(tmp_path: Path) -> None:
+def test_no_base_and_no_finished_example_asks_the_firm_before_any_paid_run(tmp_path: Path) -> None:
     line = _job(tmp_path, "ok", examples=False, base=False)
-    assert line["ending"]["question"] is None and line["ending"]["help"] == "library_empty"  # the firm is not asked
+    assert line["ending"]["question"] == "example_needed"
     assert line["usage_micros"] == 0 and not (tmp_path / "checks").exists()  # no draft or check run at all
 
 
