@@ -123,7 +123,9 @@ def keep(data: Path, choice: dict[str, Any]) -> None:
 
 
 def as_voice(raw: dict[str, Any]) -> voice_mod.Voice:
-    layer = lambda d: voice_mod.Layer(*(tuple(d[k]) for k in ("finals", "rules", "preferences")))  # noqa: E731
+    def layer(d: dict[str, Any]) -> voice_mod.Layer:
+        return voice_mod.Layer(*(tuple(d[k]) for k in ("finals", "rules", "preferences")))
+
     return voice_mod.Voice(raw["attorney"], raw["code"], layer(raw["firm"]), layer(raw["own"]))
 
 

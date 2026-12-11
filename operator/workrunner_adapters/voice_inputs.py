@@ -205,10 +205,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--repo", default=str(Path(__file__).resolve().parents[2]))
     args = ap.parse_args(argv)
 
-    class Seat(VoiceOps, RealSeat):
-        pass
-
-    seat = Seat(args.seat, Path(args.repo), log=lambda _m: None)
+    seat = RealSeat(args.seat, Path(args.repo), log=lambda _m: None)  # RealSeat mixes in VoiceOps
     for row in proof(seat.voice_stores, tuple(args.kind or KINDS)):
         print(json.dumps(row, sort_keys=True))
     return 0
