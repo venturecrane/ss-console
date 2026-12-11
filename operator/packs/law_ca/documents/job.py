@@ -49,7 +49,16 @@ from typing import Any
 
 from packs.law_ca.discovery import companion
 from packs.law_ca.discovery import exhibits as draft_exhibits
-from packs.law_ca.documents import briefs, code_checks, format_apply, format_check, format_strict, second_look, subkinds
+from packs.law_ca.documents import (
+    briefs,
+    chosen,
+    code_checks,
+    format_apply,
+    format_check,
+    format_strict,
+    second_look,
+    subkinds,
+)
 from packs.law_ca.documents.revise import flow as revise_flow
 from workrunner.api import MAX_KEPT_BYTES, Ask, CheckVerdict, Ctx, Done, KeptRef, NeedHelp, Outcome, Retry
 
@@ -259,12 +268,15 @@ def _examples_dir(ctx: Ctx) -> Path | None:
 
 
 def _example_names(ctx: Ctx) -> list[str]:
-    """The firm's examples by file name, as the briefs list them."""
+    """The firm's examples by file name, as the briefs list them; where the workspace chose them for the job's
+    attorney (documents/chosen.py), the attorney is named first, so the brief says whose they are."""
     folder = _examples_dir(ctx)
     try:
-        return sorted(p.name for p in folder.iterdir() if p.suffix.lower() == ".docx") if folder else []
+        names = sorted(p.name for p in folder.iterdir() if p.suffix.lower() == ".docx") if folder else []
     except OSError:
         return []
+    whose = chosen.attorney_words(chosen.read(folder))
+    return [f"chosen for {whose}, their own where they have them and the firm's where not", *names] if whose else names
 
 
 def _held(ctx: Ctx, code: str, tried: str, findings: list[dict[str, Any]]) -> Outcome:
@@ -396,6 +408,9 @@ class Job:
         copied = format_strict.held(self.kind_dir)
         docs = format_apply.documents(docs, lambda d: _readable(ctx, d), ctx.keep, examples, MAX_KEPT_BYTES, copied)
         out = {"result": result, "documents": docs, "usage_micros": reply.get("usage_micros", 0)}
+        choice = chosen.read(_examples_dir(ctx))
+        if choice:  # whose examples and rules, and each file's tier, as the workspace chose them
+            out["examples_choice"] = choice
         fallback = format_strict.fallbacks(docs, lambda d: _readable(ctx, d), examples) if copied else []
         if fallback:  # a document with no example of its own kind of set: the format check's alone
             out["format_fallback"] = fallback
