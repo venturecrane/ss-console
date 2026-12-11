@@ -12,6 +12,9 @@
       "finisher": {
         "enabled_kinds": []
       },
+      "handover": {
+        "reasons": ["change_to_filed", "could_not_reply", "unfamiliar_request", "job_stopped"]
+      },
       "workrunner": {
         "enabled_kinds": [
           "discovery_response",
