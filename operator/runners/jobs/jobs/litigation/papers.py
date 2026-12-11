@@ -16,10 +16,6 @@ the verify pass starts only after every matter's read (the passes run stage by
 stage); a 5-minute mark would lapse first. The ledger prices the hour's write at
 its own rate (``ledger.usage_dict``'s ``cache_write_1h``). Audit, on its own
 model, can share nothing with read and marks the block for its own loop only.
-
-The audit's limits (2026-12-11): its stage name carries the lane's prefix, so
-the doorway's per-stage defaults never reached it (``llm.EFFORT_DEFAULTS`` is
-keyed ``audit``); it sends ``AUDIT_EFFORT`` and ``AUDIT_MAX_TOKENS`` itself.
 """
 
 from __future__ import annotations
@@ -33,10 +29,6 @@ INTRO = (
 )
 FIVE_MINUTES = {"type": "ephemeral"}
 ONE_HOUR = {"type": "ephemeral", "ttl": "1h"}
-#: The audit's effort: medium is what claude-opus-5-5 ran at by default, now said.
-AUDIT_EFFORT = "medium"
-#: The audit records verdicts, not a result: well under the 16,000 a read may need.
-AUDIT_MAX_TOKENS = 12000
 
 
 def split(listing: str) -> tuple[str, str]:
