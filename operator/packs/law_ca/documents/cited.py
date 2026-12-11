@@ -15,8 +15,11 @@ for a person to supply, that is neither a cited value nor in the request: a date
 read from nowhere, is never filed. Both are code's own findings: the drafter gets one revision with the
 finding's words, and a draft that still fails is held for a person, nothing filed (documents/job.py).
 
-A page with no text layer (a scan) has no text here, so a value cited to it is held: never taken on the
-drafter's word.
+A page with no usable text layer (a scanned court paper) is read as the seat's page store already holds it:
+the jobs runner's stored transcription of those exact bytes, cleaned as the drafting lane cleans it, served by
+the same ``file_text`` (workrunner_adapters/doc_pages.py ``transcribed``); nothing is paid or transcribed for
+this check. A scanned page the store holds nothing for stays blank, so a value cited to it is held: never
+taken on the drafter's word.
 """
 
 from __future__ import annotations
