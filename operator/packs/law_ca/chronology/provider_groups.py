@@ -350,8 +350,8 @@ def merge_unsafe(
     candidates: dict[str, set[str]] | None = None,
 ) -> tuple[dict[str, str], list[dict[str, Any]]]:
     """Files whose code name is unsafe (the client's name, a form's title) joined to a sibling group on the merge
-    rules' printed evidence (provider_merge.py): 202924's release form, printing "Kaiser", joins the Kaiser
-    Permanente group. The sibling's name stands: a group of only unsafe-named files never names the merge.
+    rules' printed evidence (provider_merge.py): a release form printing a system's short name joins the
+    system's group. The sibling's name stands: a group of only unsafe-named files never names the merge.
 
     Such a group is tried under its own name, then under each safe provider name code read on its pages
     (``candidates``) that is printed there, so the join never rests on what the agent called it (a run whose

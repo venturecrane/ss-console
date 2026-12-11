@@ -82,7 +82,7 @@ def _ranked(
             if all(per):
                 on[c] = sum(per)
         # A shorter form inside a fuller one printed on every member file stands for it, never against it
-        # ("Kaiser" inside "Kaiser Permanente"): it is printed wherever the fuller one is, so it would win by
+        # (a system's short name inside its full name): it is printed wherever the fuller one is, so it would win by
         # count whenever some run's agent happened to propose it.
         whole = {c: f" {_words(c)} " for c in on}
         on = {c: k for c, k in on.items() if not any(w != whole[c] and whole[c] in w for w in whole.values())}
@@ -103,7 +103,7 @@ def titles(
 ) -> dict[str, str]:
     """Every exhibit's title, decided by code from the records alone, so the same records always give the same
     titles whatever the agent proposed: the agent never sets a title (2026-12-10, rerun 9: 201146 exhibit 1 came
-    out "MARSHALL MEDICAL CENTER" in one run and "MMC Hospital" in another; Kaiser as "KP Roseville ED").
+    out under the system's name in one run and the hospital's in another, and 202924's under a department's).
 
     ``pool``: every name the job saw that may title an exhibit (code's first-pass names, the providers and page
     labels code read, the names the agent proposed, never one refused as not printed or as a stamp), each a
@@ -112,7 +112,7 @@ def titles(
     of her files was in no visit row). An exhibit's members are its files' code names that may title one: never
     ``shut`` (the client's name, a form's title, a copy vendor's stamp), Unattributed or a placeholder, and never
     a name no clinical page (``clinical``) of its own files prints (201143: four unattributed files titled
-    "Advantage MRI - Roseville", a name refused as not printed). Then:
+    a name refused as not printed). Then:
 
     1. a merge of several members takes the candidate printed on every member file that is printed on the most
        of their pages, in the casing they most often print it, then by name;

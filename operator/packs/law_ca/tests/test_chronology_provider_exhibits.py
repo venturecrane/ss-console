@@ -380,10 +380,10 @@ def test_a_flagged_name_planted_in_the_prose_is_found_before_anything_is_filed()
     # The form's title split across two runs of one paragraph of prose, as Word writes it, with an entity.
     prose = ("<w:p><w:r><w:t>Seen for follow-up; see Authorization to Release </w:t></w:r>"
              "<w:r><w:t>Records - Dana  Whitcombe (Exhibit 1 - p. 3).</w:t></w:r></w:p>")  # fmt: skip
-    clean = "<w:p><w:r><w:t>Seen for follow-up at Kaiser Permanente (Exhibit 1 - p. 3).</w:t></w:r></w:p>"
+    clean = "<w:p><w:r><w:t>Seen for follow-up at Redwood Cooperative (Exhibit 1 - p. 3).</w:t></w:r></w:p>"
     ctx: Any = _Grouped([form])
     none: Any = _Grouped([])
-    titles = ["Exhibit 1 - Kaiser Permanente - 01-02-2025 - 03-04-2025 (Medical Records).pdf"]
+    titles = ["Exhibit 1 - Redwood Cooperative - 01-02-2025 - 03-04-2025 (Medical Records).pdf"]
     assert filing.unsafe_in(ctx, [_docx(prose)], titles) == 1
     assert filing.unsafe_in(ctx, [_docx(clean)], titles) == 0
     assert (
