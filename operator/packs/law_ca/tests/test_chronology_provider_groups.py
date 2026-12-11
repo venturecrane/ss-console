@@ -14,6 +14,7 @@ from typing import Any
 
 from packs.law_ca.chronology import provider_groups as PG
 from packs.law_ca.tests import chron_support as s
+from records_contract import exhibits as EX
 from workrunner.api import NeedHelp
 
 FIRST = {
@@ -279,7 +280,11 @@ def test_a_name_on_a_page_label_counts_for_an_image_only_file(tmp_path: Path, mo
 
     monkeypatch.setattr(s, "group_answer", renamed)
     assert s.run(ctx)[0] == "file"
-    assert ctx.results["group"]["file_provider"]["Palo_Verde_PT_Records.pdf"] == "Desert Spine Chiropractic"
+    group = ctx.results["group"]
+    # The label counts as printed evidence: the agent's name passes its check. The title is code's (rerun 9: the
+    # agent never sets one): the name read on the file printed on the most of its pages.
+    assert any(v["name"] == "Desert Spine Chiropractic" and v["accepted"] for v in group["groups"])
+    assert group["file_provider"]["Palo_Verde_PT_Records.pdf"] == "PALO VERDE PHYSICAL THERAPY"
     notes = s.text_of(s.filed(ctx, "Medical Chronology - Review Notes.docx"))
     assert "One exhibit per health system, the level the firm's own exhibit lists use (0 lists" in notes
 
@@ -426,7 +431,9 @@ def test_a_name_on_a_visit_page_label_no_row_cites_still_counts(tmp_path: Path, 
 
     monkeypatch.setattr(s, "group_answer", renamed)
     assert s.run(ctx)[0] == "file"
-    assert ctx.results["group"]["file_provider"][file] == "Desert Spine Chiropractic"
+    group = ctx.results["group"]
+    assert any(v["name"] == "Desert Spine Chiropractic" and v["accepted"] for v in group["groups"])
+    assert group["file_provider"][file] != EX.UNATTRIBUTED  # titled by code from what its pages print
 
 
 # -- the burden of evidence is on the name that overrides (seat probe at 2cd12a7fe, 2026-12-10) -----------------
@@ -585,46 +592,75 @@ def test_a_form_title_file_joins_the_printed_sibling_and_the_provider_is_one_exh
 
 MMC = "MMC Hospital"
 FIM = "Family & Internal Medicine - El Dorado Hills"
-MARSHALL = {"MMC.pdf": "Marshall Medical Center Emergency Department. Visit note. 120 pages.",
-            "FIM1.pdf": "Marshall Medical Center Family & Internal Medicine - El Dorado Hills. Office visit.",
-            "FIM2.pdf": "Family & Internal Medicine - El Dorado Hills, a Marshall Medical Center clinic. Visit."}  # fmt: skip
+# 201146 exhibit 1's shape: a hospital (1 file) and a clinic (2 files). Each file prints its own name; the
+# system's name is printed on every page; the clinic's name also appears once on the hospital's record (a
+# referral), so two names are printed on every member file and the page count decides.
+MARSHALL = {
+    "MMC.pdf": ["MMC Hospital. MARSHALL MEDICAL CENTER Emergency Department. Visit note.",
+                "MARSHALL MEDICAL CENTER. Discharge. Follow up at Family & Internal Medicine - El Dorado Hills."],
+    "FIM1.pdf": ["Family & Internal Medicine - El Dorado Hills, Marshall Medical Center. Office visit.",
+                 "MARSHALL MEDICAL CENTER. Plan."],
+    "FIM2.pdf": ["Family & Internal Medicine - El Dorado Hills. MARSHALL MEDICAL CENTER. Office visit.",
+                 "Marshall Laboratory. MARSHALL MEDICAL CENTER. Results."],
+}  # fmt: skip
 MARSHALL_FIRST = {"MMC.pdf": MMC, "FIM1.pdf": FIM, "FIM2.pdf": FIM}
+MARSHALL_CANDIDATES = {"MMC.pdf": {"Marshall Medical Center", MMC}, "FIM2.pdf": {"Marshall Laboratory"}}
 
 
-def test_a_merged_exhibit_takes_the_system_name_printed_across_its_members_whatever_the_agent_called_it() -> None:
-    # 201146 exhibit 1: a hospital (1 file) and a clinic (2 files) merged; the hand title is Marshall Medical
-    # Center, neither member's code name. Runs titled it "MMC Hospital" in one and "MARSHALL MEDICAL CENTER" in
-    # another: code decides it from the records, the same on every run.
-    pages = {"MMC.pdf": 1, "FIM1.pdf": 30, "FIM2.pdf": 40}  # the clinic covers the most pages
-    candidates = {"MMC.pdf": {"Marshall Medical Center", MMC}, "FIM1.pdf": {FIM}, "FIM2.pdf": {FIM}}
-    for agent in ("MARSHALL MEDICAL CENTER", MMC, FIM, "Marshall Hospital", "Family Medicine"):
-        final = dict.fromkeys(MARSHALL_FIRST, agent)
-        got = PG.titles(final, MARSHALL_FIRST, set(), candidates, pages, MARSHALL.get)
-        assert set(got.values()) == {"Marshall Medical Center"}, agent
+def _pages(texts: dict[str, list[str]]) -> Any:
+    return lambda f: texts.get(f, [])
+
+
+def test_a_merged_exhibit_takes_the_name_printed_on_every_member_on_the_most_pages_whatever_the_agent_said() -> None:
+    # Two names are on every member file (the clinic's and the system's); the system's is on all six pages, the
+    # clinic's on four: the system's, in the casing the pages most often print it (four of six in capitals).
+    count = {"MMC.pdf": 2, "FIM1.pdf": 30, "FIM2.pdf": 40}  # the clinic covers the most pages: not rule 1's measure
+    runs = [
+        PG.titles(
+            dict.fromkeys(MARSHALL_FIRST, agent), MARSHALL_FIRST, set(), MARSHALL_CANDIDATES, count, _pages(MARSHALL)
+        )  # fmt: skip
+        for agent in ("MARSHALL MEDICAL CENTER", MMC, FIM, "Marshall Hospital", "Family Medicine")
+    ]
+    assert all(r == runs[0] for r in runs)  # every run the same, whatever the agent proposed
+    assert set(runs[0].values()) == {"MARSHALL MEDICAL CENTER"}
 
 
 def test_a_merge_with_no_shared_printed_name_takes_the_member_covering_the_most_pages_then_by_name() -> None:
-    texts = {"A.pdf": "Valley Imaging. Report.", "B.pdf": "Ridge Orthopedics. Visit.", "C.pdf": "Ridge Orthopedics."}
+    texts = {
+        "A.pdf": ["Valley Imaging. Report."],
+        "B.pdf": ["Ridge Orthopedics. Visit."],
+        "C.pdf": ["Ridge Orthopedics."],
+    }
     first = {"A.pdf": "Valley Imaging", "B.pdf": "Ridge Orthopedics", "C.pdf": "Ridge Orthopedics"}
     for agent in ("Valley Imaging", "Ridge Ortho Group", "Imaging and Ortho"):
-        got = PG.titles(dict.fromkeys(first, agent), first, set(), {}, {"A.pdf": 9, "B.pdf": 2, "C.pdf": 3}, texts.get)
+        got = PG.titles(
+            dict.fromkeys(first, agent), first, set(), {}, {"A.pdf": 9, "B.pdf": 2, "C.pdf": 3}, _pages(texts)
+        )
         assert set(got.values()) == {"Valley Imaging"}, agent
-        tie = PG.titles(dict.fromkeys(first, agent), first, set(), {}, {"A.pdf": 5, "B.pdf": 2, "C.pdf": 3}, texts.get)
+        tie = PG.titles(
+            dict.fromkeys(first, agent), first, set(), {}, {"A.pdf": 5, "B.pdf": 2, "C.pdf": 3}, _pages(texts)
+        )
         assert set(tie.values()) == {"Ridge Orthopedics"}, agent  # 5 pages each: by name
 
 
-def test_the_agents_name_titles_only_with_an_address_or_phone_beside_it_that_the_code_names_lack() -> None:
-    texts = {"A.pdf": "Sutter Roseville Medical Center, 1 Medical Plaza Dr, Roseville CA 95661, (916) 781-1000. "
-                      "Visit note for the patient.",
-             "B.pdf": "Sutter Roseville Medical Center. Imaging report."}  # fmt: skip
-    first = {"A.pdf": "SRMC", "B.pdf": "SRMC"}
-    got = PG.titles(dict.fromkeys(first, "Sutter Roseville Medical Center"), first, set(), {}, {}, texts.get)
-    assert set(got.values()) == {"Sutter Roseville Medical Center"}
-    texts["A.pdf"] = texts["A.pdf"].replace(
-        "Sutter Roseville Medical Center,", "SRMC, Sutter Roseville Medical Center,"
-    )
-    got = PG.titles(dict.fromkeys(first, "Sutter Roseville Medical Center"), first, set(), {}, {}, texts.get)
-    assert set(got.values()) == {"SRMC"}  # the same address is beside code's name: no evidence of its own
+def test_the_agents_name_never_titles_even_with_an_address_beside_it() -> None:
+    texts = {"A.pdf": ["SRMC. Sutter Roseville Medical Center, 1 Medical Plaza Dr, Roseville CA 95661, "
+                       "(916) 781-1000. Visit note for the patient."],
+             "B.pdf": ["SRMC. Sutter Roseville Medical Center. Imaging report."]}  # fmt: skip
+    first = {"A.pdf": "SRMC Imaging Dept", "B.pdf": "SRMC Imaging Dept"}
+    texts = {f: [t.replace("SRMC.", "SRMC Imaging Dept.") for t in ts] for f, ts in texts.items()}
+    for agent in ("Sutter Roseville Medical Center", "Sutter Health"):
+        got = PG.titles(dict.fromkeys(first, agent), first, set(), {}, {}, _pages(texts))
+        assert set(got.values()) == {"SRMC Imaging Dept"}, agent
+
+
+def test_an_unattributed_bundle_keeps_unattributed_records_never_a_refused_name() -> None:
+    # 201143: four files code could not attribute, titled with a name refused as not printed on them.
+    texts = {f: ["Imaging report. Impression: no acute finding."] for f in ("U1.pdf", "U2.pdf", "U3.pdf", "R.pdf")}
+    first = dict.fromkeys(("U1.pdf", "U2.pdf", "U3.pdf"), EX.UNATTRIBUTED) | {"R.pdf": "Advantage MRI - Roseville"}
+    for agent in ("Advantage MRI - Roseville", "Sutter Health", EX.UNATTRIBUTED):
+        got = PG.titles(dict.fromkeys(first, agent), first, set(), {}, {"R.pdf": 9}, _pages(texts))
+        assert set(got.values()) == {EX.UNATTRIBUTED}, agent
 
 
 def test_the_kaiser_shape_gives_kaiser_permanente_whatever_the_agent_proposes() -> None:
@@ -641,10 +677,12 @@ def test_the_kaiser_shape_gives_kaiser_permanente_whatever_the_agent_proposes() 
         [{"name": "Kaiser Permanente", "files": ["KP1.pdf", "KP2.pdf"]}],
     ]
     labels = {"ROI.pdf": {"Kaiser"}}  # the labels step read the form's facility as printed
+    runs = []
     for groups in proposals:
         proposed = {"groups": [{"name": g["name"], "files": [{"file": f} for f in g["files"]]} for g in groups]}
         got, _v = PG.checked(proposed, first, lambda f, p: pages[f], pages.get, unsafe)
         got = PG.settled_names(got, first, pages.get)
         got, _m = PG.merge_unsafe(got, first, unsafe, pages.get, labels)
-        got = PG.titles(got, first, unsafe, {}, {"KP1.pdf": 3, "KP2.pdf": 2, "ROI.pdf": 1}, pages.get)
-        assert got == dict.fromkeys(first, "Kaiser Permanente"), groups
+        runs.append(PG.titles(got, first, unsafe, {}, {"KP1.pdf": 3, "KP2.pdf": 2, "ROI.pdf": 1},
+                              lambda f: [pages[f]]))  # fmt: skip
+    assert all(r == dict.fromkeys(first, "Kaiser Permanente") for r in runs), runs

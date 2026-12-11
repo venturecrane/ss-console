@@ -411,11 +411,54 @@ def _siblings(
     return [], {}
 
 
-def _own_contacts(name: str, others: set[str], files: list[str], text_of: Callable[[str], str]) -> bool:
-    """Whether an address or phone is printed beside ``name`` on ``files`` that is beside none of ``others``."""
-    mine = {c for f in files for c in contacts_beside(name, text_of(f))}
-    theirs = {c for f in files for n in others - {name} for c in contacts_beside(n, text_of(f))}
-    return bool(mine - theirs)
+def _casing(name: str, texts: list[str]) -> str:
+    """``name`` as its pages most often print it (its words in order, punctuation between them aside), then by
+    spelling; the name itself where no page prints it."""
+    words = re.findall(r"[A-Za-z0-9]+", name)
+    if not words:
+        return name
+    pattern = re.compile(
+        r"(?<![A-Za-z0-9])" + r"[^A-Za-z0-9\n]+".join(map(re.escape, words)) + r"(?![A-Za-z0-9])", re.IGNORECASE
+    )
+    seen: dict[str, int] = {}
+    for t in texts:
+        for m in pattern.finditer(t):
+            k = " ".join(m.group(0).split())
+            seen[k] = seen.get(k, 0) + 1
+    return min(seen, key=lambda k: (-seen[k], k)) if seen else name
+
+
+def _ranked(
+    files: list[str],
+    first: dict[str, str],
+    shut: set[str],
+    candidates: dict[str, set[str]],
+    page_count: dict[str, int],
+    page_texts: Callable[[str], list[str]],
+) -> list[str]:
+    """An exhibit's possible titles, best first (``titles``): names printed on every member file by the pages
+    printing them, then member code names by the pages they cover. Empty: nothing safe and printed."""
+    members: dict[str, list[str]] = {}
+    for f in files:
+        n = first[f]
+        if n not in shut and n != EX.UNATTRIBUTED and not PR.PLACEHOLDER.search(n):
+            members.setdefault(n, []).append(f)
+    texts = {f: page_texts(f) for f in files}
+    # A member's code name no clinical page of its own files prints was refused as not printed: it titles nothing.
+    members = {n: fs for n, fs in members.items() if any(_printed("\n".join(texts[f]), n) for f in fs)}
+    # No member: the bundle's files are code's unattributed ones; a name code read on them (a page label's
+    # facility, a visit's provider) printed on every one of them may still title it.
+    mine = [f for fs in members.values() for f in fs] or list(files)
+    out: list[str] = []
+    if len(members) != 1:
+        pool = sorted({c for f in files for c in candidates.get(f, set())} | set(members))
+        shared = [c for c in pool if c not in shut and c != EX.UNATTRIBUTED and not PR.PLACEHOLDER.search(c)
+                  and all(_printed("\n".join(texts[f]), c) for f in mine)]  # fmt: skip
+        on = {c: sum(1 for f in mine for t in texts[f] if _printed(t, c)) for c in shared}
+        for c in sorted(shared, key=lambda c: (-on[c], _words(c), c)):
+            out.append(_casing(c, [t for f in mine for t in texts[f]]))
+    by_pages = sorted(members, key=lambda n: (-sum(page_count.get(f, 0) for f in members[n]), n))
+    return list(dict.fromkeys([*out, *by_pages]))
 
 
 def titles(
@@ -424,50 +467,39 @@ def titles(
     shut: set[str],
     candidates: dict[str, set[str]],
     page_count: dict[str, int],
-    text_of: Callable[[str], str],
+    page_texts: Callable[[str], list[str]],
 ) -> dict[str, str]:
-    """Every exhibit's title, decided by code from the records, so the same records always give the same titles
-    whatever the agent proposed (201146 exhibit 1 came out "MMC Hospital" in one run and "MARSHALL MEDICAL CENTER"
-    in another; 202924's Kaiser as "KP Roseville ED"). For each exhibit, from its members' code names that may
-    title one (``shut``: the client's name, a form's title, a copy vendor's stamp, Unattributed never may):
+    """Every exhibit's title, decided by code from the records alone, so the same records always give the same
+    titles whatever the agent proposed: the agent never sets a title (2026-12-10, rerun 9: 201146 exhibit 1 came
+    out "MARSHALL MEDICAL CENTER" in one run and "MMC Hospital" in another; Kaiser as "KP Roseville ED").
 
-    1. a merge of several of them takes a provider name code reads (``candidates``: a file's visits' providers and
-       its page labels' facilities) that is printed on the clinical pages of every member's files: the system or
-       facility name they share (201146: a hospital and a clinic both printing Marshall Medical Center), its
-       fullest form first, then by name;
+    An exhibit's members are its files' code names that may title one: never ``shut`` (the client's name, a
+    form's title, a copy vendor's stamp), Unattributed or a placeholder, and never a name no clinical page of its
+    own files prints (201143: four unattributed files titled "Advantage MRI - Roseville", a name refused as not
+    printed). Then:
+
+    1. a merge of several members takes a provider name code reads (``candidates``: a file's visits' providers
+       and its page labels' facilities, and the members' own names) printed on the clinical pages of every member
+       file: the one printed on the most of those pages, in the casing they most often print it, then by name;
     2. failing that, or for one member, the member code name covering the most pages, then by name;
-    3. the exhibit's current name (the agent's) only when an address or phone is printed beside it on its files'
-       clinical pages that is beside none of the names above.
+    3. an exhibit with no member (code's unattributed files) takes a name code read on its files (a page label's
+       facility, a visit's provider) printed on every one of them, as rule 1 picks; else "Unattributed Records".
 
-    An exhibit no member code name may title keeps its checked name."""
+    Two exhibits never share a title: the later (exhibits in order of size, then of their first file) takes its
+    next title; one with none left joins the exhibit of its best title."""
     groups: dict[str, list[str]] = {}
     for f, name in final.items():
         groups.setdefault(name, []).append(f)
     out = dict(final)
     used: set[str] = set()
-    for current, files in sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0])):
-        members: dict[str, list[str]] = {}
-        for f in files:
-            if first[f] not in shut and first[f] != EX.UNATTRIBUTED:
-                members.setdefault(first[f], []).append(f)
-        if not members:
+    for files in sorted(groups.values(), key=lambda fs: (-len(fs), min(fs))):
+        ranked = _ranked(files, first, shut, candidates, page_count, page_texts)
+        if not ranked:
+            out.update(dict.fromkeys(files, EX.UNATTRIBUTED))
             continue
-        pick = ""
-        if len(members) > 1:
-            pool = sorted({c for f in files for c in candidates.get(f, set())} | set(members))
-            mine = [f for fs in members.values() for f in fs]
-            shared = [c for c in pool if c not in shut and all(printed_name(c, [f], text_of) for f in mine)]
-            if shared:
-                # The fullest form printed everywhere ("Kaiser Permanente" over "Kaiser"), then by name.
-                pick = min(shared, key=lambda c: (-len(c.split()), c))
-        if not pick:
-            pick = min(members, key=lambda n: (-sum(page_count.get(f, 0) for f in members[n]), n))
-        if current != pick and current not in shut and _own_contacts(current, {pick, *members}, files, text_of):
-            pick = current
-        if pick in used:
-            pick = current  # two exhibits are never given one title: a split that was let stand stays split
+        pick = next((n for n in ranked if n not in used), ranked[0])
         used.add(pick)
-        out.update({f: pick for f in files})
+        out.update(dict.fromkeys(files, pick))
     return out
 
 
@@ -589,6 +621,10 @@ class _Read:
         page_obj = pages.from_json(raw) if raw else None
         return (pages.text(self.folder, page_obj) if page_obj and page_obj.has_text else "") + f"\n{label}"
 
+    def page_texts(self, file: str) -> list[str]:
+        """Each clinical page of a file as the labels step read it."""
+        return [self.page_text(file, pg) for pg in sorted(self.clinical.get(file, set()))]
+
     def text_of(self, file: str) -> str:
         """A file's clinical pages as the labels step read them (their text or transcription and their labels)."""
         return "\n".join(self.page_text(file, pg) for pg in sorted(self.clinical.get(file, set())))
@@ -655,7 +691,7 @@ def group_step(ctx: Ctx) -> Outcome:
     merged = [*merged, *unsafe_merges]
     # Code titles every exhibit from the records, merge or not: the same records give the same titles.
     shut = unsafe | stamped
-    final = titles(final, first, shut, cands, read.page_count, text_of)
+    final = titles(final, first, shut, cands, read.page_count, read.page_texts)
     # Every name the job saw, the agent's refused ones too: a form's title or the client's name in any of them
     # holds the job (a confidentiality check, never a quiet fallback). A code name no file is left under has been
     # replaced and titles nothing.
