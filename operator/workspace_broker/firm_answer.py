@@ -1,0 +1,212 @@
+"""The firm's reply to the one fixed question a job asked, read from the Operator's mailbox for the firm's workspace.
+
+A job on the firm's workspace may ask the firm one question written by code from its kind's fixed list
+(``workrunner_adapters/seat_job.py`` ``ask_firm``: an SMD note in the requester's own thread). The firm
+answers in that thread. Two root-only verbs, each run by root's ``jobs.handover_seat`` command, which the
+workspace driver calls over the seat's own ssh (``workrunner_adapters/seat_answers.py``), carry the answer
+back; the workspace decides whether it answers the question (``workrunner_adapters/firm_answer.py``):
+
+* ``firm_answer_thread``: every message this mailbox RECEIVED in the request's thread after the question was
+  asked (``since``), oldest first: who sent it, when, its own words (Graph's ``uniqueBody``, the part not
+  quoted from earlier messages; the whole body when Graph gives none), its file attachments by id, name,
+  type and size, and ``queued``: whether the seat already took that email as a request of its own (its
+  Message-ID is a job's ``request_ref`` in any lane's ledger). The thread is found through the reply
+  binding's own lookup (``reply_binding.request_email``), so the request is the Inbox message the job's reply
+  binds to, and the requester is its sender.
+* ``firm_answer_file``: one file attachment's bytes, by message and attachment id, base64, with its sha256;
+  a file larger than ``MAX_FILE_BYTES`` or an attachment that is not a file is refused by code.
+
+Nothing here writes: no row, no audit line, no log of the text. The text goes to the workspace's job home
+only, as the hand-over's thread does (``handover_mail.py``).
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import sqlite3
+import urllib.parse
+from typing import Any
+
+from .broker_context import BrokerContext
+from .mail_text import html_to_text
+from .msgraph_ops import MsGraphOps
+
+SELECT = (
+    "id,internetMessageId,from,sender,receivedDateTime,isDraft,parentFolderId,conversationId,hasAttachments,"
+    "body,uniqueBody"
+)
+ATTACHMENT_SELECT = "id,name,contentType,size,isInline"
+FILE_ATTACHMENT = "#microsoft.graph.fileAttachment"
+MAX_PAGES = 5
+#: The most of one message's own words the workspace is given.
+TEXT_MAX = 8000
+#: One attachment's bound: a served set or an example is well under it; a larger file is SMD's.
+MAX_FILE_BYTES = 8 * 1024 * 1024
+VERBS = ("firm_answer_thread", "firm_answer_file")
+
+
+class Refused(ValueError):
+    """The call cannot be done; ``code`` says why."""
+
+    def __init__(self, code: str, why: str) -> None:
+        super().__init__(f"{code}: {why}")
+        self.code = code
+
+
+def _text(body: Any) -> str:
+    if not isinstance(body, dict):
+        return ""
+    content = str(body.get("content") or "")
+    text = html_to_text(content) if str(body.get("contentType") or "").lower() == "html" else content
+    return text.strip()[:TEXT_MAX]
+
+
+def _sender(m: dict[str, Any]) -> str:
+    who = m.get("from") or m.get("sender") or {}
+    address = who.get("emailAddress") if isinstance(who, dict) else None
+    return str((address or {}).get("address") or "").strip().lower() if isinstance(address, dict) else ""
+
+
+def _ref(value: Any) -> str:
+    return str(value or "").strip().strip("<>").lower()
+
+
+#: Each lane's ledger of the requests it took as jobs, by table: the request email is ``request_ref``. An SMD
+#: note's row is not here: its ``request_ref`` is the email it answers, not a request of its own.
+LANE_REQUESTS = {
+    "drafting_jobs": "SELECT request_ref FROM drafting_jobs",
+    "demand_jobs": "SELECT request_ref FROM demand_jobs",
+    "litigation_jobs": "SELECT request_ref FROM litigation_jobs",
+    "medchron_jobs": "SELECT request_ref FROM medchron_jobs",
+    "negotiation_jobs": "SELECT request_ref FROM negotiation_jobs",
+    "records_jobs": "SELECT request_ref FROM records_jobs",
+    "library_setup_jobs": "SELECT request_ref FROM library_setup_jobs",
+}
+
+
+def queued_refs(db_path: str) -> frozenset[str]:
+    """Every request email the seat took as a job of its own, in any lane (``LANE_REQUESTS``). A ledger that
+    cannot be read refuses: "could not tell" is never "not queued"."""
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
+    try:
+        held = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        out: set[str] = set()
+        for table, query in LANE_REQUESTS.items():
+            if table in held:
+                out |= {_ref(r[0]) for r in conn.execute(query)}
+        return frozenset(out - {""})
+    finally:
+        conn.close()
+
+
+def attachments(ops: MsGraphOps, graph_message_id: str) -> list[dict[str, Any]]:
+    """The message's file attachments (an item or a link is not a file): id, name, type, size, inline."""
+    from .msgraph_lookup import _read
+
+    page = _read(ops, ops._mail_path("messages", graph_message_id, "attachments") + f"?$select={ATTACHMENT_SELECT}")
+    out = []
+    for a in page.get("value") or []:
+        if not isinstance(a, dict) or a.get("@odata.type") != FILE_ATTACHMENT or not a.get("id"):
+            continue
+        size = a.get("size")
+        out.append(
+            {
+                "attachment_id": str(a["id"]),
+                "name": str(a.get("name") or ""),
+                "content_type": str(a.get("contentType") or ""),
+                "size": size if isinstance(size, int) else 0,
+                "inline": a.get("isInline") is True,
+            }
+        )
+    return out
+
+
+def thread_after(ops: MsGraphOps, request_ref: str, since: str, queued: frozenset[str]) -> dict[str, Any]:
+    """The request's sender and every message received in its thread after ``since`` (ISO, UTC, ``Z``)."""
+    from .msgraph_lookup import _quoted, _read, inbox_id
+    from .reply_binding import request_email
+
+    found = request_email(ops, request_ref)
+    if not found or not found.get("conversation_id"):
+        raise Refused("request_not_found", "the request email is not in this mailbox's Inbox")
+    conversation, request_id = str(found["conversation_id"]), str(found.get("graph_message_id") or "")
+    inbox, me = inbox_id(ops), ops.mailbox().strip().lower()
+    path = (
+        ops._mail_path("messages")
+        + f"?$select={SELECT}&$top=50&$filter="
+        + urllib.parse.quote(f"conversationId eq '{_quoted(conversation)}'", safe="")
+    )
+    out: list[dict[str, Any]] = []
+    for _page in range(MAX_PAGES):
+        page = _read(ops, path)
+        for m in page.get("value") or []:
+            if not isinstance(m, dict) or str(m.get("conversationId") or "") != conversation:
+                continue
+            if m.get("isDraft") is True or str(m.get("parentFolderId") or "") != inbox:
+                continue
+            gid, sender, at = str(m.get("id") or ""), _sender(m), str(m.get("receivedDateTime") or "")
+            if not gid or gid == request_id or not sender or sender == me or at <= since:
+                continue
+            out.append(
+                {
+                    "graph_message_id": gid,
+                    "internet_message_id": str(m.get("internetMessageId") or ""),
+                    "sender": sender,
+                    "received_at": at,
+                    "text": _text(m.get("uniqueBody")) or _text(m.get("body")),
+                    "attachments": attachments(ops, gid) if m.get("hasAttachments") is True else [],
+                    "queued": _ref(m.get("internetMessageId")) in queued,
+                }
+            )
+        nxt = page.get("@odata.nextLink")
+        if not (isinstance(nxt, str) and nxt.startswith(ops._graph_base + "/")):
+            break
+        path = nxt[len(ops._graph_base) :]
+    out.sort(key=lambda m: (m["received_at"], m["graph_message_id"]))
+    return {"ok": True, "requester": str(found.get("sender") or "").lower(), "messages": out}
+
+
+def file(ops: MsGraphOps, graph_message_id: str, attachment_id: str) -> dict[str, Any]:
+    """One file attachment's bytes, checked a file and under the bound before a byte is read."""
+    from .msgraph_reply_files import _raw_get
+
+    listed = {a["attachment_id"]: a for a in attachments(ops, graph_message_id)}
+    entry = listed.get(attachment_id)
+    if entry is None:
+        raise Refused("not_a_file", "the message holds no file attachment of that id")
+    if entry["size"] > MAX_FILE_BYTES:
+        raise Refused("file_too_large", "the attachment is larger than the workspace takes in one piece")
+    raw = _raw_get(ops, ops._mail_path("messages", graph_message_id, "attachments", attachment_id) + "/$value")
+    if len(raw) > MAX_FILE_BYTES:
+        raise Refused("file_too_large", "the attachment is larger than the workspace takes in one piece")
+    return {
+        "ok": True,
+        "name": entry["name"],
+        "content_type": entry["content_type"],
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "b64": base64.b64encode(raw).decode("ascii"),
+    }
+
+
+def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:
+    if broker.msgraph is None:
+        return {"ok": False, "error": "no_mailbox"}
+    try:
+        if action == "firm_answer_thread":
+            if not broker.audit_db_path:
+                return {"ok": False, "error": "no_ledger"}
+            queued = queued_refs(str(broker.audit_db_path))
+            return thread_after(
+                broker.msgraph, str(request.get("request_ref") or ""), str(request.get("since") or ""), queued
+            )
+        if action == "firm_answer_file":
+            return file(
+                broker.msgraph, str(request.get("graph_message_id") or ""), str(request.get("attachment_id") or "")
+            )
+    except Refused as exc:
+        return {"ok": False, "error": exc.code}
+    raise ValueError(f"unknown firm answer verb {action}")
+
+
+__all__ = ["MAX_FILE_BYTES", "VERBS", "Refused", "attachments", "file", "queued_refs", "thread_after", "verb"]

@@ -26,6 +26,11 @@
 #                                  to read the library for it
 #   asked_firm:<other code>    -> held with that code: the firm was asked in the
 #                                  thread and its reply is carried back by SMD
+#   awaiting_firm:<code>       -> asked: the firm was asked in the thread on a
+#                                  workspace that reads its reply by code
+#                                  (workspaces.json workrunner.firm_answers,
+#                                  workrunner_adapters/firm_answer.py); offered
+#                                  again on the slow beat to read the thread
 #   needs_firm:<question code>  -> held with that code: the question could not be
 #                                  asked; the tick mails team@ so SMD asks
 #   continue:<progress marker>  -> continue (a chronology's run stopped at a safe
@@ -236,6 +241,9 @@ case "$code" in
   # The one rule for a job waiting on the firm: asked for a library example, it waits and is offered
   # again; any other question waits for SMD.
   asked_firm:example_needed) end asked "$code" ;;
+  # A question the firm's reply answers by code (workspaces.json workrunner.firm_answers, the driver's own
+  # read): it waits on the firm the same way, and each offer reads the thread for the reply.
+  awaiting_firm:*) end asked "$code" ;;
   asked_firm:*|needs_firm:*) end held "$code" ;;
   # A chronology that stopped at a safe point before the wall or on a usage limit: not an attempt, not
   # mailed; the claim offers it again next tick, and holds it once the same marker repeats three times.

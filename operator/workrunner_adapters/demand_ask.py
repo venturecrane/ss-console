@@ -84,13 +84,16 @@ def example_arrived(seat: SeatCall, home: Path) -> bool:
 def picked_up(seat: SeatCall, home: Path, job_id: str) -> str | None:
     """A demand already asked: ``asked_firm:<code>`` while it still waits on the firm, or None to run it
     (seat_job.py ``picked_up``, with the variant's slot as the library read again)."""
+    env = json.loads((home / ENVELOPE).read_text(encoding="utf-8")) if (home / ENVELOPE).exists() else {}
+    job = {"job_id": job_id, "message_ref": str(env.get("request_ref") or "")}
     return seat_job.picked_up(
         seat,
         home,
-        {"job_id": job_id},
+        job,
         state_dir=state_dir(home),
         submit_key=_key(job_id),
         arrived=lambda: example_arrived(seat, home),
+        kind=KIND,
     )
 
 
