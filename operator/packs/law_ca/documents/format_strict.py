@@ -284,66 +284,14 @@ SAY = (
 subkind = subkinds.of
 
 
-class Examples:
-    """The firm's readable examples grouped by their kind of set (``subkind``), and one copy library for each
-    group, made when first asked for.
-
-    WHY (2026-12-10, the proof of #4523). strict.py is run per kind of set, one example file per set type; a
-    reference pooled over every type lets one type's formatting pass in another, and the writer copy a
-    paragraph from another type's example. A document is held to, and copied from, the examples of its own
-    kind of set only; with none, the format check alone (``NO_EXAMPLE_OF_ITS_TYPE``)."""
-
-    def __init__(self, examples: Iterable[bytes]) -> None:
-        self.by: dict[str | None, list[bytes]] = {}
-        for data in examples:
-            if read(data) is not None:
-                self.by.setdefault(subkind(data), []).append(data)
-        self._libs: dict[str | None, Library] = {}
-
-    def library(self, data: bytes) -> Library | None:
-        """The copy library of the examples of ``data``'s own kind of set, else of those that name none
-        (subkinds.group_for, the falling order both routes take), or None when the firm has neither."""
-        kind = subkinds.group_for(subkind(data), self.by)
-        if kind is False:
-            return None
-        if kind not in self._libs:
-            self._libs[kind] = library(self.by[kind])
-        return self._libs[kind]
-
-
-def fallbacks(documents: list[dict[str, Any]], read_doc: Any, examples: list[bytes]) -> list[dict[str, Any]]:
-    """Each made Word file with no example of its own kind of set (``NO_EXAMPLE_OF_ITS_TYPE``): the record of
-    the documents the rule did not write or check, for a held kind's step result."""
-    if not readable(examples):
-        return []
-    pools = Examples(examples)
-    return [
-        {"file": str(d["name"]), "code": NO_EXAMPLE_OF_ITS_TYPE}
-        for d in documents
-        if str(d.get("name", "")).lower().endswith(".docx") and pools.library(read_doc(d)) is None
-    ]
-
-
-def document_findings(documents: list[dict[str, Any]], read_doc: Any, examples: list[bytes]) -> list[dict[str, Any]]:
-    """strict.py's rule on every made Word file, against the examples of its own kind of set, one finding per
-    file it fails; ``read_doc(ref)`` gives bytes. A file with no example of its kind is the format check's."""
-    if not readable(examples):
-        return []  # no example code can read: nothing to hold a draft to, as the format check
-    pools = Examples(examples)
-    out = []
-    for d in documents:
-        if not str(d.get("name", "")).lower().endswith(".docx"):
-            continue
-        data = read_doc(d)
-        lib = pools.library(data)
-        if lib is None:
-            continue  # recorded by ``fallbacks``; the format check reads it
-        bad, _first = offenders(data, lib.ref)
-        if bad:
-            roles = ", ".join(f"{n} {r}" for r, n in sorted(bad.items()))
-            say = SAY.format(count=sum(bad.values()), roles=roles)
-            out.append({"file": str(d["name"]), "request": None, "code": fc.CODE, "rule": None, "say": say})
-    return out
+def finding(name: str, data: bytes, lib: Library) -> dict[str, Any] | None:
+    """strict.py's rule on one made Word file against a library (reference.py chose it): the finding, or None."""
+    bad, _first = offenders(data, lib.ref)
+    if not bad:
+        return None
+    roles = ", ".join(f"{n} {r}" for r, n in sorted(bad.items()))
+    say = SAY.format(count=sum(bad.values()), roles=roles)
+    return {"file": name, "request": None, "code": fc.CODE, "rule": None, "say": say}
 
 
 # -- writing: each paragraph becomes a copy of the firm's own -------------------------------------------------
@@ -401,7 +349,7 @@ def library(examples: Iterable[bytes]) -> Library:
             continue
         for uri, prefix in doc.names.items():
             lib.names.setdefault(uri, prefix)
-        styles = _styles(data)
+        styles = _styles(data, doc.root)
         paras, tables = _fc_paras(doc.root, styles), _in_tables(doc.root)
         for p in paragraphs(doc):
             sig = doc.sig(p)
@@ -423,9 +371,10 @@ def library(examples: Iterable[bytes]) -> Library:
     return lib
 
 
-def _styles(data: bytes) -> fc.Styles:
+def _styles(data: bytes, root: ElementTree.Element) -> fc.Styles:
+    """The file's styles with its numbered paragraphs' labels (format_check.of_file) for ``root``."""
     try:
-        return fc.styles_of(fc.parse(fc.part(zipfile.ZipFile(io.BytesIO(data)), "word/styles.xml")))
+        return fc.of_file(zipfile.ZipFile(io.BytesIO(data)), root)
     except (zipfile.BadZipFile, OSError):
         return fc.Styles()
 
@@ -476,6 +425,8 @@ def _choose(
             continue
         if TABLES in DEPARTURES and entry.in_table != mine[2]:
             continue  # a table cell is copied only from a table cell, a body paragraph only from the body
+        if numbered(entry.p_pr) != numbered(p.find(f"{_W}pPr")):
+            continue  # never a list number added or taken away: it is the paragraph's label (structure)
         got = assign(values, entry.sig[1], entry.usual)
         if got is None:
             continue
@@ -484,6 +435,16 @@ def _choose(
         if best is None or rank < best[0]:
             best = (rank, entry, got)
     return None if best is None else (best[1], best[2])
+
+
+def numbered(p_pr: ElementTree.Element | None) -> bool:
+    """Whether paragraph properties give the paragraph a list number: a label Word shows (rendered.py). The
+    writer never adds or removes one: a draft whose requests are numbered by a list where the firm's example
+    types each label as a paragraph of its own (or the other way) differs in structure, which strict.py's
+    rule holds, and the drafter is sent back to the example's structure; code never moves a label's words
+    between the text and the numbering."""
+    ids = [el.get(f"{_W}val") for el in fn.num_ids(p_pr)]
+    return any(v not in (None, fn.NONE) for v in ids)
 
 
 def _copy_p_pr(p: ElementTree.Element, made: ElementTree.Element | None) -> None:
@@ -643,6 +604,7 @@ def _copy_layout(
         if _settled_in(e, fc_role, lib.firm)
         and e.sig[2] == page_break(p)
         and e.in_table == mine[2]
+        and numbered(e.p_pr) == numbered(p.find(f"{_W}pPr"))
         and (e.sig[1] or not runs)
         and _usable(e, styles)
     ]
