@@ -38,6 +38,7 @@ from typing import Any
 from packs.law_ca.chronology import common, pages
 from packs.law_ca.chronology import compose_check as CC
 from packs.law_ca.chronology import provider_merge as PM
+from packs.law_ca.chronology import letterhead as LH
 from records_contract import exhibits as EX
 from records_contract import providers as PR
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
@@ -600,6 +601,7 @@ class _Read:
         inventory = ctx.result_of("pages")["inventory"]
         self.by_page = {p["file"] + "#" + str(p["page"]): p for f in inventory for p in f["pages"]}
         self.inventory_pages: dict[str, set[int]] = {}
+        self._all_texts: dict[str, list[str]] = {}
         for k in self.by_page:
             f, _, pg = k.rpartition("#")
             self.inventory_pages.setdefault(f, set()).add(int(pg))
@@ -666,12 +668,38 @@ class _Read:
     def all_page_texts(self, file: str) -> list[str]:
         """Every page of a file: those the labels step read and every other with a text layer (its cover, its
         certification, a page no visit or citation reached)."""
-        pgs = self.inventory_pages.get(file, set())
-        return [self.page_text(file, pg) for pg in sorted(pgs | set(self.any_pages(file)))]
+        if file not in self._all_texts:
+            pgs = self.inventory_pages.get(file, set())
+            self._all_texts[file] = [self.page_text(file, pg) for pg in sorted(pgs | set(self.any_pages(file)))]
+        return self._all_texts[file]
 
     def any_text_of(self, file: str) -> str:
         """Every page of a file the labels step read, its cover and certification pages included."""
         return "\n".join(self.page_text(file, pg) for pg in self.any_pages(file))
+
+
+def _titled(
+    final: dict[str, str],
+    first: dict[str, str],
+    shut: set[str],
+    pool: set[str],
+    read: _Read,
+    text_of: Callable[[str], str],
+    page_text: Callable[[str, int], str],
+) -> dict[str, str]:
+    """``titles``, with the stamp rule applied to a title only code's page reading brought in: one stamped across
+    several providers' files is shut and the titles chosen again (the rule and its measure unchanged)."""
+    measured: set[str] = set(first.values())
+    pages_of = {f: read.any_pages(f) for f in first}
+    for _ in range(4):
+        got = titles(final, first, shut, pool, read.page_count, read.all_page_texts, text_of)
+        new = sorted(set(got.values()) - measured - {EX.UNATTRIBUTED})
+        measured |= set(new)
+        stamped = stamps(vendors(new, first, pages_of, page_text)) if new else set()
+        if not stamped:
+            return got
+        shut = shut | stamped
+    return titles(final, first, shut, pool, read.page_count, read.all_page_texts, text_of)
 
 
 def group_step(ctx: Ctx) -> Outcome:
@@ -733,8 +761,12 @@ def group_step(ctx: Ctx) -> Outcome:
     accepted = {str(v["name"]) for v in verdicts if v.get("name") and v.get("accepted")}
     barred = {str(v["name"]) for v in verdicts if v.get("name") and not v.get("accepted")
               and ("not printed" in str(v.get("why")) or "stamped" in str(v.get("why")))} - accepted  # fmt: skip
-    pool = (set(first.values()) | proposed | {c for cs in cands.values() for c in cs}) - barred
-    final = titles(final, first, shut, pool, read.page_count, read.all_page_texts, text_of)
+    # And the names the records print at the head of their pages, read by code: no title needs the agent's
+    # proposal (letterhead.py). One holding the client's name or a form's title is never a candidate.
+    printed = set().union(*(LH.names(read.all_page_texts(f)) for f in first)) if first else set()
+    printed -= set(unsafe_names(sorted(printed), _client(ctx)))
+    pool = (set(first.values()) | proposed | {c for cs in cands.values() for c in cs} | printed) - barred
+    final = _titled(final, first, shut, pool, read, text_of, page_text)
     # Every name the job saw, the agent's refused ones too: a form's title or the client's name in any of them
     # holds the job (a confidentiality check, never a quiet fallback). A code name no file is left under has been
     # replaced and titles nothing.
