@@ -70,3 +70,52 @@ def test_every_account_used_up_is_usage_limit_with_nothing_made(tmp_path: Path) 
     reply, accounts = _run(tmp_path, "C B A")
     assert reply.error_code == "usage_limit" and reply.files == []
     assert [a for a, _ in accounts.marked] == ["C", "B", "A"]
+
+
+def test_the_default_agent_is_unmetered_and_never_sees_a_metered_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # 2026-12-10: subscription runs recorded notional dollars in the ledger: CliWorker never said metered = False.
+    from workrunner.ports.worker import metered
+    from workrunner_adapters import worker_cli
+
+    seen: list[dict[str, str] | None] = []
+
+    def execute(argv, stdin, cwd, timeout_s, env=None):  # type: ignore[no-untyped-def]
+        seen.append(env)
+        return 0, "{}"
+
+    monkeypatch.setattr(worker_cli, "_execute", execute)
+    key = worker_cli.METERED_KEYS[0]  # the metered key's name, kept in one place
+    monkeypatch.setenv(key, "sk-test-not-a-real-key")
+    task = {"out_dir": str(tmp_path / "out"), "inputs_dir": str(tmp_path), "brief": "b", "reads": [],
+            "limits": {"timeout_s": 60, "max_cost_micros": 1_000_000}}  # fmt: skip
+    (tmp_path / "out").mkdir()
+    worker = worker_cli.CliWorker(None)
+    assert metered(worker) is False
+    worker._once(task, None)  # type: ignore[arg-type]
+    assert seen[0] is not None and key not in seen[0]
+    assert metered(worker_cli.CliWorker("some-wrapper --flag")) is True  # a command as written may bill anything
+
+
+def _task(tmp_path: Path, **limits: int) -> dict[str, object]:
+    return {"out_dir": str(tmp_path / "out"), "inputs_dir": str(tmp_path), "brief": "b", "reads": [],
+            "limits": {"timeout_s": 60, **limits}}  # fmt: skip
+
+
+def test_an_unmetered_runs_command_carries_the_steps_ceiling_never_its_zero_reservation(tmp_path: Path) -> None:
+    # 2026-12-10: --max-budget-usd 0.00 ended every subscription run bad_exit.
+    from workrunner_adapters import worker_cli
+
+    argv = worker_cli.default_command(_task(tmp_path, max_cost_micros=0, budget_micros=3_000_000))  # type: ignore[arg-type]
+    assert argv[argv.index("--max-budget-usd") + 1] == "3.00"
+
+
+def test_a_metered_runs_command_is_unchanged(tmp_path: Path) -> None:
+    from workrunner_adapters import worker_cli
+
+    for limits in ({"max_cost_micros": 2_500_000}, {"max_cost_micros": 2_500_000, "budget_micros": 2_500_000}):
+        argv = worker_cli.default_command(_task(tmp_path, **limits))  # type: ignore[arg-type]
+        assert argv[argv.index("--max-budget-usd") + 1] == "2.50"
+    walled = worker_cli.metered_walled_command(_task(tmp_path, max_cost_micros=0, budget_micros=900_000_000))  # type: ignore[arg-type]
+    assert walled[-2] == f"{worker_cli.WALLED_MAX_USD:.2f}"  # the wrapper's own ceiling still caps it
