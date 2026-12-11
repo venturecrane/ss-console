@@ -5,9 +5,10 @@ Every name, number and sentence is invented.
 
 What is held here: a demand with TWO providers' bills (a variation the build was not made from: the kind's
 own tests carry one) is filed with its gap audit on the matter and recorded by the lane's own recorder (dry
-run, then its digest confirmed), its cap the firm's own setting; a demand whose variant has no example in the
-firm's library asks the firm once in its thread before any paid run, asks again on no later sitting, and goes
-on when the example arrives; a dry sitting drives a saved demand end to end and writes nothing to the seat.
+run, then its digest confirmed), its cap the firm's own setting; a demand whose variant has no base and no
+example in the firm's library is held for SMD before any paid run and sends the firm nothing, on this sitting
+or any later one (no client loops); a dry sitting drives a saved demand end to end and writes nothing to the
+seat.
 
 Needs the jobs runner's demand code and its PDF reader: it runs in the jobs venv (the workflow's jobs-venv
 list), and skips where they are not installed."""
@@ -42,7 +43,7 @@ from packs.law_ca.demand import fill  # noqa: E402 - imported after the skip abo
 from packs.law_ca.tests import demand_support as ds  # noqa: E402 - imported after the skip above, which needs the jobs runner
 from workrunner.core import store  # noqa: E402 - imported after the skip above, which needs the jobs runner
 from workrunner.ports.worker import WorkerReply, WorkTask  # noqa: E402 - imported after the skip above, which needs the jobs runner
-from workrunner_adapters import demand_ask, dry_sitting, sitting_lanes  # noqa: E402 - imported after the skip above, which needs the jobs runner
+from workrunner_adapters import dry_sitting, sitting_lanes  # noqa: E402 - imported after the skip above, which needs the jobs runner
 
 JOB = "01HZZZZZZZZZZZZZZZZZZZDEMA"
 MATTER_ID = "0f0e0d0c-0b0a-4909-8807-060504030201"
@@ -205,7 +206,7 @@ def _run(tmp: Path, seat: Any, agents: Agents) -> str:
 
 
 def _cap_micros(tmp: Path) -> int:
-    st = store.Store(demand_ask.state_dir(tmp / JOB) / "state.db")
+    st = store.Store(tmp / JOB / "state" / "demand" / "state.db")
     try:
         return int(st.conn.execute("SELECT cost_cap FROM runs ORDER BY rowid LIMIT 1").fetchone()[0])
     finally:
@@ -238,24 +239,23 @@ def test_a_demand_with_two_providers_bills_is_filed_with_its_gap_audit_and_recor
     assert "demand_end" not in ops and "demand_release" not in ops
 
 
-def test_a_variant_with_no_example_asks_the_firm_once_before_any_paid_run_and_goes_on_when_it_arrives(
+def test_a_litigation_demand_with_an_empty_library_slot_sends_the_firm_nothing_and_is_held_for_smd(
     tmp_path: Path,
 ) -> None:
-    """The library holds only pre-suit examples; this matter is in litigation (defense counsel of record)."""
+    """The library holds only pre-suit examples; this matter is in litigation (defense counsel of record). No
+    message to anyone at the firm, no paid run: held for SMD, whose workspace builds it from the firm's nearest
+    finals. A later sitting changes nothing of that."""
     litigation = {**FACTS, "defense_counsel": ["Example Defense Attorney"]}
     seat, agents = Seat(tmp_path, facts=litigation), Agents()
-    assert _run(tmp_path, seat, agents) == "asked_firm:example_needed"
-    assert agents.keys == []  # nothing paid: the question comes before any run
-    (asked,) = [a for op, a in seat.calls if op == "ask" and a["confirm"] is not None]
-    assert asked["request_ref"] == ENVELOPE["request_ref"] and "demand letter" in asked["text"]
-    # A later sitting reads the slot again, alone, and asks nothing more while it is still empty.
+    assert _run(tmp_path, seat, agents) == "needs_smd:library_empty"
+    assert agents.keys == []  # nothing paid
+    assert [a for op, a in seat.calls if op == "ask"] == []  # no message to the firm, dry or sent
+    kinds = [a["kind"] for op, a in seat.calls if op == "library"]
+    assert kinds == ["demand_letter.litigation"]
+    assert not {"file", "demand_deliver", "demand_end", "demand_release"} & set(seat.ops())  # the take kept
     seat.calls.clear()
-    assert _run(tmp_path, seat, agents) == "asked_firm:example_needed"
-    assert seat.ops() == ["library"] and agents.keys == []
-    # The firm adds a litigation example: the next sitting answers the question and the demand goes on.
-    seat.slots.add("demand_letter.litigation")
-    assert _run(tmp_path, seat, agents) == "delivered"
-    assert "draft" in agents.keys and seat.recorded
+    assert _run(tmp_path, seat, agents) == "needs_smd:library_empty"
+    assert "ask" not in seat.ops() and agents.keys == [] and "file" not in seat.ops()
 
 
 def test_a_dry_sitting_drives_a_saved_demand_end_to_end_and_writes_nothing_to_the_seat(tmp_path: Path) -> None:
