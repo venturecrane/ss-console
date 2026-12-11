@@ -251,7 +251,9 @@ def test_a_visit_with_no_row_whose_pages_carry_care_is_written_by_the_prose_writ
     assert ctx.results["merge"]["no_row"] == [{"vid": "v001", "why": "prose", "pages": [[vs.ED, 1], [vs.ED, 2]]}]
     request = ctx.blobs_text("prose:v001.1", "request.txt")
     assert request.startswith("[visit v001 | date of service 03/04/2025 | NORTHGATE MEDICAL CENTER |")
-    assert "Chief Complaint & History / Findings" in ctx.briefs["prose:v001.1"], "the firm's menu, filled"
+    assert '["Chief Complaint & History", "Findings", "Diagnoses",' in ctx.briefs["prose:v001.1"], (
+        "the firm's menu, filled"
+    )
     entry = ctx.results["check"]["entry_texts"]["v001"]
     assert entry.splitlines()[:2] == ["03/04/2025", "NORTHGATE MEDICAL CENTER | Chief Complaint & History"]
     rows = vs.rows_filed(ctx)

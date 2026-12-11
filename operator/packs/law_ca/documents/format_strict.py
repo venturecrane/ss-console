@@ -13,7 +13,14 @@ it; namespace declarations are stripped, "<w:rPr/>" is deleted, and an empty pPr
 draft's paragraph keeps the firm's format when its signature occurs anywhere in the firm's examples, whatever
 the role (the role only names it); an empty, unformatted paragraph with a page break always does. Styles are
 invisible to it. ``serialize`` stands in for lxml's tostring (the jobs venv carries no lxml), and a test runs
-strict.py itself on the same files for identical counts (tests/test_format_strict.py).
+strict.py itself on the same files for identical counts (tests/test_format_strict.py) with ``departures=()``.
+
+TWO NAMED DEPARTURES, which the writer's list fix needs (``DEPARTURES``, on by default, each tested against
+strict.py on files that differ only there). ``numbering_by_definition``: a list paragraph's numId is read as
+its list's definition (format_numbering.py), since each file numbers its own lists and the writer gives a
+copied list paragraph the draft's own number for the example's list. ``tracked_changes_dropped``: a tracked
+formatting change (pPrChange, rPrChange) is left out, as its id, author and date are the file's own and the
+writer never copies one into a draft.
 
 The standard library only, as format_check.py; every part is read through format_check.part().
 """
@@ -26,13 +33,14 @@ import re
 import zipfile
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 # stdlib ElementTree for the reason format_check.py gives; every part is read through format_check.part().
 from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 
 from packs.law_ca.documents import format_check as fc
+from packs.law_ca.documents import format_numbering as fn
 
 _W = fc.W
 #: The kinds held to this rule, where the firm's accepted documents are proven to pass it (its sets, 0 of 8
@@ -40,6 +48,11 @@ _W = fc.W
 KINDS = ("discovery_set",)
 XML_URI = "http://www.w3.org/XML/1998/namespace"
 DROPPED = ("noProof", "lang", "bCs", "iCs", "szCs")
+NUMBERING, TRACKED = "numbering_by_definition", "tracked_changes_dropped"
+#: Where this rule departs from strict.py's letter (the module's docstring); ``()`` is strict.py exactly.
+DEPARTURES: tuple[str, ...] = (NUMBERING, TRACKED)
+CHANGES = ("pPrChange", "rPrChange")
+_NUM_ID = re.compile(r'<w:numId w:val="([^"]*)"/>')
 LABEL = re.compile(r"(REQUEST|SPECIAL INTERROGATORY).*NO\.")
 Sig = tuple[str, tuple[str, ...], bool]
 #: A blank paragraph with a page break and nothing else: always the firm's (strict.py's ``ref`` seed).
@@ -82,7 +95,7 @@ def serialize(el: ElementTree.Element, names: dict[str, str]) -> str:
     return f"<{tag}{attrs}>{inner}</{tag}>" if inner else f"<{tag}{attrs}/>"
 
 
-def clean(el: ElementTree.Element | None, names: dict[str, str]) -> str:
+def clean(el: ElementTree.Element | None, names: dict[str, str], departures: tuple[str, ...] = DEPARTURES) -> str:
     """strict.py's ``clean``: the element's string after its deletions, or "" for none or an empty one."""
     if el is None:
         return ""
@@ -91,7 +104,7 @@ def clean(el: ElementTree.Element | None, names: dict[str, str]) -> str:
     for x in el.iter():
         for a in [a for a in x.attrib if "rsid" in a]:
             del x.attrib[a]
-    _drop(el, DROPPED)
+    _drop(el, DROPPED + (CHANGES if TRACKED in departures else ()))
     s = _XMLNS.sub("", serialize(el, names)).replace("<w:rPr/>", "")
     return "" if s in ("<w:rPr></w:rPr>", "<w:pPr></w:pPr>", "<w:pPr/>") else s
 
@@ -122,15 +135,29 @@ def page_break(p: ElementTree.Element) -> bool:
     return any(br.get(f"{_W}type") == "page" for br in p.iter(f"{_W}br"))
 
 
-def signature(p: ElementTree.Element, names: dict[str, str]) -> Sig:
-    runs = sorted({clean(r.find(f"{_W}rPr"), names) for r in word_runs(p)})
-    return (clean(p.find(f"{_W}pPr"), names), tuple(runs), page_break(p))
+def signature(
+    p: ElementTree.Element,
+    names: dict[str, str],
+    lists: dict[str, str] | None = None,
+    departures: tuple[str, ...] = DEPARTURES,
+) -> Sig:
+    """``lists``: each numId of the paragraph's file as its list's definition (format_numbering.Numbering.keys)."""
+    runs = sorted({clean(r.find(f"{_W}rPr"), names, departures) for r in word_runs(p)})
+    p_pr = clean(p.find(f"{_W}pPr"), names, departures)
+    if NUMBERING in departures:
+        known = lists or {}
+        p_pr = _NUM_ID.sub(lambda m: f'<w:numId w:val="{known.get(m.group(1), fn.NONE)}"/>', p_pr)
+    return (p_pr, tuple(runs), page_break(p))
 
 
 @dataclass
 class Doc:
     root: ElementTree.Element
     names: dict[str, str]
+    numbering: fn.Numbering = field(default_factory=fn.Numbering)
+
+    def sig(self, p: ElementTree.Element, departures: tuple[str, ...] = DEPARTURES) -> Sig:
+        return signature(p, self.names, self.numbering.keys(), departures)
 
 
 def read(data: bytes) -> Doc | None:
@@ -143,7 +170,7 @@ def read(data: bytes) -> Doc | None:
     root = fc.parse(raw)
     if raw is None or root is None or root.find(f"{_W}body") is None:
         return None
-    return Doc(root, prefixes(raw))
+    return Doc(root, prefixes(raw), fn.Numbering.of(parts))
 
 
 def paragraphs(doc: Doc) -> list[ElementTree.Element]:
@@ -151,16 +178,18 @@ def paragraphs(doc: Doc) -> list[ElementTree.Element]:
     return list(body.iter(f"{_W}p")) if body is not None else []
 
 
-def reference(examples: Iterable[bytes]) -> set[Sig]:
+def reference(examples: Iterable[bytes], departures: tuple[str, ...] = DEPARTURES) -> set[Sig]:
     """Every signature in the firm's examples, and strict.py's page-break seed."""
     ref = {PAGE_BREAK}
     for data in examples:
         doc = read(data)
-        ref |= {signature(p, doc.names) for p in paragraphs(doc)} if doc is not None else set()
+        ref |= {doc.sig(p, departures) for p in paragraphs(doc)} if doc is not None else set()
     return ref
 
 
-def offenders(data: bytes, ref: set[Sig]) -> tuple[Counter[str], dict[str, list[int]]]:
+def offenders(
+    data: bytes, ref: set[Sig], departures: tuple[str, ...] = DEPARTURES
+) -> tuple[Counter[str], dict[str, list[int]]]:
     """strict.py's output: each role's count of paragraphs whose signature the examples never have, and the
     index of each (every w:p under the body, from 0)."""
     bad: Counter[str] = Counter()
@@ -169,7 +198,7 @@ def offenders(data: bytes, ref: set[Sig]) -> tuple[Counter[str], dict[str, list[
     if doc is None:
         return bad, first
     for i, p in enumerate(paragraphs(doc)):
-        if signature(p, doc.names) not in ref:
+        if doc.sig(p, departures) not in ref:
             bad[role(p)] += 1
             first.setdefault(role(p), []).append(i)
     return bad, first
@@ -214,6 +243,8 @@ class Entry:
     r_pr: dict[str, ElementTree.Element | None]  # each word run's rPr by its string
     usual: str  # the rPr string most of its word runs carry
     count: int = 1
+    #: Its example's lists, so a copy points at the draft's own number for the same list (format_numbering).
+    lists: fn.Numbering = field(default_factory=fn.Numbering)
 
 
 @dataclass
@@ -244,7 +275,7 @@ def library(examples: Iterable[bytes]) -> Library:
         styles = _styles(data)
         roles, tables = _fc_roles(doc.root, styles), _in_tables(doc.root)
         for p in paragraphs(doc):
-            sig = signature(p, doc.names)
+            sig = doc.sig(p)
             lib.ref.add(sig)
             key = (sig, roles.get(id(p)), id(p) in tables)
             if key in seen:
@@ -254,7 +285,7 @@ def library(examples: Iterable[bytes]) -> Library:
             strings = [clean(r.find(f"{_W}rPr"), doc.names) for r in runs]
             made = {s: r.find(f"{_W}rPr") for s, r in reversed(list(zip(strings, runs, strict=True)))}
             usual = Counter(strings).most_common(1)[0][0] if strings else ""
-            seen[key] = Entry(sig, role(p), key[1], key[2], p.find(f"{_W}pPr"), made, usual)
+            seen[key] = Entry(sig, role(p), key[1], key[2], p.find(f"{_W}pPr"), made, usual, lists=doc.numbering)
             lib.entries.append(seen[key])
     return lib
 
@@ -324,6 +355,7 @@ def _copy_p_pr(p: ElementTree.Element, made: ElementTree.Element | None) -> None
     new = copy.deepcopy(made) if made is not None else ElementTree.Element(f"{_W}pPr")
     for theirs in new.findall(f"{_W}sectPr"):
         new.remove(theirs)  # never the example's section break
+    _drop(new, CHANGES)  # never the example's tracked changes: their author and date are the firm's own
     if section is not None:
         at = next((i for i, c in enumerate(new) if c.tag in (f"{_W}pPrChange",)), len(new))
         new.insert(at, section)
@@ -336,7 +368,9 @@ def _copy_r_pr(r: ElementTree.Element, made: ElementTree.Element | None) -> None
     if old is not None:
         r.remove(old)
     if made is not None:
-        r.insert(0, copy.deepcopy(made))
+        made = copy.deepcopy(made)
+        _drop(made, CHANGES)
+        r.insert(0, made)
 
 
 def _lift_break(p: ElementTree.Element, parent: ElementTree.Element) -> bool:
@@ -356,15 +390,23 @@ def _lift_break(p: ElementTree.Element, parent: ElementTree.Element) -> bool:
     return True
 
 
-def write(root: ElementTree.Element, names: dict[str, str], styles: fc.Styles, lib: Library) -> bool:
+def write(
+    root: ElementTree.Element,
+    names: dict[str, str],
+    styles: fc.Styles,
+    lib: Library,
+    mine: fn.Numbering | None = None,
+) -> bool:
     """Make every paragraph strict.py would count a copy of the firm's: its whole pPr and each word run's rPr
-    taken verbatim from the chosen paragraph of the firm's example. Words never change. True when anything
-    changed. A paragraph holding another (a text box) is left for the check."""
+    taken verbatim from the chosen paragraph of the firm's example, but for a list's number, which is the
+    draft's own for the same list (``mine``, the draft's numbering, added to where it has none like it).
+    Words never change. True when anything changed. A paragraph holding another (a text box) is left."""
+    mine = mine if mine is not None else fn.Numbering()
     changed = False
     roles, tables = _fc_roles(root, styles), _in_tables(root)
     parents = {id(c): parent for parent in root.iter() for c in parent}
     for p in list(paragraphs(Doc(root, names))):
-        if any(inner is not p for inner in p.iter(f"{_W}p")) or signature(p, names) in lib.ref:
+        if any(inner is not p for inner in p.iter(f"{_W}p")) or signature(p, names, mine.keys()) in lib.ref:
             continue
         runs = word_runs(p)
         if page_break(p) and not runs:
@@ -373,7 +415,7 @@ def write(root: ElementTree.Element, names: dict[str, str], styles: fc.Styles, l
             continue
         if page_break(p) and id(p) in parents and _lift_break(p, parents[id(p)]):
             changed = True
-            if signature(p, names) in lib.ref:
+            if signature(p, names, mine.keys()) in lib.ref:
                 continue
         values = [clean(r.find(f"{_W}rPr"), names) for r in runs]
         found = _choose(p, values, (role(p), roles.get(id(p)), id(p) in tables), lib, styles)
@@ -381,6 +423,7 @@ def write(root: ElementTree.Element, names: dict[str, str], styles: fc.Styles, l
             continue  # nothing of the firm's fits: the check holds it
         entry, got = found
         _copy_p_pr(p, entry.p_pr)
+        fn.remap(p.find(f"{_W}pPr"), entry.lists, mine)  # never the example's own list number
         for r, value in zip(runs, got, strict=True):
             _copy_r_pr(r, entry.r_pr[value])
         changed = True

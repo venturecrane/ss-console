@@ -38,6 +38,7 @@ from packs.law_ca.chronology.cut import cut as C, labels as L, packets as PK, si
 from packs.law_ca.chronology.cut.canon import AliasCanon
 from packs.law_ca.chronology.pagecheck import words as PW
 from packs.law_ca.chronology.cut.sections import Page, Section
+from packs.law_ca.chronology.facts.packet import Packet
 
 
 @dataclass(frozen=True)
@@ -76,7 +77,7 @@ class Visit:
     #: The lines repeat prints add (addenda), each a part of the print that carries them.
     added: tuple[Part, ...] = ()
     #: The visit's pages as the fact readers read them: one packet, or its parts in order (``packets``).
-    packets: tuple[str, ...] = ()
+    packets: tuple[Packet, ...] = ()
     #: The visit's word ceiling: its kept pages and their kinds (``pagecheck.words.ceiling``, the firm's levers
     #: at the old route's defaults).
     words: int = 0
