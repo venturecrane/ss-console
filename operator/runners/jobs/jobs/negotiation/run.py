@@ -362,6 +362,7 @@ class NegotiationRun:
         failed: set[str] = set()
         handled = self._handled()
         mine: dict[str, list[dict[str, Any]]] = handled.get(mid) or {}
+        reads: dict[str, dict[str, Any]] = {}
         if new and not self.stopped:
             tabs = self._tabs(mid)
             attempts = self._attempts()
@@ -370,7 +371,12 @@ class NegotiationRun:
                 doc = {"name": full_name(f), "ext": extension(f), "saved": str(f.get("modified") or "")[:10]}
                 try:
                     text = self._text(mid, f)
-                    events = read_mod.read_document(self.doorway, doc, text, [r for t in tabs for r in t["rows"]], tabs)
+                    events = state_mod.kept_read(self.state, mid, fid, text)
+                    if events is None:  # a document held for a retry and unchanged is never read again
+                        events = read_mod.read_document(
+                            self.doorway, doc, text, [r for t in tabs for r in t["rows"]], tabs
+                        )
+                    reads[fid] = {"sha": state_mod.text_sha(text), "events": [dict(e) for e in events]}
                     # A retry of a document kept new for a held row plans only
                     # what it did not already enter or announce (``state``).
                     events = state_mod.unhandled(events, mine.get(fid, []), self._tokens(tabs))
@@ -415,6 +421,7 @@ class NegotiationRun:
         elif new:
             failed.update(str(f["id"]) for f in new)
         self._set_handled(handled, mid, {fid: got for fid, got in mine.items() if fid in failed})
+        state_mod.keep_reads(self.state, mid, reads, failed)
         rows = [f for f in files if str(f.get("id")) not in failed]
         rows += [{"id": fid, "modified": prior[fid]} for fid in failed if fid in prior]
         arrivals.commit(LANE, mid, rows, data=self.state)

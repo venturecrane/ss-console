@@ -36,7 +36,7 @@ from .. import courtdates, defstatus, deliver, gates, inventory, layout, manifes
 from ..outcome import LitigationFailed, LitigationHold, Verdict
 from ..run import STAGES, LitigationRun
 from ..tools import dump
-from . import batch, book, carry, complete, sections
+from . import batch, book, carry, complete, reuse, sections
 
 GROUP = "discovery12"
 ROLE = "discovery_workbook"
@@ -170,14 +170,15 @@ class Discovery12Run(LitigationRun):
             ctx, parts = self._chunks(mid)
             ctxs[mid], want[mid] = ctx, len(parts)
             for k, docs in enumerate(parts):
-                if self._mfile(mid, batch.FILE.format(p=role, k=k)).is_file():
-                    continue
+                if any(self._mfile(mid, batch.FILE.format(p=p, k=k)).is_file() for p in {role, "audit"}):
+                    continue  # answered, or a kept chunk's audited result is in place (``reuse.place``)
                 check = ""
                 if role != "read":
                     prev = self._prev(mid, role, k)
                     if prev is None:
                         continue
-                    check = "\nTHE RESULT TO CHECK:\n" + book.for_model(prev["result"], ctx)
+                    check = "\nTHE RESULT TO CHECK:\n" + book.for_model(prev["result"], ctx) + reuse.NOTE
+                    docs = reuse.excerpted(ctx, docs, prev["result"])
                 text = batch.user_text(self._header(m), batch.papers(ctx.line, docs), k, len(parts), check)
                 items.append(
                     Item(
@@ -238,6 +239,7 @@ class Discovery12Run(LitigationRun):
             max_tokens=batch.MAX_TOKENS,
             batch_dir=self.data / where,
             system=sections.system_for(role, self.today, self.events_enforced) + batch.only_by_tool(role),
+            effort=reuse.EFFORT.get(role),
             **batch.shape(role, self.events_enforced),
         )
         if summary.timed_out:
@@ -320,8 +322,13 @@ class Discovery12Run(LitigationRun):
                 continue
             ctx, parts = self._chunks(mid)
             keys[mid] = carry.key(ctx, parts, how)
-            if not self.full and carry.reusable(carry.load(self.state, mid, self.log), keys[mid], self.today):
+            saved = None if self.full else carry.load(self.state, mid, self.log)
+            if carry.reusable(saved, keys[mid], self.today):
                 reused.append(mid)
+                continue
+            kept = reuse.place(self, mid, saved, how, self.today)
+            if kept:
+                self.log(f"[d12 carry] a case keeps {len(kept)} of its {len(parts)} parts; only the others are read")
         dump(self.data / "d12-keys.json", keys)
         dump(self.data / "d12-reuse.json", reused)
         self.log(
@@ -539,7 +546,8 @@ class Discovery12Run(LitigationRun):
             if fresh and (f.get("read") or f.get("nothing_to_read")):
                 prior = manifest.load_prior(self.state, mid)
                 note = f"delivered job {self.job.job_id}"
-                rec = carry.record(keys[mid], f, hits.get(mid), self.job.job_id, note, merged.get(mid), prior)
+                parts = reuse.chunks_of(self, mid, self._method())
+                rec = carry.record(keys[mid], f, hits.get(mid), self.job.job_id, note, merged.get(mid), prior, parts)
                 carry.save(self.state, mid, rec)
 
     # ---- the per-chunk results: kept, listed, reopened only on purpose ----------------------------

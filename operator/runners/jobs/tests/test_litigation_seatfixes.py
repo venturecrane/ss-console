@@ -90,10 +90,10 @@ def test_the_read_is_handed_the_papers_up_front(tmp_path, pricing_path):
     ctx = MatterContext(M1, seat.list_files(M1), tmp_path, 500, seat=seat, log=lambda m: None)
     cands = ["f-a1", "f-p1", "f-c1"]
     out = file_list(ctx, cands, [], context_chars=10_000, doc_chars=60)
-    assert "DOCUMENT TEXTS (3 of 3" in out and "ANSWER OF DEFENDANT" in out and "PROOF OF SERVICE" in out
+    assert "DOCUMENT TEXTS (3 of the 3" in out and "ANSWER OF DEFENDANT" in out and "PROOF OF SERVICE" in out
     assert out.index("Answer Delta.pdf") < out.index("POS Delta.pdf")  # priority order, not doc order
     tight = file_list(ctx, cands, [], context_chars=60, doc_chars=60)
-    assert "DOCUMENT TEXTS (1 of 3" in tight
+    assert "DOCUMENT TEXTS (1 of the 3" in tight
 
 
 @pytest.fixture
@@ -134,7 +134,8 @@ def test_an_offline_replay_reads_from_cached_text_and_needs_no_seat(replay):
     # The newly listed matter's reads carry its cached text; the matter
     # already on the list is an update and sees only what arrived.
     new_reads = [c for c in client.calls if c.get("system") and "MATTER: 100001" in first_text(c)]
-    assert new_reads and all("ANSWER OF DEFENDANT" in first_text(c) for c in new_reads)
+    # the papers ride first in the system prompt, the same block in every pass (``papers.py``)
+    assert new_reads and all("ANSWER OF DEFENDANT" in json.dumps(c["system"]) for c in new_reads)
     assert isinstance(r.seat, rehearse.OfflineSeat)
     rep = json.loads((r.report_path).read_text())
     assert rep["matters"]["100001"]["read_calls"]["litigation_read"] >= 1

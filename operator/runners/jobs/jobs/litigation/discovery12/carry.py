@@ -156,8 +156,12 @@ def record(
     provenance: str,
     complete: dict[str, Any] | None = None,
     prior: dict[str, Any] | None = None,
+    chunks: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     return {
+        # Each chunk's audited result by its own key (``reuse.py``), so one
+        # new paper reads only the chunk it lands in.
+        **({"chunks": chunks} if chunks else {}),
         "key": k,
         "job_id": job_id,
         "saved_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
