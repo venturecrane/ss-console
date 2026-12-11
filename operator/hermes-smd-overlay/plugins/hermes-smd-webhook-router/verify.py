@@ -14,10 +14,13 @@ cryptographically attribute to the configured provider. Three checks:
 
 The exact header names and signing scheme vary by provider; the security
 properties (HMAC + constant-time compare + freshness + dedupe) do not.
-The signing input is ``"{timestamp}.{body}"`` when a timestamp is present
-(Stripe-style), else the bare body. Confirm Filevine's concrete scheme
-against its webhook docs before enabling that connector in production —
-``compute_signature`` is the one place to adapt.
+``compute_signature`` is Hermes' generic HMAC V2: the signing input is
+``"{timestamp}.{body}"`` when a timestamp is present (Stripe-style), else the
+bare body. Our forwarders sign the hop with Standard Webhooks instead
+(``shared/forward_signature.py``), verified here by
+``verify_standard_signature``; ``verify_headers`` picks between the two the way
+the adapter does. Both checks matter only on the header-bearing path: the real
+Hermes hook carries no headers, the adapter having verified the hop already.
 """
 
 from __future__ import annotations
@@ -26,7 +29,10 @@ import hashlib
 import hmac
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
+
+from shared import forward_signature
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +106,73 @@ def verify_signature(
     provided = _strip_prefix(signature.strip()).lower()
     if not hmac.compare_digest(expected, provided):
         raise WebhookVerificationError("signature mismatch")
+
+
+# Header names, lower-cased (the router looks them up case-insensitively).
+STANDARD_ID_HEADER = forward_signature.ID_HEADER
+STANDARD_TIMESTAMP_HEADER = forward_signature.TIMESTAMP_HEADER
+STANDARD_SIGNATURE_HEADER = forward_signature.SIGNATURE_HEADER
+V2_SIGNATURE_HEADER = "x-webhook-signature-v2"
+V2_TIMESTAMP_HEADER = "x-webhook-timestamp"
+
+
+def verify_standard_signature(
+    *,
+    secret: str | None,
+    raw_body: object,
+    msg_id: str,
+    timestamp: str,
+    signature: str,
+    tolerance_seconds: int = DEFAULT_TIMESTAMP_TOLERANCE_SECONDS,
+    now: float | None = None,
+) -> None:
+    """Raise :class:`WebhookVerificationError` unless a Standard Webhooks request
+    verifies: base64 HMAC-SHA256 of ``"<id>.<timestamp>." + body`` under the key
+    Hermes derives from the secret (``shared.forward_signature.signing_key``),
+    one of the space-separated ``v1,<sig>`` entries matching."""
+    if not secret:
+        raise WebhookVerificationError("no signing secret configured")
+    if not (msg_id and timestamp and signature):
+        raise WebhookVerificationError("missing webhook-id, webhook-timestamp or webhook-signature")
+    try:
+        ts = float(timestamp)
+    except ValueError as exc:
+        raise WebhookVerificationError("invalid timestamp header") from exc
+    if abs((now if now is not None else time.time()) - ts) > tolerance_seconds:
+        raise WebhookVerificationError(f"timestamp outside {tolerance_seconds}s tolerance window")
+    try:
+        expected = forward_signature.expected_signature(
+            secret, msg_id, timestamp, _to_bytes(raw_body)
+        )
+    except ValueError as exc:
+        raise WebhookVerificationError(str(exc)) from exc
+    for part in signature.split():
+        version, sep, value = part.partition(",")
+        if sep and version == "v1" and hmac.compare_digest(value, expected):
+            return
+    raise WebhookVerificationError("signature mismatch")
+
+
+def verify_headers(*, secret: str | None, raw_body: object, header: Callable[[str], str]) -> None:
+    """Verify a header-bearing delivery as Hermes' adapter would pick its scheme:
+    Standard Webhooks when ``webhook-signature`` is present (what our forwarders
+    send), else the generic HMAC V2, whose timestamp is required (a missing one
+    is "", refused as invalid). Raises :class:`WebhookVerificationError`."""
+    if header(STANDARD_SIGNATURE_HEADER):
+        verify_standard_signature(
+            secret=secret,
+            raw_body=raw_body,
+            msg_id=header(STANDARD_ID_HEADER),
+            timestamp=header(STANDARD_TIMESTAMP_HEADER),
+            signature=header(STANDARD_SIGNATURE_HEADER),
+        )
+        return
+    verify_signature(
+        secret=secret,
+        raw_body=raw_body,
+        signature=header(V2_SIGNATURE_HEADER),
+        timestamp=header(V2_TIMESTAMP_HEADER),
+    )
 
 
 @dataclass
