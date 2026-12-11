@@ -16,7 +16,7 @@ module is the chronology's door to it, nothing else:
 
 The file's sha256 is the records manifest's own (chron_records.py records it as it lays the file out). Where it
 lives on the workspace: ``STORE_DIR`` (a gone-means-gone layer, .claude/rules/removal-layers.md); purge a matter
-with ``JOBS_TEXTCACHE_DIR=~/workrunner/page-store python -m jobs.textcache purge --matter <id>``. An economy,
+with ``python -m jobs.textcache purge --matter <id> --dir ~/workrunner/page-store``. An economy,
 never a gate: no store, or no jobs runner, transcribes as before.
 """
 
