@@ -139,7 +139,7 @@ class _Writer:
                                 "shortened": w.shortened, "appended": len(w.appended), "absent": len(w.absent),
                                 "repeats_dropped": dropped}  # fmt: skip
 
-    def prose(self, v: dict[str, Any], packets: list[str]) -> bool:
+    def prose(self, v: dict[str, Any], packets: list[Any]) -> bool:
         """The visit's entry from the prose writer (``visit_prose``); False when it found no medical fact."""
         text = VP.write(self.ctx, self.runs, v, packets, self.prose_brief, NO_DATE)
         if text is None:

@@ -100,7 +100,7 @@ def replay(states: list[Path]) -> dict[str, int]:
     keys = ("jobs", "packets", "packets_kept_as_text", "packets_differ", "rows_old_reader", "rows_carrier",
             "rows_regressed", "entries", "entries_not_printed_back", "entries_parts_not_their_text",
             "summaries_differ", "unreadable")  # fmt: skip
-    out = dict.fromkeys(keys, 0)
+    out: dict[str, int] = dict.fromkeys(keys, 0)
     for state in states:
         conn = sqlite3.connect(f"file:{state / 'state.db'}?mode=ro", uri=True)
         for (job_id,) in conn.execute("SELECT id FROM jobs WHERE kind = 'medical_chronology'").fetchall():

@@ -192,14 +192,14 @@ class Packet:
 
     def chunks(self, most: int | None = None) -> list[Chunk]:
         """The packet's chunks (``reading.chunks``): at most `most` pages each, cut at page boundaries."""
-        most = _rd().PAGES if most is None else most
+        room: int = _rd().PAGES if most is None else most
         units = self.units()
         key = [(b.head_text(), p.page) for b, p in units]
-        if most <= 0 or len(set(key)) <= most:
+        if room <= 0 or len(set(key)) <= room:
             return [Chunk(self.opening, units, whole=self)]
         out: list[list[int]] = [[]]
         for i, k in enumerate(key):
-            if len({key[j] for j in out[-1]} | {k}) > most:
+            if len({key[j] for j in out[-1]} | {k}) > room:
                 out.append([])
             out[-1].append(i)
         return [Chunk(self.opening, [units[i] for i in group]) for group in out]
