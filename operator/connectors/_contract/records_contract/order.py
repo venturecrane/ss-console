@@ -9,7 +9,9 @@ amendments it saw, and anything it is unsure of. Code decides nothing a person w
 it checks the answer and builds the order:
 
 (a) every quote is found as printed (whitespace aside) on the cited page of the cited file, whose text code
-    read itself and pinned by sha256; every request quote is in the request;
+    read itself and pinned by sha256 (a filed paper, or correspondence the listing holds: a dismissal signed
+    and not yet filed is known only from an email); every request quote is in the request; a party's role,
+    when the read gives one, is from the kind's closed list and its quote is on its page;
 (b) no party is dropped in silence: every defendant the read lists, every name it says the caption prints
     (each on the caption's page as printed), every Doe amendment's name, and every party on the other side of the
     matter's own records is a line of the order or left out with a reason the reply says;
@@ -45,18 +47,22 @@ PARTY_DROPPED = "party_dropped"
 CLIENT_PLANNED = "client_planned"
 COUNT_DIFFERS = "stated_count_differs"
 SET_TYPE_UNKNOWN = "set_type_unknown"
+ROLE_UNKNOWN = "role_unknown"
 NO_PARTY = "no_party_planned"
-PROBLEMS = (SHAPE, QUOTE_NOT_FOUND, PARTY_DROPPED, CLIENT_PLANNED, COUNT_DIFFERS, SET_TYPE_UNKNOWN, NO_PARTY)
+PROBLEMS = (SHAPE, QUOTE_NOT_FOUND, PARTY_DROPPED, CLIENT_PLANNED, COUNT_DIFFERS, SET_TYPE_UNKNOWN, ROLE_UNKNOWN,
+            NO_PARTY)  # fmt: skip
 
 #: Why a party is left out, and the fixed words the reply says for it.
 REASONS = {
     "dismissed": "the court file shows a dismissal for them",
+    "dismissal_unfiled": "a dismissal of them has been signed and is not yet filed",
     "our_client": "they are our client",
     "not_requested": "your request does not ask for them",
     "not_a_defendant": "they are not a defendant in the complaint",
 }
-#: A reason that must carry a quote from the matter's papers.
-QUOTED_REASONS = ("dismissed",)
+#: A reason that must carry a quote from the matter's papers (a filed paper, or the correspondence that shows a
+#: dismissal signed and not yet filed).
+QUOTED_REASONS = ("dismissed", "dismissal_unfiled")
 ANSWER_KEYS = (
     "complaint", "caption_names", "defendants", "our_client", "scope", "excluded", "dismissals",
     "doe_amendments", "unsure",
@@ -96,7 +102,8 @@ def spellings(name: str) -> list[str]:
 class Facts:
     """What code holds to check an answer against: the request's text, each opened file's pages (its text
     as code read it, split at form feeds) and sha256, the matter's other-side and client records, the set
-    types the kind makes, and the cap on lines."""
+    types the kind makes, the cap on lines, and the roles a planned party may carry (the kind's closed list;
+    none declared, no role passes)."""
 
     request: str
     pages: dict[str, list[str]]
@@ -105,6 +112,7 @@ class Facts:
     clients: tuple[str, ...]
     set_types: tuple[str, ...]
     max_lines: int
+    roles: tuple[str, ...] = ()
 
 
 def on_page(pages: list[str] | None, page: Any, quote: Any) -> bool:
@@ -171,6 +179,22 @@ def _quotes(answer: dict[str, Any], facts: Facts) -> list[str]:
     return [QUOTE_NOT_FOUND] if bad else []
 
 
+def _roles(answer: dict[str, Any], facts: Facts) -> list[str]:
+    """A defendant's role, when the read gives one: a value from the kind's closed list (``Facts.roles``), with
+    a quote on its cited page like any other. A role the papers do not settle is left out by the read, or said
+    in ``unsure``; it is never guessed here."""
+    out = []
+    for d in answer["defendants"]:
+        role = d.get("role")
+        if role is None:
+            continue
+        if not isinstance(role, dict) or role.get("value") not in facts.roles:
+            out.append(ROLE_UNKNOWN)
+        elif not _on_page(facts, role):
+            out.append(QUOTE_NOT_FOUND)
+    return out
+
+
 def _accounted(name: str, names: list[str]) -> bool:
     return any(same(name, n) for n in names)
 
@@ -207,7 +231,7 @@ def check(answer: Any, facts: Facts) -> tuple[list[str], list[str]]:
     if not _shape(answer):
         return [SHAPE], []
     plan = planned(answer)
-    problems = _quotes(answer, facts) + _dropped(answer, facts, plan)
+    problems = _quotes(answer, facts) + _dropped(answer, facts, plan) + _roles(answer, facts)
     if any(_accounted(p, list(facts.clients)) for p in plan):
         problems.append(CLIENT_PLANNED)  # (c)
     stated = answer["scope"].get("stated_count")
@@ -232,6 +256,16 @@ class Request:
     matter: str
 
 
+def _cite(x: dict[str, Any], facts: Facts) -> dict[str, Any]:
+    return {k: x[k] for k in ("file_id", "page", "quote")} | {"sha256": facts.sha256[str(x["file_id"])]}
+
+
+def _sourced(d: dict[str, Any], facts: Facts) -> dict[str, Any]:
+    """A planned party's source, and its role with the role's own source (None when the read gave none)."""
+    role = d.get("role")
+    return {"source": _cite(d, facts), "role": None if role is None else {"value": role["value"], **_cite(role, facts)}}
+
+
 def build(req: Request, answer: dict[str, Any], facts: Facts) -> dict[str, Any]:
     """The order: its ending, one line per party and set type, the parties with their sources, and the
     problems code found (none when planned)."""
@@ -247,10 +281,8 @@ def build(req: Request, answer: dict[str, Any], facts: Facts) -> dict[str, Any]:
         return {**order, "ending": TOO_MANY_LINES}
     cited = {d["name"]: d for d in answer["defendants"]}
     order["parties"] = [
-        {"id": f"p{i}", "name_as_printed": n, "source": {k: cited[n][k] for k in ("file_id", "page", "quote")}
-         | {"sha256": facts.sha256[str(cited[n]["file_id"])]}}
-        for i, n in enumerate(plan, 1)
-    ]  # fmt: skip
+        {"id": f"p{i}", "name_as_printed": n, **_sourced(cited[n], facts)} for i, n in enumerate(plan, 1)
+    ]
     order["lines"] = [
         {"n": i, "kind": req.kind, "matter": req.matter, "to_party": p["id"], "set_type": s}
         for i, (p, s) in enumerate(((p, s) for p in order["parties"] for s in sets), 1)
@@ -280,6 +312,7 @@ __all__ = [
     "PLANNED",
     "PROBLEMS",
     "REASONS",
+    "ROLE_UNKNOWN",
     "TOO_MANY_LINES",
     "Facts",
     "Request",
