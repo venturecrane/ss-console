@@ -29,8 +29,6 @@ export const SKILL_SUMMARIES: Record<string, string> = {
     'Drafts your Google Business Profile posts around your own photographs. You post them; nothing is posted for you.',
   calendar:
     'Keeps the shared calendar and sends each event as an invite to the people on the account. Never invites anyone else.',
-  'case-file-manager':
-    'Reads each file in a caseload, files a current File Status in each, and sends a ranked list with numbered changes for you to approve. Changes matter details only for the lines you approve.',
   'client-verification-tracker':
     'Tracks discovery-response verifications and chases the signer until signed. Never signs or sends without attorney approval.',
   'combined-post-intake':

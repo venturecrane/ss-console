@@ -22,7 +22,6 @@ Medical chronology, demand and drafting replies live in ``delivered_matter``.
 from __future__ import annotations
 
 import json
-import re
 from string import Formatter
 from typing import Any
 
@@ -86,34 +85,8 @@ SENTENCES: dict[str, dict[str, str]] = {
         "reassign_skipped": "Cases left alone because someone else was already assigned before the move: {n}.",
         "outside": OUTSIDE,
     },
-    "casefile": {
-        "count_first": "Count on the 1st: {count}.",
-        "review_lead": 'The ranked list is filed in the firm\'s Operator Library as "{workbook}".',
-        "review_lead_bare": "The ranked list is filed in the firm's Operator Library.",
-        "review_total": "Files covered: {n}.",
-        "review_read": "Read this time: {n}.",
-        "review_current": "Already current, with nothing new: {n}.",
-        "review_status": 'Each file read has a current File Status in its "File Status" folder.',
-        "review_held": 'Files that could not be reviewed this time, named on the list\'s "Not reviewed this run" sheet: {n}.',
-        "review_proposed": 'Changes proposed, numbered on the list\'s "Proposed changes" sheet: {n}.',
-        "review_approve": (
-            'To make them, reply in this thread with the numbers ("yes to 1, 3 and 4", or "yes to all"); '
-            "nothing changes until then."
-        ),
-        "apply_made": "Changes made and checked in Smokeball: {numbers}.",
-        "apply_left": (
-            "Changes left as they are, because the file changed since they were proposed or the change did not "
-            "check out, so nothing was guessed: {numbers}."
-        ),
-        "apply_none": "No change was made.",
-        "outside": OUTSIDE,
-    },
 }
 
-#: The case file outcomes that count as made (the runner's DONE_OUTCOMES):
-#: a write read back, or a record that already showed it.
-CASEFILE_DONE = ("completed", "written", "invoice_added", "created", "already_complete", "already_present")
-_STATUS_WORD = re.compile(r"[A-Za-z][A-Za-z ]{0,23}")
 _FIELD_NAMES = Formatter()
 
 
@@ -296,63 +269,11 @@ def litigation(row: dict[str, Any]) -> str:
     return _status_list(row, folder)
 
 
-# -- case file manager -----------------------------------------------------------
-
-
-def _cf(key: str, **values: Any) -> str | None:
-    return fill(SENTENCES, "casefile", key, **values)
-
-
-def _billing_count(row: dict[str, Any]) -> str | None:
-    count = obj(row, "metrics_json").get("billing_count")
-    if not isinstance(count, dict) or not count:
-        return None
-    parts = [
-        f"{int(n)} {s if _STATUS_WORD.fullmatch(str(s)) else 'other'}" for s, n in count.items() if whole(n) is not None
-    ]
-    return ", ".join(parts) or None
-
-
-def _casefile_apply(row: dict[str, Any]) -> str:
-    raw = load(row, "outcomes_json")
-    listed = raw if isinstance(raw, list) else []
-    outcomes = [o for o in listed if isinstance(o, dict) and whole(o.get("n")) is not None]
-    made = [str(o["n"]) for o in outcomes if o.get("outcome") in CASEFILE_DONE]
-    left = [str(o["n"]) for o in outcomes if o.get("outcome") not in CASEFILE_DONE]
-    return paragraph(
-        _cf("apply_made", numbers=and_list(made) or None) or _cf("apply_none"),
-        _cf("apply_left", numbers=and_list(left) or None),
-    )
-
-
-def casefile(row: dict[str, Any]) -> str:
-    """A delivered case file review's reply, or an apply's."""
-    if row.get("mode") == "apply":
-        return _casefile_apply(row)
-    proposed = positive(row.get("lines_proposed"))
-    read = positive(row.get("matters_read"))
-    return compose(
-        _cf("count_first", count=_billing_count(row)) or "",
-        paragraph(
-            first(_cf("review_lead", workbook=name(files_of(row), "workbook")), _cf("review_lead_bare")),
-            _cf("review_total", n=positive(row.get("matters_total"))),
-            _cf("review_read", n=read),
-            _cf("review_current", n=positive(row.get("matters_current"))),
-            _cf("review_status") if read else None,
-            _cf("review_held", n=positive(row.get("matters_held"))),
-        ),
-        paragraph(_cf("review_proposed", n=proposed), _cf("review_approve") if proposed else None),
-        _cf("outside") or "",
-    )
-
-
 __all__ = [
-    "CASEFILE_DONE",
     "DEADLINE_LABELS",
     "OUTSIDE",
     "SENTENCES",
     "and_list",
-    "casefile",
     "compose",
     "files_of",
     "fill",

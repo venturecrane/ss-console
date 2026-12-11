@@ -9,10 +9,12 @@ set it is. For one unit of class C and set type T, for the matter's attorney:
 
 1. the library's examples for (C, T, the attorney), then (C, T, the firm), in
    acceptance order; a unit with no set type reads the examples of C that name
-   none, the same way. Never another set type's, and never an untyped one for a
-   typed unit: a response to requests for admission is never written from a
-   response to requests for production (the ledger and both writers refuse a
-   discovery example that names no set type). An example used wins over the
+   none, the same way, and so does a typed unit when the library holds no
+   example of its type for either (operator_connector_sdk.library.pick, the
+   falling order both routes take). Never another set type's: a response to
+   requests for admission is never written from a response to requests for
+   production (the ledger and both writers refuse a discovery example that names
+   no set type, so on this route an untyped one is rare). An example used wins over the
    firm file's ``exemplars`` paths, and the record names the paths it replaced
    (as an accepted base names the pin it replaced);
 2. none of those: the firm file's ``exemplars`` paths, exactly as before the
@@ -84,7 +86,7 @@ def candidates(ledger: Ledger, cls: str, set_type: str | None, attorney: str | N
     rule both routes take (operator_connector_sdk.library.pick), the attorney's own, then the firm's."""
     mine = [e for e in ledger.entries if e.is_example and e.kind == cls]
     out: list[Entry] = []
-    for _tier, found in pick.tiers(mine, set_type, attorney, lambda e: (e.set_type, e.attorney)):
+    for _tier, found in pick.drafted_from(mine, set_type, attorney, lambda e: (e.set_type, e.attorney)):
         seen = {x.sha256 for x in out}
         out += [e for e in found if e.sha256 not in seen]
     return out

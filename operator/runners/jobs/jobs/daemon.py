@@ -53,7 +53,7 @@ from . import child as child_mod, job_lanes, lane_proof, proof_run, quiesce, req
 from . import job_measures, release_drain, resume as resume_mod, retention, run_record, sweeps, verdict as verdict_mod
 from .back_off import BackOff
 from .proof import watch as proof_watch
-from . import seat_layout
+from . import job_lock, seat_layout
 
 logger = logging.getLogger("jobs.daemon")
 
@@ -244,11 +244,12 @@ class Daemon(BackOff):
         return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
 
     def _write_state(self, job_id: str, **fields: Any) -> dict[str, Any]:
-        st = self._daemon_state(job_id)
-        st.update(fields)
-        p = self.job_dir(job_id) / "daemon.json"
-        p.write_text(json.dumps(st, indent=1), encoding="utf-8")
-        return st
+        # Under the job's lock (``job_lock``): a seat-writer confirm holds it for its whole run, so this
+        # read-modify-write never interleaves with one (review item 7, 2026-12-09).
+        with job_lock.held(self.job_dir(job_id)):
+            st = {**self._daemon_state(job_id), **fields}
+            (self.job_dir(job_id) / "daemon.json").write_text(json.dumps(st, indent=1), encoding="utf-8")
+            return st
 
     def _beat(self, job_id: str, stop: Any) -> None:
         while not stop.wait(self.heartbeat_seconds):

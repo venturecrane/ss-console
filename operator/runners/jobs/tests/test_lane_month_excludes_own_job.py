@@ -4,8 +4,8 @@ Each lane stamps ``month_cents_used`` into the job before its child runs, and
 the child adds its OWN spend (its usage ledgers) to it before every paid call
 (``limits.Limits``). A failed job already recorded its spend at the broker, so
 a resume whose month read included that row counted the job twice: a wrong
-budget refusal (never an overspend). Litigation, case file, negotiation and
-records sent no job id to exclude (the 2026-11-10 lanes review, finding M2);
+budget refusal (never an overspend). Litigation, negotiation and records
+sent no job id to exclude (the 2026-11-10 lanes review, finding M2);
 demand, drafting and the chronology always did.
 
 Each case runs a lane's REAL class against its REAL broker verbs and ledger
@@ -127,31 +127,6 @@ def _litigation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[i
     return lane, verbs, submit
 
 
-def _casefile(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[int], str]]:
-    from casefile_testkit import envelope, make_inputs
-    from jobs.casefile_lane import CasefileBroker, CasefileLane
-    from workspace_broker.casefile_store import CasefileLedger
-    from workspace_broker.casefile_verbs import CasefileVerbs
-
-    q = tmp_path / "run" / "casefile-queue"
-    ledger = CasefileLedger(str(tmp_path / "audit.db"), q)
-    verbs = CasefileVerbs(ledger, customer_yaml=str(tmp_path / "customer.yaml"), audit_append=lambda row: "id")
-    lane = CasefileLane(
-        **_common(tmp_path),
-        broker=CasefileBroker(RootClient("casefile_", verbs)),
-        queue_dir=q,
-        inputs_dir=str(make_inputs(tmp_path / "inputs")),
-        state_dir=str(tmp_path / "state"),
-    )
-
-    def submit(n: int) -> str:
-        env = {k: v for k, v in envelope().items() if k not in ("kind", "job_id")}
-        env.update(message_ref=f"<req-{n}@firm.example>", scope={"assisting": {"names": [f"Pat Example{n}"]}})
-        return ledger.submit(env)
-
-    return lane, verbs, submit
-
-
 def _negotiation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[int], str]]:
     from jobs.negotiation_lane import NegotiationBroker, NegotiationLane
     from workspace_broker.negotiation_ledger import NegotiationLedger
@@ -223,7 +198,7 @@ def _records(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[int]
     return lane, verbs, submit
 
 
-LANES = {"litigation": _litigation, "casefile": _casefile, "negotiation": _negotiation, "records": _records}
+LANES = {"litigation": _litigation, "negotiation": _negotiation, "records": _records}
 
 
 def _fail_with_spend(lane: Any, verbs: Any, submit: Callable[[int], str], n: int) -> str:

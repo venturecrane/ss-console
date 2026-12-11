@@ -166,8 +166,8 @@ def test_a_live_twin_is_already_queued_and_queues_nothing(seat):
 
 @pytest.mark.parametrize("terminal", ["failed", "delivered"])
 def test_a_terminal_twin_is_already_done_and_queues_nothing(seat, terminal):
-    """FALSIFIER: make the unique index partial (as casefile's is, for failed
-    requests) and a failed job's email could queue a second paid job."""
+    """FALSIFIER: make the unique index partial (excluding failed requests) and a failed job's
+    email could queue a second paid job."""
     b = seat["broker"]
     first = submit(b)["job_id"]
     root(b, "records_job_record", job_id=first, state="running")
@@ -580,3 +580,45 @@ def test_a_submitted_job_notes_its_requests_thread(seat):
     b.records._conversation_of = unreadable
     other = submit(b, message_ref=REF[:-1] + "Z", request_text="And the billing records too.")
     assert other["accepted"] and not b.records.ledger.read(other["job_id"])["delivery_json"]
+
+
+# ---- the firm's workspace route (2026-12-09) ------------------------------------------------------
+
+
+def test_the_subject_rides_the_envelope_only_when_the_turn_gives_it(seat):
+    """The seat reads the matter number the email names from its words AND its subject. FALSIFIER: drop
+    ``subject`` from the optional keys and the submit is refused."""
+    b = seat["broker"]
+    job = submit(b, subject="Records for 100123")["job_id"]
+    assert json.loads((seat["queue"] / f"{job}.json").read_text())["subject"] == "Records for 100123"
+    other = submit(b, message_ref=REF[:-1] + "Q", request_text="And the imaging.")["job_id"]
+    assert "subject" not in json.loads((seat["queue"] / f"{other}.json").read_text())
+    assert submit(b, message_ref=REF[:-1] + "R", subject="x" * 999)["accepted"] is False
+
+
+def test_only_a_job_the_workspace_took_goes_back_to_waiting(seat):
+    """The release edge running -> queued, for a workrunner take only, and its own audit row. FALSIFIER:
+    drop ``guard_release`` and the seat's own running row moves back too."""
+    b = seat["broker"]
+    job = submit(b)["job_id"]
+    root(b, "records_job_record", job_id=job, state="running", reason="workrunner: taken by the firm's workspace")
+    root(b, "records_job_record", job_id=job, state="queued", reason="lane_unproven: matter-records")
+    assert rows(seat["db"])[0]["state"] == "queued" and audit_types(seat["db"])[-1] == "RECORDS_JOB_RELEASED"
+    root(b, "records_job_record", job_id=job, state="running", reason="claimed by the seat's own route")
+    with pytest.raises(ValueError, match="illegal transition running -> queued"):
+        root(b, "records_job_record", job_id=job, state="queued", reason="lane_unproven: matter-records")
+
+
+def test_the_wait_note_and_the_workspaces_progress_get_rows_of_their_own_with_the_run_record(seat):
+    """FALSIFIER: drop ``note_kind`` in ``_record`` and neither note writes a row; drop ``run_meta.take``
+    and the run block is refused as an unknown field."""
+    b = seat["broker"]
+    job = submit(b)["job_id"]
+    root(b, "records_job_record", job_id=job, state="queued", reason="lane_unproven: matter-records")
+    run = {"v": 1, "event": "start", "by": "code"}
+    root(b, "records_job_record", job_id=job, state="running", reason="workrunner: taken", run=run)
+    root(b, "records_job_record", job_id=job, state="running", stage="find", cents=12)
+    root(b, "records_job_record", job_id=job, state="running", reason="workrunner: taken")
+    assert audit_types(seat["db"])[1:] == ["RECORDS_JOB_LANE_HELD", "RECORDS_JOB_RUNNING", "RECORDS_JOB_PROGRESS"]
+    meta = sqlite3.connect(seat["db"]).execute("SELECT metadata FROM audit_log ORDER BY rowid").fetchall()
+    assert json.loads(meta[2][0])["run"]["event"] == "start"

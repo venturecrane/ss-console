@@ -923,7 +923,7 @@ def count_shortfalls(
       reply, and SMD must not send it again.
     * ``failed`` (job delivery) — a ``DELIVERY_PROOF_FAILED`` row, written by
       the broker when a job lane (chronology, demand, drafting, litigation,
-      negotiation, case file, an SMD note) could not prove its delivery reached the firm: the review
+      negotiation, an SMD note) could not prove its delivery reached the firm: the review
       held it, the far-end read-back failed, a dry run reached the ledger, the
       DELIVER wake was lost, or the requester's reply was not in Sent Items.
       Every row is an event and nothing later clears it: an attempt whose

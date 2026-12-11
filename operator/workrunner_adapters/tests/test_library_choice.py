@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.documents import chosen, format_check, format_strict, job
+from packs.law_ca.documents import chosen, format_strict, job, reference
 from packs.law_ca.tests.test_format_every_kind import _memo_ctx, _memo_job
 from packs.law_ca.tests.test_format_kinds import _typed
 from workrunner_adapters import library_choice as lc
@@ -82,16 +82,17 @@ def test_each_attorneys_draft_is_held_to_that_attorneys_own_examples() -> None:
     lee = _files(lc.Whose("lee park", "Lee Park", lc.FROM_MATTER))
     assert lee == [(LEE_SROG, "attorney"), (FIRM_RFA, "firm")]
     lee_draft = _typed("SPECIAL INTERROGATORY", 5, rpr=UNDER)
-    lib = format_strict.Examples([d for d, _t in lee]).library(lee_draft)
+    lib = reference.References([d for d, _t in lee], held=True).of(lee_draft).lib
     assert lib is not None and format_strict.offenders(lee_draft, lib.ref)[0] == {}
-    assert format_check.document_findings([{"name": "S.docx"}], lambda _d: lee_draft, [d for d, _t in lee]) == []
+    refs = reference.References([d for d, _t in lee], held=True)
+    assert reference.findings([{"name": "S.docx"}], lambda _d: lee_draft, refs) == []
 
 
 def test_an_attorney_with_none_of_their_own_takes_the_firm_baseline() -> None:
     ann = _files(lc.Whose("ann roe", "Ann Roe", lc.FROM_MATTER))
     assert ann == [(FIRM_SROG, "firm"), (FIRM_RFA, "firm")]
     lee_like = _typed("SPECIAL INTERROGATORY", 5, rpr=UNDER)  # Lee's look on Ann's matter: not the firm's
-    lib = format_strict.Examples([d for d, _t in ann]).library(lee_like)
+    lib = reference.References([d for d, _t in ann], held=True).of(lee_like).lib
     assert lib is not None and format_strict.offenders(lee_like, lib.ref)[0]
 
 

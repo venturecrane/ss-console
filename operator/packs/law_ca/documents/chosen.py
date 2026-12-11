@@ -29,7 +29,8 @@ def read(folder: Path | None) -> dict[str, Any]:
 
 def attorney_words(record: dict[str, Any]) -> str | None:
     """The attorney as a brief names them ("Lee Park, the matter's responsible attorney"), or None."""
-    who = record.get("attorney") if isinstance(record.get("attorney"), dict) else {}
+    raw = record.get("attorney")
+    who: dict[str, Any] = raw if isinstance(raw, dict) else {}
     name = str(who.get("name") or "").strip()
     return f"{name}, {_SOURCE.get(str(who.get('source')), 'the attorney')}" if name else None
 

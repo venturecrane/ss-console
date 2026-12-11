@@ -61,7 +61,7 @@ if mode == 'deaf':
 @pytest.fixture(autouse=True)
 def _fingerprints(tmp_path, monkeypatch):
     p = tmp_path / "lane-fingerprints.json"
-    p.write_text(json.dumps({"medchron": FP, "drafting": FP, "demand": FP, "records": FP, "casefile": FP}))
+    p.write_text(json.dumps({"medchron": FP, "drafting": FP, "demand": FP, "records": FP}))
     monkeypatch.setenv(lane_fingerprint.ENV, str(p))
     return p
 
@@ -132,13 +132,13 @@ def test_a_lane_that_cannot_pause_never_drains(tmp_path):
 
 def test_which_lanes_pause():
     """The lanes whose checkpoints were read for this (the report names each)."""
-    from jobs import casefile_lane, drafting_lane, litigation_lane, negotiation_lane, records_lane
+    from jobs import drafting_lane, litigation_lane, negotiation_lane, records_lane
     from jobs.demand_lane import DemandLane
     from jobs.medchron.lane import MedchronLane
 
     assert MedchronLane.DRAINS_FOR_RELEASE and drafting_lane.DraftingLane.DRAINS_FOR_RELEASE
     for cls in (DemandLane, negotiation_lane.NegotiationLane, litigation_lane.LitigationLane,
-                records_lane.RecordsLane, casefile_lane.CasefileLane):  # fmt: skip
+                records_lane.RecordsLane):  # fmt: skip
         assert cls.DRAINS_FOR_RELEASE is False, cls
 
 

@@ -118,10 +118,15 @@ def test_a_discovery_example_that_names_no_set_type_is_never_accepted(spec, lib,
         lt.install(spec, _ex(lib, "lib-any", cls, None))
 
 
-def test_an_untyped_example_never_stands_in_for_a_typed_unit():
-    """Even a ledger built by hand, past the checks, gives a typed unit none."""
+def test_an_untyped_example_stands_in_for_a_typed_unit_only_where_no_example_of_its_type_is():
+    """A ledger built by hand, past the checks: the falling order (library.pick) reaches an example that names
+    no set type only when none of the unit's type is there, and never another type's."""
     untyped = replace(_ex(MemoryLibrary(), "lib-any", RESPONSE, SROG), set_type=None)
-    assert LE.candidates(Ledger(entries=(untyped,)), RESPONSE, RFA, None) == []
+    typed = _ex(MemoryLibrary(), "lib-rfa", RESPONSE, RFA)
+    other = _ex(MemoryLibrary(), "lib-srog", RESPONSE, SROG)
+    assert LE.candidates(Ledger(entries=(untyped,)), RESPONSE, RFA, None) == [untyped]
+    assert LE.candidates(Ledger(entries=(untyped, typed)), RESPONSE, RFA, None) == [typed]
+    assert LE.candidates(Ledger(entries=(other,)), RESPONSE, RFA, None) == []
     assert LE.candidates(Ledger(entries=(untyped,)), RESPONSE, None, None) == [untyped]
 
 
@@ -347,7 +352,9 @@ def test_stocking_an_untyped_example_of_a_kind_with_no_set_types_is_made():
     assert made is not None and made.set_type is None
 
 
-@pytest.mark.parametrize("kind", ["demand_letter.pre_suit", "demand_letter"])
+# A demand's example is its variant's own since 2026-12-09 (test_demand_firm_example_format.py); a
+# demand with no variant, or a plain letter, still takes none.
+@pytest.mark.parametrize("kind", ["letter", "demand_letter"])
 def test_stocking_refuses_an_example_of_a_kind_nothing_drafts_from(kind, tmp_path, monkeypatch):
     assert stock.example_made(kind, _paper("filed"), None)[1]["code"] == "kind_has_no_examples"
     paper = tmp_path / "d.docx"

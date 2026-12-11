@@ -11,6 +11,8 @@
 * :mod:`records_contract.whole`: whether a record names a file whole, or asks for a part of one.
 * :mod:`records_contract.matters`: which matter a request's own new words name.
 * :mod:`records_contract.picks`: each item's one outcome, settled by code from independent reads.
+* :mod:`records_contract.file_marks`: no mark of ours inside a Word file a lane files.
+* :mod:`records_contract.safe_xml`: an Office part read as XML that expands and fetches nothing.
 
 Stdlib only, by rule (see README.md).
 """
@@ -19,6 +21,7 @@ from records_contract import (
     asked,
     batches,
     facts,
+    file_marks,
     internal,
     limits,
     matters,
@@ -26,6 +29,7 @@ from records_contract import (
     relate,
     replies,
     review_row,
+    safe_xml,
     whole,
 )
 
@@ -33,6 +37,7 @@ __all__ = [
     "asked",
     "batches",
     "facts",
+    "file_marks",
     "internal",
     "limits",
     "matters",
@@ -40,5 +45,6 @@ __all__ = [
     "relate",
     "replies",
     "review_row",
+    "safe_xml",
     "whole",
 ]

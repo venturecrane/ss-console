@@ -11,8 +11,9 @@ Signature sources, in order:
 
 1. Hermes transport strings (pinned ``tools/mcp_tool.py`` at v2026.7.1
    @ 7c1a0295: "is not connected" / "transport is down" at :3358/:3375,
-   the ``"MCP call failed:"`` exception-wrap prefix). Re-verify these on
-   every Hermes pin bump.
+   the ``"MCP call failed:"`` exception-wrap prefix). Re-verified at v1.0.1
+   (3c5ed6d1), where they live in ``tools/mcp/handlers.py:100,128`` and
+   ``tools/mcp/errors.py:306``. Re-verify these on every Hermes pin bump.
 2. Our typed build-adapter clients (smokeball / msgraph-mail), which both
    format API failures as ``"<vendor> <method> <path> -> HTTP <status>: <body>"``
    and token-mint failures with the auth markers below. Anchored to those

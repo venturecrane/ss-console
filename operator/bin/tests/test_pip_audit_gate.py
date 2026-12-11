@@ -86,13 +86,13 @@ def offline(monkeypatch: pytest.MonkeyPatch):
 
 def test_an_unallowlisted_advisory_in_the_hermes_venv_fails_the_gate(offline, monkeypatch) -> None:
     # FALSIFIER: the pre-DP-1 gate never read Hermes' lock, so this returned 0.
-    offline.append(_finding("pyjwt", "2.13.0", "PYSEC-NEW-1", f"{gate.HERMES_LABEL}@bf0203a794a0"))
+    offline.append(_finding("pyjwt", "2.13.0", "PYSEC-NEW-1", f"{gate.HERMES_LABEL}@3c5ed6d19869"))
     monkeypatch.setattr(gate, "load_allowlist", lambda: {"PYSEC-OTHER": "triaged"})
     assert gate.main() == 1
 
 
 def test_an_allowlisted_advisory_in_the_hermes_venv_is_tolerated(offline, monkeypatch) -> None:
-    offline.append(_finding("pyjwt", "2.13.0", "PYSEC-NEW-1", f"{gate.HERMES_LABEL}@bf0203a794a0"))
+    offline.append(_finding("pyjwt", "2.13.0", "PYSEC-NEW-1", f"{gate.HERMES_LABEL}@3c5ed6d19869"))
     monkeypatch.setattr(gate, "load_allowlist", lambda: {"PYSEC-NEW-1": "triaged"})
     assert gate.main() == 0
 
@@ -102,7 +102,12 @@ def test_a_clean_hermes_venv_passes(offline, monkeypatch) -> None:
     assert gate.main() == 0
 
 
-def test_the_audited_set_is_hermes_export_with_the_overrides_applied(offline, monkeypatch) -> None:
+def test_the_audited_set_is_hermes_export_with_the_overrides_applied(offline, monkeypatch, tmp_path) -> None:
+    # The shipped override file is empty at v1.0.1, so a synthetic one proves
+    # an override reaches the audited set (and that the stale check passes it).
+    overrides_file = tmp_path / "hermes-security.txt"
+    overrides_file.write_text("brotlicffi==1.2.1.0 \\\n    --hash=sha256:" + "0" * 64 + "\n", encoding="utf-8")
+    monkeypatch.setattr(gate, "HERMES_OVERRIDES", overrides_file)
     seen: dict[str, str] = {}
 
     def capture(
@@ -116,8 +121,8 @@ def test_the_audited_set_is_hermes_export_with_the_overrides_applied(offline, mo
     monkeypatch.setattr(gate, "load_allowlist", dict)
     assert gate.main() == 0
     effective = gate.pins(seen["text"])
-    overrides = gate.pins((REQUIREMENTS / "hermes-security.txt").read_text(encoding="utf-8"))
-    assert overrides, "hermes-security.txt pins nothing"
+    overrides = gate.pins(overrides_file.read_text(encoding="utf-8"))
+    assert overrides == {"brotlicffi": "1.2.1.0"}
     for name, version in overrides.items():
         assert effective[name] == version, f"{name} audited at {effective[name]}, image installs {version}"
     assert effective["pyjwt"] == "2.13.0", "a package with no override is audited at Hermes' locked version"
@@ -145,7 +150,9 @@ def test_the_override_file_moves_only_near_zero_risk_packages() -> None:
     # Admission rule (hermes-security.in header): PyJWT and every fix that
     # changes an API Hermes calls is a Hermes promotion, not an override.
     overrides = gate.pins((REQUIREMENTS / "hermes-security.txt").read_text(encoding="utf-8"))
-    assert set(overrides) == {"brotlicffi", "oauthlib", "opentelemetry-api", "pyasn1", "tornado"}
+    # v1.0.1: Hermes' own lock carries every fix the v0.22.5 overrides made,
+    # so the file overrides nothing until the next advisory gives it a line.
+    assert set(overrides) == set()
 
 
 # --- The floor: a marker-skipped audit is not a clean audit (ss-console#3564) ---
@@ -213,18 +220,19 @@ _LIVE = os.environ.get("PIP_AUDIT_LIVE") == "1" and shutil.which("pip-audit") an
 
 
 @pytest.mark.skipif(not _LIVE, reason="needs PIP_AUDIT_LIVE=1, network, pip-audit and uv")
-def test_live_hermes_lock_at_the_pin_carries_the_advisory_the_override_closes(tmp_path: Path) -> None:
+def test_live_hermes_lock_at_the_pin_is_clean_wherever_nothing_overrides_it(tmp_path: Path) -> None:
+    """Every package hermes-security.txt does not override is audited at Hermes' locked
+    version, and none of those may carry an advisory: an override file that is empty
+    (v1.0.1) is honest only while Hermes' own lock is clean. FALSIFIER: at v0.22.5 the
+    bare lock carried brotlicffi's PYSEC-2026-4323, which this test would report."""
     sha, extras = gate.hermes_pin()
     export = gate.fetch_hermes_export(sha, extras, tmp_path)
-    bare = tmp_path / "bare.txt"
-    bare.write_text(export, encoding="utf-8")
-    before = {f["package"] for f in gate.audit(bare, label="bare", hashed=False)}
-    assert "brotlicffi" in before, before
     overrides = gate.pins((REQUIREMENTS / "hermes-security.txt").read_text(encoding="utf-8"))
+    # The effective set holds every unoverridden package at Hermes' locked
+    # version, so a clean effective audit is the claim in the docstring.
     effective = tmp_path / "effective.txt"
     effective.write_text(gate.apply_overrides(export, overrides), encoding="utf-8")
-    after = {f["package"] for f in gate.audit(effective, label="effective", hashed=False)}
-    assert "brotlicffi" not in after, after
+    assert gate.audit(effective, label="effective", hashed=False) == []
     assert len(gate.pins(export)) >= gate.HERMES_MIN_AUDITED
 
 

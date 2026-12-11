@@ -57,7 +57,7 @@ CLOCK = 1_700_000_000.0
 WAKE_SECRET = "host-matrix-wake-secret"
 SLUG = "example"
 
-LANES = ("medchron", "demand", "drafting", "library_setup", "litigation", "casefile", "negotiation", "records", "note")
+LANES = ("medchron", "demand", "drafting", "library_setup", "litigation", "negotiation", "records", "note")
 ENDINGS = (
     "delivered",
     "held",
@@ -407,7 +407,6 @@ def install_child(mp: Any, launches: Launches, seat: Seat) -> None:
 
 def _lane_modules() -> list[Any]:
     from jobs import (
-        casefile_lane,
         demand_lane,
         drafting_lane,
         library_setup_lane,
@@ -424,7 +423,6 @@ def _lane_modules() -> list[Any]:
         drafting_lane,
         library_setup_lane,
         litigation_lane,
-        casefile_lane,
         negotiation_lane,
         records_lane,
         note_lane,

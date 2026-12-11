@@ -26,6 +26,7 @@ DOCTYPE or ENTITY and caps each part's size.
 
 from __future__ import annotations
 
+import copy
 import io
 import re
 import zipfile
@@ -39,7 +40,7 @@ from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused
 from packs.law_ca.documents import format_check as fc
 from packs.law_ca.documents import format_numbering as fn
 from packs.law_ca.documents import format_strict as strict
-from packs.law_ca.documents import subkinds
+from packs.law_ca.documents import reference
 
 DOC = "word/document.xml"
 _W = fc.W
@@ -89,16 +90,67 @@ def apply(data: bytes, firm: fc.Firm, lib: strict.Library | None = None) -> byte
     root = fc.parse(raw)
     if raw is None or root is None:
         return data
-    styles = fc.styles_of(fc.parse(fc.part(parts, "word/styles.xml")))
+    styles = fc.of_file(parts, root)  # its numbered paragraphs' labels too, as the check reads them
+    across = _styles_across(parts, lib) if lib is not None else None
+    if across is not None:  # the firm's style definitions: a copied paragraph renders as the firm's does
+        styles = fc.of_file(parts, root, across[1])
     names = strict.prefixes(raw)
+    numbered = _numbered(root)
     lists = fn.Numbering.of(parts)
-    if not (strict.write(root, names, styles, lib, lists) if lib is not None else _format(root, styles, firm)):
+    wrote = strict.write(root, names, styles, lib, lists) if lib is not None else _format(root, styles, firm)
+    if not wrote and across is None:
+        return data
+    if any(p.find(f"{_W}pPr/{_W}numPr") is None for p in numbered):
+        # A Word-numbered label ("REQUEST FOR ADMISSION NO. 1:") lives in numbering.xml, not in the words, so
+        # the words check cannot see one lost. The writer never removes a paragraph's list number: the
+        # draft goes on as drafted and strict's rule holds it before anything is filed.
         return data
     xml = _serialized(raw, root, lib.names if lib is not None else {})
     if xml is None:
         return data
     more = _lists(parts, lists) if lists.changed else {}
+    if more is not None and across is not None:
+        more[strict.STYLES] = across[0]
     return data if more is None else _zipped(parts, {DOC: xml, **more}) or data
+
+
+def _styles_across(parts: zipfile.ZipFile, lib: strict.Library) -> tuple[bytes, ElementTree.Element] | None:
+    """The draft's styles part with the firm's definitions brought across (its defaults, and each of its styles
+    in place of the draft's of the same id, the rest added), as bytes and parsed; None when they are the same
+    already or either part cannot be read or written back exactly.
+
+    WHY (2026-12-10, proof 5 of #4523). strict.py's rule compares a paragraph's own properties, and the format
+    check its effective spacing: a body paragraph with no spacing of its own takes it from its style chain and
+    the file's defaults. The writer copied the firm's own properties exactly, and 13 response drafts still
+    rendered double spaced through the drafter's template, where the firm's single spacing came from the
+    firm's styles. A copied paragraph now renders through the firm's own definitions."""
+    raw = fc.part(parts, strict.STYLES)
+    mine, theirs = fc.parse(raw), fc.parse(lib.styles_xml)
+    if raw is None or mine is None or theirs is None:
+        return None
+    changed = False
+    for el in theirs:
+        if el.tag == f"{_W}docDefaults":
+            old = mine.find(f"{_W}docDefaults")
+            at = list(mine).index(old) if old is not None else 0
+            same = old is not None and ElementTree.tostring(old) == ElementTree.tostring(el)
+        elif el.tag == f"{_W}style":
+            sid = el.get(f"{_W}styleId")
+            old = next((s for s in mine.findall(f"{_W}style") if s.get(f"{_W}styleId") == sid), None)
+            at = list(mine).index(old) if old is not None else len(mine)
+            same = old is not None and ElementTree.tostring(old) == ElementTree.tostring(el)
+        else:
+            continue
+        if same:
+            continue
+        if old is not None:
+            mine.remove(old)
+        mine.insert(at, copy.deepcopy(el))
+        changed = True
+    if not changed:
+        return None
+    xml = _serialized(raw, mine, strict.prefixes(lib.styles_xml or b""))
+    return None if xml is None else (xml, mine)
 
 
 def _lists(parts: zipfile.ZipFile, lists: fn.Numbering) -> dict[str, bytes] | None:
@@ -120,35 +172,30 @@ def documents(
     docs: list[dict[str, Any]],
     read: Callable[[dict[str, Any]], bytes],
     keep: Callable[[str, bytes], Any],
-    examples: list[bytes],
+    refs: reference.References,
     most: int,
-    copied: bool = False,
 ) -> list[dict[str, Any]]:
     """Each made Word file with the firm's formatting written on, kept again under its own name; any other file,
-    one that could not be read, or one that comes out larger than ``most`` bytes, as it was. ``copied``: the
-    kind is held to strict.py's rule, so each paragraph is made a copy of the firm's own (format_strict)."""
-    pools = strict.Examples(examples) if copied and strict.readable(examples) else None
-    if not fc.firm_uses(examples).settled and pools is None:
-        return docs
+    one that could not be read, or one that comes out larger than ``most`` bytes, as it was. Each is written to
+    its own reference (reference.py, the one both checks read): for a kind held to strict.py's rule, each
+    paragraph made a copy of the firm's own (format_strict); else the format check's values by role."""
     out = []
     for doc in docs:
         data = read(doc) if str(doc.get("name", "")).lower().endswith(".docx") else b""
-        # What the format check settles from the examples of its own kind of set (subkinds.py).
-        firm = fc.firm_uses(subkinds.same_kind(data, examples)) if data else fc.firm_uses([])
-        # The examples of its own kind of set (format_strict.Examples); with none, the format check's writer.
-        lib = pools.library(data) if pools is not None and data else None
-        new = apply(data, firm, lib) if data else data
+        ref = refs.of(data) if data else None
+        new = apply(data, ref.firm, ref.lib) if ref is not None else data
         out.append({**doc, **dict(keep(str(doc["name"]), new))} if new != data and len(new) <= most else doc)
     return out
 
 
-def revised(data: bytes, lib: strict.Library | None) -> bytes | str:
-    """A revised set written as the firm's own paragraphs (``apply`` with ``lib``), or why it is held: a set is
-    revised with the same guarantee it was first filed with (documents/revise/flow.py). No ``lib``, as it was."""
-    if lib is None:
+def revised(data: bytes, ref: reference.Reference | None) -> bytes | str:
+    """A revised document written as the firm's own paragraphs to its reference (reference.py), or why it is
+    held: it is revised with the same guarantee it was first filed with (documents/revise/flow.py). A kind not
+    held to strict.py's rule, or a document with no example, as it was."""
+    if ref is None or ref.lib is None:
         return data
-    written = apply(data, fc.firm_uses([]), lib)
-    bad, _first = strict.offenders(written, lib.ref)
+    written = apply(data, ref.firm, ref.lib)
+    bad, _first = strict.offenders(written, ref.lib.ref)
     if bad:
         return "paragraphs unlike the firm's example: " + ", ".join(f"{n} {r}" for r, n in sorted(bad.items()))
     return written
@@ -227,6 +274,11 @@ def _underline(members: list[tuple[ElementTree.Element, fc.Para]], firm: fc.Firm
         for r in p.iter(f"{_W}r"):  # every run of the paragraph, as the check reads its words
             _child(_props(r, "rPr"), "u", R_ORDER).set(f"{_W}val", kind)
     return bool(hits)
+
+
+def _numbered(root: ElementTree.Element) -> list[ElementTree.Element]:
+    """The paragraphs that carry a list number: Word shows each one's number as a label."""
+    return [p for p in root.iter(f"{_W}p") if p.find(f"{_W}pPr/{_W}numPr") is not None]
 
 
 def _props(el: ElementTree.Element, tag: str) -> ElementTree.Element:

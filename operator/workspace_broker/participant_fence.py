@@ -89,7 +89,6 @@ JOB_KINDS = (
     "litigation_job",
     "negotiation_job",
     "note_job",
-    "casefile_job",
 )
 RULE_KIND = "rule"
 ANCHOR_KINDS = (*MESSAGE_KINDS, *JOB_KINDS, RULE_KIND)
@@ -103,8 +102,6 @@ _ANCHOR_FIELD = {
     "negotiation_job": "job_id",
     # An SMD note (note_verbs.py): its request email is the colleague's own.
     "note_job": "job_id",
-    # A Case File Manager job (casefile_verbs.py): its request email is the admin's own.
-    "casefile_job": "job_id",
     RULE_KIND: "proposal_id",
 }
 _ANCHOR_ID = re.compile(r"^[A-Za-z0-9=_.@<>+:-]{1,512}$")

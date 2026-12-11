@@ -5,7 +5,7 @@ file holding the subject, the parties, the date, the body and the attachments.
 Three places read them, and they read them here: ``read_document`` and the
 drafting record check (``extract.py``, the agent's in-turn reading), the job
 lanes' attachment index (``jobs/stages/msg.py``), and the job lanes' email text
-(``jobs/demand/pull.py``, which the litigation, negotiation and case file lanes
+(``jobs/demand/pull.py``, which the litigation and negotiation lanes
 reach through). Before 2026-11-24 the two job readers each opened the message
 themselves and ``read_document`` refused every .msg as "a legacy Office file
 ... needs manual review"; on one A&P matter that was 261 saved emails the

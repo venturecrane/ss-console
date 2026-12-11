@@ -6,8 +6,8 @@ byte for byte; one reader in document order is a later, reviewed step):
 
 * ``paragraphs-then-rows`` (:func:`docx_text`): every paragraph, blank ones
   included, then each table row as its cells joined with `` | ``, from the
-  file's bytes. The litigation lane, the case file manager and the
-  negotiation watch (an email's Word attachment included).
+  file's bytes. The litigation lane and the negotiation watch (an email's
+  Word attachment included).
 * ``nonblank-paragraphs-then-stripped-rows`` (:func:`record_docx_text`): the
   paragraphs that carry text, then each table row with its cells stripped,
   from a path. The chronology and demand.
