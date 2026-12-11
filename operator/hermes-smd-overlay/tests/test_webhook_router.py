@@ -697,6 +697,30 @@ def test_routes_on_valid_signed_timestamped_webhook(fake_ctx, monkeypatch, with_
     assert len(mod._D1_CLIENT.calls) == 2
 
 
+def test_routes_what_the_forwarders_send_and_keys_replay_on_the_signed_id(
+    fake_ctx, monkeypatch, with_customer_yaml
+):
+    # The gate, the poller and the replay tool sign the hop with Standard
+    # Webhooks (shared/forward_signature.py); the header-bearing path accepts it
+    # and takes the signed webhook-id as the replay key.
+    from shared import forward_signature
+
+    mod = _registered_router(fake_ctx, monkeypatch, with_customer_yaml, with_secret=True)
+    payload = dict(_MATCH_PAYLOAD)
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+    def forwarded() -> dict:
+        headers = forward_signature.forward_headers(raw, _SIGNING_SECRET, request_id="evt-std")
+        return {"payload": dict(payload), "raw_body": raw, "headers": headers}
+
+    result = mod.on_pre_gateway_dispatch(**forwarded())
+    assert result is not None and result["skill"] == "law-pi-intake-triage"
+    assert mod.on_pre_gateway_dispatch(**forwarded()) == _SKIP  # same id: a replay
+    tampered = forwarded()
+    tampered["headers"]["webhook-signature"] = "v1,AAAA"
+    assert mod.on_pre_gateway_dispatch(**tampered) == _SKIP
+
+
 # ---------------------------------------------------------------------------
 # verify.py unit tests
 # ---------------------------------------------------------------------------

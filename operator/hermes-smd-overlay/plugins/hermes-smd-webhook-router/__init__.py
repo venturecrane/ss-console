@@ -91,15 +91,12 @@ _SIGNING_SECRET: str | None = None
 # Per-process replay cache for event-ID de-duplication.
 _REPLAY = verify.ReplayCache()
 
-# Inbound header names carrying the provider signature material. Lower-cased
-# for case-insensitive lookup. Provider-specific; defaults are generic.
-# Hermes' generic HMAC V2 only (``"<timestamp>.<body>"``, timestamp header
-# required), what the gate and the poller send (shared/forward_signature.py).
-# Body-only V1 (``x-webhook-signature``) is refused: from v1.0 Hermes' own
-# adapter always rejects it (gateway/platforms/webhook.py), and a body-only MAC
-# never expires.
-_SIGNATURE_V2_HEADER = "x-webhook-signature-v2"
-_TIMESTAMP_HEADER = "x-webhook-timestamp"
+# The header-bearing path's signature schemes live in ``verify.verify_headers``:
+# Standard Webhooks (what the gate, the poller and the replay tool send,
+# shared/forward_signature.py) and Hermes' generic HMAC V2. Body-only V1
+# (``x-webhook-signature``) is refused, as Hermes' own adapter refuses it from
+# v1.0. The replay key is ``x-webhook-id``, else the signed ``webhook-id``,
+# else the payload's own event id.
 _EVENT_ID_HEADER = "x-webhook-id"
 
 
@@ -505,28 +502,27 @@ def _verification_failure(kwargs: dict[str, Any], payload: Any) -> str | None:
     headers = kwargs.get("headers")
     # Header-bearing invocation (legacy / tests): do the full signature check.
     # Header-less invocation is the real Hermes hook contract — the SMD gate
-    # (Svix) and Hermes' webhook adapter (HMAC V2 on the forward hop) BOTH verified the
+    # (Svix) and Hermes' webhook adapter (Standard Webhooks on the forward hop) BOTH verified the
     # delivery upstream before the MessageEvent was built, and the hook carries
     # no headers to re-verify. Trust that upstream verification and fall through
     # to replay-protection (which the payload's event_id still anchors). An
     # attacker cannot reach this hook without first clearing both upstream
     # verifiers, so this is not a bypass.
     if headers is not None:
-        signature = _header(headers, _SIGNATURE_V2_HEADER)
-        timestamp = _header(headers, _TIMESTAMP_HEADER)
-        raw_body = _raw_body_for(kwargs, payload)
         try:
-            verify.verify_signature(
+            verify.verify_headers(
                 secret=_SIGNING_SECRET,
-                raw_body=raw_body,
-                signature=signature,
-                # V2 only: a missing timestamp is "", refused as invalid.
-                timestamp=timestamp or "",
+                raw_body=_raw_body_for(kwargs, payload),
+                header=lambda name: _header(headers, name) or "",
             )
         except verify.WebhookVerificationError as exc:
             return f"signature verification failed: {exc}"
 
-    event_id = _header(headers, _EVENT_ID_HEADER) or _event_id_from_payload(payload)
+    event_id = (
+        _header(headers, _EVENT_ID_HEADER)
+        or _header(headers, verify.STANDARD_ID_HEADER)
+        or _event_id_from_payload(payload)
+    )
     if not event_id:
         return "missing event id required for replay protection"
     # An SMD re-wake (ADR 0102, shared.rewake_outcome) answers an email the seat

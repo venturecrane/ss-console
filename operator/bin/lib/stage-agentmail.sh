@@ -74,7 +74,7 @@ if authored_channel '^adapter=agentmail$|^backend=mcp:agentmail$'; then
   # <<< agentmail-webhook-secret-fence
   stage_secret_from_env WEBHOOK_SECRET_AGENTMAIL "${_AGENTMAIL_WH_SECRET}" "AgentMail Svix webhook signing secret (per-customer ${_AGENTMAIL_WH_KEY}; no global fallback)"
   # SMD_WEBHOOK_SIGNING_SECRET is what the Hermes-side router verifies the gate's
-  # forwarded signature with (HMAC V2 over "<timestamp>.<bytes>", overlay
+  # forwarded signature with (Standard Webhooks, overlay
   # shared/forward_signature.py). The gate re-signs its forward hop with the
   # ROUTE secret (webhook_gate.py: "same secret"), so the router's signing secret IS
   # the agentmail route secret — stage them equal, or inbound never routes to a skill.

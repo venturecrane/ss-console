@@ -8,7 +8,7 @@ This probe is a diagnostic, not a production plugin. It runs as-is.
 
 ## Hooks attached
 
-All six hooks the SMD overlay depends on, at Hermes pinned ref `rc.2-v1.0.1` (commit `3c5ed6d1986b795c27d8bbd06c4e038b803b95b5`), re-verified 2026-12-10 at the v1.0.1 promotion (before that 2026-10-27 at v0.22.5, ss-console#3564). Each hook's kwargs at v1.0.1 are a superset of the ones listed (v1.0 adds `turn_id`, `api_request_id` and `conversation_id` to the tool hooks). `docs/hook-surface.md` carries the full citations and the v2026.5.16 sites they replaced.
+All six hooks the SMD overlay depends on, at Hermes pinned ref `v1.0.1` (commit `1432f26bd6df5474ce36fb3c77acf4555de283c7`), re-verified 2026-12-10 at the v1.0.1 promotion (at the candidate rc.2-v1.0.1, then at the final tag) (before that 2026-10-27 at v0.22.5, ss-console#3564). Each hook's kwargs at v1.0.1 are a superset of the ones listed (v1.0 adds `turn_id`, `api_request_id` and `conversation_id` to the tool hooks). `docs/hook-surface.md` carries the full citations and the v2026.5.16 sites they replaced.
 
 | Hook | Firing site (Hermes v1.0.1) | Kwargs |
 |---|---|---|

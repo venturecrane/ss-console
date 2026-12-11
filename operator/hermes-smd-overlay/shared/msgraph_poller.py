@@ -335,16 +335,17 @@ def _post_forward(
     """POST a stamped webhook to the Hermes adapter loopback; return (status, body).
 
     Mirrors the gate's own forward (``_drive_agent_turn`` / ``_handle_handoff``):
-    the adapter's generic HMAC V2 over ``"<timestamp>.<bytes>"`` with the route
-    secret (``shared/forward_signature.py``), ``X-Request-ID`` = sha256 of the
-    Graph message id (the adapter's idempotency key). Raises on a transport
-    failure; the caller is exception-safe.
+    Standard Webhooks signing with the route secret (``shared/forward_signature.py``),
+    ``webhook-id`` = *request_id*, sha256 of the Graph message id. The adapter keys
+    the delivery on that signed id, so a retry re-signed at a later timestamp is
+    the same delivery. Raises on a transport failure; the caller is exception-safe.
 
     The body is surfaced because a 2xx alone does not mean the adapter took the
-    message: it answers HTTP 200 ``{"status":"duplicate"}`` when the request id is
-    in its 1h in-memory idempotency cache (hermes ``gateway/platforms/webhook.py``
-    ``_record_delivery_id``). The dead-letter replay must not read that as a
-    delivery (``shared/msgraph_replay.py``)."""
+    message: it answers HTTP 200 ``{"status":"duplicate"}`` when a delivery under
+    the same ``webhook-id`` is already committed (its durable admission ledger,
+    hermes ``gateway/platforms/webhook_ingress.py`` ``_webhook_retry``). The
+    dead-letter replay must not read that as a delivery
+    (``shared/msgraph_replay.py``)."""
     conn = http.client.HTTPConnection(_GATEWAY_HOST, _GATEWAY_PORT, timeout=_FORWARD_TIMEOUT_S)
     try:
         conn.request(
@@ -353,9 +354,9 @@ def _post_forward(
             body=body,
             headers={
                 "Content-Type": "application/json",
-                forward_signature.SIGNATURE_HEADER: signature,
+                forward_signature.ID_HEADER: request_id,
                 forward_signature.TIMESTAMP_HEADER: timestamp,
-                forward_signature.REQUEST_ID_HEADER: request_id,
+                forward_signature.SIGNATURE_HEADER: signature,
             },
         )
         resp = conn.getresponse()
@@ -371,10 +372,12 @@ def _default_forward(*, body: bytes, signature: str, timestamp: str, request_id:
     The poller deliberately keeps reading an adapter ``duplicate`` 200 as
     accepted. It forwards a message only while the message is unseen, and
     re-forwards only after a FAILED attempt, so a duplicate on that retry means
-    the adapter recorded the id on the earlier attempt, which in the adapter's
+    the adapter committed the id on the earlier attempt, which in the adapter's
     code happens immediately before it dispatches the turn and answers 202. The
-    usual cause is a lost 202; holding the cursor for the cache's hour would then
-    run the same turn twice."""
+    usual cause is a lost 202; holding the cursor would then hold the message
+    forever behind a delivery that already happened. The retry is re-signed with
+    a fresh timestamp, so this rests on the signed ``webhook-id`` being the
+    adapter's key (``shared/forward_signature.py``)."""
     status, _ = _post_forward(
         body=body, signature=signature, timestamp=timestamp, request_id=request_id
     )
@@ -721,13 +724,16 @@ class MsGraphPoller:
             },
             separators=(",", ":"),
         ).encode("utf-8")
-        timestamp, signature = forward_signature.sign_forward(body, self._signing_secret or "")
-        # X-Request-ID is the adapter's idempotency key. Hash rather than truncate:
+        # The request id (signed as ``webhook-id``) is the adapter's idempotency
+        # key. Hash rather than truncate:
         # Graph message ids are long base64 whose VARYING bytes are at the end, so
         # a [:64] prefix can collide across messages in one mailbox — and a
         # colliding key would dedupe a fresh message as a replay (silent loss, the
         # overlay#275 class). sha256 hex is exactly 64 chars and collision-free.
         request_id = hashlib.sha256(message_id.encode("utf-8")).hexdigest()
+        timestamp, signature = forward_signature.sign_forward(
+            body, self._signing_secret or "", request_id=request_id
+        )
         status = self._forward_fn(
             body=body, signature=signature, timestamp=timestamp, request_id=request_id
         )

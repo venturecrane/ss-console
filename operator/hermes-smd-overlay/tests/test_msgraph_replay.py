@@ -1,12 +1,13 @@
 """Tests for the dead-letter replay tool (shared/msgraph_replay.py, overlay#275).
 
 Pins the two load-bearing properties: byte-parity with the poller's own forward
-(same envelope bytes, the same HMAC V2 scheme under the route secret, same idempotency key — the replay enters the
+(same envelope bytes, the same Standard Webhooks scheme under the route secret, same idempotency key — the replay enters the
 model through the SAME fenced door as live mail), and file-lifecycle honesty
 (rename only on acceptance; anything else leaves the dead letter in place)."""
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -131,15 +132,20 @@ def test_envelope_byte_parity_with_the_pollers_forward(tmp_path):
     )
     assert replay_fwd.posts[0]["body"] == poller_fwd.posts[0]["body"]
     assert replay_fwd.posts[0]["request_id"] == poller_fwd.posts[0]["request_id"]
-    # The signature is the adapter's HMAC V2 over "<timestamp>.<bytes>", so it is
+    # The signature is Standard Webhooks over "<id>.<timestamp>.<bytes>", so it is
     # bound to each POST's own timestamp rather than byte-equal across the two
-    # forwards; parity is the body and the idempotency key, and the replay's own
-    # signature must verify for the timestamp it sent.
+    # forwards; parity is the body and the idempotency key (the signed id the
+    # adapter keys on), and the replay's own signature must verify for what it sent.
     replayed = replay_fwd.posts[0]
-    expected_sig = hmac.new(
-        _SECRET.encode(), replayed["timestamp"].encode() + b"." + replayed["body"], hashlib.sha256
-    ).hexdigest()
-    assert replayed["signature"] == expected_sig
+    signed = (
+        replayed["request_id"].encode()
+        + b"."
+        + replayed["timestamp"].encode()
+        + b"."
+        + replayed["body"]
+    )
+    digest = hmac.new(_SECRET.encode(), signed, hashlib.sha256).digest()
+    assert replayed["signature"] == "v1," + base64.b64encode(digest).decode()
 
 
 def test_replay_renames_on_acceptance(tmp_path):
@@ -185,10 +191,10 @@ def test_replay_refuses_bad_input(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# A 2xx is not a delivery: the Hermes adapter's idempotency cache answers
-# HTTP 200 {"status":"duplicate","delivery_id":...} (hermes
-# gateway/platforms/webhook.py, pinned v2026.9.14@345cd2b0, line ~611) and
-# starts NO turn. Before this fix the replay renamed the file to .replayed and
+# A 2xx is not a delivery: for a delivery already committed under the same
+# webhook-id the Hermes adapter answers HTTP 200
+# {"status":"duplicate","delivery_id":...} (gateway/platforms/webhook.py
+# ``_dispatch_agent_run`` at v1.0.1; first seen at v2026.9.14) and starts NO turn. Before this fix the replay renamed the file to .replayed and
 # exited 0 on that answer: a dropped replay reported as delivered.
 # ---------------------------------------------------------------------------
 
@@ -205,7 +211,9 @@ def _serve_once(status: int, payload: bytes):
     class _H(http.server.BaseHTTPRequestHandler):
         def do_POST(self):  # noqa: N802 — stdlib hook name
             length = int(self.headers.get("Content-Length") or 0)
-            seen.append({"path": self.path, "body": self.rfile.read(length)})
+            seen.append(
+                {"path": self.path, "body": self.rfile.read(length), "headers": dict(self.headers)}
+            )
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
@@ -239,8 +247,16 @@ def test_replay_duplicate_200_from_the_real_forward_is_not_a_delivery(
     assert rc == 1
     assert letter.exists()
     assert not letter.with_suffix(".json.replayed").exists()
-    assert "duplicate" in caplog.text and "NOT delivered" in caplog.text
-    assert "3600s" in caplog.text  # says when the cache entry expires
+    # Already delivered under this id (the earlier attempt may have committed with
+    # its answer lost): the message says so and steers to that session first.
+    assert "already delivered under this id" in caplog.text
+    assert "started no turn" in caplog.text and "before re-waking" in caplog.text
+    assert "NOT delivered" not in caplog.text
+    # The adapter keys the delivery on the signed webhook-id: the poller's id for
+    # this message, so a replay of mail that did get through answers duplicate.
+    rid = hashlib.sha256(b"m1").hexdigest()
+    assert seen[0]["headers"]["webhook-id"] == rid and rid in caplog.text
+    assert "X-Request-ID" not in seen[0]["headers"]
 
 
 def test_replay_duplicate_from_a_double_leaves_file(tmp_path):
