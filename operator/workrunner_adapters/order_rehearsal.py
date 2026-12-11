@@ -7,8 +7,10 @@
 
 The runner, the law pack's kind and the agent program (worker_cli.py) run as on the firm's workspace; the
 firm's system is a folder. ``listing`` is --index or every file under --src (records_rehearsal.listing);
-``file_text`` is a file's text layer (doc_pages.file_text; a .txt file as it is); ``matter_parties`` is
---parties, the matter's party records as ``{"parties": [{"name", "side": "client"|"other", "roles": [...]}]}``.
+``file_text`` is a file's text (doc_pages.file_text: a PDF's layer, a page with none as the seat's page store
+holds it, --page-store a saved copy of that store read only; a saved email's head and body; a .txt file as it
+is); ``matter_parties`` is --parties, the matter's party records as
+``{"parties": [{"name", "side": "client"|"other", "roles": [...]}]}``.
 Nothing is sent, filed or asked: the kind declares no effect.
 
 THE ANSWER KEY (--key) is the hand-finished sets for the request, written down before the run:
@@ -53,9 +55,12 @@ MASK = "PARTYNAME"
 class OrderDoorway:
     """The firm's system as a folder: the listing, a file's text, and the matter's party records."""
 
-    def __init__(self, *, matter: str, rows: list[dict[str, Any]], records: dict[str, Any], out: Path) -> None:
+    def __init__(self, *, matter: str, rows: list[dict[str, Any]], records: dict[str, Any], out: Path,
+                 store: Any = None) -> None:  # fmt: skip
         self.matter, self.out, self.records = matter, out, records
         self.rows = {str(r["id"]): r for r in rows}
+        #: Where a scanned page's reading comes from (doc_pages.transcribed): a saved store, else the seat's own.
+        self.store = store
 
     def _own(self, query: dict[str, Any]) -> None:
         if query.get("matter") != self.matter:
@@ -69,7 +74,8 @@ class OrderDoorway:
             return {"path": str(served)}
         if target == "file_text":
             path = Path(self.rows[str(query.get("file"))]["path"])
-            return {"path": str(doc_pages.file_text(path, self.out / "text", doc_pages.default_tools()))}
+            tools = doc_pages.default_tools()
+            return {"path": str(doc_pages.file_text(path, self.out / "text", tools, self.store))}
         if target == "matter_parties":
             return self.records
         raise KeyError(f"no read {target!r}")
@@ -190,6 +196,15 @@ def report(conn: Any, job_id: int, started: float, key: dict[str, Any] | None, b
     return line
 
 
+def _store(args: argparse.Namespace) -> Any:
+    """A saved copy of the seat's page store (--page-store), read only; None: the seat's own, if this is one."""
+    if not getattr(args, "page_store", None):
+        return None
+    from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
+
+    return page_store.PageStore(args.page_store, lane="drafting", read_only=True, log=lambda _m: None)
+
+
 def run(args: argparse.Namespace, pack_kinds: Path) -> dict[str, Any]:
     started = time.monotonic()
     out, state = Path(args.out), Path(args.state)
@@ -198,7 +213,7 @@ def run(args: argparse.Namespace, pack_kinds: Path) -> dict[str, Any]:
     rows = listing(Path(args.src), Path(args.index) if args.index else None)
     records = json.loads(Path(args.parties).read_text(encoding="utf-8")) if args.parties else {"parties": []}
     ports = standin_ports(state / "standins.db", clock=SystemClock())
-    ports.doorway = OrderDoorway(matter=args.matter, rows=rows, records=records, out=out)
+    ports.doorway = OrderDoorway(matter=args.matter, rows=rows, records=records, out=out, store=_store(args))
     ports.worker = CliWorker(args.worker_cmd)
     st = store.Store(state / "state.db")
     registry = Registry([pack_kinds])

@@ -194,6 +194,25 @@ class PageStore:
         self._claim(p, matter_id)
         return str(doc["text"])
 
+    def any_reading(self, sha: str | None, page: int) -> str | None:
+        """A finished reading of this page of these bytes, whichever lane's method read it (methods in name
+        order, the first one stored), or None. For a reader that pays for nothing and takes no claim: the
+        request planner's file text (workrunner_adapters/doc_pages ``transcribed``) reads the pleading a
+        litigation or drafting job already transcribed, and leaves the page blank when none did."""
+        if self.root is None or not _SHA.match(str(sha or "")):
+            return None
+        base = self.root / PAGES / str(sha)
+        found = sorted(base.glob(f"*/{int(page)}.json")) if base.is_dir() else []
+        for p in found:
+            doc = _read(p)
+            if isinstance(doc, dict) and not refused(doc.get("text")):
+                with self._lock:
+                    self.hits += 1
+                return str(doc["text"])
+        with self._lock:
+            self.misses += 1
+        return None
+
     def _claim(self, p: Path, matter_id: str) -> None:
         if self.read_only or self.quiet or self.root is None:
             return

@@ -10,10 +10,12 @@ is the order, scored against an answer key.
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import os
 import sys
 import tomllib
+from email.message import EmailMessage
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +24,8 @@ import pytest
 from packs.law_ca.work_order import job
 from records_contract import order
 from workrunner.core import declaration
-from workrunner_adapters import order_rehearsal, rehearse_job
+from workrunner_adapters import doc_pages, order_rehearsal, rehearse_job
+from workrunner_adapters.tests.chron_fakes import FakeTools, fake_pdf
 
 KIND = Path(__file__).resolve().parents[1] / "kinds" / "work_order"
 CONTRACT = Path(__file__).resolve().parents[3] / "connectors" / "_contract" / "records_contract"
@@ -105,6 +108,7 @@ elif "pleadings.json" in task:
 else:
     n = len(list(state.glob("read-*")))
     (state / f"read-{n}").write_text("\\n".join(sorted(p.name for p in inputs.iterdir())))
+    (state / f"brief-{n}").write_text(task)
     plan = json.loads(os.environ["FAKE_READS"])
     (out / "order_read.json").write_text(json.dumps(plan[min(n, len(plan) - 1)]))
 print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "total_cost_usd": 0.0}))
@@ -137,12 +141,16 @@ def _key(tmp: Path, *, beta_extra: str = "") -> Path:
 
 
 def _run(tmp: Path, reads: list[Any], *, ask: str = ASK, records: list[dict[str, Any]] | None = None,
-         key: Path | None = None, pick: list[str] | None = None) -> dict[str, Any]:  # fmt: skip
+         key: Path | None = None, pick: list[str] | None = None, files: dict[str, bytes] | None = None,
+         store: Path | None = None) -> dict[str, Any]:  # fmt: skip
     src = tmp / "src"
     (src / "Pleadings").mkdir(parents=True)
     (src / COMPLAINT).write_text(PAGE)
     (src / "Investigation").mkdir()
     (src / "Investigation" / "Police Report.txt").write_text("report")
+    for rel, data in (files or {}).items():
+        (src / rel).parent.mkdir(parents=True, exist_ok=True)
+        (src / rel).write_bytes(data)
     (tmp / "fake.py").write_text(FAKE)
     (tmp / "ask.txt").write_text(ask)
     (tmp / "fake-state").mkdir()
@@ -152,6 +160,8 @@ def _run(tmp: Path, reads: list[Any], *, ask: str = ASK, records: list[dict[str,
             "--worker-cmd", f"{sys.executable} {tmp / 'fake.py'} {tmp / 'fake-state'}", "--timeout-s", "60"]  # fmt: skip
     if key is not None:
         argv += ["--key", str(key)]
+    if store is not None:
+        argv += ["--page-store", str(store)]
     os.environ["FAKE_READS"], os.environ["FAKE_PICK"] = json.dumps(reads), json.dumps(pick or [COMPLAINT])
     try:
         return order_rehearsal.run(rehearse_job.build_parser().parse_args(argv), rehearse_job.PACK_KINDS)
@@ -235,3 +245,85 @@ def test_the_kind_declares_one_return_to_the_agent_its_stops_and_no_effect():
     assert set(order.HELD) <= set(raw["stops"]) and job.WORK_FAILED in raw["stops"]
     read = next(s for s in raw["step"] if s["id"] == "read")
     assert read["timeout_s"] >= (len(job.PICK_RUNS) + len(job.READ_RUNS)) * job.RUN_TIMEOUT_S
+
+
+# -- the three gaps of the 2026-12-11 run: a scanned complaint, an unfiled dismissal, a party's role ------------
+
+
+SCANNED = "Pleadings/First Amended Complaint.pdf"
+CAPTION = (
+    "OMEGA EXAMPLE, an individual, Plaintiff, v. ALPHA EXAMPLE CORP, a corporation; BETA EXAMPLE LLC; "
+    "GAMMA EXAMPLE DISTRICT, a public entity; and DOES 1 through 50, inclusive, Defendants."
+)
+
+
+def _scanned_store(tmp: Path) -> tuple[bytes, Path]:
+    """A complaint whose page 1 has no text layer, and the reading a litigation job already kept for it."""
+    data = fake_pdf("", "2. Defendant BETA EXAMPLE LLC was the driver of the van that struck Plaintiff.")
+    where = tmp / "page-store" / "pages" / hashlib.sha256(data).hexdigest() / "0123456789ab"
+    where.mkdir(parents=True)
+    (where / "1.json").write_text(json.dumps({"text": f"HANDWRITING: no\n{CAPTION}", "matter_ids": ["m-1"]}))
+    return data, tmp / "page-store"
+
+
+def _scanned_answer(**more: Any) -> dict[str, Any]:
+    cite = [{"name": n, "file_id": SCANNED, "page": 1, "quote": n} for n in THREE]
+    return _with(complaint={"file_id": SCANNED, "page": 1, "quote": "v. ALPHA EXAMPLE CORP, a corporation;"},
+                 defendants=cite, **more)  # fmt: skip
+
+
+def test_a_scanned_complaint_whose_transcription_names_the_defendants_yields_a_plan(tmp_path, monkeypatch):
+    """FALSIFIER: read the text layer alone and page 1 is blank, so every quote fails and the request holds."""
+    monkeypatch.setattr(doc_pages, "default_tools", FakeTools)
+    data, store = _scanned_store(tmp_path)
+    line = _run(tmp_path, [_scanned_answer()], files={SCANNED: data}, pick=[SCANNED], store=store)
+    assert line["ending"] == {"state": "finished", "help": None} and line["order"]["parties"] == 3
+
+
+def test_without_the_transcription_the_scanned_complaint_reads_blank_and_holds(tmp_path, monkeypatch):
+    monkeypatch.setattr(doc_pages, "default_tools", FakeTools)
+    data, _store = _scanned_store(tmp_path)
+    line = _run(tmp_path, [_scanned_answer()], files={SCANNED: data}, pick=[SCANNED])
+    assert line["ending"]["help"] == "order_check_failed" and "quote_not_found" in line["problems"]
+
+
+EMAIL = "Correspondence/Re Omega v Alpha.eml"
+
+
+def _email() -> bytes:
+    msg = EmailMessage()
+    msg["Subject"], msg["From"], msg["To"] = "Re: Omega v. Alpha", "defense@example.test", "firm@example.test"
+    msg.set_content("Attached is the request for dismissal of BETA EXAMPLE LLC, signed by both sides. "
+                    "We will file it once the settlement check clears.")  # fmt: skip
+    return bytes(msg)
+
+
+def test_a_dismissal_known_only_from_an_email_leaves_the_party_out_with_its_quote(tmp_path):
+    """FALSIFIER: open filed papers only and BETA, whose signed dismissal is unfiled, is served discovery."""
+    left = [{"name": "BETA EXAMPLE LLC", "reason": "dismissal_unfiled", "file_id": EMAIL, "page": 1,
+             "quote": "request for dismissal of BETA EXAMPLE LLC, signed by both sides"}]  # fmt: skip
+    line = _run(tmp_path, [_with(excluded=left)], files={EMAIL: _email()}, pick=[COMPLAINT, EMAIL])
+    assert line["ending"] == {"state": "finished", "help": None}
+    assert line["order"]["parties"] == 2 and line["order"]["excluded"] == ["dismissal_unfiled"]
+    assert line["order"]["opened"] == 2 and line["order"]["reply_lines"] == 2
+
+
+def test_the_read_is_told_the_kinds_roles_and_a_role_off_the_list_holds(tmp_path):
+    beta = {**_cite("BETA EXAMPLE LLC"), "role": {"value": "passenger", "file_id": COMPLAINT, "page": 1,
+                                                  "quote": "BETA EXAMPLE LLC"}}  # fmt: skip
+    line = _run(tmp_path, [_with(defendants=[_cite("ALPHA EXAMPLE CORP"), beta, _cite("GAMMA EXAMPLE DISTRICT")])])
+    assert line["ending"]["help"] == "order_check_failed" and line["problems"] == ["role_unknown"]
+    brief = (tmp_path / "fake-state" / "brief-0").read_text()
+    assert 'one of "driver" | "owner" | "employer"' in brief and "{roles}" not in brief
+
+
+def test_three_defendants_one_dismissed_by_a_filed_request_for_dismissal(tmp_path):
+    """A variation the fix was not built from: the dismissal is a filed paper, read beside the complaint."""
+    dismissal = "Pleadings/Request for Dismissal.txt"
+    filed = "REQUEST FOR DISMISSAL\nPlaintiff dismisses GAMMA EXAMPLE DISTRICT only, with prejudice. Entered."
+    left = [{"name": "GAMMA EXAMPLE DISTRICT", "reason": "dismissed", "file_id": dismissal, "page": 1,
+             "quote": "dismisses GAMMA EXAMPLE DISTRICT only"}]  # fmt: skip
+    answer = _with(excluded=left, dismissals=[{k: left[0][k] for k in ("file_id", "page", "quote")}])
+    line = _run(tmp_path, [answer], files={dismissal: filed.encode()}, pick=[COMPLAINT, dismissal])
+    assert line["ending"] == {"state": "finished", "help": None}
+    assert line["order"]["parties"] == 2 and line["order"]["excluded"] == ["dismissed"]

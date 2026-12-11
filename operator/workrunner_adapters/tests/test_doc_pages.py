@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
 import subprocess
+from email.message import EmailMessage
 from pathlib import Path
 
 import pytest
@@ -186,3 +188,46 @@ def test_the_same_pages_are_cut_once_and_a_full_volume_defers_the_step(
     monkeypatch.setattr(chron_pages, "ensure_room", full)
     with pytest.raises(WorkDeferred):
         door.read("cut_pages", {**query, "pages": [1]})
+
+
+# -- a scanned page as the seat's page store already read it; a saved email's text ------------------------------
+
+
+def stored(root: Path, data: bytes, page: int, text: str, method: str = "0123456789ab") -> None:
+    """A page reading where a lane's transcription keeps it (jobs/matter/store: pages/<sha>/<method>/<page>.json)."""
+    where = root / "pages" / hashlib.sha256(data).hexdigest() / method
+    where.mkdir(parents=True, exist_ok=True)
+    (where / f"{page}.json").write_text(json.dumps({"text": text, "matter_ids": ["m-1"]}))
+
+
+LAYER = "2. The second page has its own layer of text, long enough to be read as it is."
+
+
+def test_a_scanned_page_is_served_as_the_page_store_already_read_it(tmp_path: Path) -> None:
+    """FALSIFIER: serve the text layer alone and a scanned complaint reads blank, so no defendant is quoted."""
+    from jobs.matter import store as page_store  # the jobs runner, as the seat's driver runs it
+
+    caption = "OMEGA EXAMPLE, Plaintiff, v. ALPHA EXAMPLE CORP; BETA EXAMPLE LLC, Defendants."
+    data = fake_pdf("", LAYER, "")
+    pdf = tmp_path / "Complaint.pdf"
+    pdf.write_bytes(data)
+    root = tmp_path / "store"
+    stored(root, data, 1, f"HANDWRITING: no\n{caption}")
+    stored(root, data, 2, "a reading never asked for: the layer stands")
+    stored(root, data, 3, "[page transcription failed]")  # a failure is never text
+    held = page_store.PageStore(root, lane="drafting", read_only=True, log=lambda _m: None)
+    got = Path(doc_pages.file_text(pdf, tmp_path / "text", FakeTools(), held)).read_text().split("\f")
+    assert got == [caption, LAYER, ""]
+    off = page_store.PageStore(None, lane="drafting", read_only=True)
+    assert Path(doc_pages.file_text(pdf, tmp_path / "off", FakeTools(), off)).read_text().split("\f") == ["", LAYER, ""]
+
+
+def test_a_saved_email_is_served_as_its_head_and_body(tmp_path: Path) -> None:
+    msg = EmailMessage()
+    msg["Subject"], msg["From"], msg["To"] = "Re: Example v. Alpha", "defense@example.test", "firm@example.test"
+    msg.set_content("Attached is the signed request for dismissal of BETA EXAMPLE LLC. We will file it Monday.")
+    path = tmp_path / "e1 Re Example.eml"
+    path.write_bytes(bytes(msg))
+    text = Path(doc_pages.file_text(path, tmp_path / "t", FakeTools())).read_text()
+    assert text.startswith("Email: Re: Example v. Alpha\nFrom: defense@example.test")
+    assert "signed request for dismissal of BETA EXAMPLE LLC" in text and "\f" not in text

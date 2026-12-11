@@ -66,6 +66,22 @@ def test_a_store_this_process_cannot_read_is_a_miss_not_a_crash(store_dir: Path)
         locked_dir.chmod(0o700)
 
 
+def test_any_reading_serves_a_finished_page_whichever_lane_read_it_and_claims_nothing(store_dir: Path) -> None:
+    """The request planner's read (workrunner_adapters/doc_pages ``transcribed``): it pays for nothing, so any
+    lane's finished reading of the page is its text; a failure, another page or another file is none."""
+    s = store_mod.from_env("litigation", log=lambda m: None)
+    s.put(SHA, 1, _mv(), "PAGE ONE", M1, stop_reason=END)
+    s.put(SHA, 2, paid.method(policy.DRAFTING, "claude-sonnet-5").version, "PAGE TWO", M1, stop_reason=END)
+    reader = store_mod.PageStore(store_dir, lane="drafting", read_only=True, log=lambda m: None)
+    assert reader.any_reading(SHA, 1) == "PAGE ONE" and reader.any_reading(SHA, 2) == "PAGE TWO"
+    assert reader.any_reading(SHA, 3) is None and reader.any_reading(SHA2, 1) is None
+    assert reader.any_reading("../" + SHA, 1) is None  # FALSIFIER: never a path outside the store
+    (store_dir / "pages" / SHA / _mv() / "4.json").write_text(json.dumps({"text": "[page transcription failed]"}))
+    assert reader.any_reading(SHA, 4) is None
+    doc = json.loads((store_dir / "pages" / SHA / _mv() / "1.json").read_text())
+    assert doc["matter_ids"] == [M1] and store_mod.PageStore(None, lane="drafting").any_reading(SHA, 1) is None
+
+
 def test_another_file_page_or_method_is_a_miss(store_dir: Path) -> None:
     s = store_mod.from_env("litigation", log=lambda m: None)
     s.put(SHA, 1, _mv(), "PAGE ONE", M1, stop_reason=END)

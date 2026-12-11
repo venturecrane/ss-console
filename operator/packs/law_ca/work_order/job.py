@@ -8,10 +8,13 @@ Steps (kind.toml declares them):
 1. ``index`` (code, unpaid): the matter's listing, its party records (other side and client) and the
    request's own words (subject and new text, quoted history cut off), kept for the read.
 2. ``read`` (agent), two runs:
-   * ``pick``: from the listing, which of the matter's filed papers tell who the defendants are (at most
-     :data:`MAX_OPEN`, each an id of the listing);
-   * ``read``: those papers' text, which code fetched and pinned by sha256, with the request and the records;
-     it returns the structured answer (records_contract.order ``ANSWER_KEYS``).
+   * ``pick``: from the listing, which of the matter's filed papers, and which of its saved emails (a
+     dismissal signed and not yet filed is known only from one), tell who the defendants are (at most
+     :data:`MAX_OPEN` in all, each an id of the listing);
+   * ``read``: those files' text, which code fetched and pinned by sha256 (doc_pages ``file_text``: a scanned
+     page as the seat's page store already transcribed it, an email's head and body), with the request and
+     the records; it returns the structured answer (records_contract.order ``ANSWER_KEYS``), each planned
+     party's role from :data:`ROLES` when the papers state it.
    Code checks the answer (``order.build``): a failed check is the stop ``order_check_failed``, which the
    runner's second agent may send back to the read once (kind.toml ``second = true``, ``second_rounds = 1``),
    and then holds; an unsure answer or too many lines holds. A passing answer is the order, kept as
@@ -30,7 +33,9 @@ from packs.law_ca.documents import propounded, second_look
 from records_contract import matters, order
 from workrunner.api import CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
-BRIEFS = "v1"
+#: v2 (2026-12-11): the pick may choose the matter's saved emails, the read may leave a party out on a dismissal
+#: signed and not yet filed, and may give a party's role from ``ROLES``.
+BRIEFS = "v2"
 BRIEF_DIR = Path(__file__).resolve().parent / "briefs"
 WORK_FAILED = "work_failed"
 PICK, ANSWER = "pleadings.json", "order_read.json"
@@ -45,6 +50,10 @@ READ_CEILING_MICROS = 3_000_000
 RUN_TIMEOUT_S = 1800
 #: The kinds an order is made for, and the set types each makes.
 SET_TYPES = {"discovery_set": propounded.SETS}
+#: The roles a planned party may carry, per kind, each with a quote from the papers (records_contract.order
+#: ``_roles``): the driver of the vehicle, its owner, or the employer of either. A closed list: any other is
+#: refused, and a role the papers do not settle is left out or said unsure.
+ROLES = {"discovery_set": ("driver", "owner", "employer")}
 
 
 class Unusable(ValueError):
@@ -129,16 +138,18 @@ def read_step(ctx: Ctx) -> Outcome:
     if isinstance(got, str):
         return NeedHelp(WORK_FAILED, tried=got)
     texts, opened = _opened(ctx, str(given["matter"]), got[0])
-    brief = second_look.with_note(common.brief("read", planned["briefs"], BRIEF_DIR, BRIEFS), ctx.second_note())
+    kind = str(given["kind"])
+    roles = " | ".join(json.dumps(r) for r in ROLES.get(kind, ())) or "none"
+    read_brief = common.brief("read", planned["briefs"], BRIEF_DIR, BRIEFS).replace("{roles}", roles)
+    brief = second_look.with_note(read_brief, ctx.second_note())
     reads = [*base, common.ref(planned["records_ref"], "records.json"), *opened]
     answer = _usable(ctx, READ_RUNS, brief, reads, READ_CEILING_MICROS, _answer)
     if isinstance(answer, str):
         return NeedHelp(WORK_FAILED, tried=answer)
-    kind = str(given["kind"])
     facts = order.Facts(
         request=planned["request"], pages=texts["pages"], sha256=texts["sha256"],
         record=tuple(planned["records"]["other"]), clients=tuple(planned["records"]["client"]),
-        set_types=tuple(SET_TYPES.get(kind, ())), max_lines=MAX_LINES,
+        set_types=tuple(SET_TYPES.get(kind, ())), max_lines=MAX_LINES, roles=tuple(ROLES.get(kind, ())),
     )  # fmt: skip
     req = order.Request(ref=str(given.get("request_ref") or ""), text_sha256=planned["request_sha256"], kind=kind,
                         matter=str(given["matter"]))  # fmt: skip
@@ -181,6 +192,7 @@ __all__ = [
     "MAX_OPEN",
     "PICK_RUNS",
     "READ_RUNS",
+    "ROLES",
     "SET_TYPES",
     "check_step",
     "index_step",
