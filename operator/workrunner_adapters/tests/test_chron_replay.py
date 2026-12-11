@@ -122,3 +122,19 @@ def test_an_agent_session_is_served_only_the_old_run_of_the_same_request(tmp_pat
     with pytest.raises(RP.Unreplayable):
         worker.run("1:1:write:form:" + "ef" * 8, {"out_dir": str(out)})
     assert worker.unreplayable == ["form"]
+
+
+def test_the_listing_names_each_chronology_home_with_its_recorded_runs_and_nothing_else(tmp_path: Path) -> None:
+    home = tmp_path / "homes" / "01JOBCHRON"
+    (home / "state" / "c1").mkdir(parents=True)
+    old = Old(tmp_path)
+    old.run("sort:0", {"brief": "b", "reads": []}, {"sort.json": b"{}"})
+    old.conn.close()
+    (old.dir / "state.db").rename(home / "state" / "c1" / "state.db")
+    (home / "envelope.json").write_text(json.dumps({"units": [{"unit": "c1", "client_name": "Robin Example"}]}))
+    (home / ".DELIVERED").write_text("2026-12-09\n")
+    (tmp_path / "homes" / "01JOBDRAFT").mkdir()
+    (tmp_path / "homes" / "01JOBDRAFT" / "envelope.json").write_text(json.dumps({"kind": "discovery"}))
+    listed = RP.listing(tmp_path / "homes")
+    assert listed == [{"job": "01JOBCHRON", "delivered": "2026-12-09", "update": False, "recorded_runs": {"c1": 1}}]
+    assert "Robin" not in json.dumps(listed), "ids and counts only"
