@@ -7,6 +7,11 @@ review row and send it through its own, stale plugin instance: the review the te
 sent where the test looked (``test_lane_a_searched_turn_with_no_files_still_waits_for_review``: 0 sent).
 A unit test drives a sweep itself (``_review_once``, ``run_sweep_once``); ``load_plugin`` gives every
 loaded reply plugin a sweeper start that starts nothing.
+
+The establishment plugin's rule-lapse sweeper is the same class (CI 2026-12-11 on #4512, #4546 and
+#4552): ``register`` started it, and every 30 seconds it sent ``establish_install_check`` and
+``establish_pending`` to whichever test's fake broker was installed at the time, so a later test's
+"nothing reached the broker" check failed on a request it never made.
 """
 
 from __future__ import annotations
@@ -17,12 +22,8 @@ from shared import matter_file_review as rev
 from tests.conftest import load_plugin
 
 
-def _sweepers() -> set[int | None]:
-    return {
-        t.ident
-        for t in threading.enumerate()
-        if t.name == "smd-held-reply-sweeper" and t.is_alive()
-    }
+def _sweepers(name: str = "smd-held-reply-sweeper") -> set[int | None]:
+    return {t.ident for t in threading.enumerate() if t.name == name and t.is_alive()}
 
 
 def test_a_loaded_reply_plugin_starts_no_live_sweeper_thread(monkeypatch, tmp_path) -> None:
@@ -33,3 +34,22 @@ def test_a_loaded_reply_plugin_starts_no_live_sweeper_thread(monkeypatch, tmp_pa
     monkeypatch.setattr(mod, "_SWEEPER", None, raising=False)
     mod._start_held_release()
     assert _sweepers() - before == set()
+
+
+class _Ctx:
+    def register_tool(self, **_kw) -> None:
+        pass
+
+    def register_hook(self, *_a) -> None:
+        pass
+
+
+def test_a_registered_establishment_plugin_starts_no_live_lapse_sweeper() -> None:
+    """``register`` asks for the rule-lapse sweeper; under ``load_plugin`` none starts, and the
+    start it was given says so."""
+    before = _sweepers("smd-rule-lapse-sweeper")
+    mod = load_plugin("hermes-smd-establishment")
+    mod.register(_Ctx())
+    assert _sweepers("smd-rule-lapse-sweeper") - before == set()
+    handle = mod.start_lapse_sweeper()
+    assert handle is not None and not handle.is_alive()
