@@ -144,12 +144,14 @@ def inputs(d: Any, job_id: str, *, seat_factory: Callable[[], Any] | None = None
     if seat_factory is None:
         from ..seat import open_seat
 
-        seat_factory = lambda: open_seat(seat_config.slug(on_missing="empty") or "")  # noqa: E731
+        seat = open_seat(str(d.customer_slug or ""))  # the lane's own seat, as its run opens it
+    else:
+        seat = seat_factory()
     roster_file = roster_mod.roster_dir() / roster_mod.FILE_NAME
     return {
         "ok": True,
         "job_id": job_id,
-        "facts": facts_mod.read(seat_factory(), matter_id),
+        "facts": facts_mod.read(seat, matter_id),
         "firm": _files_of(Path(root)),
         "roster": roster_file.read_text(encoding="utf-8") if roster_file.is_file() else None,
         "limits": limits(d, job_id, firm),

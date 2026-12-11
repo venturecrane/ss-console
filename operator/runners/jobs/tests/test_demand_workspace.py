@@ -13,7 +13,7 @@ import sqlite3
 import pytest
 
 from demand_testkit import make_inputs
-from test_demand_deliver_by_smd import ADMIN, FOLDER, GATEWAY_PID, AGENT_UID, _MatterSeat, _envelope, seat  # noqa: F401
+from test_demand_deliver_by_smd import ADMIN, FOLDER, GATEWAY_PID, AGENT_UID, _MatterSeat, _envelope, seat  # noqa: F401 - pytest finds the imported fixture by name
 
 from jobs.demand import cost_approval, deliver_by_smd as dbs, workspace_job as wj
 from jobs.hand_delivery import Refused
