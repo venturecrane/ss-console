@@ -451,3 +451,31 @@ def test_a_demand_that_stopped_on_an_admitted_code_is_handed_over(tmp_path, proo
     d_call(broker, "demand_job_record", uid=0, job_id=job, state="failed", fields={"reason": "no_verdict: x"})
     (row,) = smd_owed.open_items(db)["owed"]
     assert (row["kind"], row["taker"], row["refusal_code"]) == (handover.KIND_DEMAND_STOPPED, "workspace", "no_verdict")
+
+
+def test_a_hand_over_rows_deadline_is_exact_however_far_the_clock_moves_between_reads(
+    ledger, proofs, monkeypatch
+) -> None:
+    """FALSIFIER: stamp ``created_at`` and ``deadline_at`` from two clock reads again and this fails,
+    because every read of this clock moves it on a full second (the CI flake moved it a millisecond)."""
+    start = datetime(2026, 12, 10, 18, 0, 0, tzinfo=timezone.utc)
+    reads = {"n": 0}
+
+    class _Ticking(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            reads["n"] += 1
+            return start + timedelta(seconds=reads["n"])
+
+    from workspace_broker import audit_ledger
+
+    for module in (smd_owed, handover, audit_ledger):
+        monkeypatch.setattr(module, "datetime", _Ticking, raising=False)
+    db, append, _pages = ledger
+    proofs("change_to_filed")
+    assert _refuse(db, append) is True
+    (row,) = _rows(db)
+    opened = datetime.strptime(row["created_at"], "%Y-%m-%dT%H:%M:%S.%fZ")
+    due = datetime.strptime(row["deadline_at"], "%Y-%m-%dT%H:%M:%S.%fZ")
+    assert reads["n"] >= 1
+    assert due - opened == handover.DEADLINE
