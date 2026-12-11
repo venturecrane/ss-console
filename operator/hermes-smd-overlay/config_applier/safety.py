@@ -261,6 +261,10 @@ _LIVE_WRITABLE_PREFIXES: tuple[str, ...] = (
     # non-writable path rejects the WHOLE diff (the 2026-07-14 grain bug), so an
     # admins edit bundled with any other live change would silently block both.
     "scope.admins",
+    # Who a new-message SMD note may reach (the broker's note_recipients.py),
+    # read live by the broker on every note preview, send and fence check, so a
+    # change applies on the next note with no restart, like the two above.
+    "scope.note_recipients",
     "escalation",
     "webhook_triggers",
     # Persona skill enablement is live-writable. The array index segment
