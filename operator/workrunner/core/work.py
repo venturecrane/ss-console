@@ -452,6 +452,15 @@ def _inside(folder: Path, name: str) -> Path:
     return folder.joinpath(*parts)
 
 
+def _budget(rt: Runtime, run: StepRun, request: dict[str, Any], reserved: int) -> int:
+    """The run's own spending bound, for its program's budget flag: the step's ceiling when it gives one, else
+    what was reserved, else (an unmetered worker reserves nothing) the job's room. Never 0 for a run that may
+    work: an unmetered run is settled at 0, but it is still bounded as before."""
+    if "max_cost_micros" in request:
+        return int(request["max_cost_micros"])
+    return reserved if reserved > 0 else spend.room(rt, run)
+
+
 def _run(rt: Runtime, run: StepRun, idem_key: str, request: dict[str, Any], reserved: int) -> ModelReply:
     folder = _folder(rt, run, idem_key)
     try:
@@ -469,7 +478,11 @@ def _run_in(
         "brief": str(request["brief"]),
         "inputs_dir": str(folder / "inputs"),
         "out_dir": str(folder / "out"),
-        "limits": {"max_cost_micros": reserved, "timeout_s": int(request["timeout_s"])},
+        "limits": {
+            "max_cost_micros": reserved,
+            "timeout_s": int(request["timeout_s"]),
+            "budget_micros": _budget(rt, run, request, reserved),
+        },
     }
     reply = rt.ports.worker.run(idem_key, task)
     # A run that came back is paid for and is settled whatever its files are: one that cannot be kept

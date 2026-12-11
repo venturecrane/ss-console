@@ -23,6 +23,7 @@ __all__ = [
     "Span",
     "Table",
     "TableError",
+    "cell_with",
     "cells_of",
     "find",
     "make_row",
@@ -71,7 +72,7 @@ def find(xml: str, columns: list[str]) -> Table:
     raise TableError("no table in the document has the header row " + repr(want))
 
 
-def _cell(cell_xml: str, text: str) -> str:
+def cell_with(cell_xml: str, text: str) -> str:
     """A copy of a cell with ``text`` as its words: its properties, its first paragraph's and run's kept."""
     open_end = cell_xml.index(">") + 1
     tc_pr = first(cell_xml, "w:tcPr")
@@ -92,7 +93,7 @@ def make_row(template: str, cells: list[str]) -> str:
         raise TableError(f"the row to copy has {len(found)} cells, the new row {len(cells)}")
     head = template[: found[0].start]
     tail = template[found[-1].end :]
-    middle = "".join(_cell(template[c.start : c.end], text) for c, text in zip(found, cells, strict=True))
+    middle = "".join(cell_with(template[c.start : c.end], text) for c, text in zip(found, cells, strict=True))
     return head + middle + tail
 
 

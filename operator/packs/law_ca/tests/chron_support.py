@@ -164,7 +164,17 @@ def visit_answer(call_key: str, kept: dict[str, bytes]) -> dict[str, Any] | None
         return {"measure.json": measure_answer(kept, facts_answer)}
     if call_key.startswith("compose"):
         return {"chronology.docx": compose_answer(kept)}
+    if call_key == "group":
+        return {"groups.json": group_answer(kept)}
     return None
+
+
+def group_answer(kept: dict[str, bytes]) -> dict[str, Any]:
+    """The grouping run's answer: the providers as code's first pass had them, with no further evidence."""
+    by: dict[str, list[dict[str, Any]]] = {}
+    for f in json.loads(kept["groups_in.json"])["files"]:
+        by.setdefault(f["provider_now"], []).append({"file": f["file"], "printed_name": f["provider_now"]})
+    return {"groups": [{"name": n, "files": fs} for n, fs in by.items()]}
 
 
 def gap_paragraph(text: str) -> str:
@@ -461,7 +471,8 @@ class Ctx:
             return {"path": str(seen if seen.is_file() else folder / f"page-{query['page']:02d}.txt")}
         if target == "cut_pages":
             out = self.tmp / f"cut-{len(self.reads)}.pdf"
-            out.write_bytes(b"%PDF " + json.dumps(query, sort_keys=True).encode() + b"x" * 50 * len(query["pages"]))
+            count = sum(len(p["pages"]) for p in query.get("pieces") or [query])  # one file's pages, or several
+            out.write_bytes(b"%PDF " + json.dumps(query, sort_keys=True).encode() + b"x" * 50 * count)
             return {"path": str(out)}
         raise KeyError(target)
 

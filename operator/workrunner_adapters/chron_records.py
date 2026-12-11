@@ -68,6 +68,8 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import Any, Protocol
 
+from records_contract import exhibits as EX
+
 MANIFEST = "manifest.json"
 #: Where each laid-out file is on disk, by its file id: what the cut and the render read. Not the kind's.
 INDEX = ".index.json"
@@ -548,14 +550,17 @@ def lay_out(
 
     ``not_pulled``: the files the pull could not fetch, ``{"name", "why"}`` (seat_calls ``pull_matter``),
     listed unread under the pull's code. ``own``: the file ids of the job's own earlier delivery (an update's
-    chronology folder), listed by name under ``own_delivery``: neither records nor files not read.
+    chronology folder), listed by name under ``own_delivery``: neither records nor files not read. A file named
+    like an exhibit (``Exhibit N - ...``) is listed there too, on every run.
     """
     out.mkdir(parents=True, exist_ok=True)
     lay = _Layout(out, tools)
     for path in sorted(p for p in matter.iterdir() if p.is_file() and not p.name.startswith((".", "_"))):
         file_id, name = (ids or split_id)(path.name)
         ext = path.suffix.lower()
-        if file_id in (own or set()):
+        # A chronology's own delivery is never a record: the ids the sitting named, and on every run a file named
+        # like an exhibit (records_contract.exhibits), whatever folder it was filed in.
+        if file_id in (own or set()) or EX.number_of(name) is not None:
             lay.own.append({"file": name, "file_id": file_id})
         elif ext in (PDF, *IMAGES):
             lay.record(path, name, file_id)

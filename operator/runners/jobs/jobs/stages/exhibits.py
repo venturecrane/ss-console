@@ -34,6 +34,8 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any
 
+from records_contract import exhibits as EX
+
 from . import exhibit_rebuild as RB
 from .base import StageRun, read_json, read_jsonl
 from .group import PLACEHOLDER, Canon, index_rows, lane_name
@@ -145,13 +147,7 @@ def _pages_of(path: str, ext: str, text_path: str | None) -> tuple[list[Any], bo
     raise ValueError("; ".join(errors) or f"no pages and no extracted text for a {ext or 'extensionless'} file")
 
 
-BILL = re.compile(r"(?i)\bbill|ledger|invoice|statement|charges\b")
-CERT = re.compile(r"(?i)certif")
 EXHIBIT_FILE = re.compile(r"Exhibit \d+ - .*\.pdf(\.orig|\.stripped)?$")
-
-
-def us(d: str) -> str:
-    return f"{d[5:7]}-{d[8:10]}-{d[0:4]}" if d and d[0] != "9" else ""
 
 
 def _clear_stale(out: Path) -> None:
@@ -227,7 +223,7 @@ def _add_files(
 
 #: The title of the exhibit that holds cited records no rule could attribute.
 #: Neither a provider nor the review's placeholder wording; disclosed by name.
-UNATTRIBUTED = "Unattributed Records"
+UNATTRIBUTED = EX.UNATTRIBUTED
 
 
 def _citing_providers(src_text: str) -> dict[int, list[tuple[str, str]]]:
@@ -311,10 +307,7 @@ def _live_groups(
 
 
 def _record_type(entries: list[dict[str, Any]]) -> str:
-    names = " ".join(e["file"] for e in entries)
-    if CERT.search(names):
-        return "Certified Medical Records"
-    return "Medical Records & Bills" if BILL.search(names) else "Medical Records"
+    return EX.record_type(e["file"] for e in entries)
 
 
 def run(sr: StageRun) -> int:
@@ -362,12 +355,9 @@ def run(sr: StageRun) -> int:
             n -= 1
             continue
         rt = _record_type(entries)
-        ud = sorted({dt for _f, name, _o, _x in gfiles for dt in idx_dates.get(name, [])})
-        span = us(ud[0]) if ud else us(g["first"])
-        if len(ud) > 1 and ud[-1] != ud[0]:
-            span += f" - {us(ud[-1])}"
-        title = f"Exhibit {n} - {g['provider']} - {span} ({rt})"
-        with (out / (re.sub(r"[/:]", "-", title) + ".pdf")).open("wb") as fh:
+        span = EX.span((dt for _f, name, _o, _x in gfiles for dt in idx_dates.get(name, [])), g["first"])
+        title = EX.title(n, g["provider"], span, rt)
+        with (out / EX.file_name(title)).open("wb") as fh:
             w.write(fh)
         page_map.append(
             {

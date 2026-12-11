@@ -196,6 +196,8 @@ export const AUDIT_ACTION_TYPES = [
   'MEDCHRON_JOB_RELEASED',
   'MEDCHRON_JOB_PROGRESS',
   'MEDCHRON_JOB_LANE_HELD',
+  // 2026-12-10: files SMD added by hand to a delivered chronology (its missing exhibits).
+  'MEDCHRON_DELIVERY_ADDED',
   // SMD's root-only coverage bookkeeping for a chronology.
   'MEDCHRON_COVERAGE_BACKFILLED',
   'MEDCHRON_UNITS_BACKFILLED',

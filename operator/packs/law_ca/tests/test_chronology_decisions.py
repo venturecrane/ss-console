@@ -86,12 +86,15 @@ def test_an_allowance_already_past_asks_unless_smds_approval_covers_the_pages(
 
 
 def test_the_file_result_lists_each_exhibit_with_its_pages(tmp_path: Path) -> None:
+    # One exhibit per provider, every page of each of its cited files, in the firm's title (2026-12-10).
     ctx = s.Ctx(tmp_path)
     s.run(ctx)
+    ortho, imaging = "Saguaro_Valley_Ortho_Notes.pdf", "Saguaro_Valley_Imaging.pdf"
     assert ctx.results["file"]["exhibits"][0] == {
-        "name": "Exhibit 1 - Saguaro_Valley_Ortho_Notes.pdf",
-        "file": "Saguaro_Valley_Ortho_Notes.pdf",
-        "pages": [1, 2, 3],
+        "name": "Exhibit 1 - Saguaro Valley Orthopedics - 03-04-2025 - 04-16-2025 (Medical Records).pdf",
+        "file": ortho,
+        "files": [ortho, imaging],
+        "pages": [*([ortho, p] for p in (1, 2, 3, 4)), [imaging, 1], [imaging, 2]],
     }
 
 
@@ -395,12 +398,15 @@ def test_an_exhibit_over_the_keep_ceiling_is_split_and_a_single_page_over_it_is_
 ) -> None:
     ctx = s.Ctx(tmp_path)
     s.run(ctx, until="cite")
-    monkeypatch.setattr(exhibits, "MAX_KEPT_BYTES", 200)  # a cut of 3 pages is over; one of 1 or 2 is not
-    got = exhibits.make(ctx, "FX-0412", ctx.results["cite"]["rows"], s.load_words(), 1)
-    ortho = [x for x in got["exhibits"] if x["file"] == "Saguaro_Valley_Ortho_Notes.pdf"]
-    assert [x["pages"] for x in ortho] == [[1], [2, 3]] and ortho[0]["name"].endswith("(part 1).pdf")
+    monkeypatch.setattr(exhibits, "MAX_KEPT_BYTES", 250)  # a cut of 4 pages is over; one of 2 is not
+    rows, entries = ctx.results["cite"]["rows"], ctx.results["measure"]["entries"]
+    whole = {f["file"]: [p["page"] for p in f["pages"]] for f in ctx.results["pages"]["inventory"]}
+    got = exhibits.make(ctx, "FX-0412", rows, entries, whole, 1)
+    pt = [x for x in got["exhibits"] if x["number"] == 2]
+    assert [[p for _f, p in x["pages"]] for x in pt] == [[1, 2], [3, 4]]
+    assert [x["name"].endswith(f"(Medical Records) (part {k}).pdf") for k, x in enumerate(pt, start=1)] == [True] * 2
     monkeypatch.setattr(exhibits, "MAX_KEPT_BYTES", 10)
-    assert exhibits.make(ctx, "FX-0412", ctx.results["cite"]["rows"], s.load_words(), 1)["exhibits"] == []
+    assert exhibits.make(ctx, "FX-0412", rows, entries, whole, 1)["exhibits"] == []
 
 
 def test_a_file_is_covered_only_when_every_page_is_in_a_settled_batch() -> None:
@@ -699,7 +705,7 @@ def test_an_update_naming_the_delivered_chronology_runs_without_asking_and_never
     notes = s.text_of(s.filed(ctx, "Medical Chronology - Review Notes (added records).docx"))
     assert "earlier delivered chronology" not in notes and "Exhibit 7 - Old.pdf" not in notes
     assert [e["name"] for e in ctx.effects if e["name"].startswith("Exhibit")] == [
-        "Exhibit 8 - Palo_Verde_PT_Records_2.pdf"
+        "Exhibit 8 - Palo Verde Physical Therapy - 05-20-2025 - 06-10-2025 (Medical Records).pdf"
     ]
 
 

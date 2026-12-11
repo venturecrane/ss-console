@@ -334,6 +334,8 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
     'INTERNAL. SMD recomputed a delivered chronology’s coverage record. Bookkeeping on our record of the job.',
   MEDCHRON_JOB_LANE_HELD:
     'INSTRUMENT. A waiting chronology is held until its kind of job is proven on the seat (or that hold cleared), recorded so SMD’s miss collector and the work runner’s pickup read it. The firm sees the job’s own started and finished lines, already mapped; a second "started" line here is what this row replaced.',
+  MEDCHRON_DELIVERY_ADDED:
+    'INTERNAL. SMD added files by hand to a chronology already delivered (its missing exhibits), kept on our record of that delivery. The firm sees the job’s own finished line, already mapped; a second "delivered" line here is what this row replaced.',
   MEDCHRON_JOB_PROGRESS:
     'INSTRUMENT. A chronology the firm’s workspace runs recorded its cost so far, a wait on SMD’s approval of pages past the allowance, or that approval. The firm sees the job’s one "Is building" line and its finished line, already mapped.',
   // The records lane's rows. Not shown to the firm before they were declared here;

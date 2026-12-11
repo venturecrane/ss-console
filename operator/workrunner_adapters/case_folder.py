@@ -79,6 +79,9 @@ class CaseDoorway(FolderDoorway):
         if target == "library":
             return library_counts(self.folders)
         records, cuts, file = self.folders["records"], self.filed.parent / "cuts", str(query.get("file") or "")
+        if target == "cut_pages" and isinstance(query.get("pieces"), list):
+            pieces = list(query["pieces"])  # an exhibit of one provider's records (chron_doorway.py)
+            return chron_pages.made(lambda: chron_pages.cut_files(records, cuts, pieces, self.tools))
         if target == "cut_pages":
             pages = [int(p) for p in query.get("pages") or []]
             return chron_pages.made(lambda: chron_pages.cut_pages(records, cuts, file, pages, self.tools))

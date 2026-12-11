@@ -43,7 +43,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.chronology import common, compose, filing, finish, measure, pages, plan, reading, short_form
-from packs.law_ca.chronology import sorting, whose
+from packs.law_ca.chronology import provider_groups, sorting, whose
 from packs.law_ca.chronology import visit_facts, visit_revise, visit_steps, visit_write
 from workrunner.api import Ask, CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
@@ -232,6 +232,7 @@ AFTER_PLANNING = frozenset(
         "check",
         "measure",
         "cite",
+        "group",
         "compose",
         "file",
     }
@@ -259,7 +260,8 @@ class Chronology:
             "check": visit_write.check_visits,
             "measure": measure.measure_step,
             "cite": lambda ctx: finish.cite_step(ctx, self.words),
-            "exhibits": lambda ctx: finish.exhibits_step(ctx, self.words),
+            "group": provider_groups.group_step,
+            "exhibits": finish.exhibits_step,
             "compose": compose.compose_step,
             "file": lambda ctx: filing.file_step(ctx, self.words),
         }

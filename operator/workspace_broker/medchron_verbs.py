@@ -80,7 +80,7 @@ import re
 from typing import Any
 
 from . import delivery_proof, handover, hold_class, medchron_coverage, medchron_credits, medchron_identity
-from . import medchron_progress, medchron_redo, page_store_meta, run_meta
+from . import medchron_addition, medchron_progress, medchron_redo, page_store_meta, run_meta
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
 from .medchron_resumable import (  # the prefixes are re-exported: tests and callers read them here
@@ -678,10 +678,11 @@ class MedchronVerbs:
         overage = workspace_record(fields, state, self._db.read, job_id)
         medchron_redo.mark_hand(state, fields, run)
         before = self._db.read(job_id) or {}  # this lane's row carries no prev_state
+        addition = fields.get(medchron_addition.FIELD)  # files SMD added by hand to a delivered chronology
         row = self._db.record(job_id, state, fields)
         # A redo's delivery supersedes the chronology it rebuilt (once) and
         # names a newer delivery it left live (``medchron_redo``).
-        redone = medchron_redo.on_delivered(self._db, row) if state == "delivered" else None
+        redone = medchron_redo.on_delivered(self._db, row) if state == "delivered" and addition is None else None
         if medchron_progress.is_stage_note(state, fields):
             # Progress, not a transition: the row's stage moves, and the audit
             # chain keeps one RUNNING row per start, as it always has.
@@ -710,6 +711,9 @@ class MedchronVerbs:
         # The lane gate's note, the workspace's release, its notes on a running job and its take after a
         # release: rows of their own, never a second "Started" or "Is building" line (``medchron_take``).
         action = record_audit_type(before, state, lambda: self._db.was_released(job_id)) or AUDIT_TYPE[state]
+        if isinstance(addition, dict):  # never a second "delivered" row (medchron_addition.py)
+            action = medchron_addition.ADDED_AUDIT_TYPE
+            meta.update(medchron_addition.audit_meta(medchron_addition.checked(addition)))
         if action != AUDIT_TYPE[state] and before.get("state") != state:  # a move, said from where
             meta["prev_state"] = before["state"]
         self._audit(action, run_meta.add(page_store_meta.add(meta, store), run), row["matter_id"])

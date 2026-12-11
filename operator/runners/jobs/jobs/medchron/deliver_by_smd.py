@@ -3,6 +3,10 @@
     python -m jobs.medchron.deliver_by_smd <job_id> <record.json> [--update] [--notify] --dry-run
     python -m jobs.medchron.deliver_by_smd <job_id> <record.json> [--update] [--notify] [--confirm <digest>]
 
+    # files SMD filed by hand on a chronology already delivered (its missing exhibits):
+    python -m jobs.medchron.deliver_by_smd <job_id> <addition.json> --addition --by <you> --dry-run
+    python -m jobs.medchron.deliver_by_smd <job_id> <addition.json> --addition --by <you> --confirm <digest>
+
     # the work runner, from the firm's workspace (workrunner_adapters/seat_calls.py):
     python -m jobs.medchron.deliver_by_smd <job_id> <record.json> --by workrunner --notify [--update] --dry-run
     python -m jobs.medchron.deliver_by_smd <job_id> <record.json> --by workrunner --notify [--update] --confirm <digest>
@@ -68,7 +72,8 @@ verdict, with the delivery's facts supplied by the person who filed it:
      reply never reaches Sent Items. Without it, the wake is written consumed.
 
 What it refuses, each because the alternative is a second send or a paid run:
-  * a row already `delivered` (one delivery per job; a re-run of this is a no-op
+  * a row already `delivered` (one delivery per job; files added to it later
+    are ``--addition``'s; a re-run of this is a no-op
     refusal, never a second wake; the work runner's re-run of the same digest
     is found already recorded and writes nothing);
   * a job dir that already carries a wake (a runner wake was sent or is
@@ -77,6 +82,19 @@ What it refuses, each because the alternative is a second send or a paid run:
   * a queue file for the job (the daemon would claim and RUN it);
   * any bound reply already claimed for the job;
   * a record without a folder, files, or a covered set.
+
+AN ADDITION TO A DELIVERED JOB (``--addition``, 2026-12-10). A chronology the
+firm's workspace delivered reached the firm with no exhibits; SMD filed them by
+hand, and this tool refused the job as already delivered, so the hand fix had no
+delivery record. With ``--addition`` the record is ``{files, exhibits?,
+folder_id?}`` (each file as read back: id, name, size, sha256; ``exhibits`` the
+ids among them that are exhibits) and only a ``delivered`` job takes it. The
+broker keeps the delivery's original record whole and adds the files under its
+``additions`` (``workspace_broker/medchron_addition.py``), with a
+``MEDCHRON_DELIVERY_ADDED`` audit row and a ``DELIVERY_PROVEN`` row for the files,
+never a second delivered row. It moves nothing else: no state, pages, cost,
+coverage or wake, and it sends no email. ``--confirm`` with the dry run's digest
+is required; the same addition recorded again changes nothing.
 
 The state written is terminal, so the daemon never runs the job: `_in_progress`
 skips terminal states and `claim_next` reads only the queue.
@@ -459,9 +477,61 @@ def plan(
     }
 
 
+#: The record field of an addition (``workspace_broker/medchron_addition.py`` ``FIELD``).
+ADDITION_FIELD = "delivery_addition"
+
+
+def plan_addition(d: Any, job_id: str, rec: Any, *, by: str) -> dict[str, Any]:
+    """Files SMD filed by hand on a chronology already delivered, as an addition to that delivery. Raises
+    Refused. Writes nothing here; ``apply`` writes the record and the proof, and nothing else."""
+    who = by.strip()
+    if not who or who == WORKRUNNER:
+        raise Refused("--by names who at SMD filed the files; an addition is SMD's, never the work runner's")
+    if not isinstance(rec, dict):
+        raise Refused("the addition must be a JSON object: {files, exhibits, folder_id}")
+    row = d.broker.status(job_id)
+    if row is None:
+        raise Refused(f"there is no chronology job {job_id}")
+    if row.get("state") != "delivered":
+        raise Refused(
+            f"job {job_id} is {row.get('state')}; an addition is recorded only to a delivered job "
+            "(record the delivery itself without --addition). Nothing was written"
+        )
+    raw = rec.get("files")
+    if not isinstance(raw, list) or not raw:
+        raise Refused("record.files must list the files added, as read back from the matter")
+    files = [hand_delivery.checked_file(f, need_sha=True, need_name=True) for f in raw]
+    ids = [f["file_id"] for f in files]
+    if len(set(ids)) != len(ids):
+        raise Refused("record.files names one file twice")
+    folder = str(rec.get("folder_id") or "").strip()
+    if folder and row.get("folder_id") and folder != row["folder_id"]:
+        raise Refused(f"the files are in folder {folder}, not the delivery's {row['folder_id']}; nothing was written")
+    exhibits = rec.get("exhibits") or []
+    if not isinstance(exhibits, list) or not all(isinstance(x, str) and x in ids for x in exhibits):
+        raise Refused("record.exhibits must name added files by their file ids")
+    addition = {"files": files, "exhibits": list(exhibits), "by": f"smd:{who[:120]}"}
+    # SMD stepped in: the run block says so, as a hand delivery's does (run_record.py).
+    run_block = run_record.block("hand_delivery", by="smd", with_release=True)
+    return {
+        "job_id": job_id,
+        "addition": True,
+        "digest": hand_delivery.digest({"job": job_id, "addition": addition}),
+        "email": hand_notify.NO_EMAIL,
+        "records": [("delivered", {ADDITION_FIELD: addition, "run": run_block})],
+        "proof": hand_delivery.proof_request(d, job_id, files, review="passed", attempt=1),
+    }
+
+
 def apply(d: Any, p: dict[str, Any]) -> None:
-    """The plan's writes (``hand_delivery.apply``); none for a delivery already recorded.
-    The work runner's delivery then sets the take's queued envelope aside: the job has ended."""
+    """The plan's writes (``hand_delivery.apply``); none for a delivery already recorded. An addition writes
+    its record and its proof only. The work runner's delivery then sets the take's queued envelope aside:
+    the job has ended."""
+    if p.get("addition"):
+        for state, fields in p["records"]:
+            d.broker.record(p["job_id"], state, fields)
+        hand_delivery.client(d)._request(p["proof"])
+        return
     if not p.get("already_recorded"):
         hand_delivery.apply(d, p)
     queued = d.queue / f"{p['job_id']}.json"
@@ -522,7 +592,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="print what would be written and its digest; write nothing")
     ap.add_argument("--confirm", default=None, help="the digest the dry run printed (required with --by workrunner)")
     ap.add_argument("--by", default="", help=f"'{WORKRUNNER}' for the work runner's own delivery; else SMD by hand")
+    ap.add_argument(
+        "--addition",
+        action="store_true",
+        help="record files SMD filed by hand on a job already delivered, as an addition to its delivery",
+    )
     a = ap.parse_args(argv)
+    if a.addition and (a.notify or a.update):
+        ap.error("--addition records files only: no --notify, no --update")
     if a.notify and a.quiet:
         ap.error("--notify and --quiet contradict each other")
     names = (*ENV, *hand_notify.ENV_NAMES) if a.notify else ENV
@@ -536,6 +613,15 @@ def main(argv: list[str] | None = None) -> int:
         if a.notify
         else "no wake and no email (tell the requester by hand, or record with --notify)"
     )
+    if a.addition:
+        return run(
+            d,
+            lambda lane: plan_addition(lane, a.job_id, hand_delivery.read_record(a.record), by=a.by),
+            dry_run=a.dry_run,
+            confirm=a.confirm,
+            need_confirm=True,
+            done=f"recorded the files added to {a.job_id}'s delivery; no wake and no email",
+        )
     return run(
         d,
         lambda lane: plan(
@@ -559,6 +645,7 @@ __all__ = [
     "main",
     "parse_record",
     "plan",
+    "plan_addition",
     "record_digest",
     "run",
 ]

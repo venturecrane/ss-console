@@ -72,6 +72,24 @@ exhibits, the covered set, the pages read, the pages, the documents and the
 cost. A live run given `--confirm <digest>` refuses a record that differs from
 the dry run's. By hand it is optional; the work runner must give it.
 
+## Files added by hand to a chronology already delivered
+
+When a delivered chronology lacked files (on 2026-12-10, its exhibits) and SMD
+filed them by hand, record them as an addition to that delivery, not as a new
+one. The record is a JSON object: `files` (each file as read back from the
+matter: `file_id`, `name`, `bytes`, `sha256`), `exhibits` (the ids among them
+that are exhibits) and, optionally, `folder_id` (it must be the delivery's own):
+
+    python -m jobs.medchron.deliver_by_smd <job_id> addition.json --addition --by <you> --dry-run
+    python -m jobs.medchron.deliver_by_smd <job_id> addition.json --addition --by <you> --confirm <digest>
+
+Only a delivered job takes one. The delivery's original record stays whole; the
+files are added under its `additions`, with a `MEDCHRON_DELIVERY_ADDED` audit
+row and a delivery proof row for them. Nothing else moves: no state, pages,
+cost, coverage or wake, and no email. The confirm digest is required. The same
+addition recorded again changes nothing; one naming a file the delivery already
+holds is refused.
+
 ## The work runner's delivery (from the firm's workspace)
 
 A chronology the Operator finishes on the rebuilt job runner is recorded by the

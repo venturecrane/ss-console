@@ -2,8 +2,9 @@
 
 Laid out once (``inputs/.ready``) under the job's home: the matter's files, the records manifest
 (chron_records.py), the firm's library and rules; for an update, every sitting, the covered set. Before the
-pull, the volume must hold twice the matter's bytes plus DISK_SPARE. An update's own earlier delivery (the
-files in its chronology's folder) is listed in the manifest's ``own_delivery``.
+pull, the volume must hold twice the matter's bytes plus DISK_SPARE. A chronology's own delivery (any file
+named like an exhibit and its folder, on every run; an update's chronology folder) is listed in the
+manifest's ``own_delivery``.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from records_contract import exhibits as EX
 from workrunner_adapters import chron_records
 from workrunner_adapters.chron_waits import note_listed
 from workrunner_adapters.seat_calls import SeatCall
@@ -88,18 +90,23 @@ def _first_lay_out(s: Sitting, folders: dict[str, Path], tools: chron_records.Pd
 
 
 def delivered_folder(s: Sitting) -> set[str]:
-    """An update's own earlier delivery is not records: every file in the delivered chronology's folder (the
-    chronology, its notes, worksheet and exhibits cut from the records), listed in ``own_delivery``, so its
-    exhibits are never read again as new records and none of it is counted as a file not read."""
-    if not s.update:
-        return set()
-    meta = s.seat("read_sha", {"matter_id": s.matter_id, "file_id": s.facts["chronology_id"]})
+    """The files on the matter that are a chronology's own delivery, never records, on every run: each file
+    named like an exhibit (``Exhibit N - ...``, records_contract.exhibits) and every file in a folder holding
+    one, and on an update every file in the delivered chronology's folder (the chronology, its notes, worksheet
+    and exhibits). Listed in ``own_delivery``, so none is read again as a record or counted as a file not read
+    (2026-12-10: seven exhibits SMD filed by hand sat in the delivered folder, and only an update skipped it)."""
     listed = s.seat("matter_listing", {"matter_id": s.matter_id})
+    rows = list(listed.get("files") or []) if listed.get("ok") else []
+    folders = {str(f.get("folderId") or "") for f in rows if EX.number_of(str(f.get("name") or "")) is not None}
+    own = {str(f["id"]) for f in rows if EX.number_of(str(f.get("name") or "")) is not None}
+    own |= {str(f["id"]) for f in rows if str(f.get("folderId") or "") in folders - {""}}
+    if not s.update:
+        return own
+    meta = s.seat("read_sha", {"matter_id": s.matter_id, "file_id": s.facts["chronology_id"]})
     folder = str(meta.get("folder_id") or "")
     if not (meta.get("ok") and listed.get("ok") and folder):
-        return {s.facts["chronology_id"]}
-    rows = [f for f in listed["files"] if str(f.get("folderId") or "") == folder]
-    return {str(f["id"]) for f in rows} | {s.facts["chronology_id"]}
+        return own | {s.facts["chronology_id"]}
+    return own | {str(f["id"]) for f in rows if str(f.get("folderId") or "") == folder} | {s.facts["chronology_id"]}
 
 
 def s_folders(inputs: Path) -> dict[str, Path]:
