@@ -84,6 +84,7 @@ from workrunner_adapters.seat_errors import shown_name, why_not_read
 from workrunner_adapters.seat_errors import transient as transient
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, NegotiationOps
 from workrunner_adapters.seat_notes import NOTE_READS, NoteOps
+from workrunner_adapters.seat_records import RECORDS_READS, RecordsOps
 from workrunner_adapters.voice_inputs import VoiceOps
 from workrunner_adapters.seat_scripts import (
     ATTORNEY_SCRIPT,
@@ -103,6 +104,7 @@ READS = (
     | NEGOTIATION_READS
     | DEMAND_READS
     | NOTE_READS
+    | RECORDS_READS
 )
 READ_TRIES = 3
 READ_PAUSE_S = 10.0
@@ -145,7 +147,7 @@ def library_name(key: str, n: int, entry: dict[str, Any]) -> str:
     return f"example - {word(entry.get('set_type'), 'any set')} - {whose} - {n}.docx"
 
 
-class RealSeat(ChronOps, NegotiationOps, DemandOps, NoteOps, VoiceOps):
+class RealSeat(ChronOps, NegotiationOps, DemandOps, RecordsOps, NoteOps, VoiceOps):
     """The seat, from a client workspace, as the ops user (its seat token in FLY_API_TOKEN)."""
 
     def __init__(

@@ -287,6 +287,32 @@ restart, never by a release.
   Every write is logged and answered as done; `<out>/filed/` holds what would be filed and
   `<out>/record.json` the recorder's file list.
 
+## The work runner's records requests
+
+One more kind, `matter_documents`, is a colleague's request for documents from one matter's file, the law
+pack's kind run on the firm's workspace (`operator/workrunner_adapters/records_sitting.py`). No workspace
+lists it. Switching it on is the same two changes as the demand's: `matter_documents` in the firm's
+`workrunner.enabled_kinds`, and the seat's `matter-records` lane proof revoked with `taken_by: workrunner`
+(reaching the seat only by its R2 vault copy). The seat still writes one review row per reply: while the
+firm's `matter_file_delivery.review_first` stands, the reply waits on SMD's read.
+
+- **Which requests.** `candidates.py` reads the lane's own seat rows (`RECORDS_JOB_*`): a request whose
+  submission row was read and that carries the lane-hold note `lane_unproven: matter-records`, or that the
+  workspace already holds. A request with any row of the old lane at work (running with no `workrunner`
+  reason, held, in SMD's review, delivered, failed or closed by SMD) is never offered, whatever follows.
+- **Its cap** is the lower of the kind's and the firm's own `per_job_cap_usd` in its records settings,
+  within what `monthly_budget_usd` has left this month, both read from the seat's plan
+  (`jobs.records.plan_by_workspace`).
+- **A request.** The seat's plan is read once and kept; the kind splits the request, two reads name each
+  item's files, and code settles every item. The files a read opens are fetched by the seat's own pull. The
+  seat's writer, `jobs.records.send_by_workspace`, reads the matter and every file again, reads the pages
+  from the request's own words, writes the reply in code and sends it once, to the asker only. A request
+  whose words name no open matter is answered whole with no run. A file that changed between the read and
+  the send waits on SMD (`needs_smd:seat_changed`), nothing sent. The firm is asked nothing.
+- **A $0 practice run** of a request the seat still keeps: the same `seat_job <job_id> --dry` line as the
+  demand's; the writer's dry run reaches the seat (it writes nothing), its confirm never does, and
+  `<out>/record.json` holds the record.
+
 ## The work runner's python
 
 Every work-runner job runs in the workspace's jobs venv,
