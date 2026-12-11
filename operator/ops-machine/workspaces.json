@@ -23,7 +23,9 @@
           "discovery_set",
           "revise_discovery_set",
           "depo_outline",
-          "revise_depo_outline"
+          "revise_depo_outline",
+          "medical_chronology",
+          "revise_medical_chronology"
         ]
       }
     }
