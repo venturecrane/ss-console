@@ -1941,12 +1941,6 @@
   ],
   "note/reply_once": ["row.limits_json", "row.measures_json", "row.origin", "row.preview_digest"],
   "note/schema": [
-    "aged.0.after_today_opened_it.note_jobs.sqlite_master.1.2",
-    "aged.0.after_today_opened_it.note_jobs.table_info",
-    "aged.1.after_today_opened_it.note_jobs.sqlite_master.1.2",
-    "aged.1.after_today_opened_it.note_jobs.table_info",
-    "fresh.note_jobs.sqlite_master.1.2",
-    "fresh.note_jobs.table_info",
     "aged.0.after_today_opened_it.note_jobs.table_info.14.1",
     "aged.0.after_today_opened_it.note_jobs.table_info.15.1",
     "aged.1.after_today_opened_it.note_jobs.table_info.14.1",

@@ -1013,13 +1013,6 @@
     "concepts.customer-yaml.rows.88.observed_keys.15",
     "concepts.customer-yaml.rows.88.observed_keys.16",
     "concepts.customer-yaml.rows.88.observed_keys.17",
-    "concepts.customer-yaml.rows.88.observed_keys.18",
-    "concepts.customer-yaml.rows.88.observed_keys.19",
-    "concepts.customer-yaml.rows.88.observed_keys.20",
-    "concepts.customer-yaml.rows.88.observed_keys.21",
-    "concepts.customer-yaml.rows.88.observed_keys.22",
-    "concepts.customer-yaml.rows.88.observed_keys.23",
-    "concepts.customer-yaml.rows.88.observed_keys.24",
     "concepts.customer-yaml.rows.88.observed_keys.5",
     "concepts.customer-yaml.rows.88.observed_keys.6",
     "concepts.customer-yaml.rows.88.observed_keys.7",
@@ -1582,7 +1575,6 @@
     "concepts.customer-yaml.rows.87.modes.4",
     "concepts.customer-yaml.rows.87.symbol",
     "concepts.customer-yaml.rows.88.behaviour.block-malformed",
-    "concepts.customer-yaml.rows.88.behaviour.block-malformed-deep",
     "concepts.customer-yaml.rows.88.behaviour.block-missing",
     "concepts.customer-yaml.rows.88.behaviour.empty",
     "concepts.customer-yaml.rows.88.behaviour.good",
@@ -1921,8 +1913,6 @@
     "concepts.customer-yaml.rows.38.observed_keys",
     "concepts.customer-yaml.rows.41.observed_keys",
     "concepts.customer-yaml.rows.52.observed_keys",
-    "concepts.customer-yaml.rows.89.observed_keys",
-    "concepts.customer-yaml.rows.90.observed_keys",
     "concepts.customer-yaml.rows.37.observed_keys.87",
     "concepts.customer-yaml.rows.37.observed_keys.88",
     "concepts.customer-yaml.rows.37.observed_keys.89",
@@ -2042,6 +2032,8 @@
     "concepts.customer-yaml.rows.52.observed_keys.115",
     "concepts.customer-yaml.rows.52.observed_keys.116",
     "concepts.customer-yaml.rows.52.observed_keys.117",
-    "concepts.customer-yaml.rows.52.observed_keys.118"
+    "concepts.customer-yaml.rows.52.observed_keys.118",
+    "concepts.customer-yaml.rows.87.observed_keys",
+    "concepts.customer-yaml.rows.88.observed_keys"
   ]
 }
