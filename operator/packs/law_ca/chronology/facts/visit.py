@@ -13,7 +13,7 @@ THE ORDER, per packet (one visit is one packet or several, each read in ``readin
 2. Each chunk's gap run, on ``gap_input``: the chunk's pages and the rows its facts run found. Its rows
    are kept on the chunk's pages too.
 3. The packet's rows (``packet_rows``): every chunk's fact rows in chunk order, then every chunk's gap
-   rows in chunk order, parsed against the packet's FILE headers (``reading.rows_of``).
+   rows in chunk order, each file named as one of the packet's own blocks (``packet.Chunk.rows_of``).
 4. The visit's rows (``visit_rows``): every packet's rows in packet order, merged so each fact is kept
    once (``rows.merge``), then numbered R1, R2, ... in that order.
 
@@ -28,7 +28,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from packs.law_ca.chronology.facts import reading as RD
+from packs.law_ca.chronology.facts import packet as PK, reading as RD
 from packs.law_ca.chronology.facts.rows import Row, merge
 
 #: Added to a chunk's pages once when every row of its reply was dropped.
@@ -44,7 +44,7 @@ class Chunk:
     """One chunk's text and the replies its runs left: the facts run's (after any ``:again`` run) and the
     gap run's, or None when the gap run is off."""
 
-    text: str
+    text: Any  # a ``facts.packet`` chunk, or its text (the old reader's)
     facts: dict[str, Any]
     gap: dict[str, Any] | None = None
 
@@ -59,36 +59,37 @@ class PacketRows:
     lists: dict[str, list[Any]] = field(default_factory=dict)
 
 
-def again(reply: dict[str, Any], chunk: str) -> bool:
+def again(reply: dict[str, Any], chunk: Any) -> bool:
     """The chunk's facts run is run once more (``AGAIN_NOTE``): rows came back and every one was dropped."""
-    kept, dropped = RD.on_pages(reply.get("rows") or [], chunk)
+    kept, dropped = PK.view(chunk).on_pages(reply.get("rows") or [])
     return bool(dropped) and not kept
 
 
-def gap_input(chunk: str, facts: dict[str, Any], k: int) -> str:
+def gap_input(chunk: Any, facts: dict[str, Any], k: int) -> str:
     """The gap run's input: chunk `k`'s pages (counted from 1), then the rows its facts run found on them."""
-    kept = {**facts, "rows": RD.on_pages(facts.get("rows") or [], chunk)[0]}
-    found = RD.rows_of(kept, chunk, f"c{k}")[0]
-    return RD.gap_request(chunk, found)
+    view = PK.view(chunk)
+    kept = {**facts, "rows": view.on_pages(facts.get("rows") or [])[0]}
+    found = view.rows_of(kept, f"c{k}")[0]
+    return RD.gap_request(view.text, found)
 
 
-def packet_rows(packet: str, chunks: list[Chunk], label: str) -> PacketRows:
+def packet_rows(packet: Any, chunks: list[Chunk], label: str) -> PacketRows:
     """The packet's rows from its chunks' replies, in THE ORDER; `label` prefixes each row's id."""
     rows: list[Any] = []
     extra: list[Any] = []
     dropped = 0
     lists: dict[str, list[Any]] = {k: [] for k in RD.LISTS}
     for c in chunks:
-        mine, off = RD.on_pages(c.facts.get("rows") or [], c.text)
+        mine, off = PK.view(c.text).on_pages(c.facts.get("rows") or [])
         rows += mine
         dropped += off
         for k in RD.LISTS:
             lists[k] += c.facts.get(k) or []
         if c.gap is not None:
-            more, off = RD.on_pages(c.gap.get("rows") or [], c.text)
+            more, off = PK.view(c.text).on_pages(c.gap.get("rows") or [])
             extra += more
             dropped += off
-    got, bad = RD.rows_of({"rows": rows + extra}, packet, label)
+    got, bad = PK.view_packet(packet).whole().rows_of({"rows": rows + extra}, label)
     return PacketRows(got, bad + dropped, len(extra), lists)
 
 

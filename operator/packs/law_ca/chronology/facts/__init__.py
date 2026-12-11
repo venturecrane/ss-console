@@ -6,7 +6,7 @@ matters (2026-12-05). The plan: ``docs/plans/job-runner/chronology-facts.md``.
 Pure functions a kind's steps call between its runs; nothing here runs an agent, reads a run's files or files
 anything. In order:
 
-* ``reading.chunks(packet)``: a visit's packet as page groups of at most 12 pages; each is one facts run
+* ``packet.Packet.chunks()`` (the old reader: ``reading.chunks``): a visit's packet as page groups of at most 12 pages; each is one facts run
   (``briefs.facts``), with its pages as ``inputs/pages.txt``.
 * ``visit.again(reply, chunk)``: the facts run is run once more (``visit.AGAIN_NOTE``) when every row it
   returned was dropped. ``reading.valid(data)`` reads a reply's shape.
