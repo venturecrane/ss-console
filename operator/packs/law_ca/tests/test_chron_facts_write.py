@@ -299,29 +299,12 @@ def test_restated_rows_are_removed_by_the_shorten_even_when_left_loose() -> None
 SLASH_MENU = FW.Headings(("Chief Complaint", "Discharge / Discontinuation in Care", "Assessment and Plan"))
 
 
-def test_a_half_of_a_firm_heading_that_holds_a_slash_is_read_as_that_heading() -> None:
+def test_a_firm_heading_that_holds_a_slash_is_one_quoted_heading_of_the_menu() -> None:
     """A real build (2026-12-09): the menu was joined by " / ", the agent read the firm's "Discharge /
-    Discontinuation in Care" as two headings and wrote "Discharge"; no whole heading matched, so the write
-    answer was refused twice and the job stopped."""
-    for line in ("Discharge", "Discontinuation in Care", "discharge:", "Discharge / Discontinuation in Care"):
+    Discontinuation in Care" as two headings and wrote "Discharge" (#4505). The menu is now a JSON list, so the
+    heading is one quoted string, and a reply maps back onto the list whole: a half of it is no heading."""
+    assert json.loads(SLASH_MENU.menu()) == list(SLASH_MENU.canon)
+    for line in ("Discharge / Discontinuation in Care", "discharge / discontinuation in care:"):
         assert SLASH_MENU.canon_heading(line) == "Discharge / Discontinuation in Care", line
-    assert SLASH_MENU.canon_heading("Follow-up") is None and SLASH_MENU.canon_heading("") is None
-    answer = {"paragraphs": [{"heading": "Discharge", "text": "Finding.", "rows": ["R1"]}]}
-    paras = FW.paragraphs(answer, [r("R1", "finding")], SLASH_MENU)
-    assert paras is not None and paras[0].heading == "Discharge / Discontinuation in Care"
-
-
-def test_a_half_two_slash_headings_share_names_neither() -> None:
-    hd = FW.Headings(("Discharge / Discontinuation in Care", "Discharge / Transfer"))
-    assert hd.canon_heading("Discharge") is None
-    assert hd.canon_heading("Transfer") == "Discharge / Transfer"
-
-
-def test_the_menu_cannot_be_read_as_more_headings_than_it_has() -> None:
-    for hd in (SLASH_MENU, HD, FW.Headings(("A | B", "C / D", "E"))):
-        # the menu adds no " / " of its own between headings, so a slash read is a heading's own
-        assert hd.menu().count(" / ") == sum(h.count(" / ") for h in hd.canon), hd.menu()
-        sep = hd.separator()
-        assert [h.strip() for h in hd.menu().split(sep.strip())] == list(hd.canon)
-        assert " / " not in sep and all(sep.strip() not in h for h in hd.canon)
-    assert "Discharge / Discontinuation in Care" in FB.write_visit("v4", SLASH_MENU, "the Subject Incident")
+    assert SLASH_MENU.canon_heading("Discharge") is None and SLASH_MENU.canon_heading("") is None
+    assert '"Discharge / Discontinuation in Care"' in FB.write_visit("v4", SLASH_MENU, "the Subject Incident")

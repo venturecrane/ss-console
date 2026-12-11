@@ -154,7 +154,10 @@ def _row_checks(
     return out
 
 
-def _mark(row: dict[str, Any], checks: list[dict[str, Any]], spec: dict[str, Any], words: dict[str, str]) -> list[str]:
+def _mark(row: dict[str, Any], checks: list[dict[str, Any]], spec: dict[str, Any], words: dict[str, str]) -> tuple[list[str], list[str]]:  # fmt: skip
+    """The row's cells with its Source cell and its marks written, and the marks themselves: a later step reads
+    them from the row, never from the end of the summary cell (a mark names its source, and a file name can hold
+    a bracket)."""
     cells = list(row["cells"])
     source = cites.source_text(row["cites"])
     cells[spec["source_column"]] = source
@@ -165,7 +168,7 @@ def _mark(row: dict[str, Any], checks: list[dict[str, Any]], spec: dict[str, Any
         marks.append(words["mark_unconfirmed"].format(source=source))
     summary = cells[spec["summary_column"]].rstrip()
     cells[spec["summary_column"]] = " ".join([summary, *marks]) if marks else summary
-    return cells
+    return cells, marks
 
 
 def _judged(src: Pages, planned: dict[str, Any]) -> dict[str, Any]:
@@ -225,8 +228,9 @@ def cite_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
     for n, row in enumerate(rows, start=1):
         mine = [c for c in checks if c["row"] == n]
         from_image = any(not k["has_text"] for k in row["page_kinds"])
-        cells = _mark(row, mine, written_rows, words)
-        finished.append({k: row[k] for k in ("entries", "cites", "date")} | {"cells": cells, "from_image": from_image})
+        cells, marks = _mark(row, mine, written_rows, words)
+        finished.append({k: row[k] for k in ("entries", "cites", "date")}
+                        | {"cells": cells, "marks": marks, "from_image": from_image})  # fmt: skip
     written_ids = {e for r in rows for e in r["entries"]}
     missing = [{"date": e["date"], "provider": e["provider"]} for e in entries if e["id"] not in written_ids]
     missing += [{"date": n["date"], "provider": n["provider"]} for n in written_rows.get("no_row") or []]

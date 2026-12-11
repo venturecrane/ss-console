@@ -127,7 +127,7 @@ def _new(case: Case) -> tuple[list[Any], list[Any], dict[Any, str]]:
     def addrs(spans: Any) -> list[tuple[str, int, int]]:
         return sorted((s.file, s.page, i) for s in spans for i in range(s.first, s.last))
 
-    visits = [(v.vid, v.date, v.facility, addrs(v.spans), addrs(v.set_aside), v.words, list(v.packets))
+    visits = [(v.vid, v.date, v.facility, addrs(v.spans), addrs(v.set_aside), v.words, [p.text() for p in v.packets])
               for v in got.visits if v.date]  # fmt: skip
     undated = [(v.facility, addrs(v.spans)) for v in got.visits if v.date is None]
     return visits, undated, dict(got.residual)

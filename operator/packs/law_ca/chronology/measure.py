@@ -38,7 +38,7 @@ import json
 import random
 from typing import Any
 
-from packs.law_ca.chronology import measure_read as MR, visit_revise as VR
+from packs.law_ca.chronology import entry_parts as EP, measure_read as MR, visit_revise as VR
 from packs.law_ca.chronology.facts import write as FW
 from packs.law_ca.chronology.visit_facts import packets_of, row_of
 from packs.law_ca.chronology.visit_runs import Failed, Runs
@@ -71,15 +71,16 @@ def _job(ctx: Ctx) -> dict[str, Any]:
         "rows": {vid: [row_of(r) for r in rs] for vid, rs in raw.items()},
         "packets": packets_of(ctx, cut),
         "pages": {v["vid"]: len(v["pages"]) for v in cut["visits"]},
+        "names": EP.names_of(cut["visits"]),
     }
 
 
-def _queue(job: dict[str, Any], texts: dict[str, str], rng: random.Random, wanted: int, only: list[str] | None,
+def _queue(job: dict[str, Any], texts: dict[str, EP.Parts], rng: random.Random, wanted: int, only: list[str] | None,
            exclude: set[str]) -> list[str]:  # fmt: skip
     return list(only) if only is not None else MR.visits_for(job, texts, wanted, rng, exclude)
 
 
-def reading(ctx: Ctx, runs: Runs, job: dict[str, Any], texts: dict[str, str], name: str, wanted: int,
+def reading(ctx: Ctx, runs: Runs, job: dict[str, Any], texts: dict[str, EP.Parts], name: str, wanted: int,
             only: list[str] | None = None, exclude: frozenset[str] = frozenset()) -> MR.Count:  # fmt: skip
     """One reading: visits taken to ``wanted`` rows (0: every visit of ``only``, or all), read by both readers,
     code's counts. A visit whose reader left no usable answer twice is dropped and the next one drawn."""
@@ -114,33 +115,44 @@ def reading(ctx: Ctx, runs: Runs, job: dict[str, Any], texts: dict[str, str], na
     return count
 
 
-def repair(runs: Runs, job: dict[str, Any], texts: dict[str, str], missed: list[dict[str, Any]]) -> tuple[dict[str, str], dict[str, list[tuple[str, int]]]]:  # fmt: skip
-    """The confirmed misses through the reviser, as its first instruction: the entries changed, and the pages
-    each one's inserted additions cite."""
-    changed: dict[str, str] = {}
+def repair(runs: Runs, job: dict[str, Any], texts: dict[str, EP.Parts], missed: list[dict[str, Any]]) -> tuple[dict[str, EP.Parts], dict[str, list[tuple[str, int]]]]:  # fmt: skip
+    """The confirmed misses through the reviser, as its first instruction: the entries changed (as parts), and
+    the pages each one's inserted additions cite."""
+    changed: dict[str, EP.Parts] = {}
     added: dict[str, list[tuple[str, int]]] = {}
     for vid in sorted({m["vid"] for m in missed}):
         facts: dict[tuple[str, int], list[str]] = {}
         for m in (x for x in missed if x["vid"] == vid):
             facts.setdefault((m["file"], m["p"]), []).append(m["fact"])
         rows = job["rows"].get(vid) or []
-        text, _counts, pages = VR.revise_entry(runs, vid, rows, texts[vid], job["hd"], job["packets"][vid], ("revise:bar", facts))  # fmt: skip
-        if text != texts[vid]:
-            changed[vid], added[vid] = text, pages
+        parts, _counts, pages = VR.revise_entry(runs, vid, rows, texts[vid], job["hd"], job["packets"][vid], ("revise:bar", facts))  # fmt: skip
+        if EP.render(parts) != EP.render(texts[vid]):
+            changed[vid], added[vid] = parts, pages
     return changed, added
 
 
-def rebuilt(checked: dict[str, Any], form: dict[str, Any], changed: dict[str, str], added: dict[str, list[tuple[str, int]]]) -> dict[str, Any]:  # fmt: skip
-    """The check step's table with the repaired entries: text, cites (the Source cell names an addition's pages)
-    and table rows, rebuilt by the revise and check steps' own code."""
+def rebuilt(checked: dict[str, Any], form: dict[str, Any], changed: dict[str, str], added: dict[str, list[tuple[str, int]]],
+            parts: dict[str, EP.Parts]) -> dict[str, Any]:  # fmt: skip
+    """The check step's table with the repaired entries: text, parts, cites (the Source cell names an addition's
+    pages) and table rows, rebuilt by the revise and check steps' own code. `parts` holds each changed entry."""
     out = {**checked, "entry_texts": {**checked["entry_texts"], **changed}}
+    if "entry_parts" in checked:
+        out["entry_parts"] = {**checked["entry_parts"], **EP.as_json({vid: parts[vid] for vid in changed})}
     out["entries"] = VR._cited(checked["entries"], added)
     by_id = {e["id"]: e for e in out["entries"]}
     out["rows"] = [
-        _row(by_id[r["entries"][0]], changed[r["entries"][0]], form) if r["entries"][0] in changed else r
+        _row(by_id[r["entries"][0]], parts[r["entries"][0]], form) if r["entries"][0] in changed else r
         for r in checked["rows"]
     ]
     return out
+
+
+def _changed_parts(job: dict[str, Any], judged: dict[str, Any]) -> dict[str, EP.Parts]:
+    """The changed entries as parts: as the measure kept them, or read from the text a hold saved before
+    2026-12-10 kept alone."""
+    held = judged.get("changed_parts") or {}
+    return {vid: EP.from_json(held[vid]) if vid in held else EP.parse(text, job["hd"], job["names"].get(vid, ()))
+            for vid, text in judged["changed"].items()}  # fmt: skip
 
 
 def _named(count: MR.Count) -> list[str]:
@@ -156,7 +168,7 @@ def _met(count: MR.Count, whole: bool) -> bool:
     return miss < MR.BAR and wrong < MR.BAR
 
 
-def _judge(ctx: Ctx, runs: Runs, job: dict[str, Any], texts: dict[str, str], bar: dict[str, Any]) -> dict[str, Any]:  # fmt: skip
+def _judge(ctx: Ctx, runs: Runs, job: dict[str, Any], texts: dict[str, EP.Parts], bar: dict[str, Any]) -> dict[str, Any]:  # fmt: skip
     """Every reading the rule asks for, each one's counts added to ``bar`` as found; the bar and the entries
     changed, ``met`` true or false."""
     total = sum(len(job["rows"].get(v) or []) for v in texts)
@@ -177,9 +189,10 @@ def _judge(ctx: Ctx, runs: Runs, job: dict[str, Any], texts: dict[str, str], bar
             "added": added,
         }
     if first.missed:
-        changed, added = repair(runs, job, texts, first.missed)
-        texts = {**texts, **changed}
-        bar |= {"changed": changed, "added": added}
+        fixed, added = repair(runs, job, texts, first.missed)
+        texts = {**texts, **fixed}
+        changed = {vid: EP.render(p) for vid, p in fixed.items()}
+        bar |= {"changed": changed, "added": added, "changed_parts": EP.as_json(fixed)}
     bar["repaired"] = {"facts": len(first.missed), "visits": len({m["vid"] for m in first.missed}),
                        "entries_changed": len(changed)}  # fmt: skip
     if whole and first.missed and not first.wrong:
@@ -217,11 +230,11 @@ def _judge(ctx: Ctx, runs: Runs, job: dict[str, Any], texts: dict[str, str], bar
 
 def _done(job: dict[str, Any], judged: dict[str, Any], spent: int, checked_by: str = "") -> Done:
     table = (
-        rebuilt(job["checked"], job["form"], judged["changed"], judged["added"])
+        rebuilt(job["checked"], job["form"], judged["changed"], judged["added"], _changed_parts(job, judged))
         if judged["changed"]
         else job["checked"]
     )
-    bar = {k: v for k, v in judged.items() if k not in ("changed", "added", "named")}
+    bar = {k: v for k, v in judged.items() if k not in ("changed", "added", "named", "changed_parts")}
     bar |= {"checked_by_smd": bool(checked_by), **({"clearance": checked_by[:300]} if checked_by else {})}
     return Done({**table, "bar": bar, "usage_micros": spent})
 
@@ -239,7 +252,7 @@ def measure_step(ctx: Ctx) -> Outcome:
     if isinstance(held, dict) and "judged" in held and said is not None:
         return _done(job, held, 0, checked_by=said or "cleared")  # checked by SMD: filed as the hold left it
     runs = Runs(ctx, job["version"])
-    texts = dict(job["checked"]["entry_texts"])
+    texts = EP.of_result(job["checked"], job["hd"], job["names"])
     bar: dict[str, Any] = {}
     try:
         judged = _judge(ctx, runs, job, texts, bar)
@@ -252,6 +265,7 @@ def measure_step(ctx: Ctx) -> Outcome:
         found = bar.get("readings") or []
         ctx.save({"basis": "void", "readings": found, "repaired": bar.get("repaired") or {}, "met": False,
                   "judged": found[-1] if found else {}, "void": True, "changed": bar.get("changed") or {},
+                  "changed_parts": bar.get("changed_parts") or {},
                   "added": bar.get("added") or {}})  # fmt: skip
         return NeedHelp(VOID, tried=str(exc)[:900])
     if judged["met"]:
