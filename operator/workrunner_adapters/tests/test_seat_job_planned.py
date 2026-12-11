@@ -245,3 +245,28 @@ def test_two_kinds_of_set_to_one_defendant_and_a_stated_count_of_two(tmp_path: P
     seat = PlannedSeat()
     assert _run(tmp_path / "b", seat, _read(**counted, excluded=rest)) == "needs_smd:order_check_failed"
     assert not {"file", "deliver:dry", "ask:dry"} & set(seat.ops)
+
+
+def test_the_seats_listing_names_each_live_file_with_its_folder_and_a_page_read_is_bounded(tmp_path: Path) -> None:
+    """The planner's two seat reads as the ops answer them (seat_order.py), with the seat's own listing rows."""
+    from workrunner_adapters import seat_order
+
+    class Listing:
+        def folder_tree(self, matter_id: str) -> list[dict[str, Any]]:
+            return [{"id": "f1", "name": "Pleadings", "path": "/Pleadings"}]
+
+        def list_files(self, matter_id: str) -> list[dict[str, Any]]:
+            return [{"id": "a", "name": "Complaint", "ext": "pdf", "folderId": "f1"},
+                    {"id": "b", "name": "Old Draft", "ext": "docx", "folderId": "f1", "deleted": True}]  # fmt: skip
+
+    class Ops(seat_order.OrderOps):
+        layout: dict[str, str] = {}
+
+        def _ssh_seat(self) -> Listing:
+            return Listing()
+
+    dest = tmp_path / "listing.json"
+    assert Ops().op_matter_listing("m-9", str(dest)) == {"ok": True, "files": 1}
+    assert json.loads(dest.read_text()) == [{"id": "a", "name": "Complaint.pdf", "folder": "Pleadings"}]
+    assert Ops().op_page_readings("not-a-sha", [1]) == {"ok": False, "error": "bad_query"}  # nothing sent
+    assert Ops().op_page_readings("a" * 64, []) == {"ok": False, "error": "bad_query"}
