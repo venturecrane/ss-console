@@ -192,7 +192,13 @@ def _contact_beside(name: str, text: str) -> bool:
     return bool(contacts_beside(name, text))
 
 
-def _retitle_refused(name: str, files: list[str], first: dict[str, str], text_of: Callable[[str], str]) -> str:
+def _retitle_refused(
+    name: str,
+    files: list[str],
+    first: dict[str, str],
+    text_of: Callable[[str], str],
+    unsafe: frozenset[str] | set[str] = frozenset(),
+) -> str:
     """Why the agent may not retitle these files away from code's first-pass name; '' when it may.
 
     The name that overrides carries the burden (2026-12-10: a copy vendor's banner, on 14 of its file's 25 pages
@@ -207,8 +213,8 @@ def _retitle_refused(name: str, files: list[str], first: dict[str, str], text_of
         return ""  # a merge of several of code's providers: its own evidence checks decide it (``checked``)
     for code_name in sorted({first[f] for f in files}):
         mine = [f for f in files if first[f] == code_name]
-        if code_name == EX.UNATTRIBUTED or not printed_name(code_name, mine, text_of):
-            continue  # (a) code's name fails its own check
+        if code_name == EX.UNATTRIBUTED or code_name in unsafe or not printed_name(code_name, mine, text_of):
+            continue  # (a) code's name fails its own check (a client's name or a form's title fails it too)
         if any(_contact_beside(name, text_of(f)) for f in mine) and not any(
             _contact_beside(code_name, text_of(f)) for f in mine
         ):
@@ -233,7 +239,11 @@ def _split_justified(parts: dict[str, set[str]], text_of: Callable[[str], str]) 
 
 
 def checked(
-    proposed: Any, first: dict[str, str], page_text: Callable[[str, int], str], text_of: Callable[[str], str]
+    proposed: Any,
+    first: dict[str, str],
+    page_text: Callable[[str, int], str],
+    text_of: Callable[[str], str],
+    unsafe: frozenset[str] | set[str] = frozenset(),
 ) -> tuple[dict[str, str], list[dict[str, Any]]]:
     """Each exhibited file's provider after the agent's groups are checked, and every group with its verdict.
 
@@ -283,7 +293,7 @@ def checked(
             elif len(files) > 1 and _system_line(members, text_of, [f for f in first if f not in files]):
                 why = "joined only by a phone printed on another provider's pages"
         if not why:
-            why = _retitle_refused(name, files, first, text_of)
+            why = _retitle_refused(name, files, first, text_of, unsafe)
         if not why:
             taken.update(files)
             out.update({f: name for f in files})
@@ -338,6 +348,31 @@ def vendors(
 def stamps(measured: dict[str, dict[str, int]]) -> set[str]:
     """The measured names that are a stamp: on the files of VENDOR_GROUPS or more other providers."""
     return {n for n, c in measured.items() if c["providers"] >= VENDOR_GROUPS}
+
+
+def merge_unsafe(
+    final: dict[str, str], first: dict[str, str], unsafe: set[str], text_of: Callable[[str], str]
+) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    """Files whose code name is unsafe (the client's name, a form's title) joined to a sibling group on the merge
+    rules' printed evidence (provider_merge.py): 202924's release form, printing "Kaiser", joins the Kaiser
+    Permanente group. The sibling's name stands: a group of only unsafe-named files never names the merge."""
+    files_of: dict[str, list[str]] = {}
+    for f, name in final.items():
+        files_of.setdefault(name, []).append(f)
+    lone = {n for n, fs in files_of.items() if all(first[f] in unsafe for f in fs)}
+    if not lone or len(files_of) < 2:
+        return final, []
+    into, joined = PM.merges(list(files_of), files_of, text_of)
+    out, made = dict(final), []
+    for name in sorted(lone):
+        siblings = [n for n in files_of if into[n] == into[name] and n not in lone]
+        if not siblings:
+            continue
+        target = max(siblings, key=lambda n: (len(files_of[n]), -list(files_of).index(n)))
+        out.update({f: target for f in files_of[name]})
+        why = next((m for m in joined if name in m["names"]), {})
+        made.append({"names": [name, target], "into": target, "rule": why.get("rule"), "evidence": why.get("evidence")})
+    return out, made
 
 
 def settled_names(out: dict[str, str], first: dict[str, str], text_of: Callable[[str], str]) -> dict[str, str]:
@@ -458,6 +493,8 @@ def group_step(ctx: Ctx) -> Outcome:
     canon = PR.Canon(aliases, "", str(ctx.inputs().get("provider_suffix") or ""))
     first, merged = code_providers(rows, entries, canon, text_of)
     final, verdicts, spent, ran, level = dict(first), [], 0, False, None
+    # A code name holding the client's name or a form's title fails its own check: never the name that stands.
+    unsafe = set(unsafe_names(sorted(set(first.values())), _client(ctx)))
     if len(set(first.values())) > 1:
         shown = [{"file": f, "provider_now": p, "pages": [{"page": pg, "text": page_text(f, pg)[:SHOWN_CHARS]}
                   for pg in cited.get(f, [])[:SHOWN_PAGES]]} for f, p in first.items()]  # fmt: skip
@@ -469,7 +506,7 @@ def group_step(ctx: Ctx) -> Outcome:
                          reads=[common.ref(kept, "groups_in.json")], timeout_s=GROUP_TIMEOUT_S,
                          max_cost_micros=GROUP_CEILING_MICROS)  # fmt: skip
         spent, ran = common.usage(reply), True
-        final, verdicts = checked(common.json_out(ctx, reply, "groups.json"), first, page_text, text_of)
+        final, verdicts = checked(common.json_out(ctx, reply, "groups.json"), first, page_text, text_of, unsafe)
     # A name code's own first pass titles a file with, printed only on that file's non-clinical pages (a records
     # custodian's or a copy vendor's banner): the vendor is not the provider. Held, never a quiet title.
     vendor = not_clinical(first, text_of, any_text_of)
@@ -494,10 +531,17 @@ def group_step(ctx: Ctx) -> Outcome:
         ctx.save({"vendors": len(stamped)})
         return NeedHelp(VENDOR, tried=f"{len(stamped)} names are stamped across several providers' files "
                                       "(a records custodian or copy service) and no provider's name stands in")  # fmt: skip
+    # A file still under an unsafe code name joins a sibling its pages name, on the merge rules' evidence.
+    final, unsafe_merges = merge_unsafe(final, first, unsafe, text_of)
+    merged = [*merged, *unsafe_merges]
     # Every name the job saw, the agent's refused ones too: a form's title or the client's name in any of them
-    # holds the job (a confidentiality check, never a quiet fallback).
+    # holds the job (a confidentiality check, never a quiet fallback). A code name no file is left under has been
+    # replaced and titles nothing.
     asked = {str(v["name"]) for v in verdicts if v.get("name")}
-    bad = unsafe_names(sorted(set(final.values()) | set(first.values()) | asked), _client(ctx))
+    bad = unsafe_names(sorted(set(final.values()) | asked), _client(ctx))
+    # An unsafe code name no provider's name replaced (its files left unattributed) holds too: nothing printed
+    # stands for those records.
+    bad += sorted({first[f] for f in final if first[f] in unsafe and final[f] == EX.UNATTRIBUTED})
     if bad:
         ctx.save({"unsafe": len(bad)})  # a count only: the names themselves may be the client's
         return NeedHelp(UNSAFE, tried=f"{len(bad)} provider names hold the client's name or a form's title")
@@ -506,4 +550,4 @@ def group_step(ctx: Ctx) -> Outcome:
 
 
 __all__ = ["FORM_TITLE", "GROUP_CEILING_MICROS", "NOT_CLINICAL", "UNSAFE", "VENDOR", "stamps", "vendors", "checked", "code_providers", "firm_lists",
-           "group_step", "level_of", "not_clinical", "printed_name", "settled_names", "unsafe_names"]  # fmt: skip
+           "group_step", "level_of", "merge_unsafe", "not_clinical", "printed_name", "settled_names", "unsafe_names"]  # fmt: skip

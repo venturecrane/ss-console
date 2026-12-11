@@ -555,3 +555,26 @@ def test_a_name_two_stored_files_share_under_the_key_is_dropped_with_that_reason
         rows, entries, {"v1": "x (FILE: mesa neuro 1.pdf, p. 1)"}, planned
     )
     assert alias == {} and [d["why"] for d in dropped] == ["cites_name_of_two_files"]
+
+
+def test_a_form_title_file_joins_the_printed_sibling_and_the_provider_is_one_exhibit_of_three() -> None:
+    # 202924: code's first pass had "Kaiser Permanente" (2 files) and a release form's title holding the client's
+    # name (1 file). The agent proposed "KP Roseville ED" for the 2 and "Kaiser" for the form; both were refused,
+    # giving 2 exhibits where the hand set has 1 of 3 files.
+    form = "Authorization to Release Records - Dana Whitcombe"
+    first = {"KP1.pdf": "Kaiser Permanente", "KP2.pdf": "Kaiser Permanente", "ROI.pdf": form}
+    pages = {"KP1.pdf": "Kaiser Permanente Roseville emergency department. Visit note.",
+             "KP2.pdf": "Kaiser Permanente follow-up. Visit note.",
+             "ROI.pdf": "Kaiser. Authorization to release records of Dana Whitcombe."}  # fmt: skip
+    unsafe = set(PG.unsafe_names(sorted(set(first.values())), ["Dana Whitcombe"]))
+    assert unsafe == {form}
+    proposed = {"groups": [{"name": "KP Roseville ED", "files": [{"file": "KP1.pdf"}, {"file": "KP2.pdf"}]},
+                           {"name": "Kaiser", "files": [{"file": "ROI.pdf"}]}]}  # fmt: skip
+    got, verdicts = PG.checked(proposed, first, lambda f, p: pages[f], pages.get, unsafe)
+    assert got["KP1.pdf"] == got["KP2.pdf"] == "Kaiser Permanente"  # the retitle with no evidence of its own
+    assert got["ROI.pdf"] == "Kaiser"  # rule (a): the form's title failed its own check
+    got = PG.settled_names(got, first, pages.get)
+    got, merged = PG.merge_unsafe(got, first, unsafe, pages.get)
+    assert got == {"KP1.pdf": "Kaiser Permanente", "KP2.pdf": "Kaiser Permanente", "ROI.pdf": "Kaiser Permanente"}
+    assert merged[0]["into"] == "Kaiser Permanente"
+    assert PG.unsafe_names(sorted(set(got.values()) | {"KP Roseville ED", "Kaiser"}), ["Dana Whitcombe"]) == []
