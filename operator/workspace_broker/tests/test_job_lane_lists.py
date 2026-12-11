@@ -25,15 +25,20 @@ def test_every_lane_writes_a_delivery_proof_row() -> None:
 
 
 def test_the_reply_wording_lanes_are_the_lanes_that_wake_a_turn() -> None:
-    assert fixed_wording.KIND_LANE == {jl.LANE_JOB_KIND[lane]: lane for lane in _WAKE_LANES}
+    woken = {kind: lane for kind, lane in fixed_wording.KIND_LANE.items() if kind not in reply_binding.CODE_ONLY_KINDS}
+    assert woken == {jl.LANE_JOB_KIND[lane]: lane for lane in _WAKE_LANES}
+    assert fixed_wording.KIND_LANE["handover_job"] == "handover"
 
 
 def test_reply_binding_names_every_waking_kind() -> None:
-    assert set(reply_binding._NOUN) == set(jl.WAKE_WORD_JOB_KIND.values())
+    # A code-only kind binds with no wake (its reply is the broker's job_note_send, handover_return.py).
+    assert set(reply_binding._NOUN) == set(jl.WAKE_WORD_JOB_KIND.values()) | reply_binding.CODE_ONLY_KINDS
     # Every waking kind's ledger carries the reply mark (the chronology's since
     # 2026-11-13: records and medchron had no reply-once mark; a reply could go
     # out twice).
-    assert reply_binding._LEDGER_MARKED_KINDS == frozenset(jl.WAKE_WORD_JOB_KIND.values())
+    assert (
+        reply_binding._LEDGER_MARKED_KINDS == frozenset(jl.WAKE_WORD_JOB_KIND.values()) | reply_binding.CODE_ONLY_KINDS
+    )
 
 
 def test_the_help_review_reads_every_queued_lane_and_library_setup() -> None:

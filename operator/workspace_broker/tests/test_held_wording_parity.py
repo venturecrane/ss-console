@@ -106,6 +106,9 @@ PENDING_SKILLS = {
     "demand": SKILLS / "demand-letter-drafter",
     "drafting": SKILLS / "document-drafter",
 }
+#: Lanes no skill sends: the broker sends their one reply in code (job_note_send), so no DELIVER section
+#: carries their words. The hand-over (handover_return.py, reply_binding CODE_ONLY_KINDS).
+CODE_ONLY_LANES = {"handover"}
 #: sha256 of each DELIVER section with the block taken out: main's composing rules
 #: as they stood when the block went in. A failure here means a composing rule
 #: changed. That is a deliberate edit to main's rules: if it is one, re-pin the hash
@@ -128,7 +131,7 @@ def _deliver_raw(lane: str) -> str:
 
 
 def test_every_rendered_lane_has_a_skill() -> None:
-    assert set(fixed_wording.KIND_LANE.values()) == set(DELIVER_SKILLS) | set(PENDING_SKILLS)
+    assert set(fixed_wording.KIND_LANE.values()) == set(DELIVER_SKILLS) | set(PENDING_SKILLS) | CODE_ONLY_LANES
     assert set(DELIVER_SKILLS) == set(COMPOSE_BRANCH_SHA256)
     assert not set(DELIVER_SKILLS) & set(PENDING_SKILLS)
 

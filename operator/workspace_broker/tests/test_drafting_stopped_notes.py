@@ -180,7 +180,8 @@ def test_no_stopped_wording_is_left_to_send() -> None:
 def test_other_lanes_are_untouched() -> None:
     # Litigation joined the silent set for its stops only (test_litigation_stopped_notes).
     assert stop_note.SILENT_KINDS == {"drafting_job", "litigation_job"}
-    assert reply_text.CODE_SENT_KINDS == {"drafting_job"}
+    # The hand-over's reply is code's too (handover_return.py); it has no stops to be silent about.
+    assert reply_text.CODE_SENT_KINDS == {"drafting_job", "handover_job"}
     for kind in ("demand_job", "medchron_job"):
         assert stop_note.stop_class(kind, {"state": "held", "reason": "x"}) is None
 

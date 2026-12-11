@@ -22,7 +22,11 @@
 #    ended held or failed on an SMD-owned stop, of a kind in the workspace's
 #    workspaces.json `finisher.enabled_kinds` (empty or absent: off), and for
 #    jobs still waiting on the seat, of a kind in `workrunner.enabled_kinds`
-#    (reason `workrunner_queued`: the claim starts bin/ops-workrunner-run).
+#    (reason `workrunner_queued`: the claim starts bin/ops-workrunner-run), and
+#    for each open hand-over row on the seat, of a reason the workspace's
+#    `handover.reasons` lists (reason `handover`, kind `as_asked`: the same
+#    work-runner claim, carried by workrunner_adapters/handover_job.py; off while
+#    the workspace runner is held).
 # 2. Each workspace with a candidate is woken (its Machine started if stopped,
 #    then probed until it answers over ssh), and each candidate is handed to
 #    `ops-finisher-claim start` there, which checks the disk floor, claims the
@@ -188,7 +192,9 @@ while IFS=$'\t' read -r tag ws app job kind reason; do
     echo "$(stamp) $ws: refused a malformed candidate line"; continue
   fi
   due="$HOME/state/workrunner-due-$job"
-  if [ "$reason" = workrunner_queued ] && [ -f "$due" ] && [ "$(date +%s)" -lt "$(cat "$due" 2>/dev/null || echo 0)" ]; then
+  wr=""
+  case "$reason" in workrunner_queued|handover) wr=1 ;; esac
+  if [ -n "$wr" ] && [ -f "$due" ] && [ "$(date +%s)" -lt "$(cat "$due" 2>/dev/null || echo 0)" ]; then
     continue  # waiting on the firm, or held: nothing to wake the workspace for until then
   fi
   if [ -z "$(woke_of "$ws")" ]; then
@@ -196,9 +202,9 @@ while IFS=$'\t' read -r tag ws app job kind reason; do
   fi
   [ "$(woke_of "$ws")" = up ] || continue
   mode=""
-  [ "$reason" = workrunner_queued ] && mode=" workrunner"
+  [ -n "$wr" ] && mode=" workrunner"
   out=$(wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim start $job $kind$mode" | grep -E '^(STARTED|SKIP|BUSY|DONE|HELD|ENDED|ASKED|WAITING|WAIT) ' | tail -1)
-  if [ "$reason" = workrunner_queued ]; then
+  if [ -n "$wr" ]; then
     case "$out" in
       ASKED\ *|WAITING\ *) printf '%s' "$out" | awk '{print $4}' | tr -cd '0-9' > "$due" ;;
       HELD\ *) echo $(($(date +%s) + 86400)) > "$due" ;;
@@ -282,7 +288,7 @@ while IFS=$'\t' read -r ws app; do
   # now, so it is mailed and frees the workspace's one chronology place. Only when this tick READ the
   # seat: an unread seat offers nothing and would end every such claim.
   if [ "$rc" -eq 0 ] && ! printf '%s\n' "$cands" | grep -q "^UNREAD"$'\t'"$ws"$'\t'; then
-    offered=$(printf '%s\n' "$cands" | awk -F'\t' -v w="$ws" '$1 == "CAND" && $2 == w && $6 == "workrunner_queued" {print $4}' \
+    offered=$(printf '%s\n' "$cands" | awk -F'\t' -v w="$ws" '$1 == "CAND" && $2 == w && ($6 == "workrunner_queued" || $6 == "handover") {print $4}' \
       | grep -E '^[0-9A-HJKMNP-TV-Z]{26}$' | tr '\n' ' ')
     wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim orphans $offered" | grep '^ORPHANED ' | sed "s/^/$(stamp) $ws /"
   fi
@@ -291,6 +297,7 @@ while IFS=$'\t' read -r ws app; do
     body="$HOME/state/finisher-held-$job.txt"
     what="drafting job"
     [[ "$kind" =~ ^(revise_)?medical_chronology$ ]] && what="medical chronology"
+    [ "$kind" = as_asked ] && what="hand-over"
     if [ "$tag" = WAITING ]; then
       waiting_mail "$ws" "$app" "$job" "$kind" "$what" "$reason" "$body" "$(printf '%s' "${age:-0}" | tr -cd '0-9')"
       continue

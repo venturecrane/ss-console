@@ -11,6 +11,7 @@
 * :mod:`records_contract.whole`: whether a record names a file whole, or asks for a part of one.
 * :mod:`records_contract.matters`: which matter a request's own new words name.
 * :mod:`records_contract.picks`: each item's one outcome, settled by code from independent reads.
+* :mod:`records_contract.filing_check`: the one check before any firm document is filed.
 * :mod:`records_contract.wall`: the privilege wall on an email's parties, decided by addresses alone.
 * :mod:`records_contract.exhibits`: a chronology's exhibits as the firm names and numbers them.
 * :mod:`records_contract.providers`: which provider a chronology's records file is, by the firm's rules.
@@ -26,6 +27,7 @@ from records_contract import (
     exhibits,
     facts,
     file_marks,
+    filing_check,
     internal,
     limits,
     matters,
@@ -45,6 +47,7 @@ __all__ = [
     "exhibits",
     "facts",
     "file_marks",
+    "filing_check",
     "internal",
     "limits",
     "matters",

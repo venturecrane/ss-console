@@ -1,0 +1,58 @@
+"""Root's half of a hand-over on the seat (``jobs/handover_seat.py``): each subcommand is one broker verb,
+and a delivery always asks the broker to send its one reply in code. Every value is invented."""
+
+from __future__ import annotations
+
+import json
+
+from jobs import handover_seat
+
+OWED = "01JHANDOVER000000000000000"
+
+
+def _broker(answers: dict[str, dict]):
+    calls: list[dict] = []
+
+    def request(payload: dict) -> dict:
+        calls.append(payload)
+        return answers.get(payload["action"], {"ok": True})
+
+    return request, calls
+
+
+def test_a_delivery_is_recorded_then_its_reply_sent_by_the_broker(tmp_path) -> None:
+    """FALSIFIER: drop the job_note_send call and the firm is never told."""
+    path = tmp_path / "d.json"
+    path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "answer": [{"x": 1}]}))
+    request, calls = _broker(
+        {"handover_deliver": {"ok": True, "delivered": True}, "job_note_send": {"ok": True, "outcome": "sent"}}
+    )
+    out = handover_seat.run(["deliver", str(path)], request)
+    assert out == {"ok": True, "delivered": True, "already": False, "reply": "sent"}
+    assert [c["action"] for c in calls] == ["handover_deliver", "job_note_send"]
+    assert calls[1] == {"action": "job_note_send", "kind": "handover_job", "job_id": OWED}
+
+
+def test_a_refused_delivery_sends_nothing(tmp_path) -> None:
+    path = tmp_path / "d.json"
+    path.write_text(json.dumps({"owed_id": OWED, "form": "revision", "files": []}))
+    request, calls = _broker({"handover_deliver": {"ok": False, "error": "nothing_filed"}})
+    assert handover_seat.run(["deliver", str(path)], request) == {"ok": False, "error": "nothing_filed"}
+    assert [c["action"] for c in calls] == ["handover_deliver"]
+
+
+def test_the_other_subcommands_are_one_verb_each(tmp_path) -> None:
+    request, calls = _broker({})
+    handover_seat.run(["row", OWED], request)
+    handover_seat.run(["mail", OWED], request)
+    handover_seat.run(["end", OWED, "needs_firm_input"], request)
+    path = tmp_path / "s.json"
+    path.write_text(json.dumps({"job_id": OWED, "kind": "legal_memo", "stop_code": "x", "handover": True}))
+    handover_seat.run(["stop-open", str(path)], request)
+    assert [c["action"] for c in calls] == ["handover_row", "handover_mail", "handover_end", "handover_stop_open"]
+    assert handover_seat.run(["delete", OWED], request) == {"ok": False, "error": "usage"}
+
+
+def test_only_root_runs_it(capsys) -> None:
+    assert handover_seat.main(["row", OWED], euid=lambda: 1000) == 2
+    assert '"not_root"' in capsys.readouterr().out

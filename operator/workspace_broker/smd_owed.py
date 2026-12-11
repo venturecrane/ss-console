@@ -119,6 +119,8 @@ _LANE = {
     KIND_NOT_FULFILLED: "operator",
     # A stopped job's hand-over row pages on its own lane (``handover.JOB_KINDS``).
     **{kind: lane for lane, kind in handover.JOB_KINDS.items()},
+    # Row g: a workspace recipe job's declared stop, handed over (``handover_return.open_stop``).
+    handover.KIND_WORKSPACE_STOPPED: "drafting",
 }
 #: A drafting job that ended held or failed on a stop the hand-over admits (``handover.on_job_ended``):
 #: written only as a hand-over row, naming the job as ``{"job_id": ...}``; delivering the job answers it.
@@ -155,6 +157,8 @@ OWED_COLUMNS = (
     "taker",
     "reason",
     "deadline_at",
+    # The request's thread, an id (handover_mail.py): the tick queues a later email's row behind it.
+    "conversation_id",
 )
 
 _OPEN_SQL_NO_JOBS = (

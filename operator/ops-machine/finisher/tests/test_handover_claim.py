@@ -1,0 +1,165 @@
+"""A hand-over row on the workspace: one claim at a time beside the document kinds, never ahead of a recipe job
+that is live or waiting on a usage limit, carried by its own driver under its own wall, and a could-not
+ending is over (docs/plans/job-runner/workspace-handoff.md, sections 3 and 5)."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+BIN = Path(__file__).resolve().parents[2] / "bin"
+RECIPE = "01HRRRRRRRRRRRRRRRRRRRRRRR"
+ROW = "01HHHHHHHHHHHHHHHHHHHHHHHH"
+
+
+def _claim(home: Path, *args: str, now: int) -> str:
+    env = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(home),
+        "OPS_FINISHER_NOW": str(now),
+        "OPS_FINISHER_FREE_MB": "99999",
+        "OPS_FINISHER_BOOT_ID": "boot-a",
+        "OPS_FINISHER_LAUNCH": "true",
+    }
+    argv = [str(BIN / "ops-finisher-claim"), *args]
+    return subprocess.run(argv, env=env, capture_output=True, text=True, check=True).stdout  # noqa: S603 - the script under test
+
+
+def test_a_hand_over_waits_while_a_recipe_document_job_is_live(tmp_path: Path) -> None:
+    """FALSIFIER: drop the documents group and the hand-over takes an account from a job the firm ordered."""
+    t = 1_000_000
+    assert _claim(tmp_path, "start", RECIPE, "discovery_response", "workrunner", now=t).split()[0] == "STARTED"
+    assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=t + 1).split() == [
+        "WAIT",
+        ROW,
+        "documents",
+        RECIPE,
+    ]
+    _claim(tmp_path, "end", RECIPE, "1", "done", "delivered", now=t + 2)
+    assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=t + 3).split()[0] == "STARTED"
+
+
+def test_a_hand_over_waits_while_a_recipe_job_waits_on_a_usage_limit_but_not_on_smd(tmp_path: Path) -> None:
+    t = 2_000_000
+    _claim(tmp_path, "start", RECIPE, "revise_memo", "workrunner", now=t)
+    _claim(tmp_path, "end", RECIPE, "1", "waiting", "waiting_usage:draft", now=t + 1)
+    assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=t + 2).split()[:3] == ["WAIT", ROW, "documents"]
+    # A wait on SMD can last days: it holds nothing back.
+    _claim(tmp_path, "start", RECIPE, "revise_memo", "workrunner", now=t + 4000)
+    _claim(tmp_path, "end", RECIPE, "1", "waiting", "needs_smd:workrunner_checkout_stuck", now=t + 4001)
+    assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=t + 4002).split()[0] == "STARTED"
+
+
+def test_a_chronology_runs_beside_a_hand_over(tmp_path: Path) -> None:
+    t = 3_000_000
+    assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=t).split()[0] == "STARTED"
+    assert _claim(tmp_path, "start", RECIPE, "medical_chronology", "workrunner", now=t + 1).split()[0] == "STARTED"
+
+
+def _exe(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    path.chmod(0o755)
+
+
+def _run(tmp: Path, kind: str, end: str) -> tuple[str, str]:
+    """ops-workrunner-run on one claim of ``kind`` whose driver prints ``end``: (the driver's argv, the claim's end)."""
+    home, repo, fake = tmp / "home", tmp / "repo", tmp / "bin"
+    (home / "finisher" / "claims").mkdir(parents=True)
+    (home / "finisher" / "claims" / f"{ROW}.json").write_text(json.dumps({"job": ROW, "kind": kind}))
+    (home / ".ops-secrets").write_text("FLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
+    _exe(
+        repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python",
+        "#!/bin/sh\n"
+        'case "$*" in *--check-kind*) exit 0 ;; -c*) echo 3600; exit 0 ;; esac\n'
+        f'echo "$*" > {tmp}/driver\necho "WORKRUNNER_END {ROW} {end}"\n',
+    )
+    _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp}/claim.log\n')
+    _exe(
+        fake / "git",
+        '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
+    )
+    _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
+    (repo / "operator" / "workrunner_adapters" / "worker_cli.py").write_text("no_subscription\n")
+    env = {
+        "PATH": f"{fake}:{os.environ['PATH']}",
+        "HOME": str(home),
+        "OPS_WORKRUNNER_AGENT": "true",
+        "OPS_REPO": str(repo),
+        "OPS_FINISHER_BIN": str(fake),
+    }
+    subprocess.run([str(BIN / "ops-workrunner-run"), ROW, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test
+    return (tmp / "driver").read_text(), (tmp / "claim.log").read_text().strip()
+
+
+def test_a_hand_over_runs_its_own_driver_and_a_could_not_ending_is_over(tmp_path: Path) -> None:
+    driver, ended = _run(tmp_path, "as_asked", "could_not:check_blocked")
+    assert driver.startswith("-m workrunner_adapters.handover_job " + ROW)
+    assert ended == f"end {ROW} 1 done could_not:check_blocked"
+
+
+def test_a_recipe_kind_still_runs_the_seat_job_driver(tmp_path: Path) -> None:
+    driver, ended = _run(tmp_path, "discovery_response", "delivered")
+    assert driver.startswith("-m workrunner_adapters.seat_job " + ROW) and ended == f"end {ROW} 1 done delivered"
+
+
+def test_the_tick_starts_a_hand_over_row_as_a_work_runner_claim(tmp_path: Path) -> None:
+    """The candidate line ``handover`` is the work runner's: claimed in workrunner mode, kind as_asked."""
+    import shutil
+
+    tick = tmp_path / "bin" / "ops-finisher-tick"
+    tick.parent.mkdir()
+    shutil.copy(BIN / "ops-finisher-tick", tick)
+    shutil.copy(BIN / "ops-lock-run", tick.parent / "ops-lock-run")
+    _exe(tmp_path / "bin" / "ops-triage", "#!/bin/sh\nexit 0\n")
+    _exe(
+        tmp_path / "path" / "fly",
+        "#!/bin/sh\n"
+        'if [ "$1" = machine ]; then echo \'[{"state":"started","id":"m1","created_at":"2026-12-06"}]\'; exit 0; fi\n'
+        f'echo "$*" >> {tmp_path}/ssh.log\n'
+        'case "$*" in *finisher-awake*) echo finisher-awake ;; *"claim start"*) echo "STARTED x attempt 1" ;; esac\n',
+    )
+    home = tmp_path / "home"
+    line = f"CAND\\tacme\\tops-acme\\t{ROW}\\tas_asked\\thandover"
+    _exe(home / "bin" / "ss-env", f"#!/bin/sh\nprintf '{line}\\n'\n")
+    spaces = {
+        "workspaces": {
+            "acme": {
+                "app": "ops-acme",
+                "seat_app": "hermes-acme",
+                "workrunner": {"enabled_kinds": ["memo"]},
+                "handover": {"reasons": ["change_to_filed"]},
+            }
+        }
+    }
+    (tmp_path / "ws.json").write_text(json.dumps(spaces))
+    env = {
+        "PATH": f"{tmp_path / 'path'}:{os.environ['PATH']}",
+        "HOME": str(home),
+        "OPS_WORKSPACES_JSON": str(tmp_path / "ws.json"),
+        "OPS_REPO": str(tmp_path / "repo"),
+        "OPS_FINISHER_SLEEP": "0",
+    }
+    subprocess.run([str(tick)], env=env, check=True, timeout=60)  # noqa: S603 - the script under test
+    sent = (tmp_path / "ssh.log").read_text()
+    assert f"/opt/ops/bin/ops-finisher-claim start {ROW} as_asked workrunner" in sent
+    assert f"ops-finisher-claim orphans {ROW}" in sent  # offered: its claim is never orphaned while the row is open
+
+
+def test_a_recipe_job_waits_for_a_live_hand_over_and_recipe_jobs_still_run_beside_each_other(tmp_path: Path) -> None:
+    t = 4_000_000
+    other = "01HQQQQQQQQQQQQQQQQQQQQQQQ"
+    assert _claim(tmp_path, "start", RECIPE, "memo", "workrunner", now=t).split()[0] == "STARTED"
+    assert _claim(tmp_path, "start", other, "discovery_set", "workrunner", now=t + 1).split()[0] == "STARTED"
+    _claim(tmp_path, "end", RECIPE, "1", "done", "delivered", now=t + 2)
+    _claim(tmp_path, "end", other, "1", "done", "delivered", now=t + 2)
+    assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=t + 3).split()[0] == "STARTED"
+    third = "01HTTTTTTTTTTTTTTTTTTTTTTT"
+    assert _claim(tmp_path, "start", third, "memo", "workrunner", now=t + 4).split() == [
+        "WAIT",
+        third,
+        "documents",
+        ROW,
+    ]
