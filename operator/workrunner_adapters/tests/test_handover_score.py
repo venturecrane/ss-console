@@ -39,7 +39,7 @@ def _case(root: Path, name: str, *, wrong_check: dict | None = LEFT, final_check
 
 @pytest.fixture
 def merged(monkeypatch):
-    """The shared check's parts as they will be once #4496 and #4508 merge: here, passing stand-ins."""
+    """The shared check's parts as passing stand-ins, so each case scores on its second read alone."""
     parts = Checks(format=lambda n, d, e: [], marks=lambda d: [])
     monkeypatch.setattr(checks_mod, "pack_checks", lambda pack, ex, **_: parts)
 
@@ -73,8 +73,8 @@ def test_one_miss_fails_the_piece(tmp_path, merged, over) -> None:
     assert handover_score.main([str(tmp_path)]) == 1
 
 
-def test_while_the_shared_check_is_unmerged_every_original_is_refused_and_it_says_so(tmp_path, monkeypatch) -> None:
-    """The pack supplies neither part (as before #4496 and #4508 merge), whatever has merged since."""
+def test_a_pack_with_no_shared_check_parts_refuses_every_original_and_says_so(tmp_path, monkeypatch) -> None:
+    """A pack that supplies neither part blocks every candidate, and the line names the missing parts."""
     monkeypatch.setattr(checks_mod, "pack_checks", lambda pack, ex, **_: Checks())
     _case(tmp_path, "c1")
     counts = handover_score.score(tmp_path, "law_ca")

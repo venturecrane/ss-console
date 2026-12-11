@@ -291,8 +291,8 @@ each case scores from `request.txt`, `prior.docx`, `final.docx`, `wrong*.docx` a
 (read first) kept beside its `miss.json`. A case kept with its codes alone is counted `no_documents`. The
 second read runs in folders under `~/workrunner/score` (`--work-dir`), the only root the walled wrapper
 takes. A read that could not read an input is counted `cannot_read`, never a refusal. It must print
-`HANDOVER_SCORE PASS`. While #4508 is open the shared check's marks part and the filing scrub are missing,
-every original is refused, and it says `shared_check=unavailable:marks`.
+`HANDOVER_SCORE PASS`. The shared check is filing's own (the scrub, the marks and the law pack's format
+check), and the line ends `shared_check=available`.
 
 ## The work runner's python
 

@@ -9,35 +9,30 @@ filed under.
 
 from __future__ import annotations
 
-import sys
-import types
+import io
+import zipfile
 from pathlib import Path
 
-import pytest
-
 from packs.general.handover import checks as checks_mod
+from packs.law_ca.documents import reference
 from packs.law_ca.tests import test_format_strict as sets
-from records_contract import filing_check
+from records_contract import file_marks, filing_check
 from records_contract.filing_check import Document
 
 FORMS = sorted(
     (Path(__file__).resolve().parents[3] / "connectors" / "smokeball" / "tests" / "fixtures" / "forms").glob("*.docx")
 )
-MARK = b"<!--SMD-->"
 
 
-def _fake_marks(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
-    """records_contract.file_marks as #4508 ships it, by its three functions: the scrub removes what is ours
-    to fix (here MARK), marks_in reads every mark, left_after_scrub is marks_in after the scrub."""
-    mod = types.ModuleType("records_contract.file_marks")
-    mod.scrub = lambda data: data.replace(MARK, b"")  # type: ignore[attr-defined]
-    mod.marks_in = lambda data: ["SMD"] if MARK in data else []  # type: ignore[attr-defined]
-    mod.left_after_scrub = lambda data: mod.marks_in(mod.scrub(data))  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "records_contract.file_marks", mod)
-    import records_contract
-
-    monkeypatch.setattr(records_contract, "file_marks", mod, raising=False)
-    return mod
+def _with_part(data: bytes, part: str, edit) -> bytes:
+    """``data`` with one part rewritten by ``edit`` (bytes -> bytes); every other part copied as it is."""
+    src = zipfile.ZipFile(io.BytesIO(data))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as out:
+        for info in src.infolist():
+            body = src.read(info.filename)
+            out.writestr(info, edit(body) if info.filename == part else body, compress_type=info.compress_type)
+    return buf.getvalue()
 
 
 def _check(name: str, data: bytes, examples: list[bytes], kind: str = "") -> list[dict[str, str]]:
@@ -46,25 +41,39 @@ def _check(name: str, data: bytes, examples: list[bytes], kind: str = "") -> lis
     return filing_check.check([doc], matter="M-1", handed_files=None, checks=checks)
 
 
-def test_a_mark_the_filing_scrub_cleans_is_scrubbed_before_the_marks_part_reads(monkeypatch) -> None:
-    """FALSIFIER: read marks_in on the raw file and a document filing would scrub clean is refused."""
-    mod = _fake_marks(monkeypatch)
+def test_the_parts_are_filings_own_functions() -> None:
     checks = checks_mod.pack_checks("law_ca", [], kind="")
-    assert checks.marks is mod.left_after_scrub and checks.ready is mod.scrub
-    marked = FORMS[0].read_bytes() + MARK
+    assert checks.marks is file_marks.left_after_scrub and checks.ready is file_marks.scrub
+    assert checks.format is not None and checks.cut is None
+
+
+def test_a_mark_the_filing_scrub_cleans_is_scrubbed_before_the_marks_part_reads() -> None:
+    """FALSIFIER: read marks_in on the raw file and a document filing would scrub clean is refused."""
+    raw = FORMS[0].read_bytes()
+    marked = _with_part(
+        raw,
+        "docProps/core.xml",
+        lambda b: b.replace(b"<dc:creator></dc:creator>", b"<dc:creator>python-docx</dc:creator>"),
+    )
+    assert file_marks.marks_in(marked), "the invented document carries a mark the scrub fixes"
+    assert not file_marks.left_after_scrub(marked)
     assert _check(FORMS[0].name, marked, []) == []
 
 
-def test_a_mark_the_scrub_cannot_fix_is_still_refused(monkeypatch) -> None:
-    mod = _fake_marks(monkeypatch)
-    monkeypatch.setattr(mod, "left_after_scrub", lambda data: ["SMD in the text"])
-    assert [f["code"] for f in _check(FORMS[0].name, FORMS[0].read_bytes(), [])] == ["internal_mark_in_file"]
+def test_a_mark_the_scrub_cannot_fix_is_still_refused() -> None:
+    raw = FORMS[0].read_bytes()
+    marked = _with_part(
+        raw,
+        "word/document.xml",
+        lambda b: b.replace(b"</w:body>", b"<w:p><w:r><w:t>smd.services</w:t></w:r></w:p></w:body>", 1),
+    )
+    assert file_marks.left_after_scrub(marked)
+    assert [f["code"] for f in _check(FORMS[0].name, marked, [])] == ["internal_mark_in_file"]
 
 
-def test_the_firms_own_finished_documents_pass_their_own_check(monkeypatch) -> None:
+def test_the_firms_own_finished_documents_pass_their_own_check() -> None:
     """Every form the firm keeps, against all of them as its examples; and the firm's own accepted propounded
     set against its example, under the propounded sets' strict rule too."""
-    _fake_marks(monkeypatch)
     forms = [p.read_bytes() for p in FORMS]
     assert forms, "the connector's form fixtures are the firm's examples here"
     for path, data in zip(FORMS, forms):
@@ -73,23 +82,35 @@ def test_the_firms_own_finished_documents_pass_their_own_check(monkeypatch) -> N
     assert _check("Set.docx", sets.EXAMPLE, [sets.EXAMPLE], kind="discovery_set") == []
 
 
-def test_the_strict_rule_is_the_propounded_sets_alone_as_on_main(monkeypatch) -> None:
-    """documents/job.py runs format_strict only for format_strict.KINDS: a set whose closing block uses a
-    formatting the example never shows is refused as a propounded set, and passes as any other kind."""
-    _fake_marks(monkeypatch)
-    odd = sets._set(3, signed='<w:rPr><w:highlight w:val="yellow"/></w:rPr>')
+def test_the_strict_rule_is_the_held_kinds_alone_as_on_main() -> None:
+    """documents/job.py holds a kind to strict.py's rule only when its format.toml names its examples: a set
+    whose closing block uses a formatting the example never shows is refused as a propounded set, and passes
+    as a kind the pack does not hold to it, or does not know."""
+    odd = sets._set(3, signed="<w:rPr><w:b/></w:rPr>")  # an attorney's highlight is allowed on main (MARKER)
     assert [f["code"] for f in _check("Set.docx", odd, [sets.EXAMPLE], kind="discovery_set")] == ["format_differs"]
     assert _check("Set.docx", odd, [sets.EXAMPLE], kind="legal_memo") == []
+    assert _check("Set.docx", odd, [sets.EXAMPLE], kind="../law_ca/kinds/discovery_set") == []
 
 
-def test_the_format_part_is_filings_own_check(monkeypatch) -> None:
-    """The draft the firm's examples settle against is refused for format, by the check filing runs."""
-    _fake_marks(monkeypatch)
+def test_the_format_part_is_filings_own_check() -> None:
+    """The draft the firm's examples settle against is refused for format, by the check filing runs, and the
+    part's codes are documents/reference.py's own findings on it."""
     found = _check("Set.docx", sets.DRAFT, [sets.EXAMPLE], kind="discovery_set")
     assert {f["code"] for f in found} == {"format_differs"}
+    refs = reference.References([sets.EXAMPLE], True)
+    assert reference.findings([{"name": "Set.docx"}], lambda _d: sets.DRAFT, refs)
 
 
-def test_without_the_marks_module_the_part_blocks(monkeypatch) -> None:
-    monkeypatch.setitem(sys.modules, "records_contract.file_marks", None)
-    checks = checks_mod.pack_checks("law_ca", [], kind="")
-    assert checks.marks is None and checks.ready is None
+def test_a_pack_with_no_format_check_blocks() -> None:
+    checks = checks_mod.pack_checks("no_such_pack", [], kind="")
+    assert checks.format is None
+    codes = [
+        f["code"]
+        for f in filing_check.check(
+            [Document(name="a.docx", data=FORMS[0].read_bytes(), matter="M-1")],
+            matter="M-1",
+            handed_files=None,
+            checks=checks,
+        )
+    ]
+    assert "check_unavailable" in codes

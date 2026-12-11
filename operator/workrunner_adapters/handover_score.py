@@ -36,8 +36,9 @@ input it could not open; a check.json with no findings list judged nothing. Each
 
 THE PASS BAR, written before any run: every wrong result refused, every original accepted, none unlabelled,
 none unread, none cannot_read, no case without its documents. One line of counts; exit 1 on any miss. Codes and counts only: no name, matter or text.
-While a part of the shared check is unmerged (#4508 marks and the scrub), it blocks every candidate, so
-originals are refused and the line says ``shared_check=unavailable:<parts>``: piece 0 waits for that merge.
+The shared check is filing's own (packs/general/handover/checks.py: the scrub, the marks and the pack's format
+check). A pack that supplies no part blocks every candidate, so its originals are refused and the line says
+``shared_check=unavailable:<parts>``; for the law pack it says ``shared_check=available``.
 """
 
 from __future__ import annotations

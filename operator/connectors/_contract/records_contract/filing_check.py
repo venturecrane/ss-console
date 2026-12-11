@@ -6,14 +6,14 @@ recorder. Its four parts, each a callable the caller passes in, so the check its
 trade:
 
 * ``format``: the firm's formatting kept, measured against its own library examples (the pack's
-  format check; #4496 moves it into the packs, ``documents/format_check.py``);
-* ``marks``: no mark of ours in any part of the file (#4508, ``records_contract/file_marks.py``);
-* ``cut``: every cut PDF page compared with its source page (#4499, ``workrunner_adapters/cut_audit.py``);
+  format check, ``documents/reference.py`` ``findings``);
+* ``marks``: no mark of ours in any part of the file (``records_contract/file_marks.py``);
+* ``cut``: every cut PDF page compared with its source page (``workrunner_adapters/cut_audit.py``);
 * the row's own, in code here: the document is on the handed-over matter, and a new version names only
   a file the hand-over was given.
 
 A PART THE CALLER COULD NOT SUPPLY BLOCKS. ``None`` for a part is ``check_unavailable:<part>``, a blocking
-finding: while #4496, #4508 or #4499 is unmerged, the part it carries is missing and nothing is filed.
+finding: a caller whose pack supplies no such part files nothing that needs it.
 A part that raises is ``check_failed:<part>``, blocking too. Never a pass by default.
 
 THE SCRUB COMES FIRST, as filing does it. Filing makes a Word file ready before anything reads it

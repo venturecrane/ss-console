@@ -161,13 +161,14 @@ def test_an_answer_quoting_words_not_on_the_page_ends_could_not_and_sends_nothin
     assert seen["code"] == "answer_not_found"  # what was seen stays in the workspace
 
 
-def test_a_revision_is_not_filed_while_the_shared_checks_parts_are_unmerged(tmp_path) -> None:
-    """#4496 and #4508 are open: the format and marks parts are missing, so nothing reaches the matter. (The
-    steps run in the runner's child, so a stand-in check cannot be put in here: a proven revision passing
-    every part is filed in packs/general/tests/test_as_asked.py, through a stand-in Ctx.)"""
+def test_a_proven_revision_passes_the_shared_check_and_is_filed_once_as_a_new_version(tmp_path) -> None:
+    """The shared check's every part is filing's own (packs/general/handover/checks.py): a revision proven by
+    code, clean of our marks and in the firm's format, reaches the matter as one new version of the handed
+    file and is delivered. A revision the check blocks is in packs/general/tests/test_as_asked.py."""
     seat = FakeSeat(delivered=True)
-    assert _run(tmp_path, seat, REVISION) == "could_not:check_blocked"
-    assert "file_version" not in seat.ops and seat.ended == "check_blocked"
+    assert _run(tmp_path, seat, REVISION) == "delivered"
+    assert seat.ops.count("file_version") == 1 and "file" not in seat.ops
+    assert seat.record is not None and seat.ended == ""
 
 
 def test_the_agents_could_not_reaches_the_seat_as_its_code_only(tmp_path) -> None:

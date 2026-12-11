@@ -323,8 +323,8 @@ def test_an_answer_whose_quote_is_not_on_its_page_is_not_sent(tmp_path) -> None:
     assert isinstance(out, NeedHelp) and out.stop_code == "answer_not_found"
 
 
-def test_a_revision_is_never_filed_while_a_part_of_the_shared_check_is_unmerged(tmp_path, monkeypatch) -> None:
-    """#4496 and #4508 are not merged: the format and marks parts are missing, and nothing is filed."""
+def test_a_revision_is_never_filed_while_a_part_of_the_shared_check_is_missing(tmp_path, monkeypatch) -> None:
+    """A pack that supplies no format or marks part (filing_check: a missing part blocks): nothing is filed."""
     monkeypatch.setattr(flow.checks_mod, "pack_checks", lambda pack, ex, **_: Checks(examples=tuple(ex)))
     ctx = Ctx(tmp_path, {"work": REVISED, "check": CLEAN}, delivered={"Responses.docx": docs.responses()})
     out = _run(ctx)
