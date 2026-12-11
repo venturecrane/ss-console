@@ -101,6 +101,11 @@ oauth_vars=$(compgen -v CLAUDE_OAUTH_TOKEN_ | grep -E '^CLAUDE_OAUTH_TOKEN_[A-Z]
 if [ -n "${OPS_WORKSPACE:-}" ] && [ -n "${OPS_TOOL_ANTHROPIC_API_KEY:-}" ]; then
   [ -z "$oauth_vars" ] || echo "client workspace: ignoring $(printf '%s\n' "$oauth_vars" | grep -c .) Claude account token secret(s); Claude runs on the client's key"
   rm -f "$HOME_DIR/.claude-oauth"
+elif [ -n "${OPS_WORKSPACE:-}" ]; then
+  # A client workspace that has lost its key fails closed: never the subscription. The shim and the walled
+  # agent refuse to start Claude and the selftest fails until OPS_TOOL_ANTHROPIC_API_KEY is set again.
+  echo "!!! CLIENT WORKSPACE WITH NO CLIENT KEY: OPS_TOOL_ANTHROPIC_API_KEY is not set; Claude will not start here (never the subscription). Set the Fly secret and restart." >&2
+  rm -f "$HOME_DIR/.claude-oauth"
 elif [ -n "$oauth_vars" ]; then
   umask 077
   {

@@ -35,6 +35,9 @@ if [ "$acct" = client-key ]; then
     || bad "the claude shim's client launch is not on the key alone: $launch"
   [ -z "$letters" ] && [ ! -e "$HOME/.claude-oauth" ] && ok "holds no Claude subscription token" \
     || bad "a Claude subscription token is on this client workspace (${letters:-~/.claude-oauth}); the entrypoint removes ~/.claude-oauth at boot, and the Fly secrets CLAUDE_OAUTH_TOKEN_<letter> should be unset"
+elif [ -f /etc/smd-ops-workspace ]; then
+  # A client workspace that has lost its key: Claude is refused here, never run on the subscription.
+  bad "this client workspace has no client key in ~/.ops-secrets: Claude is refused (set the Fly secret OPS_TOOL_ANTHROPIC_API_KEY and restart)"
 else
   { [ -f "$HOME/.claude/.credentials.json" ] || [ -f "$HOME/.claude.json" ]; } && ok "claude login present" || bad "claude login missing (claude, then /login)"
 fi
@@ -55,11 +58,11 @@ done
 # that no account token can reach a tool. Names only; the dry launch prints the
 # variable name it would set, never a value.
 # shellcheck disable=SC2086
-[ "$acct" = client-key ] || { [ -n "$acct" ] && ok "claude account resolves: $acct ($(/opt/ops/bin/ops-claude-accounts status $letters | tr '\n' ' '))" \
+[ "$acct" = client-key ] || [ -f /etc/smd-ops-workspace ] || { [ -n "$acct" ] && ok "claude account resolves: $acct ($(/opt/ops/bin/ops-claude-accounts status $letters | tr '\n' ' '))" \
   || bad "the claude shim resolves no account: $launch"; }
 crontab -l 2>/dev/null | grep -q '/opt/ops/bin/ops-claude-failover' && ok "limit watcher scheduled (cron, every minute)" \
   || bad "limit watcher not in the ops crontab (the entrypoint adds it at boot)"
-if [ "$acct" != login ]; then   # a token session, or the client's key: tools get ops-tool-env
+if [ "$acct" != login ] && ! { [ -z "$acct" ] && [ -f /etc/smd-ops-workspace ]; }; then   # a token session, or the client's key: tools get ops-tool-env
   printf '%s' "$launch" | grep -q 'env_file=/opt/ops/bin/ops-tool-env' && ok "tools get ops-tool-env (tokens unset)" \
     || bad "token session would not hand tools ops-tool-env"
 fi

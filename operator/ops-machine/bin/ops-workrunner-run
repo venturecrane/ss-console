@@ -123,7 +123,12 @@ if ! canary_passed; then
   echo "$(stamp) the walled agent's canary has not passed on this image; running it" >> "$log"
   $AGENT --canary >>"$log" 2>&1
   if ! canary_passed; then
-    end waiting needs_smd:workrunner_canary_failed
+    # A client workspace that has lost its key fails its canary every time (the wrapper refuses it, nothing
+    # is run): it waits on SMD under its own reason, never on the subscription (2026-12-11).
+    case "$($AGENT --accounts 2>>"$log")" in
+      NO_CLIENT_KEY*) end waiting needs_smd:workrunner_no_client_key ;;
+      *) end waiting needs_smd:workrunner_canary_failed ;;
+    esac
     exit 0
   fi
 fi

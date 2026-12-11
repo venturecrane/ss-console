@@ -220,3 +220,29 @@ def test_a_pass_on_the_subscription_never_counts_for_the_client_key(
     rc, out = _main(wall, monkeypatch, capsys, "--canary")
     assert rc == 0 and "PASS workrunner-agent: the agent runs on the client's key, no subscription token" in out
     assert _main(wall, monkeypatch, capsys, "--canary-passed")[0] == 0
+
+
+def test_a_client_workspace_that_lost_its_key_refuses_everything_and_never_runs_on_a_token(
+    wall: dict[str, Any], monkeypatch: Any, capsys: Any
+) -> None:
+    agent = wall["agent"]
+    marker = wall["tmp"] / "smd-ops-workspace"
+    marker.write_text("some-client\n")
+    monkeypatch.setattr(agent, "WORKSPACE_MARKER", str(marker))
+    (wall["home"] / ".ops-secrets").write_text("export OPS_SEAT_APP=seat-x\n")  # the key is gone; tokens stay
+    # A pass on the subscription from before is on record: it must not count now.
+    monkeypatch.setattr(agent, "canary_passed", lambda: True)
+    rc, out = _main(wall, monkeypatch, capsys, "--accounts")
+    assert rc == agent.NO_CLIENT_KEY_EXIT == 5 and out.startswith("NO_CLIENT_KEY ")
+    assert not any(t in out for t in TOKENS.values())
+    for account in ("A", "B", "12.50"):
+        rc, out = _run_job(wall, monkeypatch, capsys, account)
+        assert rc == 5 and out.startswith("NO_CLIENT_KEY "), (account, out)
+    assert _main(wall, monkeypatch, capsys, "--canary-passed")[0] == 1
+    rc, out = _main(wall, monkeypatch, capsys, "--canary")
+    assert rc == 1 and out.startswith("FAIL ")
+    assert wall["ran"] == []  # nothing ran, on no token and no key
+    # The runner reads that answer as no answer: nothing starts, never the subscription path.
+    monkeypatch.setattr(subprocess, "run", REAL_RUN)
+    fake = [sys.executable, "-c", "print('NO_CLIENT_KEY x'); raise SystemExit(5)"]
+    assert WallAccounts.probe_wall(fake) == ("unknown", None)

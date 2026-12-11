@@ -151,6 +151,16 @@ os.replace(tmp, path)
   exec env "${unset_tokens[@]}" DISABLE_AUTOUPDATER=1 CLAUDE_ENV_FILE="$here/ops-tool-env" "$real" ${run[@]+"${run[@]}"}
 fi
 
+# A CLIENT WORKSPACE THAT HAS LOST ITS KEY fails closed (2026-12-11): the
+# workspace marker the entrypoint writes from OPS_WORKSPACE is there, but no key
+# is. It never falls back to the subscription or a stored login, whatever tokens
+# the Machine still holds. SMD_OPS_WORKSPACE_MARKER is a test seam.
+if [ -f "${SMD_OPS_WORKSPACE_MARKER:-/etc/smd-ops-workspace}" ]; then
+  if [ -n "${OPS_CLAUDE_LIST_ACCOUNTS:-}" ]; then echo; exit 0; fi
+  echo "claude (ops shim): refused: this client workspace has no client key in ~/.ops-secrets (OPS_TOOL_ANTHROPIC_API_KEY unset), and it never runs Claude on the subscription" >&2
+  exit 3
+fi
+
 # The accounts, read again before every (re)start of a session, so a token
 # added to a running Machine (bin/ops-workspace accounts <slug>, 2026-11-21)
 # reaches sessions already open, not only new ones. ~/.claude-oauth, written

@@ -17,7 +17,7 @@
  * These tests run the real scripts against a fake HOME, a fake `tmux` and a
  * fake Claude binary. Token values here are test strings, never real ones.
  */
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import {
   symlinkSync,
   chmodSync,
@@ -382,6 +382,35 @@ describe('the claude shim on a client workspace (2026-12-11: the client key, nev
     expect(
       run('bash', [SHIM], baseEnv(home, { OPS_CLAUDE_LIST_ACCOUNTS: '1', ...ALL_TOKENS })).trim()
     ).toBe('')
+  })
+
+  it('a client workspace that has lost its key is refused, whatever tokens it still holds', () => {
+    const home = makeHome()
+    writeFileSync(join(home, '.ops-secrets'), 'export OPS_SEAT_APP=seat-x\n') // the key is gone
+    writeFileSync(join(home, '.claude-oauth'), "export CLAUDE_OAUTH_TOKEN_C='test-token-c'\n")
+    const marker = join(home, 'smd-ops-workspace')
+    writeFileSync(marker, 'some-client\n')
+    const seen = recorder(home)
+    const env = baseEnv(home, {
+      ...ALL_TOKENS,
+      SMD_OPS_WORKSPACE_MARKER: marker,
+      OPS_CLAUDE_BIN: join(home, 'fakebin', 'real-claude'),
+    })
+    for (const args of [
+      ['-p', 'hi'],
+      ['--name', 'ops-x-1'],
+    ]) {
+      const r = spawnSync('bash', [SHIM, ...args], { env, encoding: 'utf8' })
+      expect(r.status).toBe(3)
+      expect(r.stderr).toContain('refused')
+      expect(r.stderr).not.toContain('test-')
+    }
+    expect(existsSync(seen)).toBe(false) // Claude never started, on no token
+    expect(
+      spawnSync('bash', [SHIM], { env: { ...env, OPS_CLAUDE_SHIM_DRY: '1' }, encoding: 'utf8' })
+        .status
+    ).toBe(3)
+    expect(run('bash', [SHIM], { ...env, OPS_CLAUDE_LIST_ACCOUNTS: '1' }).trim()).toBe('')
   })
 
   it('a tools secrets file with no key is not a client workspace: the accounts, as before', () => {

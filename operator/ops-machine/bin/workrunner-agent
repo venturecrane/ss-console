@@ -153,6 +153,14 @@ MAX_BUDGET_USD = 50.0
 #: The canary's run on the client's key: one tiny task, under this cap.
 CANARY_BUDGET_USD = 0.50
 CLIENT_KEY_ONLY = "CLIENT_KEY_ONLY"
+#: The client-workspace marker the entrypoint writes from OPS_WORKSPACE. With it and no client key, this
+#: Machine is a client workspace that has lost its key: it fails closed, never the subscription (2026-12-11).
+WORKSPACE_MARKER = "/etc/smd-ops-workspace"
+NO_CLIENT_KEY = "NO_CLIENT_KEY"
+#: Its own exit, which the runner reads as "wait on SMD" (bin/ops-workrunner-run
+#: ``needs_smd:workrunner_no_client_key``; workrunner_adapters/accounts.py reads any other non-zero answer
+#: to ``--accounts`` as no answer, so nothing starts), never as the subscription path.
+NO_CLIENT_KEY_EXIT = 5
 #: What ``--accounts`` answers on a client workspace: the metered wrapper's usage line, which the runner reads
 #: as "pass a dollar budget, count the cost" (workrunner_adapters/accounts.py ``METERED_USAGE``).
 CLIENT_KEY_USAGE = (
@@ -529,9 +537,23 @@ def canary() -> int:
     return rc
 
 
+def lost_key() -> bool:
+    """A client workspace (its marker is there) whose tool secrets file holds no client key."""
+    return os.path.exists(WORKSPACE_MARKER) and client_key() is None
+
+
 def main(argv: list[str]) -> int:
     if os.geteuid() != 0:
         return _refuse("runs as root through sudo only")
+    if lost_key():
+        # Fails closed: no canary, no pass, no run, whatever account tokens the Machine still holds.
+        if argv == ["--canary"]:
+            print("FAIL workrunner-agent: the agent runs on the client's key (this client workspace has none)")
+            return 1
+        if argv == ["--canary-passed"]:
+            return 1
+        print(f"{NO_CLIENT_KEY} this client workspace has no client key; it never runs the agent on the subscription")
+        return NO_CLIENT_KEY_EXIT
     if argv == ["--canary"]:
         return canary()
     key = client_key()
