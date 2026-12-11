@@ -43,7 +43,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.chronology import common, compose, filing, finish, measure, pages, plan, reading, short_form
-from packs.law_ca.chronology import provider_groups, sorting, whose
+from packs.law_ca.chronology import direct, provider_groups, sorting, whose
 from packs.law_ca.chronology import visit_facts, visit_revise, visit_steps, visit_write
 from workrunner.api import Ask, CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
@@ -124,6 +124,7 @@ def pages_step(ctx: Ctx) -> Outcome:
             "unshown": unshown,
             "pages": count,
             "pages_left": ctx.inputs()["pages_left"],
+            "calls": direct.planned(ctx),
         }
     )
 
@@ -143,7 +144,7 @@ def _empty(ctx: Ctx, reply: dict[str, Any]) -> bool:
     return common.json_out(ctx, reply, "read.json") is None
 
 
-def read_batch(ctx: Ctx, n: int, brief: str, reads: list[Any]) -> tuple[dict[str, Any], int, bool]:
+def read_batch(ctx: Ctx, n: int, brief: str, reads: list[Any], calls: bool = False) -> tuple[dict[str, Any], int, bool]:
     """Batch ``n``'s run: its reply, what its runs cost, and whether it was run a second time. At most two
     runs, bounded by ``RECORDS_KEYS``: a second empty run is the batch's answer and goes to help as before.
 
@@ -151,13 +152,8 @@ def read_batch(ctx: Ctx, n: int, brief: str, reads: list[Any]) -> tuple[dict[str
     asked the cost question, as for any run the cap refuses (test_real_kind_case.py pins this)."""
     spent, again = 0, False
     for key in RECORDS_KEYS:
-        reply = ctx.work(
-            key.format(n=n),
-            brief,
-            reads=reads,
-            timeout_s=common.READ_TIMEOUT_S,
-            max_cost_micros=common.READ_CEILING_MICROS,
-        )
+        reply = direct.work(ctx, key.format(n=n), brief, reads=reads, answer="read.json", direct=calls,
+                            timeout_s=common.READ_TIMEOUT_S, max_cost_micros=common.READ_CEILING_MICROS)  # fmt: skip
         spent += common.usage(reply)
         if not _empty(ctx, reply) or key == RECORDS_KEYS[-1]:
             return reply, spent, again
@@ -176,7 +172,7 @@ def read_step(ctx: Ctx) -> Outcome:
         if ctx.should_pause():
             return Retry()
         reads = [common.ref(batch["input"], "batch.json"), *(common.ref(i) for i in batch["images"])]
-        reply, cost, ran_again = read_batch(ctx, n, brief, reads)
+        reply, cost, ran_again = read_batch(ctx, n, brief, reads, direct.on(ctx, planned))
         spent += cost
         if ran_again:
             again.append(n)

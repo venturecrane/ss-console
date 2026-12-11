@@ -35,7 +35,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import common, pages
+from packs.law_ca.chronology import common, direct, pages
 from packs.law_ca.chronology import compose_check as CC
 from packs.law_ca.chronology import provider_merge as PM
 from packs.law_ca.chronology.provider_titles import _printed, _words, titles
@@ -566,9 +566,10 @@ def group_step(ctx: Ctx) -> Outcome:
         level = level_of(lists)
         listed = {"files": shown, "firm_exhibit_lists": lists, "group_level": level["level"], "client": _client(ctx)}
         kept = common.keep_json(ctx, "groups_in.json", listed)
-        reply = ctx.work("group", common.brief("group", ctx.result_of("pages")["briefs"]),
-                         reads=[common.ref(kept, "groups_in.json")], timeout_s=GROUP_TIMEOUT_S,
-                         max_cost_micros=GROUP_CEILING_MICROS)  # fmt: skip
+        planned = ctx.result_of("pages")
+        reply = direct.work(ctx, "group", common.brief("group", planned["briefs"]), answer="groups.json",
+                            reads=[common.ref(kept, "groups_in.json")], timeout_s=GROUP_TIMEOUT_S,
+                            max_cost_micros=GROUP_CEILING_MICROS, direct=direct.on(ctx, planned))  # fmt: skip
         spent, ran = common.usage(reply), True
         final, verdicts = checked(common.json_out(ctx, reply, "groups.json"), first, page_text, text_of, unsafe)
     # A name code's own first pass titles a file with, printed only on that file's non-clinical pages (a records

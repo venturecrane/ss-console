@@ -116,6 +116,7 @@ class _Writer:
         self.ctx, self.runs, self.form = ctx, runs, form
         self.hd = FW.Headings(tuple(form["headings"]))
         brief = FB.write_visit(version, self.hd, form["incident"])
+        self.brief = brief
         self.ask = runs.asker("write", "request.json", brief, FB.WRITE, common.VISIT_WRITE_CEILING_MICROS)
         self.prose_brief = VP.brief(version, form["headings"], form["incident"])
         self.entries: list[dict[str, Any]] = []
@@ -126,6 +127,18 @@ class _Writer:
     def _entry(self, v: dict[str, Any], cites: list[tuple[str, int]], facts: list[dict[str, Any]]) -> None:
         self.entries.append({"id": v["vid"], "date": v["date"], "provider": v["facility"],
                              "cites": [{"file": f, "page": p} for f, p in cites], "facts": facts})  # fmt: skip
+
+    def prefetch(self, visits: list[dict[str, Any]], rows_of: dict[str, list[Any]]) -> None:
+        """The firm's half-price batch, when it batches writing: every visit's first write asked at once; the
+        writer then replays each, and asks its repairs and shortenings as it reaches them."""
+        if not self.runs.direct or "write" not in self.runs.batch:
+            return
+        asks = []
+        for v in visits:
+            for key, text in FF.first_writes(rows_of.get(v["vid"]) or [], v["vid"], FC.WORDS_PER_ROW):
+                reads = [self.runs.text_input("request.json", text)]
+                asks += self.runs.asked(f"write:{key}", self.brief, reads, FB.WRITE)
+        self.runs.prefetch(asks)
 
     def facts(self, v: dict[str, Any], rows: list[Any]) -> None:
         """The visit's entry from its rows (``facts.finish.write_rows``)."""
@@ -171,7 +184,7 @@ def delivered(ctx: Ctx, form: dict[str, Any]) -> str:
 
 def write_visits(ctx: Ctx) -> Outcome:
     planned, cut, merged = ctx.result_of("pages"), ctx.result_of("visits"), ctx.result_of("merge")
-    runs = Runs(ctx, planned["briefs"])
+    runs = Runs.of(ctx, planned)
     rows_of = {vid: [row_of(r) for r in rs] for vid, rs in json.loads(ctx.kept(merged["rows"])).items()}
     prose = {n["vid"] for n in merged["no_row"] if n["why"] == FV.PROSE}
     packets = packets_of(ctx, cut)
@@ -179,6 +192,7 @@ def write_visits(ctx: Ctx) -> Outcome:
         form, document = _form(ctx, runs)
         revises = delivered(ctx, form) if ctx.inputs().get("revise") is True else None
         w = _Writer(ctx, runs, form, planned["briefs"])
+        w.prefetch(cut["visits"], rows_of)
         no_fact = []
         for v in cut["visits"]:
             if ctx.should_pause():
@@ -263,7 +277,7 @@ def _page_check(ctx: Ctx, runs: Runs, cut: dict[str, Any], written: dict[str, An
 
 def check_visits(ctx: Ctx) -> Outcome:
     planned, cut, written = ctx.result_of("pages"), ctx.result_of("visits"), ctx.result_of("revise")
-    runs = Runs(ctx, planned["briefs"])
+    runs = Runs.of(ctx, planned)
     final, checked = dict(written["entry_texts"]), {}
     prose = {vid for vid, s in written["written"].items() if s.get("prose")}
     vids = set(final) if PAGE_CHECK else prose & set(final)

@@ -51,7 +51,11 @@ STOP_KEYS = TEXT_KEYS | {"second", "handover"}
 INPUT_KEYS = frozenset({"type", "required"})
 # "list": a JSON array; inputs travel as JSON, so a kind that takes several values says so here.
 INPUT_TYPES = {"str": str, "int": int, "bool": bool, "list": list}
-STEP_KEYS = frozenset({"id", "rev", "mode", "paid", "fresh", "reads", "after", "timeout_s", "check", "effects", "asks"})
+# "model": the model a paid step's direct calls run on (Ctx.model fills it into a request that names none): one
+# setting per step, so a comparison of tiers changes one line of a kind's declaration.
+STEP_KEYS = frozenset(
+    {"id", "rev", "mode", "paid", "fresh", "reads", "after", "timeout_s", "check", "effects", "asks", "model"}
+)
 TABLES_OF_TEXT = ("questions", "reasons", "stops", "effects")
 
 DEFAULT_RETRY_BACKOFF_S = 30
@@ -86,6 +90,7 @@ class StepDecl:
     check: bool
     effects: tuple[str, ...]
     asks: tuple[str, ...]
+    model: str | None = None
 
 
 @dataclass(frozen=True)
@@ -289,6 +294,7 @@ def _step(raw: dict[str, Any]) -> StepDecl:
         check=bool(raw.get("check", False)),
         effects=tuple(_str(v) for v in raw.get("effects", [])),
         asks=tuple(_str(v) for v in raw.get("asks", [])),
+        model=None if raw.get("model") is None else _str(raw["model"]),
     )
 
 

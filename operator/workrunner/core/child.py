@@ -110,6 +110,10 @@ class PipeCtx:
     def model(self, call_key: str, request: dict[str, Any]) -> ModelReply:
         return ModelReply.from_wire(self._pipe.call("model", call_key=call_key, request=request))
 
+    def model_batch(self, calls: list[tuple[str, dict[str, Any]]]) -> list[ModelReply]:
+        wire = [{"call_key": key, "request": request} for key, request in calls]
+        return [ModelReply.from_wire(r) for r in self._pipe.call("model_batch", calls=wire)]
+
     def work(
         self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int, max_cost_micros: int | None = None
     ) -> dict[str, Any]:

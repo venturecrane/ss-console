@@ -62,7 +62,8 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
-from workrunner_adapters import chron_delivery, chron_records, chron_waits, job_measures, seat_job, sitting
+from workrunner_adapters import chron_delivery, chron_records, chron_waits, direct_model, job_measures, seat_job
+from workrunner_adapters import sitting
 from workrunner_adapters.chron_waits import (
     GATE_STEPS,
     allowance_gate,
@@ -206,9 +207,15 @@ def runner_for(
     state = s.state_dir(name)
     ports = standin_ports(state / "standins.db", clock=SystemClock())
     folders = s_folders(s.home / "inputs")
+    # One direct model call per single-file run where the wrapper can make one; the firm's batch lever as the
+    # seat's chronology reads it (seat_chron ``chron_facts``' ``levers``).
+    direct, route = direct_model.for_workspace(state, list((s.facts.get("levers") or {}).get("batch_stages") or []))
+    if direct is not None:
+        ports.model = direct
     ports.doorway = ChronDoorway(
         seat=s.seat, matter=s.matter, matter_id=s.matter_id, folders=folders, home=s.home, unit=name,
         state_dir=state, folder=folder_for(s, unit), chronology_id=s.facts.get("chronology_id", ""), tools=tools,
+        route=route,
     )  # fmt: skip
     ports.worker = worker
     ports.level = FixedLevel("handles")
