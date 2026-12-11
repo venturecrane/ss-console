@@ -26,6 +26,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from ..filing import ready_file
 from ..medchron import icd_tables
 from ..medchron.audit import claims as CL, coverage as audit_coverage, retired
 from ..medchron.audit.page_text import exhibit_paths
@@ -377,7 +378,7 @@ def run_manifest(sr: StageRun) -> int:
         if not f.is_file():
             sr.log(f"missing deliverable: {n}")
             return 1
-        data = f.read_bytes()
+        data = ready_file(f)  # a Word file with no mark of ours (filing.ready_file)
         manifest.append(
             {
                 "name": n,

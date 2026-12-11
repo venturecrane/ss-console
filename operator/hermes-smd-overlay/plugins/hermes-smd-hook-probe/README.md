@@ -8,16 +8,16 @@ This probe is a diagnostic, not a production plugin. It runs as-is.
 
 ## Hooks attached
 
-All six hooks the SMD overlay depends on, at Hermes pinned ref `v0.22.5` (commit `bf0203a794a07aac3ff764972ab9087baa4e4f4e`), re-verified 2026-10-27 at the v0.22.5 promotion (ss-console#3564). `docs/hook-surface.md` carries the full citations and the v2026.5.16 sites they replaced.
+All six hooks the SMD overlay depends on, at Hermes pinned ref `rc.2-v1.0.1` (commit `3c5ed6d1986b795c27d8bbd06c4e038b803b95b5`), re-verified 2026-12-10 at the v1.0.1 promotion (before that 2026-10-27 at v0.22.5, ss-console#3564). Each hook's kwargs at v1.0.1 are a superset of the ones listed (v1.0 adds `turn_id`, `api_request_id` and `conversation_id` to the tool hooks). `docs/hook-surface.md` carries the full citations and the v2026.5.16 sites they replaced.
 
-| Hook | Firing site (Hermes v0.22.5) | Kwargs |
+| Hook | Firing site (Hermes v1.0.1) | Kwargs |
 |---|---|---|
-| `pre_tool_call` | `hermes_cli/plugins.py:1956-1960`, via `_dispatch_pre_tool_call_hooks` from `model_tools.py:779` and `agent/tool_executor.py:675` | `tool_name, args, task_id, session_id, tool_call_id, turn_id, api_request_id, middleware_trace` |
-| `post_tool_call` | `model_tools.py:687-692` | `tool_name, args, result, task_id, session_id, tool_call_id, duration_ms` |
-| `pre_llm_call` | `agent/turn_context.py:799-852` | `session_id, user_message, conversation_history, is_first_turn, model, platform, sender_id` |
-| `post_llm_call` | `agent/turn_finalizer.py:457-470` | `session_id, user_message, assistant_response, conversation_history, model, platform` |
-| `transform_tool_result` | `model_tools.py:858-860` | `tool_name, args, result, task_id, session_id, tool_call_id, duration_ms` |
-| `on_session_end` | `agent/turn_finalizer.py:798` (primary) + `hermes_cli/cli_shutdown.py:196-216` (safety net) | `session_id, completed, interrupted, model, platform` |
+| `pre_tool_call` | `hermes_cli/plugins.py:1321`, via `_dispatch_pre_tool_call_hooks` from `tools/calls.py:266` and `agent/tool_executor.py:673` | `tool_name, args, task_id, session_id, tool_call_id, turn_id, api_request_id, middleware_trace` |
+| `post_tool_call` | `tools/calls.py:126-131` | `tool_name, args, result, task_id, session_id, tool_call_id, duration_ms` |
+| `pre_llm_call` | `agent/turn_context.py:948` (in `_collect_pre_llm_call_context`, :934) | `session_id, user_message, conversation_history, is_first_turn, model, platform, sender_id` |
+| `post_llm_call` | `agent/turn_finalizer.py:506-508` | `session_id, user_message, assistant_response, conversation_history, model, platform` |
+| `transform_tool_result` | `tools/calls.py:373-377` | `tool_name, args, result, task_id, session_id, tool_call_id, duration_ms` |
+| `on_session_end` | `agent/turn_finalizer.py:928` (primary) + `hermes_cli/cli_shutdown.py:206` (safety net) | `session_id, completed, interrupted, model, platform` |
 
 ## What it does
 

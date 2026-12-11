@@ -21,6 +21,8 @@ import json
 from pathlib import Path
 from typing import Any, Callable
 
+from records_contract import file_marks
+
 from .. import filing
 from ..proof.readback import READBACK_PAUSE_SECONDS
 from . import format_check, house, house_crabtree, house_numbered, plain_docx
@@ -178,7 +180,7 @@ def write_manifest(out_dir: Path, folder: str, files: list[tuple[str, Path]]) ->
     file name."""
     manifest = []
     for role, p in files:
-        data = p.read_bytes()
+        data = filing.ready_file(p)  # a Word file with no mark of ours (filing.ready_file)
         manifest.append(
             {
                 "name": p.name,
@@ -219,6 +221,15 @@ def file_to_matter(
     # stage numbers past it): one exit code covers all four, so the caller
     # must not guess which.
     return {"exit": code, "said": said[-1] if said else "", **delivery}
+
+
+def marked_reason(rec: dict[str, Any], coded: bool = True) -> str:
+    """The reason for a filing that stopped on a mark of ours (``filing.EXIT_MARKED``): the filing's own
+    ``internal_mark_in_file:`` line, naming the file and where the mark sits; without its code when the
+    caller writes it (``coded=False``)."""
+    said = str(rec.get("said") or "").removeprefix(f"{file_marks.CODE}: ")
+    said = said or "a Word file carries a mark of ours"
+    return f"{file_marks.CODE}: {said}" if coded else said
 
 
 #: The filing's exits a wait never resolves: a send whose outcome is unknown,
