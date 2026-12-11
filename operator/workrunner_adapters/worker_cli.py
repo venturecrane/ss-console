@@ -48,7 +48,8 @@ limit is killed with its whole process group. Error codes: ``timeout``,
 Files are what the run left in the out folder; the runner keeps them.
 
 Given the Machine's accounts (accounts.py), a run that ends ``usage_limit`` marks its account used up
-and runs again on the next one, from an empty out folder, inside this one ``run``: the frame sees one
+and goes on on the next one from what it had written (its out folder kept, its brief told so: RESUME_NOTE,
+2026-12-11; it was emptied before), inside this one ``run``: the frame sees one
 reply, so its never-run-twice rule is untouched. The reply's usage is every try's. When every
 account is used up the reply is ``usage_limit``. An account the walled wrapper holds no token for (taken
 away since the list was read) is passed over unmarked; when that is every account tried, the reply is
@@ -73,7 +74,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from workspace_broker.model_call import KEY_ENV
-from workrunner.ports.worker import WorkerReply, WorkTask
+from workrunner.ports.worker import RESUME_NOTE, WorkerReply, WorkTask
 from workrunner_adapters.accounts import METERED, SUBSCRIPTION, UNKNOWN, Accounts, WallAccounts
 
 Builder = Callable[[WorkTask], list[str]]
@@ -309,7 +310,7 @@ class CliWorker:
             if reply.error_code != "usage_limit":
                 return WorkerReply(reply.ok, reply.files, reply.result, spent, reply.error_code)
             self.accounts.mark(account, said)
-            _empty(Path(task["out_dir"]))  # the next account starts from nothing, as a killed run does
+            task = _resumed(task)  # the next account goes on from what this one wrote (core/resume.py)
         # Every account is used up (or none was free to start on), or none had a token: nothing was made.
         code = "no_subscription" if tried and tokenless == len(tried) else "usage_limit"
         return WorkerReply(ok=False, files=[], result={}, usage_micros=spent, error_code=code)
@@ -502,6 +503,15 @@ def _error(code: int | None, report: dict[str, Any], files: list[dict[str, Any]]
         # ended this way at once, 2026-12-06), so it has its own code.
         return "usage_limit" if USAGE_LIMIT.search(str(report.get("result") or "")) else "bad_exit"
     return None if files else "no_output"
+
+
+def _resumed(task: WorkTask) -> WorkTask:
+    """The task for the next account after a usage limit: as it was, with RESUME_NOTE after its brief when the
+    run left work in its out folder (said once, however many accounts it goes through)."""
+    out = Path(task["out_dir"])
+    if RESUME_NOTE in task["brief"] or not any(p.is_file() for p in out.rglob("*")):
+        return task
+    return cast(WorkTask, {**task, "brief": f"{task['brief'].rstrip()}\n\n{RESUME_NOTE}\n"})
 
 
 def _empty(folder: Path) -> None:
