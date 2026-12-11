@@ -247,7 +247,9 @@ def plan(
     files = [{"name": f["name"], "size": f["bytes"], "role": f["role"]} for f in checked]
     if by.strip() == workspace_delivery.WORKRUNNER:
         # The firm's workspace's own delivery of its own take (workspace_delivery.py), never SMD's by hand.
-        same = lambda row: row.get("folder_id") == folder_id and _stored_files(row) == files  # noqa: E731
+        def same(row: dict[str, Any]) -> bool:
+            return row.get("folder_id") == folder_id and _stored_files(row) == files
+
         return workspace_delivery.plan(
             d, job_id, env=env, folder_id=folder_id, checked=checked, notify=notify, same=same
         )

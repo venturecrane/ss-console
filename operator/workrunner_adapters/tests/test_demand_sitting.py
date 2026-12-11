@@ -35,14 +35,14 @@ if _KIT not in sys.path:
 pytest.importorskip("jobs.demand.workspace_layout", reason="the jobs runner's demand code is not installed here")
 demand_testkit = pytest.importorskip("demand_testkit", reason="the jobs runner's test kit is not on the path")
 
-from jobs.demand import firm as firm_mod, workspace_layout  # noqa: E402 - after the skip above
-from jobs_testkit import make_pdf  # noqa: E402
+from jobs.demand import firm as firm_mod, workspace_layout  # noqa: E402 - imported after the skip above, which needs the jobs runner
+from jobs_testkit import make_pdf  # noqa: E402 - imported after the skip above, which needs the jobs runner
 
-from packs.law_ca.demand import fill  # noqa: E402
-from packs.law_ca.tests import demand_support as ds  # noqa: E402
-from workrunner.core import store  # noqa: E402
-from workrunner.ports.worker import WorkerReply, WorkTask  # noqa: E402
-from workrunner_adapters import demand_ask, dry_sitting, sitting_lanes  # noqa: E402
+from packs.law_ca.demand import fill  # noqa: E402 - imported after the skip above, which needs the jobs runner
+from packs.law_ca.tests import demand_support as ds  # noqa: E402 - imported after the skip above, which needs the jobs runner
+from workrunner.core import store  # noqa: E402 - imported after the skip above, which needs the jobs runner
+from workrunner.ports.worker import WorkerReply, WorkTask  # noqa: E402 - imported after the skip above, which needs the jobs runner
+from workrunner_adapters import demand_ask, dry_sitting, sitting_lanes  # noqa: E402 - imported after the skip above, which needs the jobs runner
 
 JOB = "01HZZZZZZZZZZZZZZZZZZZDEMA"
 MATTER_ID = "0f0e0d0c-0b0a-4909-8807-060504030201"
