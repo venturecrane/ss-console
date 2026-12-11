@@ -176,3 +176,52 @@ def test_a_copy_carries_none_of_the_examples_tracked_changes() -> None:
     out = format_apply.apply(draft, format_check.firm_uses([example]), format_strict.library([example]))
     doc = _part(out, "word/document.xml") or b""
     assert re.search(rb"<w:b ?/>", doc) and not re.search(rb"PrChange|Staff", doc)
+
+
+# -- two more departures (proof 2 of #4523): table cells apart, run formats as a set ---------------------------
+
+SMALL = '<w:rPr><w:sz w:val="20"/></w:rPr>'
+ITALIC = "<w:rPr><w:i/></w:rPr>"
+BODY_P = '<w:pPr><w:spacing w:line="480" w:lineRule="auto"/></w:pPr>'
+
+
+def _run(text: str, r_pr: str = "") -> str:
+    return f'<w:r>{r_pr}<w:t xml:space="preserve">{text}</w:t></w:r>'
+
+
+def _cell(*paras: str) -> str:
+    return f"<w:tbl><w:tr><w:tc>{''.join(paras)}</w:tc></w:tr></w:tbl>"
+
+
+def _doc(body: str) -> bytes:
+    return rs.docx(body)
+
+
+def test_a_table_cell_is_compared_only_with_table_cells(tmp_path: Path) -> None:
+    example = _doc(f"<w:p>{_run('MEMORANDUM')}</w:p>" + _cell(f"<w:p>{_run('Date', SMALL)}</w:p>"))
+    # A cell formatted as the example's body paragraph: strict.py's letter passes it, the departure does not.
+    body_look = _doc(_cell(f"<w:p>{_run('Date')}</w:p>"))
+    assert format_strict.offenders(body_look, format_strict.reference([example], ()), ())[0] == {}
+    assert _strict_py(tmp_path, body_look, example)[0] == {}
+    assert dict(format_strict.offenders(body_look, format_strict.reference([example]))[0]) == {"text": 1}
+    # A cell formatted as the example's cells passes both; a body paragraph in the cells' look is held.
+    cell_look = _doc(_cell(f"<w:p>{_run('Client', SMALL)}</w:p>"))
+    assert format_strict.offenders(cell_look, format_strict.reference([example]))[0] == {}
+    assert dict(
+        format_strict.offenders(_doc(f"<w:p>{_run('Body', SMALL)}</w:p>"), format_strict.reference([example]))[0]
+    ) == {"text": 1}
+
+
+def test_run_formats_are_compared_as_the_set_a_paragraph_uses(tmp_path: Path) -> None:
+    example = _doc(f"<w:p>{BODY_P}{_run('Plain words and ')}{_run('a case name', ITALIC)}</w:p>")
+    # The same formats split another way: one plain run alone, or italic and plain in three runs.
+    other_split = _doc(
+        f"<w:p>{BODY_P}{_run('Only plain words.')}</w:p>"
+        f"<w:p>{BODY_P}{_run('See ')}{_run('Roe', ITALIC)}{_run(' and ')}{_run('Doe', ITALIC)}</w:p>"
+    )
+    assert dict(format_strict.offenders(other_split, format_strict.reference([example], ()), ())[0]) == {"text": 1}
+    assert _strict_py(tmp_path, other_split, example)[0] == {"text": 1}
+    assert format_strict.offenders(other_split, format_strict.reference([example]))[0] == {}
+    # A run format the example never uses with that paragraph formatting is still an offender.
+    bold = _doc(f"<w:p>{BODY_P}{_run('Plain ')}{_run('bold', '<w:rPr><w:b/></w:rPr>')}</w:p>")
+    assert dict(format_strict.offenders(bold, format_strict.reference([example]))[0]) == {"text": 1}

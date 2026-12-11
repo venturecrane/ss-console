@@ -17,11 +17,20 @@ the role (the role only names it); an empty, unformatted paragraph with a page b
 invisible to it. ``serialize`` stands in for lxml's tostring (the jobs venv carries no lxml), and a test runs
 strict.py itself on the same files for identical counts (tests/test_format_strict.py) with ``departures=()``.
 
-TWO NAMED DEPARTURES (``DEPARTURES``, on by default, each tested against strict.py on files that differ only
-there). ``numbering_by_definition``: a list paragraph's numId is read as its list's definition
-(format_numbering.py), since each file numbers its own lists. ``tracked_changes_dropped``: a tracked
-formatting change (pPrChange, rPrChange) is left out, as its id, author and date are the file's own. Under
-strict.py's letter both make two files formatted alike differ.
+FOUR NAMED DEPARTURES (``DEPARTURES``, on by default, each tested against strict.py on files that differ only
+there). Under strict.py's letter each makes files formatted alike differ (the firm's own finals failed it,
+proof 2 of #4523, 2026-12-10):
+
+- ``numbering_by_definition``: a list paragraph's numId is read as its list's definition
+  (format_numbering.py), since each file numbers its own lists.
+- ``tracked_changes_dropped``: a tracked formatting change (pPrChange, rPrChange) is left out, as its id,
+  author and date are the file's own.
+- ``tables_apart``: a table cell's paragraph is compared only with table cells' (a memo's table of small
+  cells was held against its body's paragraphs, 124 of one final's 168 offenders).
+- ``run_formats_as_set``: a paragraph keeps the firm's format when its paragraph formatting occurs in the
+  example and every format its word runs use occurs there with that paragraph formatting; how its words are
+  split into runs is not compared (an extra run carrying a format the example uses is no offender, a run
+  format the example never uses with it still is).
 
 The standard library only, as format_check.py; every part is read through format_check.part().
 """
@@ -55,8 +64,11 @@ NO_EXAMPLE_OF_ITS_TYPE = "format_no_example_of_its_type"
 XML_URI = "http://www.w3.org/XML/1998/namespace"
 DROPPED = ("noProof", "lang", "bCs", "iCs", "szCs")
 NUMBERING, TRACKED = "numbering_by_definition", "tracked_changes_dropped"
+TABLES, RUN_SET = "tables_apart", "run_formats_as_set"
 #: Where this rule departs from strict.py's letter (the module's docstring); ``()`` is strict.py exactly.
-DEPARTURES: tuple[str, ...] = (NUMBERING, TRACKED)
+DEPARTURES: tuple[str, ...] = (NUMBERING, TRACKED, TABLES, RUN_SET)
+#: A table cell's paragraph formatting, kept apart from the body's (``tables_apart``).
+IN_TABLE = "table|"
 CHANGES = ("pPrChange", "rPrChange")
 _NUM_ID = re.compile(r'<w:numId w:val="([^"]*)"/>')
 LABEL = re.compile(r"(REQUEST|SPECIAL INTERROGATORY).*NO\.")
@@ -167,14 +179,35 @@ def signature(
     names: dict[str, str],
     lists: dict[str, str] | None = None,
     departures: tuple[str, ...] = DEPARTURES,
+    in_table: bool = False,
 ) -> Sig:
-    """``lists``: each numId of the paragraph's file as its list's definition (format_numbering.Numbering.keys)."""
+    """``lists``: each numId of the paragraph's file as its list's definition (format_numbering.Numbering.keys);
+    ``in_table``: the paragraph is in a table cell."""
     runs = sorted({clean(r.find(f"{_W}rPr"), names, departures) for r in word_runs(p)})
     p_pr = clean(p.find(f"{_W}pPr"), names, departures)
     if NUMBERING in departures:
         known = lists or {}
         p_pr = _NUM_ID.sub(lambda m: f'<w:numId w:val="{known.get(m.group(1), fn.NONE)}"/>', p_pr)
+    if TABLES in departures and in_table:
+        p_pr = IN_TABLE + p_pr
     return (p_pr, tuple(runs), page_break(p))
+
+
+def fits(sig: Sig, ref: set[Sig], departures: tuple[str, ...] = DEPARTURES) -> bool:
+    """Whether a paragraph keeps the firm's format: its signature is the examples' (strict.py), or, with
+    ``run_formats_as_set``, its paragraph formatting is and every run format it uses occurs there with it."""
+    if sig in ref:
+        return True
+    if RUN_SET not in departures:
+        return False
+    used = set(sig[1])
+    seen: set[str] = set()
+    for p_pr, runs, brk in ref:
+        if p_pr == sig[0] and brk == sig[2]:
+            seen |= set(runs)
+            if used <= seen:
+                return True
+    return False
 
 
 @dataclass
@@ -182,9 +215,12 @@ class Doc:
     root: ElementTree.Element
     names: dict[str, str]
     numbering: fn.Numbering = field(default_factory=fn.Numbering)
+    _tables: set[int] | None = None
 
     def sig(self, p: ElementTree.Element, departures: tuple[str, ...] = DEPARTURES) -> Sig:
-        return signature(p, self.names, self.numbering.keys(), departures)
+        if self._tables is None:
+            self._tables = _in_tables(self.root)
+        return signature(p, self.names, self.numbering.keys(), departures, id(p) in self._tables)
 
 
 def read(data: bytes) -> Doc | None:
@@ -231,7 +267,7 @@ def offenders(
     if doc is None:
         return bad, first
     for i, p in enumerate(paragraphs(doc)):
-        if doc.sig(p, departures) not in ref:
+        if not fits(doc.sig(p, departures), ref, departures):
             bad[role(p)] += 1
             first.setdefault(role(p), []).append(i)
     return bad, first
@@ -437,6 +473,8 @@ def _choose(
     for i, entry in enumerate(lib.entries):
         if entry.sig[2] != page_break(p) or not _usable(entry, styles) or (only is not None and not only(entry)):
             continue
+        if TABLES in DEPARTURES and entry.in_table != mine[2]:
+            continue  # a table cell is copied only from a table cell, a body paragraph only from the body
         got = assign(values, entry.sig[1], entry.usual)
         if got is None:
             continue
@@ -507,7 +545,7 @@ def write(
     roles, tables = _fc_roles(root, styles), _in_tables(root)
     parents = {id(c): parent for parent in root.iter() for c in parent}
     for p in list(paragraphs(Doc(root, names))):
-        if any(inner is not p for inner in p.iter(f"{_W}p")) or signature(p, names, mine.keys()) in lib.ref:
+        if any(inner is not p for inner in p.iter(f"{_W}p")) or fits(_sig(p, names, mine, tables), lib.ref):
             continue
         runs = word_runs(p)
         if page_break(p) and not runs:
@@ -516,7 +554,7 @@ def write(
             continue
         if page_break(p) and id(p) in parents and _lift_break(p, parents[id(p)]):
             changed = True
-            if signature(p, names, mine.keys()) in lib.ref:
+            if fits(_sig(p, names, mine, tables), lib.ref):
                 continue
         values = [clean(r.find(f"{_W}rPr"), names) for r in runs]
         found = _choose(p, values, (role(p), roles.get(id(p)), id(p) in tables), lib, styles)
@@ -525,6 +563,10 @@ def write(
         _copy(p, runs, *found, mine)
         changed = True
     return _by_role(root, names, styles, lib, mine) or changed
+
+
+def _sig(p: ElementTree.Element, names: dict[str, str], mine: fn.Numbering, tables: set[int]) -> Sig:
+    return signature(p, names, mine.keys(), DEPARTURES, id(p) in tables)
 
 
 def _copy(
