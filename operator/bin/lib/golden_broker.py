@@ -25,7 +25,6 @@ SKILLS = (
     "demand-letter-drafter",
     "document-drafter",
     "litigation-status",
-    "case-file-manager",
     "negotiation-watch",
     "matter-records",
 )

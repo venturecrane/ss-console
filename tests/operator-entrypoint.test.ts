@@ -567,7 +567,7 @@ describe('Operator customer Machine entrypoint — gateway liveness supervisor (
  * ADR 0100 W3: the jobs bundle. A seat that authors a job lane installs the
  * published bundle (overlay bundle_installer) and bind-mounts it over
  * /opt/jobs and /opt/connectors/smokeball BEFORE anything runs either: the
- * lane fragments (casefile checks its inputs with /opt/jobs's python), the
+ * lane fragments (each checks its inputs with /opt/jobs's python), the
  * jobs daemon, and the gateway (which spawns the Smokeball MCP from
  * /opt/connectors/smokeball). The behavioural half drives the real fragment
  * with mount/setpriv stubbed, so it proves what is called in each case rather
@@ -593,7 +593,7 @@ describe('entrypoint: the jobs bundle mount (ADR 0100 W3)', () => {
     )
     const lanes = ENTRYPOINT_CODE.indexOf('. /app/entrypoint-lanes.sh')
     for (const later of [
-      'for _lane in fetch-inputs', // the lane fragments (casefile runs /opt/jobs python)
+      'for _lane in fetch-inputs', // the lane fragments (each runs /opt/jobs python)
       '-m jobs.daemon', // the runner launch
       'smd_supervisor_boot', // the gateway fork (it later spawns the Smokeball MCP)
     ]) {
@@ -1033,7 +1033,6 @@ describe('entrypoint lane fragments: versioned firm inputs, validated before the
     demand: 'JOBS_DEMAND_INPUTS',
     drafting: 'JOBS_DRAFTING_INPUTS',
     litigation: 'JOBS_LITIGATION_INPUTS',
-    casefile: 'JOBS_CASEFILE_INPUTS_DIR',
     records: 'JOBS_RECORDS_INPUTS_DIR',
   }
 

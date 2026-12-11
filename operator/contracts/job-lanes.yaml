@@ -113,23 +113,7 @@ lanes:
     firm_inputs: dir
     firm_module: jobs.litigation.firm
     broker_firm_copy: true
-    waits_for: [demand, drafting, casefile, records]
-
-  casefile:
-    skill: case-file-manager
-    queued: true
-    queue_dir: casefile-queue
-    jobs_dir: casefile-jobs
-    child_pid: casefile-child.pid
-    wake_word: casefile
-    scheduled: true
-    request_card: true
-    email_label: case file
-    audit_prefix: CASEFILE
-    firm_inputs: dir
-    firm_module: jobs.casefile.firm
-    broker_firm_copy: true
-    waits_for: [demand, drafting, medchron, litigation, records]
+    waits_for: [demand, drafting, records]
 
   negotiation:
     skill: negotiation-watch
@@ -141,7 +125,7 @@ lanes:
     scheduled: true
     email_label: negotiation
     audit_prefix: NEGOTIATION
-    waits_for: [demand, drafting, casefile, records]
+    waits_for: [demand, drafting, records]
 
   note:
     skill: smd-note
@@ -159,7 +143,7 @@ lanes:
     firm_inputs: dir
     firm_module: jobs.records.firm
     broker_firm_copy: true
-    waits_for: [demand, drafting, medchron, litigation, casefile]
+    waits_for: [demand, drafting, medchron, litigation]
 
 firm_input_extras:
   - attorneys

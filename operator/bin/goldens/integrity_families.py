@@ -186,8 +186,8 @@ FAMILIES: tuple[Family, ...] = (
         "*",
         f"{_RG}/task_puts/allowed-changes.json",
         "inplace",
-        tests=("test_casefile_apply.py", "test_litigation_reassign.py"),
-        checks=(f"{_RT}/test_casefile_apply.py", f"{_RT}/test_litigation_reassign.py"),
+        tests=("test_litigation_reassign.py",),
+        checks=(f"{_RT}/test_litigation_reassign.py",),
     ),
     Family(
         "decisions",

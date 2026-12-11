@@ -12,7 +12,6 @@ JOB_LANES: tuple[str, ...] = (
     "demand",
     "drafting",
     "litigation",
-    "casefile",
     "negotiation",
     "note",
     "records",
@@ -24,7 +23,6 @@ LANE_SKILL: dict[str, str] = {
     "demand": "demand-letter-drafter",
     "drafting": "document-drafter",
     "litigation": "litigation-status",
-    "casefile": "case-file-manager",
     "negotiation": "negotiation-watch",
     "note": "smd-note",
     "records": "matter-records",
@@ -36,7 +34,6 @@ LANE_JOB_KIND: dict[str, str] = {
     "demand": "demand_job",
     "drafting": "drafting_job",
     "litigation": "litigation_job",
-    "casefile": "casefile_job",
     "negotiation": "negotiation_job",
     "note": "note_job",
     "records": "records_job",
@@ -48,7 +45,6 @@ QUEUED_LANES: tuple[str, ...] = (
     "demand",
     "drafting",
     "litigation",
-    "casefile",
     "negotiation",
     "records",
 )
@@ -59,7 +55,6 @@ LANE_QUEUE_DIR: dict[str, str] = {
     "demand": "demand-queue",
     "drafting": "drafting-queue",
     "litigation": "litigation-queue",
-    "casefile": "casefile-queue",
     "negotiation": "negotiation-queue",
     "records": "records-queue",
 }
@@ -70,7 +65,6 @@ LANE_JOBS_DIR: dict[str, str] = {
     "demand": "demand-jobs",
     "drafting": "drafting-jobs",
     "litigation": "litigation-jobs",
-    "casefile": "casefile-jobs",
     "negotiation": "negotiation-jobs",
     "records": "records-jobs",
 }
@@ -81,7 +75,6 @@ LANE_CHILD_PID: dict[str, str] = {
     "demand": "demand-child.pid",
     "drafting": "drafting-child.pid",
     "litigation": "litigation-child.pid",
-    "casefile": "casefile-child.pid",
     "negotiation": "negotiation-child.pid",
     "records": "records-child.pid",
 }
@@ -92,17 +85,15 @@ WAKE_WORD_JOB_KIND: dict[str, str] = {
     "demand": "demand_job",
     "drafting": "drafting_job",
     "litigation": "litigation_job",
-    "casefile": "casefile_job",
     "negotiation": "negotiation_job",
     "note": "note_job",
 }
 
 #: Queued lane -> the lanes whose running child keeps its next job from starting.
 LANE_WAITS_FOR: dict[str, tuple[str, ...]] = {
-    "litigation": ("demand", "drafting", "casefile", "records"),
-    "casefile": ("demand", "drafting", "medchron", "litigation", "records"),
-    "negotiation": ("demand", "drafting", "casefile", "records"),
-    "records": ("demand", "drafting", "medchron", "litigation", "casefile"),
+    "litigation": ("demand", "drafting", "records"),
+    "negotiation": ("demand", "drafting", "records"),
+    "records": ("demand", "drafting", "medchron", "litigation"),
 }
 
 #: Lane -> the most filed documents one revision of its job takes (the broker refuses more; the job checks).
@@ -113,7 +104,6 @@ LANE_REVISE_MAX_UNITS: dict[str, int] = {
 #: Job kinds whose wake may be a scheduled run's (no request email).
 SCHEDULED_JOB_KINDS: tuple[str, ...] = (
     "litigation_job",
-    "casefile_job",
     "negotiation_job",
     "note_job",
 )
@@ -124,7 +114,6 @@ REQUEST_CARD_LANES: tuple[str, ...] = (
     "demand",
     "drafting",
     "litigation",
-    "casefile",
     "records",
 )
 
@@ -134,7 +123,6 @@ LANE_EMAIL_LABEL: dict[str, str] = {
     "demand": "demand",
     "drafting": "drafting",
     "litigation": "litigation list",
-    "casefile": "case file",
     "negotiation": "negotiation",
 }
 
@@ -144,7 +132,6 @@ AUDIT_PREFIX_LANE: dict[str, str] = {
     "DEMAND": "demand",
     "DRAFTING": "drafting",
     "LITIGATION": "litigation",
-    "CASEFILE": "casefile",
     "NEGOTIATION": "negotiation",
     "RECORDS": "records",
 }
@@ -155,7 +142,6 @@ FIRM_INPUT_LANES: tuple[str, ...] = (
     "demand",
     "drafting",
     "litigation",
-    "casefile",
     "records",
 )
 
@@ -167,7 +153,6 @@ FIRM_INPUT_DIR_LANES: tuple[str, ...] = (
     "demand",
     "drafting",
     "litigation",
-    "casefile",
     "records",
 )
 
@@ -177,14 +162,12 @@ LANE_FIRM_MODULE: dict[str, str] = {
     "demand": "jobs.demand.firm",
     "drafting": "jobs.drafting.firm",
     "litigation": "jobs.litigation.firm",
-    "casefile": "jobs.casefile.firm",
     "records": "jobs.records.firm",
 }
 
 #: Lanes whose firm inputs the applier also copies for the broker.
 BROKER_FIRM_COPY_LANES: tuple[str, ...] = (
     "litigation",
-    "casefile",
     "records",
 )
 

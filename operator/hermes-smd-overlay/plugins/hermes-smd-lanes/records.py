@@ -8,7 +8,7 @@ each record in each file once, cuts the pages, renders the facts from
 ``records_contract.facts`` and writes the reply as an SMD review row; the
 gateway's review sweeper sends it once SMD releases it. No turn sends it.
 
-WHO ASKED IS NEVER THE MODEL'S TO SAY (the casefile.py shape): ``requester``,
+WHO ASKED IS NEVER THE MODEL'S TO SAY: ``requester``,
 ``message_ref`` and ``request_text`` are filled HERE from the turn's verified
 inbound origin; the schema has no field for any of them. ``request_text`` is
 ``origin.reply_text``, the sender's OWN words: on a Graph seat the poller cuts

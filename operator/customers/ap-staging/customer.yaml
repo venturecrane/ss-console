@@ -491,16 +491,6 @@ personas:
           discovery_breakdown: 'on'
           file_to_matter_id: '84693f0c-ddc7-4d9d-8921-26dce238f96c' # OPS-OPERATOR-LIBRARY in SMD's staging tenant (read 2026-11-10)
           scheduled_recipients: ScottDurgan@smdopslab.onmicrosoft.com
-      - name: case-file-manager
-        version: pending
-        initiation:
-          manual: true
-          scheduled: false
-          webhook: false
-        enabled: true
-        settings:
-          folder_name: Case File Manager
-          file_to_matter_id: '84693f0c-ddc7-4d9d-8921-26dce238f96c' # OPS-OPERATOR-LIBRARY in SMD's staging tenant (read 2026-11-10)
       - name: matter-records
         version: pending
         initiation:

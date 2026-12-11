@@ -51,3 +51,7 @@ entries:
     lines:
       - A medical chronology that would go past the monthly page allowance is no longer refused. The request is taken and waits before any paid step until the overage the client agreed to is recorded, then it runs.
     library_sha256: d78279da2fb62289d488d62260a886b25bc94236c9d83674902d1032b8d08969
+  - id: 8
+    lines:
+      - Reviewing a case file is no longer one of the kinds of queued job. It never ran for a client, and it will be built again on the new way the Operator runs jobs only if a client asks for it. There are now six kinds of queued job.
+    library_sha256: 8ec3c10be452e8d351c1768c0d8c3cf81cfee916df248c5b74fce5207c211fd4

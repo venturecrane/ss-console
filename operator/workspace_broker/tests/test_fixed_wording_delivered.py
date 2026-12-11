@@ -170,39 +170,6 @@ def test_the_discovery_breakdown_names_its_two_files_and_the_declined_count() ->
     assert "because the reading service declined them: 2." in text and "30" not in text
 
 
-def test_a_case_file_review_leads_with_the_count_and_offers_the_numbered_changes() -> None:
-    row = {
-        "state": "delivered",
-        "mode": "full",
-        "matters_total": 40,
-        "matters_read": 9,
-        "matters_current": 31,
-        "matters_held": 0,
-        "lines_proposed": 4,
-        "metrics_json": json.dumps({"billing_count": {"Open": 38, "Pending": 2}}),
-        "delivery_json": _files(("workbook", "Case files 11-04-26.xlsx"), ("file_status", "File Status.docx")),
-    }
-    (text,) = fixed_wording.render("casefile_job", row)
-    assert text.startswith("Count on the 1st: 38 Open, 2 Pending.\n\nThe ranked list is filed")
-    assert "Files covered: 40. Read this time: 9. Already current, with nothing new: 31." in text
-    assert "could not be reviewed" not in text
-    assert 'Changes proposed, numbered on the list\'s "Proposed changes" sheet: 4. To make them' in text
-
-
-def test_a_case_file_apply_states_the_numbers_made_and_left() -> None:
-    row = {
-        "state": "delivered",
-        "mode": "apply",
-        "outcomes_json": json.dumps(
-            [{"n": 1, "outcome": "completed"}, {"n": 3, "outcome": "already_present"}, {"n": 4, "outcome": "changed"}]
-        ),
-    }
-    assert fixed_wording.render("casefile_job", row) == [
-        "Changes made and checked in Smokeball: 1 and 3. Changes left as they are, because the file changed since "
-        "they were proposed or the change did not check out, so nothing was guessed: 4."
-    ]
-
-
 ALLOWANCE = {"authored": True, "unit": "pages", "remaining": 4210, "month": "the cycle ending Dec 14"}
 
 

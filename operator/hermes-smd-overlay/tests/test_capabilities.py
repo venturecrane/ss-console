@@ -60,7 +60,6 @@ def test_the_registry_agrees_with_the_runner_lane_skills() -> None:
         "demand": "demand_lane.py",
         "drafting": "drafting_lane.py",
         "litigation": "litigation_lane.py",
-        "casefile": "casefile_lane.py",
         "negotiation": "negotiation_lane.py",
         "note": "note_lane.py",
         "records": "records_lane.py",
