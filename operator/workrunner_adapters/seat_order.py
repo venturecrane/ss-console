@@ -12,7 +12,7 @@ every read:
   connector's own readers, written to ``dest``.
 - ``page_readings`` ``{sha256, pages}``: what the seat's page store already holds for those pages of those
   bytes (jobs/matter/store ``any_reading``), read as root from the store's directory in the seat's layout.
-  The store is on the seat's volume and nowhere else: a workspace has no ``JOBS_TEXTCACHE_DIR`` and no copy
+  The store is on the seat's volume and nowhere else: a workspace has no page store setting (jobs/matter/store ``ENV``) and no copy
   of it, so a scanned pleading's transcription is read from the seat (``SeatPageStore``), never paid for
   here. A page the store does not hold, or a read the seat does not answer, is the blank layer it was.
 

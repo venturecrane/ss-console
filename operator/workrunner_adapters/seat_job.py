@@ -51,6 +51,11 @@ filed new in the delivered folder.
 
 A job of a lane with its own queue (a medical chronology) is sitting_lanes.py's; ``--dry`` is dry_sitting.py.
 
+A class whose kind plans its request before drafting (a discovery set: packs/law_ca/documents/planned.py)
+also lays out the matter's listing and party records and reads scanned pages from the seat's page store
+(seat_order.py); a held plan ends ``needs_smd:<code>``, telling the firm nothing, and a delivered one
+carries the plan's fixed reply lines in its delivery record.
+
 A second run of the same job continues the same runner state (the job is
 submitted under the seat's job id), so nothing is filed or sent twice, and a
 job already delivered is left alone. Prints one line of codes only.

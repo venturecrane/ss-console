@@ -237,7 +237,7 @@ def test_on_a_workspace_a_scanned_page_is_read_from_the_seats_page_store(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The page store is on the seat's volume (seat layout ``jobs_textcache``); a workspace has no
-    JOBS_TEXTCACHE_DIR and no copy of it. FALSIFIER: read the workspace's own environment and the scanned
+    page store setting (jobs/matter/store ENV) and no copy of it. FALSIFIER: read the workspace's own environment and the scanned
     complaint is blank, so the request planner quotes no defendant from it."""
     import os
     import sys
@@ -246,7 +246,9 @@ def test_on_a_workspace_a_scanned_page_is_read_from_the_seats_page_store(
     from records_contract import file_marks
     from workrunner_adapters import seat_order
 
-    monkeypatch.delenv("JOBS_TEXTCACHE_DIR", raising=False)
+    from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
+
+    monkeypatch.delenv(page_store.ENV, raising=False)  # the workspace has none
     caption = "OMEGA EXAMPLE, Plaintiff, v. ALPHA EXAMPLE CORP; BETA EXAMPLE LLC, Defendants."
     data = fake_pdf("", LAYER)
     root = tmp_path / "seat-store"
