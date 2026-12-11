@@ -60,6 +60,12 @@ export const TOUCH_RULES = [
   { cls: 'client-lane', re: /^operator\/workspace_broker\// },
   { cls: 'client-lane', re: /^operator\/templates\/drafting\// },
   { cls: 'client-lane', re: /^operator\/hermes-smd-overlay\/(plugins|shared)\// },
+  // The firm's documents are built from the law pack, and the firm's workspace
+  // builds and checks them through the work runner, its adapters and the
+  // finisher that claims each job: every one reaches a client.
+  { cls: 'client-lane', re: /^operator\/packs\// },
+  { cls: 'client-lane', re: /^operator\/workrunner(_adapters)?\// },
+  { cls: 'client-lane', re: /^operator\/ops-machine\/finisher\// },
 
   // seat
   { cls: 'seat', re: /^operator\/templates\// },
