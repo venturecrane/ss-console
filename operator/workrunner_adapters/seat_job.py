@@ -77,7 +77,7 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
-from workrunner_adapters import job_measures
+from workrunner_adapters import job_measures, seat_order
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.sitting_end import deferred_ending, marker
 from workrunner_adapters.seat_doorway import SeatDoorway as SeatDoorway
@@ -180,7 +180,9 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
         note_not_read(folders["matter_files"], inputs.parent, list(pulled.get("not_read") or []))
     rules = seat("rules", {"kind": job["document_class"], "dest": str(folders["rules"]), "whose": whose})
     voice = seat("voice", {"kind": job["document_class"], "whose": whose, "dest": str(folders["examples"])})
-    ok = all(x.get("ok") for x in (pulled, library, rules, voice))  # voice: voice_inputs.py
+    # A class whose kind plans its request first: the matter's listing and party records (seat_order.py).
+    planned = seat_order.lay_out(seat, job, inputs)
+    ok = all(x.get("ok") for x in (pulled, library, rules, voice)) and planned  # voice: voice_inputs.py
     if ok:
         (inputs / ".ready").write_text("ready\n")
     return {"folders": folders, "ok": ok, "delivered": delivered}
@@ -209,7 +211,7 @@ def run_runner(home: Path, kind: str, job: dict[str, Any], doorway: SeatDoorway,
     ports.level = FixedLevel("handles")
     st = store.Store(state / "state.db")
     registry = Registry([PACK_KINDS])
-    inputs: dict[str, Any] = {"matter": doorway.matter, "ask": str(job["request_text"])}
+    inputs: dict[str, Any] = {"matter": doorway.matter, "ask": str(job["request_text"]), **seat_order.submitted(job)}
     if doorway.delivered is not None:
         inputs["revise"] = True
     job_id = intake.submit(
@@ -232,11 +234,16 @@ def run_runner(home: Path, kind: str, job: dict[str, Any], doorway: SeatDoorway,
     finally:
         runner.close()
     job_measures.report(doorway.seat, "drafting", str(job["job_id"]), limits={"cap_cents": job_measures.cents(cap_usd)})
+    lines = seat_order.coverage(st.conn, job_id)
+    if lines:  # the order's fixed reply lines, for the delivery record (finish_delivery)
+        write_whole(home / COVERAGE, json.dumps(lines))
     return ending(st.conn, job_id, first)
 
 
 #: The worker's error code for a run whose output held a credential (worker_cli): the job is held for SMD.
 CREDENTIAL_IN_OUTPUT = "credential_in_output"
+#: Beside a job's runner state: its order's fixed reply lines, carried in its delivery record (seat_order.py).
+COVERAGE = "coverage.json"
 
 
 def ending(conn: Any, job_id: int, first_marker: str | None = None) -> str:
@@ -257,7 +264,8 @@ def ending(conn: Any, job_id: int, first_marker: str | None = None) -> str:
         # A run's output held a credential: nothing of it came back. Named, so the held claim's mail says so.
         return f"help_{CREDENTIAL_IN_OUTPUT}"
     if helped is not None:
-        return f"help_{helped[0]}"
+        # A held plan waits on SMD and tells the firm nothing (seat_order.py); any other help holds as before.
+        return seat_order.ending(str(helped[0])) or f"help_{helped[0]}"
     return f"{state}_{row['reason_code'] or 'none'}"
 
 
@@ -416,11 +424,14 @@ def _with_revises(receipt: dict[str, Any]) -> dict[str, Any]:
     return {**receipt, "revises": named} if named else receipt
 
 
-def deliver(seat: SeatCall, job_id: str, receipts: dict[str, Any], folder_id: str = "") -> str:
+def deliver(
+    seat: SeatCall, job_id: str, receipts: dict[str, Any], folder_id: str = "", coverage: list[str] | None = None
+) -> str:
     """End the seat's job and record the filed documents as its delivery, with the Operator's one reply.
 
     ``folder_id``: a revision's delivered folder, recorded as before so its next revision routes the same;
-    a fresh draft's is the folder its filings made.
+    a fresh draft's is the folder its filings made. ``coverage``: a planned job's fixed reply lines (who the
+    sets cover and who not, and why), which the seat checks and says in the reply.
     """
     files = [
         {
@@ -441,7 +452,9 @@ def deliver(seat: SeatCall, job_id: str, receipts: dict[str, Any], folder_id: st
     stopped = seat("stop", {"job": job_id})
     if not stopped.get("ok"):
         return f"stop_{stopped.get('error')}"
-    record = {"folder_id": folder_id or next(iter(receipts.values()))["folder_id"], "files": files}
+    record: dict[str, Any] = {"folder_id": folder_id or next(iter(receipts.values()))["folder_id"], "files": files}
+    if coverage:
+        record["coverage"] = coverage
     dry = seat("deliver", {"job": job_id, "record": record, "confirm": None})
     if dry.get("error") == "already_delivered":
         return "delivered"
@@ -507,7 +520,8 @@ def finish_delivery(seat: SeatCall, home: Path, job_id: str) -> str:
     receipts = json.loads((home / "filed.json").read_text()) if (home / "filed.json").exists() else {}
     kept = home / "inputs" / KEPT
     folder = str(json.loads(kept.read_text()).get("folder_id") or "") if kept.exists() else ""
-    result = deliver(seat, job_id, receipts, folder)
+    covered = json.loads((home / COVERAGE).read_text()) if (home / COVERAGE).exists() else None
+    result = deliver(seat, job_id, receipts, folder, covered)
     if result != "delivered":
         return result
     try:

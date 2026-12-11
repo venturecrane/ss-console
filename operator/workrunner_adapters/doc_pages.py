@@ -83,8 +83,12 @@ def transcribed(path: Path, texts: list[str], store: Any = None) -> list[str]:
     if not blank or not held.on:
         return texts
     sha, out = paid.sha_file(path), list(texts)
+    # A store that answers many pages at once (the seat's, read from a workspace: seat_order.SeatPageStore) is
+    # asked once per file.
+    many = getattr(held, "readings", None)
+    hits = many(sha, blank) if many is not None else {n: held.any_reading(sha, n) for n in blank}
     for n in blank:
-        hit = held.any_reading(sha, n)
+        hit = hits.get(n)
         if hit is not None:
             out[n - 1] = strip_page(split_handwriting_field(hit)[1])
     return out
@@ -158,11 +162,14 @@ def exhibit_cover(letter: str, dest: Path) -> Path:
     return out
 
 
-def serve(target: str, query: dict[str, Any], folders: dict[str, Path], dest: Path, tools: Any) -> dict[str, Any]:
+def serve(
+    target: str, query: dict[str, Any], folders: dict[str, Path], dest: Path, tools: Any, store: Any = None
+) -> dict[str, Any]:
+    """``store``: where a page with no text layer is read (``transcribed``); None, the seat's own."""
     if target == "exhibit_cover":
         return {"path": str(exhibit_cover(str(query.get("exhibit") or "").upper(), dest))}
     if target == "file_text":
-        return {"path": str(file_text(find(folders, str(query.get("file") or "")), dest, tools))}
+        return {"path": str(file_text(find(folders, str(query.get("file") or "")), dest, tools, store))}
     if target == "pdf_facts":
         path = find(folders, str(query.get("file") or ""))
         return {"bytes": path.stat().st_size, "pages": tools.page_count(path)}

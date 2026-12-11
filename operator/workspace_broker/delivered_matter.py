@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import Any
 
 from .delivered_wording import OUTSIDE, and_list, compose, files_of, fill, first, lines, name, names, obj, paragraph
-from .delivered_wording import positive, whole
+from .delivered_wording import coverage, positive, whole
 from .medchron_redo import chronology_file
 from .medchron_take import reply_in_code
 
@@ -607,6 +607,7 @@ def drafting(row: dict[str, Any]) -> str:
             _s("drafting", f"notes{many}", notes=and_list(notes) or None),
         ),
         _served_sets(delivery),
+        coverage(delivery),
         lines(
             _markers(delivery),
             _s("drafting", "verification") if row.get("document_class") == "discovery_response" else None,

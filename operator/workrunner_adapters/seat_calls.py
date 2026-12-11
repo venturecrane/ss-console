@@ -53,7 +53,8 @@ code, so no seat release is needed:
 
 Every op answers ``{"ok": bool, ...}`` with an ``error`` code when not ok, and
 is logged as its op and that code only. A medical chronology's own are in seat_chron.py; an SMD
-note's (``note_preview``, ``note_send`` and the reads a hand note takes) in seat_notes.py.
+note's (``note_preview``, ``note_send`` and the reads a hand note takes) in seat_notes.py; the request
+planner's reads (``matter_listing``, ``matter_parties``, ``page_readings``) in seat_order.py.
 """
 
 from __future__ import annotations
@@ -84,6 +85,7 @@ from workrunner_adapters.seat_errors import shown_name, why_not_read
 from workrunner_adapters.seat_errors import transient as transient
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, NegotiationOps
 from workrunner_adapters.seat_notes import NOTE_READS, NoteOps
+from workrunner_adapters.seat_order import ORDER_READS, OrderOps
 from workrunner_adapters.voice_inputs import VoiceOps
 from workrunner_adapters.seat_scripts import (
     ATTORNEY_SCRIPT,
@@ -103,6 +105,7 @@ READS = (
     | NEGOTIATION_READS
     | DEMAND_READS
     | NOTE_READS
+    | ORDER_READS
 )
 READ_TRIES = 3
 READ_PAUSE_S = 10.0
@@ -145,7 +148,7 @@ def library_name(key: str, n: int, entry: dict[str, Any]) -> str:
     return f"example - {word(entry.get('set_type'), 'any set')} - {whose} - {n}.docx"
 
 
-class RealSeat(ChronOps, NegotiationOps, DemandOps, NoteOps, VoiceOps):
+class RealSeat(ChronOps, NegotiationOps, DemandOps, NoteOps, VoiceOps, OrderOps):
     """The seat, from a client workspace, as the ops user (its seat token in FLY_API_TOKEN)."""
 
     def __init__(
