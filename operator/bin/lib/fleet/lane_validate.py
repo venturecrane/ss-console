@@ -30,6 +30,7 @@ change that alters what a pin means is a person's call, as before.
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 import tarfile
@@ -41,9 +42,11 @@ from .. import job_lanes
 from . import ids
 from .runner import ToolingError
 
-#: The runner package in the repo, and the directory that must be on sys.path to import it.
-RUNNER_PACKAGE = "operator/runners/jobs/jobs"
+#: The runner's source root, and the file listing every root its modules import from (the
+#: seat's jobs venv installs the same ones). A release older than that file imports from the
+#: runner root alone.
 RUNNER_ROOT = "operator/runners/jobs"
+IMPORT_ROOTS_FILE = f"{RUNNER_ROOT}/import-roots"
 
 #: lane -> (the marker's key under vaults/<slug>/, the module whose validate() judges it).
 #: (operator/contracts/job-lanes.yaml: a file lane's marker is its one file, a
@@ -59,7 +62,8 @@ LANE_VALIDATORS: dict[str, tuple[str, str]] = {
 # Prints one line, the number of problems. Nothing the validator SAYS is printed.
 _CHILD = (
     "import importlib, sys, yaml\n"
-    "sys.path.insert(0, sys.argv[1])\n"
+    "import os\n"
+    "sys.path[:0] = sys.argv[1].split(os.pathsep)\n"
     "module = importlib.import_module(sys.argv[2])\n"
     "with open(sys.argv[3], encoding='utf-8') as fh:\n"
     "    data = yaml.safe_load(fh)\n"
@@ -91,22 +95,37 @@ class LaneValidator:
             # git or the interpreter could not be started: not asked, never a pass.
             return None
 
+    def _import_roots(self, target_sha: str) -> list[str]:
+        """Every root the release at *target_sha* or this checkout lists in its import-roots
+        file, kept when the release holds it. This checkout's list counts too, so a release cut
+        before a root was listed still imports from it (the seat's venv installed it all along)."""
+        listed = self.runner.run(["git", "-C", str(self.repo), "show", f"{target_sha}:{IMPORT_ROOTS_FILE}"], timeout=30)
+        local = self.repo / IMPORT_ROOTS_FILE
+        text = (
+            (listed.stdout if listed.rc == 0 else "")
+            + "\n"
+            + (local.read_text(encoding="utf-8") if local.is_file() else "")
+        )
+        names = [RUNNER_ROOT]
+        if text.strip():
+            for line in text.splitlines():
+                root = line.strip()
+                if root and not root.startswith("#") and root not in names:
+                    names.append(root)
+        return [
+            r
+            for r in names
+            if r == RUNNER_ROOT
+            or self.runner.run(["git", "-C", str(self.repo), "cat-file", "-e", f"{target_sha}:{r}"], timeout=30).rc == 0
+        ]
+
     def _ask(self, marker: bytes, module: str, target_sha: str) -> bool | None:
         with tempfile.TemporaryDirectory(prefix="lane-validate-") as tmp:
             root = Path(tmp)
             archive = root / "runner.tar"
+            roots = self._import_roots(target_sha)
             got = self.runner.run(
-                [
-                    "git",
-                    "-C",
-                    str(self.repo),
-                    "archive",
-                    "--format=tar",
-                    "-o",
-                    str(archive),
-                    target_sha,
-                    RUNNER_PACKAGE,
-                ],
+                ["git", "-C", str(self.repo), "archive", "--format=tar", "-o", str(archive), target_sha, *roots],
                 timeout=120,
             )
             if got.rc != 0 or not archive.is_file():
@@ -121,7 +140,8 @@ class LaneValidator:
             staged = root / "marker.yaml"
             staged.write_bytes(marker)
             ran = self.runner.run(
-                [self.python, "-I", "-c", _CHILD, str(src / RUNNER_ROOT), module, str(staged)], timeout=120
+                [self.python, "-I", "-c", _CHILD, os.pathsep.join(str(src / r) for r in roots), module, str(staged)],
+                timeout=120,
             )
             if ran.rc != 0:
                 return None
