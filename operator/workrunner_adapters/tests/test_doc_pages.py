@@ -236,9 +236,9 @@ def test_a_saved_email_is_served_as_its_head_and_body(tmp_path: Path) -> None:
 def test_on_a_workspace_a_scanned_page_is_read_from_the_seats_page_store(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The page store is on the seat's volume (seat layout ``jobs_textcache``); a workspace has no
-    page store setting (jobs/matter/store ENV) and no copy of it. FALSIFIER: read the workspace's own environment and the scanned
-    complaint is blank, so the request planner quotes no defendant from it."""
+    """The page store is on the seat's volume (seat layout ``jobs_textcache``); a workspace has no page store
+    setting (jobs/matter/store ENV) and no copy of it. FALSIFIER: read the workspace's own environment and the
+    scanned complaint is blank, so the request planner quotes no defendant from it."""
     import os
     import sys
 

@@ -116,3 +116,29 @@ def test_retry_backoff_defaults_to_thirty_seconds() -> None:
     raw = _raw("quick_answer")
     del raw["retry_backoff_s"]
     assert declaration.parse(raw).retry_backoff_s == 30
+
+
+def test_a_kind_may_declare_its_own_wall_and_its_handed_over_stops() -> None:
+    """The hand-over design: a wall per kind ([limits] wall_s) and a stop marked handover (row g)."""
+    raw = copy.deepcopy(_raw("scripted"))
+    plain = declaration.parse(copy.deepcopy(raw))
+    assert (plain.wall_s, plain.handover_stops) == (0, ())
+    raw["limits"] = {"wall_s": 3600}
+    raw["stops"]["scripted_block"]["handover"] = True
+    decl = declaration.parse(raw)
+    assert (decl.wall_s, decl.handover_stops) == (3600, ("scripted_block",))
+
+
+@pytest.mark.parametrize("limits", [{"wall_s": -1}, {"wall_s": "3600"}, {"wall_s": True}, {"cap": 1}])
+def test_a_wall_that_is_not_a_whole_number_or_an_unknown_limit_refuses_the_kind(limits) -> None:
+    raw = copy.deepcopy(_raw("scripted"))
+    raw["limits"] = limits
+    with pytest.raises(declaration.DeclarationError):
+        declaration.parse(raw)
+
+
+def test_a_handover_flag_that_is_not_true_or_false_refuses_the_kind() -> None:
+    raw = copy.deepcopy(_raw("scripted"))
+    raw["stops"]["scripted_block"]["handover"] = "yes"
+    with pytest.raises(declaration.DeclarationError):
+        declaration.parse(raw)

@@ -139,6 +139,8 @@ KIND_LANE = {
     "drafting_job": "drafting",
     "negotiation_job": "negotiation",
     "note_job": "note",
+    # The firm's workspace finished a hand-over: its recorded words, composed by code (handover_reply.py).
+    "handover_job": "handover",
 }
 #: The lanes whose HELD reply is a hold class's wording (WORDING).
 HELD_CLASS_LANES = frozenset(WORDING)
@@ -235,6 +237,8 @@ def _rendered(lane: str, row: dict[str, Any], reads: dict[str, Any]) -> str:
         return delivered_matter.stored(row) if row.get("notice") is True else ""
     if lane == "note":
         return delivered_matter.stored(row)
+    if lane == "handover":
+        return delivered_matter.stored(row) if state == "delivered" else ""
     if lane in ("demand", "drafting") and state in ("delivered", "held"):
         return (delivered_matter.demand if lane == "demand" else delivered_matter.drafting)(row)
     if state != "delivered":

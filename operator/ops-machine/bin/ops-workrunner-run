@@ -17,6 +17,8 @@
 #
 # The ending is the driver's last line, "WORKRUNNER_END <job> <code>":
 #   delivered, already_delivered -> the claim ends done
+#   could_not:<code>            -> done: a hand-over (kind as_asked, workrunner_adapters/handover_job.py)
+#                                  the seat ended could-not and paged SMD; never taken again
 #   asked_firm:example_needed  -> asked: the runner asked the firm for an example
 #                                  in the requester's thread; not mailed, and the
 #                                  claim is offered again on a slow beat
@@ -191,11 +193,23 @@ esac
 # after KILL_AFTER, well inside the grace. A run stopped there ends held "workrunner_wall_clock", which
 # the tick mails as a filing that may be on the matter. The driver itself stops taking steps half an hour
 # before WALL, counted from its own start (seat_job.py WALL_S), so a normal run delivers inside it.
+# THE DRIVER AND ITS WALL, by kind. A hand-over row (kind as_asked) is carried by handover_job.py on the
+# general pack's kind, under that kind's own wall ([limits] wall_s in its kind.toml, the hand-over design's
+# section 3; read by the jobs venv's python, never parsed here). Every other kind is seat_job.py's, under WALL.
+driver=workrunner_adapters.seat_job
+if [ "$kind" = as_asked ]; then
+  driver=workrunner_adapters.handover_job
+  kwall=$(cd "$REPO/operator" && PYTHONPATH="$REPO/operator" "$PY" -c 'import sys
+from pathlib import Path
+from workrunner.core.declaration import load
+print(load(Path("packs/general/kinds/as_asked/kind.toml")).wall_s)' 2>>"$log")
+  [[ "$kwall" =~ ^[1-9][0-9]{1,5}$ ]] && [ "$kwall" -le "$WALL" ] && WALL="$kwall"
+fi
 outf="$HOME/workrunner/.out-$job-a$attempt"
 walled="$HOME/workrunner/.wall-$job-a$attempt"
 rm -f "$outf" "$walled"
 set -m  # each background job its own process group, so a kill reaches the whole driver
-(cd "$REPO/operator" && PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" exec "$PY" -m workrunner_adapters.seat_job \
+(cd "$REPO/operator" && PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" exec "$PY" -m "$driver" \
   "$job" --seat-app "$OPS_SEAT_APP" --repo "$REPO" --home "$HOME/workrunner") >"$outf" 2>>"$log" &
 drv=$!
 (sleep "$WALL"; : > "$walled"; kill -TERM -- "-$drv" 2>/dev/null; sleep "$KILL_AFTER"; kill -KILL -- "-$drv" 2>/dev/null) &
@@ -217,6 +231,8 @@ printf '%s rc=%s %s\n' "$(date -u +%FT%TZ)" "$rc" "${line:-no driver line}" >> "
 code=$(printf '%s' "$line" | awk '{print $3}' | tr -cd 'a-z0-9_.:,-' | cut -c1-120)
 case "$code" in
   delivered|delivered:not_marked|already_delivered) end "done" "$code" ;;
+  # A hand-over the seat ended could-not: the row is SMD's now and paged there; this claim is over.
+  could_not:*) end "done" "$code" ;;
   # The one rule for a job waiting on the firm: asked for a library example, it waits and is offered
   # again; any other question waits for SMD.
   asked_firm:example_needed) end asked "$code" ;;

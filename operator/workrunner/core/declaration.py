@@ -32,8 +32,12 @@ TOP_KEYS = frozenset(
         "stops",
         "effects",
         "step",
+        "limits",
     }
 )
+#: ``[limits] wall_s``: this kind's wall clock on the workspace, read by bin/ops-workrunner-run in place of
+#: its one global figure (the hand-over design, section 3). Absent: the global figure.
+LIMIT_KEYS = frozenset({"wall_s"})
 COST_KEYS = frozenset({"cap_micros"})
 HELP_KEYS = frozenset(
     {"max_round_trips", "time_limit_s", "step_in_limit_s", "second_rounds", "second_cost_micros", "second_timeout_s"}
@@ -41,7 +45,9 @@ HELP_KEYS = frozenset(
 TEXT_KEYS = frozenset({"text"})
 # A kind's stop may say ``second = true``: before it goes to help, the runner consults the second agent
 # (core/second.py), which may send the step back to run again with a note.
-STOP_KEYS = TEXT_KEYS | {"second"}
+STOP_KEYS = TEXT_KEYS | {"second", "handover"}
+# ``handover = true``: a job of this kind that ends on this stop on the ops workspace is handed to the
+# workspace's general kind (row g of the hand-over design; workrunner_adapters/handover_stops.py).
 INPUT_KEYS = frozenset({"type", "required"})
 # "list": a JSON array; inputs travel as JSON, so a kind that takes several values says so here.
 INPUT_TYPES = {"str": str, "int": int, "bool": bool, "list": list}
@@ -105,6 +111,10 @@ class KindDecl:
     second_rounds: int = DEFAULT_SECOND["second_rounds"]
     second_cost_micros: int = DEFAULT_SECOND["second_cost_micros"]
     second_timeout_s: int = DEFAULT_SECOND["second_timeout_s"]
+    #: This kind's wall clock in seconds on the workspace; 0: the runner's global figure.
+    wall_s: int = 0
+    #: The stops a workspace job of this kind hands over when it ends on one (row g).
+    handover_stops: tuple[str, ...] = ()
 
     def step(self, step_id: str) -> StepDecl:
         for s in self.steps:
@@ -146,6 +156,7 @@ def check_closed_keys(raw: dict[str, Any]) -> None:
     _unknown("top level", raw, TOP_KEYS)
     _unknown("[cost]", _table(raw, "cost"), COST_KEYS)
     _unknown("[help]", _table(raw, "help"), HELP_KEYS)
+    _unknown("[limits]", _table(raw, "limits"), LIMIT_KEYS)
     for table in TABLES_OF_TEXT:
         for code, entry in _table(raw, table).items():
             allowed = STOP_KEYS if table == "stops" else TEXT_KEYS
@@ -225,8 +236,12 @@ def _build(raw: dict[str, Any]) -> KindDecl:
     help_ = {**DEFAULT_HELP, **DEFAULT_SECOND, **_table(raw, "help")}
     stops = _table(raw, "stops")
     for code, entry in stops.items():
-        if not isinstance(entry.get("second", False), bool):
-            raise DeclarationError("invalid_value", f"[stops.{code}] second must be true or false")
+        for flag in ("second", "handover"):
+            if not isinstance(entry.get(flag, False), bool):
+                raise DeclarationError("invalid_value", f"[stops.{code}] {flag} must be true or false")
+    wall = _table(raw, "limits").get("wall_s", 0)
+    if not isinstance(wall, int) or isinstance(wall, bool) or wall < 0:
+        raise DeclarationError("invalid_value", "[limits] wall_s must be a whole number of seconds")
     inputs = {n: InputSpec(str(e["type"]), bool(e.get("required", True))) for n, e in _table(raw, "inputs").items()}
     for name, spec in inputs.items():
         if spec.type not in INPUT_TYPES:
@@ -256,6 +271,8 @@ def _build(raw: dict[str, Any]) -> KindDecl:
         second_rounds=_int(help_["second_rounds"]),
         second_cost_micros=_int(help_["second_cost_micros"]),
         second_timeout_s=_int(help_["second_timeout_s"]),
+        wall_s=wall,
+        handover_stops=tuple(c for c, e in stops.items() if e.get("handover") is True),
     )
 
 

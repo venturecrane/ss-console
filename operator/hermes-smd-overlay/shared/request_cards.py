@@ -343,35 +343,7 @@ _JOB_SQL = {
 }
 #: The same reads for a ledger older than the ``attempt`` column: attempt 1.
 _JOB_SQL_NO_ATTEMPT = {
-    "demand": (
-        "SELECT request_ref, state, reason, matter_number, updated_at, 1 AS attempt, id FROM demand_jobs"
-        " WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
-    ),
-    "drafting": (
-        "SELECT request_ref, state, reason, matter_number, updated_at, 1 AS attempt, id FROM drafting_jobs"
-        " WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
-    ),
-    "medchron": (
-        "SELECT request_ref, state, reason, matter_number, updated_at, 1 AS attempt, id FROM medchron_jobs"
-        " WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
-    ),
-    # A litigation status job spans the firm's matters and files to the firm's
-    # library matter, so it names no matter on its card.
-    "litigation": (
-        "SELECT request_ref, state, reason, NULL AS matter_number, updated_at, 1 AS attempt, id"
-        " FROM litigation_jobs WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
-    ),
-    # A records job (ADR 0102 amendment 4) is one matter's records for one
-    # colleague; the ledger keys its id as job_id and its matter as matter_id.
-    # A job whose reply waits for SMD's review (state ``review``) is carded as
-    # held, with its reason, the moment it gets there: that card is SMD's
-    # prompt to review, and the delivered or failed card that follows closes it
-    # (the console's card kinds and job states, unchanged).
-    "records": (
-        "SELECT request_ref, CASE state WHEN 'review' THEN 'held' ELSE state END AS state,"
-        " reason, matter_id AS matter_number, updated_at, 1 AS attempt, job_id AS id"
-        " FROM records_jobs WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
-    ),
+    lane: sql.replace(", attempt, ", ", 1 AS attempt, ", 1) for lane, sql in _JOB_SQL.items()
 }
 
 
@@ -548,12 +520,36 @@ def _hold_cards(
     return cards
 
 
+def _ended_before(skill: str, req: dict, sent: list, jobs: dict[str, dict], proofs) -> bool:
+    """Whether this request's use of ``skill`` was over before the skill stopped
+    being proven: its job ended (delivered, failed, held; a job SMD stopped and
+    filed by hand ends failed), or its reply went out before the revocation's
+    recorded time. The proof state is read NOW, so without this a revocation
+    made every old request in the index whose session read the skill look like
+    its first use (ashton-price 2026-12-07 and 2026-12-11: a delivered job's
+    request paged "NEW KIND OF ASK, first use" days later)."""
+    job = _job_of(req, jobs)
+    if job is not None and job["state"] in JOB_TERMINAL:
+        return True
+    revoked_at = _parse_ts(proofs.closed.get(skill, {}).get("at"))
+    replied_at = _parse_ts(sent[0]["ts"]) if sent else None
+    return revoked_at is not None and replied_at is not None and replied_at < revoked_at
+
+
 def _in_turn_cards(
-    requests, sent_by_vid: dict, calls_by_session: dict, proofs, done: set[str], now
+    requests,
+    sent_by_vid: dict,
+    calls_by_session: dict,
+    proofs,
+    done: set[str],
+    now,
+    jobs: dict[str, dict] | None = None,
 ) -> list[dict]:
     """Once per seat per in-turn skill: the first request whose replying
-    session read a skill procedure that is not proven. Skipped when the proven
-    record could not be read (a page on every skill would be noise, not news)."""
+    session read a skill procedure that is not proven, and whose use of it was
+    not already over before it stopped being proven (:func:`_ended_before`).
+    Skipped when the proven record could not be read (a page on every skill
+    would be noise, not news)."""
     if proofs.problems:
         return []
     cards: dict[str, dict] = {}
@@ -564,6 +560,8 @@ def _in_turn_cards(
             {c.procedure for c in calls_by_session.get(session, []) if c.procedure}
         ):
             if not lane_proofs.KEY_RE.match(skill) or proofs.skill_proven(skill):
+                continue
+            if _ended_before(skill, req, sent, jobs or {}, proofs):
                 continue
             lane = {"key": skill, "job_lane": None, "held_job": None, "why": proofs.why(skill)}
             card = _lane_card(
@@ -746,8 +744,8 @@ def decide(
     cards.extend(_held_reply_cards(requests, jobs, done))
     cards.extend(_followup_cards(requests, replies, done, done_at or {}, openings, texts, indexed))
     if proofs is not None:
-        cards.extend(held)
-        cards.extend(_in_turn_cards(requests, sent_by_vid, calls_by_session, proofs, done, now))
+        in_turn = _in_turn_cards(requests, sent_by_vid, calls_by_session, proofs, done, now, jobs)
+        cards.extend(held + in_turn)
     cards.sort(key=lambda c: (c["event_at"], c["card_key"]))
     return _named(cards, name_of)
 
