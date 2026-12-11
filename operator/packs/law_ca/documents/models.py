@@ -1,10 +1,9 @@
-"""The model every agent run of a drafting job runs on, named per step: one setting each, in one place.
+"""The model every agent run of a drafting job runs on, named per step: one setting each, in models.toml.
 
 Until 2026-12-11 no workspace run named a model, so each ran on whatever the agent program chose for the
 credential it had (the teardown of that day: "no model is named on any workspace run"). Each run is now
-named explicitly, set to what it ran on: the firm's drafting setting, which writes, checks and fixes on
-Opus 5.5 (the seat's drafting lane, engagements drafting-firm.yaml), the same model the workspace's
-subscription runs took by default. No step changes tier here; a change of tier is a change to this table.
+named explicitly, set to what it ran on (models.toml says which and why). No step changes tier here; a
+change of tier is a change to that table.
 
 Keyed by the run's call key, as documents/job.py and documents/revise/flow.py ask for runs. A call key with
 no entry is refused (``of``), so a new run cannot start without a named model.
@@ -12,25 +11,13 @@ no entry is refused (``of``), so a new run cannot start without a named model.
 
 from __future__ import annotations
 
-#: Opus 5.5, by its full name: the agent program takes a full model name or an alias.
-OPUS = "claude-opus-5-5"
+import tomllib
+from pathlib import Path
 
-#: Every drafting run, by its call key: the first draft and its exhibit list, the check, the one revision
-#: and its recheck, code's own hold-fix, and the revision path's propose, check and re-ask runs.
-MODELS: dict[str, str] = {
-    "draft": OPUS,
-    "draft-exhibits": OPUS,
-    "check": OPUS,
-    "redraft": OPUS,
-    "redraft-exhibits": OPUS,
-    "recheck": OPUS,
-    "holdfix": OPUS,
-    "holdfix-exhibits": OPUS,
-    "propose": OPUS,
-    "propose_again": OPUS,
-    "check_again": OPUS,
-    "repropose": OPUS,
-}
+#: Every drafting run's model, by its call key (models.toml beside this file).
+MODELS: dict[str, str] = dict(
+    tomllib.loads((Path(__file__).resolve().parent / "models.toml").read_text(encoding="utf-8"))["models"]
+)
 
 
 def of(call_key: str) -> str:
@@ -38,4 +25,4 @@ def of(call_key: str) -> str:
     return MODELS[call_key]
 
 
-__all__ = ["MODELS", "OPUS", "of"]
+__all__ = ["MODELS", "of"]
