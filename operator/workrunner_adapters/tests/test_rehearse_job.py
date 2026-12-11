@@ -12,6 +12,8 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 from packs.law_ca.tests import revise_support
 from workrunner_adapters import rehearse_job
 from workrunner_adapters.worker_cli import OFFLINE, CliWorker, default_command
@@ -81,6 +83,7 @@ def _job(
     mode: str,
     *,
     examples: bool = True,
+    base: bool = True,
     kind: str | None = None,
     delivered: bool = False,
     ask: str = "responses to the discovery",
@@ -99,7 +102,8 @@ def _job(
     os.environ["FAKE_MODE"] = mode
     args = rehearse_job.build_parser().parse_args(
         [
-            "--src", str(tmp / "src"), "--base", str(tmp / "base.docx"), "--rules", str(tmp / "rules.txt"),
+            "--src", str(tmp / "src"), *(["--base", str(tmp / "base.docx")] if base else []),
+            "--rules", str(tmp / "rules.txt"),
             "--examples", str(tmp / "examples"),
             "--ask", ask, "--matter", "M-1", "--out", str(tmp / "out"),
             "--state", str(tmp / "state"), "--worker-cmd", f"{sys.executable} {tmp / 'fake.py'} {tmp}",
@@ -190,13 +194,13 @@ def test_every_kind_loads_and_its_note_has_a_sentence_for_every_code_its_check_c
 
     registry = Registry([rehearse_job.PACK_KINDS])
     # The pack's kinds are the drafting lane's, the medical chronology (packs/law_ca/kinds/medical_chronology)
-    # the negotiation watch's slot (packs/law_ca/kinds/negotiation_offers) and the request planner
-    # (packs/law_ca/kinds/work_order).
-    assert registry.names() == tuple(
-        sorted((*KINDS, "matter_documents", "medical_chronology", "negotiation_offers", "work_order"))
-    )
+    # the negotiation watch's slot (packs/law_ca/kinds/negotiation_offers), the request planner
+    # (packs/law_ca/kinds/work_order), and the demand, a drafting kind with its own steps
+    # (packs/law_ca/kinds/demand_letter).
+    extra = ("demand_letter", "matter_documents", "medical_chronology", "negotiation_offers", "work_order")
+    assert registry.names() == tuple(sorted((*KINDS, *extra)))
     assert not registry.refused
-    for name in KINDS:
+    for name in (*KINDS, "demand_letter"):
         kind = registry.get(name)
         assert kind is not None
         plugin = load_plugin(kind.plugin_path, f"_notes_{name}")
@@ -255,8 +259,8 @@ def test_findings_fixed_by_the_one_revision_are_filed(tmp_path: Path) -> None:
     assert line["findings_first_check"] == {"text_not_as_served": 1}
 
 
-def test_no_finished_example_asks_the_firm_before_any_paid_run(tmp_path: Path) -> None:
-    line = _job(tmp_path, "ok", examples=False)
+def test_no_base_and_no_finished_example_asks_the_firm_before_any_paid_run(tmp_path: Path) -> None:
+    line = _job(tmp_path, "ok", examples=False, base=False)
     assert line["ending"]["question"] == "example_needed"
     assert line["usage_micros"] == 0 and not (tmp_path / "checks").exists()  # no draft or check run at all
 
@@ -362,3 +366,11 @@ def test_a_revision_files_the_changed_document_over_the_delivered_one_and_nothin
     after = units.read((tmp_path / "out" / "filed" / "Draft.docx").read_bytes())
     assert after.unit("section:3").parts["whole"] == "Plaintiff's medical bills total"
     assert after.unit("section:2").parts == units.read(revise_support.brief()).unit("section:2").parts
+
+
+def test_a_demand_rehearsal_names_what_it_needs_before_it_lays_anything_out(capsys: pytest.CaptureFixture[str]) -> None:
+    """--kind demand_letter needs the matter folder, the demand inputs, the matter record, the request and the
+    matter's number; without them it stops at the arguments (demand_rehearsal.py), before the jobs runner."""
+    with pytest.raises(SystemExit):
+        rehearse_job.main(["--kind", "demand_letter", "--src", "x", "--out", "o", "--state", "s"])
+    assert "--firm, --facts, --ask, --matter" in capsys.readouterr().err

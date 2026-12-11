@@ -30,11 +30,12 @@ import time  # noqa: F401 - the pull's tests patch ``pull.time.sleep``; the paus
 from pathlib import Path
 from typing import Any, Callable
 
+from records_contract import wall as contract_wall
+
 from ..matter import pull as matter_pull
 from ..stages.base import read_jsonl  # noqa: F401 - the pull's tests read ``pull.read_jsonl``
 from .firm import DemandFirm
 
-_ADDR = re.compile(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 ATTACH_KEEP = {".pdf", ".docx", ".doc", ".jpg", ".jpeg", ".png", ".tif", ".tiff"}
 ATTACH_MIN_BYTES = 20_000  # signature images and logos
 
@@ -66,8 +67,12 @@ def select(docs: list[dict[str, Any]], paths: dict[str, str], firm: DemandFirm) 
 
 
 # ---- the wall ------------------------------------------------------------------
-def addresses(raw: Any) -> list[str]:
-    return [a.lower() for a in _ADDR.findall(str(raw or ""))]
+# The wall itself (addresses, ``wall_reason``, the printed email's header lines)
+# lives in the records contract, so the law pack's demand kind applies the same
+# rule (``records_contract/wall.py``); the names below are what this lane's
+# callers and tests reach it by.
+addresses = contract_wall.addresses
+wall_reason = contract_wall.wall_reason
 
 
 # ``party_text`` (a From/To/Cc value as a reader sees it, an X500 address named
@@ -82,74 +87,10 @@ def head_parties(msg: dict[str, Any]) -> tuple[str, str]:
     return sender, to
 
 
-def wall_reason(
-    sender: str,
-    recipients: list[str],
-    firm_domains: tuple[str, ...],
-    client: set[str],
-    consumer_domains: tuple[str, ...] = (),
-) -> str | None:
-    """Why an email is held out, or None. Decided by addresses alone.
-
-    Measured on a live 108-email matter (2026-10-06, read-only): the first,
-    fail-closed version held out 97, including mail with a claims
-    administrator, a medical provider and a transport vendor on it, because a
-    business party copied on a client's or an Exchange-internal message was
-    walled with it. A third party on the thread is not attorney-client
-    communication, and carrier and provider mail is the record a demand is
-    built from. So:
-
-    * ANY business party (not the firm, not a personal mailbox) on the message:
-      KEPT;
-    * otherwise, the firm and a personal mailbox (the client's known address,
-      or any consumer mailbox) on the same message: walled;
-    * otherwise firm-only mail, counting a sender with no parseable address as
-      the firm's own (Exchange writes internal senders as a name or an X.500
-      path, never an SMTP address): walled as firm internal;
-    * nothing parseable at all: walled (it cannot be placed)."""
-
-    def is_firm(a: str) -> bool:
-        return a.rsplit("@", 1)[-1] in firm_domains
-
-    def is_personal(a: str) -> bool:
-        return a in client or a.rsplit("@", 1)[-1] in consumer_domains
-
-    sender = sender.lower()
-    parties = [x.lower() for x in [sender, *recipients] if x]
-    if any(not is_firm(x) and not is_personal(x) for x in parties):
-        return None
-    if not parties:
-        return "sender and recipients unreadable"
-    firm_side = not sender or any(is_firm(x) for x in parties)
-    if firm_side and any(is_personal(x) for x in parties):
-        return "between the firm and the client or a personal mailbox"
-    if firm_side:
-        return "firm internal"
-    return None
-
-
-_HEADER = re.compile(r"(?im)^\s*(from|to|cc|sent|subject)\s*:")
-
-
 def printed_email_wall(text: str, firm: DemandFirm, client: set[str]) -> str | None:
-    """A printed email gets the same wall as a ``.msg``. It is recognized by
-    the Outlook header shape (From, Sent, To and Subject lines, all four, in
-    its first 3,000 characters) AND an email address on its From or To line.
-    A fax cover sheet (TO:/FROM:/RE:) has neither, and a provider's or
-    carrier's cover is a record, not correspondence (review of #3074)."""
-    head = text[:3000]
-    if not {"from", "sent", "to", "subject"} <= {m.group(1).lower() for m in _HEADER.finditer(head)}:
-        return None
-    if "@" not in _line(head, "from") + _line(head, "to"):
-        return None
-    sender = next(iter(addresses(_line(head, "from"))), "")
-    rcpt = addresses(_line(head, "to")) + addresses(_line(head, "cc"))
-    return wall_reason(sender, rcpt, firm.firm_domains, client, firm.consumer_domains)
-
-
-def _line(text: str, field: str) -> str:
-    m = re.search(rf"(?im)^\s*{field}\s*:(.*)$", text)
-    return m.group(1) if m else ""
+    """A printed email gets the same wall as a ``.msg``, by the firm's domains
+    (``records_contract.wall.printed_email_wall``)."""
+    return contract_wall.printed_email_wall(text, firm.firm_domains, firm.consumer_domains, client)
 
 
 # ---- the pull ------------------------------------------------------------------

@@ -1,0 +1,199 @@
+# A policy-limits demand and its records gap audit: the law pack's demand job (packs/law_ca/demand/job.py).
+# Before the job, code lays the matter out on the firm's own system (jobs/demand/workspace_layout.py): the
+# pull, each file's text, the privilege wall, the premise (a carrier, coverage not denied, not settled or
+# filed), pre-suit or litigation, who signs and the amount, all decided in code and served as the read
+# "demand_layout". The job then transcribes pages with no text, walls what was transcribed, has two
+# independent reads of the bills and admits only what both say, takes notes on a large file, writes the gap
+# audit in code, drafts on the firm's base after its finished example, writes the record's fields in code,
+# checks, and files each document once. A file that cannot carry a demand gets code's Coverage Posture
+# Report instead, checked once by a run that may only stop it.
+kind = "demand_letter"
+version = 1
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+
+[inputs.matter]
+type = "str"
+
+[inputs.ask]
+type = "str"
+
+# The deliverables asked for, from "gap_audit" and "demand"; none given is both.
+[inputs.wants]
+type = "list"
+required = false
+
+[cost]
+cap_micros = 30000000
+
+[help]
+max_round_trips = 2
+time_limit_s = 86400
+step_in_limit_s = 172800
+
+[questions.example_needed]
+text = "a finished example of this kind of document: a demand letter your firm has sent before on another matter, of the same kind as this one (pre-suit or in litigation), as a Word file, and the Word file you build it on if it is not already there. Please add them to your Document Library; we follow your own format and voice, and we start once they are there."
+
+[stops.work_failed]
+text = "A transcribing, reading, drafting or checking run did not finish: it ran out of time or budget, failed, or left no usable result."
+second = true
+
+[stops.shorter_than_held]
+text = "After a second look sent the run back with a note, the new run named fewer documents than the run it replaced, so it was not filed."
+
+[stops.markup_in_text]
+text = "After its revision the letter still shows Word markup as visible text, so it was not filed."
+
+[stops.placeholder_in_paper]
+text = "After its revision the letter still holds a placeholder where a fact belongs, so it was not filed."
+
+[stops.draft_check_failed]
+text = "After its revision code's own check still finds a fault in the letter, so it was not filed."
+
+# The lay-out's own stops, decided in code before anything is read or paid (jobs/demand/outcome.py).
+[stops.facts_unread]
+text = "The matter record could not be read in full, so the privilege wall and the letter's names cannot be checked. Nothing was read or spent."
+
+[stops.demand_kind_unclear]
+text = "The file does not say whether this is a pre-suit or a litigation demand. Nothing was spent."
+
+[stops.figure_unclear]
+text = "The request names more than one demand figure; which one is the demand is the attorney's call. Nothing was spent."
+
+[stops.not_an_attorney]
+text = "The attorney the demand would be signed for is not an attorney on the firm's roster. Nothing was spent."
+
+[stops.no_signature]
+text = "No signature is authored for the attorney the demand would be signed for. Nothing was spent."
+
+[stops.roster_unreadable]
+text = "The firm's attorney roster could not be read. Nothing was spent."
+
+[stops.layout_unusable]
+text = "The matter's lay-out could not be read, is of another version, or does not hold what the request asks for. Nothing was read or spent."
+
+[stops.coverage_disputed]
+text = "The independent check found that the Coverage Posture Report misreads a document it quotes, so the report was not filed."
+
+[stops.fill_unreadable]
+text = "Code could not open the drafted letter to write the record's fields into it, so nothing was filed."
+
+# Code's own checks before filing (packs/law_ca/demand/checks.py): each holds after the letter's one revision.
+[stops.token_not_placed]
+text = "The letter does not mark where a field from the matter record goes, so code could not write it. Nothing was filed."
+
+[stops.token_left]
+text = "A field's mark is still in the letter after code wrote the fields. Nothing was filed."
+
+[stops.amount_not_admitted]
+text = "The letter states an amount that is not one the bills, their total or the file gives. Nothing was filed."
+
+[stops.total_not_codes]
+text = "The letter does not state the total of the bills code admitted. Nothing was filed."
+
+[stops.walled_text]
+text = "The letter has words from a document behind the privilege wall. Nothing was filed."
+
+[stops.system_word_in_paper]
+text = "The letter has a placeholder, a reference file's tag or a system's word as its text. Nothing was filed."
+
+[stops.deliverable_missing]
+text = "A document the request asked for was not made under the name it was given. Nothing was filed."
+
+[stops.gap_contradicts_bills]
+text = "The gap audit says a provider has no records while the letter's bills carry a bill of it. Nothing was filed."
+
+[effects.file_document]
+text = "file the draft demand, its gap audit and the attorney's notes, or the Coverage Posture Report, on the matter"
+
+# Code, unpaid: what the lay-out decided, as this job's path (demand, the gap audit alone, or the coverage
+# report), or the lay-out's own stop.
+[[step]]
+id = "layout"
+mode = "code"
+reads = ["matter", "wants"]
+timeout_s = 120
+
+# Code, unpaid: the variant's library slot must hold an accepted base and a finished example before any paid
+# work on a demand; a gap audit alone and a coverage report ask for nothing.
+[[step]]
+id = "library"
+mode = "code"
+fresh = true
+reads = ["matter"]
+after = ["layout"]
+asks = ["example_needed"]
+timeout_s = 60
+
+[[step]]
+id = "transcribe"
+mode = "agent"
+paid = true
+reads = ["matter"]
+after = ["layout", "library"]
+check = true
+timeout_s = 3600
+
+# Code, unpaid: the wall on transcribed pages; a document with no text is held out, not read.
+[[step]]
+id = "wall"
+mode = "code"
+reads = ["matter"]
+after = ["layout", "transcribe"]
+timeout_s = 600
+
+# Two independent reads of each batch of documents; code admits an amount only where both agree.
+[[step]]
+id = "bills"
+mode = "agent"
+paid = true
+reads = ["matter"]
+after = ["layout", "wall"]
+check = true
+timeout_s = 86400
+
+[[step]]
+id = "notes"
+mode = "agent"
+paid = true
+reads = ["matter"]
+after = ["layout", "wall"]
+check = true
+timeout_s = 86400
+
+# Code, unpaid: the records and billing gap audit.
+[[step]]
+id = "gap"
+mode = "code"
+reads = ["matter"]
+after = ["layout", "wall", "bills"]
+timeout_s = 600
+
+[[step]]
+id = "draft"
+mode = "agent"
+paid = true
+reads = ["matter", "ask"]
+after = ["layout", "library", "wall", "bills", "notes", "gap"]
+check = true
+asks = ["example_needed"]
+timeout_s = 9000
+
+[[step]]
+id = "check"
+mode = "agent"
+paid = true
+reads = ["matter", "ask"]
+after = ["layout", "wall", "bills", "notes", "gap", "draft"]
+check = true
+asks = ["example_needed"]
+timeout_s = 23400
+
+[[step]]
+id = "file"
+mode = "code"
+reads = ["matter"]
+after = ["layout", "gap", "check"]
+effects = ["file_document"]
+timeout_s = 120

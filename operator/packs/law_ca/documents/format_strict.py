@@ -17,7 +17,7 @@ the role (the role only names it); an empty, unformatted paragraph with a page b
 invisible to it. ``serialize`` stands in for lxml's tostring (the jobs venv carries no lxml), and a test runs
 strict.py itself on the same files for identical counts (tests/test_format_strict.py) with ``departures=()``.
 
-FOUR NAMED DEPARTURES (``DEPARTURES``, on by default, each tested against strict.py on files that differ only
+FIVE NAMED DEPARTURES (``DEPARTURES``, on by default, each tested against strict.py on files that differ only
 there). Under strict.py's letter each makes files formatted alike differ (the firm's own finals failed it,
 proof 2 of #4523, 2026-12-10):
 
@@ -31,6 +31,9 @@ proof 2 of #4523, 2026-12-10):
   example and every format its word runs use occurs there with that paragraph formatting; how its words are
   split into runs is not compared (an extra run carrying a format the example uses is no offender, a run
   format the example never uses with it still is).
+- ``attorney_marker_highlight``: a run's highlight is left out. It marks a blank for the attorney to fill (a
+  field the record lacks, a demand's highlighted blank), never the firm's format, in every kind; the rest of
+  the run's formatting is still compared.
 
 The standard library only, as format_check.py; every part is read through format_check.part().
 """
@@ -66,8 +69,9 @@ XML_URI = "http://www.w3.org/XML/1998/namespace"
 DROPPED = ("noProof", "lang", "bCs", "iCs", "szCs")
 NUMBERING, TRACKED = "numbering_by_definition", "tracked_changes_dropped"
 TABLES, RUN_SET = "tables_apart", "run_formats_as_set"
+MARKER = "attorney_marker_highlight"
 #: Where this rule departs from strict.py's letter (the module's docstring); ``()`` is strict.py exactly.
-DEPARTURES: tuple[str, ...] = (NUMBERING, TRACKED, TABLES, RUN_SET)
+DEPARTURES: tuple[str, ...] = (NUMBERING, TRACKED, TABLES, RUN_SET, MARKER)
 #: A table cell's paragraph formatting, kept apart from the body's (``tables_apart``).
 IN_TABLE = "table|"
 CHANGES = ("pPrChange", "rPrChange")
@@ -144,7 +148,7 @@ def clean(el: ElementTree.Element | None, names: dict[str, str], departures: tup
     for x in el.iter():
         for a in [a for a in x.attrib if "rsid" in a]:
             del x.attrib[a]
-    _drop(el, DROPPED + (CHANGES if TRACKED in departures else ()))
+    _drop(el, DROPPED + (CHANGES if TRACKED in departures else ()) + (("highlight",) if MARKER in departures else ()))
     s = _XMLNS.sub("", serialize(el, names)).replace("<w:rPr/>", "")
     return "" if s in ("<w:rPr></w:rPr>", "<w:pPr></w:pPr>", "<w:pPr/>") else s
 
