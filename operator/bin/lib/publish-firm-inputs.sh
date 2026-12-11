@@ -124,9 +124,18 @@ _included() { # <relpath> -> 0 when the filters keep it
 
 # ---------- 1. the runner and the validator ----------
 if [ -d "${RUNNER}/operator/runners/jobs/jobs" ]; then
-  PYPATH="${RUNNER}/operator/runners/jobs"; PKG="jobs"
+  PYPATH="${RUNNER}/operator/runners/jobs"; PKG="jobs"; EXTRA_PYPATH=""
+  # Every other root the seat's jobs venv installs (operator/runners/jobs/import-roots):
+  # a lane module that imports one must import here too, or a valid input is refused
+  # as "does not validate" (records, after #4508 imported records_contract).
+  if [ -f "${RUNNER}/operator/runners/jobs/import-roots" ]; then
+    while IFS= read -r root; do
+      case "${root}" in '' | '#'* | operator/runners/jobs) continue ;; esac
+      if [ -d "${RUNNER}/${root}" ]; then EXTRA_PYPATH="${EXTRA_PYPATH}:${RUNNER}/${root}"; fi
+    done < "${RUNNER}/operator/runners/jobs/import-roots"
+  fi
 elif [ -d "${RUNNER}/operator/runners/medchron/medchron" ]; then
-  PYPATH="${RUNNER}/operator/runners/medchron"; PKG="medchron"
+  PYPATH="${RUNNER}/operator/runners/medchron"; PKG="medchron"; EXTRA_PYPATH=""
 else
   _say "the runner checkout at ${RUNNER} carries no jobs runner; nothing was judged or written"
   exit 4
@@ -178,7 +187,7 @@ if [ "${LANE}" = "medchron" ]; then
   # the seat client (2026-12-06: a publish of a one-line budget change was reported "refused" with a traceback,
   # because the runner the seat ran needed httpx and this environment had only pyyaml). A check that crashes
   # for any reason other than the config's own refusal is "could not run" (4), never "refused" (1).
-  vout="$(PYTHONPATH="${PYPATH}" uv run --quiet --with pyyaml --with httpx python3 - "${VMOD}" "${STAGE}/${MARKER}" 2>&1 <<'PY'
+  vout="$(PYTHONPATH="${PYPATH}${EXTRA_PYPATH}" uv run --quiet --with pyyaml --with httpx python3 - "${VMOD}" "${STAGE}/${MARKER}" 2>&1 <<'PY'
 import importlib, sys
 try:
     config = importlib.import_module(sys.argv[1])
@@ -197,7 +206,7 @@ print(f"medchron firm config OK ({cfg.slug})")
 PY
 )" || vrc=$?
 else
-  vout="$(PYTHONPATH="${PYPATH}" uv run --quiet --with pyyaml python3 -m "${VMOD}" "${STAGE}" 2>&1)" || vrc=$?
+  vout="$(PYTHONPATH="${PYPATH}${EXTRA_PYPATH}" uv run --quiet --with pyyaml python3 -m "${VMOD}" "${STAGE}" 2>&1)" || vrc=$?
 fi
 if [ -n "${VLOG}" ]; then
   printf '%s\n' "${vout}" > "${VLOG}"
