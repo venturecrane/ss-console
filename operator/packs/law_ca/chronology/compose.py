@@ -27,7 +27,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import common, compose_check as CC, compose_content as CN, finish, table, values
+from packs.law_ca.chronology import cite_files, common, compose_check as CC, compose_content as CN, entry_parts as EP
+from packs.law_ca.chronology import finish, table, values
 from packs.law_ca.chronology.facts import write as FW
 from packs.law_ca.chronology.facts.numbers import EX_CITE
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
@@ -54,7 +55,8 @@ def _records(ctx: Ctx) -> dict[str, Any]:
     }
 
 
-def _delivered(ctx: Ctx, written: dict[str, Any]) -> bytes | None:
+def delivered_now(ctx: Ctx, written: dict[str, Any]) -> bytes | None:
+    """The delivered chronology as it stands on the matter now (an update); None for a new chronology."""
     if ctx.inputs().get("revise") is not True:
         return None
     folder = Path(str(ctx.read("delivered", _matter(ctx))["path"]))
@@ -74,8 +76,14 @@ def content(ctx: Ctx, base: bytes, delivered: bytes | None) -> dict[str, Any]:
     hd = FW.Headings(tuple(ctx.result_of("revise")["form"]["headings"]))
     made = ctx.result_of("exhibits")["exhibits"]
     pages_of = CN.exhibit_pages(made)
-    visits = CN.visits(ctx.result_of("cite")["rows"], written["entries"], written["entry_texts"], pages_of, hd,
-                       written["summary_column"])  # fmt: skip
+    cut = {v["vid"]: [tuple(p) for p in v.get("pages") or []] for v in ctx.result_of("visits")["visits"]}
+    provider_of = {f: str(x["provider"]) for x in made if x.get("provider") for f in x.get("files") or []}
+    alias = ctx.result_of("cite").get("file_alias") or {}  # a duplicate's or copy's name, its listed file's
+    # The visits' own file names are not this step's to read: an entry a job kept as a text alone (before
+    # 2026-12-10) is read by the old citation pattern.
+    parts = {k: cite_files.mapped_parts(p, alias) for k, p in EP.of_result(written, hd, {}).items()}
+    visits = CN.visits(ctx.result_of("cite")["rows"], written["entries"], parts, pages_of, written["summary_column"],
+                       cut, provider_of)  # fmt: skip
     old = CC.old_dated(CC.summary_rows(delivered)) if delivered is not None else []
     every = [*(_old_visit(c, d) for c, d in old), *visits]
     records = _records(ctx)
@@ -132,12 +140,30 @@ def _run(ctx: Ctx, key: str, reads: list[Any], version: str) -> tuple[dict[str, 
     return reply, (ctx.kept(made) if made is not None else None), common.usage(reply)
 
 
+#: The last lines of a repair's problems: it ends with a file, or with its reason (201146, 2026-12-10: a repair
+#: ran 10 turns and 44 seconds and left nothing, and the hold said only that no file was written).
+REPAIR_ENDING = (
+    f"End with {ANSWER}. If you cannot make it, write reason.txt in the same folder instead, one line saying what "
+    "stopped you, and nothing else."
+)
+
+
+def _no_repair(ctx: Ctx, reply: dict[str, Any]) -> str:
+    """What the hold says of a repair that wrote no document: its own reason when it left one, else how it ended."""
+    said = next((f for f in reply.get("files") or [] if f.get("name") == "reason.txt"), None)
+    if said is not None:
+        return (
+            "the repair wrote no " + ANSWER + ": " + " ".join(ctx.kept(said).decode("utf-8", "replace").split())[:300]
+        )
+    return f"the repair wrote no {ANSWER} and gave no reason ({reply.get('error_code') or 'it ended without one'})"
+
+
 def compose_step(ctx: Ctx) -> Outcome:
     version = ctx.result_of("pages")["briefs"]
     base_dir = Path(str(ctx.read("firm_base", _matter(ctx))["path"]))
     base = next((p.read_bytes() for p in sorted(base_dir.iterdir()) if p.suffix.lower() == ".docx"), b"")
     try:
-        delivered = _delivered(ctx, finish.written(ctx))
+        delivered = delivered_now(ctx, finish.written(ctx))
         inputs = _inputs(ctx, base, delivered)
         exp = expected(ctx, inputs, base, delivered)
     except (table.TableError, OSError, KeyError, ValueError) as exc:  # the delivered chronology cannot be read
@@ -148,19 +174,22 @@ def compose_step(ctx: Ctx) -> Outcome:
     if delivered is not None:
         reads.append(common.ref(dict(ctx.keep("delivered.docx", delivered))))
     reply, doc, spent = _run(ctx, "compose", reads, version)
+    doc = CC.with_code_rows(doc, exp) if doc is not None else None  # code's own date and provider
     first = CC.problems(doc, exp) if doc is not None else [f"no {ANSWER} was written"]
     found = first
     if first:
-        again = [*reads, common.ref(dict(ctx.keep("problems.txt", ("\n".join(first) + "\n").encode())))]
+        asked = "\n".join([*first, "", REPAIR_ENDING]) + "\n"
+        again = [*reads, common.ref(dict(ctx.keep("problems.txt", asked.encode())))]
         if doc is not None:
             again.append(common.ref(dict(ctx.keep("written.docx", doc))))
         reply, doc, cost = _run(ctx, "compose:repair", again, version)
         spent += cost
-        found = CC.problems(doc, exp) if doc is not None else [f"no {ANSWER} was written"]
+        doc = CC.with_code_rows(doc, exp) if doc is not None else None
+        found = CC.problems(doc, exp) if doc is not None else [*first, _no_repair(ctx, reply)]
     if found or doc is None:
         return NeedHelp(STOP, tried="; ".join(found)[:900])
     kept = dict(ctx.keep(ANSWER, doc))
     return Done({"document": common.ref(kept), "refused_first": first, "repaired": bool(first), "usage_micros": spent})
 
 
-__all__ = ["ANSWER", "STOP", "compose_step", "expected"]
+__all__ = ["ANSWER", "STOP", "compose_step", "delivered_now", "expected"]

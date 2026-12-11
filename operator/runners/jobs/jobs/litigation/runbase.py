@@ -20,8 +20,8 @@ from .tools import dump
 
 
 class RunPlumbing:
-    """What every run of this family keeps the same way (litigation, deadlines,
-    case file): its seat, opened on first use; its staged state file; and the
+    """What every run of this family keeps the same way (litigation and
+    deadlines): its seat, opened on first use; its staged state file; and the
     firm's day, frozen when the job first starts so a resume keeps its date."""
 
     data: Path

@@ -141,7 +141,7 @@ def test_each_brief_names_its_input_and_its_one_answer_file() -> None:
     assert "inputs/pages.txt holds the pages, then, after the line" in gap
     write = FB.write_visit("v4", HD, "the Subject Incident")
     assert "inputs/request.json" in write and "{out_dir}/write.json" in write
-    assert f"spelled exactly: {HEAD} / {EXAM} / {PLAN}." in write and "`the Subject Incident`" in write
+    assert f'spelled exactly: ["{HEAD}", "{EXAM}", "{PLAN}"].' in write and "`the Subject Incident`" in write
     assert "{{" not in write and "—" not in facts + gap + write
     repair = FB.repair("v4")
     assert "inputs/request.json" in repair and "{out_dir}/repair.json" in repair and "Write tool" in repair

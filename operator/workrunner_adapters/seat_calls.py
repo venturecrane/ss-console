@@ -52,8 +52,9 @@ code, so no seat release is needed:
   ``message_ref`` (its internetMessageId), read only.
 
 Every op answers ``{"ok": bool, ...}`` with an ``error`` code when not ok, and
-is logged as its op and that code only. A medical chronology's own are in seat_chron.py; a hand-over's in
-seat_handover.py.
+is logged as its op and that code only. A medical chronology's own are in seat_chron.py; an SMD
+note's (``note_preview``, ``note_send`` and the reads a hand note takes) in seat_notes.py; a
+hand-over's in seat_handover.py.
 """
 
 from __future__ import annotations
@@ -72,7 +73,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import firm_rules
+from records_contract import file_marks
+
+from workrunner_adapters import firm_rules, library_choice
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_chron import CHRON_READS, ChronOps
 from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
@@ -81,7 +84,10 @@ from workrunner_adapters.seat_errors import shown_name, why_not_read
 from workrunner_adapters.seat_errors import transient as transient
 from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, NegotiationOps
+from workrunner_adapters.seat_notes import NOTE_READS, NoteOps
+from workrunner_adapters.voice_inputs import VoiceOps
 from workrunner_adapters.seat_scripts import (
+    ATTORNEY_SCRIPT,
     LIBRARY_SCRIPT,
     FILE_SCRIPT,
     META_SCRIPT,
@@ -93,9 +99,10 @@ SeatCall = Callable[[str, dict[str, Any]], dict[str, Any]]
 #: The ops that only read the seat, asked again READ_TRIES times READ_PAUSE_S apart when the connection fails (a
 #: first read failed once on the twin, 2026-12-06). A write (file, stop, deliver, ask) is asked once: it may have landed.
 READS = (
-    frozenset("envelope pull_files pull_matter library rules read_sha".split())
+    frozenset("envelope pull_files pull_matter library rules read_sha matter_attorney voice".split())
     | CHRON_READS
     | NEGOTIATION_READS
+    | NOTE_READS
     | HANDOVER_READS
 )
 READ_TRIES = 3
@@ -139,7 +146,7 @@ def library_name(key: str, n: int, entry: dict[str, Any]) -> str:
     return f"example - {word(entry.get('set_type'), 'any set')} - {whose} - {n}.docx"
 
 
-class RealSeat(ChronOps, NegotiationOps, HandoverOps):
+class RealSeat(ChronOps, NegotiationOps, NoteOps, VoiceOps, HandoverOps):
     """The seat, from a client workspace, as the ops user (its seat token in FLY_API_TOKEN)."""
 
     def __init__(
@@ -215,27 +222,67 @@ class RealSeat(ChronOps, NegotiationOps, HandoverOps):
             return {"ok": False, "error": "not_queued"}  # proven absent: the queue file is not there
         return {"ok": True, "job": json.loads(data)}
 
-    def op_library(self, kind: str, base_dir: str, examples_dir: str) -> dict[str, Any]:
+    def op_matter_attorney(self, matter_id: str, request: str) -> dict[str, Any]:
+        """Whose examples, base and rules the job takes (library_choice.decide): the matter's responsible
+        attorney, read on the seat the drafting lane's way, checked against the seat's roster, unless the
+        request names one of the firm's attorneys."""
+        got = self._connector(ATTORNEY_SCRIPT, matter_id)
+        if not got.get("ok"):
+            return {"ok": False, "error": str(got.get("error") or "attorney_not_read")}
+        roster = self._read_file(firm_rules.roster_path()) or b""
+        whose = library_choice.decide(got.get("responsible_attorney"), request, roster)
+        return {"ok": True, "whose": whose.to_json()}
+
+    def op_library(
+        self, kind: str, base_dir: str, examples_dir: str, whose: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """The accepted base and examples of ``kind``; with ``whose`` (op_matter_attorney's), only the files
+        that attorney's job takes, each kind of set's own or the firm's (library_choice.choose), recorded
+        beside the examples."""
         done = self._root(["python3", "-I", "-c", LIBRARY_SCRIPT, SPECS, kind])
         got = self._payload(done.stdout)
         if got.get("error") == "no_payload":
             raise SeatUnreachable("no library from the seat")
+        who = library_choice.Whose.of(whose) if whose is not None else None
+        kept: dict[str, list[dict[str, Any]]] = {}
+        laid: dict[str, list[dict[str, Any]]] = {}
         for folder, key in ((base_dir, "base"), (examples_dir, "examples")):
-            for i, entry in enumerate(got.get(key) or []):
-                (Path(folder) / library_name(key, i + 1, entry)).write_bytes(base64.b64decode(entry["data"]))
-        return {
-            "ok": bool(got.get("ok")),
-            "base": len(got.get("base") or []),
-            "examples": len(got.get("examples") or []),
-        }
+            entries = list(got.get(key) or [])
+            picked = library_choice.choose(entries, who) if who is not None else [(e, "") for e in entries]
+            kept[key], laid[key] = [], [e for e, _tier in picked]
+            for i, (entry, tier) in enumerate(picked):
+                name = library_name(key, i + 1, entry)
+                (Path(folder) / name).write_bytes(base64.b64decode(entry["data"]))
+                kept[key].append({"name": name, "set_type": entry.get("set_type"), "tier": tier})
+        if not kept["base"] and laid["examples"]:
+            # No accepted base: the newest of the job's own examples is its base. It is still the firm's own
+            # document, so nobody is asked; only no base and no example asks (documents/job.py _library).
+            newest = max(laid["examples"], key=lambda e: str(e.get("accepted_at") or ""))
+            name = library_name("base", 1, newest)
+            (Path(base_dir) / name).write_bytes(base64.b64decode(newest["data"]))
+            kept["base"].append({"name": name, "set_type": newest.get("set_type"), "tier": "example"})
+        if who is not None:
+            library_choice.write_choice(Path(examples_dir), who, kept)
+        return {"ok": bool(got.get("ok")), "base": len(kept["base"]), "examples": len(kept["examples"])}
 
-    def op_rules(self, kind: str, dest: str, requester: str | None = None) -> dict[str, Any]:
-        """The firm's wording and layout rules for this kind, the firm-wide ones and those of the attorney who
-        asked (the roster's, by the requester's email), as one numbered rules.txt (firm_rules.py)."""
+    def op_rules(
+        self, kind: str, dest: str, requester: str | None = None, whose: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """The firm's wording and layout rules for this kind, the firm-wide ones and those of the job's attorney
+        (``whose``, op_matter_attorney's, never whoever sent the request: a paralegal asking about an
+        attorney's matter gets that attorney's rules). Without it, the requester's, the roster's by their
+        email, as before the attorney was read. One numbered rules.txt (firm_rules.py)."""
         stores = {}
         for name in ("wording", "layout"):
             stores[name] = self._read_file(f"{SPECS}/classes/work_product/{name}.json") or b""
-        who = firm_rules.attorney_of(self._read_file(firm_rules.roster_path()) or b"", requester) if requester else None
+        if whose is not None:
+            who = library_choice.Whose.of(whose).name
+        else:
+            who = (
+                firm_rules.attorney_of(self._read_file(firm_rules.roster_path()) or b"", requester)
+                if requester
+                else None
+            )
         text, count = firm_rules.compose(kind, stores["wording"], stores["layout"], who, firm_rules.reader_of(kind))
         Path(dest).write_text(text, encoding="utf-8")
         return {"ok": True, "rules": count}
@@ -257,21 +304,27 @@ class RealSeat(ChronOps, NegotiationOps, HandoverOps):
 
     def op_pull_matter(self, matter_id: str, dest: str) -> dict[str, Any]:
         """The matter's files in ``dest``, one copy: each download MOVED from the download folder, which is
-        removed after and before (a killed attempt's cache names files already moved). A file not fetched
+        removed after and before (a killed attempt's cache names files already moved). Each exact name laid
+        out is recorded beside ``dest`` (``file_marks.write_layout``). A file not fetched
         is answered by name and reason (``not_read``), never silent; a full disk ends ``no_space``."""
         shutil.rmtree(Path(dest).parent / ".pull", ignore_errors=True)
         rows = self._pull(matter_id, dest, None)
         folder = Path(dest)
         for old in folder.iterdir():  # a pull run again lays out afresh, never beside an earlier one
             shutil.rmtree(old) if old.is_dir() else old.unlink()
-        laid, not_read = 0, []
+        laid, not_read, written = 0, [], []
         for row in rows:
             if row.get("ok") and row.get("path"):
-                os.replace(row["path"], fit_name(folder, f"{row['id']} {shown_name(row)}"))
+                target = fit_name(folder, file_marks.laid_name(str(row["id"]), shown_name(row)))
+                os.replace(row["path"], target)
+                written.append((str(row["id"]), target.name))
                 laid += 1
             elif not row.get("ok"):
                 not_read.append({"name": shown_name(row), "why": why_not_read(row)})
         shutil.rmtree(folder.parent / ".pull", ignore_errors=True)
+        # Every exact name laid out, beside the folder: the no-marks check holds these strings, and only these,
+        # in a document the job makes (records_contract.file_marks.read_layout).
+        file_marks.write_layout(folder, written)
         if any(f["why"] == "no_space" for f in not_read):
             return {"ok": False, "error": "no_space", "files": laid}
         return {"ok": True, "files": laid, "not_read": not_read}

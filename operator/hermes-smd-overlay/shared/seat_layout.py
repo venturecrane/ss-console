@@ -17,9 +17,6 @@ AUDIT_VOLUME_DB = "/opt/data/audit/audit.db"
 BROKER_PYTHON = "/opt/workspace-broker/.venv/bin/python"
 BROKER_ROOT = "/opt/workspace-broker"
 BROKER_SOCKET = "/run/smd-workspace-broker/broker.sock"
-CASEFILE_BROKER_FIRM_YAML = "/var/lib/smd-config/casefile-broker-firm.yaml"
-CASEFILE_INPUTS = "/var/lib/smd-config/casefile"
-CASEFILE_QUEUE = "/run/smd-jobs/casefile-queue"
 CASEWORK_LEDGER = "/opt/data/audit/casework-ledger.jsonl"
 CONNECTORS_ROOT = "/opt/connectors"
 CUSTOMER_YAML = "/var/lib/smd-config/customer.yaml"
@@ -80,9 +77,6 @@ PATHS: dict[str, str] = {
     "broker_python": BROKER_PYTHON,
     "broker_root": BROKER_ROOT,
     "broker_socket": BROKER_SOCKET,
-    "casefile_broker_firm_yaml": CASEFILE_BROKER_FIRM_YAML,
-    "casefile_inputs": CASEFILE_INPUTS,
-    "casefile_queue": CASEFILE_QUEUE,
     "casework_ledger": CASEWORK_LEDGER,
     "connectors_root": CONNECTORS_ROOT,
     "customer_yaml": CUSTOMER_YAML,

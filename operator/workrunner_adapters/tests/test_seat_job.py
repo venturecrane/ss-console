@@ -22,10 +22,12 @@ JOB = "01HZZZZZZZZZZZZZZZZZZZZZZZ"
 
 
 class FakeSeat:
-    def __init__(self, *, readback: str = "ok", examples: int = 1, ref: str = "", ask: str = "ok") -> None:
+    def __init__(
+        self, *, readback: str = "ok", examples: int = 1, ref: str = "", ask: str = "ok", base: int = 1
+    ) -> None:
         self.ops: list[str] = []
         self.readback = readback
-        self.examples = examples
+        self.examples, self.base = examples, base
         self.ref, self.ask = ref, ask
         self.asked: list[dict[str, Any]] = []
 
@@ -36,18 +38,24 @@ class FakeSeat:
             job = {"job_id": JOB, "matter_id": "m-1", "matter_number": "M-1", "document_class": "discovery_response"}
             job |= {"message_ref": self.ref} if self.ref else {}
             return {"ok": True, "job": {**job, "requester": "a@firm.example", "request_text": "responses please"}}
+        if op == "matter_attorney":  # the matter's attorney, not whoever sent the request (library_choice.py)
+            return {"ok": True, "whose": {"key": "lee park", "name": "Lee Park", "source": "matter"}}
         if op == "pull_matter":
             (Path(args["dest"]) / "Special Interrogatories.pdf").write_bytes(b"%PDF fake")
             return {"ok": True, "files": 1}
         if op == "library":
-            (Path(args["base_dir"]) / "base-1.docx").write_bytes(b"PK base")
+            for i in range(self.base):
+                (Path(args["base_dir"]) / f"base-{i + 1}.docx").write_bytes(b"PK base")
             for i in range(self.examples):
                 (Path(args["examples_dir"]) / f"examples-{i + 1}.docx").write_bytes(b"PK example")
-            return {"ok": True, "base": 1, "examples": self.examples}
+            return {"ok": True, "base": self.base, "examples": self.examples}
         if op == "rules":
-            assert args["requester"] == "a@firm.example"  # whose own rules go in (firm_rules.py)
+            assert args["whose"]["name"] == "Lee Park"  # the matter's attorney's rules, not the requester's
             Path(args["dest"]).write_text("Use the firm's caption.")
             return {"ok": True, "rules": True}
+        if op == "voice":  # the same attorney's voice, laid out beside the examples (voice_inputs.py)
+            assert args["whose"]["name"] == "Lee Park" and args["dest"].endswith("examples")
+            return {"ok": True, "finals": 0, "codes": []}
         if op == "file":
             data = Path(args["path"]).read_bytes()
             sha = hashlib.sha256(data).hexdigest() if self.readback == "ok" else "mismatch"
@@ -91,9 +99,11 @@ def test_a_finished_job_files_once_then_stops_then_delivers_dry_run_then_confirm
     assert _run(tmp_path, seat, "ok") == "delivered"
     assert seat.ops == [
         "envelope",
+        "matter_attorney",
         "pull_matter",
         "library",
         "rules",
+        "voice",
         "file",
         "measures",
         "stop",
@@ -134,10 +144,18 @@ def test_a_filing_for_another_matter_is_refused_before_the_seat(tmp_path: Path) 
     assert raised and seat.ops == []
 
 
-def test_no_finished_example_waits_on_the_firm_with_nothing_filed_or_sent(tmp_path: Path) -> None:
-    seat = FakeSeat(examples=0)
+def test_no_base_and_no_finished_example_waits_on_the_firm_with_nothing_filed_or_sent(tmp_path: Path) -> None:
+    seat = FakeSeat(examples=0, base=0)
     assert _run(tmp_path, seat, "ok") == "needs_firm:example_needed"
-    assert seat.ops == ["envelope", "pull_matter", "library", "rules", "measures"]  # no filing, no stop, no delivery
+    assert seat.ops == [
+        "envelope",
+        "matter_attorney",
+        "pull_matter",
+        "library",
+        "rules",
+        "voice",
+        "measures",
+    ]  # no filing, no stop, no delivery
     assert not (tmp_path / "checks").exists()  # and no paid run
 
 
@@ -149,26 +167,26 @@ def test_the_firm_is_asked_the_kinds_question_once_across_two_runs(tmp_path: Pat
     from workrunner.core import responses
     from workrunner.core.declaration import load
 
-    first = FakeSeat(examples=0, ref=REF)
+    first = FakeSeat(examples=0, base=0, ref=REF)
     assert _run(tmp_path, first, "ok") == "asked_firm:example_needed"
     assert first.ops[-2:] == ["ask:dry", "ask:confirm"] and not SENDS & set(first.ops)
     decl = load(seat_job.PACK_KINDS / "discovery_responses" / "kind.toml")
     assert first.asked[0]["text"] == responses.NEED_PREFIX + responses.question_text(decl, "example_needed")
     assert first.asked[0]["request_ref"] == REF and first.asked[1]["confirm"] == "d1"
-    again = FakeSeat(examples=0, ref=REF)
+    again = FakeSeat(examples=0, base=0, ref=REF)
     assert _run(tmp_path, again, "ok") == "asked_firm:example_needed"
     assert again.ops == ["envelope", "library"]  # the library read alone: no matter, no run, no second ask
 
 
 def test_a_refused_dry_run_sends_nothing_and_leaves_it_to_smd(tmp_path: Path) -> None:
-    seat = FakeSeat(examples=0, ref=REF, ask="refused")
+    seat = FakeSeat(examples=0, base=0, ref=REF, ask="refused")
     assert _run(tmp_path, seat, "ok") == "needs_firm:example_needed"
     assert "ask:dry" in seat.ops and "ask:confirm" not in seat.ops and not SENDS & set(seat.ops)
     assert not (tmp_path / "workrunner" / JOB / "asked.json").exists()
 
 
 def test_an_example_added_later_answers_the_question_and_the_job_is_delivered(tmp_path: Path) -> None:
-    assert _run(tmp_path, FakeSeat(examples=0, ref=REF), "ok") == "asked_firm:example_needed"
+    assert _run(tmp_path, FakeSeat(examples=0, base=0, ref=REF), "ok") == "asked_firm:example_needed"
     later = FakeSeat(examples=1, ref=REF)
     assert _run(tmp_path, later, "ok") == "delivered"
     assert later.ops == ["envelope", "library", "file", "measures", "stop", "deliver:dry", "deliver:confirm"]

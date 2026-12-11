@@ -68,7 +68,8 @@ class Worker:
 
     def run(self, idem_key, task):
         with (tmp / "runs.jsonl").open("a") as fh:
-            fh.write(json.dumps({"budget": task["limits"]["max_cost_micros"]}) + "\\n")
+            limits = task["limits"]
+            fh.write(json.dumps({"budget": limits["max_cost_micros"], "bound": limits.get("budget_micros")}) + "\\n")
         (Path(task["out_dir"]) / "draft.docx").write_bytes(b"PK")
         return WorkerReply(ok=True, usage_micros=plan["reported"])
 
@@ -100,10 +101,10 @@ print(json.dumps({
 """
 
 
-def _run(tmp: Path, plan: dict[str, Any]) -> dict[str, Any]:
+def _run(tmp: Path, plan: dict[str, Any], plugin: str = PLUGIN) -> dict[str, Any]:
     (tmp / "kinds" / "drafted").mkdir(parents=True)
     (tmp / "kinds" / "drafted" / "kind.toml").write_text(KIND)
-    (tmp / "kinds" / "drafted" / "plugin.py").write_text(PLUGIN)
+    (tmp / "kinds" / "drafted" / "plugin.py").write_text(plugin)
     done = subprocess.run(  # noqa: S603 - argv is the interpreter and a literal script; no shell
         [sys.executable, "-c", RUN, str(tmp), json.dumps(plan)],
         cwd=OPERATOR,
@@ -144,3 +145,31 @@ def test_a_metered_run_is_still_settled_at_what_it_reported_and_held_to_the_cap(
     call = _settled(tmp_path)
     assert call["settled"] == 5_000_000 and NOTIONAL not in call["usage"]
     assert [json.loads(line)["budget"] for line in (tmp_path / "runs.jsonl").read_text().splitlines()] == [1_000_000]
+
+
+#: The same step with a run ceiling of its own, as the chronology's runs have (GROUP_CEILING_MICROS and the like).
+CEILED = PLUGIN.replace("timeout_s=30)", "timeout_s=30, max_cost_micros=300000)")
+
+
+def _runs(tmp: Path) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in (tmp / "runs.jsonl").read_text().splitlines()]
+
+
+def test_an_unmetered_run_reserves_nothing_but_its_program_is_bounded_by_the_steps_ceiling(tmp_path: Path) -> None:
+    # 2026-12-10: the program's budget flag was derived from the reservation, 0 for an unmetered worker, and
+    # every subscription run ended bad_exit. The ledger settles it at 0; the program keeps the step's ceiling.
+    out = _run(tmp_path, {"metered": False, "reported": 200_000}, CEILED)
+    assert out["state"] == "finished" and out["spent"] == 0, out
+    assert _runs(tmp_path) == [{"budget": 0, "bound": 300_000}]
+    assert _settled(tmp_path)["cost_micros"] == 0
+
+
+def test_a_metered_runs_bound_is_its_reservation_as_before(tmp_path: Path) -> None:
+    out = _run(tmp_path, {"metered": True, "reported": 200_000}, CEILED)
+    assert out["spent"] == 200_000, out
+    assert _runs(tmp_path) == [{"budget": 300_000, "bound": 300_000}]
+
+
+def test_an_unmetered_run_with_no_ceiling_is_bounded_by_the_jobs_room(tmp_path: Path) -> None:
+    _run(tmp_path, {"metered": False, "reported": 5_000_000})
+    assert _runs(tmp_path) == [{"budget": 0, "bound": 1_000_000}]

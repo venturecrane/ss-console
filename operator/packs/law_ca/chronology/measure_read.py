@@ -34,10 +34,8 @@ import random
 from dataclasses import dataclass, field
 from typing import Any
 
-from packs.law_ca.chronology import common, measure_match as MM
-from packs.law_ca.chronology.facts import reading as RD
-from packs.law_ca.chronology.facts.numbers import cites_of
-from packs.law_ca.chronology.visit_revise import _sections
+from packs.law_ca.chronology import common, entry_parts as EP, measure_match as MM
+from packs.law_ca.chronology.facts import packet as PK
 from packs.law_ca.chronology.visit_runs import Failed, Runs
 
 #: The rows a reading of a job at or over this many rows aims for; a job under it is read whole.
@@ -61,13 +59,16 @@ class Visit:
     sentences: list[str]
     #: Each sentence's cited (file, page) pairs.
     cites: list[set[Key]]
-    chunks: list[str]
+    chunks: list[PK.AnyChunk]
     partial: bool = False
     planted: int | None = None
     shown: list[int] = field(default_factory=list)
 
+    def __post_init__(self) -> None:
+        self.chunks = [PK.view(c) for c in self.chunks]
+
     def pages(self) -> set[Key]:
-        return {k for c in self.chunks for k in RD.page_texts(c)}
+        return {k for c in self.chunks for k in c.page_texts()}
 
     def judged(self) -> list[int]:
         """The sentences counted: shown, and every page they cite read."""
@@ -87,7 +88,7 @@ def order(weights: dict[str, int], rng: random.Random) -> list[str]:
     return [vid for _, vid in keyed]
 
 
-def chunks_taken(chunks: list[tuple[str, int]], room: int, rng: random.Random) -> tuple[list[str], bool]:
+def chunks_taken(chunks: list[tuple[Any, int]], room: int, rng: random.Random) -> tuple[list[Any], bool]:
     """A visit's chunks (text, pages) within ``room`` pages: all, or a seeded run of consecutive whole ones
     (none when not even one fits)."""
     if sum(n for _, n in chunks) <= room:
@@ -104,16 +105,15 @@ def chunks_taken(chunks: list[tuple[str, int]], room: int, rng: random.Random) -
     return [], True
 
 
-def split(entry: str, hd: Any) -> tuple[list[str], list[set[Key]]]:
+def split(entry: EP.Parts) -> tuple[list[str], list[set[Key]]]:
     """An entry's sentences in order, and each one's cited pages (its paragraph's citations)."""
     sents: list[str] = []
     cites: list[set[Key]] = []
-    for _heading, paras in _sections(entry, hd)[1]:
-        for para in paras:
-            got = MM.sentences([para])
-            cited = {(str(f), int(p)) for f, p in cites_of(para)}
-            sents += got
-            cites += [cited] * len(got)
+    for _heading, para in entry.paragraphs():
+        got = MM.sentences([para.bare()])
+        cited = {(str(f), int(p)) for f, p in para.pages()}
+        sents += got
+        cites += [cited] * len(got)
     return sents, cites
 
 
@@ -122,7 +122,7 @@ def plant(visits: list[Visit], rng: random.Random) -> Visit | None:
     entry, and a cited page the readers see prints it."""
     able = []
     for v in visits:
-        shown = {k: t for c in v.chunks for k, t in RD.page_texts(c).items()}
+        shown = {k: t for c in v.chunks for k, t in c.page_texts().items()}
         for n, s in enumerate(v.sentences):
             val = MM.numbers(s)
             others = [m for i, m in enumerate(v.sentences) if i != n and val & MM.numbers(m)]
@@ -166,15 +166,22 @@ def read(runs: Runs, reading: str, v: Visit, version: str) -> dict[str, list[dic
     brief = common.brief("measure", version)
     out: dict[str, list[dict[str, Any]]] = {r: [] for r in READERS}
     for c, chunk in enumerate(v.chunks):
-        seen = set(RD.page_texts(chunk))
+        seen = set(chunk.page_texts())
         for r in READERS:
-            reads = [runs.text_input("entry.txt", entry_input(v, r)), runs.text_input("pages.txt", chunk)]
+            reads = [runs.text_input("entry.txt", entry_input(v, r)), runs.text_input("pages.txt", chunk.text)]
             got = runs.run(f"measure:{reading}:{v.vid}:{c}:{r}", brief, reads, ANSWER,
                            common.MEASURE_CEILING_MICROS, valid=valid)  # fmt: skip
-            miss = [f for f in got["missing"] if (f["file"], f["p"]) in seen]
-            held = [s for s in got["supported"] if (s["file"], s["p"]) in seen]
+            miss = [f for f in (_named(chunk, x) for x in got["missing"]) if (f["file"], f["p"]) in seen]
+            held = [s for s in (_named(chunk, x) for x in got["supported"]) if (s["file"], s["p"]) in seen]
             out[r].append({"missing": miss, "supported": held})
     return out
+
+
+def _named(chunk: PK.AnyChunk, answer: dict[str, Any]) -> dict[str, Any]:
+    """An answer's file as one of the chunk's own (``facts.packet.Chunk.resolve``); one it names no file of, as
+    written (it is then on no page the chunk showed, and dropped)."""
+    got = chunk.resolve(answer["file"])
+    return {**answer, "file": got[1]} if got is not None else answer
 
 
 def _supported(v: Visit, answers: list[dict[str, Any]]) -> set[int]:
@@ -257,18 +264,19 @@ def pooled(counts: list[Count]) -> Count:
     return out
 
 
-def take_visit(vid: str, texts: dict[str, str], rows: list[Any], packets: list[str], hd: Any, room: int,
+def take_visit(vid: str, texts: dict[str, EP.Parts], rows: list[Any], packets: list[PK.AnyPacket], hd: Any, room: int,
                rng: random.Random) -> Visit:  # fmt: skip
-    """One visit as the readers will see it, within ``room`` pages."""
-    sents, cites = split(texts[vid], hd)
-    chunks = [(t, sum(len(ps) for ps in RD.pages(t).values())) for p in packets for t in RD.chunks(p)]
+    """One visit as the readers will see it, within ``room`` pages (its entry as parts, or a text read as them)."""
+    entry = texts[vid]
+    sents, cites = split(EP.parse(entry, hd) if isinstance(entry, str) else entry)
+    chunks = [(t, t.page_count()) for p in map(PK.view_packet, packets) for t in p.chunks()]
     taken, partial = chunks_taken(chunks, min(room, VISIT_PAGES) if room else VISIT_PAGES, rng)
-    read = {k for t in taken for k in RD.page_texts(t)}
-    mine = [r for r in rows if not partial or any((str(f), int(p)) in read for f, p in r.cites)]
+    read = {k for t in taken for k in t.page_texts()}
+    mine = [r for r in rows if not partial or any((str(f), int(p)) in read for _fid, f, p in r.cites)]
     return Visit(vid, len(mine), sents, cites, taken, partial)
 
 
-def visits_for(job: dict[str, Any], texts: dict[str, str], wanted: int, rng: random.Random,
+def visits_for(job: dict[str, Any], texts: dict[str, Any], wanted: int, rng: random.Random,
                exclude: set[str]) -> list[str]:  # fmt: skip
     """The visit ids a reading draws, in order: every candidate (the caller stops at the rows wanted)."""
     have = {vid: n for vid, n in job["pages"].items() if vid in texts and vid not in exclude}

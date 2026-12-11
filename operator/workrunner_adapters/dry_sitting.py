@@ -61,7 +61,7 @@ from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, enter_argv, 
 #: The ops that only read the seat: passed through. Every other op is a write and never sent.
 READ_OPS = frozenset(
     {"envelope", "chron_envelope", "chron_facts", "chron_approved", "chron_approval_file", "client_names",
-     "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha"}
+     "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha", "matter_attorney", "voice"}
 ) | NEGOTIATION_READS  # fmt: skip
 #: Why a record was not checked by the recorder's code in this process (written to record-check.txt).
 NOT_CHECKED: list[str] = []

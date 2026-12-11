@@ -24,6 +24,7 @@ import hmac
 import importlib.util
 import json
 import sys
+import time
 from pathlib import Path
 from textwrap import dedent
 from typing import Any
@@ -51,12 +52,13 @@ def signed_kwargs(
     so the HMAC matches without the gateway passing verbatim bytes.
     """
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    # V2 only: the router refuses body-only V1, as Hermes' adapter does from v1.0.
+    timestamp = str(int(time.time())) if timestamp is None else timestamp
     headers = {
-        "X-Webhook-Signature": _sign(raw, secret, timestamp),
+        "X-Webhook-Signature-V2": _sign(raw, secret, timestamp),
+        "X-Webhook-Timestamp": timestamp,
         "X-Webhook-Id": event_id,
     }
-    if timestamp is not None:
-        headers["X-Webhook-Timestamp"] = timestamp
     return {"payload": payload, "raw_body": raw, "headers": headers}
 
 
@@ -323,13 +325,13 @@ def _fake_toolsets(monkeypatch) -> dict[str, list[str]]:
     import types
 
     created: dict[str, list[str]] = {}
-    mod = types.ModuleType("toolsets")
+    mod = types.ModuleType("tools.toolsets")
     mod.create_custom_toolset = (  # type: ignore[attr-defined]
         lambda name, description, tools=None, includes=None: created.__setitem__(
             name, list(tools or [])
         )
     )
-    monkeypatch.setitem(sys.modules, "toolsets", mod)
+    monkeypatch.setitem(sys.modules, "tools.toolsets", mod)
     return created
 
 
@@ -622,10 +624,32 @@ def test_refuses_to_route_on_bad_signature(fake_ctx, monkeypatch, with_customer_
     result = mod.on_pre_gateway_dispatch(
         payload=payload,
         raw_body=raw,
-        headers={"X-Webhook-Signature": "deadbeef", "X-Webhook-Id": "evt-1"},
+        headers={
+            "X-Webhook-Signature-V2": "deadbeef",
+            "X-Webhook-Timestamp": str(int(time.time())),
+            "X-Webhook-Id": "evt-1",
+        },
     )
     assert result == _SKIP
     assert mod._D1_CLIENT.calls == []
+
+
+def test_refuses_a_valid_body_only_v1_signature(fake_ctx, monkeypatch, with_customer_yaml):
+    """Body-only V1 never expires, and Hermes' adapter refuses it from v1.0: so does the router."""
+    mod = _registered_router(fake_ctx, monkeypatch, with_customer_yaml, with_secret=True)
+    payload = dict(_MATCH_PAYLOAD)
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    result = mod.on_pre_gateway_dispatch(
+        payload=payload,
+        raw_body=raw,
+        headers={"X-Webhook-Signature": _sign(raw), "X-Webhook-Id": "evt-v1"},
+    )
+    assert result == _SKIP
+    assert mod._D1_CLIENT.calls == []
+    # A V2 signature with its timestamp stripped does not fall back either.
+    signed = signed_kwargs(dict(_MATCH_PAYLOAD), event_id="evt-v2-no-ts")
+    del signed["headers"]["X-Webhook-Timestamp"]
+    assert mod.on_pre_gateway_dispatch(**signed) == _SKIP
 
 
 def test_refuses_to_route_on_forged_payload_same_signature(
@@ -671,6 +695,30 @@ def test_routes_on_valid_signed_timestamped_webhook(fake_ctx, monkeypatch, with_
     assert result["skill"] == "law-pi-intake-triage"
     # WEBHOOK_ROUTED (ADR 0021) + INBOUND_RECEIVED (ADR 0027).
     assert len(mod._D1_CLIENT.calls) == 2
+
+
+def test_routes_what_the_forwarders_send_and_keys_replay_on_the_signed_id(
+    fake_ctx, monkeypatch, with_customer_yaml
+):
+    # The gate, the poller and the replay tool sign the hop with Standard
+    # Webhooks (shared/forward_signature.py); the header-bearing path accepts it
+    # and takes the signed webhook-id as the replay key.
+    from shared import forward_signature
+
+    mod = _registered_router(fake_ctx, monkeypatch, with_customer_yaml, with_secret=True)
+    payload = dict(_MATCH_PAYLOAD)
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+    def forwarded() -> dict:
+        headers = forward_signature.forward_headers(raw, _SIGNING_SECRET, request_id="evt-std")
+        return {"payload": dict(payload), "raw_body": raw, "headers": headers}
+
+    result = mod.on_pre_gateway_dispatch(**forwarded())
+    assert result is not None and result["skill"] == "law-pi-intake-triage"
+    assert mod.on_pre_gateway_dispatch(**forwarded()) == _SKIP  # same id: a replay
+    tampered = forwarded()
+    tampered["headers"]["webhook-signature"] = "v1,AAAA"
+    assert mod.on_pre_gateway_dispatch(**tampered) == _SKIP
 
 
 # ---------------------------------------------------------------------------

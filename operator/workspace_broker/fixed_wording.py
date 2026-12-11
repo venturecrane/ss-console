@@ -21,7 +21,7 @@ prose; a count it restated was a count it could restate wrong.
 THE SWITCH. This module renders and compares; whether a send is refused is the
 seat's ``logic_in_code.fixed_wording`` (``reply_text.refuses``). In
 ``observe``, which is every seat until the proofs need otherwise, only a held
-litigation or case file reply is refused, as it has been since the incident.
+litigation reply is refused, as it has been since the incident.
 
 THE CHRONOLOGY HAS NO HELD WORDING (2026-10-24, the Captain): the firm hears
 about a chronology only when it is delivered, so ``reply_binding`` refuses a
@@ -114,41 +114,6 @@ WORDING: dict[str, dict[str, Any]] = {
             "all that is needed."
         ),
     },
-    # The Case File Manager (2026-10-26). Its reports are what the hold leaves
-    # true: ``full`` (a review that filed nothing), ``partial`` (a review that
-    # filed some File Statuses before it held, so "nothing new" would be false)
-    # and ``apply`` (approved changes). Every smd_finishing hold of this lane
-    # pages SMD (hold_class._CASEFILE, proof/watch.settle), which is what lets
-    # the words say so; none promises a later message.
-    "casefile": {
-        hold_class.SMD_FINISHING: {
-            "full": (
-                "The case file review is not filed yet, and nothing new has been put in the firm's files. "
-                "Nothing is needed from you; SMD has been told and is finishing it."
-            ),
-            "partial": (
-                "The case file review is not finished: some files have a new File Status, and the ranked list "
-                "is not filed yet. Nothing is needed from you; SMD has been told and is finishing it."
-            ),
-            "apply": (
-                "The approved changes have not all been made. Nothing is needed from you; SMD has been told "
-                "and is looking at them."
-            ),
-        },
-        hold_class.NOTHING_IN_SCOPE: {
-            "full": (
-                "No files were reviewed: none of the firm's Open or Pending matters fit this request. Nothing "
-                "is needed from you."
-            ),
-        },
-        hold_class.STAFF_UNRESOLVED: {
-            "full": (
-                "Nothing was read: a name in the request does not match exactly one person on the firm's staff "
-                "list in Smokeball, so I did not guess. Whose files did you mean? Reply with their full name as "
-                "Smokeball shows it; that is all that is needed."
-            ),
-        },
-    },
 }
 
 #: ``<why>`` for staff_unresolved, by the kind the runner named (reassign/spec.Unresolved).
@@ -169,7 +134,6 @@ _NAME = re.compile(r"[A-Za-z][A-Za-z .'-]{0,79}")
 #: notices are announced, and a notice reads as a delivered negotiation_job).
 KIND_LANE = {
     "litigation_job": "litigation",
-    "casefile_job": "casefile",
     "medchron_job": "medchron",
     "demand_job": "demand",
     "drafting_job": "drafting",
@@ -200,21 +164,7 @@ class FixedWordingRefused(BindingRefused):
 HeldWordingRefused = FixedWordingRefused
 
 
-def _casefile_report(row: dict[str, Any]) -> str:
-    """``apply``, ``partial`` (a File Status was filed before the hold, read
-    back: the job row's own files) or ``full``."""
-    if row.get("mode") == "apply":
-        return "apply"
-    try:
-        files = (json.loads(row.get("delivery_json") or "{}") or {}).get("files") or []
-    except (ValueError, AttributeError):
-        files = []
-    return "partial" if any(isinstance(f, dict) and f.get("role") == "file_status" for f in files) else "full"
-
-
 def _report(lane: str, row: dict[str, Any]) -> str:
-    if lane == "casefile":
-        return _casefile_report(row)
     report = str(row.get("report") or "status")
     return report if report in ("status", "deadlines", "reassign") else "status"
 
@@ -295,7 +245,7 @@ def _rendered(lane: str, row: dict[str, Any], reads: dict[str, Any]) -> str:
         return ""
     if lane == "medchron":
         return delivered_matter.medchron(row, reads)
-    return (delivered_wording.litigation if lane == "litigation" else delivered_wording.casefile)(row)
+    return delivered_wording.litigation(row)
 
 
 def render(kind: str, row: dict[str, Any], reads: dict[str, Any] | None = None) -> list[str]:

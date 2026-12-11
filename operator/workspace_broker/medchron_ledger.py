@@ -54,7 +54,7 @@ from .medchron_debits import _DEBITS_SQL, _DEBITS_SQL_EXCLUDING
 from .medchron_update import ADDED_COLUMNS, client_keys, pages_debit_sets, update_block
 from .medchron_redo import headroom
 from .medchron_coverage import parse_covered, parse_why, union_coverage, validate_covered
-from . import job_measures, medchron_progress, seat_config
+from . import job_measures, medchron_addition, medchron_progress, seat_config
 from .medchron_take import DEBIT_NOW, WORKRUNNER_PREFIX, WorkspaceRelease
 
 # Re-exported: `validate_covered` moved to medchron_coverage at ss#2834 when this
@@ -862,6 +862,13 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         if "delivery" in fields and isinstance(fields["delivery"], dict):
             sets.append("delivery_json=?")
             vals.append(json.dumps(fields["delivery"], sort_keys=True))
+        elif medchron_addition.FIELD in fields:
+            # Files SMD added by hand to a delivered chronology: the original record kept whole, the files
+            # added under ``additions`` (medchron_addition.py).
+            if state != "delivered" or cur["state"] != "delivered":
+                raise ValueError("an addition is recorded only on a delivered chronology")
+            sets.append("delivery_json=?")
+            vals.append(medchron_addition.added(cur["delivery_json"], fields[medchron_addition.FIELD])[0])
         if fields.get(DEBIT_NOW) is True:
             # A work-runner job's spend (and, at delivery, its pages) debit the
             # cycle it is recorded in (``medchron_take.debit_now``).

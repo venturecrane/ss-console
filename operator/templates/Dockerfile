@@ -35,21 +35,23 @@
 # the image to obey; provision-customer.sh and `fleet build` pass no Hermes
 # build-args, and boot-smoke's hermes-sha-matches-pin reads these lines. The
 # shape is {upstream release tag}@{40-hex-sha}. Upstream's tags were dated
-# (v2026.9.14) through the 0.21 line and are semver (v0.22.5) since; nothing
-# parses the tag, only the sha is asserted. We clone NousResearch/hermes-agent
+# (v2026.9.14) through the 0.21 line and are semver (v0.22.5) since; a release
+# candidate is tagged rc.N-vX.Y.Z (rc.2-v1.0.1, the candidate this v1.0.1
+# promotion was first built against). Nothing parses the tag beyond
+# the install stamp's display version; only the sha is asserted. We clone NousResearch/hermes-agent
 # directly; the venturecrane/hermes-agent fork was retired by ADR 0024.
 #
 # HERMES_REF is the full pin string, retained for provenance and logging.
-ARG HERMES_REF=v0.22.5@bf0203a794a07aac3ff764972ab9087baa4e4f4e
+ARG HERMES_REF=v1.0.1@1432f26bd6df5474ce36fb3c77acf4555de283c7
 
 # Upstream date-tag to clone (the part before '@').
-ARG HERMES_UPSTREAM_TAG=v0.22.5
+ARG HERMES_UPSTREAM_TAG=v1.0.1
 
 # Upstream commit SHA (the part after '@'). The post-clone assertion verifies
 # the cloned HEAD matches this exactly; any divergence (upstream re-tag, stale
 # pin) fails the build. This is the integrity check proving we ship unmodified
 # upstream Hermes.
-ARG HERMES_UPSTREAM_SHA=bf0203a794a07aac3ff764972ab9087baa4e4f4e
+ARG HERMES_UPSTREAM_SHA=1432f26bd6df5474ce36fb3c77acf4555de283c7
 
 # The hermes-smd overlay (plugin pack + the `hermes-smd` CLI + the importable
 # `shared` policy core) is this repo's operator/hermes-smd-overlay/, built from the
@@ -96,12 +98,15 @@ FROM ghcr.io/astral-sh/uv:0.11.6-python3.13-trixie AS uv_source
 # 9e6f9357... was 26.5.1). npm 11.20.0 satisfies Hermes' `engines.npm`
 # range `<11.10.0 || >=11.17.0` (v0.22.5 package.json), and the image build
 # prints `node --version` / `npm --version`.
-# Upstream: v0.22.5 (bf0203a7) has no `node_source` stage any more. Its image
-# takes Node from its package manager's lock (pm/lock.json: node v26.12.1,
-# npm 12.0.2). So we now DELIBERATELY diverge in how we get Node (the official
-# image's binaries, pinned by digest), at the same Node version; npm differs
-# (11.20.0 vs 12.0.2) and both satisfy the engines range. Every digest bump
-# re-checks the engines.npm range and this comparison.
+# Upstream takes Node from its package manager's lock (pm/lock.json; v1.0.1
+# 1432f26b: node 26.12.1, pnpm 12.15.0). We DELIBERATELY diverge in how we get
+# Node (the official image's binaries, pinned by digest), at the same Node
+# version. Since v1.0 Hermes' own tree installs with pnpm only (package.json
+# engines refuse npm, .npmrc engine-strict, a preinstall check of the pnpm
+# pm/lock.json pins), so the bundled npm installs only our two lock-pinned
+# packages outside it (operator/npm/playwright, operator/npm/clio-mcp); the
+# Hermes frontend build below fetches the pnpm that lock pins, by sha256.
+# Every digest bump re-checks Hermes' engines.node range and this comparison.
 FROM node:26.12.1-bookworm-slim@sha256:88e480776c6149ff1d098cd304f44bf18057fb5d284a3329b78162d29821e28c AS node_source
 # Python 3.14 source stage for the Hermes venv (Hermes v0.22.5 promotion,
 # ss-console#3564). Hermes v0.22 supports only 3.14: its uv.lock's
@@ -244,12 +249,16 @@ print('python3.14 OK for uid 10000:', sys.version.split()[0], ssl.OPENSSL_VERSIO
 
 WORKDIR /opt/hermes
 
-# ---------- Pull Hermes source from stage 1 ----------
-COPY --from=hermes_source /src/ /opt/hermes/
-COPY --from=hermes_source /src/HERMES_SHA /opt/hermes/HERMES_SHA
-
-# ---------- Layer-cached Hermes deps install ----------
-ENV npm_config_install_links=false
+# ---------- Chromium headless shell (the casefile lane prints with it) ----------
+# operator/runners/jobs/jobs/casefile/book.py runs the headless shell from
+# PLAYWRIGHT_BROWSERS_PATH. Until v1.0 the Playwright CLI that installs it came
+# from Hermes' own npm lock; v1.0 moved Hermes to pnpm and takes its browser
+# from its pm lock instead, so the CLI is pinned here (operator/npm/playwright,
+# playwright 1.62.1, the version v0.22.5's lock installed, so the shell's
+# revision does not move), installed with `npm ci` in its own directory, used
+# once, and removed: nothing at runtime runs the CLI. This layer no longer
+# depends on the Hermes source, so a Hermes bump does not refetch the browser.
+#
 # Playwright browsers are PREFETCHED with curl, then `playwright install` runs
 # against the already-populated cache (Hermes v0.20.4 promotion, ss-console#2444).
 # WHY: at v2026.8.18 `npx playwright install --with-deps chromium --only-shell`
@@ -265,18 +274,9 @@ ENV npm_config_install_links=false
 # nothing, and only installs apt deps. The timeout+retry loop stays as the
 # backstop so NO variant of this step can wedge the seat-rebuild path:
 # rollback-by-rebuild depends on this Dockerfile finishing.
-#
-# `npm ci`, not `npm install` (2026-09-25 code review, Dependencies 3): Hermes
-# ships a root package-lock.json whose workspaces include web/ and ui-tui/, and
-# `npm ci` installs exactly that lock or fails the build if it disagrees with
-# package.json, where `npm install` would quietly re-resolve. Checked against
-# v2026.9.14 (345cd2b0): `npm ci` on the lock as committed adds 1,340 packages
-# and both `npm run build`s below succeed with nothing else installed, which is
-# why the former `(cd web && npm install)` and `(cd ui-tui && npm install)`
-# lines are gone (inherited from an older upstream Dockerfile; upstream's own
-# at this SHA runs only the root install).
-RUN npm ci --prefer-offline --no-audit \
- && npx playwright install --dry-run chromium --only-shell > /tmp/pw-plan.txt \
+COPY operator/npm/playwright/package.json operator/npm/playwright/package-lock.json /opt/playwright-cli/
+RUN cd /opt/playwright-cli && npm ci --omit=dev --no-audit --no-fund \
+ && ./node_modules/.bin/playwright install --dry-run chromium --only-shell > /tmp/pw-plan.txt \
  && cat /tmp/pw-plan.txt \
  && awk '/Install location:/{loc=$3} /Download url:/{print loc" "$3}' /tmp/pw-plan.txt > /tmp/pw-pairs.txt \
  && [ -s /tmp/pw-pairs.txt ] \
@@ -289,11 +289,17 @@ RUN npm ci --prefer-offline --no-audit \
       touch "$loc/INSTALLATION_COMPLETE"; \
     done < /tmp/pw-pairs.txt \
  && for i in 1 2 3; do \
-      timeout 900 npx playwright install --with-deps chromium --only-shell && break || \
+      timeout 900 ./node_modules/.bin/playwright install --with-deps chromium --only-shell && break || \
       { [ "$i" = 3 ] && exit 1; echo "playwright install failed/wedged (attempt $i); retrying in 10s" >&2; sleep 10; }; \
     done \
  && rm -f /tmp/pw-plan.txt /tmp/pw-pairs.txt \
+ && cd / && rm -rf /opt/playwright-cli \
+ && ls -d /opt/hermes/.playwright/chromium_headless_shell-* \
  && npm cache clean --force
+
+# ---------- Pull Hermes source from stage 1 ----------
+COPY --from=hermes_source /src/ /opt/hermes/
+COPY --from=hermes_source /src/HERMES_SHA /opt/hermes/HERMES_SHA
 
 # `--extra all` deliberately EXCLUDES the `messaging` extra (python-telegram-bot,
 # discord.py, slack-bolt) — verified against the pinned ref's pyproject. Without
@@ -324,7 +330,48 @@ paths = ssl.get_default_verify_paths(); \
 assert (paths.cafile and os.path.isfile(paths.cafile)) or (paths.capath and os.path.isdir(paths.capath)), paths; \
 assert os.path.isfile(certifi.where()), certifi.where(); \
 print('hermes venv OK:', sys.version.split()[0], 'fts5', paths.openssl_capath, certifi.where())"
-RUN cd web && npm run build && cd ../ui-tui && npm run build
+# ---------- Hermes frontend: the TUI bundle and the web dashboard ----------
+# Since v1.0 Hermes' tree installs with pnpm only, and refuses npm three ways:
+# package.json engines, .npmrc engine-strict, and a preinstall check that the
+# installer is exactly the pnpm pm/lock.json pins (12.15.0 at 1432f26b). So the
+# pnpm executable comes from that lock: its url and sha256 for this platform,
+# read from the Hermes tree, so a Hermes bump moves it with no edit here, and
+# `sha256sum -c` fails the build on any other bytes. The steps are upstream's
+# own (their Dockerfile's frontend_build stage): node-deps.mjs installs the
+# ui-tui and web workspaces from pnpm-lock.yaml (frozen), generate_icons.py
+# needs the venv above, and tui.mjs / web.mjs write the products. As upstream's
+# image does, the TUI product replaces ui-tui/, the dashboard is
+# hermes_cli/web_dist (HERMES_WEB_DIST), and of the dependency trees only
+# typescript is kept; every node_modules the install made, the pnpm store and
+# pnpm itself are removed (node_modules was 1.2 GB of the image under npm).
+RUN set -eu \
+ && case "$(dpkg --print-architecture)" in \
+      amd64) pm_platform=linux-x64 ;; arm64) pm_platform=linux-arm64 ;; \
+      *) echo "FATAL: no pnpm artifact for $(dpkg --print-architecture)" >&2; exit 1 ;; \
+    esac \
+ && set -- $(python3 -I -c 'import json, sys; p = json.load(open("pm/lock.json"))["packages"]["pnpm"]; a = p["artifacts"][sys.argv[1]][0]; print(p["version"], a["url"], a["sha256"])' "$pm_platform") \
+ && pnpm_version="$1" \
+ && curl -fsSL --retry 3 --retry-delay 5 --max-time 300 -o /tmp/pnpm.tgz "$2" \
+ && echo "$3  /tmp/pnpm.tgz" | sha256sum -c - \
+ && mkdir -p /tmp/pnpm && tar -xzf /tmp/pnpm.tgz -C /tmp/pnpm --strip-components=1 \
+ && export PATH="/tmp/pnpm:${PATH}" npm_config_store_dir=/tmp/pnpm-store \
+ && test "$(pnpm --version)" = "$pnpm_version" \
+ && node scripts/build/node-deps.mjs --source /opt/hermes --workspace ui-tui --workspace web \
+ && /opt/hermes/.venv/bin/python -I scripts/generate_icons.py --source /opt/hermes --out /tmp/hermes-icons \
+ && node scripts/build/tui.mjs --source /opt/hermes --out /tmp/hermes-products/tui \
+ && node scripts/build/web.mjs --source /opt/hermes --icons /tmp/hermes-icons --out /tmp/hermes-products/web \
+ && test -f /tmp/hermes-products/tui/dist/entry.js \
+ && test -f /tmp/hermes-products/web/index.html \
+ && cp -RL node_modules/typescript /tmp/hermes-products/typescript \
+ && find /opt/hermes -path /opt/hermes/.venv -prune -o -type d -name node_modules -prune -exec rm -rf {} + \
+ && rm -rf ui-tui hermes_cli/web_dist \
+ && mv /tmp/hermes-products/tui ui-tui \
+ && mv /tmp/hermes-products/web hermes_cli/web_dist \
+ && mkdir -p node_modules/.bin && mv /tmp/hermes-products/typescript node_modules/typescript \
+ && ln -s ../typescript/bin/tsc node_modules/.bin/tsc \
+ && rm -rf /tmp/pnpm /tmp/pnpm.tgz /tmp/pnpm-store /tmp/hermes-icons /tmp/hermes-products \
+      /root/.cache/pnpm /root/.local/share/pnpm /root/.local/state/pnpm \
+ && ! command -v pnpm
 # --python is explicit because ENV UV_PYTHON (above) would otherwise aim this
 # bare `uv pip` at the SYSTEM interpreter (PEP 668 refusal on Debian); an
 # explicit flag outranks the env var and targets the project venv uv sync made.
@@ -391,22 +438,17 @@ COPY operator/requirements/ /app/requirements/
 
 # ---------- Security overrides for the Hermes venv ----------
 # Hermes' uv.lock at HERMES_UPSTREAM_SHA is installed exactly (the `uv sync
-# --frozen` above), with these exceptions and no others. hermes-security.txt
-# moves one Hermes-locked package to the release that fixes a named advisory
-# (the admission rule is hermes-security.in's header):
-#   brotlicffi 1.2.0.2 -> 1.2.1.0: PYSEC-2026-4323 / GHSA-9v8h-qqgm-4m35, an
-#     out-of-bounds write in the Brotli decoder, reachable through aiohttp's
-#     `br` response decoding. A patch release of a binding; no API change.
-# (The certifi and urllib3 overrides of 2026-10-27, DP-1, were removed at the
-# v0.22.5 promotion: its lock carries certifi 2026.10.19 and urllib3 2.8.0.)
-# Every other Hermes-locked version stays where Hermes put it, and
-# pip_audit_gate.py audits this venv's effective set (Hermes' lock with these
-# overrides applied) with an empty allowlist. compile.sh resolves the file
-# against the rest of Hermes' locked set, so no other Hermes package refuses
-# this version; hermes-agent's own exact pin on brotlicffi is the one
-# requirement the move leaves unmet, and hermes_pip_check.py (the overlay step
-# below) tolerates that one by name, plus the mismatches Hermes' own uv.lock
-# overrides record, and fails on anything else. --no-config: this runs in
+# --frozen` above), with the exceptions hermes-security.txt names and no others:
+# each moves one Hermes-locked package to the release that fixes a named
+# advisory (the admission rule is hermes-security.in's header). At v1.0.1 it
+# names none: Hermes' own lock carries every fix the v0.22.5 overrides made
+# (brotlicffi 1.2.1.0, tornado 6.6.1, pyasn1 0.6.5, oauthlib 4.0.1,
+# opentelemetry-api 1.45.2), so this install installs nothing until the next
+# advisory gives it a line. pip_audit_gate.py audits this venv's effective set
+# (Hermes' lock with any overrides applied) with an empty allowlist, and
+# hermes_pip_check.py (the overlay step below) tolerates only the mismatches
+# Hermes' own uv.lock overrides record, plus hermes-agent's pin on any package
+# overridden here, and fails on anything else. --no-config: this runs in
 # /opt/hermes, whose [tool.uv] overrides cannot carry a hash.
 RUN uv pip install --no-cache-dir --python /opt/hermes/.venv/bin/python \
       --no-config --require-hashes --no-deps -r /app/requirements/hermes-security.txt
@@ -731,9 +773,6 @@ RUN command -v soffice >/dev/null || { echo "FATAL: soffice is missing (drafting
 # The litigation status job (jobs/litigation/) ships in the same venv too:
 # striprtf (hash-pinned in jobs.txt) reads .rtf court papers, the apt
 # antiword above reads .doc, and its inputs come from vaults/<slug>/litigation/.
-# The case file manager (jobs/casefile/) ships in the same venv: it reads
-# with the litigation job's extractors and text cache, and its inputs come from
-# vaults/<slug>/casefile/ (casefile-firm.yaml and prompts/).
 #
 # THE IMAGE NO LONGER BUILDS THE RUNNER OR THE SMOKEBALL CONNECTOR (ADR 0100
 # W5, 2026-11-02). Both ship only in the `jobs` bundle (scripts/
@@ -759,7 +798,7 @@ COPY operator/contracts/ /app/contracts/
 # Bootstrap entrypoint
 COPY operator/templates/bootstrap.sh /app/bootstrap.sh
 COPY operator/templates/entrypoint.sh /app/entrypoint.sh
-# The retrying vault fetch the demand, drafting, litigation and case file lanes' firm
+# The retrying vault fetch the demand, drafting, litigation and records lanes' firm
 # inputs share (2026-10-14: a single silent failed fetch at boot left a lane
 # without inputs for a whole release). Sourced before the lane files.
 COPY operator/templates/entrypoint-fetch-inputs.sh /app/entrypoint-fetch-inputs.sh
@@ -777,10 +816,6 @@ COPY operator/templates/entrypoint-drafting.sh /app/entrypoint-drafting.sh
 # The litigation status lane's twin (queue, job dirs, state dir, firm inputs
 # from vaults/<slug>/litigation/ and the broker's copy of its budget).
 COPY operator/templates/entrypoint-litigation.sh /app/entrypoint-litigation.sh
-# The case file manager's twin (queue, job dirs, state dir, firm inputs from
-# vaults/<slug>/casefile/ validated at boot, the broker's copy of its budget;
-# the text cache is the litigation lane's).
-COPY operator/templates/entrypoint-casefile.sh /app/entrypoint-casefile.sh
 # The matter-records lane's twin (ADR 0102 amendment 4): queue, job dirs, the
 # page index moved to the lane's own directory, firm inputs from
 # vaults/<slug>/records/ and the broker's copy of its budget.
@@ -986,6 +1021,9 @@ RUN chown -R root:root \
  && chmod -R a+rX /app/overlay-pack /app/operator/templates/drafting
 
 ENV HERMES_WEB_DIST=/opt/hermes/hermes_cli/web_dist
+# The prebuilt TUI bundle the frontend step put in ui-tui/ (upstream's image
+# sets the same): Hermes runs it directly instead of preparing dependencies.
+ENV HERMES_TUI_DIR=/opt/hermes/ui-tui
 
 VOLUME [ "/opt/data" ]
 

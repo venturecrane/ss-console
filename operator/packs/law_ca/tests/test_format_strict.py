@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.documents import format_apply, format_check, format_strict, job
+from packs.law_ca.documents import format_apply, format_check, format_strict, job, reference
 from packs.law_ca.tests import test_revise_flow as rf
 from packs.law_ca.tests.test_document_job import Ctx
 from packs.law_ca.tests.test_format_check import _docx, _unwritable
@@ -113,7 +113,8 @@ def _strict_py(tmp: Path, draft: bytes, example: bytes) -> tuple[dict[str, int],
 
 
 def _port(draft: bytes, example: bytes) -> tuple[dict[str, int], dict[str, list[int]]]:
-    bad, first = format_strict.offenders(draft, format_strict.reference([example]))
+    """The port as strict.py has it: no departure (format_strict.DEPARTURES are tested on their own below)."""
+    bad, first = format_strict.offenders(draft, format_strict.reference([example], ()), ())
     return dict(bad), {k: v[:12] for k, v in first.items()}
 
 
@@ -174,7 +175,7 @@ def test_a_page_break_stands_alone_in_an_unformatted_paragraph() -> None:
 
 
 def test_no_example_or_an_unreadable_draft_finds_nothing() -> None:
-    assert format_strict.document_findings([{"name": "X.docx"}], lambda _d: DRAFT, []) == []
+    assert reference.findings([{"name": "X.docx"}], lambda _d: DRAFT, reference.References([], held=True)) == []
     assert format_strict.offenders(b"not a word file", format_strict.reference([EXAMPLE]))[0] == {}
 
 
@@ -258,3 +259,31 @@ def test_a_revised_set_code_cannot_write_back_is_held_and_nothing_is_filed(tmp_p
     ctx, checked = _revised(tmp_path, _unwritable(DRAFT))
     assert isinstance(checked, job.NeedHelp) and checked.stop_code == format_check.CODE and ctx.effects == []
     assert "propose" in ctx.calls and "check" not in ctx.calls  # held before any check is paid for
+
+
+def _list_numbers(data: bytes) -> int:
+    return zipfile.ZipFile(io.BytesIO(data)).read("word/document.xml").count(b"numPr>") // 2
+
+
+def test_a_word_numbered_set_keeps_every_label_the_writer_never_removes_a_list_number() -> None:
+    """FALSIFIER: drop the list-number guard in ``format_apply.apply`` and this fails. A set whose labels are
+    Word's own list numbering ("REQUEST FOR ADMISSION NO. %1:" lives in numbering.xml), against a firm example
+    that types its labels: copying the typed request's pPr deletes every numPr, so every label, and the words
+    check cannot see it. The draft comes back with every list number, and strict's rule holds it."""
+    from packs.law_ca.tests import revise_support as rs
+
+    num = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="7"/></w:numPr>'
+    typed = rs.docx(
+        rs.para(rs.run("REQUEST FOR ADMISSION NO. 1:", '<w:rPr><w:b/><w:u w:val="single"/></w:rPr>'))
+        + rs.para(rs.run("Admit the light was red."), p_pr='<w:pPr><w:jc w:val="both"/></w:pPr>')
+    )
+    drafted = rs.docx(
+        "".join(
+            rs.para(rs.run(f"Admit fact {i}."), p_pr=f'<w:pPr>{num}<w:jc w:val="left"/></w:pPr>') for i in (1, 2, 3)
+        )
+    )
+    out = format_apply.apply(drafted, format_check.firm_uses([typed]), format_strict.library([typed]))
+    assert _list_numbers(drafted) == 3
+    assert _list_numbers(out) == 3
+    bad, _first = format_strict.offenders(out, format_strict.reference([typed]))
+    assert bad, "a numbered draft against a typed example is held by strict's rule, not filed"

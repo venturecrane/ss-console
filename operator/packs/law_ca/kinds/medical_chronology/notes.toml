@@ -9,8 +9,7 @@ notes_file = "Medical Chronology - Review Notes.docx"
 notes_file_update = "Medical Chronology - Review Notes (added records).docx"
 worksheet_file = "Medical Chronology - Billing Worksheet.docx"
 worksheet_file_update = "Medical Chronology - Billing Worksheet (added records).docx"
-exhibit = "Exhibit {number} - {file}.pdf"
-exhibit_part = "Exhibit {number} - {file} (part {part}).pdf"
+# The exhibits' names are the firm's standard, written once for both routes (records_contract/exhibits.py).
 
 mark_from_image = "[Read from the page image.]"
 mark_unconfirmed = "[Not confirmed against {source}: check this entry against its page.]"
@@ -83,6 +82,10 @@ empty_read_line = "The visit of {date} ({provider}): its second read returned no
 empty_read_undated_line = "The visit with no date of service ({provider}): its second read returned nothing; check that this visit is complete."
 
 heading_exhibits_too_large = "Exhibits not made"
+heading_grouping = "How the exhibits are grouped"
+grouping_line = "One exhibit per {level}, the level the firm's own exhibit lists use ({lists} lists: {facility_rows} rows name a single facility, {system_rows} a health system)."
+grouping_level_facility = "facility"
+grouping_level_system = "health system"
 exhibit_too_large_line = "{where} is too large a page to make into an exhibit; it is cited in the chronology."
 exhibit_unreadable_line = "{where} could not be cut from its file to make into an exhibit; it is cited in the chronology."
 

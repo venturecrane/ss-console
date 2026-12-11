@@ -379,9 +379,8 @@ def _exhibits_of(tmp: Path, records: Path, file: str, pages: list[int]) -> dict[
         seat=lambda op, args: {"ok": False}, matter="M-1", matter_id="m-1", folders={"records": records},
         home=tmp / "home", unit="whitcombe", state_dir=tmp / "state", tools=chron_records.Poppler(),
     )  # fmt: skip
-    names = {"exhibit": "Exhibit {number} - {file}.pdf", "exhibit_part": "Exhibit {number} - {file} (part {part}).pdf"}
     rows = [{"cites": [{"file": file, "page": p} for p in pages]}]
-    return exhibits.make(_Step(door, tmp), "M-1", rows, names, 1)
+    return exhibits.make(_Step(door, tmp), "M-1", rows, [], {}, 1)
 
 
 def _unreadable(file: str, pages: list[int]) -> list[dict[str, object]]:
@@ -478,7 +477,7 @@ def test_three_pieces_of_two_files_come_out_in_order_each_page_as_its_source(tmp
     assert _pages_of(pymupdf, dest) == len(order)
     for n, (source, at) in enumerate(order, start=1):
         assert _drawn(pymupdf, dest, n) == _drawn(pymupdf, source, at)
-    assert sorted(x.name for x in dest.parent.iterdir()) == ["Exhibit 3.pdf"]  # no partial left
+    assert sorted(x.name for x in dest.parent.iterdir()) == ["Exhibit 3.pdf", "Exhibit 3.pdf.map.json"]  # no partial
 
 
 def test_the_pooled_shape_across_pieces_weighs_only_its_pages(tmp_path: Path) -> None:
@@ -564,6 +563,28 @@ def test_a_page_drawn_through_a_pattern_is_bounded_by_its_share_and_kept(tmp_pat
     assert _drawn(pymupdf, cut, 1)[1] == _drawn(pymupdf, source, 1)[1]  # rendered, the page is its source page
 
 
+def test_every_cut_has_its_source_map_beside_it(tmp_path: Path) -> None:
+    """2026-12-09: 15 filed cuts could not be checked against their sources, no map was kept. Each cut now
+    names, for each of its pages in order, its source file's sha256 and page, and its own sha256."""
+    import hashlib
+
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    one, two = tmp_path / "one.pdf", tmp_path / "two.pdf"
+    _per_page(pymupdf, one, 6)
+    _per_page(pymupdf, two, 4)
+    dest = tmp_path / "cuts" / "cut-x.pdf"
+    dest.parent.mkdir()
+    chron_pages.cut_pieces([(one, [5, 2]), (two, [3])], dest, chron_records.Poppler())
+    side = json.loads((tmp_path / "cuts" / "cut-x.pdf.map.json").read_text())
+    sha = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in (one, two, dest)}
+    assert side["cut_sha256"] == sha[dest]
+    assert side["pages"] == [
+        {"cut_page": 1, "source_sha256": sha[one], "source_page": 5},
+        {"cut_page": 2, "source_sha256": sha[one], "source_page": 2},
+        {"cut_page": 3, "source_sha256": sha[two], "source_page": 3},
+    ]
+
+
 _PEAK_OF_A_CUT = """
 import resource, sys
 from pathlib import Path
@@ -596,3 +617,25 @@ def test_a_cut_from_a_pooled_scan_holds_one_pages_weight_in_memory_never_the_poo
     grew = int(done.stdout.strip().splitlines()[-1])
     assert _pages_of(pymupdf, tmp_path / "cut.pdf") == 20
     assert grew < size, f"the cut grew the process by {grew // 2**20} MB from a {size // 2**20} MB source"
+
+
+def test_an_exhibit_of_one_providers_files_is_cut_from_several_files_in_order(tmp_path: Path) -> None:
+    # 2026-12-10: the firm's exhibit is one provider's whole records, often several files; the chronology's
+    # Doorway cut one file's pages only, so the kind could not make it.
+    from workrunner_adapters.chron_doorway import ChronDoorway
+
+    matter, records = tmp_path / "matter", tmp_path / "records"
+    matter.mkdir()
+    (matter / "f1 Ortho visit.pdf").write_bytes(fake_pdf("ortho 1", "ortho 2"))
+    (matter / "f2 Ortho bill.pdf").write_bytes(fake_pdf("bill 1"))
+    chron_records.lay_out(matter, records, FakeTools())
+    door = ChronDoorway(
+        seat=lambda op, args: {"ok": False}, matter="M-1", matter_id="m-1", folders={"records": records},
+        home=tmp_path / "home", unit="whitcombe", state_dir=tmp_path / "state", tools=FakeTools(),
+    )  # fmt: skip
+    pieces = [{"file": "f2", "pages": [1]}, {"file": "f1", "pages": [1, 2]}]
+    got = Path(door.read("cut_pages", {"matter": "M-1", "pieces": pieces})["path"])
+    assert FakeTools()._pages(got) == ["bill 1", "ortho 1", "ortho 2"]
+    assert Path(door.read("cut_pages", {"matter": "M-1", "pieces": pieces})["path"]) == got  # cut once
+    with pytest.raises(KeyError):
+        door.read("cut_pages", {"matter": "M-1", "pieces": [{"file": "nope", "pages": [1]}]})

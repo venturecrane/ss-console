@@ -4660,6 +4660,30 @@
       "way_out": ["redo_release"],
       "wiped": false
     },
+    "running/exit.run.upload.9": {
+      "code": "internal_mark_in_file",
+      "ended_while_away": false,
+      "ending": "held",
+      "filed_sets": 0,
+      "firm_messages": 0,
+      "firm_owed": 0,
+      "owner": "smd",
+      "paged": ["gate_held"],
+      "record_late": false,
+      "run": {
+        "by": "code",
+        "code": "internal_mark_in_file",
+        "event": "stop",
+        "kind": "plumbing",
+        "stage": "upload",
+        "v": 1
+      },
+      "second": null,
+      "state": "held",
+      "told_while_away": 0,
+      "way_out": ["audit_decide", "coverage_decide"],
+      "wiped": false
+    },
     "running/exit.run.vision.1": {
       "code": "vision",
       "ended_while_away": false,
@@ -7021,7 +7045,7 @@
       "wiped": false
     }
   },
-  "count": 306,
+  "count": 307,
   "not_applicable": {
     "delivered/cap_hold": "a delivered row never moves again: _ALLOWED_NEXT['delivered'] is empty (workspace_broker/medchron_ledger.py) and nothing re-queues it, so no child runs to stop or mismatch",
     "delivered/deploy_stop": "a delivered row never moves again: _ALLOWED_NEXT['delivered'] is empty (workspace_broker/medchron_ledger.py) and nothing re-queues it, so no child runs to stop or mismatch",

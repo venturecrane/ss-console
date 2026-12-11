@@ -60,7 +60,6 @@ from . import (
 from . import library_edit_verbs, library_setup_verbs
 from . import (
     attachment_intake,
-    casefile_verbs,
     delivery_proof,
     handover,
     handover_return,
@@ -69,6 +68,7 @@ from . import (
     job_measures,
     mailbox_keeper_verbs,
     msgraph_drafts,
+    note_send,
     note_verbs,
     records_order_acts,
     records_verbs,
@@ -132,7 +132,6 @@ _demand_status = with_reply_text("demand_job", demand_verbs.demand_dispatch)
 _drafting_status = with_reply_text("drafting_job", drafting_verbs.drafting_dispatch)
 _litigation_status = with_reply_text("litigation_job", litigation_verbs.litigation_dispatch)
 _negotiation_status = with_reply_text("negotiation_job", negotiation_verbs.negotiation_dispatch)
-_casefile_status = with_reply_text("casefile_job", casefile_verbs.casefile_dispatch)
 _note_status = with_reply_text("note_job", note_verbs.status_verb)
 
 
@@ -320,17 +319,6 @@ VERBS: tuple[Verb, ...] = (
     Verb("negotiation_job_status", GATEWAY_ROOT_OR_AGENT, _negotiation_status),
     Verb("negotiation_job_record", _only(ROOT), negotiation_verbs.negotiation_dispatch),
     Verb("negotiation_job_resume", _only(ROOT), negotiation_verbs.negotiation_dispatch),
-    # The Case File Manager (casefile_verbs.py): a caseload read on request,
-    # and the apply of lines a Named Administrator approved, submitted by the
-    # casework reply path from the verified reply (never the model). Submit's
-    # table gate admits the agent uid for the scheduled run the lane will add;
-    # the handler pins today's request form to the gateway or root.
-    Verb("casefile_job_submit", GATEWAY_ROOT_OR_AGENT, casefile_verbs.casefile_dispatch),
-    Verb("casefile_job_status", GATEWAY_ROOT_OR_AGENT, _casefile_status),
-    Verb("casefile_job_record", _only(ROOT), casefile_verbs.casefile_dispatch),
-    Verb("casefile_job_resume", _only(ROOT), casefile_verbs.casefile_dispatch),
-    Verb("casefile_job_close", _only(ROOT), casefile_verbs.casefile_dispatch),
-    Verb("casefile_apply_submit", GATEWAY_OR_ROOT, casefile_verbs.casefile_dispatch),
     # Matter records by email (records_verbs.py, ADR 0102 amendment 4): a staff
     # member's request queued from the turn (gateway) or by SMD on the seat
     # (root, which alone may queue with no acknowledgement). No agent uid: no
@@ -348,6 +336,9 @@ VERBS: tuple[Verb, ...] = (
     Verb("note_preview", _only(ROOT), note_verbs.preview_verb),
     Verb("note_record", _only(ROOT), note_verbs.record_verb),
     Verb("note_job_status", GATEWAY_OR_ROOT, _note_status),
+    # The note recorded and sent by the broker itself, in its recorded words,
+    # once, with no model and no wake (note_send.py, 2026-12-09).
+    Verb("note_send", _only(ROOT), note_send.send_verb),
     # Proven delivery (2026-10-13): the runner daemon's alert row and its read
     # of a job's bound replies. Root only: no turn raises or reads them.
     Verb("delivery_proof_alert", _only(ROOT), delivery_proof.alert_verb),
@@ -459,8 +450,6 @@ if set(negotiation_verbs.VERBS) != {
     v.name for v in VERBS if _base(v.handler) is negotiation_verbs.negotiation_dispatch
 }:
     raise RuntimeError("the negotiation rows above and negotiation_verbs.VERBS disagree")
-if set(casefile_verbs.VERBS) != {v.name for v in VERBS if _base(v.handler) is casefile_verbs.casefile_dispatch}:
-    raise RuntimeError("the casefile rows above and casefile_verbs.VERBS disagree")
 if set(records_verbs.VERBS) != {v.name for v in VERBS if _base(v.handler) is records_verbs.records_dispatch}:
     raise RuntimeError("the records rows above and records_verbs.VERBS disagree")
 if set(note_verbs.VERBS) != {v.name for v in VERBS if v.name.startswith("note_")}:

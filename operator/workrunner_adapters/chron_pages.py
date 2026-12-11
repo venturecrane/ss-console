@@ -19,6 +19,8 @@ has kept the exhibit (packs/law_ca/chronology/exhibits.py); asked again on a res
 
 from __future__ import annotations
 
+import contextlib
+import functools
 import hashlib
 import json
 from collections.abc import Callable
@@ -45,6 +47,7 @@ from workrunner_adapters.chron_records import (
     ensure_room,
     named,
     no_space,
+    sha256_of,
 )
 
 
@@ -123,6 +126,31 @@ def cut_pages(
     return _cut([(path, pages, int(row["page_count"]))], dest, tools, photo)
 
 
+def cut_files(
+    records: Path,
+    dest_dir: Path,
+    pieces: list[dict[str, Any]],
+    tools: PdfTools,
+    photo: Callable[[Path, Path], None] = photo_pdf,
+) -> Path:
+    """A PDF of pages of several laid-out files, one after another (a chronology's exhibit of one provider's
+    records, packs/law_ca/chronology/exhibits.py): each piece ``{file, pages}``, cut once per pieces and kept
+    in ``dest_dir``, as ``cut_pages`` keeps one file's. Raises KeyError for a file the manifest does not hold,
+    before anything is cut."""
+    rows = []
+    for piece in pieces:
+        found = _row(records, str(piece.get("file") or ""))
+        if found is None:
+            raise KeyError("no such file in the records")
+        rows.append((found, [int(p) for p in piece.get("pages") or []]))
+    key = hashlib.sha256(json.dumps([[_key(row), pages] for (row, _p), pages in rows]).encode()).hexdigest()[:24]
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / f"cut-{key}.pdf"
+    if dest.is_file():
+        return dest
+    return _cut([(path, pages, int(row["page_count"])) for (row, path), pages in rows], dest, tools, photo)
+
+
 def cut_pieces(
     pieces: list[Piece], dest: Path, tools: PdfTools, photo: Callable[[Path, Path], None] = photo_pdf
 ) -> Path:
@@ -177,7 +205,47 @@ def _cut(
         partial.unlink(missing_ok=True)
         raise CutRefused("cut_oversize", f"{named(pieces)} came out at {made} bytes, past {limit}")
     partial.replace(dest)
+    write_map(dest, pieces)
     return dest
+
+
+#: Beside each cut, its source map: the name of the cut's sidecar (cut-<key>.pdf.map.json).
+MAP_SUFFIX = ".map.json"
+
+
+@functools.lru_cache(maxsize=256)
+def _source_sha(path: str, size: int, mtime_ns: int) -> str:
+    """A source file's sha256, once per (path, size, time) in a run: a chronology cuts one file many times."""
+    del size, mtime_ns  # the cache's key only
+    return sha256_of(Path(path))
+
+
+def write_map(dest: Path, pieces: list[Piece]) -> None:
+    """``dest``'s source map beside it: for each cut page in order, its source file's sha256 and page, and the
+    cut's own sha256, so a filed cut is checked against its sources with no guessing (cut_audit.py,
+    2026-12-09: 15 filed files had no map to check them by). Written whole; a cut is never refused for it."""
+    side = dest.with_name(dest.name + MAP_SUFFIX)
+    partial = side.with_name(f".{side.name}.part")
+    rows = []
+    try:
+        for path, pages in pieces:
+            st = path.stat()
+            sha = _source_sha(str(path), st.st_size, st.st_mtime_ns)
+            rows += [
+                {"cut_page": len(rows) + k, "source_sha256": sha, "source_page": n} for k, n in enumerate(pages, 1)
+            ]
+        record = {"cut_sha256": sha256_of(dest), "pages": rows}
+    except OSError:
+        # A source or the cut that cannot be read for its sha256 (gone, a folder, refused): no map, and none
+        # left from an earlier cut of this name, so the check falls back to the cut alone.
+        with contextlib.suppress(OSError):
+            side.unlink(missing_ok=True)
+        return
+    try:
+        partial.write_text(json.dumps(record))
+        partial.replace(side)
+    except OSError:
+        partial.unlink(missing_ok=True)  # the cut stands; only its check falls back to the cut alone
 
 
 def _write(pieces: list[Piece], partial: Path, tools: PdfTools, photo: Callable[[Path, Path], None]) -> None:

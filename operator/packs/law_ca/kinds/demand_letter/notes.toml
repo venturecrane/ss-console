@@ -1,0 +1,57 @@
+# What the note filed beside a draft demand says for each thing the check or code left, one sentence a code
+# (packs/law_ca/discovery/companion.py writes the note). Plain words a lawyer reads; never a code name. A
+# broken rule's line adds the rule's number and its text; a line code wrote adds which field or charge.
+
+[notes.not_on_firm_base]
+text = "The letter may not follow the firm's base document; compare its layout with the firm's form."
+
+[notes.not_like_examples]
+text = "The letter may not read like the firm's finished demands; compare its format and wording with them."
+
+[notes.rule_broken]
+text = "The letter may not follow one of the firm's recorded rules."
+
+[notes.states_something_not_in_file]
+text = "The letter may state something the matter's file does not support; confirm it before it goes out."
+
+[notes.left_for_attorney]
+text = "The letter may leave for the attorney something the matter's file answers; look for highlighted text the file could fill."
+
+[notes.missing_part]
+text = "The letter may leave out a part a demand of this kind has; compare it with the firm's examples."
+
+[notes.could_not_read]
+text = "The independent check did not cover this; review it by hand before it goes out."
+
+[notes.unclassified]
+text = "The check raised a concern about this letter that it did not name; read it against the matter's file and the firm's examples."
+
+[notes.record_field_blank]
+text = "The matter record does not hold a field the letter names, so it is a highlighted blank for the attorney to fill:"
+
+[notes.bill_amount_disputed]
+text = "Two separate readings of the bills did not agree on a charge's amount, so it is a highlighted blank in the letter and is not in the total:"
+
+[notes.token_not_placed]
+text = "The letter did not mark where a field from the matter record goes; check the client, date of loss, claim number, carrier, addressee, signer and amount."
+
+[notes.token_left]
+text = "A field from the matter record may not have been written into the letter; look for a bracketed field name."
+
+[notes.amount_not_admitted]
+text = "The letter may state an amount the bills, their total and the file do not give; confirm every amount."
+
+[notes.total_not_codes]
+text = "The letter may not state the bills' total as code added it; confirm the total."
+
+[notes.walled_text]
+text = "The letter may have words from a document behind the privilege wall; read it against the documents held out."
+
+[notes.system_word_in_paper]
+text = "The letter may hold a placeholder or a word that is not the firm's; read it for any."
+
+[notes.deliverable_missing]
+text = "A document the request asked for may be missing; confirm every document asked for is here."
+
+[notes.gap_contradicts_bills]
+text = "The gap audit may list a provider as having no records while the letter carries its bill; compare the two."

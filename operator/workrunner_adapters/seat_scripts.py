@@ -14,7 +14,7 @@ except (OSError, ValueError):
     raise SystemExit
 def blob(e):
     data = base64.b64encode(open(root + "/files/" + e["sha256"] + ".docx", "rb").read()).decode()
-    return {"data": data, "attorney": e.get("attorney"), "set_type": e.get("set_type")}
+    return {"data": data, "attorney": e.get("attorney"), "set_type": e.get("set_type"), "accepted_at": e.get("accepted_at")}
 mine = [e for e in doc.get("entries") or [] if isinstance(e, dict) and e.get("kind") == kind]
 base = [e for e in mine if e.get("contract") != "example"]
 examples = [e for e in mine if e.get("contract") == "example"]
@@ -36,6 +36,16 @@ if not folder_id:
     raise SystemExit
 c.add_file(mid, name, data, folder_id=folder_id)
 print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": folder_id}))
+"""
+
+#: The matter's responsible attorney by name, the drafting lane's own read (form_letter_facts.responsible_attorney).
+ATTORNEY_SCRIPT = """
+import json, sys
+from smokeball_connector.client import build_client_from_env
+from smokeball_connector.form_letter_facts import responsible_attorney
+c = build_client_from_env()
+matter = c.get("/matters/" + sys.argv[1]) or {}
+print("@@SEAT@@" + json.dumps({"ok": True, "responsible_attorney": responsible_attorney(c, matter)}))
 """
 
 #: One file's version id, folder, full name and whether it is deleted, read by id on the seat.

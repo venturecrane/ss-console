@@ -404,9 +404,15 @@ def sweep_verb(
     return {"ok": True, "ended": sweep(broker.audit_db_path, ledger.append if ledger is not None else None)}
 
 
-def row_values(reason: str) -> tuple[str, str, str]:
-    """``(taker, reason, deadline_at)`` for a new row: a hand-over's, or today's empty three."""
-    return (TAKER_WORKSPACE, reason, deadline_from()) if reason else ("", "", "")
+def row_values(reason: str, opened: datetime | None = None) -> tuple[str, str, str]:
+    """``(taker, reason, deadline_at)`` for a new row: a hand-over's, or today's empty three.
+    ``opened`` is the row's own opening instant, so its deadline is exactly ``DEADLINE`` after it."""
+    return (TAKER_WORKSPACE, reason, deadline_from(opened)) if reason else ("", "", "")
+
+
+def stamp(dt: datetime) -> str:
+    """A row timestamp in the ledger's form (milliseconds, Z)."""
+    return _stamp(dt)
 
 
 __all__ = [

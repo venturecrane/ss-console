@@ -300,6 +300,31 @@ def http_probes() -> dict:
     }
 
 
+#: The webhook routes each profile's config.yaml authors. Hermes v1.0 answers 404
+#: both to a bad signature and to a route it does not know, so the unsigned probe
+#: above can no longer tell a missing route from a refusing one: the route set is
+#: read from the config the gateway loads instead.
+ROUTES = (
+    "import glob, json, yaml\n"
+    "out = {}\n"
+    "for p in sorted(glob.glob('/opt/data/profiles/*/config.yaml')):\n"
+    "    cfg = yaml.safe_load(open(p, encoding='utf-8')) or {}\n"
+    "    r = (((cfg.get('platforms') or {}).get('webhook') or {}).get('extra') or {}).get('routes') or {}\n"
+    "    out[p.split('/')[-2]] = sorted(r)\n"
+    "print(json.dumps(out))\n"
+)
+
+
+def webhook_routes() -> dict | None:
+    rc, out = _run([VENV_PY, "-c", ROUTES])
+    if rc != 0:
+        return None
+    try:
+        return json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return None
+
+
 def _persona() -> str | None:
     homes = sorted(
         p for p in glob.glob(DATA + "/profiles/*") if os.path.isdir(p) and not os.path.basename(p).startswith(".")
@@ -460,6 +485,7 @@ def main() -> int:
     bundle["filesystem"] = filesystem()
     bundle["imports"] = imports()
     bundle["http"] = http_probes()
+    bundle["webhook_routes"] = webhook_routes()
     bundle["cron_before"] = _load(CRON_BEFORE)
     bundle["cron_after"] = cron_snapshot()  # before the probe is planted
     bundle["cron"] = cron_probe("workspace", cron_wait)

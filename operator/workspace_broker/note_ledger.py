@@ -63,7 +63,17 @@ CREATE_SQL = (
 CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_note_jobs_created ON note_jobs(created_at)"
 #: Added 2026-10-16 (the new-message note). A v1 table on a live seat gains
 #: them in place; its rows are reply notes, which the defaults describe.
-ADDED_COLUMNS = (("trigger", "TEXT NOT NULL DEFAULT 'request'"), ("subject", "TEXT"))
+#: ``origin`` and ``preview_digest`` (2026-12-09, ``note_send``): who asked for
+#: the note (``workrunner:<seat job>:<wait id>:<code>`` for the work runner's
+#: question; NULL for a hand note and for every row written before) and the
+#: preview digest the caller confirmed when the row was recorded. Nullable, so
+#: the old record path writes neither and its rows are what they were.
+ADDED_COLUMNS = (
+    ("trigger", "TEXT NOT NULL DEFAULT 'request'"),
+    ("subject", "TEXT"),
+    ("origin", "TEXT"),
+    ("preview_digest", "TEXT"),
+)
 #: A note with no request email takes ``trigger='scheduled'``, the reply
 #: binding's word for "no email asked for this": one new email to an authored
 #: admin (``reply_binding._verify_scheduled``).
@@ -124,11 +134,14 @@ class NoteLedger(ReplyOnce):
         approved_by: str,
         recorded_by: str,
         subject: str | None = None,
+        origin: str | None = None,
+        preview_digest: str | None = None,
     ) -> str:
         """One note row, born ``delivered``. ``NoteExists`` when these exact
         words were already recorded on this email (or, for a new-message note,
         sent to this person under this subject). A ``subject`` makes it a
-        new-message note (``trigger='scheduled'``)."""
+        new-message note (``trigger='scheduled'``). ``origin`` and
+        ``preview_digest`` are ``note_send``'s; the old record path passes neither."""
         job_id = _ulid()
         digest = text_digest(text, subject)
         trigger = TRIGGER_REQUEST if subject is None else TRIGGER_NEW_MESSAGE
@@ -143,13 +156,27 @@ class NoteLedger(ReplyOnce):
                 raise NoteExists(dup["id"])
             conn.execute(
                 "INSERT INTO note_jobs (id, created_at, requester, request_ref, text, text_digest, approved_by, "
-                "recorded_by, trigger, subject) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                (job_id, _iso_utc(), requester, request_ref, text, digest, approved_by, recorded_by, trigger, subject),
+                "recorded_by, trigger, subject, origin, preview_digest) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (job_id, _iso_utc(), requester, request_ref, text, digest, approved_by, recorded_by, trigger, subject)
+                + (origin, preview_digest),
             )
             conn.commit()
         finally:
             conn.close()
         return job_id
+
+    def find_row(self, request_ref: str, text: str, subject: str | None = None) -> dict | None:
+        """The whole row these words were recorded as on this request (or, a
+        new-message note, for this person under this subject), or None."""
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT * FROM note_jobs WHERE request_ref=? AND text_digest=?",
+                (request_ref, text_digest(text, subject)),
+            ).fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
 
     def find(self, request_ref: str, text: str, subject: str | None = None) -> str | None:
         conn = self._connect()

@@ -89,6 +89,7 @@ def test_a_module_missing_for_one_lane_holds_only_that_lane(monkeypatch: pytest.
     assert lane_python.missing("drafting") == []  # a document job is never held for the chronology's reader
     assert lane_python.lane_of_kind("revise_medical_chronology") == "chron"
     assert lane_python.lane_of_kind("discovery_response") == "drafting"
+    assert lane_python.lane_of_kind("demand_letter") == "drafting"  # the demand drafts on the document job
     assert lane_python.lane_of_kind("negotiation_offers") == "negotiation"
     assert lane_python.missing("negotiation") == []  # nor the negotiation watch
     assert lane_python.lane_of_kind("matter_documents") == "records"
@@ -213,7 +214,9 @@ def test_a_module_imported_from_the_jobs_venv_inside_the_checkout_is_a_copy(monk
     assert lane_python.missing("drafting") == [
         "jobs (an installed copy, not this checkout)",
         "records_contract (an installed copy, not this checkout)",
+        "records_contract.file_marks (an installed copy, not this checkout)",
         "records_contract.relate (an installed copy, not this checkout)",
         "records_contract.matters (an installed copy, not this checkout)",
         "records_contract.order (an installed copy, not this checkout)",
+        "records_contract.wall (an installed copy, not this checkout)",
     ]

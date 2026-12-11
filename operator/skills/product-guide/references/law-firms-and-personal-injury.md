@@ -29,7 +29,7 @@ For the firm:
 - Noticing new records and bills as they land in the case, logging what came in, checking it against what was ordered, and flagging a provider whose records have not arrived. (From SMD's law firm page, "The Lifecycle", "The records arrive".)
 - Medical chronologies on request: every visit, diagnosis and treatment in order, each entry cited to the page it came from, filed back into the case with the records it relied on, saying plainly what it could not read. (From SMD's law firm page, "The Lifecycle", "The chronology", and [jobs.md](jobs.md), "Kinds of job".)
 - The billing picture: provider bills pulled into one worksheet, reconciled to the records, marked incomplete where a bill is missing. (From SMD's law firm page, "The Lifecycle", "The billing picture".)
-- Reviewing a case file, watching a negotiation, and a litigation status report, each run as a queued job with cost limits, its output checked against its sources and independently reviewed where judgment is needed, and anything it files read back from the firm's own system. (From [jobs.md](jobs.md), "Kinds of job" and "From request to delivery".)
+- Watching a negotiation and a litigation status report, each run as a queued job with cost limits, its output checked against its sources and independently reviewed where judgment is needed, and anything it files read back from the firm's own system. (From [jobs.md](jobs.md), "Kinds of job" and "From request to delivery".)
 - A working list of settled cases and the provider balances still open on each, so nothing sits unnoticed between a settlement and a payout. (From SMD's law firm page, "The Lifecycle", "Settlement to disbursement".)
 
 For its attorneys and staff:

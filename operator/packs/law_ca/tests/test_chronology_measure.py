@@ -14,7 +14,8 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.chronology import common, measure, measure_match as MM, measure_read as MR
+from packs.law_ca.chronology import common, entry_parts as EP, measure, measure_match as MM, measure_read as MR
+from packs.law_ca.chronology.facts import write as FW
 from packs.law_ca.tests import chron_support as cs, visit_support as vs
 from workrunner.api import Done, NeedHelp
 
@@ -88,7 +89,7 @@ def test_the_readers_get_the_entry_numbered_by_code_one_in_reverse_and_the_contr
         ours, theirs = given[k].splitlines(), given[k[:-1] + "b"].splitlines()
         assert ours == list(reversed(theirs)) and ours[0].startswith("S1: ")
     hd = measure.FW.Headings(tuple(ctx.results["revise"]["form"]["headings"]))
-    every = {s for t in ctx.results["check"]["entry_texts"].values() for s in MR.split(t, hd)[0]}
+    every = {s for t in ctx.results["check"]["entry_texts"].values() for s in MR.split(EP.parse(t, hd))[0]}
     shown = {line.split(": ", 1)[1] for t in given.values() for line in t.splitlines()}
     [planted] = every - shown
     assert len(MM.numbers(planted)) == 1, "the control states exactly one value"
@@ -153,7 +154,9 @@ def test_a_repaired_entrys_new_pages_join_its_cites_and_its_row_is_rebuilt() -> 
         "facts": [],
     }
     checked = {"entry_texts": {"v1": "old"}, "entries": [entry], "rows": [{"entries": ["v1"], "cells": ["x"] * 4}]}
-    out = measure.rebuilt(checked, form, {"v1": "03/04/2025\nClinic | Findings\n\nNew fact."}, {"v1": [("f.pdf", 2)]})
+    text = "03/04/2025\nClinic | Findings\n\nNew fact."
+    parts = {"v1": EP.parse(text, FW.Headings(("Findings",)))}
+    out = measure.rebuilt(checked, form, {"v1": text}, {"v1": [("f.pdf", 2)]}, parts)
     assert out["entries"][0]["cites"] == [{"file": "f.pdf", "page": 1}, {"file": "f.pdf", "page": 2}]
     assert "New fact." in out["rows"][0]["cells"][2] and checked["entries"][0]["cites"] == [
         {"file": "f.pdf", "page": 1}
@@ -184,6 +187,22 @@ def test_a_visit_longer_than_its_share_is_taken_by_a_run_of_whole_chunks_and_nam
     assert MR.chunks_taken(chunks[:2], MR.VISIT_PAGES, random.Random(3)) == (["c0", "c1"], False)
 
 
+def test_a_visit_too_large_to_show_whole_keeps_exactly_the_rows_citing_a_page_taken() -> None:
+    """A Row's cites are (file id, file name, page): a partial visit keeps the rows citing a page the readers
+    see, matched on file name and page (2026-12-09: the 2-part unpacking failed every visit over 48 pages)."""
+    from packs.law_ca.chronology.facts.rows import Row
+
+    pages = 60  # five chunks of twelve: over VISIT_PAGES, so the visit is partial
+    packet = "=== FILE: chart.pdf (fileId F1) ===\n" + "\n".join(f"[p.{n}] note {n}" for n in range(1, pages + 1))
+    rows = [Row(f"r{n}", "dx", f"fact {n}", False, (("F1", "chart.pdf", n),)) for n in range(1, pages + 1)]
+    rows.append(Row("other", "dx", "elsewhere", False, (("F2", "other.pdf", 1),)))
+    hd = measure.FW.Headings(())
+    v = MR.take_visit("v1", {"v1": "01/02/2026\nClinic"}, rows, [packet], hd, 0, random.Random(5))
+    assert v.partial and 0 < len(v.pages()) <= MR.VISIT_PAGES
+    kept = {r.id for r in rows if any((f, p) in v.pages() for _i, f, p in r.cites)}
+    assert v.rows == len(kept) == len(v.pages()), "exactly the rows citing a taken page"
+
+
 def test_the_round_seed_comes_from_the_jobs_own_rows() -> None:
     merged = {"rows": {"sha256": "ab" * 32}}
     assert MR.seed(merged, "1") == MR.seed(merged, "1") != MR.seed(merged, "2")
@@ -212,7 +231,7 @@ def _planted_vid(tmp: Path) -> str:
     for vid, text in ctx.results["check"]["entry_texts"].items():
         shown = {line.split(": ", 1)[1] for k in _measures(ctx) if f":{vid}:" in k
                  for line in ctx.blobs_text(k, "entry.txt").splitlines()}  # fmt: skip
-        if set(MR.split(text, hd)[0]) - shown:
+        if set(MR.split(EP.parse(text, hd))[0]) - shown:
             return vid
     raise AssertionError("no control")
 

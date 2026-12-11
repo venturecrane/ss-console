@@ -78,15 +78,6 @@ const EXPECTED_VERBS = [
   'attachment_put',
   'audit_append',
   'authorize',
-  // The case file job's request edge (casefile_verbs.py): submit, status and
-  // apply-submit gateway, agent or root; record, resume and close root only.
-  // Apply-submit queues the APPLY a person's numbered approval asked for.
-  'casefile_apply_submit',
-  'casefile_job_close',
-  'casefile_job_record',
-  'casefile_job_resume',
-  'casefile_job_status',
-  'casefile_job_submit',
   // Case-manager casework ledger: proposals, a person's verdicts, and the task
   // writes they authorize. Agent uid only, validated and stamped server-side.
   'casework_event_append',
@@ -242,6 +233,9 @@ const EXPECTED_VERBS = [
   'note_job_status',
   'note_preview',
   'note_record',
+  // Root only (note_send.py, 2026-12-09): the broker records a note and sends
+  // its recorded words itself, once, with no model and no wake.
+  'note_send',
   'ops_ask_sent',
   // Root only: SMD closes an ops card whose requester was already answered.
   'ops_close_by_smd',

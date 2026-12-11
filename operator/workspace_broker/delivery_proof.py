@@ -81,7 +81,6 @@ REPLY_KINDS = frozenset(
         "medchron_job",
         "negotiation_job",
         "note_job",
-        "casefile_job",
         "records_job",
     }
 )

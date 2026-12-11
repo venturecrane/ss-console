@@ -68,8 +68,7 @@ _SHA = re.compile(r"^[0-9a-f]{64}$")
 #: Texts that are a failure, never a reading (``stages/vision`` FAILED / REFUSED).
 FAILED_TEXTS = frozenset({"[page transcription failed]", "[page transcription refused]"})
 #: Marks a lane writes for a page it did not read: a rehearsal's counting stub
-#: (``textcache.REHEARSAL_MARK``), a scanned page left for ``view_page`` or not
-#: read in this job (``casefile/pack.SCAN_MARK``), a page skipped as read
+#: (``textcache.REHEARSAL_MARK``), a scanned page left for ``view_page``, a page skipped as read
 #: elsewhere (``medchron/update/pageid.SKIPPED``).
 MARKS = ("[rehearsal OCR stub:", "[scanned page", "[not transcribed:")
 

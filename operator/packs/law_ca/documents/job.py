@@ -41,15 +41,29 @@ from __future__ import annotations
 
 import json
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from typing import Any
 
+from records_contract import file_marks
+
 from packs.law_ca.discovery import companion
 from packs.law_ca.discovery import exhibits as draft_exhibits
-from packs.law_ca.documents import briefs, code_checks, format_apply, format_check, format_strict, second_look
+from packs.law_ca.documents import (
+    briefs,
+    chosen,
+    code_checks,
+    format_apply,
+    format_check,
+    format_strict,
+    reference,
+    second_look,
+    subkinds,
+    verdicts,
+)
+from packs.law_ca.documents.voice_note import with_voice
 from packs.law_ca.documents.revise import flow as revise_flow
 from workrunner.api import MAX_KEPT_BYTES, Ask, CheckVerdict, Ctx, Done, KeptRef, NeedHelp, Outcome, Retry
 
@@ -65,11 +79,10 @@ CHECK_RUNS = ("check", "redraft", "redraft-exhibits", "recheck", "holdfix", "hol
 STEP_MARGIN_S = 1800
 #: A delivered file the firm changed after the revision read it: nothing is filed (declared in kind.toml).
 DELIVERED_CHANGED = "revise_delivered_changed"
-#: The most of a reviewer's own words one finding carries back to the drafter.
-SAY_MAX = 600
-#: A finding the checker names by any other word is kept as this, never dropped and never a reason to
-#: throw the whole check away (a real matter's check used a word of its own, 2026-12-06).
-UNCLASSIFIED = "unclassified"
+#: The most of a reviewer's own words one finding carries back to the drafter (documents/verdicts.py).
+SAY_MAX = verdicts.SAY_MAX
+#: A finding the checker names by any other word is kept as this (documents/verdicts.py).
+UNCLASSIFIED = verdicts.UNCLASSIFIED
 
 DraftBrief = Callable[..., str]
 CheckBrief = Callable[..., str]
@@ -90,6 +103,22 @@ class Spec:
     counted: bool = False  # result.json states the count of requests asked for and written (code_checks)
     code_check: CodeCheck | None = None  # the kind's own code checks of what it made, beside the general ones
     code_codes: tuple[str, ...] = ()  # every code ``code_check`` may give
+    # The kind's own codes that hold a draft, beside code_checks.HOLD; each also a declared stop of the kind.
+    hold_codes: tuple[str, ...] = ()
+    # What every run of the kind reads, when it is not the matter's whole file (_inputs): a kind whose runs
+    # may see only some of the matter's files (the demand: never one behind the privilege wall).
+    reads: Callable[[Ctx], list[Any]] | None = None
+    # The query a kind's examples are read with, when they are not the matter's whole set: a kind whose firm
+    # keeps examples apart by a choice its job makes (the demand: its variant's library slot). The writer, both
+    # format checks and the briefs all read the same examples.
+    examples_query: Callable[[Ctx], dict[str, Any]] | None = None
+    # The note's opening sentence (companion.LEAD unless the kind says its own).
+    note_lead: str = companion.LEAD
+
+    @property
+    def held(self) -> tuple[str, ...]:
+        """Every code that keeps a draft from being filed: code_checks.HOLD and the kind's own."""
+        return (*code_checks.HOLD, *self.hold_codes)
 
     @property
     def note_codes(self) -> tuple[str, ...]:
@@ -164,6 +193,18 @@ def _readable(ctx: Ctx, doc: dict[str, Any]) -> bytes:
         return b""
 
 
+def _scrubbed(ctx: Ctx, documents: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each made Word file as it is filed: what of ours code can fix (records_contract.file_marks.scrub: the
+    properties python-docx writes, a drawing's name, the role styles' old names) fixed and kept anew; a file
+    with nothing to fix, or one a step may not read whole, is the same reference."""
+    out = []
+    for d in documents:
+        data = _readable(ctx, d) if file_marks.is_office(str(d.get("name", ""))) else b""
+        clean = file_marks.scrub(data) if data else data
+        out.append({**d, **dict(ctx.keep(d["name"], clean))} if clean != data else d)
+    return out
+
+
 def _listed(result: dict[str, Any]) -> list[dict[str, Any]]:
     """result.json's documents, each with a file name that is a string; any other entry names nothing."""
     documents = result.get("documents")
@@ -171,9 +212,7 @@ def _listed(result: dict[str, Any]) -> list[dict[str, Any]]:
     return [d for d in listed if isinstance(d, dict) and isinstance(d.get("file"), str) and d["file"]]
 
 
-def _names(value: Any) -> list[str] | None:
-    """A list of names as given, or None for anything that is not a list (a string is not read letter by letter)."""
-    return [str(x) for x in value] if isinstance(value, list) else None
+_names = verdicts.names
 
 
 def _exhibits(result: dict[str, Any]) -> list[str]:
@@ -188,50 +227,6 @@ def _missing_exhibits(drafted: dict[str, Any]) -> list[dict[str, Any]]:
         {"file": name, "request": None, "code": "exhibit_not_made", "rule": None}
         for name in draft_exhibits.missing(drafted, _exhibits(drafted["result"]))
     ]
-
-
-def _finding(spec: Spec, file: Any, request: Any, raw: Any) -> dict[str, Any] | None:
-    """One finding in its closed form, or None when it is not a finding at all (not an object).
-
-    A code outside the kind's list is kept as unclassified; a broken rule with no number stays a broken
-    rule, named by no number. Either is noted for the attorney, so one odd word never loses the check.
-    """
-    if not isinstance(raw, dict):
-        return None
-    code, rule = raw.get("code"), raw.get("rule")
-    if code not in spec.checker_codes:
-        code = UNCLASSIFIED
-    out = {"file": file, "request": request, "code": code, "rule": rule if type(rule) is int else None}
-    say = raw.get("say")
-    if isinstance(say, str) and say.strip():
-        out["say"] = " ".join(say.split())[:SAY_MAX]  # for the drafter's next brief only; the note never carries it
-    return out
-
-
-def _document_findings(spec: Spec, want: dict[str, Any], got: dict[str, Any]) -> list[dict[str, Any]] | None:
-    """One document's findings, or None when the check left a numbered request of it without a verdict.
-
-    Only a kind whose documents carry numbered requests holds the check to a verdict on each; any other
-    kind's findings are the document's own.
-    """
-    file = want["file"]
-    listed = set(_names(want.get("requests")) or []) if spec.numbered else set()
-    rows = _list(got.get("requests"))
-    # A verdict counts only for a request the document lists: the checker's own words never become a request
-    # the note names.
-    verdicts = {str(r.get("request")): r for r in rows if isinstance(r, dict) and str(r.get("request")) in listed}
-    if not listed <= set(verdicts):
-        return None
-    # A kind with no numbered requests keeps what the checker filed under requests, as the document's own.
-    raws = [(n, f) for n, r in verdicts.items() for f in _list(r.get("findings"))]
-    raws += [(None, f) for r in rows if isinstance(r, dict) and not spec.numbered for f in _list(r.get("findings"))]
-    raws += [(None, f) for f in _list(got.get("document_findings"))]
-    found = [_finding(spec, file, n, f) for n, f in raws]
-    return None if any(f is None for f in found) else [f for f in found if f is not None]
-
-
-def _list(value: Any) -> list[Any]:
-    return value if isinstance(value, list) else []
 
 
 def _unchecked(drafted: dict[str, Any]) -> list[dict[str, Any]]:
@@ -250,21 +245,47 @@ def _rules_text(ctx: Ctx) -> str:
         return ""
 
 
-def _examples_dir(ctx: Ctx) -> Path | None:
-    """The firm's examples folder as the runs read it, or None when the read is refused."""
+def _layout(ctx: Ctx) -> file_marks.Layout | None:
+    """The job's own record of the matter files it laid out (seat_calls ``pull_matter``), or None."""
     try:
-        return Path(str(ctx.read("examples", {"matter": ctx.inputs()["matter"]})["path"]))
+        return file_marks.read_layout(Path(str(ctx.read("matter_files", {"matter": ctx.inputs()["matter"]})["path"])))
+    except Exception:  # noqa: BLE001 - a refused read: no record, so no laid name is held
+        return None
+
+
+def asks_for_library(base: int, examples: int) -> bool:
+    """Whether a job must ask the firm before any paid work: only when it holds neither an accepted base nor a
+    finished example of the kind. An example alone is the firm's own document, and the newest is the base."""
+    return base == 0 and examples == 0
+
+
+def _examples_dir(ctx: Ctx, spec: Spec | None = None) -> Path | None:
+    """The firm's examples folder as the runs read it (the kind's own query where it has one), or None when the
+    read is refused."""
+    try:
+        query = spec.examples_query(ctx) if spec is not None and spec.examples_query else None
+        return Path(str(ctx.read("examples", query or {"matter": ctx.inputs()["matter"]})["path"]))
     except Exception:  # noqa: BLE001 - a refused read: no reference, so no formatting finding
         return None
 
 
-def _example_names(ctx: Ctx) -> list[str]:
-    """The firm's examples by file name, as the briefs list them."""
-    folder = _examples_dir(ctx)
+def _example_names(ctx: Ctx, spec: Spec | None = None) -> list[str]:
+    """The firm's examples by file name, as the briefs list them; where the workspace chose them for the job's
+    attorney (documents/chosen.py), the attorney is named first, so the brief says whose they are."""
+    folder = _examples_dir(ctx, spec)
     try:
-        return sorted(p.name for p in folder.iterdir() if p.suffix.lower() == ".docx") if folder else []
+        names = sorted(p.name for p in folder.iterdir() if p.suffix.lower() == ".docx") if folder else []
     except OSError:
         return []
+    whose = chosen.attorney_words(chosen.read(folder))
+    return [f"chosen for {whose}, their own where they have them and the firm's where not", *names] if whose else names
+
+
+def filed_documents(names: Iterable[str]) -> list[str]:
+    """The files a drafted job files as its documents: its Word files, never a note to the attorney under any
+    name a job has filed one (companion.is_note), which code makes. The format proof scores the same files
+    (workrunner_adapters/format_proof.py)."""
+    return [n for n in names if n.lower().endswith(".docx") and not companion.is_note(n)]
 
 
 def _held(ctx: Ctx, code: str, tried: str, findings: list[dict[str, Any]]) -> Outcome:
@@ -296,6 +317,10 @@ class Job:
             return revise_flow.check(ctx, self.kind_dir, self.spec.exhibits)  # only the changed parts are checked
         return self.steps[step_id](ctx)
 
+    def _reads(self, ctx: Ctx) -> list[Any]:
+        """What every draft and check run reads: the kind's own (Spec.reads), else the matter's whole file."""
+        return self.spec.reads(ctx) if self.spec.reads is not None else _inputs(ctx)
+
     def check_step(self, step_id: str, ctx: Ctx, result: Any) -> CheckVerdict:
         """The runner checks nothing about what an agent read: the independent check run is the check."""
         return CheckVerdict(ok=True)
@@ -303,16 +328,28 @@ class Job:
     # -- the steps --------------------------------------------------------------------------------------
 
     def _library(self, ctx: Ctx) -> Outcome:
-        """Code decides before any paid work: no accepted base, or no accepted example of this kind, asks."""
+        """Code decides before any paid work: a kind with no accepted base and no finished example asks. With
+        examples and no base, the newest example is laid out as the base (the firm's own document, so nobody is
+        asked: workrunner_adapters/seat_calls.py ``op_library``)."""
         held = ctx.read("library", {"matter": ctx.inputs()["matter"]})
         base, examples = int(held.get("base") or 0), int(held.get("examples") or 0)
-        if base == 0 or examples == 0:
+        if asks_for_library(base, examples):
             return Ask("example_needed")
         # Every kind: the examples are the formatting's reference; split evenly on a role, it is SMD's call, unpaid.
-        firm = format_check.firm_uses(format_check.references(_examples_dir(ctx)))
-        if firm.unsettled:
-            return NeedHelp(format_check.UNSETTLED, tried=format_check.unsettled_why(firm)[:300])
+        # Read per kind of set the request names (subkinds.asked): a split in a kind it does not ask for, or
+        # between two kinds, is no split.
+        refs = format_check.references(_examples_dir(ctx, self.spec))
+        for group in subkinds.asked(str(ctx.inputs().get("ask") or ""), refs):
+            firm = format_check.firm_uses(group)
+            if firm.unsettled:
+                return NeedHelp(format_check.UNSETTLED, tried=format_check.unsettled_why(firm)[:300])
         return Done({"base": base, "examples": examples})
+
+    def _references(self, ctx: Ctx) -> reference.References:
+        """The firm's examples as laid out for the job, answered per document (reference.py)."""
+        return reference.References(
+            format_check.references(_examples_dir(ctx, self.spec)), format_strict.held(self.kind_dir)
+        )
 
     def _answers(self, ctx: Ctx) -> dict[str, str]:
         """The firm's answers to the kind's questions it has answered."""
@@ -326,13 +363,15 @@ class Job:
         findings: list[dict[str, Any]] | None = None,
         earlier: list[dict[str, Any]] | None = None,
     ) -> Outcome:
-        named = {"examples": _example_names(ctx)}
+        named = {"examples": _example_names(ctx, self.spec)}
         brief = self.spec.draft_brief(
             ask=ctx.inputs()["ask"], answers=self._answers(ctx), findings=findings or [], **named
         )
         second = ctx.second_note()  # the second agent's note, while its clearance is the step's newest
-        brief = second_look.with_note(brief, second)
-        reads = _inputs(ctx)
+        brief = with_voice(
+            second_look.with_note(brief, second), _examples_dir(ctx, self.spec)
+        )  # whose voice (voice_note.py)
+        reads = self._reads(ctx)
         if findings:
             docs = ctx.result_of("draft")["documents"] if earlier is None else earlier
             reads += [_kept(doc, f"earlier/{doc['name']}") for doc in docs]
@@ -377,8 +416,7 @@ class Job:
         # Filed: the Word files result.json lists. A file it leaves out is never filed unchecked, a file named
         # as code's own note is code's to make, never the drafter's, and an exhibit is cut by code from the
         # pages result.json names (discovery/exhibits.py): a PDF the run left is never filed, only named.
-        listed = {d["file"] for d in _listed(result) if d["file"].lower().endswith(".docx")}
-        wanted = listed - {companion.NAME}
+        wanted = set(filed_documents(d["file"] for d in _listed(result)))
         left = {str(f.get("name")) for f in reply["files"]}
         if any(name not in left for name in wanted):
             return NeedHelp("work_failed", tried="listed_not_made")  # saved under another name: never one short
@@ -388,10 +426,15 @@ class Job:
         docs = [f for f in reply["files"] if f.get("name") in wanted]
         # Code writes the firm's formatting by role, from its examples, before any check reads the draft:
         # formatting is code's (format_apply.py), never the drafter's to copy.
-        examples = format_check.references(_examples_dir(ctx))
-        copied = self.kind_dir.name in format_strict.KINDS
-        docs = format_apply.documents(docs, lambda d: _readable(ctx, d), ctx.keep, examples, MAX_KEPT_BYTES, copied)
+        refs = self._references(ctx)  # the one answer the writer and both checks take (reference.py)
+        docs = format_apply.documents(docs, lambda d: _readable(ctx, d), ctx.keep, refs, MAX_KEPT_BYTES)
         out = {"result": result, "documents": docs, "usage_micros": reply.get("usage_micros", 0)}
+        choice = chosen.read(_examples_dir(ctx, self.spec))
+        if choice:  # whose examples and rules, and each file's tier, as the workspace chose them
+            out["examples_choice"] = choice
+        fallback = reference.fallbacks(docs, lambda d: _readable(ctx, d), refs)
+        if fallback:  # a document with no example of its own kind of set: the format check's alone
+            out["format_fallback"] = fallback
         if self.spec.exhibits:
             out["unfiled_pdfs"] = sorted({n for n in left | set(refused) if n.lower().endswith(".pdf")})
         return Done(out)
@@ -402,10 +445,10 @@ class Job:
         Refused as unreadable: no check.json, a finding that is not an object, or a document of result.json
         with a numbered request that has no verdict.
         """
-        reads = [*_inputs(ctx), *(_kept(d, f"draft/{d['name']}") for d in drafted["documents"])]
+        reads = [*self._reads(ctx), *(_kept(d, f"draft/{d['name']}") for d in drafted["documents"])]
         wanted = _listed(drafted["result"])
-        named = {"examples": _example_names(ctx)}
-        brief = self.spec.check_brief(documents=wanted, **named)
+        named = {"examples": _example_names(ctx, self.spec)}
+        brief = with_voice(self.spec.check_brief(documents=wanted, **named), _examples_dir(ctx, self.spec))
         reply = ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S)
         verdict = _json_file(ctx, reply, "check.json") if reply.get("ok") else None
         if verdict is None or not isinstance(verdict.get("documents"), list):
@@ -418,7 +461,7 @@ class Job:
         for want in wanted:
             if want["file"] not in got:
                 return None  # a listed document the check never covered: not clean, unchecked
-            one = _document_findings(self.spec, want, got[want["file"]])
+            one = verdicts.document_findings(self.spec.checker_codes, self.spec.numbered, want, got[want["file"]])
             if one is None:
                 return None
             findings += one
@@ -429,14 +472,15 @@ class Job:
         found = _missing_exhibits(drafted) if self.spec.exhibits else []
         found += [dict(f) for f in drafted.get("exhibit_findings") or []]  # noted, never held
         found += code_checks.markup_findings(drafted["documents"], lambda d: _readable(ctx, d))
-        found += code_checks.id_findings(drafted["documents"], lambda d: _readable(ctx, d))
+        ids = code_checks.id_findings(drafted["documents"], lambda d: _readable(ctx, d))
+        said = frozenset(f["file"] for f in ids)
+        found += code_checks.mark_findings(drafted["documents"], lambda d: _readable(ctx, d), _layout(ctx), said)
+        found += ids
         if self.spec.counted:
             found += code_checks.count_findings(_listed(drafted["result"]))
-        # Every kind's Word files keep the firm's spacing and underline by role (format_check).
-        examples = format_check.references(_examples_dir(ctx))
-        found += format_check.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
-        if self.kind_dir.name in format_strict.KINDS:  # and strict.py's rule, proven on the firm's own sets
-            found += format_strict.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
+        # Every kind's Word files keep the firm's spacing and underline by role (format_check), and a held kind's
+        # strict.py's rule, each against the reference the writer wrote it to (reference.py).
+        found += reference.findings(drafted["documents"], lambda d: _readable(ctx, d), self._references(ctx))
         if self.spec.code_check is not None:
             said = (ctx.inputs()["ask"], self._answers(ctx))
             found += self.spec.code_check(
@@ -459,29 +503,40 @@ class Job:
         """
         # The checker's findings are advice; code's own HOLD findings keep the draft from being filed.
         own = self._code(ctx, drafted)
-        holds = [f for f in own if f["code"] in code_checks.HOLD]
+        holds = [f for f in own if f["code"] in self.spec.held]
         if holds and hold_round:
             fixed = self._draft(ctx, "holdfix", holds, earlier=drafted["documents"])
             if not isinstance(fixed, Done):
                 return fixed
             # The checker's advice stands; code's own findings are its findings on the revised documents.
             kept = [f for f in noted if f not in own]
-            again = kept + [f for f in self._code(ctx, fixed.result) if f["code"] not in code_checks.HOLD]
+            again = kept + [f for f in self._code(ctx, fixed.result) if f["code"] not in self.spec.held]
             return self._filed_with_note(ctx, {**fixed.result, "revised": True}, first, again, hold_round=False)
-        # What code noted about the exhibits it cut is for the attorney only (discovery/exhibits.py NOTE_ONLY).
-        noted = [*noted, *(dict(f) for f in drafted.get("exhibit_notes") or [])]
+        # What code noted about the exhibits it cut is for the attorney only (discovery/exhibits.py NOTE_ONLY), as
+        # is what a kind's own code noted of what it filled in (code_notes: the demand's blank record fields).
+        notes_of_code = [*(drafted.get("exhibit_notes") or []), *(drafted.get("code_notes") or [])]
+        noted = [*noted, *(dict(f) for f in notes_of_code)]
         if holds:
             codes = sorted({f["code"] for f in holds})
-            stops = ("markup_in_text", "internal_id_in_text", "placeholder_in_paper", format_check.CODE)
+            stops = (
+                "markup_in_text",
+                "internal_id_in_text",
+                file_marks.CODE,
+                "placeholder_in_paper",
+                format_check.CODE,
+                *self.spec.hold_codes,
+            )
             stop = next((c for c in stops if c in codes), "draft_check_failed")
             return _held(ctx, stop, f"{len(holds)} findings: {', '.join(codes)}", first or holds)
         made = {d["name"] for d in drafted["documents"]}
         noted = [{**f, "file": f["file"] if f.get("file") in made else None} for f in noted]
-        done = {**drafted, "findings": first, "noted": noted}
+        done = {**drafted, "documents": _scrubbed(ctx, drafted["documents"]), "findings": first, "noted": noted}
         if not noted:
             return Done(done)
-        data = companion.docx(noted, self.notes, companion.rules_of(_rules_text(ctx)))
-        done["documents"] = [*drafted["documents"], dict(ctx.keep(companion.NAME, data))]
+        data = file_marks.scrub(
+            companion.docx(noted, self.notes, companion.rules_of(_rules_text(ctx)), self.spec.note_lead)
+        )
+        done["documents"] = [*done["documents"], dict(ctx.keep(companion.NAME, data))]
         return Done(done)
 
     def _check(self, ctx: Ctx) -> Outcome:

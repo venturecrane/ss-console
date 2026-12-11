@@ -19,6 +19,7 @@ import hmac
 import importlib.util
 import json
 import sys
+import time
 from pathlib import Path
 from textwrap import dedent
 from types import SimpleNamespace
@@ -464,7 +465,12 @@ def _sign(raw_body: bytes, secret: str = _SIGNING_SECRET, timestamp: str | None 
 
 def _signed_kwargs(payload: dict, *, session_id: str = "sess", event_id: str = "evt-1") -> dict:
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    headers = {"X-Webhook-Signature": _sign(raw), "X-Webhook-Id": event_id}
+    timestamp = str(int(time.time()))
+    headers = {
+        "X-Webhook-Signature-V2": _sign(raw, timestamp=timestamp),
+        "X-Webhook-Timestamp": timestamp,
+        "X-Webhook-Id": event_id,
+    }
     return {"payload": payload, "raw_body": raw, "headers": headers, "session_id": session_id}
 
 
@@ -812,7 +818,11 @@ def test_router_drops_an_unverified_untriggered_delivery(tmp_path, monkeypatch) 
     assert inbound.PENDING.size("r-sess") == 0
     # A bad signature is dropped too.
     forged = dict(signed)
-    forged["headers"] = {"X-Webhook-Signature": "deadbeef", "X-Webhook-Id": "r-2"}
+    forged["headers"] = {
+        "X-Webhook-Signature-V2": "deadbeef",
+        "X-Webhook-Timestamp": str(int(time.time())),
+        "X-Webhook-Id": "r-2",
+    }
     assert mod.on_pre_gateway_dispatch(**forged) == {"action": "skip"}
 
 

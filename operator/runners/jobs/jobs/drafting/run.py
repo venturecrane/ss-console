@@ -59,7 +59,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .. import firm_wording, limits as limits_mod, paid, proof_mode, request_additions, request_size, stop_request
-from ..filing import EXIT_PRE_FLAG, EXIT_SEND_UNKNOWN
+from ..filing import EXIT_MARKED, EXIT_PRE_FLAG, EXIT_SEND_UNKNOWN
 from ..demand import deliver, preflight, pull, summarize, transcribe
 from ..demand.firm import DemandFirm
 from operator_connector_sdk.library import readers
@@ -68,6 +68,7 @@ from ..attorneys.seat import roster_for
 from ..matter import store as page_store_mod
 from ..proof import readback as readback_mod, review as proof_review
 from . import (
+    attorney_voice,
     caption as caption_mod,
     caption_stage,
     compose,
@@ -455,6 +456,8 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
         # reads the folder, so neither is a short read-back (review 2026-12-04).
         if rec["exit"] == EXIT_SEND_UNKNOWN:
             raise DraftingFailed(f"filing_send_unknown: {deliver.unresolved(rec['exit'])}")
+        if rec["exit"] == EXIT_MARKED:  # a mark of ours left in a Word file: nothing was filed (filing.marked)
+            raise DraftingFailed(deliver.marked_reason(rec))
         if rec["exit"] == EXIT_PRE_FLAG:
             raise DraftingFailed(f"filing_record_predates: {deliver.unresolved(rec['exit'])}")
         if rec["exit"] != 0:
@@ -570,6 +573,8 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
         self._close_request()
         if self.cls in COURT_CLASSES:
             self._stage("caption", self._caption)
+        # Behind the door: a request naming another attorney takes that attorney's rules (attorney_voice.py).
+        attorney_voice.refreeze_for_named(self, self._state())
         firm_wording.refresh(self.data, self._state())  # a rule recorded since the job froze, before it drafts
         self._finish(digest)
         return self._file()

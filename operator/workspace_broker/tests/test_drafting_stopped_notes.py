@@ -181,7 +181,7 @@ def test_other_lanes_are_untouched() -> None:
     assert stop_note.SILENT_KINDS == {"drafting_job", "litigation_job"}
     # The hand-over's reply is code's too (handover_return.py); it has no stops to be silent about.
     assert reply_text.CODE_SENT_KINDS == {"drafting_job", "handover_job"}
-    for kind in ("demand_job", "medchron_job", "casefile_job"):
+    for kind in ("demand_job", "medchron_job"):
         assert stop_note.stop_class(kind, {"state": "held", "reason": "x"}) is None
 
 

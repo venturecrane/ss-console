@@ -48,7 +48,6 @@ from bin.lib import console_d1, msgraph_channel, seam_pull, transient_http
 from bin.lib import work_health as wh
 from bin.lib import work_health_auth as auth
 from bin.lib import work_health_boot as boot
-from bin.lib import work_health_casefile as casefile_wh
 from bin.lib import work_health_keeper as keeper_wh
 from bin.lib import work_health_mail as mail
 from bin.lib import work_health_owed as owed_wh
@@ -57,6 +56,7 @@ from bin.lib import work_health_proof as proof_wh
 from bin.lib import work_health_runs as runs_wh
 from bin.lib import work_health_sources as src
 from bin.lib import work_health_waiting as waiting
+from bin.lib import work_health_workspace_disk as disk_wh
 from bin.lib import seat_config, seat_dirs
 
 EXIT_OK = 0
@@ -338,7 +338,6 @@ def _operator_items(
     # One job, one line: a hold that is about a job already listed is said on
     # that job's line, not again as a silent run (triage, 2026-11-04).
     listed_jobs = frozenset(it.job for it in items if it.job)
-    items += casefile_wh.casefile_schedule_items(slug, rows, now)
     items += keeper_wh.keeper_items(slug, rows, now, config)
     items += page_store_wh.page_store_items(slug, rows, cfg, now)
     if has_smokeball:
@@ -510,7 +509,9 @@ def _parser() -> argparse.ArgumentParser:
         "--pages-only", action="store_true", help="send the urgent pages but not the digest (deliberate proofs)"
     )
     ap.add_argument(
-        "--machines", action="store_true", help="also count each seat's started Fly machines (needs a Fly credential)"
+        "--machines",
+        action="store_true",
+        help="also count each seat's started Fly machines and read each ops workspace's disk (needs a Fly credential)",
     )
     ap.add_argument("--runs", action="store_true", help="print how many chronology runs needed nobody; send nothing")
     ap.add_argument(
@@ -575,6 +576,8 @@ def _evaluate_all(
             gaps[slug] = seat_gaps
         if machines:
             _machine_check(slug, now, items, gaps)
+    if machines:
+        disk_wh.check(CUSTOMERS.parents[1], now, items, gaps)
     return items, gaps, resolved
 
 

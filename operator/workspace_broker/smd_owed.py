@@ -54,6 +54,7 @@ import logging
 import re
 import sqlite3
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -239,12 +240,14 @@ def record(
                     reason = ""  # SMD already has this email by hand
                 if not page and not reason:
                     return False
+                # One clock read: the row's opening and its hand-over deadline are the same instant.
+                opened = datetime.now(timezone.utc)
                 conn.execute(
                     "INSERT INTO smd_owed (id, created_at, kind, request_ref, document_class, matter_number, "
                     "refusal_code, detail, envelope_json, taker, reason, deadline_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                     (
                         owed_id,
-                        _iso_utc(),
+                        handover.stamp(opened),
                         kind,
                         request_ref,
                         _text(fields.get("document_class")),
@@ -252,7 +255,7 @@ def record(
                         _text(fields.get("refusal_code")),
                         str(detail or "")[:DETAIL_MAX],
                         json.dumps(fields["envelope"], sort_keys=True) if "envelope" in fields else None,
-                        *handover.row_values(reason),
+                        *handover.row_values(reason, opened),
                     ),
                 )
         finally:

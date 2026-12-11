@@ -14,8 +14,6 @@ itself makes, with the arguments it makes it with:
   them (each lane's own file names);
 * ``litigation``: ``litigation.deliver.file_workbook``, the list and then its
   per-case copy under its own record (``litigation/bookstages.py``);
-* ``casefile``: the same call, a matter's File Status into its matter and the
-  caseload workbook into the library matter (``casefile/deliver.py``);
 * ``revise``: ``drafting.revise.versions.file_versions``;
 * ``library``: ``library_setup.file.file_library`` through ``WriteLimited``.
 
@@ -342,23 +340,6 @@ def litigation(root: Path, ending: str, _mp: Any) -> Scene:
     )
 
 
-def casefile(root: Path, ending: str, _mp: Any) -> Scene:
-    return _standing(
-        root,
-        ending,
-        [
-            (MATTER, "File Status", "File Status 2099-EX-0001 2026-11-13.pdf", b"%PDF file status", "delivery.json"),
-            (
-                LIB,
-                "Case File Manager",
-                "Case File Manager 2026-11-13 (Operator 0000d4).xlsx",
-                b"PK caseload",
-                "wb.json",
-            ),
-        ],
-    )
-
-
 # ---- new versions by id, and the library -------------------------------------------------
 def revise(root: Path, ending: str, _mp: Any) -> Scene:
     from jobs.drafting.revise import versions
@@ -417,7 +398,6 @@ LANES: dict[str, Callable[[Path, str, Any], Scene]] = {
     "demand": demand,
     "drafting": drafting,
     "litigation": litigation,
-    "casefile": casefile,
     "revise": revise,
     "library": library,
 }

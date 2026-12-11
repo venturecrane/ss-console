@@ -4,7 +4,7 @@ Default command (each flag read from ``claude --help``; no prompt is run on a
 machine that holds no client papers):
 
 - ``-p`` with the task on stdin, ``--output-format json`` for the result and
-  its reported cost, ``--max-budget-usd`` from the task's limit.
+  its reported cost, ``--max-budget-usd`` from the run's own spending bound (``budget_usd``).
 - ``--tools Read,Glob,Grep,Write,Edit,Bash``: the only built-in tools that exist
   for the run; no web tools, no agents.
 - ``--allowedTools``: what runs without asking. Read, Glob and Grep; Write and
@@ -63,6 +63,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, cast
 
+from workspace_broker.model_call import KEY_ENV
 from workrunner.ports.worker import WorkerReply, WorkTask
 from workrunner_adapters.accounts import METERED, SUBSCRIPTION, UNKNOWN, Accounts, WallAccounts
 
@@ -125,12 +126,31 @@ def bash_rules(offline: str = OFFLINE) -> list[str]:
     return plain + [f"Bash({offline} {program} *)" for program in BASH_OFFLINE]
 
 
+#: The credentials that bill a metered key: never in an unmetered run's environment. The API key's name has its
+#: one home in the broker's model call (stdlib only, in this tree on every workspace).
+METERED_KEYS = (KEY_ENV, "ANTHROPIC_AUTH_TOKEN")
+
+
+def unmetered_env(env: dict[str, str] | None) -> dict[str, str]:
+    """``env`` (the caller's own when None) without a metered key: the agent can only run on the subscription."""
+    return {k: v for k, v in (os.environ if env is None else env).items() if k not in METERED_KEYS}
+
+
+def budget_usd(task: WorkTask, most: float | None = None) -> float:
+    """The dollar budget every command that takes one is given: the run's own spending bound
+    (``limits.budget_micros``, the step's ceiling), never the runner's reservation, which is 0 for an unmetered
+    worker. A task from before the bound existed carries only the reservation. ``most``: a wrapper's ceiling."""
+    limits = task["limits"]
+    budget = max(int(limits.get("budget_micros", limits["max_cost_micros"])), 0) / 1_000_000
+    return min(budget, most) if most is not None else budget
+
+
 def default_command(task: WorkTask) -> list[str]:
     """The agent as the caller's own user. Write and Edit are fenced to the out folder; what an allowed
     program writes is fenced only by the unix user, so a client run uses ``WalledWorker``."""
     out = task["out_dir"]
     allowed = ["Read", "Glob", "Grep", f"Write(/{out}/**)", f"Edit(/{out}/**)", *bash_rules()]
-    budget = max(task["limits"]["max_cost_micros"], 0) / 1_000_000
+    budget = budget_usd(task)
     return [
         *PROGRAM,
         "--output-format",
@@ -158,7 +178,7 @@ def metered_walled_command(task: WorkTask) -> list[str]:
     """The command line of the wrapper an image from before 2026-12-07 installed: the agent on the client's
     metered key (handed through sudo), under the dollar budget the runner reserved. Used only while that is
     the installed wrapper (``WalledWorker``); it goes with the image."""
-    budget = min(max(task["limits"]["max_cost_micros"], 0) / 1_000_000, WALLED_MAX_USD)
+    budget = budget_usd(task, WALLED_MAX_USD)
     return [*WALLED_AGENT, task["inputs_dir"], task["out_dir"], f"{budget:.2f}", str(task["limits"]["timeout_s"])]
 
 
@@ -225,6 +245,14 @@ class CliWorker:
         #: A monotonic time no run may outlive (the claim's wall, less the time to deliver), or None.
         self.deadline = deadline
 
+    @property
+    def metered(self) -> bool:
+        """Whether its runs bill a metered key. The default agent runs on the Claude subscription it is logged
+        in to, with no API key in its environment (``unmetered_env``), so its runs are settled at 0 metered and
+        the ledger never records their notional dollars as spent (2026-12-10). A command given as written may
+        bill anything: counted metered."""
+        return self.command is not None
+
     def argv(self, task: WorkTask, account: str | None = None) -> Sequence[str]:
         """The command line: given an account, the shim pins it through the environment (``Accounts.env``)."""
         return self.command if self.command is not None else self.builder(task)
@@ -279,6 +307,8 @@ class CliWorker:
         """One run of the program: its reply, and what it said (the limit message, when it hit one)."""
         wait = task["limits"]["timeout_s"] + self.grace_s
         env = self.accounts.env(account) if self.accounts is not None and account is not None else None
+        if not self.metered:
+            env = unmetered_env(env)
         with tempfile.TemporaryDirectory(prefix="work-scratch-") as scratch:
             code, stdout = _execute(self.argv(task, account), prompt(task, self.offline), scratch, wait, env)
         report = _report(stdout)

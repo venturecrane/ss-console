@@ -1,0 +1,32 @@
+You are grouping the records files of a medical chronology by provider, so each provider's records become one
+exhibit. Read inputs/groups_in.json:
+- files: each records file: its name ("file"), the provider code read for it ("provider_now"), and the text of
+  up to two of its cited pages (a page that had no text layer shows its transcription);
+- firm_exhibit_lists: the firm's own exhibit lists, from its finished chronologies;
+- group_level: "system" or "facility", the level code counted from every one of those lists. At system level,
+  one exhibit per health system (its hospitals, clinics and imaging together); at facility level, one per
+  facility. Group at this level;
+- client: the client's names. A provider name never holds any of them.
+
+Write one file, {out_dir}/groups.json, and nothing else, with the Write tool, at exactly that full path (never
+through Bash: cat, echo, tee or a redirect is refused):
+{"groups": [{"name": "...", "files": [{"file": "...", "printed_name": "...",
+  "evidence": [{"page": 1, "text": "...", "kind": "letterhead | address | npi | physician | name"}]}]}]}
+
+Rules:
+- Every file of files.json is in exactly one group. A file that is its own provider is a group of one.
+- name: the provider as the firm would title its exhibit: the facility (or the system, at system level) exactly as
+  a page of one of the group's files prints it (code refuses a name no page prints; never take it from a
+  file's name), never a clinician alone, never a form's title (an authorization, a release of information, a
+  request for records, a subpoena, a HIPAA form), never the client's name.
+- printed_name: the provider exactly as that file's pages print it.
+- evidence: for each file of a group of two or more, what you saw that makes it this provider: the page number
+  and the exact text printed on that page, copied character for character (a letterhead, an address, an NPI, a
+  treating physician, or the name spelled out where another file prints only its initials). Code checks every
+  string against that page and refuses a group whose evidence is not printed there.
+- A phone number alone does not join two facilities: a health system's main line is printed by all of its
+  facilities. Join them only on a letterhead, an address, an NPI or a treating physician, or at system level
+  on the system's name printed on both.
+- Files that provider_now already puts together stay together unless their pages print two different providers:
+  then give, for each part, the evidence of its own provider.
+- When you are not sure two files are one provider, keep them apart.
