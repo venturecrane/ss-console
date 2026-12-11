@@ -50,7 +50,7 @@ filed (`compose_check.py`):
 - Past Treatment History (one row per provider: first to last date, visits, exhibits) and the Exhibit List (one
   row per exhibit, its title after the number) are exactly code's rows. There is one exhibit per provider, its
   whole records in date order, numbered by the provider's first date and titled `Exhibit N - <Provider> -
-  MM-DD-YYYY - MM-DD-YYYY (<Record Type>)` (one date for a provider seen on one day), as the old route made
+MM-DD-YYYY - MM-DD-YYYY (<Record Type>)` (one date for a provider seen on one day), as the old route made
   them (`records_contract/exhibits.py`, one copy for both). Which provider each file is, is decided in the
   `group` step (`packs/law_ca/chronology/provider_groups.py`): code's first pass (the old route's naming,
   `records_contract/providers.py`, and the merges `provider_merge.py` can check from the pages), then one
