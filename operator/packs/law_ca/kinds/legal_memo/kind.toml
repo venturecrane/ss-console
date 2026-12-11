@@ -51,6 +51,9 @@ text = "After a second look sent the run back with a note, the new run named few
 [stops.markup_in_text]
 text = "After its revisions a document still shows Word markup as visible text, so it was not filed."
 
+[stops.internal_mark_in_file]
+text = "After its revisions a Word file still carries a mark of ours (our name, our domain, our tools or an internal id) in its text, a header, a field or the name of a style, shape or bookmark, so it was not filed."
+
 [stops.format_role_ambiguous]
 text = "The firm's finished examples split evenly on how one kind of paragraph is spaced or whether its headings are underlined, so nothing was drafted or spent: the hold names the kind of paragraph."
 

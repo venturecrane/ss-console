@@ -17,8 +17,9 @@ covered here:
   False, gateway callers suppress the warning with ``quiet_mode=True``), so a
   check that could not fail on that exact input would measure nothing.
 
-Hermes is not installed in this environment, so ``toolsets``,
-``hermes_cli.tools_config`` and ``model_tools`` are faked — but faked
+Hermes is not installed in this environment, so ``tools.toolsets`` and
+``tools.schemas`` (``toolsets``, ``hermes_cli.tools_config`` and
+``model_tools`` before v1.0) are faked — but faked
 FAITHFULLY, reproducing the three behaviors measured against the pinned ref
 (v2026.7.1@7c1a029) with a real hermes checkout:
 
@@ -79,7 +80,7 @@ def hermes(monkeypatch):
     """
     toolsets_state = dict(_HERMES_TOOLSETS)
 
-    toolsets_mod = types.ModuleType("toolsets")
+    toolsets_mod = types.ModuleType("tools.toolsets")
 
     def resolve_toolset(name: str) -> list[str]:
         # Hermes returns [] for an unknown name — the whole silent-failure mode.
@@ -93,8 +94,6 @@ def hermes(monkeypatch):
     toolsets_mod.create_custom_toolset = create_custom_toolset  # type: ignore[attr-defined]
     toolsets_mod.TOOLSETS = toolsets_state  # type: ignore[attr-defined]
 
-    tools_config_mod = types.ModuleType("hermes_cli.tools_config")
-
     def _get_platform_tools(config, platform, include_default_mcp_servers=True):
         """Mirror the branch that matters: an explicit list is used as given —
         including names Hermes does not know (``explicit_passthrough``,
@@ -105,9 +104,9 @@ def hermes(monkeypatch):
             return {str(t) for t in explicit}
         return {_WEBHOOK_DEFAULT_TOOLSET}
 
-    tools_config_mod._get_platform_tools = _get_platform_tools  # type: ignore[attr-defined]
+    toolsets_mod._get_platform_tools = _get_platform_tools  # type: ignore[attr-defined]
 
-    model_tools_mod = types.ModuleType("model_tools")
+    model_tools_mod = types.ModuleType("tools.schemas")
 
     def get_tool_definitions(
         enabled_toolsets=None, disabled_toolsets=None, quiet_mode=False, **_kw
@@ -124,11 +123,8 @@ def hermes(monkeypatch):
 
     model_tools_mod.get_tool_definitions = get_tool_definitions  # type: ignore[attr-defined]
 
-    parent = sys.modules.get("hermes_cli") or types.ModuleType("hermes_cli")
-    monkeypatch.setitem(sys.modules, "hermes_cli", parent)
-    monkeypatch.setitem(sys.modules, "hermes_cli.tools_config", tools_config_mod)
-    monkeypatch.setitem(sys.modules, "toolsets", toolsets_mod)
-    monkeypatch.setitem(sys.modules, "model_tools", model_tools_mod)
+    monkeypatch.setitem(sys.modules, "tools.toolsets", toolsets_mod)
+    monkeypatch.setitem(sys.modules, "tools.schemas", model_tools_mod)
     return toolsets_state
 
 

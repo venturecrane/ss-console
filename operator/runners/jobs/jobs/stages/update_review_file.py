@@ -70,7 +70,7 @@ def _restore(sr: StageRun, m: dict[str, Any]) -> bool:
 
 def _manifest(sr: StageRun, out: Path, doc: Path, folder_name: str) -> list[dict[str, Any]]:
     """A review never sent: its manifest, written, and its bytes kept by sha."""
-    data = doc.read_bytes()
+    data = filing.ready_file(doc)  # a Word file with no mark of ours
     sha = hashlib.sha256(data).hexdigest()
     manifest = [{"name": doc.name, "folder": folder_name, "local_path": str(doc), "sha256": sha, "bytes": len(data)}]
     (out / "upload_manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")

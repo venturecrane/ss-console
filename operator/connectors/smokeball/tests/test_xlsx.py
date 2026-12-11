@@ -291,3 +291,21 @@ def test_a_spreadsheet_is_never_staged_as_an_invoice(monkeypatch) -> None:
     assert out["status"] == "refused"
     assert "spreadsheet" in out["reason"]
     assert consumed == [], "the resolution must not be spent on a refused spreadsheet"
+
+
+def test_a_workbook_we_build_carries_no_mark_of_ours_and_is_still_known_as_ours() -> None:
+    """The creator stamp named us ("SMD Operator") in every workbook filed for the firm; now it is a neutral
+    stamp (records_contract.file_marks), still read as the Operator's own, and so is the old one."""
+    from records_contract import file_marks
+
+    from smokeball_connector.xlsx_io import LEGACY_OPERATOR_CREATOR, xlsx_creator
+
+    blob = build_workbook(normalize_sheets(_SHEETS))
+    assert [m.line() for m in file_marks.marks_in(blob)] == []
+    assert extract_text_ex(blob, file_name="ours.xlsx", file_extension="xlsx").method == METHOD_XLSX_OPERATOR
+    wb = openpyxl.load_workbook(io.BytesIO(blob))
+    wb.properties.creator = LEGACY_OPERATOR_CREATOR
+    buf = io.BytesIO()
+    wb.save(buf)
+    assert xlsx_creator(buf.getvalue()) == LEGACY_OPERATOR_CREATOR
+    assert extract_text_ex(buf.getvalue(), file_name="ours.xlsx", file_extension="xlsx").method == METHOD_XLSX_OPERATOR

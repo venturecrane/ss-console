@@ -47,6 +47,8 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from records_contract import file_marks
+
 from packs.law_ca.discovery import companion
 from packs.law_ca.discovery import exhibits as draft_exhibits
 from packs.law_ca.documents import (
@@ -174,6 +176,18 @@ def _readable(ctx: Ctx, doc: dict[str, Any]) -> bytes:
         return b""
 
 
+def _scrubbed(ctx: Ctx, documents: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each made Word file as it is filed: what of ours code can fix (records_contract.file_marks.scrub: the
+    properties python-docx writes, a drawing's name, the role styles' old names) fixed and kept anew; a file
+    with nothing to fix, or one a step may not read whole, is the same reference."""
+    out = []
+    for d in documents:
+        data = _readable(ctx, d) if file_marks.is_office(str(d.get("name", ""))) else b""
+        clean = file_marks.scrub(data) if data else data
+        out.append({**d, **dict(ctx.keep(d["name"], clean))} if clean != data else d)
+    return out
+
+
 def _listed(result: dict[str, Any]) -> list[dict[str, Any]]:
     """result.json's documents, each with a file name that is a string; any other entry names nothing."""
     documents = result.get("documents")
@@ -258,6 +272,14 @@ def _rules_text(ctx: Ctx) -> str:
         return Path(str(found["path"])).read_text(encoding="utf-8")
     except Exception:  # noqa: BLE001 - a refused read or an unreadable file: the note gives the rule's number alone
         return ""
+
+
+def _layout(ctx: Ctx) -> file_marks.Layout | None:
+    """The job's own record of the matter files it laid out (seat_calls ``pull_matter``), or None."""
+    try:
+        return file_marks.read_layout(Path(str(ctx.read("matter_files", {"matter": ctx.inputs()["matter"]})["path"])))
+    except Exception:  # noqa: BLE001 - a refused read: no record, so no laid name is held
+        return None
 
 
 def _examples_dir(ctx: Ctx) -> Path | None:
@@ -461,7 +483,10 @@ class Job:
         found = _missing_exhibits(drafted) if self.spec.exhibits else []
         found += [dict(f) for f in drafted.get("exhibit_findings") or []]  # noted, never held
         found += code_checks.markup_findings(drafted["documents"], lambda d: _readable(ctx, d))
-        found += code_checks.id_findings(drafted["documents"], lambda d: _readable(ctx, d))
+        ids = code_checks.id_findings(drafted["documents"], lambda d: _readable(ctx, d))
+        said = frozenset(f["file"] for f in ids)
+        found += code_checks.mark_findings(drafted["documents"], lambda d: _readable(ctx, d), _layout(ctx), said)
+        found += ids
         if self.spec.counted:
             found += code_checks.count_findings(_listed(drafted["result"]))
         # Every kind's Word files keep the firm's spacing and underline by role (format_check), and a held kind's
@@ -502,16 +527,22 @@ class Job:
         noted = [*noted, *(dict(f) for f in drafted.get("exhibit_notes") or [])]
         if holds:
             codes = sorted({f["code"] for f in holds})
-            stops = ("markup_in_text", "internal_id_in_text", "placeholder_in_paper", format_check.CODE)
+            stops = (
+                "markup_in_text",
+                "internal_id_in_text",
+                file_marks.CODE,
+                "placeholder_in_paper",
+                format_check.CODE,
+            )
             stop = next((c for c in stops if c in codes), "draft_check_failed")
             return _held(ctx, stop, f"{len(holds)} findings: {', '.join(codes)}", first or holds)
         made = {d["name"] for d in drafted["documents"]}
         noted = [{**f, "file": f["file"] if f.get("file") in made else None} for f in noted]
-        done = {**drafted, "findings": first, "noted": noted}
+        done = {**drafted, "documents": _scrubbed(ctx, drafted["documents"]), "findings": first, "noted": noted}
         if not noted:
             return Done(done)
-        data = companion.docx(noted, self.notes, companion.rules_of(_rules_text(ctx)))
-        done["documents"] = [*drafted["documents"], dict(ctx.keep(companion.NAME, data))]
+        data = file_marks.scrub(companion.docx(noted, self.notes, companion.rules_of(_rules_text(ctx))))
+        done["documents"] = [*done["documents"], dict(ctx.keep(companion.NAME, data))]
         return Done(done)
 
     def _check(self, ctx: Ctx) -> Outcome:

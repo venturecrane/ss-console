@@ -1,57 +1,57 @@
-"""Remove the empty sessions that skipped scheduled checks leave behind (captain-mark, 2026-11-10).
+"""Delete the empty sessions that skipped scheduled checks leave behind (captain-mark, 2026-11-10).
 
 WHY. A seat's routines are Hermes cron jobs, and several fire every fifteen
 minutes only to ask whether anything is due (the couples gate,
 ``shared/couples_gate.py``). When nothing is due their pre_run prints
 ``wakeAgent=false`` and the scheduler skips the agent, so no model is called.
-But the gateway admits a session for every fire BEFORE the gate runs
-(``gateway/session_cron.py`` ``_create`` at the pinned Hermes), and a skipped
-fire never ends it. Each one stays OPEN with no messages and leaves its local
-creation policy in ``state_meta`` (``gateway.local_policy.v1:<id>``, about
-14.5 KB: it carries the whole cron job), a ``gateway_routing`` row and a
-terminal admission row.
+The gateway still admits a session for every fire before the gate runs. Each
+one keeps a local creation policy in ``state_meta``
+(``gateway.local_policy.v1:<id>``, about 14.5 KB on captain-mark: it carries the
+whole cron job), a ``gateway_routing`` row and a terminal admission row.
 
-Measured on captain-mark 2026-11-10 (read-only): 9,477 cron sessions, 9,412 of
-them open, empty and over an hour old; 9,458 policy records holding 137 MB of a
-195 MB ``state.db``; 9,461 routing rows. Hermes' own housekeeping cannot reach
-them: ``sessions.auto_prune`` deletes only ENDED rows, and its stale-open reap
-closes an automation row only after the 90-day retention, so the store grows
-for about 180 days of fires. Every boot walks it (``state_db_auto_sweep``,
-session recovery, the routing index load); on 2026-11-09 that pushed the
-gateway past Hermes' startup watchdog on a CPU-throttled machine.
+Measured on captain-mark 2026-11-10 (read-only, Hermes v0.22.5): 9,412 such
+rows, 137 MB of a 195 MB ``state.db``. Every boot walks them; on 2026-11-09
+that pushed the gateway past Hermes' startup watchdog.
 
-WHAT ONE PASS DOES, per profile store the gateway owns, and only through
-Hermes' own APIs (no SQL write here; plugins never modify Hermes core):
+WHAT HERMES v1.0.1 DOES NOW, AND WHAT IT DOES NOT (read at rc.2, 3c5ed6d1):
 
-1. SELECT (read-only) at most ``limit`` sessions with ``source='cron'``, no
-   title, ``message_count = 0`` and no message rows, no child sessions, not
-   pinned, started more than ``min_age_s`` ago, with no queued/started/unknown
-   admission, no live worker execution, and no unexpired turn lease or
-   compression lock. Oldest first.
-2. END each one with ``hermes_state_local.end_idle_local_session``, the owner's
-   own "end only while the FIFO is idle" write (its idle check and the stamp are
-   one transaction, under the owner's epoch), with the reason
-   :data:`END_REASON`.
-3. DELETE with ``SessionDB.prune_sessions`` filtered to exactly those rows
-   (``source='cron'``, ``end_reason=END_REASON``, ``max_messages=0``, started
-   before the cutoff) and ``exclude_active_write_guards=True``. That is the
-   housekeeping path Hermes built for cron-heavy stores: ``retire_prunable``
-   skips any row with live work, ``retire_sessions`` deletes the policy record
-   (``retire_local_receipts``) and the routing row (``retire_routes``), and moves
-   each terminal admission out of ``session_admissions`` into a compacted
-   tombstone that ``prune_retired_tombstones`` (run by the same call) reclaims
-   after Hermes' 7-day exact-retry horizon. Its retired-session markers are the
-   expiring kind, so they age out too.
-4. On the owner loop, ``gateway.session_mutations.retire_live_sessions`` drops
-   the deleted ids from the gateway's memory (routing entries, live sessions,
-   launch secrets), exactly as Hermes' own ``session.prune`` does after its
-   delete (``gateway/session_prune.py``).
+* A suppressed fire's row is ENDED by the scheduler itself, end reason
+  ``cron_suppressed``, and titled (``cron/scheduler_session_cleanup.py``
+  ``_end_suppressed_cron_session``). Its receipt, routing row and terminal
+  admission are KEPT "for exact retry and lazy resume"
+  (``tests/gateway/test_cron_gated_fire_session_leak.py`` ``_ENDED``).
+* An open, untitled, empty ``cron`` row (a fire whose process died) is deleted
+  after 24 hours by ``sessions.auto_prune``
+  (``persistence/housekeeping/maintenance.py`` ``STALE_OPEN_EMPTY_MIN_AGE``;
+  ``persistence/sqlite/housekeeping/maintenance.py``
+  ``prune_stale_open_empty_sessions``).
+* An ENDED row is deleted by ``sessions.auto_prune`` only after
+  ``sessions.retention_days`` (90) of inactivity (``session_retention.py``
+  ``run_auto_prune_and_vacuum``). So every suppressed fire now sits, ended,
+  with its policy record, for 90 days: about 67,000 rows on captain-mark's
+  744 fires a day, seven times the store that tripped the watchdog. Lowering
+  ``retention_days`` would also delete clients' own conversations, so that is
+  not the lever.
+
+So the ending this module used to do (through ``hermes_state_local``, gone in
+v1.0) is upstream's now, and what is left is the delete. ONE PASS, per profile
+store the gateway owns, runs Hermes' own housekeeping prune
+(``store.maintenance.prune_sessions``, the call ``gateway/session_prune.py``
+makes for ``hermes sessions prune``) filtered to exactly ``source='cron'``,
+``max_messages=0``, started more than ``min_age_s`` ago, and one end reason in
+:data:`END_REASONS` (upstream's ``cron_suppressed``, and this sweep's own
+pre-v1.0 reason for any row a v0.22 pass ended but could not delete), with
+``exclude_active_write_guards=True``. The prune deletes only ENDED rows, skips
+any with live work (``retire_prunable``), and removes the policy record, the
+routing row and the admission (moved to a compacted tombstone Hermes reclaims
+after its exact-retry horizon). Then, as ``session_prune`` does,
+``session_retention.after_sessions_removed`` runs and, on the owner loop,
+``gateway.session_mutations.retire_live_sessions`` drops the ids from the
+gateway's memory. No SQL here; plugins never modify Hermes core.
 
 The pass runs as a tracked mutation on the owning gateway's loop (so a drain
 waits for it) with the database work in a worker thread, so the loop is never
-blocked. A session with messages, a non-cron session, a titled one, a young one
-and one under a lease or live admission are never selected, and the prune's
-own filters and guards re-check every one of those inside its transaction.
+blocked.
 
 WHERE IT RUNS. One daemon thread in the gateway process only
 (``SMD_GATEWAY_PID``, :mod:`shared.gateway_identity`), started from the
@@ -74,18 +74,21 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-#: The end reason this sweep stamps. ``prune_sessions`` is filtered on it, so a
-#: pass can only ever delete rows this sweep itself ended.
-END_REASON = "smd_skipped_cron_sweep"
+#: Upstream's end reason for a fire whose gate skipped the agent
+#: (``cron/scheduler_session_cleanup.py`` at v1.0.1).
+SUPPRESSED_END_REASON = "cron_suppressed"
+
+#: This sweep's own end reason before v1.0 (it ended the rows itself then). A
+#: row a v0.22 pass ended but could not delete still carries it.
+LEGACY_END_REASON = "smd_skipped_cron_sweep"
+
+#: The end reasons a pass deletes. The prune is filtered on each, so a pass can
+#: only ever delete empty cron rows ended as skipped.
+END_REASONS = (SUPPRESSED_END_REASON, LEGACY_END_REASON)
 
 #: A session younger than this is never touched: a fire that is still being
 #: admitted, gated or run is minutes old, never an hour.
 MIN_AGE_S = 3600.0
-
-#: Rows ended and deleted per profile per pass. captain-mark's first pass meets
-#: about 9,400; at 2,000 a pass it drains in five passes, and every later pass
-#: meets the couple of hundred fires since the last one.
-MAX_PER_PASS = 2000
 
 #: Every two hours. Steady state on captain-mark is about 744 fires a day, so a
 #: pass meets about 62. The first pass waits :data:`FIRST_PASS_DELAY_S` so it
@@ -97,126 +100,119 @@ FIRST_PASS_DELAY_S = 600.0
 #: (the pass itself keeps running on the loop; it is tracked, not abandoned).
 PASS_TIMEOUT_S = 900.0
 
-_SELECT_SQL = """
-SELECT s.id FROM sessions s
-WHERE s.source = 'cron'
-  AND s.title IS NULL
-  AND s.message_count = 0
-  AND COALESCE(s.pinned, 0) = 0
-  AND s.started_at < :cutoff
-  AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.session_id = s.id)
-  AND NOT EXISTS (SELECT 1 FROM sessions c WHERE c.parent_session_id = s.id)
-  AND NOT EXISTS (SELECT 1 FROM session_admissions a
-                  WHERE a.target_session_id = s.id AND a.status IN ('queued', 'started', 'unknown'))
-  AND NOT EXISTS (SELECT 1 FROM worker_executions w
-                  WHERE w.session_id = s.id AND w.status IN ('registered', 'running', 'unknown'))
-  AND NOT EXISTS (SELECT 1 FROM session_turn_leases l
-                  WHERE l.conversation_id = s.id AND l.expires_at >= :now)
-  AND NOT EXISTS (SELECT 1 FROM compression_locks k
-                  WHERE k.session_id = s.id AND k.expires_at >= :now)
-ORDER BY s.started_at ASC
-LIMIT :limit
-"""
-
 
 @dataclass
 class SweepResult:
     """What one pass did on one store."""
 
-    selected: int = 0
-    ended: int = 0
     deleted: int = 0
     deleted_ids: list[str] = field(default_factory=list)
 
 
-def select_candidates(db: Any, *, now: float, min_age_s: float, limit: int) -> list[str]:
-    """The ids one pass may end and delete: read-only, bounded, oldest first."""
-    params = {"cutoff": now - min_age_s, "now": now, "limit": int(limit)}
-    with db._read_ctx() as conn:
-        return [str(row[0]) for row in conn.execute(_SELECT_SQL, params).fetchall()]
+def _carry_committed(exc: BaseException, ids: list[str]) -> None:
+    """Pin every id this pass has committed on ``exc``, the way Hermes does.
 
-
-def end_candidates(
-    db: Any, ids: Iterable[str], *, epoch: int, end_idle: Callable[..., int] | None = None
-) -> int:
-    """End each id through Hermes' idle-only end; returns how many it stamped.
-
-    A row whose FIFO took work between the select and here is left open by
-    Hermes (``end_idle_local_session`` returns 0), and a refusal of one row
-    (a stale epoch, a vanished row) never stops the rest.
+    ``persistence/sqlite/housekeeping/maintenance.py`` sets ``committed_ids`` on
+    an exception raised after the delete committed; ``gateway/session_prune.py``
+    reads it to run the post-commit work and retire the ids anyway. A failure
+    on a later end reason carries the earlier reasons' ids too, so the owner
+    still retires every row that is gone from the store.
     """
-    if end_idle is None:
-        from hermes_state_local import end_idle_local_session as end_idle
-    ended = 0
-    for sid in ids:
-        try:
-            ended += int(
-                bool(end_idle(db, epoch=epoch, session_id=sid, target_id=sid, reason=END_REASON))
-            )
-        except Exception as exc:  # noqa: BLE001 - one row never stops the pass
-            logger.debug("cron session sweep: %s not ended (%s)", sid, exc)
-    return ended
+    exc.__dict__["committed_ids"] = tuple(dict.fromkeys(ids))
 
 
 def sweep_store(
-    db: Any,
+    store: Any,
     *,
-    epoch: int,
+    media_root: str,
     now: float | None = None,
     min_age_s: float = MIN_AGE_S,
-    limit: int = MAX_PER_PASS,
     sessions_dir: Path | None = None,
+    after_removed: Callable[..., None] | None = None,
 ) -> SweepResult:
-    """One bounded pass over one Hermes store. Synchronous: run it off the loop."""
+    """One pass over one Hermes store handle. Synchronous: run it off the loop.
+
+    A prune that raises after its delete committed still gets its post-commit
+    work, and the exception leaves carrying every id committed so far
+    (``committed_ids``, as upstream ``gateway/session_prune.py`` handles it).
+    """
+    from persistence.housekeeping.maintenance import PruneCriteria
+
+    if after_removed is None:
+        from session_retention import after_sessions_removed as after_removed
     now = time.time() if now is None else now
     result = SweepResult()
-    ids = select_candidates(db, now=now, min_age_s=min_age_s, limit=limit)
-    result.selected = len(ids)
-    if ids:
-        result.ended = end_candidates(db, ids, epoch=epoch)
-    # Prune even when nothing new was ended this pass: a row an earlier pass
-    # ended but could not delete (busy then) is retried here. The filters keep
-    # the delete to rows this sweep ended; every one is empty, cron and old.
-    deleted_ids: list[str] = []
-    result.deleted = db.prune_sessions(
-        older_than_days=None,
-        source="cron",
-        end_reason=END_REASON,
-        max_messages=0,
-        started_before=now - min_age_s,
-        sessions_dir=sessions_dir,
-        exclude_active_write_guards=True,
-        deleted_ids=deleted_ids,
-    )
-    result.deleted_ids = deleted_ids
+
+    def _cleanup(ids: list[str]) -> None:
+        """The post-commit work; a failure in it still carries every committed id."""
+        if not ids:
+            return
+        try:
+            after_removed(
+                store, store.scope.profile_dir, ids, reason="prune", sessions_dir=sessions_dir
+            )
+        except Exception as exc:
+            _carry_committed(exc, result.deleted_ids + ids)
+            raise
+
+    for reason in END_REASONS:
+        criteria = PruneCriteria(end_reason=reason, max_messages=0, started_before=now - min_age_s)
+        try:
+            outcome = store.maintenance.prune_sessions(
+                None,
+                "cron",
+                criteria=criteria,
+                exclude_active_write_guards=True,
+                media_root=media_root,
+            )
+        except Exception as exc:
+            committed = [str(sid) for sid in getattr(exc, "committed_ids", None) or ()]
+            _carry_committed(exc, result.deleted_ids + committed)
+            _cleanup(committed)
+            raise
+        ids = [str(sid) for sid in outcome.deleted_ids]
+        _cleanup(ids)
+        result.deleted += int(outcome.count)
+        result.deleted_ids.extend(ids)
+    if not result.deleted_ids:
+        # A pass that deleted nothing still runs the post-commit work once, as
+        # upstream's prune does: it also collects media an earlier retire left
+        # (session_retention.after_sessions_removed, "also when nothing was removed").
+        after_removed(store, store.scope.profile_dir, [], reason="prune", sessions_dir=sessions_dir)
     return result
 
 
-async def owner_pass(
-    authority: Any, *, limit: int = MAX_PER_PASS, min_age_s: float = MIN_AGE_S
-) -> SweepResult:
+async def owner_pass(authority: Any, *, min_age_s: float = MIN_AGE_S) -> SweepResult:
     """Run :func:`sweep_store` as the owning gateway, the way ``session.prune`` does.
 
     On the owner loop: refuse while draining, run the store work in a worker
     thread as a tracked mutation, then retire the deleted ids from the
-    gateway's memory on the loop.
+    gateway's memory on the loop. A pass that fails partway still retires
+    every id its exception says was committed.
     """
+    from gateway.session_ingress_media import native_inputs_root
     from gateway.session_mutations import retire_live_sessions
     from gateway.session_runtime_workers import track_mutation
 
     authority._require_admission_open()
-    db = authority.db
-    sessions_dir = Path(db.db_path).resolve().parent / "sessions"
+    store = authority.persistence
+    sessions_dir = Path(store.scope.profile_dir) / "sessions"
+    media_root = str(native_inputs_root())
 
     async def _apply() -> SweepResult:
-        result = await asyncio.to_thread(
-            sweep_store,
-            db,
-            epoch=authority.epoch,
-            min_age_s=min_age_s,
-            limit=limit,
-            sessions_dir=sessions_dir,
-        )
+        try:
+            result = await asyncio.to_thread(
+                sweep_store,
+                store,
+                media_root=media_root,
+                min_age_s=min_age_s,
+                sessions_dir=sessions_dir,
+            )
+        except Exception as exc:
+            committed = getattr(exc, "committed_ids", None)
+            if committed:
+                retire_live_sessions(authority, list(committed))
+            raise
         if result.deleted_ids:
             retire_live_sessions(authority, result.deleted_ids)
         return result
@@ -235,7 +231,6 @@ def run_pass(
     *,
     homes: Iterable[Path] | None = None,
     owner_for_home: Callable[[Any], Any] | None = None,
-    limit: int = MAX_PER_PASS,
     timeout_s: float = PASS_TIMEOUT_S,
 ) -> dict[str, SweepResult]:
     """One pass over every store this process owns; logs one count line per store."""
@@ -247,7 +242,7 @@ def run_pass(
         if owner is None:
             continue  # not this process's store, or its loop is gone
         authority, loop = owner
-        future = asyncio.run_coroutine_threadsafe(owner_pass(authority, limit=limit), loop)
+        future = asyncio.run_coroutine_threadsafe(owner_pass(authority), loop)
         try:
             result = future.result(timeout=timeout_s)
         except Exception as exc:  # noqa: BLE001 - one store never stops the others
@@ -256,14 +251,7 @@ def run_pass(
             )
             continue
         results[str(home)] = result
-        logger.info(
-            "cron session sweep: %s selected=%d ended=%d deleted=%d (limit %d)",
-            home,
-            result.selected,
-            result.ended,
-            result.deleted,
-            limit,
-        )
+        logger.info("cron session sweep: %s deleted=%d", home, result.deleted)
     return results
 
 
@@ -302,15 +290,14 @@ def start_sweeper_thread(
 
 
 __all__ = [
-    "END_REASON",
-    "MAX_PER_PASS",
+    "END_REASONS",
+    "LEGACY_END_REASON",
     "MIN_AGE_S",
+    "SUPPRESSED_END_REASON",
     "SweepResult",
-    "end_candidates",
     "owner_pass",
     "profile_homes",
     "run_pass",
-    "select_candidates",
     "start_sweeper_thread",
     "sweep_store",
 ]

@@ -11,6 +11,8 @@ from __future__ import annotations
 import io
 import zipfile
 
+from records_contract import file_marks
+
 from .docx_format_types import (
     DEFAULT_FONT,
     DEFAULT_SIZE_PT,
@@ -81,19 +83,28 @@ def open_as_base(blob: bytes | None, report: FormatReport):
         _rewrite_doc_defaults(doc)
         _ensure_named_styles(doc, report)
         cp = doc.core_properties
-        cp.author = "SMD Operator"
+        # No maker named: python-docx writes its own name as the author, and a
+        # file the firm keeps carries no name of ours (records_contract.file_marks).
+        cp.author, cp.last_modified_by = "", ""
         # The recognition marker (letterhead.is_starter_derived): a template
-        # filed from this starter is SMD's, not the firm's letterhead decision.
+        # filed from this starter is the starter, not the firm's letterhead decision.
         cp.keywords = STARTER_MARKER
         cp.comments = (
             f"{STARTER_COMMENT_PREFIX} Typography lives in this file's styles "
-            "(SMD Body, SMD Item Label, SMD Item Text, SMD Heading 1-3, SMD Caption, "
-            "SMD Signature): edit them in Word and the next draft follows."
+            "(Document Body, Item Label, Item Text, Document Heading 1-3, Case Caption, "
+            "Signature Block): edit them in Word and the next draft follows."
         )
         return doc
     if _is_dotx(blob):
         blob = _dotx_to_docx_bytes(blob)
         report.notes.append("base was a .dotx; opened as a document")
+    # A base filed from the old starter names us in its role styles and properties
+    # (records_contract.file_marks): renamed and blanked here, so no document made
+    # on it carries them.
+    clean = file_marks.scrub(blob)
+    if clean != blob:
+        blob = clean
+        report.notes.append("the base carried marks of ours (old role-style names or properties); cleaned")
     doc = Document(io.BytesIO(blob))
     body = doc.element.body
     sects = body.findall(qn("w:sectPr"))
@@ -286,37 +297,37 @@ def _apply_default_style_spec(style, name: str) -> None:
 
     f, pf = style.font, style.paragraph_format
     _set_font(f, DEFAULT_FONT, DEFAULT_SIZE_PT)
-    if name == "SMD Item Label":
+    if name == "Item Label":
         f.bold = True
         f.underline = True
         f.all_caps = True
         pf.space_before = Pt(12)
-    elif name == "SMD Item Text":
+    elif name == "Item Text":
         pf.first_line_indent = Inches(0.5)
         pf.line_spacing = 2.0
         pf.space_after = Pt(12)
-    elif name == "SMD Heading 1":
+    elif name == "Document Heading 1":
         f.bold = True
         pf.alignment = WD_ALIGN_PARAGRAPH.CENTER
         pf.space_before = Pt(12)
         pf.space_after = Pt(6)
         pf.keep_with_next = True
-    elif name == "SMD Heading 2":
+    elif name == "Document Heading 2":
         f.bold = True
         f.underline = True
         pf.left_indent = Inches(0.5)
         pf.space_before = Pt(6)
         pf.keep_with_next = True
-    elif name == "SMD Heading 3":
+    elif name == "Document Heading 3":
         f.bold = True
         pf.left_indent = Inches(1.0)
         pf.keep_with_next = True
-    elif name == "SMD Caption":
+    elif name == "Case Caption":
         pf.space_after = Pt(0)
-    elif name == "SMD Signature":
+    elif name == "Signature Block":
         pf.left_indent = Inches(3.5)
         pf.space_before = Pt(24)
-    # SMD Body: Normal + the default font; nothing else.
+    # Document Body: Normal + the default font; nothing else.
 
 
 # ---- Class-enforced page setup, fonts, footer and borders -------------------------

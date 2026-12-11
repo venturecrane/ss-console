@@ -58,13 +58,15 @@ PROJECTS = ("pyproject.toml", "runners/*/pyproject.toml", "connectors/*/pyprojec
 COMMON = ("jobs", "smokeball_connector")
 NEEDED: dict[str, tuple[str, ...]] = {
     # The document kinds: a revision's new exhibit is checked against the request's words by the contract's
-    # own rule (packs/law_ca/documents/revise/pairing.py).
+    # own rule (packs/law_ca/documents/revise/pairing.py); every made Word file is checked and scrubbed for
+    # marks of ours before it is filed (documents/code_checks.py, job.py: records_contract.file_marks).
     # The request planner (packs/law_ca/kinds/work_order) runs ahead of a document kind, in its lane: the
     # contract's matter reader and the work order's checks.
     "drafting": (
         *COMMON,
         "docx",
         "records_contract",
+        "records_contract.file_marks",
         "records_contract.relate",
         "records_contract.matters",
         "records_contract.order",

@@ -49,7 +49,7 @@ from typing import Any, Callable
 
 from operator_connector_sdk.library import readers
 
-from .. import firm_wording, limits as limits_mod, paid, proof_mode, request_size
+from .. import filing, firm_wording, limits as limits_mod, paid, proof_mode, request_size
 from ..matter import store as page_store_mod
 from ..proof import review as proof_review
 from . import (
@@ -480,6 +480,8 @@ class DemandRun:
             # The upload stage's own sha read-back: the bytes on the matter are
             # not ours. A failure that pages SMD, never a firm-side hold.
             raise DemandFailed(str(rec["said"]))
+        if rec["exit"] == filing.EXIT_MARKED:  # a mark of ours left in a Word file: nothing was filed
+            raise DemandFailed(oc.coded(oc.INTERNAL_MARK_IN_FILE, deliver.marked_reason(rec, coded=False)))
         if rec["exit"] == 1:
             # The matter's own state refused it (a same-named folder already
             # there): a person at the firm decides, so it holds.

@@ -52,7 +52,14 @@ import os
 from dataclasses import dataclass
 from typing import Any
 
-from .docx_format_types import NAMED_STYLES, STARTER_COMMENT_PREFIX, STARTER_MARKER
+from .docx_format_types import (
+    LEGACY_STARTER_COMMENT_PREFIX,
+    LEGACY_STARTER_MARKER,
+    LEGACY_STYLE_NAMES,
+    NAMED_STYLES,
+    STARTER_COMMENT_PREFIX,
+    STARTER_MARKER,
+)
 from .library import CUSTOMER_YAML_ENV, DEFAULT_CUSTOMER_YAML
 from . import seat_config
 
@@ -151,12 +158,12 @@ def is_starter_derived(doc, identity: FirmIdentity | None = None) -> bool:
     from docx.enum.style import WD_STYLE_TYPE
 
     cp = doc.core_properties
-    if STARTER_MARKER in (cp.keywords or ""):
+    if any(m in (cp.keywords or "") for m in (STARTER_MARKER, LEGACY_STARTER_MARKER)):
         return True
-    if (cp.comments or "").startswith(STARTER_COMMENT_PREFIX):
+    if (cp.comments or "").startswith((STARTER_COMMENT_PREFIX, LEGACY_STARTER_COMMENT_PREFIX)):
         return True
     names = {s.name for s in doc.styles if getattr(s, "type", None) == WD_STYLE_TYPE.PARAGRAPH}
-    if all(n in names for n in NAMED_STYLES):
+    if all(n in names for n in NAMED_STYLES) or all(n in names for n in LEGACY_STYLE_NAMES):
         return True
     if identity is None or not identity.lines():
         return False
