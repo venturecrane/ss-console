@@ -1532,5 +1532,10 @@ def test_the_seats_authored_revocations_are_read_from_the_checkout(tmp_path):
     # Only the work runner's: a lane closed for a defect reads as it always did.
     assert rv.revoked_keys("seat-a", tmp_path) == {"document-drafter.memo"}
     assert rv.revoked_keys("no-such-seat", tmp_path) == set()
-    firm = rv.revoked_keys(SEAT)  # the firm's own file, this checkout
-    assert {"document-drafter.memo", CHRON, f"{CHRON}.update_delivered"} <= firm
+    # The firm's own file, this checkout: exactly its entries the work runner takes (none while the firm's
+    # requests are held for the Captain, 2026-12-11).
+    import yaml
+
+    doc = yaml.safe_load((rv.CUSTOMERS / SEAT / "lane-proofs.yaml").read_text()) or {}
+    taken = {str(r["key"]) for r in doc.get("revoked") or [] if r.get("taken_by") == "workrunner"}
+    assert rv.revoked_keys(SEAT) == taken
