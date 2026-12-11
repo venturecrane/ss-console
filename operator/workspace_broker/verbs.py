@@ -67,6 +67,7 @@ from . import (
     job_measures,
     mailbox_keeper_verbs,
     msgraph_drafts,
+    note_send,
     note_verbs,
     records_order_acts,
     records_verbs,
@@ -328,6 +329,9 @@ VERBS: tuple[Verb, ...] = (
     Verb("note_preview", _only(ROOT), note_verbs.preview_verb),
     Verb("note_record", _only(ROOT), note_verbs.record_verb),
     Verb("note_job_status", GATEWAY_OR_ROOT, _note_status),
+    # The note recorded and sent by the broker itself, in its recorded words,
+    # once, with no model and no wake (note_send.py, 2026-12-09).
+    Verb("note_send", _only(ROOT), note_send.send_verb),
     # Proven delivery (2026-10-13): the runner daemon's alert row and its read
     # of a job's bound replies. Root only: no turn raises or reads them.
     Verb("delivery_proof_alert", _only(ROOT), delivery_proof.alert_verb),

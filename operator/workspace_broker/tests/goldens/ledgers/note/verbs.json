@@ -64,5 +64,25 @@
     "error": "ValueError",
     "message": "note verbs need the msgraph transmit and the audit ledger on a Graph seat",
     "ok": false
+  },
+  "note_send | gateway | empty": {
+    "error": "PermissionError",
+    "message": "note_send is not permitted for this caller",
+    "ok": false
+  },
+  "note_send | gateway | known job": {
+    "error": "PermissionError",
+    "message": "note_send is not permitted for this caller",
+    "ok": false
+  },
+  "note_send | root | empty": {
+    "error": "ValueError",
+    "message": "note verbs need the msgraph transmit and the audit ledger on a Graph seat",
+    "ok": false
+  },
+  "note_send | root | known job": {
+    "error": "ValueError",
+    "message": "note verbs need the msgraph transmit and the audit ledger on a Graph seat",
+    "ok": false
   }
 }
