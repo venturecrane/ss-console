@@ -30,6 +30,9 @@ def test_every_switched_on_work_runner_kind_is_built() -> None:
     # revision kind, so that name never does.
     assert unbuilt(["demand_letter", "revise_demand_letter"]) == ["revise_demand_letter"]
     assert _lane_kinds()["demand-letter-drafter"] == "demand_letter"
+    # So does a records request now its driver exists (workrunner_adapters/records_sitting.py); no revision kind.
+    assert unbuilt(["matter_documents", "revise_matter_documents"]) == ["revise_matter_documents"]
+    assert _lane_kinds()["matter-records"] == "matter_documents"
 
 
 def _lane_kinds() -> dict[str, str]:

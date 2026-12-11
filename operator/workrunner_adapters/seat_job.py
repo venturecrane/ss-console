@@ -102,6 +102,8 @@ KIND_OF = {
 CHRONOLOGY = "medical_chronology"
 #: Not a drafting class either: the demand lane's own job (demand_sitting.py), its kind the pack's of the same name.
 DEMAND = "demand_letter"
+#: Nor the records lane's (records_sitting.py): a colleague's request for documents from one matter's file.
+RECORDS = "matter_documents"
 #: Beside a job's inputs: the attorney its files and rules were chosen for (library_choice.Whose).
 WHOSE = "whose.json"
 DEFAULT_CAP_USD = 30.0
@@ -127,8 +129,8 @@ def unbuilt(enabled: list[str]) -> list[str]:
     out = []
     for name in enabled:
         bare = name.removeprefix("revise_")
-        # A demand has no revision kind: only the bare name is built.
-        kind = CHRONOLOGY if bare == CHRONOLOGY else DEMAND if name == DEMAND else KIND_OF.get(bare)
+        # A demand and a records request have no revision kind: only the bare name is built.
+        kind = CHRONOLOGY if bare == CHRONOLOGY else name if name in (DEMAND, RECORDS) else KIND_OF.get(bare)
         if kind is None or registry.get(kind) is None:
             out.append(name)
     return out

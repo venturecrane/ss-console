@@ -37,6 +37,10 @@ A DEMAND the seat still keeps (``<job_id>``, its queued envelope or its job dir'
 (demand_sitting.py): the seat's inputs and the lane's own pull read, the lay-out and the kind run, every
 filing copied into ``<out>/filed/``, and the recorder's ``--filed`` list kept as ``<out>/record.json``.
 
+A RECORDS REQUEST the seat still keeps is driven the same way (records_sitting.py): the seat's plan and the
+matter's files read, the kind run, and the staged record kept as ``<out>/record.json``. The seat writer's dry
+run (``send_by_workspace --dry-run`` writes nothing) is passed through as a read; its confirm is never sent.
+
 ``--worker subscription`` (the default here) runs the agent on the workspace's own subscription, as a
 rehearsal does (worker_cli ``CliWorker``), so a dry sitting costs nothing metered; ``walled`` is the real
 sitting's walled agent on the client's key.
@@ -62,12 +66,13 @@ from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_chron import chron_argv
 from workrunner_adapters.seat_demand import DEMAND_READS, deliver_argv, demand_argv
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, enter_argv, negotiation_argv
+from workrunner_adapters.seat_records import RECORDS_READS, records_argv, send_argv
 
 #: The ops that only read the seat: passed through. Every other op is a write and never sent.
 READ_OPS = frozenset(
     {"envelope", "chron_envelope", "chron_facts", "chron_approved", "chron_approval_file", "client_names",
      "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha", "matter_attorney", "voice"}
-) | NEGOTIATION_READS | DEMAND_READS  # fmt: skip
+) | NEGOTIATION_READS | DEMAND_READS | RECORDS_READS  # fmt: skip
 #: Why a record was not checked by the recorder's code in this process (written to record-check.txt).
 NOT_CHECKED: list[str] = []
 #: A synthetic job (built from --matter): no row on the seat to read an approval of.
@@ -107,6 +112,8 @@ class DrySeat:
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         if op == "negotiation_enter" and args.get("confirm") is None:
             return self._negotiation_dry_run(args)
+        if op == "records_send" and args.get("confirm") is None:
+            return self._records_dry_run(args)
         if op in READ_OPS:
             if op == "negotiation_plan" and self.negotiation_files is not None:
                 args = {**args, "files": self.negotiation_files}
@@ -170,12 +177,19 @@ class DrySeat:
         if op in verbs:
             verb, *rest = verbs[op]
             return shlex.join(chron_argv(self.layout, verb, job, *rest))
-        for prefix, argv_of in (("negotiation_", negotiation_argv), ("demand_", demand_argv)):
+        for prefix, argv_of in (
+            ("negotiation_", negotiation_argv),
+            ("demand_", demand_argv),
+            ("records_", records_argv),
+        ):
             if op.startswith(prefix) and op.removeprefix(prefix) in take_verbs(args):
                 verb, *rest = take_verbs(args)[op.removeprefix(prefix)]
                 return shlex.join(argv_of(self.layout, verb, job, *rest))
         if op == "demand_deliver":
             return shlex.join(deliver_argv(self.layout, job, list(args["filed"]), args.get("confirm")))
+        if op == "records_send":
+            record = str(self.out / "record.json")
+            return shlex.join(send_argv(self.layout, job, record, args.get("confirm"), args.get("plan")))
         if op == "negotiation_enter":
             record = str(self.out / "negotiation" / f"{job}.json")
             return shlex.join(enter_argv(self.layout, job, record, args.get("confirm"), args.get("plan")))
@@ -251,6 +265,19 @@ class DrySeat:
             return {"ok": False, "error": "refused_locally"}  # the sitting ends deliver_refused_locally
         if confirm is None:
             return {"ok": True, "digest": digest}
+        if self.on_record is not None:
+            self.on_record(record)
+        return {"ok": True}
+
+    def _records_dry_run(self, args: dict[str, Any]) -> dict[str, Any]:
+        """The records writer's dry run, passed through (it writes nothing on the seat), its record kept."""
+        (self.out / "record.json").write_text(json.dumps(args["record"], indent=1, sort_keys=True), encoding="utf-8")
+        return self.inner("records_send", args)
+
+    def dry_records_send(
+        self, job: str, record: dict[str, Any], confirm: str | None, plan: str | None = None
+    ) -> dict[str, Any]:
+        """The records writer's confirm, never sent: answered as sent; the score is taken here."""
         if self.on_record is not None:
             self.on_record(record)
         return {"ok": True}

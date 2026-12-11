@@ -25,7 +25,7 @@ import subprocess
 from typing import Any
 
 from workrunner_adapters.seat_errors import SeatUnreachable
-from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, confirmed_answer, take_argv
+from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, take_argv, written_answer
 
 #: The ledger's stage column keeps 40 characters (workspace_broker/negotiation_ledger.py).
 MARKER_MOST = 40
@@ -36,8 +36,6 @@ NEGOTIATION = Lane(
     queue="NEGOTIATION_QUEUE",
     job_dir="{JOBS_RUN}/negotiation-jobs/{job}/envelope.json",
 )
-#: The seat writer's exit when a tab changed since the plan was read (workspace_write.py).
-CHANGED = 5
 #: What the seat writer says on a refusal when the record is already the job's.
 ALREADY = ("already entered", "already recorded")
 #: The negotiation ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
@@ -67,15 +65,7 @@ def entered_answer(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any]:
     """The writer's answer: on a dry run its digests (the record's and its plan's) and the outcomes it
     decided, ``ok`` on a confirm, ``already_delivered`` when the record is already the job's (``already``),
     ``tab_changed`` when a document or a tab moved since the plan (exit 5: nothing written)."""
-    if done.returncode == CHANGED:
-        return {"ok": False, "error": "tab_changed"}
-    got = answer_of(done)
-    if done.returncode == DONE and got.get("already"):
-        return {"ok": True, "error": "already_delivered"}
-    shared = confirmed_answer(done, ALREADY)
-    if shared is not None:
-        return shared
-    return {"ok": True, "digest": got.get("digest"), "plan": got.get("plan"), "outcomes": got.get("outcomes")}
+    return written_answer(done, ALREADY, "tab_changed", extra=("outcomes",))
 
 
 class NegotiationOps(TakeOps):
