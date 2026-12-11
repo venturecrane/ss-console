@@ -8,8 +8,10 @@ A revision's exhibit (packs/law_ca/documents/revise/exhibits.py) is cut by code,
   exhibit with pages added after it) -> ``{"path"}``: the pages copied as they are, through the one cut
   (chron_pages.py ``cut_pieces``), kept under the job's home.
 - ``file_text`` ``{matter, file}`` -> ``{"path"}``: a matter file's text (a PDF's text layer, pages split by
-  a form feed; a Word file's; a text file as it is), so code can confirm a value the revision copies
-  occurs in the file it cites. A page with no text layer has no text here.
+  a form feed; a Word file's; a saved email's head and body; a text file as it is), so code can confirm a
+  value the revision copies occurs in the file it cites. A page with no usable text layer is the reading the
+  seat's page store already holds for it (``transcribed``: a scanned pleading a litigation or drafting job
+  transcribed), and blank when it holds none; nothing is transcribed here.
 
 - ``exhibit_cover`` ``{matter, exhibit, title}`` -> ``{"path"}``: a one-page PDF that opens each exhibit, made
   by the drafting lane's own cover maker (jobs/drafting/exhibits.py ``_cover``: "EXHIBIT B", as the firm
@@ -22,6 +24,9 @@ A revision's exhibit (packs/law_ca/documents/revise/exhibits.py) is cut by code,
 
 from __future__ import annotations
 
+import email
+import email.message
+import email.policy
 import hashlib
 import json
 import re
@@ -35,6 +40,8 @@ TARGETS = ("cut_pages", "pdf_facts", "file_text", "exhibit_cover")
 _EXHIBIT = re.compile(r"^[A-Z0-9]{1,4}$")
 #: The folders a document job's pages may come from.
 SOURCES = ("matter_files", "delivered")
+#: A saved email: its text is its head and body (``email_text``), one page.
+EMAILS = (".msg", ".eml")
 
 
 def find(folders: dict[str, Path], name: str) -> Path:
@@ -57,10 +64,58 @@ def find(folders: dict[str, Path], name: str) -> Path:
     return found[0]
 
 
-def file_text(path: Path, dest: Path, tools: Any) -> Path:
-    """A file's text as a text file: a PDF's text layer page by page (pages split by a form feed, through the
-    records' own reader, chron_records ``Poppler.page_texts``), a Word file's through the jobs runner's one
-    Word reader, a text file as it is. Made once and kept beside the cuts. KeyError for any other kind."""
+def transcribed(path: Path, texts: list[str], store: Any = None) -> list[str]:
+    """Each page with no usable text layer (the court lanes' rule, jobs/matter/readable ``litigation_no_text``)
+    as the jobs runner's page store already read it: any lane's finished reading of this page of these bytes
+    (jobs/matter/store ``any_reading``), cleaned as the drafting lane's transcription is (the handwriting field
+    and a pleading's margin numbers removed, demand/transcribe ``_merge``). Every other page, and a page the
+    store holds nothing for, is its layer. ``store``: a page store (jobs/matter/store ``PageStore``), else the
+    seat's own (``JOBS_TEXTCACHE_DIR``); off, or no jobs runner here, the layers as they are. Nothing is paid."""
+    try:
+        from jobs.matter import paid, readable  # pyright: ignore[reportMissingImports] - the jobs runner
+        from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
+        from jobs.stages.pleading_margin import strip_page  # pyright: ignore[reportMissingImports] - the jobs runner
+        from jobs.stages.vision import split_handwriting_field  # pyright: ignore[reportMissingImports] - the jobs runner
+    except ImportError:
+        return texts
+    blank = [n for n, t in enumerate(texts, 1) if readable.litigation_no_text(t)]
+    held = store if store is not None else page_store.from_env("drafting", read_only=True, log=lambda _m: None)
+    if not blank or not held.on:
+        return texts
+    sha, out = paid.sha_file(path), list(texts)
+    for n in blank:
+        hit = held.any_reading(sha, n)
+        if hit is not None:
+            out[n - 1] = strip_page(split_handwriting_field(hit)[1])
+    return out
+
+
+def email_text(path: Path) -> str:
+    """A saved email as one page: its subject, parties and date, then its body. A .msg through the connector's
+    one reader of a saved email (smokeball_connector.msg_read), an .eml through the standard library; its
+    attachments by name only. KeyError when no reader is here."""
+    if path.suffix.lower() != ".eml":
+        try:
+            from smokeball_connector.msg_read import email_text as msg_text, open_msg  # pyright: ignore[reportMissingImports]
+        except ImportError as exc:
+            raise KeyError("no email reader here") from exc
+        return msg_text(open_msg(str(path)), lambda _a: "[attachment not read here]")
+    message = email.message_from_bytes(path.read_bytes(), policy=email.policy.default)
+    body = (
+        message.get_body(preferencelist=("plain", "html")) if isinstance(message, email.message.EmailMessage) else None
+    )
+    content = body.get_content() if isinstance(body, email.message.EmailMessage) else ""
+    names = "; ".join(str(p.get_filename()) for p in message.walk() if p.get_filename()) or "none"
+    head = [f"Email: {message.get('subject', '')}", f"From: {message.get('from', '')}", f"To: {message.get('to', '')}",
+            f"Date: {message.get('date', '')}", f"Attachments: {names}"]  # fmt: skip
+    return "\n".join(head) + "\n\n" + str(content).strip()
+
+
+def file_text(path: Path, dest: Path, tools: Any, store: Any = None) -> Path:
+    """A file's text as a text file: a PDF's page by page (pages split by a form feed, through the records' own
+    reader, chron_records ``Poppler.page_texts``; a page with no usable layer as ``transcribed`` holds it), a
+    Word file's through the jobs runner's one Word reader, a saved email's (``email_text``), a text file as it
+    is. Made once and kept beside the cuts. KeyError for any other kind."""
     suffix = path.suffix.lower()
     if suffix in (".txt", ".md"):
         return path
@@ -69,7 +124,9 @@ def file_text(path: Path, dest: Path, tools: Any) -> Path:
     if out.is_file():
         return out
     if suffix == ".pdf":
-        text = "\f".join(tools.page_texts(path, tools.page_count(path), dest))
+        text = "\f".join(transcribed(path, list(tools.page_texts(path, tools.page_count(path), dest)), store))
+    elif suffix in EMAILS:
+        text = email_text(path)
     elif suffix == ".docx":
         try:
             from jobs.matter.word import record_docx_text  # pyright: ignore[reportMissingImports] - the jobs runner

@@ -21,7 +21,7 @@ A demand and its gap audit are rehearsed with ``--kind demand_letter --src <dir>
 
 A request is planned (the request planner's ``work_order`` kind) with ``--kind work_order --src <dir>
 [--index <listing.json>] --ask-file <email text> --matter <number> [--parties <party records.json>]
---key <key.json>`` (order_rehearsal.py), scored against the hand-finished sets; nothing sent.
+[--page-store <saved page store>] --key <key.json>`` (order_rehearsal.py), scored against the hand-finished sets; nothing sent.
 
 A medical chronology is rehearsed on a saved case folder instead (``--kind
 medical_chronology --case <folder>``, case_folder.py), and scored.
@@ -346,6 +346,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--parties", default=None, help="work_order: the matter's party records (order_rehearsal.py)")
     ap.add_argument("--key", default=None, help="work_order: the answer key, the hand-finished sets")
     ap.add_argument("--asked-kind", default="discovery_set", help="work_order: the kind the seat job is")
+    ap.add_argument("--page-store", default=None, help="work_order: a saved copy of the seat's page store, read only")
     ap.add_argument("--out", required=True, help="an empty folder: the matter laid out, and what is filed")
     ap.add_argument("--state", required=True, help="an empty folder for the runner's state")
     ap.add_argument("--worker-cmd", default=None, help="run this instead of the default agent command")
