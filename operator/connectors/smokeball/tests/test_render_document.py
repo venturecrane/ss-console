@@ -148,9 +148,14 @@ def test_starter_base_defines_every_named_style_and_honors_them() -> None:
     data, report = render_document(DISCOVERY_MD, "discovery_set", None)
     r = report.to_dict()
     assert r["fallbacks"] == []
-    assert {"SMD Item Label", "SMD Item Text", "SMD Heading 1", "SMD Heading 2", "SMD Body", "SMD Caption"} <= set(
-        r["stylesHonored"]
-    )
+    assert {
+        "Item Label",
+        "Item Text",
+        "Document Heading 1",
+        "Document Heading 2",
+        "Document Body",
+        "Case Caption",
+    } <= set(r["stylesHonored"])
     assert r["blocksStyled"] == {"labels": 2, "tables": 2, "headings": 2}  # "## DEFINITIONS" is a heading
 
 
@@ -158,16 +163,16 @@ def test_golden_discovery_set_sequence() -> None:
     data, _ = render_document(DISCOVERY_MD, "discovery_set", None)
     seq = _styled(data)
     expected = [
-        ("SMD Heading 1", "PLAINTIFF'S SPECIAL"),
-        ("SMD Heading 2", "DEFINITIONS"),
-        ("SMD Body", '"INCIDENT" means'),
-        ("SMD Item Label", "SPECIAL INTERROGATORY NO. 1:"),
-        ("SMD Item Text", "Identify each person"),
-        ("SMD Item Label", "SPECIAL INTERROGATORY NO. 2:"),
-        ("SMD Item Text", "State all facts"),
+        ("Document Heading 1", "PLAINTIFF'S SPECIAL"),
+        ("Document Heading 2", "DEFINITIONS"),
+        ("Document Body", '"INCIDENT" means'),
+        ("Item Label", "SPECIAL INTERROGATORY NO. 1:"),
+        ("Item Text", "Identify each person"),
+        ("Item Label", "SPECIAL INTERROGATORY NO. 2:"),
+        ("Item Text", "State all facts"),
     ]
     assert [(s, t.startswith(p)) for (s, t), (_, p) in zip(seq, expected)] == [(s, True) for s, _ in expected]
-    assert seq[-1][0] == "SMD Body"  # the long prose line is body, not a label
+    assert seq[-1][0] == "Document Body"  # the long prose line is body, not a label
 
 
 def test_markers_survive_verbatim_inside_table_cells_and_items() -> None:
@@ -224,9 +229,9 @@ def test_mediation_brief_headings_centered_bold_roman_then_indented_underlined_l
     data, _ = render_document("# I. INTRODUCTION\n## A. Parties\n### 1. Plaintiff\nBody.", "mediation_brief", None)
     doc = Document(io.BytesIO(data))
     h1, h2, h3 = doc.paragraphs[0], doc.paragraphs[1], doc.paragraphs[2]
-    assert h1.text == "I. INTRODUCTION" and h1.style.name == "SMD Heading 1"
-    assert h2.text == "A. Parties" and h2.style.name == "SMD Heading 2"
-    assert h3.style.name == "SMD Heading 3"
+    assert h1.text == "I. INTRODUCTION" and h1.style.name == "Document Heading 1"
+    assert h2.text == "A. Parties" and h2.style.name == "Document Heading 2"
+    assert h3.style.name == "Document Heading 3"
     # the numerals are CONTENT: nothing was added or renumbered
     assert [p.text for p in doc.paragraphs[:3]] == ["I. INTRODUCTION", "A. Parties", "1. Plaintiff"]
 
@@ -252,7 +257,7 @@ def test_firm_template_lacking_stock_styles_does_not_raise_and_falls_back_inline
     base = make_firm_template()  # Heading 1-3 / List Bullet / Table Grid removed
     data, report = render_document(DISCOVERY_MD + "- a bullet\n", "discovery_set", base)
     r = report.to_dict()
-    assert set(r["fallbacks"]) >= {"SMD Item Label", "SMD Item Text", "SMD Heading 1", "SMD Body"}
+    assert set(r["fallbacks"]) >= {"Item Label", "Item Text", "Document Heading 1", "Document Body"}
     doc = Document(io.BytesIO(data))
     label = next(p for p in doc.paragraphs if p.text == "SPECIAL INTERROGATORY NO. 1:")
     assert all(run.bold and run.underline and run.font.all_caps for run in label.runs if run.text.strip())
@@ -264,21 +269,21 @@ def test_firm_template_lacking_stock_styles_does_not_raise_and_falls_back_inline
 
 
 def test_firm_template_that_defines_a_named_style_wins_and_is_not_a_fallback() -> None:
-    base = make_firm_template(named_styles={"SMD Item Label": {"font": "Arial", "size": 14}})
+    base = make_firm_template(named_styles={"Item Label": {"font": "Arial", "size": 14}})
     data, report = render_document(DISCOVERY_MD, "discovery_set", base)
     r = report.to_dict()
-    assert "SMD Item Label" in r["stylesHonored"] and "SMD Item Label" not in r["fallbacks"]
+    assert "Item Label" in r["stylesHonored"] and "Item Label" not in r["fallbacks"]
     doc = Document(io.BytesIO(data))
     label = next(p for p in doc.paragraphs if p.text == "SPECIAL INTERROGATORY NO. 1:")
-    assert label.style.name == "SMD Item Label"
-    assert doc.styles["SMD Item Label"].font.name == "Arial"  # the firm's definition, untouched
+    assert label.style.name == "Item Label"
+    assert doc.styles["Item Label"].font.name == "Arial"  # the firm's definition, untouched
 
 
 def test_firm_styles_are_never_written_back() -> None:
     base = make_firm_template()
     data, _ = render_document("Body.", "memo", base)
     styles = _parts(data)["word/styles.xml"]
-    assert "SMD Body" not in styles and "SMD Item Label" not in styles
+    assert "Document Body" not in styles and "Item Label" not in styles
 
 
 def test_dotx_base_opens_and_is_noted() -> None:
@@ -325,13 +330,13 @@ def test_class_rules_cover_every_class() -> None:
 
 
 def test_a_heading_delegates_to_the_bases_own_heading_style() -> None:
-    """The base defines Heading 2 but not SMD Heading 2: use theirs."""
+    """The base defines Heading 2 but not Document Heading 2: use theirs."""
     base = make_firm_template(drop_styles=("List Bullet", "Table Grid"))  # keeps Heading 1-3
     report = FormatReport(document_class="mediation_brief")
     blob, report = render_document("## II. Argument\n\nText.\n", "mediation_brief", base, report)
     d = report.to_dict()
-    assert d["stylesDelegated"] == {"SMD Heading 2": "Heading 2"}
-    assert "SMD Heading 2" not in d["fallbacks"]
+    assert d["stylesDelegated"] == {"Document Heading 2": "Heading 2"}
+    assert "Document Heading 2" not in d["fallbacks"]
     doc = Document(io.BytesIO(blob))
     para = next(p for p in doc.paragraphs if "Argument" in p.text)
     assert para.style.name == "Heading 2"
@@ -359,18 +364,18 @@ def test_a_base_defining_neither_still_goes_inline_and_says_what_to_add() -> Non
     _blob, report = render_document("## II. Argument\n\nText.\n", "mediation_brief", base, report)
     d = report.to_dict()
     assert d["stylesDelegated"] == {}
-    assert "SMD Heading 2" in d["fallbacks"]
+    assert "Document Heading 2" in d["fallbacks"]
     assert any("add 'Heading 2' in Word" in n for n in d["notes"])
 
 
 def test_item_text_is_never_delegated_so_a_served_set_keeps_its_double_spacing() -> None:
-    """THE REGRESSION A WIDER LADDER WOULD HAVE SHIPPED. Delegating SMD Item
+    """THE REGRESSION A WIDER LADDER WOULD HAVE SHIPPED. Delegating Item
     Text to Normal suppresses the inline branch that carries the authored
     double-spacing between requests, and a discovery set is SERVED."""
     base = make_firm_template(drop_styles=("List Bullet", "Table Grid"))
     report = FormatReport(document_class="discovery_set")
     blob, report = render_document(DISCOVERY_MD, "discovery_set", base, report)
-    assert "SMD Item Text" not in report.to_dict()["stylesDelegated"]
+    assert "Item Text" not in report.to_dict()["stylesDelegated"]
     doc = Document(io.BytesIO(blob))
     answers = [p for p in doc.paragraphs if p.text.startswith("Identify each person")]
     assert answers, "expected the item text paragraph"
@@ -390,7 +395,7 @@ def test_a_character_style_named_like_a_heading_does_not_kill_the_render() -> No
     blob, report = render_document("## II. Argument\n\nText.\n", "mediation_brief", buf.getvalue(), report)
     d = report.to_dict()
     assert d["stylesDelegated"] == {}
-    assert "SMD Heading 2" in d["fallbacks"]
+    assert "Document Heading 2" in d["fallbacks"]
     assert blob
 
 
@@ -414,7 +419,7 @@ def test_an_outline_numbered_heading_is_not_delegated_to() -> None:
     _blob, report = render_document("## II. Argument\n\nText.\n", "mediation_brief", buf.getvalue(), report)
     d = report.to_dict()
     assert d["stylesDelegated"] == {}, "a numbered base style must not be delegated to"
-    assert "SMD Heading 2" in d["fallbacks"]
+    assert "Document Heading 2" in d["fallbacks"]
 
 
 def test_numbering_inherited_through_the_base_style_chain_is_also_refused() -> None:
@@ -440,11 +445,11 @@ def test_numbering_inherited_through_the_base_style_chain_is_also_refused() -> N
 def test_our_own_named_style_still_wins_over_the_bases_equivalent() -> None:
     base = make_firm_template(
         drop_styles=("List Bullet", "Table Grid"),
-        named_styles={"SMD Heading 2": {"font": "Courier New", "size": 15}},
+        named_styles={"Document Heading 2": {"font": "Courier New", "size": 15}},
     )
     report = FormatReport(document_class="mediation_brief")
     blob, report = render_document("## II. Argument\n\nText.\n", "mediation_brief", base, report)
     d = report.to_dict()
-    assert d["stylesDelegated"] == {} and "SMD Heading 2" in d["stylesHonored"]
+    assert d["stylesDelegated"] == {} and "Document Heading 2" in d["stylesHonored"]
     doc = Document(io.BytesIO(blob))
-    assert next(p for p in doc.paragraphs if "Argument" in p.text).style.name == "SMD Heading 2"
+    assert next(p for p in doc.paragraphs if "Argument" in p.text).style.name == "Document Heading 2"

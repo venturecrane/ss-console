@@ -82,7 +82,12 @@ from operator_connector_sdk.library import readers, roster as roster_mod
 from operator_connector_sdk.library.resolver import replace_status
 
 from .docx_base import plain_base
-from .docx_format_types import STARTER_COMMENT_PREFIX, STARTER_MARKER
+from .docx_format_types import (
+    LEGACY_STARTER_COMMENT_PREFIX,
+    LEGACY_STARTER_MARKER,
+    STARTER_COMMENT_PREFIX,
+    STARTER_MARKER,
+)
 from .library import LibraryConfig
 
 #: Where the seat's spec store is installed (``spec_applier``), and the env that moves it.
@@ -286,7 +291,8 @@ def is_starter(blob: bytes) -> bool:
         cp = docx.Document(io.BytesIO(blob)).core_properties
     except Exception:  # noqa: BLE001 - an unopenable file is the render's refusal, not this check's
         return False
-    return STARTER_MARKER in (cp.keywords or "") or (cp.comments or "").startswith(STARTER_COMMENT_PREFIX)
+    marked = any(m in (cp.keywords or "") for m in (STARTER_MARKER, LEGACY_STARTER_MARKER))
+    return marked or (cp.comments or "").startswith((STARTER_COMMENT_PREFIX, LEGACY_STARTER_COMMENT_PREFIX))
 
 
 def no_document(pick: ChatPick, kind: str, reason: str, *, transient: bool = False) -> ChatPick:

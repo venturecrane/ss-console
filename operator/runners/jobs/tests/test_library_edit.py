@@ -159,7 +159,7 @@ def test_a_marked_place_taken_out_is_refused(tmpl):
 def _styles_file(header: str = "EXAMPLE LAW") -> bytes:
     d = docx.Document()
     d.sections[0].header.paragraphs[0].text = header
-    d.styles.add_style("SMD Body", 1)
+    d.styles.add_style("Document Body", 1)
     buf = io.BytesIO()
     d.save(buf)
     return buf.getvalue()
@@ -173,7 +173,10 @@ def test_a_styles_file_keeps_its_page_setup_and_the_renderers_styles(tmpl):
         for i in src.infolist():
             data = src.read(i.filename)
             out.writestr(
-                i, data.replace(b'w:val="SMD Body"', b'w:val="Other Body"') if i.filename == "word/styles.xml" else data
+                i,
+                data.replace(b'w:val="Document Body"', b'w:val="Other Body"')
+                if i.filename == "word/styles.xml"
+                else data,
             )
     assert C.problems(CLS, STYLES, acc, C.clean(buf.getvalue())) == ["named_style_removed"]
 

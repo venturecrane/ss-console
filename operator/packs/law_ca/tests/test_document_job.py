@@ -339,3 +339,47 @@ def test_a_word_file_over_the_steps_read_ceiling_is_not_checked_for_markup_and_i
     ctx = Ctx(runs=_runs(drafted, clean), tmp=tmp_path)
     checked = _through(GENERAL, ctx)
     assert isinstance(checked, job.Done) and [p["name"] for p in ctx.effects] == ["Brief.docx"]
+
+
+def _word(text: str, creator: str = "", shape: str = "Text Box 1") -> bytes:
+    """A minimal Word file: one paragraph, one drawing, its core properties."""
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    wp = 'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"'
+    body = (
+        f"<w:document {w} {wp}><w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p>"
+        f'<w:p><w:r><w:drawing><wp:anchor><wp:docPr id="1" name="{shape}"/></wp:anchor></w:drawing></w:r></w:p>'
+        "</w:body></w:document>"
+    )
+    core = (
+        '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+        f'xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>{creator}</dc:creator></cp:coreProperties>'
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("word/document.xml", body)
+        z.writestr("docProps/core.xml", core)
+    return buf.getvalue()
+
+
+def test_what_of_ours_code_can_fix_in_a_word_file_is_fixed_before_filing_never_sent_back(tmp_path: Path) -> None:
+    """python-docx names itself the author, and a shape named after us: both fixed by code, the draft filed."""
+    from records_contract import file_marks
+
+    made = _word("Plaintiff responds as follows.", creator="python-docx", shape="SMD Pleading Line Numbers")
+    drafted = {"Set.docx": made, "result.json": {"documents": [{"file": "Set.docx"}]}}
+    ctx = Ctx(runs=_runs(drafted, CLEAN_SET), tmp=tmp_path)
+    checked = _through(GENERAL, ctx)
+    assert isinstance(checked, job.Done) and "holdfix" not in ctx.brief_of
+    filed = next(p for p in ctx.effects if p["name"] == "Set.docx")
+    blob = ctx.blobs[filed["sha256"]]
+    assert blob != made and file_marks.marks_in(blob) == []
+    assert b'name="Pleading Line Numbers"' in zipfile.ZipFile(io.BytesIO(blob)).read("word/document.xml")
+
+
+def test_our_name_in_a_word_files_text_gets_its_revision_then_holds_unfiled(tmp_path: Path) -> None:
+    made = _word("Prepared by SMD Services for the firm")
+    drafted = {"Set.docx": made, "result.json": {"documents": [{"file": "Set.docx"}]}}
+    ctx = Ctx(runs=_runs(drafted, CLEAN_SET), tmp=tmp_path)
+    checked = _through(GENERAL, ctx)
+    assert isinstance(checked, job.NeedHelp) and checked.stop_code == "internal_mark_in_file" and ctx.effects == []
+    assert "internal_mark_in_file" in ctx.brief_of["holdfix"]

@@ -69,7 +69,7 @@ def firm_styled(path: Path) -> Path:
     users: dict[str, list[Any]] = {}
     for p in d.paragraphs:
         users.setdefault(p.style.name, []).append(p)
-    for old, new in (("SMD Heading 1", "Brief Heading"), ("SMD Body", "Brief Body")):
+    for old, new in (("Document Heading 1", "Brief Heading"), ("Document Body", "Brief Body")):
         st = d.styles[old]
         st.name, st.style_id = new, new.replace(" ", "")
         if new == "Brief Heading":
@@ -136,7 +136,7 @@ def _heads(path: Path) -> list[tuple[int, str]]:
 
 # ---- D1 + D4: a firm-styled filed brief reads back with its headings ------------------------
 def test_a_firm_styled_brief_reads_back_with_its_sections(tmp_path, fmt) -> None:
-    """FALSIFIER (D1): read only "SMD Heading" and a "Brief Heading" brief has
+    """FALSIFIER (D1): read only "Document Heading" and a "Brief Heading" brief has
     no sections, so every section edit is refused."""
     filed = firm_styled(_render(BRIEF, tmp_path / "filed.docx", fmt))
     md = prior.docx_to_md(filed)
@@ -325,7 +325,7 @@ def test_a_revision_keeps_the_filed_paper_chart_look_and_filled_sections(tmp_pat
     assert got["tables"] == _lay().read(filed)["tables"]
     # N4: the firm's style names, not SMD's.
     names = {p.style.name for p in docx.Document(str(out)).paragraphs if p.text.strip()}
-    assert {"Brief Heading", "Brief Body"} <= names and not {n for n in names if n.startswith("SMD Heading")}
+    assert {"Brief Heading", "Brief Body"} <= names and not {n for n in names if n.startswith("Document Heading")}
     assert len(got["headings"]) >= len(_heads(filed))
     text = "\n".join(p.text for p in docx.Document(str(out)).paragraphs)
     assert "$250,000.00 to $300,000.00" in text and "{{ATTORNEY" not in text

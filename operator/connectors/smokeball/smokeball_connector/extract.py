@@ -48,7 +48,7 @@ import io
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from .xlsx_io import OLE_MAGIC, OPERATOR_CREATOR, is_pptx, is_xlsx, xlsx_creator, xlsx_text
+from .xlsx_io import OLE_MAGIC, OPERATOR_CREATORS, is_pptx, is_xlsx, xlsx_creator, xlsx_text
 
 if TYPE_CHECKING:
     from .letter_pages import PdfPage
@@ -468,7 +468,7 @@ def _office_result(blob: bytes, file_name: str) -> ExtractResult:
         text = xlsx_text(blob)
     except ValueError as exc:
         raise UnsupportedDocumentError(str(exc)) from exc
-    return ExtractResult(text, METHOD_XLSX_OPERATOR if xlsx_creator(blob) == OPERATOR_CREATOR else METHOD_XLSX)
+    return ExtractResult(text, METHOD_XLSX_OPERATOR if xlsx_creator(blob) in OPERATOR_CREATORS else METHOD_XLSX)
 
 
 def _looks_like_docx(blob: bytes) -> bool:

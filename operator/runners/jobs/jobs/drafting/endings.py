@@ -165,6 +165,8 @@ ENDINGS: dict[str, Ending] = {
     # would stop the same way.
     "filing_send_unknown": _f(False),
     "filing_record_predates": _f(False),
+    # Our mark in a file the code made: a re-run makes the same file, so not resumable until the code is fixed.
+    "internal_mark_in_file": _f(False),
 }
 
 

@@ -39,7 +39,8 @@ def firm_brief(accepted) -> bytes:
         for i in src.infolist():
             data = src.read(i.filename)
             if i.filename == "word/styles.xml":
-                data = re.sub(rb'(w:name w:val=")(SMD |Brief ?)', rb"\1Firm ", data)
+                # Our role styles' names (``NAMED_STYLES``) and the brief's, renamed as the firm's own.
+                data = re.sub(rb'(w:name w:val=")(SMD |Brief ?|Document |Item |Case |Signature )', rb"\1Firm ", data)
             out.writestr(i, data)
     blob = buf.getvalue()
     assert not firmbase.operator_authored(blob)

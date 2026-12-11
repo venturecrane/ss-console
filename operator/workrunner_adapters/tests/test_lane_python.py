@@ -213,6 +213,7 @@ def test_a_module_imported_from_the_jobs_venv_inside_the_checkout_is_a_copy(monk
     assert lane_python.missing("drafting") == [
         "jobs (an installed copy, not this checkout)",
         "records_contract (an installed copy, not this checkout)",
+        "records_contract.file_marks (an installed copy, not this checkout)",
         "records_contract.relate (an installed copy, not this checkout)",
         "records_contract.matters (an installed copy, not this checkout)",
         "records_contract.order (an installed copy, not this checkout)",

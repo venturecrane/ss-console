@@ -71,7 +71,7 @@ def test_a_brief_under_the_authored_style_passes_and_carries_it(tmp_path):
     res = _check(tmp_path, _fmt(**STYLE))
     assert res.ok, res.fails
     doc = docx.Document(str(tmp_path / "brief.docx"))
-    heads = [p for p in doc.paragraphs if p.style is not None and p.style.name.startswith("SMD Heading")]
+    heads = [p for p in doc.paragraphs if p.style is not None and p.style.name.startswith("Document Heading")]
     heads = heads or [p for p in doc.paragraphs if p.text.strip().startswith("I. INTRODUCTION")]
     assert heads and all(p.paragraph_format.line_spacing == 2.0 for p in heads)
     chart = doc.tables[-1]
