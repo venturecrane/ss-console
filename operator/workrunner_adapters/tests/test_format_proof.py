@@ -100,3 +100,13 @@ def test_a_plant_goes_into_a_role_the_tier_settles_and_the_format_check_flags_it
     assert format_proof.run(ex, None, None, said.append) == 0, "\n".join(said)
     assert any(s.startswith("  plant heading underline turned:") and "flagged" in s for s in said)
     assert any(s.startswith("  plant body line spacing changed:") and "flagged" in s for s in said)
+
+
+def test_what_the_writer_left_is_named_by_role_and_formatting_never_by_words() -> None:
+    from packs.law_ca.documents import format_check
+
+    example = _responses(_RESP_DOUBLE, lambda k: [_r("Responding Party ", BOLD), _r(f"objects to {k}.")], 3)
+    draft = _responses(_RESP_SINGLE, lambda k: [_r(f"Secret words {k}.")], 6)
+    (line,) = format_proof.why_left(draft, format_strict.library([example]), format_check.firm_uses([example]))
+    assert line.startswith("body paragraphs spacing: 7 paragraphs carry ['1.0'], the tier settles 2.0")
+    assert "Secret" not in line
