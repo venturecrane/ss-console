@@ -66,6 +66,30 @@ REASONS = frozenset({CHANGE_TO_FILED, COULD_NOT_REPLY, UNFAMILIAR_REQUEST, JOB_S
 KIND_JOB_STOPPED = "drafting_job_stopped"
 KIND_MEDCHRON_STOPPED = "medchron_job_stopped"
 KIND_DEMAND_STOPPED = "demand_job_stopped"
+#: Row g (the design's section 1): a WORKSPACE recipe job that ended on one of its kind's own stops
+#: declared ``handover = true`` in its kind.toml (``workrunner_adapters/handover_stops.py``), opened by
+#: the workspace driver through ``handover_stop_open`` (``handover_return.py``). Never a job of the
+#: general kind itself (:data:`GENERAL_KIND`), and never a runner stop code (:data:`RUNNER_CODES`).
+KIND_WORKSPACE_STOPPED = "workspace_job_stopped"
+GENERAL_KIND = "as_asked"
+#: The runner's and the driver's own endings: a rerun or SMD fixes these, the firm's work does not.
+RUNNER_CODES = frozenset(
+    {
+        "work_failed",
+        "crash",
+        "wall_clock",
+        "memory_ceiling",
+        "claim_stale",
+        "no_progress",
+        "credential_in_output",
+        "kind_not_built",
+        "no_seat_token",
+        "canary_failed",
+        "checkout_stuck",
+        "shorter_than_held",
+    }
+)
+_STOP_CODE = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
 JOB_KINDS: dict[str, str] = {
     "drafting": KIND_JOB_STOPPED,
     "medchron": KIND_MEDCHRON_STOPPED,
@@ -188,6 +212,12 @@ COULD_NOT = frozenset(
         "outside_the_file",
         "legal_judgment_needed",
         "inputs_unreadable",
+        # Code's own endings on the workspace (packs/general/handover/result.py CODE_COULD_NOT).
+        "change_not_proven",
+        "check_blocked",
+        "answer_not_found",
+        "cost_limit",
+        "work_not_finished",
         "deadline",
     }
 )
@@ -199,6 +229,11 @@ COLUMNS = {
     "taker": "ALTER TABLE smd_owed ADD COLUMN taker TEXT NOT NULL DEFAULT ''",
     "reason": "ALTER TABLE smd_owed ADD COLUMN reason TEXT NOT NULL DEFAULT ''",
     "deadline_at": "ALTER TABLE smd_owed ADD COLUMN deadline_at TEXT NOT NULL DEFAULT ''",
+    # The request email by its Graph id and its thread, resolved by the broker (handover_mail.fill): ids only.
+    "request_graph_id": "ALTER TABLE smd_owed ADD COLUMN request_graph_id TEXT NOT NULL DEFAULT ''",
+    "conversation_id": "ALTER TABLE smd_owed ADD COLUMN conversation_id TEXT NOT NULL DEFAULT ''",
+    # When the workspace first read the row (its claim): the thread it works from ends there.
+    "claimed_at": "ALTER TABLE smd_owed ADD COLUMN claimed_at TEXT NOT NULL DEFAULT ''",
 }
 INDEX_SQL = "CREATE UNIQUE INDEX IF NOT EXISTS smd_owed_handover_email ON smd_owed (request_ref) WHERE reason != ''"
 _STAMP = "%Y-%m-%dT%H:%M:%S."
@@ -226,8 +261,16 @@ def switched_on() -> frozenset[str]:
     return frozenset(lane_takers.authored_list(SWITCH_KEY)) & REASONS
 
 
+def workspace_stop_admitted(code: str) -> bool:
+    """Row g: a workspace recipe job's own declared stop, never a runner code nor a never-list code."""
+    return bool(_STOP_CODE.match(code)) and code not in RUNNER_CODES and not never_admitted({("x", code): ""})
+
+
 def reason_for(source: str, code: str) -> str:
     """The reason ``(source, code)`` is handed over for on this seat, or "" (today's path)."""
+    if source == KIND_WORKSPACE_STOPPED:
+        reason = JOB_STOPPED if workspace_stop_admitted(code) else ""
+        return reason if reason in switched_on() else ""
     reason = ADMITS.get((source, code), ("", ""))[0]
     return reason if reason and reason in switched_on() else ""
 
@@ -351,6 +394,13 @@ def sweep_verb(
     if not broker.audit_db_path:
         raise ValueError("no audit database on this broker")
     ledger = broker.ledger
+    if broker.msgraph is not None:
+        from . import handover_mail
+
+        try:
+            handover_mail.fill(broker.audit_db_path, handover_mail.resolver(broker.msgraph))
+        except Exception:  # never stops the clock: the ids are filled on a later sweep
+            logger.exception("handover: the request ids could not be filled")
     return {"ok": True, "ended": sweep(broker.audit_db_path, ledger.append if ledger is not None else None)}
 
 
@@ -369,8 +419,11 @@ __all__ = [
     "ADMITS",
     "COULD_NOT",
     "DEADLINE",
+    "GENERAL_KIND",
     "KIND_JOB_STOPPED",
+    "KIND_WORKSPACE_STOPPED",
     "NEVER_CODES",
+    "RUNNER_CODES",
     "NEVER_WORDS",
     "REASONS",
     "SWITCH_KEY",
@@ -383,5 +436,6 @@ __all__ = [
     "row_values",
     "switched_on",
     "sweep",
+    "workspace_stop_admitted",
     "sweep_verb",
 ]

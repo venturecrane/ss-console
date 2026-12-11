@@ -96,4 +96,5 @@ def test_a_delivered_list_still_binds_and_is_not_code_sent(tmp_path: Path) -> No
 def test_job_note_send_still_refuses_litigation() -> None:
     """The broker's code-sent verb is drafting only: nothing new can send a
     litigation reply in code."""
-    assert reply_text.CODE_SENT_KINDS == {"drafting_job"}
+    # The hand-over's reply is code's too (handover_return.py); it has no stops to be silent about.
+    assert reply_text.CODE_SENT_KINDS == {"drafting_job", "handover_job"}
