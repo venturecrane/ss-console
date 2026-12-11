@@ -45,7 +45,7 @@ from workrunner.ports.model import ModelReply
 #: How long a batch may take before its unanswered items are called directly: most batches end within the hour.
 BATCH_WINDOW_S = 3600.0
 #: How often a batch in flight is looked at.
-POLL_S = 30.0
+BATCH_POLL_S = 30.0
 #: The workspace kind's stage names, as the seat's batch lever spells the same work (jobs/medchron/config.py
 #: ``BATCHABLE_STAGES``): a page transcription is the seat's ``vision``; the gap turn is part of the fact reading.
 LEVER_NAMES = {"transcribe": "vision", "gap": "facts"}
@@ -98,7 +98,7 @@ class DirectModel:
         pricing: Path,
         batch_stages: frozenset[str] = frozenset(),
         window_s: float = BATCH_WINDOW_S,
-        poll_s: float = POLL_S,
+        poll_s: float = BATCH_POLL_S,
         log: Callable[[str], None] = print,
     ) -> None:
         from jobs.budget import Pricing  # pyright: ignore[reportMissingImports] - the jobs runner
