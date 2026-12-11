@@ -1,0 +1,165 @@
+"""The request and its thread for a hand-over row, read from the Operator's mailbox by id (the design's section 2).
+
+THE ROW CARRIES IDS. A hand-over row names its request email (``request_ref``: a Graph id for a reply
+stamped could-not, an RFC 5322 Message-ID for a drafting request). The broker resolves it, through the reply
+binding's own lookup (``reply_binding.request_email``: the message in this mailbox's Inbox, never a draft or
+one it sent), into the email's Graph id and its conversation id, and keeps both on the row
+(``request_graph_id``, ``conversation_id``). :func:`fill` does it for every open row still missing them, on
+each sweep and at the workspace's read; a lookup that fails leaves the row as it was, and it is tried again.
+Ids only on the row (Law 15).
+
+THE TEXT GOES TO THE WORKSPACE ONLY. ``handover_mail`` (root only, root's ``jobs.handover_seat``) answers
+the request email and the thread as the workspace lays them out: each message this mailbox RECEIVED in that
+conversation up to the moment the workspace claimed the row (``claimed_at``), oldest first, as plain text.
+A later email after the claim is not part of this row: it goes through the seat's routing, and its own row
+waits behind this one (``candidates.py``). Nothing here writes the text anywhere: no audit row, no log.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import urllib.parse
+from collections.abc import Callable
+from typing import Any
+
+from .mail_text import html_to_text
+from .msgraph_ops import MsGraphOps
+
+#: What a thread's messages are read with: who, when, what they said.
+SELECT = "id,subject,body,from,sender,receivedDateTime,isDraft,parentFolderId,conversationId"
+MAX_PAGES = 5
+#: The most of one message's text the workspace is given (a reply chain quoted whole is cut, never the start).
+TEXT_MAX = 20000
+
+#: (request_ref) -> {"graph_message_id", "conversation_id", ...} or None: the reply binding's lookup.
+Resolve = Callable[[str], "dict[str, str] | None"]
+
+
+def resolver(ops: MsGraphOps) -> Resolve:
+    def resolve(ref: str) -> dict[str, str] | None:
+        from .reply_binding import request_email  # reply_binding imports handover_return: read at call time
+
+        return request_email(ops, ref)
+
+    return resolve
+
+
+def fill(db_path: str, resolve: Resolve) -> int:
+    """Each open hand-over row with no conversation id yet gets its email's Graph id and conversation id.
+    Returns how many were filled. A row whose email cannot be found or read is left, to be tried again."""
+    from . import smd_owed
+
+    conn = smd_owed._connect(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT id, request_ref FROM smd_owed WHERE reason != '' AND closed_at IS NULL AND conversation_id = ''"
+        ).fetchall()
+    finally:
+        conn.close()
+    filled = 0
+    for row in rows:
+        try:
+            found = resolve(str(row["request_ref"]))
+        except Exception:  # noqa: BLE001 - a mailbox that cannot be read now is tried on the next sweep
+            continue
+        if not found or not found.get("conversation_id") or not found.get("graph_message_id"):
+            continue
+        conn = smd_owed._connect(db_path)
+        try:
+            with conn:
+                conn.execute(
+                    "UPDATE smd_owed SET request_graph_id = ?, conversation_id = ? WHERE id = ? AND conversation_id = ''",
+                    (str(found["graph_message_id"]), str(found["conversation_id"]), row["id"]),
+                )
+        finally:
+            conn.close()
+        filled += 1
+    return filled
+
+
+def _text(body: Any) -> str:
+    if not isinstance(body, dict):
+        return ""
+    content = str(body.get("content") or "")
+    text = html_to_text(content) if str(body.get("contentType") or "").lower() == "html" else content.strip()
+    return text[:TEXT_MAX]
+
+
+def _sender(m: dict[str, Any]) -> str:
+    who = m.get("from") or m.get("sender") or {}
+    address = who.get("emailAddress") if isinstance(who, dict) else None
+    return str((address or {}).get("address") or "").strip().lower() if isinstance(address, dict) else ""
+
+
+def thread(ops: MsGraphOps, conversation_id: str, until: str) -> list[dict[str, str]]:
+    """Every message this mailbox received in the conversation up to ``until`` (an ISO time; "" for no
+    limit), oldest first: ``{graph_message_id, sender, received_at, subject, text}``. Raises when it cannot
+    look: a thread half-read is never handed over as the whole one."""
+    from .msgraph_lookup import _quoted, _read, inbox_id
+
+    inbox = inbox_id(ops)
+    me = ops.mailbox().strip().lower()
+    path = (
+        ops._mail_path("messages")
+        + f"?$select={SELECT}&$top=50&$filter="
+        + urllib.parse.quote(f"conversationId eq '{_quoted(conversation_id)}'", safe="")
+    )
+    out: list[dict[str, str]] = []
+    for _page in range(MAX_PAGES):
+        page = _read(ops, path)
+        for m in page.get("value") or []:
+            if not isinstance(m, dict) or str(m.get("conversationId") or "") != conversation_id:
+                continue
+            if m.get("isDraft") is True or str(m.get("parentFolderId") or "") != inbox:
+                continue
+            sender, at = _sender(m), str(m.get("receivedDateTime") or "")
+            if not sender or sender == me or (until and at > until):
+                continue
+            out.append(
+                {
+                    "graph_message_id": str(m.get("id") or ""),
+                    "sender": sender,
+                    "received_at": at,
+                    "subject": str(m.get("subject") or ""),
+                    "text": _text(m.get("body")),
+                }
+            )
+        nxt = page.get("@odata.nextLink")
+        if not (isinstance(nxt, str) and nxt.startswith(ops._graph_base + "/")):
+            break
+        path = nxt[len(ops._graph_base) :]
+    return sorted(out, key=lambda m: (m["received_at"], m["graph_message_id"]))
+
+
+def mail(db_path: str, ops: MsGraphOps, owed_id: str) -> dict[str, Any]:
+    """The request email and its thread for an open hand-over row the workspace has claimed."""
+    from .handover_return import Refused, read_open
+
+    row = read_open(db_path, owed_id)
+    if not row["conversation_id"]:
+        fill(db_path, resolver(ops))
+        row = read_open(db_path, owed_id)
+    if not row["conversation_id"] or not row["request_graph_id"]:
+        raise Refused("request_not_found", "the request email is not in this mailbox's Inbox")
+    until = _iso(str(row["claimed_at"] or ""))
+    messages = thread(ops, str(row["conversation_id"]), until)
+    request = next((m for m in messages if m["graph_message_id"] == row["request_graph_id"]), None)
+    if request is None:
+        raise Refused("request_not_found", "the request email is not in its thread")
+    return {"ok": True, "request": request, "thread": messages}
+
+
+def _iso(stamp: str) -> str:
+    """The row's ``...SSS Z`` stamp as Graph writes ``receivedDateTime`` (seconds, ``Z``); "" stays ""."""
+    return f"{stamp[:19]}Z" if len(stamp) >= 19 else ""
+
+
+def by_conversation(conn: sqlite3.Connection, conversation_id: str) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT id, created_at, claimed_at, taker FROM smd_owed WHERE conversation_id = ? AND reason != '' "
+        "AND closed_at IS NULL",
+        (conversation_id,),
+    ).fetchall()
+
+
+__all__ = ["SELECT", "by_conversation", "fill", "mail", "resolver", "thread"]

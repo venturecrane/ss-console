@@ -181,11 +181,18 @@ def _agent(root: Path, passes: bool) -> str:
     return str(root / "bin" / "agent")
 
 
+def test_a_client_workspace_that_lost_its_key_waits_on_smd_under_its_own_reason(tmp_path: Path) -> None:
+    root, _, _ = _workspace(tmp_path, "no-key")
+    agent = root / "bin" / "agent"
+    _exe(agent, 'case "$1" in --accounts) echo "NO_CLIENT_KEY no key"; exit 5 ;; --canary) echo FAIL ;; esac; exit 1')
+    assert _ran(root, OPS_WORKRUNNER_AGENT=str(agent)) == ["waiting", "needs_smd:workrunner_no_client_key"]
+
+
 def test_no_job_runs_until_the_walled_agents_canary_has_passed_on_this_image(tmp_path: Path) -> None:
     root, _, _ = _workspace(tmp_path, "canary-fails")
     failed = _ran(root, OPS_WORKRUNNER_AGENT=_agent(root, passes=False))
     assert failed == ["waiting", "needs_smd:workrunner_canary_failed"]
-    assert (root / "agent.log").read_text().split() == ["--canary-passed", "--canary", "--canary-passed"]
+    assert (root / "agent.log").read_text().split() == ["--canary-passed", "--canary", "--canary-passed", "--accounts"]
     assert "FAIL workrunner-agent" in _log(root)  # the canary's own lines are in the run's log
     root, _, _ = _workspace(tmp_path, "canary-passes")
     assert _ran(root, OPS_WORKRUNNER_AGENT=_agent(root, passes=True))[0] == "held"  # it ran the driver

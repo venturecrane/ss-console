@@ -10,13 +10,17 @@
 # ops-jobs-venv under a lock, else it waits needs_smd:workrunner_no_jobs_venv,
 # needs_smd:workrunner_stale_install or needs_smd:workrunner_lock_timeout; the driver reads the matter through the
 # jobs runner's own ssh seat), reaching the seat with the workspace's seat token (from ~/.ops-secrets).
-# The agent itself runs walled, as the unix user finisher, through bin/workrunner-agent, on SMD's Claude
-# subscription: the client's metered key (ANTHROPIC_API_KEY in ~/.ops-secrets) is taken out of this
-# script's environment before anything starts, so neither the driver nor the agent ever holds it. With no
-# subscription account to run on, the job waits needs_smd:workrunner_no_subscription.
+# The agent itself runs walled, as the unix user finisher, through bin/workrunner-agent. On a client
+# workspace it runs on the client's own metered key (2026-12-11), which the wrapper reads as root from
+# ~/.ops-secrets and gives the agent alone, under a dollar budget from the job's cap; the key is taken out
+# of this script's environment before anything starts, so the driver never holds it. On a Machine with no
+# client key it runs on SMD's Claude subscription, and with no account the job waits
+# needs_smd:workrunner_no_subscription.
 #
 # The ending is the driver's last line, "WORKRUNNER_END <job> <code>":
 #   delivered, already_delivered -> the claim ends done
+#   could_not:<code>            -> done: a hand-over (kind as_asked, workrunner_adapters/handover_job.py)
+#                                  the seat ended could-not and paged SMD; never taken again
 #   asked_firm:example_needed  -> asked: the runner asked the firm for an example
 #                                  in the requester's thread; not mailed, and the
 #                                  claim is offered again on a slow beat
@@ -75,7 +79,7 @@ end() { "$BIN/ops-finisher-claim" end "$job" "$attempt" "$1" "$2" | tee -a "$log
 
 # shellcheck disable=SC1091
 [ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
-# The Operator uses the client's key; the workspace's agent uses the subscription (the Captain, 2026-12-07).
+# The driver never holds the client's key: the walled wrapper reads it itself, as root (2026-12-11).
 unset ANTHROPIC_API_KEY
 if [ -z "${FLY_API_TOKEN:-}" ] || [ -z "${OPS_SEAT_APP:-}" ]; then end held no_seat_token; exit 0; fi
 export FLY_API_TOKEN
@@ -98,8 +102,8 @@ runner_checkout() {
   checkout_to_main || { stuck "$CHECKOUT_WHY"; return 1; }
   [ -f "$REPO/operator/workrunner_adapters/lane_python.py" ] \
     || { stuck "checkout has no lane check (older than it)"; return 1; }
-  # This image's wrapper runs the agent on the subscription only, and takes an account where an older
-  # worker passes a dollar budget: a checkout whose worker predates it is never run on.
+  # A worker older than 2026-12-07 cannot read which credential this image's wrapper runs on (the client's
+  # key, or an account where it would pass a budget): a checkout whose worker predates it is never run on.
   grep -q no_subscription "$REPO/operator/workrunner_adapters/worker_cli.py" 2>/dev/null \
     || { stuck "checkout's worker is older than this image's subscription wrapper"; return 1; }
 }
@@ -110,17 +114,23 @@ fi
 echo "$(stamp) checkout $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)" >> "$log"
 
 # THE RELEASE GATE. No job runs on an image whose walled agent has not been proven here: the wrapper's
-# canary (bin/workrunner-agent --canary) runs the agent as a job runs it, on the subscription, through the
-# no-network python with python-docx, and marks this image passed. Not passed yet, it is run now, once per
-# offer; still not passed, the job waits for SMD (needs_smd:workrunner_canary_failed): never a run on the
-# firm's key, never a job on an unproven wall. The canary's own lines go to this run's log.
+# canary (bin/workrunner-agent --canary) runs the agent as a job runs it, on the credential this Machine
+# runs on (the client's key on a client workspace), through the no-network python with python-docx, and
+# marks this image passed. Not passed yet, it is run now, once per
+# offer; still not passed, the job waits for SMD (needs_smd:workrunner_canary_failed): never a job on an
+# unproven wall. The canary's own lines go to this run's log.
 AGENT="${OPS_WORKRUNNER_AGENT:-sudo -n /opt/ops/bin/workrunner-agent}"
 canary_passed() { $AGENT --canary-passed >/dev/null 2>>"$log"; }
 if ! canary_passed; then
   echo "$(stamp) the walled agent's canary has not passed on this image; running it" >> "$log"
   $AGENT --canary >>"$log" 2>&1
   if ! canary_passed; then
-    end waiting needs_smd:workrunner_canary_failed
+    # A client workspace that has lost its key fails its canary every time (the wrapper refuses it, nothing
+    # is run): it waits on SMD under its own reason, never on the subscription (2026-12-11).
+    case "$($AGENT --accounts 2>>"$log")" in
+      NO_CLIENT_KEY*) end waiting needs_smd:workrunner_no_client_key ;;
+      *) end waiting needs_smd:workrunner_canary_failed ;;
+    esac
     exit 0
   fi
 fi
@@ -191,11 +201,23 @@ esac
 # after KILL_AFTER, well inside the grace. A run stopped there ends held "workrunner_wall_clock", which
 # the tick mails as a filing that may be on the matter. The driver itself stops taking steps half an hour
 # before WALL, counted from its own start (seat_job.py WALL_S), so a normal run delivers inside it.
+# THE DRIVER AND ITS WALL, by kind. A hand-over row (kind as_asked) is carried by handover_job.py on the
+# general pack's kind, under that kind's own wall ([limits] wall_s in its kind.toml, the hand-over design's
+# section 3; read by the jobs venv's python, never parsed here). Every other kind is seat_job.py's, under WALL.
+driver=workrunner_adapters.seat_job
+if [ "$kind" = as_asked ]; then
+  driver=workrunner_adapters.handover_job
+  kwall=$(cd "$REPO/operator" && PYTHONPATH="$REPO/operator" "$PY" -c 'import sys
+from pathlib import Path
+from workrunner.core.declaration import load
+print(load(Path("packs/general/kinds/as_asked/kind.toml")).wall_s)' 2>>"$log")
+  [[ "$kwall" =~ ^[1-9][0-9]{1,5}$ ]] && [ "$kwall" -le "$WALL" ] && WALL="$kwall"
+fi
 outf="$HOME/workrunner/.out-$job-a$attempt"
 walled="$HOME/workrunner/.wall-$job-a$attempt"
 rm -f "$outf" "$walled"
 set -m  # each background job its own process group, so a kill reaches the whole driver
-(cd "$REPO/operator" && PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" exec "$PY" -m workrunner_adapters.seat_job \
+(cd "$REPO/operator" && PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" exec "$PY" -m "$driver" \
   "$job" --seat-app "$OPS_SEAT_APP" --repo "$REPO" --home "$HOME/workrunner") >"$outf" 2>>"$log" &
 drv=$!
 (sleep "$WALL"; : > "$walled"; kill -TERM -- "-$drv" 2>/dev/null; sleep "$KILL_AFTER"; kill -KILL -- "-$drv" 2>/dev/null) &
@@ -217,6 +239,8 @@ printf '%s rc=%s %s\n' "$(date -u +%FT%TZ)" "$rc" "${line:-no driver line}" >> "
 code=$(printf '%s' "$line" | awk '{print $3}' | tr -cd 'a-z0-9_.:,-' | cut -c1-120)
 case "$code" in
   delivered|delivered:not_marked|already_delivered) end "done" "$code" ;;
+  # A hand-over the seat ended could-not: the row is SMD's now and paged there; this claim is over.
+  could_not:*) end "done" "$code" ;;
   # The one rule for a job waiting on the firm: asked for a library example, it waits and is offered
   # again; any other question waits for SMD.
   asked_firm:example_needed) end asked "$code" ;;

@@ -53,7 +53,8 @@ code, so no seat release is needed:
 
 Every op answers ``{"ok": bool, ...}`` with an ``error`` code when not ok, and
 is logged as its op and that code only. A medical chronology's own are in seat_chron.py; an SMD
-note's (``note_preview``, ``note_send`` and the reads a hand note takes) in seat_notes.py.
+note's (``note_preview``, ``note_send`` and the reads a hand note takes) in seat_notes.py; a
+hand-over's in seat_handover.py.
 """
 
 from __future__ import annotations
@@ -82,6 +83,7 @@ from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
 from workrunner_adapters.seat_errors import error_code as error_code
 from workrunner_adapters.seat_errors import shown_name, why_not_read
 from workrunner_adapters.seat_errors import transient as transient
+from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, NegotiationOps
 from workrunner_adapters.seat_notes import NOTE_READS, NoteOps
 from workrunner_adapters.seat_records import RECORDS_READS, RecordsOps
@@ -105,6 +107,7 @@ READS = (
     | DEMAND_READS
     | NOTE_READS
     | RECORDS_READS
+    | HANDOVER_READS
 )
 READ_TRIES = 3
 READ_PAUSE_S = 10.0
@@ -147,7 +150,7 @@ def library_name(key: str, n: int, entry: dict[str, Any]) -> str:
     return f"example - {word(entry.get('set_type'), 'any set')} - {whose} - {n}.docx"
 
 
-class RealSeat(ChronOps, NegotiationOps, DemandOps, RecordsOps, NoteOps, VoiceOps):
+class RealSeat(ChronOps, NegotiationOps, DemandOps, RecordsOps, NoteOps, VoiceOps, HandoverOps):
     """The seat, from a client workspace, as the ops user (its seat token in FLY_API_TOKEN)."""
 
     def __init__(
@@ -481,6 +484,12 @@ class RealSeat(ChronOps, NegotiationOps, DemandOps, RecordsOps, NoteOps, VoiceOp
         )
         return {"ok": True} if ours else {"ok": False, "error": "stopped_by_another"}
 
+    def broker_env(self) -> str:
+        """``<the daemon's socket variable>=<the seat's broker socket>``, for a root command that asks the broker."""
+        from jobs import daemon  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+
+        return f"{daemon.SOCKET_ENV}={self.layout['BROKER_SOCKET']}"
+
     @contextmanager
     def _placed(self, path: str, data: bytes, owner: str = "") -> Iterator[bool]:
         """A file in the seat's /tmp for one command (root's, or ``owner``'s for the connector), removed when
@@ -558,7 +567,7 @@ class RealSeat(ChronOps, NegotiationOps, DemandOps, RecordsOps, NoteOps, VoiceOp
     ) -> dict[str, Any]:
         """note_by_smd on the placed text: the dry run's digest, or the confirm run's record."""
         argv = [
-            "env", f"{daemon.SOCKET_ENV}={self.layout['BROKER_SOCKET']}",
+            "env", self.broker_env(),
             f"{daemon.RUN_DIR_ENV}={self.layout['JOBS_RUN']}", f"{seat_config.SLUG_VAR}={self.slug}",
             self.layout["JOBS_PYTHON"], "-m", "jobs.note_by_smd", str(found["graph_id"]), "--text-file", path,
             "--approved-by", approved_by, "--recorded-by", BY,

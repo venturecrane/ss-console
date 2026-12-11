@@ -48,7 +48,7 @@ text = "A run that chooses or reads the matter's papers did not finish: it ran o
 text = "The job was planned on instructions from a later release than the one now running (it was taken back). Its instructions are not in this release, so nothing was run."
 
 [stops.order_check_failed]
-text = "Code's checks of the agent's read did not hold (a quote not on its page, a party left out without a reason, our own client covered, a stated number of parties that is not the count, or an unknown kind of set). Nothing is drafted on it."
+text = "Code's checks of the agent's read did not hold (a quote not on its page, a party left out without a reason, our own client covered, a stated number of parties that is not the count, an unknown kind of set, or a party's role not on the kind's list). Nothing is drafted on it."
 second = true
 
 [stops.agent_unsure]

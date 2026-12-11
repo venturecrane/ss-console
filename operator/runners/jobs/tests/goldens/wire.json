@@ -20565,6 +20565,111 @@
         }
       }
     ],
+    "handover_deliver": [
+      {
+        "reply": {
+          "error": "bad_id",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_deliver"
+        }
+      },
+      {
+        "reply": {
+          "error": "bad_id",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_deliver",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
+    "handover_end": [
+      {
+        "reply": {
+          "error": "not_a_could_not_code",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_end"
+        }
+      },
+      {
+        "reply": {
+          "error": "not_a_could_not_code",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_end",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
+    "handover_mail": [
+      {
+        "reply": {
+          "error": "no_mailbox",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_mail"
+        }
+      },
+      {
+        "reply": {
+          "error": "no_mailbox",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_mail",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
+    "handover_row": [
+      {
+        "reply": {
+          "error": "bad_id",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_row"
+        }
+      },
+      {
+        "reply": {
+          "error": "bad_id",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_row",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
+    "handover_stop_open": [
+      {
+        "reply": {
+          "ok": true,
+          "opened": false
+        },
+        "request": {
+          "action": "handover_stop_open"
+        }
+      },
+      {
+        "reply": {
+          "ok": true,
+          "opened": false
+        },
+        "request": {
+          "action": "handover_stop_open",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
     "handover_sweep": [
       {
         "reply": {
@@ -20613,7 +20718,7 @@
       {
         "reply": {
           "error": "ValueError",
-          "message": "job_note_send sends only ['drafting_job'] replies",
+          "message": "job_note_send sends only ['drafting_job', 'handover_job'] replies",
           "ok": false
         },
         "request": {
@@ -20623,7 +20728,7 @@
       {
         "reply": {
           "error": "ValueError",
-          "message": "job_note_send sends only ['drafting_job'] replies",
+          "message": "job_note_send sends only ['drafting_job', 'handover_job'] replies",
           "ok": false
         },
         "request": {
@@ -21990,6 +22095,91 @@
         {
           "action": "str",
           "job_id": "str"
+        }
+      ]
+    },
+    "handover_deliver": {
+      "replies": [
+        {
+          "error": "str",
+          "ok": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
+        }
+      ]
+    },
+    "handover_end": {
+      "replies": [
+        {
+          "error": "str",
+          "ok": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
+        }
+      ]
+    },
+    "handover_mail": {
+      "replies": [
+        {
+          "error": "str",
+          "ok": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
+        }
+      ]
+    },
+    "handover_row": {
+      "replies": [
+        {
+          "error": "str",
+          "ok": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
+        }
+      ]
+    },
+    "handover_stop_open": {
+      "replies": [
+        {
+          "ok": "bool",
+          "opened": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
         }
       ]
     },

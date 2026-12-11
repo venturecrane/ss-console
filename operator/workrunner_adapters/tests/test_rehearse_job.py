@@ -186,7 +186,15 @@ def test_the_notes_words_are_the_kinds_own_sentences_in_a_word_file_built_withou
 
 
 #: The law pack's drafting kinds, as the seat's drafting lane names its document classes.
-KINDS = ("depo_outline", "discovery_responses", "discovery_set", "legal_memo", "mediation_brief")
+KINDS = (
+    "depo_outline",
+    "discovery_responses",
+    "discovery_set",
+    "legal_memo",
+    "mediation_brief",
+    "osc_response",
+    "pleadings_chart",
+)
 
 
 def test_every_kind_loads_and_its_note_has_a_sentence_for_every_code_its_check_can_leave() -> None:

@@ -40,10 +40,13 @@ echo 'export PATH="/opt/ops/bin:$PATH"  # smd: claude shim first' >> "$HOME_DIR/
 #    (client-data-guard.mjs) reads to know it is NOT on a laptop.
 #  * The workspace's own secrets (Fly secrets, present only in this process's
 #    environment) are written to ~/.ops-secrets for the ops user's shells. The
-#    claude shim (/opt/ops/bin/claude) strips ANTHROPIC_API_KEY from Claude
-#    itself, which runs on the Captain's Max login, and hands this file to
-#    Claude's Bash tool (CLAUDE_ENV_FILE), so the chronology tools it runs get
-#    the client's own Anthropic key and the seat token.
+#    client's own Anthropic key in it (from OPS_TOOL_ANTHROPIC_API_KEY) is what
+#    makes this Machine a client workspace: the claude shim (/opt/ops/bin/claude)
+#    runs Claude itself on that key and on nothing else (the Captain,
+#    2026-12-11: "yes, move the workspace to API billing"), and hands this file
+#    to Claude's Bash tool (CLAUDE_ENV_FILE), so the tools it runs get the same
+#    key and the seat token. The walled agent (bin/workrunner-agent) reads the
+#    key from here too, as root.
 if [ -n "${OPS_WORKSPACE:-}" ]; then
   printf '%s\n' "$OPS_WORKSPACE" > /etc/smd-ops-workspace
   umask 077
@@ -87,13 +90,23 @@ if [ -n "${OPS_WORKSPACE:-}" ]; then
   fi
 fi
 
-# The Captain's Claude account tokens (CLAUDE_OAUTH_TOKEN_<letter>, Fly
-# secrets on a workspace, staged by bin/ops-workspace) go to ~/.claude-oauth,
-# which only the claude shim reads. Never into ~/.ops-secrets: the tools source
-# that. Absent tokens remove the file, so the shim falls back to the stored
-# /login. smd-ops gets them from /ss through crane and ss-env instead.
+# The Captain's Claude account tokens (CLAUDE_OAUTH_TOKEN_<letter>) go to
+# ~/.claude-oauth, which only the claude shim reads. Never into ~/.ops-secrets:
+# the tools source that. Absent tokens remove the file, so the shim falls back
+# to the stored /login. smd-ops gets them from /ss through crane and ss-env
+# instead. A client workspace (its own key above) never holds them: Claude
+# there runs on the client's key only, so the file is removed even when a Fly
+# secret of an older staging still carries a token.
 oauth_vars=$(compgen -v CLAUDE_OAUTH_TOKEN_ | grep -E '^CLAUDE_OAUTH_TOKEN_[A-Z]$' || true)
-if [ -n "$oauth_vars" ]; then
+if [ -n "${OPS_WORKSPACE:-}" ] && [ -n "${OPS_TOOL_ANTHROPIC_API_KEY:-}" ]; then
+  [ -z "$oauth_vars" ] || echo "client workspace: ignoring $(printf '%s\n' "$oauth_vars" | grep -c .) Claude account token secret(s); Claude runs on the client's key"
+  rm -f "$HOME_DIR/.claude-oauth"
+elif [ -n "${OPS_WORKSPACE:-}" ]; then
+  # A client workspace that has lost its key fails closed: never the subscription. The shim and the walled
+  # agent refuse to start Claude and the selftest fails until OPS_TOOL_ANTHROPIC_API_KEY is set again.
+  echo "!!! CLIENT WORKSPACE WITH NO CLIENT KEY: OPS_TOOL_ANTHROPIC_API_KEY is not set; Claude will not start here (never the subscription). Set the Fly secret and restart." >&2
+  rm -f "$HOME_DIR/.claude-oauth"
+elif [ -n "$oauth_vars" ]; then
   umask 077
   {
     for v in $oauth_vars; do

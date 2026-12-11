@@ -20,7 +20,15 @@ from packs.law_ca.tests import revise_support as rs
 from packs.law_ca.tests.test_revise_flow import DOC, SHORT, SPEC, Ctx, _change
 
 KINDS = Path(__file__).resolve().parents[1] / "kinds"
-DOCUMENT_KINDS = ("discovery_responses", "discovery_set", "mediation_brief", "legal_memo", "depo_outline")
+DOCUMENT_KINDS = (
+    "discovery_responses",
+    "discovery_set",
+    "mediation_brief",
+    "legal_memo",
+    "depo_outline",
+    "pleadings_chart",
+    "osc_response",
+)
 WORST = {
     "draft": max(len(job.DRAFT_RUNS), len(flow.REVISE_DRAFT_RUNS)),
     "check": max(len(job.CHECK_RUNS), len(flow.REVISE_CHECK_RUNS)),
