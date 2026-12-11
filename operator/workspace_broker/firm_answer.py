@@ -93,7 +93,8 @@ def queued_refs(db_path: str) -> frozenset[str]:
         held = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         out: set[str] = set()
         for table, query in LANE_REQUESTS.items():
-            if table in held:
+            cols = {r[0] for r in conn.execute("SELECT name FROM pragma_table_info(?)", (table,))}
+            if table in held and "request_ref" in cols:
                 out |= {_ref(r[0]) for r in conn.execute(query)}
         return frozenset(out - {""})
     finally:

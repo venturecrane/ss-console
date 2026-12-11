@@ -100,3 +100,35 @@ def test_a_request_not_in_the_mailbox_is_refused(tmp_path) -> None:
     broker = _broker(tmp_path, box)
     got = firm_answer.verb(broker, "firm_answer_thread", {"request_ref": IMID, "since": "2026-03-02T10:00:00Z"}, 1, 0)
     assert got == {"ok": False, "error": "request_not_found"}
+
+
+def test_only_the_closed_list_of_lane_ledgers_is_ever_queried(tmp_path) -> None:
+    """A table outside LANE_REQUESTS is never read, whatever it is named or holds: every statement run is a
+    fixed string or binds the table name as a parameter, and none names the stray table."""
+    path = str(tmp_path / "audit.db")
+    conn = sqlite3.connect(path)
+    with conn:
+        conn.execute('CREATE TABLE "x_jobs; DROP TABLE drafting_jobs" (request_ref TEXT)')
+        conn.execute("INSERT INTO \"x_jobs; DROP TABLE drafting_jobs\" VALUES ('stray@firm.example')")
+        conn.execute("CREATE TABLE stray_jobs (request_ref TEXT)")
+        conn.execute("INSERT INTO stray_jobs VALUES ('stray2@firm.example')")
+        conn.execute("CREATE TABLE drafting_jobs (id TEXT, request_ref TEXT)")
+        conn.execute("INSERT INTO drafting_jobs VALUES ('J-1', '<lane@firm.example>')")
+        conn.execute("CREATE TABLE records_jobs (id TEXT)")  # a ledger with no request_ref column: skipped
+    conn.close()
+    seen: list[str] = []
+    real = sqlite3.connect
+
+    def traced(*a, **k):
+        c = real(*a, **k)
+        c.set_trace_callback(seen.append)
+        return c
+
+    sqlite3.connect = traced  # type: ignore[assignment]
+    try:
+        assert firm_answer.queued_refs(path) == frozenset({"lane@firm.example"})
+    finally:
+        sqlite3.connect = real  # type: ignore[assignment]
+    assert seen and not any("stray" in s or "x_jobs" in s for s in seen)
+    reads = [s for s in seen if s.startswith("SELECT request_ref")]
+    assert reads == ["SELECT request_ref FROM drafting_jobs"]
