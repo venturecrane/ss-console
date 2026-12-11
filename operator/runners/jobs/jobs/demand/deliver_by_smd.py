@@ -3,6 +3,9 @@
     python -m jobs.demand.deliver_by_smd <job_id> --filed <file_id>[:<role>] ... --by <you> [--notify] --dry-run
     python -m jobs.demand.deliver_by_smd <job_id> --filed <file_id>[:<role>] ... --by <you> [--notify] --confirm <digest>
 
+    # the work runner's own delivery of a demand the firm's workspace took (workspace_delivery.py):
+    python -m jobs.demand.deliver_by_smd <job_id> --filed <file_id>:<role> ... --by workrunner --notify --dry-run
+
 WHY THIS EXISTS (2026-12-09). The drafting lane and the chronology each had a
 recorder for a document SMD finished by hand (``drafting/deliver_by_smd.py``,
 ``medchron/deliver_by_smd.py``); the demand lane had none. A demand letter SMD
@@ -59,6 +62,7 @@ from .. import budget, daemon as daemon_mod, demand_lane, hand_delivery, hand_no
 from ..broker_client import BrokerError
 from ..hand_delivery import Refused
 from ..proof import readback, watch
+from . import workspace_delivery
 
 REPLY_KIND = "demand_job"
 #: The ledger state a hand delivery is recorded from: a job that failed, or one
@@ -83,8 +87,10 @@ ENV = (
 )
 
 
-def parse_filed(values: list[str]) -> list[tuple[str, str]]:
-    """``[(file_id, role)]`` from ``--filed <file_id>[:<role>]``. Raises Refused."""
+def parse_filed(values: list[str], *, need_demand: bool = True) -> list[tuple[str, str]]:
+    """``[(file_id, role)]`` from ``--filed <file_id>[:<role>]``. Raises Refused. ``need_demand`` false (the
+    work runner's own delivery): a gap audit alone, or the Coverage Posture Report, is a delivery too, as the
+    seat's own route files it."""
     out: list[tuple[str, str]] = []
     for raw in values or []:
         fid, _sep, role = str(raw).strip().partition(":")
@@ -98,8 +104,10 @@ def parse_filed(values: list[str]) -> list[tuple[str, str]]:
         raise Refused("--filed must name every file filed on the matter, by its file id")
     if len({fid for fid, _r in out}) != len(out):
         raise Refused("--filed names one file id twice")
-    if not any(role == "demand" for _f, role in out):
+    if need_demand and not any(role == "demand" for _f, role in out):
         raise Refused("--filed must name the filed demand letter (role demand)")
+    if not any(role in ("demand", "gap_audit", "coverage_report") for _f, role in out):
+        raise Refused("--filed must name the demand, the gap audit or the Coverage Posture Report")
     return out
 
 
@@ -237,6 +245,12 @@ def plan(
     seat = hand_notify.matter_seat(seat_factory or hand_notify._seat_client)
     folder_id, checked = read_filed(seat, matter_id, filed, Path(d.job_dir(job_id)) / ".readback")
     files = [{"name": f["name"], "size": f["bytes"], "role": f["role"]} for f in checked]
+    if by.strip() == workspace_delivery.WORKRUNNER:
+        # The firm's workspace's own delivery of its own take (workspace_delivery.py), never SMD's by hand.
+        same = lambda row: row.get("folder_id") == folder_id and _stored_files(row) == files  # noqa: E731
+        return workspace_delivery.plan(
+            d, job_id, env=env, folder_id=folder_id, checked=checked, notify=notify, same=same
+        )
     row = _recordable_row(d, job_id, folder_id, files)
     cents = spend.recorded_cents(d.job_dir(job_id), d.LANE, int(row.get("cents") or 0))
     records: list[tuple[str, dict[str, Any]]] = [("running", {})] if row.get("state") == "failed" else []
@@ -259,7 +273,11 @@ def plan(
 
 
 def apply(d: Any, p: dict[str, Any]) -> None:
-    """The plan's writes, in the lane's order: the proof, the ledger, the daemon state."""
+    """The plan's writes, in the lane's order: the proof, the ledger, the daemon state (and for the work
+    runner's own delivery, its take's queued envelope set aside after)."""
+    if p.get("state", {}).get("delivered_by") == workspace_delivery.WORKRUNNER:
+        workspace_delivery.apply(d, p)
+        return
     hand_delivery.apply(d, p)
 
 
@@ -301,7 +319,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     return hand_delivery.run_cli(
         d,
-        lambda lane: plan(lane, a.job_id, parse_filed(a.filed), by=a.by, notify=a.notify, filed_at=a.filed_at),
+        lambda lane: plan(
+            lane,
+            a.job_id,
+            parse_filed(a.filed, need_demand=a.by.strip() != workspace_delivery.WORKRUNNER),
+            by=a.by,
+            notify=a.notify,
+            filed_at=a.filed_at,
+        ),
         dry_run=a.dry_run,
         confirm=a.confirm,
         use_digest=True,

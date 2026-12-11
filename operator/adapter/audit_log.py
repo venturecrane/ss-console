@@ -380,6 +380,12 @@ ACCEPTED_ACTION_TYPES = frozenset(
         "DEMAND_JOB_DELIVERED",
         "DEMAND_JOB_FAILED",
         "DEMAND_JOB_RESUME_REQUESTED",
+        # 2026-12-11: the firm's workspace handed a demand back to its lane gate's wait
+        # (workspace_broker/demand_ledger.RELEASE_EDGE), and the same-state notes of the lane gate's
+        # wait and of progress while the workspace runs it (workspace_broker/demand_take.py).
+        "DEMAND_JOB_RELEASED",
+        "DEMAND_JOB_LANE_HELD",
+        "DEMAND_JOB_PROGRESS",
         # The drafting job (litigation documents in house style), the demand job's
         # shape exactly (operator/workspace_broker/drafting_verbs.py).
         "DRAFTING_JOB_SUBMITTED",
