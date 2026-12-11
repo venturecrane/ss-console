@@ -16,6 +16,10 @@ least CLUSTER_SHARE of their shingles kept in one part. The header states the vi
 (``pagecheck.words``), as the old route's did: the prose writer reads it as a maximum.
 
 An undated run (pages of care no visit took) is one packet of its own, its header saying no date of service.
+
+The packet is built as a structure (``facts.packet.Packet``: its visit line, then each block's file, id, marker
+lines and pages), never as a text a later step parses back; its text, the one the fact readers read, is
+``Packet.text()``, byte for byte the text this module printed before 2026-12-10 on ordinary data.
 """
 
 from __future__ import annotations
@@ -27,13 +31,14 @@ from packs.law_ca.chronology.cut import signals as S
 from packs.law_ca.chronology.cut.cut import Visit
 from packs.law_ca.chronology.cut.prints import Addendum
 from packs.law_ca.chronology.cut.sections import Lines, Section
+from packs.law_ca.chronology.facts.packet import Block as PBlock, Packet, Page
 
 PACKET_SHARE = 0.54
 LIMIT = int(PACKET_SHARE * 128_000)
 CLUSTER_SHARE = 0.5
 CLOCK = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b")
-#: One block of a packet: (text, pages).
-Block = tuple[str, set[int]]
+#: One block of a packet: (the block, its pages).
+Block = tuple[PBlock, set[int]]
 
 
 def header(vid: str, date: str | None, facility: str, part: int, parts: int, words: int | None = None) -> str:
@@ -45,28 +50,25 @@ def header(vid: str, date: str | None, facility: str, part: int, parts: int, wor
     return f"[visit {vid} | {when} | {fac} | every print of this one visit follows{tail}{most}]\n\n"
 
 
-def render(s: Section, marker: str | None = None, lines: Lines | None = None) -> str:
-    """One section (or some of its lines) under its FILE header, with page marks."""
-    out = [f"=== FILE: {s.name} (fileId {s.file['id']}) ==="]
-    if marker:
-        out.append(marker)
-    page = None
+def render(s: Section, marker: str | None = None, lines: Lines | None = None) -> PBlock:
+    """One section (or some of its lines) under its FILE header, with page marks, as a block."""
+    pages: list[tuple[int, list[str]]] = []
     for p, _, t in lines if lines is not None else s.lines:
-        if p != page:
-            out.append(f"[p.{p}]")
-            page = p
-        out.append(t)
-    return "\n".join(out) + "\n\n"
+        if not pages or pages[-1][0] != p:
+            pages.append((p, []))
+        pages[-1][1].append(t)
+    head = (marker,) if marker else ()
+    return PBlock(s.name, str(s.file["id"]), head, tuple(Page(p, tuple(ts)) for p, ts in pages))
 
 
 def _blocks(s: Section, marker: str | None, limit: int) -> list[Block]:
     """The section's text (and the pages each block carries), split at page breaks when it alone is over `limit`."""
     whole = render(s, marker)
-    if len(whole) <= limit:
+    if len(whole.text()) <= limit:
         return [(whole, set(s.pages))]
     out: list[Block] = []
     cur: Lines = []
-    base = len(render(s, marker, []))
+    base = len(render(s, marker, []).text())
     size = base
     for ln in s.lines:
         add = len(ln[2]) + 1 + (len(f"[p.{ln[0]}]") + 1 if not cur or ln[0] != cur[-1][0] else 0)
@@ -134,30 +136,30 @@ def _parts(v: Visit, room: int) -> list[list[Block]]:
             for p in s.pages:
                 for ad in adds.pop((s.file_id, p), []):
                     blocks += _blocks(ad.section, marker(ad, s.name), room)
-        if parts[-1] and size + sum(len(b[0]) for b in blocks) > room:
+        if parts[-1] and size + sum(len(b[0].text()) for b in blocks) > room:
             parts.append([])
             size = 0
         for blk in blocks:
-            if parts[-1] and size + len(blk[0]) > room:
+            if parts[-1] and size + len(blk[0].text()) > room:
                 parts.append([])
                 size = 0
             parts[-1].append(blk)
-            size += len(blk[0])
+            size += len(blk[0].text())
     for ads in adds.values():  # an addendum whose amended page no kept section carries
         for ad in ads:
             parts[-1] += _blocks(ad.section, marker(ad, ad.amends[0]), room)
     return [blks for blks in parts if blks]
 
 
-def visit_packets(v: Visit, words: int | None = None, limit: int = LIMIT) -> list[str]:
+def visit_packets(v: Visit, words: int | None = None, limit: int = LIMIT) -> list[Packet]:
     """The visit's packet, or its parts in order when it is over `limit` characters."""
     room = limit - len(header(v.vid, v.date, v.facility, 99, 99, words))
     parts = _parts(v, room)
     n = len(parts)
     heads = [header(v.vid, v.date, v.facility, k, n, words) for k in range(1, n + 1)]
-    return [h + "".join(b[0] for b in blks) for h, blks in zip(heads, parts, strict=True)]
+    return [Packet(h, tuple(b[0] for b in blks)) for h, blks in zip(heads, parts, strict=True)]
 
 
-def undated_packet(vid: str, run: Section, words: int | None = None) -> str:
+def undated_packet(vid: str, run: Section, words: int | None = None) -> Packet:
     """An undated run's packet: its pages under its file's header."""
-    return header(vid, None, run.facility or "", 1, 1, words) + render(run)
+    return Packet(header(vid, None, run.facility or "", 1, 1, words), (render(run),))

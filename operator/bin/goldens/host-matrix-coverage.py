@@ -41,7 +41,6 @@ HOSTS = (
     "drafting_lane.py",
     "library_setup_lane.py",
     "litigation_lane.py",
-    "casefile_lane.py",
     "negotiation_lane.py",
     "records_lane.py",
     "note_lane.py",

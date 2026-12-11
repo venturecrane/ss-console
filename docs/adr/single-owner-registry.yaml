@@ -159,7 +159,7 @@ entries:
         - 's3api put-object'
         - '(bucket|BUCKET|R2_[A-Z_]*|r2)\.put\('
       requires:
-        - '(demand|drafting|litigation|casefile|records|medchron)-firm\.yaml|vaults/[^\s"'']*/(demand|drafting|litigation|casefile|records|attorneys)/'
+        - '(demand|drafting|litigation|records|medchron)-firm\.yaml|vaults/[^\s"'']*/(demand|drafting|litigation|records|attorneys)/'
     allowed:
       - path: operator/bin/lib/publish-firm-inputs.sh
         why: the one writer

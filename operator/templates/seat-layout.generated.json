@@ -35,18 +35,6 @@
       ],
       "when": "always"
     },
-    "casefile_broker_firm_yaml": {
-      "path": "/var/lib/smd-config/casefile-broker-firm.yaml",
-      "when": "always"
-    },
-    "casefile_inputs": {
-      "path": "/var/lib/smd-config/casefile",
-      "when": "always"
-    },
-    "casefile_queue": {
-      "path": "/run/smd-jobs/casefile-queue",
-      "when": "always"
-    },
     "casework_ledger": {
       "path": "/opt/data/audit/casework-ledger.jsonl",
       "when": "always"

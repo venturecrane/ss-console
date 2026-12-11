@@ -34,7 +34,7 @@ left out by rule and disclosed in the delivered package
 from __future__ import annotations
 
 #: The firm-safe tokens. Each skill (litigation-status, medical-chronology-
-#: maintainer, case-file-manager) carries wording for every one;
+#: maintainer) carries wording for every one;
 #: ``tests/hold-class-wording`` pins that.
 SMD_FINISHING = "smd_finishing"  # ours; nothing new is on the matter
 SMD_FINISHING_FILED = "smd_finishing_filed"  # ours; the update is filed, the earlier version still beside it
@@ -102,21 +102,6 @@ _LITIGATION = {
     "list_allowance": (SMD_FINISHING, "limit_held"),
 }
 
-#: The case file manager (lane ``casefile``). Any other code it emits
-#: (envelope_invalid, config_missing, inventory_unreadable, fetch_unfinished,
-#: disk_short, read_incomplete, readback_mismatch, stage_unfinished, limit,
-#: no_verdict, unexpected, rehearsal, apply_refused, library_unresolved) is ours and pages
-#: ``gate_held``, the same default as litigation.
-_CASEFILE = {
-    "scope_empty": (NOTHING_IN_SCOPE, None),
-    "scope_unresolved": (STAFF_UNRESOLVED, None),
-    "filing_refused": (SMD_FINISHING, "upload_held"),
-    "all_matters_held": (SMD_FINISHING, "gate_held"),
-    # An APPLY that found no approved line to write: SMD looks at why.
-    "nothing_approved": (SMD_FINISHING, "gate_held"),
-}
-
-
 #: Matter records (lane ``records``, ADR 0102 amendment 4). Every records reply
 #: waits in an SMD review row, so the firm hears nothing from a hold directly;
 #: each one pages. A delivered reply waiting for SMD's release is
@@ -176,7 +161,7 @@ def _medchron(reason: str) -> tuple[str, str | None]:
 def classify(lane: str, reason: str | None) -> tuple[str, str | None]:
     """``(hold class, page code or None)`` for a HELD job's reason.
 
-    On the chronology, litigation, casefile and records lanes a reason this module does not know
+    On the chronology, litigation and records lanes a reason this module does not know
     is ours (``smd_finishing``) and pages: an unrecognised hold must never reach
     the firm as a question, and never go unseen by SMD."""
     text = str(reason or "").strip()
@@ -184,8 +169,6 @@ def classify(lane: str, reason: str | None) -> tuple[str, str | None]:
         return SMD_FINISHING, None  # watch.settle pages these under their own code
     if lane == "litigation":
         return _LITIGATION.get(_code(text), (SMD_FINISHING, "gate_held"))
-    if lane == "casefile":
-        return _CASEFILE.get(_code(text), (SMD_FINISHING, "gate_held"))
     if lane == "records":
         return _RECORDS.get(_code(text), (SMD_FINISHING, "gate_held"))
     if lane == "medchron":

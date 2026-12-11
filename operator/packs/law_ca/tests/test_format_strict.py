@@ -113,7 +113,8 @@ def _strict_py(tmp: Path, draft: bytes, example: bytes) -> tuple[dict[str, int],
 
 
 def _port(draft: bytes, example: bytes) -> tuple[dict[str, int], dict[str, list[int]]]:
-    bad, first = format_strict.offenders(draft, format_strict.reference([example]))
+    """The port as strict.py has it: no departure (format_strict.DEPARTURES are tested on their own)."""
+    bad, first = format_strict.offenders(draft, format_strict.reference([example], ()), ())
     return dict(bad), {k: v[:12] for k, v in first.items()}
 
 

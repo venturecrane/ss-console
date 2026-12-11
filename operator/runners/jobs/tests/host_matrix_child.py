@@ -117,8 +117,6 @@ def _verdict_class(module: str) -> Any:
         from jobs.drafting.outcome import Verdict
     elif module == "litigation":
         from jobs.litigation.outcome import Verdict
-    elif module == "casefile":
-        from jobs.casefile.outcome import Verdict
     else:
         raise ValueError(module)
     return Verdict
@@ -244,10 +242,6 @@ def _patch(sub: str) -> None:
         from jobs.litigation import run
 
         run.LitigationRun = run_class("litigation", lambda jd: _one_object("litigation", matters_total=9))
-    elif sub == "casefile":
-        from jobs.casefile import run
-
-        run.CasefileRun = run_class("casefile", lambda jd: _one_object("casefile", matters_total=9))
     elif sub == "negotiate":
         from jobs.negotiation import run
 

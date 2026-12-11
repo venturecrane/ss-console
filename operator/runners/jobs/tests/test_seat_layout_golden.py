@@ -14,8 +14,6 @@ from types import ModuleType
 
 import pytest
 
-import jobs.casefile.book
-import jobs.casefile.firm
 import jobs.demand.firm
 import jobs.drafting.firm
 import jobs.drafting.firm_rules
@@ -31,8 +29,6 @@ import jobs.rewake
 MODULES: dict[str, ModuleType] = {
     m.__name__: m
     for m in (
-        jobs.casefile.book,
-        jobs.casefile.firm,
         jobs.demand.firm,
         jobs.drafting.firm,
         jobs.drafting.firm_rules,
@@ -58,5 +54,5 @@ def test_a_module_default_is_the_literal_it_replaced(key: str) -> None:
 def test_the_golden_covers_every_migrated_default() -> None:
     # jobs/attorneys/roster.py keeps its literal: it is the connector SDK's
     # library/roster.py byte for byte (tests/test_attorney_roster.py).
-    assert len(GOLDEN) == 12
+    assert len(GOLDEN) == 10
     assert sorted(MODULES) == sorted({k.split(":")[0] for k in GOLDEN})
