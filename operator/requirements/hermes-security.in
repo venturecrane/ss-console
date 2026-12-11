@@ -18,7 +18,7 @@
 #
 # Remove a line once Hermes' lock at HERMES_UPSTREAM_SHA carries the fix.
 
-# None at v1.0.1 (2026-12-10). Hermes' uv.lock at rc.2-v1.0.1 carries every fix
+# None at v1.0.1 (2026-12-10). Hermes' uv.lock at v1.0.1 (unchanged from rc.2-v1.0.1) carries every fix
 # the five former overrides made: brotlicffi 1.2.1.0 (PYSEC-2026-4323), tornado
 # 6.6.1, pyasn1 0.6.5, oauthlib 4.0.1 and opentelemetry-api 1.45.2, so each line
 # was removed under the rule above. compile.sh writes hermes-security.txt as its

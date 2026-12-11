@@ -36,21 +36,22 @@
 # build-args, and boot-smoke's hermes-sha-matches-pin reads these lines. The
 # shape is {upstream release tag}@{40-hex-sha}. Upstream's tags were dated
 # (v2026.9.14) through the 0.21 line and are semver (v0.22.5) since; a release
-# candidate is tagged rc.N-vX.Y.Z (rc.2-v1.0.1). Nothing parses the tag beyond
+# candidate is tagged rc.N-vX.Y.Z (rc.2-v1.0.1, the candidate this v1.0.1
+# promotion was first built against). Nothing parses the tag beyond
 # the install stamp's display version; only the sha is asserted. We clone NousResearch/hermes-agent
 # directly; the venturecrane/hermes-agent fork was retired by ADR 0024.
 #
 # HERMES_REF is the full pin string, retained for provenance and logging.
-ARG HERMES_REF=rc.2-v1.0.1@3c5ed6d1986b795c27d8bbd06c4e038b803b95b5
+ARG HERMES_REF=v1.0.1@1432f26bd6df5474ce36fb3c77acf4555de283c7
 
 # Upstream date-tag to clone (the part before '@').
-ARG HERMES_UPSTREAM_TAG=rc.2-v1.0.1
+ARG HERMES_UPSTREAM_TAG=v1.0.1
 
 # Upstream commit SHA (the part after '@'). The post-clone assertion verifies
 # the cloned HEAD matches this exactly; any divergence (upstream re-tag, stale
 # pin) fails the build. This is the integrity check proving we ship unmodified
 # upstream Hermes.
-ARG HERMES_UPSTREAM_SHA=3c5ed6d1986b795c27d8bbd06c4e038b803b95b5
+ARG HERMES_UPSTREAM_SHA=1432f26bd6df5474ce36fb3c77acf4555de283c7
 
 # The hermes-smd overlay (plugin pack + the `hermes-smd` CLI + the importable
 # `shared` policy core) is this repo's operator/hermes-smd-overlay/, built from the
@@ -98,7 +99,7 @@ FROM ghcr.io/astral-sh/uv:0.11.6-python3.13-trixie AS uv_source
 # range `<11.10.0 || >=11.17.0` (v0.22.5 package.json), and the image build
 # prints `node --version` / `npm --version`.
 # Upstream takes Node from its package manager's lock (pm/lock.json; v1.0.1
-# 3c5ed6d1: node 26.12.1, pnpm 12.15.0). We DELIBERATELY diverge in how we get
+# 1432f26b: node 26.12.1, pnpm 12.15.0). We DELIBERATELY diverge in how we get
 # Node (the official image's binaries, pinned by digest), at the same Node
 # version. Since v1.0 Hermes' own tree installs with pnpm only (package.json
 # engines refuse npm, .npmrc engine-strict, a preinstall check of the pnpm
@@ -332,7 +333,7 @@ print('hermes venv OK:', sys.version.split()[0], 'fts5', paths.openssl_capath, c
 # ---------- Hermes frontend: the TUI bundle and the web dashboard ----------
 # Since v1.0 Hermes' tree installs with pnpm only, and refuses npm three ways:
 # package.json engines, .npmrc engine-strict, and a preinstall check that the
-# installer is exactly the pnpm pm/lock.json pins (12.15.0 at 3c5ed6d1). So the
+# installer is exactly the pnpm pm/lock.json pins (12.15.0 at 1432f26b). So the
 # pnpm executable comes from that lock: its url and sha256 for this platform,
 # read from the Hermes tree, so a Hermes bump moves it with no edit here, and
 # `sha256sum -c` fails the build on any other bytes. The steps are upstream's

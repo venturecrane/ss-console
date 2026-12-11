@@ -213,10 +213,12 @@ def test_a_2xx_forward_is_accepted(gate):
     assert code == 202 and payload["accepted"] is True
 
 
-def test_the_forward_hop_is_signed_with_the_adapters_hmac_v2(gate):
-    # The adapter at v0.21 warns that body-only X-Webhook-Signature "is vulnerable
-    # to replay attacks"; the gate signs "<timestamp>.<body>" and sends the
-    # timestamp, and sends nothing the adapter could fall back to.
+def test_the_forward_hop_is_signed_with_standard_webhooks_over_the_handoff_id(gate):
+    # From Hermes v1.0.1 the adapter keys a delivery on what its signature
+    # covers. The handoff skips the router plugin's own replay check, so the
+    # handoff id must be the signed webhook-id: a console retry the gate
+    # re-signs is then the same delivery, not a second turn.
+    import base64
     import hashlib
     import hmac
     import time
@@ -225,12 +227,13 @@ def test_the_forward_hop_is_signed_with_the_adapters_hmac_v2(gate):
     sent = _FakeConnection.last_request
     assert sent["path"] == "/webhooks/handoff"
     headers = sent["headers"]
-    assert "X-Webhook-Signature" not in headers
-    ts = headers["X-Webhook-Timestamp"]
+    assert not {"X-Webhook-Signature", "X-Webhook-Signature-V2", "X-Request-ID"} & set(headers)
+    assert headers["webhook-id"] == "medchron-01A"
+    ts = headers["webhook-timestamp"]
     assert abs(int(ts) - int(time.time())) <= 5
-    expected = hmac.new(b"shh-mcp", ts.encode() + b"." + sent["body"], hashlib.sha256).hexdigest()
-    assert headers["X-Webhook-Signature-V2"] == expected
-    assert headers["X-Request-ID"] == "medchron-01A"
+    signed = b"medchron-01A." + ts.encode() + b"." + sent["body"]
+    digest = hmac.new(b"shh-mcp", signed, hashlib.sha256).digest()
+    assert headers["webhook-signature"] == "v1," + base64.b64encode(digest).decode()
 
 
 def test_a_404_forward_is_a_retryable_failure_not_a_silent_202(gate):
