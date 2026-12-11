@@ -18,13 +18,27 @@ from collections.abc import Iterable
 
 from packs.law_ca.documents import code_checks, propounded
 from packs.law_ca.documents.revise import named
+from packs.law_ca.documents.revise import units as revise_units
 
 
 def of(data: bytes) -> str | None:
-    """The kind of set a Word file is, from its own request labels; None when it names none."""
+    """The kind of set a Word file is: from its request labels as the propounded check reads a made set
+    (propounded.made), else from its caption's title, read the way a revision reads it (revise/units.py
+    finds the title among the caption's paragraphs; revise/named.set_type_of names its kind). None when
+    neither says (a memo, a brief, an outline, an index of exhibits, a file code cannot read).
+
+    WHY the title (2026-12-10, proof 4 of #4523): three of the firm's propounded sets label each request in a
+    form the label reading does not know, so they were read as no kind of set and held to nothing; what a
+    document is, its title says."""
     paras = code_checks.paragraphs(data)
     found = propounded.made(paras) if paras is not None else None
-    return found.kind if found is not None else None
+    if found is not None:
+        return found.kind
+    try:
+        units = revise_units.read(data)
+    except ValueError:
+        return None
+    return named.set_type_of("", units)
 
 
 def grouped(examples: Iterable[bytes]) -> dict[str | None, list[bytes]]:
@@ -35,10 +49,23 @@ def grouped(examples: Iterable[bytes]) -> dict[str | None, list[bytes]]:
     return out
 
 
+def group_for(kind: str | None, groups: dict[str | None, list[bytes]]) -> str | None | bool:
+    """Which group of examples a document of ``kind`` is held to, by the falling order both routes take
+    (operator_connector_sdk.library.pick): its own kind of set's, else those that name none; False when
+    neither is there. The files are one attorney's tier already (the workspace lays out no other)."""
+    import operator_connector_sdk.library.pick as pick  # pyright: ignore[reportMissingImports] - the jobs venv's
+
+    _tier, found = pick.chosen(list(groups), kind, None, lambda k: (k, None))
+    return found[0] if found else False
+
+
 def same_kind(data: bytes, examples: list[bytes]) -> list[bytes]:
-    """The examples of ``data``'s own kind of set, or every example when the firm has none of that kind (the
-    format check's reading before kinds; strict.py's rule leaves such a document to it, format_strict)."""
-    return grouped(examples).get(of(data)) or examples
+    """The examples of ``data``'s own kind of set, else those that name none (group_for), or every example when
+    the firm has neither (the format check's reading before kinds; strict.py's rule leaves such a document to
+    it, format_strict)."""
+    groups = grouped(examples)
+    at = group_for(of(data), groups)
+    return groups[at] if at is not False else examples
 
 
 def asked(ask: str, examples: list[bytes]) -> list[list[bytes]]:

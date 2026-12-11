@@ -118,10 +118,15 @@ def test_a_discovery_example_that_names_no_set_type_is_never_accepted(spec, lib,
         lt.install(spec, _ex(lib, "lib-any", cls, None))
 
 
-def test_an_untyped_example_never_stands_in_for_a_typed_unit():
-    """Even a ledger built by hand, past the checks, gives a typed unit none."""
+def test_an_untyped_example_stands_in_for_a_typed_unit_only_where_no_example_of_its_type_is():
+    """A ledger built by hand, past the checks: the falling order (library.pick) reaches an example that names
+    no set type only when none of the unit's type is there, and never another type's."""
     untyped = replace(_ex(MemoryLibrary(), "lib-any", RESPONSE, SROG), set_type=None)
-    assert LE.candidates(Ledger(entries=(untyped,)), RESPONSE, RFA, None) == []
+    typed = _ex(MemoryLibrary(), "lib-rfa", RESPONSE, RFA)
+    other = _ex(MemoryLibrary(), "lib-srog", RESPONSE, SROG)
+    assert LE.candidates(Ledger(entries=(untyped,)), RESPONSE, RFA, None) == [untyped]
+    assert LE.candidates(Ledger(entries=(untyped, typed)), RESPONSE, RFA, None) == [typed]
+    assert LE.candidates(Ledger(entries=(other,)), RESPONSE, RFA, None) == []
     assert LE.candidates(Ledger(entries=(untyped,)), RESPONSE, None, None) == [untyped]
 
 
