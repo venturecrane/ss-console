@@ -44,7 +44,8 @@ from pathlib import Path
 from typing import Any
 
 from . import job_measures
-from . import delivery_proof, handover, page_store_meta, review_findings_meta
+from . import delivery_proof, handover, page_store_meta, review_findings_meta, run_meta
+from .demand_take import take_action
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
 from .demand_ledger import (
@@ -344,10 +345,12 @@ class DemandVerbs:
         fields = dict(fields)
         store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
         findings = review_findings_meta.take(fields)  # audit-only: a review hold's every finding
+        run = run_meta.take(fields)  # audit-only: the run record (run_meta.py): the workspace's take and end
         row = self._db.record(job_id, state, dict(fields))
-        if row.get("prev_state") == state:
-            # A note on an unchanged state (the runner's lost-wake note): the
-            # row is updated, but the audit log records transitions only.
+        # A same-state note writes no row (the runner's lost-wake note), except the lane gate's wait and the
+        # workspace's progress, which have rows of their own; the release edge has its own (demand_take.py).
+        action = take_action(row, state, fields, AUDIT_TYPES)
+        if action is None:
             return {"ok": True, "job": DemandLedger.project(row)}
         meta: dict[str, Any] = {
             "job_id": job_id,
@@ -356,6 +359,8 @@ class DemandVerbs:
             "reason": row["reason"],
             "folder_id": row["folder_id"],
         }
+        if isinstance(fields.get("stage"), str):
+            meta["stage"] = fields["stage"][:60]  # the workspace's stage note: the ledger keeps no stage column
         delivery = fields.get("delivery")
         if isinstance(delivery, dict):
             meta["files"] = [
@@ -364,9 +369,9 @@ class DemandVerbs:
                 if isinstance(f, dict)
             ][:20]
             meta["coverage_report"] = delivery.get("coverage_report") is True
-        meta = review_findings_meta.add(page_store_meta.add(meta, store), findings)
-        self._audit(AUDIT_TYPES[state], meta, row["matter_id"])
-        if state in ("held", "failed"):
+        meta = run_meta.add(review_findings_meta.add(page_store_meta.add(meta, store), findings), run)
+        self._audit(action, meta, row["matter_id"])
+        if state in ("held", "failed") and row.get("prev_state") != state:
             handover.on_job_ended(self._db._db_path, row, "demand")  # an admitted stop, its reason on
         return {"ok": True, "job": DemandLedger.project(row)}
 
