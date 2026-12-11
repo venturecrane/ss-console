@@ -212,7 +212,7 @@ def with_visits(region: str, exp: CC.Expected) -> str:
 def gap_template(base_xml: str) -> str:
     """The base's own gap line, the paragraph every gap line is set as; ``GAP_XML`` when it has none."""
     for p in _top_paragraphs(base_xml):
-        if text_of(base_xml[p.start : p.end]).strip().startswith("Treatment Gap"):
+        if text_of(base_xml[p.start : p.end]).strip().startswith(CC._GAP_LINE):
             return base_xml[p.start : p.end]
     return GAP_XML
 
