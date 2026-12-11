@@ -363,8 +363,7 @@ codes:
       library_unresolved,
     ]
   # records/outcome.py REASON_CODES and its review hold (records_contract).
-  records:
-    [
+  records: [
       finder_failed,
       cut_refused,
       scope_unresolved,
@@ -372,6 +371,12 @@ codes:
       for_another_person,
       unexpected,
       matter_files_review,
+      # The firm's workspace route (jobs/records/send_plan.py): a whole request answered "could not", the
+      # firm told in the reply, nothing paged (proof/holds.py _RECORDS).
+      no_matter,
+      not_open,
+      one_matter,
+      not_told,
     ]
   # The note lane writes no job rows (no audit_prefix in job-lanes.yaml): it
   # has no ending of its own to list.

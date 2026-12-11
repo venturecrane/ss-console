@@ -276,6 +276,28 @@ def test_stated_pages_reads_the_whole_page_phrase(asked: str, pages: str) -> Non
     assert pages_mod.stated(asked) == pages
 
 
+@pytest.mark.parametrize(
+    ("asked", "pages"),
+    [("pp 3-4 of the Police Report", "3-4"), ("pp. 3-4 of X", "3-4"), ("p. 3-11 of X", "3-11"),
+     ("p 3-11 of X", "3-11"), ("pg 4 of X", "4"), ("pg. 4 of X", "4"), ("pgs 3-11 of X", "3-11"),
+     ("pgs. 3-11 of X", "3-11"), ("page 4 of X", "4"), ("pages 3-11 of X", "3-11"), ("PP 3-4 of X", "3-4"),
+     # A matter number is never a page range; a name's initial is never a page word.
+     ("the police report on 24-0417", ""), ("the police report for matter 23-1111", ""),
+     ("the letter from Dr. P Smith", ""), ("the 3-11-2024 visit notes", ""), ("the 2019-2020 tax returns", "")],
+)  # fmt: skip
+def test_every_page_abbreviation_is_read(asked: str, pages: str) -> None:
+    """Review of #4493, fault 2: "pp 3-4" (no period), "pgs 3-11" and "p. 3-11" read as no pages, so the whole
+    file went. FALSIFIER: read only "page", "pages" and "pp."."""
+    assert pages_mod.stated(asked) == pages
+
+
+@pytest.mark.parametrize("asked", ["12 through the end of X", "the Police Report 3-4", "X 2 to 5"])
+def test_a_digit_range_not_read_as_pages_asks_which_pages(asked: str) -> None:
+    """Review of #4493, fault 2: a range beside the item's words that is not read as pages answers "tell me
+    which pages", never the whole file. FALSIFIER: ignore a range with no page word."""
+    assert pages_mod.stated(asked) is None
+
+
 @pytest.mark.parametrize("asked", ["page twelve of X", "the cover page of X", "pages 3 to the X", "pages 3-"])
 def test_a_page_word_not_read_whole_is_none(asked: str) -> None:
     assert pages_mod.stated(asked) is None

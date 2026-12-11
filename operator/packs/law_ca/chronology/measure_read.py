@@ -264,7 +264,7 @@ def take_visit(vid: str, texts: dict[str, str], rows: list[Any], packets: list[s
     chunks = [(t, sum(len(ps) for ps in RD.pages(t).values())) for p in packets for t in RD.chunks(p)]
     taken, partial = chunks_taken(chunks, min(room, VISIT_PAGES) if room else VISIT_PAGES, rng)
     read = {k for t in taken for k in RD.page_texts(t)}
-    mine = [r for r in rows if not partial or any((str(f), int(p)) in read for f, p in r.cites)]
+    mine = [r for r in rows if not partial or any((str(f), int(p)) in read for _fid, f, p in r.cites)]
     return Visit(vid, len(mine), sents, cites, taken, partial)
 
 
