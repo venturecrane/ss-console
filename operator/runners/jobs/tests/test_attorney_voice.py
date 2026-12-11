@@ -266,3 +266,40 @@ def test_the_proof_names_each_attorneys_voice_by_counts_and_ids_only(seat) -> No
     assert rows[("memo", ANN)]["code"] == voice.NO_FINALS
     said = json.dumps(list(rows.values()))
     assert "Latin" not in said and "LIBRARY EXAMPLE" not in said and "words" not in said  # no text
+
+
+def test_the_workspaces_seat_op_lays_out_the_voice_from_the_seats_stores(seat, monkeypatch) -> None:
+    """RealSeat's ``voice`` op, its script run here on the fixture's spec store: only the ssh hop is replaced."""
+    import subprocess
+
+    from workrunner_adapters import seat_calls, voice_inputs
+
+    real = seat_calls.RealSeat("hermes-example", OPERATOR.parent, log=lambda _line: None)
+
+    def root(argv: list[str], stdin: bytes = b"") -> subprocess.CompletedProcess[bytes]:
+        assert argv[:4] == ["python3", "-I", "-c", voice_inputs.VOICE_SCRIPT] and argv[5] == RESPONSE
+        here = [sys.executable, "-I", "-c", argv[3], str(seat.spec), argv[5]]
+        return subprocess.run(here, capture_output=True, check=True)  # noqa: S603 - this interpreter, a fixed script
+
+    def read_file(path: str) -> bytes | None:
+        local = {voice_inputs.SPECS: seat.spec, "/var/lib/smd-config/attorneys": seat.roster}
+        for prefix, there in local.items():
+            if path.startswith(prefix + "/"):
+                p = there / path[len(prefix) + 1 :]
+                return p.read_bytes() if p.is_file() else None
+        return None
+
+    monkeypatch.setattr(real, "_root", root)
+    monkeypatch.setattr(real, "_read_file", read_file)
+    examples = seat.tmp / "inputs" / "examples"
+    examples.mkdir(parents=True)
+    got = real("voice", {"kind": RESPONSE, "whose": {"key": "ann field", "name": ANN}, "dest": str(examples)})
+    assert got == {"ok": True, "finals": 2, "codes": [voice.OWN]}
+    assert sorted(p.name for p in (examples / voice_inputs.FOLDER).iterdir()) == [
+        "special interrogatories - ann field - 1.docx",
+        "special interrogatories - firm - 1.docx",
+    ]
+    told = (examples / voice_inputs.TEXT).read_text()
+    assert "This document is Ann Field's" in told and "> Never use Latin phrases." in told
+    assert "examples/voice/special interrogatories - firm - 1.docx" in told
+    assert [p.name for p in examples.iterdir() if p.suffix == ".docx"] == []  # the format checks' folder is untouched
