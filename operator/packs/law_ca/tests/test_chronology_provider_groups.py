@@ -277,3 +277,62 @@ def test_a_name_on_a_page_label_counts_for_an_image_only_file(tmp_path: Path, mo
     assert ctx.results["group"]["file_provider"]["Palo_Verde_PT_Records.pdf"] == "Desert Spine Chiropractic"
     notes = s.text_of(s.filed(ctx, "Medical Chronology - Review Notes.docx"))
     assert "One exhibit per health system, the level the firm's own exhibit lists use (0 lists" in notes
+
+
+# -- the rerun at 3fb2ff27c (2026-12-10) ------------------------------------------------------------------------
+#
+# 201146 exhibit 3 was titled with a release-of-information vendor's banner: since 3fb2ff27c the name check read
+# every page of a file, its cover and certification pages too, so a name printed only there passed.
+
+COVER = {("UC.pdf", 1): "SwiftCopy Records Release Services. Certification of records.",
+         ("UC.pdf", 2): "Desert Urgent Care visit note. Assessment: sprain."}  # fmt: skip
+
+
+def _clinical(file: str) -> str:
+    return COVER.get((file, 2), "")  # page 2 is the visit; page 1 the vendor's cover
+
+
+def _anywhere(file: str) -> str:
+    return " ".join(t for (f, _p), t in COVER.items() if f == file)
+
+
+def test_a_copy_vendors_banner_is_not_a_provider_name() -> None:
+    first = {"UC.pdf": "Desert Urgent Care"}
+    proposed = {"groups": [{"name": "SwiftCopy Records Release Services", "files": [{"file": "UC.pdf"}]}]}
+    got, verdicts = PG.checked(proposed, first, lambda f, p: COVER.get((f, p), ""), _clinical)
+    assert got == first and verdicts[0]["why"] == "its name is not printed on its files' pages"
+    assert PG.not_clinical(first, _clinical, _anywhere) == []
+    assert PG.not_clinical({"UC.pdf": "SwiftCopy Records Release Services"}, _clinical, _anywhere) == [
+        "SwiftCopy Records Release Services"
+    ]  # code's own title from the banner: the job holds
+
+
+def test_a_name_on_the_vendors_cover_alone_holds_the_job(tmp_path: Path) -> None:
+    ctx = s.Ctx(tmp_path)
+    assert s.run(ctx, until="cite")[0] == "cite"
+    file = "Palo_Verde_PT_Records.pdf"
+    # a cover page no visit holds and no row cites, its label the vendor's banner
+    ctx.results["labels"]["labels"][f"{file}#99"] = {"page": 99, "facility": "SwiftCopy Records Release Services"}
+    for e in ctx.results["measure"]["entries"]:
+        if any(c["file"] == file for c in e["cites"]):
+            e["provider"] = "SwiftCopy Records Release Services"
+    step, outcome = s.run(ctx)
+    assert step == "group" and isinstance(outcome, NeedHelp) and outcome.stop_code == PG.NOT_CLINICAL
+    assert ctx.effects == []
+
+
+def test_a_visit_citing_a_page_outside_its_row_still_composes_and_files(tmp_path: Path) -> None:
+    # 201146 was held layout_refused on a Medical Summary row: an exhibit now holds every page of its files, so a
+    # page an entry cites outside its row's citations was kept as an exhibit citation the check never allows.
+    ctx = s.Ctx(tmp_path)
+    assert s.run(ctx, until="exhibits")[0] == "exhibits"
+    m = ctx.results["measure"]
+    vid = m["entries"][0]["id"]
+    # Ortho notes p. 4 is in Exhibit 1 (every page of the file) but not among this visit's row citations.
+    m["entry_texts"][vid] = m["entry_texts"][vid].replace(
+        "(FILE: Saguaro_Valley_Imaging.pdf, p. 1-2)",
+        "(FILE: Saguaro_Valley_Imaging.pdf, p. 1-2) (FILE: Saguaro_Valley_Ortho_Notes.pdf, p. 4)",
+        1,
+    )
+    step, outcome = s.run(ctx)
+    assert step == "file", outcome

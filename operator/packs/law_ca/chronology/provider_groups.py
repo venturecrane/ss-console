@@ -49,6 +49,8 @@ GROUP_TIMEOUT_S = 1800
 SHOWN_PAGES, SHOWN_CHARS = 2, 1200
 #: The hold of a provider name that holds the client's name or a form's title (kind.toml [stops]).
 UNSAFE = "provider_name_unsafe"
+#: The hold of a provider name printed only on a file's cover or certification pages (kind.toml [stops]).
+NOT_CLINICAL = "provider_name_not_clinical"
 #: Form titles that are never a provider (a request's or a release's own paper).
 FORM_TITLE = re.compile(
     r"(?i)\b(authori[sz]ation|release of (?:medical )?information|request for (?:medical )?records|"
@@ -248,6 +250,13 @@ def checked(
     return out, verdicts
 
 
+def not_clinical(first: dict[str, str], text_of: Callable[[str], str], any_text_of: Callable[[str], str]) -> list[str]:
+    """The names code's first pass titles a file with that are printed on that file's pages, but on none of its
+    clinical pages (``text_of``): a records custodian's or a copy vendor's banner, never the provider."""
+    return sorted({p for f, p in first.items() if p != EX.UNATTRIBUTED and not printed_name(p, [f], text_of)
+                   and printed_name(p, [f], any_text_of)})  # fmt: skip
+
+
 def settled_names(out: dict[str, str], first: dict[str, str], text_of: Callable[[str], str]) -> dict[str, str]:
     """Every provider name a printed one: a group whose name no page of its files prints takes code's name for
     each file where that is printed, else ``Unattributed Records`` (never a name made from a file's name)."""
@@ -330,14 +339,26 @@ def group_step(ctx: Ctx) -> Outcome:
 
     cited = {str(c["file"]): sorted({int(x["page"]) for r in rows for x in r["cites"] if x["file"] == c["file"]})
              for r in rows for c in r["cites"]}  # fmt: skip
-    every_page = {}
+    every_page: dict[str, set[int]] = {}
     for k in [*texts, *labels]:
         f, _, pg = k.rpartition("#")
         every_page.setdefault(f, set()).add(int(pg))
+    clinical: dict[str, set[int]] = {}  # the pages of a visit: the record's own care pages, never its cover
+    for v in ctx.result_of("visits")["visits"]:
+        for f, pg in v.get("pages") or []:
+            clinical.setdefault(str(f), set()).add(int(pg))
+    for f, pgs in cited.items():
+        clinical.setdefault(f, set()).update(pgs)
 
     def text_of(file: str) -> str:
-        """Every page of a file the labels step read (any page label or transcription), and its cited pages."""
-        return "\n".join(page_text(file, pg) for pg in sorted(every_page.get(file, set()) | set(cited.get(file, []))))
+        """A file's clinical pages as the labels step read them (their text or transcription and their page
+        labels): the pages of its visits and its cited pages. Never a cover, certification or transmittal page,
+        where a records custodian or copy vendor prints its own banner (2026-12-10)."""
+        return "\n".join(page_text(file, pg) for pg in sorted(clinical.get(file, set())))
+
+    def any_text_of(file: str) -> str:
+        """Every page of a file the labels step read, its cover and certification pages included."""
+        return "\n".join(page_text(file, pg) for pg in sorted(every_page.get(file, set()) | clinical.get(file, set())))
 
     aliases = ctx.inputs().get("provider_aliases") or []
     canon = PR.Canon(aliases, "", str(ctx.inputs().get("provider_suffix") or ""))
@@ -355,7 +376,14 @@ def group_step(ctx: Ctx) -> Outcome:
                          max_cost_micros=GROUP_CEILING_MICROS)  # fmt: skip
         spent, ran = common.usage(reply), True
         final, verdicts = checked(common.json_out(ctx, reply, "groups.json"), first, page_text, text_of)
-        final = settled_names(final, first, text_of)
+    # A name code's own first pass titles a file with, printed only on that file's non-clinical pages (a records
+    # custodian's or a copy vendor's banner): the vendor is not the provider. Held, never a quiet title.
+    vendor = not_clinical(first, text_of, any_text_of)
+    if vendor:
+        ctx.save({"not_clinical": len(vendor)})
+        return NeedHelp(NOT_CLINICAL, tried=f"{len(vendor)} provider names are printed only on cover or "
+                                            "certification pages, not on any visit page")  # fmt: skip
+    final = settled_names(final, first, text_of)
     # Every name the job saw, the agent's refused ones too: a form's title or the client's name in any of them
     # holds the job (a confidentiality check, never a quiet fallback).
     asked = {str(v["name"]) for v in verdicts if v.get("name")}
@@ -367,5 +395,5 @@ def group_step(ctx: Ctx) -> Outcome:
                  "agent_ran": ran, "level": level, "usage_micros": spent})  # fmt: skip
 
 
-__all__ = ["FORM_TITLE", "GROUP_CEILING_MICROS", "UNSAFE", "checked", "code_providers", "firm_lists",
-           "group_step", "level_of", "printed_name", "settled_names", "unsafe_names"]  # fmt: skip
+__all__ = ["FORM_TITLE", "GROUP_CEILING_MICROS", "NOT_CLINICAL", "UNSAFE", "checked", "code_providers", "firm_lists",
+           "group_step", "level_of", "not_clinical", "printed_name", "settled_names", "unsafe_names"]  # fmt: skip

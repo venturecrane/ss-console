@@ -106,8 +106,14 @@ def visits(rows: list[dict[str, Any]], entries: list[dict[str, Any]], texts: dic
     for r in update._sorted(rows):
         vid = r["entries"][0]
         e = by_id[vid]
-        paras = [(h, exhibit_cites(p, pages_of)) for h, p in paragraphs(texts[vid], hd)]
-        allowed = sorted({pages_of[(c["file"], int(c["page"]))] for c in r["cites"] if (c["file"], int(c["page"])) in pages_of})  # fmt: skip
+        # A paragraph cites only the pages its row stands on: an exhibit holds every page of each of its files
+        # (exhibits.py), so a page outside the row's citations is in an exhibit too, and kept it would be a
+        # citation code never checked for the visit (compose_check refuses one: layout_refused). It is left out,
+        # as it was when an exhibit held only the cited pages.
+        mine = {(c["file"], int(c["page"])) for c in r["cites"]}
+        own = {k: v for k, v in pages_of.items() if k in mine}
+        paras = [(h, exhibit_cites(p, own)) for h, p in paragraphs(texts[vid], hd)]
+        allowed = sorted(set(own.values()))
         left = [values.us_date(r["date"]) if r["date"] else NO_DATE, e["provider"] or ""]
         found = _MARKS.search(str(r["cells"][summary_column]))
         marks = " ".join(found.group(0).split()) if found else ""

@@ -13,7 +13,9 @@ has seen). Two provider names of one matter are merged when:
   a system's name, not a word like "clinic" or "medical"; or their words match but for a letter or two dropped
   or swapped in one word), AND the pages of both providers' files print the same phone number, the same street
   address or the same treating physician. A sub-brand of a system, a location written without a separator and a
-  misspelling merge this way, each on evidence read from the pages.
+  misspelling merge this way, each on evidence read from the pages. Initials against the name spelled out are
+  related too ("ANC - Mesa" and "Arizona Neurology Center"), and one name printed in full on the other's pages
+  is evidence of its own.
 
 A phone number printed on a third provider's pages too is a system line and joins nothing. Names merely alike,
 with nothing printed in common, stay apart. Every merge is recorded with its rule and the
@@ -94,11 +96,19 @@ def _distinctive(words: tuple[str, ...]) -> set[str]:
     return {w for w in words if len(w) >= 4 and not w.isdigit() and not PR.FACILITY_WORD.search(w)}
 
 
+def _initials_of(x: tuple[str, ...], y: tuple[str, ...]) -> bool:
+    """One of ``x``'s words is the initials of ``y``'s words ("ANC Mesa" and "Arizona Neurology Center")."""
+    full = [w for w in y if not w.isdigit()]
+    return len(full) >= 2 and "".join(w[0] for w in full) in {w for w in x if w.isalpha() and 2 <= len(w) <= 6}
+
+
 def related(a: str, b: str) -> bool:
     """Whether two names may be one provider, to be decided by what their pages print (never alone)."""
     for x in keys(a):
         for y in keys(b):
             if set(x) <= set(y) or set(y) <= set(x) or _distinctive(x) & _distinctive(y) or _spelled_alike(x, y):
+                return True
+            if _initials_of(x, y) or _initials_of(y, x):
                 return True
     return False
 
@@ -134,6 +144,11 @@ def merges(
             texts[n] = " ".join(_words(got))
         return texts[n]
 
+    def named_on(name: str, other: str) -> bool:
+        """``name`` (its words in order) printed on the pages of ``other``'s files."""
+        want = " ".join(_words(name))  # the whole name, its site too: a site suffix taken off proves nothing
+        return len(want) >= 6 and f" {want} " in f" {text(other)} "
+
     found_on: dict[str, set[str]] = {}
 
     def printed(n: str) -> set[str]:
@@ -162,6 +177,10 @@ def merges(
             shared = [x for x in shared if not x.startswith("phone:") or not any(x in printed(n) for n in others)]
             if shared:
                 join(a, b, "same_evidence", shared[0])
+            elif related(a, b) and (named_on(b, a) or named_on(a, b)):
+                # One name printed in full on the other's pages: initials and the name spelled out, a sub-brand
+                # and its system's name on its own letterhead.
+                join(a, b, "same_evidence", f"name:{' '.join(_words(b if named_on(b, a) else a))}")
     groups: dict[str, list[str]] = {}
     for n in order:
         groups.setdefault(root(n), []).append(n)

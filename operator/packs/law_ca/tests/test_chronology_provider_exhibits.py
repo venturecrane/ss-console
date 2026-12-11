@@ -328,3 +328,22 @@ def test_an_exhibit_whose_rows_carry_no_date_is_dated_from_its_pages_then_its_pr
         "Exhibit 2 - Clinic Y - 03-03-2025 (Medical Records).pdf",  # a billed line on its own pages
     ]
     assert all(exhibits.EX.dated(x["name"], x["dates"]) for x in made)
+
+
+def test_initials_and_the_name_spelled_out_merge_on_printed_evidence_and_alike_initials_without_it_stay_apart() -> None:
+    from packs.law_ca.chronology import provider_merge as PM
+
+    names = ["ANC - Mesa", "Arizona Neurology Center", "ABC Imaging", "Arizona Back Center"]
+    files = {n: [f"{n}.pdf"] for n in names}
+    printed = {
+        "ANC - Mesa.pdf": "ANC Mesa clinic. 2200 W Main Street. Follow-up.",
+        "Arizona Neurology Center.pdf": "Arizona Neurology Center, 2200 W Main Street.",
+        "ABC Imaging.pdf": "ABC Imaging. 9 E First Avenue. (480) 555-0111.",
+        "Arizona Back Center.pdf": "Arizona Back Center. 70 N Center Street. (602) 555-0999.",
+    }
+    into, merged = PM.merges(names, files, printed.get)
+    assert into["ANC - Mesa"] == into["Arizona Neurology Center"]
+    assert into["ABC Imaging"] == "ABC Imaging" and into["Arizona Back Center"] == "Arizona Back Center"
+    spelled = {**printed, "ANC - Mesa.pdf": "ANC Mesa: a location of Arizona Neurology Center. Follow-up."}
+    into, _m = PM.merges(names, files, spelled.get)  # the full name printed on the initials' own pages
+    assert into["ANC - Mesa"] == into["Arizona Neurology Center"]
