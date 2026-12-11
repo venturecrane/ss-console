@@ -57,6 +57,7 @@ from packs.law_ca.documents import (
     briefs,
     chosen,
     code_checks,
+    fill,
     format_apply,
     format_check,
     format_strict,
@@ -329,6 +330,15 @@ class Job:
         """What every draft run reads: the kind's own (Spec.reads), else the library and the prepared set."""
         return self.spec.reads(ctx) if self.spec.reads is not None else [*_inputs(ctx), *prepared.reads(prep or {})]
 
+    def _paragraphs(self, ctx: Ctx) -> dict[str, list[str]]:
+        """The firm's base and examples by file, paragraph by paragraph: what a [[COPY]] mark copies (fill.py)."""
+        try:
+            base = Path(str(ctx.read("firm_base", {"matter": ctx.inputs()["matter"]})["path"]))
+        except Exception:  # noqa: BLE001 - a refused read: no base paragraph is copied
+            base = None
+        folders = [f for f in (base, _examples_dir(ctx, self.spec)) if f is not None]
+        return fill.library_paragraphs(folders)
+
     def _prepared(self, ctx: Ctx, call_key: str) -> dict[str, Any] | None:
         """The job's prepared set (prepared.py): made by the first draft, carried in its result for every later
         run; None for a kind that reads its own (Spec.reads)."""
@@ -388,6 +398,8 @@ class Job:
         )  # whose voice (voice_note.py)
         prep = self._prepared(ctx, call_key)
         reads = self._reads(ctx, prep)
+        if prep is not None:  # the paragraphs a [[COPY]] mark may name, numbered as code will copy them
+            reads.append(dict(ctx.keep(fill.LIBRARY, fill.library_text(self._paragraphs(ctx)))))
         if findings:
             docs = ctx.result_of("draft")["documents"] if earlier is None else earlier
             reads += [_kept(doc, f"earlier/{doc['name']}") for doc in docs]
@@ -448,6 +460,8 @@ class Job:
         if less:
             return NeedHelp("shorter_than_held", tried=less)
         docs = [f for f in reply["files"] if f.get("name") in wanted]
+        if prep is not None:  # code types what is already written: served requests, the firm's own words
+            docs = fill.documents(ctx, docs, _listed(result), prep, self._paragraphs(ctx), lambda d: _readable(ctx, d))
         # Code writes the firm's formatting by role, from its examples, before any check reads the draft:
         # formatting is code's (format_apply.py), never the drafter's to copy.
         refs = self._references(ctx)  # the one answer the writer and both checks take (reference.py)
