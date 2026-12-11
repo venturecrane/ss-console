@@ -604,7 +604,7 @@ MARSHALL = {
                  "Marshall Laboratory. MARSHALL MEDICAL CENTER. Results."],
 }  # fmt: skip
 MARSHALL_FIRST = {"MMC.pdf": MMC, "FIM1.pdf": FIM, "FIM2.pdf": FIM}
-MARSHALL_CANDIDATES = {"MMC.pdf": {"Marshall Medical Center", MMC}, "FIM2.pdf": {"Marshall Laboratory"}}
+MARSHALL_CANDIDATES = {"Marshall Medical Center", MMC, "Marshall Laboratory"}
 
 
 def _pages(texts: dict[str, list[str]]) -> Any:
@@ -683,6 +683,38 @@ def test_the_kaiser_shape_gives_kaiser_permanente_whatever_the_agent_proposes() 
         got, _v = PG.checked(proposed, first, lambda f, p: pages[f], pages.get, unsafe)
         got = PG.settled_names(got, first, pages.get)
         got, _m = PG.merge_unsafe(got, first, unsafe, pages.get, labels)
-        runs.append(PG.titles(got, first, unsafe, {}, {"KP1.pdf": 3, "KP2.pdf": 2, "ROI.pdf": 1},
+        runs.append(PG.titles(got, first, unsafe, set(), {"KP1.pdf": 3, "KP2.pdf": 2, "ROI.pdf": 1},
                               lambda f: [pages[f]]))  # fmt: skip
     assert all(r == dict.fromkeys(first, "Kaiser Permanente") for r in runs), runs
+
+
+def test_an_unattributed_bundle_takes_a_name_printed_on_every_file_though_no_visit_row_names_it() -> None:
+    # Unseen variation: three files code could not attribute (no visit row or page label names a provider), a
+    # counseling practice's name printed on each, on one only on its cover page. The name reaches code only as a
+    # name the job saw (here, the agent's proposal); code titles with it because its own search finds it on every
+    # file, on every page read.
+    texts = {"C1.pdf": ["Lakeside Counseling Group. Session note.", "Session note, continued."],
+             "C2.pdf": ["Intake. Lakeside Counseling Group, Suite 4."],
+             "C3.pdf": ["Fax cover: Lakeside Counseling Group", "Progress note."]}  # fmt: skip
+    first = dict.fromkeys(texts, EX.UNATTRIBUTED)
+    runs = [
+        PG.titles(
+            dict.fromkeys(first, agent), first, set(), {"Lakeside Counseling Group", agent}, {}, _pages(texts)
+        )  # fmt: skip
+        for agent in ("Lakeside Counseling", "Unattributed Records", "Dr. Lee")
+    ]
+    assert all(set(r.values()) == {"Lakeside Counseling Group"} for r in runs), runs
+    # Printed on two of the three files: not the bundle's name.
+    texts["C2.pdf"] = ["Intake. Suite 4."]
+    got = PG.titles(first, first, set(), {"Lakeside Counseling Group"}, {}, _pages(texts))
+    assert set(got.values()) == {EX.UNATTRIBUTED}
+
+
+def test_a_code_name_refused_as_not_printed_on_its_care_pages_titles_nothing_though_a_cover_prints_it() -> None:
+    clinical = {"R.pdf": "Imaging report. Impression: no acute finding.", "U.pdf": "Imaging report."}
+    every = {"R.pdf": ["Fax header: Advantage MRI - Roseville", clinical["R.pdf"]],
+             "U.pdf": ["Fax header: Advantage MRI - Roseville", clinical["U.pdf"]]}  # fmt: skip
+    first = {"R.pdf": "Advantage MRI - Roseville", "U.pdf": EX.UNATTRIBUTED}
+    got = PG.titles(dict.fromkeys(first, "X"), first, set(), {"Advantage MRI - Roseville"}, {}, _pages(every),
+                    clinical.__getitem__)  # fmt: skip
+    assert set(got.values()) == {EX.UNATTRIBUTED}

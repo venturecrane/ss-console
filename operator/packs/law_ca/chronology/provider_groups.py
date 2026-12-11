@@ -31,7 +31,7 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -428,35 +428,55 @@ def _casing(name: str, texts: list[str]) -> str:
     return min(seen, key=lambda k: (-seen[k], k)) if seen else name
 
 
+def _norm_pages(texts: list[str]) -> list[str]:
+    return [f" {_words(t)} " for t in texts]
+
+
+def _on(name: str, pages: list[str]) -> int:
+    """How many of ``pages`` (normalized, ``_norm_pages``) print ``name``: its words in order, whitespace, case and
+    punctuation folded; a name under four letters never counts (``_printed``)."""
+    want = _words(name)
+    return sum(1 for t in pages if f" {want} " in t) if len(want) >= 4 else 0
+
+
 def _ranked(
     files: list[str],
     first: dict[str, str],
     shut: set[str],
-    candidates: dict[str, set[str]],
+    pool: set[str],
     page_count: dict[str, int],
-    page_texts: Callable[[str], list[str]],
+    pages: dict[str, list[str]],
+    clinical: Callable[[str], str],
 ) -> list[str]:
-    """An exhibit's possible titles, best first (``titles``): names printed on every member file by the pages
-    printing them, then member code names by the pages they cover. Empty: nothing safe and printed."""
+    """An exhibit's possible titles, best first (``titles``): names printed on every member file, by the pages
+    printing them; then member code names by the pages they cover. Empty: nothing safe and printed."""
     members: dict[str, list[str]] = {}
     for f in files:
         n = first[f]
         if n not in shut and n != EX.UNATTRIBUTED and not PR.PLACEHOLDER.search(n):
             members.setdefault(n, []).append(f)
-    texts = {f: page_texts(f) for f in files}
     # A member's code name no clinical page of its own files prints was refused as not printed: it titles nothing.
-    members = {n: fs for n, fs in members.items() if any(_printed("\n".join(texts[f]), n) for f in fs)}
-    # No member: the bundle's files are code's unattributed ones; a name code read on them (a page label's
-    # facility, a visit's provider) printed on every one of them may still title it.
+    refused = {n for n, fs in members.items() if not any(_printed(clinical(f), n) for f in fs)}
+    members = {n: fs for n, fs in members.items() if n not in refused}
+    # No member: the bundle's files are code's unattributed ones, and a name printed on every one may title it.
     mine = [f for fs in members.values() for f in fs] or list(files)
+    norm = {f: _norm_pages(pages[f]) for f in mine}
     out: list[str] = []
     if len(members) != 1:
-        pool = sorted({c for f in files for c in candidates.get(f, set())} | set(members))
-        shared = [c for c in pool if c not in shut and c != EX.UNATTRIBUTED and not PR.PLACEHOLDER.search(c)
-                  and all(_printed("\n".join(texts[f]), c) for f in mine)]  # fmt: skip
-        on = {c: sum(1 for f in mine for t in texts[f] if _printed(t, c)) for c in shared}
-        for c in sorted(shared, key=lambda c: (-on[c], _words(c), c)):
-            out.append(_casing(c, [t for f in mine for t in texts[f]]))
+        on: dict[str, int] = {}
+        for c in sorted(pool | set(members)):
+            if c in shut or c in refused or c == EX.UNATTRIBUTED or PR.PLACEHOLDER.search(c):
+                continue
+            per = [_on(c, norm[f]) for f in mine]
+            if all(per):
+                on[c] = sum(per)
+        # A shorter form inside a fuller one printed on every member file stands for it, never against it
+        # ("Kaiser" inside "Kaiser Permanente"): it is printed wherever the fuller one is, so it would win by
+        # count whenever some run's agent happened to propose it.
+        whole = {c: f" {_words(c)} " for c in on}
+        on = {c: k for c, k in on.items() if not any(w != whole[c] and whole[c] in w for w in whole.values())}
+        for c in sorted(on, key=lambda c: (-on[c], _words(c), c)):
+            out.append(_casing(c, [t for f in mine for t in pages[f]]))
     by_pages = sorted(members, key=lambda n: (-sum(page_count.get(f, 0) for f in members[n]), n))
     return list(dict.fromkeys([*out, *by_pages]))
 
@@ -465,35 +485,42 @@ def titles(
     final: dict[str, str],
     first: dict[str, str],
     shut: set[str],
-    candidates: dict[str, set[str]],
+    pool: Iterable[str],
     page_count: dict[str, int],
     page_texts: Callable[[str], list[str]],
+    clinical: Callable[[str], str] | None = None,
 ) -> dict[str, str]:
     """Every exhibit's title, decided by code from the records alone, so the same records always give the same
     titles whatever the agent proposed: the agent never sets a title (2026-12-10, rerun 9: 201146 exhibit 1 came
     out "MARSHALL MEDICAL CENTER" in one run and "MMC Hospital" in another; Kaiser as "KP Roseville ED").
 
-    An exhibit's members are its files' code names that may title one: never ``shut`` (the client's name, a
-    form's title, a copy vendor's stamp), Unattributed or a placeholder, and never a name no clinical page of its
-    own files prints (201143: four unattributed files titled "Advantage MRI - Roseville", a name refused as not
-    printed). Then:
+    ``pool``: every name the job saw that may title an exhibit (code's first-pass names, the providers and page
+    labels code read, the names the agent proposed, never one refused as not printed or as a stamp), each a
+    candidate for every exhibit; code takes one only where its own search finds it printed on every member file
+    (``page_texts``: every page of the file read, its cover too; rerun 10: a therapist's name printed on all three
+    of her files was in no visit row). An exhibit's members are its files' code names that may title one: never
+    ``shut`` (the client's name, a form's title, a copy vendor's stamp), Unattributed or a placeholder, and never
+    a name no clinical page (``clinical``) of its own files prints (201143: four unattributed files titled
+    "Advantage MRI - Roseville", a name refused as not printed). Then:
 
-    1. a merge of several members takes a provider name code reads (``candidates``: a file's visits' providers
-       and its page labels' facilities, and the members' own names) printed on the clinical pages of every member
-       file: the one printed on the most of those pages, in the casing they most often print it, then by name;
+    1. a merge of several members takes the candidate printed on every member file that is printed on the most
+       of their pages, in the casing they most often print it, then by name;
     2. failing that, or for one member, the member code name covering the most pages, then by name;
-    3. an exhibit with no member (code's unattributed files) takes a name code read on its files (a page label's
-       facility, a visit's provider) printed on every one of them, as rule 1 picks; else "Unattributed Records".
+    3. an exhibit with no member (code's unattributed files) takes the candidate printed on every one of its
+       files, as rule 1 picks; else "Unattributed Records".
 
     Two exhibits never share a title: the later (exhibits in order of size, then of their first file) takes its
     next title; one with none left joins the exhibit of its best title."""
+    names = {str(n) for n in pool if str(n).strip()}
+    seen = clinical or (lambda f: "\n".join(page_texts(f)))
     groups: dict[str, list[str]] = {}
     for f, name in final.items():
         groups.setdefault(name, []).append(f)
+    pages = {f: page_texts(f) for f in final}
     out = dict(final)
     used: set[str] = set()
     for files in sorted(groups.values(), key=lambda fs: (-len(fs), min(fs))):
-        ranked = _ranked(files, first, shut, candidates, page_count, page_texts)
+        ranked = _ranked(files, first, shut, names, page_count, pages, seen)
         if not ranked:
             out.update(dict.fromkeys(files, EX.UNATTRIBUTED))
             continue
@@ -572,6 +599,10 @@ class _Read:
         self.folder = Path(str(ctx.read("records", {"matter": str(ctx.inputs()["matter"])})["path"]))
         inventory = ctx.result_of("pages")["inventory"]
         self.by_page = {p["file"] + "#" + str(p["page"]): p for f in inventory for p in f["pages"]}
+        self.inventory_pages: dict[str, set[int]] = {}
+        for k in self.by_page:
+            f, _, pg = k.rpartition("#")
+            self.inventory_pages.setdefault(f, set()).add(int(pg))
         self.cited: dict[str, list[int]] = {}
         for r in rows:
             for c in r["cites"]:
@@ -632,6 +663,12 @@ class _Read:
     def any_pages(self, file: str) -> list[int]:
         return sorted(self.every.get(file, set()) | self.clinical.get(file, set()))
 
+    def all_page_texts(self, file: str) -> list[str]:
+        """Every page of a file: those the labels step read and every other with a text layer (its cover, its
+        certification, a page no visit or citation reached)."""
+        pgs = self.inventory_pages.get(file, set())
+        return [self.page_text(file, pg) for pg in sorted(pgs | set(self.any_pages(file)))]
+
     def any_text_of(self, file: str) -> str:
         """Every page of a file the labels step read, its cover and certification pages included."""
         return "\n".join(self.page_text(file, pg) for pg in self.any_pages(file))
@@ -691,7 +728,13 @@ def group_step(ctx: Ctx) -> Outcome:
     merged = [*merged, *unsafe_merges]
     # Code titles every exhibit from the records, merge or not: the same records give the same titles.
     shut = unsafe | stamped
-    final = titles(final, first, shut, cands, read.page_count, read.page_texts)
+    # Names the agent proposed that were refused as not printed or as a stamp title nothing; a name it proposed
+    # that passed, or one code read, is a candidate code still checks against every member file's pages.
+    accepted = {str(v["name"]) for v in verdicts if v.get("name") and v.get("accepted")}
+    barred = {str(v["name"]) for v in verdicts if v.get("name") and not v.get("accepted")
+              and ("not printed" in str(v.get("why")) or "stamped" in str(v.get("why")))} - accepted  # fmt: skip
+    pool = (set(first.values()) | proposed | {c for cs in cands.values() for c in cs}) - barred
+    final = titles(final, first, shut, pool, read.page_count, read.all_page_texts, text_of)
     # Every name the job saw, the agent's refused ones too: a form's title or the client's name in any of them
     # holds the job (a confidentiality check, never a quiet fallback). A code name no file is left under has been
     # replaced and titles nothing.
