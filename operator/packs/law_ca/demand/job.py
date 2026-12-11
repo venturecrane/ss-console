@@ -231,5 +231,6 @@ def spec() -> documents.Spec:
         code_codes=(*checks.HOLD, "record_field_blank", "bill_amount_disputed"),
         hold_codes=checks.HOLD,
         reads=reads,
+        examples_query=_slot,
         note_lead=LEAD,
     )

@@ -148,7 +148,7 @@ def test_the_gate_fails_on_an_example_formatted_unlike_the_others(tmp_path: Path
     (folder / "odd.xml").write_text(
         (FIXTURES / "legal_memo" / "accepted.xml")
         .read_text(encoding="utf-8")
-        .replace("<w:rPr>", '<w:rPr><w:highlight w:val="yellow"/>', 1)
+        .replace("<w:rPr>", "<w:rPr><w:strike/>", 1)
     )
     with pytest.raises(AssertionError, match="odd.xml"):
         _gate(_kind(tmp_path, '"example.xml", "odd.xml"'), folder)

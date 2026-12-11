@@ -97,6 +97,7 @@ class Ctx:
         self.calls: list[str] = []
         self.briefs: dict[str, str] = {}
         self.reads_of: dict[str, list[Any]] = {}
+        self.asked: list[tuple[str, dict[str, Any]]] = []
         self.given = {"matter": "100001", "ask": "Please prepare the gap audit and a demand.", "wants": wants}
         (tmp / "rules.txt").write_text("1. Write plainly.\n")
 
@@ -104,6 +105,7 @@ class Ctx:
         return dict(self.given)
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
+        self.asked.append((target, dict(query)))
         if target == "demand_layout":
             return {"path": str(self.folder / "scan" if query.get("part") == "scan" else self.folder)}
         if target == "library":

@@ -225,3 +225,19 @@ def test_run_formats_are_compared_as_the_set_a_paragraph_uses(tmp_path: Path) ->
     # A run format the example never uses with that paragraph formatting is still an offender.
     bold = _doc(f"<w:p>{BODY_P}{_run('Plain ')}{_run('bold', '<w:rPr><w:b/></w:rPr>')}</w:p>")
     assert dict(format_strict.offenders(bold, format_strict.reference([example]))[0]) == {"text": 1}
+
+
+MARKED_ITALIC = '<w:rPr><w:i/><w:highlight w:val="yellow"/></w:rPr>'
+MARKED_BOLD = '<w:rPr><w:b/><w:highlight w:val="yellow"/></w:rPr>'
+
+
+def test_a_highlighted_blank_differs_by_strict_py_and_is_left_out_by_the_departure(tmp_path: Path) -> None:
+    """``attorney_marker_highlight``: a run highlighted as a blank for the attorney is compared without the
+    highlight; strict.py's letter holds it. Any other formatting on that run still counts."""
+    example = _doc(f"<w:p>{BODY_P}{_run('Claim number ')}{_run('CLM-0001', ITALIC)}</w:p>")
+    marked = _doc(f"<w:p>{BODY_P}{_run('Claim number ')}{_run('[CLAIM NUMBER]', MARKED_ITALIC)}</w:p>")
+    assert dict(format_strict.offenders(marked, format_strict.reference([example], ()), ())[0]) == {"text": 1}
+    assert _strict_py(tmp_path, marked, example)[0] == {"text": 1}
+    assert format_strict.offenders(marked, format_strict.reference([example]))[0] == {}
+    bold = _doc(f"<w:p>{BODY_P}{_run('Claim number ')}{_run('[CLAIM NUMBER]', MARKED_BOLD)}</w:p>")
+    assert dict(format_strict.offenders(bold, format_strict.reference([example]))[0]) == {"text": 1}

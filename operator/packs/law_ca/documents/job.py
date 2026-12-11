@@ -104,6 +104,10 @@ class Spec:
     # What every run of the kind reads, when it is not the matter's whole file (_inputs): a kind whose runs
     # may see only some of the matter's files (the demand: never one behind the privilege wall).
     reads: Callable[[Ctx], list[Any]] | None = None
+    # The query a kind's examples are read with, when they are not the matter's whole set: a kind whose firm
+    # keeps examples apart by a choice its job makes (the demand: its variant's library slot). The writer, both
+    # format checks and the briefs all read the same examples.
+    examples_query: Callable[[Ctx], dict[str, Any]] | None = None
     # The note's opening sentence (companion.LEAD unless the kind says its own).
     note_lead: str = companion.LEAD
 
@@ -225,18 +229,20 @@ def _rules_text(ctx: Ctx) -> str:
         return ""
 
 
-def _examples_dir(ctx: Ctx) -> Path | None:
-    """The firm's examples folder as the runs read it, or None when the read is refused."""
+def _examples_dir(ctx: Ctx, spec: Spec | None = None) -> Path | None:
+    """The firm's examples folder as the runs read it (the kind's own query where it has one), or None when the
+    read is refused."""
     try:
-        return Path(str(ctx.read("examples", {"matter": ctx.inputs()["matter"]})["path"]))
+        query = spec.examples_query(ctx) if spec is not None and spec.examples_query else None
+        return Path(str(ctx.read("examples", query or {"matter": ctx.inputs()["matter"]})["path"]))
     except Exception:  # noqa: BLE001 - a refused read: no reference, so no formatting finding
         return None
 
 
-def _example_names(ctx: Ctx) -> list[str]:
+def _example_names(ctx: Ctx, spec: Spec | None = None) -> list[str]:
     """The firm's examples by file name, as the briefs list them; where the workspace chose them for the job's
     attorney (documents/chosen.py), the attorney is named first, so the brief says whose they are."""
-    folder = _examples_dir(ctx)
+    folder = _examples_dir(ctx, spec)
     try:
         names = sorted(p.name for p in folder.iterdir() if p.suffix.lower() == ".docx") if folder else []
     except OSError:
@@ -293,7 +299,7 @@ class Job:
         # Every kind: the examples are the formatting's reference; split evenly on a role, it is SMD's call, unpaid.
         # Read per kind of set the request names (subkinds.asked): a split in a kind it does not ask for, or
         # between two kinds, is no split.
-        refs = format_check.references(_examples_dir(ctx))
+        refs = format_check.references(_examples_dir(ctx, self.spec))
         for group in subkinds.asked(str(ctx.inputs().get("ask") or ""), refs):
             firm = format_check.firm_uses(group)
             if firm.unsettled:
@@ -312,7 +318,7 @@ class Job:
         findings: list[dict[str, Any]] | None = None,
         earlier: list[dict[str, Any]] | None = None,
     ) -> Outcome:
-        named = {"examples": _example_names(ctx)}
+        named = {"examples": _example_names(ctx, self.spec)}
         brief = self.spec.draft_brief(
             ask=ctx.inputs()["ask"], answers=self._answers(ctx), findings=findings or [], **named
         )
@@ -374,11 +380,11 @@ class Job:
         docs = [f for f in reply["files"] if f.get("name") in wanted]
         # Code writes the firm's formatting by role, from its examples, before any check reads the draft:
         # formatting is code's (format_apply.py), never the drafter's to copy.
-        examples = format_check.references(_examples_dir(ctx))
+        examples = format_check.references(_examples_dir(ctx, self.spec))
         copied = format_strict.held(self.kind_dir)
         docs = format_apply.documents(docs, lambda d: _readable(ctx, d), ctx.keep, examples, MAX_KEPT_BYTES, copied)
         out = {"result": result, "documents": docs, "usage_micros": reply.get("usage_micros", 0)}
-        choice = chosen.read(_examples_dir(ctx))
+        choice = chosen.read(_examples_dir(ctx, self.spec))
         if choice:  # whose examples and rules, and each file's tier, as the workspace chose them
             out["examples_choice"] = choice
         fallback = format_strict.fallbacks(docs, lambda d: _readable(ctx, d), examples) if copied else []
@@ -396,7 +402,7 @@ class Job:
         """
         reads = [*self._reads(ctx), *(_kept(d, f"draft/{d['name']}") for d in drafted["documents"])]
         wanted = _listed(drafted["result"])
-        named = {"examples": _example_names(ctx)}
+        named = {"examples": _example_names(ctx, self.spec)}
         brief = self.spec.check_brief(documents=wanted, **named)
         reply = ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S)
         verdict = _json_file(ctx, reply, "check.json") if reply.get("ok") else None
@@ -425,7 +431,7 @@ class Job:
         if self.spec.counted:
             found += code_checks.count_findings(_listed(drafted["result"]))
         # Every kind's Word files keep the firm's spacing and underline by role (format_check).
-        examples = format_check.references(_examples_dir(ctx))
+        examples = format_check.references(_examples_dir(ctx, self.spec))
         found += format_check.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)
         if format_strict.held(self.kind_dir):  # and strict.py's rule, for a kind that names its example files
             found += format_strict.document_findings(drafted["documents"], lambda d: _readable(ctx, d), examples)

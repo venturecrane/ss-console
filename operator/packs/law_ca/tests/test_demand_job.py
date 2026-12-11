@@ -16,6 +16,7 @@ import pytest
 from packs.law_ca import wordxml
 from packs.law_ca.demand import checks, fill, job, steps
 from packs.law_ca.demand.job import DemandJob
+from packs.law_ca.documents import code_checks
 from packs.law_ca.tests import demand_support as ds
 from workrunner.api import Ask, Done, NeedHelp
 
@@ -239,3 +240,38 @@ def test_a_transcription_that_leaves_out_a_file_stops_before_any_page_goes_unrea
     out = ds.run_all(ctx, _job())
     assert isinstance(out, NeedHelp) and out.stop_code == steps.WORK_FAILED and ctx.calls == ["transcribe"]
     assert ctx.effects == []
+
+
+# -- the letter in the firm's own format, by the one writer and strict.py's rule every kind has (#4523) -------
+
+
+def _old_template_letter() -> bytes:
+    """The demand the drafter makes, as our old template formatted it: 11 pt, no spacing or indents."""
+    from packs.law_ca.tests.test_format_check import _docx
+
+    rpr = '<w:rPr><w:sz w:val="22"/></w:rPr>'
+    paras = code_checks.paragraphs(ds.good_letter()) or []
+    return _docx("".join(f'<w:p><w:pPr/><w:r>{rpr}<w:t xml:space="preserve">{p}</w:t></w:r></w:p>' for p in paras))
+
+
+def test_a_demand_comes_out_in_the_firms_own_demand_format_words_unchanged(tmp_path: Path) -> None:
+    """A demand drafted in our old template's format, from an invented firm demand of its variant: the filed
+    letter keeps every word code filled in, and every paragraph's formatting is the firm example's (strict.py's
+    rule finds no offender). The example comes from the variant's own slot (format.toml names them per variant)."""
+    from packs.law_ca.documents import format_strict
+    from packs.law_ca.tests.test_format_kinds import FIXTURES, _texts, _word
+
+    example = _word(FIXTURES / "demand_letter", "pre_suit/example.xml")
+    (tmp_path / "examples").mkdir()
+    (tmp_path / "examples" / "1-example.docx").write_bytes(example)
+    drafted = _old_template_letter()
+    ctx = ds.Ctx(tmp_path, _runs(letter=drafted))
+    ds.lay_out(tmp_path)
+    assert isinstance(ds.run_all(ctx, _job()), Done)
+    filed = ctx.blobs[next(p for p in ctx.effects if p["name"] == ds.NAMES["demand"])["sha256"]]
+    lib = format_strict.library([example])
+    assert format_strict.offenders(drafted, lib.ref)[0] != {}  # the rule can fail: the draft is not the firm's
+    assert format_strict.offenders(filed, lib.ref)[0] == {}
+    filled, _report = fill.fill(drafted, dict(ds.RECORD))
+    assert _texts(filed) == _texts(filled)
+    assert ("examples", {"matter": "100001", "slot": "demand_letter.pre_suit"}) in ctx.asked
