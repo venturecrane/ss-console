@@ -4,7 +4,7 @@ Default command (each flag read from ``claude --help``; no prompt is run on a
 machine that holds no client papers):
 
 - ``-p`` with the task on stdin, ``--output-format json`` for the result and
-  its reported cost, ``--max-budget-usd`` from the task's limit.
+  its reported cost, ``--max-budget-usd`` from the run's own spending bound (``budget_usd``).
 - ``--tools Read,Glob,Grep,Write,Edit,Bash``: the only built-in tools that exist
   for the run; no web tools, no agents.
 - ``--allowedTools``: what runs without asking. Read, Glob and Grep; Write and
@@ -136,12 +136,21 @@ def unmetered_env(env: dict[str, str] | None) -> dict[str, str]:
     return {k: v for k, v in (os.environ if env is None else env).items() if k not in METERED_KEYS}
 
 
+def budget_usd(task: WorkTask, most: float | None = None) -> float:
+    """The dollar budget every command that takes one is given: the run's own spending bound
+    (``limits.budget_micros``, the step's ceiling), never the runner's reservation, which is 0 for an unmetered
+    worker. A task from before the bound existed carries only the reservation. ``most``: a wrapper's ceiling."""
+    limits = task["limits"]
+    budget = max(int(limits.get("budget_micros", limits["max_cost_micros"])), 0) / 1_000_000
+    return min(budget, most) if most is not None else budget
+
+
 def default_command(task: WorkTask) -> list[str]:
     """The agent as the caller's own user. Write and Edit are fenced to the out folder; what an allowed
     program writes is fenced only by the unix user, so a client run uses ``WalledWorker``."""
     out = task["out_dir"]
     allowed = ["Read", "Glob", "Grep", f"Write(/{out}/**)", f"Edit(/{out}/**)", *bash_rules()]
-    budget = max(task["limits"]["max_cost_micros"], 0) / 1_000_000
+    budget = budget_usd(task)
     return [
         *PROGRAM,
         "--output-format",
@@ -169,7 +178,7 @@ def metered_walled_command(task: WorkTask) -> list[str]:
     """The command line of the wrapper an image from before 2026-12-07 installed: the agent on the client's
     metered key (handed through sudo), under the dollar budget the runner reserved. Used only while that is
     the installed wrapper (``WalledWorker``); it goes with the image."""
-    budget = min(max(task["limits"]["max_cost_micros"], 0) / 1_000_000, WALLED_MAX_USD)
+    budget = budget_usd(task, WALLED_MAX_USD)
     return [*WALLED_AGENT, task["inputs_dir"], task["out_dir"], f"{budget:.2f}", str(task["limits"]["timeout_s"])]
 
 

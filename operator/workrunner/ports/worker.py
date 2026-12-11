@@ -2,7 +2,8 @@
 
 The runner reaches it only through ``Ctx.work``, which reserves the run's own
 ceiling (or, given none, the job's remaining room) under its cost cap first and
-passes the same amount as ``limits.max_cost_micros``, settles what the run reports it cost,
+passes the same amount as ``limits.max_cost_micros``, and the run's own spending bound as
+``limits.budget_micros`` (the step's ceiling, never the reservation), settles what the run reports it cost,
 and replays a settled run's reply after a kill, so a finished run is never run
 twice. The task names a folder of inputs the runner laid out and an empty
 folder for the work; everything the program leaves in ``out_dir`` comes back
@@ -19,12 +20,16 @@ that says nothing is metered, as every worker was before.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Protocol, TypedDict
+from typing import Any, NotRequired, Protocol, TypedDict
 
 
 class WorkLimits(TypedDict):
     max_cost_micros: int
     timeout_s: int
+    #: The run's own spending bound, for the program's budget flag: the step's ceiling, or the job's room when
+    #: it gives none. Separate from ``max_cost_micros``, the reservation, which is 0 for an unmetered worker:
+    #: a budget derived from the reservation was 0 and ended every subscription run (2026-12-10).
+    budget_micros: NotRequired[int]
 
 
 class WorkTask(TypedDict):
