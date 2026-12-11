@@ -22,17 +22,23 @@ runs it once per ``state.db`` the gateway can open, before the gateway exec,
 as ``HERMES_HOME=<the db's home> python3 -I -m bootstrap.state_db_open <db>``:
 
 1. Read the schema version, read-only.
-2. Open ``SessionDB(db_path=<db>)`` and close it. Exactly the
+2. Open the db's profile store through ``persistence_assembly.open_persistence``
+   (eager) and close it. Exactly the
    ``no such savepoint`` OperationalError is caught, logged and followed by ONE
    more open; any other error, or a second failure, fails the boot.
-3. Assert the schema version now equals the image Hermes' ``SCHEMA_VERSION``,
+3. Assert the schema version now equals the image Hermes'
+   ``persistence_assembly.store_schema_version()`` (35 at v1.0.1),
    and, when this run migrated or retried, that ``PRAGMA integrity_check`` is
    ``ok``. A database that was already current and opened cleanly is not
    rescanned on every boot: on the largest seat that is a 630 MB read.
 4. Assert ``hermes_bootstrap`` was never imported. The import path is
-   ``hermes_state`` only: it imports a few ``pm`` path helpers through
+   ``persistence_assembly`` only: it imports a few ``pm`` path helpers through
    ``hermes_cli`` but calls no ``pm`` function and never runs
-   ``activate_dependencies`` (profiled offline at v0.22.5).
+   ``activate_dependencies`` (profiled offline at v0.22.5, re-checked at v1.0.1).
+
+From v1.0 the migration is one-way: the new schema installs a delete trigger
+that refuses an older Hermes ("Downgrading is unsupported"), so a rollback is a
+restore of the pre-upgrade ``state.db`` snapshot, not an image swap.
 """
 
 from __future__ import annotations
@@ -114,16 +120,25 @@ def main(argv: list[str]) -> int:
     if len(argv) < 2:
         print(__doc__, file=sys.stderr)
         return 2
-    from hermes_state import SessionDB  # the image Hermes; lazy so tests can stub it
-    from hermes_state_common import SCHEMA_VERSION
+    # The image Hermes' storage interface (``hermes_state.SessionDB`` is a
+    # deprecation shim since v1.0 and goes in v0.27); lazy so tests can stub it.
+    from persistence_assembly import open_persistence, profile_scope, store_schema_version
 
+    def session_db(db_path: Path) -> Any:
+        # ``eager`` opens (and so migrates) the store here, raising its typed
+        # error at this call rather than at a later first read.
+        return open_persistence(profile_scope(home=db_path.parent), eager=True)
+
+    want = store_schema_version()
     problems: list[str] = []
-    for arg in argv[1:]:
+    if want is None:
+        problems.append("the image Hermes reports no store schema version")
+    for arg in argv[1:] if want is not None else []:
         db = Path(arg)
         if not db.is_file():
             continue  # a fresh state.db is created at the current schema; no race there
         try:
-            problems.extend(check(db, SessionDB, int(SCHEMA_VERSION)))
+            problems.extend(check(db, session_db, int(want)))
         except Exception as exc:  # noqa: BLE001 - any other failure fails the boot, named
             problems.append(f"{db}: {type(exc).__name__}: {exc}")
     if "hermes_bootstrap" in sys.modules:

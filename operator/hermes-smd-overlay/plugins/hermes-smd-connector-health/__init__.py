@@ -21,9 +21,10 @@ Attaches to ONE hook at the pinned Hermes ref (v2026.7.1 @ 7c1a0295):
 
 What counts (ADR 0080 failure semantics):
 
-* Only tools that resolve to an MCP server via Hermes'
-  ``tools.mcp_tool._mcp_tool_server_names`` — the authoritative mapping
-  populated at tool registration. There is deliberately NO prefix-parse
+* Only tools that resolve to an MCP server via Hermes' MCP runtime store
+  (``tools.mcp.models.get_runtime_store().tool_server_names`` since v1.0;
+  ``tools.mcp_tool._mcp_tool_server_names`` before it, same keys and values),
+  the authoritative mapping populated at tool registration. There is deliberately NO prefix-parse
   fallback: sanitized server names contain underscores, so parsing
   ``mcp_{server}_{tool}`` is ambiguous, and a misparse would mint a
   phantom-key alert with no path to RECOVERED. Unmapped ``mcp_*`` names
@@ -175,13 +176,15 @@ def _resolve_server(tool_name: str) -> str | None:
     """
     global _MAPPING_BROKEN
     try:
-        from tools.mcp_tool import _mcp_tool_server_names
+        from tools.mcp.models import get_runtime_store
+
+        _mcp_tool_server_names = get_runtime_store().tool_server_names
     except Exception as exc:  # noqa: BLE001 — pin bump may move/remove it
         if not _MAPPING_BROKEN:
             _MAPPING_BROKEN = True
             logger.error(
                 "hermes-smd-connector-health: cannot import "
-                "tools.mcp_tool._mcp_tool_server_names (%s) — connector "
+                "tools.mcp.models.get_runtime_store().tool_server_names (%s) — connector "
                 "health is NOT being counted; flagging ledger so the "
                 "console pages",
                 exc,

@@ -113,11 +113,11 @@ def test_a_seat_that_is_not_couples_is_not_checked(tmp_path):
 
 def test_the_router_creates_the_toolset_at_load(monkeypatch):
     created: dict[str, list[str]] = {}
-    fake = type(sys)("toolsets")
+    fake = type(sys)("tools.toolsets")
     fake.create_custom_toolset = lambda name, desc, tools=None, includes=None: created.update(
         {name: tools}
     )
-    monkeypatch.setitem(sys.modules, "toolsets", fake)
+    monkeypatch.setitem(sys.modules, "tools.toolsets", fake)
     couples_surface.register_couples_toolset()
     assert created[couples_surface.COUPLES_NO_FILE_WRITES] == [
         "write_file",
