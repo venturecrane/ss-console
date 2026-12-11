@@ -164,7 +164,7 @@ def test_the_writer_writes_to_what_the_check_reads_where_kinds_differ() -> None:
     assert refs.of(draft).examples == [rfa_single]
     assert reference.findings([{"name": "R.docx"}], lambda _d: draft, refs)  # held before the writer
     kept: dict[str, bytes] = {}
-    keep = lambda n, b: kept.setdefault(n, b) and {}  # noqa: E731
+    keep = lambda n, b: kept.setdefault(n, b) and {}  # noqa: E731 - a one-line stand-in for the job's keep callback, read only by this test
     format_apply.documents([{"name": "R.docx"}], lambda _d: draft, keep, refs, 10**7)
     assert reference.findings([{"name": "R.docx"}], lambda _d: kept["R.docx"], refs) == []
 
@@ -220,7 +220,7 @@ def test_a_draft_whose_styles_space_unlike_the_firms_renders_as_the_firms_after_
     assert format_strict.offenders(draft, refs.of(draft).lib.ref)[0] == {}  # type: ignore[union-attr]
     assert reference.findings([{"name": "R.docx"}], lambda _d: draft, refs)  # the check holds the spacing
     kept: dict[str, bytes] = {}
-    keep = lambda n, b: kept.setdefault(n, b) and {}  # noqa: E731
+    keep = lambda n, b: kept.setdefault(n, b) and {}  # noqa: E731 - a one-line stand-in for the job's keep callback, read only by this test
     format_apply.documents([{"name": "R.docx"}], lambda _d: draft, keep, refs, 10**7)
     assert reference.findings([{"name": "R.docx"}], lambda _d: kept["R.docx"], refs) == []
     assert code_checks.paragraphs(kept["R.docx"]) == code_checks.paragraphs(draft)  # every word as it was
