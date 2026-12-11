@@ -51,6 +51,11 @@ SHOWN_PAGES, SHOWN_CHARS = 2, 1200
 UNSAFE = "provider_name_unsafe"
 #: The hold of a provider name printed only on a file's cover or certification pages (kind.toml [stops]).
 NOT_CLINICAL = "provider_name_not_clinical"
+#: The hold of an exhibit title that is a records custodian's or copy vendor's name (kind.toml [stops]).
+VENDOR = "provider_name_vendor"
+#: A name is a stamp, not a provider, when it is printed on at least this share of the pages of files code's
+#: first pass puts under at least VENDOR_GROUPS different providers other than its own.
+STAMP_SHARE, VENDOR_GROUPS = 0.25, 2
 #: Form titles that are never a provider (a request's or a release's own paper).
 FORM_TITLE = re.compile(
     r"(?i)\b(authori[sz]ation|release of (?:medical )?information|request for (?:medical )?records|"
@@ -257,6 +262,38 @@ def not_clinical(first: dict[str, str], text_of: Callable[[str], str], any_text_
                    and printed_name(p, [f], any_text_of)})  # fmt: skip
 
 
+def vendors(
+    names: list[str], first: dict[str, str], pages_of: dict[str, list[int]], page_text: Callable[[str, int], str]
+) -> dict[str, dict[str, int]]:
+    """The names that are a records custodian's or copy vendor's stamp, never a provider: each printed on at least
+    STAMP_SHARE of the pages of files that code's first pass puts under VENDOR_GROUPS or more different providers,
+    not counting the provider the name itself titles (a clinic's own name across its own files is no stamp).
+
+    Returns every name found stamped on any other provider's files, with how many providers' files and how many
+    files carry it, so the job's record shows the measure for each title; ``stamps`` keeps the ones that pass."""
+    out: dict[str, dict[str, int]] = {}
+    for name in names:
+        if name == EX.UNATTRIBUTED:
+            continue
+        own = _words(name)
+        groups, files = set(), 0
+        for f, pgs in pages_of.items():
+            if not pgs or _words(first[f]) == own:
+                continue
+            hit = sum(1 for pg in pgs if _printed(page_text(f, pg), name))
+            if hit and hit >= STAMP_SHARE * len(pgs):
+                groups.add(first[f])
+                files += 1
+        if groups:
+            out[name] = {"providers": len(groups), "files": files}
+    return out
+
+
+def stamps(measured: dict[str, dict[str, int]]) -> set[str]:
+    """The measured names that are a stamp: on the files of VENDOR_GROUPS or more other providers."""
+    return {n for n, c in measured.items() if c["providers"] >= VENDOR_GROUPS}
+
+
 def settled_names(out: dict[str, str], first: dict[str, str], text_of: Callable[[str], str]) -> dict[str, str]:
     """Every provider name a printed one: a group whose name no page of its files prints takes code's name for
     each file where that is printed, else ``Unattributed Records`` (never a name made from a file's name)."""
@@ -316,53 +353,61 @@ def firm_lists(ctx: Ctx) -> list[list[str]]:
     return out
 
 
+class _Read:
+    """A job's pages as the labels step read them, for the group step's checks: ``page_text``, ``text_of`` (a
+    file's clinical pages: those of its visits and its cited pages) and ``any_text_of`` (every page read)."""
+
+    def __init__(self, ctx: Ctx, rows: list[dict[str, Any]]) -> None:
+        self.texts: dict[str, str] = json.loads(ctx.kept(ctx.result_of("labels")["texts"]))
+        self.labels = ctx.result_of("labels")["labels"]
+        self.folder = Path(str(ctx.read("records", {"matter": str(ctx.inputs()["matter"])})["path"]))
+        inventory = ctx.result_of("pages")["inventory"]
+        self.by_page = {p["file"] + "#" + str(p["page"]): p for f in inventory for p in f["pages"]}
+        self.cited: dict[str, list[int]] = {}
+        for r in rows:
+            for c in r["cites"]:
+                self.cited.setdefault(str(c["file"]), [])
+                self.cited[str(c["file"])] = sorted({*self.cited[str(c["file"])], int(c["page"])})
+        self.every: dict[str, set[int]] = {}
+        for k in [*self.texts, *self.labels]:
+            f, _, pg = k.rpartition("#")
+            self.every.setdefault(f, set()).add(int(pg))
+        self.clinical: dict[str, set[int]] = {}  # a visit's pages: the record's own care pages, never its cover
+        for v in ctx.result_of("visits")["visits"]:
+            for f, pg in v.get("pages") or []:
+                self.clinical.setdefault(str(f), set()).add(int(pg))
+        for f, pgs in self.cited.items():
+            self.clinical.setdefault(f, set()).update(pgs)
+
+    def page_text(self, file: str, page: int) -> str:
+        """A page as the labels step read it: its text (a transcription for an image-only page) and the facility
+        its label names; a page the labels step did not read, its text layer."""
+        k = pages.key(file, page)
+        label = str((self.labels.get(k) or {}).get("facility") or "")
+        if k in self.texts:
+            return f"{self.texts[k]}\n{label}"
+        raw = self.by_page.get(k)
+        page_obj = pages.from_json(raw) if raw else None
+        return (pages.text(self.folder, page_obj) if page_obj and page_obj.has_text else "") + f"\n{label}"
+
+    def text_of(self, file: str) -> str:
+        """A file's clinical pages as the labels step read them (their text or transcription and their labels)."""
+        return "\n".join(self.page_text(file, pg) for pg in sorted(self.clinical.get(file, set())))
+
+    def any_pages(self, file: str) -> list[int]:
+        return sorted(self.every.get(file, set()) | self.clinical.get(file, set()))
+
+    def any_text_of(self, file: str) -> str:
+        """Every page of a file the labels step read, its cover and certification pages included."""
+        return "\n".join(self.page_text(file, pg) for pg in self.any_pages(file))
+
+
 def group_step(ctx: Ctx) -> Outcome:
     """Code's first pass; the agent's groups when there is more than one provider; code's checks; the hold."""
     rows = ctx.result_of("cite")["rows"]
     entries = ctx.result_of("measure")["entries"]
-    texts: dict[str, str] = json.loads(ctx.kept(ctx.result_of("labels")["texts"]))
-    folder = Path(str(ctx.read("records", {"matter": str(ctx.inputs()["matter"])})["path"]))
-    by_page = {p["file"] + "#" + str(p["page"]): p for f in ctx.result_of("pages")["inventory"] for p in f["pages"]}
-
-    labels = ctx.result_of("labels")["labels"]
-
-    def page_text(file: str, page: int) -> str:
-        """A page as the labels step read it: its text (a transcription for an image-only page) and the facility
-        its label names; a page the labels step did not read, its text layer."""
-        k = pages.key(file, page)
-        label = str((labels.get(k) or {}).get("facility") or "")
-        if k in texts:
-            return f"{texts[k]}\n{label}"
-        raw = by_page.get(k)
-        page_obj = pages.from_json(raw) if raw else None
-        return (pages.text(folder, page_obj) if page_obj and page_obj.has_text else "") + f"\n{label}"
-
-    cited = {str(c["file"]): sorted({int(x["page"]) for r in rows for x in r["cites"] if x["file"] == c["file"]})
-             for r in rows for c in r["cites"]}  # fmt: skip
-    every_page: dict[str, set[int]] = {}
-    for k in [*texts, *labels]:
-        f, _, pg = k.rpartition("#")
-        every_page.setdefault(f, set()).add(int(pg))
-    # The clinical pages: those a visit's facts were read from and cite. A visit's cut can take in a cover or a
-    # certification page beside its care pages (201146: a copy vendor's banner on a page of the visit), so the
-    # pages it cites, never all of its pages, are where a provider's name must be printed.
-    clinical: dict[str, set[int]] = {}
-    for e in entries:
-        for c in e.get("cites") or []:
-            clinical.setdefault(str(c["file"]), set()).add(int(c["page"]))
-    for f, pgs in cited.items():
-        clinical.setdefault(f, set()).update(pgs)
-
-    def text_of(file: str) -> str:
-        """A file's clinical pages as the labels step read them (their text or transcription and their page
-        labels): the pages its visits cite. Never a cover, certification or transmittal page, where a records
-        custodian or copy vendor prints its own banner (2026-12-10)."""
-        return "\n".join(page_text(file, pg) for pg in sorted(clinical.get(file, set())))
-
-    def any_text_of(file: str) -> str:
-        """Every page of a file the labels step read, its cover and certification pages included."""
-        return "\n".join(page_text(file, pg) for pg in sorted(every_page.get(file, set()) | clinical.get(file, set())))
-
+    read = _Read(ctx, rows)
+    page_text, text_of, any_text_of, cited = read.page_text, read.text_of, read.any_text_of, read.cited
     aliases = ctx.inputs().get("provider_aliases") or []
     canon = PR.Canon(aliases, "", str(ctx.inputs().get("provider_suffix") or ""))
     first, merged = code_providers(rows, entries, canon, text_of)
@@ -387,13 +432,21 @@ def group_step(ctx: Ctx) -> Outcome:
         return NeedHelp(NOT_CLINICAL, tried=f"{len(vendor)} provider names are printed only on cover or "
                                             "certification pages, not on any visit page")  # fmt: skip
     final = settled_names(final, first, text_of)
-    # Every exhibit's final title, whoever proposed it: one printed only on non-clinical pages (a copy vendor's
-    # banner) is refused for code's first pass (201146 exhibit 3, 2026-12-10).
+    # Every exhibit's final title, whoever proposed it: a records custodian's or copy vendor's name, stamped across
+    # files of several providers, never titles one (201146 exhibit 3, 2026-12-10). Code's first pass stands in;
+    # when it is a vendor's too, the job holds.
+    pages_of = {f: read.any_pages(f) for f in first}
+    measured = vendors(sorted(set(final.values()) | set(first.values())), first, pages_of, page_text)
+    stamped = stamps(measured)
     for f, name in list(final.items()):
-        if name != first[f] and not_clinical({f: name}, text_of, any_text_of):
+        if name in stamped and first[f] not in stamped:
             final[f] = first[f]
             verdicts.append({"name": name, "files": [f], "accepted": False,
-                             "why": "printed only on non-clinical pages"})  # fmt: skip
+                             "why": "a records custodian's name, stamped across several providers' files"})  # fmt: skip
+    if any(n in stamped for n in final.values()):
+        ctx.save({"vendors": len(stamped)})
+        return NeedHelp(VENDOR, tried=f"{len(stamped)} names are stamped across several providers' files "
+                                      "(a records custodian or copy service) and no provider's name stands in")  # fmt: skip
     # Every name the job saw, the agent's refused ones too: a form's title or the client's name in any of them
     # holds the job (a confidentiality check, never a quiet fallback).
     asked = {str(v["name"]) for v in verdicts if v.get("name")}
@@ -402,8 +455,8 @@ def group_step(ctx: Ctx) -> Outcome:
         ctx.save({"unsafe": len(bad)})  # a count only: the names themselves may be the client's
         return NeedHelp(UNSAFE, tried=f"{len(bad)} provider names hold the client's name or a form's title")
     return Done({"file_provider": final, "file_first": first, "code_merges": merged, "groups": verdicts,
-                 "agent_ran": ran, "level": level, "usage_micros": spent})  # fmt: skip
+                 "agent_ran": ran, "level": level, "vendors": measured, "usage_micros": spent})  # fmt: skip
 
 
-__all__ = ["FORM_TITLE", "GROUP_CEILING_MICROS", "NOT_CLINICAL", "UNSAFE", "checked", "code_providers", "firm_lists",
+__all__ = ["FORM_TITLE", "GROUP_CEILING_MICROS", "NOT_CLINICAL", "UNSAFE", "VENDOR", "stamps", "vendors", "checked", "code_providers", "firm_lists",
            "group_step", "level_of", "not_clinical", "printed_name", "settled_names", "unsafe_names"]  # fmt: skip

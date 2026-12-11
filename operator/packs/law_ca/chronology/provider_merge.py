@@ -113,6 +113,74 @@ def related(a: str, b: str) -> bool:
     return False
 
 
+class _Merger:
+    """The names of one matter being merged: who each joins (``root``), what each prints, and the merges made."""
+
+    def __init__(self, order: list[str], files_of: dict[str, list[str]], text_of: Callable[[str], str] | None) -> None:
+        self.order, self.files_of, self.text_of = order, files_of, text_of
+        self.parent = {n: n for n in order}
+        self.found: list[dict[str, Any]] = []
+        self.texts: dict[str, str] = {}  # each name's files' printed words, read once
+        self.found_on: dict[str, set[str]] = {}
+
+    def root(self, n: str) -> str:
+        while self.parent[n] != n:
+            n = self.parent[n]
+        return n
+
+    def join(self, a: str, b: str, rule: str, evidence: str) -> None:
+        ra, rb = self.root(a), self.root(b)
+        if ra != rb:
+            self.parent[rb] = ra
+            self.found.append({"names": [a, b], "rule": rule, "evidence": evidence})
+
+    def text(self, n: str) -> str:
+        if n not in self.texts:
+            read = self.text_of
+            got = "\n".join(read(f) or "" for f in self.files_of.get(n, [])) if read else ""
+            self.texts[n] = " ".join(_words(got))
+        return self.texts[n]
+
+    def named_on(self, name: str, other: str) -> bool:
+        """``name`` (its words in order) printed on the pages of ``other``'s files."""
+        want = " ".join(_words(name))  # the whole name, its site too: a site suffix taken off proves nothing
+        return len(want) >= 6 and f" {want} " in f" {self.text(other)} "
+
+    def printed(self, n: str) -> set[str]:
+        if n not in self.found_on:
+            read = self.text_of
+            self.found_on[n] = (
+                set().union(*(contacts(read(f) or "") for f in self.files_of.get(n, []))) if read else set()
+            )
+        return self.found_on[n]
+
+    def pair(self, a: str, b: str) -> bool:
+        """Join ``a`` and ``b`` when a rule allows; whether they were joined."""
+        if _words(a) == _words(b):
+            self.join(a, b, "same_name", " ".join(_words(a)))
+            return True
+        same = [k for k in sorted(keys(a) & keys(b))
+                if f" {' '.join(k)} " in f" {self.text(a)} " and f" {' '.join(k)} " in f" {self.text(b)} "]  # fmt: skip
+        if same:
+            self.join(a, b, "same_name", " ".join(same[0]) + " (printed on both)")
+            return True
+        shared = sorted(self.printed(a) & self.printed(b)) if related(a, b) else []
+        # A phone printed on a third provider's pages is a system line (a health system's main number on a
+        # hospital's and a pediatric clinic's pages, 2026-12-10): it joins nothing. A provider already joined
+        # to either side is not a third provider. An address or a physician still joins.
+        others = [n for n in self.order if self.root(n) not in (self.root(a), self.root(b))]
+        shared = [x for x in shared if not x.startswith("phone:") or not any(x in self.printed(n) for n in others)]
+        if shared:
+            self.join(a, b, "same_evidence", shared[0])
+            return True
+        if related(a, b) and (self.named_on(b, a) or self.named_on(a, b)):
+            # One name printed in full on the other's pages: initials and the name spelled out, a sub-brand
+            # and its system's name on its own letterhead.
+            self.join(a, b, "same_evidence", f"name:{' '.join(_words(b if self.named_on(b, a) else a))}")
+            return True
+        return False
+
+
 def merges(
     names: Iterable[str], files_of: dict[str, list[str]], text_of: Callable[[str], str] | None = None
 ) -> tuple[dict[str, str], list[dict[str, Any]]]:
@@ -122,69 +190,7 @@ def merges(
     a pair the names relate. The name kept for a merged provider is the one with the most files, then the first
     given."""
     order = list(dict.fromkeys(names))
-    parent = {n: n for n in order}
-    found: list[dict[str, Any]] = []
-
-    def root(n: str) -> str:
-        while parent[n] != n:
-            n = parent[n]
-        return n
-
-    def join(a: str, b: str, rule: str, evidence: str) -> None:
-        ra, rb = root(a), root(b)
-        if ra != rb:
-            parent[rb] = ra
-            found.append({"names": [a, b], "rule": rule, "evidence": evidence})
-
-    texts: dict[str, str] = {}  # each name's files' printed words, read once
-
-    def text(n: str) -> str:
-        if n not in texts:
-            got = "\n".join(text_of(f) or "" for f in files_of.get(n, [])) if text_of else ""
-            texts[n] = " ".join(_words(got))
-        return texts[n]
-
-    def named_on(name: str, other: str) -> bool:
-        """``name`` (its words in order) printed on the pages of ``other``'s files."""
-        want = " ".join(_words(name))  # the whole name, its site too: a site suffix taken off proves nothing
-        return len(want) >= 6 and f" {want} " in f" {text(other)} "
-
-    found_on: dict[str, set[str]] = {}
-
-    def printed(n: str) -> set[str]:
-        if n not in found_on:
-            found_on[n] = set().union(*(contacts(text_of(f) or "") for f in files_of.get(n, []))) if text_of else set()
-        return found_on[n]
-
-    def _pair(a: str, b: str) -> bool:
-        """Join ``a`` and ``b`` when a rule allows; whether they were joined."""
-        if _words(a) == _words(b):
-            join(a, b, "same_name", " ".join(_words(a)))
-            return True
-        same = [
-            k
-            for k in sorted(keys(a) & keys(b))
-            if f" {' '.join(k)} " in f" {text(a)} " and f" {' '.join(k)} " in f" {text(b)} "
-        ]
-        if same:
-            join(a, b, "same_name", " ".join(same[0]) + " (printed on both)")
-            return True
-        shared = sorted(printed(a) & printed(b)) if related(a, b) else []
-        # A phone printed on a third provider's pages is a system line (a health system's main number on a
-        # hospital's and a pediatric clinic's pages, 2026-12-10): it joins nothing. A provider already joined
-        # to either side is not a third provider. An address or a physician still joins.
-        others = [n for n in order if root(n) not in (root(a), root(b))]
-        shared = [x for x in shared if not x.startswith("phone:") or not any(x in printed(n) for n in others)]
-        if shared:
-            join(a, b, "same_evidence", shared[0])
-            return True
-        if related(a, b) and (named_on(b, a) or named_on(a, b)):
-            # One name printed in full on the other's pages: initials and the name spelled out, a sub-brand
-            # and its system's name on its own letterhead.
-            join(a, b, "same_evidence", f"name:{' '.join(_words(b if named_on(b, a) else a))}")
-            return True
-        return False
-
+    m = _Merger(order, files_of, text_of)
     # Until nothing more joins: a pair refused on a phone its own group's other members print is retried once
     # those members are joined to one side (201143, 2026-12-10).
     joined = True
@@ -192,19 +198,18 @@ def merges(
         joined = False
         for i, a in enumerate(order):
             for b in order[i + 1 :]:
-                if root(a) != root(b) and _pair(a, b):
+                if m.root(a) != m.root(b) and m.pair(a, b):
                     joined = True
-
     groups: dict[str, list[str]] = {}
     for n in order:
-        groups.setdefault(root(n), []).append(n)
+        groups.setdefault(m.root(n), []).append(n)
     into: dict[str, str] = {}
     for members in groups.values():
         keep = max(members, key=lambda n: (len(files_of.get(n, [])), -order.index(n)))
         into |= {n: keep for n in members}
-    for m in found:
-        m["into"] = into[m["names"][0]]
-    return into, found
+    for merged in m.found:
+        merged["into"] = into[merged["names"][0]]
+    return into, m.found
 
 
 __all__ = ["SPELLING", "contacts", "keys", "merges", "related"]

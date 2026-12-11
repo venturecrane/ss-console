@@ -79,8 +79,11 @@ def plan(
     whatever the group is called, as the old route falls back to the provider's first date. Never an
     empty span when any date is known; with none at all the file step holds the title (``missing``)."""
     cited: dict[str, set[int]] = {}
+    by_id = {e["id"]: e for e in entries if e.get("id")}
     for row in rows:
-        for c in row["cites"]:
+        # The row's citations and its visits' own: a visit's paragraph may cite a page its row does not.
+        visit = [c for i in row.get("entries") or [] for c in (by_id.get(i) or {}).get("cites") or []]
+        for c in [*row["cites"], *visit]:
             cited.setdefault(str(c["file"]), set()).add(int(c["page"]))
     if provider is None:
         provider = PG.code_providers(rows, entries)[0]

@@ -136,6 +136,9 @@ text = "The chronology's exhibits are missing: none was made for its rows, or it
 [stops.provider_name_not_clinical]
 text = "A provider name the chronology would title an exhibit with is printed only on a file's cover or certification pages (a records custodian or copy service), on none of its visit pages. Nothing was filed. The reason gives a count only."
 
+[stops.provider_name_vendor]
+text = "Every name the chronology could title an exhibit with is a records custodian's or copy service's, stamped across the files of several providers, so no provider's name stands for it. Nothing was filed. The reason gives a count only."
+
 [stops.provider_name_unsafe]
 text = "A provider name the chronology would title an exhibit with holds the client's name or is a form's title (an authorization, a release, a request for records, a subpoena). Nothing was filed. The reason gives a count only."
 
@@ -313,7 +316,7 @@ id = "group"
 mode = "agent"
 paid = true
 reads = ["matter", "revise", "client_name", "client_other_names", "co_clients", "provider_aliases", "provider_suffix"]
-after = ["pages", "labels", "measure", "cite"]
+after = ["pages", "labels", "visits", "measure", "cite"]
 check = true
 timeout_s = 3600
 
@@ -331,7 +334,7 @@ id = "compose"
 mode = "agent"
 paid = true
 reads = ["matter", "revise", "client_name", "client_birth_date", "treatment_gap_days", "incident_date"]
-after = ["pages", "whose", "merge", "revise", "check", "measure", "cite", "exhibits"]
+after = ["pages", "whose", "visits", "merge", "revise", "check", "measure", "cite", "exhibits"]
 check = true
 timeout_s = 7200
 

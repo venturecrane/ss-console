@@ -221,13 +221,15 @@ def left_lines(left: list[str]) -> list[str]:
     return [" ".join(x.split()) for part in left for x in str(part).splitlines() if x.strip()]
 
 
-def with_code_left_cells(docx: bytes, exp: Expected) -> bytes:
-    """The composed chronology with each visit row's left cell holding code's own date and provider, one per line.
+def with_code_rows(docx: bytes, exp: Expected) -> bytes:
+    """The composed chronology with every visit row that does not hold code's visit rewritten from code's own
+    values: its left cell code's date and provider, one per line; its right cell each paragraph under its heading
+    and the visit's marks last.
 
-    The left cell is code's value, never the composer's to write: on 201146 the composer left the provider line
-    out of 66 of 245 rows (each a visit's provider that is not an exhibit's name) and the layout check refused
-    the whole chronology. A row is rewritten only where its first line is code's date for the visit in that
-    place, so no row is moved; a delivered row is never touched."""
+    Every word of a visit row is code's, never the composer's to write: on 201146 the composer left the provider
+    line out of 66 of 245 rows, and a row it got wrong sent the whole chronology to a repair run that wrote no
+    file. A row is rewritten only where its first line is code's date for the visit in that place, so no row is
+    moved; a delivered row is never touched; a row that already holds code's visit keeps its own layout."""
     try:
         xml = table.read_xml(docx)
     except table.TableError:
@@ -240,13 +242,21 @@ def with_code_left_cells(docx: bytes, exp: Expected) -> bytes:
             continue
         out = xml
         for r, (kind, i), cs in reversed(list(zip(rows, order, cells, strict=True))):
-            left = exp.visits[i]["left"] if kind == "new" else None
+            v = exp.visits[i] if kind == "new" else None
             lines = [" ".join(x.split()) for x in cs[0].splitlines() if x.strip()]
-            if left is None or not lines or not lines[0].startswith(left[0]) or lines == left_lines(left):
+            if (
+                v is None
+                or not lines
+                or not lines[0].startswith(v["left"][0])
+                or not visit_problem(cs, v, exp.headings)
+            ):
                 continue
+            right = [f"{h}: {t}" if h else t for h, t in v["paragraphs"]] + ([v["marks"]] if v.get("marks") else [])
             row = xml[r.start : r.end]
-            tc = table.spans(row, "w:tc")[0]
-            row = row[: tc.start] + table.cell_with(row[tc.start : tc.end], "\n".join(left)) + row[tc.end :]
+            tcs = table.spans(row, "w:tc")
+            left_xml = table.cell_with(row[tcs[0].start : tcs[0].end], "\n".join(left_lines(v["left"])))
+            right_xml = table.cell_with(row[tcs[1].start : tcs[1].end], "\n".join(right))
+            row = row[: tcs[0].start] + left_xml + row[tcs[0].end : tcs[1].start] + right_xml + row[tcs[1].end :]
             out = out[: r.start] + row + out[r.end :]
         return table.with_xml(docx, out) if out != xml else docx
     return docx
@@ -356,4 +366,4 @@ def old_dated(rows: list[list[str]]) -> list[tuple[list[str], str | None]]:
 
 __all__ = ["DIAGNOSTIC", "EXHIBITS", "HISTORY", "ICD", "RECORDS", "SUMMARY", "TIMELINE", "Expected", "filler_of",
            "listed_exhibits", "old_dated", "pool_of", "problems", "sections", "summary_rows", "values_of",
-           "left_lines", "visit_problem", "with_code_left_cells"]  # fmt: skip
+           "left_lines", "visit_problem", "with_code_rows"]  # fmt: skip

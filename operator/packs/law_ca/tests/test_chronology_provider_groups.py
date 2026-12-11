@@ -341,29 +341,44 @@ def test_a_visit_citing_a_page_outside_its_row_still_composes_and_files(tmp_path
 # -- the seat rerun at 17d78af9f (2026-12-10) -------------------------------------------------------------------
 
 
-def test_the_agents_title_from_a_copy_vendors_banner_falls_back_to_codes_name(tmp_path: Path, monkeypatch: Any) -> None:
-    # 201146 exhibit 3: code's first pass titled it with the clinic; the grouping run renamed it to the
-    # release-of-information vendor's banner, printed only on a page no visit cites.
+def test_a_name_stamped_across_several_providers_files_is_a_vendor_and_a_clinic_is_not() -> None:
+    # 201146 exhibit 3: a release-of-information vendor's banner, on 12 of its file's 25 cited pages, so "only on
+    # non-clinical pages" was a false premise. A stamp is a property of the vendor: it is on the files of several
+    # providers. A clinic's own name across its own files, and named once in another's note, is not one.
+    first = {"UC.pdf": "Desert Urgent Care", "PT.pdf": "Mesa PT", "ER.pdf": "Valley ER"}
+    pages = {
+        **{("UC.pdf", n): f"Desert Urgent Care visit note {n}. ROI Global Service Area" for n in (1, 2, 3, 4)},
+        **{("PT.pdf", n): f"Mesa PT session {n}." + (" ROI Global Service Area" if n < 3 else "") for n in (1, 2, 3, 4)},
+        **{("ER.pdf", n): f"Valley ER chart {n}." + (" Seen first at Desert Urgent Care." if n == 1 else "") for n in (1, 2, 3, 4, 5)},
+    }  # fmt: skip
+    pages_of = {"UC.pdf": [1, 2, 3, 4], "PT.pdf": [1, 2, 3, 4], "ER.pdf": [1, 2, 3, 4, 5]}
+    measured = PG.vendors(
+        ["ROI Global Service Area", "Desert Urgent Care"], first, pages_of, lambda f, p: pages.get((f, p), "")
+    )
+    assert measured["ROI Global Service Area"] == {"providers": 2, "files": 2}
+    assert PG.stamps(measured) == {"ROI Global Service Area"}  # the clinic: one other provider's page, under a quarter
+
+
+def test_the_agents_vendor_title_falls_back_to_codes_name_whoever_proposed_it(tmp_path: Path, monkeypatch: Any) -> None:
     ctx = s.Ctx(tmp_path)
     assert s.run(ctx, until="cite")[0] == "cite"
-    file = "Palo_Verde_PT_Records.pdf"
-    ctx.results["labels"]["labels"][f"{file}#99"] = {"page": 99, "facility": "ROI Global Service Area"}
-    # the vendor's cover page cut into the visit beside its care pages, cited by none of them
-    visit = next(v for v in ctx.results["visits"]["visits"] if any(p[0] == file for p in v["pages"]))
-    visit["pages"].append([file, 99])
+    labels = ctx.results["labels"]["labels"]
+    for k in [k for k in labels if k.startswith(("Palo_Verde_PT_Records.pdf#", "Saguaro_Valley_Ortho_Notes.pdf#"))]:
+        labels[k]["facility"] = "ROI Global Service Area"  # the copy vendor's banner on both providers' pages
     real = s.group_answer
 
     def renamed(kept: dict[str, bytes]) -> dict[str, Any]:
         got = real(kept)
         for g in got["groups"]:
-            if any(f["file"] == file for f in g["files"]):
+            if any(f["file"] == "Palo_Verde_PT_Records.pdf" for f in g["files"]):
                 g["name"] = "ROI Global Service Area"
         return got
 
     monkeypatch.setattr(s, "group_answer", renamed)
     assert s.run(ctx)[0] == "file"
-    provider = ctx.results["group"]["file_provider"][file]
-    assert provider == ctx.results["group"]["file_first"][file] and "ROI" not in provider
+    got = ctx.results["group"]
+    assert got["file_provider"]["Palo_Verde_PT_Records.pdf"] == got["file_first"]["Palo_Verde_PT_Records.pdf"]
+    assert got["vendors"]["ROI Global Service Area"]["providers"] == 2
 
 
 def test_a_provider_already_joined_to_one_side_is_not_a_third_provider_for_the_phone_veto() -> None:
@@ -381,3 +396,26 @@ def test_a_provider_already_joined_to_one_side_is_not_a_third_provider_for_the_p
     }
     into, _merged = PM.merges(names, files, printed.get)
     assert len({into[n] for n in names[:3]}) == 1 and into["Valley Lab"] == "Valley Lab"
+
+
+def test_a_name_on_a_visit_page_label_no_row_cites_still_counts(tmp_path: Path, monkeypatch: Any) -> None:
+    # 201146's chiropractor at 04bca04a6: one cited page of fifteen, its name on page labels of others in its
+    # visits; narrowing the check to cited pages sent it back to Unattributed Records.
+    ctx = s.Ctx(tmp_path)
+    assert s.run(ctx, until="cite")[0] == "cite"
+    file = "Palo_Verde_PT_Records.pdf"
+    ctx.results["labels"]["labels"][f"{file}#98"] = {"page": 98, "facility": "Desert Spine Chiropractic"}
+    visit = next(v for v in ctx.results["visits"]["visits"] if any(p[0] == file for p in v["pages"]))
+    visit["pages"].append([file, 98])
+    real = s.group_answer
+
+    def renamed(kept: dict[str, bytes]) -> dict[str, Any]:
+        got = real(kept)
+        for g in got["groups"]:
+            if any(f["file"] == file for f in g["files"]):
+                g["name"] = "Desert Spine Chiropractic"
+        return got
+
+    monkeypatch.setattr(s, "group_answer", renamed)
+    assert s.run(ctx)[0] == "file"
+    assert ctx.results["group"]["file_provider"][file] == "Desert Spine Chiropractic"

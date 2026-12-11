@@ -267,3 +267,57 @@ def test_a_visit_whose_provider_is_not_an_exhibit_name_keeps_its_provider_line(
     assert step == "file" and isinstance(outcome, Done), outcome
     rows = CC.summary_rows(cs.filed(ctx, cs.CHRONOLOGY))
     assert all(len([x for x in left.splitlines() if x.strip()]) == 2 for left, _right in rows)
+
+
+def test_a_visit_with_no_provider_takes_its_exhibits_provider_in_its_left_cell(tmp_path: Path) -> None:
+    # 201146: 66 visits had an empty provider in code's visit data, so their left cell was the date alone.
+    ctx = cs.Ctx(tmp_path)
+    assert cs.run(ctx, until="exhibits")[0] == "exhibits"
+    entry = ctx.results["measure"]["entries"][0]
+    entry["provider"] = ""
+    step, outcome = cs.run(ctx)
+    assert step == "file" and isinstance(outcome, Done), outcome
+    row = next(v for v in json.loads(ctx.given["compose"]["job.json"])["content"]["visits"] if v["vid"] == entry["id"])
+    exhibit = next(x for x in ctx.results["exhibits"]["exhibits"] if entry["cites"][0]["file"] in x["files"])
+    assert row["left"][1] == exhibit["provider"]
+
+
+def test_a_paragraph_citing_a_page_of_its_visits_cut_keeps_its_citation(tmp_path: Path) -> None:
+    # 201146 row 184 cited "no exhibit page, or one code did not cut for the visit": a page of the visit's own cut
+    # its row did not cite was dropped, leaving the paragraph with no citation.
+    ctx = cs.Ctx(tmp_path)
+    assert cs.run(ctx, until="exhibits")[0] == "exhibits"
+    m = ctx.results["measure"]
+    vid = m["entries"][0]["id"]
+    visit = next(v for v in ctx.results["visits"]["visits"] if v["vid"] == vid)
+    visit["pages"].append(["Saguaro_Valley_Ortho_Notes.pdf", 4])  # in the visit's cut, not in its row's citations
+    m["entry_texts"][vid] = m["entry_texts"][vid].replace(
+        "(FILE: Saguaro_Valley_Imaging.pdf, p. 1-2)", "(FILE: Saguaro_Valley_Ortho_Notes.pdf, p. 4)", 1
+    )
+    step, outcome = cs.run(ctx)
+    assert step == "file" and isinstance(outcome, Done), outcome
+    job = json.loads(ctx.given["compose"]["job.json"])["content"]["visits"]
+    assert any("(Exhibit 1 - p. 4)" in t for v in job if v["vid"] == vid for _h, t in v["paragraphs"])
+
+
+def test_a_repair_that_writes_no_document_says_why(tmp_path: Path, monkeypatch: Any) -> None:
+    # 201146: the repair ran 10 turns and 44 seconds and left nothing; the hold said only that no file was written.
+    real = cs.visit_answer
+
+    def answer(call_key: str, kept: dict[str, bytes]) -> Any:
+        if call_key == "compose:repair":
+            assert b"reason.txt" in kept["problems.txt"]
+            return {"reason.txt": b"python-docx is not installed here"}
+        if call_key == "compose":
+            good = real(call_key, kept)["chronology.docx"]
+            return {
+                "chronology.docx": table.with_xml(good, table.read_xml(good).replace("5. Exhibit List", "5. Exhibits"))
+            }
+        return real(call_key, kept)
+
+    monkeypatch.setattr(cs, "visit_answer", answer)
+    ctx = cs.Ctx(tmp_path)
+    step, outcome = cs.run(ctx)
+    assert step == "compose" and isinstance(outcome, NeedHelp), outcome
+    assert "the repair wrote no chronology.docx: python-docx is not installed here" in outcome.tried
+    assert '"Exhibit List"' in outcome.tried  # what was refused first, too

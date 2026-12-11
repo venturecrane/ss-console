@@ -97,26 +97,35 @@ def paragraphs(entry: str, hd: Any) -> list[tuple[str, str]]:
 
 
 def visits(rows: list[dict[str, Any]], entries: list[dict[str, Any]], texts: dict[str, str],
-           pages_of: dict[tuple[str, int], tuple[int, int]], hd: Any, summary_column: int) -> list[dict[str, Any]]:  # fmt: skip
+           pages_of: dict[tuple[str, int], tuple[int, int]], hd: Any, summary_column: int,
+           cut: dict[str, list[tuple[str, int]]] | None = None,
+           provider_of: dict[str, str] | None = None) -> list[dict[str, Any]]:  # fmt: skip
     """Each visit of the Medical Summary, in code's date order: left cell, paragraphs, allowed citations, and the
     marks the cite step set on its row ("[Read from the page image.]", "[Not confirmed against ...]"), which the
-    right cell carries after its paragraphs."""
+    right cell carries after its paragraphs.
+
+    ``cut``: each visit's pages as code cut it (the visits step). A paragraph cites only pages of its visit: its
+    row's citations and its cut. An exhibit holds every page of each of its files, so a page outside the visit is
+    in an exhibit too; kept, it would be a citation code never checked for the visit (compose_check refuses it,
+    layout_refused), so it is left out, as it was when an exhibit held only the cited pages.
+
+    ``provider_of``: each file's exhibit provider (code's grouping). A visit whose own provider code read as
+    empty takes its first cited file's, so its left cell is its date and a provider (201146: 66 visits)."""
     by_id = {e["id"]: e for e in entries}
     out = []
     for r in update._sorted(rows):
         vid = r["entries"][0]
         e = by_id[vid]
-        # A paragraph cites only the pages its row stands on: an exhibit holds every page of each of its files
-        # (exhibits.py), so a page outside the row's citations is in an exhibit too, and kept it would be a
-        # citation code never checked for the visit (compose_check refuses one: layout_refused). It is left out,
-        # as it was when an exhibit held only the cited pages.
         mine = {(c["file"], int(c["page"])) for c in r["cites"]}
+        mine |= {(str(f), int(pg)) for i in r["entries"] for f, pg in (cut or {}).get(i, [])}
         own = {k: v for k, v in pages_of.items() if k in mine}
         paras = [(h, exhibit_cites(p, own)) for h, p in paragraphs(texts[vid], hd)]
         allowed = sorted(set(own.values()))
-        # The provider as code read it for the visit; a visit with none has the date alone (an empty line can
-        # never be read back from a cell, so it would refuse a correct row).
-        left = [values.us_date(r["date"]) if r["date"] else NO_DATE, *([e["provider"]] if e["provider"] else [])]
+        firsts = [c["file"] for c in r["cites"]]
+        grouped = provider_of or {}
+        provider = e["provider"] or next((grouped[f] for f in firsts if f in grouped), "")
+        # A visit with no provider at all has the date alone: an empty line is never read back from a cell.
+        left = [values.us_date(r["date"]) if r["date"] else NO_DATE, *([provider] if provider else [])]
         found = _MARKS.search(str(r["cells"][summary_column]))
         marks = " ".join(found.group(0).split()) if found else ""
         out.append({"vid": vid, "date": r["date"], "left": left, "paragraphs": paras, "exhibits": allowed,
