@@ -39,6 +39,7 @@ from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused
 from packs.law_ca.documents import format_check as fc
 from packs.law_ca.documents import format_numbering as fn
 from packs.law_ca.documents import format_strict as strict
+from packs.law_ca.documents import subkinds
 
 DOC = "word/document.xml"
 _W = fc.W
@@ -126,13 +127,14 @@ def documents(
     """Each made Word file with the firm's formatting written on, kept again under its own name; any other file,
     one that could not be read, or one that comes out larger than ``most`` bytes, as it was. ``copied``: the
     kind is held to strict.py's rule, so each paragraph is made a copy of the firm's own (format_strict)."""
-    firm = fc.firm_uses(examples)
     pools = strict.Examples(examples) if copied and strict.readable(examples) else None
-    if not firm.settled and pools is None:
+    if not fc.firm_uses(examples).settled and pools is None:
         return docs
     out = []
     for doc in docs:
         data = read(doc) if str(doc.get("name", "")).lower().endswith(".docx") else b""
+        # What the format check settles from the examples of its own kind of set (subkinds.py).
+        firm = fc.firm_uses(subkinds.same_kind(data, examples)) if data else fc.firm_uses([])
         # The examples of its own kind of set (format_strict.Examples); with none, the format check's writer.
         lib = pools.library(data) if pools is not None and data else None
         new = apply(data, firm, lib) if data else data
