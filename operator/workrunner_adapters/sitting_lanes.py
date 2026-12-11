@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner.ports.worker import Worker
+from workrunner_adapters import demand_ask
 from workrunner_adapters import negotiation_sitting as nego
 from workrunner_adapters import seat_chron_job, seat_negotiation
 from workrunner_adapters.lane_sitting import LaneJob
@@ -54,6 +55,9 @@ LANE_JOBS: tuple[LaneJob, ...] = (
         done=nego.done,
         stops_end_failed=True,
     ),
+    # The demand and its gap audit: one runner job, the lane's own recorder its delivery; a variant with no
+    # example in the firm's library asks the firm once (demand_ask.py), every other stop held for SMD.
+    demand_ask.LANE,
 )
 
 

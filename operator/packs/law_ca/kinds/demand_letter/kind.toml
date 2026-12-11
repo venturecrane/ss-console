@@ -24,6 +24,12 @@ type = "str"
 type = "list"
 required = false
 
+# What the job may still spend, in micros, as the lane's sitting passes it at submit (lane_sitting ``sit``):
+# on the firm's workspace, the firm's own per-job cap (workrunner_adapters/demand_sitting.py ``before_take``).
+[inputs.cap_left_micros]
+type = "int"
+required = false
+
 [cost]
 cap_micros = 30000000
 

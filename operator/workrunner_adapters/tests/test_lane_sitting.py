@@ -204,4 +204,4 @@ def test_the_chronology_is_the_tables_first_lane_and_keeps_its_envelope_where_it
     chron = sitting_lanes.LANE_JOBS[0]
     assert (chron.lane, chron.envelope_op, chron.envelope_file) == ("chron", "chron_envelope", seat_chron_job.ENVELOPE)
     assert chron.driver is not None
-    assert [lane.lane for lane in sitting_lanes.LANE_JOBS] == ["chron", "negotiation"]
+    assert [lane.lane for lane in sitting_lanes.LANE_JOBS] == ["chron", "negotiation", "demand"]

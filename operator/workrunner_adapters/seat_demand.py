@@ -1,0 +1,127 @@
+"""The calls a demand's sitting makes to the firm's seat (mixed into seat_calls ``RealSeat``).
+
+- ``demand_envelope``: the waiting demand's envelope, root (``<DEMAND_QUEUE>/<job>.json``, written by the
+  broker's ``demand_job_submit``; once taken, the copy its job dir keeps);
+- ``demand_take``, ``_progress``, ``_release``, ``_end``: ``python -m jobs.demand.workspace_job <verb> <job> ...
+  --by workrunner`` (runners/jobs/jobs/workspace_take.py, bound for the demand lane);
+- ``demand_inputs``: ``python -m jobs.demand.workspace_job inputs <job> --by workrunner``, root, read only: the
+  matter record as the lane reads it, the firm's demand settings and the files they pin, the attorney roster,
+  and the job's limits (the cap is the firm's own ``budget.per_job_cap_usd``, never a figure here);
+- ``demand_pull``: the matter's files pulled into the workspace by the demand lane's own pull
+  (jobs/demand/pull.py ``run``, its selection, its fetch and its email wall), through the seat's Smokeball
+  client over ssh (jobs/seat.py ``SshSeat``): it reads the seat and writes nothing there;
+- ``demand_deliver``: ``python -m jobs.demand.deliver_by_smd <job> --filed <id>:<role> ... --by workrunner
+  --notify``, dry run then ``--confirm <digest>``, root: every filed file read back from the matter by its id
+  and sha256, the delivery recorded, the Operator's own reply in the request thread
+  (jobs/demand/workspace_delivery.py).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, take_argv
+
+#: The longest stage note a demand's progress row carries (jobs/demand/workspace_job.py ``MARKER_MAX``).
+MARKER_MOST = 60
+DEMAND = Lane(
+    module="jobs.demand.workspace_job",
+    verbs=(*TAKE_VERBS, "inputs"),
+    marker=re.compile(rf"\A[a-z][a-z0-9_]{{0,{MARKER_MOST - 1}}}\Z"),
+    queue="DEMAND_QUEUE",
+    job_dir="{JOBS_RUN}/demand-jobs/{job}/envelope.json",
+)
+#: The demand ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
+DEMAND_READS = frozenset({"demand_envelope", "demand_inputs", "demand_pull"})
+#: What the recorder says when the delivery is already the job's.
+ALREADY = ("already delivered", "already has its delivered reply")
+
+
+def demand_argv(layout: dict[str, str], verb: str, job: str, *args: str) -> list[str]:
+    """The demand lane's take lines (seat_take ``take_argv``)."""
+    return take_argv(layout, DEMAND, verb, job, *args)
+
+
+def deliver_argv(layout: dict[str, str], job: str, filed: list[list[str]], confirm: str | None) -> list[str]:
+    """The recorder's dry run, or its confirm with the dry run's digest: each filed file by id and role."""
+    argv = [layout["JOBS_PYTHON"], "-m", "jobs.demand.deliver_by_smd", job]
+    for file_id, role in filed:
+        argv += ["--filed", f"{file_id}:{role}"]
+    argv += ["--by", "workrunner", "--notify"]
+    return argv + (["--confirm", confirm] if confirm else ["--dry-run"])
+
+
+def delivered_answer(code: int, out: str, err: str) -> dict[str, Any]:
+    """The recorder's answer: its digest on a dry run, ``ok`` on a confirm, ``already_delivered`` when the
+    record is already the job's, the exit code on any other refusal."""
+    if code != DONE:
+        hit = any(a in err for a in ALREADY)
+        return {"ok": hit, "error": "already_delivered" if hit else f"deliver_exit_{code}"}
+    try:
+        plan = json.loads(out.split("\nEMAIL:")[0].split("\nNothing was written")[0])
+    except ValueError:
+        plan = {}
+    return {"ok": True, "digest": plan.get("digest") if isinstance(plan, dict) else None}
+
+
+class DemandOps(TakeOps):
+    """The demand's seat ops; mixed into RealSeat, which supplies ``_root``, ``_read_file``, ``_ssh_seat`` and
+    ``layout``."""
+
+    layout: dict[str, str]
+
+    def op_demand_envelope(self, job: str) -> dict[str, Any]:
+        return self.lane_envelope(DEMAND, job)
+
+    def op_demand_take(self, job: str) -> dict[str, Any]:
+        return self.lane_take(DEMAND, job)
+
+    def op_demand_progress(self, job: str, marker: str, cents: int | None = None) -> dict[str, Any]:
+        return self.lane_progress(DEMAND, job, marker, cents)
+
+    def op_demand_release(self, job: str) -> dict[str, Any]:
+        return self.lane_release(DEMAND, job)
+
+    def op_demand_end(self, job: str, code: str, cents: int | None = None) -> dict[str, Any]:
+        return self.lane_end(DEMAND, job, code, cents)
+
+    def op_demand_inputs(self, job: str) -> dict[str, Any]:
+        done = self._root(demand_argv(self.layout, "inputs", job))  # type: ignore[attr-defined]
+        got = answer_of(done)
+        if done.returncode != DONE or not got.get("ok"):
+            return {"ok": False, "error": f"inputs_{got.get('error') or done.returncode}"}
+        return got
+
+    def op_demand_pull(self, matter_id: str, firm_dir: str, client_emails: list[str], dest: str) -> dict[str, Any]:
+        """The demand lane's own pull of the matter into ``dest`` (corpus.json, walled.json, pull-report.json)."""
+        from jobs.demand import firm as firm_mod, pull  # pyright: ignore[reportMissingImports] - the jobs runner
+
+        firm = firm_mod.load(firm_dir)
+        try:
+            report = pull.run(self._ssh_seat(), matter_id, firm, set(client_emails), Path(dest), lambda _m: None)  # type: ignore[attr-defined]
+        except pull.PullError as exc:
+            return {"ok": False, "error": "pull_incomplete", "why": str(exc)[:300]}
+        except OSError as exc:
+            return {"ok": False, "error": "no_space" if exc.errno == 28 else "pull_failed"}
+        return {"ok": True, "listed": report["listed"], "selected": report["selected"]}
+
+    def op_demand_deliver(self, job: str, filed: list[list[str]], confirm: str | None) -> dict[str, Any]:
+        done = self._root(deliver_argv(self.layout, job, filed, confirm))  # type: ignore[attr-defined]
+        return delivered_answer(
+            done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
+        )
+
+
+__all__ = [
+    "ALREADY",
+    "DEMAND",
+    "DEMAND_READS",
+    "MARKER_MOST",
+    "DemandOps",
+    "delivered_answer",
+    "deliver_argv",
+    "demand_argv",
+]

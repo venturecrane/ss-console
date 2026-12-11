@@ -1,0 +1,136 @@
+"""A demand taken by the firm's workspace: which seat rows make one the work runner's (candidates.py, ``DEMAND``).
+
+The hard rule (2026-12-11): the workspace never claims or re-drives a demand the old lane ran, held, delivered
+or failed, or one SMD recorded by hand. It takes only a demand waiting under the lane gate's
+``lane_unproven: demand-letter-drafter`` note that the old lane never touched, or its own take of one.
+
+The switch stays off: no workspace lists ``demand_letter``, and a workspace that does not list it is offered
+nothing for the lane, whatever its seat's rows say. Every row here is made up."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+FINISHER = Path(__file__).resolve().parents[1]
+CANDIDATES = FINISHER / "candidates.py"
+NOW = "2031-03-04T12:00:00Z"
+KIND = "demand_letter"
+HOLD = "lane_unproven: demand-letter-drafter"
+TAKEN = "workrunner: taken by the firm's workspace (demand-letter-drafter)"
+
+WAIT = "01HDWWWWWWWWWWWWWWWWWWWWWW"  # held unrun on the seat: its lane proof revoked for the workspace
+MINE = "01HDMMMMMMMMMMMMMMMMMMMMMM"  # already the workspace's: RUNNING with a workrunner reason
+BACK = "01HDBBBBBBBBBBBBBBBBBBBBBB"  # taken, then given back to wait
+OLD_RUN = "01HDRRRRRRRRRRRRRRRRRRRRRR"  # the old lane claimed and runs it
+OLD_HELD = "01HDHHHHHHHHHHHHHHHHHHHHHH"  # the old lane held it
+DONE = "01HDDDDDDDDDDDDDDDDDDDDDDD"  # the old lane delivered it
+HAND = "01HDKKKKKKKKKKKKKKKKKKKKKK"  # failed on the old lane, then SMD recorded it delivered by hand
+HELD_THEN_NOTED = "01HDNNNNNNNNNNNNNNNNNNNNNN"  # an old-lane run, then (the switch turned on) a lane-hold note
+CUT = "01HDXXXXXXXXXXXXXXXXXXXXXX"  # its first SUBMITTED row is outside the read
+FRESH = "01HDFFFFFFFFFFFFFFFFFFFFFF"  # noted a minute ago
+
+
+def _d(ts: str, row: str, job: str, **md: object) -> dict[str, object]:
+    return {"ts": ts, "action_type": f"DEMAND_JOB_{row}", "metadata": json.dumps({"job_id": job, **md})}
+
+
+def _submitted(ts: str, job: str) -> dict[str, object]:
+    """The broker's submission row (demand_verbs ``_submit``): no state key."""
+    return _d(ts, "SUBMITTED", job, matter_number="X-0001", deliverables=["gap_audit", "demand"],
+              requested_by="admin@firm.example", request_ref="<made-up@mail.example>")  # fmt: skip
+
+
+def _state(ts: str, row: str, job: str, reason: str | None) -> dict[str, object]:
+    """A record of the job's state (demand_verbs ``_record``): it carries ``state`` and ``reason``."""
+    return _d(ts, row, job, state=row.lower(), reason=reason, cents=0, folder_id=None)
+
+
+ROWS = [
+    _submitted("2031-03-04T10:00:00Z", WAIT),
+    _state("2031-03-04T10:00:30Z", "LANE_HELD", WAIT, HOLD),
+    _submitted("2031-03-04T10:01:00Z", MINE),
+    _state("2031-03-04T10:01:30Z", "LANE_HELD", MINE, HOLD),
+    _state("2031-03-04T11:50:00Z", "RUNNING", MINE, TAKEN),
+    _state("2031-03-04T11:55:00Z", "PROGRESS", MINE, TAKEN),
+    _submitted("2031-03-04T10:02:00Z", BACK),
+    _state("2031-03-04T10:02:30Z", "LANE_HELD", BACK, HOLD),
+    _state("2031-03-04T10:03:00Z", "RUNNING", BACK, TAKEN),
+    _state("2031-03-04T10:04:00Z", "RELEASED", BACK, HOLD),
+    _submitted("2031-03-04T09:00:00Z", OLD_RUN),
+    _state("2031-03-04T09:00:30Z", "RUNNING", OLD_RUN, None),
+    _submitted("2031-03-04T09:01:00Z", OLD_HELD),
+    _state("2031-03-04T09:01:30Z", "RUNNING", OLD_HELD, None),
+    _state("2031-03-04T09:30:00Z", "HELD", OLD_HELD, "review_failed: the letter was held"),
+    _submitted("2031-03-04T09:02:00Z", DONE),
+    _state("2031-03-04T09:02:30Z", "RUNNING", DONE, None),
+    _state("2031-03-04T09:40:00Z", "DELIVERED", DONE, None),
+    _submitted("2031-03-04T09:03:00Z", HAND),
+    _state("2031-03-04T09:03:30Z", "RUNNING", HAND, None),
+    _state("2031-03-04T09:20:00Z", "FAILED", HAND, "no_verdict: the runner exited 1 without a verdict"),
+    _state("2031-03-04T09:50:00Z", "RUNNING", HAND, None),
+    _state("2031-03-04T09:50:01Z", "DELIVERED", HAND, None),
+    _submitted("2031-03-04T09:04:00Z", HELD_THEN_NOTED),
+    _state("2031-03-04T09:04:30Z", "RUNNING", HELD_THEN_NOTED, None),
+    _state("2031-03-04T09:05:00Z", "LANE_HELD", HELD_THEN_NOTED, HOLD),  # never possible on the ledger; refused anyway
+    _state("2031-03-04T10:05:00Z", "LANE_HELD", CUT, HOLD),
+    _submitted("2031-03-04T11:59:00Z", FRESH),
+    _state("2031-03-04T11:59:10Z", "LANE_HELD", FRESH, HOLD),
+]
+
+
+def _candidates(tmp: Path, rows: list[dict[str, object]], workrunner: list[str]) -> list[str]:
+    ws = {
+        "workspaces": {
+            "acme-law": {
+                "app": "ops-acme-law",
+                "seat_app": "hermes-acme-law",
+                "finisher": {"enabled_kinds": []},
+                "workrunner": {"enabled_kinds": workrunner},
+            }
+        }
+    }
+    (tmp / "ws.json").write_text(json.dumps(ws))
+    (tmp / "rows").mkdir(exist_ok=True)
+    (tmp / "rows" / "acme-law.json").write_text(json.dumps(rows))
+    argv = [sys.executable, str(CANDIDATES), "--workspaces", str(tmp / "ws.json"), "--rows-dir", str(tmp / "rows")]
+    return subprocess.run(  # noqa: S603 - this interpreter, the script under test and temp paths; no shell
+        [*argv, "--now", NOW], capture_output=True, text=True, check=True
+    ).stdout.splitlines()
+
+
+def _line(job: str) -> str:
+    return f"CAND\tacme-law\tops-acme-law\t{job}\t{KIND}\tworkrunner_queued"
+
+
+def test_a_waiting_demand_is_offered_and_the_workspaces_own_again_and_nothing_else(tmp_path: Path) -> None:
+    # Held unrun, the workspace's own take, and a take given back to wait.
+    assert _candidates(tmp_path, ROWS, [KIND]) == sorted([_line(WAIT), _line(MINE), _line(BACK)])
+
+
+def test_a_demand_the_old_lane_ran_held_delivered_or_smd_filed_by_hand_is_never_offered(tmp_path: Path) -> None:
+    """Each alone, so no other row of the read can hide one: an old-lane RUNNING or HELD row, a delivered one,
+    and a hand delivery after a failure are never the workspace's, and neither is a demand the old lane ran that
+    later carries a lane-hold note."""
+    for job in (OLD_RUN, OLD_HELD, DONE, HAND, HELD_THEN_NOTED):
+        rows = [r for r in ROWS if json.loads(str(r["metadata"]))["job_id"] == job]
+        assert _candidates(tmp_path, rows, [KIND]) == [], job
+    # The check can fail: the same waiting demand with no old-lane row is offered.
+    waiting = [r for r in ROWS if json.loads(str(r["metadata"]))["job_id"] == WAIT]
+    assert _candidates(tmp_path, waiting, [KIND]) == [_line(WAIT)]
+
+
+def test_a_workspace_without_the_kind_switched_on_is_offered_nothing_for_the_lane(tmp_path: Path) -> None:
+    assert _candidates(tmp_path, ROWS, []) == []
+    assert _candidates(tmp_path, ROWS, ["medical_chronology", "negotiation_offers"]) == []
+
+
+def test_no_workspace_has_the_demand_switched_on() -> None:
+    """The switch is a separate change the seat monitor clears; this one ships dark."""
+    workspaces = json.loads((FINISHER.parent / "workspaces.json").read_text())["workspaces"]
+    on = [
+        name for name, ws in workspaces.items() if KIND in ((ws or {}).get("workrunner") or {}).get("enabled_kinds", [])
+    ]
+    assert on == []
