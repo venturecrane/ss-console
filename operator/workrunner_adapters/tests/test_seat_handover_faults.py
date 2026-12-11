@@ -157,8 +157,8 @@ class _AskLost(FakeSeat):
 
 def test_a_question_whose_answer_was_lost_is_confirmed_again_not_left_to_smd(tmp_path: Path) -> None:
     """Fix 3."""
-    seat = _AskLost(ref=REF)
-    assert _run(tmp_path, seat, "missing") == "asked_firm:served_missing"
+    seat = _AskLost(examples=0, base=0, ref=REF)
+    assert _run(tmp_path, seat, "ok") == "asked_firm:example_needed"
     assert seat.ops[-3:] == ["ask:dry", "ask:confirm", "ask:confirm"]
 
 
