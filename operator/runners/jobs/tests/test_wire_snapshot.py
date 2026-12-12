@@ -53,6 +53,7 @@ DIRECT = (
     "library_edit_submit",
     "library_setup_accept_status",
     "library_setup_accept_submit",
+    "medchron_allowance",
     "medchron_allowance_credit",
     "medchron_covered_recompute",
     "medchron_job_list",

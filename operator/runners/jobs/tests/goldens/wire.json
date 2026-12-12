@@ -9579,6 +9579,59 @@
         }
       }
     ],
+    "medchron_allowance": [
+      {
+        "reply": {
+          "allowance": null,
+          "authored": false,
+          "cents_used": 0,
+          "cycle_anchored": false,
+          "cycle_end": "<TS>",
+          "cycle_start": "<TS>",
+          "documents_used": 0,
+          "job_pages_credited": 0,
+          "month": "2023-11",
+          "ok": true,
+          "overage": null,
+          "pages_credited": 0,
+          "pages_debited": 0,
+          "pages_remaining": 0,
+          "pages_used": 0,
+          "remaining": 0,
+          "unit": "pages",
+          "used": 0
+        },
+        "request": {
+          "action": "medchron_allowance"
+        }
+      },
+      {
+        "reply": {
+          "allowance": null,
+          "authored": false,
+          "cents_used": 0,
+          "cycle_anchored": false,
+          "cycle_end": "<TS>",
+          "cycle_start": "<TS>",
+          "documents_used": 0,
+          "job_pages_credited": 0,
+          "month": "2023-11",
+          "ok": true,
+          "overage": null,
+          "pages_credited": 0,
+          "pages_debited": 0,
+          "pages_remaining": 0,
+          "pages_used": 0,
+          "remaining": 0,
+          "unit": "pages",
+          "used": 0
+        },
+        "request": {
+          "action": "medchron_allowance",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
     "medchron_allowance_credit": [
       {
         "reply": {
@@ -11608,6 +11661,39 @@
         {
           "action": "str",
           "job_id": "str"
+        }
+      ]
+    },
+    "medchron_allowance": {
+      "replies": [
+        {
+          "allowance": "null",
+          "authored": "bool",
+          "cents_used": "int",
+          "cycle_anchored": "bool",
+          "cycle_end": "str",
+          "cycle_start": "str",
+          "documents_used": "int",
+          "job_pages_credited": "int",
+          "month": "str",
+          "ok": "bool",
+          "overage": "null",
+          "pages_credited": "int",
+          "pages_debited": "int",
+          "pages_remaining": "int",
+          "pages_used": "int",
+          "remaining": "int",
+          "unit": "str",
+          "used": "int"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
         }
       ]
     },
