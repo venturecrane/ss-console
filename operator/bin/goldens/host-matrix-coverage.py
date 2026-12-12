@@ -43,7 +43,6 @@ HOSTS = (
     "litigation_lane.py",
     "negotiation_lane.py",
     "records_lane.py",
-    "note_lane.py",
 )
 FUNCTIONS = frozenset(
     {

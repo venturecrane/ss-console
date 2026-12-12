@@ -174,8 +174,6 @@ def test_the_three_tools_register_function_shaped_and_require_the_socket():
         "litigation_job_status",
         # The negotiation watch's one (negotiation.py): scheduled only, no submit.
         "negotiation_job_status",
-        # An SMD note's one (note.py): root records the note, no submit.
-        "note_job_status",
         # A matter-records request's one (records.py): it queues; the review sweeper sends.
         "records_job_submit",
     }
@@ -553,7 +551,6 @@ def test_every_tool_has_exactly_one_lane_owner_and_every_lane_is_a_job_lane():
         **plugin.library_setup.TOOLS,
         **plugin.litigation.TOOLS,
         **plugin.negotiation.TOOLS,
-        **plugin.note.TOOLS,
         **plugin.records.TOOLS,
     }
     assert set(owners) == set(every), "a tool with no lane owner"
@@ -563,8 +560,12 @@ def test_every_tool_has_exactly_one_lane_owner_and_every_lane_is_a_job_lane():
 
 
 def test_a_seat_registers_only_its_authored_lanes_tools(monkeypatch, tmp_path):
-    tools = _tools_for_seat(monkeypatch, tmp_path, lanes=["note", "litigation"])
-    assert set(tools) == {"note_job_status", "litigation_job_submit", "litigation_job_status"}
+    tools = _tools_for_seat(monkeypatch, tmp_path, lanes=["negotiation", "litigation"])
+    assert set(tools) == {
+        "negotiation_job_status",
+        "litigation_job_submit",
+        "litigation_job_status",
+    }
 
 
 def test_a_seat_with_no_lane_registers_no_lane_tool(monkeypatch, tmp_path):

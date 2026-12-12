@@ -957,15 +957,15 @@ personas:
           scheduled: true
           webhook: false
         enabled: true
-      # SMD note (operator/skills/smd-note, medchron/note_by_smd.py): SMD has the
+      # SMD note (operator/skills/smd-note; since 2026-12-12 sent by the broker
+      # itself, workspace_broker/note_send.py, with no model turn): SMD has the
       # Operator tell a firm colleague something in her own thread, in words the
       # Captain approved. Activated on the Captain's word, 2026-10-15 ("yes, we
       # need to add that capability"), after the Tursic 203795 correction had to
       # go from his own mailbox because the Operator could not send it. Proven on
       # smd-staging first (vfy_01M5137PJ2AHY35BXQ2SGBW6R9). Every initiation flag
-      # is false: no firm person, schedule or webhook starts it; the only start
-      # is the note's handoff wake, sent by the note lane after root recorded a
-      # Captain-approved note.
+      # is false: no firm person, schedule or webhook starts it. The entry stays
+      # as the home of settings.scheduled_recipients, which the broker reads.
       # settings.scheduled_recipients (2026-10-16, the new-message note): who a
       # note with NO thread of hers in this mailbox may reach, as one new email
       # (she asked Scott directly, or nobody asked: letters 387-392 all went from

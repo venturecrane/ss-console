@@ -157,7 +157,7 @@ class Daemon(BackOff):
     LOGGER = "jobs.daemon"
     LOOP_LOGGER = ""
     #: The host's loop policy (``tick``), the lane's own. A lane that does not
-    #: CLAIM (the note lane) runs no job: each tick wipes, wakes and beats. A
+    #: CLAIM runs no job: each tick wipes, wakes and beats. A
     #: lane that BACKS_OFF (demand, drafting) holds a held job final (a resume
     #: of one is refused, and a seat pause records no hold, since a recorded
     #: hold could never resume), retries a deferred job after a growing wait

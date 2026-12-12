@@ -4,11 +4,12 @@ something, in her own thread, in words SMD approved.
 WHY (2026-10-15). The Operator filed a document on SMD's request and could not
 tell the colleague who asked: a turn an inbound email opened may answer only
 its sender, and the only SMD-initiated way for the Operator to speak was a
-job's completion wake. A note job is that wake with no job behind it. The root
-command ``jobs.note_by_smd`` records the note here, then wakes the
-smd-note skill, whose DELIVER mode binds ``note_job`` (``reply_binding.py``)
-and sends the recorded words, verbatim, as a reply on the colleague's email,
-copying that email's vetted participants (``MsGraphOps._request_participants``).
+job's completion wake. Since 2026-12-12 a note is recorded and sent by the broker
+itself in one root call (``note_send.py``), which binds ``note_job``
+(``reply_binding.py``) and sends the recorded words, verbatim, as a reply on the
+colleague's email, copying that email's vetted participants
+(``MsGraphOps._request_participants``). The root command and the model turn that
+sent a recorded note (``note_record``, ``note_job_status``) are removed.
 
 Peer gating, per verb (``verbs.py`` declares and checks it first):
 
@@ -20,15 +21,13 @@ Peer gating, per verb (``verbs.py`` declares and checks it first):
                       subject, matters, plain numbers and other identifiers,
                       and a digest over them. With ``scan_numbers`` it returns
                       only the words' digit runs, for the runner to look up.
-    note_record       uid 0 only. The same checks, fresh; refuses unless the
-                      caller's ``confirm`` equals a fresh preview digest (what
-                      SMD read is what is recorded: a CC list that changed since
-                      the dry run changes the digest). One NOTE_JOB_RECORDED
+    note_send         uid 0 only (``note_send.py``). The same checks, fresh;
+                      refuses unless the caller's ``confirm`` equals a fresh
+                      preview digest, records the note (one NOTE_JOB_RECORDED
                       audit row: ids, the text's digest, the requester's key,
-                      who approved it, the mode and (a new message) the matter
-                      numbers. Never the text, the subject or a matter's name.
-    note_job_status   gateway PID or uid 0: the job id, its state and its text,
-                      which the DELIVER turn sends word for word.
+                      who approved it, the mode and, for a new message, the
+                      matter numbers; never the text, the subject or a matter's
+                      name) and sends it, once.
 
 THE CHECKS for a reply (each a refusal, none spends anything): the Graph id is a received
 email in this mailbox's Inbox (``msgraph_lookup.received_by_graph_id``: not a
@@ -53,7 +52,7 @@ command from the copy SMD files, trusted as root's words are). A number or
 date in the note is then vouched for by the email OR by one of those texts,
 and by nothing else: never the matter's other files. The preview judges the
 texts as given, so the note is checked before anything is filed; the shas are
-bound into the digest; and ``note_record`` refuses unless every sha is on a
+bound into the digest; and ``note_send`` refuses unless every sha is on a
 ``DELIVERY_PROVEN`` row of a job whose request is in the answered email's
 thread (``note_filed.unproven``), so only a document actually filed for this
 thread, and recorded, ever vouches. A note with no ``filed`` is judged exactly
@@ -68,8 +67,8 @@ broker sets the recipient and the subject, and the participant fence admits
 the recipient on the smd-note skill's authored lane. With no request email to
 corroborate against, its checks are:
 
-* ``to`` is a Named Administrator (``scope.admins``) AND listed in the smd-note
-  skill's ``settings.scheduled_recipients`` (read live from the yaml);
+* ``to`` is a Named Administrator (``scope.admins``) AND listed in the seat's
+  ``scope.note_recipients`` (read live from the yaml, ``note_recipients.py``);
 * the subject is one line, 1 to 200 characters, no em dash;
 * every bare digit run in the words (``note_identifiers.new_message_scan``) is
   either a Smokeball matter in the caller's ``matters`` list or a number in its
@@ -78,7 +77,7 @@ corroborate against, its checks are:
   bound into the digest: nothing on the seat can vouch for them, so SMD reading
   them is the check.
 
-WHO VOUCHES FOR ``matters``. ``jobs.note_by_smd`` resolves each number on
+WHO VOUCHES FOR ``matters``. The root caller resolves each number on
 Smokeball (``lookup_matter``) and passes what it found. This verb is root only,
 and it trusts root's list exactly as it trusts root's words: the guard is
 against SMD typing the wrong matter number, not against root. The live run
@@ -100,12 +99,12 @@ from . import note_recipients as note_recipients_rule
 from .broker_context import BrokerContext
 from .fixed_wording import SLOT_FILE, SLOT_NAME
 from .msgraph_ops import MsGraphOps, MsGraphRefused, MsGraphTransportError
-from .note_ledger import AUDIT_TYPE, NEW_MESSAGE_REF_PREFIX, SKILL_NAME, NoteExists, NoteLedger, text_digest
+from .note_ledger import AUDIT_TYPE, NEW_MESSAGE_REF_PREFIX, SKILL_NAME, NoteLedger, text_digest
 from .recipient_policy import authored_policy, normalize_address, sender_key
 from .reply_binding import RECENCY_DAYS
 from . import seat_config
 
-VERBS: tuple[str, ...] = ("note_preview", "note_record", "note_job_status", "note_send")
+VERBS: tuple[str, ...] = ("note_preview", "note_send")
 MAX_TEXT = 2000
 MAX_APPROVER = 120
 MAX_SUBJECT = 200
@@ -446,7 +445,7 @@ def audit_recorded(broker: BrokerContext, job_id: str, p: dict[str, Any], **extr
     """The one NOTE_JOB_RECORDED row: ids, the text's digest, the requester's
     key, who approved it and the mode; never the text, the subject or a
     matter's name (the audit record is a file the firm exports). ``extra``
-    names the verb that recorded it when that is not ``note_record``."""
+    names the verb that recorded it (``via``)."""
     if broker.ledger is None:
         return
     meta: dict[str, Any] = {
@@ -472,66 +471,6 @@ def audit_recorded(broker: BrokerContext, job_id: str, p: dict[str, Any], **extr
     )
 
 
-def record_verb(
-    broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
-) -> dict[str, Any]:
-    confirm = str(request.get("confirm") or "").strip()
-    try:
-        p = preview(broker, request)
-    except NoteRefused as exc:
-        return _refusal(str(exc))
-    if not confirm or confirm != p["digest"]:
-        return _refusal(
-            "confirm does not match a fresh preview of this note (the words, the email, its copy list or "
-            "a matter changed since the dry run); run the dry run again and read it"
-        )
-    try:
-        unfiled = _unproven(broker, list(p.get("filed") or []), str(p.get("conversation_id") or ""))
-    except note_filed.ThreadUnreadable as exc:
-        return _refusal(exc.reason())
-    if unfiled:
-        return _refusal(
-            f"{len(unfiled)} document(s) the note cites as filed are not recorded as filed for a job in this "
-            "email's thread (no delivery proof of a job whose request is in this thread carries their sha256); "
-            "file and record them first, then send the note. Nothing was recorded"
-        )
-    try:
-        job_id = ledger(broker).create(
-            requester=p["sender"],
-            request_ref=p["request_ref"],
-            text=p["text"],
-            approved_by=p["approved_by"],
-            recorded_by=str(request.get("recorded_by") or "root")[:MAX_APPROVER],
-            subject=_ledger_subject(p),
-        )
-    except NoteExists as exc:
-        return _refusal(f"{_already(p)} as note job {exc.job_id}", job_id=exc.job_id)
-    audit_recorded(broker, job_id, p)
-    return {
-        "ok": True,
-        "accepted": True,
-        "job_id": job_id,
-        "state": "delivered",
-        "mode": p["mode"],
-        "digest": p["digest"],
-        # The person the note will reach (her thread's sender, or the admin a
-        # new email goes to): the runner's reply watch keys on it.
-        "requester": p["sender"],
-    }
-
-
-def status_verb(
-    broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
-) -> dict[str, Any]:
-    ident = str(request.get("job_id") or "").strip()
-    if not _JOB_ID.match(ident):
-        raise ValueError("note_job_status requires the note job's id")
-    row = ledger(broker).read(ident)
-    if row is None:
-        return {"ok": True, "job": None}
-    return {"ok": True, "job": {"job_id": row["id"], "state": row["state"], "text": row["text"]}}
-
-
 __all__ = [
     "MAX_TEXT",
     "VERBS",
@@ -542,6 +481,4 @@ __all__ = [
     "preview",
     "preview_new_message",
     "preview_verb",
-    "record_verb",
-    "status_verb",
 ]

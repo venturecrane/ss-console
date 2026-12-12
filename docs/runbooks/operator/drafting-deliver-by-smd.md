@@ -183,7 +183,7 @@ writes one `HAND_FILING_NONE` audit row (the job id and the reason) and nothing
 else: the job stays failed and the firm's activity feed shows nothing for it.
 Notes in that thread then go out. Code:
 `operator/runners/jobs/jobs/drafting/no_hand_filing.py` and the note gate,
-`operator/runners/jobs/jobs/hand_filing_gate.py`.
+`operator/workspace_broker/note_hand_filing.py`.
 
 **Read it back.** `operator/bin/lane-proof.sh <seat> status` shows nothing
 waiting for this job; the request index shows the request delivered. Record a

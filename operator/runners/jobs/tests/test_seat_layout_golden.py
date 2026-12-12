@@ -20,8 +20,8 @@ import jobs.drafting.firm_rules
 import jobs.firm_wording
 import jobs.litigation.firm
 import jobs.medchron.config
-import jobs.note_by_smd
 import jobs.records.firm
+import jobs.records.thread
 import jobs.records_lane
 import jobs.rewake
 
@@ -35,8 +35,8 @@ MODULES: dict[str, ModuleType] = {
         jobs.firm_wording,
         jobs.litigation.firm,
         jobs.medchron.config,
-        jobs.note_by_smd,
         jobs.records.firm,
+        jobs.records.thread,
         jobs.records_lane,
         jobs.rewake,
     )

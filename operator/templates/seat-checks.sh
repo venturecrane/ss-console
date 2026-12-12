@@ -806,12 +806,12 @@ check "negotiation-queue-root-owned" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_
 check "negotiation-jobs-dir-root-owned-child-traversable" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_JOBS_RUN}/negotiation-jobs)\" = root:jobs:710 ]"
 check "negotiation-state-dir-child-only" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_JOBS_RUN}/negotiation/state)\" = jobs:jobs:700 ]"
 fi
-# The SMD note lane (2026-10-15): its own daemon thread (wakes and reply
-# watches only, no child) and its root-only job dir.
-if lane_runs note; then
-check "note-lane-ticking" "t=${SEAT_ROOT}${SMD_LAYOUT_JOBS_RUN}/note-tick; [ -f \$t ] && [ \$(( \$(date -u +%s) - \$(stat -c %Y \$t) )) -lt 90 ]"
-check "note-jobs-dir-root-only" "[ \"\$(stat -c %U:%G:%a ${SEAT_ROOT}${SMD_LAYOUT_JOBS_RUN}/note-jobs)\" = root:root:700 ]"
-fi
+# The SMD note lane is removed (2026-12-12): a note is recorded and sent by the
+# broker itself (note_send). A note the old lane never sent would sit in its job
+# dir with a pending wake that nothing reads any more: this fails while one is
+# left, so SMD sends it by hand (note_by_hand) instead of it being dropped.
+# Passes once note-jobs/ is purged. FALSIFIER: a daemon.json with "pending": true.
+check "no-unsent-note-left" "! grep -lqs '\"pending\": true' ${SEAT_ROOT}${SMD_LAYOUT_JOBS_RUN}/note-jobs/*/daemon.json"
 
 # The firm config is authored per-seat in the PRIVATE engagements repo, and
 # provision-customer.sh step 2b reads the SAME path and continues without it

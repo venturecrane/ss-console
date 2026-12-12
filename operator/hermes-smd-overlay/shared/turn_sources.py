@@ -12,7 +12,7 @@ drafter), "... for chronology job <ULID>." (medical-chronology-maintainer) or
 "... for litigation job <ULID>." (the litigation-status skill) or "... for
 negotiation job <ULID>." (the negotiation-watch skill; the id is a notice's,
 one wake per new offer, or a failed job's) or "... for note job <ULID>." (the
-smd-note skill: a note SMD recorded on the seat, ss-console note_by_smd.py, sent
+smd-note skill, removed 2026-12-12: a note is now sent by the broker itself, ss-console note_send.py, sent
 as a reply in the requesting colleague's own thread, or, when its wake carries
 "Trigger: scheduled.", as ONE new message the broker addresses). The earliest
 mention decides the kind. It is recorded at ``pre_llm_call`` from the gateway's
@@ -44,7 +44,7 @@ JOB_KINDS = frozenset(JOB_KIND.values())
 #: File Manager's weekday re-check and monthly full read.
 SCHEDULED_KINDS = frozenset(job_lanes.SCHEDULED_JOB_KINDS)
 #: A litigation, negotiation or note wake's trigger line (ss-console
-#: litigation_lane.py / negotiation_lane.py / note_lane.py, code-authored):
+#: litigation_lane.py / negotiation_lane.py, code-authored; the note lane is removed):
 #: "Trigger: scheduled." Read only from a wake the gateway delivered on the
 #: handoff route, like the job id itself. A negotiation wake is always
 #: scheduled; a reply-mode note's wake carries no trigger line and so is not.

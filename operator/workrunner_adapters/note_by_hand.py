@@ -6,8 +6,8 @@
     python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --to ADDR --subject S
         --text-file F --approved-by WHO [--plain-number N ...] --dry-run | --confirm DIGEST
 
-WHY (2026-12-09). The seat's root command ``jobs.note_by_smd`` records a note and leaves a wake for a
-model turn to send it. This is the same hand note without the wake and without a model: the dry run is
+WHY (2026-12-09). The seat's root command that recorded a note left a wake for a model turn to send it
+(both removed 2026-12-12). This is the same hand note without the wake and without a model: the dry run is
 the broker's ``note_preview`` and prints what today's dry run prints; the live run is ``note_send``, which
 records the note and sends its recorded words itself (workspace_broker/note_send.py). Run it again with
 the same words and digest and it answers what the first run settled: nothing is ever sent twice.
@@ -131,7 +131,7 @@ def request_of(call: SeatCall, a: argparse.Namespace) -> dict[str, Any]:
 
 
 def print_preview(p: dict[str, Any]) -> None:
-    """The dry run, as ``jobs.note_by_smd`` prints it, and what the broker knows of these words already."""
+    """The dry run, and what the broker knows of these words already."""
     print(f"To: {p['sender']}")
     if p.get("mode") == "new_message":
         print("Cc: (nobody)")

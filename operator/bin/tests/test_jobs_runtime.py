@@ -31,11 +31,12 @@ SCRIPT = OPERATOR / "templates" / "jobs-runtime.sh"
 DOCKERFILE = OPERATOR / "templates" / "Dockerfile"
 
 # The build-time import smoke, from the replaced RUN line (Dockerfile:712 at 84f47cbc2), less the
-# case file lane's three modules (retired 2026-12-09) and the old demand and records runs (2026-12-12).
+# case file lane's three modules (retired 2026-12-09), the old demand and records runs (2026-12-12), and the
+# note lane and its command (2026-12-12).
 IMPORT_LIST = (
     "import jobs.daemon, jobs.stages.upload, jobs.demand_lane, "
     "jobs.drafting_lane, jobs.drafting.run, jobs.negotiation_lane, jobs.negotiation.run, "
-    "jobs.note_lane, jobs.note_by_smd, jobs.litigation_lane, jobs.litigation.run, "
+    "jobs.litigation_lane, jobs.litigation.run, "
     "striprtf.striprtf, smokeball_connector.docx_format, docx, records_contract.review_row, records_contract.batches, records_contract.facts, "
     "jobs.records_lane, jobs.records.firm"
 )
