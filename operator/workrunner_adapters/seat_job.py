@@ -77,7 +77,7 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
-from workrunner_adapters import job_measures
+from workrunner_adapters import drafting_levers, job_measures
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.sitting_end import deferred_ending, marker
 from workrunner_adapters.seat_doorway import SeatDoorway as SeatDoorway
@@ -150,6 +150,7 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
     and for a revision the documents it revises."""
     folders = {"matter_files": inputs / "matter", "firm_base": inputs / "base", "examples": inputs / "examples"}
     folders["rules"] = inputs / "rules.txt"
+    folders[drafting_levers.TARGET] = inputs / drafting_levers.NAME  # the firm's switches, as planned
     delivered = None
     if job.get("revise"):
         folders["delivered"] = inputs / "delivered"
@@ -185,7 +186,12 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
         note_not_read(folders["matter_files"], inputs.parent, list(pulled.get("not_read") or []))
     rules = seat("rules", {"kind": job["document_class"], "dest": str(folders["rules"]), "whose": whose})
     voice = seat("voice", {"kind": job["document_class"], "whose": whose, "dest": str(folders["examples"])})
-    ok = all(x.get("ok") for x in (pulled, library, rules, voice))  # voice: voice_inputs.py
+    # The firm's switches (drafting_levers.py), read once here: a job keeps the values it was planned with.
+    levers = seat("drafting_levers", {})
+    levers = {"ok": True} if levers.get("error") == "no_such_op" else levers  # a seat with no such op: defaults
+    if levers.get("ok"):
+        drafting_levers.write(inputs, levers)
+    ok = all(x.get("ok") for x in (pulled, library, rules, voice, levers))  # voice: voice_inputs.py
     if ok:
         (inputs / ".ready").write_text("ready\n")
     return {"folders": folders, "ok": ok, "delivered": delivered}

@@ -162,7 +162,13 @@ def serve(target: str, query: dict[str, Any], folders: dict[str, Path], dest: Pa
     if target == "exhibit_cover":
         return {"path": str(exhibit_cover(str(query.get("exhibit") or "").upper(), dest))}
     if target == "file_text":
-        return {"path": str(file_text(find(folders, str(query.get("file") or "")), dest, tools))}
+        try:
+            return {"path": str(file_text(find(folders, str(query.get("file") or "")), dest, tools))}
+        except chron_records.ToolFailed as exc:
+            # A file the readers cannot open (a damaged PDF): the step is told there is no text, as for a kind
+            # of file code reads none from. Every drafting job reads every matter file's text (the prepared set,
+            # packs/law_ca/documents/prepared.py), so one bad file must never stop the runner.
+            raise KeyError(f"no text could be read from {query.get('file')!r}") from exc
     if target == "pdf_facts":
         path = find(folders, str(query.get("file") or ""))
         return {"bytes": path.stat().st_size, "pages": tools.page_count(path)}

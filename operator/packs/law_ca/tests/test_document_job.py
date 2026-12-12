@@ -56,7 +56,7 @@ class Ctx:
             raise RuntimeError("a step reads a kept file of at most MAX_KEPT_BYTES bytes")
         return self.blobs[ref["sha256"]]
 
-    def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int) -> dict[str, Any]:
+    def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int, **_: Any) -> dict[str, Any]:
         self.brief_of[call_key] = brief
         made = self.runs[call_key]
         files = [self.keep(n, d if isinstance(d, bytes) else json.dumps(d).encode()) for n, d in made.items()]

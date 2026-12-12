@@ -75,6 +75,8 @@ The schema (the engagements author writes to exactly this)::
                  set one rides on stops before spend (rules_uncoded.py)
     discovery_counts: {<variant>: {min?, max?}}   OPTIONAL, a propounded set's
                  request count targets (counts.py); absent, counts as before
+    levers:      {check_scope: full | cited, fill_marks: on | off}   OPTIONAL, the
+                 firm's switches for its workspace drafting route (levers.py)
     paper_profiles: {<paper type>: {path}}   OPTIONAL, the style profile a filed
                  set's revision and a first draft of a set or a response
                  are written to (paper_profiles.py)
@@ -97,6 +99,7 @@ from ..firm_config import FirmConfigError, FirmFile
 
 from . import attorneys as attorneys_mod, citations, counts, evidence_config, firm_format, opening_demand, page_limits
 from . import exemplars as exemplars_mod, exhibit_plan, paper_profiles, response_scope, rules_uncoded
+from . import levers as levers_mod
 from . import sets as sets_mod
 from .firm_format import FORMAT_KEY_HOME as FORMAT_KEY_HOME, LAYOUT_KEYS as LAYOUT_KEYS
 from .firm_format import PLEADING_KEYS as PLEADING_KEYS, _pleading
@@ -235,6 +238,7 @@ _OWN_SECTIONS: dict[str, Callable[[Any], list[str]] | None] = {
     paper_profiles.KEY: paper_profiles.validate,
     response_scope.KEY: None,
     rules_uncoded.KEY: rules_uncoded.validate,
+    levers_mod.KEY: levers_mod.validate,
 }
 
 

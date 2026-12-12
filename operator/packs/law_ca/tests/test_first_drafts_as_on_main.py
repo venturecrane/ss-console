@@ -5,7 +5,10 @@ main gave for the same inputs (fixtures/first_draft_briefs.json, written by main
 and on a draft the check finds fault with (drafted again and checked again), and what is filed is what main
 filed. The fixture was written again from this tree on 2026-12-09 for one change on purpose, in every kind's
 brief: the examples are named, and the drafter copies each paragraph's formatting from the example's paragraph
-of the same kind (documents/format_check.py checks it); nothing else in those briefs moved. Two kinds changed
+of the same kind (documents/format_check.py checks it); nothing else in those briefs moved. It was written again
+on 2026-12-11 for one more change on purpose, in every kind's brief: the matter is handed as the text code
+prepared once for the job, and the check that same prepared set (documents/prepared.py; the firm's switch
+check_scope, default full, documents/levers.py). Two kinds changed
 on purpose besides:
 
 - discovery_responses: the drafter lists each exhibit's pages and makes no PDF; code cuts each exhibit from
@@ -53,7 +56,7 @@ class Calls(Ctx):
         self.calls: list[str] = []
         self.briefs: list[str] = []
 
-    def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int) -> dict[str, Any]:
+    def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int, **_: Any) -> dict[str, Any]:
         self.calls.append(call_key)
         self.briefs.append(brief)
         return super().work(call_key, brief, reads=reads, timeout_s=timeout_s)
@@ -134,7 +137,7 @@ class PdfCalls(exhibit_support.Pdfs, Ctx):
     def inputs(self) -> dict[str, Any]:
         return {**super().inputs(), **({"ask": self.ask} if self.ask else {})}
 
-    def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int) -> dict[str, Any]:
+    def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int, **_: Any) -> dict[str, Any]:
         self.calls.append(call_key)
         self.briefs.append(" ".join(brief.split()))  # one line, as the drafter reads the words
         return super().work(call_key, brief, reads=reads, timeout_s=timeout_s)

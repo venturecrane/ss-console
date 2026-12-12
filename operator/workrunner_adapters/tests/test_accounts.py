@@ -119,3 +119,26 @@ def test_a_metered_runs_command_is_unchanged(tmp_path: Path) -> None:
         assert argv[argv.index("--max-budget-usd") + 1] == "2.50"
     walled = worker_cli.metered_walled_command(_task(tmp_path, max_cost_micros=0, budget_micros=900_000_000))  # type: ignore[arg-type]
     assert walled[-2] == f"{worker_cli.WALLED_MAX_USD:.2f}"  # the wrapper's own ceiling still caps it
+
+
+def test_a_task_that_names_its_model_runs_on_it_in_every_command(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The drafting cost build (2026-12-11): every drafting run names its model (documents/models.py)."""
+    from workrunner_adapters import worker_cli
+
+    named = {**_task(tmp_path, max_cost_micros=1_000_000), "model": "claude-opus-5-5"}
+    argv = worker_cli.default_command(named)  # type: ignore[arg-type]
+    assert argv[argv.index("--model") + 1] == "claude-opus-5-5" and argv.index("--model") < argv.index("--add-dir")
+    assert worker_cli.metered_walled_command(named)[-1] == "claude-opus-5-5"  # type: ignore[arg-type]
+    assert worker_cli.walled_command(named, "B")[-1] == "claude-opus-5-5"  # type: ignore[arg-type]
+    plain = _task(tmp_path, max_cost_micros=1_000_000)
+    assert "--model" not in worker_cli.default_command(plain)  # type: ignore[arg-type]
+    assert worker_cli.metered_walled_command(plain)[-1] == "60"  # type: ignore[arg-type]
+    # A wrapper older than the setting (the image behind main's checkout) is given no model, never refused.
+    worker = worker_cli.WalledWorker()
+    worker._wall = worker_cli.METERED
+    monkeypatch.setattr(worker, "takes_model", lambda: False)
+    assert worker.argv(named)[-1] == "60"  # type: ignore[arg-type]
+    monkeypatch.setattr(worker, "takes_model", lambda: True)
+    assert worker.argv(named)[-1] == "claude-opus-5-5"  # type: ignore[arg-type]

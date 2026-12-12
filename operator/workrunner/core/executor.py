@@ -159,6 +159,7 @@ OPS: dict[str, Op] = {
         list(a["reads"]),
         int(a["timeout_s"]),
         None if a.get("max_cost_micros") is None else int(a["max_cost_micros"]),
+        None if a.get("model") is None else str(a["model"]),
     ),
     "effect": lambda rt, run, a: effects.ctx_effect(rt, run, str(a["key"]), str(a["target"]), dict(a["payload"])),
     "read": lambda rt, run, a: steps.ctx_read(rt, run, str(a["target"]), dict(a["query"])),

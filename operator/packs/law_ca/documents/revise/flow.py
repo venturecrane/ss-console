@@ -28,7 +28,8 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.discovery import companion
-from packs.law_ca.documents import briefs, format_apply, format_check, format_strict, reference, second_look
+from packs.law_ca.documents import briefs, format_apply, format_check, format_strict, levers, models, prepared
+from packs.law_ca.documents import reference, second_look
 from packs.law_ca.documents.revise import apply as apply_mod
 from packs.law_ca.documents.revise import changes as ch
 from packs.law_ca.documents.revise import exhibits, implied, named, pairing, prove, units as units_mod
@@ -80,15 +81,24 @@ def read_units(documents: dict[str, bytes]) -> dict[str, Any]:
     return {name: units_mod.read(data) for name, data in documents.items()}
 
 
-def _reads(ctx: Ctx, *, delivered: bool) -> list[dict[str, Any]]:
+def _reads(ctx: Ctx, prep: dict[str, Any], *, delivered: bool, cites: set[str] | None = None) -> list[Any]:
+    """What a revision's run reads: the rules, the delivered documents (``delivered``), and of the matter the
+    prepared set (prepared.py), never the raw folder. ``cites``: a check, handed only the text of the matter
+    files the changes cite, never the whole matter again."""
     matter = {"matter": _matter(ctx)}
-    out = [
-        {"source": "matter_files", "query": matter, "as": "matter"},
-        {"source": "rules", "query": matter, "as": "rules.txt"},
-    ]
+    out: list[Any] = [{"source": "rules", "query": matter, "as": "rules.txt"}]
     if delivered:
         out.append({"source": "delivered", "query": matter, "as": "delivered"})
-    return out
+    laid = prepared.reads(prep)
+    if cites is not None:
+        names = {f"{prepared.TEXT}/{c}.txt" for c in cites}
+        laid = [r for r in laid if r.get("name") in names]
+    return [*out, *laid]
+
+
+def _work(ctx: Ctx, call_key: str, brief: str, reads: list[Any]) -> dict[str, Any]:
+    """One run of the revision path, on the model its step is named to run on (documents/models.py)."""
+    return ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S, model=models.of(call_key))
 
 
 def _target_rows(pinned: list[named.Target], docs: dict[str, Any], exhibit: str = "") -> list[dict[str, Any]]:
@@ -198,7 +208,8 @@ def draft(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
     whole = any(t.may_keep for t in pinned)
     brief = briefs.propose(ask=ask, targets=_target_rows(pinned, docs, note), exhibits=exhibits_allowed, whole=whole)
     brief = second_look.with_note(brief, ctx.second_note())  # a second agent's note, if any
-    reply = ctx.work("propose", brief, reads=_reads(ctx, delivered=True), timeout_s=RUN_TIMEOUT_S)
+    prep = prepared.build(ctx)  # the matter read once for this revision: every run of it reads this set
+    reply = _work(ctx, "propose", brief, _reads(ctx, prep, delivered=True))
     if not reply.get("ok"):
         return NeedHelp("work_failed", tried=str(reply.get("error_code") or "failed"))
     raw = _json_reply(ctx, reply, "changes.json")
@@ -210,7 +221,7 @@ def draft(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
             ask=ask, targets=_target_rows(pinned, docs, note), exhibits=exhibits_allowed, again=again, whole=whole
         )
         brief = second_look.with_note(brief, ctx.second_note())  # a second agent's note, if any
-        reply = ctx.work("propose_again", brief, reads=_reads(ctx, delivered=True), timeout_s=RUN_TIMEOUT_S)
+        reply = _work(ctx, "propose_again", brief, _reads(ctx, prep, delivered=True))
         if not reply.get("ok"):
             return NeedHelp("work_failed", tried=str(reply.get("error_code") or "failed"))
         admitted = _admitted(ctx, _json_reply(ctx, reply, "changes.json"), docs, pinned, exhibits_allowed)
@@ -222,6 +233,7 @@ def draft(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
         return built
     built["pinned"] = [{"file": t.file, "unit": t.unit, "part": t.part, "may_keep": t.may_keep} for t in pinned]
     built["usage_micros"] = reply.get("usage_micros", 0)
+    built["prepared"] = prep
     return Done(built)
 
 
@@ -377,14 +389,18 @@ def build(
     }
 
 
-def _failures(ctx: Ctx, call_key: str, ask: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+def _failures(
+    ctx: Ctx, call_key: str, ask: str, rows: list[dict[str, Any]], prep: dict[str, Any]
+) -> list[dict[str, Any]] | None:
     """Each change that fails, with why (the checker's verdict or code's mode check); None when the check run
     gave no usable verdict for every change."""
     if not rows:
         return []
     brief = briefs.check_changes(ask=ask, changes=rows)
     opened = [r["exhibit_file"] for r in rows if r.get("exhibit_file")]
-    reply = ctx.work(call_key, brief, reads=_reads(ctx, delivered=False) + opened, timeout_s=RUN_TIMEOUT_S)
+    # Only the files the changes cite, unless the firm's switch says the whole set (check_scope: full).
+    cites = None if levers.full_check(ctx) else {str(c) for r in rows for c in r.get("cites") or []}
+    reply = _work(ctx, call_key, brief, _reads(ctx, prep, delivered=False, cites=cites) + opened)
     raw = _json_reply(ctx, reply, "check.json") if reply.get("ok") else None
     verdicts = ch.verdicts(raw, (r["id"] for r in rows))
     if verdicts is None:
@@ -422,9 +438,11 @@ def check(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
             return again
         drafted = again.result
     ask = str(ctx.inputs()["ask"])
-    failed = _failures(ctx, "check", ask, drafted["changes"])
+    prep = prepared.of_job(ctx, drafted)
+    drafted = {**drafted, "prepared": prep}
+    failed = _failures(ctx, "check", ask, drafted["changes"], prep)
     if failed is None:
-        failed = _failures(ctx, "check_again", ask, drafted["changes"])
+        failed = _failures(ctx, "check_again", ask, drafted["changes"], prep)
         if failed is None:
             return NeedHelp(ch.CHECK_FAILED, tried="the check gave no verdict for every change, twice")
     reasked = False
@@ -459,7 +477,8 @@ def reask(
     whole = any(t.may_keep for t in pinned)
     brief = briefs.propose(ask=ask, targets=targets, exhibits=exhibits_allowed, again=failed, whole=whole)
     brief = second_look.with_note(brief, ctx.second_note())  # a second agent's note, if any
-    reply = ctx.work("repropose", brief, reads=_reads(ctx, delivered=True), timeout_s=RUN_TIMEOUT_S)
+    prep = prepared.of_job(ctx, drafted)
+    reply = _work(ctx, "repropose", brief, _reads(ctx, prep, delivered=True))
     if not reply.get("ok"):
         return NeedHelp("work_failed", tried=str(reply.get("error_code") or "failed"))
     kept = [ch.from_json(r) for r in drafted["changes"] if (r["file"], r["target"]) not in wanted]
@@ -476,11 +495,11 @@ def reask(
     if isinstance(built, NeedHelp):
         return built
     renewed = [r for r in built["changes"] if (r["file"], r["target"]) in wanted]
-    still = _failures(ctx, "recheck", ask, renewed)
+    still = _failures(ctx, "recheck", ask, renewed, prep)
     if still is None or still:
         why = "no usable verdict" if still is None else "; ".join(f"{f['target']}: {f['why']}" for f in still)
         return NeedHelp(ch.CHECK_FAILED, tried=f"after its one re-ask: {why}"[:300])
-    return {**built, "pinned": drafted.get("pinned"), "usage_micros": drafted.get("usage_micros", 0)}
+    return {**built, "pinned": drafted.get("pinned"), "usage_micros": drafted.get("usage_micros", 0), "prepared": prep}
 
 
 # ---- the note, carried forward ---------------------------------------------------------------------------------

@@ -37,6 +37,8 @@ class WorkTask(TypedDict):
     inputs_dir: str
     out_dir: str
     limits: WorkLimits
+    #: The model the run is named to run on (the program's ``--model``); absent, the program's own choice.
+    model: NotRequired[str]
 
 
 # usage_limit, no_time_left, no_subscription and worker_unavailable: the run did no work (every account at

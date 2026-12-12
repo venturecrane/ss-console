@@ -32,7 +32,8 @@ def test_the_inputs_load_and_every_file_is_pinned(tmp_path):
     "mutate, match",
     [
         (lambda d: d["budget"].update(per_job_cap=5), "unknown key"),
-        (lambda d: d.update(levers={}), "unknown section"),
+        (lambda d: d.update(switches={}), "unknown section"),
+        (lambda d: d.update(levers={"check_scope": "all"}), "levers.check_scope"),
         (lambda d: d["classes"].pop("depo_outline"), "classes.depo_outline: required"),
         (lambda d: d["format"]["mediation_brief_sections"].pop(), "exactly 11"),
         (lambda d: d["format"].update(discovery_label_style="italic"), "discovery_label_style"),

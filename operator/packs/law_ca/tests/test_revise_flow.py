@@ -113,7 +113,7 @@ class Ctx:
         assert ref["size"] <= MAX_KEPT_BYTES
         return self.blobs[ref["sha256"]]
 
-    def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int) -> dict[str, Any]:
+    def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int, **_: Any) -> dict[str, Any]:
         self.calls.append(call_key)
         self.briefs[call_key] = brief
         self.work_reads[call_key] = reads
@@ -1248,7 +1248,10 @@ def _checker_on_exhibits(verdict: str, say: str) -> Any:
 def test_the_checker_opens_each_new_exhibits_cut_pages(tmp_path: Path) -> None:
     ctx = _exhibits_asked(tmp_path, _ONE_ASK, [_add(_ONE_Q, "photos", [1])] + _report_as_photos()[1:])
     assert isinstance(_through(ctx), Done), ctx.saved
-    opened = [r for r in ctx.work_reads["check"] if isinstance(r, dict) and r.get("sha256")]
+    # Beside the matter's prepared text (all of it, the default check_scope: full), the exhibit's cut pages.
+    opened = [
+        r for r in ctx.work_reads["check"] if isinstance(r, dict) and str(r.get("name", "")).startswith("exhibits/")
+    ]
     assert [r["name"] for r in opened] == ["exhibits/Exhibit C - Scene Photos.pdf"]
     assert "Its cut pages: exhibits/Exhibit C - Scene Photos.pdf" in ctx.briefs["check"]
     assert "open its cut pages" in ctx.briefs["check"] and "A file name proves nothing" in ctx.briefs["check"]
