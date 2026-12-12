@@ -37,7 +37,6 @@ def _lane_codes() -> dict[str, set[str]]:
     from jobs import limits, retention
     from jobs import run_record as rr
     from jobs.demand import outcome as demand_out
-    from jobs.demand import run as demand_run
     from jobs.litigation import outcome as litigation_out
     from jobs.proof import holds, watch
     from jobs.records import outcome as records_out
@@ -48,7 +47,7 @@ def _lane_codes() -> dict[str, set[str]]:
     return {
         ms.ANY_LANE: shared,
         "medchron": _medchron_codes(),
-        "demand": set(demand_out.REASON_CODES) | {demand_run.FINAL_PASS_UNSETTLED},
+        "demand": set(demand_out.REASON_CODES),
         "negotiation": {"inventory_unreadable"},
         "litigation": set(litigation_out.REASON_CODES) | set(holds._LITIGATION),
         "records": set(records_out.REASON_CODES) | set(holds._RECORDS),

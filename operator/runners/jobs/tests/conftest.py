@@ -255,21 +255,3 @@ def _request_read_only_behind_the_door(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 os.environ.setdefault("JOBS_TEST", "1")
-
-
-@pytest.fixture(autouse=True)
-def _demand_example(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The demand job takes its letter's format from the firm's own finished
-    demand in the library (``library_pick.pick_example``). A test about anything
-    else is given its own reference as that demand: it carries no letter's
-    lines, so the format it gives is the reference's own and the letter is
-    unchanged. A test marked ``real_demand_example`` reads the library."""
-    if request.node.get_closest_marker("real_demand_example"):
-        return
-    from jobs.demand import library_pick
-
-    def pick(run: Any) -> Path:
-        return run._reference or run.firm.input_path("house_reference")
-
-    # raising=False: the goldens job runs this conftest over the merge-base tree, which has none
-    monkeypatch.setattr(library_pick, "pick_example", pick, raising=False)

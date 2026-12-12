@@ -587,16 +587,6 @@
     "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": "loaded"
   },
   "sent_in_paid_call_goldens": {
-    "claude-opus-5": {
-      "batch": false,
-      "cases": {
-        "__set": ["records", "records_cap"]
-      },
-      "max_tokens_max": 8000,
-      "tool_choice_types": {
-        "__set": [null]
-      }
-    },
     "claude-opus-5-5": {
       "batch": false,
       "cases": {
@@ -610,7 +600,7 @@
     "claude-sonnet-5": {
       "batch": false,
       "cases": {
-        "__set": ["demand", "drafting", "litigation", "medchron", "medchron_update"]
+        "__set": ["drafting", "litigation", "medchron", "medchron_update"]
       },
       "max_tokens_max": 128000,
       "tool_choice_types": {

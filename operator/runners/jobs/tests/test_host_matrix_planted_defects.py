@@ -22,19 +22,19 @@ def _differs(tmp_path: Any, monkeypatch: Any, cell: str) -> list[str]:
 
 def test_the_unplanted_cell_matches(tmp_path, monkeypatch, real_lane_gate):
     """The control: with nothing planted the same cell is equal to its golden."""
-    assert _differs(tmp_path, monkeypatch, "demand/delivered") == []
+    assert _differs(tmp_path, monkeypatch, "litigation/delivered") == []
 
 
 def test_a_wrong_wake_text_fails_the_golden(tmp_path, monkeypatch, real_lane_gate):
-    from jobs.demand_lane import DemandLane
+    from jobs.litigation_lane import LitigationLane
 
-    real = DemandLane._compose_wake
+    real = LitigationLane._compose_wake
 
     def wrong(self: Any, *a: Any, **k: Any) -> str:
         return real(self, *a, **k).replace("Outcome:", "Result:")
 
-    monkeypatch.setattr(DemandLane, "_compose_wake", wrong)
-    found = _differs(tmp_path, monkeypatch, "demand/delivered")
+    monkeypatch.setattr(LitigationLane, "_compose_wake", wrong)
+    found = _differs(tmp_path, monkeypatch, "litigation/delivered")
     assert any("wake" in d for d in found), found
 
 
@@ -64,7 +64,7 @@ def test_a_child_env_that_grew_a_name_fails_the_golden(tmp_path, monkeypatch, re
     assert any(".env." in d for d in found), found
 
 
-@pytest.mark.parametrize("cell", ["drafting/wake_lost"])
+@pytest.mark.parametrize("cell", ["litigation/wake_lost"])
 def test_a_lost_wake_left_unrecorded_fails_the_golden(tmp_path, monkeypatch, real_lane_gate, cell):
     from jobs import daemon
 

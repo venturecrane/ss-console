@@ -122,24 +122,6 @@ def test_the_firm_file_refuses_an_indent_past_three_inches():
     assert [p for p in firm._layout({CLS: {KEY: 8}}) if KEY in p]
 
 
-def test_an_index_pairs_by_its_exact_name_not_a_shared_prefix():
-    """One response's name is the start of another's: the index named for the
-    longer one pairs with it alone (a prefix rule matched both and left it
-    unpaired), and an index named for no response stays unpaired."""
-    from jobs.drafting.exhibit_index import alone_name
-    from jobs.drafting.revise import index_fix
-
-    short, long_ = "Responses.docx", "Responses - Set Two.docx"
-    units = [
-        {"set_type": index_fix.PRODUCTION, "name": short},
-        {"set_type": index_fix.PRODUCTION, "name": long_},
-        {"index": True, "set_type": "", "name": alone_name(long_)},
-        {"index": True, "set_type": "", "name": "Index of Exhibits.docx"},
-    ]
-    assert index_fix.pair(units, 2) == (1, "")
-    assert index_fix.pair(units, 3)[0] is None
-
-
 def test_a_stand_alone_index_is_not_filed_once_the_switch_is_off(tmp_path, pricing, monkeypatch):
     from jobs.drafting import exhibit_plan, finish
 

@@ -24,16 +24,20 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from host_matrix_cells import CELLS
-from host_matrix_kit import OPERATOR, secret_names
+from host_matrix_kit import CLOCK, OPERATOR, freeze_broker_clock, secret_names
 from host_matrix_normal import Normal
 from wire_kit import locked, read, target, union
 
 #: Runner verbs no lane host sends; each is called directly on the broker.
 DIRECT = (
     "attachment_put",
+    "demand_allowance",
+    "drafting_allowance",
+    "demand_job_resume",
     "drafting_job_resume",
     "firm_answer_file",
     "firm_answer_thread",
@@ -72,6 +76,9 @@ def direct(tmp_path: Path, monkeypatch: Any) -> dict[str, list[dict[str, Any]]]:
     monkeypatch.setenv("SMD_MATTER_FILE_REVIEW_DIR", str(tmp_path / "review"))
     queues = {lane: tmp_path / "run" / job_lanes.LANE_QUEUE_DIR[lane] for lane in job_lanes.QUEUED_LANES}
     b = build_broker(tmp_path, tmp_path / "audit" / "audit.db", queues)
+    # The matrix's own seat clock, so a verb that answers a month answers the same one every day
+    # (demand_allowance and drafting_allowance, since the seat's demand and drafting runs left the matrix).
+    freeze_broker_clock(monkeypatch, SimpleNamespace(clock=lambda: CLOCK))
     norm = Normal([tmp_path], secret_names())
     known = b.medchron._db.submit(
         {"matter": {"id": "m-1", "number": "2026-PI-102", "title": ""}, "units": [], "incident": {}, "cap_usd": 1.0},
