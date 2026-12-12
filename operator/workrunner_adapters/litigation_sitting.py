@@ -106,24 +106,48 @@ def unpack(tar: Path, root: Path) -> int:
     return n
 
 
-def seed_textcache(seat: SeatCall, home: Path, job_id: str) -> None:
+def seed_textcache(seat: SeatCall, home: Path, job_id: str) -> dict[str, Any] | None:
     """The seat's store of paid text laid here once (``litigation_textcache``), so the first lists here do not
-    pay again to read what the firm already paid for. A copy that fails is tried again next sitting; the job
-    runs either way (it then pays for what it reads, as a first run on the seat did)."""
+    pay again to read what the firm already paid for: ``{"files", "pages"}`` laid, ``{}`` when it was laid
+    before, None when the copy failed (tried again next time; a list runs either way and then pays for what
+    it reads, as a first run on the seat did)."""
     tc = textcache_dir(home)
     if (tc / SEEDED).is_file():
-        return
+        return {}
     tc.mkdir(parents=True, exist_ok=True)
     tar = data_root(home) / ".textcache-from-seat.tar.gz"
     try:
         if not seat("litigation_textcache", {"job": job_id, "dest": str(tar)}).get("ok"):
-            return
-        unpack(tar, tc)
-        write_whole(tc / SEEDED, json.dumps({"at": time.time()}))
+            return None
+        files = unpack(tar, tc)
+        write_whole(tc / SEEDED, json.dumps({"at": time.time(), "files": files}))
     except (OSError, tarfile.TarError):
-        return
+        return None
     finally:
         tar.unlink(missing_ok=True)
+    pages = sum(1 for p in (tc / "pages").rglob("*") if p.is_file()) if (tc / "pages").is_dir() else 0
+    return {"files": files, "pages": pages}
+
+
+def seed_state(home: Path, files: Any, count: Any) -> bool:
+    """The seat's lane state laid here once: True when this workspace holds all of it (laid now, or before).
+    The marker is written only when every file the seat counted is laid, so a copy that failed or came over in
+    part is never taken for the lane's state; nothing the seat holds means nothing to lay."""
+    sd = state_dir(home)
+    if (sd / SEEDED).is_file():
+        return True
+    if not isinstance(files, dict) or not isinstance(count, int) or len(files) != count:
+        return False
+    try:
+        lay_files(sd, files)
+    except (OSError, ValueError):
+        return False
+    write_whole(sd / SEEDED, json.dumps({"at": time.time(), "files": count}))
+    return True
+
+
+#: Why a list is held when the workspace does not hold the lane's state the seat does (``run_litigation``).
+STATE_NOT_SEEDED = "state_not_seeded"
 
 
 def lay_files(root: Path, files: dict[str, str]) -> None:
@@ -147,11 +171,7 @@ def lay_out(home: Path, env: dict[str, Any], got: dict[str, Any]) -> Path:
     write_whole(jd / "job.json", json.dumps(got["job"], indent=1))
     write_whole(jd / "envelope.json", json.dumps(env))  # its limits stamp (job_measures.child_env)
     lay_files(home / INPUTS, dict(got.get("firm") or {}))
-    sd = state_dir(home)
-    if isinstance(got.get("state"), dict) and not (sd / SEEDED).is_file():
-        lay_files(sd, got["state"])
-        write_whole(sd / SEEDED, json.dumps({"at": time.time()}))
-    sd.mkdir(parents=True, exist_ok=True)
+    state_dir(home).mkdir(parents=True, exist_ok=True)
     return jd
 
 
@@ -263,6 +283,13 @@ def run_litigation(
         if held.get("held"):
             return "could_not:list_allowance"
     jd = lay_out(home, env, got)
+    files = got.get("state")
+    count = got.get("state_count", len(files) if isinstance(files, dict) else None)  # a seat a release behind
+    if not seed_state(home, files, count):
+        # Never a list from empty state while the seat holds the lane's: that re-reads every matter at full
+        # cost and loses what the last list carried. Held on the seat, SMD paged, the reply wakes as held.
+        why = f"{STATE_NOT_SEEDED}: the seat holds {count} state files and the workspace could not lay them all"
+        return ended(seat, home, job_id, {"verdict": "held", "stage": "state", "cents": 0, "reason": why})
     seed_textcache(seat, home, job_id)
     seat("litigation_progress", {"job": job_id, "marker": f"running_{stages_done(jd)}"})
     if deadline is None:
@@ -273,6 +300,11 @@ def run_litigation(
     measures(seat, jd, job_id)
     if v is None:
         return f"continue:stages_{stages_done(jd)}"
+    return ended(seat, home, job_id, v)
+
+
+def ended(seat: SeatCall, home: Path, job_id: str, v: dict[str, Any]) -> str:
+    """A verdict handed to the lane's own report on the seat; the ending."""
     told = seat("litigation_deliver", {"job": job_id, "verdict": v})
     if not told.get("ok"):
         return f"litigation_{told.get('error')}"
@@ -285,8 +317,59 @@ def run_litigation(
 
 LANE = LaneJob(lane="litigation", envelope_op="litigation_envelope", envelope_file=ENVELOPE, driver=run_litigation)
 
+#: The job id of the seat's no-job reads (jobs/litigation/workspace_job.py ``SEED``).
+SEED = "seed"
+
+
+def seed(seat: SeatCall, home_root: Path) -> tuple[int, dict[str, Any]]:
+    """The seat's lane state and store of paid text laid on this workspace with no job and no model, before
+    its first list, through the same seat calls a list's sitting makes. (exit code, counts): 0 when both are
+    held here (laid now or before), 1 when either copy failed (nothing marked, tried again by the next seed or
+    the next list, which is held rather than run from empty state)."""
+    home = home_root / SEED  # a job's home beside the others: the lane's data is beside them too
+    sd = state_dir(home)
+    if (sd / SEEDED).is_file():
+        state_ok, n = True, int(json.loads((sd / SEEDED).read_text(encoding="utf-8")).get("files") or 0)
+    else:
+        got = seat("litigation_state", {"job": SEED})
+        n = got.get("state_count") if got.get("ok") else None
+        state_ok = bool(got.get("ok")) and seed_state(home, got.get("state"), n)
+    cache = seed_textcache(seat, home, SEED)
+    counts = {"state_files": n if state_ok else None, "cache": "already" if cache == {} else cache}
+    return (0 if state_ok and cache is not None else 1), counts
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m workrunner_adapters.litigation_sitting seed --seat-app <app> --repo <checkout> --home <dir>``,
+    as ops on the firm's workspace (the work runner's own seat token and checkout). Prints counts only."""
+    import argparse
+
+    from workrunner_adapters.seat_calls import RealSeat
+
+    ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.litigation_sitting")
+    ap.add_argument("verb", choices=["seed"])
+    ap.add_argument("--seat-app", required=True)
+    ap.add_argument("--repo", required=True, help="this workspace's checkout")
+    ap.add_argument("--home", required=True, help="the work runner's job homes (~/workrunner)")
+    a = ap.parse_args(argv)
+    seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr))
+    code, counts = seed(seat, Path(a.home))
+    print(json.dumps(counts, sort_keys=True))
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
 
 __all__ = [
+    "SEED",
+    "STATE_NOT_SEEDED",
+    "ended",
+    "main",
+    "seed",
+    "seed_state",
+    "seed_textcache",
     "DATA",
     "DELIVERED",
     "ENVELOPE",

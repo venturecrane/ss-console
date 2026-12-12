@@ -65,6 +65,8 @@ class _SeatOps:
                 path = Path(self.lane.run_dir) / f"verdict-{job}.json"
                 path.write_text(json.dumps(args["verdict"]))
                 return wj.deliver(self.lane, job, str(path), by=by)
+            if op == "litigation_state":
+                return wj.state(self.lane, job, by=by)
             if op == "litigation_textcache":
                 with open(args["dest"], "wb") as out:
                     return {"ok": True, "files": wj.textcache(self.lane, job, by=by, out=out)}
@@ -351,3 +353,151 @@ def test_a_key_held_on_the_seat_names_the_kind_the_workspace_claims(seat) -> Non
     jid = _waiting(seat)
     row = lane.broker.status(jid)
     assert row["reason"] == f"{HOLD_PREFIX}{KEY}"
+
+
+# -- the seed before the first list, and never a list from empty state (2026-12-12) ---------------------------
+
+
+def _never(*_a: Any, **_k: Any) -> Any:
+    raise AssertionError("no list runs from empty state")
+
+
+class _BrokenInputs(_SeatOps):
+    """The seat's inputs as a copy that went wrong in part would give them: ``drop`` state files lost on the
+    way, while the seat still counts them all."""
+
+    def __init__(self, lane: Any, drop: int) -> None:
+        super().__init__(lane)
+        self.drop = drop
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        got = super().__call__(op, args)
+        if op == "litigation_inputs" and "state" in got:
+            keep = list(got["state"].items())[: max(len(got["state"]) - self.drop, 0)]
+            got = {**got, "state": dict(keep)}
+        return got
+
+
+def _seat_with_state(lane: Any, n: int) -> None:
+    for i in range(n):
+        (Path(lane.state_dir) / f"m{i}").mkdir(parents=True, exist_ok=True)
+        (Path(lane.state_dir) / f"m{i}" / "prior.json").write_text('{"number": "EX-%d"}' % i)
+
+
+@pytest.mark.parametrize("how", ["failed", "partial"])
+def test_a_list_whose_state_did_not_come_over_whole_is_held_and_never_run_from_empty_state(
+    seat, tmp_path, monkeypatch, how: str
+) -> None:
+    broker, lane, _db = seat
+    _seat_with_state(lane, 3)
+    jid = _waiting(seat)
+    env = json.loads((lane.queue / f"{jid}.json").read_text())
+    if how == "failed":
+        ops: _SeatOps = _SeatOps(lane)
+
+        real_lay = ls.lay_files
+
+        def broken(root: Path, files: dict[str, str]) -> None:
+            if root.name == "state":  # the state's copy dies part way (a full disk); the settings still lay
+                raise OSError(28, "No space left on device")
+            real_lay(root, files)
+
+        monkeypatch.setattr(ls, "lay_files", broken)
+    else:
+        ops = _BrokenInputs(lane, drop=2)
+    home = tmp_path / "workrunner" / jid
+    end = ls.run_litigation(jid, home=home, seat=ops, make_worker=lambda: None, cap_usd=30.0, envelope=env, run=_never)
+    assert end == "could_not:state"
+    row = broker.litigation._db.read(jid)
+    assert row["state"] == "held" and row["reason"].startswith(ls.STATE_NOT_SEEDED)
+    st = lane._daemon_state(jid)
+    assert st["wake"]["pending"] is True and "Outcome: held." in st["wake"]["task"]  # the reply wakes held
+    assert "Hold class: smd_finishing." in st["wake"]["task"]  # SMD's to finish, and paged
+    assert not (ls.state_dir(home) / ls.SEEDED).exists()  # never taken for the lane's state
+    assert "litigation_textcache" not in ops.calls  # nothing else fetched for a list that does not run
+
+
+def test_the_seed_lays_state_and_paid_text_with_no_job_and_the_first_list_then_asks_for_neither(
+    seat, tmp_path, monkeypatch, pricing_path
+) -> None:
+    _broker, lane, _db = seat
+    _seat_with_state(lane, 2)
+    root = tmp_path / "workrunner"
+    code, counts = ls.seed(_SeatOps(lane), root)
+    assert code == 0
+    assert counts == {"state_files": 3, "cache": {"files": 1, "pages": 1}}  # m/prior.json, m0, m1; one page
+    assert ls.seed(_SeatOps(lane), root) == (0, {"state_files": 3, "cache": "already"})
+    jid = _waiting(seat)
+    env = json.loads((lane.queue / f"{jid}.json").read_text())
+    ops = _SeatOps(lane)
+    run = _in_process(_tenant(), ScriptedLit(), pricing_path, monkeypatch)
+    end = ls.run_litigation(jid, home=root / jid, seat=ops, make_worker=lambda: None, cap_usd=30.0, envelope=env,
+                            run=run, deadline=__import__("time").monotonic() + 3600)  # fmt: skip
+    assert end == "delivered"
+    assert "litigation_textcache" not in ops.calls and "litigation_state" not in ops.calls
+
+
+def test_a_seed_whose_state_copy_fails_exits_nonzero_and_marks_nothing(seat, tmp_path) -> None:
+    _broker, lane, _db = seat
+
+    class _NoState(_SeatOps):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            return {"ok": False, "error": "state_3"} if op == "litigation_state" else super().__call__(op, args)
+
+    code, counts = ls.seed(_NoState(lane), tmp_path / "workrunner")
+    assert code == 1 and counts["state_files"] is None
+    assert not (ls.state_dir(tmp_path / "workrunner" / "seed") / ls.SEEDED).exists()
+
+
+def test_the_seats_no_job_reads_are_the_workspaces_only(seat) -> None:
+    _broker, lane, _db = seat
+    assert wj.state(lane, wj.SEED, by="workrunner")["state_count"] == 1
+    with pytest.raises(wj.Refused):
+        wj.state(lane, wj.SEED, by="someone-else")
+
+
+def test_every_seat_call_the_workspace_makes_is_a_verb_the_seat_answers(tmp_path, monkeypatch) -> None:
+    """The class #4581 missed: a seat call the workspace built with a verb its lane binding did not list raised
+    inside the real seat (seat_calls ``RealSeat``) and was swallowed, while the tests' stand-in seat called the
+    seat's functions directly. Each op here builds its command line through the binding itself."""
+    import contextlib
+
+    from jobs import workspace_take
+    from workrunner_adapters import seat_litigation as sl
+
+    assert set(sl.LITIGATION.verbs) == set(workspace_take.VERBS) | set(wj.EXTRA_VERBS)
+    argvs: list[list[str]] = []
+
+    class _Seat(sl.LitigationOps):
+        layout = {"JOBS_PYTHON": "/py", "LITIGATION_QUEUE": "/q", "JOBS_RUN": "/run"}
+        app = "hermes-example"
+
+        def _root(self, argv: list[str], stdin: bytes = b"") -> Any:
+            argvs.append(argv)
+            return SimpleNamespace(returncode=0, stdout=b'{"ok": true, "state": {}, "state_count": 0}\n')
+
+        @contextlib.contextmanager
+        def _placed(self, path: str, data: bytes, owner: str = "") -> Any:
+            yield True
+
+    def fly(argv: list[str], **kw: Any) -> Any:
+        argvs.append(argv)
+        return SimpleNamespace(returncode=0, stderr=b"")
+
+    monkeypatch.setattr(sl.subprocess, "run", fly)
+    s, job = _Seat(), "01KTJ0BX0000000000000000AA"
+    results = [
+        s.op_litigation_take(job),
+        s.op_litigation_progress(job, "running_1"),
+        s.op_litigation_release(job),
+        s.op_litigation_end(job, "an_invented_code"),
+        s.op_litigation_inputs(job, with_state=True),
+        s.op_litigation_allowance(job),
+        s.op_litigation_deliver(job, {"verdict": "held"}),
+        s.op_litigation_state(),
+        s.op_litigation_textcache("seed", str(tmp_path / "store.tar.gz")),
+    ]
+    assert all(r.get("ok") for r in results), results
+    verbs = [a[a.index(sl.LITIGATION.module) + 1] for a in argvs[:-1]]
+    assert verbs == ["take", "progress", "release", "end", "inputs", "allowance", "deliver", "state"]
+    assert "jobs.litigation.workspace_job textcache seed --by workrunner" in argvs[-1][-1]

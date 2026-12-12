@@ -456,6 +456,14 @@ seat, and the workspace takes it from there like a request.
   with the firm's Smokeball read through the seat (`jobs/workspace_seat.py`, its folder and file writes run
   on the seat, which names the writer) and its model through the workspace's wrapper; a run the wall stops
   goes on from its own staged state at the next tick (`continue:stages_<n>`).
+- **The seed, before the first list.** Lay the seat's state and store of paid text on the workspace with no job
+  and no model, through the same seat calls a list makes: as ops on the workspace, from the jobs venv in the
+  checkout's `operator` folder, `python -m workrunner_adapters.litigation_sitting seed --seat-app
+hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner`. It prints counts only (state files; the
+  store's files and pages, or `already`) and exits 1 if either copy failed, with nothing marked. A list
+  whose state did not come over whole (none, or part) is never run from empty state: it ends held
+  (`state_not_seeded`), SMD is paged, and the reply wakes as held; run the seed, and the next list runs
+  from the state.
 - **Its ending.** The verdict goes to the lane's own report on the seat (`workspace_job deliver`): the ledger's
   ending, SMD paged on a hold or a failure, and the DELIVER wake that replies to the firm, as on the seat's
   route. A delivered list ends the claim done; a held or failed one ends it done as `could_not:<stage>`, the
