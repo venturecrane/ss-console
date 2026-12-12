@@ -1097,12 +1097,7 @@ def send_due_cards(
     hand_over: Callable[[str], bool] | None = None,
 ) -> int:
     """POST every due card, within the per-tick bounds. Returns how many landed.
-
-    A due ``no_reply`` card is first handed to the firm's workspace
-    (``hand_over(internet message id)``, default
-    :func:`shared.smd_owed.hand_over_no_reply`); handed over, it is marked done
-    and not POSTed. Not handed over (the reason off, no broker, a refusal), the
-    alarm goes to SMD as before.
+    A due ``no_reply`` card is first offered to ``hand_over`` (:func:`_hand_over_no_replies`).
 
     ``post_fn(url, headers, body, timeout)`` returns the HTTP status. A card is
     done on any 200; anything else (or a raise) leaves it for the next tick
@@ -1158,16 +1153,7 @@ def send_due_cards(
             conn.close()
         if not _seat_carries_text():
             cards = [withhold_text(card) for card in cards]
-        if hand_over is None:
-            from shared import smd_owed
-
-            hand_over = smd_owed.hand_over_no_reply
-        no_reply_ref = {
-            card_key(str(r["vendor_message_id"]), "no_reply"): str(
-                r.get("internet_message_id") or ""
-            )
-            for r in requests
-        }
+        cards = _hand_over_no_replies(cards, requests, hand_over, store, now_s)
         started = monotonic_fn()
         sent_this_tick = 0
         for card in cards:
@@ -1188,20 +1174,9 @@ def send_due_cards(
                 continue
             store.note_attempt(card["card_key"], now_s)
             sent_this_tick += 1
-            if card["kind"] == "no_reply" and _handed_over(
-                hand_over, no_reply_ref.get(card["card_key"], "")
-            ):
-                store.mark_done(card["card_key"], now_s)
-                continue
             body = json.dumps(card).encode("utf-8")
-            headers = {
-                "Authorization": f"Bearer {key}",
-                "X-Tenant-Slug": slug,
-                "Content-Type": "application/json",
-                "Content-Length": str(len(body)),
-            }
             try:
-                status = post_fn(url, headers, body, POST_TIMEOUT_SECONDS)
+                status = post_fn(url, _headers(key, slug, body), body, POST_TIMEOUT_SECONDS)
             except Exception as exc:  # noqa: BLE001 — one bad POST never stops the leg
                 logger.warning("request_cards: card POST failed: %s", exc)
                 continue
@@ -1218,15 +1193,52 @@ def send_due_cards(
     return landed
 
 
-def _handed_over(hand_over: Callable[[str], bool], ref: str) -> bool:
-    """Whether the request ``ref`` is now the workspace's; a raise is "not handed over"."""
-    if not ref:
-        return False
-    try:
-        return hand_over(ref) is True
-    except Exception:  # noqa: BLE001 - a failed hand-over sends SMD the alarm
-        logger.warning("request_cards: the no-reply hand-over failed", exc_info=True)
-        return False
+def _headers(key: str, slug: str, body: bytes) -> dict[str, str]:
+    """The card POST's headers: the heartbeat's own bearer and tenant."""
+    return {
+        "Authorization": f"Bearer {key}",
+        "X-Tenant-Slug": slug,
+        "Content-Type": "application/json",
+        "Content-Length": str(len(body)),
+    }
+
+
+def _hand_over_no_replies(
+    cards: list[dict],
+    requests: list[dict],
+    hand_over: Callable[[str], bool] | None,
+    store: CardStore,
+    now_s: float,
+) -> list[dict]:
+    """``cards`` less each ``no_reply`` card whose request is now the firm's workspace's.
+
+    Each due ``no_reply`` card's request (by its internet message id) is offered
+    to ``hand_over`` (default :func:`shared.smd_owed.hand_over_no_reply`, the
+    broker's ``no_reply`` hand-over). Handed over, the card is marked done and
+    not POSTed: the workspace answers it, and SMD hears only if it cannot. Not
+    handed over (the reason off, no broker, no message id, a refusal or a
+    raise), the alarm goes to SMD as before."""
+    if hand_over is None:
+        from shared import smd_owed
+
+        hand_over = smd_owed.hand_over_no_reply
+    ref_of = {
+        card_key(str(r["vendor_message_id"]), "no_reply"): str(r.get("internet_message_id") or "")
+        for r in requests
+    }
+    out = []
+    for card in cards:
+        ref = ref_of.get(card["card_key"], "") if card["kind"] == "no_reply" else ""
+        try:
+            handed = bool(ref) and hand_over(ref) is True
+        except Exception:  # noqa: BLE001 - a failed hand-over sends SMD the alarm instead
+            logger.warning("request_cards: the no-reply hand-over failed", exc_info=True)
+            handed = False
+        if handed:
+            store.mark_done(card["card_key"], now_s)
+        else:
+            out.append(card)
+    return out
 
 
 __all__ = [

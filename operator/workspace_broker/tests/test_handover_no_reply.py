@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 from workspace_broker import handover, handover_return, smd_owed, thread_answered
-from workspace_broker.tests.test_handover import ledger, proofs  # noqa: F401 - fixtures by name
+from workspace_broker.tests.test_handover import ledger, proofs  # noqa: F401 - pytest finds the imported fixtures by name
 
 REQUEST = "<CAnoreply1@mail.firm.example>"
 OTHER = "<CAnoreply2@mail.firm.example>"
