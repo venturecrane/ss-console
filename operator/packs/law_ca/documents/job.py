@@ -467,7 +467,8 @@ class Job:
         if less:
             return NeedHelp("shorter_than_held", tried=less)
         docs = [f for f in reply["files"] if f.get("name") in wanted]
-        if self._marks(ctx, prep):  # code types what is already written: served requests, the firm's own words
+        # Code types what is already written (served requests, the firm's own words), unless the firm says off.
+        if prep is not None and self._marks(ctx, prep):
             docs = fill.documents(ctx, docs, _listed(result), prep, self._paragraphs(ctx), lambda d: _readable(ctx, d))
         # Code writes the firm's formatting by role, from its examples, before any check reads the draft:
         # formatting is code's (format_apply.py), never the drafter's to copy.
