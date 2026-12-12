@@ -282,6 +282,16 @@ MARKS = (
     "being filed."
 )
 
+#: The paragraphs a [[COPY]] mark may name (documents/fill.py), laid out as library.txt.
+LIBRARY_LINE = (
+    '- library.txt: every paragraph of the firm\'s base and examples, numbered per file ("<file> | <n>: <words>").'
+)
+#: How a response restates each served request: a mark code fills, or (``fill_marks: off``) the drafter's copy.
+SERVED_MARKED = (
+    "its text written as the mark\n   [[SERVED <n>]] (code copies the served words in, verbatim; never type them)"
+)
+SERVED_TYPED = "with its text COPIED from the served\n   paper by a program (extract it, never retype it)"
+
 #: What every drafter is told of the matter in place of a raw folder (the briefs put it where matter/ was).
 DRAFT_INPUTS = f"""\
 - text/: the matter's files as text, one file per matter file (its name on the matter with .txt added),
@@ -291,9 +301,17 @@ DRAFT_INPUTS = f"""\
   papers, verbatim, by file and page.
 - tools/page.py: to see a page that is not in text/ (a picture), run it with python3 as HOW TO WORK HERE
   says: `python3 tools/page.py "<file>" <page>` prints the page's text or where its picture is.
-- library.txt: every paragraph of the firm's base and examples, numbered per file ("<file> | <n>: <words>").
+{LIBRARY_LINE}
 {MARKS}
 {CITES}"""
+
+
+def unmarked(brief: str) -> str:
+    """A drafter's brief for a firm whose switch says ``fill_marks: off`` (documents/levers.py): no marks and no
+    library.txt; a served request is copied by the drafter's own program, as before 2026-12-11."""
+    out = brief.replace(f"{LIBRARY_LINE}\n", "").replace(f"{MARKS}\n", "")
+    return out.replace(SERVED_MARKED, SERVED_TYPED)
+
 
 #: What every checker is told of the matter: only the cited pages.
 CHECK_INPUTS = """\

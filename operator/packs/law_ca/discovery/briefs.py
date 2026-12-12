@@ -42,7 +42,7 @@ never made (the kind's plugin).
 from __future__ import annotations
 
 from packs.law_ca.discovery import exhibits
-from packs.law_ca.documents.prepared import CHECK_INPUTS, DRAFT_INPUTS
+from packs.law_ca.documents.prepared import CHECK_INPUTS, DRAFT_INPUTS, SERVED_MARKED
 
 #: The codes the checker is offered. Each is advice an attorney reviewing a first draft is given in the note.
 CHECKER_CODES = (
@@ -110,9 +110,8 @@ Do this:
    on, so the attorney can change it. (On a real matter, leaving these to the attorney left 35 answers
    unwritten that the file held, 2026-12-06.)
 3. For each set, write the responses as a Word file (.docx) built on the firm's base: the caption as the
-   court filings have it; every request in order, numbered as served, its text written as the mark
-   [[SERVED <n>]] (code copies the served words in, verbatim; never type them); objections and answers
-   drawn only from the matter's file; the verification and the proof of service left blank, kept where the firm's examples and rules put
+   court filings have it; every request in order, numbered as served, {served_step}; objections and answers drawn only from the matter's
+   file; the verification and the proof of service left blank, kept where the firm's examples and rules put
    them (in each response file or as separate files; with nothing saying, in each response file, and say
    so in "notes"). The base gives the caption and frame only. Format every item from the firm's examples:
    make each request heading, response heading, request text and response paragraph by copying the
@@ -225,6 +224,7 @@ def draft(
         findings=found,
         examples=_named(examples),
         matter=DRAFT_INPUTS,
+        served_step=SERVED_MARKED,
     )
 
 

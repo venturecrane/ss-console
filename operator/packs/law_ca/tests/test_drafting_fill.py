@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca import wordxml
+from packs.law_ca.discovery import briefs as discovery_briefs
 from packs.law_ca.documents import code_checks, fill, job, prepared
 from packs.law_ca.tests.test_drafting_prepared import MatterCtx
 from packs.law_ca.tests.test_document_job import KINDS, _through
@@ -46,16 +47,23 @@ def _paras(data: bytes) -> list[str]:
     return [p for p in code_checks.paragraphs(data) or [] if p]
 
 
-def _drafted(tmp: Path, paras: list[str], examples: dict[str, list[str]] | None = None) -> tuple[MatterCtx, Any]:
+def _drafted(
+    tmp: Path,
+    paras: list[str],
+    examples: dict[str, list[str]] | None = None,
+    levers: dict[str, str] | None = None,
+    spec: job.Spec | None = None,
+) -> tuple[MatterCtx, Any]:
     made = {"Responses.docx": _docx(paras), "result.json": {"documents": [LISTED]}}
     again = {"redraft": made, "recheck": {"check.json": OK}, "holdfix": made}  # the same draft each time
-    ctx = MatterCtx(matter=MATTER, runs={"draft": made, "check": {"check.json": OK}, **again}, tmp=tmp)
+    runs = {"draft": made, "check": {"check.json": OK}, **again}
+    ctx = MatterCtx(matter=MATTER, levers=levers, runs=runs, tmp=tmp)
     if examples:
         folder = tmp / "examples"
         folder.mkdir()
         for name, words in examples.items():
             (folder / name).write_bytes(_docx(words))
-    checked = _through(RESPONSES, ctx, "discovery_responses")
+    checked = _through(spec or RESPONSES, ctx, "discovery_responses")
     return ctx, checked
 
 
@@ -112,3 +120,53 @@ def test_a_document_with_no_marks_is_the_same_file(tmp_path: Path) -> None:
     data = _docx(["SPECIAL INTERROGATORY NO. 1:", "Typed by the drafter."])
     assert fill.fill_docx(data, lambda kind, what: "x") is data
     assert (KINDS / "discovery_responses").is_dir()
+
+
+#: The real responses brief, so what the drafter is told under each switch is what a firm's job tells it.
+REAL = job.Spec(
+    draft_brief=discovery_briefs.draft,
+    check_brief=discovery_briefs.check,
+    checker_codes=discovery_briefs.CHECKER_CODES,
+    need_codes=discovery_briefs.NEED_CODES,
+    numbered=True,
+    exhibits=False,
+)
+TYPED = [
+    "SPECIAL INTERROGATORY NO. 26:",
+    "Identify every person who repaired the awning's frame (including subcontractors).",
+]
+MARKED = ["SPECIAL INTERROGATORY NO. 26:", "[[SERVED 26]]"]
+
+
+def test_fill_marks_on_tells_the_drafter_to_mark_and_code_fills(tmp_path: Path) -> None:
+    ctx, checked = _drafted(tmp_path, MARKED, levers={"fill_marks": "on"}, spec=REAL)
+    assert isinstance(checked, job.Done), checked
+    brief = ctx.brief_of["draft"]
+    assert prepared.MARKS in brief and prepared.SERVED_MARKED in brief and prepared.LIBRARY_LINE in brief
+    assert fill.LIBRARY in {r.get("name") for r in ctx.reads_of["draft"]}
+    filed = next(p for p in ctx.effects if p["name"] == "Responses.docx")
+    assert _paras(ctx.blobs[filed["sha256"]]) == TYPED
+
+
+def test_fill_marks_off_has_the_drafter_type_them_as_before_and_code_fills_nothing(tmp_path: Path) -> None:
+    ctx, checked = _drafted(tmp_path, TYPED, levers={"fill_marks": "off"}, spec=REAL)
+    assert isinstance(checked, job.Done), checked
+    brief = ctx.brief_of["draft"]
+    assert "[[SERVED" not in brief and "[[COPY" not in brief and "library.txt" not in brief
+    assert prepared.SERVED_TYPED in brief  # the served words copied by the drafter's own program, as before
+    assert fill.LIBRARY not in {r.get("name") for r in ctx.reads_of["draft"]}
+    filed = next(p for p in ctx.effects if p["name"] == "Responses.docx")
+    assert _paras(ctx.blobs[filed["sha256"]]) == TYPED  # the drafter's words, untouched
+
+
+def test_with_fill_marks_off_a_mark_is_never_filled(tmp_path: Path) -> None:
+    """A variation: the switch is off and a drafter writes a mark anyway; code fills nothing and holds it."""
+    ctx, checked = _drafted(tmp_path, MARKED, levers={"fill_marks": "off"})
+    assert isinstance(checked, job.NeedHelp) and checked.stop_code == "markup_in_text" and ctx.effects == []
+
+
+def test_the_off_brief_is_the_brief_before_marks() -> None:
+    off = prepared.unmarked(discovery_briefs.draft(ask="answer them", answers={}, findings=[]))
+    assert "[[" not in off and "library.txt" not in off
+    words = "with its text COPIED from the served\n   paper by a program (extract it, never retype it); objections"
+    assert words in off
