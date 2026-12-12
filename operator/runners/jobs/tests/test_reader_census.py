@@ -38,10 +38,7 @@ SITES: dict[str, str] = {
     # ---- recorded by a reader cell -----------------------------------------------
     "text jobs/litigation/extract.py::pdf_text": "cell: lanes/litigation",
     "text jobs/negotiation/text.py::pdf_text": "cell: lanes/negotiation",
-    "text jobs/stages/extract.py::pdf_text": "cell: lanes/medchron",
     "text jobs/demand/preflight.py::_pdf_pages": "cell: lanes/demand",
-    "fetch jobs/stages/download.py::run": "cell: pulls/medchron_download",
-    "fetch jobs/stages/msg.py::pull_containers": "cell: pulls/msg_containers",
     "fetch jobs/stages/update_base.py::_pull": "cell: pulls/update_base",
     "fetch jobs/demand/pull.py::_fetch_one": "cell: pulls/demand_pull",
     "fetch jobs/drafting/revise/run.py::_download": "cell: pulls/revise_download",

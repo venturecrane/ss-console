@@ -241,22 +241,6 @@ def test_a_copy_of_a_delivered_visit_is_dropped_and_its_exhibit_kept_as_a_refile
     assert [r.get("refiled") for r in rows] == [None, "Exhibit 1"]
 
 
-def test_a_refiled_copy_gets_its_exhibit_list_row_and_is_not_an_uncited_exhibit() -> None:
-    from jobs.medchron.update import assemble as A, collect as C
-
-    nex = [{**NEW_EXHIBITS[0]}, {**NEW_EXHIBITS[1], "refiled": "Exhibit 1"}]
-    md, rep = A.assemble(
-        K.base_md(),
-        C.audit_document(K.base_md(), [N1], nex),
-        describe=lambda code, on, text: (code, None, "x"),
-        canon=str,
-        headings=K.HEADINGS,
-        new_exhibits=nex,
-    )
-    assert rep["new_exhibits_uncited"] == []
-    assert "| 3 | Hospital Encounters (Medical Records) (re-filed pages of Exhibit 1; not filed again) |" in md
-
-
 # the delivered visit a re-filed copy repeats -----------------------------------
 def test_the_review_sees_delivered_visits_near_the_entry_and_is_told_a_document_is_mostly_a_copy() -> None:
     """A re-filed copy of a delivered hospital record: most of its pages are
@@ -582,51 +566,6 @@ def test_a_new_entry_the_page_does_not_date_is_refused(tmp_path: Path, monkeypat
 
 
 ORDERS = "Discharge orders listed ice packs to the neck twice daily for 14 days. (Exhibit 3 - p. 1)"
-
-
-def test_a_copy_of_a_delivered_visit_with_new_content_is_folded_under_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The added entry repeats delivered D2 but its new pages carry orders D2
-    lacks; the finisher declined ("delivered entries cannot be edited"). Now
-    `append_to_delivered` keeps only those orders, under D2's own date and
-    provider line, audited, and assemble folds them into D2."""
-    from jobs.medchron.update import assemble as A, collect as C, entry_edits as EE
-
-    copy = (
-        "01/20/2026\nExample Clinic | Medical Diagnoses\n\nMedical Diagnoses\n"
-        "Cervical strain after the collision, pain rated 6 of 10 at intake. (Exhibit 3 - p. 1)\n\n"
-        "All Other Information\n" + ORDERS
-    )
-    found = _review(_finding("N1", "4 duplicate", "N1 repeats delivered D2", exhibit=3))
-    fix = _edits(
-        {
-            "finding": "F1",
-            "anchor": "N1",
-            "action": "append_to_delivered",
-            "exhibit": 3,
-            "page": 1,
-            "survivor": "D2",
-            "corrected": ORDERS,
-        }
-    )
-    rc, sr, md = _run(tmp_path, monkeypatch, [copy], [found, K.CLEAN_REVIEW], [fix])
-    assert rc == 0, [f["outcome"] for f in _record(sr)["open"]]
-    (fold,) = B.entries_of(md)[1]
-    assert EE.is_fold(fold) and fold.endswith(ORDERS) and "pain rated 6 of 10" not in fold
-    assert sr.audited and ORDERS.split(" (Exhibit")[0] in sr.audited[0]
-    nex = [{"exhibit": 3, "title": "Exhibit 3 - Example Clinic (Medical Records)", "pages": 1}]
-    out, _rep = A.assemble(
-        K.base_md(),
-        C.audit_document(K.base_md(), [fold], nex),
-        describe=lambda code, on, text: (code, None, "x"),
-        canon=str,
-        headings=K.HEADINGS,
-        new_exhibits=nex,
-    )
-    ents = B.entries_of(out)[1]
-    assert len(ents) == 2 and ents[1].startswith(K.ENTRY_POST)  # D2, byte for byte, then the fold
-    assert ents[1].endswith(ORDERS) and EE.FOLD in ents[1]
 
 
 def test_a_fold_that_would_lose_a_value_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -410,28 +410,6 @@ def test_demand_and_drafting_stop_before_filing(module, tmp_path, monkeypatch):
         r._file()  # the falsifier: without the flag the same object files
 
 
-@pytest.mark.parametrize("proof", [True, False])
-def test_the_chronology_stops_at_upload_with_its_package_staged(
-    proof, tmp_path, data_root, firm_config_path, pricing_path, monkeypatch
-):
-    from jobs_testkit import job_yaml
-    from test_decisions_driver import _NoNetwork, _driver
-
-    monkeypatch.delenv("MEDCHRON_PIPELINE_DIR", raising=False)
-    if proof:
-        monkeypatch.setenv(proof_mode.PROOF_ENV, "1")
-    job_dir, install_root = tmp_path / "job", tmp_path / "install"
-    job_dir.mkdir()
-    (job_dir / "job.yaml").write_text(job_yaml(data_root, install_root=install_root), encoding="utf-8")
-    o = _driver(job_dir, firm_config_path, pricing_path, client=_NoNetwork()).run()[0]
-    if proof:
-        assert (o.outcome, o.stage) == ("dry_run", "upload"), o
-        assert (data_root / "example-matter" / "runs" / "alpha" / "final-chronology.md").is_file()
-        assert o.folder_id is None
-    else:  # the falsifier: the same run without the flag goes through upload
-        assert o.outcome == "delivered", o
-
-
 def test_the_litigation_status_stops_before_filing_and_commits_no_state(tmp_path, pricing_path, monkeypatch):
     from litigation_testkit import M1, ScriptedLit
     from jobs.litigation import manifest

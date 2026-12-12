@@ -106,39 +106,6 @@ def test_a_near_picture_that_states_another_date_or_value_is_never_confirmed() -
     assert not PG.confirmed("\n".join(_reprint(_page(1, bp="142/90"))), original)  # another reading
 
 
-def test_a_reprinted_copy_of_delivered_pages_is_cited_to_the_delivered_exhibit(tmp_path: Path) -> None:
-    """The whole re-print is a re-filed copy of Exhibit 1: no new exhibit, no
-    page composed, no exhibit PDF filed. A document beside it with one copy
-    page and one page that LOOKS like a delivered page but records another
-    visit stays an exhibit, takes the next number, and reads that visit."""
-    from jobs.stages import update_select as US
-
-    delivered = [_page(i) for i in range(1, 4)]
-    reprint = [_reprint(p) for p in delivered]
-    other_visit = _reprint(_page(2, date="11/24/2025", bp="136/88"))
-    near = {str(n): ["already", "exhibit:1", n, "near"] for n in (1, 2, 3)}
-    sr = _seed(
-        tmp_path,
-        delivered,
-        {"reprint": reprint, "mixed": [reprint[0], other_visit]},
-        {"reprint": near, "mixed": {"1": near["1"], "2": near["2"]}},
-    )
-    assert US.run(sr) == 0, sr.logged  # type: ignore[arg-type]
-    sel = json.loads((tmp_path / "runs" / "alpha" / "update" / "selection.json").read_text())
-    by_id = {r["id"]: r for r in sel["exhibits"]}
-    assert set(by_id) == {"mixed"}
-    assert by_id["mixed"]["exhibit"] == 2
-    assert by_id["mixed"]["read"] == [2]  # the other visit is read, never dropped
-    assert by_id["mixed"]["excluded"] == {ALREADY: 1}
-    subs = {s["id"]: s for s in sel["subsets"]}
-    assert subs["reprint"]["subset_of"]["exhibit"] == 1 and subs["reprint"]["subset_of"]["id"] == ""
-    assert subs["reprint"]["matched"] == 3
-    filed = [p.name for p in (tmp_path / "out" / "alpha").iterdir()]
-    assert not any("reprint" in f for f in filed), filed
-    units = json.loads((tmp_path / "units" / "alpha.json").read_text())
-    assert [u["id"] for u in units] == ["mixed"]
-
-
 def test_a_document_with_a_page_left_to_read_or_a_bill_is_never_refiled_whole() -> None:
     from jobs.medchron.update import select as S
 

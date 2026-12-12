@@ -322,7 +322,8 @@ def _parents(name: str) -> list[str]:
 
 
 def _subcommand(lane_mod: Path) -> str:
-    """The subcommand a lane's child runs: the last word its ``*runner_cmd()`` returns."""
+    """The subcommand a lane's child runs: the last word its ``*runner_cmd()`` returns; "" for a lane
+    with no ``*runner_cmd()`` at all, which starts no child (the chronology since 2026-12-12)."""
     tree = _tree(lane_mod)
     for node in tree.body:
         if isinstance(node, ast.FunctionDef) and node.name.endswith("runner_cmd"):
@@ -331,7 +332,8 @@ def _subcommand(lane_mod: Path) -> str:
                     last = sub.value.elts[-1]
                     if isinstance(last, ast.Constant) and isinstance(last.value, str):
                         return last.value
-    raise ValueError(f"{lane_mod}: no *runner_cmd() ending in a literal subcommand")
+            raise ValueError(f"{lane_mod}: no *runner_cmd() ending in a literal subcommand")
+    return ""
 
 
 def lane_root(lane: str, index: dict[str, Path]) -> str:
@@ -349,7 +351,7 @@ def reach(lane: str, index: dict[str, Path], units: dict[str, str], pkg: Path) -
     cmd = _subcommand(index[root])
     seen: set[str] = set()
     unresolved: list[str] = []
-    todo = [root, "jobs.__main__"]
+    todo = [root, "jobs.__main__"] if cmd else [root]  # a lane with no child runs no ``jobs`` command
     while todo:
         name = todo.pop()
         if name in seen or name not in index:

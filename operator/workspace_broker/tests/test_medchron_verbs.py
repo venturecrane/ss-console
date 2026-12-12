@@ -787,31 +787,13 @@ def test_every_other_hold_still_refuses_a_resume(verbs, reason):
     assert not (queue / f".resume-{j}.json").exists()
 
 
-def test_audit_gate_hold_reason_is_the_one_the_broker_resumes():
-    """The broker recognises the audit-gate hold by the reason the runner
-    records for it (the audit stage's exit-1 text in dag.py, passed through
-    by the daemon). The two live in different packages, so this reads the
-    runner's source rather than trusting the two strings to stay in step."""
-    from workspace_broker.medchron_verbs import AUDIT_GATE_HOLD_PREFIX
-
-    dag = Path(__file__).resolve().parents[2] / "runners" / "jobs" / "jobs" / "medchron" / "dag.py"
-    src = dag.read_text(encoding="utf-8")
-    audit = src[src.index('        "audit",\n') :]
-    audit = audit[: audit.index("    Stage(")]
-    assert f'1: (HELD, "{AUDIT_GATE_HOLD_PREFIX}' in audit
-
-
 def test_update_review_hold_reason_is_the_one_the_broker_resumes():
-    """The update review's hold text lives in the runner (dag_update.py's
-    exit 2 and update_review_settle.hold_line); read the source so the
-    broker's prefix cannot drift from it."""
+    """The update review's hold text lives in the runner (update_review_settle.hold_line); read
+    the source so the broker's prefix cannot drift from it. (The seat's chronology DAG that also
+    wrote it, and the audit-gate hold, went with the seat's chronology run, 2026-12-12.)"""
     from workspace_broker.medchron_verbs import UPDATE_REVIEW_HOLD_PREFIX
 
     pkg = Path(__file__).resolve().parents[2] / "runners" / "jobs" / "jobs"
-    dag = (pkg / "medchron" / "dag_update.py").read_text(encoding="utf-8")
-    stage = dag[dag.index('        "update_review",\n') :]
-    stage = stage[: stage.index("    Stage(")]
-    assert f'"{UPDATE_REVIEW_HOLD_PREFIX} ' in stage
     settle = (pkg / "stages" / "update_review_settle.py").read_text(encoding="utf-8")
     assert f'f"{UPDATE_REVIEW_HOLD_PREFIX} ' in settle
 

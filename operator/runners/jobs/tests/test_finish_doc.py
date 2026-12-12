@@ -598,30 +598,6 @@ def test_a_resumed_apply_refuses_an_exhibit_that_is_not_the_stripped_result(
     assert strip.run_apply(sr) == 1
 
 
-def test_strip_gives_each_refusal_its_own_exit_code(job_dir: Path, firm: Path, data_root: Path) -> None:
-    """Other (2026-10-24): strip_falsify's exit 1 meant three things, so the
-    reason the driver printed ("the content check cannot fail") was wrong for
-    two of them. Each cause has its own code and reason in dag.py."""
-    from jobs.medchron import dag
-
-    sr = _sr(job_dir, firm, data_root)
-    _exhibit(sr, [ORDER_PAGE, PROSE, "second " + PROSE])
-    _doc(sr, _cite("2"))
-    assert strip.run_falsify(sr) == strip.EXIT_NO_CLASSIFIER  # classify_nonrecord has not run
-    assert classify.run_nonrecord(sr) == 0
-    (sr.slug_dir / "drops.json").write_text(
-        json.dumps({"manual_drops": {}, "citation_edits": [{"find": "no such text", "replace": "x"}]})
-    )
-    assert strip.run_falsify(sr) == strip.EXIT_EDIT_NOT_FOUND
-    codes = {strip.EXIT_BLIND, strip.EXIT_CITED_DROP, strip.EXIT_EDIT_NOT_FOUND, strip.EXIT_NO_CLASSIFIER}
-    assert len(codes) == 4
-    for name in ("strip_falsify", "strip_dry", "strip_apply"):
-        reasons = {c: dag.BY_NAME[name].exit_map[c][1] for c in codes - {strip.EXIT_BLIND}}
-        assert "citation edit" in reasons[strip.EXIT_EDIT_NOT_FOUND]
-        assert "classify_nonrecord" in reasons[strip.EXIT_NO_CLASSIFIER]
-    assert "cannot fail" in dag.BY_NAME["strip_falsify"].exit_map[strip.EXIT_BLIND][1]
-
-
 def test_strip_keeps_scanned_pages_when_the_classifiers_controls_failed(
     job_dir: Path, firm: Path, data_root: Path
 ) -> None:

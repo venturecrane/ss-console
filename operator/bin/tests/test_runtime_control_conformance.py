@@ -275,37 +275,34 @@ def test_wired_via_hooks_exist_in_surface() -> None:
 
 
 def test_runner_wired_controls_name_a_module_the_runner_ships() -> None:
-    """ss#2614: a third wiring shape beside hooks and tools. `runner / <path>`
-    means the control fires because it is a mandatory stage of the chronology
-    runner's fixed DAG — no hook wraps it and no agent chooses to call it; the
-    driver cannot reach delivery without it. The claim is checkable two ways:
-    the named module exists in this tree, and the runner's DAG module names it
-    (a gate module the DAG never binds would be inert by construction)."""
-    dag_src = (_OP / "runners" / "jobs" / "jobs" / "medchron" / "dag.py").read_text(encoding="utf-8")
-    stages_dir = _OP / "runners" / "jobs" / "jobs" / "stages"
-    stage_srcs = "\n".join(p.read_text(encoding="utf-8") for p in stages_dir.glob("*.py"))
-    audit_dir = _OP / "runners" / "jobs" / "jobs" / "medchron" / "audit"
-    audit_srcs = "\n".join(p.read_text(encoding="utf-8") for p in audit_dir.glob("*.py"))
+    """ss#2614, repointed 2026-12-12: `runner / <path>` means the control fires
+    because it is a mandatory step of the work runner's chronology kind, whose
+    step order is fixed in code (packs/law_ca/chronology/job.py binds each step
+    to its module; kinds/medical_chronology/kind.toml declares the order). No
+    hook wraps it and no agent chooses to call it. The claim is checkable two
+    ways: the named module exists in this tree, and the kind's step table names
+    it (a check module no step binds would be inert by construction)."""
+    pack = _OP / "packs" / "law_ca" / "chronology"
+
+    def imported(src: str) -> set[str]:
+        lines = re.findall(r"from packs\.law_ca\.chronology import ([a-z_, ]+)", src)
+        return {n.strip() for line in lines for n in line.split(",") if n.strip()}
+
+    # The step modules job.py binds, and the modules those step modules import (one level:
+    # a step module that calls a check module reaches it on every job).
+    steps = imported((pack / "job.py").read_text(encoding="utf-8"))
+    reached = set(steps)
+    for name in steps:
+        if (pack / f"{name}.py").is_file():
+            reached |= imported((pack / f"{name}.py").read_text(encoding="utf-8"))
     for key, spec in _controls().items():
         path = _runner_of(spec.get("wired_via", ""))
         if not path:
             continue
         module = _OP / path.removeprefix("operator/")
         assert module.is_file(), f"{key}: runner-wired module {path!r} does not exist"
-        # Two honest shapes of "the DAG reaches this gate": a stage imports the
-        # gate by name (identity.py -> cross_client), or the gate delegates to
-        # a stage/audit seam whose module the DAG binds (extractive -> strip,
-        # provenance -> coverage, claim_audit -> audit.coverage). Either way
-        # there is a text path from dag.py to the module; a gate with neither
-        # is inert by construction.
-        stem = module.stem
-        src = module.read_text(encoding="utf-8")
-        seams = re.findall(r"from \.\.(?:stages|audit) import ([a-z_]+)", src)
-        seam_bound = any(seam in dag_src for seam in seams)
-        named_by_stage = stem in dag_src or stem in stage_srcs or stem in audit_srcs
-        assert seam_bound or named_by_stage, (
-            f"{key}: {stem!r} is neither named by a DAG/stage module nor delegating "
-            f"to a DAG-bound seam (imports: {seams})"
+        assert module.stem in reached, (
+            f"{key}: {module.stem!r} is neither a step module the chronology kind's job.py binds nor one a step module imports"
         )
 
 

@@ -71,8 +71,6 @@ Tests fail with ImportError until the modules exist; that is intended.
 
 from __future__ import annotations
 
-from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -268,28 +266,6 @@ def test_example_4_two_lakeside_facilities_on_one_date_stay_two_visits_through_t
     assert len(on(C().recut(c), "2025-05-10")) == 2
 
 
-def test_example_5_a_misread_vital_is_a_fabrication_the_check_finds():
-    """Example 5: the writer returns "BP 142/88" and the cited page prints 124/88:
-    a problem (repair, then hold, exit 2, ``lifecycle_matrix.VISIT_FIRST_ROWS``)."""
-    from jobs.stages import visit_check as V
-
-    pages = {("ed-a.pdf", 1): "Vital signs: BP 124/88, HR 92, RR 16."}
-    got = V.fabrication(["Blood pressure was BP 142/88. (FILE: ed-a.pdf, p. 1)"], pages)
-    assert got and not [p for p in got if p.get("widen_to")]
-    assert V.fabrication(["Blood pressure was BP 124/88. (FILE: ed-a.pdf, p. 1)"], pages) == []
-
-
-def test_example_6_a_negated_finding_left_out_is_a_coverage_miss():
-    """Example 6: "No loss of consciousness" on p. 3, absent from the entry: coverage names it."""
-    from jobs.stages import visit_check as V
-
-    section = "Patient denies headache. No loss of consciousness. Neck pain 6 of 10."
-    miss = V.coverage("Patient denies headache. Neck pain 6 of 10. (FILE: ed-a.pdf, p. 3)", [section])
-    assert any("conscious" in m.lower() for m in miss)
-    full = "Patient denies headache. No loss of consciousness. Neck pain 6 of 10. (FILE: ed-a.pdf, p. 3)"
-    assert V.coverage(full, [section]) == []
-
-
 def Reader(*dates: tuple[str, str]):
     """A labeller answering every page with the same (date, role) rows; records the files it read."""
     from jobs.medchron.visits import labels as L
@@ -323,32 +299,6 @@ def test_example_7b_a_date_in_a_sentence_the_reader_calls_the_loss_date_is_refus
                              "Range of motion limited in rotation.")}  # fmt: skip
     c = C().cut(files, labels=Reader(("02/11/2025", "loss")))
     assert c.visits == {} and ("note.pdf", 1) in c.residual
-
-
-def test_example_8_an_update_runs_as_today_and_a_redo_and_a_new_job_take_visit_first(tmp_path: Path):
-    """Example 8: an update keeps its windows (the update dag runs neither new
-    stage, ``test_lifecycle_matrix``); the visits form: a redo is always
-    `visit_first`, a firm's old `once` reads as `visit_first`, `each_writeup`
-    stays, and a job whose map was done before the release finishes
-    `each_writeup` at $0."""
-    from jobs.medchron import dag, form
-
-    assert "visit_cut" not in [s.name for s in dag.stages(update=True)]
-    job = SimpleNamespace(redo_of=None)
-    slug = tmp_path / "slug"
-    (slug / "runs" / "alpha").mkdir(parents=True)
-    assert form.visits_decide(slug, "alpha", SimpleNamespace(visits="once"), job)[0] == "visit_first"
-    assert form.visits_decide(slug, "alpha", SimpleNamespace(visits="visit_first"), job)[0] == "visit_first"
-    assert form.visits_decide(slug, "alpha", SimpleNamespace(visits="each_writeup"), job)[0] == "each_writeup"
-    redo = SimpleNamespace(redo_of="01ABC")
-    assert form.visits_decide(slug, "alpha", SimpleNamespace(visits="each_writeup"), redo)[0] == "visit_first"
-    import json
-
-    from jobs.medchron.state import state_path
-
-    sp = state_path(tmp_path, "slug", "alpha")
-    sp.write_text(json.dumps({"stages": {"map": {"status": "done"}}}), encoding="utf-8")
-    assert form.visits_decide(slug, "alpha", SimpleNamespace(visits="visit_first"), job)[0] == "each_writeup"
 
 
 # ---------------------------------------------------------------------------
@@ -395,17 +345,6 @@ def test_risk_3_a_date_in_an_hpi_sentence_opens_no_section():
     assert all("2025-02-01" not in s.dates for s in C().sections(files["ed-a.pdf"], "ed-a.pdf"))
 
 
-def test_risk_4_a_200_row_vitals_flowsheet_is_never_a_coverage_item():
-    """Risk 4: grid lines are excluded from coverage, else every stay holds."""
-    from jobs.stages import visit_check as V
-
-    rows = "\n".join(f"{h:02d}{m:02d} | {110 + h}/{70 + m % 20} | {80 + m % 15} | 16 | 98%"
-                     for h in range(10) for m in range(0, 60, 3))  # fmt: skip
-    grid = f"Vital Signs Flowsheet\nTime | BP | HR | RR | SpO2\n{rows}"
-    assert len(rows.splitlines()) == 200
-    assert V.coverage("Vital signs were recorded through the shift. (FILE: icu.pdf, p. 1)", [grid]) == []
-
-
 def test_risk_5_a_long_hospital_day_splits_by_section_and_reprints_stay_in_one_part():
     """Risk 5: a hospital day too large for one request splits at section
     boundaries; every kept section is in exactly one part; a print overlapping
@@ -446,63 +385,6 @@ def test_risk_6_a_whole_file_that_is_a_reprint_is_set_aside_page_by_page_with_co
     aside_b = {p for x in v.set_aside if x.section.file_id == "ed-b.pdf" for p in x.section.pages}
     assert aside_b == set(range(1, 11))
     assert not [r for r in c.residual if r[0] == "ed-b.pdf"]
-
-
-def test_risk_7_a_derived_age_is_a_fabrication():
-    """Risk 7: the writer derives an age from a date of birth: flagged."""
-    from jobs.stages import visit_check as V
-
-    pages = {("ed-a.pdf", 1): "Patient: date of birth 01/02/1980. Neck pain after a collision."}
-    got = V.fabrication(["The patient is a 45-year-old with neck pain. (FILE: ed-a.pdf, p. 1)"], pages)
-    assert any(p["kind"] == "number" and "45" in p["item"] for p in got)
-
-
-def test_risk_8_a_redo_seeds_page_text_and_transcripts_and_never_window_chunks():
-    """Risk 8: redo seeding includes page text and transcripts; the new form
-    starts at visit_cut, so window chunk-*/map-* are never seeded."""
-    from jobs.medchron import redo_seed as R
-
-    assert R.FROM_STAGE == "visit_cut"
-    for rel in ("text/f1.txt", "ocr_results.jsonl", "extracted.jsonl"):
-        assert R.allowed(Path(rel)), rel
-    for rel in ("runs/alpha/chunk-0001.md", "runs/alpha/map-0001.md"):
-        assert not R.allowed(Path(rel)), rel
-
-
-def test_risk_9_the_checks_hold_nothing_on_an_entry_that_states_its_pages_faithfully():
-    """Risk 9 (the false-hold run gates tuning): a faithful entry has no
-    fabrication problem and no coverage miss. The real rate is measured at $0
-    over the saved job's delivered entries before release."""
-    from jobs.stages import visit_check as V
-
-    page = ("Vital signs: BP 124/88, HR 92. Patient denies chest pain. No loss of consciousness. "
-            "Cyclobenzaprine 10 mg given by mouth.")  # fmt: skip
-    paras = ["Vital signs were BP 124/88 and HR 92. (FILE: ed-a.pdf, p. 2)",
-             "The patient denied chest pain and had no loss of consciousness. (FILE: ed-a.pdf, p. 2)",
-             "Cyclobenzaprine 10 mg was given by mouth. (FILE: ed-a.pdf, p. 2)"]  # fmt: skip
-    assert V.fabrication(paras, {("ed-a.pdf", 2): page}) == []
-    assert V.coverage("\n\n".join(paras), [page]) == []
-
-
-def test_risk_10_map_and_visit_check_are_priced_by_the_projection(monkeypatch: pytest.MonkeyPatch):
-    """Risk 10: reasoning tokens are an assumption, so the projection prices
-    ``map`` (packets not yet written) and ``visit_check`` (re-priced from usage);
-    one that cannot be computed is unprojected (None), never fatal."""
-    from jobs.medchron import projection, visit_price
-
-    monkeypatch.setattr(visit_price, "map_usd", lambda *a: 1.25)
-    monkeypatch.setattr(visit_price, "check_usd", lambda *a: 2.5)
-    logged: list[str] = []
-    drv = SimpleNamespace(slug_dir=Path("x"), cfg=None, pricing=None, log=logged.append)
-    ctx = SimpleNamespace(unit=SimpleNamespace(unit="u"))
-    usd = lambda name: projection.stage_usd(drv, SimpleNamespace(name=name), ctx, Path("x"))  # noqa: E731 - a short projection helper used three times in this test only
-    assert (usd("map"), usd("visit_check")) == (1.25, 2.5)
-
-    def broken(*a):
-        raise OSError
-
-    monkeypatch.setattr(visit_price, "map_usd", broken)
-    assert usd("map") is None and logged and "could not be computed" in logged[-1]
 
 
 def test_risk_11_two_same_day_encounters_at_one_facility_are_one_visit_both_stated_in_order():
@@ -617,91 +499,9 @@ def unfixable(problems: list[dict]) -> list[dict]:
     return [p for p in problems if not p.get("widen_to")]
 
 
-def test_fabrication_no_fracture_against_a_page_that_says_no_dislocation_and_a_fracture():
-    """Critic: "No fracture" fails when the page says "No dislocation. Fracture of the distal radius."."""
-    from jobs.stages import visit_check as V
-
-    pages = {("xr.pdf", 1): "Left wrist, three views. No dislocation. Fracture of the distal radius."}
-    got = V.fabrication(["No fracture was seen. (FILE: xr.pdf, p. 1)"], pages)
-    assert unfixable(got) and any(p["kind"] in ("negation", "finding") for p in got)
-
-
-def test_fabrication_fracture_against_a_page_that_ruled_out_fracture():
-    """Critic: "fracture" fails when the page says "ruled out fracture"; and "ruled
-    out" is a negation, so "No fracture" against that page passes."""
-    from jobs.stages import visit_check as V
-
-    pages = {("xr.pdf", 1): "Left wrist, three views. The study ruled out fracture."}
-    assert unfixable(V.fabrication(["The X-ray showed a fracture. (FILE: xr.pdf, p. 1)"], pages))
-    assert V.fabrication(["The X-ray showed no fracture. (FILE: xr.pdf, p. 1)"], pages) == []
-
-
-@pytest.mark.parametrize("negation", ["ruled out", "r/o", "negative for", "free of"])
-def test_fabrication_the_extended_negation_set(negation):
-    """Plan 4: the negation set gains "ruled out", "r/o", "negative for", "free of"."""
-    from jobs.stages import visit_check as V
-
-    pages = {("lab.pdf", 1): f"Urine screen {negation} blood."}
-    assert V.fabrication(["No blood in the urine screen. (FILE: lab.pdf, p. 1)"], pages) == []
-
-
-def test_fabrication_a_bare_number_found_off_the_cited_pages_widens_to_its_kept_page():
-    """Lead, 12-04: a number on another kept page of the visit widens the
-    citation by code (a visit's entry); a residual entry (``bare=False``) and a
-    number on no kept page still go to the repair."""
-    from jobs.stages import visit_check as V
-
-    pages = {("ed-a.pdf", 2): "Patient comfortable, resting.", ("ed-a.pdf", 5): "Dose given: 600 at 14:10."}
-    got = V.fabrication(["Ibuprofen 600 was given. (FILE: ed-a.pdf, p. 2)"], pages)
-    assert not unfixable(got) and [p["widen_to"] for p in got] == [[("ed-a.pdf", 5)]]
-    res = V.fabrication(["Ibuprofen 600 was given. (FILE: ed-a.pdf, p. 2)"], pages, bare=False)
-    assert any(p["kind"] == "number" and "600" in p["item"] for p in unfixable(res))
-    off = V.fabrication(["Ibuprofen 800 was given. (FILE: ed-a.pdf, p. 2)"], pages)
-    assert any(p["kind"] == "number" and "800" in p["item"] for p in unfixable(off))
-
-
-def test_fabrication_a_labelled_value_found_off_the_cited_pages_widens_the_citation():
-    """Plan 4: a labelled value (``clinical_values`` key, e.g. ``bp 142/88``) on
-    another kept page widens the citation to that page; no repair."""
-    from jobs.stages import visit_check as V
-
-    pages = {("ed-a.pdf", 2): "Patient comfortable, resting.", ("ed-a.pdf", 5): "Recheck BP 142/88 at discharge."}
-    got = V.fabrication(["Blood pressure at discharge was BP 142/88. (FILE: ed-a.pdf, p. 2)"], pages)
-    assert not unfixable(got)
-    assert all(("ed-a.pdf", 5) in p["widen_to"] for p in got)
-
-
-def test_fabrication_a_citation_to_a_page_not_kept_in_the_visit():
-    """Plan 4: every citation is a kept page of the visit."""
-    from jobs.stages import visit_check as V
-
-    pages = {("ed-a.pdf", 1): "Neck pain after a collision."}
-    got = V.fabrication(["Neck pain after a collision. (FILE: ed-a.pdf, p. 9)"], pages)
-    assert any(p["kind"] == "citation" for p in got)
-
-
 # ---------------------------------------------------------------------------
 # Coverage (``visit_check.coverage``)
 # ---------------------------------------------------------------------------
-
-
-def test_coverage_a_clinical_value_and_a_drug_left_out_are_items():
-    from jobs.stages import visit_check as V
-
-    section = "Vital signs: BP 124/88, HR 92. Cyclobenzaprine 10 mg given by mouth."
-    miss = V.coverage("The patient was seen. (FILE: ed-a.pdf, p. 1)", [section])
-    low = " ".join(miss).lower()
-    assert "124/88" in low and "cyclobenzaprine" in low
-
-
-def test_coverage_a_home_medication_list_is_never_an_item():
-    """Plan 4: reprinted home-medication lists are excluded (the depth rule lets them go)."""
-    from jobs.stages import visit_check as V
-
-    section = "Home Medications:\nIbuprofen 600 mg by mouth every 6 hours as needed\nGabapentin 300 mg at bedtime"
-    miss = V.coverage("Medications were reconciled. (FILE: ed-a.pdf, p. 1)", [section])
-    low = " ".join(miss).lower()
-    assert "ibuprofen" not in low and "gabapentin" not in low
 
 
 # ---------------------------------------------------------------------------

@@ -382,29 +382,6 @@ def test_the_reason_carries_a_code_every_coded_lane_accepts() -> None:
     assert "1,050,000" in str(exc) and "1,000,000" in str(exc) and "digest" in str(exc)
 
 
-def test_the_chronology_driver_holds_a_stage_whose_request_is_too_large(
-    tmp_path: Path, data_root: Path, pricing_path: Path, fake_pipeline: Path
-) -> None:
-    import test_decisions_driver as dd
-
-    class Client(dd._Meter):
-        def count_tokens(self, **kw):
-            return _Count(1_187_421)
-
-    def stage(sr) -> int:
-        sr.doorway.call("vision", model=BIG, messages=_pages(200), max_tokens=16)
-        return 0
-
-    jd = dd._job(tmp_path, data_root, "job-size-hold")
-    dd._seed_extracted(data_root, pages=4)
-    client = Client()
-    d = dd._driver(jd, dd._firm(tmp_path), pricing_path, start="vision", client=client)
-    d._runner_override = {"vision": stage}
-    o = d.run()[0]
-    assert o.outcome == "held" and o.stage == "vision" and o.reason == RS.CHRONOLOGY_HOLD
-    assert client.calls == [] and o.dollars == 0
-
-
 # ---- the ratchet: no paid call outside the doorway ---------------------------------
 #: Where a paid call or a client is made, and why each may.
 ALLOWED = {
@@ -412,7 +389,6 @@ ALLOWED = {
     ("jobs/deadline.py", "messages.stream"): "the one streamed send, behind Doorway.call",
     ("jobs/llm.py", "batches.create"): "the batch round's submit, after its per-item size stop",
     ("jobs/llm.py", "Anthropic("): "the doorway's default client",
-    ("jobs/medchron/driver.py", "Anthropic("): "the chronology's client factory; the client is handed to the doorway",
 }
 _PAID = {("messages", "create"), ("messages", "stream"), ("batches", "create")}
 

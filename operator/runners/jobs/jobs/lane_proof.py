@@ -295,7 +295,9 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
     proofs = load(Path(d.run_dir))
     marker = _hold_path(d, job_id)
     state = str(row.get("state") or "")
-    if proofs.is_proven(key):
+    # A lane with no run of its own on the seat (``RUNS_ON_SEAT`` false: the chronology since 2026-12-12)
+    # never admits: every job of it waits for the firm's workspace, whatever the proofs say.
+    if proofs.is_proven(key) and getattr(d, "RUNS_ON_SEAT", True):
         if marker.is_file():
             try:
                 d.broker.record(job_id, state, {"reason": ""})

@@ -263,15 +263,6 @@ def _medchron(tmp: Path, mp: pytest.MonkeyPatch) -> dict:
     return reader_lanes.medchron(tmp, mp)
 
 
-def test_a_second_chronology_over_the_same_files_pays_for_no_page(
-    tmp_path: Path, store_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    first = _medchron(tmp_path / "one", monkeypatch)
-    second = _medchron(tmp_path / "two", monkeypatch)
-    assert first["paid"]["sent"] and second["paid"]["sent"] == []
-    assert {k: v["text"] for k, v in second["files"].items()} == {k: v["text"] for k, v in first["files"].items()}
-
-
 def _demand(data: Path, model_client, matter: str) -> list[str]:
     from jobs.demand import preflight, transcribe
     from jobs.ledger import Ledger

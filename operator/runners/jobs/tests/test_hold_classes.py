@@ -309,17 +309,6 @@ def test_a_refused_chronology_stage_pages_stage_refused(tmp_path):
     assert "wake" not in d._daemon_state("01A")
 
 
-def test_a_run_refused_on_a_delivered_matter_is_rerouted_and_pages_nothing(tmp_path):
-    """ss-console#3177: the agent resubmits it as the UPDATE; nothing of ours broke."""
-    from jobs.medchron import dag
-
-    stage = next(s for s in dag.STAGES if s.name == "list_matter")
-    reason = stage.exit_map[3][1]
-    d, broker, state = pd._run(tmp_path, pd._unit(outcome="refused", reason=reason, stage="list_matter"))
-    assert state == "held" and pd._codes(broker) == []
-    assert "Hold class: rerouted_to_update." in d._daemon_state("01A")["wake"]["task"].splitlines()
-
-
 class _RerouteBroker(pd.ReplyBroker):
     """Answers the daemon's job list (``medchron_job_status``) from ``self.jobs``."""
 
@@ -345,59 +334,6 @@ def _rerouted(tmp_path: Path):
     d._write_state("01A", state="held", reason=reason, finished_at=d.clock(), attempts=1)
     pd.watch.arm_reply_watch(d, "01A")
     return d, broker
-
-
-def test_a_rerouted_hold_arms_a_watch_for_the_update(tmp_path):
-    d, _broker = _rerouted(tmp_path)
-    w = d._daemon_state("01A")["reroute_watch"]
-    assert w["matter_number"] == "900277" and not w.get("done")
-
-
-def test_a_rerouted_hold_arms_no_reply_watch(tmp_path):
-    """The rerouted turn sends the firm nothing (the broker refuses a held
-    chronology its reply), so no reply is owed and none is watched for.
-    FALSIFIER: drop the held-chronology return in ``arm_reply_watch``."""
-    d, _broker = _rerouted(tmp_path)
-    assert "reply_watch" not in d._daemon_state("01A")
-
-
-def test_a_refused_resubmit_pages_smd_once_by_the_deadline(tmp_path):
-    d, broker = _rerouted(tmp_path)
-    d.clock = lambda: 10_000_000.0
-    d.dispatch_wakes()
-    assert pd._codes(broker) == ["stage_refused"]
-    assert d._daemon_state("01A")["reroute_watch"]["outcome"] == "paged"
-    d.dispatch_wakes()
-    assert pd._codes(broker) == ["stage_refused"]  # once
-
-
-def test_a_refused_resubmit_pages_by_the_deadline_even_with_no_reply(tmp_path):
-    d, broker = _rerouted(tmp_path)
-    d.dispatch_wakes()
-    assert "stage_refused" not in pd._codes(broker)
-    d.clock = lambda: 10_000_000.0
-    d.dispatch_wakes()
-    assert "stage_refused" in pd._codes(broker)
-
-
-def test_a_queued_update_closes_the_watch_with_no_page(tmp_path):
-    d, broker = _rerouted(tmp_path)
-    since = d._daemon_state("01A")["reroute_watch"]["since"]
-    broker.jobs = [
-        {"id": "01A", "matter_number": "900277", "created_at": since},
-        {"id": "01B", "matter_number": "900277", "created_at": "2999-01-01T00:00:00.000Z"},
-    ]
-    d.dispatch_wakes()
-    assert pd._codes(broker) == []
-    assert d._daemon_state("01A")["reroute_watch"]["outcome"] == "update_queued"
-
-
-def test_an_update_for_another_matter_does_not_count(tmp_path):
-    d, broker = _rerouted(tmp_path)
-    broker.jobs = [{"id": "01B", "matter_number": "999999", "created_at": "2999-01-01T00:00:00.000Z"}]
-    d.clock = lambda: 10_000_000.0
-    d.dispatch_wakes()
-    assert pd._codes(broker) == ["stage_refused"]
 
 
 # ---- no document text in an update's job reason ----------------------------------
@@ -434,42 +370,3 @@ def test_update_base_names_counts_and_indexes_never_the_chronology_text(tmp_path
     assert reason is not None and reason.startswith("update_held: ") and "2 differing paragraph" in reason
     proof = json.loads((tmp_path / "runs" / "u1" / "update" / "base_proof.json").read_text())
     assert proof["proven"] is False and medical in proof["diffs"][0][1]  # the detail stays on the seat for SMD
-
-
-def test_an_update_leaves_a_record_naming_another_person_out_by_rule(tmp_path, monkeypatch):
-    """2026-10-24: an update no longer holds on a record that names someone
-    else. It is withheld by rule (recorded ``by: "rule"``), drops out of the
-    candidates, is kept in "skipped" under the rule's reason (which Records
-    Reviewed names), and the log carries ids only, never the other person.
-    FALSIFIER: restore the update_select hold and this returns nothing usable."""
-    from jobs.medchron.gates import foreign_identity as FI
-    from jobs.stages import update_select as us
-
-    lines: list[str] = []
-    ud = tmp_path / "runs" / "u1" / "update"
-    ud.mkdir(parents=True)
-
-    class SR:
-        slug_dir = tmp_path
-        unit = type("U", (), {"unit": "u1"})()
-        job = type("J", (), {"units": []})()  # the clear_by_rule test reads which tests the job can run
-
-        @staticmethod
-        def log(m: str) -> None:
-            lines.append(m)
-
-    monkeypatch.setattr(
-        us,
-        "_identity_holds",
-        lambda sr, rows, ud=None: ["d9: a date of birth 01/02/1950 that is not the client's; a patient named Zedward"],
-    )
-    skipped: dict[str, list[str]] = {FI.WITHHELD_REASON: []}
-    rows = us._leave_out_foreign(SR(), ud, [{"id": "d9"}, {"id": "d1"}], skipped)
-    assert [r["id"] for r in rows] == ["d1"]
-    assert skipped[FI.RULE_REASONS[FI.RULE_ANOTHER_PERSON]] == ["d9"]
-    assert FI.withheld(tmp_path) == {"d9"}
-    assert FI.withheld_reason(tmp_path, "d9") == FI.RULE_REASONS[FI.RULE_ANOTHER_PERSON]
-    joined = " | ".join(lines)
-    assert "1950" not in joined and "Zedward" not in joined
-    assert "d9" in joined and "left out by rule" in joined
-    assert "Zedward" in (ud / "identity_holds.json").read_text()  # SMD's detail, on the seat

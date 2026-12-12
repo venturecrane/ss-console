@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import json
 
-import pytest
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
@@ -71,18 +70,6 @@ def test_redate_keeps_what_the_date_line_carried() -> None:
 
 
 # ---- fixes 4 and 5: additional findings and plain entries ---------------------------
-def test_a_trailing_uncited_clause_travels_with_the_last_citation() -> None:
-    from jobs.medchron.update import collect as C
-
-    e = (
-        "01/20/2026\nExample Clinic | Medical Diagnoses\n\nMedical Diagnoses\n"
-        "Range of motion reduced to 40 degrees (Exhibit 4 - p. 1). Positive for radiculopathy."
-    )
-    _, base = B.entries_of(K.base_md())
-    kept, _ = C.collect([e], base, K.INCIDENT, str)
-    assert len(kept) == 1 and "radiculopathy" in kept[0]
-
-
 def test_an_entry_with_no_value_or_finding_term_is_kept_unless_its_text_restates() -> None:
     from jobs.medchron.update import repeats as R
 
@@ -128,30 +115,6 @@ def _summary_sr(tmp: Path, reply: str, created: str | None) -> tuple[SimpleNames
         manifest=lambda: [{"id": "n1", "created": created}, {"id": "zz", "created": "2026-12-31T00:00:00Z"}],
     )
     return sr, logs
-
-
-def test_the_added_history_is_dated_by_the_filing_date_never_the_run_date(tmp_path: Path) -> None:
-    from jobs.stages import update_collect as UC
-    from jobs.medchron.update.assemble import ADDED_HISTORY
-
-    reply = "Prior Medical History\nRadiographs before the incident showed straightening. (Exhibit 2 - p. 1)"
-    sr, _ = _summary_sr(tmp_path / "a", reply, "2026-10-01T15:04:00Z")
-    assert UC.run_summary(sr) == 0  # type: ignore[arg-type]
-    pmh = (tmp_path / "a" / "runs" / "alpha" / "update" / "pmh.md").read_text()
-    assert pmh.startswith("Additional prior history from records filed through 10-01-26\n")
-    sr, _ = _summary_sr(tmp_path / "b", reply, None)
-    assert UC.run_summary(sr) == 0  # type: ignore[arg-type]
-    pmh = (tmp_path / "b" / "runs" / "alpha" / "update" / "pmh.md").read_text()
-    assert pmh.startswith("Additional prior history from records filed since the prior chronology\n")
-    assert ADDED_HISTORY.search(pmh)
-
-
-def test_a_heading_only_summary_reply_is_refused_cleanly(tmp_path: Path) -> None:
-    from jobs.stages import update_collect as UC
-
-    sr, logs = _summary_sr(tmp_path, "Prior Medical History", "2026-10-01")
-    assert UC.run_summary(sr) == 1  # type: ignore[arg-type]
-    assert any("carries a heading and no text" in m for m in logs)
 
 
 # ---- fix 8: an OCR swap needs the entry carrying the code to name the diagnosis --
@@ -216,22 +179,6 @@ def _mixed_pdf(path: Path) -> Path:
     return path
 
 
-def test_an_image_page_inside_a_text_layer_pdf_is_queued_for_vision_and_projected(tmp_path: Path) -> None:
-    from jobs import budget
-    from jobs.stages import extract
-
-    (tmp_path / "text").mkdir()
-    pdf = _mixed_pdf(tmp_path / "mixed.pdf")
-    scans: list[dict] = []
-    rec = extract._extract_one(
-        tmp_path, {"id": "m1", "name": "mixed", "folder": "/MEDICAL", "ext": ".pdf", "path": str(pdf)}, scans
-    )
-    assert rec.get("vision_pages") == [4] and not rec.get("scan")
-    assert scans and scans[0]["id"] == "m1"
-    (tmp_path / "extracted.jsonl").write_text(json.dumps(rec) + "\n")
-    assert budget.scanned_pages(tmp_path / "extracted.jsonl") == 1
-
-
 def test_the_vision_pass_merges_an_image_page_into_the_document_text() -> None:
     from jobs.stages.transcript import merge_pages, split_pages
 
@@ -277,24 +224,6 @@ GARBLED = (
 )
 
 
-def test_a_garbled_text_layer_page_goes_to_vision_and_a_clean_one_does_not(tmp_path: Path) -> None:
-    import pymupdf
-    from jobs.stages import extract
-
-    assert extract.garbled(GARBLED) and not extract.garbled(CLEAN)
-    doc = pymupdf.open()
-    # Each body is long enough (two paragraphs) that its length alone does not send it.
-    for text in (CLEAN + " " + CLEAN, GARBLED + " " + GARBLED):
-        page = doc.new_page()
-        pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 40), 0)
-        pix.clear_with(220)
-        page.insert_image(pymupdf.Rect(72, 400, 300, 700), pixmap=pix)  # a scan with an OCR layer
-        page.insert_textbox(pymupdf.Rect(72, 72, 540, 380), text, fontsize=10)
-    pdf = tmp_path / "ocr.pdf"
-    doc.save(str(pdf))
-    assert extract.vision_pages(pdf, extract.pdf_text(pdf)) == [2]
-
-
 def _ocr_page(dob: str, code_line: str, visit: str) -> str:
     """A page in the measured profile of a real garbled OCR layer: a header
     with a date of birth, a dated visit, a lab line with decimals, and a
@@ -308,23 +237,6 @@ def _ocr_page(dob: str, code_line: str, visit: str) -> str:
     )
 
 
-def test_a_real_garble_profile_goes_to_vision_and_clean_pages_do_not() -> None:
-    """Calibrated on a real 111-page OCR layer (2026-10-14) that every word-shape
-    test scored clean: a DOB whose separators were lost, a date with an
-    impossible year, or an ICD-9-shaped code opening a problem line on a page
-    dated after ICD-10 began."""
-    from jobs.stages import extract
-
-    clean = _ocr_page("12/01/1980", "Z94.0 Kidney transplant status", "03/02/2026")
-    assert not extract.garbled(clean)
-    assert extract.garbled(_ocr_page("1201/1980", "Z94.0 Kidney transplant status", "03/02/2026"))
-    assert extract.garbled(_ocr_page("12/01!1980", "Z94.0 Kidney transplant status", "03/02/2026"))
-    assert extract.garbled(_ocr_page("12/01/1980", "(294.0) Kidney transplant status", "03/02/2026"))
-    assert extract.garbled(_ocr_page("12/01/1980", "Z94.0 Kidney transplant status", "03/02/2074"))
-    # An ICD-9 code on a record from the ICD-9 years is the record, not a misread.
-    assert not extract.garbled(_ocr_page("12/01/1980", "724.2 Lumbago", "05/01/2014"))
-
-
 # ---- fix 13: an identity hold survives the vision read, and a name is a name ---------
 def _identity_sr(tmp: Path, native: str, vision_text: str) -> SimpleNamespace:
     (tmp / "text").mkdir(parents=True)
@@ -333,21 +245,6 @@ def _identity_sr(tmp: Path, native: str, vision_text: str) -> SimpleNamespace:
     (tmp / "partial" / "n1.jsonl").write_text(json.dumps({"page": 1, "text": vision_text}) + "\n")
     unit = SimpleNamespace(surname="Example", dob="05/15/1983")
     return SimpleNamespace(slug_dir=tmp, job=SimpleNamespace(units=[unit]))
-
-
-def test_a_garbled_dob_does_not_hold_once_vision_reads_the_page_and_another_persons_still_does(
-    tmp_path: Path,
-) -> None:
-    from jobs.stages import update_select as US
-
-    garbled = _identity_sr(
-        tmp_path / "a", "Patient Name: Alpha Example\nDOB: 05/15/1988", "Patient Name: Alpha Example\nDOB: 05/15/1983"
-    )
-    assert US._identity_holds(garbled, [{"id": "n1"}]) == []  # type: ignore[arg-type]
-    other = _identity_sr(
-        tmp_path / "b", "Patient Name: Alpha Example\nDOB: 05/05/1990", "Patient Name: Alpha Example\nDOB: 05/05/1990"
-    )
-    assert len(US._identity_holds(other, [{"id": "n1"}])) == 1  # type: ignore[arg-type]
 
 
 def test_capitalised_words_after_patient_are_not_a_name() -> None:
@@ -464,27 +361,9 @@ def _ruled_form(page):
     page.draw_rect((40, 60, 572, 740), color=(0, 0, 0), width=0.75)
 
 
-def test_a_page_whose_words_are_drawn_as_shapes_goes_to_vision(tmp_path):
-    """2026-11-09: an office visit printed with outlined fonts held only its
-    print header as text and no image, so it was never read."""
-    from jobs.stages import extract
-
-    pdf = _vector_pdf(tmp_path, "drawn.pdf", _outlined_words)
-    assert not extract.thin(extract.pdf_text(pdf)[0][1]), "the header alone keeps it out of the thin gate"
-    assert extract.vision_pages(pdf, extract.pdf_text(pdf)) == [1]
-
-
 def _logo(page):
     for k in range(40):
         page.draw_circle((80 + k, 80), 12 - k % 6, color=None, fill=(0.2, 0.2, 0.6))
-
-
-@pytest.mark.parametrize("draw", [lambda p: None, _ruled_form, _logo], ids=["blank", "ruled-blank-form", "logo"])
-def test_a_blank_or_ruled_blank_page_does_not_go_to_vision(tmp_path, draw):
-    from jobs.stages import extract
-
-    pdf = _vector_pdf(tmp_path, "blank.pdf", draw)
-    assert extract.vision_pages(pdf, extract.pdf_text(pdf)) == []
 
 
 #: A printed visit summary's header and footer: over THIN_CHARS, with runs of
@@ -509,40 +388,3 @@ def _image_page_pdf(tmp_path, text):
     pdf = tmp_path / "avs.pdf"
     doc.save(str(pdf))
     return pdf
-
-
-def test_an_image_page_whose_text_is_only_a_header_goes_to_vision(tmp_path):
-    """2026-11-22: visit summaries whose header and footer held 213 to 241
-    characters over a pictured body passed the thin gate as text, so the body
-    was never read and the update copy check compared headers only."""
-    from jobs.stages import extract
-
-    pdf = _image_page_pdf(tmp_path, HEADER_ONLY)
-    text = extract.pdf_text(pdf)[0][1]
-    assert not extract.thin(text), "the header alone keeps it out of the thin gate"
-    assert extract.vision_pages(pdf, extract.pdf_text(pdf)) == [1]
-
-
-def test_an_image_page_with_a_typed_body_keeps_its_text_layer(tmp_path):
-    from jobs.stages import extract
-
-    pdf = _image_page_pdf(tmp_path, HEADER_ONLY + CLEAN + " " + CLEAN)
-    assert extract.vision_pages(pdf, extract.pdf_text(pdf)) == []
-
-
-def test_a_short_typed_page_under_a_small_logo_keeps_its_text_layer(tmp_path):
-    """A letterhead logo is a picture too: the header-only rule applies only
-    when pictures cover a quarter of the page, so a short typed last page is
-    not paid for and replaced by a model reading."""
-    import pymupdf
-    from jobs.stages import extract
-
-    doc = pymupdf.open()
-    page = doc.new_page()
-    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 20, 20), 0)
-    pix.clear_with(120)
-    page.insert_image(pymupdf.Rect(72, 30, 152, 70), pixmap=pix)  # the logo
-    page.insert_textbox(pymupdf.Rect(72, 90, 540, 300), HEADER_ONLY, fontsize=8)
-    pdf = tmp_path / "letter.pdf"
-    doc.save(str(pdf))
-    assert extract.vision_pages(pdf, extract.pdf_text(pdf)) == []

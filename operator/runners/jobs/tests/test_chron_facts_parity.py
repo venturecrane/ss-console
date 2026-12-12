@@ -445,58 +445,6 @@ def _result(r: Any) -> dict[str, Any]:
     return {k: getattr(r, k) for k in keep}
 
 
-@pytest.mark.parametrize("name", list(PAGE_CASES))
-def test_the_page_check_asks_the_same_and_leaves_the_same_entry(name: str) -> None:
-    (old_seen, old_r, old_blocks), (new_seen, new_r, new_blocks) = _page_runs(PAGE_CASES[name])
-    assert new_seen == old_seen and new_blocks == old_blocks and _result(new_r) == _result(old_r), name
-
-
-def test_the_page_cases_cover_a_widening_a_repair_and_a_report() -> None:
-    runs = {n: _page_runs(p)[1] for n, p in PAGE_CASES.items()}
-    assert not runs["a faithful entry asks nothing"][0] and not runs["a faithful entry asks nothing"][1].problems
-    assert runs["a value on another kept page is widened by code"][1].widened == 1
-    assert runs["a number on no page is repaired"][1].repaired and runs["a number on no page is repaired"][1].accepted
-    reported = runs["a negation and a finding are reported, never asked"]
-    assert not reported[0] and {p["kind"] for p in reported[1].problems} >= {"negation", "finding"}
-
-
-def test_a_long_entry_is_shortened_the_same_way() -> None:
-    paras = [f"Neck pain after a collision; BP 132/84, HR 88. {_cite(1)}",
-             f"Neck pain after a collision; BP 132/84, HR 88. {_cite(1)}"]  # fmt: skip
-    (old_seen, old_r, old_blocks), (new_seen, new_r, new_blocks) = _page_runs(paras, words=5)
-    assert old_seen and "shorten" in json.loads(old_seen[0]) and old_r.dropped == 1
-    assert new_seen == old_seen and new_blocks == old_blocks and _result(new_r) == _result(old_r)
-
-
-def test_a_repair_that_is_still_wrong_or_loses_a_value_changes_nothing() -> None:
-    wrong = _page_runs(PAGE_CASES["a number on no page is repaired"], fixed="Neck pain; BP 132/84 and HR 94.")
-    assert wrong[0][1].rejected == 1 and wrong[0][2] == wrong[1][2] and _result(wrong[0][1]) == _result(wrong[1][1])
-    paras = [f"Neck pain after a collision; BP 132/84, HR 88. {_cite(1)}",
-             f"Neck pain after a collision; BP 132/84, HR 88. {_cite(1)}"]  # fmt: skip
-    lost = _page_runs(paras, words=5, fixed="Neck pain after a collision.")
-    assert lost[0][1].rejected >= 1 and "HR 88" in lost[0][2][1], "a shortening that loses a value is refused"
-    assert lost[1][2] == lost[0][2] and _result(lost[1][1]) == _result(lost[0][1])
-
-
-def test_a_request_too_large_to_send_leaves_the_entry_as_code_checked_it() -> None:
-    from jobs.request_size import RequestTooLarge as OldTooLarge
-    from jobs.stages import visit_check as VC
-    from packs.law_ca.chronology.pagecheck import check as PC, entry as PE
-
-    paras = PAGE_CASES["a number on no page is repaired"]
-    got = []
-    for mod, entry, pages_cls, exc in ((VC, _old_entry(paras), VC.VisitPages, OldTooLarge(stage="s", model="m", custom_id=None, measured=1, limit=0, max_tokens=0)),
-                                       (PC, PE.Entry([HEAD_LINES, *paras], "m"), PE.VisitPages, PC.RequestTooLarge())):  # fmt: skip
-        v = pages_cls("v001", "2025-03-04", "Northgate Medical Center", dict(PAGE_TEXT))
-
-        def ask(_u: str, _v: Any, _k: str, exc: Exception = exc) -> Any:
-            raise exc
-
-        r = mod.run_visit(entry, v, {"a.pdf": EX}, ask, "v001")
-        got.append((_result(r), entry.blocks))
-    assert got[0] == got[1] and got[1][0]["unsent"] is True
-
-
 #: Dates in every spelling the old reader read. The pack's one date reader (``chronology.values``, the cut's)
 #: differs from the old one on five shapes by decision (a dotted date, the first of a range, a two-digit year
 #: above 40, a year before 1900, an impossible date); none of them is here.

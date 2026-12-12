@@ -111,17 +111,6 @@ LANES = {
 
 
 @pytest.mark.parametrize("lane_name", sorted(LANES))
-@pytest.mark.parametrize("ending", ["crashed", "killed"])
-def test_a_job_that_ends_without_a_verdict_records_its_priced_usage(tmp_path, monkeypatch, lane_name, ending):
-    """MUTATION: record the verdict's figure alone and every lane reads 0 here."""
-    lane, cents = LANES[lane_name](tmp_path, monkeypatch)
-    rel = LEDGER_REL.get(lane_name, "data/usage-ledger.jsonl")
-    _script(lane, WRITE_ROW % (rel, repr(ROW)) + (CRASHED if ending == "crashed" else KILLED))
-    lane.tick()
-    assert cents() == 500
-
-
-@pytest.mark.parametrize("lane_name", sorted(LANES))
 def test_a_job_without_usage_or_verdict_still_records_nothing_spent(tmp_path, monkeypatch, lane_name):
     """The rule never invents spend: no usage rows, no verdict, 0 (or no figure)."""
     lane, cents = LANES[lane_name](tmp_path, monkeypatch)

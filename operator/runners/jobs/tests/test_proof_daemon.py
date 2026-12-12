@@ -135,20 +135,6 @@ def test_a_proof_block_that_does_not_prove_is_failed(tmp_path, proof, code):
     assert _codes(broker) == [code]
 
 
-def test_a_proven_delivery_records_one_proof_row_with_ids_and_no_names(tmp_path):
-    d, broker, state = _run(tmp_path, _unit(proof=PROOF))
-    assert state == "delivered"
-    assert broker.records[-1][2]["folder_id"] == "folder-9"
-    records = _proof_calls(broker, "delivery_proof_record")
-    assert len(records) == 1
-    rec = records[0]
-    assert rec["review_cents"] == 37 and rec["review"] == "passed" and rec["review_model"] == "example-review-model"
-    assert rec["files"][0]["file_id"] == "up-9" and rec["files"][0]["sha256"] == SHA
-    # The runner's proof carries the name; what the daemon hands on may too, but
-    # the broker strips it (test_delivery_proof.py). Nothing else is alerted.
-    assert _codes(broker) == []
-
-
 def test_one_unproven_unit_fails_a_chronology_whose_other_unit_is_proven(tmp_path):
     d, broker, state = _run(tmp_path, _unit("alpha", proof=PROOF), _unit("beta"))
     assert state == "failed"

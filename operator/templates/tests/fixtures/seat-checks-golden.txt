@@ -194,7 +194,3 @@ check |litigation-firm-inputs-present| |[ "$(stat -c %U:%G:%a /var/lib/smd-confi
 check |records-firm-inputs-present| |[ "$(stat -c %U:%G:%a /var/lib/smd-config/records/records-firm.yaml)" = root:jobs:640 ]|
 check |marketing-firm-inputs-present| |[ "$(stat -c %U:%G:%a /var/lib/smd-config/marketing/marketing-firm.yaml)" = root:hermes:640 ]|
 check |marketing-registers-agent-reads-cannot-write| |setpriv --reuid=hermes --regid=hermes --init-groups sh -c "test -r /var/lib/smd-config/marketing/marketing-firm.yaml && ! test -w /var/lib/smd-config/marketing/marketing-firm.yaml && ! test -w /var/lib/smd-config/marketing"|
-check |medchron-gate-claim-audit-refuses| |/opt/jobs/.venv/bin/jobs probe claim_audit | grep -q REFUSED|
-check |medchron-gate-extractive-refuses| |/opt/jobs/.venv/bin/jobs probe extractive | grep -q REFUSED|
-check |medchron-gate-cross-client-refuses| |/opt/jobs/.venv/bin/jobs probe cross_client | grep -q REFUSED|
-check |medchron-gate-provenance-refuses| |/opt/jobs/.venv/bin/jobs probe provenance | grep -q REFUSED|

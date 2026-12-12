@@ -43,7 +43,7 @@ MAX_DEPTH = 4
 
 # ---- the loaders and their fixtures -------------------------------------------------
 def _medchron_fixture(root: Path) -> Path:
-    from jobs.medchron.probes import SYNTHETIC_FIRM
+    from jobs_testkit import SYNTHETIC_FIRM
 
     root.mkdir(parents=True, exist_ok=True)
     (root / "firm.yaml").write_text(yaml.safe_dump(SYNTHETIC_FIRM, sort_keys=False), encoding="utf-8")

@@ -327,7 +327,7 @@ def test_runner_tests_are_covered_by_their_own_step_and_trigger() -> None:
     seat-identical install, the parallel run over the half's files, and that
     the suite left `substrate` (two copies would run it twice)."""
     wf = _load_workflow()
-    assert any(_matches(p, "operator/runners/jobs/jobs/medchron/driver.py") for p in _trigger_paths(wf))
+    assert any(_matches(p, "operator/runners/jobs/jobs/medchron/lane.py") for p in _trigger_paths(wf))
     job = wf["jobs"].get("runner-half")
     assert job, "operator-substrate.yml has no `runner-half` job"
     assert job["strategy"]["matrix"]["half"] == [1, 2], "two halves, numbered as bin/runner-half.py numbers them"
@@ -416,12 +416,14 @@ def test_a_foo_test_py_file_is_assigned_a_half(tmp_path: Path) -> None:
 def test_the_matrix_files_spread_by_the_runner_conftest_exist() -> None:
     """runners/jobs/tests/spread-files.txt names the matrix files the runner
     conftest spreads one cell per worker; a renamed file would silently fall
-    back to one worker, and the two in one half would undo the split."""
+    back to one worker, and two in one half would undo the split (one since
+    2026-12-12, when the chronology lifecycle matrix went with its run)."""
     files = _runner_half.spread_files()
-    assert len(files) == 2, files
+    assert files, files
     for f in files:
         assert (OPERATOR_DIR / f).is_file(), f
-    assert sorted(_runner_half.half_of(f) for f in files) == [1, 2], "the matrix files must sit in different halves"
+    halves = [_runner_half.half_of(f) for f in files]
+    assert len(set(halves)) == min(len(files), 2), "the matrix files must sit in different halves"
 
 
 def _summary_step() -> dict:

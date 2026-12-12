@@ -106,21 +106,6 @@ def test_a_chunk_with_rows_kept_is_not_asked_again(tmp_path: Path) -> None:
     assert len(c.extracts) == 1 and not any(x.endswith(CF.RETRY_NOTE) for x in c.extracts)
 
 
-def test_visit_check_does_not_count_a_no_fact_visit_as_one_without_an_entry(tmp_path: Path) -> None:
-    from jobs.stages import visit_check as VC
-
-    c = Client({"a.pdf": [row("neck pain", "a.pdf", 1, "complaint")], "b.pdf": []}, each)
-    sr, d = unit(tmp_path, [("v001", {"a.pdf": [1]}), ("v002", {"b.pdf": [4]})], c)
-    admin(d, 2)
-    assert run(sr, d) == 0
-    (d / "entries.md").write_text(CV.entries_of((d / "map-01.md").read_text(encoding="utf-8"))[0] + "\n",
-                                  encoding="utf-8")  # fmt: skip
-    rec = json.loads((d / "visits.json").read_text(encoding="utf-8"))
-    assert VC.plan(d, rec, keep=False).empty == []
-    (d / "visit_facts" / "v002.json").unlink()
-    assert VC.plan(d, rec, keep=False).empty == ["v002"], "without the no-fact record it is a visit without an entry"
-
-
 def test_a_visit_with_no_row_whose_page_carries_care_goes_to_the_prose_writer(tmp_path: Path, monkeypatch) -> None:
     c = Client({"a.pdf": [row("neck pain", "a.pdf", 1, "complaint")], "b.pdf": []}, each)
     sr, d = unit(tmp_path, [("v001", {"a.pdf": [1]}), ("v002", {"b.pdf": [4]})], c)  # b.pdf prints "tenderness"
@@ -180,25 +165,6 @@ def _prose_writes(text: str) -> Any:
         return 0
 
     return compose
-
-
-def test_a_care_guard_visit_the_prose_writer_finds_no_entry_in_is_left_out_not_held(
-    tmp_path: Path, monkeypatch
-) -> None:
-    from jobs.stages import visit_check as VC
-
-    c = Client({"a.pdf": [row("neck pain", "a.pdf", 1, "complaint")], "b.pdf": []}, each)
-    sr, d = unit(tmp_path, [("v001", {"a.pdf": [1]}), ("v002", {"b.pdf": [4]})], c)
-    none = "## ENTRIES\nnone in this chunk\n\n## INDEX\nnone in this chunk\n\n## FILES-SEEN\nb.pdf | nothing\n"
-    monkeypatch.setattr(CV, "_compose", _prose_writes(none))
-    assert CV._write(sr, d, _rows(d), "system", 1000) == 0  # type: ignore[arg-type]
-    rec = CF.read(d, "v002")
-    assert rec and rec["no_fact"] and rec["no_fact_pages"] == [["b.pdf", [4]]]
-    assert CF.NO_FACT in (d / "map-02.md").read_text(encoding="utf-8")
-    assert CV.counts(d, _rows(d)) == []
-    (d / "entries.md").write_text(CV.entries_of((d / "map-01.md").read_text(encoding="utf-8"))[0] + "\n",
-                                  encoding="utf-8")  # fmt: skip
-    assert VC.plan(d, json.loads((d / "visits.json").read_text(encoding="utf-8")), keep=False).empty == []
 
 
 def test_a_care_guard_visit_the_prose_writer_could_not_read_is_left_out_but_never_called_read(

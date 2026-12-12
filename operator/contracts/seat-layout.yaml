@@ -296,9 +296,6 @@ restated:
   - file: operator/templates/Dockerfile
     ids: [jobs_bundle]
     why: an image RUN line that makes the bundle's mount target, in a layer built before the one that COPYs the generated file
-  - file: operator/contracts/runtime-control-probes.yaml
-    ids: [jobs_bin]
-    why: data, not code; the four gate probes' seat_command argv is read by bin/control-probes.py and run on the seat as written
 
 # Seat paths the sprawl census finds in five or more files that are deliberately
 # NOT declared, each with the reason. The generation test fails when a path in

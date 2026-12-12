@@ -642,7 +642,3 @@ replays:
     kind: discovery_response.revise
     module: jobs.drafting.response_replay
     stages: [find, form-read, exhibits]
-  - lane: medchron
-    kind: '*'
-    module: jobs.medchron.rehearsal
-    stages: ['*']

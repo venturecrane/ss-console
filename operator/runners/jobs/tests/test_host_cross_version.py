@@ -103,7 +103,7 @@ def _ticks(cell: str) -> int:
 #: restart per checked lane, enough to keep the instrument honest at a fraction
 #: of the cost (the full set runs against the merge-base in the goldens job).
 SAMPLE = {
-    "medchron/delivered": 1,
+    "litigation/delivered": 1,
     "note/wake_paused": 1,
 }
 
@@ -326,109 +326,6 @@ def test_a_host_that_reads_a_folder_differently_fails(tmp_path, monkeypatch, rea
 
 
 # -- the reviewed list excuses a change, never its neighbours (planted) --------------------------
-
-
-def _section_rule(found: list[str], allowed: list[str]) -> list[str]:
-    """The rule this file used before 2026-11-17 review, kept only so each
-    planted test below proves it would have let its defect through."""
-    sections = {".".join(p.split(".")[:2]) for p in allowed}
-    return [d for d in found if ".".join(d.split(".")[:2]) not in sections]
-
-
-def _mutant(tmp_path: Path, edit: tuple[str, str, str]) -> Path:
-    """This tree's runner with one host file edited (``(file, old, new)``)."""
-    import shutil
-
-    tree = tmp_path / "mutant" / "operator"
-    shutil.copytree(NEW / "runners/jobs/jobs", tree / "runners/jobs/jobs", ignore=shutil.ignore_patterns("__pycache__"))
-    host = tree / "runners/jobs/jobs" / edit[0]
-    text = host.read_text(encoding="utf-8")
-    assert text.count(edit[1]) == 1, edit
-    host.write_text(text.replace(edit[1], edit[2]), encoding="utf-8")
-    return tree
-
-
-def _planted(tmp_path: Path, mp: Any, cell: str, k: int, direction: str, edit: tuple[str, str, str]) -> list[str]:
-    """The differences between this tree's own restart and a restart onto (or
-    from) the mutant, at restart point ``k``."""
-    mutant = _mutant(tmp_path, edit)
-    same = [("old", NEW)] * k + [("old again", NEW)]
-    mixed = [("old", NEW)] * k + [("new", mutant)] if direction == "old_new" else [("new", mutant)] * k + [("old", NEW)]
-    runs = {}
-    for name, plan in (("same", same), (direction, mixed)):
-        with mp.context() as m:
-            runs[name] = _run(tmp_path, m, cell, plan)
-    return _diffs(runs["same"], runs[direction])
-
-
-#: The entries #4110 reviewed for these two cells, kept here as the planted
-#: tests' own input. They read the live allowed list until it was cleared after
-#: the merge, and an empty list gives the old section rule nothing to excuse, so
-#: the tests could no longer show the difference between the two rules.
-REVIEWED_DELIVERED = [
-    "1.audit.0.metadata.run",
-    "1.audit.2.metadata.run",
-    "1.wire.2.request.fields.run",
-    "1.wire.4.request.fields.run",
-]
-REVIEWED_RESUME_FAILED = [
-    "1.audit.0.metadata.run",
-    "1.audit.1.metadata.run",
-    "1.wire.2.request.fields.run",
-    "1.wire.3.request.fields.run",
-    "3.audit.0.metadata.run",
-    "3.audit.2.metadata.run",
-    "3.daemon.jobs/<ULID1>.run_pending",
-    "3.wire.3.request.fields.run",
-    "3.wire.5.request.fields.run",
-    "4.daemon.jobs/<ULID1>.run_pending",
-]
-
-LANE_RECORD = "            self.broker.record(job_id, state, fields)\n"
-
-
-def test_a_reviewed_run_entry_never_excuses_another_field_in_its_section(tmp_path, monkeypatch, real_lane_gate):
-    """(a) ``medchron/delivered``'s reviewed entries name ``...fields.run``; a host
-    that sends a DIFFERENT field of the same request must still fail."""
-    allowed = REVIEWED_DELIVERED
-    # A field the ledger ignores, so the change shows on this request and nowhere after it.
-    edit = ("medchron/lane.py", LANE_RECORD, LANE_RECORD.replace("fields)", '{**fields, "stray": 1})'))
-    found = _planted(tmp_path, monkeypatch, "medchron/delivered", 1, "new_old", edit)
-    assert any(d.endswith(".fields.stray") for d in found), found
-    assert unexcused(found, allowed) != []
-    assert _section_rule(found, allowed) == [], "the old rule let this through; the test proves nothing"
-
-
-def test_a_host_that_records_its_ending_twice_fails(tmp_path, monkeypatch, real_lane_gate):
-    """(b) The deliver record sent twice: a longer wire and audit in a section
-    the reviewed list names, never excused."""
-    allowed = REVIEWED_DELIVERED
-    edit = ("medchron/lane.py", LANE_RECORD, LANE_RECORD + LANE_RECORD)
-    found = _planted(tmp_path, monkeypatch, "medchron/delivered", 1, "new_old", edit)
-    assert "1.wire" in found and "1.audit" in found, found
-    assert {"1.wire", "1.audit"} <= set(unexcused(found, allowed))
-    assert _section_rule(found, allowed) == [], "the old rule let this through; the test proves nothing"
-
-
-def test_a_wrong_state_word_after_the_restart_fails(tmp_path, monkeypatch, real_lane_gate):
-    """(c) After the restart the new host writes ``failed`` where the old one's
-    own restart leaves ``delivered``: a state word in a daemon section the
-    reviewed list names (``run_pending``), never excused."""
-    allowed = REVIEWED_RESUME_FAILED
-    # Written as the tick ends (its heartbeat), so nothing the tick does changes:
-    # only the state word the folder is left with.
-    hook = "    def poll_requests(self) -> None:\n"
-    flip = (
-        "    def heartbeat(self, *, running):\n"
-        "        super().heartbeat(running=running)\n"
-        "        for jd in sorted(self.jobs.iterdir()) if self.jobs.is_dir() else []:\n"
-        '            if self._daemon_state(jd.name).get("state") == "delivered":\n'
-        '                self._write_state(jd.name, state="failed")\n\n' + hook
-    )
-    found = _planted(tmp_path, monkeypatch, "medchron/resume_failed", 2, "old_new", ("medchron/lane.py", hook, flip))
-    assert any(d.endswith(".state") and ".daemon." in d for d in found), found
-    assert unexcused(found, allowed) != []
-    assert _section_rule(found, allowed) == [], "the old rule let this through; the test proves nothing"
 
 
 def test_an_entry_the_merge_base_carried_excuses_nothing():

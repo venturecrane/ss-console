@@ -173,11 +173,25 @@ def _load(path: Path) -> dict[str, Any]:
     return got if isinstance(got, dict) else {}
 
 
+#: The entry reader's record of a unit (``stages/entry_audit``, 2026-11-18): ``runs/<unit>/entry_read.json``.
+ENTRY_READ = "entry_read.json"
+
+
+def entry_read(slug_dir: Path, unit: str) -> dict[str, Any] | None:
+    """The unit's entry-read record, or None when it was never written."""
+    p = slug_dir / "runs" / unit / ENTRY_READ
+    if not p.is_file():
+        return None
+    try:
+        got = json.loads(p.read_text(encoding="utf-8"))
+    except ValueError:
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
 def reader_pages(slug_dir: Path, unit: str) -> set[tuple[int, int]]:
     """The pages the entry reader recorded an ``another_person`` finding on."""
-    from ..medchron.gates import claim_audit
-
-    rec = claim_audit.entry_read(slug_dir, unit) or {}
+    rec = entry_read(slug_dir, unit) or {}
     rows = rec.get("rows")
     out: set[tuple[int, int]] = set()
     for row in rows if isinstance(rows, list) else []:

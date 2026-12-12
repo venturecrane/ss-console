@@ -110,6 +110,9 @@ def _introduce(root: Path, tmp: Path, base: str) -> str:
     op = root / "operator"
     for rel in TEXT_RULES:
         _move(tmp / "aside" / rel, op / rel)
+    # An introduced set has no base to tell its own allowed entries from another change's, so the
+    # scratch PR carries its list empty, as the scratch base carries every other (``_empty_allowed_lists``).
+    _empty_allowed_lists(op / TEXT_RULES[0])
     good = (op / SYNTHETIC).read_text(encoding="utf-8")
     (op / SYNTHETIC).write_text(good.replace('"$1,234,567.89"', '"$1,234,567.80"', 1), encoding="utf-8")
     assert (op / SYNTHETIC).read_text(encoding="utf-8") != good

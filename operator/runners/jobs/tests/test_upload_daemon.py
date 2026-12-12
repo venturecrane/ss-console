@@ -11,13 +11,12 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-import yaml
 
 from jobs.medchron import config as config_mod, job as job_mod
 from jobs import daemon as daemon_mod, resume as resume_mod, wake_grace
 from jobs.proof import readback
 from jobs.daemon import BrokerError, memory_cap_mode, sticky_level
-from jobs.medchron.lane import MedchronLane
+from scripted_lane import ScriptedChronologyLane as MedchronLane
 from jobs.stages import upload
 from jobs.stages.base import StageRun
 from jobs_testkit import FIRM_CONFIG, FakeSeat
@@ -466,30 +465,6 @@ def _daemon(tmp_path: Path, script: str = OK_RUNNER, **kw) -> tuple[MedchronLane
 def _submit(d: MedchronLane, broker: FakeBroker, job_id: str) -> None:
     broker.rows[job_id] = {"state": "submitted"}
     (d.queue / f"{job_id}.json").write_text(json.dumps(_envelope(job_id)))
-
-
-def test_daemon_runs_the_oldest_job_reports_transitions_and_ticks(tmp_path):
-    d, broker = _daemon(tmp_path)
-    _submit(d, broker, "01B")
-    _submit(d, broker, "01A")
-    assert d.tick() == "delivered"
-    assert [(j, s) for j, s, _ in broker.records] == [("01A", "running"), ("01A", "delivered")]
-    fields = broker.records[-1][2]
-    assert (fields["documents"], fields["pages"], fields["cents"], fields["folder_id"]) == (40, 300, 1234, "folder-9")
-    assert fields["delivery"]["files"][0]["name"] == "A.docx"
-    job_yaml = (d.jobs / "01A" / "job.yaml").read_text()
-    assert "slug: example" in job_yaml and "allowance_remaining_documents: 100" in job_yaml and "data_root:" in job_yaml
-    # The envelope the child parses: a fresh per-job data_root, and the
-    # install root pointed at the run dir the entrypoint seeds with the
-    # classifier's controls and the ICD tables (a job's own data_root can
-    # never carry them, 2026-09-04).
-    job = job_mod.load(d.jobs / "01A")
-    assert job.data_root == d.jobs / "01A" / "data" and job.install_root == d.run_dir
-    hb = json.loads((d.run_dir / "heartbeat.json").read_text())
-    assert hb["memory_cap"] == "none" and hb["queued"] == 1 and (d.run_dir / "tick").exists()
-    assert not (d.run_dir / "child.pid").exists()
-    assert d.tick() == "delivered" and broker.records[-1][0] == "01B"
-    assert d.tick() is None
 
 
 def test_daemon_quarantines_an_envelope_without_a_ledger_row(tmp_path):
@@ -958,30 +933,6 @@ def test_daemon_heartbeat_is_world_readable(tmp_path):
     assert stat.S_IMODE((d.run_dir / "heartbeat.json").stat().st_mode) == 0o644
 
 
-def test_cli_json_stdout_is_only_the_verdict(job_dir, firm_config_path, pricing_path, capsys, monkeypatch):
-    # Live-caught 2026-08-31: the driver's default log=print interleaved [run]
-    # lines with the --json report and the daemon recorded a real refusal as
-    # "exited 4 without a verdict". With --json, stdout must parse whole.
-    from jobs.__main__ import main
-
-    monkeypatch.delenv("MEDCHRON_PIPELINE_DIR", raising=False)
-    code = main(
-        [
-            "run",
-            str(job_dir),
-            "--dry-run",
-            "--json",
-            "--firm-config",
-            str(firm_config_path),
-            "--pricing",
-            str(pricing_path),
-        ]
-    )
-    captured = capsys.readouterr()
-    outcomes = json.loads(captured.out)
-    assert code == 0 and isinstance(outcomes, list) and outcomes[0]["outcome"] == "dry_run"
-
-
 # ---- the deliver wake (ss#2616) -----------------------------------------------
 
 
@@ -1023,25 +974,6 @@ def _wake_daemon(tmp_path, gate_url, script=OK_RUNNER):
     d.wake_secret = "shh-wake"
     d.gate_url = gate_url
     return d, broker
-
-
-def test_a_delivered_job_wakes_the_agent_with_authored_fields_only(tmp_path):
-    gate = _FakeGate()
-    d, broker = _wake_daemon(tmp_path, gate.url)
-    _submit(d, broker, "01A")
-    assert d.tick() == "delivered"
-    d.tick()  # the wake dispatches on the next tick
-    gate.close()
-    assert len(gate.requests) == 1
-    req = gate.requests[0]
-    assert req["path"] == "/webhooks/handoff" and req["auth"] == "Bearer shh-wake"
-    task = req["body"]["task"]
-    assert req["body"]["handoff_id"] == "medchron-01A"
-    assert "DELIVER" in task and "2026-PI-102" in task and "folder-9" in task
-    assert "A.docx" not in task and "Alpha" not in task and "01/02/1980" not in task
-    assert (d._daemon_state("01A").get("wake") or {}).get("pending") is False
-    hb = json.loads((d.run_dir / "heartbeat.json").read_text())
-    assert hb["wakes_pending"] == 0 and hb["wakes_failed"] == 0
 
 
 def test_wake_failures_retry_then_write_the_loud_loss(tmp_path):
@@ -1199,31 +1131,6 @@ def test_a_runner_with_no_verdict_pages_smd_and_wakes_nothing(tmp_path):
 
 
 # ---- the month's state, read fresh per run (2026-09-09) -----------------------
-def test_every_run_reads_the_month_fresh_and_excludes_its_own_row(tmp_path):
-    """The envelope's copy of the month was true at submission and is stale the
-    moment any other job records cents, so the daemon re-reads before every run
-    and every resume. Its own row is excluded, or a resume would be metered
-    against the spend it already recorded."""
-    d, broker = _daemon(tmp_path)
-    _submit(d, broker, "01A")
-    assert d.tick() == "delivered"
-    first = yaml.safe_load((d.jobs / "01A" / "job.yaml").read_text())
-    assert first["allowance_remaining_pages"] == 40 and first["month_cents_used"] == 0
-    assert first["allowance_pages"] == 40 and first["month_pages_used"] == 0
-    assert first["allowance_month"] == "2026-09"
-    # Two reads per delivered job, both excluding its own row: the stamp before
-    # the run, and the delivery wake's SMD page-credit line (2026-10-29).
-    assert broker.allowance_calls == ["01A", "01A"]
-
-    broker.month.update(remaining=5, pages_used=35, cents_used=1234, used=35)
-    _submit(d, broker, "01B")
-    assert d.tick() == "delivered"
-    second = yaml.safe_load((d.jobs / "01B" / "job.yaml").read_text())
-    assert second["allowance_remaining_pages"] == 5 and second["month_cents_used"] == 1234
-    assert second["month_pages_used"] == 35
-    assert broker.allowance_calls == ["01A", "01A", "01B", "01B"]
-
-
 def test_a_job_defers_when_the_allowance_read_fails(tmp_path):
     """Deferred, not failed: the job stays claimed, nothing is recorded, and
     the next tick tries again."""
@@ -1235,20 +1142,6 @@ def test_a_job_defers_when_the_allowance_read_fails(tmp_path):
     assert broker.records == []
     broker.down = False
     assert d.tick() == "delivered"
-
-
-def test_a_job_defers_while_the_firm_config_does_not_validate(tmp_path):
-    """The rollout is safe in either order: customer.yaml and firm.yaml can
-    land minutes apart, and a job queued in between waits rather than failing.
-    Nothing is recorded, so the ledger carries no phantom transition."""
-    d, broker = _daemon(tmp_path, firm_config=str(tmp_path / "absent-firm.yaml"))
-    _submit(d, broker, "01A")
-    assert d.tick() == "deferred"
-    assert broker.records == [] and not (d.jobs / "01A" / "job.yaml").exists()
-    # The firm config lands; the same claimed job runs on the next tick.
-    d.firm_config = str(_firm_yaml(tmp_path))
-    assert d.tick() == "delivered"
-    assert [s for _, s, _ in broker.records] == ["running", "delivered"]
 
 
 LIMIT_HELD_RUNNER = """
@@ -1272,46 +1165,3 @@ def test_a_limit_hold_is_recorded_as_a_hold_and_never_prefixed_refused(tmp_path)
     assert fields["reason"].startswith("chronology_package_page_allowance_per_month: ")
     assert not fields["reason"].startswith("refused: ")
     assert "wake" not in d._daemon_state("01A")  # a held chronology tells the firm nothing
-
-
-def test_a_real_broker_envelope_round_trips_into_a_job_the_runner_parses(tmp_path):
-    """The W1/W2 wire contract, both halves in one test: an envelope in the
-    exact shape the broker's own submit() writes goes through the daemon and
-    out the other side as a Job the runner parses, with the page fields
-    intact. A rename on either side breaks this."""
-    d, broker = _daemon(tmp_path)
-    envelope = dict(BROKER_SUBMIT_ENVELOPE)
-    broker.rows["01Q"] = {"state": "submitted"}
-    (d.queue / "01Q.json").write_text(json.dumps(envelope))
-    assert d.claim_next() == "01Q"
-    jd = d._write_job("01Q")
-    job = job_mod.load(jd)
-    assert job.allowance_remaining_pages == 40 and job.allowance_remaining_documents == 40
-    assert job.month_cents_used == 0 and job.allowance_month == "2026-09"
-    assert job.matter_number == "2026-PI-102" and job.units[0].unit == "alpha"
-
-
-def test_an_update_job_names_the_delivered_jobs_on_its_matter_and_a_run_does_not(tmp_path):
-    """2026-10-25: the child's uid cannot list the jobs dir (0710 root:jobs),
-    so the daemon names the delivered jobs an update reuses reads from, newest
-    first, in job.yaml. A held job and another matter's job are never named."""
-    d, broker = _daemon(tmp_path)
-    for jid, state, matter, at in (
-        ("01M5BASE00000000000000000A", "delivered", "m-1", "2026-10-20T00:00:00Z"),
-        ("01M5BASE00000000000000000B", "delivered", "m-1", "2026-10-25T00:00:00Z"),
-        ("01M5BASE00000000000000000C", "held", "m-1", "2026-10-25T01:00:00Z"),
-        ("01M5BASE00000000000000000D", "delivered", "m-2", "2026-10-25T02:00:00Z"),
-    ):
-        jd = d.run_dir / "jobs" / jid
-        jd.mkdir(parents=True)
-        (jd / "daemon.json").write_text(json.dumps({"state": state, "finished_at": at}))
-        (jd / "job.yaml").write_text(f"slug: firm\nmatter:\n  id: {matter}\n")
-    for jid, update in (("01Q", {"into": "delivered_chronology"}), ("01R", None)):
-        extra = {"update": update, "selection": {"include_file_ids": ["d1"]}} if update else {}
-        envelope = dict(BROKER_SUBMIT_ENVELOPE, **extra)
-        broker.rows[jid] = {"state": "submitted"}
-        (d.queue / f"{jid}.json").write_text(json.dumps(envelope))
-        assert d.claim_next() == jid
-        job = job_mod.load(d._write_job(jid))
-        want = ["01M5BASE00000000000000000B", "01M5BASE00000000000000000A"] if update else []
-        assert job.prior_delivered == want

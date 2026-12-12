@@ -1,7 +1,8 @@
-"""CLI: `jobs run <job_dir> [--from STAGE] [--dry-run] [--firm-config PATH]
-[--pricing PATH] [--json]`, `jobs rehearse <job_dir> [--redo STAGE,...]
-[--firm-config PATH] [--pricing PATH] [--json]`, `jobs dag`,
-`jobs validate-config PATH`."""
+"""CLI: the jobs runner's commands (``jobs --help``): the litigation and
+negotiation runs, the library tools, ``jobs validate-config PATH`` and the
+tools SMD runs by hand. The chronology's old seat run (``jobs run``,
+``rehearse``, ``dag``, ``explain-date``, ``probe``) was removed 2026-12-12: the
+firm's workspace makes every chronology (packs/law_ca/chronology)."""
 
 from __future__ import annotations
 
@@ -10,42 +11,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from .medchron import config as config_mod, dag, driver as driver_mod, rehearsal
+from .medchron import config as config_mod
 from . import proof_mode, stop_request, verdict as verdict_mod
-
-
-def _cmd_run(args: argparse.Namespace) -> int:
-    try:
-        # Progress goes to stderr: with --json, stdout is the machine-read
-        # verdict and nothing else (the daemon parses it; live-caught
-        # 2026-08-31 when interleaved [run] lines made the report unreadable
-        # and a real refusal recorded as "exited 4 without a verdict").
-        # Routing our own lines away from stdout fixed the lines we emit and
-        # nothing else, so the verdict is also written to a file the daemon
-        # prefers (ss#2906, verdict.py) -- a library's banner on stdout can no
-        # longer cost a finished run its outcome.
-        d = driver_mod.Driver(
-            Path(args.job_dir),
-            firm_config=args.firm_config,
-            pricing=args.pricing,
-            dry_run=args.dry_run,
-            start=args.start,
-            redo=tuple(x.strip() for x in (getattr(args, "redo", "") or "").split(",") if x.strip()),
-            log=lambda m: print(m, file=sys.stderr),
-        )
-        outcomes = d.run()
-    except (driver_mod.DriverError, config_mod.ConfigError) as exc:
-        print(f"jobs: {exc}", file=sys.stderr)
-        return 2
-    except Exception as exc:  # noqa: BLE001 - the envelope or budget refused; the CLI prints a sentence, never a trace
-        print(f"jobs: {type(exc).__name__}: {exc}", file=sys.stderr)
-        return 2
-    # Only a real run writes the file. A rehearsal is handed the SAME job dir
-    # and must never leave a verdict there: the daemon would read it as the
-    # next attempt's outcome.
-    verdict_mod.write(Path(args.job_dir), driver_mod.to_json(outcomes))
-    print(driver_mod.to_json(outcomes) if args.json else driver_mod.report(outcomes))
-    return _exit_code(outcomes)
 
 
 def _report_of(job_dir: Path) -> str:
@@ -329,44 +296,6 @@ def _add_tools(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> No
     rewake.add(sub)
 
 
-def _exit_code(outcomes) -> int:
-    worst = {"delivered": 0, "dry_run": 0, "rehearsed": 0, "held": 3, "refused": 4, "failed": 1}
-    return max(worst.get(o.outcome, 1) for o in outcomes) if outcomes else 1
-
-
-def _cmd_rehearse(args: argparse.Namespace) -> int:
-    """Every $0 gate against a COPY of the job's workdir; nothing spent, nothing
-    real touched. The workdir path goes to stderr; the verdict is stdout."""
-    redo = tuple(x.strip() for x in (args.redo or "").split(",") if x.strip())
-    try:
-        _copy, outcomes = rehearsal.run(
-            Path(args.job_dir),
-            firm_config=args.firm_config,
-            pricing=args.pricing,
-            log=lambda m: print(m, file=sys.stderr),
-            redo=redo,
-        )
-    except (driver_mod.DriverError, config_mod.ConfigError, rehearsal.RehearsalError) as exc:
-        print(f"jobs: {exc}", file=sys.stderr)
-        return 2
-    except Exception as exc:  # noqa: BLE001 - same contract as run: a sentence, never a trace
-        print(f"jobs: {type(exc).__name__}: {exc}", file=sys.stderr)
-        return 2
-    print(driver_mod.to_json(outcomes) if args.json else driver_mod.report(outcomes))
-    return _exit_code(outcomes)
-
-
-def _cmd_dag(_args: argparse.Namespace) -> int:
-    problems = dag.validate_dag()
-    for s in dag.STAGES:
-        kind = "decide" if s.decision else ("paid" if s.paid else ("ext" if s.external else "free"))
-        print(f"{s.name:24s} {kind:6s} {s.scope:5s} {s.script}")
-    if problems:
-        print("\n".join(problems), file=sys.stderr)
-        return 1
-    return 0
-
-
 def _cmd_validate(args: argparse.Namespace) -> int:
     try:
         cfg = config_mod.load(args.path)
@@ -377,47 +306,10 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_explain_date(args: argparse.Namespace) -> int:
-    """Record why a billed date of service is not in the chronology, so a held
-    dos_check passes on resume. Internal only: nothing here reaches the firm."""
-    import datetime
-    import json
-    from pathlib import Path
-
-    from .medchron import dos_check, job as job_mod
-
-    try:
-        datetime.date.fromisoformat(args.date)
-    except ValueError:
-        print(f"jobs: {args.date!r} is not a date in YYYY-MM-DD form")
-        return 2
-    if not args.reason.strip():
-        print("a reason is required")
-        return 2
-    try:
-        job = job_mod.load(Path(args.job_dir))
-    except Exception as exc:  # noqa: BLE001 - the CLI prints a sentence, never a trace
-        print(f"jobs: {type(exc).__name__}: {exc}")
-        return 2
-    run = job.data_root / job.slug / "runs" / args.unit
-    if not run.is_dir():
-        print(f"no run directory {run}")
-        return 2
-    path = run / dos_check.EXPLAINED_FILE
-    rows = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
-    rows.append({"date": args.date, "reason": args.reason.strip()})
-    path.write_text(json.dumps(rows, indent=1) + "\n", encoding="utf-8")
-    print(f"recorded {args.date} in {path}")
-    return 0
-
-
 def _dispatch(args: argparse.Namespace) -> int:
-    """Run the chosen command. A job run (``run``) watches for the
-    daemon's Machine-stop checkpoint (``stop_request.py``) and exits 76 at it,
-    writing no verdict, so the job stays claimed and the next boot resumes it."""
-    if args.cmd == "run" and not getattr(args, "dry_run", False):
-        stop_request.arm(args.job_dir)
-    elif args.cmd in ("negotiate", "litigate"):
+    """Run the chosen command. A litigation or negotiation run watches for SMD's
+    job stop (``stop_request.py``) and exits 76 at it, writing no verdict."""
+    if args.cmd in ("negotiate", "litigate"):
         # No Machine-stop checkpoint in these runners (a seat restart drains
         # them as before); SMD's job stop still lands at their next model call.
         stop_request.arm_smd(args.job_dir)
@@ -483,22 +375,23 @@ def _add_litigate(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
 _LATER = {"add_help": False, "prefix_chars": "\x00"}
 
 
-#: Each command built when run: its help line and the module whose ``add_parser`` builds it.
+#: Each command built when run: its help line and the module whose ``add_parser`` builds it (named in full,
+#: so the lane fingerprint walk, ``bin/lib/lane_fingerprints.py``, resolves the import by its literal name).
 _LAZY = {
-    "firmbase": ("make a firm's base from one of its filed Word documents", "firmbase.cli"),
-    "library-setup": ("find the firm's own files to set up one kind from; reads only", "library_setup.cli"),
+    "firmbase": ("make a firm's base from one of its filed Word documents", "jobs.firmbase.cli"),
+    "library-setup": ("find the firm's own files to set up one kind from; reads only", "jobs.library_setup.cli"),
     "library-stock": (
         "make a firm's discovery, demand or chronology library file from its own papers",
-        "library_setup.stock",
+        "jobs.library_setup.stock",
     ),
-    "library-list": ("what the firm's Document Library holds for one kind; reads only", "library_setup.listing"),
+    "library-list": ("what the firm's Document Library holds for one kind; reads only", "jobs.library_setup.listing"),
 }
 
 
 def _cmd_later(args: argparse.Namespace) -> int:
     import importlib
 
-    add_parser = importlib.import_module(f"jobs.{_LAZY[args.cmd][1]}").add_parser
+    add_parser = importlib.import_module(_LAZY[args.cmd][1]).add_parser
     p, sub = _tree()
     real = argparse.ArgumentParser(prog="jobs").add_subparsers(dest="cmd", required=True)
     add_parser(real)
@@ -510,26 +403,6 @@ def _tree() -> tuple[argparse.ArgumentParser, "argparse._SubParsersAction[argpar
     """The argument tree and its subcommand action."""
     p = argparse.ArgumentParser(prog="jobs")
     sub = p.add_subparsers(dest="cmd", required=True)
-    r = sub.add_parser("run", help="run a job envelope through the DAG")
-    r.add_argument("job_dir")
-    r.add_argument("--from", dest="start", default=None, help="resume from this stage")
-    r.add_argument(
-        "--redo",
-        default="",
-        help="comma-separated stages to reopen before the walk; a resume names the stages the fix touched",
-    )
-    r.add_argument("--dry-run", action="store_true", help="author nothing, run nothing, report decisions and holds")
-    r.add_argument("--firm-config", default=None)
-    r.add_argument("--pricing", default=None)
-    r.add_argument("--json", action="store_true")
-    r.set_defaults(fn=_cmd_run)
-    rh = sub.add_parser("rehearse", help="run every $0 gate against a copy of the workdir; spend nothing")
-    rh.add_argument("job_dir")
-    rh.add_argument("--redo", default="", help="comma-separated $0 stages to reopen in the copy before the walk")
-    rh.add_argument("--firm-config", default=None)
-    rh.add_argument("--pricing", default=None)
-    rh.add_argument("--json", action="store_true")
-    rh.set_defaults(fn=_cmd_rehearse)
     _add_litigate(sub)
 
     # Built when run (``_cmd_later``): their parsers import the drafting lane's modules.
@@ -543,20 +416,9 @@ def _tree() -> tuple[argparse.ArgumentParser, "argparse._SubParsersAction[argpar
     ng.add_argument("--state-dir", default=None, help="the lane's persistent state dir (default: on the volume)")
     ng.set_defaults(fn=_cmd_negotiate)
     _add_tools(sub)
-    d = sub.add_parser("dag", help="print the stage order and validate it")
-    d.set_defaults(fn=_cmd_dag)
     v = sub.add_parser("validate-config", help="validate a firm config file")
     v.add_argument("path")
     v.set_defaults(fn=_cmd_validate)
-    pr = sub.add_parser("probe", help="run a registered gate's planted violation; exit 0 only when it is refused")
-    pr.add_argument("gate", choices=["claim_audit", "extractive", "cross_client", "provenance"])
-    pr.set_defaults(fn=lambda a: __import__("jobs.medchron.probes", fromlist=["run_probe"]).run_probe(a.gate))
-    ex = sub.add_parser("explain-date", help="record why a billed date of service is not in the chronology")
-    ex.add_argument("job_dir")
-    ex.add_argument("unit")
-    ex.add_argument("date", help="YYYY-MM-DD")
-    ex.add_argument("reason")
-    ex.set_defaults(fn=_cmd_explain_date)
     return p, sub
 
 

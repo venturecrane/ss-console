@@ -128,7 +128,8 @@ def _envelope() -> dict[str, Any]:
 def test_a_rollback_that_proves_the_lane_again_never_runs_a_taken_job(tmp_path, monkeypatch, real_lane_gate):
     """FALSIFIER for ``lane_proof.admits``' guard: the envelope is still in the queue
     (the workspace reads it there), the lane is proven again, and the seat never
-    claims it; other jobs on the proven lane still run."""
+    claims it, nor any other chronology: the seat has no chronology run since
+    2026-12-12 (``MedchronLane.RUNS_ON_SEAT``)."""
 
     def body(life: Life) -> tuple[list, str, list]:
         jid = _waiting(life)
@@ -141,7 +142,7 @@ def test_a_rollback_that_proves_the_lane_again_never_runs_a_taken_job(tmp_path, 
         return taken, life.client().status(jid)["state"], [r for r in life.run.launches.rows if r["job_id"] == other]
 
     taken, state, other = _scene(tmp_path, monkeypatch, body)
-    assert taken == [] and state == "running" and other
+    assert taken == [] and state == "running" and other == []
 
 
 def test_a_second_take_is_already_so_for_the_workspace_and_refused_for_another(tmp_path, monkeypatch, real_lane_gate):

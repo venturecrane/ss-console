@@ -47,11 +47,6 @@ TARGETS: tuple[tuple[str, str], ...] = (
     ("jobs.stages.review", "_as_date"),
     ("jobs.stages.review", "_date_forms"),
     ("jobs.stages.review", "heading_findings"),
-    ("jobs.stages.extract", "not_english"),
-    ("jobs.stages.extract", "glyph_junk"),
-    ("jobs.stages.extract", "thin"),
-    ("jobs.stages.extract", "garbled"),
-    ("jobs.stages.extract", "_ocr_tells"),
     ("jobs.litigation.extract", "garbled"),
     ("jobs.litigation.extract", "strip_rtf"),
     ("jobs.litigation.extract", "rtf_text"),
@@ -77,7 +72,7 @@ def modules() -> dict[str, Any]:
     from jobs.litigation import extract as litigation_extract
     from jobs.negotiation import text as negotiation_text
     from jobs.proof import checks, review as proof_review
-    from jobs.stages import extract as stages_extract, review as stages_review
+    from jobs.stages import review as stages_review
 
     got = {
         "jobs.proof.checks": checks,
@@ -86,7 +81,6 @@ def modules() -> dict[str, Any]:
         "jobs.demand.gapaudit": gapaudit,
         "jobs.demand.review": demand_review,
         "jobs.stages.review": stages_review,
-        "jobs.stages.extract": stages_extract,
         "jobs.litigation.extract": litigation_extract,
         "jobs.negotiation.text": negotiation_text,
         "jobs.wording": wording,

@@ -15,7 +15,7 @@
 # DELIBERATE: the family later took the consult after all, on 05/20/2026, 63
 # days after the last visit. That is the set's treatment gap over 45 days.
 #
-# How to read this file: operator/runners/jobs/jobs/medchron/sample/spec.py.
+# How to read this file: the generator that read it (jobs/medchron/sample/spec.py) was removed 2026-12-12; see docs/handbook/sample-medical-records.md.
 # Regenerate: docs/handbook/sample-medical-records.md.
 
 matter:
