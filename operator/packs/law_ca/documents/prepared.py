@@ -223,7 +223,8 @@ def cited(result: dict[str, Any]) -> dict[str, list[int]]:
     return out
 
 
-def _text_of(ctx: Ctx, prepared: dict[str, Any], file: str) -> dict[tuple[str, int], str]:
+def text_of(ctx: Ctx, prepared: dict[str, Any], file: str) -> dict[tuple[str, int], str]:
+    """One matter file's pages as prepared: (file, page) -> text; {} when the set holds no text for it."""
     ref = next((r for r in prepared.get("refs") or [] if r.get("name") == f"{TEXT}/{file}.txt"), None)
     if ref is None:
         return {}
@@ -243,7 +244,7 @@ def cited_reads(ctx: Ctx, prepared: dict[str, Any], result: dict[str, Any]) -> l
     out: list[KeptRef] = []
     for file, pages in cited(result).items():
         entry = known.get(file)
-        texts = _text_of(ctx, prepared, file)
+        texts = text_of(ctx, prepared, file)
         blocks, pictures = [], []
         for p in pages:
             if entry is None or not 1 <= p <= int(entry.get("pages") or 0):
@@ -270,6 +271,27 @@ CITES = (
     "statement whose pages are not cited, or do not say it, is sent back."
 )
 
+#: What every drafter is told about words that already exist (documents/fill.py): code types them, verbatim.
+MARKS = (
+    "Never type words that already exist. Where a paragraph restates a served request, write [[SERVED <n>]] in "
+    "its place (n as served; after its label if the label is in the same paragraph) and give the document "
+    '"served": {"file", "pages"} in result.json: code copies the request from the served paper verbatim. Where '
+    "a paragraph is the firm's own form text or phrase word for word (an objection, a definition, a closing), "
+    "write [[COPY <file> | <n>]], paragraph n of that base or example file as library.txt numbers it: code "
+    "copies it. Write yourself only the sentences that are new. A mark code cannot fill keeps the document from "
+    "being filed."
+)
+
+#: The paragraphs a [[COPY]] mark may name (documents/fill.py), laid out as library.txt.
+LIBRARY_LINE = (
+    '- library.txt: every paragraph of the firm\'s base and examples, numbered per file ("<file> | <n>: <words>").'
+)
+#: How a response restates each served request: a mark code fills, or (``fill_marks: off``) the drafter's copy.
+SERVED_MARKED = (
+    "its text written as the mark\n   [[SERVED <n>]] (code copies the served words in, verbatim; never type them)"
+)
+SERVED_TYPED = "with its text COPIED from the served\n   paper by a program (extract it, never retype it)"
+
 #: What every drafter is told of the matter in place of a raw folder (the briefs put it where matter/ was).
 DRAFT_INPUTS = f"""\
 - text/: the matter's files as text, one file per matter file (its name on the matter with .txt added),
@@ -279,7 +301,17 @@ DRAFT_INPUTS = f"""\
   papers, verbatim, by file and page.
 - tools/page.py: to see a page that is not in text/ (a picture), run it with python3 as HOW TO WORK HERE
   says: `python3 tools/page.py "<file>" <page>` prints the page's text or where its picture is.
+{LIBRARY_LINE}
+{MARKS}
 {CITES}"""
+
+
+def unmarked(brief: str) -> str:
+    """A drafter's brief for a firm whose switch says ``fill_marks: off`` (documents/levers.py): no marks and no
+    library.txt; a served request is copied by the drafter's own program, as before 2026-12-11."""
+    out = brief.replace(f"{LIBRARY_LINE}\n", "").replace(f"{MARKS}\n", "")
+    return out.replace(SERVED_MARKED, SERVED_TYPED)
+
 
 #: What every checker is told of the matter: only the cited pages.
 CHECK_INPUTS = """\

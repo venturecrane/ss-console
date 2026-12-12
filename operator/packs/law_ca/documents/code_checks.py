@@ -49,7 +49,8 @@ HOLD = (
     file_marks.CODE,
 )
 #: Visible text that is Word's markup, as python-docx would read it, once or twice escaped.
-MARKUP = ("<w:", "</w:", "&lt;w:", "&lt;/w:", "xml:space")
+#: And a mark code could not fill (documents/fill.py): [[SERVED n]] or [[COPY file | n]] left as words.
+MARKUP = ("<w:", "</w:", "&lt;w:", "&lt;/w:", "xml:space", "[[SERVED", "[[COPY")
 _RUN_TEXT = re.compile(r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>")
 
 #: Our own ids as the runner and the seat write them, as whole words. A hex or ULID word must mix letters and
@@ -65,7 +66,9 @@ ID_SAY = (
 )
 MARKUP_SAY = (
     "The document shows Word markup (text such as <w:t> or xml:space) as visible words. Build the Word file "
-    "with python-docx and put plain text in its paragraphs and table cells; never write the file's XML as text."
+    "with python-docx and put plain text in its paragraphs and table cells; never write the file's XML as text. "
+    "A [[SERVED n]] or [[COPY file | n]] mark shown is one code could not fill: name a request the served paper "
+    'has (and the document\'s "served" file and pages), or a paragraph library.txt lists.'
 )
 MARK_SAY = (
     "The Word file carries a mark of ours: {marks}. Build it with no mark of ours anywhere in it: never SMD, our "
