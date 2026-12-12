@@ -21,6 +21,8 @@
 #                        since it ended; before that it prints
 #                        "ASKED <job> <reason> <epoch it is due>".
 #   end <job> <attempt> done|held|pending|asked|continue <reason>
+#                        (a work-runner `held` on a machine kill, RERUN, with nothing filed and attempt 1
+#                        becomes `retry`: the next tick starts attempt 2 on the same job, not mailed)
 #                        (a hand-over's could-not, could_not:<code>, ends done: the seat has the row back,
 #                        paged, so it is never taken again)
 #                        record how an attempt ended (bin/ops-finisher-run,
@@ -149,6 +151,11 @@ USAGE_MAIL="${OPS_WORKRUNNER_USAGE_MAIL_SECONDS:-10800}"
 # claim whose attempt is still alive (tests/ops-finisher.test.ts pins the sum).
 GRACE=$((900 + 30 + 1200 + 60))
 MAX_ATTEMPTS=2
+# A work-runner run the Machine killed (crash_rc<N>: no ending at all, 137 a kill for memory) or its driver
+# stopped at its memory ceiling: not the job's fault. With nothing filed and an attempt left, it ends `retry`,
+# and the next tick runs the same job again from where its runner state stopped, never mailed (2026-12-12:
+# two of six real workspace jobs died this way on 12-09 and SMD finished both by hand).
+RERUN='^(crash_rc[0-9]{1,3}|workrunner_memory_ceiling)$'
 now="${OPS_FINISHER_NOW:-$(date +%s)}"
 # The chronology's kinds, and how many `continue` endings with the same progress marker hold it.
 CHRON='^(revise_)?medical_chronology$'
@@ -231,13 +238,17 @@ one_at_a_time() {
   echo "WAIT $1 $group $other"
 }
 
+# nothing_filed <job>: no filing begun in its work-runner home (seat_doorway.py writes filed.json before its
+# first filing), so running it again files nothing twice.
+nothing_filed() {
+  [ ! -e "$WR_HOME/$1/filed.json" ] && [ ! -e "$WR_HOME/$1/finish-filed.json" ] && [ ! -e "$WR_HOME/$1/delivered.json" ]
+}
+
 # restarted <job>: its run was lost to a Machine restart (started under another boot) before any filing.
 restarted() {
   local boot
   boot=$(field "$1" boot)
-  [ -n "$BOOT" ] && [ -n "$boot" ] && [ "$boot" != "$BOOT" ] \
-    && [ ! -e "$WR_HOME/$1/filed.json" ] && [ ! -e "$WR_HOME/$1/finish-filed.json" ] \
-    && [ ! -e "$WR_HOME/$1/delivered.json" ]
+  [ -n "$BOOT" ] && [ -n "$boot" ] && [ "$boot" != "$BOOT" ] && nothing_filed "$1"
 }
 
 # start_again <job> <kind> continue|resume|waiting: the same attempt run again, no attempt counted. The
@@ -408,6 +419,10 @@ cmd_end() {
     write "$job" 'del(.wait_code, .mailed, .mailed_at, .waiting_since) | .state = "continue" | .reason = $r | .ended_at = $t | .progress = $p | .stalls = $n' \
       --arg r "$reason" --argjson t "$now" --arg p "$mark" --argjson n "$stalls"
     echo "ENDED $job continue $reason"; return 0
+  fi
+  if [ "$ending" = held ] && [[ "$reason" =~ $RERUN ]] && [ "$(field "$job" mode)" = workrunner ] \
+    && [ "$attempt" -lt "$MAX_ATTEMPTS" ] && nothing_filed "$job"; then
+    ending=retry
   fi
   write "$job" 'del(.progress, .stalls, .wait_code, .mailed, .mailed_at, .waiting_since) | .state = $s | .reason = $r | .ended_at = $t | .reported = false' \
     --arg s "$ending" --arg r "$reason" --argjson t "$now"
