@@ -42,6 +42,7 @@ never made (the kind's plugin).
 from __future__ import annotations
 
 from packs.law_ca.discovery import exhibits
+from packs.law_ca.documents.prepared import CHECK_INPUTS, DRAFT_INPUTS
 
 #: The codes the checker is offered. Each is advice an attorney reviewing a first draft is given in the note.
 CHECKER_CODES = (
@@ -69,9 +70,9 @@ How to read: a Word file (.docx) with python3 and python-docx (`import docx; doc
 paragraphs and tables), or by unzipping its word/document.xml; a PDF with `pdftotext -layout <file> -`. Write
 only into your out folder."""
 
-#: The hand-over lists the matter's files it could not fetch in matter/ under this name (every drafting kind).
+#: The hand-over lists the matter's files it could not fetch under this name, given in text/ (every drafting kind).
 NOT_READ = (
-    'If matter/ holds "_files not read.txt", it lists files on the matter you were not given: do not state that '
+    'If text/ holds "_files not read.txt", it lists files on the matter you were not given: do not state that '
     'anything is absent from the file on their account, and name in "notes" any request or point that may turn '
     "on one of them."
 )
@@ -82,8 +83,8 @@ You are preparing first-draft responses to written discovery for a law firm, as 
 The firm's request, in the requester's own words: {ask}
 {answers}
 Your inputs folder holds:
-- matter/: every file on the matter (pleadings, discovery, correspondence, records; papers that came as email
-  attachments are there too). {not_read}
+{matter}
+  {not_read}
 - base/: the firm's own base document for discovery responses, from its Document Library. Build every
   document on it. Where base/ holds more than one, a file's name says whose it is: use the one named for
   the attorney responding in this matter, and the firm's when none is.
@@ -130,17 +131,18 @@ Do this:
    rules on exhibits say which document goes in which exhibit and what each is titled. Do NOT make exhibit
    PDFs: code copies the pages into each exhibit file and writes the exhibits' lines in the index. For each
    exhibit, list in result.json's "exhibits" the pages it holds, in the order it holds them: only pages you
-   have read, no blank pages, files named exactly as they are in matter/. Where the firm's rules put the
+   have read, no blank pages, files named exactly as index.json names them. Where the firm's rules put the
    index of exhibits (in a response or as its own Word file), write its heading "INDEX OF EXHIBITS" and one
    line under it; code writes the lines. Where you cannot make an exhibit from the matter's files, do not
    name it: leave that response highlighted for the attorney.
 7. Write result.json:
    {{"documents": [{{"file": "<file name>", "set_type": "<one of the four types, or index>", "set_number": <n>,
       "requests": ["<each request number as served, in order>"], "request_count": <n>,
+      "served": {{"file": "<the served paper it answers, as index.json names it>", "pages": [<its pages>]}},
       "highlighted": <count of highlighted answers>, "exhibits": ["<each exhibit letter it names>"]}}],
     "exhibits": [{{"exhibit": "<letter or number>", "title": "<title as the firm's rules give it>",
       "requests": ["<each request number that produces from it>"],
-      "documents": [{{"file": "<file name in matter/>", "pages": [<page numbers, in order>]}}]}}],
+      "documents": [{{"file": "<file name as index.json names it>", "pages": [<page numbers, in order>]}}]}}],
     "caption_differences": ["<each difference between the court caption and the practice record>"],
     "not_found": ["<anything you looked for and could not find>"],
     "notes": ["<anything the attorney should know about how the documents are laid out>"],
@@ -164,7 +166,7 @@ CHECK = """\
 You are checking draft discovery responses for a law firm, independently of whoever wrote them.
 
 Your inputs folder holds:
-- matter/: every file on the matter, including the discovery served on our client.
+{matter}
 - base/: the firm's base document for discovery responses (its caption and frame).
 - examples/: the firm's own finished responses ({examples}): the format and voice the draft must follow.
 - rules.txt: the firm's recorded rules for this work, numbered.
@@ -222,9 +224,12 @@ def draft(
         reading=READING,
         findings=found,
         examples=_named(examples),
+        matter=DRAFT_INPUTS,
     )
 
 
 def check(*, documents: list[dict[str, object]], examples: list[str] | None = None) -> str:
     named = "; ".join(f"{d.get('file')} ({d.get('set_type')}, set {d.get('set_number')})" for d in documents)
-    return CHECK.format(documents=named, reading=READING, codes=", ".join(CHECKER_CODES), examples=_named(examples))
+    return CHECK.format(
+        documents=named, reading=READING, codes=", ".join(CHECKER_CODES), examples=_named(examples), matter=CHECK_INPUTS
+    )

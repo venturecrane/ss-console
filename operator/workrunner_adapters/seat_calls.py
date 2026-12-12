@@ -76,6 +76,7 @@ from typing import Any
 from records_contract import file_marks
 
 from workrunner_adapters import firm_rules, library_choice
+from workrunner_adapters.drafting_levers import DraftingLeverOps
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_chron import CHRON_READS, ChronOps
 from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
@@ -101,7 +102,7 @@ SeatCall = Callable[[str, dict[str, Any]], dict[str, Any]]
 #: The ops that only read the seat, asked again READ_TRIES times READ_PAUSE_S apart when the connection fails (a
 #: first read failed once on the twin, 2026-12-06). A write (file, stop, deliver, ask) is asked once: it may have landed.
 READS = (
-    frozenset("envelope pull_files pull_matter library rules read_sha matter_attorney voice".split())
+    frozenset("envelope pull_files pull_matter library rules read_sha matter_attorney voice drafting_levers".split())
     | CHRON_READS
     | NEGOTIATION_READS
     | DEMAND_READS
@@ -150,7 +151,7 @@ def library_name(key: str, n: int, entry: dict[str, Any]) -> str:
     return f"example - {word(entry.get('set_type'), 'any set')} - {whose} - {n}.docx"
 
 
-class RealSeat(ChronOps, NegotiationOps, DemandOps, RecordsOps, NoteOps, VoiceOps, HandoverOps):
+class RealSeat(ChronOps, NegotiationOps, DemandOps, RecordsOps, NoteOps, VoiceOps, HandoverOps, DraftingLeverOps):
     """The seat, from a client workspace, as the ops user (its seat token in FLY_API_TOKEN)."""
 
     def __init__(
