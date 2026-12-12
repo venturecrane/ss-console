@@ -7,6 +7,7 @@
     python -m jobs.litigation.workspace_job inputs <job_id> --by workrunner [--with-state]   (read only)
     python -m jobs.litigation.workspace_job allowance <job_id> --by workrunner
     python -m jobs.litigation.workspace_job deliver <job_id> <verdict.json> --by workrunner
+    python -m jobs.litigation.workspace_job textcache <job_id> --by workrunner > store.tar.gz   (read only)
 
 Root only, on the seat, with the jobs venv's python. Each prints one JSON line and exits 0 (done), 4
 (already so: an idempotent repeat, nothing written), 2 (refused, nothing written) or 3 (a write failed
@@ -48,6 +49,7 @@ from typing import Any, Callable
 from .. import daemon as daemon_mod, litigation_lane, seat_config, verdict as verdict_mod
 from .. import workspace_take as wt
 from ..hand_delivery import Refused
+from ..matter import store as page_store
 from ..workspace_take import ALREADY, DONE, PARTWAY, PREFIX, REFUSED, STATE, Already
 
 #: The broker's waiting state for a litigation job (``litigation_ledger.STATES``).
@@ -73,6 +75,8 @@ BINDING = wt.Binding(
         litigation_lane.QUEUE_ENV,
         litigation_lane.INPUTS_ENV,
         litigation_lane.STATE_ENV,
+        litigation_lane.TEXTCACHE_ENV,
+        page_store.ENV,
     ),
 )
 
@@ -146,6 +150,23 @@ def inputs(d: Any, job_id: str, *, by: str, with_state: bool = False) -> dict[st
     return out
 
 
+def textcache(d: Any, job_id: str, *, by: str, out: Any) -> int:
+    """The lane's store of paid text (``textcache.cache_dir``, as the lane runs it) written to ``out`` as one
+    gzipped tar, so the workspace's first jobs do not pay again to read what the firm already paid for. Read
+    only; the workspace's own take only. Returns the number of files sent. Raises Refused."""
+    import tarfile
+
+    _taken(d, job_id, by)
+    root = Path(d.textcache_dir or "")
+    n = 0
+    with tarfile.open(fileobj=out, mode="w|gz") as tar:
+        for p in sorted(root.rglob("*")) if d.textcache_dir and root.is_dir() else []:
+            if p.is_file() and not p.is_symlink():
+                tar.add(p, arcname=p.relative_to(root).as_posix(), recursive=False)
+                n += 1
+    return n
+
+
 def allowance(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
     """The cycle's list allowance stops this list: held before anything is spent, as the seat's route holds
     it (SMD paged ``limit_held``, the firm told nothing). ``held`` None: the allowance does not stop it."""
@@ -184,12 +205,27 @@ def run(d: Any, act: Callable[[Any], Any]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap, verbs = wt.parser(
-        "jobs.litigation.workspace_job", (__doc__ or "").split("\n\n")[0], ("inputs", "allowance", "deliver")
+        "jobs.litigation.workspace_job",
+        (__doc__ or "").split("\n\n")[0],
+        ("inputs", "allowance", "deliver", "textcache"),
     )
     verbs["inputs"].add_argument("--with-state", action="store_true")
     verbs["deliver"].add_argument("verdict")
     a = ap.parse_args(argv)
     by = a.by.strip()
+    if a.verb == "textcache":  # the stream is the whole of stdout: no JSON line after it; the count on stderr
+        wt.daemon_env(BINDING)
+        try:
+            d = build()
+            if d is None:
+                raise Refused("this seat has no litigation lane running; nothing was sent")
+            print(
+                json.dumps({"ok": True, "files": textcache(d, a.job_id, by=by, out=sys.stdout.buffer)}), file=sys.stderr
+            )
+        except (Refused, ValueError, OSError) as exc:
+            print(json.dumps({"ok": False, "error": "refused", "why": str(exc)}), file=sys.stderr)
+            return REFUSED
+        return DONE
     acts = {
         **wt.acts(a, BINDING),
         "inputs": lambda d: inputs(d, a.job_id, by=by, with_state=bool(getattr(a, "with_state", False))),
@@ -223,6 +259,7 @@ __all__ = [
     "progress",
     "release",
     "take",
+    "textcache",
 ]
 
 

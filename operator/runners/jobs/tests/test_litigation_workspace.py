@@ -71,6 +71,9 @@ def seat(tmp_path):
     state = tmp_path / "state"
     (state / "m").mkdir(parents=True)
     (state / "m" / "prior.json").write_text('{"number": "EX-1"}')
+    tc = tmp_path / "textcache"
+    (tc / "pages" / "ab").mkdir(parents=True)
+    (tc / "pages" / "ab" / "1.json").write_text('{"text": "invented page"}')
     lane = LitigationLane(
         run_dir=run_dir,
         broker=LitigationBroker(_Client(broker)),
@@ -83,6 +86,7 @@ def seat(tmp_path):
         queue_dir=queue,
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         state_dir=str(state),
+        textcache_dir=str(tc),
     )
     return broker, lane, db
 

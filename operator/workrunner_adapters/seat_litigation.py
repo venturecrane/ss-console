@@ -7,6 +7,8 @@
 - ``litigation_inputs``: the same command's ``inputs``, root, read only: the job file the seat's own route
   would have written, the firm's litigation settings, whether the cycle's list allowance stops the list, and
   with ``with_state`` the lane's state;
+- ``litigation_textcache``: the lane's store of paid text, once per workspace, streamed to a file here, so
+  the first lists do not pay again to read what the firm already paid for;
 - ``litigation_allowance``: that stop recorded as the seat's route records it (held, SMD paged);
 - ``litigation_deliver``: the run's verdict handed to the lane's own report on the seat: the ending, SMD paged
   on a hold or a failure, the DELIVER wake that replies to the firm.
@@ -15,7 +17,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import shlex
+import subprocess
 from typing import Any
 
 from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, take_argv
@@ -30,7 +35,9 @@ LITIGATION = Lane(
     job_dir="{JOBS_RUN}/litigation-jobs/{job}/envelope.json",
 )
 #: The litigation ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
-LITIGATION_READS = frozenset({"litigation_envelope", "litigation_inputs"})
+LITIGATION_READS = frozenset({"litigation_envelope", "litigation_inputs", "litigation_textcache"})
+#: The longest the store of paid text may take to come over (once per workspace).
+TEXTCACHE_TIMEOUT_S = 3600
 
 
 class LitigationOps(TakeOps):
@@ -68,6 +75,23 @@ class LitigationOps(TakeOps):
         if done.returncode != DONE or not got.get("ok"):
             return {"ok": False, "error": f"allowance_{got.get('error') or done.returncode}"}
         return got
+
+    def op_litigation_textcache(self, job: str, dest: str) -> dict[str, Any]:
+        """The lane's store of paid text, as one gzipped tar, written to ``dest`` here (read only on the seat).
+        Streamed to the file, never held in memory: the store can run to hundreds of megabytes."""
+        argv = take_argv(self.layout, LITIGATION, "textcache", job)
+        command = "env -i PATH=/usr/bin:/bin " + shlex.join(argv)
+        with open(dest, "wb") as out:
+            done = subprocess.run(  # noqa: S603 - argv is fly and a fixed, quoted command line; no shell here
+                ["fly", "ssh", "console", "-a", self.app, "--pty=false", "-C", command],  # type: ignore[attr-defined]
+                stdout=out,
+                stderr=subprocess.PIPE,
+                timeout=TEXTCACHE_TIMEOUT_S,
+                check=False,
+            )
+        if done.returncode != DONE:
+            return {"ok": False, "error": f"textcache_{done.returncode}"}
+        return {"ok": True, "bytes": os.path.getsize(dest)}
 
     def op_litigation_deliver(self, job: str, verdict: dict[str, Any]) -> dict[str, Any]:
         path = f"/tmp/workrunner-litigation-verdict-{job}.json"

@@ -450,7 +450,8 @@ seat, and the workspace takes it from there like a request.
 - **A job.** The take, then the seat's inputs (`jobs.litigation.workspace_job inputs`): the job file the
   seat's route would have written (the slug, the month's spend and the firm's two caps), the firm's
   litigation settings, and the first time on this workspace the lane's state (each matter's last delivered
-  values), kept after that under `~/workrunner/litigation-data/`. A list past the cycle's allowance is held on
+  values) and its store of paid text (so the first lists do not pay again to read what the firm already
+  paid for), both kept after that under `~/workrunner/litigation-data/`. A list past the cycle's allowance is held on
   the seat as before (SMD paged, the firm told nothing), and nothing runs. Otherwise the job runs in a child
   with the firm's Smokeball read through the seat (`jobs/workspace_seat.py`, its folder and file writes run
   on the seat, which names the writer) and its model through the workspace's wrapper; a run the wall stops

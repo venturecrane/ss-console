@@ -65,6 +65,9 @@ class _SeatOps:
                 path = Path(self.lane.run_dir) / f"verdict-{job}.json"
                 path.write_text(json.dumps(args["verdict"]))
                 return wj.deliver(self.lane, job, str(path), by=by)
+            if op == "litigation_textcache":
+                with open(args["dest"], "wb") as out:
+                    return {"ok": True, "files": wj.textcache(self.lane, job, by=by, out=out)}
             if op == "measures":
                 return {"ok": True}
         except wj.Already as exc:
@@ -149,7 +152,7 @@ def test_an_unsupported_value_prints_not_in_file_and_the_list_is_delivered_by_th
     assert row["state"] == "delivered" and not row["reason"]
     st = lane._daemon_state(jid)
     assert st["wake"]["pending"] is True and "Outcome: delivered." in st["wake"]["task"]  # the reply to the firm
-    assert ops.calls[:3] == ["litigation_take", "litigation_inputs", "litigation_progress"]
+    assert ops.calls[:4] == ["litigation_take", "litigation_inputs", "litigation_textcache", "litigation_progress"]
     assert (home / ls.DELIVERED).is_file()
     # A second sitting of the same job delivers nothing twice.
     assert ls.run_litigation(jid, home=home, seat=ops, make_worker=lambda: None, cap_usd=30.0) == "already_delivered"
@@ -177,6 +180,8 @@ def test_the_lanes_state_comes_from_the_seat_once_and_is_kept_here_after(seat, t
     assert end == "delivered"
     sd = ls.state_dir(home)
     assert (sd / ls.SEEDED).is_file() and (sd / "m" / "prior.json").read_text() == '{"number": "EX-1"}'
+    tc = ls.textcache_dir(home)  # the seat's paid text came too, once, into the one store the child reads
+    assert (tc / ls.SEEDED).is_file() and (tc / "pages" / "ab" / "1.json").read_text() == '{"text": "invented page"}'
     # The next job on this workspace does not ask for it again.
     got = {}
     ops2 = _SeatOps(lane)
@@ -192,6 +197,27 @@ def test_the_lanes_state_comes_from_the_seat_once_and_is_kept_here_after(seat, t
     ls.run_litigation(jid2, home=tmp_path / "workrunner" / jid2, seat=spy, make_worker=lambda: None,
                       cap_usd=30.0, envelope=env2, run=run, deadline=__import__("time").monotonic() + 3600)  # fmt: skip
     assert got["litigation_inputs"]["with_state"] is False
+    assert "litigation_textcache" not in got  # nor the paid text
+
+
+def test_a_store_member_that_leaves_its_folder_or_is_a_link_is_never_written(tmp_path) -> None:
+    import tarfile
+
+    tar = tmp_path / "store.tar.gz"
+    with tarfile.open(tar, "w:gz") as t:
+        good = tmp_path / "good.json"
+        good.write_text("{}")
+        t.add(good, arcname="pages/aa/1.json")
+        link = tarfile.TarInfo("pages/aa/link")
+        link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+        t.addfile(link)
+    assert ls.unpack(tar, tmp_path / "store") == 1
+    assert not (tmp_path / "store" / "pages" / "aa" / "link").exists()
+    with tarfile.open(tar, "w:gz") as t:
+        t.add(good, arcname="../outside.json")
+    with pytest.raises(tarfile.TarError):
+        ls.unpack(tar, tmp_path / "store")
+    assert not (tmp_path / "outside.json").exists()
 
 
 def test_a_list_past_the_cycles_allowance_is_held_on_the_seat_before_anything_runs(seat, tmp_path, monkeypatch):

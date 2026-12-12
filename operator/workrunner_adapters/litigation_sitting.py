@@ -18,7 +18,9 @@ The sitting, in order:
    ``workrunner`` reason, so the seat's own route never runs it too);
 2. ``litigation_inputs``: the job file the seat's route would have written (the envelope, the slug, the
    month's spend and the firm's two caps), the firm's litigation settings, and the lane's state the first
-   time this workspace runs a litigation job (each matter's last delivered values; kept here after);
+   time this workspace runs a litigation job (each matter's last delivered values; kept here after), and
+   that first time too the seat's store of paid text (``litigation_textcache``), so the first lists here do
+   not pay again to read what the firm already paid for;
 3. a list the cycle's allowance stops is held on the seat as the seat's route held it
    (``litigation_allowance``: SMD paged, the firm told nothing): ``could_not:list_allowance``;
 4. the job run in a child, bounded by the sitting's wall: a run cut short goes on from its own staged state
@@ -35,8 +37,10 @@ from __future__ import annotations
 import base64
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tarfile
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -75,6 +79,53 @@ def state_dir(home: Path) -> Path:
     return data_root(home) / "litigation" / "state"
 
 
+def textcache_dir(home: Path) -> Path:
+    """The lane's store of paid text on this workspace: whole-file text and each page a model read, one home
+    for both, as the page store's setting makes it on the seat."""
+    return data_root(home) / "litigation" / "textcache"
+
+
+def unpack(tar: Path, root: Path) -> int:
+    """Each regular file of a gzipped tar written under ``root``, one by one: a member that is not a plain
+    file (a link, a device, a folder) is skipped, and one whose path leaves ``root`` is refused. The count."""
+    base, n = root.resolve(), 0
+    with tarfile.open(tar, "r:gz") as got:
+        for member in got:
+            if not member.isfile():
+                continue
+            dest = (root / member.name).resolve()
+            if base not in dest.parents:
+                raise tarfile.TarError(f"a file path leaves the store: {member.name!r}")
+            src = got.extractfile(member)
+            if src is None:
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with src, open(dest, "wb") as out:
+                shutil.copyfileobj(src, out)
+            n += 1
+    return n
+
+
+def seed_textcache(seat: SeatCall, home: Path, job_id: str) -> None:
+    """The seat's store of paid text laid here once (``litigation_textcache``), so the first lists here do not
+    pay again to read what the firm already paid for. A copy that fails is tried again next sitting; the job
+    runs either way (it then pays for what it reads, as a first run on the seat did)."""
+    tc = textcache_dir(home)
+    if (tc / SEEDED).is_file():
+        return
+    tc.mkdir(parents=True, exist_ok=True)
+    tar = data_root(home) / ".textcache-from-seat.tar.gz"
+    try:
+        if not seat("litigation_textcache", {"job": job_id, "dest": str(tar)}).get("ok"):
+            return
+        unpack(tar, tc)
+        write_whole(tc / SEEDED, json.dumps({"at": time.time()}))
+    except (OSError, tarfile.TarError):
+        return
+    finally:
+        tar.unlink(missing_ok=True)
+
+
 def lay_files(root: Path, files: dict[str, str]) -> None:
     """Each ``relative path -> base64`` under ``root``; a path that leaves ``root`` is refused."""
     root.mkdir(parents=True, exist_ok=True)
@@ -109,6 +160,7 @@ def child_env(home: Path, jd: Path, job_id: str, probe: str) -> dict[str, str]:
     route gave them (job_measures.child_env)."""
     from jobs import budget, job_measures, seat  # pyright: ignore[reportMissingImports] - the jobs runner
     from jobs.litigation import manifest  # pyright: ignore[reportMissingImports] - the jobs runner
+    from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
     from jobs.paid import session  # pyright: ignore[reportMissingImports] - the jobs runner
 
     del job_id  # the job file names it
@@ -119,6 +171,7 @@ def child_env(home: Path, jd: Path, job_id: str, probe: str) -> dict[str, str]:
         session.CLIENT_ENV: "wrapper",
         budget.PRICING_ENV: str(PRICING),
         manifest.DATA_ENV: str(data_root(home)),
+        page_store.ENV: str(textcache_dir(home)),  # the store of paid text, on as on every lane seat
         **job_measures.child_env(jd),
     }
 
@@ -210,6 +263,7 @@ def run_litigation(
         if held.get("held"):
             return "could_not:list_allowance"
     jd = lay_out(home, env, got)
+    seed_textcache(seat, home, job_id)
     seat("litigation_progress", {"job": job_id, "marker": f"running_{stages_done(jd)}"})
     if deadline is None:
         from workrunner_adapters.seat_job import DELIVER_MARGIN_S, STARTED, WALL_S
