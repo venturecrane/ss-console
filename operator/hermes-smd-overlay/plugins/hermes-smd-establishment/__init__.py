@@ -1380,8 +1380,8 @@ Reply keeping [ops {proposal_id}] in the subject, starting with one of:
   done, <what you did>     -- the same, with a line they will see
   no, <why not>            -- you are not making it, and your words are quoted
 
-You are asked once. If nobody answers within seven days the request lapses and
-{requester} is told that instead.
+You are asked once by email. The request stays open, and on the hourly triage,
+until it is answered.
 """
 
 _OPS_RECORDED_NOTE = (

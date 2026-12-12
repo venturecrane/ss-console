@@ -112,7 +112,7 @@ def test_a_clean_rule_is_still_quoted_in_full():
 def test_an_ops_letter_with_a_figure_passes_the_scan():
     send = _Capture()
     rule_dispatch.notify_ops_outcome(
-        kind="lapsed",
+        kind="declined",
         proposal_id="ef56ab78",
         text="Raise the monthly drafting cap to $500",
         requester="requester@example.com",

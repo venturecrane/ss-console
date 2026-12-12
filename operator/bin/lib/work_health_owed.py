@@ -124,6 +124,10 @@ _WHAT = {
         "Ours to record: a rule a firm person stated was read back twice with no plain yes at {at} ({detail}). They "
         "were told we'll do it that way from now on and are waiting on nothing. Request email {ref}."
     ),
+    "ops_request": (
+        "Yours to decide, asked at {at}: {detail}. Only SMD decides this (a change the Operator cannot make, "
+        "or spend past an allowance), and it stays open until decided. Request email {ref}."
+    ),
     "request_no_reply": (
         "A firm person's request had no reply and no job at {at}, 30 minutes or more after it arrived. "
         "Request email {ref}."
@@ -177,6 +181,12 @@ _TODO = {
         "attorney only with --notify, once the files are on the matter). Close it in "
         "work-health-closed.yaml (job: {owed}) if it is answered another way."
     ),
+    "ops_request": (
+        "Decide it: reply to its card (subject carries the [ops] tag) with done or no, and the firm is told "
+        "your answer. It closes by itself when that answer is recorded, or when SMD's note in its thread "
+        "answers it. If work delivered for the firm already answered it, close it in work-health-closed.yaml "
+        "(job: {owed}) and send the firm nothing."
+    ),
     "reply_not_fulfilled": (
         "Do what they asked and answer in that thread through the SMD note lane, then close it in "
         "work-health-closed.yaml (job: {owed})."
@@ -221,7 +231,9 @@ def owed_refs(open_owed: Optional[dict]) -> frozenset[str]:
     return frozenset(
         str(r.get("request_ref"))
         for r in rows
-        if isinstance(r, dict) and r.get("request_ref") and str(r.get("kind") or "") not in INTERNAL_KINDS
+        if isinstance(r, dict)
+        and r.get("request_ref")
+        and str(r.get("kind") or "") not in INTERNAL_KINDS | {"ops_request"}
     )
 
 

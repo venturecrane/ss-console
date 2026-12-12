@@ -103,6 +103,11 @@ KIND_NOT_FULFILLED = "reply_not_fulfilled"
 #: firm's workspace by the gateway's ticker. Only ever a hand-over row: off, nothing is written and the
 #: ticker sends SMD the alarm card as before.
 KIND_NO_REPLY = handover.KIND_NO_REPLY
+#: A firm person's operations request (``ops_request``) that SMD has not decided
+#: (``ops_owed.py``, 2026-12-12): open while the request is open, closed when it
+#: ends. It pages SMD and is listed by the triage until then, so an ask only SMD
+#: can decide never ends by the clock.
+KIND_OPS = "ops_request"
 #: SMD's own "record this rule" tasks (Captain, 2026-12-02). The firm person
 #: was given the one acknowledgment and is owed no further message, so these
 #: never page SMD as a person waiting: the heartbeat does not send their audit
@@ -124,6 +129,7 @@ _LANE = {
     KIND_RULE_UNRECORDED: "operator",
     KIND_NOT_FULFILLED: "operator",
     KIND_NO_REPLY: "operator",
+    KIND_OPS: "operator",
     # A stopped job's hand-over row pages on its own lane (``handover.JOB_KINDS``).
     **{kind: lane for lane, kind in handover.JOB_KINDS.items()},
     # Row g: a workspace recipe job's declared stop, handed over (``handover_return.open_stop``).
@@ -222,9 +228,14 @@ def record(
     detail: str,
     *,
     page: bool = True,
+    alert_detail: str | None = None,
     **fields: Any,
 ) -> bool:
     """Write the owed row and its audit row. True only when both landed; never raises.
+
+    ``alert_detail``: what the audit row carries instead of ``detail``, for a
+    row whose detail quotes the firm's own words (an operations request's line
+    for SMD): the owed row is read only by SMD's triage, the audit log is kept.
 
     A stop the hand-over admits, with its reason on (``handover.reason_for``), is written as a
     hand-over row; when the email already has one, nothing is written and True is answered (one row
@@ -276,7 +287,8 @@ def record(
         logger.exception("smd_owed: %s for %s could not be recorded", kind, request_ref[-16:])
         return False
     try:
-        row_id = append(alert_row(kind, owed_id, request_ref, detail)) if append is not None else None
+        alerted = detail if alert_detail is None else alert_detail
+        row_id = append(alert_row(kind, owed_id, request_ref, alerted)) if append is not None else None
     except Exception:  # not recorded means smd_told false, never a crash
         logger.exception("smd_owed: %s for %s could not be recorded", kind, request_ref[-16:])
         return False
@@ -541,7 +553,9 @@ def owe_not_fulfilled(
 
 
 def _open_for(db_path: str, request_ref: str) -> bool:
-    """An item already owes this email's ask. SMD's own rule tasks and an
+    """An item already owes this email's ask (an open operations request
+    does: the Operator's one reply to it is "Let me look into that", and SMD's
+    decision is that answer). SMD's own rule tasks and an
     install failure do not: they close when the rule is recorded or installs,
     and an ask beside the rule would then be owed nowhere (review 2026-12-02)."""
     try:
