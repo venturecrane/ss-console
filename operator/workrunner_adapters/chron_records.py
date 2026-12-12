@@ -456,7 +456,15 @@ class _Layout:
         self.seen[digest] = file_id
         shown = self.unique(name)
         self.files.append(
-            {"file": shown, "file_id": file_id, "page_count": len(pages), **(extra or {}), "pages": pages}
+            # sha256: the bytes' own, which the page store keys a page by (chron_page_store.py).
+            {
+                "file": shown,
+                "file_id": file_id,
+                "sha256": digest,
+                "page_count": len(pages),
+                **(extra or {}),
+                "pages": pages,
+            }  # fmt: skip
         )
         self.index[file_id or shown] = str(path)
         return len(pages)
