@@ -57,6 +57,7 @@ from packs.law_ca.documents import (
     briefs,
     chosen,
     code_checks,
+    fill,
     format_apply,
     format_check,
     format_strict,
@@ -340,6 +341,20 @@ class Job:
         """What every draft run reads: the kind's own (Spec.reads), else the library and the prepared set."""
         return self.spec.reads(ctx) if self.spec.reads is not None else [*_inputs(ctx), *prepared.reads(prep or {})]
 
+    def _marks(self, ctx: Ctx, prep: dict[str, Any] | None) -> bool:
+        """Whether code fills the marks (fill.py): on the prepared set, unless the firm's switch says
+        ``fill_marks: off`` (levers.py)."""
+        return prep is not None and levers.marks_on(ctx)
+
+    def _paragraphs(self, ctx: Ctx) -> dict[str, list[str]]:
+        """The firm's base and examples by file, paragraph by paragraph: what a [[COPY]] mark copies (fill.py)."""
+        try:
+            base = Path(str(ctx.read("firm_base", {"matter": ctx.inputs()["matter"]})["path"]))
+        except Exception:  # noqa: BLE001 - a refused read: no base paragraph is copied
+            base = None
+        folders = [f for f in (base, _examples_dir(ctx, self.spec)) if f is not None]
+        return fill.library_paragraphs(folders)
+
     def _prepared(self, ctx: Ctx, call_key: str) -> dict[str, Any] | None:
         """The job's prepared set (prepared.py): made by the first draft, carried in its result for every later
         run; None for a kind that reads its own (Spec.reads)."""
@@ -399,6 +414,10 @@ class Job:
         )  # whose voice (voice_note.py)
         prep = self._prepared(ctx, call_key)
         reads = self._reads(ctx, prep)
+        if self._marks(ctx, prep):  # the paragraphs a [[COPY]] mark may name, numbered as code will copy them
+            reads.append(dict(ctx.keep(fill.LIBRARY, fill.library_text(self._paragraphs(ctx)))))
+        elif prep is not None:  # the firm's switch fill_marks: off: the drafter types them, as before
+            brief = prepared.unmarked(brief)
         if findings:
             docs = ctx.result_of("draft")["documents"] if earlier is None else earlier
             reads += [_kept(doc, f"earlier/{doc['name']}") for doc in docs]
@@ -462,6 +481,9 @@ class Job:
         if less:
             return NeedHelp("shorter_than_held", tried=less)
         docs = [f for f in reply["files"] if f.get("name") in wanted]
+        # Code types what is already written (served requests, the firm's own words), unless the firm says off.
+        if prep is not None and self._marks(ctx, prep):
+            docs = fill.documents(ctx, docs, _listed(result), prep, self._paragraphs(ctx), lambda d: _readable(ctx, d))
         plan = self._plan(ctx)
         if plan:  # each document named for its line's party and role (documents/planned.py)
             result, docs = planned.rename(result, docs, plan, lambda d: _readable(ctx, d), ctx.keep)
