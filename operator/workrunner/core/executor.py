@@ -151,6 +151,7 @@ OPS: dict[str, Op] = {
     "saved": lambda rt, run, a: steps.ctx_saved(rt, run),
     "save": lambda rt, run, a: steps.ctx_save(rt, run, a["value"]),
     "model": lambda rt, run, a: spend.ctx_model(rt, run, str(a["call_key"]), dict(a["request"])),
+    "model_batch": lambda rt, run, a: spend.ctx_model_batch(rt, run, list(a["calls"])),
     "work": lambda rt, run, a: work.ctx_work(
         rt,
         run,

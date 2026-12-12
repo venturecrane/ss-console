@@ -14,6 +14,8 @@ job's matter only:
   step inserts into is the one the firm has at filing time; the new version is
   filed only while the matter still holds those bytes (seat_calls
   ``file_version``), so a change the firm makes in between is never overwritten.
+- ``model_route`` (any query): whether the kind's single-file runs are direct model calls on this workspace, and
+  the stages the firm batches (direct_model.py).
 - ``cut_pages`` ``{matter, file, pages}``: a PDF of just those pages; ``{matter, pieces: [{file, pages}]}``:
   pages of several files one after another (an exhibit of one provider's records).
 
@@ -58,9 +60,13 @@ class ChronDoorway(SeatDoorway):
         folder: str = "",
         chronology_id: str = "",
         tools: chron_records.PdfTools | None = None,
+        route: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(seat=seat, matter=matter, matter_id=matter_id, folders=folders, home=home, folder=folder)
         self.state_dir = state_dir
+        #: ``model_route``: whether the kind's single-file runs are direct calls here, and the stages the firm
+        #: batches (direct_model.py ``route``). None: agent sessions, as before.
+        self.route = route or {"direct": False, "batch": []}
         self.unit = unit
         #: An update's delivered chronology, by file id; "" for a new chronology.
         self.chronology_id = chronology_id
@@ -74,6 +80,8 @@ class ChronDoorway(SeatDoorway):
     # -- reads ------------------------------------------------------------------------------------
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
+        if target == "model_route":
+            return dict(self.route)  # about this workspace, not the matter
         if query.get("matter") != self.matter:
             raise KeyError(f"no read {target!r} for this job's matter")
         if target == "library":

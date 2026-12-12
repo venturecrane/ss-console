@@ -58,8 +58,17 @@ def parse_call_idem_key(key: str) -> tuple[int, int, str]:
     return int(job), int(generation), step
 
 
+def with_model(run: StepRun, request: dict[str, Any]) -> dict[str, Any]:
+    """The request with the step's declared model (kind.toml ``model``) when it names none: a request is hashed
+    as sent, model included, so changing a step's model never replays an answer another model gave."""
+    if "model" in request or run.step.model is None:
+        return request
+    return {**request, "model": run.step.model}
+
+
 def ctx_model(rt: Runtime, run: StepRun, call_key: str, request: dict[str, Any]) -> dict[str, Any]:
     """Ctx.model on the runner's side. Returns the reply in wire form."""
+    request = with_model(run, request)
     return paid_call(
         rt,
         run,
@@ -68,6 +77,61 @@ def ctx_model(rt: Runtime, run: StepRun, call_key: str, request: dict[str, Any])
         price=lambda: int(rt.ports.model.price(request)),
         call=lambda idem_key, price: rt.ports.model.call(idem_key, request),
     )
+
+
+def ctx_model_batch(rt: Runtime, run: StepRun, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ctx.model_batch on the runner's side: many model calls at once, each reserved, settled and replayed exactly
+    as one ``Ctx.model`` call with its key and request. A settled call replays; the others are reserved together
+    (the whole batch's price checked against the limits first, so a limit reserves none of them), then the port
+    answers them together when it can (``call_many``: a provider's half-price batch, which falls back to direct
+    calls itself) or one by one, and each is settled as it is kept. Returns each call's reply in wire form, in
+    the order given. Two calls with the same key in one batch are refused."""
+    asked = [(str(c["call_key"]), with_model(run, dict(c["request"]))) for c in calls]
+    if len({key for key, _ in asked}) != len(asked):
+        raise ValueError("a batch names one key twice")
+    out: list[dict[str, Any] | None] = [None] * len(asked)
+    todo: list[tuple[int, str, str, dict[str, Any], int]] = []
+    for i, (key, request) in enumerate(asked):
+        rhash = hashing.request_hash(request)
+        held = run.unsettled.pop(f"{key}:{rhash}", None)
+        if held is not None:  # a store fault left this reply unsettled: settle it, never call again
+            _settle(rt, run, int(held["call_id"]), int(held["price"]), ModelReply.from_wire(held["reply"]))
+            out[i] = held["reply"]
+            continue
+        row = _call_row(rt.store.conn, run, key, rhash)
+        if row is not None and row["settled"] is not None:
+            out[i] = json.loads(row["reply_json"])
+            continue
+        todo.append((i, key, rhash, request, int(rt.ports.model.price(request))))
+    if todo:
+        _batch_fits(rt, run, sum(t[4] for t in todo))
+        reserved = []
+        for i, key, rhash, request, price in todo:
+            call_id = _reserve(rt, run, key, rhash, price, _call_row(rt.store.conn, run, key, rhash), request)
+            reserved.append((i, key, rhash, call_id, price, call_idem_key(run, key, rhash), request))
+        crashpoint.hit("call_reserved", run.job_id)
+        pairs = [(r[5], r[6]) for r in reserved]
+        many = getattr(rt.ports.model, "call_many", None)
+        replies = list(many(pairs)) if many is not None else [rt.ports.model.call(k, q) for k, q in pairs]
+        crashpoint.hit("call_returned", run.job_id)
+        for (i, key, rhash, call_id, price, _idem, _q), reply in zip(reserved, replies, strict=True):
+            memo = f"{key}:{rhash}"
+            run.unsettled[memo] = {"call_id": call_id, "price": price, "reply": reply.to_wire()}
+        for (i, key, rhash, call_id, price, _idem, _q), reply in zip(reserved, replies, strict=True):
+            _settle(rt, run, call_id, price, reply)
+            del run.unsettled[f"{key}:{rhash}"]
+            out[i] = reply.to_wire()
+        crashpoint.hit("call_settled", run.job_id)
+    return [o if o is not None else {} for o in out]
+
+
+def _batch_fits(rt: Runtime, run: StepRun, total: int) -> None:
+    """Raise CostLimitReached when the whole batch's price does not fit, before any of it is reserved."""
+    with rt.store.tx() as conn:
+        limit = _limit_hit(conn, run.job_id, run.claim.generation, total)
+    if limit is not None:
+        run.limit_hit = limit
+        raise CostLimitReached(limit)
 
 
 def paid_call(

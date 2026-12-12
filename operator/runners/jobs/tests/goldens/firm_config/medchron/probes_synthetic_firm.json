@@ -462,16 +462,16 @@
     "levers.batch_stages :: wrong_type": {
       "problems": [
         "levers.batch_stages: expected list[str]",
-        "levers.batch_stages: `n` is not a batchable stage ['billing', 'compose', 'vision']",
-        "levers.batch_stages: `o` is not a batchable stage ['billing', 'compose', 'vision']",
-        "levers.batch_stages: `t` is not a batchable stage ['billing', 'compose', 'vision']",
-        "levers.batch_stages: `-` is not a batchable stage ['billing', 'compose', 'vision']",
-        "levers.batch_stages: `a` is not a batchable stage ['billing', 'compose', 'vision']",
-        "levers.batch_stages: `-` is not a batchable stage ['billing', 'compose', 'vision']",
-        "levers.batch_stages: `l` is not a batchable stage ['billing', 'compose', 'vision']",
-        "levers.batch_stages: `i` is not a batchable stage ['billing', 'compose', 'vision']",
-        "levers.batch_stages: `s` is not a batchable stage ['billing', 'compose', 'vision']",
-        "levers.batch_stages: `t` is not a batchable stage ['billing', 'compose', 'vision']"
+        "levers.batch_stages: `n` is not a batchable stage ['billing', 'compose', 'facts', 'vision', 'write']",
+        "levers.batch_stages: `o` is not a batchable stage ['billing', 'compose', 'facts', 'vision', 'write']",
+        "levers.batch_stages: `t` is not a batchable stage ['billing', 'compose', 'facts', 'vision', 'write']",
+        "levers.batch_stages: `-` is not a batchable stage ['billing', 'compose', 'facts', 'vision', 'write']",
+        "levers.batch_stages: `a` is not a batchable stage ['billing', 'compose', 'facts', 'vision', 'write']",
+        "levers.batch_stages: `-` is not a batchable stage ['billing', 'compose', 'facts', 'vision', 'write']",
+        "levers.batch_stages: `l` is not a batchable stage ['billing', 'compose', 'facts', 'vision', 'write']",
+        "levers.batch_stages: `i` is not a batchable stage ['billing', 'compose', 'facts', 'vision', 'write']",
+        "levers.batch_stages: `s` is not a batchable stage ['billing', 'compose', 'facts', 'vision', 'write']",
+        "levers.batch_stages: `t` is not a batchable stage ['billing', 'compose', 'facts', 'vision', 'write']"
       ]
     },
     "levers.cache :: blank": {

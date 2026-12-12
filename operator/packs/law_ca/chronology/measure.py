@@ -251,7 +251,7 @@ def measure_step(ctx: Ctx) -> Outcome:
     held, said = ctx.saved(), ctx.clearance()
     if isinstance(held, dict) and "judged" in held and said is not None:
         return _done(job, held, 0, checked_by=said or "cleared")  # checked by SMD: filed as the hold left it
-    runs = Runs(ctx, job["version"])
+    runs = Runs.of(ctx, ctx.result_of("pages"))
     texts = EP.of_result(job["checked"], job["hd"], job["names"])
     bar: dict[str, Any] = {}
     try:
