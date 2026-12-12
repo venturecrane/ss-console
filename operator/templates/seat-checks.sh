@@ -889,22 +889,9 @@ else
   check_note "marketing-firm-inputs-absent" "not a marketing seat; no advertising-gate registers are expected"
 fi
 
-# ---------- Step 14b: the four registered runner gates refuse their planted violations (ss#2614, ADR 0087) ----------
-# `jobs probe <gate>` builds a throwaway synthetic matter, plants exactly
-# the violation the registry names, runs the gate module the registry points
-# at, and prints REFUSED only when the gate held. $0 and offline. These back
-# the `enforced` status of the four medchron_* rows in runtime-controls.yaml
-# (probe_surface: prod-boot): the status is re-earned on every provision, not
-# asserted once. What makes these able to FAIL: neuter a gate module (return 0,
-# drop the planted check) and its probe prints UNEXPECTED_PASS, non-zero.
-# Gated on the same authored expectation as the firm-config checks above:
-# on a seat with no medchron authored the runner refuses every job, and the
-# pass-annotated skip is emitted by the firm-config branch.
-if [ "${MEDCHRON_AUTHORED}" = 1 ]; then
-  check "medchron-gate-claim-audit-refuses" "${SEAT_ROOT}${SMD_LAYOUT_JOBS_BIN} probe claim_audit | grep -q REFUSED"
-  check "medchron-gate-extractive-refuses" "${SEAT_ROOT}${SMD_LAYOUT_JOBS_BIN} probe extractive | grep -q REFUSED"
-  check "medchron-gate-cross-client-refuses" "${SEAT_ROOT}${SMD_LAYOUT_JOBS_BIN} probe cross_client | grep -q REFUSED"
-  check "medchron-gate-provenance-refuses" "${SEAT_ROOT}${SMD_LAYOUT_JOBS_BIN} probe provenance | grep -q REFUSED"
-fi
+# The four chronology runner-gate checks (`jobs probe <gate>`) were removed
+# 2026-12-12 with the seat's own chronology run: the firm's workspace makes every
+# chronology, and each control's live check is named on its row in
+# runtime-controls.yaml.
 
 }

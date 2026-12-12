@@ -16,10 +16,60 @@ from __future__ import annotations
 import itertools
 import json
 from pathlib import Path
+from typing import Any
 
-# The synthetic firm config lives in the package so the seat probes can run
-# without the firm's private tables (ss#2614); the tests reuse it verbatim.
-from jobs.medchron.probes import SYNTHETIC_FIRM as FIRM_CONFIG  # noqa: F401 - after the path shim; re-exported to test_decisions_driver, which imports it from here
+#: An invented firm config (it lived in jobs/medchron/probes.py, removed 2026-12-12 with the seat's chronology run).
+SYNTHETIC_FIRM: dict[str, Any] = {
+    "firm": {"slug": "example-firm", "display_name": "Example Firm"},
+    "selection": {
+        "exclude_folder_classes": [r"(?i)vendor chron", r"(?i)client correspondence", r"(?i)^photos$"],
+        "shared_folder_classes": [r"(?i)^emails"],
+        "root_pdfs": True,
+        "doc_extensions": [".pdf", ".docx", ".doc", ".tif", ".tiff", ".jpg", ".jpeg", ".png"],
+    },
+    "folders": {"status_suffix_regex": r"(?i)\s*[-]\s*(have|need)\b.*$"},
+    "providers": {
+        "aliases": [{"match": r"example clinic|ex clinic", "label": "Example Clinic"}],
+        "unresolved_label": "(unattributed)",
+    },
+    "coverage": {
+        "exclusions": [
+            {"match": r"(?i)retainer|fee agreement", "reason": "engagement document, not a chronology source"},
+            {"match": r"(?i)pay stub|salary", "reason": "wage-loss documentation, not a treatment record"},
+        ]
+    },
+    "billing": {"name_patterns": [r"(?i)\bbill", r"(?i)ledger", r"(?i)invoice"], "suspect_amount_cents": 50000000},
+    "nonrecord": {"page_classes": [{"name": "INDEX", "patterns": [r"this list is computer generated"]}]},
+    "units": {"exclude_name_patterns": [r"(?i)retainer"]},
+    "format": {"subsections": ["Medical Diagnoses", "All Other Information"], "font": "Calibri"},
+    "delivery": {
+        "folder_template": "MEDICAL CHRONOLOGY - {CLIENT} {MM-DD-YY} by Example Operator",
+        "chronology_name_template": "{CLIENT} - Medical Chronology {MM-DD-YY}.docx",
+        "worksheet_glob": "* - Medical Billing Worksheet *.docx",
+    },
+    "models": {
+        "tiers": {
+            "transcription": "claude-sonnet-5",
+            "mechanical": "claude-sonnet-5",
+            "composition": "claude-opus-5-5",
+            "audit": "claude-sonnet-5",
+            "judgment": "claude-opus-5-5",
+        }
+    },
+    "levers": {"batch_stages": [], "audit_mode": "image", "cache": True, "compose_max_tokens": 128000},
+    "chronology": {"treatment_gap_days": 45, "pre_incident_history": "include"},
+    # Invented posture, not any firm's: the cost controls exist here so the seat
+    # probes and the tests have a config that satisfies the closed key set.
+    "budget": {
+        "per_job_cap_usd": 150.0,
+        "usd_per_million_chars": 10.0,
+        "monthly_budget_usd": 500.0,
+        "usd_per_scanned_page": 0.03,
+        "usd_per_audit_claim": 0.06,
+    },
+    "pipeline": {},
+}
+FIRM_CONFIG = SYNTHETIC_FIRM
 
 PRICING = {
     "_meta": {

@@ -10,7 +10,7 @@
   "$firm-settings-loaders": "target 1 loader over declared keys. Non-test Python file under operator/runners/jobs/jobs/ declaring its own `*ConfigError` class and a module-level `load(`.",
   "paid-session-setups": 1,
   "$paid-session-setups": "target 1 paid-session kit. Non-test Python file under operator/runners/jobs/jobs/ constructing both `Doorway(` and `Limits(`.",
-  "model-id-literals": 9,
+  "model-id-literals": 8,
   "$model-id-literals": "target 1 home for model facts. Non-test Python file under operator/ with a quoted Claude model id (claude-opus-, claude-sonnet-, claude-haiku-, claude-fable-).",
   "word-to-text": 4,
   "$word-to-text": "target 1 Word reader. Non-test Python file under operator/ defining its own .docx-to-text function (a def named *docx_text* or *word_text*).",
@@ -44,6 +44,6 @@
   "$paid-page-store-writers": "target 1 (jobs/textcache.py) plus the connector. Non-test Python file under operator/runners/jobs/jobs/ or operator/connectors/ defining put_text, cache_put, put_page or put_pages.",
   "downloaders": 1,
   "$downloaders": "target 1 (jobs/matter/pull.py). Non-test Python file under operator/runners/jobs/jobs/ calling `seat.fetch(`.",
-  "file-name-display-joins": 16,
+  "file-name-display-joins": 11,
   "$file-name-display-joins": "target 1 display rule (de-doubled) plus the match keys. Line of a non-test Python file under operator/runners/jobs/jobs/ joining a `name` key or variable and an `ext` / `fileExtension` key with `}{` or `+`; one instance per line."
 }

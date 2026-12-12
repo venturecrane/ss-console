@@ -87,17 +87,6 @@ def test_a_file_edited_since_listing_is_taken_and_an_error_body_is_not(tmp_path:
     assert matter_pull.fetch_one(_Seat(NOSUCHKEY), "u", tmp_path / "c.pdf", 40)[1]["size_changed"]
 
 
-def test_the_chronology_download_records_the_edited_file(tmp_path: Path, sleeps: list[float]) -> None:
-    from types import SimpleNamespace
-
-    from jobs.stages import download
-
-    sr = SimpleNamespace(seat=_Seat(b"z" * 30), job=SimpleNamespace(matter_id="m"))
-    b = {"id": "a", "name": "A", "ext": ".pdf", "size": 20, "folderId": "f"}
-    rec = download._pull_one(sr, b, {"url": "u"}, {"f": "/MEDICAL"}, tmp_path, {})  # type: ignore[arg-type]
-    assert rec["ok"] and rec["size_got"] == 30 and rec["size_changed"] == {"listed": 20, "fetched": 30}
-
-
 @pytest.mark.parametrize(
     ("joined", "shown"),
     [
@@ -116,15 +105,6 @@ def test_one_display_rule(joined: str, shown: str) -> None:
 def test_the_display_rule_agrees_with_full_name_on_every_pulled_row() -> None:
     for row in (EMAILED, FILED, {"name": "Scan.PDF", "ext": ".PDF"}, {"name": "x.PDF", "ext": ".pdf"}):
         assert filing.shown(f"{row['name']}{row['ext']}") == filing.full_name(row)
-
-
-def test_a_hold_line_names_the_email_as_the_firm_sees_it() -> None:
-    from jobs.medchron import decisions
-    from jobs.stages import identity
-
-    hold = {"id": "msgatt-1", "name": "scan.pdf", "container": "Records.msg.msg"}
-    for named in (decisions._named, identity._named):
-        assert named(hold) == 'msgatt-1 "scan.pdf" attached to the email "Records.msg"'
 
 
 def test_the_two_files_that_collide_once_shown_stay_two_keys(tmp_path: Path) -> None:

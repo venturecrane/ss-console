@@ -72,34 +72,6 @@ def _stop_when_running(lane: Any, jid: str, *, by: str = "scott", why: str = "du
 
 
 @cut_t.LANES
-def test_a_child_with_no_checkpoint_is_terminated_and_recorded_stopped_by_smd(tmp_path, make, monkeypatch):
-    monkeypatch.setenv(smd_stop.GRACE_ENV, "0.5")
-    lane, client, submit, _skill = make(tmp_path)
-    jid = submit()
-    _spin(lane, tmp_path)
-    lane.stopping = lambda: False
-    t = _stop_when_running(lane, jid)
-    t0 = time.monotonic()
-    assert lane.tick() == "interrupted"
-    t.join()
-    assert time.monotonic() - t0 < 30  # terminated at the grace, not left to spin
-    recs = [(s, f) for j, s, f in client.records if j == jid]
-    assert recs[-1][0] == "failed"
-    assert [s for s, _f in recs].count("failed") == 1, "the sweep never records the running job"
-    assert recs[-1][1]["reason"] == "stopped_by_smd: by scott: duplicate job"
-    st = lane._daemon_state(jid)
-    assert st["state"] == smd_stop.STATE == "stopped_by_smd" and smd_stop.STATE in daemon_mod.TERMINAL
-    assert st["stopped_by"] == "scott" and st["stopped_why"] == "duplicate job"
-    assert not st.get("wake"), "no DELIVER turn: nothing reaches the client"
-    # never again: the next tick runs nothing and records nothing
-    n = len(client.records)
-    (lane.job_dir(jid) / "child-ran").unlink()
-    assert lane.tick() in (None, "paused")
-    assert len(client.records) == n and not (lane.job_dir(jid) / "child-ran").exists()
-    assert jid not in lane._in_progress()
-
-
-@cut_t.LANES
 def test_smd_stop_wins_over_a_machine_stop_landing_at_the_same_time(tmp_path, make, monkeypatch):
     monkeypatch.setenv(smd_stop.GRACE_ENV, "0.3")
     lane, client, submit, _skill = make(tmp_path)

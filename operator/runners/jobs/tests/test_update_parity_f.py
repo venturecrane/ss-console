@@ -22,7 +22,6 @@ import threading
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
 
 PROV = "Example Chiropractic"
 STATEMENT = (
@@ -58,33 +57,6 @@ def _matter(tmp_path: Path, pages: list[str]) -> SimpleNamespace:
 
 
 # ---- M1 -------------------------------------------------------------------------
-def test_a_logs_own_unnamed_itemized_statement_settles_its_handwritten_dates(tmp_path: Path) -> None:
-    from jobs.stages import update_collect as UC
-
-    sr = _matter(tmp_path, [STATEMENT, LOG_PAGE])
-    readings = ["01/07/2026", "01/14/2026", "01/04/2026", "01/18/2026", "02/04/2026", "02/10/2026"]
-    got, log = UC._settle_dates(sr, [_entry(r) for r in readings], [{"exhibit": 3, "id": "n3"}])  # type: ignore[arg-type]
-    verdict = {r["reading"]: (r["verdict"], r.get("date")) for r in log}
-    # The statement names no provider, yet it is the log's own document: its dates settle the readings.
-    assert verdict["01/07/2026"] == ("confirmed", "01/07/2026")
-    assert verdict["01/14/2026"] == ("confirmed", "01/14/2026")
-    assert verdict["02/04/2026"] == ("confirmed", "02/04/2026")
-    # One free statement date (02/11) and one unconfirmed reading in the gap after 02/04: re-dated.
-    assert verdict["02/10/2026"] == ("redated", "02/11/2026")
-    # 1/21 read as 01/04 and 1/28 read as 01/18: on the log the "1/4" row sits between the 1/14 and
-    # 1/18 rows, so the LEDGER'S ROW ORDER settles both (parity K): the two rows between the confirmed
-    # 1/14 and 2/4 rows take the two unread dates in order. Sorting the readings would have put 01/04
-    # before 01/07 and moved 01/18 onto 01/21, the other visit's date.
-    assert verdict["01/04/2026"] == ("redated", "01/21/2026") and verdict["01/18/2026"] == ("redated", "01/28/2026")
-    assert [e[:10] for e in got] == ["01/07/2026", "01/14/2026", "01/21/2026", "01/28/2026", "02/04/2026", "02/11/2026"]
-    # A statement's print and balance dates are never dates of service.
-    from jobs.medchron.update import handwritten as H
-
-    assert {d.isoformat() for d in H.service_dates([], PROV, [STATEMENT])} == {
-        "2026-01-07", "2026-01-14", "2026-01-21", "2026-01-28", "2026-02-04", "2026-02-11",
-    }  # fmt: skip
-
-
 def test_the_audit_of_a_handwritten_log_page_is_given_its_own_documents_statement() -> None:
     from jobs.medchron.audit.handwritten_evidence import Evidence, statements_for
     from jobs.medchron.audit.run import Round
@@ -189,26 +161,6 @@ def test_legend_codes_on_a_log_line_are_written_as_their_meanings() -> None:
     note = LG.audit_note('adjustment cervical and work status "L".', [LEGEND_PAGE])
     assert '"L"' in note and "legend on the page image" in note
     assert LG.audit_note("adjustment cervical and work status regular.", [LEGEND_PAGE]) == ""
-
-
-def test_update_collect_writes_legend_codes_before_the_audit_document(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from jobs.stages import update_collect as UC
-
-    sr = _matter(tmp_path, [STATEMENT, LEGEND_PAGE])
-    sr.cfg = None
-    sr.job = SimpleNamespace(incident_date="2025-12-01")
-    composed = [_entry("01/07/2026", 'The log records an adjustment marked "C," work status "R".')]
-    monkeypatch.setattr(UC.C, "composed", lambda rd: "")
-    monkeypatch.setattr(UC.C, "collect", lambda *a: (list(composed), {"kept": 1}))
-    monkeypatch.setattr(UC.B, "entries_of", lambda md: ("", []))
-    monkeypatch.setattr(UC.B, "exhibit_titles", lambda md: {})
-    monkeypatch.setattr(UC.P, "snap", lambda e, *a: (e, []))
-    monkeypatch.setattr(UC, "Canon", lambda cfg: None)
-    entries, rep = UC._shape(sr, "", tmp_path, [{"exhibit": 3, "id": "n3"}])  # type: ignore[arg-type]
-    assert "marked cervical, work status regular." in entries[0]
-    assert rep["legend_codes"] == [{"cites": ["3:2"], "expanded": ["C", "R"], "unclear": []}]
 
 
 def test_the_compose_prompt_asks_for_a_legends_meanings_never_bare_codes() -> None:

@@ -191,32 +191,6 @@ def _seed_raw(sd: Path, keys: list[str]) -> None:
     (sd / "raw_manifest.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
 
 
-def medchron(tmp: Path, mp: Any) -> dict[str, Any]:
-    from jobs.stages import extract as extract_stage, vision as vision_stage
-
-    rk.Sleeps(mp)
-    # Pages are read eight at once since 2026-11-19 (``vision.VISION_WORKERS``);
-    # one at a time keeps the send order this cell pins (``test_vision_pool``
-    # proves eight write what one writes). raising=False: the base tree has none.
-    mp.setattr(vision_stage, "VISION_WORKERS", 1, raising=False)
-    model = rk.Model()
-    sr = _stage_run(tmp / "mc", model, rk.Seat([], {}))
-    sd = sr.slug_dir
-    _seed_raw(sd, NO_MSG)
-    code_x = extract_stage.run(sr)
-    queue = json.loads((sd / "scan_queue.json").read_text(encoding="utf-8"))
-    code_v = vision_stage.run(sr)
-    names = rk.by_id()
-    files = {}
-    for r in _jsonl(sd / "extracted.jsonl"):
-        files[names[r["id"]]] = {"record": r, "text": rk.paged(_read(sd / "text" / f"{r['id']}.txt"))}
-    return rk.scrub(
-        {"exits": {"extract": code_x, "vision": code_v}, "files": files, "scan_queue": queue,
-         "ocr_results": _jsonl(sd / "ocr_results.jsonl"), "paid": model.record()},
-        tmp,
-    )  # fmt: skip
-
-
 # ---- demand / drafting --------------------------------------------------------------------
 def demand(tmp: Path, mp: Any) -> dict[str, Any]:
     from jobs.demand import preflight, transcribe
@@ -281,7 +255,6 @@ def _fake_msg(mp: Any) -> None:
 LANES = {
     "litigation": litigation,
     "negotiation": negotiation,
-    "medchron": medchron,
     "demand": demand,
 }
 

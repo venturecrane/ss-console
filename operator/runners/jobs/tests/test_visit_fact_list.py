@@ -360,23 +360,6 @@ def test_a_resume_reuses_every_chunk_answer(tmp_path: Path) -> None:
     assert (len(c.extracts), len(c.gaps), len(c.writes)) == calls
 
 
-def test_the_projection_counts_the_chunks_and_the_gap_pass() -> None:
-    from jobs.medchron import visit_price as VP
-
-    class Pricing:
-        def price_row(self, r: dict[str, Any]) -> float:
-            return (int(r.get("in") or 0) * 4 + int(r.get("out") or 0) * 20) / 1e6
-
-    def priced(levers: dict[str, Any]) -> float:
-        c = FirmConfig(Path("f"), {**cfg().data, "chronology": {"visits": "visit_first", "visit_writer": "fact_list"},
-                                   "levers": levers})  # fmt: skip
-        return VP.packets_usd([75_000], c, Pricing())
-
-    whole, chunked, gapped = priced({"visit_extract_pages": 0, "visit_gap_pass": False}), priced(
-        {"visit_gap_pass": False}), priced({})  # fmt: skip
-    assert whole < chunked < gapped, "three chunks carry three system prompts; the gap pass is one call a chunk"
-
-
 def test_a_row_carries_its_canonical_key_and_a_missing_or_unknown_field_reads_empty() -> None:
     from jobs.medchron.visits import fact_rows as FR
 

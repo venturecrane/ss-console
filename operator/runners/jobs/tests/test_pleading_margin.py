@@ -126,14 +126,12 @@ def _pleading_pdf(path: Path) -> Path:
     return path
 
 
-def test_both_extractors_write_the_answer_without_its_margin_numbers(tmp_path: Path) -> None:
+def test_the_extractor_writes_the_answer_without_its_margin_numbers(tmp_path: Path) -> None:
     from jobs.litigation import extract as lit
-    from jobs.stages import extract
 
     pdf = _pleading_pdf(tmp_path / "answer.pdf")
-    stage_text = "\n".join(t for _n, t in extract.pdf_text(pdf))
     lit_text, _scanned = lit.pdf_text(pdf, None)
-    for text in (stage_text, lit_text):
+    for text in (lit_text,):
         flat = _flat(text)
         assert all(q in flat for q in QUOTES), text
         assert "lease, 4 and" not in flat and "or 7 otherwise" not in flat

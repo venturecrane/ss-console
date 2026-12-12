@@ -100,7 +100,7 @@ def synthetic(tmp: Path) -> dict[str, Any]:
     from jobs.drafting.citations import Policy
     from jobs.litigation import extract as lit
     from jobs.negotiation import text as neg
-    from jobs.stages import extract as st_extract, review as st_review
+    from jobs.stages import review as st_review
 
     docx_path = _docx(tmp)
     docx_bytes = docx_path.read_bytes()
@@ -125,11 +125,6 @@ def synthetic(tmp: Path) -> dict[str, Any]:
         ("jobs.demand.gapaudit", "firm_words"),
         ("jobs.demand.review", "firm_banned"),
         ("jobs.demand.review", "malformed_markers"),
-        ("jobs.stages.extract", "not_english"),
-        ("jobs.stages.extract", "glyph_junk"),
-        ("jobs.stages.extract", "thin"),
-        ("jobs.stages.extract", "garbled"),
-        ("jobs.stages.extract", "_ocr_tells"),
         ("jobs.litigation.extract", "garbled"),
         ("jobs.wording", "fill"),
         ("jobs.wording", "subjects"),
@@ -170,11 +165,9 @@ def synthetic(tmp: Path) -> dict[str, Any]:
     calls["jobs.stages.review.docx_text(docx)"] = lambda: st_review.docx_text(docx_path)
     calls["jobs.stages.review.entries(docx)"] = lambda: st_review.entries(docx_path)
     calls["jobs.stages.review.entry_bodies(docx)"] = lambda: st_review.entry_bodies(docx_path)
-    calls["jobs.stages.extract.docx_text(docx)"] = lambda: st_extract.docx_text(docx_path)
     calls["jobs.demand.review.docx_text(docx)"] = lambda: demand_review.docx_text(docx_path)
     calls["jobs.litigation.extract.docx_text(docx)"] = lambda: lit.docx_text(docx_bytes)
     calls["jobs.negotiation.text.docx_text(docx)"] = lambda: neg.docx_text(docx_bytes)
-    calls["jobs.stages.extract.pdf_text(pdf)"] = lambda: st_extract.pdf_text(pdf_path)
     calls["jobs.litigation.extract.pdf_text(pdf)"] = lambda: lit.pdf_text(pdf, None)
     calls["jobs.negotiation.text.pdf_text(pdf)"] = lambda: neg.pdf_text(pdf, None)
     calls["jobs.litigation.extract.pdf_text(text-layer pdf)"] = lambda: lit.pdf_text(text_pdf, None)
