@@ -376,7 +376,7 @@ to move for:` had no cases that fit; and `cases_skipped` cases already had
        firm's Open or Pending matters fit this request. Nothing is needed from
        you."
      - For a staff reassignment (`Report: reassign.`), `smd_finishing` is: "The
-       cases have not all been moved yet. Nothing is needed from you; SMD is
+       cases have not all been moved yet. Nothing is needed from you; I'm
        finishing it, and the next message you get about this will say what was
        moved."
    - In every message, never ask the firm to resubmit, repeat, narrow, split or change
