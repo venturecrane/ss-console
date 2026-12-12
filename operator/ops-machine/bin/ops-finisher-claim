@@ -157,7 +157,7 @@ NEGOTIATION='^negotiation_offers$'
 # The hand-over's general kind (packs/general/kinds/as_asked), and every document kind beside it: each drafting
 # class and its revision (workrunner_adapters/seat_job.py KIND_OF), and as_asked.
 HANDOVER='^as_asked$'
-DOCUMENTS='^((revise_)?(discovery_response|discovery_set|mediation_brief|memo|depo_outline)|as_asked)$'
+DOCUMENTS='^((revise_)?(discovery_response|discovery_set|mediation_brief|memo|depo_outline|pleadings_chart|osc_response)|as_asked)$'
 # The kinds that run one claim at a time per workspace: "<group> <kind pattern>" per line, and the only place
 # a group is written. A kind matching no pattern runs beside anything.
 ONE_AT_A_TIME="chronology $CHRON
