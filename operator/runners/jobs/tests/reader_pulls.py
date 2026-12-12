@@ -10,7 +10,7 @@ directory (its manifest rows parsed, the downloaded bytes as their length).
 The sites, each called as its lane calls it: ``stages.download.run(sr)``,
 ``stages.msg.pull_containers``, ``stages.update_base._pull``,
 ``demand.pull.fetch_all``, ``litigation.fetch.fetch_matter``,
-``NegotiationRun._fetch``, ``ReviseRun._download`` and
+``ReviseRun._download`` and
 ``proof.readback.confirm_files``.
 
 Three files ride every scenario: ``a`` (a typed PDF), ``b`` (a scan), ``c`` (a
@@ -19,7 +19,6 @@ text note). The scenarios act on ``a`` or ``b`` as their names say.
 
 from __future__ import annotations
 
-import json
 import time
 from pathlib import Path
 from typing import Any, Callable
@@ -162,26 +161,6 @@ def litigation_fetch(tmp: Path, seat: rk.Seat, scenario: str) -> tuple[list[Any]
     return _twice(scenario, seat, lambda: fetch.fetch_matter(seat, MID, seat.docs, ids, data, lambda _m: None)), data
 
 
-def negotiation_fetch(tmp: Path, seat: rk.Seat, scenario: str) -> tuple[list[Any], Path]:
-    from reader_lanes import _pricing
-
-    from jobs.negotiation.run import NegotiationRun
-
-    jd = tmp / "neg-job"
-    (jd / "data").mkdir(parents=True)
-    job = {"kind": "negotiation", "job_id": "01KTJ0BX0000000000000000NG", "slug": "example",
-           "matter_statuses": ["Open"], "firm_words": ["example"], "per_job_cap_usd": 50.0,
-           "monthly_budget_usd": 100.0, "month_cents_used": 0}  # fmt: skip
-    (jd / "job.json").write_text(json.dumps(job), encoding="utf-8")
-    run = NegotiationRun(jd, state_dir=tmp / "neg-state", pricing=_pricing(tmp), seat_factory=lambda: seat,
-                         client=rk.Model(), log=lambda _m: None)  # fmt: skip
-
-    def once() -> list[Any]:
-        return [str(run._fetch(MID, dict(d))) for d in seat.docs]
-
-    return _twice(scenario, seat, once), run.data
-
-
 def revise_download(tmp: Path, seat: rk.Seat, scenario: str) -> tuple[list[Any], Path]:
     from types import SimpleNamespace
 
@@ -221,7 +200,6 @@ SITES: dict[str, Callable[[Path, rk.Seat, str], tuple[list[Any], Path]]] = {
     "update_base": update_base,
     "demand_pull": demand_pull,
     "litigation_fetch": litigation_fetch,
-    "negotiation_fetch": negotiation_fetch,
     "revise_download": revise_download,
     "readback": readback,
 }

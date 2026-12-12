@@ -447,33 +447,6 @@ def test_the_litigation_status_stops_before_filing_and_commits_no_state(tmp_path
     assert manifest.load_prior(tmp_path / "state", M1) is None  # the cursor did not advance
 
 
-@pytest.mark.parametrize("dry_verdict,expect", [("delivered", "dry_run"), ("failed", "failed")])
-def test_the_negotiation_watch_proves_through_its_dry_run(dry_verdict, expect, tmp_path, monkeypatch):
-    from jobs import __main__ as cli
-    from jobs.negotiation import dryrun, run as neg_run
-
-    seen = {}
-
-    class FakeDry:
-        def __init__(self, job_dir, *, state_dir, **kw):
-            seen["state"] = state_dir
-
-        def run(self):
-            return {"verdict": dry_verdict, "candidates": 3, "cents": 12}
-
-    def live(*a, **k):
-        raise AssertionError("the live negotiation run ran in a proof run")
-
-    monkeypatch.setattr(dryrun, "NegotiationDryRun", FakeDry)
-    monkeypatch.setattr(neg_run.NegotiationRun, "__init__", live)
-    monkeypatch.setenv(proof_mode.PROOF_ENV, "1")
-    (tmp_path / "job").mkdir()
-    cli._cmd_negotiate(argparse.Namespace(job_dir=str(tmp_path / "job"), state_dir=None, pricing=None))
-    v = json.loads((tmp_path / "job" / "verdict.json").read_text())
-    assert v["verdict"] == expect and v["cents"] == 12
-    assert seen["state"] == tmp_path / "job" / "state"  # a throwaway cursor inside the twin
-
-
 def test_a_caption_correction_is_not_written_in_a_proof_run(monkeypatch, tmp_path):
     from jobs.drafting import caption_fix
 

@@ -11,7 +11,7 @@ again is the store's reuse.
 
 The entry points are the contract a refactor keeps (the docstring of
 ``test_reader_goldens.py``): ``LitigationRun`` + ``_fetch`` / ``_extract``,
-``NegotiationRun._text``, the medchron ``StageRun`` stages ``extract.run`` /
+the medchron ``StageRun`` stages ``extract.run`` /
 ``vision.run``, and the demand lane's ``preflight.extract_one`` /
 ``transcribe.run``.
 """
@@ -125,32 +125,6 @@ def litigation(tmp: Path, mp: Any) -> dict[str, Any]:
         },
         tmp,
     )
-
-
-# ---- negotiation --------------------------------------------------------------------------
-def negotiation(tmp: Path, mp: Any) -> dict[str, Any]:
-    from jobs.negotiation.run import NegotiationRun
-
-    rk.Sleeps(mp)
-    _fake_msg(mp)
-    jd = tmp / "neg-job"
-    (jd / "data").mkdir(parents=True)
-    job = {"kind": "negotiation", "job_id": "01KTJ0BX0000000000000000NG", "slug": "example",
-           "matter_statuses": ["Open"], "firm_words": ["example"], "per_job_cap_usd": 50.0,
-           "monthly_budget_usd": 100.0, "month_cents_used": 0}  # fmt: skip
-    (jd / "job.json").write_text(json.dumps(job), encoding="utf-8")
-    docs, blobs = rk.listing(ALL)
-    seat, model = rk.Seat(docs, blobs), rk.Model()
-    run = NegotiationRun(jd, state_dir=tmp / "neg-state", pricing=_pricing(tmp), seat_factory=lambda: seat,
-                         client=model, log=lambda _m: None)  # fmt: skip
-    names = rk.by_id()
-    files: dict[str, Any] = {}
-    for d in docs:
-        try:
-            files[names[d["id"]]] = {"text": rk.paged(run._text(MID, d))}
-        except Exception as exc:  # noqa: BLE001 - the refusal IS the record: its class and message
-            files[names[d["id"]]] = {"raised": type(exc).__name__, "message": str(exc)[:300]}
-    return rk.scrub({"files": files, "paid": model.record(), "seat": seat.events}, tmp)
 
 
 # ---- medchron -----------------------------------------------------------------------------
@@ -280,7 +254,6 @@ def _fake_msg(mp: Any) -> None:
 
 LANES = {
     "litigation": litigation,
-    "negotiation": negotiation,
     "medchron": medchron,
     "demand": demand,
 }

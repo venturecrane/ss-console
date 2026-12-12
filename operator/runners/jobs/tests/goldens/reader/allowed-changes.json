@@ -1,5 +1,5 @@
 {
-  "_why": "Paths (dotted, list indexes as numbers) that may differ from the reader goldens, per cell (lanes/<lane>, pulls/<site>/<scenario>, connector/<mode>, names/<site>). Introduced by wave 5 PR A with nothing allowed: each later wave 5 PR names here exactly the paths its named change (S1-S3, P1, D1, K1) moves. The revision follows a moved or renamed file (2026-12-02, drafting/revise/versions.py): _same_file takes no folder and holds only a deleted file or one whose extension changed, so names/revise_same_file reads True for every shown name of the planned extension (cell.0, cell.1, cell.4). A filed revision read back as the storage service's error document is read again on a fresh link up to three times and then stops coded (drafting/revise/fetch_filed.py), never taken as the file: pulls/revise_download/storage_error_body. 2026-12-09 (chore/retire-casefile-lane, the Captain: removal, not migration): the case file manager lane (casefile) is retired from the job runner, broker, overlay and seat config, so every casefile golden, cell, row and list item goes, and every list that named it is one shorter.",
+  "_why": "Paths (dotted, list indexes as numbers) that may differ from the reader goldens, per cell (lanes/<lane>, pulls/<site>/<scenario>, connector/<mode>, names/<site>). Introduced by wave 5 PR A with nothing allowed: each later wave 5 PR names here exactly the paths its named change (S1-S3, P1, D1, K1) moves. The revision follows a moved or renamed file (2026-12-02, drafting/revise/versions.py): _same_file takes no folder and holds only a deleted file or one whose extension changed, so names/revise_same_file reads True for every shown name of the planned extension (cell.0, cell.1, cell.4). A filed revision read back as the storage service's error document is read again on a fresh link up to three times and then stops coded (drafting/revise/fetch_filed.py), never taken as the file: pulls/revise_download/storage_error_body. 2026-12-09 (chore/retire-casefile-lane, the Captain: removal, not migration): the case file manager lane (casefile) is retired from the job runner, broker, overlay and seat config, so every casefile golden, cell, row and list item goes, and every list that named it is one shorter. This change (2026-12-12, the seat's own negotiation run and the note lane removed): the seat runs no negotiation job and has no note lane (the firm's workspace runs the slot; the broker sends a note itself), so their cells, cases and goldens go (each named <file>).",
   "lanes/litigation": [],
   "lanes/medchron": [
     "cell.files.thin200.record.vision_pages",
@@ -50,7 +50,7 @@
     "env_stores.JOBS_TEXTCACHE_DIR.pages/.stats.json.medchron.misses",
     "env_stores.JOBS_TEXTCACHE_DIR.pages/<sha:thin200>/1e7699df11f7/2.json"
   ],
-  "lanes/negotiation": [],
+  "lanes/negotiation": ["<file>"],
   "connector/cached": [],
   "connector/mechanical": [],
   "connector/vision": [],
@@ -67,5 +67,18 @@
     "cell.seat",
     "cell.sleeps"
   ],
-  "lanes/casefile": ["<file>"]
+  "lanes/casefile": ["<file>"],
+  "names/negotiation_prompt": ["<file>"],
+  "pulls/negotiation_fetch/byte_duplicate": ["<file>"],
+  "pulls/negotiation_fetch/clean": ["<file>"],
+  "pulls/negotiation_fetch/duplicate_chain": ["<file>"],
+  "pulls/negotiation_fetch/http_403": ["<file>"],
+  "pulls/negotiation_fetch/http_404": ["<file>"],
+  "pulls/negotiation_fetch/http_429_then_ok": ["<file>"],
+  "pulls/negotiation_fetch/mint_fails_once": ["<file>"],
+  "pulls/negotiation_fetch/mint_fails_twice": ["<file>"],
+  "pulls/negotiation_fetch/resume": ["<file>"],
+  "pulls/negotiation_fetch/size_changed": ["<file>"],
+  "pulls/negotiation_fetch/size_mismatch_twice": ["<file>"],
+  "pulls/negotiation_fetch/storage_error_body": ["<file>"]
 }

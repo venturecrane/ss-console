@@ -1,4 +1,22 @@
 {
-  "_why": "Exact differences a restart onto the other version shows that no same-version golden can, keyed <cell file>@<restart after tick>@<old_new|new_old>; each must explain a difference in its own case (test_host_cross_version.py). Reviewed with the PR that adds them and cleared after it merges. 2026-11-17 (the lifecycle matrix PR): a chronology that ended while the broker was away is now recorded on a later tick, when the broker answers; rolled back to the old host after that, the old host's first-tick job list reads the row the new host recorded (delivered, its counts and folder) where the old host's own restart reads the row it never recorded (running).",
-  "medchron__broker_down_mid_run@2@new_old": []
+  "_why": "Exact differences a restart onto the other version shows that no same-version golden can, keyed <cell file>@<restart after tick>@<old_new|new_old>; each must explain a difference in its own case (test_host_cross_version.py). Reviewed with the PR that adds them and cleared after it merges. 2026-11-17 (the lifecycle matrix PR): a chronology that ended while the broker was away is now recorded on a later tick, when the broker answers; rolled back to the old host after that, the old host's first-tick job list reads the row the new host recorded (delivered, its counts and folder) where the old host's own restart reads the row it never recorded (running). 2026-12-12 (the seat's own negotiation run removed): the new host holds a proven negotiation slot for the workspace and never runs it; rolled back to the old host after the proof, the old host runs the slot (its child, cgroup, verdict and wake), which the new host never does: negotiation__lane_unproven@2@new_old.",
+  "medchron__broker_down_mid_run@2@new_old": [],
+  "negotiation__lane_unproven@2@new_old": [
+    "4.audit",
+    "4.cgroup.cgroup.controllers",
+    "4.cgroup.demand/cgroup.procs",
+    "4.cgroup.demand/memory.max",
+    "4.children",
+    "4.daemon.negotiation-jobs/<ULID1>.spend_checked",
+    "4.daemon.negotiation-jobs/<ULID1>.wake.outcome",
+    "4.daemon.negotiation-jobs/<ULID1>.wake.pending",
+    "4.daemon.negotiation-jobs/<ULID1>.wake.sent_at",
+    "4.daemon.negotiation-jobs/<ULID1>.wake.seq",
+    "4.daemon.negotiation-jobs/<ULID1>.wake_seq",
+    "4.readers.busy_probe.busy",
+    "4.readers.busy_probe.facts.lanes.0.running",
+    "4.readers.busy_probe.reasons",
+    "4.readers.fleet_facts_lane_counts.running",
+    "4.result"
+  ]
 }

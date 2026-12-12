@@ -221,31 +221,3 @@ def test_the_litigation_twin_reads_the_copied_state(tmp_path):
     t = proof_run.twin(lane, tmp_path / "run" / "x")
     assert t.state_dir == str(tmp_path / "run" / "x" / "state") and t.state_dir != lane.state_dir
     assert (Path(t.state_dir) / "matters" / "m.json").is_file()
-
-
-def test_the_negotiation_proof_cursor_starts_as_a_copy_of_the_lanes(tmp_path, monkeypatch):
-    import argparse
-
-    from jobs import __main__ as cli, proof_mode
-    from jobs.negotiation import dryrun, run as neg_run
-
-    lane_state = tmp_path / "twin-state"  # what the twin hands its child (a copy of the real cursor)
-    lane_state.mkdir()
-    (lane_state / "cursor.json").write_text('{"m": "2026-10-01"}')
-    seen = {}
-
-    class FakeDry:
-        def __init__(self, job_dir, *, state_dir, **kw):
-            seen["copied"] = (state_dir / "cursor.json").read_text()
-            (state_dir / "cursor.json").write_text("{}")  # the dry run moves its own copy
-
-        def run(self):
-            return {"verdict": "delivered", "cents": 0}
-
-    monkeypatch.setattr(dryrun, "NegotiationDryRun", FakeDry)
-    monkeypatch.setenv(neg_run.STATE_ENV, str(lane_state))
-    monkeypatch.setenv(proof_mode.PROOF_ENV, "1")
-    (tmp_path / "job").mkdir()
-    cli._cmd_negotiate(argparse.Namespace(job_dir=str(tmp_path / "job"), state_dir=None, pricing=None))
-    assert seen["copied"] == '{"m": "2026-10-01"}'
-    assert (lane_state / "cursor.json").read_text() == '{"m": "2026-10-01"}'  # nothing written back

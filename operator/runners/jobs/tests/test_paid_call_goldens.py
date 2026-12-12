@@ -348,12 +348,6 @@ def _litigation_cap(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
     t.test_the_cap_stops_the_run_inside_a_read(tmp)
 
 
-def _negotiation(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
-    import test_negotiation_proof as t
-
-    t.test_a_clean_offer_is_written_reviewed_and_proven(tmp, mp)
-
-
 def _medchron(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
     import test_decisions_driver as t
 
@@ -380,13 +374,11 @@ def _run_classes() -> dict[str, list[type]]:
     from jobs.drafting.run import DraftingRun
     from jobs.litigation.run import LitigationRun
     from jobs.medchron.driver import Driver
-    from jobs.negotiation.run import NegotiationRun
 
     return {
         "drafting": [DraftingRun],
         "litigation": [LitigationRun],
         "medchron": [Driver],
-        "negotiation": [NegotiationRun],
     }
 
 
@@ -397,7 +389,6 @@ CASES: dict[str, tuple[str, Callable[..., Any], bool]] = {
     "litigation_cap": ("litigation", _litigation_cap, False),
     "medchron": ("medchron", _medchron, False),
     "medchron_update": ("medchron", _medchron_update, False),
-    "negotiation": ("negotiation", _negotiation, True),
 }
 
 

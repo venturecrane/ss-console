@@ -37,7 +37,6 @@ _MOVES = "a whole-PDF reader of a firm's file; wave 5 PR R moves it onto jobs/ma
 SITES: dict[str, str] = {
     # ---- recorded by a reader cell -----------------------------------------------
     "text jobs/litigation/extract.py::pdf_text": "cell: lanes/litigation",
-    "text jobs/negotiation/text.py::pdf_text": "cell: lanes/negotiation",
     "text jobs/stages/extract.py::pdf_text": "cell: lanes/medchron",
     "text jobs/demand/preflight.py::_pdf_pages": "cell: lanes/demand",
     "fetch jobs/stages/download.py::run": "cell: pulls/medchron_download",
@@ -49,6 +48,10 @@ SITES: dict[str, str] = {
     # ---- exempt, each for its reason ---------------------------------------------
     "text jobs/litigation/extract.py::extract_cached": (
         "TextCache.get_text, the litigation store's own method by that name; it reads no PDF"
+    ),
+    "text jobs/negotiation/text.py::pdf_text": (
+        "the negotiation watch's document text for the firm's workspace (negotiation/doc_text.py); its reader "
+        "cell went with the seat's own negotiation run (2026-12-12)"
     ),
     "text jobs/drafting/compose.py::exemplar_text": _MOVES,
     "text jobs/medchron/gates/foreign_identity.py::pdf_text": _MOVES,

@@ -23,7 +23,6 @@ import pytest
 import test_demand_lane as demand_t
 import test_drafting_lane as drafting_t
 import test_litigation_lane as litigation_t
-import test_negotiation_lane as negotiation_t
 import test_upload_daemon as chron_t
 from jobs import daemon as daemon_mod, resume as resume_mod
 
@@ -43,7 +42,7 @@ if mode == 'caught':
 if mode == 'held':
     print(json.dumps([{"unit": "u", "outcome": "held", "stage": "render", "reason": "format_check: held", "dollars": 1.0}]))
     sys.exit(0)
-# The lanes whose runner writes ONE verdict object (negotiation, litigation).
+# The lanes whose runner writes ONE verdict object (litigation; the seat's negotiation run is removed).
 if mode == 'caught_dict':
     print(json.dumps({"verdict": "failed", "stage": "x", "reason": "unexpected: interrupted"}))
     sys.exit(1)
@@ -80,14 +79,6 @@ def _chronology(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
     return d, broker, submit, "medchron"
 
 
-def _negotiation(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
-    """A scheduled negotiation run (2026-10-15: one cut short by a deploy was
-    recorded failed and paged SMD for a lost wake)."""
-    lane, client = negotiation_t._lane(tmp_path, [])
-    lane._stop_test_dict = {"caught": "caught_dict", "real_end": ("delivered_dict", "delivered")}
-    return lane, client, lambda: negotiation_t.JOB, "negotiation-watch"
-
-
 def _litigation(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
     lane, client = litigation_t._lane(tmp_path)
     lane._stop_test_dict = {"caught": "caught_dict", "real_end": ("held_dict", "held")}
@@ -96,8 +87,8 @@ def _litigation(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
 
 LANES = pytest.mark.parametrize(
     "make",
-    [_demand, _drafting, _chronology, _negotiation, _litigation],
-    ids=["demand", "drafting", "chronology", "negotiation", "litigation"],
+    [_demand, _drafting, _chronology, _litigation],
+    ids=["demand", "drafting", "chronology", "litigation"],
 )
 
 
@@ -182,7 +173,7 @@ def test_a_real_ending_reached_before_the_stop_is_recorded(tmp_path, make):
     assert _states(client)[-1] == ending
 
 
-@pytest.mark.parametrize("make", [_negotiation, _litigation], ids=["negotiation", "litigation"])
+@pytest.mark.parametrize("make", [_litigation], ids=["litigation"])
 def test_a_paged_failure_reached_before_the_stop_is_recorded_not_rerun(tmp_path, make):
     """FALSIFIER (review of #3256): a ``failed`` carrying review_held: is the
     work's own ending and pages SMD; re-running it on the next boot would spend

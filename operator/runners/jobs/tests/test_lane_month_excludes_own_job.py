@@ -127,40 +127,6 @@ def _litigation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[i
     return lane, verbs, submit
 
 
-def _negotiation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[int], str]]:
-    from jobs.negotiation_lane import NegotiationBroker, NegotiationLane
-    from workspace_broker.negotiation_ledger import NegotiationLedger
-    from workspace_broker.negotiation_verbs import NegotiationVerbs
-
-    q = tmp_path / "run" / "negotiation-queue"
-    ledger = NegotiationLedger(str(tmp_path / "audit.db"), q)
-    verbs = NegotiationVerbs(ledger, customer_yaml=str(tmp_path / "customer.yaml"), audit_append=lambda row: "id")
-    lane = NegotiationLane(
-        **_common(tmp_path),
-        broker=NegotiationBroker(RootClient("negotiation_", verbs)),
-        queue_dir=q,
-        state_dir=str(tmp_path / "state"),
-    )
-
-    def submit(n: int) -> str:
-        return ledger.submit(
-            {
-                "trigger": "scheduled",
-                "requester": "admin@firm.example",
-                "message_ref": f"scheduled:2026-10-1{n}T08",
-                "request_text": "negotiation watch",
-                "matter_statuses": ["Open"],
-                "negotiation_design": "",
-                "firm_words": ["example"],
-                "seed_saved_before": "",
-                "per_job_cap_usd": 8,
-                "monthly_budget_usd": 25,
-            }
-        )
-
-    return lane, verbs, submit
-
-
 def _records(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[int], str]]:
     from jobs.records_lane import RecordsBroker, RecordsLane
     from workspace_broker.records_store import RecordsLedger
@@ -198,7 +164,7 @@ def _records(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[int]
     return lane, verbs, submit
 
 
-LANES = {"litigation": _litigation, "negotiation": _negotiation, "records": _records}
+LANES = {"litigation": _litigation, "records": _records}
 
 
 def _fail_with_spend(lane: Any, verbs: Any, submit: Callable[[int], str], n: int) -> str:

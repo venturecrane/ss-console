@@ -1,34 +1,28 @@
-"""The negotiation lane: a root daemon slot of its own, for the negotiation watch.
+"""The negotiation lane: the seat's half of the negotiation watch.
 
-The drafting lane's loop (it subclasses ``DraftingLane`` for the claim, the
-back-off and the cgroup join) with the negotiation swaps:
+The weekday slot is queued by the broker's ``negotiation_job_submit`` as
+``<queue>/<job_id>.json`` (``SMD_NEGOTIATION_QUEUE_DIR``). The seat runs no
+negotiation child (removed 2026-12-12): the firm's workspace takes the slot
+(``negotiation/workspace_job.py``) and enters the rows through
+``negotiation/enter_by_workspace.py``, which records the verdict here
+(``report``). This lane's loop is the drafting lane's (it subclasses
+``DraftingLane``) and does three things:
 
-* its own queue (``SMD_NEGOTIATION_QUEUE_DIR``, written by the broker's
-  ``negotiation_job_submit`` as ``<queue>/<job_id>.json``), job dirs
-  ``<run_dir>/negotiation-jobs``, tick ``<run_dir>/negotiation-tick``, child pid
-  ``<run_dir>/negotiation-child.pid``;
-* the broker's NEGOTIATION verbs: ``negotiation_job_status`` (with no job id,
-  the root view's ``month_cents``) and ``negotiation_job_record``;
-* its child: ``jobs negotiate <job_dir>``, with the lane's state dir on the
-  env and ``job.json`` stamped fresh before every run with the slug and the
-  month's negotiation spend (the caps, statuses and the firm's authored
-  negotiation design ride the broker's envelope);
-* its wakes: ONE PER NEW OFFER. The broker turns each notice the job reported
-  into a row with its own id (``negotiation_job_record`` answers with them),
-  and each gets its own completion wake, "... for negotiation job <notice id>",
-  so the skill's DELIVER mode sends exactly one email per offer through the
-  verified binding. A notice's wake rides a terminal job dir of its own, so the
-  daemon's at-most-once wake dispatch and its retention apply unchanged. A job
-  that FAILED wakes once on its own id (the skill raises SMD's shortfall alert
-  and tells the firm nothing); a delivered job with no new offer wakes nobody.
-
-Memory: the child joins the DEMAND lane's memory cgroup and waits while any
-other lane's child is live, so the Machine's caps do not grow by a slot.
+* holds each queued slot with the lane-proof note the workspace's pickup reads
+  (``lane_proof.admits``); it never claims one (``SEAT_RUNS``);
+* sends the wakes ``report`` leaves: ONE PER NEW OFFER. The broker turns each
+  notice into a row with its own id (``negotiation_job_record`` answers with
+  them), and each gets its own completion wake, "... for negotiation job
+  <notice id>", so the skill's DELIVER mode sends exactly one email per offer
+  through the verified binding. A notice's wake rides a terminal job dir of its
+  own, so the daemon's at-most-once wake dispatch and its retention apply
+  unchanged. A FAILED job wakes once on its own id (the skill raises SMD's
+  shortfall alert and tells the firm nothing);
+* beats (``negotiation-tick``).
 """
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import re
@@ -37,10 +31,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from . import job_lanes, spend, verdict as verdict_mod
+from . import job_lanes, spend
 from .broker_client import BrokerClient, BrokerError
 from .daemon import RUNNER_BIN, Daemon
 from .matter import store as page_store_mod
+from .negotiation import state as state_mod
 from .proof import watch as proof_watch
 from .skill_load import load_line
 from .drafting_lane import DraftingLane
@@ -94,6 +89,9 @@ class NegotiationBroker:
 
 
 def negotiation_runner_cmd() -> list[str]:
+    """The lane's child command as the release fingerprint reads it (``bin/lib/lane_fingerprints.py``: the
+    lanes with a child pid file name their subcommand here). The seat runs no negotiation child since
+    2026-12-12 (``SEAT_RUNS``), so nothing starts it and ``build_lane`` passes no command."""
     privs = ["setpriv", "--reuid=jobs", "--regid=jobs", "--init-groups", "--no-new-privs"]
     return [*privs, "nice", "-n", "10", RUNNER_BIN, "negotiate"]
 
@@ -122,46 +120,14 @@ class NegotiationLane(DraftingLane):
     LANE = "negotiation"
     #: Not paused for a release: its runner keeps no Machine-stop checkpoint.
     DRAINS_FOR_RELEASE = False
+    #: The seat runs no negotiation job itself: a queued slot is only ever held for the workspace.
+    SEAT_RUNS = False
     HEARTBEAT = "negotiation-heartbeat"
     LOGGER = "jobs.negotiation"
     DRAFTING_STEPS = False
     ONE_VERDICT = ("delivered", "failed")
     BUSY_RETRY_SECONDS = BUSY_RETRY_SECONDS
     BUSY_PIDS = BUSY_PIDS
-
-    def _write_job(self, job_id: str) -> Path:
-        jd = self.job_dir(job_id)
-        env = json.loads((jd / "envelope.json").read_text(encoding="utf-8"))
-        doc = {
-            **env,
-            "job_id": job_id,
-            "kind": "negotiation",
-            "slug": self.customer_slug,
-            "month_cents_used": self.broker.month_cents(job_id),
-        }
-        (jd / "data").mkdir(exist_ok=True)
-        (jd / "job.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
-        self._chown_child(jd)
-        return jd
-
-    def _inputs_error(self) -> Exception | None:
-        return None  # the negotiation lane loads no firm inputs before it runs
-
-    def _lane_env(self, job_id: str) -> dict[str, str]:
-        out = page_store_mod.child_env()
-        if self.state_dir:
-            out[STATE_ENV] = str(self.state_dir)
-        return out
-
-    def _report(self, job_id: str, code: int, out: str) -> str:
-        v = verdict_mod.one(self.job_dir(job_id), out, self.ONE_VERDICT)
-        if v is None:
-            v = {
-                "verdict": "failed",
-                "stage": None,
-                "reason": f"no_verdict: the runner exited {code} without a verdict",
-            }
-        return report(self, job_id, v)
 
     def _notice_wake(self, notice_id: str) -> None:
         """A terminal job dir carrying only the notice's pending wake, written once: a repeated record of
@@ -226,12 +192,10 @@ def build_lane(d: Daemon) -> NegotiationLane | None:
     if not raw:
         logger.info("no %s; the negotiation lane is not started", QUEUE_ENV)
         return None
-    from .negotiation.run import default_state_dir
-
     return NegotiationLane(
         run_dir=d.run_dir,
         broker=NegotiationBroker(d.broker.client if hasattr(d.broker, "client") else d.broker),
-        runner_cmd=negotiation_runner_cmd(),
+        runner_cmd=[],
         customer_slug=d.customer_slug,
         sticky_db=d.sticky_db,
         cgroup_root=d.cgroup_root,
@@ -240,7 +204,7 @@ def build_lane(d: Daemon) -> NegotiationLane | None:
         held_wipe_hours=d.held_wipe_hours,
         child_uid=d.child_uid,
         queue_dir=Path(raw),
-        state_dir=os.environ.get(STATE_ENV) or str(default_state_dir()),
+        state_dir=os.environ.get(STATE_ENV) or str(state_mod.state_dir()),
     )
 
 
