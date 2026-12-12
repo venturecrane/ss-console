@@ -250,6 +250,10 @@ revoked:
     why: >-
       Closed 2026-12-11 on the Captain's order: demand letters run on the work runner in the firm's workspace (#4538), checked before filing with a miss held for SMD; the seat's older demand route must not also take them.
     taken_by: workrunner
+  - key: matter-records
+    why: >-
+      Closed 2026-12-11 on the Captain's order ("why would i be involved. the goal is for the operator to operate independantly."): a colleague's request for documents from a matter's file runs on the work runner in the firm's workspace (#4552) and is sent with no SMD read first (matter_file_delivery.review_first: 0); the seat's older records route must not also take it.
+    taken_by: workrunner
 
 # The seat hands the request to the firm's workspace for these stops (docs/plans/job-runner/workspace-handoff.md); switched on 2026-12-11.
 handover_reasons:
