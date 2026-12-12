@@ -13,7 +13,13 @@
         "enabled_kinds": []
       },
       "handover": {
-        "reasons": ["change_to_filed", "could_not_reply", "unfamiliar_request", "job_stopped"]
+        "reasons": [
+          "change_to_filed",
+          "could_not_reply",
+          "unfamiliar_request",
+          "job_stopped",
+          "no_reply"
+        ]
       },
       "workrunner": {
         "enabled_kinds": [

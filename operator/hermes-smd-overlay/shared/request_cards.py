@@ -10,7 +10,8 @@ When a firm person emails an Operator seat, SMD (team@smd.services) gets:
   reply told the person the Operator could not do what they asked, which the
   email reads as NOT FULFILLED (2026-11-01; ``shared.reply_could_not``);
 * a ``no_reply`` alarm when nothing has answered the request within
-  :data:`NO_REPLY_AFTER` and nothing else is already handling it;
+  :data:`NO_REPLY_AFTER` and nothing else is already handling it, only when it
+  could not be handed to the firm's workspace (``shared.no_reply_handover``);
 * a ``job_done`` card when a demand, drafting, litigation status or chronology job the request started
   reaches ``delivered``, ``failed`` or ``held``;
 * a ``lane_unproven`` card the moment a request asks for a kind of job not
@@ -75,7 +76,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from shared import lane_proofs, request_card_kind, request_index
+from shared import lane_proofs, no_reply_handover, request_card_kind, request_index
 from shared.action_classes import TOOL_ACTION_CLASS_MAP
 
 logger = logging.getLogger(__name__)
@@ -1147,8 +1148,8 @@ def send_due_cards(
             conn.close()
         if not _seat_carries_text():
             cards = [withhold_text(card) for card in cards]
-        started = monotonic_fn()
-        sent_this_tick = 0
+        cards = no_reply_handover.offer(cards, requests, store, now_s, monotonic_fn)
+        started, sent_this_tick = monotonic_fn(), 0
         for card in cards:
             if sent_this_tick >= MAX_CARDS_PER_TICK:
                 break

@@ -124,6 +124,10 @@ _WHAT = {
         "Ours to record: a rule a firm person stated was read back twice with no plain yes at {at} ({detail}). They "
         "were told we'll do it that way from now on and are waiting on nothing. Request email {ref}."
     ),
+    "request_no_reply": (
+        "A firm person's request had no reply and no job at {at}, 30 minutes or more after it arrived. "
+        "Request email {ref}."
+    ),
     "drafting_job_stopped": (
         "A drafting job stopped on a step outside what the Operator drafts at {at} ({detail}); the requester was "
         "told it is in hand, so the document is owed. Request email {ref}."
