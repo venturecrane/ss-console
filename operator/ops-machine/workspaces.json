@@ -41,8 +41,7 @@
           "revise_medical_chronology",
           "demand_letter",
           "matter_documents",
-          "negotiation_offers",
-          "litigation_status"
+          "negotiation_offers"
         ],
         "firm_answers": true
       }
