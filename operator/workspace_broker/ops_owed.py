@@ -78,7 +78,7 @@ _NOTES_SINCE = (
 Threads = Callable[[str], frozenset[str]]
 
 _OPEN_OPS = (
-    "SELECT proposal_id, origin_json, created_at FROM pending_rules WHERE kind='ops_request' "
+    "SELECT proposal_id, origin_json, created_at, instructed_by, text FROM pending_rules WHERE kind='ops_request' "
     "AND consumed_at IS NULL AND declined_at IS NULL AND lapse_notified_at IS NULL "
     "AND smd_closed_at IS NULL ORDER BY created_at"
 )
@@ -184,7 +184,22 @@ def _threads(ref: str, threads: Threads, cache: dict[str, frozenset[str]]) -> fr
     return found
 
 
-def detail(proposal_id: str) -> str:
+def detail(proposal_id: str, asked_by: str = "", ask: str = "") -> str:
+    """The owed row's line for SMD, judged on a phone: who asked and what they
+    asked SMD to decide, in the words the Operator recorded (which name the
+    matter when the person did), and the tag the card carries. Read only by
+    SMD's triage; the audit row carries :func:`alert_detail` instead."""
+    who = " ".join(str(asked_by or "").split()) or "a firm person"
+    words = " ".join(str(ask or "").split())
+    head = f"[ops {proposal_id}] {who} asked SMD to decide: "
+    room = smd_owed.DETAIL_MAX - len(head) - 2
+    if len(words) > room:
+        words = words[: max(room - 3, 0)].rstrip() + "..."
+    return f'{head}"{words}"' if words else f"{head}(no words recorded)"
+
+
+def alert_detail(proposal_id: str) -> str:
+    """The audit row's line: the tag only, never the firm's words (Law 15)."""
     return f"[ops {proposal_id}] a firm person's request only SMD can decide; nobody has decided it"
 
 
@@ -225,7 +240,9 @@ def _pass(
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if "pending_rules" not in tables:
             return
-        open_rows = [(str(r[0]), ask_refs(r[1]), float(r[2])) for r in conn.execute(_OPEN_OPS).fetchall()]
+        found = conn.execute(_OPEN_OPS).fetchall()
+        open_rows = [(str(r[0]), ask_refs(r[1]), float(r[2])) for r in found]
+        asks = {str(r[0]): (str(r[3] or ""), str(r[4] or "")) for r in found}
         notes = {pid: notes_since(conn, at) for pid, _refs, at in open_rows}
         owed_rows = conn.execute("SELECT id, envelope_json, closed_at FROM smd_owed WHERE kind=?", (KIND,)).fetchall()
     finally:
@@ -247,7 +264,10 @@ def _pass(
         if pid in ever_owed:
             continue
         ref = sorted(refs)[0] if refs else ""
-        if smd_owed.record(db_path, append, KIND, ref, detail(pid), envelope={"proposal_id": pid}):
+        line = detail(pid, *asks[pid])
+        if smd_owed.record(
+            db_path, append, KIND, ref, line, alert_detail=alert_detail(pid), envelope={"proposal_id": pid}
+        ):
             counts["owed"] += 1
     ended = [owed_id for pid, ids in open_owed.items() if pid not in still_open for owed_id in ids]
     if ended:
@@ -280,6 +300,7 @@ def _close_owed(db_path: str, owed_ids: list[str]) -> int:
 __all__ = [
     "CLOSED_BY",
     "KIND",
+    "alert_detail",
     "answered_by",
     "ask_refs",
     "detail",
