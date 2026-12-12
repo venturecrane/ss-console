@@ -291,10 +291,6 @@
     "plugin": "hermes-smd-lanes",
     "toolset": "lanes"
    },
-   "note_job_status": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
-   },
    "operations_request": {
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
@@ -714,10 +710,6 @@
     "toolset": "lanes"
    },
    "negotiation_job_status": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
-   },
-   "note_job_status": {
     "plugin": "hermes-smd-lanes",
     "toolset": "lanes"
    },

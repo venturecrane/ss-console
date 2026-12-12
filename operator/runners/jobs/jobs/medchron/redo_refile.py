@@ -25,7 +25,7 @@ def smd_refiled(matter_id: str, file_id: str, sha256: str, audit_db: str | None 
     """True when the audit log holds a root SMOKEBALL_WRITE that put a new
     version of this file whose body sha equals ``sha256`` and finished without
     an error."""
-    from ..note_by_smd import AUDIT_DB_ENV
+    from ..records.thread import AUDIT_DB_ENV
 
     db = audit_db or os.environ.get(AUDIT_DB_ENV) or seat_layout.AUDIT_DB
     path = f"/matters/{matter_id}/documents/files/{file_id}/content"

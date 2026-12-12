@@ -12617,72 +12617,6 @@
         ]
       }
     },
-    "note/delivered": {
-      "delivery_reply_status": {
-        "replies": [
-          {
-            "channel": "str",
-            "expected_key": "str",
-            "holds": "int",
-            "ok": "bool",
-            "replies": [],
-            "sends_to_requester": "int"
-          }
-        ],
-        "requests": [
-          {
-            "action": "str",
-            "job_id": "str",
-            "kind": "str",
-            "requester": "str",
-            "since": "str"
-          }
-        ]
-      }
-    },
-    "note/wake_lost": {
-      "delivery_proof_alert": {
-        "replies": [
-          {
-            "audit_id": "str",
-            "ok": "bool"
-          }
-        ],
-        "requests": [
-          {
-            "action": "str",
-            "attempt": "int",
-            "code": "str",
-            "detail": "str",
-            "job_id": "str",
-            "lane": "str"
-          }
-        ]
-      }
-    },
-    "note/wake_paused": {
-      "delivery_reply_status": {
-        "replies": [
-          {
-            "channel": "str",
-            "expected_key": "str",
-            "holds": "int",
-            "ok": "bool",
-            "replies": [],
-            "sends_to_requester": "int"
-          }
-        ],
-        "requests": [
-          {
-            "action": "str",
-            "job_id": "str",
-            "kind": "str",
-            "requester": "str",
-            "since": "str"
-          }
-        ]
-      }
-    },
     "records/orphan_envelope": {
       "records_job_status": {
         "replies": [
@@ -13485,29 +13419,6 @@
         },
         "request": {
           "action": "note_preview",
-          "job_id": "<ULID1>"
-        }
-      }
-    ],
-    "note_record": [
-      {
-        "reply": {
-          "error": "ValueError",
-          "message": "note verbs need the msgraph transmit and the audit ledger on a Graph seat",
-          "ok": false
-        },
-        "request": {
-          "action": "note_record"
-        }
-      },
-      {
-        "reply": {
-          "error": "ValueError",
-          "message": "note verbs need the msgraph transmit and the audit ledger on a Graph seat",
-          "ok": false
-        },
-        "request": {
-          "action": "note_record",
           "job_id": "<ULID1>"
         }
       }
@@ -16336,24 +16247,6 @@
       ]
     },
     "note_preview": {
-      "replies": [
-        {
-          "error": "str",
-          "message": "str",
-          "ok": "bool"
-        }
-      ],
-      "requests": [
-        {
-          "action": "str",
-          "job_id": "str"
-        },
-        {
-          "action": "str"
-        }
-      ]
-    },
-    "note_record": {
       "replies": [
         {
           "error": "str",

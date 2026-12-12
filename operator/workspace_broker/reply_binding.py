@@ -39,7 +39,7 @@ the recipient. So the broker, which the agent cannot steer, decides:
       composes. Nobody names the recipient or the subject, the model least of
       all. A negotiation JOB never binds: only its notices are announced;
     - an SMD note (2026-10-15): words SMD approved, recorded by root against a
-      colleague's recent request email (``note_verbs.note_record``, which
+      colleague's recent request email (``note_send``, whose preview
       checked the email, its sender, its age and that every identifier in the
       words appears in it). It binds exactly as a delivered job does: the email
       is the note's ``request_ref`` (a Graph id) and its sender the note's

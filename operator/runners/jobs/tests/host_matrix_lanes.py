@@ -198,10 +198,6 @@ def _submit_records(b: Any, seat: Seat) -> str:
     )
 
 
-def _no_submit(b: Any, seat: Seat) -> str:
-    raise AssertionError("the note lane takes no submitted job")
-
-
 def _medchron_mod() -> Any:
     from jobs.medchron import lane
 
@@ -238,12 +234,6 @@ def _records_mod() -> Any:
     return records_lane
 
 
-def _note_mod() -> Any:
-    from jobs import note_lane
-
-    return note_lane
-
-
 KITS: dict[str, LaneKit] = {
     "medchron": LaneKit("medchron", _medchron_env, _submit_medchron, ("MEDCHRON_FIRM_CONFIG",), None,
                         _medchron_mod, verbs="medchron"),
@@ -259,5 +249,4 @@ KITS: dict[str, LaneKit] = {
                            _negotiation_mod, "SMD_NEGOTIATION_QUEUE_DIR", "negotiation"),
     "records": LaneKit("records", _records_env, _submit_records, ("JOBS_RECORDS_INPUTS_DIR",), "demand-child.pid",
                        _records_mod, "SMD_RECORDS_QUEUE_DIR", "records"),
-    "note": LaneKit("note", lambda s: {}, _no_submit, (), None, _note_mod),
 }  # fmt: skip

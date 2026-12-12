@@ -72,7 +72,7 @@ print("@@SEAT@@" + json.dumps({"ok": True}))
 """
 
 #: The request email's Graph id by its internetMessageId, read only. The index keeps the Graph id as
-#: ``vendor_message_id``, the column note_by_smd's own ``--recent`` lists as the Graph id.
+#: ``vendor_message_id``.
 GRAPH_ID_SCRIPT = """
 import json, sqlite3, sys
 db, ref = sys.argv[1:3]

@@ -96,7 +96,6 @@ DELIVER_SKILLS = {
     "litigation": SKILLS / "litigation-status",
     "medchron": SKILLS / "medical-chronology-maintainer",
     "negotiation": SKILLS / "negotiation-watch",
-    "note": SKILLS / "smd-note",
 }
 #: Lanes whose DELIVER section does not carry the block yet. The drafting and demand
 #: skills belong to the document-library work and join when it finishes; until then
@@ -108,7 +107,7 @@ PENDING_SKILLS = {
 }
 #: Lanes no skill sends: the broker sends their one reply in code (job_note_send), so no DELIVER section
 #: carries their words. The hand-over (handover_return.py, reply_binding CODE_ONLY_KINDS).
-CODE_ONLY_LANES = {"handover"}
+CODE_ONLY_LANES = {"handover", "note"}  # the note: note_send sends its recorded words (2026-12-12)
 #: sha256 of each DELIVER section with the block taken out: main's composing rules
 #: as they stood when the block went in. A failure here means a composing rule
 #: changed. That is a deliberate edit to main's rules: if it is one, re-pin the hash
@@ -118,7 +117,6 @@ COMPOSE_BRANCH_SHA256 = {
     # 2026-11-17: re-pinned for one deliberate edit, the read_no_new_visit kind no longer says "read in full".
     "medchron": "ba5e9d38ce65a7ac457c84275b33397ef63521a5009a69f49146c1777e83762e",
     "negotiation": "fcd27092664680450b0e6a76b3ac4ee238a88d8153194050a2eab98c0e64c72f",
-    "note": "32dfa6398ec8b9711726699d8fba69e8c47e34dd61cb33f13dc05622e916f764",
 }
 
 

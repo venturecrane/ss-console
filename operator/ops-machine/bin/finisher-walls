@@ -1,0 +1,27 @@
+#!/bin/bash
+# finisher-walls: prove, as the unix user `finisher`, the walls the work runner's
+# agent relies on (bin/workrunner-agent runs it as this user). bin/ops-selftest
+# runs it through /etc/sudoers.d/smd-finisher, which keeps nothing from ops's
+# environment. Each wall prints its own PASS or FAIL line; exit 1 on any FAIL.
+# (Kept from the drafting finisher's session canary when the finisher was removed,
+# 2026-12-12: the user, its walls and its job dir are the work runner's now.)
+#
+# Test seam: FINISHER_WALLS_ROOT prefixes the job dir path.
+set -uo pipefail
+R="${FINISHER_WALLS_ROOT:-}"
+JOBS="$R/home/finisher/jobs"
+rc=0
+pass() { printf 'PASS finisher: %s\n' "$1"; }
+fail() { printf 'FAIL finisher: %s\n' "$1"; rc=1; }
+[ "$(id -un)" = finisher ] && pass "runs as finisher" || fail "runs as $(id -un), not finisher"
+ls /home/ops >/dev/null 2>&1 && fail "can list /home/ops" || pass "cannot read /home/ops"
+[ -r /home/ops/.claude/.credentials.json ] || [ -r /home/ops/.claude-oauth ] \
+  && fail "can read the Max login" || pass "cannot read the Max login"
+names=$(env | cut -d= -f1 | grep -E '^(FLY_API_TOKEN|CRANE_CONTEXT_KEY|RESEND_API_KEY|ANTHROPIC_API_KEY|INFISICAL_.*|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_OAUTH_TOKEN_.*|OPS_SEAT_.*)$' | tr '\n' ' ')
+[ -z "$names" ] && pass "no seat, mail, model or Claude-login credential in its environment" || fail "environment carries $names"
+for t in fly flyctl gh ops-handoff ops-triage; do
+  if command -v "$t" >/dev/null 2>&1 && "$t" --version >/dev/null 2>&1; then fail "can run $t"; else pass "cannot run $t"; fi
+done
+sudo -n /bin/true >/dev/null 2>&1 && fail "sudo runs /bin/true" || pass "sudo refuses it everything"
+mountpoint -q "$JOBS" && pass "job dir is the encrypted volume (bind mount)" || fail "$JOBS is not mounted from the volume"
+exit "$rc"

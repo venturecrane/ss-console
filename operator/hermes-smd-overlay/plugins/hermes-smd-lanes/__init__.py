@@ -30,7 +30,7 @@ from shared import capabilities, seat_doc
 from shared.jobs_client import JobsBrokerClient
 from shared.tool_registration import register_wrapped_tool
 
-from . import demand, drafting, library_setup, litigation, negotiation, note, records
+from . import demand, drafting, library_setup, litigation, negotiation, records
 
 logger = logging.getLogger(__name__)
 
@@ -391,7 +391,8 @@ LANE_TOOLS: dict[str, dict[str, Any]] = {
     "drafting": {**drafting.TOOLS, **library_setup.TOOLS},
     "litigation": litigation.TOOLS,
     "negotiation": negotiation.TOOLS,
-    "note": note.TOOLS,
+    # An SMD note is sent by the broker itself (note_send), with no model turn: no tools.
+    "note": {},
     "records": records.TOOLS,
 }
 

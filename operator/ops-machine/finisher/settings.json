@@ -22,8 +22,7 @@
       "Bash(curl:*)",
       "Bash(wget:*)",
       "Bash(env:*)",
-      "Bash(printenv:*)",
-      "Bash(sudo -n /opt/ops/bin/finisher-seat pull:*)"
+      "Bash(printenv:*)"
     ]
   },
   "env": {

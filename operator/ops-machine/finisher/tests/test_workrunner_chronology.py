@@ -637,10 +637,9 @@ def test_open_takes_and_the_read_window() -> None:
     assert candidates.open_takes(entries) == sorted([NEW, UPD])
     now = candidates._ts(NOW)
     # No open take: the window is what it always was.
-    assert candidates.read_since(now, 48, True, []) == now - timedelta(hours=candidates.QUEUED_WINDOW_HOURS)
-    assert candidates.read_since(now, 48, False, []) == now - timedelta(hours=72)
+    assert candidates.read_since(now, []) == now - timedelta(hours=candidates.QUEUED_WINDOW_HOURS)
     old = _ulid_at("2030-12-01T00:00:00Z", "A" * 16)
-    assert candidates.read_since(now, 48, True, [old]) < candidates.ulid_time(old)
+    assert candidates.read_since(now, [old]) < candidates.ulid_time(old)
 
 
 # -- an abandoned claim, and the usage limit ---------------------------------------------------------------------

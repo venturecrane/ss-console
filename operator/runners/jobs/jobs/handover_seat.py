@@ -9,7 +9,7 @@
     python -m jobs.handover_seat answer-file <Graph message id> <attachment id>
 
 Root only, with the broker's socket in the daemon's own variable (``daemon.SOCKET_ENV``; the workspace's ``seat_calls`` names it from the seat's
-layout, as it does for ``note_by_smd``). Each subcommand is one broker verb of
+layout). Each subcommand is one broker verb of
 ``workspace_broker/handover_return.py``:
 
 * ``row``: the open hand-over row the workspace works from (``handover_row``);
