@@ -283,8 +283,9 @@ at 0 cents (its cost went unreported). A run on the subscription says
 ## The work runner's negotiation watch
 
 One more kind, `negotiation_offers`, is the negotiation watch's weekday slot
-(`docs/plans/job-runner/remaining-kinds.md`, "Negotiation"). No workspace lists
-it, and it stays off until its hold-and-check bar is met at no cost.
+(`docs/plans/job-runner/remaining-kinds.md`, "Negotiation"). On for ashton-price
+since 2026-12-12 (the Captain's order to remove the old route), its seat route
+revoked for the work runner in `lane-proofs.yaml`.
 
 - **Which slots.** `candidates.py` reads the lane's own seat rows
   (`NEGOTIATION_JOB_*`) the same way as the chronology's: a slot whose

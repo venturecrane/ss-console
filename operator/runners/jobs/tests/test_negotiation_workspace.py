@@ -126,6 +126,33 @@ def test_an_offer_is_entered_and_the_firm_gets_one_email(tmp_path, monkeypatch, 
     assert arrivals.cursor("negotiation", M1, data=seat.state).keys() == {"f0", "f1"}
 
 
+@pytest.mark.parametrize("told_date", ["2026-10-05", "2026-09-30"])
+def test_an_offer_the_older_route_already_announced_from_this_document_is_not_emailed_again(
+    tmp_path, monkeypatch, capsys, told_date
+):
+    """The seat's older route kept a document for a retry and recorded, in ``handled.json``, the offer it had
+    already announced from it. The first workspace run after the switch reads the document again: the row
+    may go in, the firm is not told a second time, even when the re-read moves the date (review, 2026-12-12).
+    Another offer on the same document is still announced."""
+    seat = _seeded(tmp_path, monkeypatch)
+    _one_offer(seat)
+    told = {"event": {"kind": "offer", "amount": 15000, "amount_confirmed": True, "date": told_date}}
+    told["status"] = "not_entered"
+    state_mod.dump(seat.state / state_mod.HANDLED, {M1: {"f1": [state_mod.handled_entry(told, False)]}})
+    job, plan = _ready(seat, capsys)
+    code, out = seat.enter(job, seat.record(job, plan, {"f1": three(read(0, OFFER, "offer", 15000))}), capsys)
+    assert code == DONE, out
+    assert seat.sb.tabs[M1][0]["rows"][0]["offer_amount"] == "15000"
+    assert seat.notices(job) == []
+    other = _seeded(tmp_path / "other", monkeypatch)
+    _one_offer(other, body=OFFER2)
+    state_mod.dump(other.state / state_mod.HANDLED, {M1: {"f1": [state_mod.handled_entry(told, False)]}})
+    job, plan = _ready(other, capsys)
+    code, out = other.enter(job, other.record(job, plan, {"f1": three(read(0, OFFER2, "offer", 22500))}), capsys)
+    assert code == DONE, out
+    assert len(other.notices(job)) == 1
+
+
 def test_a_write_cut_short_after_one_row_finishes_with_the_same_confirm_once(tmp_path, monkeypatch, capsys):
     """Two files, two offers. The vendor drops the connection after the first file's row went in. The
     same confirm finishes: the first row is not written again, and the firm still gets BOTH emails,

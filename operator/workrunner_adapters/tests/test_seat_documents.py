@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from packs.law_ca.tests import revise_support
-from workrunner_adapters import seat_job
+from workrunner_adapters import seat_job, seat_notes
 from workrunner_adapters.tests.test_seat_job import JOB, REF, FakeSeat, _run
 
 
@@ -191,15 +191,109 @@ def test_the_root_files_a_delivery_or_a_question_puts_in_the_seats_tmp_are_remov
         ran.append(argv)
         if "jobs.drafting.deliver_by_smd" in argv:
             return subprocess.CompletedProcess(argv, 1, b"", b"refused")  # the delivery fails
-        if "jobs.note_by_smd" in argv:
-            return subprocess.CompletedProcess(argv, 0, b"recorded note job 1\n", b"")  # the question succeeds
+        if seat_notes.BROKER_SCRIPT in argv:  # the question succeeds
+            return subprocess.CompletedProcess(argv, 0, b'@@SEAT@@{"ok": true, "reply": {"outcome": "sent"}}\n', b"")
         return subprocess.CompletedProcess(argv, 0, b'@@SEAT@@{"ok": true, "graph_id": "g-1"}\n', b"")
 
     monkeypatch.setattr(seat, "_root", root)
     assert not seat("deliver", {"job": JOB, "record": {"files": []}, "confirm": None})["ok"]
     assert seat("ask", {"job": JOB, "request_ref": REF, "text": "t", "approved_by": "w", "confirm": "d1"})["ok"]
     removed = [argv[-1] for argv in ran if argv[:2] == ["rm", "-f"]]
-    assert removed == [f"/tmp/workrunner-record-{JOB}.json", f"/tmp/workrunner-ask-{JOB}.txt"]
+    assert removed[0] == f"/tmp/workrunner-record-{JOB}.json" and len(removed) == 2
+    assert removed[1].startswith("/tmp/workrunner-note-")
+
+
+def _note_seat(monkeypatch: pytest.MonkeyPatch, answers: list[dict[str, Any]]):
+    """A RealSeat whose root shell answers the request index's Graph id and, for each broker call in turn,
+    the next of ``answers`` (None: the seat brought nothing back); returns it and the broker requests."""
+    import subprocess
+
+    from workrunner_adapters import seat_calls
+
+    seat = seat_calls.RealSeat("hermes-example", Path(__file__).resolve().parents[3], log=lambda _line: None)
+    monkeypatch.setattr(seat, "_broker_socket", lambda: "/run/broker.sock")
+    asked: list[dict[str, Any]] = []
+    pending: list[bytes] = []
+    left = list(answers)
+
+    def root(argv: list[str], stdin: bytes = b"") -> subprocess.CompletedProcess[bytes]:
+        if argv[:2] == ["sh", "-c"]:
+            pending.append(stdin)  # the request placed in the seat's /tmp
+            return subprocess.CompletedProcess(argv, 0, b"", b"")
+        if seat_notes.BROKER_SCRIPT in argv:
+            asked.append(json.loads(pending.pop()))
+            answer = left.pop(0)
+            out = b"" if answer is None else b"@@SEAT@@" + json.dumps(answer).encode() + b"\n"
+            return subprocess.CompletedProcess(argv, 0 if answer is not None else 255, out, b"")
+        if argv[:2] == ["rm", "-f"]:
+            return subprocess.CompletedProcess(argv, 0, b"", b"")
+        return subprocess.CompletedProcess(argv, 0, b'@@SEAT@@{"ok": true, "graph_id": "g-7"}\n', b"")
+
+    monkeypatch.setattr(seat, "_root", root)
+    return seat, asked
+
+
+ASK = {"job": JOB, "request_ref": REF, "text": "Which set?", "approved_by": "work runner, fixed question"}
+
+
+def test_the_question_is_previewed_then_sent_by_the_broker_itself_with_no_wake(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The fixed question goes through ``note_preview`` (its digest) and ``note_send`` (the broker records
+    the note and sends its words itself, once), never the old root command that left a wake for a model turn."""
+    seat, asked = _note_seat(
+        monkeypatch,
+        [
+            {"ok": True, "reply": {"ok": True, "accepted": True, "digest": "dg-1"}},
+            {"ok": True, "reply": {"ok": True, "outcome": "sent", "job_id": "01NOTE", "located": True}},
+        ],
+    )
+    assert seat("ask", {**ASK, "confirm": None}) == {"ok": True, "digest": "dg-1"}
+    assert seat("ask", {**ASK, "confirm": "dg-1"}) == {"ok": True, "asked": "sent"}
+    preview, send = asked
+    assert preview == {
+        "graph_message_id": "g-7",
+        "text": "Which set?",
+        "approved_by": ASK["approved_by"],
+        "send": True,
+        "action": "note_preview",
+    }
+    assert send["action"] == "note_send" and send["confirm"] == "dg-1" and send["recorded_by"] == "workrunner"
+    assert send["graph_message_id"] == "g-7" and send["text"] == "Which set?"
+
+
+@pytest.mark.parametrize(
+    ("answer", "want"),
+    [
+        (
+            {"ok": True, "reply": {"ok": True, "outcome": "already_sent", "job_id": "01N"}},
+            {"ok": True, "asked": "already_sent"},
+        ),
+        (
+            {"ok": True, "reply": {"ok": True, "outcome": "unknown", "job_id": "01N"}},
+            {"ok": True, "asked": "unknown"},
+        ),
+        (
+            {"ok": True, "reply": {"ok": True, "outcome": "refused", "code": "stale"}},
+            {"ok": False, "error": "note_refused"},
+        ),
+        ({"ok": True, "reply": {"ok": True, "outcome": "failed"}}, {"ok": False, "error": "note_failed"}),
+        (None, {"ok": False, "error": "no_answer"}),
+    ],
+)
+def test_a_note_that_may_have_gone_counts_as_asked_and_one_that_did_not_never_does(
+    monkeypatch: pytest.MonkeyPatch, answer: dict[str, Any] | None, want: dict[str, Any]
+) -> None:
+    """A note that went, went earlier, or may have gone (``unknown``: a post was attempted, never resent) is
+    asked, so nobody asks the firm again in other words (review, 2026-12-12). One refused, failed before the
+    post, or whose answer was lost is not: the job waits on SMD rather than on a firm never asked."""
+    seat, _asked = _note_seat(monkeypatch, [answer])
+    assert seat("ask", {**ASK, "confirm": "dg-1"}) == want
+
+
+def test_a_preview_the_broker_did_not_accept_gives_no_digest(monkeypatch: pytest.MonkeyPatch) -> None:
+    seat, _asked = _note_seat(monkeypatch, [{"ok": True, "reply": {"ok": True, "accepted": False, "reason": "x"}}])
+    assert seat("ask", {**ASK, "confirm": None}) == {"ok": False, "error": "note_refused"}
 
 
 def _exhibit_receipt() -> dict[str, Any]:

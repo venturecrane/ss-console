@@ -1,8 +1,8 @@
 """The negotiation watch's slot taken by the firm's workspace: which seat rows make one the work runner's
 (candidates.py, ``NEGOTIATION``), and one slot claim per workspace (ops-finisher-claim ONE_AT_A_TIME).
 
-The switch stays off: no workspace lists ``negotiation_offers``, and a workspace that does not list it is
-offered nothing for the lane, whatever its seat's rows say. Every row here is made up."""
+A workspace that does not list ``negotiation_offers`` is offered nothing for the lane, whatever its seat's
+rows say. Every row here is made up."""
 
 from __future__ import annotations
 
@@ -99,15 +99,6 @@ def test_a_waiting_slot_is_offered_and_the_workspaces_own_again_and_nothing_else
 def test_a_workspace_without_the_kind_switched_on_is_offered_nothing_for_the_lane(tmp_path: Path) -> None:
     assert _candidates(tmp_path, ROWS, []) == []
     assert _candidates(tmp_path, ROWS, ["medical_chronology", "discovery_response"]) == []
-
-
-def test_no_workspace_has_the_negotiation_watch_switched_on() -> None:
-    """The switch stays off until its bar is met at no cost (docs/plans/job-runner/remaining-kinds.md)."""
-    workspaces = json.loads((FINISHER.parent / "workspaces.json").read_text())["workspaces"]
-    on = [
-        name for name, ws in workspaces.items() if KIND in ((ws or {}).get("workrunner") or {}).get("enabled_kinds", [])
-    ]
-    assert on == []
 
 
 # -- the claim ------------------------------------------------------------------------------------------------

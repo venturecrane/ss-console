@@ -33,6 +33,9 @@ def test_every_switched_on_work_runner_kind_is_built() -> None:
     # So does a records request now its driver exists (workrunner_adapters/records_sitting.py); no revision kind.
     assert unbuilt(["matter_documents", "revise_matter_documents"]) == ["revise_matter_documents"]
     assert _lane_kinds()["matter-records"] == "matter_documents"
+    # So does the negotiation watch's slot (workrunner_adapters/negotiation_sitting.py); no revision kind.
+    assert unbuilt(["negotiation_offers", "revise_negotiation_offers"]) == ["revise_negotiation_offers"]
+    assert _lane_kinds()["negotiation-watch"] == "negotiation_offers"
 
 
 def _lane_kinds() -> dict[str, str]:

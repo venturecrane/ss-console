@@ -270,6 +270,10 @@ revoked:
     why: >-
       Opened 2026-12-11 on the Captain's order ("why would i be involved. the goal is for the operator to operate independantly."): the firm asked for this document on 2026-12-03; it is finished by the work runner in the firm's workspace (#4555, operator/ops-machine/workspaces.json), each value checked on the page it cites, a miss held for SMD; the seat's older drafting route must not also take it.
     taken_by: workrunner
+  - key: negotiation-watch
+    why: >-
+      Closed 2026-12-12 on the Captain's order ("Complete these and completely remove the old code"): the negotiation watch's weekday slot runs on the work runner in the firm's workspace (#4470, operator/ops-machine/workspaces.json), the seat's own writer entering each new offer once and emailing the firm once per offer; the seat's older negotiation route must not also take it.
+    taken_by: workrunner
 
 # The seat hands the request to the firm's workspace for these stops (docs/plans/job-runner/workspace-handoff.md); switched on 2026-12-11.
 handover_reasons:
