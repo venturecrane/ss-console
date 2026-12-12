@@ -21,6 +21,7 @@ Standard library only; the seat image's python3 runs it.
 import datetime as dt
 import json
 import os
+import re
 import sqlite3
 import sys
 
@@ -219,16 +220,60 @@ def print_jobs(audit, start, end):
             "NOT READ: lane table(s) this script does not know: %s. Their jobs are "
             "missing above; that is not 'no jobs'." % ", ".join(unread)
         )
-    held = (
-        audit.execute(
-            "select count(*) from audit_log where action_type='REPLY_HELD' and ts>=? and ts<?",
-            (iso(start), iso(end)),
-        ).fetchone()[0]
-        if "audit_log" in [r[0] for r in audit.execute("select name from sqlite_master where type='table'")]
-        else None
-    )
-    if held is not None:
-        print("REPLIES HELD THAT DAY: %d" % held)
+    if "audit_log" in [r[0] for r in audit.execute("select name from sqlite_master where type='table'")]:
+        print_held(audit, start, end)
+
+
+def print_held(audit, start, end):
+    """Each reply held that day, with its reason word and whether the request it
+    answered was replied to afterwards (2026-12-12: a bare count could not say
+    whether the one held reply of 12-10 ever went out). A hold's metadata names
+    the request it answered (message_id); a sent reply names it as in_reply_to.
+    Only the reason's leading word is printed, never free text."""
+    held = audit.execute(
+        "select ts, metadata from audit_log where action_type='REPLY_HELD' and ts>=? and ts<? order by ts",
+        (iso(start), iso(end)),
+    ).fetchall()
+    print("REPLIES HELD THAT DAY: %d" % len(held))
+    for row in held:
+        md = meta(row["metadata"])
+        request = md.get("message_id") if isinstance(md.get("message_id"), str) else ""
+        reason = REASON_HEAD.match(str(md.get("reason") or "").strip().lower())
+        when = parse_time(row["ts"])
+        answered = None
+        if request:
+            answered = audit.execute(
+                "select min(ts) from audit_log where action_type='REPLY_SENT' and ts>=? "
+                "and json_extract(metadata, '$.in_reply_to')=?",
+                (row["ts"], request),
+            ).fetchone()[0]
+        if not request:
+            after = "the hold names no request, so a later reply cannot be matched"
+        elif answered:
+            after = "a reply to the same request was sent %s" % stamp(parse_time(answered))
+        else:
+            after = "NO reply to that request sent since  <-- needs a look"
+        print(
+            "  held %s  reason=%s%s: %s"
+            % (
+                clock(when) if when else row["ts"],
+                reason.group(0)[:64] if reason else "(none)",
+                "  held_for_release" if md.get("held_for_release") in (1, True) else "",
+                after,
+            )
+        )
+
+
+REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
+
+
+def meta(raw):
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return {}
+    return raw if isinstance(raw, dict) else {}
 
 
 def iso(epoch):
