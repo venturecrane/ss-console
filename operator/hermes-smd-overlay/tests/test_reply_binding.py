@@ -1105,7 +1105,6 @@ def test_a_note_wake_bind_by_its_own_job_id_passes_the_guard(lane) -> None:
     _note_wake(mod)
     for tool, args in (
         ("reply_bind", {"job_id": JOB}),
-        ("note_job_status", {"job_id": JOB}),
         ("mcp_msgraph_mail_create_draft", {}),
     ):
         assert mod.on_pre_tool_call(tool_name=tool, args=args, session_id=WAKE) is None, tool

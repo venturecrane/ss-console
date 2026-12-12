@@ -37,7 +37,6 @@ LANES = [
         "negotiation_job_status",
         {"kind": "notice", "state": "delivered", "message": "x", "reply_text": TEXT},
     ),
-    ("note", "note_job_status", {"state": "delivered", "text": "x", "reply_text": TEXT}),
     ("demand", "demand_job_status", {"state": "delivered", "reply_text": TEXT}),
     ("drafting", "drafting_job_status", {"state": "delivered", "reply_text": TEXT}),
     ("", "_medchron_job_status", {"state": "delivered", "reply_text": TEXT}),

@@ -97,3 +97,16 @@ def test_a_seat_key_of_another_shape_authors_nobody_and_null_is_absent() -> None
     assert note_recipients.authored({"scope": {"note_recipients": rb.ADMIN}, "personas": [skill]}) == []
     assert note_recipients.authored({"scope": {"note_recipients": ["@firm.example", SECOND]}}) == [SECOND]
     assert note_recipients.authored({"scope": {"note_recipients": None}, "personas": [skill]}) == [rb.ADMIN]
+
+
+def test_the_firms_real_config_authors_one_recipient_at_its_own_mail_domain() -> None:
+    """The client seat's own customer.yaml, read as the broker reads it (``authored``): exactly one person may
+    receive a new-message note, at the firm's own mail domain (its ``@domain`` roster entry in the same file).
+    No address is written here: the check reads both from the file the seat is published from."""
+    import yaml
+
+    path = Path(__file__).resolve().parents[2] / "customers" / "ashton-price" / "customer.yaml"
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    domains = {str(e)[1:].lower() for e in doc["scope"]["inbound_allow_from"] if str(e).startswith("@")}
+    got = note_recipients.authored(doc)
+    assert len(got) == 1 and domains and got[0].rsplit("@", 1)[1] in domains

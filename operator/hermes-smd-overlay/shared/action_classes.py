@@ -1207,7 +1207,6 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     # An SMD note (hermes-smd-lanes/note.py, ss-console note_verbs.py). No
     # submit tool exists: root records the note on SMD's command. Status
     # returns the job's state and the recorded text the wake sends verbatim.
-    "note_job_status": ActionClass.READ,
 }
 
 

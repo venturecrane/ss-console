@@ -5,8 +5,8 @@
   "jobs.firm_wording:DEFAULT_DIR": "/var/lib/smd-config/specs",
   "jobs.litigation.firm:DEFAULT_DIR": "/var/lib/smd-config/litigation",
   "jobs.medchron.config:DEFAULT_PATH": "/var/lib/smd-config/medchron-firm.yaml",
-  "jobs.note_by_smd:DEFAULT_AUDIT_DB": "/run/smd-audit/audit.db",
   "jobs.records.firm:DEFAULT_DIR": "/var/lib/smd-config/records",
+  "jobs.records.thread:DEFAULT_AUDIT_DB": "/run/smd-audit/audit.db",
   "jobs.records_lane:DEFAULT_CUSTOMER_YAML": "/var/lib/smd-config/customer.yaml",
   "jobs.rewake:DEFAULT_SOCKET": "/run/smd-workspace-broker/broker.sock"
 }

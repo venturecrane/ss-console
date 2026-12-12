@@ -107,9 +107,6 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "operator/hermes-smd-overlay/shared/cost_breaker.py::pin_hard_stops": {
         "kwargs": lambda c, m: {"path": str(c.tmp / "hard-stops.json")},
     },
-    "operator/runners/jobs/jobs/note_by_smd.py::_lane": {
-        "kwargs": lambda c, m: {"client": m.BrokerClient(c.sock)},
-    },
 }
 
 

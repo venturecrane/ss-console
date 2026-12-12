@@ -30,8 +30,13 @@ import os
 import sqlite3
 from typing import Any
 
-# The seat's two stores and the env that points at them, named once (SMD's note reads the same two).
-from ..note_by_smd import AUDIT_DB_ENV, DEFAULT_AUDIT_DB, DEFAULT_REQUEST_INDEX, REQUEST_INDEX_ENV
+from .. import seat_layout
+
+# The seat's two stores and the env that points at them, named once.
+REQUEST_INDEX_ENV = "SMD_REQUEST_INDEX_DB_PATH"
+DEFAULT_REQUEST_INDEX = seat_layout.REQUESTS_DB
+AUDIT_DB_ENV = "SMD_AUDIT_DB_PATH"
+DEFAULT_AUDIT_DB = seat_layout.AUDIT_DB
 
 #: Each lane whose job is about one matter (``thread_recent._DELIVERING``): the columns its read needs, and
 #: the read, one whole literal query per lane (no SQL is composed): the request refs, the state, the matter,

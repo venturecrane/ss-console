@@ -27,7 +27,7 @@
 # inherits it, the gateway included, and seat-probe rebuilds the gateway's env by
 # word-splitting; a space-separated value broke every probe on smd-staging
 # (2026-10-31). tests/operator-entrypoint.test.ts pins the separator.
-_ALL_LANES="medchron,demand,drafting,litigation,records,negotiation,note"
+_ALL_LANES="medchron,demand,drafting,litigation,records,negotiation"
 if _lanes="$(${SMD_LAYOUT_HERMES_PYTHON} -I -m shared.capabilities lanes "${LIVE_CUSTOMER_YAML}")"; then
   SMD_AUTHORED_LANES="$(printf '%s' "${_lanes}" | paste -sd, -)"
 else
@@ -202,11 +202,6 @@ install -d -o root -g workspace-broker -m 0770 "${JOBS_DATA_DIR}/queue"
 install -d -o root -g jobs -m 0710 "${JOBS_DATA_DIR}/jobs"
 export SMD_MEDCHRON_QUEUE_DIR="${JOBS_RUN_DIR}/queue"
 fi
-# The SMD note lane (2026-10-15, jobs/note_lane.py): no queue and no child.
-# note-jobs/ is written by root's note_by_smd command and read by the root
-# daemon's note lane, which sends each note's wake and watches its reply; no
-# other uid touches it, so it is root-only.
-if lane_on note; then install -d -o root -g root -m 0700 "${JOBS_DATA_DIR}/note-jobs"; fi
 # The chronology runner's INSTALL-level artifacts — the scanned-page
 # classifier's authored control pages (`controls.json` + the PDFs it names) and
 # the vendored ICD tables (`icd/`) — ride the same vault prefix as the firm
