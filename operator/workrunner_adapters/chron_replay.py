@@ -3,6 +3,7 @@ job's own agent session recorded, never from a model.
 
     python -m workrunner_adapters.chron_replay --job <seat job id> --from <old job home> --out <dir>
         --seat-app <app> --repo <checkout> [--unit <unit>] [--serve-reshaped] [--timeout-s N]
+    python -m workrunner_adapters.chron_replay --list ~/workrunner      (the job homes it can read, ids only)
 
 WHY (the seat monitor, 2026-12-11: #4561 clears on a $0 replay). The direct route (packs/law_ca/chronology/
 direct.py) asks the same questions as the session route, one call each. A replay proves it on real delivered
@@ -280,17 +281,45 @@ def run(args: argparse.Namespace, tools: Any = None) -> dict[str, Any]:
     return report
 
 
+def listing(root: Path) -> list[dict[str, Any]]:
+    """Every job home under ``root`` a replay can read: a chronology's (its envelope), with its delivery date,
+    whether it is an update, and per client how many recorded runs its state holds. Ids and counts only."""
+    out = []
+    for home in sorted(p for p in root.iterdir() if p.is_dir() and (p / "envelope.json").is_file()):
+        env = json.loads((home / "envelope.json").read_text(encoding="utf-8"))
+        if "units" not in env:
+            continue
+        runs = {}
+        for unit in env["units"]:
+            db = home / "state" / str(unit["unit"]) / "state.db"
+            if db.is_file():
+                conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+                runs[str(unit["unit"])] = int(conn.execute("SELECT COUNT(*) FROM calls").fetchone()[0])
+                conn.close()
+        delivered = home / ".DELIVERED"
+        out.append({"job": home.name, "delivered": delivered.read_text().strip() if delivered.is_file() else "",
+                    "update": bool(env.get("update")), "recorded_runs": runs})  # fmt: skip
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="chron_replay", description=__doc__.split("\n\n")[0])
-    p.add_argument("--job", required=True, help="the seat job id of the delivered chronology")
-    p.add_argument("--from", dest="from_home", required=True, help="its job home (~/workrunner/<job>)")
-    p.add_argument("--out", required=True)
-    p.add_argument("--seat-app", required=True)
-    p.add_argument("--repo", required=True)
+    p.add_argument("--list", dest="list_root", default=None, help="list the replayable job homes under this folder")
+    p.add_argument("--job", help="the seat job id of the delivered chronology")
+    p.add_argument("--from", dest="from_home", help="its job home (~/workrunner/<job>)")
+    p.add_argument("--out")
+    p.add_argument("--seat-app")
+    p.add_argument("--repo")
     p.add_argument("--unit", default=None, help="one client of a joint matter (default: every client)")
     p.add_argument("--serve-reshaped", action="store_true", help="serve a reshaped call the old answer, apart")
     p.add_argument("--timeout-s", type=float, default=7200.0)
-    print(json.dumps(run(p.parse_args(argv)), sort_keys=True))
+    args = p.parse_args(argv)
+    if args.list_root:
+        print(json.dumps(listing(Path(args.list_root)), indent=1))
+        return 0
+    if not all((args.job, args.from_home, args.out, args.seat_app, args.repo)):
+        p.error("--job, --from, --out, --seat-app and --repo are required for a replay")
+    print(json.dumps(run(args), sort_keys=True))
     return 0
 
 
