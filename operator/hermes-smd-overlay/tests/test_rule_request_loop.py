@@ -829,6 +829,31 @@ def test_an_operations_request_reaches_smd_and_returns_the_fixed_sentence(plugin
     assert "a digest every Monday" in state["sends"][0]["text"]
 
 
+@pytest.mark.parametrize(
+    "summary",
+    [
+        "Raise the monthly drafting cap for the firm",
+        "Approve a second pass on the deposition summary beyond its allowance",
+        "Turn off the Friday deadline list for the paralegals",
+    ],
+)
+def test_whatever_the_ask_the_operator_is_told_only_the_owners_sentence(plugin, summary):
+    """2026-12-12: the live reply said the request was put to SMD again, that the
+    change was SMD's to make, and that the firm could write to an SMD address.
+    The first two came from what this tool told the model; the address from the
+    lapse letter the attorney was answering (removed by #4587). For any ask only
+    SMD decides (a different ask, a different kind of decision) the tool now
+    tells the model the owner's sentence and forbids naming who decides,
+    saying it was passed on, and giving an address."""
+    mod, _state = plugin
+    mod._ADMIN_STASH["sess-1"] = {"sender": PARALEGAL, "is_admin": False}
+    reply = mod._operations_request({"summary": summary}, session_id="sess-1")
+    assert reply == ops_request.FIXED_REPLY
+    assert f'"{reply_could_not.LOOK_INTO}"' in reply
+    for forbidden in ("Do not name SMD", "do not say it was passed on", "do not give an address"):
+        assert forbidden in reply
+
+
 def test_an_operations_request_that_could_not_go_says_it_did_not(plugin):
     """The two sentences are the design: which one the model gets is decided by
     whether the message went, not by the model."""
