@@ -77,16 +77,16 @@ WORDING: dict[str, dict[str, Any]] = {
         hold_class.SMD_FINISHING: {
             "status": (
                 "The litigation status list is not filed yet, and nothing new has been put in the firm's "
-                "Operator Library. Nothing is needed from you; SMD is finishing it, and the next message you "
+                "Operator Library. Nothing is needed from you; I'm finishing it, and the next message you "
                 "get about this list will be the filed list."
             ),
             "deadlines": (
                 "The deadlines report is not filed yet, and nothing new has been put in the firm's Operator "
-                "Library. Nothing is needed from you; SMD is finishing it, and the next message you get about "
+                "Library. Nothing is needed from you; I'm finishing it, and the next message you get about "
                 "this report will be the filed report."
             ),
             "reassign": (
-                "The cases have not all been moved yet. Nothing is needed from you; SMD is finishing it, and "
+                "The cases have not all been moved yet. Nothing is needed from you; I'm finishing it, and "
                 "the next message you get about this will say what was moved."
             ),
         },

@@ -46,7 +46,7 @@ cuts = [{"n": 1, "k": 1, "file_id": "00000001-aaaa-bbbb-cccc-dddddddddddd", "pag
 held = verdict == "held"
 (data / "facts.json").write_text(json.dumps({
     "text": "Attached:\n- a", "html": "<p>Attached:</p>", "items": [], "hold_reason": "per_job_cap_usd: x" if held else None,
-    "reply_text": ("Attached:\n- a\n\nSMD is finishing this request." if held else "Here is what we found.\n\nAttached:\n- a"),
+    "reply_text": ("Attached:\n- a\n\nI'm finishing this request." if held else "Here is what we found.\n\nAttached:\n- a"),
     "reply_html": "<p>x</p>"}))
 v = {"verdict": verdict, "stage": "verdict", "cents": 42, "items": [{"n": 1, "outcome": "attached", "files": 1}],
      "cuts": [{k: cuts[0][k] for k in ("n", "k", "file_id", "pages", "page_count", "sha256", "size")}]}
@@ -234,7 +234,7 @@ def test_a_held_job_writes_a_words_only_row_and_pages(
     assert lane.tick() == "review"
     (row,) = _rows(seat)
     assert row["batches"] == [] and row["reason"].startswith("per_job_cap_usd:")
-    assert row["text"].endswith("SMD is finishing this request.")
+    assert row["text"].endswith("I'm finishing this request.")
     assert client.spool == {} and not seat["decisions"].exists()
     assert client.records[-1]["reason"].startswith("per_job_cap_usd:") and client.alerts == ["limit_held"]
 

@@ -252,8 +252,37 @@ LIMIT_REDRAFT = (
 )
 
 
+#: The redraft for a reply that names SMD or gives one of SMD's addresses
+#: (2026-12-12, ashton-price: "the change is SMD's to make", "an answer has to
+#: come from SMD", an SMD address to write to): the owner's rule is that the
+#: Operator owns the follow-up and never points the firm elsewhere.
+ELSEWHERE_REDRAFT = (
+    'limit_named: nothing was sent and the one reply is still yours. It says "{words}": never '
+    "name SMD, or anyone else, as who decides, answers or makes the change, never say it was "
+    "passed on, and never give the person another address to write to. Write exactly "
+    '"{sentence}" as its own paragraph instead, and answer the rest of the email as usual.'
+)
+
+
+def elsewhere_on(cfg: object) -> bool:
+    """Is naming SMD to the reader a hold on this seat (:data:`ELSEWHERE_REDRAFT`)?
+    On every seat but SMD's own (``seat.kind: internal``, the product guide, where
+    SMD is the business being talked about); an unauthored or unreadable seat
+    gets the client-seat rule."""
+    try:
+        seat = getattr(cfg, "seat", None) if cfg is not None else None
+    except Exception:  # noqa: BLE001 - an unreadable descriptor takes the stricter rule
+        return True
+    return not (isinstance(seat, dict) and seat.get("kind") == "internal")
+
+
 def limit_hold(
-    reply_to: object, text: str, html: str, count: Callable[[], int], stop_detail: str
+    reply_to: object,
+    text: str,
+    html: str,
+    count: Callable[[], int],
+    stop_detail: str,
+    elsewhere: bool = True,
 ) -> tuple[str, str] | None:
     """The limit rule's decision for one reply (``shared.reply_could_not``):
     ``(rule, detail)`` to hold it, or None. A reply to SMD's own address is
@@ -265,11 +294,19 @@ def limit_hold(
     if _is_smd_address(reply_to):
         return None
     words = reply_could_not.stated_limit(text) or reply_could_not.stated_limit(html_lines(html))
+    redraft = LIMIT_REDRAFT
+    if not words and elsewhere:
+        # The same rule's other half (2026-12-12): never point the person at
+        # SMD as who decides or answers, and never give them an SMD address.
+        # The raw markup too: an address that is only a link's target is still given.
+        parts = (text, html_lines(html), html)
+        words = next((w for w in map(reply_could_not.points_elsewhere, parts) if w), "")
+        redraft = ELSEWHERE_REDRAFT
     if not words:
         return None
     if count() > TIER1_MAX_REDRAFTS:
         return "limit_cap", stop_detail
-    return "limit", LIMIT_REDRAFT.format(words=words, sentence=reply_could_not.LOOK_INTO)
+    return "limit", redraft.format(words=words, sentence=reply_could_not.LOOK_INTO)
 
 
 #: Phrases that describe how the work is done, refused on a turn with a say in
