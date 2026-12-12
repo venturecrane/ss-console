@@ -118,22 +118,6 @@ def same_offer(e: dict[str, Any], ours: bool, seen: dict[str, Any]) -> bool:
     return bool(date and date == seen.get("date") and not both_confirmed)
 
 
-def unhandled(events: list[dict[str, Any]], seen: list[dict[str, Any]], tokens: set[str]) -> list[dict[str, Any]]:
-    """The events a document's retry still has to plan: every event that is
-    not an offer this document already had entered or announced. Events that
-    never make a row (acceptances, rejections) stay: they still mark an offer
-    accepted."""
-    if not seen:
-        return list(events)
-    out = []
-    for e in events:
-        ours = rows_mod.is_ours(e, tokens)
-        if str(e.get("kind")) not in rows_mod.SKIP_KINDS and any(same_offer(e, ours, s) for s in seen):
-            continue
-        out.append(e)
-    return out
-
-
 # ---- a held document's read, kept ------------------------------------------------
 def text_sha(text: str) -> str:
     import hashlib
@@ -255,5 +239,4 @@ __all__ = [
     "purge_matter",
     "same_offer",
     "state_dir",
-    "unhandled",
 ]

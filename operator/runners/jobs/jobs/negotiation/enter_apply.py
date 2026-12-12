@@ -207,7 +207,7 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
         "cents": int(plan["cents"]),
         **counts,
         "notices": [n for mp in plan["matters"] for n in _notices(mp, done)],
-        "proof": offer_check.proof(counts, {}),
+        "proof": offer_check.proof(counts),
     }
     report(lane, job_id, verdict, run=run_record.block(EVENT, by="code", with_release=True))
     queued = lane.queue / f"{job_id}.json"

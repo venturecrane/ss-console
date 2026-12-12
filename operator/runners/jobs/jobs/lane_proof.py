@@ -295,7 +295,7 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
     proofs = load(Path(d.run_dir))
     marker = _hold_path(d, job_id)
     state = str(row.get("state") or "")
-    if proofs.is_proven(key):
+    if proofs.is_proven(key) and getattr(d, "SEAT_RUNS", True):
         if marker.is_file():
             try:
                 d.broker.record(job_id, state, {"reason": ""})
@@ -308,6 +308,8 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
     if not marker.is_file():
         closed = proofs.revocation(key)
         why = "; ".join(proofs.problems) or (closed_note(closed) if closed else "never proven on this seat")
+        if not closed and not getattr(d, "SEAT_RUNS", True):
+            why = "the seat runs none of this lane's jobs: the firm's workspace takes it"
         try:
             d.broker.record(job_id, state, {"reason": f"{HOLD_PREFIX}{key}"})
         except Exception as exc:  # noqa: BLE001 - retried next tick; the job is not claimed either way

@@ -295,21 +295,6 @@ def revise_same_file(tmp: Path, mp: Any) -> Any:
     return out
 
 
-def negotiation_prompt(tmp: Path, mp: Any) -> Any:
-    from jobs.negotiation import extract, offer_check
-
-    out = []
-    for r in ROWS:
-        doc = {"name": r["name"], "ext": r["ext"], "saved": "2026-10-07"}
-        out.append(
-            {
-                "read": extract.render(doc, "the text", [], []).split("===", 1)[1].split("===")[0],
-                "check": offer_check.render(doc, "the text", []).split("===", 1)[1].split("===")[0],
-            }
-        )
-    return out
-
-
 SITES: dict[str, Callable[[Path, Any], Any]] = {
     "coverage_file_key": coverage_file_key,
     "content_dupes_key": content_dupes_key,
@@ -329,7 +314,6 @@ SITES: dict[str, Callable[[Path, Any], Any]] = {
     "group_names": group_names,
     "exhibits_byname": exhibits_byname,
     "revise_same_file": revise_same_file,
-    "negotiation_prompt": negotiation_prompt,
 }
 
 

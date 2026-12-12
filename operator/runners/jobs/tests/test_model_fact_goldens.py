@@ -111,11 +111,10 @@ def _ids(tmp: Path) -> list[str]:
     from jobs.demand import gapaudit
     from jobs.litigation.discovery12 import run as d12
     from jobs.medchron import config as mc
-    from jobs.negotiation import extract as nx, offer_check, run as nr
 
     ids: set[str] = set(gapaudit.OUTPUT_MAX)
     ids |= {m for m in mc.NO_FORCED_TOOL_MODELS if not m.endswith("-")} | set(FAMILY_MEMBERS)
-    ids |= {nx.MODEL, nr.OCR_MODEL, offer_check.REVIEW_MODEL, d12.REFUSAL_RETRY_MODEL}
+    ids |= {d12.REFUSAL_RETRY_MODEL}
     for path in _cards(tmp).values():
         ids |= set(json.loads(path.read_text(encoding="utf-8")).get("models") or {})
     for _v, data, paths in _fixture_firms(tmp).values():
@@ -140,7 +139,6 @@ def _set(data: dict[str, Any], kp: tuple[str, ...], value: Any) -> dict[str, Any
 def model_facts(tmp: Path) -> dict[str, Any]:
     from jobs.demand import gapaudit
     from jobs.litigation.discovery12 import run as d12
-    from jobs.negotiation import extract as nx, offer_check, run as nr
 
     ids = _ids(tmp)
     cards, loaders, firms = _cards(tmp), _loaders(), _fixture_firms(tmp)
@@ -175,9 +173,6 @@ def model_facts(tmp: Path) -> dict[str, Any]:
         f["firm validators (every problem, when this id is set at the key of a clean fixture)"] = verdicts
         facts[mid] = f
     hard = {
-        "negotiation.extract.MODEL": nx.MODEL,
-        "negotiation.offer_check.REVIEW_MODEL": offer_check.REVIEW_MODEL,
-        "negotiation.run.OCR_MODEL": nr.OCR_MODEL,
         "litigation.discovery12.run.REFUSAL_RETRY_MODEL": d12.REFUSAL_RETRY_MODEL,
     }
     sent: dict[str, Any] = {}

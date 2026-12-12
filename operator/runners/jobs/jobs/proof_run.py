@@ -232,6 +232,11 @@ def run_pending(d: Any) -> bool:
     markers = sorted(d.queue.glob(f"{MARKER_PREFIX}*.json"))
     if not markers:
         return False
+    if not getattr(d, "SEAT_RUNS", True):
+        for m in markers:  # the seat runs none of this lane's jobs, a proof included
+            logger.error("refused proof marker %s: the %s lane runs no job on the seat", m.name, d.LANE)
+            m.unlink(missing_ok=True)
+        return True
     marker = markers[0]
     try:
         req = json.loads(marker.read_text(encoding="utf-8"))

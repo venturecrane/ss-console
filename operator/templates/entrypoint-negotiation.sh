@@ -6,8 +6,8 @@
 # recipient, the runaway guards) are authored on the skill in customer.yaml and
 # the broker reads them there. It reads JOBS_DATA_DIR and JOBS_RUN_DIR
 # from the entrypoint and exports SMD_NEGOTIATION_QUEUE_DIR (the broker's env -i
-# line passes it on) and JOBS_NEGOTIATION_STATE_DIR (the daemon inherits it
-# and hands it to each negotiation child).
+# line passes it on) and JOBS_NEGOTIATION_STATE_DIR (the daemon inherits it; the
+# workspace's root calls on the seat read and write the watch's state there).
 # shellcheck shell=bash
 
 # negotiation-queue/ is written by the broker (negotiation_job_submit,
@@ -19,7 +19,7 @@ export SMD_NEGOTIATION_QUEUE_DIR="${JOBS_RUN_DIR}/negotiation-queue"
 
 # The watch's state on the volume: each open matter's file cursor and the
 # per-document read attempts, and the offers a retried document already had
-# entered or announced. The child (uid jobs) owns and writes it; it names file
+# entered or announced. uid jobs owns it; it names file
 # ids, matter ids and offer amounts, so it is 0700 and never leaves the volume
 # (purge one matter: python -m jobs.negotiation.state purge --matter <id>).
 install -d -o root -g jobs -m 0750 "${JOBS_DATA_DIR}/negotiation"

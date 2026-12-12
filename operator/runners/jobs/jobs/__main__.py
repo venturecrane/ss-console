@@ -8,10 +8,9 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
-from typing import Any
 
 from .medchron import config as config_mod, dag, driver as driver_mod, rehearsal
-from . import proof_mode, stop_request, verdict as verdict_mod
+from . import stop_request, verdict as verdict_mod
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
@@ -176,155 +175,10 @@ def _cmd_d12_seed(args: argparse.Namespace) -> int:
     return 0 if out["saved"] else 1
 
 
-def _cmd_negotiate(args: argparse.Namespace) -> int:
-    """One negotiation-watch job (``negotiation/run.py``). The verdict is ONE
-    JSON object: stdout's only line, and the same text in verdict.json.
-    Exit 0 delivered, 2 failed."""
-    import contextlib
-    import json
-
-    from .negotiation.run import EXIT, NegotiationRun
-
-    with contextlib.redirect_stdout(sys.stderr):
-        try:
-            if proof_mode.active():
-                v = _negotiate_proof(args)
-            else:
-                run = NegotiationRun(
-                    Path(args.job_dir),
-                    state_dir=args.state_dir,
-                    pricing=args.pricing,
-                    log=lambda m: print(m, file=sys.stderr),
-                )
-                v = run.run()
-        except Exception as exc:  # noqa: BLE001 - a verdict, never a trace on stdout
-            v = {"verdict": "failed", "stage": "setup", "reason": f"unexpected: {type(exc).__name__}: {str(exc)[:300]}"}
-    payload = json.dumps(v)
-    verdict_mod.write(Path(args.job_dir), payload)
-    print(payload)
-    return EXIT.get(str(v.get("verdict")), 2)
-
-
-def _negotiate_proof(args: argparse.Namespace) -> dict[str, Any]:
-    """A proof run of the negotiation watch (``proof_mode.py``): the job's own
-    envelope through the dry-run path (``negotiation/dryrun.py``), with a
-    throwaway cursor inside the job dir. Its report is the artifact SMD reads.
-
-    The throwaway cursor starts as a COPY of the cursor the lane hands the
-    child (in a proof run, the twin's own copy of the real one,
-    ``proof_run.seed_state``), so the proof measures what the live run would
-    do from the state it would read; with none, the dry run seeds as a first
-    run does. Nothing is ever written back (2026-10-13: a litigation proof on
-    an empty state passed while live held on the stored one)."""
-    import shutil
-
-    from .negotiation import dryrun
-    from .negotiation.run import default_state_dir
-
-    state = Path(args.job_dir) / "state"
-    src = default_state_dir()
-    if not state.exists() and src.is_dir() and src.resolve() != state.resolve():
-        shutil.copytree(src, state, symlinks=False, ignore_dangling_symlinks=True)
-    run = dryrun.NegotiationDryRun(
-        Path(args.job_dir),
-        state_dir=Path(args.job_dir) / "state",
-        pricing=args.pricing,
-        log=lambda m: print(m, file=sys.stderr),
-    )
-    summary = run.run()
-    ok = summary.get("verdict") == "delivered"
-    return {
-        **summary,
-        "verdict": proof_mode.OUTCOME if ok else "failed",
-        "stage": "write" if ok else str(summary.get("stage") or "dry_run"),
-    }
-
-
-def _cmd_negotiate_dry_run(args: argparse.Namespace) -> int:
-    """The negotiation watch on real data, stopping before any write or email
-    (``negotiation/dryrun.py``). One JSON summary line on stdout."""
-    import contextlib
-    import json
-
-    from .negotiation import dryrun
-
-    wd = Path(args.workdir)
-    with contextlib.redirect_stdout(sys.stderr):
-        dryrun.write_job(
-            wd,
-            slug=args.slug,
-            seed_saved_before=args.seed_saved_before,
-            design=args.design,
-            firm_words=[w.strip().lower() for w in args.firm_words.split(",") if w.strip()],
-            statuses=[s.strip() for s in args.statuses.split(",") if s.strip()],
-            cap_usd=args.cap_usd,
-            job_id="01DRYRVN000000000000000000",
-        )
-        run = dryrun.NegotiationDryRun(
-            wd,
-            pricing=args.pricing,
-            only_matters=[m.strip() for m in args.matters.split(",") if m.strip()],
-            log=lambda m: print(m, file=sys.stderr),
-        )
-        summary = run.run()
-    print(json.dumps(summary))
-    return 0 if summary.get("verdict") == "delivered" else 2
-
-
-def _add_negotiate_dry_run(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
-    dr = sub.add_parser("negotiate-dry-run", help="the negotiation watch on real data; no write, no email")
-    dr.add_argument("workdir", help="a THROWAWAY dir: job.json, the cursor and the report land here")
-    dr.add_argument("--slug", required=True)
-    dr.add_argument("--seed-saved-before", default="", help="the first-run cutoff (UTC ISO), as authored")
-    dr.add_argument("--design", default="", help="the firm's Negotiation Details design guid")
-    dr.add_argument("--firm-words", default="")
-    dr.add_argument("--statuses", default="Open")
-    dr.add_argument("--matters", default="", help="limit to these matter ids or numbers, comma-separated")
-    dr.add_argument("--cap-usd", type=float, default=20.0, help="the run's spend cap")
-    dr.add_argument("--pricing", default=None)
-    dr.set_defaults(fn=_cmd_negotiate_dry_run)
-
-
-def _cmd_negotiate_correct_summary(args: argparse.Namespace) -> int:
-    """One tab's Operator-written summary brought in line with its rows
-    (``negotiation/correct.py``). One JSON line on stdout: before, after."""
-    import contextlib
-    import json
-
-    from .negotiation import correct
-    from .seat import open_seat
-
-    accepted: dict[int, str] = {}
-    for pair in args.accepted:
-        row, _, when = pair.partition("=")
-        accepted[int(row)] = when.strip()
-    with contextlib.redirect_stdout(sys.stderr):
-        seat: Any = open_seat(args.slug)  # the client backend (on the Machine); its .client is the connector's
-        layout = correct.bind_layout(seat.client, args.design)
-        out = correct.correct(layout, args.matter, args.plaintiff_index, accepted, args.write)
-    print(json.dumps(out, default=str))
-    return 0 if out["status"] in ("written", "would_write") or out["status"].startswith("unchanged") else 2
-
-
-def _add_negotiate_correct_summary(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
-    cs = sub.add_parser("negotiate-correct-summary", help="rewrite one tab's Operator summary from its rows; no email")
-    cs.add_argument("--slug", required=True)
-    cs.add_argument("--design", default="", help="the firm's Negotiation Details design guid")
-    cs.add_argument("--matter", required=True, help="the matter id")
-    cs.add_argument("--plaintiff-index", type=int, default=0)
-    cs.add_argument(
-        "--accepted", action="append", default=[], help="ROW=YYYY-MM-DD: a document showed that row's offer accepted"
-    )
-    cs.add_argument("--write", action="store_true", help="write it (without: show only)")
-    cs.set_defaults(fn=_cmd_negotiate_correct_summary)
-
-
 def _add_tools(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     """The commands SMD runs by hand on a seat, beside the lanes' own."""
     from . import lane_proof_cli, rewake
 
-    _add_negotiate_dry_run(sub)
-    _add_negotiate_correct_summary(sub)
     lane_proof_cli.add(sub)
     rewake.add(sub)
 
@@ -417,9 +271,9 @@ def _dispatch(args: argparse.Namespace) -> int:
     writing no verdict, so the job stays claimed and the next boot resumes it."""
     if args.cmd == "run" and not getattr(args, "dry_run", False):
         stop_request.arm(args.job_dir)
-    elif args.cmd in ("negotiate", "litigate"):
-        # No Machine-stop checkpoint in these runners (a seat restart drains
-        # them as before); SMD's job stop still lands at their next model call.
+    elif args.cmd == "litigate":
+        # No Machine-stop checkpoint in this runner (a seat restart drains
+        # it as before); SMD's job stop still lands at its next model call.
         stop_request.arm_smd(args.job_dir)
     try:
         return int(args.fn(args))
@@ -537,11 +391,6 @@ def _tree() -> tuple[argparse.ArgumentParser, "argparse._SubParsersAction[argpar
         lazy = sub.add_parser(name, help=help_, **_LATER)
         lazy.add_argument("rest", nargs=argparse.REMAINDER)
         lazy.set_defaults(fn=_cmd_later)
-    ng = sub.add_parser("negotiate", help="run one negotiation-watch job: new offer documents to Negotiation Details")
-    ng.add_argument("job_dir")
-    ng.add_argument("--pricing", default=None)
-    ng.add_argument("--state-dir", default=None, help="the lane's persistent state dir (default: on the volume)")
-    ng.set_defaults(fn=_cmd_negotiate)
     _add_tools(sub)
     d = sub.add_parser("dag", help="print the stage order and validate it")
     d.set_defaults(fn=_cmd_dag)

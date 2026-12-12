@@ -84,6 +84,11 @@ def take_requests(d: Any) -> list[str]:
     """
     if not d.queue.is_dir():
         return []
+    if not getattr(d, "SEAT_RUNS", True):  # the seat runs none of this lane's jobs, a resume included
+        for marker in sorted(d.queue.glob(f"{MARKER_PREFIX}*.json")):
+            logger.error("refused resume marker %s: the %s lane runs no job on the seat", marker.name, d.LANE)
+            marker.unlink(missing_ok=True)
+        return []
     resumed: list[str] = []
     for marker in sorted(d.queue.glob(f"{MARKER_PREFIX}*.json")):
         try:

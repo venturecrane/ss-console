@@ -71,15 +71,6 @@ def _litigation(tmp_path: Path, mp: Any, held: bool = False) -> tuple[Any, Any]:
     return client.records, lane._daemon_state(jid)
 
 
-def _negotiation(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
-    import test_negotiation_lane as t
-
-    notices = [{"matter_id": "m", "matter_number": "1", "status": "entered", "text": "x"}] * 2
-    lane, client = t._lane(tmp_path, notices, [t.N1, t.N2])
-    assert lane.tick() == "delivered"
-    return client.records, lane._daemon_state(t.JOB)
-
-
 def _records(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
     import test_records_lane as t
 
@@ -118,7 +109,6 @@ CASES: dict[str, Callable[[Path, Any], tuple[Any, Any]]] = {
     "litigation_held": lambda p, mp: _litigation(p, mp, held=True),
     "medchron": _medchron,
     "medchron_rehearsed": _medchron_rehearsed,
-    "negotiation": _negotiation,
     "records": _records,
 }
 

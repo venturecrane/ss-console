@@ -165,6 +165,11 @@ class Daemon(BackOff):
     #: Any other lane takes its due requeued job first and clears a pause hold
     #: when the pause lifts.
     CLAIMS = True
+    #: False for a lane whose queued jobs the firm's workspace runs and the seat
+    #: never does (negotiation): its queue is still read and each job held with
+    #: the lane-proof note the workspace's pickup reads, but none is claimed and
+    #: no proof run starts (``lane_proof.admits``, ``proof_run.run_pending``).
+    SEAT_RUNS = True
     #: A lane whose job a release may pause (``release_drain.py``): its
     #: checkpoints keep everything paid for, and none sits between a document
     #: filed and its delivery recorded. Any other lane's job runs on while the
@@ -305,7 +310,8 @@ class Daemon(BackOff):
             if why is not None:
                 smd_stop.set_aside(self, env_path, job_id, why)
                 continue
-            if not lane_proof.admits(self, job_id, env_path, row):
+            # A lane whose jobs the seat never runs (``SEAT_RUNS``) leaves each one held for the workspace.
+            if not lane_proof.admits(self, job_id, env_path, row) or not self.SEAT_RUNS:
                 continue
             jd = self.job_dir(job_id)
             jd.mkdir(parents=True, exist_ok=True, mode=0o700)

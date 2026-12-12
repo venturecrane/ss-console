@@ -374,9 +374,8 @@ def _lane_unproven(r: Run) -> None:
 
 
 def _wake_run(r: Run) -> None:
-    """A run that leaves a DELIVER wake pending: delivered, or for the
-    negotiation lane (whose delivered job wakes per notice) failed."""
-    r.launches.ending = "failed" if r.lane_name == "negotiation" else "delivered"
+    """A run that leaves a DELIVER wake pending: delivered."""
+    r.launches.ending = "delivered"
     r.submit()
     r.tick("run")
 

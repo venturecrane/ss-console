@@ -496,13 +496,12 @@ describe('Operator Machine Python is pinned and hash-checked', () => {
     }
   })
 
-  it('imports the negotiation lane and its run at build', () => {
+  it('imports the negotiation lane and its workspace job at build', () => {
     // FALSIFIER: drop either module from the build-time import smoke and an
-    // image whose negotiation lane cannot import boots. (The SMD note lane and
-    // its command were removed 2026-12-12: the broker sends a note itself.)
-    expect(IMAGE_BUILD_CODE).toContain(
-      'jobs.negotiation_lane, jobs.negotiation.run, jobs.litigation_lane'
-    )
+    // image whose negotiation lane cannot import boots, and no offer is entered.
+    // (Was the SMD note lane and the seat's negotiation run, both removed
+    // 2026-12-12: the work runner on the firm's workspace does that work now.)
+    expect(IMAGE_BUILD_CODE).toContain('jobs.negotiation_lane, jobs.negotiation.workspace_job')
   })
 
   it('ships what the litigation status job reads court papers with, and asserts it at build', () => {
