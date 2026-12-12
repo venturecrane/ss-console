@@ -218,6 +218,17 @@ def test_a_store_member_that_leaves_its_folder_or_is_a_link_is_never_written(tmp
     with pytest.raises(tarfile.TarError):
         ls.unpack(tar, tmp_path / "store")
     assert not (tmp_path / "outside.json").exists()
+    planted = tmp_path / "planted" / "abs.json"  # an absolute path outside the store
+    with tarfile.open(tar, "w:gz") as t:
+        info = tarfile.TarInfo(str(planted))  # added by hand: ``add`` would strip the leading slash
+        info.size = 2
+        t.addfile(info, io.BytesIO(b"{}"))
+    with tarfile.open(tar, "r:gz") as t:
+        assert t.getnames() == [str(planted)]  # the plant is really absolute
+    with pytest.raises(tarfile.TarError):
+        ls.unpack(tar, tmp_path / "store")
+    assert not planted.exists()
+    assert sorted(p.name for p in (tmp_path / "store").rglob("*") if p.is_file()) == ["1.json"]
 
 
 def test_a_list_past_the_cycles_allowance_is_held_on_the_seat_before_anything_runs(seat, tmp_path, monkeypatch):
