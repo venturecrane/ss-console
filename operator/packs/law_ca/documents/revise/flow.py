@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.discovery import companion
-from packs.law_ca.documents import briefs, format_apply, format_check, format_strict, models, prepared
+from packs.law_ca.documents import briefs, format_apply, format_check, format_strict, levers, models, prepared
 from packs.law_ca.documents import reference, second_look
 from packs.law_ca.documents.revise import apply as apply_mod
 from packs.law_ca.documents.revise import changes as ch
@@ -398,7 +398,8 @@ def _failures(
         return []
     brief = briefs.check_changes(ask=ask, changes=rows)
     opened = [r["exhibit_file"] for r in rows if r.get("exhibit_file")]
-    cites = {str(c) for r in rows for c in r.get("cites") or []}
+    # Only the files the changes cite, unless the firm's switch says the whole set (check_scope: full).
+    cites = None if levers.full_check(ctx) else {str(c) for r in rows for c in r.get("cites") or []}
     reply = _work(ctx, call_key, brief, _reads(ctx, prep, delivered=False, cites=cites) + opened)
     raw = _json_reply(ctx, reply, "check.json") if reply.get("ok") else None
     verdicts = ch.verdicts(raw, (r["id"] for r in rows))

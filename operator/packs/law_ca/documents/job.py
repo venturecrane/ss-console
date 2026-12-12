@@ -60,6 +60,7 @@ from packs.law_ca.documents import (
     format_apply,
     format_check,
     format_strict,
+    levers,
     models,
     prepared,
     reference,
@@ -474,6 +475,7 @@ class Job:
         wanted = _listed(drafted["result"])
         named = {"examples": _example_names(ctx, self.spec)}
         brief = with_voice(self.spec.check_brief(documents=wanted, **named), _examples_dir(ctx, self.spec))
+        brief = prepared.check_brief(brief, levers.full_check(ctx))  # the firm's check_scope switch
         reply = ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S, model=models.of(call_key))
         verdict = _json_file(ctx, reply, "check.json") if reply.get("ok") else None
         if verdict is None or not isinstance(verdict.get("documents"), list):
@@ -494,10 +496,13 @@ class Job:
 
     def _check_reads(self, ctx: Ctx, drafted: dict[str, Any]) -> list[Any]:
         """What a check run reads: the kind's own (Spec.reads), else the library and only the matter pages the
-        draft cites (prepared.cited_reads): the check verifies each statement, it does not re-read the matter."""
+        draft cites (prepared.cited_reads): the check verifies each statement, it does not re-read the matter.
+        The firm's switch ``check_scope: full`` (levers.py) hands it the whole prepared set instead."""
         if self.spec.reads is not None:
             return self.spec.reads(ctx)
         prep = prepared.of_job(ctx, drafted if "prepared" in drafted else ctx.result_of("draft"))
+        if levers.full_check(ctx):
+            return [*_inputs(ctx), *prepared.reads(prep)]
         return [*_inputs(ctx), *prepared.cited_reads(ctx, prep, drafted["result"])]
 
     def _code(self, ctx: Ctx, drafted: dict[str, Any]) -> list[dict[str, Any]]:

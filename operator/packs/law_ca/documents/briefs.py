@@ -212,7 +212,8 @@ yours to judge.
 The firm's request, in the requester's own words: {ask}
 
 Your inputs folder holds rules.txt (the firm's recorded rules, numbered) and, of the matter, text/: the text
-of each matter file a change cites, page by page.
+of the matter files you are given (those the changes cite, or every one where the firm checks against the
+whole file), page by page.
 
 {reading}
 

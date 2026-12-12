@@ -287,3 +287,15 @@ CHECK_INPUTS = """\
   cited/scans/ for a cited page with no text. Check each statement against the pages its document cites for
   it in the draft's cites; a statement that cites no page, or whose pages do not say it, is
   states_something_not_in_file. served.txt lists the numbered requests printed in the matter's papers."""
+
+#: What a checker is told when the firm's switch says ``check_scope: full`` (documents/levers.py): the whole
+#: prepared set, as the drafter is handed it.
+CHECK_FULL_INPUTS = """\
+- text/: the matter's files as text, page by page (each page opens "=== <file> | page <n> ==="), index.json
+  (every file and page) and served.txt (the numbered requests printed in the matter's papers). To see a page
+  that is not in text/, run `python3 tools/page.py "<file>" <page>` as HOW TO WORK HERE says."""
+
+
+def check_brief(brief: str, full: bool) -> str:
+    """A check's brief for the firm's switch: as written (the cited pages) or for the whole prepared set."""
+    return brief.replace(CHECK_INPUTS, CHECK_FULL_INPUTS) if full else brief
