@@ -250,3 +250,10 @@ revoked:
     why: >-
       Closed 2026-12-11 on the Captain's order: demand letters run on the work runner in the firm's workspace (#4538), checked before filing with a miss held for SMD; the seat's older demand route must not also take them.
     taken_by: workrunner
+
+# The seat hands the request to the firm's workspace for these stops (docs/plans/job-runner/workspace-handoff.md); switched on 2026-12-11.
+handover_reasons:
+  - change_to_filed
+  - could_not_reply
+  - unfamiliar_request
+  - job_stopped

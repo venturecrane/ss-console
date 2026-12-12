@@ -54,6 +54,9 @@ class Pricing:
     cache_write_multiplier: float
     cache_read_multiplier: float
     source: str
+    #: The 1-hour cache write premium; None when the card names none, and then
+    #: a row that wrote an hour's cache is refused, never priced at 5 minutes.
+    cache_write_1h_multiplier: float | None = None
 
     @classmethod
     def load(cls, path: Path) -> "Pricing":
@@ -80,6 +83,7 @@ class Pricing:
             cache_write_multiplier=float(mult["cache_write_5m"]),
             cache_read_multiplier=float(mult["cache_read"]),
             source=str(path),
+            cache_write_1h_multiplier=float(mult["cache_write_1h"]) if "cache_write_1h" in mult else None,
         )
 
     def rate_for(self, model: str) -> Rate:
@@ -94,6 +98,18 @@ class Pricing:
     def _cache_read(self, r: Rate) -> float:
         return self.cache_read_multiplier if r.cache_read_multiplier is None else r.cache_read_multiplier
 
+    def _hour_premium(self, row: dict[str, Any]) -> float:
+        """What a row's 1-hour cache writes cost above the 5-minute rate
+        ``cache_write`` already prices them at, in input-token units."""
+        hour = int(row.get("cache_write_1h") or 0)
+        if not hour:
+            return 0.0
+        if self.cache_write_1h_multiplier is None:
+            raise BudgetError(
+                f"{self.source}: _meta.multipliers has no cache_write_1h; a 1-hour cache write is unpriced"
+            )
+        return hour * (self.cache_write_1h_multiplier - self.cache_write_multiplier)
+
     def price_row(self, row: dict[str, Any]) -> float:
         """Dollars for one ledger row."""
         r = self.rate_for(str(row.get("model") or ""))
@@ -104,6 +120,7 @@ class Pricing:
         cents_per_m = (
             inp * r.input_per_million_cents
             + cw * r.input_per_million_cents * self.cache_write_multiplier
+            + self._hour_premium(row) * r.input_per_million_cents
             + cr * r.input_per_million_cents * self._cache_read(r)
             + out * r.output_per_million_cents
         )

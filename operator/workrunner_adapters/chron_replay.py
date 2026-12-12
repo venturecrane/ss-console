@@ -303,7 +303,7 @@ def listing(root: Path) -> list[dict[str, Any]]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="chron_replay", description=__doc__.split("\n\n")[0])
+    p = argparse.ArgumentParser(prog="chron_replay", description=(__doc__ or "").split("\n\n")[0])
     p.add_argument("--list", dest="list_root", default=None, help="list the replayable job homes under this folder")
     p.add_argument("--job", help="the seat job id of the delivered chronology")
     p.add_argument("--from", dest="from_home", help="its job home (~/workrunner/<job>)")
