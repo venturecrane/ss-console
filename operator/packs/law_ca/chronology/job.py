@@ -23,9 +23,10 @@ Steps (kind.toml declares them; this module and its neighbours run them):
    ``check`` runs the page check on prose entries and builds the table's rows (visit_write.py).
    ``measure``: the chronology measured against the bar on a sample of its visits by two readers and code, with
    one repair round; nothing below runs unless it is MET (measure.py).
-7. ``cite``, 8. ``exhibits`` (code; ``cite`` pays for its image reads): finish.py. ``compose``: one agent run
-   writes the whole chronology in the firm's short form from its library and code's own results, and code checks
-   it before anything is filed (compose.py, compose_check.py). 9. ``file`` (code).
+7. ``cite``, 8. ``exhibits`` (code; ``cite`` pays for its image reads): finish.py. ``compose``: code builds the
+   chronology in the firm's short form from its own results, one agent run writes only the narrative code cannot
+   (on an update, only what the new records change), and code checks it before anything is filed
+   (compose_narrative.py, compose_build.py, compose_check.py). 9. ``file`` (code).
 
 An update (input ``revise``) plans only the files the covered record lacks and inserts its rows into the
 chronology as it stands on the matter (update.py).
@@ -42,7 +43,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import common, compose, filing, finish, measure, pages, plan, reading, short_form
+from packs.law_ca.chronology import common, compose_narrative, filing, finish, measure, pages, plan, reading, short_form
 from packs.law_ca.chronology import provider_groups, sorting, whose
 from packs.law_ca.chronology import visit_facts, visit_revise, visit_steps, visit_write
 from workrunner.api import Ask, CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
@@ -262,7 +263,7 @@ class Chronology:
             "cite": lambda ctx: finish.cite_step(ctx, self.words),
             "group": provider_groups.group_step,
             "exhibits": finish.exhibits_step,
-            "compose": compose.compose_step,
+            "compose": compose_narrative.compose_step,
             "file": lambda ctx: filing.file_step(ctx, self.words),
         }
 
