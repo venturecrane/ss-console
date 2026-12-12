@@ -104,6 +104,10 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # logs every run; `hold` also refuses to ship when a billed visit has a
         # record page and no chronology entry. Absent means report.
         "dos_check": ("str", False),
+        # The firm's workspace chronology route (workrunner_adapters/direct_model.py ``route``): `direct`, one
+        # model call per single-file step, or `sessions`, an agent session each, as before 2026-12-11. Read when
+        # a job is planned; a planned job keeps its route. Absent means direct.
+        "chron_route": ("str", False),
         # Seconds the doorway keeps retrying a model call through connection
         # errors, 429s and 5xx (llm.Doorway.retry_budget_s). Absent means
         # deadline.NETWORK_RETRY_S; never less than that floor.
@@ -221,6 +225,7 @@ AUDIT_MODES = {"image", "text"}
 DEFAULT_AUDIT_WORKERS = 4
 MAX_AUDIT_WORKERS = 12
 DOS_CHECK_MODES = {"report", "hold"}
+CHRON_ROUTES = {"direct", "sessions"}
 # Models that return HTTP 400 on tool_choice {"type": "any"|"tool"} (Anthropic
 # migration notes: Claude Fable 5.1 and 5.2, the Mythos counterparts, Claude
 # Opus 5.5 and Claude Sonnet 5.5). Prefix-matched. Fable and Mythos match by
@@ -459,6 +464,8 @@ def _semantic_checks(data: dict[str, Any]) -> list[str]:
             out.append("levers.batch_stages: `audit` is never batchable (its cache design needs live calls)")
         elif stage not in BATCHABLE_STAGES:
             out.append(f"levers.batch_stages: `{stage}` is not a batchable stage {sorted(BATCHABLE_STAGES)}")
+    if levers.get("chron_route") not in (None, *CHRON_ROUTES):
+        out.append(f"levers.chron_route: expected one of {sorted(CHRON_ROUTES)}")
     if levers.get("dos_check") not in (None, *DOS_CHECK_MODES):
         out.append(f"levers.dos_check: expected one of {sorted(DOS_CHECK_MODES)}")
     retry = levers.get("network_retry_s")

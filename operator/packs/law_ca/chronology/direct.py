@@ -54,15 +54,18 @@ def route(ctx: Any) -> dict[str, Any]:
     try:
         got = ctx.read("model_route", {})
     except Exception:  # noqa: BLE001 - a runner with no such read makes agent sessions, as before
-        return {"direct": False, "batch": []}
+        return {"direct": False, "plan": False, "batch": []}
     if not isinstance(got, dict):
-        return {"direct": False, "batch": []}
-    return {"direct": got.get("direct") is True, "batch": [str(s) for s in got.get("batch") or []]}
+        return {"direct": False, "plan": False, "batch": []}
+    can = got.get("direct") is True
+    plan = can and got.get("plan", True) is True  # the firm's switch (levers.chron_route); absent means direct
+    return {"direct": can, "plan": plan, "batch": [str(s) for s in got.get("batch") or []]}
 
 
 def planned(ctx: Any) -> str:
-    """The route a job is planned on."""
-    return DIRECT if route(ctx)["direct"] else SESSIONS
+    """The route a NEW job is planned on: direct calls where the workspace can make them and the firm's switch
+    (the seat's ``levers.chron_route``) does not say ``sessions``. A job keeps the route it was planned on."""
+    return DIRECT if route(ctx)["plan"] else SESSIONS
 
 
 def system(brief: str, answer: str) -> str:

@@ -53,11 +53,17 @@ LEVER_NAMES = {"transcribe": "vision", "gap": "facts"}
 KIND_NAMES = {"vision": "transcribe", "facts": "facts", "write": "write"}
 
 
-def route(ready: bool, batch_stages: list[str]) -> dict[str, Any]:
-    """The practice system's ``model_route`` read: whether direct calls can be made here, and the kind's stages
+#: The firm's route switch (the seat's ``levers.chron_route``, jobs/medchron/config.py): ``sessions`` plans every
+#: new job on agent sessions, as before 2026-12-11; anything else (absent) plans on direct calls.
+SESSIONS = "sessions"
+
+
+def route(ready: bool, batch_stages: list[str], chron_route: str = "direct") -> dict[str, Any]:
+    """The practice system's ``model_route`` read: whether direct calls can be made here (a job planned on them
+    keeps making them), whether a NEW job is planned on them (the firm's ``chron_route``), and the kind's stages
     the firm batches."""
     batch = sorted({KIND_NAMES[s] for s in batch_stages if s in KIND_NAMES}) if ready else []
-    return {"direct": ready, "batch": batch}
+    return {"direct": ready, "plan": ready and chron_route != SESSIONS, "batch": batch}
 
 
 #: A rough token count for a text block when reserving: a token is about four characters of English.
@@ -70,11 +76,12 @@ IMAGE_TOKENS = 1600
 PRICING = Path(__file__).resolve().parents[1] / "adapter" / "cost_telemetry" / "anthropic_pricing.json"
 
 
-def for_workspace(state_dir: Path, batch_stages: list[str], client: Any = None,
-                  pricing: Path = PRICING) -> tuple[DirectModel | None, dict[str, Any]]:  # fmt: skip
+def for_workspace(state_dir: Path, batch_stages: list[str], client: Any = None, pricing: Path = PRICING,
+                  chron_route: str = "direct") -> tuple[DirectModel | None, dict[str, Any]]:  # fmt: skip
     """The port and the route for one chronology's runner: a DirectModel when the wrapper can make direct calls
     here (a client workspace on an image with ``--api``) and the jobs runner is installed; else no port and agent
-    sessions, as before."""
+    sessions, as before. With the firm's ``chron_route`` at ``sessions`` the port is still made, so a job planned
+    on direct calls before the switch keeps them; only new jobs are planned on sessions."""
     from workrunner_adapters.wrapper_api import WrapperClient
 
     use = client if client is not None else WrapperClient()
@@ -84,7 +91,7 @@ def for_workspace(state_dir: Path, batch_stages: list[str], client: Any = None,
         port = DirectModel(client=use, state_dir=state_dir, pricing=pricing, batch_stages=frozenset(batch_stages))
     except (ImportError, OSError, ValueError):  # no jobs runner, or no price table: sessions, as before
         return None, route(False, [])
-    return port, route(True, batch_stages)
+    return port, route(True, batch_stages, chron_route)
 
 
 class DirectModel:

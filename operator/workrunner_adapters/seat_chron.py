@@ -72,7 +72,8 @@ out["limits"] = {
     "authored": bool(state.get("authored")),
     "overage": str(state.get("overage") or ""),
 }
-out["levers"] = {"batch_stages": [str(s) for s in (cfg.get("levers", "batch_stages") or [])]}
+out["levers"] = {"batch_stages": [str(s) for s in (cfg.get("levers", "batch_stages") or [])],
+                 "chron_route": str(cfg.get("levers", "chron_route") or "direct")}
 gap = cfg.get("chronology", "treatment_gap_days")
 out["limits"]["treatment_gap_days"] = gap if isinstance(gap, int) and not isinstance(gap, bool) else None
 aliases = cfg.get("providers", "aliases") or []
