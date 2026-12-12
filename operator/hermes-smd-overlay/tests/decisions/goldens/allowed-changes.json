@@ -240,7 +240,22 @@
     "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.events.42.result.1.sha",
     "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.events.43.args.1",
     "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.events.43.args.2.$str",
-    "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.events.43.args.2.sha"
+    "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.events.43.args.2.sha",
+    "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.events.44.args.1",
+    "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.events.44.kwargs.html.$str",
+    "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.events.44.kwargs.html.sha",
+    "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.events.48.args.1",
+    "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.events.48.args.2.$str",
+    "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.events.48.args.2.sha",
+    "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.events.52.kwargs.html.$str",
+    "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.events.52.kwargs.html.sha",
+    "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.events.52.kwargs.text",
+    "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.events.56.args.1",
+    "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.registers._ACT_BODIES._bodies.\"wake-1\".new.0.$str",
+    "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.registers._ACT_BODIES._bodies.\"wake-1\".new.0.sha",
+    "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.values.0.body_text",
+    "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.values.4.0",
+    "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.values.5.0"
   ],
   "synthetic/relay.pair": [
     "champion_wall+limit_named.0.steps",
