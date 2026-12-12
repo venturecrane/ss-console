@@ -170,3 +170,60 @@ def test_the_off_brief_is_the_brief_before_marks() -> None:
     assert "[[" not in off and "library.txt" not in off
     words = "with its text COPIED from the served\n   paper by a program (extract it, never retype it); objections"
     assert words in off
+
+
+#: A planned kind (documents/planned.py) whose drafter writes marks: one document per line of the order.
+PLANNED = job.Spec(
+    draft_brief=lambda **_: "draft",
+    check_brief=lambda **_: "check",
+    checker_codes=("rule_broken",),
+    need_codes=("example_needed",),
+    numbered=True,
+    exhibits=False,
+    planned=True,
+)
+#: An order of two lines to two invented parties, as the planner's order step leaves it (records_contract.order).
+ORDER = {
+    "ending": "planned",
+    "parties": [
+        {"id": "p1", "name_as_printed": "Juniper Hollis", "role": {"value": "driver"}},
+        {"id": "p2", "name_as_printed": "Brightwater Haulage", "role": {"value": "employer"}},
+    ],
+    "lines": [
+        {"n": 1, "set_type": "special_interrogatories", "to_party": "p1"},
+        {"n": 2, "set_type": "special_interrogatories", "to_party": "p2"},
+    ],
+}
+DEFINITION = "YOU and YOUR mean the responding party and every person acting on its behalf."
+INSTRUCTION = "Each interrogatory must be answered separately and fully in writing under oath."
+#: What code names each file for its line's party and role (planned.file_name), and what the check is told.
+NAMED = {"Rogs One.docx": "Rogs One - Juniper Hollis (driver).docx",
+         "Rogs Two.docx": "Rogs Two - Brightwater Haulage (employer).docx"}  # fmt: skip
+
+
+def test_a_planned_job_with_marks_fills_every_mark_and_files_each_document_under_its_planned_name(
+    tmp_path: Path,
+) -> None:
+    """One job that both plans (two parties, two sets) and carries [[COPY]] marks: every mark is filled from
+    the firm's own example, and every document is filed under the name its line gives it."""
+    paras = {name: ["SPECIAL INTERROGATORIES, SET ONE", "[[COPY Prior Set.docx | 2]]",
+                    "SPECIAL INTERROGATORY NO. 1:", "State the route driven.", "[[COPY Prior Set.docx | 3]]"]
+             for name in NAMED}  # fmt: skip
+    listed = [{"file": name, "requests": ["1"], "line": n} for n, name in enumerate(NAMED, start=1)]
+    made: dict[str, Any] = {name: _docx(words) for name, words in paras.items()}
+    made["result.json"] = {"documents": listed}
+    ok = {"documents": [{"file": f, "requests": [{"request": "1", "verdict": "ok"}]} for f in NAMED.values()]}
+    runs = {"draft": made, "check": {"check.json": ok}, "redraft": made, "recheck": {"check.json": ok}}
+    ctx = MatterCtx(matter=MATTER, levers={"fill_marks": "on"}, runs={**runs, "holdfix": made}, tmp=tmp_path)
+    (tmp_path / "examples").mkdir()
+    (tmp_path / "examples" / "Prior Set.docx").write_bytes(_docx(["SET ONE", DEFINITION, INSTRUCTION]))
+    ctx.results["order"] = ORDER
+    checked = _through(PLANNED, ctx, "discovery_responses")
+    assert isinstance(checked, job.Done), checked
+    filed = {p["name"]: p for p in ctx.effects}
+    assert set(NAMED.values()) <= set(filed) and not set(NAMED) & set(filed)  # every one under its planned name
+    for name in NAMED.values():
+        shown = _paras(ctx.blobs[filed[name]["sha256"]])
+        assert shown[1] == DEFINITION and shown[4] == INSTRUCTION, name  # every mark filled, verbatim
+        assert "[[" not in "".join(shown), name
+    assert [d["file"] for d in ctx.results["draft"]["result"]["documents"]] == list(NAMED.values())
