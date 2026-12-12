@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
-"""workrunner-agent <inputs_dir> <out_dir> <account|budget_usd> <timeout_s> | --accounts | --canary: one work
-run of the work runner's agent, walled as the finisher is (docs/runbooks/operator/finisher.md).
+"""workrunner-agent <inputs_dir> <out_dir> <account|budget_usd> <timeout_s> [<model>] | --accounts | --canary |
+--takes-model: one work run of the work runner's agent, walled as the finisher is (docs/runbooks/operator/finisher.md).
 
 Root-owned, run as root through sudo by ops and nobody else
 (/etc/sudoers.d/smd-finisher), keeping nothing from ops's environment. It
@@ -143,6 +143,10 @@ MARK_UID = 0
 #: The files the canary proves: the agent, this wrapper, the finisher's settings and the no-network runner.
 KEYED = (CLAUDE, "/opt/ops/bin/workrunner-agent", SETTINGS, "/opt/ops/finisher/offline")
 ACCOUNT = re.compile(r"^[A-Z]$")
+#: The optional fifth argument: the model the run is named to run on (``claude --model``), a name or alias.
+MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,63}$")
+#: What ``--takes-model`` answers: this wrapper takes the model as its fifth argument.
+TAKES_MODEL = "TAKES_MODEL"
 NO_SUBSCRIPTION = "NO_SUBSCRIPTION"
 #: The client workspace's own metered key: ops's tool secrets file, as the entrypoint writes it (``printf %q``).
 SECRETS = "/home/ops/.ops-secrets"
@@ -298,14 +302,17 @@ def _leaked(out_dir: str | None, said: str, token: str) -> bool:
     return any(wanted in b or CREDENTIAL.search(b) for b in blobs)
 
 
-def _argv(job: str, budget: float | None = None) -> list[str]:
-    """The agent's command line. ``budget``: on the client's key, the run's dollar cap (``--max-budget-usd``)."""
+def _argv(job: str, budget: float | None = None, model: str | None = None) -> list[str]:
+    """The agent's command line. ``budget``: on the client's key, the run's dollar cap (``--max-budget-usd``).
+    ``model``: the model the runner named for the run (``--model``); none, the program's own choice."""
     conf = f"{JOBS}/.config-{os.path.basename(job)}"
     capped = ["--max-budget-usd", f"{budget:.2f}"] if budget is not None else []
+    named = ["--model", model] if model else []
     return [
         CLAUDE,
         "-p",
         *capped,
+        *named,
         "--settings",
         SETTINGS,
         "--permission-mode",
@@ -335,7 +342,13 @@ def _argv(job: str, budget: float | None = None) -> list[str]:
 
 
 def _run(
-    job: str, task: str, token: str | None, timeout: int, key: str | None = None, budget: float | None = None
+    job: str,
+    task: str,
+    token: str | None,
+    timeout: int,
+    key: str | None = None,
+    budget: float | None = None,
+    model: str | None = None,
 ) -> tuple[int, str]:
     """(exit, what the program printed) of one run of the agent in ``job``: on the client's ``key`` under
     ``budget`` dollars, else on the account ``token``."""
@@ -343,7 +356,7 @@ def _run(
     os.makedirs(conf, mode=0o700)
     pw = pwd.getpwnam("finisher")
     os.chown(conf, pw.pw_uid, pw.pw_gid)
-    argv = [TIMEOUT, "--kill-after=30", str(timeout), *_argv(job, budget if key is not None else None)]
+    argv = [TIMEOUT, "--kill-after=30", str(timeout), *_argv(job, budget if key is not None else None, model)]
     done = _as_finisher(argv, _env(conf, token, key), job, task)
     return done.returncode, done.stdout
 
@@ -566,9 +579,17 @@ def main(argv: list[str]) -> int:
         return 0
     if argv == ["--canary-passed"]:
         return 0 if canary_passed() else 1
-    if len(argv) != 4:
-        return _refuse("usage: workrunner-agent <inputs_dir> <out_dir> <account> <timeout_s>")
-    inputs, out, account, timeout_s = argv
+    if argv == ["--takes-model"]:
+        # The runner names each run's model only to a wrapper that answers this (an older one refuses the
+        # fifth argument), so a checkout ahead of the image never breaks a run (worker_cli.WalledWorker).
+        print(TAKES_MODEL)
+        return 0
+    if len(argv) not in (4, 5):
+        return _refuse("usage: workrunner-agent <inputs_dir> <out_dir> <account> <timeout_s> [<model>]")
+    inputs, out, account, timeout_s = argv[:4]
+    model = argv[4] if len(argv) == 5 else None
+    if model is not None and not MODEL.match(model):
+        return _refuse("the model is a model's name or alias")
     if not (_real_dir(inputs) and _real_dir(out)):
         return _refuse("the folders must be real directories under /home/ops/workrunner/")
     try:
@@ -606,7 +627,7 @@ def main(argv: list[str]) -> int:
     try:
         _owned_copy(inputs, f"{job}/inputs", "finisher")
         _owned_copy(out, f"{job}/out", "finisher")
-        rc, said = _run(job, task, token, timeout, key, budget)
+        rc, said = _run(job, task, token, timeout, key, budget, model)
         if _leaked(f"{job}/out", said, key or token or ""):
             # Nothing leaves the job dir: no file is copied back and the result is not printed.
             print(f"{CREDENTIAL_IN_OUTPUT} the run's output held a credential; nothing was copied back")
