@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -22,8 +23,12 @@ class MatterCtx(Ctx):
         for name in self.texts:
             (self.tmp / "matter" / name).write_bytes(b"%PDF invented")
         self.models: dict[str, Any] = {}
+        self.levers: dict[str, str] | None = None  # the firm's switches as laid out; None: no file (defaults)
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
+        if target == "levers" and self.levers is not None:
+            (self.tmp / "levers.json").write_text(json.dumps(self.levers))
+            return {"path": str(self.tmp / "levers.json")}
         if target == "file_text":
             self.reads.append(target)
             return {"text": "\f".join(self.texts[str(query["file"])])}
@@ -55,3 +60,30 @@ def test_a_revision_patches_only_the_changed_part_and_reads_the_prepared_set(tmp
     assert {"text/Clinic Note.pdf.txt", "text/Old Letter.pdf.txt", "index.json"} <= _names(propose)
     assert _names(check) & {n for n in _names(propose) if n.startswith("text/")} == {"text/Clinic Note.pdf.txt"}
     assert ctx.models == {k: models.of(k) for k in ("propose", "check")}
+
+
+def _checked_texts(tmp: Path, levers: dict[str, str] | None) -> set[str]:
+    ask = "Please shorten the objections to 2."
+    change = _change("shorten the objections to 2", "item:2", "objections", "shorten", SHORT, cites=["Clinic Note.pdf"])
+    ctx = MatterCtx(tmp, ask, {"propose": {"changes": [change]}, "check": _all_met}, {DOC: rs.responses()})
+    ctx.levers = levers
+    assert isinstance(_through(ctx), Done)
+    return {n for n in _names(ctx.work_reads["check"]) if n.startswith("text/")}
+
+
+def test_each_check_scope_value_on_a_revisions_check(tmp_path: Path) -> None:
+    """The firm's switch (documents/levers.py): cited, the check reads the files the changes cite; full, every
+    file of the prepared set; absent or unknown, cited."""
+    cited = {"text/Clinic Note.pdf.txt"}
+    every = {"text/Clinic Note.pdf.txt", "text/Old Letter.pdf.txt"}
+    for n, (levers, want) in enumerate(
+        [
+            ({"check_scope": "cited"}, cited),
+            ({"check_scope": "full"}, every),
+            (None, cited),
+            ({"check_scope": "x"}, cited),
+        ]
+    ):
+        here = tmp_path / str(n)
+        here.mkdir()
+        assert _checked_texts(here, levers) == want, levers
