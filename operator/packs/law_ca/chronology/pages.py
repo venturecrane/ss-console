@@ -72,16 +72,49 @@ def _paged(f: Any) -> bool:
     return not (isinstance(f, dict) and f.get("page_count") == 0 and not f.get("pages"))
 
 
+def _listed(manifest: dict[str, Any], part: str) -> list[Any]:
+    listed = manifest.get(part)
+    return listed if isinstance(listed, list) else []
+
+
 def words(folder: Path) -> list[dict[str, Any]]:
-    """The Word files of the records (page_count 0): their names and the path of their text. Never paged,
-    never counted; the sorter sees their opening text and code lists them in the review notes."""
-    listed = _manifest(folder).get("files")
+    """The Word files of the records: their names and the path of their text. Never paged, never counted; the
+    sorter sees their opening text and code lists them in the review notes.
+
+    The seat's driver lists them under ``documents`` (workrunner_adapters/chron_records.py); a file of ``files``
+    with page_count 0 and a text is one too. Until 2026-12-12 only the second was read, so every Word file the
+    driver laid out was never sorted or listed (accounting() below now holds a job on any file left out)."""
+    manifest = _manifest(folder)
+    given = [f for f in _listed(manifest, "files") if not _paged(f)] + _listed(manifest, "documents")
     out = []
-    for f in listed if isinstance(listed, list) else []:
-        if _paged(f) or not isinstance(f.get("file"), str) or not isinstance(f.get("text"), str):
+    for f in given:
+        if not isinstance(f, dict) or not isinstance(f.get("file"), str) or not isinstance(f.get("text"), str):
             continue
         file_id = f.get("file_id")
         out.append({"file": f["file"], "file_id": file_id if isinstance(file_id, str) else None, "text": f["text"]})
+    return out
+
+
+#: The help stop of a pulled file in no list code reads (kind.toml [stops]).
+UNACCOUNTED = "records_unaccounted"
+
+
+def unaccounted(folder: Path, files: list[dict[str, Any]], word_files: list[dict[str, Any]]) -> list[str]:
+    """Each file the driver laid out as records or Word files that code holds in no list: [] when every one is.
+
+    Every file the manifest names under ``files`` or ``documents`` must be a file of the records (``files``,
+    which is then read or set aside with its reason, or covered by the earlier delivery) or a Word file (sorted
+    and listed in the notes). One that is neither (an entry in a shape code does not read, or in no shape at all)
+    would leave the chronology silently short of it, so the job holds instead (the old route's provenance gate,
+    kept on the live route). Files the driver could not open and duplicates are listed by their own lists."""
+    manifest = _manifest(folder)
+    held = {f["file"] for f in files} | {w["file"] for w in word_files}
+    out = []
+    for n, f in enumerate(_listed(manifest, "files") + _listed(manifest, "documents")):
+        name = f.get("file") if isinstance(f, dict) else None
+        shown = name if isinstance(name, str) and name else f"entry {n + 1} with no name"
+        if shown not in held:
+            out.append(shown)
     return out
 
 
