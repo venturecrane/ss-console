@@ -47,6 +47,7 @@ from .establishment_acts import ActProposals
 from .establishment_lifecycle import refuse_restated
 from .establishment_notify import OutcomeNotifications
 from .establishment_ops import OpsRequests
+from . import ops_owed
 from .establishment_rules import RuleProposals
 from .establishment_validation import (
     EstablishmentValidationError,
@@ -163,6 +164,13 @@ class EstablishmentStore:
             # nothing.
             with suppress(sqlite3.Error):
                 self.pending.sweep(now, ledger=self._ledger)
+            # An operations request answered by a delivered record from its own
+            # email is closed, and one still open is on SMD's owed list
+            # (``ops_owed.py``; the thread half runs on the lane tick, which can
+            # read the mailbox). Never raises.
+            ops_owed.reconcile(
+                self.pending._db_path, getattr(self._ledger, "append", None), self.pending.close_ops_by_smd
+            )
 
     def _staging_created_at(self, staging_path: Path) -> float:
         meta_path = staging_path / "meta.json"

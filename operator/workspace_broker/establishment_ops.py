@@ -7,7 +7,6 @@ Split out of ``establishment_store.py`` (2026-09-11); see
 from __future__ import annotations
 
 import json
-import time
 from typing import Any
 
 from .establishment_constants import (
@@ -226,8 +225,12 @@ class OpsRequests(ProposalLifecycle):
             raise EstablishmentValidationError(
                 f"operations request {proposal_id} was already declined; nothing was changed"
             )
-        if row["lapsed_at"] is not None or row["expires_at"] < time.time():
-            raise EstablishmentValidationError(f"operations request {proposal_id} lapsed unanswered; ask for it again")
+        # No expiry check: an operations request never lapses on the clock
+        # (``pending_rule_store.sweep``, 2026-12-12), so SMD's answer lands
+        # however late it comes. ``lapsed_at`` is set only on a row an older
+        # sweep lapsed or one that ended without a letter.
+        if row["lapsed_at"] is not None:
+            raise EstablishmentValidationError(f"operations request {proposal_id} already ended; ask for it again")
 
     def ops_close_by_smd(self, request: dict[str, Any]) -> dict[str, Any]:
         """End one operations request with NO letter, on root's word, exactly once.

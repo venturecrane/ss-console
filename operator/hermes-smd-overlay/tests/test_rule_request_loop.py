@@ -463,7 +463,7 @@ def test_smd_is_told_the_two_words_and_that_the_requester_hears_once():
     assert "done" in text
     assert "no, <why not>" in text
     assert "told your answer once" in text
-    assert "seven days" in text
+    assert "It never lapses" in text
 
 
 def test_a_missing_message_id_says_so_rather_than_going_quiet():
@@ -1854,7 +1854,6 @@ def test_answering_for_smd_is_not_being_an_admin_of_the_firm():
     [
         ("done", "SMD set this up", "SMD has made the change"),
         ("declined", "SMD declined this request", "is not making the change"),
-        ("lapsed", "lapsed unanswered", "Nobody at SMD answered"),
     ],
 )
 def test_each_operations_outcome_says_which_thing_happened(kind, subject_needle, body_needle):
@@ -1916,13 +1915,17 @@ def test_a_done_note_is_smds_note_and_an_absent_one_renders_nothing():
     assert '"' not in bare.calls[0]["text"]
 
 
-def test_the_lapsed_letter_gives_the_person_somewhere_else_to_go():
+def test_an_operations_request_has_no_lapse_letter():
+    """2026-12-12: the broker never lapses an operations request, and an older
+    lapsed row gets no letter. The letter it replaced told a firm nobody at SMD
+    had answered, about work delivered five days earlier, and pointed it at an
+    SMD address."""
     send = _Recorder()
-    rule_dispatch.notify_ops_outcome(
+    note = rule_dispatch.notify_ops_outcome(
         kind="lapsed", proposal_id=OPS, text=OPS_TEXT, requester=PARALEGAL, send=send
     )
-    assert "Ask for it again" in send.calls[0]["text"]
-    assert rule_dispatch.OPS_DESK in send.calls[0]["text"]
+    assert note.sent is False
+    assert send.calls == []
 
 
 def test_who_at_smd_answered_is_not_put_in_front_of_the_firm():
