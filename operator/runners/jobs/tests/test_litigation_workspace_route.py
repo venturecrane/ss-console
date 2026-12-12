@@ -363,19 +363,25 @@ def _never(*_a: Any, **_k: Any) -> Any:
 
 
 class _BrokenInputs(_SeatOps):
-    """The seat's inputs as a copy that went wrong in part would give them: ``drop`` state files lost on the
-    way, while the seat still counts them all."""
+    """The seat's inputs as a copy that went wrong would give them: ``partial``, two state files lost on the
+    way while the seat still counts them all; ``missing``, no state at all; ``empty``, an empty state with no
+    count (a seat a release behind, or a reply cut short); ``empty_counted``, an empty state the seat counts."""
 
-    def __init__(self, lane: Any, drop: int) -> None:
+    def __init__(self, lane: Any, how: str) -> None:
         super().__init__(lane)
-        self.drop = drop
+        self.how = how
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         got = super().__call__(op, args)
-        if op == "litigation_inputs" and "state" in got:
-            keep = list(got["state"].items())[: max(len(got["state"]) - self.drop, 0)]
-            got = {**got, "state": dict(keep)}
-        return got
+        if op != "litigation_inputs" or "state" not in got:
+            return got
+        if self.how == "partial":
+            return {**got, "state": dict(list(got["state"].items())[:-2])}
+        if self.how == "missing":
+            return {k: v for k, v in got.items() if k not in ("state", "state_count")}
+        if self.how == "empty":
+            return {**{k: v for k, v in got.items() if k != "state_count"}, "state": {}}
+        return {**got, "state": {}}
 
 
 def _seat_with_state(lane: Any, n: int) -> None:
@@ -384,7 +390,7 @@ def _seat_with_state(lane: Any, n: int) -> None:
         (Path(lane.state_dir) / f"m{i}" / "prior.json").write_text('{"number": "EX-%d"}' % i)
 
 
-@pytest.mark.parametrize("how", ["failed", "partial"])
+@pytest.mark.parametrize("how", ["failed", "partial", "missing", "empty", "empty_counted"])
 def test_a_list_whose_state_did_not_come_over_whole_is_held_and_never_run_from_empty_state(
     seat, tmp_path, monkeypatch, how: str
 ) -> None:
@@ -404,7 +410,7 @@ def test_a_list_whose_state_did_not_come_over_whole_is_held_and_never_run_from_e
 
         monkeypatch.setattr(ls, "lay_files", broken)
     else:
-        ops = _BrokenInputs(lane, drop=2)
+        ops = _BrokenInputs(lane, how)
     home = tmp_path / "workrunner" / jid
     end = ls.run_litigation(jid, home=home, seat=ops, make_worker=lambda: None, cap_usd=30.0, envelope=env, run=_never)
     assert end == "could_not:state"

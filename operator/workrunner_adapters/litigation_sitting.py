@@ -136,7 +136,7 @@ def seed_state(home: Path, files: Any, count: Any) -> bool:
     sd = state_dir(home)
     if (sd / SEEDED).is_file():
         return True
-    if not isinstance(files, dict) or not isinstance(count, int) or len(files) != count:
+    if not isinstance(files, dict) or not isinstance(count, int) or isinstance(count, bool) or len(files) != count:
         return False
     try:
         lay_files(sd, files)
@@ -284,7 +284,9 @@ def run_litigation(
             return "could_not:list_allowance"
     jd = lay_out(home, env, got)
     files = got.get("state")
-    count = got.get("state_count", len(files) if isinstance(files, dict) else None)  # a seat a release behind
+    # Only the seat's own count says how much state it holds: an answer without one (a seat a release behind,
+    # or a reply cut short) is never read as "none", so missing or empty state is never taken for the lane's.
+    count = got.get("state_count")
     if not seed_state(home, files, count):
         # Never a list from empty state while the seat holds the lane's: that re-reads every matter at full
         # cost and loses what the last list carried. Held on the seat, SMD paged, the reply wakes as held.
