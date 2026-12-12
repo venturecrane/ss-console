@@ -37,9 +37,11 @@ A REQUEST NOTHING ANSWERED (:data:`KIND_NO_REPLY`). The seat's request cards dec
 reply and no job after 30 minutes (``shared/request_cards.py``). With ``no_reply`` on, the gateway's ticker
 asks the broker (verb ``smd_owed_record``, kind ``request_no_reply``) to open a hand-over row for that
 email instead of sending SMD the alarm; only a row opened (or already open) stops the alarm. Its opening
-pages nobody; its could-not and its deadline page, as every row's do. A reply the seat sends late, after
-the row opened, refuses the workspace's answer at send (``handover_return.HandoverLedger``, through
-``thread_answered``), so the firm never gets two.
+pages nobody; its could-not and its deadline page, as every row's do. Two answers are refused both ways:
+any reply this mailbox sent in the thread since the request arrived refuses the workspace's at send
+(``handover_return.HandoverLedger`` ``since_request``, through ``thread_answered``), and once the
+workspace's bound reply is out, a late plain reply of the seat's to the same email is refused by the
+broker (``transmit_verbs.msgraph`` ``reply_unless_bound``).
 
 A JOB THAT ENDED HELD OR FAILED (:func:`on_job_ended`; the drafting, chronology
 and demand lanes' record verbs). Today it writes no owed row; on an admitted

@@ -99,7 +99,7 @@ from .note_ledger import NoteLedger
 from .msgraph_ops import MsGraphOps, MsGraphRefused, MsGraphTransportError
 from .recipient_policy import normalize_address, reply_refusal, sender_key
 from .reply_scheduled import scheduled_recipient_ok as _scheduled_recipient_ok
-from .thread_answered import after_finish
+from .thread_answered import after_finish, since_request
 from .transmit_verbs import dispatch_transmit
 
 KINDS = ("demand_job", "drafting_job", "handover_job", "litigation_job", "medchron_job", "negotiation_job", "note_job", "message")  # fmt: skip
@@ -475,6 +475,7 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
     if refused is not None:
         raise BindingRefused(refused)
     if kind in JOB_KINDS:
+        row = since_request(row, found.get("received_at"))
         answered = after_finish(ops, _NOUN[kind], kind, ident, row, found["conversation_id"])
         if answered:
             raise _job_refused(answered, "thread_answered")

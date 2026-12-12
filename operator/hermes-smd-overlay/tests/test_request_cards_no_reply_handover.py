@@ -111,3 +111,38 @@ def test_the_broker_call_reads_handed_only() -> None:
         smd_owed.hand_over_no_reply(IMID, send=lambda _p: {"ok": True, "smd_told": True}) is False
     )
     assert smd_owed.hand_over_no_reply("", send=send) is False
+
+
+def test_a_slow_broker_stops_the_offers_and_the_rest_go_to_smd(ledger) -> None:
+    """Offers stop at half the tick's budget: a hung broker never holds the heartbeat's thread for
+    long, and a card it had no time to offer goes to SMD as the alarm."""
+    for i in range(2):
+        ri.record_inbound(
+            vendor_message_id=f"graph-slow-{i}",
+            internet_message_id=f"<CAslow{i}@mail.firm.example>",
+            sender="paralegal@firm.example",
+            subject="Invented request",
+            received_at=_epoch(45) + i,
+        )
+    clock = {"t": 0.0}
+    asked: list[str] = []
+
+    def slow(ref: str) -> bool:
+        asked.append(ref)
+        clock["t"] += rc.TICK_BUDGET_SECONDS  # the first offer eats the whole budget
+        return True
+
+    poster = _Poster()
+    rc.send_due_cards(
+        slug="pilot",
+        key="k3y",
+        url=rc.card_url("https://smd.services/api/internal/heartbeat"),
+        audit_db_path=str(ledger.path),
+        post_fn=poster,
+        store=rc.CardStore(),
+        now_fn=lambda: NOW.timestamp(),
+        monotonic_fn=lambda: clock["t"],
+        hand_over=slow,
+    )
+    assert len(asked) == 1
+    assert [c[2]["kind"] for c in poster.calls] == ["no_reply"]

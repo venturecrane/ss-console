@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from workspace_broker import handover, handover_return, smd_owed, thread_answered
+from workspace_broker import bound_replies, handover, handover_return, smd_owed, thread_answered
 from workspace_broker.tests.test_handover import ledger, proofs  # noqa: F401 - pytest finds the imported fixtures by name
 
 REQUEST = "<CAnoreply1@mail.firm.example>"
@@ -71,10 +71,17 @@ def test_the_record_verb_answers_handed(ledger, proofs) -> None:
         smd_owed.record_verb(broker, "smd_owed_record", {**request, "request_ref": "not-an-id"}, 0, None)
 
 
-def test_a_late_seat_reply_refuses_the_workspaces_answer(ledger, proofs, monkeypatch) -> None:
-    """The seat answered after the row opened: the workspace's delivered answer is refused at send, counted
-    from the row's opening, so the firm never gets two answers. FALSIFIER: count from the delivery (as
-    every other reason does) and a reply between the opening and the delivery is missed."""
+RECEIVED = "2030-01-01T09:00:00Z"
+#: A reply sent after the request arrived and before its row opened (a hand reply in Outlook, or the seat's
+#: own a moment before the ticker read the index).
+REPLIED = "2030-01-01T09:20:00Z"
+
+
+def test_any_reply_since_the_request_arrived_refuses_the_workspaces_answer(ledger, proofs, monkeypatch) -> None:
+    """Counted from the request's arrival, not from the row: a reply in the thread before the row opened,
+    or after it, refuses the workspace's answer, so the firm never gets two. A could-not-reply row still
+    counts from its delivery. FALSIFIER: count a no_reply row from its delivery or its opening and the
+    reply at REPLIED is missed."""
     db, append, _pages = ledger
     proofs(handover.NO_REPLY, handover.COULD_NOT_REPLY)
     smd_owed.hand_over_no_reply(db, REQUEST)
@@ -92,16 +99,27 @@ def test_a_late_seat_reply_refuses_the_workspaces_answer(ledger, proofs, monkeyp
     book = handover_return.HandoverLedger(db)
     no_reply, could_not = book.read(rows[REQUEST]["id"]), book.read(rows[OTHER]["id"])
     assert no_reply is not None and could_not is not None
-    assert no_reply["updated_at"] == rows[REQUEST]["created_at"]
-    assert could_not["updated_at"] == "2999-01-01T00:00:00.000Z"  # other reasons: unchanged
+    assert no_reply["since_request"] is True and could_not["since_request"] is False
 
-    seen: list[str] = []
-
-    def sent_since(_ops, _conversation, since):  # the seat's late reply sits between opening and delivery
-        seen.append(since)
-        return rows[REQUEST]["created_at"] <= since < "2999-01-01T00:00:00.000Z"
-
-    monkeypatch.setattr(thread_answered.msgraph_lookup, "sent_in_conversation_since", sent_since)
-    refused = thread_answered.after_finish(None, "Hand-over", "handover_job", no_reply["id"], no_reply, "conv-1")
+    monkeypatch.setattr(
+        thread_answered.msgraph_lookup, "sent_in_conversation_since", lambda _ops, _conv, since: since <= REPLIED
+    )
+    counted = thread_answered.since_request(no_reply, RECEIVED)
+    assert counted is not None and counted["updated_at"] == RECEIVED
+    refused = thread_answered.after_finish(None, "Hand-over", "handover_job", no_reply["id"], counted, "conv-1")
     assert "second completion reply is refused" in refused
-    assert thread_answered.after_finish(None, "Hand-over", "handover_job", could_not["id"], could_not, "conv-2") == ""
+    other = thread_answered.since_request(could_not, RECEIVED)
+    assert other == could_not
+    assert thread_answered.after_finish(None, "Hand-over", "handover_job", could_not["id"], other, "conv-2") == ""
+    # An arrival time the mailbox could not give keeps the row's own opening (never "no check at all").
+    unread = thread_answered.since_request(no_reply, "")
+    assert unread is not None and unread["updated_at"] == rows[REQUEST]["created_at"]
+
+
+def test_once_the_workspace_answered_a_late_plain_reply_of_the_seats_is_refused(tmp_path) -> None:
+    """The other direction: the workspace's bound reply claims the request email, and the broker's plain
+    reply path refuses any later reply to that email (``transmit_verbs.msgraph`` ``reply_unless_bound``)."""
+    db = str(tmp_path / "audit.db")
+    assert bound_replies.claimed_for_graph_id(db, "graph-request-1") is False
+    assert bound_replies.claim(db, "handover_job:01J0000000000000000000000A", "graph-request-1", REQUEST, "")
+    assert bound_replies.claimed_for_graph_id(db, "graph-request-1") is True

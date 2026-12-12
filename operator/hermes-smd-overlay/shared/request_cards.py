@@ -1153,7 +1153,7 @@ def send_due_cards(
             conn.close()
         if not _seat_carries_text():
             cards = [withhold_text(card) for card in cards]
-        cards = _hand_over_no_replies(cards, requests, hand_over, store, now_s)
+        cards = _hand_over_no_replies(cards, requests, hand_over, store, (now_s, monotonic_fn))
         started = monotonic_fn()
         sent_this_tick = 0
         for card in cards:
@@ -1208,7 +1208,7 @@ def _hand_over_no_replies(
     requests: list[dict],
     hand_over: Callable[[str], bool] | None,
     store: CardStore,
-    now_s: float,
+    clock: tuple[float, Callable[[], float]],
 ) -> list[dict]:
     """``cards`` less each ``no_reply`` card whose request is now the firm's workspace's.
 
@@ -1217,7 +1217,10 @@ def _hand_over_no_replies(
     broker's ``no_reply`` hand-over). Handed over, the card is marked done and
     not POSTed: the workspace answers it, and SMD hears only if it cannot. Not
     handed over (the reason off, no broker, no message id, a refusal or a
-    raise), the alarm goes to SMD as before."""
+    raise), the alarm goes to SMD as before. Offers stop at half the tick's
+    budget (a slow broker): the cards left go to SMD as alarms."""
+    now_s, monotonic_fn = clock
+    started = monotonic_fn()
     if hand_over is None:
         from shared import smd_owed
 
@@ -1228,7 +1231,8 @@ def _hand_over_no_replies(
     }
     out = []
     for card in cards:
-        ref = ref_of.get(card["card_key"], "") if card["kind"] == "no_reply" else ""
+        in_time = monotonic_fn() - started < TICK_BUDGET_SECONDS / 2
+        ref = ref_of.get(card["card_key"], "") if card["kind"] == "no_reply" and in_time else ""
         try:
             handed = bool(ref) and hand_over(ref) is True
         except Exception:  # noqa: BLE001 - a failed hand-over sends SMD the alarm instead
