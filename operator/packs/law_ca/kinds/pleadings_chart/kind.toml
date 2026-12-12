@@ -35,6 +35,7 @@ step_in_limit_s = 172800
 
 [questions.example_needed]
 text = "a finished example of this kind of document: a pleadings or parties chart your firm has made before on another matter, as a Word file, and the Word file you build it on if it is not already there. Please add them to your Document Library; we follow your own format and voice, and we start once they are there."
+answer = "library"
 
 [stops.work_failed]
 text = "The drafting or checking run did not finish: it ran out of time or budget, failed, or left no result."

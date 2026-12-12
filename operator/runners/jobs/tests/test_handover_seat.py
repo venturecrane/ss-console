@@ -56,3 +56,14 @@ def test_the_other_subcommands_are_one_verb_each(tmp_path) -> None:
 def test_only_root_runs_it(capsys) -> None:
     assert handover_seat.main(["row", OWED], euid=lambda: 1000) == 2
     assert '"not_root"' in capsys.readouterr().out
+
+
+def test_the_firms_answer_is_read_by_two_verbs() -> None:
+    """The workspace reads the thread after a job's question, and one attached file (workspace_broker/firm_answer.py)."""
+    request, calls = _broker({})
+    handover_seat.run(["answers", "<req-1@firm.example>", "2026-01-01T00:00:00Z"], request)
+    handover_seat.run(["answer-file", "AAMkREPLY1=", "ATT-1"], request)
+    assert calls == [
+        {"action": "firm_answer_thread", "request_ref": "<req-1@firm.example>", "since": "2026-01-01T00:00:00Z"},
+        {"action": "firm_answer_file", "graph_message_id": "AAMkREPLY1=", "attachment_id": "ATT-1"},
+    ]

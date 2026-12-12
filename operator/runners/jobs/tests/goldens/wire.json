@@ -20565,6 +20565,48 @@
         }
       }
     ],
+    "firm_answer_file": [
+      {
+        "reply": {
+          "error": "no_mailbox",
+          "ok": false
+        },
+        "request": {
+          "action": "firm_answer_file"
+        }
+      },
+      {
+        "reply": {
+          "error": "no_mailbox",
+          "ok": false
+        },
+        "request": {
+          "action": "firm_answer_file",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
+    "firm_answer_thread": [
+      {
+        "reply": {
+          "error": "no_mailbox",
+          "ok": false
+        },
+        "request": {
+          "action": "firm_answer_thread"
+        }
+      },
+      {
+        "reply": {
+          "error": "no_mailbox",
+          "ok": false
+        },
+        "request": {
+          "action": "firm_answer_thread",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
     "handover_deliver": [
       {
         "reply": {
@@ -22095,6 +22137,40 @@
         {
           "action": "str",
           "job_id": "str"
+        }
+      ]
+    },
+    "firm_answer_file": {
+      "replies": [
+        {
+          "error": "str",
+          "ok": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
+        }
+      ]
+    },
+    "firm_answer_thread": {
+      "replies": [
+        {
+          "error": "str",
+          "ok": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
         }
       ]
     },

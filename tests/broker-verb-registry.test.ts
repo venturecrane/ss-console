@@ -131,6 +131,10 @@ const EXPECTED_VERBS = [
   'establish_status',
   'establish_submit',
   'execute',
+  // The firm's reply to a job's one fixed question, read for the firm's workspace
+  // (firm_answer.py): the thread after the question, and one attached file. Root only.
+  'firm_answer_file',
+  'firm_answer_thread',
   // SMD's record that a stopped drafting job gets no hand filing, and why. Root only.
   'hand_filing_none_append',
   // The hand-over's clock on the seat (handover.py): each lane daemon's tick
