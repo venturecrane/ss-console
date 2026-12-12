@@ -24,7 +24,7 @@ seat (seat_answers.py ``answer_thread``: every message received after the questi
    question that declares no answer: the job ends ``needs_smd:<code>``. The firm is never asked again: a job
    is asked once (seat_job.py ``ask_firm``).
 
-Switched on per workspace (ops-machine/workspaces.json ``workrunner.firm_answers``), off for every firm;
+Switched on per workspace (ops-machine/workspaces.json ``workrunner.firm_answers``), on for ashton-price only;
 off, a job waits on its question for SMD exactly as before.
 """
 
