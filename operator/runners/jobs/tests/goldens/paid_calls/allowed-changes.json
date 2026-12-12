@@ -81,10 +81,14 @@
     "facts.claude-sonnet-5.firm validators (every problem, when this id is set at the key of a clean fixture).casefile:models.audit",
     "facts.claude-sonnet-5.firm validators (every problem, when this id is set at the key of a clean fixture).casefile:models.read",
     "sent_in_paid_call_goldens.claude-opus-5",
-    "sent_in_paid_call_goldens.claude-opus-5-5.cases.__set",
     "sent_in_paid_call_goldens.claude-opus-5-5.max_tokens_max",
-    "sent_in_paid_call_goldens.claude-sonnet-5.cases.__set",
-    "sent_in_paid_call_goldens.claude-sonnet-5.tool_choice_types.__set"
+    "sent_in_paid_call_goldens.claude-opus-5-5.cases.__set.0",
+    "sent_in_paid_call_goldens.claude-opus-5-5.cases.__set.1",
+    "sent_in_paid_call_goldens.claude-opus-5-5.cases.__set.2",
+    "sent_in_paid_call_goldens.claude-sonnet-5.cases.__set.2",
+    "sent_in_paid_call_goldens.claude-sonnet-5.cases.__set.3",
+    "sent_in_paid_call_goldens.claude-sonnet-5.tool_choice_types.__set.0",
+    "sent_in_paid_call_goldens.claude-sonnet-5.tool_choice_types.__set.1"
   ],
   "model-facts-disagreements": [
     "0.detail.accepted_everywhere_in.0",

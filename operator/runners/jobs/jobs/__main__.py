@@ -375,22 +375,23 @@ def _add_litigate(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
 _LATER = {"add_help": False, "prefix_chars": "\x00"}
 
 
-#: Each command built when run: its help line and the module whose ``add_parser`` builds it.
+#: Each command built when run: its help line and the module whose ``add_parser`` builds it (named in full,
+#: so the lane fingerprint walk, ``bin/lib/lane_fingerprints.py``, resolves the import by its literal name).
 _LAZY = {
-    "firmbase": ("make a firm's base from one of its filed Word documents", "firmbase.cli"),
-    "library-setup": ("find the firm's own files to set up one kind from; reads only", "library_setup.cli"),
+    "firmbase": ("make a firm's base from one of its filed Word documents", "jobs.firmbase.cli"),
+    "library-setup": ("find the firm's own files to set up one kind from; reads only", "jobs.library_setup.cli"),
     "library-stock": (
         "make a firm's discovery, demand or chronology library file from its own papers",
-        "library_setup.stock",
+        "jobs.library_setup.stock",
     ),
-    "library-list": ("what the firm's Document Library holds for one kind; reads only", "library_setup.listing"),
+    "library-list": ("what the firm's Document Library holds for one kind; reads only", "jobs.library_setup.listing"),
 }
 
 
 def _cmd_later(args: argparse.Namespace) -> int:
     import importlib
 
-    add_parser = importlib.import_module(f"jobs.{_LAZY[args.cmd][1]}").add_parser
+    add_parser = importlib.import_module(_LAZY[args.cmd][1]).add_parser
     p, sub = _tree()
     real = argparse.ArgumentParser(prog="jobs").add_subparsers(dest="cmd", required=True)
     add_parser(real)

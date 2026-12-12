@@ -10,5 +10,18 @@
   "jobs.stages.extract": ["<file>"],
   "jobs.stages.review": [],
   "jobs.wording": [],
-  "synthetic": []
+  "synthetic": [
+    "jobs.stages.extract._ocr_tells(garbled)",
+    "jobs.stages.extract._ocr_tells(letter)",
+    "jobs.stages.extract.docx_text(docx)",
+    "jobs.stages.extract.garbled(garbled)",
+    "jobs.stages.extract.garbled(letter)",
+    "jobs.stages.extract.glyph_junk(garbled)",
+    "jobs.stages.extract.glyph_junk(letter)",
+    "jobs.stages.extract.not_english(garbled)",
+    "jobs.stages.extract.not_english(letter)",
+    "jobs.stages.extract.pdf_text(pdf)",
+    "jobs.stages.extract.thin(garbled)",
+    "jobs.stages.extract.thin(letter)"
+  ]
 }
