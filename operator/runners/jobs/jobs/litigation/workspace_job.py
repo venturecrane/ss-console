@@ -1,0 +1,230 @@
+"""The firm's workspace takes a waiting litigation job from the seat, and gives it back.
+
+    python -m jobs.litigation.workspace_job take <job_id> --by workrunner
+    python -m jobs.litigation.workspace_job progress <job_id> <marker> --by workrunner [--cents N]
+    python -m jobs.litigation.workspace_job release <job_id> --by workrunner
+    python -m jobs.litigation.workspace_job end <job_id> could-not <reason_code> --by workrunner [--cents N]
+    python -m jobs.litigation.workspace_job inputs <job_id> --by workrunner [--with-state]   (read only)
+    python -m jobs.litigation.workspace_job allowance <job_id> --by workrunner
+    python -m jobs.litigation.workspace_job deliver <job_id> <verdict.json> --by workrunner
+
+Root only, on the seat, with the jobs venv's python. Each prints one JSON line and exits 0 (done), 4
+(already so: an idempotent repeat, nothing written), 2 (refused, nothing written) or 3 (a write failed
+partway; the same command again finishes it).
+
+WHY (2026-12-12, the Captain: the old runner removed completely). The litigation status list was the last
+kind the seat's own job runner ran as a child. The firm's workspace now runs the same job, unchanged
+(``jobs litigate`` and its stages, gates and filing), reading the firm's Smokeball through the seat
+(``jobs/workspace_seat.py``) and its model through the workspace's wrapper; the seat keeps the request,
+the ledger, the allowance, the record of the ending and the reply, as for every other kind. A job the old
+route ran held on one item; this route runs the code that prints "Not in file" instead (#4367).
+
+The take, progress, release and end are every lane's (``jobs.workspace_take``); this module binds them to
+the litigation lane:
+
+* the WAITING ROW is ``queued`` (the broker's ``litigation_job_submit`` queues a request or the weekday
+  schedule's run), and the release edge ``running -> queued`` is the ledger's ``RELEASE_EDGE``
+  (``workspace_broker/litigation_ledger.py``), admitted only off a ``workrunner`` reason;
+* a stage note keeps 40 characters (the ledger's ``stage`` column).
+
+``inputs`` is what the workspace runs the job from, read on the seat and never written: the job file the
+seat's own route would have written (``LitigationLane.job_doc``: the envelope, the slug, the month's spend
+and the firm's two caps), the firm's litigation settings (sent whole so the workspace loads them with the
+lane's own loader), whether the cycle's list allowance stops this list (``_allowance_reason``), and with
+``--with-state`` the lane's state (each matter's last delivered values), which the workspace keeps from its
+first job on. ``allowance`` records that stop exactly as the seat's route did (held, SMD paged, the firm told
+nothing). ``deliver`` hands the run's verdict to the lane's own report (``LitigationLane._report``): the
+ledger's ending, SMD paged on a hold or a failure, and the DELIVER wake that replies to the firm.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import sys
+from pathlib import Path
+from typing import Any, Callable
+
+from .. import daemon as daemon_mod, litigation_lane, seat_config, verdict as verdict_mod
+from .. import workspace_take as wt
+from ..hand_delivery import Refused
+from ..workspace_take import ALREADY, DONE, PARTWAY, PREFIX, REFUSED, STATE, Already
+
+#: The broker's waiting state for a litigation job (``litigation_ledger.STATES``).
+WAITING = "queued"
+#: The longest stage note a litigation row carries (the ledger's ``stage`` column).
+MARKER_MAX = 40
+#: The most bytes ``inputs`` sends of the firm's settings, and of the lane's state: more is refused, never cut.
+SETTINGS_MOST = 16 * 1024 * 1024
+STATE_MOST = 256 * 1024 * 1024
+#: The child's exit code for each verdict (``jobs/__main__.py`` ``_cmd_litigate``), as the lane reports it.
+EXIT = {"delivered": 0, "held": 1, "failed": 2}
+
+BINDING = wt.Binding(
+    noun="litigation",
+    waiting=WAITING,
+    marker_max=MARKER_MAX,
+    debit_now=False,
+    keep_fields=("attempts", "cents"),
+    env=(
+        daemon_mod.SOCKET_ENV,
+        seat_config.SLUG_VAR,
+        daemon_mod.RUN_DIR_ENV,
+        litigation_lane.QUEUE_ENV,
+        litigation_lane.INPUTS_ENV,
+        litigation_lane.STATE_ENV,
+    ),
+)
+
+
+def build() -> Any:
+    """The litigation lane as the seat runs it, or None when the seat runs none."""
+    return litigation_lane.build_lane(daemon_mod.build())
+
+
+def take(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
+    return wt.take(d, job_id, by=by, b=BINDING)
+
+
+def progress(d: Any, job_id: str, *, by: str, marker: str, cents: int | None = None) -> dict[str, Any]:
+    return wt.progress(d, job_id, by=by, marker=marker, b=BINDING, cents=cents)
+
+
+def release(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
+    return wt.release(d, job_id, by=by, b=BINDING)
+
+
+def end(d: Any, job_id: str, *, by: str, code: str, cents: int | None = None) -> dict[str, Any]:
+    return wt.end(d, job_id, by=by, code=code, b=BINDING, cents=cents)
+
+
+def files_of(root: Path, most: int, what: str) -> dict[str, str]:
+    """Every regular file under ``root``, by its path relative to it, base64; refused past ``most`` bytes."""
+    out, total = {}, 0
+    for p in sorted(root.rglob("*")) if root.is_dir() else []:
+        if not p.is_file():
+            continue
+        data = p.read_bytes()
+        total += len(data)
+        if total > most:
+            raise Refused(f"the {what} under {root} is larger than {most} bytes; nothing was sent")
+        out[p.relative_to(root).as_posix()] = base64.b64encode(data).decode("ascii")
+    return out
+
+
+def _taken(d: Any, job_id: str, by: str) -> dict[str, Any]:
+    """The row of a job ``by`` holds now (running, a ``workrunner`` reason). Raises Refused."""
+    row, _st = wt.mine(d, job_id, by, BINDING)
+    if not wt.ours(row):
+        raise Refused(f"job {job_id} is {row.get('state')}; only the workspace's running take is read or ended here")
+    return row
+
+
+def inputs(d: Any, job_id: str, *, by: str, with_state: bool = False) -> dict[str, Any]:
+    """What the workspace runs a taken job from. Read only. Raises Refused."""
+    from . import firm as firm_mod
+
+    _taken(d, job_id, by)
+    try:
+        firm_mod.load(d.inputs_dir)
+    except firm_mod.LitigationConfigError as exc:
+        raise Refused(f"the firm's litigation settings are not usable: {exc}") from exc
+    try:
+        doc = d.job_doc(job_id)
+        allowance = d._allowance_reason(job_id)
+    except (OSError, ValueError) as exc:
+        raise Refused(f"job {job_id}'s job file could not be read: {exc}") from exc
+    out: dict[str, Any] = {
+        "ok": True,
+        "job_id": job_id,
+        "job": doc,
+        "firm": files_of(Path(firm_mod.resolve_dir(d.inputs_dir)), SETTINGS_MOST, "litigation settings"),
+        "allowance": allowance,
+    }
+    if with_state:
+        out["state"] = files_of(Path(d.state_dir or ""), STATE_MOST, "litigation state") if d.state_dir else {}
+    return out
+
+
+def allowance(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
+    """The cycle's list allowance stops this list: held before anything is spent, as the seat's route holds
+    it (SMD paged ``limit_held``, the firm told nothing). ``held`` None: the allowance does not stop it."""
+    _taken(d, job_id, by)
+    state = d._allowance_hold(job_id)
+    if state == "deferred":
+        raise Refused(f"the broker could not meter job {job_id}'s list allowance; nothing was written")
+    return {"ok": True, "job_id": job_id, "held": state}
+
+
+def deliver(d: Any, job_id: str, verdict_path: str, *, by: str) -> dict[str, Any]:
+    """The run's verdict, recorded by the lane's own report: the ending, SMD paged on a hold or a failure,
+    and the DELIVER wake that replies to the firm. Once: a job whose ending is already recorded is Already."""
+    st = d._daemon_state(job_id)
+    if st.get("state") in EXIT and st.get("finished_at"):
+        raise Already(f"job {job_id} already ended {st.get('state')}")
+    _taken(d, job_id, by)
+    try:
+        v = json.loads(Path(verdict_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise Refused(f"the verdict could not be read: {exc}") from exc
+    if not isinstance(v, dict) or v.get("verdict") not in EXIT:
+        raise Refused("the verdict names no ending (delivered, held or failed)")
+    verdict_mod.write(d.job_dir(job_id), json.dumps(v))
+    state = d._report(job_id, EXIT[str(v["verdict"])], "")
+    if state == "delivered":
+        # The take's own reason is not the delivered row's: a reason left on a delivered row once told a
+        # requester false things (lane_proof.py). A same-state note, no audit row.
+        d.broker.record(job_id, "delivered", {"reason": ""})
+    return {"ok": True, "job_id": job_id, "state": state}
+
+
+def run(d: Any, act: Callable[[Any], Any]) -> int:
+    return wt.run(d, act, BINDING)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap, verbs = wt.parser(
+        "jobs.litigation.workspace_job", (__doc__ or "").split("\n\n")[0], ("inputs", "allowance", "deliver")
+    )
+    verbs["inputs"].add_argument("--with-state", action="store_true")
+    verbs["deliver"].add_argument("verdict")
+    a = ap.parse_args(argv)
+    by = a.by.strip()
+    acts = {
+        **wt.acts(a, BINDING),
+        "inputs": lambda d: inputs(d, a.job_id, by=by, with_state=bool(getattr(a, "with_state", False))),
+        "allowance": lambda d: allowance(d, a.job_id, by=by),
+        "deliver": lambda d: deliver(d, a.job_id, getattr(a, "verdict", ""), by=by),
+    }
+    wt.daemon_env(BINDING)
+    return run(build(), acts[a.verb])
+
+
+__all__ = [
+    "ALREADY",
+    "Already",
+    "BINDING",
+    "DONE",
+    "EXIT",
+    "MARKER_MAX",
+    "PARTWAY",
+    "PREFIX",
+    "REFUSED",
+    "Refused",
+    "STATE",
+    "WAITING",
+    "allowance",
+    "build",
+    "deliver",
+    "end",
+    "files_of",
+    "inputs",
+    "main",
+    "progress",
+    "release",
+    "take",
+]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -48,6 +48,24 @@
   {
     "audit": [
       {
+        "action_type": "LITIGATION_JOB_LANE_HELD",
+        "actor": "workspace-broker",
+        "matter_ref": null,
+        "metadata": {
+          "cents": 0,
+          "flags_new": null,
+          "folder_id": null,
+          "job_id": "<ULID1>",
+          "matters_reread": null,
+          "matters_total": null,
+          "reason": "lane_unproven: litigation-status",
+          "stage": null,
+          "state": "queued",
+          "trigger": "request"
+        },
+        "skill": "litigation-status"
+      },
+      {
         "action_type": "DELIVERY_PROOF_FAILED",
         "actor": "workspace-broker",
         "matter_ref": null,

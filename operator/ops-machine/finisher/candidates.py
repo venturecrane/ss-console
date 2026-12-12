@@ -88,6 +88,14 @@ with ANY row of the old route at work (running with no ``workrunner`` reason, he
 failed or closed by SMD: ``old_route``) is never offered. With ``matter_documents`` not listed, nothing is
 offered for the lane.
 
+And, for the work runner, each LITIGATION JOB waiting on the seat (``lane_waiting`` with ``LITIGATION``), of
+``litigation_status`` in the workspace's ``workrunner.enabled_kinds``, read from the lane's own rows
+(``LITIGATION_JOB_*``, workspace_broker/litigation_verbs.py and litigation_take.py: its waiting state ``queued``
+is written SUBMITTED): its first SUBMITTED row (the broker's submission, which carries ``trigger``) read, and a
+lane-hold note ``lane_unproven: litigation-status`` (or one of its reports' keys) on it, or a take of it
+already the workspace's. As for the demand, a job the old route ever touched is never offered. With
+``litigation_status`` not listed, nothing is offered for the lane.
+
     CAND <workspace> <app> <job_id> <kind> <reason code>
     UNREAD <workspace> <why>          (a seat this run could not read; never "none")
 
@@ -217,8 +225,27 @@ RECORDS = WaitingLane(
     read_as={"RELEASED": "SUBMITTED", "PROGRESS": "RUNNING"},
     old_route_final=True,
 )
+#: The litigation status list and its reports (workspace_broker/litigation_ledger.py: its waiting state ``queued``
+#: is written SUBMITTED; its lane-gate note, progress and release have rows of their own since 2026-12-12,
+#: workspace_broker/litigation_take.py). Its first SUBMITTED row is the broker's submission, which carries
+#: ``trigger`` (a request, or the weekday schedule). Every report's key is the one kind, run by the same job. A
+#: job the old lane ever touched is never offered.
+LITIGATION = WaitingLane(
+    row=_lane_row("LITIGATION_JOB", "SUBMITTED|RUNNING|HELD|DELIVERED|FAILED"),
+    waiting="SUBMITTED",
+    kinds={
+        "litigation-status": "litigation_status",
+        "litigation-status.deadlines": "litigation_status",
+        "litigation-status.reassign": "litigation_status",
+        "litigation-status.discovery12": "litigation_status",
+    },
+    take_key=re.compile(r"\((litigation-status(?:\.[a-z0-9_]{1,40})?)\)"),
+    first="trigger",
+    read_as={"RELEASED": "SUBMITTED", "PROGRESS": "RUNNING"},
+    old_route_final=True,
+)
 #: Every lane with its own state rows the work runner takes waiting jobs from, in the order they are read.
-WAITING_LANES = (CHRON, NEGOTIATION, DEMAND, RECORDS)
+WAITING_LANES = (CHRON, NEGOTIATION, DEMAND, RECORDS, LITIGATION)
 #: Every such lane's keys -> the work runner's kind for each (the two-switch check reads it).
 LANE_KINDS = {key: kind for lane in WAITING_LANES for key, kind in lane.kinds.items()}
 DEFAULT_WORKSPACES = Path(__file__).resolve().parents[1] / "workspaces.json"

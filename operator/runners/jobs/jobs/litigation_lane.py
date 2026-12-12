@@ -133,13 +133,15 @@ class LitigationLane(DraftingLane):
     BUSY_RETRY_SECONDS = BUSY_RETRY_SECONDS
     BUSY_PIDS = BUSY_PIDS
 
-    def _write_job(self, job_id: str) -> Path:
+    def job_doc(self, job_id: str) -> dict[str, Any]:
+        """The child's ``job.json``: the envelope stamped with the slug, the month's litigation spend and the
+        two caps from ``litigation-firm.yaml``. The firm's workspace reads the same document
+        (``litigation/workspace_job.py`` ``inputs``), so both routes run a job from one stamp."""
         from .litigation import firm as lit_firm
 
-        jd = self.job_dir(job_id)
-        env = json.loads((jd / "envelope.json").read_text(encoding="utf-8"))
+        env = json.loads((self.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
         firm = lit_firm.load(self.inputs_dir)
-        doc = {
+        return {
             **env,
             "job_id": job_id,
             "kind": "litigation",
@@ -148,6 +150,10 @@ class LitigationLane(DraftingLane):
             "per_job_cap_usd": float(firm.data["per_job_cap_usd"]),
             "monthly_budget_usd": float(firm.data["monthly_budget_usd"]),
         }
+
+    def _write_job(self, job_id: str) -> Path:
+        jd = self.job_dir(job_id)
+        doc = self.job_doc(job_id)
         (jd / "data").mkdir(exist_ok=True)
         (jd / "job.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
         self._chown_child(jd)

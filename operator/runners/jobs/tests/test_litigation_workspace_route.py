@@ -1,0 +1,314 @@
+"""The litigation job on the firm's workspace, end to end at $0 (workrunner_adapters/litigation_sitting.py with
+the seat's side, jobs/litigation/workspace_job.py, against the REAL broker and the REAL lane report).
+
+The rehearsal: a list waiting on the seat under its lane-hold note is taken, its inputs read, its job run by the
+jobs runner's own ``jobs litigate`` command (its stages, gates, filing and read-back), and its verdict recorded
+by the lane's own report, which writes the DELIVER wake. Only two doors are stood in for, each in-process: the
+firm's Smokeball (``LitSeat``, the litigation testkit's tenant) and the model (``ScriptedLit``). The workspace
+seat's own transport is proven below on its own (a fake seat-probe and a fake ``fly``).
+
+The class the route exists for (2026-12-03, the firm's spec): one value the file does not support never holds
+the whole list; it prints "Not in file" and the list is delivered. Every name, id and value here is invented."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import stat
+import sys
+from contextlib import redirect_stdout
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
+from litigation_testkit import LIBRARY, M1, LitSeat, ScriptedLit, good_result, matter_docs
+from workspace_broker.tests import test_litigation_verbs as lv
+from test_litigation_workspace import KEY, _record, seat, _waiting  # noqa: F401 - pytest finds the imported fixture by name
+
+from jobs import paid as _paid  # noqa: F401 - the package, so its session module is importable below
+from jobs import seat as seat_mod
+from jobs.lane_proof import HOLD_PREFIX
+from jobs.litigation import workspace_job as wj
+from jobs.paid import session as paid_session
+from jobs.workspace_seat import RemoteApiError, WorkspaceSeat
+from workrunner_adapters import litigation_sitting as ls
+
+
+class _SeatOps:
+    """The workspace's seat calls, answered by the seat's own commands in-process (seat_litigation.py runs the
+    same functions as root on the seat)."""
+
+    def __init__(self, lane: Any) -> None:
+        self.lane, self.calls = lane, []
+        self.probe = "/nonexistent/seat-probe.sh"
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        self.calls.append(op)
+        job, by = args.get("job", ""), "workrunner"
+        try:
+            if op == "litigation_take":
+                return {**wj.take(self.lane, job, by=by), "ok": True}
+            if op == "litigation_inputs":
+                return wj.inputs(self.lane, job, by=by, with_state=bool(args.get("with_state")))
+            if op == "litigation_allowance":
+                return wj.allowance(self.lane, job, by=by)
+            if op == "litigation_progress":
+                return wj.progress(self.lane, job, by=by, marker=args["marker"])
+            if op == "litigation_deliver":
+                path = Path(self.lane.run_dir) / f"verdict-{job}.json"
+                path.write_text(json.dumps(args["verdict"]))
+                return wj.deliver(self.lane, job, str(path), by=by)
+            if op == "measures":
+                return {"ok": True}
+        except wj.Already as exc:
+            return {"ok": True, "already": True, "why": str(exc)}
+        except wj.Refused as exc:
+            return {"ok": False, "error": "refused", "why": str(exc)}
+        raise AssertionError(op)
+
+
+def _tenant() -> LitSeat:
+    """The testkit's tenant, whose library matter answers to the broker test's library id (the job files there)."""
+    t = LitSeat({M1: matter_docs()})
+    real = t.list_files
+    t.list_files = lambda mid: real(LIBRARY if mid == lv.LIBRARY else mid)  # type: ignore[method-assign]
+    return t
+
+
+def _in_process(tenant: LitSeat, model: ScriptedLit, pricing: Path, monkeypatch) -> Any:
+    """``run`` for the driver: ``jobs litigate`` run in this process under the child's environment, its
+    Smokeball and its model the two stand-ins."""
+    from jobs import __main__ as jobs_main
+
+    def run(argv: list[str], **kw: Any) -> Any:
+        env = dict(kw["env"])
+        assert env["JOBS_SEAT"] == "workspace" and env["JOBS_MODEL_CLIENT"] == "wrapper"
+        env["JOBS_PRICING_JSON"] = str(pricing)  # the test card, priced for the testkit's model names
+        for k in ("JOBS_SEAT", "JOBS_MODEL_CLIENT", "JOBS_PRICING_JSON", "JOBS_DATA_DIR", "JOBS_DAEMON_JOB_ID"):
+            monkeypatch.setenv(k, env[k])
+        monkeypatch.setattr(seat_mod, "open_seat", lambda _slug: tenant)
+        monkeypatch.setattr(paid_session, "env_client", lambda: model)
+        assert argv[1:4] == ["-m", "jobs", "litigate"]
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = jobs_main.main(argv[3:])
+        return SimpleNamespace(stdout=out.getvalue(), returncode=code)
+
+    return run
+
+
+@pytest.fixture(autouse=True)
+def _quick_readback(monkeypatch) -> None:
+    from jobs.proof import readback
+
+    monkeypatch.setattr(readback, "READBACK_PAUSE_SECONDS", 0.0)
+
+
+def _sit(seat, tmp_path, monkeypatch, pricing_path, result_fn=good_result) -> tuple[str, Any, _SeatOps, str]:
+    _broker, lane, _db = seat
+    jid = _waiting(seat)
+    env = json.loads((lane.queue / f"{jid}.json").read_text())
+    ops = _SeatOps(lane)
+    tenant = _tenant()
+    run = _in_process(tenant, ScriptedLit(result_fn=result_fn), pricing_path, monkeypatch)
+    home = tmp_path / "workrunner" / jid
+    end = ls.run_litigation(
+        jid, home=home, seat=ops, make_worker=lambda: None, cap_usd=30.0, envelope=env, run=run,
+        deadline=__import__("time").monotonic() + 3600,
+    )  # fmt: skip
+    return jid, home, ops, end
+
+
+def test_an_unsupported_value_prints_not_in_file_and_the_list_is_delivered_by_the_workspace(
+    seat, tmp_path, monkeypatch, pricing_path
+) -> None:
+    """The variation the seat's own test did not use: a complaint date in the future (that test used an answer
+    date with no source). The gate's refusal clears the value; the list goes out with "Not in file"."""
+
+    def future(n):
+        res = good_result(n)
+        res["complaint_filed"] = {"date": "2099-01-05", "doc": n["f-c1"], "doc_date": "2099-01-05"}
+        return res
+
+    broker, lane, db = seat
+    jid, home, ops, end = _sit(seat, tmp_path, monkeypatch, pricing_path, result_fn=future)
+    assert end == "delivered", end
+    data = home / ls.JOB / "data"
+    [m] = json.loads((data / "final.json").read_text())
+    assert m["complaint_filed"]["date"] is None  # prints "Not in file"
+    g = json.loads((data / "gates.json").read_text())
+    assert g["passed"] is True and any("future date" in r["rules"] for r in g["not_in_file"])
+    row = broker.litigation._db.read(jid)
+    assert row["state"] == "delivered" and not row["reason"]
+    st = lane._daemon_state(jid)
+    assert st["wake"]["pending"] is True and "Outcome: delivered." in st["wake"]["task"]  # the reply to the firm
+    assert ops.calls[:3] == ["litigation_take", "litigation_inputs", "litigation_progress"]
+    assert (home / ls.DELIVERED).is_file()
+    # A second sitting of the same job delivers nothing twice.
+    assert ls.run_litigation(jid, home=home, seat=ops, make_worker=lambda: None, cap_usd=30.0) == "already_delivered"
+
+
+def test_a_list_the_gates_still_hold_is_recorded_held_on_the_seat_and_ends_could_not(
+    seat, tmp_path, monkeypatch, pricing_path
+) -> None:
+    """What still holds the whole list holds it on this route too (a matter never read), as before."""
+    broker, lane, _db = seat
+    jid = _waiting(seat)
+    env = json.loads((lane.queue / f"{jid}.json").read_text())
+    run = _in_process(_tenant(), ScriptedLit(never_finish=True), pricing_path, monkeypatch)
+    end = ls.run_litigation(
+        jid, home=tmp_path / "wr" / jid, seat=_SeatOps(lane), make_worker=lambda: None, cap_usd=30.0,
+        envelope=env, run=run, deadline=__import__("time").monotonic() + 3600,
+    )  # fmt: skip
+    assert end == "could_not:gates"
+    assert broker.litigation._db.read(jid)["state"] == "held"
+
+
+def test_the_lanes_state_comes_from_the_seat_once_and_is_kept_here_after(seat, tmp_path, monkeypatch, pricing_path):
+    _broker, lane, _db = seat
+    jid, home, ops, end = _sit(seat, tmp_path, monkeypatch, pricing_path)
+    assert end == "delivered"
+    sd = ls.state_dir(home)
+    assert (sd / ls.SEEDED).is_file() and (sd / "m" / "prior.json").read_text() == '{"number": "EX-1"}'
+    # The next job on this workspace does not ask for it again.
+    got = {}
+    ops2 = _SeatOps(lane)
+    real = ops2.__call__
+
+    def spy(op, args):
+        got.setdefault(op, args)
+        return real(op, args)
+
+    jid2 = _waiting(seat, 2)
+    env2 = json.loads((lane.queue / f"{jid2}.json").read_text())
+    run = _in_process(_tenant(), ScriptedLit(), pricing_path, monkeypatch)
+    ls.run_litigation(jid2, home=tmp_path / "workrunner" / jid2, seat=spy, make_worker=lambda: None,
+                      cap_usd=30.0, envelope=env2, run=run, deadline=__import__("time").monotonic() + 3600)  # fmt: skip
+    assert got["litigation_inputs"]["with_state"] is False
+
+
+def test_a_list_past_the_cycles_allowance_is_held_on_the_seat_before_anything_runs(seat, tmp_path, monkeypatch):
+    _broker, lane, _db = seat
+    jid = _waiting(seat)
+    env = json.loads((lane.queue / f"{jid}.json").read_text())
+    monkeypatch.setattr(type(lane), "_allowance_reason", lambda self, j: "list_allowance: 2 of the 2 status lists")
+
+    def never(*_a, **_k):
+        raise AssertionError("nothing runs past the allowance")
+
+    end = ls.run_litigation(jid, home=tmp_path / "wr" / jid, seat=_SeatOps(lane), make_worker=lambda: None,
+                            cap_usd=30.0, envelope=env, run=never)  # fmt: skip
+    assert end == "could_not:list_allowance"
+    assert lane.broker.status(jid)["state"] == "held"
+
+
+def test_a_run_the_wall_stops_goes_on_at_the_next_sitting(seat, tmp_path) -> None:
+    _broker, lane, _db = seat
+    jid = _waiting(seat)
+    env = json.loads((lane.queue / f"{jid}.json").read_text())
+
+    def wall(*_a, **_k):
+        raise __import__("subprocess").TimeoutExpired("jobs", 1)
+
+    end = ls.run_litigation(jid, home=tmp_path / "wr" / jid, seat=_SeatOps(lane), make_worker=lambda: None,
+                            cap_usd=30.0, envelope=env, run=wall, deadline=0.0)  # fmt: skip
+    assert end == "continue:stages_0"
+    assert lane.broker.status(jid)["state"] == "running"  # still the workspace's: nothing recorded as an ending
+
+
+def test_the_model_door_is_the_wrapper_and_an_unknown_one_is_refused(monkeypatch) -> None:
+    from workrunner_adapters.wrapper_api import WrapperClient
+
+    monkeypatch.delenv(paid_session.CLIENT_ENV, raising=False)
+    assert paid_session.env_client() is None
+    monkeypatch.setenv(paid_session.CLIENT_ENV, "wrapper")
+    assert isinstance(paid_session.env_client(), WrapperClient)
+    monkeypatch.setenv(paid_session.CLIENT_ENV, "a-key-here")
+    with pytest.raises(ValueError):
+        paid_session.env_client()
+
+
+# -- the workspace seat's own transport (jobs/workspace_seat.py) ---------------------------------------------
+
+_FAKE_CONNECTOR = """
+import json, os
+class SmokeballApiError(RuntimeError):
+    def __init__(self, status):
+        super().__init__(f"HTTP {status}")
+        self.status = status
+class _C:
+    def request(self, method, path, params=None, json=None):
+        if path.endswith("/stages"):
+            raise SmokeballApiError(404)
+        return {"method": method, "path": path, "params": params, "json": json}
+    def create_folder(self, mid, name):
+        return {"id": "folder-" + name}
+    def add_file(self, mid, name, data, folder_id=None):
+        open(os.environ["FAKE_SENT"], "a").write(f"{mid}|{folder_id}|{name}|{len(data)}\\n")
+        return {"id": "up-1"}
+def build_client_from_env():
+    return _C()
+"""
+
+#: The seat-probe stand-in: ``<slug> <python> -c <code>`` run here, with the fake connector on the path.
+_PROBE = """#!/bin/sh
+shift
+shift
+exec "$FAKE_PY" "$@"
+"""
+
+#: ``fly ssh console -a <app> --pty=false -C "env -i PATH=... sh -c '<script>'"``: the script run here, its stdin
+#: the bytes; ``chown`` a no-op (no hermes user here).
+_FLY = """#!/bin/sh
+cmd=$(printf '%s' "$7" | sed 's/^env -i PATH=[^ ]* //')
+PATH="$FAKE_BIN:$PATH" exec sh -c "$cmd"
+"""
+
+
+def _exe(path: Path, text: str) -> str:
+    path.write_text(text)
+    path.chmod(path.stat().st_mode | stat.S_IEXEC)
+    return str(path)
+
+
+def test_the_workspace_seat_runs_the_connector_on_the_seat_and_places_a_files_bytes_first(tmp_path, monkeypatch):
+    pkg = tmp_path / "py" / "smokeball_connector"
+    pkg.mkdir(parents=True)
+    (pkg / "__init__.py").write_text("")
+    (pkg / "client.py").write_text(_FAKE_CONNECTOR)
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    _exe(fake_bin / "chown", "#!/bin/sh\nexit 0\n")
+    _exe(fake_bin / "fly", _FLY)
+    monkeypatch.setenv("PATH", f"{fake_bin}:{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_BIN", str(fake_bin))
+    monkeypatch.setenv("FAKE_PY", sys.executable)
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path / "py"))
+    monkeypatch.setenv("FAKE_SENT", str(tmp_path / "sent.txt"))
+    seat = WorkspaceSeat("example", probe=_exe(tmp_path / "seat-probe.sh", _PROBE))
+    got = seat.client.get("/matters", Status="Open", Offset=0)
+    assert got == {"method": "GET", "path": "/matters", "params": {"Status": "Open", "Offset": 0}, "json": None}
+    assert seat.client.request("PATCH", "/matters/x", json={"a": 1})["json"] == {"a": 1}
+    with pytest.raises(RemoteApiError) as caught:
+        seat.client.get("/matters/x/stages")
+    assert caught.value.status == 404  # stage.read reads the status, as from the connector's own error
+    assert seat.create_folder("m-1", "Litigation Status")["id"] == "folder-Litigation Status"
+    monkeypatch.chdir(tmp_path)
+    assert seat.add_file("m-1", "folder-1", "list.xlsx", b"invented bytes")["id"] == "up-1"
+    assert (tmp_path / "sent.txt").read_text() == "m-1|folder-1|list.xlsx|14\n"
+    assert not list(
+        Path("/tmp").glob("smd-workspace-" + __import__("hashlib").sha256(b"invented bytes").hexdigest()[:16])
+    )
+    assert seat_mod.open_seat.__doc__ and "workspace" in seat_mod.open_seat.__doc__
+
+
+def test_a_key_held_on_the_seat_names_the_kind_the_workspace_claims(seat) -> None:
+    _broker, lane, _db = seat
+    jid = _waiting(seat)
+    row = lane.broker.status(jid)
+    assert row["reason"] == f"{HOLD_PREFIX}{KEY}"

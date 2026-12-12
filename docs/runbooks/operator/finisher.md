@@ -433,6 +433,33 @@ firm's `matter_file_delivery.review_first` stands, the reply waits on SMD's read
   demand's; the writer's dry run reaches the seat (it writes nothing), its confirm never does, and
   `<out>/record.json` holds the record.
 
+## The work runner's litigation lists
+
+One more kind, `litigation_status`, is the litigation status list and its reports (the deadlines report, a
+staff reassignment, the discovery breakdown), run on the firm's workspace by the jobs runner's own
+litigation job, unchanged (`operator/workrunner_adapters/litigation_sitting.py`, `jobs litigate`). Switching
+it on is the same two changes as the demand's: `litigation_status` in the firm's `workrunner.enabled_kinds`,
+and the seat's four litigation lane keys (`litigation-status` and its `.deadlines`, `.reassign` and
+`.discovery12` reports) revoked with `taken_by: workrunner`. The weekday schedule still queues its run on the
+seat, and the workspace takes it from there like a request.
+
+- **Which jobs.** `candidates.py` reads the lane's own seat rows (`LITIGATION_JOB_*`): a job whose submission
+  row was read and that carries a lane-hold note of one of the four keys, or that the workspace already
+  holds. A job with any row of the old lane at work is never offered. One litigation job runs at a time per
+  workspace (`ops-finisher-claim`, group `litigation`), as the seat's single slot ran them.
+- **A job.** The take, then the seat's inputs (`jobs.litigation.workspace_job inputs`): the job file the
+  seat's route would have written (the slug, the month's spend and the firm's two caps), the firm's
+  litigation settings, and the first time on this workspace the lane's state (each matter's last delivered
+  values), kept after that under `~/workrunner/litigation-data/`. A list past the cycle's allowance is held on
+  the seat as before (SMD paged, the firm told nothing), and nothing runs. Otherwise the job runs in a child
+  with the firm's Smokeball read through the seat (`jobs/workspace_seat.py`, its folder and file writes run
+  on the seat, which names the writer) and its model through the workspace's wrapper; a run the wall stops
+  goes on from its own staged state at the next tick (`continue:stages_<n>`).
+- **Its ending.** The verdict goes to the lane's own report on the seat (`workspace_job deliver`): the ledger's
+  ending, SMD paged on a hold or a failure, and the DELIVER wake that replies to the firm, as on the seat's
+  route. A delivered list ends the claim done; a held or failed one ends it done as `could_not:<stage>`, the
+  seat holding it.
+
 ## The work runner's python
 
 Every work-runner job runs in the workspace's jobs venv,
