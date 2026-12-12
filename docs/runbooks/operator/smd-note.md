@@ -6,7 +6,8 @@ her: from the Operator mailbox, as a reply in the thread she started, copying
 the firm people on her request. A turn an inbound email opened may answer only
 its sender, so SMD cannot simply ask the Operator to write to her, and SMD never
 writes to the firm in the Operator's place. An SMD note is how: SMD records the
-exact words on the seat, and the smd-note skill sends them, verbatim.
+exact words on the seat, and the broker sends them itself, verbatim, once
+(`note_send`, since 2026-12-12: no model turn and no wake).
 
 **Two forms.**
 
@@ -41,25 +42,25 @@ exact words on the seat, and the smd-note skill sends them, verbatim.
 4. **The Captain approves the exact printed text** (the dry run's output below),
    and names who approved it for `--approved-by`.
 
-## Run it, as root on the seat
+## Run it, from the firm's ops workspace
 
-In the runner daemon's environment (`SMD_WORKSPACE_BROKER_SOCKET`,
-`SMD_JOBS_RUN_DIR`), with the jobs venv's python. Put the words in a file
-(`note.txt`) so line breaks survive.
+From the workspace's checkout of this repo, with the jobs runner on the path
+(as `bin/ops-workrunner-run` sets it). Put the words in a file (`note.txt`) so
+line breaks survive. The command reaches the seat itself (`--seat-app`).
 
 ```bash
 # 1. Find her request email's Graph id.
-/opt/jobs/.venv/bin/python -m jobs.note_by_smd --recent --match "<surname or matter number>"
+python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --recent --match "<surname or matter number>"
 
 # 2. Dry run, BEFORE anything is filed: who it reaches, who is copied, the exact
 #    words, the digest. Writes nothing. Every check on the words runs here.
-/opt/jobs/.venv/bin/python -m jobs.note_by_smd <graph_id> --text-file note.txt --approved-by <who> \
-  [--filed /tmp/<document>.docx ...] --dry-run
+python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> <graph_id> --text-file note.txt \
+  --approved-by <who> [--filed <local copy of each document filed> ...] --dry-run
 
 # 3. File (and, for a hand filing, record) the documents. Then, with the
 #    Captain's approval of the dry run's output:
-/opt/jobs/.venv/bin/python -m jobs.note_by_smd <graph_id> --text-file note.txt --approved-by <who> \
-  [--filed /tmp/<document>.docx ...] --confirm <digest>
+python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> <graph_id> --text-file note.txt \
+  --approved-by <who> [--filed <local copy of each document filed> ...] --confirm <digest>
 ```
 
 **Dry-run the note before filing.** On 2026-12-02 a 2331-character note was
@@ -71,33 +72,20 @@ waits for that record.
 
 The live run must repeat the dry run's digest, which covers the email, the words,
 the copy list and the approver: if any of them changed since the dry run, it is
-refused and you dry-run again. It then records the note (`NOTE_JOB_RECORDED`,
-ids and a digest only, never the words) and queues the smd-note skill's wake in
-the note's job dir. It never sends the wake itself: the daemon's note lane, the
-one process holding the wake secret, sends it on its next tick and arms the
-reply watch then, so there is exactly one DELIVER turn per note. The command
-waits up to `--wait-min` (default 20) minutes from the note's creation and
+refused and you dry-run again. The broker then records the note
+(`NOTE_JOB_RECORDED`, ids and a digest only, never the words) and sends the
+recorded words and "Thanks," itself through the verified reply binding (kind
+`note_job`), in the same call (`operator/workspace_broker/note_send.py`). It
 prints one of:
 
-- `reply: sent+located`: the reply went and was found in Sent Items (exit 0);
-- `reply: sent (no Sent Items lookup reported)`: the reply went and the send
-  reported no lookup; the reply watch counts this proven too (exit 0), so
-  confirm it in Sent Items yourself;
-- `reply: sent-not-located`: it went, but the send's own Sent Items lookup did
-  not find it (SMD is paged `reply_not_in_sent_items`);
-- `reply: unknown`: the send failed in transport and may or may not have gone
-  (SMD is paged `reply_unproven`); do not resend, check Sent Items;
-- `reply: wake still pending`: the note lane has not sent the wake yet (it
-  retries, and pages `wake_lost` if it never can);
-- `reply: wake failed: ...`: the lane gave up on the wake; SMD is paged
-  `wake_lost`;
-- `reply: not sent`: the wake went and no reply settled in the window. The
-  reply watch pages `reply_unproven` at its deadline. A content gate on the turn
-  (a citation or tier-1 marker) refuses a note rather than rewording it, so check
-  the `bind:` lines and the turn, then rewrite the note and record it again.
-
-Every ending but the first two exits 1. `bind:` lines show each `REPLY_BINDING`
-verdict on the note.
+- `sent (found in Sent Items)` (exit 0);
+- `sent (not found in Sent Items; SMD is paged)`: it went, but the send's own
+  Sent Items lookup did not find it (`reply_not_in_sent_items`);
+- `already sent by an earlier run` (exit 0): nothing was sent now;
+- `a send was attempted and its outcome is not known` (exit 1): never resent;
+  check Sent Items;
+- `nothing was sent; run it again` (exit 1), or `no answer from the seat`
+  (exit 1): run it again with the same words and digest. It never sends twice.
 
 **It refuses** (exit 2, nothing recorded): an email that is not a received
 Inbox message, a sender the seat may not answer, an email older than 14 days,
@@ -115,11 +103,11 @@ the exact printed text), plus a **subject** the Captain approves too. Then:
 ```bash
 # Dry run: To, Subject, each matter with the name Smokeball gives it, the plain
 # numbers, any dates or case numbers the words state, the words, the digest.
-/opt/jobs/.venv/bin/python -m jobs.note_by_smd --to <admin address> --subject "<subject>" \
+python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --to <admin address> --subject "<subject>" \
   --text-file note.txt --approved-by <who> [--plain-number 140 ...] --dry-run
 
 # Live, with the Captain's approval of that output:
-/opt/jobs/.venv/bin/python -m jobs.note_by_smd --to <admin address> --subject "<subject>" \
+python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --to <admin address> --subject "<subject>" \
   --text-file note.txt --approved-by <who> [--plain-number 140 ...] --confirm <digest>
 ```
 
@@ -160,9 +148,9 @@ the exact printed text), plus a **subject** the Captain approves too. Then:
 - A note is one message. A conversation is not a note: if she answers, her
   reply is an ordinary inbound turn.
 
-Code: `operator/runners/jobs/jobs/note_by_smd.py` and `note_lane.py`
-(job dir `/run/smd-jobs/note-jobs`, root-only; boot smoke `note-lane-ticking`);
-broker `operator/workspace_broker/note_verbs.py`, `note_ledger.py`,
-`note_identifiers.py`; skill `operator/skills/smd-note/SKILL.md`. Tests:
-`operator/workspace_broker/tests/test_note_verbs.py`,
-`operator/runners/jobs/tests/test_note_by_smd.py`.
+Code: `operator/workrunner_adapters/note_by_hand.py` and `seat_notes.py` (the
+seat calls); broker `operator/workspace_broker/note_send.py`, `note_verbs.py`,
+`note_ledger.py`, `note_identifiers.py`. A work-runner job's one fixed question
+to the firm goes the same way (`seat_calls.py` `op_ask`). Tests:
+`operator/workspace_broker/tests/test_note_send.py`,
+`operator/workrunner_adapters/tests/test_note_by_hand.py`.

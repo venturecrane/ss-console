@@ -52,6 +52,14 @@ class Context:
         got = state_mod.load(self.state / state_mod.ATTEMPTS, {})
         return got if isinstance(got, dict) else {}
 
+    def handled(self, matter_id: str, fid: str) -> list[dict[str, Any]]:
+        """The offers the seat's older route already entered or announced from this document while it kept
+        it for a retry (``handled.json``, ``state.handled_entry``): the firm was told of these once."""
+        got = state_mod.load(self.state / state_mod.HANDLED, {})
+        own = (got.get(matter_id) if isinstance(got, dict) else None) or {}
+        seen = own.get(fid) if isinstance(own, dict) else None
+        return [s for s in seen if isinstance(s, dict)] if isinstance(seen, list) else []
+
 
 def _event(o: Outcome, rd: dict[str, Any], doc: decide.Doc) -> dict[str, Any]:
     """The event as the firm's notice states it: code's facts when it passed; else what most reads said,
@@ -102,8 +110,12 @@ class _Matter:
     def before(self, fid: str) -> list[str]:
         return list(((self.ctx.notified.get(self.m.id) or {}).get("files") or {}).get(fid) or [])
 
-    def notify(self, fid: str, key: str, spec: dict[str, Any]) -> None:
+    def notify(self, fid: str, key: str, spec: dict[str, Any], ev: dict[str, Any] | None = None) -> None:
+        """One notice to the firm per event: never for a quiet seed, a key this document already sent, or
+        an other-side event ``ev`` the older route already announced from this document (a retry it began)."""
         if fid in self.m.quiet or key in self.before(fid) or key in self.sent.get(fid, []):
+            return
+        if ev is not None and any(state_mod.same_offer(ev, False, s) for s in self.ctx.handled(self.m.id, fid)):
             return
         self.sent.setdefault(fid, []).append(key)
         self.notices.append({**spec, "key": key, "matter": self.matter})
@@ -118,7 +130,7 @@ class _Matter:
             rec = {"event": ev, "status": "not_entered", "reason": o.reason}
             text = notice_mod.acceptance(self.matter, meta, ev, rec) if ev["kind"] == decide.ACCEPTANCE else None
             text = text or notice_mod.compose(self.matter, meta, rec)
-            self.notify(o.file_id, _key(o), {"type": "fixed", "status": "not_entered", "text": text})
+            self.notify(o.file_id, _key(o), {"type": "fixed", "status": "not_entered", "text": text}, ev)
         self.held.append(
             {
                 "matter_id": self.m.id,
@@ -169,7 +181,7 @@ class _Matter:
                 "amount_confirmed": True,
                 "date": o.date,
             }
-            self.notify(o.file_id, _key(o), {**base, "type": "offer", "event": ev})
+            self.notify(o.file_id, _key(o), {**base, "type": "offer", "event": ev}, ev)
 
 
 def _retry(pm: _Matter, fid: str, outs: list[Outcome]) -> list[Outcome]:

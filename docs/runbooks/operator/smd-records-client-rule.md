@@ -39,7 +39,8 @@ Operator's read-back is refused. Any miss is a refusal and nothing is written.
 **Find the email's Graph id** (the request index lists the seat's recent mail):
 
 ```bash
-/opt/jobs/.venv/bin/python -m jobs.note_by_smd --recent --match "<surname or subject word>"
+# from the firm's ops workspace
+python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --recent --match "<surname or subject word>"
 ```
 
 **Write each rule to a file** (keeps apostrophes out of the shell): `rule.txt`
