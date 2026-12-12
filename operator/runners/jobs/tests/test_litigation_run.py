@@ -186,7 +186,8 @@ def test_a_read_that_never_records_marks_the_matter_unread_and_holds(tmp_path):
     # after the cap, answer-now turns: the same tools (a forced tool_choice is
     # refused by the read model), the instruction to answer, never a forced choice
     last = client.calls[-1]
-    assert "tool_choice" not in last and last["tools"][-1]["name"] == "record_result"
+    # every pass over a matter sends one tool list (both finishing tools), so the papers' cache is shared
+    assert "tool_choice" not in last and [t["name"] for t in last["tools"]][-2:] == ["record_result", "record_verdicts"]
     assert "answer now" in json.dumps(last["messages"][-1]).lower()
 
 
