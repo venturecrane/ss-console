@@ -210,6 +210,13 @@ class PendingRuleStore:
             conn.close()
         if silent:
             rule_lapse_record.record(ledger, silent)
+        # An operations request answered by SMD's note to its own email is
+        # closed, and one still open is on SMD's owed list (``ops_owed.py``; the
+        # thread half runs on the lane tick, which can read the mailbox). Never
+        # raises. Read at call time: ops_owed reaches this store through smd_owed.
+        from . import ops_owed
+
+        ops_owed.reconcile(self._db_path, getattr(ledger, "append", None), self.close_ops_by_smd)
         return deleted
 
     def create(
