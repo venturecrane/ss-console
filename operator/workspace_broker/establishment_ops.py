@@ -31,6 +31,11 @@ from .establishment_validation import (
 )
 
 
+#: How long the ask's own step waits for a running reconcile pass (a lane tick
+#: reading the mailbox) so its owed row is written before the reply is audited.
+OWED_WAIT_S = 15.0
+
+
 class OpsRequests(ProposalLifecycle):
     """ops_propose / ops_resolve / ops_ask_sent (ss-console#2546, the operations half),
     and root's ops_close_by_smd (2026-10-13)."""
@@ -118,7 +123,9 @@ class OpsRequests(ProposalLifecycle):
         # finds the email already owed and is not handed anywhere else.
         from . import ops_owed  # ops_owed reaches the store through smd_owed: read at call time
 
-        ops_owed.reconcile(pending._db_path, getattr(self.ledger, "append", None), pending.close_ops_by_smd)
+        ops_owed.reconcile(
+            pending._db_path, getattr(self.ledger, "append", None), pending.close_ops_by_smd, wait=OWED_WAIT_S
+        )
         return {
             "ok": True,
             "duplicate_of": None,

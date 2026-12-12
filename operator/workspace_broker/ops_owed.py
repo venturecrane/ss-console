@@ -208,16 +208,19 @@ def reconcile(
     append: Callable[[dict[str, Any]], Any] | None,
     close: Callable[[str, str, str], bool],
     threads: Threads | None = None,
+    wait: float = 0.0,
 ) -> dict[str, int]:
     """One pass of steps 1 to 3, one pass at a time. ``close(proposal_id,
     closed_by, reason)`` is the store's quiet close; ``threads`` the mailbox's
-    conversation lookup, or None. Returns the counts it changed. Never raises."""
+    conversation lookup, or None; ``wait`` how long to wait for a running pass
+    (the ask's own step waits, so its owed row exists before the reply is
+    audited). Returns the counts it changed. Never raises."""
     counts = {"answered": 0, "owed": 0, "owed_closed": 0}
     if not db_path:
         return counts
     # A pass already running (a lane tick reading the mailbox) does this pass's
-    # work: this one returns at once rather than holding up the verb that ran it.
-    if not _LOCK.acquire(blocking=False):
+    # work: a sweep returns at once rather than holding up the verb that ran it.
+    if not (_LOCK.acquire(timeout=wait) if wait > 0 else _LOCK.acquire(blocking=False)):
         return counts
     try:
         _pass(db_path, append, close, threads, counts)
@@ -244,6 +247,13 @@ def _pass(
         open_rows = [(str(r[0]), ask_refs(r[1]), float(r[2])) for r in found]
         asks = {str(r[0]): (str(r[3] or ""), str(r[4] or "")) for r in found}
         notes = {pid: notes_since(conn, at) for pid, _refs, at in open_rows}
+        withdrawn = {
+            str(r[0])
+            for r in conn.execute(
+                "SELECT proposal_id FROM pending_rules WHERE kind='ops_request' AND consumed_at IS NULL "
+                "AND declined_at IS NULL AND smd_closed_at IS NULL AND lapsed_at IS NOT NULL"
+            )
+        }
         owed_rows = conn.execute("SELECT id, envelope_json, closed_at FROM smd_owed WHERE kind=?", (KIND,)).fetchall()
     finally:
         conn.close()
@@ -269,7 +279,11 @@ def _pass(
             db_path, append, KIND, ref, line, alert_detail=alert_detail(pid), envelope={"proposal_id": pid}
         ):
             counts["owed"] += 1
-    ended = [owed_id for pid, ids in open_owed.items() if pid not in still_open for owed_id in ids]
+    # A request withdrawn because its card never left the seat stays owed: SMD
+    # never saw it, and the person was told the Operator would look into it.
+    ended = [
+        owed_id for pid, ids in open_owed.items() if pid not in still_open and pid not in withdrawn for owed_id in ids
+    ]
     if ended:
         counts["owed_closed"] = _close_owed(db_path, ended)
 
