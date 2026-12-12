@@ -198,72 +198,62 @@ lanes:
       its finals, recipes adopted 2026-12-03). The first real request is its
       paid run, watched by the hourly triage.
 revoked:
-  - key: case-file-manager.full
-    why: >-
-      Held 2026-12-11 on the Captain's order: every request the firm sends waits until he says to run it. Remove this entry to reopen.
-  - key: case-file-manager.recheck
-    why: >-
-      Held 2026-12-11 on the Captain's order: every request the firm sends waits until he says to run it. Remove this entry to reopen.
-  - key: document-drafter.amended_discovery_response
-    why: >-
-      Held 2026-12-11 on the Captain's order: every request the firm sends waits until he says to run it. Remove this entry to reopen.
-  - key: document-drafter.discovery_response_exhibits
-    why: >-
-      Held 2026-12-11 on the Captain's order: every request the firm sends waits until he says to run it. Remove this entry to reopen.
-  - key: file-work-requests
-    why: >-
-      Held 2026-12-11 on the Captain's order: every request the firm sends waits until he says to run it. Remove this entry to reopen.
-  - key: litigation-status
-    why: >-
-      Held 2026-12-11 on the Captain's order: every request the firm sends waits until he says to run it. Remove this entry to reopen.
-  - key: litigation-status.deadlines
-    why: >-
-      Held 2026-12-11 on the Captain's order: every request the firm sends waits until he says to run it. Remove this entry to reopen.
-  - key: litigation-status.discovery12
-    why: >-
-      Held 2026-12-11 on the Captain's order: every request the firm sends waits until he says to run it. Remove this entry to reopen.
-  - key: litigation-status.reassign
-    why: >-
-      Held 2026-12-11 on the Captain's order: every request the firm sends waits until he says to run it. Remove this entry to reopen.
-  - key: matter-records
-    why: >-
-      Held 2026-12-11 on the Captain's order: every request the firm sends waits until he says to run it. Remove this entry to reopen.
   - key: document-drafter.discovery_response
     why: >-
       Closed 2026-12-07 on the Captain's yes: this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
   - key: document-drafter.mediation_brief
     why: >-
       Closed 2026-12-07 on the Captain's yes: this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
   - key: document-drafter.memo
     why: >-
       Closed 2026-12-07 on the Captain's yes: this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
   - key: document-drafter.revise_discovery_response
     why: >-
       Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
   - key: document-drafter.revise_mediation_brief
     why: >-
       Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
   - key: document-drafter.revise_memo
     why: >-
       Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
   - key: document-drafter.discovery_set
     why: >-
       Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
   - key: document-drafter.revise_discovery_set
     why: >-
       Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
   - key: document-drafter.depo_outline
     why: >-
       Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
   - key: document-drafter.revise_depo_outline
     why: >-
       Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
   - key: medical-chronology-maintainer
     why: >-
       Closed 2026-12-07 on the Captain's order: chronologies run on the work runner in the firm's workspace; the seat's older chronology route must not also take them.
+    taken_by: workrunner
   - key: medical-chronology-maintainer.update_delivered
     why: >-
       Closed 2026-12-07 on the Captain's order: chronologies run on the work runner in the firm's workspace; the seat's older chronology route must not also take them.
+    taken_by: workrunner
   - key: demand-letter-drafter
     why: >-
       Closed 2026-12-11 on the Captain's order: demand letters run on the work runner in the firm's workspace (#4538), checked before filing with a miss held for SMD; the seat's older demand route must not also take them.
+    taken_by: workrunner
+
+# The seat hands the request to the firm's workspace for these stops (docs/plans/job-runner/workspace-handoff.md); switched on 2026-12-11.
+handover_reasons:
+  - change_to_filed
+  - could_not_reply
+  - unfamiliar_request
+  - job_stopped
