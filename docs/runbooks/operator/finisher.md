@@ -175,6 +175,14 @@ way, from that file, never from a name.
   login, under `claude -p --max-budget-usd <budget>`. Print mode uses an
   environment key whenever one is set (Claude Code 2.1.301). An account letter
   is refused (`CLIENT_KEY_ONLY`, exit 2).
+- Each run names its model (2026-12-11, the drafting cost build): the runner
+  passes it as the wrapper's optional fifth argument, which becomes
+  `claude --model <name>` (a name or alias only; anything else is refused). A
+  wrapper says it takes the argument by answering `--takes-model` with
+  `TAKES_MODEL`; the runner's code comes from main's checkout and the wrapper
+  from the image, so a wrapper that does not answer is given no model and its
+  run is on the program's own choice, as before. The model of each drafting
+  run is one table: `operator/packs/law_ca/documents/models.py`.
 - The scan below catches the key as it catches a token (`sk-ant-`).
 - The canary's last line must run on the key (`apiKeySource`
   `ANTHROPIC_API_KEY`), under a $0.50 cap, and its pass mark is keyed to the

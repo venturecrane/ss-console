@@ -1,0 +1,23 @@
+# The model every agent run of a drafting job runs on, by the run's call key: one setting per step
+# (documents/models.py reads this file; documents/job.py and documents/revise/flow.py ask for the runs).
+#
+# Set 2026-12-11 to what each ran on: the firm's drafting setting writes, checks and fixes on Opus 5.5 (the
+# seat's drafting lane), the model the workspace's subscription runs took by default. No step changed tier.
+# A change of tier is a change to this table, and a call key with no line here is refused.
+
+[models]
+# The first draft and the exhibit list a draft run rewrites.
+draft = "claude-opus-5-5"
+draft-exhibits = "claude-opus-5-5"
+# The check, the one revision and its recheck, and code's own hold-fix.
+check = "claude-opus-5-5"
+redraft = "claude-opus-5-5"
+redraft-exhibits = "claude-opus-5-5"
+recheck = "claude-opus-5-5"
+holdfix = "claude-opus-5-5"
+holdfix-exhibits = "claude-opus-5-5"
+# The revision path: the changes proposed, asked again, checked and re-asked.
+propose = "claude-opus-5-5"
+propose_again = "claude-opus-5-5"
+check_again = "claude-opus-5-5"
+repropose = "claude-opus-5-5"
