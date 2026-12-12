@@ -12,7 +12,8 @@ matter can be gigabytes, and a copy per run filled a small disk twice
 agent reads its own copy. The reply, with those
 files as kept references, is settled in the calls table like a model reply:
 a run that settled is replayed from there after a kill, a retry, a pause or a
-clearance, never run again. A file the volume had no room for waits beside the
+clearance, never run again. A run that stopped short (a usage limit, its time or budget, a kill) leaves what it
+wrote for the next run of the same request to go on from (core/resume.py). A file the volume had no room for waits beside the
 kept files and the step defers ``no_space``; the replay that resumes it keeps
 the file before the kind sees the reply. The one exception is the run whose ending sent the
 step to help: when help opens, that run is set aside (``set_aside_last_run``),
@@ -50,7 +51,7 @@ from typing import Any
 import json
 import sqlite3
 
-from workrunner.core import crashpoint, effects, help, kept, spend, store
+from workrunner.core import crashpoint, effects, help, kept, resume, spend, store
 from workrunner.core.runtime import CtxRefused, Next, Runtime, StepRun
 from workrunner.ports.errors import CostLimitReached, WorkDeferred
 from workrunner.ports.model import ModelReply
@@ -423,11 +424,12 @@ def _aside(conn: sqlite3.Connection, call_id: int) -> None:
     conn.execute("UPDATE calls SET request_hash = request_hash || ? WHERE id = ?", (spend.ASIDE, call_id))
 
 
-def _folder(rt: Runtime, run: StepRun, idem_key: str) -> Path:
+def _folder(rt: Runtime, run: StepRun, idem_key: str, resumes: str = "") -> Path:
     tag = hashlib.sha256(idem_key.encode()).hexdigest()[:16]
     folder = rt.state_dir / "work" / str(run.job_id) / tag
     if folder.exists():
-        shutil.rmtree(folder)  # a run cut short by a kill starts again from nothing
+        resume.keep(rt, run, resumes or idem_key, folder / "out")  # cut short by a kill: what it wrote is kept
+        shutil.rmtree(folder)
     (folder / "inputs").mkdir(parents=True)
     (folder / "out").mkdir()
     return folder
@@ -478,20 +480,31 @@ def _budget(rt: Runtime, run: StepRun, request: dict[str, Any], reserved: int) -
 
 
 def _run(rt: Runtime, run: StepRun, idem_key: str, request: dict[str, Any], reserved: int) -> ModelReply:
-    folder = _folder(rt, run, idem_key)
+    resumes = resume.key_of(idem_key, request)
+    folder = _folder(rt, run, idem_key, resumes)
     try:
-        return _run_in(rt, run, idem_key, request, reserved, folder)
+        resumed = resume.take(rt, run, resumes, folder / "out")  # goes on from a run that stopped short
+        reply = _run_in(rt, run, idem_key, request, reserved, folder, resumed)
+        content = reply.content if isinstance(reply.content, dict) else {}
+        resume.settle(rt, run, resumes, folder / "out", content.get("error_code"))
+        return reply
     finally:
         # Its files are kept, its reply is settled: the folder is a duplicate of the inputs from here on.
         shutil.rmtree(folder, ignore_errors=True)
 
 
 def _run_in(
-    rt: Runtime, run: StepRun, idem_key: str, request: dict[str, Any], reserved: int, folder: Path
+    rt: Runtime,
+    run: StepRun,
+    idem_key: str,
+    request: dict[str, Any],
+    reserved: int,
+    folder: Path,
+    resumed: bool = False,
 ) -> ModelReply:
     _lay_out(rt, run, list(request["reads"]), folder / "inputs")
     task: WorkTask = {
-        "brief": str(request["brief"]),
+        "brief": resume.briefed(str(request["brief"]), resumed),
         "inputs_dir": str(folder / "inputs"),
         "out_dir": str(folder / "out"),
         "limits": {

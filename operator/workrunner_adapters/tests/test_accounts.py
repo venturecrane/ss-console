@@ -20,7 +20,8 @@ if account in os.environ.get("USED", "").split():
     (out / "half.docx").write_bytes(b"cut short")
     print(json.dumps({"is_error": True, "result": "You've hit your weekly limit, resets Dec 10, 10am", "total_cost_usd": 0.25}))
     sys.exit(1)
-(out / f"made on {account}.docx").write_bytes(b"PK")
+went_on = "Do not start again from nothing" in task and (out / "half.docx").exists()
+(out / f"made on {account}.docx").write_bytes(b"PK went on" if went_on else b"PK")
 print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "total_cost_usd": 0.5}))
 """
 
@@ -61,7 +62,9 @@ def _run(tmp: Path, used: str) -> tuple[WorkerReply, FakeAccounts]:
 
 def test_a_used_up_account_is_marked_and_the_run_goes_on_the_next(tmp_path: Path) -> None:
     reply, accounts = _run(tmp_path, "C")
-    assert reply.ok and [f["name"] for f in reply.files] == ["made on B.docx"]  # the cut-short file is gone
+    # The next account goes on from what the cut-short run wrote, and is told so (2026-12-11).
+    assert reply.ok and [f["name"] for f in reply.files] == ["half.docx", "made on B.docx"]
+    assert (tmp_path / "out" / "made on B.docx").read_bytes() == b"PK went on"
     assert [a for a, _ in accounts.marked] == ["C"] and "resets Dec 10" in accounts.marked[0][1]
     assert reply.usage_micros == 750_000  # both tries' usage
 

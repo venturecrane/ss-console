@@ -57,6 +57,14 @@ ERROR_CODES = (
     "credential_in_output",
 )
 
+#: What a run that goes on from an earlier run of the same task is told (core/resume.py, and the worker's own
+#: account loop, workrunner_adapters/worker_cli.py): its out folder already holds what that run wrote.
+RESUME_NOTE = (
+    "An earlier run of this same task was stopped before it finished (a usage limit, its time or its budget). "
+    "What it had written is already in your out folder: read it first, keep what is finished and right, and "
+    "finish the rest. Do not start again from nothing."
+)
+
 #: On a settled work run's reply (its usage and its content): what a run on no metered key reported it
 #: would have cost, in micros. Information only: never counted against a cap, an allowance or a bill.
 NOTIONAL = "subscription_notional_micros"
