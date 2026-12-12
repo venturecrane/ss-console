@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import tomllib
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -46,12 +46,24 @@ TEXT_KEYS = frozenset({"text"})
 # A kind's stop may say ``second = true``: before it goes to help, the runner consults the second agent
 # (core/second.py), which may send the step back to run again with a note.
 STOP_KEYS = TEXT_KEYS | {"second", "handover"}
+# A question may say what its answer is: ``answer`` is one of ANSWER_SHAPES, and a ``choice`` names its
+# ``choices`` and whether one or ``some`` may be picked (``pick``). The firm's workspace reads the firm's
+# reply against it (workrunner_adapters/firm_answer.py); a question that declares none waits for SMD.
+QUESTION_KEYS = TEXT_KEYS | {"answer", "choices", "pick"}
+#: library: the firm's Document Library holding it; text: the reply's own words; choice: one (or some) of
+#: ``choices`` named in the reply; attachment_or_text: a file attached to the reply, or words saying where.
+ANSWER_SHAPES = ("library", "text", "choice", "attachment_or_text")
+PICKS = ("one", "some")
 # ``handover = true``: a job of this kind that ends on this stop on the ops workspace is handed to the
 # workspace's general kind (row g of the hand-over design; workrunner_adapters/handover_stops.py).
 INPUT_KEYS = frozenset({"type", "required"})
 # "list": a JSON array; inputs travel as JSON, so a kind that takes several values says so here.
 INPUT_TYPES = {"str": str, "int": int, "bool": bool, "list": list}
-STEP_KEYS = frozenset({"id", "rev", "mode", "paid", "fresh", "reads", "after", "timeout_s", "check", "effects", "asks"})
+# "model": the model a paid step's direct calls run on (Ctx.model fills it into a request that names none): one
+# setting per step, so a comparison of tiers changes one line of a kind's declaration.
+STEP_KEYS = frozenset(
+    {"id", "rev", "mode", "paid", "fresh", "reads", "after", "timeout_s", "check", "effects", "asks", "model"}
+)
 TABLES_OF_TEXT = ("questions", "reasons", "stops", "effects")
 
 DEFAULT_RETRY_BACKOFF_S = 30
@@ -86,6 +98,16 @@ class StepDecl:
     check: bool
     effects: tuple[str, ...]
     asks: tuple[str, ...]
+    model: str | None = None
+
+
+@dataclass(frozen=True)
+class AnswerSpec:
+    """What a question's answer is (``shape``, one of ANSWER_SHAPES), and for a choice what may be picked."""
+
+    shape: str
+    choices: tuple[str, ...] = ()
+    pick: str = "one"
 
 
 @dataclass(frozen=True)
@@ -115,6 +137,8 @@ class KindDecl:
     wall_s: int = 0
     #: The stops a workspace job of this kind hands over when it ends on one (row g).
     handover_stops: tuple[str, ...] = ()
+    #: Each question that declares its answer: what the firm's reply must be to be used.
+    answers: dict[str, AnswerSpec] = field(default_factory=dict)
 
     def step(self, step_id: str) -> StepDecl:
         for s in self.steps:
@@ -159,7 +183,7 @@ def check_closed_keys(raw: dict[str, Any]) -> None:
     _unknown("[limits]", _table(raw, "limits"), LIMIT_KEYS)
     for table in TABLES_OF_TEXT:
         for code, entry in _table(raw, table).items():
-            allowed = STOP_KEYS if table == "stops" else TEXT_KEYS
+            allowed = {"stops": STOP_KEYS, "questions": QUESTION_KEYS}.get(table, TEXT_KEYS)
             _unknown(f"[{table}.{code}]", _require_table(entry, f"[{table}.{code}]"), allowed)
     for name, entry in _table(raw, "inputs").items():
         _unknown(f"[inputs.{name}]", _require_table(entry, f"[inputs.{name}]"), INPUT_KEYS)
@@ -273,7 +297,28 @@ def _build(raw: dict[str, Any]) -> KindDecl:
         second_timeout_s=_int(help_["second_timeout_s"]),
         wall_s=wall,
         handover_stops=tuple(c for c, e in stops.items() if e.get("handover") is True),
+        answers=_answers(_table(raw, "questions")),
     )
+
+
+def _answers(questions: dict[str, Any]) -> dict[str, AnswerSpec]:
+    """Each question's declared answer, checked: a known shape, and choices only for a choice."""
+    out: dict[str, AnswerSpec] = {}
+    for code, entry in questions.items():
+        shape, choices, pick = entry.get("answer"), entry.get("choices"), entry.get("pick", "one")
+        if shape not in (None, *ANSWER_SHAPES):
+            raise DeclarationError("invalid_value", f"[questions.{code}] answer {shape!r}")
+        if shape != "choice" and ("choices" in entry or "pick" in entry):
+            raise DeclarationError("invalid_value", f'[questions.{code}] choices belong to answer = "choice"')
+        if shape == "choice" and (
+            not isinstance(choices, list) or not choices or any(not isinstance(c, str) or not c for c in choices)
+        ):
+            raise DeclarationError("invalid_value", f"[questions.{code}] a choice names its choices")
+        if pick not in PICKS:
+            raise DeclarationError("invalid_value", f"[questions.{code}] pick {pick!r}")
+        if shape is not None:
+            out[code] = AnswerSpec(str(shape), tuple(choices or ()), str(pick))
+    return out
 
 
 def _step(raw: dict[str, Any]) -> StepDecl:
@@ -289,6 +334,7 @@ def _step(raw: dict[str, Any]) -> StepDecl:
         check=bool(raw.get("check", False)),
         effects=tuple(_str(v) for v in raw.get("effects", [])),
         asks=tuple(_str(v) for v in raw.get("asks", [])),
+        model=None if raw.get("model") is None else _str(raw["model"]),
     )
 
 

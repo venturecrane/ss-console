@@ -62,6 +62,10 @@ else:
     if "A colleague read your earlier draft" in task:
         (Path(sys.argv[1]) / "said").write_text(str("The reviewer says: The intake sheet gives the date." in task))
     need = "served_missing" if mode == "missing" else None
+    # which, served: the kind's question, until the task carries the firm's answer to it (firm_answer.py)
+    asks = {"which": "which_set", "served": "served_missing"}.get(mode)
+    if asks and f"The firm answered your earlier question ({asks})" not in task:
+        need = asks
     exhibits = ["Exhibit 1.pdf"] if mode == "noexhibit" else []
     docs = [] if need else [{"file": "Responses SI 1.docx", "set_type": "special_interrogatories", "set_number": 1,
                              "requests": [] if mode == "norequests" else ["1", "2", "3"], "request_count": 3, "highlighted": 4, "exhibits": exhibits}]

@@ -157,6 +157,18 @@ def compose(*paragraphs: str) -> str:
     return "\n\n".join(p for p in paragraphs if p)
 
 
+#: How a planned drafting job's reply lines begin (records_contract.order ``reply_lines``, checked on the seat
+#: by jobs/drafting/deliver_by_smd.py before they are recorded): any other line is never said.
+COVERAGE_STARTS = ("This covers: ", "Not covered: ")
+
+
+def coverage(delivery: dict[str, Any]) -> str:
+    """Who a planned job's sets cover, and who not and why, in the planner's fixed words; "" for any other job."""
+    found = delivery.get("coverage")
+    said = [x for x in found if isinstance(x, str) and x.startswith(COVERAGE_STARTS)] if isinstance(found, list) else []
+    return lines(*said)
+
+
 # -- litigation -------------------------------------------------------------------
 
 
@@ -270,11 +282,13 @@ def litigation(row: dict[str, Any]) -> str:
 
 
 __all__ = [
+    "COVERAGE_STARTS",
     "DEADLINE_LABELS",
     "OUTSIDE",
     "SENTENCES",
     "and_list",
     "compose",
+    "coverage",
     "files_of",
     "fill",
     "first",

@@ -72,8 +72,12 @@ class CaseDoorway(FolderDoorway):
     def __init__(self, *, matter: str, folders: dict[str, Path], filed: Path, state_dir: Path, tools: Any) -> None:
         super().__init__(matter=matter, folders=folders, filed=filed, state_dir=state_dir)
         self.tools = tools
+        #: ``model_route`` (chron_doorway.py): None, agent sessions; a replay (chron_replay.py) sets direct calls.
+        self.route: dict[str, Any] | None = None
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
+        if target == "model_route" and self.route is not None:
+            return dict(self.route)
         if query.get("matter") != self.matter:
             raise KeyError(f"no read {target!r} for matter {query.get('matter')!r}")
         if target == "library":

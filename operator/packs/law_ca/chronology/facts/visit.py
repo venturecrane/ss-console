@@ -65,12 +65,26 @@ def again(reply: dict[str, Any], chunk: Any) -> bool:
     return bool(dropped) and not kept
 
 
-def gap_input(chunk: Any, facts: dict[str, Any], k: int) -> str:
-    """The gap run's input: chunk `k`'s pages (counted from 1), then the rows its facts run found on them."""
+def _found(chunk: Any, facts: dict[str, Any], k: int) -> tuple[Any, list[Row]]:
     view = PK.view(chunk)
     kept = {**facts, "rows": view.on_pages(facts.get("rows") or [])[0]}
-    found = view.rows_of(kept, f"c{k}")[0]
+    return view, view.rows_of(kept, f"c{k}")[0]
+
+
+def gap_input(chunk: Any, facts: dict[str, Any], k: int) -> str:
+    """The gap run's input: chunk `k`'s pages (counted from 1), then the rows its facts run found on them."""
+    view, found = _found(chunk, facts, k)
     return RD.gap_request(view.text, found)
+
+
+#: How the gap task opens as a second turn after the facts call (a direct call, ``visit_facts``): its pages are
+#: the facts call's own, above, so only the rows follow.
+GAP_TURN = "inputs/pages.txt is the file given in the first message. The rows already listed from it follow.\n\n"
+
+
+def gap_turn(gap_brief: str, chunk: Any, facts: dict[str, Any], k: int) -> str:
+    """The gap task as a second turn on the facts call's pages: its own words, then the rows found on them."""
+    return f"{gap_brief.rstrip()}\n\n{GAP_TURN}{RD.listed_rows(_found(chunk, facts, k)[1])}"
 
 
 def packet_rows(packet: Any, chunks: list[Chunk], label: str) -> PacketRows:

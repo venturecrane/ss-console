@@ -258,3 +258,20 @@ def test_a_record_surname_names_its_caption_person():
 
 def test_the_reply_words_carry_no_dash():
     assert not any("—" in s or "–" in s for s in order.REASONS.values())
+
+
+def test_a_delivery_records_reply_lines_are_only_ones_reply_lines_can_write():
+    """The seat relays a planned job's reply lines (jobs/drafting/deliver_by_smd.py): only the fixed words."""
+    good = ["This covers: 1. ALPHA EXAMPLE CORP; 2. GAMMA EXAMPLE DISTRICT.",
+            f"Not covered: BETA EXAMPLE LLC, because {order.REASONS['dismissed']}."]  # fmt: skip
+    assert order.checked_reply_lines(good) == good
+    for bad in (
+        [],
+        good[1:],  # no "This covers" first
+        [good[0], "Not covered: BETA EXAMPLE LLC, because we felt like it."],  # a reason not on the list
+        [good[0], "Please call us about the other defendants."],  # free words
+        [good[0] + "\nDear counsel"],  # a line break smuggled in
+        "This covers: 1. ALPHA EXAMPLE CORP.",  # not a list
+    ):
+        with pytest.raises(ValueError):
+            order.checked_reply_lines(bad)

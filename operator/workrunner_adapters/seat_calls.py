@@ -54,7 +54,9 @@ code, so no seat release is needed:
 Every op answers ``{"ok": bool, ...}`` with an ``error`` code when not ok, and
 is logged as its op and that code only. A medical chronology's own are in seat_chron.py; an SMD
 note's (``note_preview``, ``note_send`` and the reads a hand note takes) in seat_notes.py; a
-hand-over's in seat_handover.py.
+hand-over's in seat_handover.py; the firm's answer to a
+job's fixed question in seat_answers.py; the request planner's reads (``matter_listing``, ``matter_parties``,
+``page_readings``) in seat_order.py.
 """
 
 from __future__ import annotations
@@ -78,6 +80,7 @@ from records_contract import file_marks
 from workrunner_adapters import firm_rules, library_choice
 from workrunner_adapters.drafting_levers import DraftingLeverOps
 from workrunner_adapters.names import fit_name
+from workrunner_adapters.seat_answers import ANSWER_READS, AnswerOps
 from workrunner_adapters.seat_chron import CHRON_READS, ChronOps
 from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
 from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
@@ -87,6 +90,7 @@ from workrunner_adapters.seat_errors import transient as transient
 from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, NegotiationOps
 from workrunner_adapters.seat_notes import NOTE_READS, NoteOps
+from workrunner_adapters.seat_order import ORDER_READS, OrderOps
 from workrunner_adapters.seat_records import RECORDS_READS, RecordsOps
 from workrunner_adapters.voice_inputs import VoiceOps
 from workrunner_adapters.seat_scripts import (
@@ -109,6 +113,8 @@ READS = (
     | NOTE_READS
     | RECORDS_READS
     | HANDOVER_READS
+    | ANSWER_READS
+    | ORDER_READS
 )
 READ_TRIES = 3
 READ_PAUSE_S = 10.0
@@ -151,7 +157,18 @@ def library_name(key: str, n: int, entry: dict[str, Any]) -> str:
     return f"example - {word(entry.get('set_type'), 'any set')} - {whose} - {n}.docx"
 
 
-class RealSeat(ChronOps, NegotiationOps, DemandOps, RecordsOps, NoteOps, VoiceOps, HandoverOps, DraftingLeverOps):
+class RealSeat(
+    ChronOps,
+    NegotiationOps,
+    DemandOps,
+    RecordsOps,
+    NoteOps,
+    VoiceOps,
+    HandoverOps,
+    DraftingLeverOps,
+    AnswerOps,
+    OrderOps,
+):
     """The seat, from a client workspace, as the ops user (its seat token in FLY_API_TOKEN)."""
 
     def __init__(

@@ -74,7 +74,7 @@ def test_an_update_reads_only_the_new_records_and_inserts_their_visits_into_the_
     assert {f["file"] for f in ctx.results["pages"]["files"]} == {vs.PT}, "only the files the covered record lacks"
     read = [ctx.blobs_text(k) for k, _ in ctx.calls if k.startswith(("labels:", "facts:"))]
     assert read and not any(vs.ED in t for t in read), "no covered page is read again"
-    assert ctx.results["write"]["revises"] == CHRONOLOGY and ctx.results["write"]["document"] is None
+    assert ctx.results["write"]["revises"] == CHRONOLOGY and "document" not in ctx.results["write"]
     rows = vs.rows_filed(ctx)
     assert [r[0] for r in rows] == ["03/04/2025", "04/02/2025", "04/09/2025"]
     assert EDITED[1] in rows[0][2], "the firm's edit is kept"

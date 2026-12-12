@@ -128,7 +128,13 @@ def _opened(ctx: Ctx, matter: str, ids: list[str]) -> tuple[dict[str, Any], list
 
 def read_step(ctx: Ctx) -> Outcome:
     """The papers chosen, read, and the answer checked by code; the order when every check holds."""
-    given, planned = ctx.inputs(), ctx.result_of("index")
+    return read(ctx, str(ctx.inputs()["kind"]), "index")
+
+
+def read(ctx: Ctx, kind: str, index: str) -> Outcome:
+    """``read_step`` for a job of ``kind`` whose index step is ``index``: this kind's own, or a document kind
+    that plans its request before drafting (packs/law_ca/documents/planned.py)."""
+    given, planned = ctx.inputs(), ctx.result_of(index)
     if ctx.should_pause():
         return Retry()
     base = [common.ref(planned["request_ref"], "request.txt")]
@@ -138,7 +144,6 @@ def read_step(ctx: Ctx) -> Outcome:
     if isinstance(got, str):
         return NeedHelp(WORK_FAILED, tried=got)
     texts, opened = _opened(ctx, str(given["matter"]), got[0])
-    kind = str(given["kind"])
     roles = " | ".join(json.dumps(r) for r in ROLES.get(kind, ())) or "none"
     read_brief = common.brief("read", planned["briefs"], BRIEF_DIR, BRIEFS).replace("{roles}", roles)
     brief = second_look.with_note(read_brief, ctx.second_note())
@@ -197,6 +202,7 @@ __all__ = [
     "check_step",
     "index_step",
     "picked",
+    "read",
     "read_step",
     "run_step",
 ]

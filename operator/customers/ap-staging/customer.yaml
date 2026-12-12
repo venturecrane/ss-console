@@ -859,7 +859,7 @@ vendor_invoice_intake:
 matter_file_delivery:
   recipients:
     - '@smdopslab.onmicrosoft.com'
-  review_first: 10
+  review_first: 0 # as ashton-price: no files reply waits for SMD (Captain, 2026-12-11)
 logic_in_code:
   library_setup: enforce
   # Mirrors ashton-price (2026-11-21): the lanes read confirmed wording rules.

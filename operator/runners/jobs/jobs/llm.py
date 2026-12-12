@@ -77,6 +77,13 @@ def _mark(block: Any) -> tuple[Any, bool]:
     return b, True
 
 
+def _unmarked(block: Any) -> Any:
+    """A caller-marked block with its mark taken off (caching is off)."""
+    if not isinstance(block, dict) or "cache_control" not in block:
+        return block
+    return {k: v for k, v in block.items() if k != "cache_control"}
+
+
 def _validate_thinking(thinking: Any) -> dict[str, str] | None:
     if thinking is None:
         return None
@@ -116,11 +123,17 @@ def build_params_marked(
                 params["system"] = [{"type": "text", "text": system, "cache_control": dict(_CACHE_MARK)}]
                 markers += 1
             else:
+                # A block the caller marked itself (a longer-lived cache, such
+                # as a matter's papers shared by later passes) keeps its mark
+                # and is counted; the last block is marked as always.
                 blocks = list(system)
-                if blocks:
+                markers += sum(1 for b in blocks if isinstance(b, dict) and b.get("cache_control"))
+                if blocks and not (isinstance(blocks[-1], dict) and blocks[-1].get("cache_control")):
                     blocks[-1], ok = _mark(blocks[-1])
                     markers += int(ok)
                 params["system"] = blocks
+        elif isinstance(system, list) and not caching:
+            params["system"] = [_unmarked(b) for b in system]
         else:
             params["system"] = system
     # only the LAST user message can carry user:<i> marks

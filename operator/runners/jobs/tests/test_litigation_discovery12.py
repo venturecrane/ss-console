@@ -637,7 +637,10 @@ def test_the_second_list_reads_again_when_reuse_is_taken_away(tmp_path, monkeypa
     from jobs.litigation.discovery12 import carry
 
     assert _run_job(tmp_path, "job1", LitSeat({M1: _docs()}), Scripted12()).run().verdict == "delivered"
+    from jobs.litigation.discovery12 import reuse
+
     monkeypatch.setattr(carry, "reusable", lambda *a, **k: None)
+    monkeypatch.setattr(reuse, "place", lambda *a, **k: [])  # and each chunk's own reuse (2026-12-11)
     c2 = Scripted12()
     assert _run_job(tmp_path, "job2", LitSeat({M1: _docs()}), c2).run().verdict == "delivered"
     assert _asked(c2)

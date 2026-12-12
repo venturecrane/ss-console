@@ -263,3 +263,53 @@ def test_a_saved_email_is_served_as_its_head_and_body(tmp_path: Path) -> None:
     text = Path(doc_pages.file_text(path, tmp_path / "t", FakeTools())).read_text()
     assert text.startswith("Email: Re: Example v. Alpha\nFrom: defense@example.test")
     assert "signed request for dismissal of BETA EXAMPLE LLC" in text and "\f" not in text
+
+
+def test_on_a_workspace_a_scanned_page_is_read_from_the_seats_page_store(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page store is on the seat's volume (seat layout ``jobs_textcache``); a workspace has no page store
+    setting (jobs/matter/store ENV) and no copy of it. FALSIFIER: read the workspace's own environment and the
+    scanned complaint is blank, so the request planner quotes no defendant from it."""
+    import os
+    import sys
+
+    import jobs  # pyright: ignore[reportMissingImports] - the jobs runner, as the seat's driver runs it
+    from records_contract import file_marks
+    from workrunner_adapters import seat_order
+
+    from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
+
+    monkeypatch.delenv(page_store.ENV, raising=False)  # the workspace has none
+    caption = "OMEGA EXAMPLE, Plaintiff, v. ALPHA EXAMPLE CORP; BETA EXAMPLE LLC, Defendants."
+    data = fake_pdf("", LAYER)
+    root = tmp_path / "seat-store"
+    stored(root, data, 1, f"HANDWRITING: no\n{caption}")
+    asked: list[str] = []
+    env = {**os.environ, "PYTHONPATH": str(Path(jobs.__file__).resolve().parents[1])}
+
+    def seat(op: str, args: dict) -> dict:
+        """The seat's own op script, run against the store as the seat holds it."""
+        asked.append(op)
+        if op != "page_readings":
+            return {"ok": False, "error": "no_such_op"}
+        pages = ",".join(str(p) for p in args["pages"])
+        argv = [sys.executable, "-c", seat_order.PAGES_SCRIPT, str(root), args["sha256"], pages]
+        done = subprocess.run(argv, capture_output=True, text=True, check=True, env=env)  # noqa: S603 - this python and a fixed script
+        return json.loads(done.stdout.split("@@SEAT@@", 1)[1])
+
+    matter = tmp_path / "matter"
+    matter.mkdir()
+    (matter / "c-1 Complaint.pdf").write_bytes(data)
+    file_marks.write_layout(matter, [("c-1", "c-1 Complaint.pdf")])
+    door = SeatDoorway(seat=seat, matter="M-1", matter_id="m-1", folders={"matter_files": matter}, home=tmp_path)
+    door.tools = FakeTools()  # type: ignore[attr-defined]
+    got = Path(door.read("file_text", {"matter": "M-1", "file": "c-1"})["path"]).read_text().split("\f")
+    assert got == [caption, LAYER] and asked == ["page_readings"]  # one seat call for the file's blank pages
+    deaf = SeatDoorway(
+        seat=lambda op, args: {"ok": False, "error": "no_answer"}, matter="M-1", matter_id="m-1",
+        folders={"matter_files": matter}, home=tmp_path / "deaf",
+    )  # fmt: skip
+    deaf.tools = FakeTools()  # type: ignore[attr-defined]
+    blank = Path(deaf.read("file_text", {"matter": "M-1", "file": "c-1"})["path"]).read_text().split("\f")
+    assert blank == ["", LAYER]  # a seat that does not answer leaves the page its blank layer, never a guess
