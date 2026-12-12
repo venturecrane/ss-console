@@ -122,6 +122,38 @@ function disagreement(
   return null
 }
 
+/**
+ * The slots a job reads a finished example for: every kind a job makes (drafting,
+ * demand or chronology), a kind with variants as one slot per variant
+ * (``demand_letter.pre_suit``). A kind only a chat turn makes is left out on
+ * purpose: a chat turn starts from the kind's base and reads no example
+ * (smokeball_connector/library_pick.py), so its example would never be read.
+ */
+const JOB_PRODUCERS = ['drafting_job', 'demand_job', 'chronology_job']
+const EXAMPLE_SLOTS = registry.kinds
+  .filter((k) => k.produced_by.some((p) => JOB_PRODUCERS.includes(p)))
+  .flatMap((k) => (k.variants.length ? k.variants.map((v) => `${k.key}.${v}`) : [k.key]))
+
+const PY_EXAMPLE_KINDS = /^EXAMPLE_KINDS = \(([\s\S]*?)^\)/m
+/** A Python ``EXAMPLE_KINDS`` tuple's members, a ``*NAME`` spread read from the same file's ``NAME = (...)``. */
+function exampleKinds(path: string): string[] {
+  const src = read(path)
+  const m = src.match(PY_EXAMPLE_KINDS)
+  if (!m) throw new Error(`EXAMPLE_KINDS not found in ${path}`)
+  const body = m[1].replace(/#.*$/gm, '')
+  const out: string[] = []
+  for (const x of body.matchAll(/"([a-z_.]+)"|\*([A-Z_]+)/g)) {
+    if (x[1]) {
+      out.push(x[1])
+      continue
+    }
+    const spread = src.match(new RegExp(`^${x[2]} = \\(([^)]*)\\)`, 'm'))
+    if (!spread) throw new Error(`${x[2]} not found in ${path}`)
+    out.push(...[...spread[1].matchAll(/"([a-z_.]+)"/g)].map((y) => y[1]))
+  }
+  return out
+}
+
 describe('the registry itself', () => {
   it('declares sixteen kinds, each once, each with a known producer', () => {
     expect(registry.version).toBe(1)
@@ -259,6 +291,18 @@ describe('every copy of the kind list agrees with the registry', () => {
     ).toBeNull()
   })
 
+  it('every kind a job makes can be stocked with an example, in the job and on the seat', () => {
+    // A kind left out of either EXAMPLE_KINDS is refused when the firm stocks its
+    // finished example, so its first job asks the firm for one and keeps asking.
+    // Unseen variation: a job-made kind with no chat turn (pleadings_chart,
+    // osc_response), and the demand letter's per-variant slots.
+    for (const path of [
+      'operator/runners/jobs/jobs/library_setup/stock.py',
+      'operator/hermes-smd-overlay/establish_intake/library_accept.py',
+    ])
+      expect(disagreement(exampleKinds(path), EXAMPLE_SLOTS, 'equal'), path).toBeNull()
+  })
+
   it("the demand lane makes the demand letter only, and its variants are the registry's", () => {
     expect(byProducer('demand_job')).toEqual(['demand_letter'])
     const variants = members('operator/runners/jobs/jobs/demand/firm.py', PY_VARIANTS, DQ)
@@ -334,6 +378,17 @@ describe('the comparison can fail', () => {
     expect(disagreement(['memo', 'memo'], KINDS, 'subset')).toMatch(/duplicates/)
     expect(disagreement([...KINDS].reverse(), KINDS, 'ordered')).toMatch(/^order/)
     expect(disagreement(['memo', 'pleading'], KINDS, 'subset')).toMatch(/extra \["pleading"\]/)
+  })
+
+  it('names a job-made kind an EXAMPLE_KINDS leaves out, and holds no chat-only kind', () => {
+    expect(EXAMPLE_SLOTS).not.toContain('letter')
+    expect(
+      disagreement(
+        EXAMPLE_SLOTS.filter((k) => k !== 'osc_response'),
+        EXAMPLE_SLOTS,
+        'equal'
+      )
+    ).toMatch(/missing \["osc_response"\]/)
   })
 
   it('names a slot for a variant the registry does not list, and passes a listed one or a file name', () => {
