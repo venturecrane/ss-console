@@ -219,12 +219,6 @@ RELAY = Decision(
             "and a firm_question hold is the recorded _held",
         ),
         (
-            "turn_says.elsewhere_on",
-            "the limit rule's other half (2026-12-12): whether naming SMD to the reader is held "
-            "on this seat; a read of the seat descriptor that decides nothing by itself, its "
-            "answer is an argument to turn_says.limit_hold",
-        ),
-        (
             "turn_says.limit_hold",
             "the limit rule (2026-11-24): a reply to anyone but SMD that states a limit of "
             "the Operator's own, and its redraft cap; None in every case but limit_named, "

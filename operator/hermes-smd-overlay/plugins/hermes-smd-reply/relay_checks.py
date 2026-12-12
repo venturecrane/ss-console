@@ -364,9 +364,7 @@ def body_and_facts(
         return None
     # A turn's fixed sentence owns its own wording (5a), so the limit rule
     # reads only replies the model wrote freely.
-    lim = say is None and limit_check.stated(
-        origin, reply_to, send_text, send_html, _LIMIT_HOLDS, cfg
-    )
+    lim = say is None and limit_check.stated(origin, reply_to, send_text, send_html, _LIMIT_HOLDS)
     if lim:
         _plugin._held(limit_check.LIMIT_HOLD_REASON, origin, rule=lim[0], _detail=lim[1])
         return None

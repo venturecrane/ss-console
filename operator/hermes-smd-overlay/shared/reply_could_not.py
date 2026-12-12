@@ -376,39 +376,6 @@ def _plain(own: str, start: int) -> bool:
     return not _HYPOTHETICAL_RE.search(before) and not _REPORTED_RE.search(sentence)
 
 
-#: SMD by name, word-bounded: "SMD's to make", "come from SMD", and an address
-#: at smd.services all carry it. A hyphen bounds a word here too, so a file or
-#: marker name that only contains it ("[SMD-PROBE]") is not the name.
-_SMD_NAME_RE = re.compile(r"(?<![a-z0-9_-])smd(?![a-z0-9_-])")
-_ADDRESS_RE = re.compile(r"[a-z0-9._%+-]+@([a-z0-9.-]+\.[a-z]{2,})")
-
-
-def points_elsewhere(text: object) -> str:
-    """The words with which a reply to a firm person names SMD (as who decides,
-    answers or makes the change) or gives one of SMD's addresses, or ``""``
-    (2026-12-12, ashton-price: "the change is SMD's to make", "an answer has to
-    come from SMD", "you can also write to" an SMD address).
-
-    The owner's rule: the Operator never says it passed something to SMD or to
-    people and never points the firm elsewhere; it owns the follow-up with
-    :data:`LOOK_INTO`. SMD is a name the firm's own mail never needs from the
-    Operator, so the whole name is the rule, not a list of phrasings; an
-    address is SMD's by its domain (``customer_config.OPS_REPLY_DOMAINS``, the
-    one list of SMD's mail domains). Quoted history is not read."""
-    if not isinstance(text, str) or not text.strip():
-        return ""
-    from shared.customer_config import OPS_REPLY_DOMAINS  # local: the config module is heavy
-
-    own = _own_text(text)
-    hits = [m for m in _ADDRESS_RE.finditer(own) if m.group(1).rstrip(".") in OPS_REPLY_DOMAINS]
-    hits += list(_SMD_NAME_RE.finditer(own))
-    if not hits:
-        return ""
-    first = min(hits, key=lambda m: m.start())
-    start = max(0, first.start() - 40)
-    return " ".join(own[start : first.end() + 40].split())
-
-
 def metadata(text: object) -> dict[str, str]:
     """``{"could_not": code}`` for a decline, ``{}`` otherwise: spread into a
     ``REPLY_SENT`` row's metadata. Never raises."""

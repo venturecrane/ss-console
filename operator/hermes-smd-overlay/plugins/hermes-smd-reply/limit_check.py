@@ -26,12 +26,7 @@ LIMIT_HOLD_REASON = "limit_named"
 
 
 def stated(
-    origin: Any,
-    reply_to: Any,
-    text: str,
-    html: str,
-    holds: held_notice.HoldCounter,
-    cfg: Any = None,
+    origin: Any, reply_to: Any, text: str, html: str, holds: held_notice.HoldCounter
 ) -> tuple[str, str] | None:
     """``(rule, detail)`` when a reply's ``text`` or ``html`` states a limit of
     the Operator's own, else None; the relay records the hold. ``holds`` is the
@@ -39,12 +34,7 @@ def stated(
     #4210), so a fixed-wording hold on the same email never uses up these
     redrafts."""
     return turn_says.limit_hold(
-        reply_to,
-        text,
-        html,
-        lambda: holds.note(origin.message_id),
-        notice.LIMIT_STOP,
-        turn_says.elsewhere_on(cfg),
+        reply_to, text, html, lambda: holds.note(origin.message_id), notice.LIMIT_STOP
     )
 
 
