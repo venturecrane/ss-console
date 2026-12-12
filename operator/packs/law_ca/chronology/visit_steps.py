@@ -74,24 +74,35 @@ def _valid_transcripts(data: Any, _attempt: int) -> dict[str, str] | None:
     return out
 
 
+def _group_reads(ctx: Ctx, runs: Runs, folder: Path, group: list[pages.Page]) -> list[Any] | None:
+    """One transcription run's inputs: its pages listed (``pages.json``) and each picture; None when no picture of
+    the group can be made (its pages read as failed transcriptions, named in the notes)."""
+    refs, listed = [], []
+    for i, page in enumerate(group):
+        shown = pages.picture(ctx, folder, page)
+        if shown is None:
+            continue  # its picture cannot be made: it reads as a failed transcription, named in the notes
+        data, suffix = shown
+        refs.append(common.ref(dict(ctx.keep(f"images/{i:05d}{suffix}", data))))
+        listed.append({"file": page.file, "page": page.page, "image": refs[-1]["name"]})
+    if not listed:
+        return None
+    return [runs.text_input("pages.json", json.dumps(listed, sort_keys=True, ensure_ascii=False)), *refs]
+
+
 def _transcribe(ctx: Ctx, runs: Runs, folder: Path, images: list[pages.Page]) -> dict[str, str]:
     brief = common.brief("transcribe", runs.version)
+    groups = [images[g : g + TRANSCRIBE] for g in range(0, len(images), TRANSCRIBE)]
+    reads = [_group_reads(ctx, runs, folder, group) for group in groups]
+    # The firm's half-price batch, when it batches transcription: every run at once, each then replayed below.
+    runs.prefetch([a for n, r in enumerate(reads) if r is not None
+                   for a in runs.asked(f"transcribe:{n}", brief, r, "transcripts.json")])  # fmt: skip
     out: dict[str, str] = {}
-    for n, g in enumerate(range(0, len(images), TRANSCRIBE)):
-        group = images[g : g + TRANSCRIBE]
-        refs, listed = [], []
-        for i, page in enumerate(group):
-            shown = pages.picture(ctx, folder, page)
-            if shown is None:
-                continue  # its picture cannot be made: it reads as a failed transcription, named in the notes
-            data, suffix = shown
-            refs.append(common.ref(dict(ctx.keep(f"images/{i:05d}{suffix}", data))))
-            listed.append({"file": page.file, "page": page.page, "image": refs[-1]["name"]})
-        if not listed:
+    for n, (group, r) in enumerate(zip(groups, reads, strict=True)):
+        if r is None:
             out |= {p.key: FAILED_PAGE for p in group}
             continue
-        reads = [common.ref(common.keep_json(ctx, "pages.json", listed), "pages.json"), *refs]
-        got = runs.run(f"transcribe:{n}", brief, reads, "transcripts.json", common.TRANSCRIBE_CEILING_MICROS,
+        got = runs.run(f"transcribe:{n}", brief, r, "transcripts.json", common.TRANSCRIBE_CEILING_MICROS,
                        valid=_valid_transcripts)  # fmt: skip
         out |= {p.key: got.get(p.key, FAILED_PAGE) for p in group}
     return out
@@ -155,7 +166,7 @@ def labels_step(ctx: Ctx) -> Outcome:
     planned = ctx.result_of("pages")
     mine = client_pages(planned, ctx.result_of("whose"))
     folder = Path(str(ctx.read("records", _matter(ctx))["path"]))
-    runs = Runs(ctx, planned["briefs"])
+    runs = Runs.of(ctx, planned)
     texts = {p.key: pages.text(folder, p) for p in mine if p.has_text}
     try:
         texts |= _transcribe(ctx, runs, folder, [p for p in mine if not p.has_text])

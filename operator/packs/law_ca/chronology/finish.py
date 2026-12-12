@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.chronology import compose_check as CC
-from packs.law_ca.chronology import cite_files, cites, common, exhibits, pages, values
+from packs.law_ca.chronology import cite_files, cites, common, direct, exhibits, pages, values
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
 
@@ -34,8 +34,8 @@ IMAGE_GROUP = 20
 class Pages:
     """The records' pages as cite reads them: text layers, and one batched image read of each page asked for."""
 
-    def __init__(self, ctx: Ctx, inventory: list[dict[str, Any]], version: str) -> None:
-        self.ctx, self.version = ctx, version
+    def __init__(self, ctx: Ctx, inventory: list[dict[str, Any]], version: str, calls: bool = False) -> None:
+        self.ctx, self.version, self.direct = ctx, version, calls
         self.folder = Path(str(ctx.read("records", {"matter": _matter(ctx)})["path"]))
         self.pages = {p.key: p for f in inventory for p in map(pages.from_json, f["pages"])}
         self.wanted: list[str] = []
@@ -79,12 +79,15 @@ class Pages:
                 | {"numbers_too": not self.pages[k].has_text}
                 for k, r in zip(group, refs, strict=True)
             ]
-            reply = self.ctx.work(
+            reply = direct.work(
+                self.ctx,
                 f"images:{g // IMAGE_GROUP}",
                 common.brief("image", self.version),
                 reads=[common.ref(common.keep_json(self.ctx, "pages.json", listed), "pages.json"), *refs],
+                answer="seen.json",
                 timeout_s=common.IMAGE_TIMEOUT_S,
                 max_cost_micros=common.IMAGE_CEILING_MICROS,
+                direct=self.direct,
             )
             self.spent += common.usage(reply)
             self.runs += 1
@@ -200,7 +203,7 @@ def cite_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
     kept_rows, entries, alias, dropped = cite_files.hold_to_records(written_rows["rows"], entries, texts, planned)
     by_id = {e["id"]: e for e in entries}
     client = {k for k, v in held["verdicts"].items() if v["verdict"] == "client"}
-    src = Pages(ctx, planned["inventory"], planned["briefs"])
+    src = Pages(ctx, planned["inventory"], planned["briefs"], direct.on(ctx, planned))
     rows, checks, holds = [], [], []
     for i, row in enumerate(kept_rows):
         found, code = cites.row_cites(row, by_id, groups, client)

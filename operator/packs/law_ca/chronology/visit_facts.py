@@ -26,7 +26,7 @@ import re
 from dataclasses import asdict
 from typing import Any
 
-from packs.law_ca.chronology import common
+from packs.law_ca.chronology import common, direct as DR
 from packs.law_ca.chronology.cut import kinds
 from packs.law_ca.chronology.facts import briefs as FB, packet as PK, reading as RD, visit as FV
 from packs.law_ca.chronology.facts.rows import Row
@@ -39,27 +39,69 @@ def packets_of(ctx: Ctx, cut: dict[str, Any]) -> dict[str, list[PK.AnyPacket]]:
     return {vid: [PK.load(p) for p in ps] for vid, ps in json.loads(ctx.kept(cut["packets"])).items()}
 
 
+def _facts(runs: Runs, key: str, chunk: PK.AnyChunk, version: str) -> tuple[dict[str, Any], str]:
+    """One chunk's facts run and its one ``:reread`` when every row was dropped: the facts, and the key of the run
+    that stands."""
+    brief = common.brief("facts", version)
+    facts = runs.run(f"facts:{key}", brief, [runs.text_input("pages.txt", chunk.text)], "rows.json",
+                     common.FACTS_CEILING_MICROS, valid=RD.valid, cache_inputs=True)  # fmt: skip
+    if not FV.again(facts, chunk):
+        return facts, f"facts:{key}"
+    again = chunk.text + FV.AGAIN_NOTE
+    facts = runs.run(f"facts:{key}:reread", brief, [runs.text_input("pages.txt", again)], "rows.json",
+                     common.FACTS_CEILING_MICROS, valid=RD.valid, cache_inputs=True)  # fmt: skip
+    return facts, f"facts:{key}:reread"
+
+
+def _gap(runs: Runs, key: str, k: int, chunk: PK.AnyChunk, version: str, facts: dict[str, Any], read: str) -> Any:
+    """The chunk's gap run. On direct calls it is a second turn after the facts call that stands (``read``): the
+    same pages, a cached prefix, so the chunk is read once at full price, not twice. Else its own session."""
+    if runs.direct and read in runs.said:
+        task = FV.gap_turn(common.brief("gap", version), chunk, facts, k)
+        return runs.follow(f"gap:{key}", read, task, "rows.json", valid=RD.valid, proposes=True)
+    gap_in = FV.gap_input(chunk, facts, k)
+    return runs.run(f"gap:{key}", FB.gap(version), [runs.text_input("pages.txt", gap_in)], "rows.json",
+                    common.FACTS_CEILING_MICROS, valid=RD.valid, proposes=True)  # fmt: skip
+
+
 def _chunk(runs: Runs, key: str, k: int, chunk: PK.AnyChunk, version: str) -> dict[str, Any]:
     """One chunk's facts run, its one ``:reread`` when every row was dropped, and its gap run."""
-    text = chunk.text
-    facts = runs.run(f"facts:{key}", common.brief("facts", version), [runs.text_input("pages.txt", text)],
-                     "rows.json", common.FACTS_CEILING_MICROS, valid=RD.valid)  # fmt: skip
-    if FV.again(facts, chunk):
-        again = text + FV.AGAIN_NOTE
-        facts = runs.run(f"facts:{key}:reread", common.brief("facts", version), [runs.text_input("pages.txt", again)],
-                         "rows.json", common.FACTS_CEILING_MICROS, valid=RD.valid)  # fmt: skip
-    gap_in = FV.gap_input(chunk, facts, k)
-    gap = runs.run(f"gap:{key}", FB.gap(version), [runs.text_input("pages.txt", gap_in)], "rows.json",
-                   common.FACTS_CEILING_MICROS, valid=RD.valid, proposes=True)  # fmt: skip
+    facts, read = _facts(runs, key, chunk, version)
+    gap = _gap(runs, key, k, chunk, version, facts, read)
     return {"facts": facts, "gap": gap if gap is not None else RD.valid({"rows": []})}
+
+
+def _chunks(packets: dict[str, list[PK.AnyPacket]], visits: list[dict[str, Any]]) -> list[tuple[str, int, PK.AnyChunk]]:  # fmt: skip
+    """(``<vid>:<packet>.<chunk>``, the chunk's number from 1, the chunk) for every chunk the step reads, in order."""
+    return [(f"{v['vid']}:{p}.{c}", c + 1, chunk) for v in visits for p, packet in enumerate(packets[v["vid"]])
+            for c, chunk in enumerate(packet.chunks())]  # fmt: skip
+
+
+def _prefetch(runs: Runs, packets: dict[str, list[PK.AnyPacket]], visits: list[dict[str, Any]], version: str) -> None:  # fmt: skip
+    """The firm's half-price batch, when it batches the fact reading: every chunk's facts call at once, then every
+    gap turn at once; the step's own loop then replays each."""
+    if "facts" not in runs.batch or not runs.direct:
+        return
+    chunks = _chunks(packets, visits)
+    brief = common.brief("facts", version)
+    runs.prefetch([a for key, _k, chunk in chunks for a in runs.asked(
+        f"facts:{key}", brief, [runs.text_input("pages.txt", chunk.text)], "rows.json", cache_inputs=True)])  # fmt: skip
+    asks = []
+    for key, k, chunk in chunks:
+        facts, read = _facts(runs, key, chunk, version)
+        if read in runs.said:
+            task = FV.gap_turn(common.brief("gap", version), chunk, facts, k)
+            asks.append((f"gap:{key}", DR.follow_up(runs.requests[read], runs.said[read], task)))
+    runs.prefetch(asks)
 
 
 def facts_step(ctx: Ctx) -> Outcome:
     planned, cut = ctx.result_of("pages"), ctx.result_of("visits")
-    runs = Runs(ctx, planned["briefs"])
+    runs = Runs.of(ctx, planned)
     packets = packets_of(ctx, cut)
     replies: dict[str, list[list[dict[str, Any]]]] = {}
     try:
+        _prefetch(runs, packets, cut["visits"], planned["briefs"])
         for v in cut["visits"]:
             if ctx.should_pause():
                 return Retry()

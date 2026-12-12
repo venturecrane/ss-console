@@ -21,7 +21,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import common, pages
+from packs.law_ca.chronology import common, direct, pages
 from workrunner.api import Ask, Ctx, Done, NeedHelp, Outcome, Retry
 
 READ = ("medical_record", "medical_bill")
@@ -153,13 +153,14 @@ def sort_step(ctx: Ctx) -> Outcome:
     brief = common.brief("sort", listed_files["briefs"])
     sorted_files: dict[str, dict[str, str]] = {}
     spent = 0
+    calls = direct.route(ctx)["plan"]  # before planning: the route a new job is planned on
     for n, group in enumerate(listed_files["groups"]):
         if ctx.should_pause():
             return Retry()
         reads = [common.ref(group["input"], "files.json"), *(common.ref(i) for i in group["images"])]
-        reply = ctx.work(
-            f"sort:{n}", brief, reads=reads, timeout_s=common.SORT_TIMEOUT_S, max_cost_micros=common.SORT_CEILING_MICROS
-        )
+        # Before planning, so on the route the workspace offers now (direct.py): one call, or a session.
+        reply = direct.work(ctx, f"sort:{n}", brief, reads=reads, answer="sort.json", direct=calls,
+                            timeout_s=common.SORT_TIMEOUT_S, max_cost_micros=common.SORT_CEILING_MICROS)  # fmt: skip
         spent += common.usage(reply)
         sorted_files.update(_judged(common.json_out(ctx, reply, "sort.json"), group["files"]))
     return Done({"sorted": sorted_files, "usage_micros": spent})
