@@ -36,6 +36,7 @@ from wire_kit import locked, read, target, union
 DIRECT = (
     "attachment_put",
     "demand_allowance",
+    "drafting_allowance",
     "demand_job_resume",
     "drafting_job_resume",
     "firm_answer_file",
@@ -76,7 +77,7 @@ def direct(tmp_path: Path, monkeypatch: Any) -> dict[str, list[dict[str, Any]]]:
     queues = {lane: tmp_path / "run" / job_lanes.LANE_QUEUE_DIR[lane] for lane in job_lanes.QUEUED_LANES}
     b = build_broker(tmp_path, tmp_path / "audit" / "audit.db", queues)
     # The matrix's own seat clock, so a verb that answers a month answers the same one every day
-    # (the demand workspace route's demand_allowance, since the seat's demand run left the matrix).
+    # (demand_allowance and drafting_allowance, since the seat's demand and drafting runs left the matrix).
     freeze_broker_clock(monkeypatch, SimpleNamespace(clock=lambda: CLOCK))
     norm = Normal([tmp_path], secret_names())
     known = b.medchron._db.submit(

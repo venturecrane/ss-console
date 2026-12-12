@@ -160,12 +160,7 @@
     "facts.claude-sonnet-5-5.firm validators (every problem, when this id is set at the key of a clean fixture).casefile:models.read",
     "facts.claude-sonnet-5.firm validators (every problem, when this id is set at the key of a clean fixture).casefile:models.audit",
     "facts.claude-sonnet-5.firm validators (every problem, when this id is set at the key of a clean fixture).casefile:models.read",
-    "sent_in_paid_call_goldens.claude-sonnet-5.cases.__set.0",
-    "sent_in_paid_call_goldens.claude-sonnet-5.cases.__set.1",
-    "sent_in_paid_call_goldens.claude-sonnet-5.cases.__set.2",
-    "sent_in_paid_call_goldens.claude-sonnet-5.cases.__set.3",
-    "sent_in_paid_call_goldens.claude-sonnet-5.cases.__set.4",
-    "sent_in_paid_call_goldens.claude-sonnet-5.cases.__set.5"
+    "sent_in_paid_call_goldens.claude-opus-5"
   ],
   "model-facts-disagreements": [
     "0.detail.accepted_everywhere_in.0",

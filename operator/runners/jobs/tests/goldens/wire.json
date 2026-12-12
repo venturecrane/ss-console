@@ -12918,6 +12918,45 @@
         }
       }
     ],
+    "drafting_allowance": [
+      {
+        "reply": {
+          "allowance": null,
+          "authored": false,
+          "cents_month": "2023-11",
+          "cents_used": 0,
+          "cycle": "2023-11",
+          "cycle_start": "<TS>",
+          "enabled_classes": [],
+          "ok": true,
+          "remaining": 0,
+          "unit": "drafts",
+          "used": 0
+        },
+        "request": {
+          "action": "drafting_allowance"
+        }
+      },
+      {
+        "reply": {
+          "allowance": null,
+          "authored": false,
+          "cents_month": "2023-11",
+          "cents_used": 0,
+          "cycle": "2023-11",
+          "cycle_start": "<TS>",
+          "enabled_classes": [],
+          "ok": true,
+          "remaining": 0,
+          "unit": "drafts",
+          "used": 0
+        },
+        "request": {
+          "action": "drafting_allowance",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
     "drafting_job_resume": [
       {
         "reply": {
@@ -13712,6 +13751,32 @@
         {
           "action": "str",
           "job_id": "str"
+        }
+      ]
+    },
+    "drafting_allowance": {
+      "replies": [
+        {
+          "allowance": "null",
+          "authored": "bool",
+          "cents_month": "str",
+          "cents_used": "int",
+          "cycle": "str",
+          "cycle_start": "str",
+          "enabled_classes": [],
+          "ok": "bool",
+          "remaining": "int",
+          "unit": "str",
+          "used": "int"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
         }
       ]
     },

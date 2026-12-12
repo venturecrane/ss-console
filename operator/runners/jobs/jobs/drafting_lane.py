@@ -127,7 +127,8 @@ def releases(run_dir: Path, cls: str = "") -> list[str]:
 
 
 class DraftingBroker:
-    """``status``/``record`` mapped onto the drafting verbs."""
+    """``status``/``record`` mapped onto the drafting verbs, plus the month's
+    drafting spend and the jobs left this cycle."""
 
     def __init__(self, client: BrokerClient) -> None:
         self.client = client
@@ -139,6 +140,17 @@ class DraftingBroker:
         return self.client._request(
             {"action": "drafting_job_record", "job_id": job_id, "state": state, "fields": fields}
         )
+
+    def month_state(self, exclude_job_id: str) -> tuple[int, int]:
+        """(this Pacific month's drafting spend in cents, drafting jobs left this
+        cycle), both with this job excluded. A missing field raises: the lane
+        defers rather than run unmetered."""
+        resp = self.client._request({"action": "drafting_allowance", "exclude_job_id": exclude_job_id})
+        cents, remaining = resp.get("cents_used"), resp.get("remaining")
+        for name, v in (("cents_used", cents), ("remaining", remaining)):
+            if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+                raise BrokerError(f"drafting_allowance carried no {name}; the job cannot be metered")
+        return int(cents), int(remaining)  # type: ignore[arg-type]
 
 
 def drafting_runner_cmd() -> list[str]:
@@ -191,6 +203,32 @@ class DraftingLane(Daemon):
         progress_mod.paused(self, job_id, self.progress_sent, self.clock)
 
     # -- one job (the host runs it: ``Daemon.run_job``) ---------------------------
+    def _write_job(self, job_id: str) -> Path:
+        jd = self.job_dir(job_id)
+        env = json.loads((jd / "envelope.json").read_text(encoding="utf-8"))
+        cents, remaining = self.broker.month_state(job_id)
+        doc = {
+            **env,
+            "job_id": job_id,
+            "kind": "drafting",
+            "slug": self.customer_slug,
+            "month_cents_used": cents,
+            "allowance_remaining": remaining,
+            "ledger_releases": len(releases(self.run_dir)),
+        }
+        forms = len(releases(self.run_dir, FORM_RELEASES))
+        if forms:  # absent counts as none released (``drafting/job.py``); a seat with none writes what it always did
+            doc["form_releases"] = forms
+        (jd / "data").mkdir(exist_ok=True)
+        prior = (env.get("revise") or {}).get("prior_job_id") if isinstance(env.get("revise"), dict) else None
+        if prior:
+            form_saved.hand_to(self.run_dir, str(prior), jd / "data")  # a form set's saved values (forms/saved.py)
+            units = env["revise"].get("units") or []  # a set revision: every prior job's served sets
+            form_saved.hand_all(self.run_dir, [str(u.get("prior_job_id")) for u in units], jd / "data")
+        (jd / "job.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
+        self._chown_child(jd)
+        return jd
+
     def _before_start(self, job_id: str) -> str | None:
         if self.DRAFTING_STEPS and library_setup_lane.is_setup(self, job_id):
             return library_setup_lane.run(self, job_id)
