@@ -7,9 +7,9 @@ could not tell the person who asked: a turn opened by an inbound email may
 answer only its sender, and the only SMD-initiated way for the Operator to
 speak to the firm was a job's completion wake (``jobs/medchron/deliver_by_smd.py``).
 A note is that wake with no job behind it: SMD records the exact words against
-the colleague's request email (``note_verbs.note_record``, root only), and the
-smd-note skill's DELIVER mode sends them through the verified reply binding,
-which is job-generic (``reply_binding.py``, kind ``note_job``).
+the colleague's request email and the broker sends them itself through the
+verified reply binding (``note_send.py``, root only), which is job-generic
+(``reply_binding.py``, kind ``note_job``).
 
 ONE ROW PER (request email, words), or for a new-message note per (recipient,
 subject and words): its ``request_ref`` is ``new:<key>`` and its digest covers
@@ -17,10 +17,10 @@ the subject. There is no queue and no runner: a note is
 born ``delivered`` (its content is final the moment SMD approved it), attempt 1,
 so its reply key is ``note_job:<id>:1:delivered`` and it is answered once.
 Recording the same words on the same email again is refused by the UNIQUE
-index, so a re-run of the root command can never become a second send.
+index, so a repeated call can never become a second send.
 
-The text is kept here (the DELIVER turn reads it word for word through
-``note_job_status``) and NEVER in an audit row: ``NOTE_JOB_RECORDED`` carries
+The text is kept here (``note_send`` sends it word for word from this row) and
+NEVER in an audit row: ``NOTE_JOB_RECORDED`` carries
 the id, the text's digest, the requester's key, who approved it, the mode and
 (a new message) the matter numbers, never a matter's name or the subject.
 

@@ -337,7 +337,7 @@ def judge(label: str, allowed: dict[str, list[str]], base_allowed: dict[str, lis
             reused = set(inherited.get(name, []))
             plain = [p for p in paths if p not in reused]
             if plain:
-                problems.append(f"{label}/{name}: {kind}: {', '.join(plain[:20])}{' ...' if len(plain) > 20 else ''}")
+                problems.append(f"{label}/{name}: {kind}: {', '.join(plain)}")
             kept = [p for p in paths if p in reused]
             if kept:
                 problems.append(

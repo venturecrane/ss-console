@@ -6,10 +6,9 @@ WHY (2026-12-02, cause 16). On 11-24 SMD filed three documents by hand for a
 stopped job and told the attorney in his thread; the filing was recorded as the
 job's delivery two days later. Every change he asked in between was refused as
 SMD's (``drafting_route.prior_filed_by_smd``), because the job store held no
-delivery to revise. The root command ``jobs.note_by_smd`` has held a note back
-on this (``jobs/hand_filing_gate.py``) since then. ``note_send`` is a broker
-call that any root caller can make, so the check moves here, where every
-caller meets it.
+delivery to revise. The root command that recorded notes then (removed
+2026-12-12) held a note back on this. ``note_send`` is a broker call that any
+root caller can make, so the check moved here, where every caller meets it.
 
 WHAT CHANGED FROM THE COMMAND'S COPY (critique fix 7, 2026-12-09):
 

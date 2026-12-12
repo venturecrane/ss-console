@@ -181,8 +181,7 @@ check |negotiation-lane-ticking| |t=/run/smd-jobs/negotiation-tick; [ -f $t ] &&
 check |negotiation-queue-root-owned| |[ "$(stat -c %U:%G:%a /run/smd-jobs/negotiation-queue)" = root:workspace-broker:770 ]|
 check |negotiation-jobs-dir-root-owned-child-traversable| |[ "$(stat -c %U:%G:%a /run/smd-jobs/negotiation-jobs)" = root:jobs:710 ]|
 check |negotiation-state-dir-child-only| |[ "$(stat -c %U:%G:%a /run/smd-jobs/negotiation/state)" = jobs:jobs:700 ]|
-check |note-lane-ticking| |t=/run/smd-jobs/note-tick; [ -f $t ] && [ $(( $(date -u +%s) - $(stat -c %Y $t) )) -lt 90 ]|
-check |note-jobs-dir-root-only| |[ "$(stat -c %U:%G:%a /run/smd-jobs/note-jobs)" = root:root:700 ]|
+check |no-unsent-note-left| |! grep -lqs '"pending": true' /run/smd-jobs/note-jobs/*/daemon.json|
 check |medchron-firm-config-present| |[ "$(stat -L -c %U:%G:%a /var/lib/smd-config/medchron-firm.yaml)" = root:jobs:640 ]|
 check |jobs-uid-cannot-write-config| |setpriv --reuid=jobs --regid=jobs --init-groups sh -c "! test -w /var/lib/smd-config/medchron-firm.yaml"|
 check |jobs-token-shared| |[ "$(stat -c %G:%a /run/smd-smokeball-token/refresh_token)" = smokeball-token:660 ]|

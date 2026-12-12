@@ -124,7 +124,7 @@ def hand_filing_none_append(
     gets no hand filing, and why, from the closed list. Root only (a person on
     the seat, ``jobs.drafting.deliver_by_smd --no-hand-filing``). THE ROW IS
     REBUILT: only the job id and the reason are read off the request, so the
-    note gate (``jobs/hand_filing_gate.py``) reads exactly these fields."""
+    note gate (``note_hand_filing.py``) reads exactly these fields."""
     job_id = str(request.get("job_id") or "")
     reason = str(request.get("reason") or "")
     if not _JOB_ID.match(job_id):
