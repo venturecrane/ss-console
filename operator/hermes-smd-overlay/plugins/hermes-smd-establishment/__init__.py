@@ -1417,13 +1417,12 @@ _OPS_ASK_NOT_SENT_NOTE = (
 )
 
 _OPS_UNLISTED_ANSWERER_NOTE = (
-    "This message carries the tag [ops {proposal_id}]. An operations request is "
-    "answered ONLY by SMD -- the addresses the firm's configuration names -- and "
-    "this message is not from one of them, so NOTHING was recorded. Reply with "
-    f'exactly "{ops_request.LOOK_INTO}" as its own paragraph and answer the '
+    "This message carries the tag [ops {proposal_id}] and is not from SMD (the "
+    "addresses the firm's configuration names), so NOTHING was recorded. Reply "
+    f'with exactly "{ops_request.LOOK_INTO}" as its own paragraph and answer the '
     "rest of their email as usual. Do NOT name SMD or anyone else as who answers "
-    "it, do not give an address, and do NOT say the request is closed, done, "
-    "complete, resolved, recorded, or in effect: none of those is true."
+    "it, do not give an address, do NOT say the request is closed, done or in "
+    "effect, and say nothing about any document's or job's status: none was read."
 )
 
 _OPS_CLOSURE_UNPROVEN_MESSAGE = (

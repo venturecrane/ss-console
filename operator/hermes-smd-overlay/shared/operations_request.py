@@ -108,16 +108,22 @@ SMD sends in its thread answers it.
 #: .LOOK_INTO``). The Operator never names SMD, never says the request was
 #: passed on, and never gives the firm another address: it owns the follow-up,
 #: and SMD's answer reaches the person through the Operator's own outcome
-#: letter or SMD's note in the thread. The relay holds a reply that names SMD or
-#: an SMD address (``turn_says.limit_hold``), so the sentence and the check
-#: cannot come apart. ``reply_could_not`` stamps the sentence ``looking_into``,
-#: and the broker has already written SMD's owed row for the ask in the same
-#: step (``workspace_broker/ops_owed.py``), so the reply is not owed twice.
+#: letter or SMD's note in the thread. ``reply_could_not`` stamps the sentence
+#: ``looking_into``, and the broker has already written SMD's owed row for the
+#: ask in the same step (``workspace_broker/ops_owed.py``), so the reply is not
+#: owed twice.
+#:
+#: NO STATUS (2026-12-12): the old text told the model not to say "that you have
+#: started doing it", and the live reply then told an attorney his chronology
+#: "has not been started", five days after it was delivered. This tool reads no
+#: job, so its words carry no status and forbid stating one; a status the
+#: Operator gives comes only from a job status it read.
 _SAY = (
     'Reply to the person with exactly this sentence as its own paragraph: "{sentence}" '
     "Do not name SMD or anyone else as who decides or answers it, do not say it was passed "
-    "on, do not give an address to write to, and do not say when or whether it will happen "
-    "or that you have started doing it. Answer the rest of their email as usual."
+    "on, do not give an address to write to, and do not say when or whether it will happen. "
+    "Say nothing about whether any document or job has started, is under way, is done or was "
+    "delivered: this step read no job's status. Answer the rest of their email as usual."
 )
 
 #: The request was recorded and SMD's card went.

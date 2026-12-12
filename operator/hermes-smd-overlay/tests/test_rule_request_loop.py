@@ -835,6 +835,9 @@ def test_an_operations_request_reaches_smd_and_returns_the_fixed_sentence(plugin
         "Raise the monthly drafting cap for the firm",
         "Approve a second pass on the deposition summary beyond its allowance",
         "Turn off the Friday deadline list for the paralegals",
+        # A document already delivered: the tool reads no job, so nothing it hands
+        # the model may carry or invite a status ("has not been started").
+        "Go past the page allowance on the summary that was delivered last week",
     ],
 )
 def test_whatever_the_ask_the_operator_is_told_only_the_owners_sentence(plugin, summary):
@@ -852,6 +855,16 @@ def test_whatever_the_ask_the_operator_is_told_only_the_owners_sentence(plugin, 
     assert f'"{reply_could_not.LOOK_INTO}"' in reply
     for forbidden in ("Do not name SMD", "do not say it was passed on", "do not give an address"):
         assert forbidden in reply
+    # No status: the old "do not say that you have started doing it" became "it
+    # has not been started" about a document delivered five days before.
+    assert "started doing" not in reply and "not been started" not in reply
+    assert "Say nothing about whether any document or job has started" in reply
+    for words in (
+        ops_request.REFUSED_REPLY,
+        ops_request.UNKNOWN_REPLY,
+        mod._OPS_UNLISTED_ANSWERER_NOTE,
+    ):
+        assert "started doing" not in words and "status" in words
 
 
 def test_an_operations_request_that_could_not_go_says_it_did_not(plugin):
@@ -2249,7 +2262,7 @@ def test_a_firm_administrator_quoting_the_tag_changes_nothing(plugin):
     assert state["sends"] == []
     assert note is not None
     assert f"[ops {OPS}]" in note
-    assert "answered ONLY by SMD" in note
+    assert "is not from SMD" in note
     assert "NOTHING was recorded" in note
 
 
