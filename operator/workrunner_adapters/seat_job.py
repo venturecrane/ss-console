@@ -113,6 +113,8 @@ CHRONOLOGY = "medical_chronology"
 DEMAND = "demand_letter"
 #: Nor the records lane's (records_sitting.py): a colleague's request for documents from one matter's file.
 RECORDS = "matter_documents"
+#: Nor the negotiation watch's weekday slot (negotiation_sitting.py), its kind the pack's of the same name.
+NEGOTIATION = "negotiation_offers"
 #: Beside a job's inputs: the attorney its files and rules were chosen for (library_choice.Whose).
 WHOSE = "whose.json"
 DEFAULT_CAP_USD = 30.0
@@ -138,8 +140,10 @@ def unbuilt(enabled: list[str]) -> list[str]:
     out = []
     for name in enabled:
         bare = name.removeprefix("revise_")
-        # A demand and a records request have no revision kind: only the bare name is built.
-        kind = CHRONOLOGY if bare == CHRONOLOGY else name if name in (DEMAND, RECORDS) else KIND_OF.get(bare)
+        # A demand, a records request and a negotiation slot have no revision kind: only the bare name is built.
+        kind = (
+            CHRONOLOGY if bare == CHRONOLOGY else name if name in (DEMAND, RECORDS, NEGOTIATION) else KIND_OF.get(bare)
+        )
         if kind is None or registry.get(kind) is None:
             out.append(name)
     return out

@@ -45,9 +45,9 @@ code, so no seat release is needed:
   (docs/runbooks/operator/drafting-deliver-by-smd.md): the Operator's own
   mailbox sends the one bound reply.
 - ``ask``: the kind's declared question, in the requester's own thread, as an
-  SMD note (``python -m jobs.note_by_smd <graph id> --text-file F --approved-by
-  WHO``, dry run, then ``--confirm <digest> --wait-min 0``, root;
-  runners/jobs/jobs/note_by_smd.py, docs/runbooks/operator/smd-note.md). The
+  SMD note: the broker's ``note_preview`` for the digest, then ``note_send``
+  with it, which records the note and sends its words itself, once (seat_notes.py,
+  workspace_broker/note_send.py, docs/runbooks/operator/smd-note.md). The
   request's Graph id is read from the seat's request index by the job's
   ``message_ref`` (its internetMessageId), read only.
 
@@ -561,45 +561,27 @@ class RealSeat(
         return got
 
     def op_ask(self, job: str, request_ref: str, text: str, approved_by: str, confirm: str | None) -> dict[str, Any]:
-        """The fixed question as an SMD note in the request's thread: the dry run's digest, or the record.
+        """The fixed question as an SMD note in the request's thread, through the broker's ``note_preview``
+        and ``note_send`` (seat_notes.py, workspace_broker/note_send.py): the dry run's digest, or the send.
 
-        The confirm run waits no minutes (``--wait-min 0``): the note is recorded and its wake queued
-        before the command polls, the daemon's note lane sends it, and the reply watch pages SMD if it
-        never goes (note_by_smd.py ``run``). So "recorded note job" is the ending this op waits for.
-        note_by_smd reads no daemon environment, so the broker socket, the run dir and the slug are
-        named here, under the jobs runner's own names for them, from the seat's layout.
+        The confirm run is ``note_send``: the broker records the note and sends its words itself, once per
+        email and words, with no wake and no model. ``sent`` and ``already_sent`` are asked; ``unknown`` (a
+        send was attempted, its outcome not known: never resent), ``refused``, ``failed`` and a lost answer
+        are not, and the caller may ask the same confirm again, which answers what the first call settled.
         """
         found = self._graph_id(request_ref)
         if not found.get("ok"):
             return found
-        from jobs import daemon, seat_config  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
-
-        path = f"/tmp/workrunner-ask-{job}.txt"
-        with self._placed(path, text.encode()) as placed:
-            if not placed:
-                return {"ok": False, "error": "text_not_placed"}
-            return self._note(found, path, approved_by, confirm, daemon, seat_config)
-
-    def _note(
-        self, found: dict[str, Any], path: str, approved_by: str, confirm: str | None, daemon: Any, seat_config: Any
-    ) -> dict[str, Any]:
-        """note_by_smd on the placed text: the dry run's digest, or the confirm run's record."""
-        argv = [
-            "env", self.broker_env(),
-            f"{daemon.RUN_DIR_ENV}={self.layout['JOBS_RUN']}", f"{seat_config.SLUG_VAR}={self.slug}",
-            self.layout["JOBS_PYTHON"], "-m", "jobs.note_by_smd", str(found["graph_id"]), "--text-file", path,
-            "--approved-by", approved_by, "--recorded-by", BY,
-        ]  # fmt: skip
+        request = {"graph_message_id": str(found["graph_id"]), "text": text, "approved_by": approved_by}
         if confirm is None:
-            done = self._root(argv + ["--dry-run"])
-            lines = done.stdout.decode("utf-8", "replace").splitlines()
-            digest = next((ln.split(":", 1)[1].strip() for ln in lines if ln.startswith("digest:")), "")
-            if done.returncode != 0 or not digest:
-                return {"ok": False, "error": f"note_refused_{done.returncode}"}
-            return {"ok": True, "digest": digest}
-        done = self._root(argv + ["--confirm", confirm, "--wait-min", "0"])
-        if b"recorded note job " in done.stdout:
-            return {"ok": True, "asked": "recorded"}
-        if b"were already recorded on that email" in done.stderr:
-            return {"ok": True, "asked": "already"}  # once per email and words: the note ledger's own rule
-        return {"ok": False, "error": f"note_refused_{done.returncode}"}
+            reply = self.op_note_preview(request).get("reply") or {}
+            if reply.get("ok") is not True or reply.get("accepted") is not True or not reply.get("digest"):
+                return {"ok": False, "error": "note_refused"}
+            return {"ok": True, "digest": str(reply["digest"])}
+        got = self.op_note_send({**request, "confirm": confirm, "recorded_by": BY})
+        if not got.get("ok"):
+            return {"ok": False, "error": str(got.get("error") or "no_answer")}
+        outcome = str((got.get("reply") or {}).get("outcome") or "")
+        if outcome in ("sent", "already_sent"):
+            return {"ok": True, "asked": outcome}
+        return {"ok": False, "error": f"note_{outcome or 'no_outcome'}"}
