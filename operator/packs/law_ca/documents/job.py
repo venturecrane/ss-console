@@ -62,6 +62,7 @@ from packs.law_ca.documents import (
     format_strict,
     levers,
     models,
+    planned,
     prepared,
     reference,
     second_look,
@@ -122,6 +123,9 @@ class Spec:
     examples_query: Callable[[Ctx], dict[str, Any]] | None = None
     # The note's opening sentence (companion.LEAD unless the kind says its own).
     note_lead: str = companion.LEAD
+    # The kind plans its request before drafting (documents/planned.py): its kind.toml declares the order steps,
+    # the drafter is told the plan, each document is named for its party and every line must have its document.
+    planned: bool = False
 
     @property
     def held(self) -> tuple[str, ...]:
@@ -315,6 +319,9 @@ class Job:
             "check": self._check,
             "file": self._file,
         }
+        if spec.planned:
+            self.steps[planned.INDEX] = planned.index_step
+            self.steps[planned.ORDER] = partial(planned.order_step, kind=kind_dir.name)
 
     def run_step(self, step_id: str, ctx: Ctx) -> Outcome:
         if ctx.should_pause():
@@ -324,6 +331,10 @@ class Job:
         if _revising(ctx) and step_id == "check":
             return revise_flow.check(ctx, self.kind_dir, self.spec.exhibits)  # only the changed parts are checked
         return self.steps[step_id](ctx)
+
+    def _plan(self, ctx: Ctx) -> list[planned.Line]:
+        """The job's plan (documents/planned.py), or [] for a kind that plans nothing or a job with no order."""
+        return planned.of(ctx) if self.spec.planned else []
 
     def _reads(self, ctx: Ctx, prep: dict[str, Any] | None) -> list[Any]:
         """What every draft run reads: the kind's own (Spec.reads), else the library and the prepared set."""
@@ -381,7 +392,7 @@ class Job:
         named = {"examples": _example_names(ctx, self.spec)}
         brief = self.spec.draft_brief(
             ask=ctx.inputs()["ask"], answers=self._answers(ctx), findings=findings or [], **named
-        )
+        ) + planned.brief(self._plan(ctx))
         second = ctx.second_note()  # the second agent's note, while its clearance is the step's newest
         brief = with_voice(
             second_look.with_note(brief, second), _examples_dir(ctx, self.spec)
@@ -429,6 +440,9 @@ class Job:
         if result is None:
             return NeedHelp("work_failed", tried="no result.json")
         need = result.get("need")
+        if need in self.spec.need_codes and need != "example_needed" and self._plan(ctx):
+            # Code planned who each set goes to: the firm is asked only for an example, so any other stop is SMD's.
+            return NeedHelp("work_failed", tried=f"planned_draft_stopped:{need}")
         if need in self.spec.need_codes:
             return Ask(str(need))
         # A document of a numbered kind lists its request numbers: the check is held to a verdict on each,
@@ -448,6 +462,9 @@ class Job:
         if less:
             return NeedHelp("shorter_than_held", tried=less)
         docs = [f for f in reply["files"] if f.get("name") in wanted]
+        plan = self._plan(ctx)
+        if plan:  # each document named for its line's party and role (documents/planned.py)
+            result, docs = planned.rename(result, docs, plan, lambda d: _readable(ctx, d), ctx.keep)
         # Code writes the firm's formatting by role, from its examples, before any check reads the draft:
         # formatting is code's (format_apply.py), never the drafter's to copy.
         refs = self._references(ctx)  # the one answer the writer and both checks take (reference.py)
@@ -474,7 +491,8 @@ class Job:
         reads = [*self._check_reads(ctx, drafted), *(_kept(d, f"draft/{d['name']}") for d in drafted["documents"])]
         wanted = _listed(drafted["result"])
         named = {"examples": _example_names(ctx, self.spec)}
-        brief = with_voice(self.spec.check_brief(documents=wanted, **named), _examples_dir(ctx, self.spec))
+        said = self.spec.check_brief(documents=wanted, **named) + planned.check_brief(self._plan(ctx))
+        brief = with_voice(said, _examples_dir(ctx, self.spec))
         brief = prepared.check_brief(brief, levers.full_check(ctx))  # the firm's check_scope switch
         reply = ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S, model=models.of(call_key))
         verdict = _json_file(ctx, reply, "check.json") if reply.get("ok") else None
@@ -516,6 +534,7 @@ class Job:
         found += ids
         if self.spec.counted:
             found += code_checks.count_findings(_listed(drafted["result"]))
+        found += planned.findings(self._plan(ctx), _listed(drafted["result"]))
         # Every kind's Word files keep the firm's spacing and underline by role (format_check), and a held kind's
         # strict.py's rule, each against the reference the writer wrote it to (reference.py).
         found += reference.findings(drafted["documents"], lambda d: _readable(ctx, d), self._references(ctx))

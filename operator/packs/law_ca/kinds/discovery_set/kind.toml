@@ -6,9 +6,13 @@
 # is made again on the new path at its check step.
 # Version 3: a failed run may get a second look, and code's own hold one more revision; the steps and
 # their results are unchanged, so a job of an earlier version goes on here.
+# Version 4 (planner design v2, PR 2): the request planner reads who the sets go to before the draft
+# (order_index, order: documents/planned.py), and the draft makes one set per line of its order. A job of an
+# earlier version that has not drafted yet plans first; one already past the draft is refused by the runner's
+# own rule (a step added before its cursor), held for SMD, never drafted again unplanned.
 kind = "discovery_set"
-version = 3
-resumes_from = [1, 2]
+version = 4
+resumes_from = [1, 2, 3]
 plugin = "plugin.py"
 max_attempts = 2
 retry_backoff_s = 0
@@ -23,6 +27,15 @@ type = "str"
 # pass it.
 [inputs.revise]
 type = "bool"
+required = false
+
+# The request email's subject and its reference in the seat's request index, read by the planner (work_order).
+[inputs.subject]
+type = "str"
+required = false
+
+[inputs.request_ref]
+type = "str"
 required = false
 
 # A ceiling on what one job may spend. The firm's own limit is decided with measured costs; a rehearsal
@@ -107,6 +120,27 @@ text = "The new exhibit's next letter or number in its own document's set of exh
 [stops.revise_delivered_changed]
 text = "A delivered document the revision replaces was changed by the firm after the revision read it, so nothing was filed: the revision must be made again on the document as it is now."
 
+# The request planner (documents/planned.py, work_order): each a hold for SMD, nothing drafted, no question to
+# the firm (who the parties are is never asked of the firm).
+[stops.order_check_failed]
+text = "Code's checks of the read of the request and the matter's papers did not hold (a quote not on its page, a party left out without a reason, our own client covered, a stated number of parties that is not the count, an unknown kind of set, or a party's role not on the list). Nothing was drafted."
+second = true
+
+[stops.agent_unsure]
+text = "The read of the request and the matter's papers was not sure of something that changes who the sets go to. Nothing was drafted on a guess."
+
+[stops.too_many_lines]
+text = "The request would make more sets than one job may carry. Nothing was drafted."
+
+[stops.order_sets_differ]
+text = "The read of who the sets go to planned other kinds of set than code reads from the request. Nothing was drafted."
+
+[stops.brief_version_unknown]
+text = "The job was planned on instructions from a later release than the one now running. Nothing was run."
+
+[stops.plan_not_followed]
+text = "After its revisions the draft still left a planned party's set unmade, or made a set for no party of the plan, so nothing was filed."
+
 [effects.file_document]
 text = "file the draft discovery on the matter"
 
@@ -120,22 +154,43 @@ reads = ["matter", "ask"]
 asks = ["example_needed"]
 timeout_s = 60
 
+# The request planner (documents/planned.py): code's index of the listing, the party records and the request,
+# then one read of the papers (a pick run and a read run, each with one more), checked by code. A revision skips both.
+[[step]]
+id = "order_index"
+mode = "code"
+reads = ["matter", "ask", "subject", "revise"]
+after = ["library"]
+# A request for form interrogatories only names no set this kind makes: the kind's own fixed question, as before.
+asks = ["set_unclear"]
+timeout_s = 600
+
+[[step]]
+id = "order"
+mode = "agent"
+paid = true
+reads = ["matter", "ask", "request_ref", "revise"]
+after = ["order_index"]
+check = true
+timeout_s = 7200
+
 [[step]]
 id = "draft"
 mode = "agent"
 paid = true
 reads = ["matter", "ask", "revise"]
-after = ["library"]
+after = ["order"]
 check = true
 asks = ["example_needed", "set_unclear"]
 timeout_s = 9000
 
+# The check reads the plan too (its own run is told it, and code's line check holds a set made for no line).
 [[step]]
 id = "check"
 mode = "agent"
 paid = true
 reads = ["matter", "ask", "revise"]
-after = ["draft"]
+after = ["draft", "order"]
 check = true
 asks = ["example_needed", "set_unclear"]
 timeout_s = 23400
