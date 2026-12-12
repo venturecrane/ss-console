@@ -415,14 +415,23 @@ def test_an_owed_row_smd_closed_by_hand_is_not_reopened(tmp_path):
     assert _owed(broker) == [] and len(_owed(broker, open_only=False)) == 1
 
 
-def test_an_open_ops_row_does_not_hide_the_emails_other_asks(tmp_path):
-    """It owes SMD's decision, not the email's answer: a could-not reply to the
-    same email is still owed on its own row."""
+def test_the_operators_look_into_reply_finds_the_ask_already_owed(tmp_path):
+    """The owed row is written in the ask's own step, with no sweep after it, so
+    the Operator's one reply ("Let me look into that. I'll reply in this
+    thread.", stamped looking_into) is not owed a second time or handed to the
+    firm's workspace, which cannot decide what only SMD decides."""
     broker = _broker(tmp_path)
     _ask(broker)
-    broker.establishment.sweep()
+    db = broker.db_path  # type: ignore[attr-defined]
 
-    assert smd_owed._open_for(broker.db_path, ASK_GRAPH_ID) is False  # type: ignore[attr-defined]
+    assert len(_owed(broker)) == 1
+    assert smd_owed.owe_not_fulfilled(db, broker.ledger.append, ASK_GRAPH_ID, "looking_into") is True
+    conn = sqlite3.connect(db)
+    try:
+        kinds = [r[0] for r in conn.execute("SELECT kind FROM smd_owed")]
+    finally:
+        conn.close()
+    assert kinds == [ops_owed.KIND]
 
 
 def test_past_a_week_it_is_still_open_still_owed_and_no_letter_is_offered(tmp_path):

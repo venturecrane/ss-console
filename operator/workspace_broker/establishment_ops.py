@@ -113,6 +113,12 @@ class OpsRequests(ProposalLifecycle):
                 ),
             }
         )
+        # SMD's owed row in the same step, before the Operator's reply is
+        # audited (``ops_owed.py``): the reply's "Let me look into that" then
+        # finds the email already owed and is not handed anywhere else.
+        from . import ops_owed  # ops_owed reaches the store through smd_owed: read at call time
+
+        ops_owed.reconcile(pending._db_path, getattr(self.ledger, "append", None), pending.close_ops_by_smd)
         return {
             "ok": True,
             "duplicate_of": None,

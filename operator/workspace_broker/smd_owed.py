@@ -251,9 +251,7 @@ def record(
         conn = _connect(db_path)
         try:
             with conn:
-                # An open operations request owes SMD's DECISION, not the email's answer
-                # (``ops_owed.py``): it never stands in for a stop the email is owed.
-                held = handover.held_for(conn, request_ref, INTERNAL_KINDS | {KIND_OPS}) if reason else ""
+                held = handover.held_for(conn, request_ref, INTERNAL_KINDS) if reason else ""
                 if held == "handed":
                     return True
                 if held == "owed":
@@ -555,16 +553,17 @@ def owe_not_fulfilled(
 
 
 def _open_for(db_path: str, request_ref: str) -> bool:
-    """An item already owes this email's ask. SMD's own rule tasks, an
-    operations request (it owes SMD's decision, ``ops_owed.py``) and an
+    """An item already owes this email's ask (an open operations request
+    does: the Operator's one reply to it is "Let me look into that", and SMD's
+    decision is that answer). SMD's own rule tasks and an
     install failure do not: they close when the rule is recorded or installs,
     and an ask beside the rule would then be owed nowhere (review 2026-12-02)."""
     try:
         conn = _connect(db_path)
         try:
             row = conn.execute(
-                "SELECT 1 FROM smd_owed WHERE request_ref=? AND closed_at IS NULL AND kind NOT IN (?, ?, ?, ?, ?) LIMIT 1",
-                (request_ref, KIND_RULE, KIND_NEEDS_PERSON, KIND_INSTALL, KIND_RULE_UNRECORDED, KIND_OPS),
+                "SELECT 1 FROM smd_owed WHERE request_ref=? AND closed_at IS NULL AND kind NOT IN (?, ?, ?, ?) LIMIT 1",
+                (request_ref, KIND_RULE, KIND_NEEDS_PERSON, KIND_INSTALL, KIND_RULE_UNRECORDED),
             ).fetchone()
         finally:
             conn.close()
