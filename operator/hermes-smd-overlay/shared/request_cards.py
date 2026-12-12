@@ -10,7 +10,11 @@ When a firm person emails an Operator seat, SMD (team@smd.services) gets:
   reply told the person the Operator could not do what they asked, which the
   email reads as NOT FULFILLED (2026-11-01; ``shared.reply_could_not``);
 * a ``no_reply`` alarm when nothing has answered the request within
-  :data:`NO_REPLY_AFTER` and nothing else is already handling it;
+  :data:`NO_REPLY_AFTER` and nothing else is already handling it, sent only
+  when the request could not be handed to the firm's workspace instead (the
+  hand-over's ``no_reply`` reason, ``workspace_broker/handover.py``; 2026-12-12,
+  "a hold to SMD by hand is a miss"): a request handed over is the workspace's
+  to answer, and SMD hears of it only if the workspace cannot;
 * a ``job_done`` card when a demand, drafting, litigation status or chronology job the request started
   reaches ``delivered``, ``failed`` or ``held``;
 * a ``lane_unproven`` card the moment a request asks for a kind of job not
@@ -1090,8 +1094,15 @@ def send_due_cards(
     monotonic_fn: Callable[[], float] = time.monotonic,
     proofs_dir: str | None = None,
     name_of: Callable[[str], str | None] | None = None,
+    hand_over: Callable[[str], bool] | None = None,
 ) -> int:
     """POST every due card, within the per-tick bounds. Returns how many landed.
+
+    A due ``no_reply`` card is first handed to the firm's workspace
+    (``hand_over(internet message id)``, default
+    :func:`shared.smd_owed.hand_over_no_reply`); handed over, it is marked done
+    and not POSTed. Not handed over (the reason off, no broker, a refusal), the
+    alarm goes to SMD as before.
 
     ``post_fn(url, headers, body, timeout)`` returns the HTTP status. A card is
     done on any 200; anything else (or a raise) leaves it for the next tick
@@ -1147,6 +1158,16 @@ def send_due_cards(
             conn.close()
         if not _seat_carries_text():
             cards = [withhold_text(card) for card in cards]
+        if hand_over is None:
+            from shared import smd_owed
+
+            hand_over = smd_owed.hand_over_no_reply
+        no_reply_ref = {
+            card_key(str(r["vendor_message_id"]), "no_reply"): str(
+                r.get("internet_message_id") or ""
+            )
+            for r in requests
+        }
         started = monotonic_fn()
         sent_this_tick = 0
         for card in cards:
@@ -1167,6 +1188,11 @@ def send_due_cards(
                 continue
             store.note_attempt(card["card_key"], now_s)
             sent_this_tick += 1
+            if card["kind"] == "no_reply" and _handed_over(
+                hand_over, no_reply_ref.get(card["card_key"], "")
+            ):
+                store.mark_done(card["card_key"], now_s)
+                continue
             body = json.dumps(card).encode("utf-8")
             headers = {
                 "Authorization": f"Bearer {key}",
@@ -1190,6 +1216,17 @@ def send_due_cards(
     except Exception:  # noqa: BLE001 — the leg must never take the ticker down
         logger.error("request_cards: leg failed", exc_info=True)
     return landed
+
+
+def _handed_over(hand_over: Callable[[str], bool], ref: str) -> bool:
+    """Whether the request ``ref`` is now the workspace's; a raise is "not handed over"."""
+    if not ref:
+        return False
+    try:
+        return hand_over(ref) is True
+    except Exception:  # noqa: BLE001 - a failed hand-over sends SMD the alarm
+        logger.warning("request_cards: the no-reply hand-over failed", exc_info=True)
+        return False
 
 
 __all__ = [

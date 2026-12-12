@@ -33,6 +33,14 @@ broker (verb ``handover_sweep``, root only) to end every open hand-over row
 past ``deadline_at`` with ``could_not:deadline``, paged through today's page
 (``proof:smd_owed``), whether or not the workspace or smd-ops is alive.
 
+A REQUEST NOTHING ANSWERED (:data:`KIND_NO_REPLY`). The seat's request cards decide a request has no
+reply and no job after 30 minutes (``shared/request_cards.py``). With ``no_reply`` on, the gateway's ticker
+asks the broker (verb ``smd_owed_record``, kind ``request_no_reply``) to open a hand-over row for that
+email instead of sending SMD the alarm; only a row opened (or already open) stops the alarm. Its opening
+pages nobody; its could-not and its deadline page, as every row's do. A reply the seat sends late, after
+the row opened, refuses the workspace's answer at send (``handover_return.HandoverLedger``, through
+``thread_answered``), so the firm never gets two.
+
 A JOB THAT ENDED HELD OR FAILED (:func:`on_job_ended`; the drafting, chronology
 and demand lanes' record verbs). Today it writes no owed row; on an admitted
 stop with its reason on, it opens a hand-over row of kind
@@ -61,7 +69,10 @@ CHANGE_TO_FILED = "change_to_filed"
 COULD_NOT_REPLY = "could_not_reply"
 UNFAMILIAR_REQUEST = "unfamiliar_request"
 JOB_STOPPED = "job_stopped"
-REASONS = frozenset({CHANGE_TO_FILED, COULD_NOT_REPLY, UNFAMILIAR_REQUEST, JOB_STOPPED})
+NO_REPLY = "no_reply"
+REASONS = frozenset({CHANGE_TO_FILED, COULD_NOT_REPLY, UNFAMILIAR_REQUEST, JOB_STOPPED, NO_REPLY})
+#: The ``smd_owed`` kind a request nothing answered is handed over under (written only as a hand-over row).
+KIND_NO_REPLY = "request_no_reply"
 #: The ``smd_owed`` kind a job of each lane that ended held or failed is handed over under.
 KIND_JOB_STOPPED = "drafting_job_stopped"
 KIND_MEDCHRON_STOPPED = "medchron_job_stopped"
@@ -122,6 +133,8 @@ ADMITS: dict[tuple[str, str], tuple[str, str]] = {
     ("reply_not_fulfilled", "cannot_complete"): (COULD_NOT_REPLY, "it could not finish what was asked"),
     # d: a question the help guide does not answer.
     ("help_question", "help_question"): (UNFAMILIAR_REQUEST, "a question the help guide does not answer"),
+    # h: a request with no reply and no job at the no-reply alarm (shared/request_cards.py NO_REPLY_AFTER).
+    (KIND_NO_REPLY, KIND_NO_REPLY): (NO_REPLY, "nothing answered the request and no job took it"),
     # f: a drafting job stopped on a step outside what the Operator drafts (work_health_drafting TRIAGE).
     (KIND_JOB_STOPPED, "served_prior_draft"): (JOB_STOPPED, "the served set is an earlier draft of ours"),
     (KIND_JOB_STOPPED, "served_amended"): (JOB_STOPPED, "the served set is an amended one"),
@@ -421,7 +434,9 @@ __all__ = [
     "DEADLINE",
     "GENERAL_KIND",
     "KIND_JOB_STOPPED",
+    "KIND_NO_REPLY",
     "KIND_WORKSPACE_STOPPED",
+    "NO_REPLY",
     "NEVER_CODES",
     "RUNNER_CODES",
     "NEVER_WORDS",
