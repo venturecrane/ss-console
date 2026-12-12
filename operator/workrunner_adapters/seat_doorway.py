@@ -33,7 +33,7 @@ from typing import Any
 from workrunner.core.kept import read_kept
 from workrunner.core.spend import parse_call_idem_key
 from workrunner.ports.errors import NotSupported, ReceiverError, WorkDeferred
-from workrunner_adapters import doc_pages
+from workrunner_adapters import doc_pages, seat_order
 from workrunner_adapters.rehearse_job import library_counts
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
@@ -72,10 +72,18 @@ class SeatDoorway:
     def read(self, target: str, query: dict[str, Any]) -> Any:
         if target == "library" and query.get("matter") == self.matter:
             return library_counts(self.folders)
+        if query.get("matter") == self.matter and "matter_files" in self.folders:
+            # The request planner's listing and party records, laid out beside the job's inputs (seat_order.py).
+            served = seat_order.serve(target, query, self.folders, self.home / "cuts")
+            if served is not None:
+                return served
         if target in doc_pages.TARGETS and query.get("matter") == self.matter:
-            # A revision's exhibit pages, cut by code from the matter's or the delivered files (doc_pages.py).
+            # A revision's exhibit pages, cut by code from the matter's or the delivered files (doc_pages.py); a
+            # file's text by its listing id too, a scanned page as the seat's page store holds it (seat_order.py).
             tools = getattr(self, "tools", None) or doc_pages.default_tools()
-            return doc_pages.serve(target, query, self.folders, self.home / "cuts", tools)
+            asked = seat_order.translated(query, self.folders) if target == "file_text" else query
+            pages = seat_order.SeatPageStore(self.seat)
+            return doc_pages.serve(target, asked, self.folders, self.home / "cuts", tools, pages)
         if target == "deliveries" and query.get("matter") == self.matter and self.delivered is not None:
             from workrunner_adapters.seat_revise import came_from
 

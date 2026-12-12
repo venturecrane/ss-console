@@ -297,6 +297,27 @@ def test_several_drafted_files_are_named_in_the_plural() -> None:
     assert 'review: "A.docx" and "B.docx". The attorney notes are filed beside them as "Notes.docx".' in text
 
 
+def test_a_planned_set_says_who_it_covers_in_the_planners_words_and_nothing_else() -> None:
+    """A planned discovery set's record carries the request planner's fixed lines (checked on the seat by
+    jobs/drafting/deliver_by_smd.py); the reply says them after the filed sets. A line that does not begin as
+    one of them is never said."""
+    covered = ["This covers: 1. ALPHA EXAMPLE CORP; 2. GAMMA EXAMPLE DISTRICT.",
+               "Not covered: BETA EXAMPLE LLC, because the court file shows a dismissal for them."]  # fmt: skip
+    files = [
+        {"role": "draft", "name": n} for n in ("Set 1 - ALPHA EXAMPLE CORP.docx", "Set 2 - GAMMA EXAMPLE DISTRICT.docx")
+    ]
+    row = {
+        "state": "delivered",
+        "matter_number": "900202",
+        "matter_id": MATTER,
+        "file_to_matter_id": MATTER,
+        "delivery_json": json.dumps({"files": files, "coverage": [*covered, "Call us about the rest."]}),
+    }
+    (text,) = fixed_wording.render("drafting_job", row)
+    assert "\n\n" + "\n".join(covered) + "\n\n" in text
+    assert "Call us" not in text and text.index("Set 2 - GAMMA") < text.index("This covers")
+
+
 def test_a_response_job_lists_every_served_set_as_filed_or_being_prepared_by_us() -> None:
     srog, rfp = "Responses to Special Interrogatories, Set One", "Responses to Requests for Production, Set One"
     delivery = {

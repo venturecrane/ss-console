@@ -563,6 +563,27 @@ def test_the_default_records_the_delivery_with_no_wake(seat):
     assert wake["pending"] is False and wake["quiet"] == dbs.QUIET
 
 
+def test_a_planned_jobs_reply_lines_are_recorded_only_in_the_planners_fixed_words(seat):
+    """The work runner's planned discovery set carries who its sets cover in the record (records_contract.order
+    ``reply_lines``); the reply says them from the row. FALSIFIER: record any line, and free words reach the firm."""
+    broker, _client, lane, _db, _q = seat
+    jid = _ended(seat, "stopped")
+    lines = ["This covers: 1. ALPHA EXAMPLE CORP; 2. GAMMA EXAMPLE DISTRICT.",
+             "Not covered: BETA EXAMPLE LLC, because the court file shows a dismissal for them."]  # fmt: skip
+    with pytest.raises(dbs.Refused, match="coverage"):
+        dbs.plan(lane, jid, {**_rec(), "coverage": [lines[0], "Call us about Beta."]})
+    p = dbs.plan(lane, jid, {**_rec(), "coverage": lines})
+    dbs.apply(lane, p)
+    assert json.loads(_row(broker, jid)["delivery_json"])["coverage"] == lines
+
+
+def test_a_record_with_no_reply_lines_records_none(seat):
+    broker, _client, lane, _db, _q = seat
+    jid = _ended(seat, "stopped")
+    dbs.apply(lane, dbs.plan(lane, jid, _rec()))
+    assert "coverage" not in json.loads(_row(broker, jid)["delivery_json"])
+
+
 def test_quiet_is_still_accepted_and_still_no_wake(seat, monkeypatch, capsys, tmp_path):
     broker, _client, lane, _db, _q = seat
     jid = _ended(seat, "stopped")

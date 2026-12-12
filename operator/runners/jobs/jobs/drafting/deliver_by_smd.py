@@ -78,6 +78,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from records_contract import order
+
 from .. import budget, daemon as daemon_mod, drafting_lane, hand_delivery, hand_notify, run_record, seat_config, spend
 from ..broker_client import BrokerError
 from ..hand_delivery import Refused
@@ -143,7 +145,18 @@ def parse_record(rec: Any, *, revision: bool = False) -> dict[str, Any]:
     checked = rec.get("firm_rules_checked", False)
     if not isinstance(checked, bool):
         raise Refused("record.firm_rules_checked must be true or false: whether a firm-rules check ran on these files")
-    return {"folder_id": folder_id, "files": out, "firm_rules_checked": checked}
+    return {"folder_id": folder_id, "files": out, "firm_rules_checked": checked, "coverage": _coverage(rec)}
+
+
+def _coverage(rec: dict[str, Any]) -> list[str]:
+    """A planned job's reply lines (who its sets cover, and who not and why), each one the request planner's
+    fixed words can make (records_contract.order ``checked_reply_lines``); [] when the record carries none."""
+    if rec.get("coverage") is None:
+        return []
+    try:
+        return order.checked_reply_lines(rec["coverage"])
+    except ValueError as exc:
+        raise Refused(f"record.coverage: {exc}") from None
 
 
 def _twin(d: Any, row: dict[str, Any]) -> str | None:
@@ -199,7 +212,12 @@ def plan(
         delivered = {
             "cents": cents,
             "folder_id": facts["folder_id"],
-            "delivery": {"files": files, "cents": cents, "answers": stored},
+            "delivery": {
+                "files": files,
+                "cents": cents,
+                "answers": stored,
+                **({"coverage": facts["coverage"]} if facts["coverage"] else {}),
+            },
             **run_record.fields_for(d, "hand_delivery", by="smd", with_release=True),
             **({"by": f"smd:{by.strip()[:120]}"} if by and by.strip() else {}),
         }
