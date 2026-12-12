@@ -33,7 +33,9 @@ if _KIT not in sys.path:
     sys.path.append(_KIT)
 
 pytest.importorskip("jobs.demand.workspace_layout", reason="the jobs runner's demand code is not installed here")
-pytest.importorskip("docx", reason="python-docx is the jobs venv's (the substrate venv may still see the runner on sys.path)")
+pytest.importorskip(
+    "docx", reason="python-docx is the jobs venv's (the substrate venv may still see the runner on sys.path)"
+)
 demand_testkit = pytest.importorskip("demand_testkit", reason="the jobs runner's test kit is not on the path")
 
 from jobs.demand import firm as firm_mod, workspace_layout  # noqa: E402 - imported after the skip above, which needs the jobs runner
