@@ -31,7 +31,9 @@ from workspace_broker.tests import test_litigation_verbs as lv
 from test_litigation_workspace import KEY, _record, seat, _waiting  # noqa: F401 - pytest finds the imported fixture by name
 
 from jobs import paid as _paid  # noqa: F401 - the package, so its session module is importable below
+from jobs import budget
 from jobs import seat as seat_mod
+from jobs.litigation import manifest
 from jobs.lane_proof import HOLD_PREFIX
 from jobs.litigation import workspace_job as wj
 from jobs.paid import session as paid_session
@@ -87,9 +89,9 @@ def _in_process(tenant: LitSeat, model: ScriptedLit, pricing: Path, monkeypatch)
 
     def run(argv: list[str], **kw: Any) -> Any:
         env = dict(kw["env"])
-        assert env["JOBS_SEAT"] == "workspace" and env["JOBS_MODEL_CLIENT"] == "wrapper"
-        env["JOBS_PRICING_JSON"] = str(pricing)  # the test card, priced for the testkit's model names
-        for k in ("JOBS_SEAT", "JOBS_MODEL_CLIENT", "JOBS_PRICING_JSON", "JOBS_DATA_DIR", "JOBS_DAEMON_JOB_ID"):
+        assert env[seat_mod.SEAT_ENV] == "workspace" and env[paid_session.CLIENT_ENV] == "wrapper"
+        env[budget.PRICING_ENV] = str(pricing)  # the test card, priced for the testkit's model names
+        for k in (seat_mod.SEAT_ENV, paid_session.CLIENT_ENV, budget.PRICING_ENV, manifest.DATA_ENV):
             monkeypatch.setenv(k, env[k])
         monkeypatch.setattr(seat_mod, "open_seat", lambda _slug: tenant)
         monkeypatch.setattr(paid_session, "env_client", lambda: model)

@@ -39,7 +39,17 @@ def take_action(row: dict[str, Any], state: str, fields: dict[str, Any], transit
     return transitions[state]
 
 
+def audit_type(
+    row: dict[str, Any], state: str, fields: dict[str, Any], transitions: dict[str, str], wake: Any
+) -> str | None:
+    """The row a litigation record writes (``take_action``), or, for a same-state note that has none, the
+    state's own row when it carries a lost deliver wake (``litigation_verbs``: refused twice, 2026-10-30)."""
+    action = take_action(row, state, fields, transitions)
+    return action if action is not None or not isinstance(wake, dict) else transitions[state]
+
+
 __all__ = [
+    "audit_type",
     "LANE_HELD_AUDIT_TYPE",
     "NOTE_AUDIT_TYPES",
     "PROGRESS_AUDIT_TYPE",

@@ -1,4 +1,4 @@
-"""The seat from the firm's workspace, for a job that runs there unchanged: ``JOBS_SEAT=workspace``.
+"""The seat from the firm's workspace, for a job that runs there unchanged: the seat backend ``workspace``.
 
 The litigation job (``jobs litigate``) reads more of the firm's Smokeball than a file listing: the staff
 list, the open matters, each matter's stage, its events and its folder writes. On the seat it does that with

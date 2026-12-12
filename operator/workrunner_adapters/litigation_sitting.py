@@ -107,16 +107,18 @@ def lay_out(home: Path, env: dict[str, Any], got: dict[str, Any]) -> Path:
 def child_env(home: Path, jd: Path, job_id: str, probe: str) -> dict[str, str]:
     """The child's environment: the doors above, the lane's data dir, and the job's limits as the seat's
     route gave them (job_measures.child_env)."""
-    from jobs import job_measures  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+    from jobs import budget, job_measures, seat  # pyright: ignore[reportMissingImports] - the jobs runner
+    from jobs.litigation import manifest  # pyright: ignore[reportMissingImports] - the jobs runner
+    from jobs.paid import session  # pyright: ignore[reportMissingImports] - the jobs runner
 
+    del job_id  # the job file names it
     return {
         **os.environ,
-        "JOBS_SEAT": "workspace",
-        "JOBS_SEAT_PROBE": probe,
-        "JOBS_MODEL_CLIENT": "wrapper",
-        "JOBS_PRICING_JSON": str(PRICING),
-        "JOBS_DATA_DIR": str(data_root(home)),
-        "JOBS_DAEMON_JOB_ID": job_id,
+        seat.SEAT_ENV: "workspace",
+        seat.SEAT_PROBE_ENV: probe,
+        session.CLIENT_ENV: "wrapper",
+        budget.PRICING_ENV: str(PRICING),
+        manifest.DATA_ENV: str(data_root(home)),
         **job_measures.child_env(jd),
     }
 
