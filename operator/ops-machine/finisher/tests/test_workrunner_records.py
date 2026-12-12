@@ -17,6 +17,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import yaml
+
 FINISHER = Path(__file__).resolve().parents[1]
 CANDIDATES = FINISHER / "candidates.py"
 NOW = "2031-03-04T12:00:00Z"
@@ -141,9 +143,15 @@ def test_a_workspace_without_the_kind_switched_on_is_offered_nothing_for_the_lan
     assert _candidates(tmp_path, ROWS, ["medical_chronology", "negotiation_offers", "demand_letter"]) == []
 
 
-def test_the_switch_is_off_on_every_workspace() -> None:
-    """Shipped dark: no workspace claims the records kind (turning it on is its own change, with the seat's
-    ``matter-records`` lane proof handed to the workspace in the same PR)."""
+def test_every_workspace_claiming_the_kind_has_its_seat_hand_the_lane_over() -> None:
+    """Switched on for ashton-price on the Captain's order of 2026-12-11: a workspace that claims the records
+    kind has its seat's ``matter-records`` lane proven and handed to the work runner (``taken_by: workrunner``)
+    in the same change, so a request is neither left waiting nor taken twice."""
     workspaces = json.loads((FINISHER.parent / "workspaces.json").read_text())["workspaces"]
     on = [n for n, ws in workspaces.items() if KIND in ((ws or {}).get("workrunner") or {}).get("enabled_kinds", [])]
-    assert on == []
+    assert on, "no workspace claims the records kind"
+    for name in on:
+        proofs = yaml.safe_load((FINISHER.parents[1] / "customers" / name / "lane-proofs.yaml").read_text()) or {}
+        assert "matter-records" in (proofs.get("lanes") or {}), name
+        taken = [r for r in proofs.get("revoked") or [] if r.get("key") == "matter-records"]
+        assert [r.get("taken_by") for r in taken] == ["workrunner"], name

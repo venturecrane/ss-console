@@ -4,9 +4,8 @@ method (job.py), the chronology's one method.
 
 ``write`` (agent, then code):
 
-1. The firm's form (key ``form``, brief ``form``): the firm's base and examples made into the chronology's Word
-   file with its table's header and one row, and ``form.json``: the columns, which is the date, provider,
-   summary and source column, the headings an entry is written under and the firm's word for the incident. A
+1. The firm's form (key ``form``, brief ``form``): from the firm's base and examples, ``form.json``: the
+   columns, which is the date, provider, summary and source column, the headings an entry is written under and the firm's word for the incident. A
    form that names no heading goes to help: code never invents a format.
 2. Each visit's entry from its rows (``facts.finish.write_rows``): one write run per heading group (key
    ``write:<vid>.g<n>.write``, brief ``write_visit``), a repair run for rows left out or stated wrongly
@@ -32,7 +31,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import cite_files, common, entry_parts as EP, repeats, short_form, table, values
+from packs.law_ca.chronology import cite_files, common, entry_parts as EP, repeats, short_form, values
 from packs.law_ca.chronology import visit_prose as VP
 from packs.law_ca.chronology.facts import briefs as FB, check as FC, finish as FF, write as FW
 from packs.law_ca.chronology.facts import visit as FV
@@ -75,8 +74,14 @@ def form_shape(raw: Any) -> tuple[dict[str, Any] | None, str]:
     return {**out, "provider_column": provider, "headings": headings, "incident": incident.strip()}, ""
 
 
-def _form(ctx: Ctx, runs: Runs) -> tuple[dict[str, Any], dict[str, Any]]:
-    """The firm's form and its Word file; ``Failed`` when two runs left none usable."""
+def _form(ctx: Ctx, runs: Runs) -> dict[str, Any]:
+    """The firm's form (form.json alone); ``Failed`` when two runs left none usable.
+
+    The form run's Word file is not asked for from briefs v5 on, and not read on any version: the chronology is
+    built by code into the firm's base (compose_build.py) and filed from the compose step (filing.py), so the
+    table the form once laid out was paid for and never used (2026-12-11). A v4 job's brief still asks for it;
+    whatever it writes is ignored.
+    """
     reads = [{"source": s, "query": _matter(ctx), "as": n} for s, n in (("firm_base", "base"), ("examples", "examples"), ("rules", "rules.txt"))]  # fmt: skip
     why = ""
     for key in ("form", "form:again"):
@@ -84,16 +89,8 @@ def _form(ctx: Ctx, runs: Runs) -> tuple[dict[str, Any], dict[str, Any]]:
                          max_cost_micros=common.FORM_CEILING_MICROS)  # fmt: skip
         runs.spent += common.usage(reply)
         form, why = form_shape(common.json_out(ctx, reply, "form.json"))
-        made = next((f for f in reply.get("files") or [] if f.get("name") == "chronology.docx"), None)
-        if form is not None and made is not None:
-            try:
-                found = table.find(table.read_xml(ctx.kept(made)), form["columns"])
-                if found.data():
-                    return form, common.ref(made)
-                why = "the form's table has no row under its header"
-            except table.TableError as exc:
-                why = str(exc)[:300]
-        why = why or "no chronology.docx"
+        if form is not None:
+            return form
         if not reply.get("ok") and reply.get("error_code") != "no_output":
             break
     raise Failed("form", why)
@@ -116,6 +113,7 @@ class _Writer:
         self.ctx, self.runs, self.form = ctx, runs, form
         self.hd = FW.Headings(tuple(form["headings"]))
         brief = FB.write_visit(version, self.hd, form["incident"])
+        self.brief = brief
         self.ask = runs.asker("write", "request.json", brief, FB.WRITE, common.VISIT_WRITE_CEILING_MICROS)
         self.prose_brief = VP.brief(version, form["headings"], form["incident"])
         self.entries: list[dict[str, Any]] = []
@@ -126,6 +124,18 @@ class _Writer:
     def _entry(self, v: dict[str, Any], cites: list[tuple[str, int]], facts: list[dict[str, Any]]) -> None:
         self.entries.append({"id": v["vid"], "date": v["date"], "provider": v["facility"],
                              "cites": [{"file": f, "page": p} for f, p in cites], "facts": facts})  # fmt: skip
+
+    def prefetch(self, visits: list[dict[str, Any]], rows_of: dict[str, list[Any]]) -> None:
+        """The firm's half-price batch, when it batches writing: every visit's first write asked at once; the
+        writer then replays each, and asks its repairs and shortenings as it reaches them."""
+        if not self.runs.direct or "write" not in self.runs.batch:
+            return
+        asks = []
+        for v in visits:
+            for key, text in FF.first_writes(rows_of.get(v["vid"]) or [], v["vid"], FC.WORDS_PER_ROW):
+                reads = [self.runs.text_input("request.json", text)]
+                asks += self.runs.asked(f"write:{key}", self.brief, reads, FB.WRITE)
+        self.runs.prefetch(asks)
 
     def facts(self, v: dict[str, Any], rows: list[Any]) -> None:
         """The visit's entry from its rows (``facts.finish.write_rows``)."""
@@ -171,14 +181,15 @@ def delivered(ctx: Ctx, form: dict[str, Any]) -> str:
 
 def write_visits(ctx: Ctx) -> Outcome:
     planned, cut, merged = ctx.result_of("pages"), ctx.result_of("visits"), ctx.result_of("merge")
-    runs = Runs(ctx, planned["briefs"])
+    runs = Runs.of(ctx, planned)
     rows_of = {vid: [row_of(r) for r in rs] for vid, rs in json.loads(ctx.kept(merged["rows"])).items()}
     prose = {n["vid"] for n in merged["no_row"] if n["why"] == FV.PROSE}
     packets = packets_of(ctx, cut)
     try:
-        form, document = _form(ctx, runs)
+        form = _form(ctx, runs)
         revises = delivered(ctx, form) if ctx.inputs().get("revise") is True else None
         w = _Writer(ctx, runs, form, planned["briefs"])
+        w.prefetch(cut["visits"], rows_of)
         no_fact = []
         for v in cut["visits"]:
             if ctx.should_pause():
@@ -194,7 +205,7 @@ def write_visits(ctx: Ctx) -> Outcome:
     if not w.entries:
         return NeedHelp("no_entries", tried=f"{len(cut['visits'])} visits, none with a fact row")
     # An update's rows go into the delivered chronology (``revises``), never into the form's new file.
-    done = {"method": common.VISIT_FACTS, "form": form, "document": None if revises else document, "revises": revises}
+    done = {"method": common.VISIT_FACTS, "form": form, "revises": revises}
     done |= {"entries": w.entries, "groups": [], "entry_texts": w.texts, "written": w.stats}
     done["entry_parts"] = EP.as_json(w.parts)
     by_vid = {v["vid"]: v for v in cut["visits"]}
@@ -263,7 +274,7 @@ def _page_check(ctx: Ctx, runs: Runs, cut: dict[str, Any], written: dict[str, An
 
 def check_visits(ctx: Ctx) -> Outcome:
     planned, cut, written = ctx.result_of("pages"), ctx.result_of("visits"), ctx.result_of("revise")
-    runs = Runs(ctx, planned["briefs"])
+    runs = Runs.of(ctx, planned)
     final, checked = dict(written["entry_texts"]), {}
     prose = {vid for vid, s in written["written"].items() if s.get("prose")}
     vids = set(final) if PAGE_CHECK else prose & set(final)
@@ -282,7 +293,7 @@ def check_visits(ctx: Ctx) -> Outcome:
     parts = EP.of_result(written, hd, names) | {vid: EP.parse(final[vid], hd, names[vid]) for vid in checked}
     rows = [_row(e, parts[e["id"]], form) for e in written["entries"]]
     spec = {k: form[k] for k in ("columns", "date_column", "summary_column", "source_column")}
-    done = {**spec, "rows": rows, "document": written["document"], "revises": written["revises"]}
+    done = {**spec, "rows": rows, "revises": written["revises"]}
     done["entries"] = written["entries"]
     done |= {"groups": [], "entry_texts": final, "checked": checked, "no_row": written["no_row"]}
     done["entry_parts"] = EP.as_json(parts)

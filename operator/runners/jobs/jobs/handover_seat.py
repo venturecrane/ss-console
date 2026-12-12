@@ -5,6 +5,8 @@
     python -m jobs.handover_seat deliver <request.json>
     python -m jobs.handover_seat end <owed id> <could-not code>
     python -m jobs.handover_seat stop-open <request.json>
+    python -m jobs.handover_seat answers <request email's Message-ID> <ISO time asked>
+    python -m jobs.handover_seat answer-file <Graph message id> <attachment id>
 
 Root only, with the broker's socket in the daemon's own variable (``daemon.SOCKET_ENV``; the workspace's ``seat_calls`` names it from the seat's
 layout, as it does for ``note_by_smd``). Each subcommand is one broker verb of
@@ -20,8 +22,13 @@ layout, as it does for ``note_by_smd``). Each subcommand is one broker verb of
 * ``end``: the row ended could-not with one code of the closed list, back to SMD, paged (``handover_end``);
 * ``stop-open``: row g, ``{"job_id", "kind", "stop_code", "request_ref", "matter_number", "handover"}``
   (``handover_stop_open``).
+* ``answers``: every message received in a job's request thread after its one fixed question was asked,
+  for the firm's workspace to read the firm's answer from (``firm_answer_thread``,
+  ``workspace_broker/firm_answer.py``); text, for the workspace's job home only;
+* ``answer-file``: one file attached to such a message, base64 (``firm_answer_file``).
 
-Prints one line, ``@@SEAT@@<json>``, of ids and codes only, and exits 0 when the broker answered.
+Prints one line, ``@@SEAT@@<json>``, and exits 0 when the broker answered: ids and codes only, but for ``answers``
+and ``answer-file``, whose text and bytes go to the workspace job home that asked for them.
 """
 
 from __future__ import annotations
@@ -58,6 +65,10 @@ def run(argv: list[str], request: Callable[[dict[str, Any]], dict[str, Any]]) ->
         return request({"action": "handover_row", "owed_id": argv[1]})
     if len(argv) == 2 and argv[0] == "mail":
         return request({"action": "handover_mail", "owed_id": argv[1]})
+    if len(argv) == 3 and argv[0] == "answers":
+        return request({"action": "firm_answer_thread", "request_ref": argv[1], "since": argv[2]})
+    if len(argv) == 3 and argv[0] == "answer-file":
+        return request({"action": "firm_answer_file", "graph_message_id": argv[1], "attachment_id": argv[2]})
     if len(argv) == 3 and argv[0] == "end":
         return request({"action": "handover_end", "owed_id": argv[1], "code": argv[2]})
     if len(argv) == 2 and argv[0] in ("deliver", "stop-open"):

@@ -6,7 +6,8 @@ to make (none named means all three), the count it states and whether it waives 
 drafter (``told``). The check reads the set whole and confirms the numbering, the addressee and the
 admissions about fault (``check_also``); code confirms from the Word files themselves the sets made, their
 counts against the request, the declaration for additional discovery over 35, and that each admission about
-fault names the tortfeasor (``code_check``). It names no exhibits.
+fault names the tortfeasor (``code_check``). It names no exhibits. Before the draft, the request planner reads who
+the sets go to, and the draft makes one set per line of its order (documents/planned.py).
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from __future__ import annotations
 import dataclasses
 from pathlib import Path
 
-from packs.law_ca.documents import briefs, job, propounded
+from packs.law_ca.documents import briefs, job, planned, propounded
 
 KIND = briefs.Kind(
     words="set of written discovery requests",
@@ -50,8 +51,16 @@ KIND = briefs.Kind(
     ),
     told=propounded.told,
 )
+# The request is planned before it is drafted (documents/planned.py): one set per line of the order, each for its
+# party, held for SMD when the plan is not followed.
 JOB = job.Job(
-    dataclasses.replace(job.general(KIND), code_check=propounded.findings, code_codes=propounded.CODES),
+    dataclasses.replace(
+        job.general(KIND),
+        code_check=propounded.findings,
+        code_codes=propounded.CODES,
+        planned=True,
+        hold_codes=(planned.NOT_FOLLOWED,),
+    ),
     Path(__file__).parent,
 )
 run_step = JOB.run_step

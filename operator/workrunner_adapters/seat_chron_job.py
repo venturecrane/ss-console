@@ -54,7 +54,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from workrunner.core import drain, intake, spend, store, work
+from workrunner.core import drain, intake, kept, spend, store, work
 from workrunner.core.runner import Runner
 from workrunner.core.runtime import Runtime
 from workrunner.ports.model import ModelReply
@@ -62,7 +62,8 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
-from workrunner_adapters import chron_delivery, chron_records, chron_waits, job_measures, seat_job, sitting
+from workrunner_adapters import chron_delivery, chron_records, chron_waits, direct_model, job_measures, seat_job
+from workrunner_adapters import chron_page_store, sitting
 from workrunner_adapters.chron_waits import (
     GATE_STEPS,
     allowance_gate,
@@ -156,6 +157,8 @@ class Sitting(sitting.Sitting):
         self.gate: str | None = None
         #: The new files' digest when this sitting laid the matter out again for a waiting job; "" otherwise.
         self.refreshed = ""
+        #: The workspace's store of transcribed pages (chron_page_store.py); None without the jobs runner.
+        self.page_store = chron_page_store.open_store()
 
     def marker(self, st: store.Store, job_id: int) -> str:
         return marker_of(st, job_id)
@@ -206,9 +209,18 @@ def runner_for(
     state = s.state_dir(name)
     ports = standin_ports(state / "standins.db", clock=SystemClock())
     folders = s_folders(s.home / "inputs")
+    # One direct model call per single-file run where the wrapper can make one; the firm's batch lever as the
+    # seat's chronology reads it (seat_chron ``chron_facts``' ``levers``).
+    levers = s.facts.get("levers") or {}
+    direct, route = direct_model.for_workspace(
+        state, list(levers.get("batch_stages") or []), chron_route=str(levers.get("chron_route") or "direct")
+    )
+    if direct is not None:
+        ports.model = direct
     ports.doorway = ChronDoorway(
         seat=s.seat, matter=s.matter, matter_id=s.matter_id, folders=folders, home=s.home, unit=name,
         state_dir=state, folder=folder_for(s, unit), chronology_id=s.facts.get("chronology_id", ""), tools=tools,
+        route=route, page_store=s.page_store,
     )  # fmt: skip
     ports.worker = worker
     ports.level = FixedLevel("handles")
@@ -331,6 +343,7 @@ def drive_unit(
             sitting.drive(s, runner, st, job_id, pause)
         finally:
             runner.close()
+        keep_pages(s, st, unit, job_id)
         end = sitting.ending(s, st, job_id)
         st.conn.close()
         over = s.gate == "allowance" or end == f"needs_firm:{ALLOWANCE_QUESTION}"
@@ -339,6 +352,27 @@ def drive_unit(
         if not approve_standing(s, job_pages(s) if s.gate == "allowance" else None):
             return end  # the seat refused or could not be read: the wait, as without the setting
     return end
+
+
+def keep_pages(s: Sitting, st: store.Store, unit: dict[str, Any], job_id: int) -> int:
+    """Every page the client's job transcribed so far, into the workspace's page store (chron_page_store.py), so
+    no later job pays to transcribe it again. At every sitting's end, whatever it ended in; an economy, never a
+    gate: a store that cannot be written is passed by."""
+    row = st.conn.execute(
+        "SELECT result_json FROM step_results WHERE job_id = ? AND step = 'labels' ORDER BY generation DESC LIMIT 1",
+        (job_id,),
+    ).fetchone()
+    labelled = json.loads(row[0]) if row else None
+    state = s.state_dir(str(unit["unit"]))
+
+    def texts_of(result: dict[str, Any]) -> dict[str, str]:
+        return dict(json.loads(kept.read_kept(state, job_id, result["texts"])))
+
+    try:
+        records = s_folders(s.home / "inputs")["records"]
+        return chron_page_store.keep(labelled, texts_of, records, s.matter_id, s.page_store)
+    except (OSError, ValueError, KeyError, kept.KeptFileRefused):
+        return 0
 
 
 def after(s: Sitting, unit: dict[str, Any], end: str) -> str:

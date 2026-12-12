@@ -32,3 +32,6 @@ class Model(Protocol):
         ...
 
     def call(self, idem_key: str, request: dict[str, Any]) -> ModelReply: ...
+
+    # Optional: ``call_many(pairs)``, ``(idem_key, request)`` each, answered in order (Ctx.model_batch). A port
+    # without it is called once per pair.

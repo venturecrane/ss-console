@@ -172,8 +172,15 @@ class Ctx(Protocol):
     def model(self, call_key: str, request: dict[str, Any]) -> ModelReply:
         """The only path to the model. Reserves first; raises CostLimitReached at a limit.
 
-        A call whose key and request match a settled call replays it at no cost.
+        A call whose key and request match a settled call replays it at no cost. A request that names no
+        ``model`` is given the step's declared one (kind.toml ``model``) before it is hashed.
         """
+        ...
+
+    def model_batch(self, calls: list[tuple[str, dict[str, Any]]]) -> list[ModelReply]:
+        """Many ``model`` calls at once, ``(call_key, request)`` each, answered in order: each is reserved,
+        settled and replayed as its own ``model`` call, and the port may answer the new ones together (a
+        provider's half-price batch). Raises CostLimitReached, reserving none, when their price does not fit."""
         ...
 
     def work(
