@@ -1982,6 +1982,12 @@
   ],
   "litigation__lane_unproven": [
     "1.audit",
+    "1.audit.0.action_type",
+    "1.audit.0.metadata.attempt",
+    "1.audit.0.metadata.code",
+    "1.audit.0.metadata.detail",
+    "1.audit.0.metadata.lane",
+    "1.audit.0.skill",
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "2.readers.busy_probe.facts.lanes.0.paused_for_release",
     "3.readers.busy_probe.facts.lanes.0.paused_for_release",
