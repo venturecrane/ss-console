@@ -133,7 +133,6 @@ _demand_status = with_reply_text("demand_job", demand_verbs.demand_dispatch)
 _drafting_status = with_reply_text("drafting_job", drafting_verbs.drafting_dispatch)
 _litigation_status = with_reply_text("litigation_job", litigation_verbs.litigation_dispatch)
 _negotiation_status = with_reply_text("negotiation_job", negotiation_verbs.negotiation_dispatch)
-_note_status = with_reply_text("note_job", note_verbs.status_verb)
 
 
 def _escalation(
@@ -330,12 +329,8 @@ VERBS: tuple[Verb, ...] = (
     Verb("records_job_resume", _only(ROOT), records_verbs.records_dispatch),
     Verb("records_job_close", _only(ROOT), records_verbs.records_dispatch),
     # SMD notes (note_verbs.py, 2026-10-15): SMD has the Operator tell a firm
-    # colleague something in her own thread. Preview and record are root only
-    # (a person on the seat, jobs/note_by_smd.py); the DELIVER turn reads
-    # the recorded words through the status verb, gateway or root.
+    # colleague something in her own thread. The dry run, root only.
     Verb("note_preview", _only(ROOT), note_verbs.preview_verb),
-    Verb("note_record", _only(ROOT), note_verbs.record_verb),
-    Verb("note_job_status", GATEWAY_OR_ROOT, _note_status),
     # The note recorded and sent by the broker itself, in its recorded words,
     # once, with no model and no wake (note_send.py, 2026-12-09).
     Verb("note_send", _only(ROOT), note_send.send_verb),

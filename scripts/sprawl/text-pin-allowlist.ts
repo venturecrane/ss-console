@@ -135,8 +135,6 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
     'Privacy: no seat enables a clio-mcp version that logs client data.',
   'operator/bin/tests/test_fleet_tick.py':
     'Security: fleet tools make no ssh or org-wide fly calls.',
-  'operator/runners/jobs/tests/test_note_by_smd.py':
-    'Secret: the command never names the MCP webhook secret.',
   'operator/hermes-smd-overlay/tests/test_no_real_addresses_in_source.py':
     'Privacy: no real addresses in overlay source.',
   'operator/hermes-smd-overlay/tests/test_lanes_plugin.py':

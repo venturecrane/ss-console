@@ -44,8 +44,8 @@ REALERT_SECONDS = 23 * 3600.0
 #: The bound-reply kind each lane's jobs answer under (reply_binding.KINDS),
 #: ``<lane>_job`` for every lane in operator/contracts/job-lanes.yaml. Matter
 #: records (records_lane.py) has no DELIVER wake: its reply is the review row the
-#: gateway sends, watched by the lane itself; an SMD note (jobs/note_by_smd.py)
-#: is watched by the note lane.
+#: gateway sends, watched by the lane itself; an SMD note is sent by the
+#: broker itself (``workspace_broker/note_send.py``).
 REPLY_KIND = dict(job_lanes.LANE_JOB_KIND)
 #: A reason that begins with one of these is already a proof failure the
 #: runner named; the daemon pages it under the same code.

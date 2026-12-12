@@ -57,7 +57,7 @@ CLOCK = 1_700_000_000.0
 WAKE_SECRET = "host-matrix-wake-secret"
 SLUG = "example"
 
-LANES = ("medchron", "demand", "drafting", "library_setup", "litigation", "negotiation", "records", "note")
+LANES = ("medchron", "demand", "drafting", "library_setup", "litigation", "negotiation", "records")
 ENDINGS = (
     "delivered",
     "held",
@@ -88,24 +88,9 @@ NOT_APPLICABLE: dict[str, str] = {
     "library_setup/resume_failed": "a library setup row has no resume verb (library_setup_verbs.VERBS)",
     "negotiation/held": "the negotiation lane records only delivered or failed (negotiation_lane.py _report)",
     "negotiation/settings_missing": "the negotiation lane loads no firm inputs before it runs (negotiation_lane.py run_job)",
-    "note/held": "the note lane runs no child and records no verdict (note_lane.py: tick only wipes and dispatches)",
-    "note/failed": "the note lane runs no child (note_lane.py)",
-    "note/no_verdict_usage": "the note lane runs no child (note_lane.py)",
-    "note/stopped_by_smd_queued": "the note lane has no queue (note_lane.py queue is never written)",
-    "note/stopped_by_smd_running": "the note lane runs no child (note_lane.py)",
-    "note/machine_stop": "the note lane runs no child to drain (note_lane.py)",
-    "note/settings_missing": "the note lane loads no firm inputs (note_lane.py)",
-    "note/broker_unreachable": "the note lane claims nothing from the broker (note_lane.py tick)",
-    "note/seat_paused": "the note lane's tick never reads the sticky stop (note_lane.py tick)",
-    "note/busy": "the note lane runs no child (note_lane.py)",
-    "note/resume_failed": "a note has no resume verb (note_verbs.VERBS)",
     "records/wake_paused": "the records lane sends no DELIVER wake: its reply is an SMD review row (records_lane.py dispatch_wakes)",
     "records/wake_lost": "the records lane sends no DELIVER wake: its reply is an SMD review row (records_lane.py dispatch_wakes)",
-    "note/broker_down_mid_run": "the note lane runs no child (note_lane.py)",
-    "note/orphan_envelope": "the note lane has no queue to find an envelope in (note_lane.py tick)",
     "library_setup/orphan_envelope": "an orphan envelope is quarantined before its kind is read; the drafting cell holds it (daemon.py claim_next)",
-    "note/lane_unproven": "the note lane claims nothing, so the lane-proof gate never runs (note_lane.py tick)",
-    "note/queued_behind_same_lane": "the note lane has no queue for a second job to wait in (note_lane.py tick)",
     "negotiation/queued_behind_same_lane": "one negotiation job at a time: a second is refused while one is queued or running, never queued behind it (negotiation_ledger.submit)",
     "library_setup/queued_behind_same_lane": "a second library setup is refused while one is underway, never queued (library_setup_ledger.Underway)",
     "demand/delivered": "the seat runs no demand job since 2026-12-12: the firm's workspace runs it, and the old run (jobs demand) is removed",
@@ -454,7 +439,6 @@ def _lane_modules() -> list[Any]:
         library_setup_lane,
         litigation_lane,
         negotiation_lane,
-        note_lane,
         records_lane,
     )
     from jobs.medchron import lane as medchron_lane
@@ -467,7 +451,6 @@ def _lane_modules() -> list[Any]:
         litigation_lane,
         negotiation_lane,
         records_lane,
-        note_lane,
     ]
 
 

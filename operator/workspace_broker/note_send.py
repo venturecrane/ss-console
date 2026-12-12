@@ -1,8 +1,8 @@
 """``note_send``: the broker records an SMD note and sends it itself, in its
 recorded words, once, with no model and no wake.
 
-WHY (2026-12-09). A note was recorded by ``note_record`` and then sent by a
-model turn the note lane woke (the smd-note skill's DELIVER mode). Two faults
+WHY (2026-12-09). A note was recorded by a root command and then sent by a
+model turn the note lane woke (both removed 2026-12-12). Two faults
 followed from that shape. On a seat whose ``fixed_wording`` switch is
 ``observe`` (A&P), the send records a model's other words as
 ``wording_differs`` and sends them: a model could change an approved note.

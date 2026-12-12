@@ -3,13 +3,9 @@ has the Operator say must appear in the colleague's own request email (or
 another message the firm sent in that conversation), or in the text of a
 document filed with the note (``uncorroborated``'s ``thread`` and ``filed``).
 
-WHY (2026-10-15). A note is sent by the smd-note skill's DELIVER turn, and the
-overlay's outbound identifier gate (``plugins/hermes-smd-trust/outbound.py``
-``_check_identifiers`` over ``shared/identifier_filter.check``) judges a draft
-against the identifiers the turn READ. The turn reads the note's own text
-(``note_job_status`` seeds provenance), so on that path the note verifies
-itself: the gate cannot tell a matter number SMD typed wrong from one the firm
-wrote. The one place a note can be checked against the firm's own words is
+WHY (2026-10-15). A note's words are SMD's, sent as recorded (since 2026-12-12 by
+the broker itself, ``note_send``), so no gate downstream can tell a matter
+number SMD typed wrong from one the firm wrote. The one place a note can be checked against the firm's own words is
 here, at record time, against the anchor email the broker fetched itself. A
 note naming a matter number the request never mentioned is the note most
 likely to be about the wrong matter, and it is refused.

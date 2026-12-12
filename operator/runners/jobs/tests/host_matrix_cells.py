@@ -264,21 +264,10 @@ def run_cell(tmp_path: Path, mp: Any, cell: str) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 
-def _note_job(r: Run) -> None:
-    from jobs import note_by_smd, note_lane
-
-    nid = "01KTJ0BX0000000000000000NT"
-    note_by_smd._write_job(r.lane, nid, "admin@firm.example", "<req-1@firm.example>", note_lane.wake_task(nid), CLOCK)
-    r.snap("note recorded", "written")
-
-
 def _plain(r: Run) -> None:
     """Delivered, held, failed, a lost verdict, SMD's stop mid-run: one run, then the wake."""
-    if r.lane_name == "note":
-        _note_job(r)
-    else:
-        r.submit()
-        r.tick("run")
+    r.submit()
+    r.tick("run")
     r.tick("wake")
 
 
@@ -387,9 +376,6 @@ def _lane_unproven(r: Run) -> None:
 def _wake_run(r: Run) -> None:
     """A run that leaves a DELIVER wake pending: delivered, or for the
     negotiation lane (whose delivered job wakes per notice) failed."""
-    if r.lane_name == "note":
-        _note_job(r)
-        return
     r.launches.ending = "failed" if r.lane_name == "negotiation" else "delivered"
     r.submit()
     r.tick("run")

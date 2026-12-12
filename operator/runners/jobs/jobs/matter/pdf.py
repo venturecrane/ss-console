@@ -346,7 +346,7 @@ def page_texts(path: bytes | Path | str, *, fields: bool = False) -> list[str]:
     ``fields``: each page's text is followed by the value of every form field
     on it, one per line. A fillable court form's typed answers live in its
     fields, not its text layer, so a reader of what the filed form says needs
-    both (the SMD note's filed documents, ``note_by_smd.filed_documents``).
+    both (the SMD note's filed documents).
     Only a field a reader of the form would see counts: not one flagged Hidden
     or NoView, and only one that has an appearance or that the form asks every
     viewer to draw (NeedAppearances)."""

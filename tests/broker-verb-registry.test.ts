@@ -231,9 +231,7 @@ const EXPECTED_VERBS = [
   // SMD notes (note_verbs.py): SMD has the Operator tell a firm colleague
   // something in her own thread. Preview and record root only; the DELIVER
   // turn reads the recorded words through the status verb (gateway or root).
-  'note_job_status',
   'note_preview',
-  'note_record',
   // Root only (note_send.py, 2026-12-09): the broker records a note and sends
   // its recorded words itself, once, with no model and no wake.
   'note_send',

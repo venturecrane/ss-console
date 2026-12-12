@@ -77,7 +77,6 @@ BROKER_EFFECTS: dict[str, str] = {
     "medchron_job_submit": "medchron_job_submit",
     "medchron_update_files": "medchron_update_files",
     "negotiation_job_status": "negotiation_job_status",
-    "note_job_status": "note_job_status",
     "smd_send_message": "agentmail_send",
     "workspace_calendar_create_draft": "execute",
     "workspace_calendar_get": "execute",

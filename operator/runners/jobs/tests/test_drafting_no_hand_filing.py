@@ -9,7 +9,6 @@ import sqlite3
 
 import pytest
 
-from jobs import hand_filing_gate
 from jobs.drafting import deliver_by_smd as dbs, no_hand_filing as nhf
 from jobs.drafting.filed_answers import NO_FILING_REASONS
 from jobs.hand_delivery import Refused
@@ -49,7 +48,7 @@ def test_only_a_failed_or_stopped_job_is_marked(seat):
 
 def test_the_act_writes_one_row_and_the_gate_then_lets_the_thread_go_on(seat, monkeypatch, capsys):
     """End to end through the real broker: dry run, confirmed run, one audit
-    row, the job untouched, and the gate's settled query now finds the job."""
+    row, the job untouched (the broker's note gate, note_hand_filing, reads that row)."""
     broker, _client, lane, db, _queue = seat
     jid = _ended(seat, "stopped")
     monkeypatch.setattr(dbs.daemon_mod, "build", lambda: None)
@@ -61,8 +60,6 @@ def test_the_act_writes_one_row_and_the_gate_then_lets_the_thread_go_on(seat, mo
     assert dbs.main([jid, "--no-hand-filing", "redone_by_operator", "--confirm", digest]) == 0
     assert _none_rows(db) == [{"lane": "drafting", "job_id": jid, "reason": "redone_by_operator"}]
     assert _row(broker, jid)["state"] == "failed"  # nothing else is written
-    with sqlite3.connect(db) as c:
-        assert c.execute(hand_filing_gate._SETTLED_SQL, (jid,)).fetchone() is not None
 
 
 def test_no_hand_filing_takes_the_job_id_only(seat, tmp_path):

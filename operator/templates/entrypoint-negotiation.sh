@@ -25,6 +25,3 @@ export SMD_NEGOTIATION_QUEUE_DIR="${JOBS_RUN_DIR}/negotiation-queue"
 install -d -o root -g jobs -m 0750 "${JOBS_DATA_DIR}/negotiation"
 install -d -o jobs -g jobs -m 0700 "${JOBS_DATA_DIR}/negotiation/state"
 export JOBS_NEGOTIATION_STATE_DIR="${JOBS_RUN_DIR}/negotiation/state"
-
-# The SMD note lane's note-jobs/ moved to entrypoint.sh (ADR 0100): it is its own
-# lane, authored by smd-note, and must exist on a seat that runs no negotiation watch.

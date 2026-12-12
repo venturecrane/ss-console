@@ -16,7 +16,6 @@ from pathlib import Path
 import jobs
 from jobs.litigation.reassign import wake as reassign_wake
 from jobs.negotiation_lane import wake_task as negotiation_wake
-from jobs.note_lane import wake_task as note_wake
 from jobs.skill_load import load_line
 
 PKG = Path(jobs.__file__).parent
@@ -43,13 +42,12 @@ def test_every_wake_builder_in_the_package_writes_the_load_line_next() -> None:
             sites += 1
             same_or_next = text + (lines[i + 1] if i + 1 < len(lines) else "")
             assert "load_line(" in same_or_next, f"{path.name}:{i + 1} wakes without the load line"
-    # chronology, demand, drafting, litigation x2, reassign, negotiation, note
-    assert sites >= 8
+    # chronology, demand, drafting, litigation x2, reassign, negotiation
+    assert sites >= 7
 
 
 def test_the_composed_wakes_carry_it_second() -> None:
     assert negotiation_wake(JOB, "notice").splitlines()[1] == load_line("negotiation-watch")
-    assert note_wake(JOB).splitlines()[1] == load_line("smd-note")
     task = reassign_wake.compose(
         job_id=JOB, skill="litigation-status", state="delivered", fields={}, env={}, trig="request",
         stage=None, detail={}, hold_line=None,

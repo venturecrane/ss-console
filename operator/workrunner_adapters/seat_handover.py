@@ -1,8 +1,7 @@
 """The calls a hand-over's sitting makes to the firm's seat (mixed into seat_calls ``RealSeat``).
 
 Each is root's ``python -m jobs.handover_seat`` on the seat (runners/jobs/jobs/handover_seat.py), one broker
-verb of workspace_broker/handover_return.py, with the broker's socket named from the seat's layout as
-``note_by_smd``'s is:
+verb of workspace_broker/handover_return.py, with the broker's socket named from the seat's layout:
 
 - ``handover_row``: the open hand-over row, its envelope and the documents its thread delivered (its claim);
 - ``handover_mail``: the request email and its thread, read by id from the Operator's mailbox up to the claim;

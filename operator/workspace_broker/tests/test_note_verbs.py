@@ -99,11 +99,25 @@ def _preview(broker, text: str = TEXT, **extra) -> dict:
     return _call(broker, "note_preview", **req)
 
 
+def _recorded(out: dict, preview: dict) -> dict:
+    """``note_send``'s answer in the terms these checks read: ``accepted`` when this call recorded the note
+    (it then sends it: ``sent``, or ``unknown`` when the outcome is not known), ``reason`` its refusal. The
+    record half of ``note_send`` runs exactly the checks the removed ``note_record`` ran (2026-12-12)."""
+    return {
+        **out,
+        "accepted": out.get("outcome") in ("sent", "unknown"),
+        "reason": out.get("why", ""),
+        "mode": preview.get("mode"),
+        "digest": preview.get("digest"),
+    }
+
+
 def _record(broker, text: str = TEXT, confirm: str | None = None, **extra) -> dict:
+    preview = _preview(broker, text, **{k: v for k, v in extra.items() if k != "approved_by"})
     if confirm is None:
-        confirm = _preview(broker, text, **extra)["digest"]
+        confirm = preview["digest"]
     req = {"graph_message_id": rb.GRAPH_ID, "text": text, "approved_by": "scott@smd.services", "confirm": confirm}
-    return _call(broker, "note_record", **{**req, **extra})
+    return _recorded(_call(broker, "note_send", **{**req, **extra}), preview)
 
 
 def _notes(broker) -> list[dict]:
@@ -137,7 +151,7 @@ def test_preview_shows_the_anchor_the_exact_cc_and_writes_nothing(tmp_path: Path
 def test_record_writes_one_note_and_an_audit_row_without_the_text(tmp_path: Path) -> None:
     broker, _ = _seat(tmp_path)
     out = _record(broker)
-    assert out["accepted"] is True and out["state"] == "delivered"
+    assert out["accepted"] is True
     notes = _notes(broker)
     assert [(n["id"], n["text"], n["requester"], n["request_ref"]) for n in notes] == [
         (out["job_id"], TEXT, COLLEAGUE, rb.GRAPH_ID)
@@ -148,27 +162,14 @@ def test_record_writes_one_note_and_an_audit_row_without_the_text(tmp_path: Path
     assert "900417" not in json.dumps(rows) and "rep letter" not in json.dumps(rows)
 
 
-def test_status_reads_the_words_back_for_the_deliver_turn(tmp_path: Path) -> None:
-    broker, _ = _seat(tmp_path)
-    job = _record(broker)["job_id"]
-    out = _call(broker, "note_job_status", uid=rb.AGENT_UID, pid=rb.GATEWAY_PID, job_id=job)
-    assert out["job"] == {"job_id": job, "state": "delivered", "text": TEXT}
-
-
 # -- who may call ---------------------------------------------------------------
 
 
-@pytest.mark.parametrize("action", ["note_preview", "note_record"])
+@pytest.mark.parametrize("action", ["note_preview", "note_send"])
 def test_preview_and_record_are_root_only(tmp_path: Path, action: str) -> None:
     broker, _ = _seat(tmp_path)
     with pytest.raises(PermissionError):
         _call(broker, action, uid=rb.AGENT_UID, pid=rb.GATEWAY_PID, graph_message_id=rb.GRAPH_ID, text=TEXT)
-
-
-def test_status_is_not_for_an_agent_uid_off_the_gateway(tmp_path: Path) -> None:
-    broker, _ = _seat(tmp_path)
-    with pytest.raises(PermissionError):
-        _call(broker, "note_job_status", uid=rb.AGENT_UID, pid=ROOT_PID, job_id="0" * 26)
 
 
 # -- the digest: the live record is the dry run SMD read -------------------------
@@ -255,7 +256,7 @@ def test_a_graph_id_with_path_characters_is_refused(tmp_path: Path) -> None:
 
 def test_a_missing_approver_is_refused(tmp_path: Path) -> None:
     broker, _ = _seat(tmp_path)
-    out = _call(broker, "note_record", graph_message_id=rb.GRAPH_ID, text=TEXT, confirm="x" * 64)
+    out = _recorded(_call(broker, "note_send", graph_message_id=rb.GRAPH_ID, text=TEXT, confirm="x" * 64), {})
     assert out["accepted"] is False and "approved_by" in out["reason"]
     assert _notes(broker) == []
 
@@ -332,8 +333,9 @@ NOTE_FACTS = (
 HERE_JOB = "01JOBAAAAAAAAAAAAAAAAAAAAA"
 _JOB_SQL = {
     "drafting": (
-        "CREATE TABLE IF NOT EXISTS drafting_jobs (id TEXT PRIMARY KEY, request_ref TEXT)",
-        "INSERT OR REPLACE INTO drafting_jobs VALUES (?, ?)",
+        # A delivered job, with the columns the send's hand-filing gate reads (note_hand_filing).
+        "CREATE TABLE IF NOT EXISTS drafting_jobs (id TEXT PRIMARY KEY, request_ref TEXT, state TEXT, reason TEXT, created_at TEXT)",
+        "INSERT OR REPLACE INTO drafting_jobs VALUES (?, ?, 'delivered', '', '')",
     ),
     "medchron": (
         "CREATE TABLE IF NOT EXISTS medchron_jobs (id TEXT PRIMARY KEY, request_ref TEXT)",
@@ -718,16 +720,6 @@ def test_ordinal_dates_fold_like_the_overlay_does() -> None:
     assert {h.canonical for h in hits} == {"2026-08-05"}
 
 
-def test_status_never_carries_the_request_or_approver(tmp_path: Path) -> None:
-    """The DELIVER turn gets the words and the state, nothing about who asked
-    for them or who approved them."""
-    ledger = NoteLedger(str(tmp_path / "audit.db"))
-    job = ledger.create(requester=COLLEAGUE, request_ref=rb.GRAPH_ID, text=TEXT, approved_by="a", recorded_by="root")
-    broker, _ = _seat(tmp_path)
-    out = _call(broker, "note_job_status", job_id=job)
-    assert set(out["job"]) == {"job_id", "state", "text"}
-
-
 # -- the new-message note (2026-10-16): no request email of hers, so the
 # recipient is an authored admin and every number is a matter or declared plain.
 
@@ -758,9 +750,10 @@ def _new_preview(broker, **over) -> dict:
 
 
 def _new_record(broker, confirm: str | None = None, **over) -> dict:
+    preview = _new_preview(broker, **over)
     if confirm is None:
-        confirm = _new_preview(broker, **over)["digest"]
-    return _call(broker, "note_record", **_new_req(**over), confirm=confirm)
+        confirm = preview["digest"]
+    return _recorded(_call(broker, "note_send", **_new_req(**over), confirm=confirm), preview)
 
 
 def test_a_new_message_preview_shows_recipient_subject_matters_and_writes_nothing(tmp_path: Path) -> None:
@@ -784,14 +777,6 @@ def test_a_new_message_record_writes_a_scheduled_row_with_its_subject(tmp_path: 
     [row] = rb._rows(broker, "NOTE_JOB_RECORDED")
     assert row["mode"] == "new_message" and row["matter_numbers"] == ["900417"]
     assert "Vasic" not in json.dumps(row) and rb.ADMIN not in json.dumps(row)
-
-
-def test_a_new_message_note_binds_as_one_new_email(tmp_path: Path) -> None:
-    broker, _ = _new_seat(tmp_path)
-    job = _new_record(broker)["job_id"]
-    bound = rb._call(broker, "msgraph_reply_bind", {"kind": "note_job", "job_id": job})
-    assert bound["bound"] is True and bound["mode"] == "new_message"
-    assert bound["subject"] == "The demand format is live"
 
 
 def test_the_same_subject_and_words_to_the_same_person_are_recorded_once(tmp_path: Path) -> None:

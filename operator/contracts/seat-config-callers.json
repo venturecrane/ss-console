@@ -790,7 +790,7 @@
       "refused/ascii": "raise JobsBrokerError connects=1"
      },
      "calls": [
-      "operator/hermes-smd-overlay/shared/jobs_client.py:168 broker_socket.send_frame(self._socket_path, encoded, timeout=self._timeout)"
+      "operator/hermes-smd-overlay/shared/jobs_client.py:163 broker_socket.send_frame(self._socket_path, encoded, timeout=self._timeout)"
      ],
      "file": "operator/hermes-smd-overlay/shared/jobs_client.py",
      "kind": "function",
@@ -4004,7 +4004,7 @@
       "yaml-syntax-error": "return value:FirmIdentity 76237a75a451338d reads=1"
      },
      "calls": [
-      "operator/connectors/smokeball/smokeball_connector/letterhead.py:119 seat_config.parse(raw)"
+      "operator/connectors/smokeball/smokeball_connector/letterhead.py:126 seat_config.parse(raw)"
      ],
      "file": "operator/connectors/smokeball/smokeball_connector/letterhead.py",
      "kind": "function",
@@ -4055,7 +4055,7 @@
       "yaml-syntax-error": "return value:LibraryConfig 113cbd00e373edbd reads=1"
      },
      "calls": [
-      "operator/connectors/smokeball/smokeball_connector/library.py:98 seat_config.parse(raw)"
+      "operator/connectors/smokeball/smokeball_connector/library.py:100 seat_config.parse(raw)"
      ],
      "file": "operator/connectors/smokeball/smokeball_connector/library.py",
      "kind": "function",
@@ -4621,7 +4621,7 @@
       "yaml-syntax-error": "raise TranslateError reads=1"
      },
      "calls": [
-      "operator/hermes-smd-overlay/bootstrap/translate.py:2584 seat_config.parse(handle)"
+      "operator/hermes-smd-overlay/bootstrap/translate.py:2553 seat_config.parse(handle)"
      ],
      "file": "operator/hermes-smd-overlay/bootstrap/translate.py",
      "kind": "function",
@@ -5986,7 +5986,7 @@
       "yaml-syntax-error": "raise ConfigError"
      },
      "calls": [
-      "operator/runners/jobs/jobs/medchron/config.py:505 yaml.safe_load(path.read_text(encoding=\"utf-8\"))"
+      "operator/runners/jobs/jobs/medchron/config.py:514 yaml.safe_load(path.read_text(encoding=\"utf-8\"))"
      ],
      "file": "operator/runners/jobs/jobs/medchron/config.py",
      "kind": "function",
@@ -6835,7 +6835,7 @@
       "yaml-syntax-error": "return none 74234e98afe7498f reads=1"
      },
      "calls": [
-      "operator/workspace_broker/demand_verbs.py:100 seat_config.load(Path(path), encoding=\"utf-8\", on_missing=\"raise\")"
+      "operator/workspace_broker/demand_verbs.py:101 seat_config.load(Path(path), encoding=\"utf-8\", on_missing=\"raise\")"
      ],
      "file": "operator/workspace_broker/demand_verbs.py",
      "kind": "function",
@@ -6887,7 +6887,7 @@
       "yaml-syntax-error": "return none 74234e98afe7498f reads=1"
      },
      "calls": [
-      "operator/workspace_broker/demand_verbs.py:119 seat_config.load(Path(path), encoding=\"utf-8\", on_missing=\"raise\")"
+      "operator/workspace_broker/demand_verbs.py:120 seat_config.load(Path(path), encoding=\"utf-8\", on_missing=\"raise\")"
      ],
      "file": "operator/workspace_broker/demand_verbs.py",
      "kind": "function",
@@ -6938,7 +6938,7 @@
       "yaml-syntax-error": "return none 74234e98afe7498f reads=1"
      },
      "calls": [
-      "operator/workspace_broker/drafting_verbs.py:128 seat_config.load(Path(path), encoding=\"utf-8\", on_missing=\"raise\")"
+      "operator/workspace_broker/drafting_verbs.py:123 seat_config.load(Path(path), encoding=\"utf-8\", on_missing=\"raise\")"
      ],
      "file": "operator/workspace_broker/drafting_verbs.py",
      "kind": "function",
@@ -7456,7 +7456,7 @@
       "yaml-syntax-error": "return none 74234e98afe7498f reads=1"
      },
      "calls": [
-      "operator/workspace_broker/note_verbs.py:184 seat_config.load(Path(str(customer_path)), encoding=\"utf-8\", on_missing=\"raise\")"
+      "operator/workspace_broker/note_verbs.py:183 seat_config.load(Path(str(customer_path)), encoding=\"utf-8\", on_missing=\"raise\")"
      ],
      "file": "operator/workspace_broker/note_verbs.py",
      "kind": "function",
@@ -7837,15 +7837,6 @@
      "symbol": "_require_env"
     },
     {
-     "file": "operator/runners/jobs/jobs/note_by_smd.py",
-     "labels": [
-      "fails-open-on-empty",
-      "fails-open-on-unset",
-      "fails-open-on-whitespace"
-     ],
-     "symbol": "_lane"
-    },
-    {
      "file": "operator/skills/deadline-miss-escalator/broker_writer.py",
      "labels": [
       "fails-open-on-empty",
@@ -7898,7 +7889,6 @@
     "operator/hermes-smd-overlay/webhook_gate.py",
     "operator/runners/jobs/jobs/daemon.py",
     "operator/runners/jobs/jobs/filing_probe.py",
-    "operator/runners/jobs/jobs/note_by_smd.py",
     "operator/skills/client-verification-tracker/pre_run.py",
     "operator/skills/connector-auth-check/pre_run.py",
     "operator/skills/deadline-miss-escalator/broker_writer.py",
@@ -8695,7 +8685,7 @@
     },
     {
      "calls": [
-      "operator/hermes-smd-overlay/webhook_gate.py:1094 os.environ.get(\"CUSTOMER_SLUG\")"
+      "operator/hermes-smd-overlay/webhook_gate.py:1120 os.environ.get(\"CUSTOMER_SLUG\")"
      ],
      "file": "operator/hermes-smd-overlay/webhook_gate.py",
      "kind": "function",
@@ -8706,7 +8696,7 @@
     },
     {
      "calls": [
-      "operator/hermes-smd-overlay/webhook_gate.py:1655 os.environ.get(\"CUSTOMER_SLUG\")"
+      "operator/hermes-smd-overlay/webhook_gate.py:1672 os.environ.get(\"CUSTOMER_SLUG\")"
      ],
      "file": "operator/hermes-smd-overlay/webhook_gate.py",
      "kind": "function",
@@ -8728,7 +8718,7 @@
       "name": "CUSTOMER_SLUG"
      },
      "calls": [
-      "operator/runners/jobs/jobs/daemon.py:696 _require(\"CUSTOMER_SLUG\")"
+      "operator/runners/jobs/jobs/daemon.py:694 _require(\"CUSTOMER_SLUG\")"
      ],
      "file": "operator/runners/jobs/jobs/daemon.py",
      "kind": "function",
@@ -8784,41 +8774,6 @@
      },
      "status": "executable",
      "symbol": "main",
-     "tree": "runner"
-    },
-    {
-     "behaviour": {
-      "both": "return value:NoteLane 881296cc4dbff416",
-      "empty": "return value:NoteLane fcb89d5e5a560bbf",
-      "padded": "return value:NoteLane 1bed048a084bc471",
-      "unset": "return value:NoteLane fcb89d5e5a560bbf",
-      "valid": "return value:NoteLane 881296cc4dbff416",
-      "whitespace": "return value:NoteLane 92130fc24f4674ba"
-     },
-     "calls": [
-      "operator/runners/jobs/jobs/note_by_smd.py:396 seat_config.slug(on_missing=\"empty\")"
-     ],
-     "file": "operator/runners/jobs/jobs/note_by_smd.py",
-     "kind": "function",
-     "modes": [
-      "fails-open-on-empty",
-      "fails-open-on-unset",
-      "fails-open-on-whitespace",
-      "keeps-padding",
-      "prefers-CUSTOMER_SLUG",
-      "returns-value-on-both",
-      "returns-value-on-empty",
-      "returns-value-on-padded",
-      "returns-value-on-unset",
-      "returns-value-on-valid",
-      "returns-value-on-whitespace"
-     ],
-     "slug_names_read": [
-      "CUSTOMER_SLUG"
-     ],
-     "slug_values": {},
-     "status": "executable",
-     "symbol": "_lane",
      "tree": "runner"
     },
     {
@@ -9402,20 +9357,20 @@
   },
   "slug": {
    "by_status": {
-    "executable": 39,
+    "executable": 38,
     "not-executable": 5
    },
    "by_tree": {
     "adapter": 1,
     "broker": 2,
     "overlay": 23,
-    "runner": 3,
+    "runner": 2,
     "skill": 13,
     "templates": 2
    },
-   "fail_open": 15,
-   "files": 42,
-   "sites": 44
+   "fail_open": 14,
+   "files": 41,
+   "sites": 43
   }
  }
 }
