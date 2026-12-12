@@ -39,7 +39,9 @@ and ``help_question`` / ``rule_not_recorded`` (the agent's, through
 ``smd_owed_record``, keyed on the email that asked), and
 ``reply_not_fulfilled`` (the reply plugin's, through ``smd_owed_record``: a
 reply stamped ``could_not``, recorded once per email, :func:`owe_not_fulfilled`), and
-``drafting_job_stopped`` (written only as a hand-over row, ``handover.on_job_ended``).
+``drafting_job_stopped`` (written only as a hand-over row, ``handover.on_job_ended``), and
+``request_no_reply`` (the gateway ticker's, through ``smd_owed_record``: a request with no reply and no
+job at the no-reply alarm, written only as a hand-over row, :func:`hand_over_no_reply`).
 
 A stop the hand-over admits, with its reason switched on for the seat, is written as a
 HAND-OVER row: the same row, with ``taker``, ``reason`` and ``deadline_at`` set
@@ -97,6 +99,10 @@ KIND_NEEDS_PERSON = "rule_needs_person"
 #: the same email (2026-11-25: a looking-into reply wrote no item and sat 19
 #: hours). ``refusal_code`` carries the could-not code.
 KIND_NOT_FULFILLED = "reply_not_fulfilled"
+#: A request with no reply and no job at the no-reply alarm (``shared/request_cards.py``), handed to the
+#: firm's workspace by the gateway's ticker. Only ever a hand-over row: off, nothing is written and the
+#: ticker sends SMD the alarm card as before.
+KIND_NO_REPLY = handover.KIND_NO_REPLY
 #: SMD's own "record this rule" tasks (Captain, 2026-12-02). The firm person
 #: was given the one acknowledgment and is owed no further message, so these
 #: never page SMD as a person waiting: the heartbeat does not send their audit
@@ -117,6 +123,7 @@ _LANE = {
     KIND_NOT_RECORDED: "operator",
     KIND_RULE_UNRECORDED: "operator",
     KIND_NOT_FULFILLED: "operator",
+    KIND_NO_REPLY: "operator",
     # A stopped job's hand-over row pages on its own lane (``handover.JOB_KINDS``).
     **{kind: lane for lane, kind in handover.JOB_KINDS.items()},
     # Row g: a workspace recipe job's declared stop, handed over (``handover_return.open_stop``).
@@ -485,11 +492,16 @@ def record_verb(
     """``smd_owed_record``: the agent records a help question or a rule not
     recorded, keyed on the email that asked. ``smd_told`` says whether it was."""
     kind = str(request.get("kind") or "")
-    if kind not in AGENT_KINDS:
-        raise ValueError(f"kind must be one of {sorted(AGENT_KINDS)}")
+    if kind not in AGENT_KINDS | {KIND_NO_REPLY}:
+        raise ValueError(f"kind must be one of {sorted(AGENT_KINDS | {KIND_NO_REPLY})}")
     ref = str(request.get("request_ref") or "")
     ledger = broker.ledger
     append = ledger.append if ledger is not None else None
+    if kind == KIND_NO_REPLY:
+        if not _MESSAGE_ID.match(ref):
+            raise ValueError("request_ref must be the asking email's message id")
+        # SMD is not told here: ``handed`` False means the ticker sends SMD's alarm card itself.
+        return {"ok": True, "smd_told": False, "handed": hand_over_no_reply(broker.audit_db_path, ref)}
     if kind == KIND_NOT_FULFILLED:
         # The reply row's ``in_reply_to``: the transport's own id of the email
         # answered, which on some transports is not an RFC 5322 id.
@@ -500,6 +512,15 @@ def record_verb(
         raise ValueError("request_ref must be the asking email's message id")
     told = record(broker.audit_db_path, append, kind, ref, str(request.get("detail") or ""))
     return {"ok": True, "smd_told": told}
+
+
+def hand_over_no_reply(db_path: str | None, request_ref: str) -> bool:
+    """Hand a request nothing answered to the firm's workspace: True when its hand-over row is open now
+    (opened by this call, or already there for this email), False when it is not handed over (the reason
+    is off on this seat, SMD already owes the email by hand, or the write failed), and then the caller
+    alarms SMD as before. Writes no audit row and pages nobody. Never raises."""
+    detail = "nothing answered the request and no job took it at the no-reply alarm"
+    return record(db_path, None, KIND_NO_REPLY, request_ref, detail, page=False)
 
 
 def owe_not_fulfilled(

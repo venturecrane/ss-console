@@ -33,6 +33,8 @@ KIND_NOT_RECORDED = "rule_not_recorded"
 KIND_RULE_UNRECORDED = "rule_stated_unrecorded"
 #: A reply that did not give the person what they asked (stamped ``could_not``).
 KIND_NOT_FULFILLED = "reply_not_fulfilled"
+#: A request with no reply and no job at the no-reply alarm, handed to the firm's workspace.
+KIND_NO_REPLY = "request_no_reply"
 
 
 def _request(payload: dict[str, Any]) -> dict[str, Any]:
@@ -102,6 +104,25 @@ def owe_reply(action_type: str, metadata: Any, send: Any = None) -> bool:
     return told
 
 
+def hand_over_no_reply(request_ref: Any, send: Any = None) -> bool:
+    """Ask the broker to hand a request nothing answered to the firm's workspace
+    (``workspace_broker/handover.py``, reason ``no_reply``). True only when the
+    broker says its hand-over row is open; anything else (no broker, the reason
+    off on this seat, a refusal, a raise) is False, and the caller sends SMD the
+    no-reply alarm as before. Never raises."""
+    ref = str(request_ref or "").strip()
+    if not ref:
+        return False
+    try:
+        answer = (send or _request)({"action": VERB, "kind": KIND_NO_REPLY, "request_ref": ref})
+    except Exception:  # noqa: BLE001 - not handed over means SMD's alarm goes out, never a crash
+        logger.warning(
+            "smd_owed: the no-reply request %s was not handed over", ref[-16:], exc_info=True
+        )
+        return False
+    return isinstance(answer, dict) and answer.get("ok") is True and answer.get("handed") is True
+
+
 def open_page(send: Any = None) -> dict[str, Any]:
     """The seat's ``smd_owed`` runtime read: every open owed item and every
     delivered drafting job with a served set still owed, with no lookback
@@ -127,10 +148,12 @@ def open_page(send: Any = None) -> dict[str, Any]:
 __all__ = [
     "KIND_HELP",
     "KIND_NOT_FULFILLED",
+    "KIND_NO_REPLY",
     "KIND_NOT_RECORDED",
     "KIND_RULE",
     "KIND_RULE_UNRECORDED",
     "VERB",
+    "hand_over_no_reply",
     "open_page",
     "owe_reply",
     "record",

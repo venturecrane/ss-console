@@ -320,7 +320,12 @@ A request the seat has no recipe for can be handed to the firm's workspace by it
 `handover_reasons` in its `lane-proofs.yaml`. The tick offers each open row whose reason the workspace lists
 in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while the workspace runner is held
 (`workrunner.enabled_kinds` empty); the two lists must agree
-(`finisher/tests/test_workrunner_kinds_built.py`). Switched on for no firm.
+(`finisher/tests/test_workrunner_kinds_built.py`).
+
+- A request with no reply and no job at 30 minutes (reason `no_reply`) is handed over by the gateway's
+  request-card ticker (`shared/request_cards.py`) instead of sending SMD the NO REPLY alarm; the alarm goes
+  out only when the row could not open. A reply the seat sends late, after the row opened, refuses the
+  workspace's answer at send, so the firm never gets two.
 
 - The row carries its request email's Graph id and its thread's conversation id (ids only), filled by the
   seat's sweep from the Operator's mailbox (`workspace_broker/handover_mail.py`). The workspace reads the

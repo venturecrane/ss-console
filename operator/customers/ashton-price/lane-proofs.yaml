@@ -276,8 +276,10 @@ revoked:
     taken_by: workrunner
 
 # The seat hands the request to the firm's workspace for these stops (docs/plans/job-runner/workspace-handoff.md); switched on 2026-12-11.
+# no_reply added 2026-12-12 on the Captain's order ("Complete these and completely remove the old code"): a request nothing answered goes to the workspace, not to SMD.
 handover_reasons:
   - change_to_filed
   - could_not_reply
   - unfamiliar_request
   - job_stopped
+  - no_reply

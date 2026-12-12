@@ -289,7 +289,8 @@ class HandoverLedger:
         conn = _connect(self.db_path)
         try:
             row = conn.execute(
-                "SELECT o.id, o.request_ref, o.matter_number, o.taker, o.closed_at, d.form, d.text, d.files_json, "
+                "SELECT o.id, o.request_ref, o.matter_number, o.taker, o.closed_at, o.reason, o.created_at, "
+                "d.form, d.text, d.files_json, "
                 "d.delivered_at, d.reply_sent_at, d.reply_key FROM smd_owed o LEFT JOIN handover_deliveries d ON d.owed_id = o.id "
                 "WHERE o.id = ? AND o.reason != ''",
                 (owed_id,),
@@ -313,8 +314,12 @@ class HandoverLedger:
             "text": row["text"] or "",
             "reply_sent_at": row["reply_sent_at"],
             # A reply this mailbox sent in the thread after the delivery refuses the bound one
-            # (thread_answered.after_finish): a person already answered.
-            "updated_at": row["delivered_at"] or "",
+            # (thread_answered.after_finish): a person already answered. A request handed over because
+            # nothing answered it counts from the request's own arrival (``since_request``: the binding
+            # puts the email's received time here), so any reply to it, the seat's late one or a hand reply,
+            # refuses the workspace's; the row's opening stands in when that time cannot be read.
+            "updated_at": (row["created_at"] if row["reason"] == handover.NO_REPLY else row["delivered_at"]) or "",
+            "since_request": row["reason"] == handover.NO_REPLY,
         }
 
     def mark_replied(self, owed_id: str, key: str = "reply") -> bool:
