@@ -436,7 +436,10 @@ top_level:
       reply until SMD has released N of them, then sends normally (the seat
       counts only the Operator's reviewed replies that were approved and sent;
       a rejected, expired or waiting one, or a reply SMD wrote itself, counts
-      for nothing).
+      for nothing). `review_first: 0` is the authored decision that no files
+      reply waits for SMD: each is still checked by code and goes only to the
+      person who asked. A seat with the records lane authors one of the two
+      (tests/customer-yaml-matter-records.test.ts).
   limits:
     status: implemented
     owner: core # read by the broker (workspace_broker/job_measures.py lifted), which stamps each job's queue file

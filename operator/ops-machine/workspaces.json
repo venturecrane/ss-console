@@ -29,7 +29,8 @@
           "revise_depo_outline",
           "medical_chronology",
           "revise_medical_chronology",
-          "demand_letter"
+          "demand_letter",
+          "matter_documents"
         ]
       }
     }

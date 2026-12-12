@@ -886,9 +886,9 @@ personas:
       # ADR 0102 amendment 4 (ss-console#3717). A staff member's email asking
       # for named records on a matter queues a job; the turn only submits it
       # and relays the acknowledgement. The job finds the pages in the
-      # matter's files, cuts them, and the reply with its attachments waits
-      # for SMD review (matter_file_delivery.review_first below) before it is
-      # sent in the requester's own thread. Who may ask: anyone on
+      # matter's files, cuts them, and the reply with its attachments is
+      # sent in the requester's own thread with no SMD read first
+      # (matter_file_delivery.review_first: 0 below, 2026-12-11). Who may ask: anyone on
       # matter_file_delivery.recipients, not admin-reserved. The per-job and
       # monthly dollar caps live in the firm's records-firm.yaml (engagements,
       # vaults/ashton-price/records/). The lane holds its first job until its
@@ -1883,11 +1883,12 @@ vendor_invoice_intake:
 matter_file_delivery:
   recipients:
     - '@ashtonandprice.com'
-  # The first ten files replies wait for SMD's review (python -m shared.matter_file_review
-  # list / approve / reject, as root), then later ones send normally. Raised from 1 on
-  # 2026-11-02: the Operator's files-reply wording was not yet reliable (two held
-  # replies rejected for false or missing statements).
-  review_first: 10
+  # No files reply waits for SMD's review: each is checked by code and sent to the
+  # person who asked. Set to 0 on 2026-12-11 on the Captain's order ("why would i be
+  # involved. the goal is for the operator to operate independantly."); it was 10 from
+  # 2026-11-02 (raised from 1 while the files-reply wording was not yet reliable).
+  # A positive N holds replies until SMD has released N (python -m shared.matter_file_review).
+  review_first: 0
 
 # ---- LOGIC IN CODE (ADR 0104) ----
 # library_setup: "set up the document library" (the welcome letter's promise of
