@@ -148,6 +148,9 @@ text = "A reading, writing or checking run did not finish: it ran out of time or
 [stops.records_unreadable]
 text = "The matter's records could not be listed page by page, so nothing was read."
 
+[stops.records_unaccounted]
+text = "A file laid out from the matter is in no list code reads (not a record to read or set aside, not a Word file, not unread, not a duplicate), so nothing was read or filed: the chronology would have left it out unseen. The reason gives a count only."
+
 [stops.allowance_declined]
 text = "The firm answered no to going past its page allowance; nothing was read."
 
