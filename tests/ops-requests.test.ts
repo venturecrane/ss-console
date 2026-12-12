@@ -143,6 +143,35 @@ a.commit()`)
     expect(run('2026-11-10').stdout).toMatch(/NOT READ: lane table\(s\).*brandnew_jobs/)
   })
 
+  it('names each held reply, its reason word, and when the same request was answered, even a day later', () => {
+    seed(`${SCHEMA}
+a.execute("insert into audit_log values ('2026-11-10T20:00:00', 'REPLY_HELD', 'op', '{\\"message_id\\": \\"v9\\", \\"reason\\": \\"matter_mismatch cited 4412 to the wrong person\\"}')")
+a.execute("insert into audit_log values ('2026-11-11T16:30:00', 'REPLY_SENT', 'op', '{\\"in_reply_to\\": \\"v9\\"}')")
+a.execute("insert into audit_log values ('2026-11-10T21:00:00', 'REPLY_SENT', 'op', '{\\"in_reply_to\\": \\"other\\"}')")
+a.commit()`)
+    const out = run('2026-11-10').stdout
+    expect(out).toContain('REPLIES HELD THAT DAY: 1')
+    expect(out).toMatch(
+      /held 1:00 PM {2}reason=matter_mismatch: a reply to the same request was sent 2026-11-11 09:30 AM MST/
+    )
+    expect(out).not.toContain('4412') // only the reason's first word, never its free text
+  })
+
+  it('flags a held reply whose request was never answered, and one that names no request', () => {
+    seed(`${SCHEMA}
+a.execute("insert into audit_log values ('2026-11-10T20:00:00', 'REPLY_HELD', 'op', '{\\"message_id\\": \\"v7\\", \\"reason\\": \\"rate_limited\\", \\"held_for_release\\": true}')")
+a.execute("insert into audit_log values ('2026-11-10T19:00:00', 'REPLY_SENT', 'op', '{\\"in_reply_to\\": \\"v7\\"}')")
+a.execute("insert into audit_log values ('2026-11-10T22:00:00', 'REPLY_HELD', 'op', '{\\"reason\\": \\"empty_body\\"}')")
+a.commit()`)
+    const out = run('2026-11-10').stdout
+    expect(out).toContain('REPLIES HELD THAT DAY: 2')
+    // A reply sent BEFORE the hold does not answer it.
+    expect(out).toMatch(
+      /reason=rate_limited {2}held_for_release: NO reply to that request sent since.*needs a look/
+    )
+    expect(out).toMatch(/reason=empty_body: the hold names no request/)
+  })
+
   it('knows every lane job table the Operator code creates', () => {
     // A lane added without a row in JOB_QUERIES would be reported as NOT READ on
     // the seat; this fails at merge instead, where the fix is one line.
