@@ -6,7 +6,7 @@ The case (2026-12-09, 12:14 PM MST; names invented here): a propounded-set draft
 proceed failed ``limit: drafting_allowance_per_cycle: this cycle's drafting jobs are used``. The broker had
 queued it past the count, as the setting says, and written the count on its row; the runner's own check
 before the first paid stage read the cycle's drafts left and held it without asking the setting. Demand
-had the same check. A seat without the setting still holds on both, exactly as before. Each test fails if
+had the same check (its old route is removed). A seat without the setting still holds, exactly as before. Each test fails if
 the line it defends is removed."""
 
 from __future__ import annotations
@@ -18,10 +18,8 @@ from typing import Any
 
 import pytest
 
-import demand_testkit
 import drafting_testkit
 from jobs import job_measures as runner_measures, limits as limits_mod
-from jobs.demand.run import DemandRun
 from jobs.drafting.run import CAP_OVER_FIRM, DraftingRun
 from jobs_testkit import PRICING
 from workspace_broker import job_measures as jm
@@ -30,7 +28,6 @@ from workspace_broker.tests import test_drafting_ledger as dr
 
 CHECKER = Path(__file__).resolve().parents[3] / "templates" / "drafting" / "drafting_gate_check.py"
 DRAFT_HELD = "limit: drafting_allowance_per_cycle: this cycle's drafting jobs are used"
-DEMAND_HELD = "demand_allowance_per_cycle: this cycle's demands are used"
 
 
 @pytest.fixture(autouse=True)
@@ -114,31 +111,6 @@ def test_without_the_setting_a_draft_past_the_count_still_holds_before_anything_
     v = run.run()
     assert v.outcome == "failed" and v.stage == "drafting_allowance_per_cycle"
     assert v.reason.startswith(DRAFT_HELD) and client.calls == [] and seat.sent == [] and v.dollars == 0
-
-
-def test_a_demand_past_the_cycles_count_runs_on_a_seat_set_to_proceed(tmp_path, pricing, monkeypatch):
-    v, client = _demand(tmp_path, pricing, monkeypatch, on=True)
-    assert not (v.reason or "").startswith(DEMAND_HELD), v.reason
-    assert v.outcome == "delivered", v.reason
-    assert client.calls
-
-
-def test_without_the_setting_a_demand_past_the_count_still_holds(tmp_path, pricing, monkeypatch):
-    v, client = _demand(tmp_path, pricing, monkeypatch, on=False)
-    assert v.outcome == "failed" and v.stage == "demand_allowance_per_cycle"
-    assert v.reason.startswith(DEMAND_HELD) and client.calls == []
-
-
-def _demand(tmp_path: Path, pricing: Path, monkeypatch, *, on: bool):
-    jd = tmp_path / "job"
-    jd.mkdir()
-    (jd / "job.json").write_text(json.dumps({**demand_testkit.job_doc(), "allowance_remaining": 0}))
-    demand_testkit.make_inputs(tmp_path / "inputs")
-    _proceed(monkeypatch, jd, on=on)
-    client, seat = demand_testkit.ScriptedClient(), demand_testkit.seat_with(demand_testkit.standard_docs())
-    run = DemandRun(jd, inputs_dir=str(tmp_path / "inputs"), pricing=str(pricing), seat_factory=lambda: seat,
-                    client=client, log=lambda _m: None, readback_pause=0.0, vendor_factory=lambda: None)  # fmt: skip
-    return run.run(), client
 
 
 def test_smds_job_cap_above_the_firms_never_refuses_a_job_on_a_seat_set_to_proceed(tmp_path, pricing, monkeypatch):

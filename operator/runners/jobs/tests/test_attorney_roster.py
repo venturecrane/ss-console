@@ -13,11 +13,9 @@ the real loader; every lane list comes from the real loaders over made-up inputs
 
 from __future__ import annotations
 
-import io
 import json
 from pathlib import Path
 
-import docx
 import pytest
 
 import library_testkit as lt
@@ -208,75 +206,6 @@ def test_library_setup_reads_the_roster_and_no_staff_listing(tmp_path, monkeypat
 
 
 # ---- (b) + (c) the demand: identity, signer, format --------------------------------------
-
-
-@pytest.fixture
-def demand_env(monkeypatch, tmp_path):
-    from jobs.drafting import firm_rules
-
-    checker = RUNNER.parents[1] / "templates" / "drafting" / "drafting_gate_check.py"
-    monkeypatch.setenv("SMD_DRAFTING_GATE_CHECK", str(checker))
-    (tmp_path / "specs").mkdir()
-    monkeypatch.setenv(firm_rules.ENV_DIR, str(tmp_path / "specs"))
-
-
-def _demand_text(r) -> str:
-    from test_demand_library_pick import _demand
-
-    return "\n".join(p.text for p in docx.Document(io.BytesIO(_demand(r))).paragraphs)
-
-
-def test_a_roster_that_says_what_the_demand_inputs_say_writes_the_same_demand(demand_env, tmp_path, monkeypatch):
-    from test_demand_library_pick import _demand, _run
-
-    old, v_old, _, _ = _run(tmp_path / "old")
-    install(tmp_path, monkeypatch, roster_doc())
-    new, v_new, _, _ = _run(tmp_path / "new")
-    assert v_old.outcome == v_new.outcome == "delivered", (v_old.reason, v_new.reason)
-    assert lt.members(_demand(new)) == lt.members(_demand(old))
-    assert lt.record(new.data)["resolution"] == lt.record(old.data)["resolution"]
-
-
-def test_the_rosters_demand_signature_wins(demand_env, tmp_path, monkeypatch):
-    install(tmp_path, monkeypatch, roster_doc(signs={"demand": {**DEMAND_SIG, "title": "Senior Trial Counsel"}}))
-    from test_demand_library_pick import _run
-
-    r, v, log, _ = _run(tmp_path / "job")
-    assert v.outcome == "delivered", (v.reason, log[-5:])
-    text = _demand_text(r)
-    assert "Senior Trial Counsel" in text and "Attorney at Law" not in text
-
-
-@pytest.mark.parametrize(
-    "doc,outcome,words",
-    [
-        (
-            {"schema_version": 1, "attorneys": [{"name": "Somebody Else", "emails": []}]},
-            "held",
-            "not an attorney on the firm's roster",
-        ),
-        (
-            {
-                "schema_version": 1,
-                "attorneys": [{"name": "Somebody Else", "emails": []}],
-                "staff_signers": [{"name": "Example Lawyer", "signs": {"letters": {"name": "E"}}}],
-            },
-            "held",
-            "not an attorney on the firm's roster",
-        ),
-        (roster_doc(signs={}), "held", "no signature is authored"),
-        ("{", "failed", "attorney roster could not be read"),
-    ],
-)
-def test_a_demand_the_roster_cannot_sign_stops_before_anything_is_spent(
-    demand_env, tmp_path, monkeypatch, doc, outcome, words
-):
-    from test_demand_library_pick import _run
-
-    install(tmp_path, monkeypatch, doc)
-    r, v, _, client = _run(tmp_path / "job")
-    assert v.outcome == outcome and words in v.reason and v.reason.endswith("Nothing was spent."), v.reason
-    assert client.calls == []
 
 
 # ---- (b) + (d) the drafting job: identity and the caption's attorney block -----------------

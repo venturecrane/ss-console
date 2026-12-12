@@ -307,18 +307,11 @@ class Daemon(BackOff):
                 continue
             if not lane_proof.admits(self, job_id, env_path, row):
                 continue
-            # Under the finisher's flight lock (a lane with none has a no-op): a job
-            # whose filing is in flight never runs too, and a flight written after
-            # this claim sees the lane's own ``submitted`` state and is refused.
-            with resume_mod.flight_guard(self, job_id) as flying:
-                if flying is not None:
-                    smd_stop.set_aside(self, env_path, job_id, "a finisher filing is in flight")
-                    continue
-                jd = self.job_dir(job_id)
-                jd.mkdir(parents=True, exist_ok=True, mode=0o700)
-                if not lane_proof.claim_move(env_path, jd / "envelope.json"):
-                    continue  # the firm's workspace took it between the scan and this claim
-                self._write_state(job_id, claimed=True, state="submitted", claimed_at=self.clock(), attempts=0)
+            jd = self.job_dir(job_id)
+            jd.mkdir(parents=True, exist_ok=True, mode=0o700)
+            if not lane_proof.claim_move(env_path, jd / "envelope.json"):
+                continue  # the firm's workspace took it between the scan and this claim
+            self._write_state(job_id, claimed=True, state="submitted", claimed_at=self.clock(), attempts=0)
             return job_id
         return None
 

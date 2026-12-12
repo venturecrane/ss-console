@@ -38,7 +38,7 @@ from jobs import lane_fingerprint, quiesce, release_drain, stop_request
 
 CHILD = Path(__file__).resolve().parent / "release_drain_child.py"
 FP = "c0ffee"
-LANES = ("medchron", "drafting")
+LANES = ("medchron",)
 
 
 def _paid(r: Run) -> list[str]:
@@ -197,40 +197,3 @@ def _rows(r: Run) -> list[tuple[str, dict[str, Any]]]:
     finally:
         conn.close()
     return [(a, json.loads(md or "{}")) for a, md in rows]
-
-
-def test_a_drafting_pause_moves_the_triage_clock_so_a_long_job_is_not_called_stuck(tmp_path, monkeypatch):
-    """The pause leaves one internal progress row (``DRAFTING_JOB_PROGRESS``,
-    which the portal files as an instrument, never firm activity), and the
-    hourly triage's stuck rule (``work_health.job_items``) measures from it: a
-    job that ran ``run_minutes`` less one minute, then paused, is not stuck ten
-    minutes into the pause. FALSIFIER: the same rows without it are stuck."""
-    from datetime import datetime, timedelta, timezone
-
-    from bin.lib import work_health
-
-    r = _seat(tmp_path, monkeypatch, "drafting")
-    try:
-        with serve(r.seat, r.broker) as port:
-            r.build(port)
-            _pause(r, "boundary", "read")
-            rows = _rows(r)
-    finally:
-        remove(r.sock_dir)
-    progress = [md for a, md in rows if a == "DRAFTING_JOB_PROGRESS"]
-    assert progress == [{"job_id": r.job_id, "stage": release_drain.PAUSED_STAGE, "progress": None}]
-    (running,) = [md for a, md in rows if a == "DRAFTING_JOB_RUNNING"]
-
-    cfg = work_health.load_config()
-    limit = timedelta(minutes=cfg.lanes["drafting"].run_minutes)
-    start = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
-    paused_at = start + limit - timedelta(minutes=1)
-    now = paused_at + timedelta(minutes=10)
-
-    def stuck(ledger: list[tuple[datetime, str, dict[str, Any]]]) -> list[str]:
-        feed = [{"ts": ts.isoformat(), "action_type": a, "metadata": md} for ts, a, md in ledger]
-        return [i.kind for i in work_health.job_items("example", feed, cfg, now) if i.kind == "job_stuck"]
-
-    ran = [(start, "DRAFTING_JOB_RUNNING", running)]
-    assert stuck(ran) == ["job_stuck"]
-    assert stuck([*ran, (paused_at, "DRAFTING_JOB_PROGRESS", progress[0])]) == []

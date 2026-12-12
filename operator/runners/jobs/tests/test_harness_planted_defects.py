@@ -89,15 +89,15 @@ def test_a_broker_month_from_the_wall_clock_fails_the_golden(tmp_path, monkeypat
     pinned, so a month read anywhere else differs."""
     import datetime as dt
 
-    from workspace_broker import demand_verbs
+    from workspace_broker import litigation_verbs
 
-    real = demand_verbs.DemandVerbs._cents_this_month
+    real = litigation_verbs.month_window
 
-    def wall(self: Any, exclude: str, now: Any = None) -> Any:
-        return real(self, exclude, dt.datetime.now(dt.timezone.utc))
+    def wall(now: Any = None) -> Any:
+        return real(dt.datetime.now(dt.timezone.utc))
 
-    monkeypatch.setattr(demand_verbs.DemandVerbs, "_cents_this_month", wall)
-    found = diffs(_want("demand/delivered"), _got(tmp_path, monkeypatch, "demand/delivered"))
+    monkeypatch.setattr(litigation_verbs, "month_window", wall)
+    found = diffs(_want("litigation/delivered"), _got(tmp_path, monkeypatch, "litigation/delivered"))
     assert any(d.endswith(".cents_month") or d.endswith(".month") for d in found), found
 
 
@@ -121,9 +121,9 @@ def test_a_direct_verb_answering_a_different_value_fails_the_wire(tmp_path, monk
 
 def test_a_cell_whose_live_wire_changed_fails_against_its_row(tmp_path, monkeypatch, real_lane_gate):
     """FALSIFIER for M4: the cell's own traffic is checked, not its golden file."""
-    steps = _got(tmp_path, monkeypatch, "demand/delivered")
-    assert check_cell("demand/delivered", steps) == []
+    steps = _got(tmp_path, monkeypatch, "litigation/delivered")
+    assert check_cell("litigation/delivered", steps) == []
     for step in steps:
         for w in step["wire"]:
             w["request"]["planted_key"] = 1
-    assert check_cell("demand/delivered", steps) != []
+    assert check_cell("litigation/delivered", steps) != []

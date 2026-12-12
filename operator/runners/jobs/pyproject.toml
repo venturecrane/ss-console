@@ -55,5 +55,4 @@ packages = ["jobs"]
 pythonpath = ["tests"]
 testpaths = ["tests"]
 markers = [
-    "real_demand_example: the demand job reads the firm's finished demand from the library (conftest._demand_example)",
 ]

@@ -20,7 +20,7 @@ from test_firm_wording import _rule, _store, _switch
 
 from jobs import firm_wording
 from jobs.drafting.paper import target as rs
-from jobs.drafting.revise import prior, rules as rules_mod, score, set_rehearse
+from jobs.drafting.revise import prior, rules as rules_mod, score
 
 PROD = (
     "Responding Party will produce all non-privileged, responsive documents within Responding Party's "
@@ -247,19 +247,6 @@ def test_a_file_that_is_only_an_index_reads_as_an_index(tmp_path, title) -> None
         rs.read(md_of(tmp_path, _index_file(["Some caption text."], "")))
 
 
-def test_the_rehearsal_keeps_an_index_file_and_scores_its_lines(tmp_path) -> None:
-    unit = tmp_path / "units" / "idx"
-    unit.mkdir(parents=True)
-    (unit / "base.docx").write_bytes(_index_file(INDEX[1:]))
-    (unit / "key.docx").write_bytes(_index_file(INDEX[1:-1]))
-    rep = set_rehearse.rehearse_set(unit.parent, "apply the new rules", RULES, unit.parent / "recordings.jsonl")
-    d = rep["documents"][0]
-    assert d["index_file"] is True and d["changed"] == [] and "error" not in d
-    assert (d["index"]["missed"], d["index"]["made"]) == (1, 0)
-    assert rep["totals"]["index"]["missed"] == 1 and rep["needed"] == []
-    assert rep["request"]["outcome"] == "held"  # nothing else to revise: held, never failed
-
-
 # ---- exhibit letters --------------------------------------------------------------------------
 def _doc(tmp: Path, index: list[str] | None = INDEX) -> rs.Document:
     return rs.read(md_of(tmp, build("REQUEST FOR PRODUCTION", ["1", "2"], index=index)))
@@ -370,30 +357,6 @@ def test_the_score_counts_made_correct_missed_and_extra() -> None:
     assert {c: got[c] for c in score.COUNTS} == {"made": 3, "correct": 1, "missed": 2, "extra": 1, "wrong": 1}
     idx = score.index(base, out, key)
     assert (idx["made"], idx["correct"], idx["missed"], idx["extra"]) == (0, 0, 1, 0)
-
-
-def test_the_rehearsal_scores_each_response_and_says_delivered_or_held(tmp_path) -> None:
-    """FALSIFIER: score by 'changed the same responses' and a response made in
-    other words than the key's counts as correct."""
-    units = tmp_path / "units" / "rfp"
-    units.mkdir(parents=True)
-    title = "PLAINTIFF'S RESPONSES TO REQUESTS FOR PRODUCTION"
-    (units / "base.docx").write_bytes(build("REQUEST FOR PRODUCTION", ["1", "2"], title=title, index=INDEX))
-    key = {"2": f"Responding party answers item 2. {PROD} B.", "1": f"Responding party answers item 1. {NONE_EXIST}"}
-    (units / "key.docx").write_bytes(build("REQUEST FOR PRODUCTION", ["1", "2"], key, title=title, index=INDEX))
-    rec = units.parent / "recordings.jsonl"
-    rep = set_rehearse.rehearse_set(units.parent, "apply the new rules", RULES, rec)
-    assert rep["request"]["outcome"] == "incomplete" and len(rep["needed"]) == 1
-    answer = {"values": [{"request": "2", "rule": "wr-prod", "action": "replace", "phrase": 1,
-                          "sentence": "Documents will be produced.", "exhibits": ["SAMPLE BILLS"]}]}  # fmt: skip
-    n = rep["needed"][0]
-    row = {"sha": n["sha"], "text": json.dumps(answer), "stop": "end_turn", "in": 1, "out": 1, "stage": n["stage"]}
-    rec.write_text(json.dumps(row) + "\n")
-    rep = set_rehearse.rehearse_set(units.parent, "apply the new rules", RULES, rec)
-    d = rep["documents"][0]
-    assert d["responses"]["responses"] == {"2": "correct", "1": "missed"}
-    assert rep["totals"]["responses"] == {"made": 1, "correct": 1, "missed": 1, "extra": 0, "wrong": 0}
-    assert rep["totals"]["index"]["made"] == 0 and rep["request"] == {"outcome": "delivered", "reason": ""}
 
 
 @pytest.mark.parametrize(

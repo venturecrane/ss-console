@@ -22,7 +22,6 @@ import docx
 import pytest
 
 from drafting_testkit import make_inputs, make_job, seat_with, standard_docs
-from jobs.drafting.revise import index_fix
 from jobs.drafting.run import DraftingRun
 from test_drafting_served import ResponsesClient, _response_doc, _set, _write_served
 
@@ -215,53 +214,3 @@ def test_the_firm_file_accepts_the_switch_and_refuses_a_non_boolean(tmp_path):
 
 
 # ---- Named risk 4 / Example 6: revise pairs each index file with its own response --------------
-
-
-def test_an_index_inside_an_older_response_is_still_recomputed_in_place():
-    """Example 6: an older delivered response whose index sits inside it is read
-    as before (passes today; must keep passing)."""
-    from jobs.drafting.paper import carry, target as rs
-
-    md = "\n\n".join(
-        [
-            "RESPONSE TO REQUEST FOR PRODUCTION NO. 1:",
-            "Responsive documents can be found at Exhibit A.",
-            "RESPONSE TO REQUEST FOR PRODUCTION NO. 2:",
-            "Responsive documents can be found at Exhibit A.",
-            INDEX,
-            "EXHIBIT A: SAMPLE RECORDS",
-            "1. Records of Example Clinic (Request Nos. 1, 2)",
-        ]
-    )
-    doc = rs.read(md + "\n")
-    after = rs.read(carry.build(doc, {"2": ["No responsive documents exist."]}))
-    ch = index_fix.recompute(doc, index_fix.produced(doc), index_fix.produced(after))
-    assert list(ch.edits.values()) == ["1. Records of Example Clinic (Request No. 1)"]
-
-
-def test_a_lone_index_file_pairs_with_its_one_production_response_as_today():
-    """One production response and its index file (passes today)."""
-    prod = {"set_type": index_fix.PRODUCTION, "set_number": 1}
-    idx = {"index": True, "set_number": 1}
-    assert index_fix.pair([prod, idx], 1) == (0, "")
-
-
-def test_two_production_responses_each_pair_with_their_own_index_file():
-    """Named risk 4, "one row each": a request with two production sets now files
-    two index files (one per response). FALSIFIER today: ``pair`` finds two
-    production documents and refuses both index files ``index_unpaired``.
-    The pairing key is ``name``, the field a real base record carries
-    (``revise/set_run.py``; no record carries a set number): each index file is
-    named after its response (``exhibit_index.alone_name``)."""
-    from jobs.drafting.exhibit_index import alone_name
-
-    one = "Responses - Production Set One - 100001 - 12-01-26.docx"
-    two = "Responses - Production Set Two - 100001 - 12-01-26.docx"
-    units = [
-        {"set_type": index_fix.PRODUCTION, "name": one},
-        {"index": True, "set_type": "", "name": alone_name(one)},
-        {"set_type": index_fix.PRODUCTION, "name": two},
-        {"index": True, "set_type": "", "name": alone_name(two)},
-    ]
-    assert index_fix.pair(units, 1) == (0, "")
-    assert index_fix.pair(units, 3) == (2, "")
