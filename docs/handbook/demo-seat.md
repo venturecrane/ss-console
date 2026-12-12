@@ -153,9 +153,9 @@ the firm; when a prospect asks what a client has today, use the labels in the pr
 The fictional matters live in SMD's Smokeball staging tenant, a runtime layer nothing in git
 rebuilds by itself. If the tenant is reset, or a matter's records need replacing:
 
-1. Build the record sets (no tenant touched, no model called), from `operator/` in the jobs
-   runner's environment:
-   `python -m jobs.medchron.sample customers/pilot-smokeball/seed/records/*.yaml --out customers/pilot-smokeball/seed/records/out`
+1. Have each matter's record PDFs in a folder that holds exactly its spec's set. The generator
+   that built them (`jobs.medchron.sample`) was removed on 2026-12-12 with the seat's old
+   chronology run (see [Sample Medical Records and Chronologies](/admin/playbook/sample-medical-records)).
 2. Upload each matter's PDFs **on the seat**, where the tenant's token lives:
    `seed-staging-matter.py <slug> --records out/<slug>/records` (the file's header shows how
    to run it on the seat with `SMD_DIRECT_WRITE_ACTOR` set). It refuses a folder that is not

@@ -726,107 +726,88 @@ controls:
       row with outcome wrong_code; then a real code, and observe the welcome
       and SMD's notice; record crane_verify ids and author a seat driver.
 
-  # ---- routine 11 chronology package: the runner's gates ARE the content ----
-  # control (ADR 0087, ss#2611). The package is built by the SMD runner and
-  # filed through the connector out of band of any agent turn, so the trust
-  # plugin's draft gates never see it. These four gates ran on every package
-  # delivered in August 2026 from the Captain's laptop, unregistered; the rows
-  # exist so that fact is on paper. Code lives in the PRIVATE engagements repo
-  # beside the pipeline it audits; the driver lands on the firm's Machine in
-  # ss#2614, and the probes HOLD until then.
+  # ---- the medical chronology's content controls (ADR 0087, ss#2611) ----
+  # Until 2026-12-12 these four were gate modules of the seat's own chronology
+  # run (runners/jobs/jobs/medchron/gates/), each planted by `jobs probe` in the
+  # boot smoke test. That run is removed: the firm's workspace makes every
+  # chronology through the work runner's chronology kind (packs/law_ca/chronology,
+  # a fixed step order declared in kinds/medical_chronology/kind.toml), and each
+  # control is a step of that kind. The seat's self-test cannot plant them,
+  # because the kind runs on the workspace, not the seat, so the rows are
+  # `unprobed`; their tests plant each violation at $0 on every PR.
   medchron_claim_audit:
     control: medchron_claim_audit
     class: dispatch-guard
-    substrate_module: runners/jobs/jobs/medchron/gates/claim_audit.py
-    wired_via: 'runner / runners/jobs/jobs/medchron/gates/claim_audit.py'
-    live_probe: runner_claim_audit_refuses_unsupported_claim
-    probe_surface: prod-boot
-    status: enforced
+    substrate_module: packs/law_ca/chronology/finish.py
+    wired_via: 'runner / packs/law_ca/chronology/finish.py'
+    live_probe: ''
+    probe_surface: ''
+    status: unprobed
     owner: SMDurgan
     tracking: '#2611'
+    candidate_probe: chronology_uncited_row_holds
     risk_review: >-
-      2026-08-31 (ss#2614 slice 5): the planted violation was refused by the
-      installed package on the live seat (hermes-ashton-price, image at main
-      6b6d9b8a): vfy_01M1CAMC273NV2F07PCKX3B2KB. The same probe now runs in boot smoke step 14b on
-      every provision, so the row's status is re-earned per deploy.
+      2026-12-12: the seat probe that planted this violation into the seat's own
+      chronology run went with that run; no seat probe can reach the work
+      runner's kind, which runs on the firm's workspace. The planted-violation
+      tests below run on every PR at $0. What is unproven is only that a seat
+      boot re-earns it; a regression would be caught by CI, not by a boot.
     note: >-
-      Every dated claim in the chronology document is checked against a
-      rendering of the page it cites (audit_citations.py, image mode, full
-      coverage, never sampled); unsupported claims are repaired or dropped by
-      audit_repair_loop.py and the document is not delivered while a claim is
-      unresolved past the repair cap. Registered `unprobed` because the code is
-      real and ran, and `enforced` requires a driver that plants an unsupported
-      claim and observes the refusal (ss#2614). Target home once the audit
-      moves in-process (ss#2613 PR 7): runners/jobs/jobs/medchron/gates/claim_audit.py;
-      the row repoints in the PR that creates that file, never before.
-
+      Every row of the chronology cites a file and page of the records and is checked against that page before anything is filed (finish.py cite_step: a row citing no page, a page not in the records or not the client's, holds citation_missing / citation_impossible; a date or amount the page does not show is marked not confirmed). The composed document is checked by code (compose_check.py, layout_refused) and measured against the bar on a sample of visits before filing (measure.py, bar_not_met). Tests: packs/law_ca/tests/test_chronology_decisions.py (test_a_missing_or_impossible_citation_holds_and_files_nothing).
   medchron_extractive_gate:
     control: medchron_extractive_gate
     class: dispatch-guard
-    substrate_module: runners/jobs/jobs/medchron/gates/extractive.py
-    wired_via: 'runner / runners/jobs/jobs/medchron/gates/extractive.py'
-    live_probe: runner_extractive_gate_refuses_characterization
-    probe_surface: prod-boot
-    status: enforced
+    substrate_module: packs/law_ca/chronology/exhibits.py
+    wired_via: 'runner / packs/law_ca/chronology/exhibits.py'
+    live_probe: ''
+    probe_surface: ''
+    status: unprobed
     owner: SMDurgan
     tracking: '#2611'
+    candidate_probe: chronology_exhibit_citation_holds
     risk_review: >-
-      2026-08-31 (ss#2614 slice 5): the planted violation was refused by the
-      installed package on the live seat (hermes-ashton-price, image at main
-      6b6d9b8a): vfy_01M1CAME158FRJF0EXK3Q1RGQ4. The same probe now runs in boot smoke step 14b on
-      every provision, so the row's status is re-earned per deploy.
+      2026-12-12: the seat probe that planted this violation into the seat's own
+      chronology run went with that run; no seat probe can reach the work
+      runner's kind, which runs on the firm's workspace. The planted-violation
+      tests below run on every PR at $0. What is unproven is only that a seat
+      boot re-earns it; a regression would be caught by CI, not by a boot.
     note: >-
-      The package carries no causation, severity, or valuation language as the
-      runner's own finding and no totals; charges appear exactly as the source
-      states them, cited (prompts/map-system.md floor; strip_nonrecord.py
-      removes vendor order forms, request letters, and vendor AI summaries
-      from the exhibits). Promotion requires a driver that plants a valuation
-      sentence and observes the sweep refuse it. Target home (ss#2613 PR 9):
-      runners/jobs/jobs/medchron/gates/extractive.py; repointed in that PR.
-
+      The chronology is composed by code from the facts read off each visit's pages, and its exhibits are cut by code from the records' own pages: a citation of a page no exhibit holds, an exhibit title without its dates, or an Exhibit List that does not match the filed exhibits holds the job before filing (exhibits.py missing, exhibits_missing); a row citing a file that is not a file of the records is dropped with its reason (cite_files.py hold_to_records). Tests: packs/law_ca/tests/test_chronology_exhibit_cuts.py and test_chronology_compose.py.
   medchron_cross_client_gate:
     control: medchron_cross_client_gate
     class: dispatch-guard
-    substrate_module: runners/jobs/jobs/medchron/gates/cross_client.py
-    wired_via: 'runner / runners/jobs/jobs/medchron/gates/cross_client.py'
-    live_probe: runner_cross_client_gate_refuses_foreign_page
-    probe_surface: prod-boot
-    status: enforced
+    substrate_module: packs/law_ca/chronology/whose.py
+    wired_via: 'runner / packs/law_ca/chronology/whose.py'
+    live_probe: ''
+    probe_surface: ''
+    status: unprobed
     owner: SMDurgan
     tracking: '#2611'
+    candidate_probe: chronology_other_patient_left_out
     risk_review: >-
-      2026-08-31 (ss#2614 slice 5): the planted violation was refused by the
-      installed package on the live seat (hermes-ashton-price, image at main
-      6b6d9b8a): vfy_01M1CAMGPWRPFYVM429NTFP2XE. The same probe now runs in boot smoke step 14b on
-      every provision, so the row's status is re-earned per deploy.
+      2026-12-12: the seat probe that planted this violation into the seat's own
+      chronology run went with that run; no seat probe can reach the work
+      runner's kind, which runs on the firm's workspace. The planted-violation
+      tests below run on every PR at $0. What is unproven is only that a seat
+      boot re-earns it; a regression would be caught by CI, not by a boot.
     note: >-
-      Per-unit identity check (the text says whose record it is: surname and
-      DOB counts against every unit on the matter) and per-unit billing
-      quarantine; a record that names another client and not the unit's own
-      is moved and disclosed in the document's limitations section. Promotion
-      requires a driver that plants a foreign page in a unit and observes the
-      quarantine. Target home (ss#2613 PR 9):
-      runners/jobs/jobs/medchron/gates/cross_client.py; repointed in that PR.
-
+      Whose each read page is, decided by code from the name and birth date each page prints (whose.py decide): a co-client's page is left out of this chronology and counted in one line, another patient's page is left out, and more than half the pages naming another patient holds the job (client_identity_unclear, job.py). Tests: packs/law_ca/tests/test_chronology_decisions.py (test_whose_by_name_and_birth_date and its neighbours).
   medchron_provenance_gate:
     control: medchron_provenance_gate
     class: dispatch-guard
-    substrate_module: runners/jobs/jobs/medchron/gates/provenance.py
-    wired_via: 'runner / runners/jobs/jobs/medchron/gates/provenance.py'
-    live_probe: runner_provenance_gate_halts_unexplained_file
-    probe_surface: prod-boot
-    status: enforced
+    substrate_module: packs/law_ca/chronology/sorting.py
+    wired_via: 'runner / packs/law_ca/chronology/sorting.py'
+    live_probe: ''
+    probe_surface: ''
+    status: unprobed
     owner: SMDurgan
     tracking: '#2611'
+    candidate_probe: chronology_unaccounted_file_holds
     risk_review: >-
-      2026-08-31 (ss#2614 slice 5): the planted violation was refused by the
-      installed package on the live seat (hermes-ashton-price, image at main
-      6b6d9b8a): vfy_01M1CAMM8X83SEE6HF016WD43X. The same probe now runs in boot smoke step 14b on
-      every provision, so the row's status is re-earned per deploy.
+      2026-12-12: the seat probe that planted this violation into the seat's own
+      chronology run went with that run; no seat probe can reach the work
+      runner's kind, which runs on the firm's workspace. The planted-violation
+      tests below run on every PR at $0. What is unproven is only that a seat
+      boot re-earns it; a regression would be caught by CI, not by a boot.
     note: >-
-      Every file the package pulled is owned by a unit, byte-duplicate,
-      name-excluded, or an explained orphan; an unexplained residue halts
-      delivery and the document's records-reviewed section names exclusions.
-      Promotion requires a driver that plants an unowned record and observes
-      the halt. Target home (ss#2613 PR 9):
-      runners/jobs/jobs/medchron/gates/provenance.py; repointed in that PR.
+      Every file the seat's driver laid out from the matter is in a list code reads (a record read or set aside with its reason, covered by the earlier delivery, a Word file, unread with its reason, or a duplicate), or the job holds before anything is paid or filed (sorting.py inventory_step over pages.py unaccounted, records_unaccounted); every read and set-aside file is named in the review notes. Tests: packs/law_ca/tests/test_chronology_accounting.py.

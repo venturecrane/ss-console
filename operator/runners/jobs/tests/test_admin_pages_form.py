@@ -229,20 +229,3 @@ def _unit() -> ER.Unit:
         "## Medical Chronology\n\n" + E1 + "\n\n## Exhibit List\n"
     )
     return ER.plan(md, {1}, {"Medical Diagnoses"}, lambda _ex: 5)[0]
-
-
-def test_an_omitted_finding_is_never_filtered_by_what_the_map_left_out() -> None:
-    """The bug review of PR 4314: an ``omitted`` finding names a clinical fact
-    (an allergy printed on an intake form is still stated), so no page list
-    the writer kept can discard it. The entry read's parse takes no such list."""
-    import inspect
-
-    from jobs.stages import entry_audit
-
-    assert "left_out" not in inspect.signature(ER.parse).parameters
-    assert "left_out" not in entry_audit.Ctx.__dataclass_fields__
-    finding = {"line": "S1", "class": "omitted", "exhibit": 1, "page": 2, "quote": "Acute cervical strain",
-               "action": "add", "replacement": "A penicillin allergy was recorded. (Exhibit 1 - p. 2)",
-               "problem": "the allergy on the intake page is not stated"}  # fmt: skip
-    text = json.dumps({"lines": {"D": "ok", "P": "ok", "S1": "ok"}, "findings": [finding], "complete": True})
-    assert [f.page for f in ER.parse(text, _unit()).findings] == [2]

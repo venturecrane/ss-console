@@ -53,8 +53,6 @@ entries:
         why: a record SMD produces carries a product format in code (ADR 0083 amendment 2026-11-10, item 3)
       - path: operator/runners/jobs/jobs/medchron/docx_style.py
         why: a record SMD produces carries a product format in code (ADR 0083 amendment 2026-11-10, item 3)
-      - path: operator/runners/jobs/jobs/medchron/probes.py
-        why: a record SMD produces carries a product format in code (ADR 0083 amendment 2026-11-10, item 3)
       - path: operator/runners/jobs/jobs/stages/billing_docx.py
         why: a record SMD produces carries a product format in code (ADR 0083 amendment 2026-11-10, item 3)
       - path: operator/runners/jobs/jobs/stages/render.py

@@ -577,24 +577,3 @@ def test_on_the_real_ledger_the_cycle_moves_by_the_pages_read_and_the_cost_lands
     # (another job on the matter within 7 days), never by who delivered it.
     assert any(g["unaided"] for g in graded.values())
     assert all(not any(r.startswith("by_") for r in g["aided"]) for g in graded.values())
-
-
-def test_the_hand_delivery_on_the_real_ledger_still_grades_aided(tmp_path, monkeypatch, real_lane_gate):
-    """FALSIFIER for the attribution: the same ledger and grader read SMD's
-    hand delivery as aided by SMD."""
-    from lifecycle_matrix import _hand, build, reach, teardown
-
-    from bin.lib import work_health_runs as runs_wh
-
-    life, server = build(tmp_path, monkeypatch)
-    try:
-        with server as port:
-            life.run.build(port)
-            jid = reach(life, "failed")
-            _hand(life, jid)
-            rows = _rows(life)
-    finally:
-        teardown(life)
-    runs = runs_wh.runs_from_rows(rows)
-    g = runs_wh.grade(next(r for r in runs if r.job_id == jid), runs)
-    assert g["state"] == "delivered" and "by_smd" in g["aided"]

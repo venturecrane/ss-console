@@ -73,7 +73,7 @@ def _fixture_firms(tmp: Path) -> dict[str, tuple[Callable[[Any], list[str]], dic
     from jobs.drafting import firm as dr
     from jobs.litigation import firm as lt
     from jobs.medchron import config as mc
-    from jobs.medchron.probes import SYNTHETIC_FIRM
+    from jobs_testkit import SYNTHETIC_FIRM
 
     def keys(data: dict[str, Any], *prefix: str) -> list[tuple[str, ...]]:
         node: Any = data

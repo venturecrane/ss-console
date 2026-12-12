@@ -354,38 +354,14 @@ def _negotiation(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
     t.test_a_clean_offer_is_written_reviewed_and_proven(tmp, mp)
 
 
-def _medchron(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
-    import test_decisions_driver as t
-
-    t.test_the_whole_dag_runs_in_process_without_the_frozen_pipeline(
-        tmp,
-        rq.getfixturevalue("data_root"),
-        rq.getfixturevalue("firm_config_path"),
-        rq.getfixturevalue("pricing_path"),
-        mp,
-    )
-
-
-def _medchron_update(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
-    import test_update_e2e as t
-
-    data_root = rq.getfixturevalue("data_root")
-    scene = inspect.unwrap(t.scene)(tmp, data_root)
-    t.test_an_update_files_one_complete_document_into_the_delivered_folder(
-        scene, data_root, rq.getfixturevalue("firm_config_path"), rq.getfixturevalue("pricing_path"), mp, tmp
-    )
-
-
 def _run_classes() -> dict[str, list[type]]:
     from jobs.drafting.run import DraftingRun
     from jobs.litigation.run import LitigationRun
-    from jobs.medchron.driver import Driver
     from jobs.negotiation.run import NegotiationRun
 
     return {
         "drafting": [DraftingRun],
         "litigation": [LitigationRun],
-        "medchron": [Driver],
         "negotiation": [NegotiationRun],
     }
 
@@ -395,8 +371,6 @@ CASES: dict[str, tuple[str, Callable[..., Any], bool]] = {
     "drafting": ("drafting", _drafting, False),
     "litigation": ("litigation", _litigation, False),
     "litigation_cap": ("litigation", _litigation_cap, False),
-    "medchron": ("medchron", _medchron, False),
-    "medchron_update": ("medchron", _medchron_update, False),
     "negotiation": ("negotiation", _negotiation, True),
 }
 
@@ -547,15 +521,17 @@ def test_the_fixture_pdfs_are_the_same_size_on_every_call() -> None:
 
 
 # ---- the instrument can fail ------------------------------------------------------
-def test_a_planted_effort_change_fails_the_chronology_case(
+def test_a_planted_effort_change_fails_the_drafting_case(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: Any
 ) -> None:
-    """FALSIFIER: the audit loop's default effort removed (``llm.EFFORT_DEFAULTS``),
-    and the update's recorded requests no longer match their golden (the full
-    chronology no longer runs that loop; the update lane does)."""
-    monkeypatch.setattr(llm, "EFFORT_DEFAULTS", {})
-    got = record_case("medchron_update", tmp_path, monkeypatch, request)
-    bad = gk.compare_jsonl(DIR / "medchron_update.jsonl", got)
+    """FALSIFIER: the drafting audit's effort changed (``drafting/compose.AUDIT_EFFORT``), and the
+    recorded requests no longer match their golden. (The chronology update case was the vehicle until
+    the seat's chronology run was removed, 2026-12-12.)"""
+    from jobs.drafting import compose
+
+    monkeypatch.setattr(compose, "AUDIT_EFFORT", "low")
+    got = record_case("drafting", tmp_path, monkeypatch, request)
+    bad = gk.compare_jsonl(DIR / "drafting.jsonl", got)
     assert bad and any(p.endswith(".effort") for p in bad), bad
 
 

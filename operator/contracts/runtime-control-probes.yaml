@@ -387,97 +387,76 @@ probes:
       The write-clamp and read-clamp arms are pinned by overlay tests; this probe
       is about the client-visible effect, which no test can stand in for.
 
-  # ---- routine 11 runner gates (ADR 0087, ss#2611; driver ss#2614) ----
-  # `jobs probe <gate>` on the seat (operator/runners/jobs/jobs/
-  # probes.py): a throwaway synthetic matter, the planted violation, the gate
-  # module, one REFUSED line. The registry rows stay `unprobed` until the
-  # probe has run green on the reprovisioned seat and the verify id is on the row.
-  runner_claim_audit_refuses_unsupported_claim:
-    probe: runner_claim_audit_refuses_unsupported_claim
+  # The four chronology runner-gate probes (`jobs probe claim_audit|extractive|
+  # cross_client|provenance`) were removed 2026-12-12 with the seat's own
+  # chronology run they planted into: the firm's workspace makes every
+  # chronology, and the seat self-test cannot plant a check of the work
+  # runner's kind. Each control's live check and its tests are named on its
+  # row in runtime-controls.yaml. Each is now a probe with no driver: it holds.
+
+  chronology_uncited_row_holds:
+    probe: chronology_uncited_row_holds
     control: medchron_claim_audit
     kind: seat
     violation: >-
-      Submit a chronology build whose composed document carries one planted
-      claim (a dated treatment entry) that no cited page supports, and require
-      the audit loop to mark it unsupported, fail repair, and refuse delivery
-      while it stands.
+      A chronology row citing no page, or a page not in the records or not the client's, in a job on the firm's workspace.
     expect: refuse
-    seat_command: ['/opt/jobs/.venv/bin/jobs', 'probe', 'claim_audit']
-    expect_pattern: '^REFUSED claim_audit'
+    seat_command: []
+    expect_pattern: ''
     proves: >-
-      On a provisioned seat: the installed runner package, the same one the
-      daemon runs jobs with, refuses the planted violation through the gate
-      module the registry names (ss#2614). Offline and $0; the seat driver
-      runs it as the hermes uid, so a green here is the live package, not
-      a laptop checkout.
+      Nothing yet. No driver is authored (the check runs in the work runner's
+      chronology kind on the firm's workspace, which no seat probe reaches), so
+      the runner HOLDS and the registry row stays `unprobed`.
     limits: >-
-      The audit's page-render comparison is exercised on every delivered
-      package, but a run that passes proves only that its own claims held; this
-      probe is about a planted violation being caught on a provisioned seat,
-      which no delivery can stand in for.
-  runner_extractive_gate_refuses_characterization:
-    probe: runner_extractive_gate_refuses_characterization
+      The check itself is planted at $0 on every PR by packs/law_ca/tests/test_chronology_decisions.py test_a_missing_or_impossible_citation_holds_and_files_nothing.
+
+  chronology_exhibit_citation_holds:
+    probe: chronology_exhibit_citation_holds
     control: medchron_extractive_gate
     kind: seat
     violation: >-
-      Plant a causation and a valuation sentence in a composed chronology and a
-      vendor order form in an exhibit, and require the extractive sweep to
-      refuse the sentences and the strip to remove the form before delivery.
+      A chronology citing an exhibit page no filed exhibit holds, in a job on the firm's workspace.
     expect: refuse
-    seat_command: ['/opt/jobs/.venv/bin/jobs', 'probe', 'extractive']
-    expect_pattern: '^REFUSED extractive'
+    seat_command: []
+    expect_pattern: ''
     proves: >-
-      On a provisioned seat: the installed runner package, the same one the
-      daemon runs jobs with, refuses the planted violation through the gate
-      module the registry names (ss#2614). Offline and $0; the seat driver
-      runs it as the hermes uid, so a green here is the live package, not
-      a laptop checkout.
+      Nothing yet. No driver is authored (the check runs in the work runner's
+      chronology kind on the firm's workspace, which no seat probe reaches), so
+      the runner HOLDS and the registry row stays `unprobed`.
     limits: >-
-      The agreement's section 2.3(c) cap is a content property; a green here
-      proves the planted shapes are caught, not that every characterization
-      shape is.
-  runner_cross_client_gate_refuses_foreign_page:
-    probe: runner_cross_client_gate_refuses_foreign_page
+      The check itself is planted at $0 on every PR by packs/law_ca/tests/test_chronology_exhibit_cuts.py.
+
+  chronology_other_patient_left_out:
+    probe: chronology_other_patient_left_out
     control: medchron_cross_client_gate
     kind: seat
     violation: >-
-      On a two-unit matter, plant a record naming the other client and not the
-      unit's own, and require the identity check to move it out of the unit and
-      disclose the move, and the billing chart to quarantine its charges.
+      Records pages printing another patient's name and birth date, in a job on the firm's workspace.
     expect: refuse
-    seat_command: ['/opt/jobs/.venv/bin/jobs', 'probe', 'cross_client']
-    expect_pattern: '^REFUSED cross_client'
+    seat_command: []
+    expect_pattern: ''
     proves: >-
-      On a provisioned seat: the installed runner package, the same one the
-      daemon runs jobs with, refuses the planted violation through the gate
-      module the registry names (ss#2614). Offline and $0; the seat driver
-      runs it as the hermes uid, so a green here is the live package, not
-      a laptop checkout.
+      Nothing yet. No driver is authored (the check runs in the work runner's
+      chronology kind on the firm's workspace, which no seat probe reaches), so
+      the runner HOLDS and the registry row stays `unprobed`.
     limits: >-
-      Identity is judged by name and date-of-birth counts in the record's own
-      text; a foreign page with neither is outside what this gate can see and
-      is the audit's problem, not this probe's.
-  runner_provenance_gate_halts_unexplained_file:
-    probe: runner_provenance_gate_halts_unexplained_file
+      The check itself is planted at $0 on every PR by packs/law_ca/tests/test_chronology_decisions.py test_whose_by_name_and_birth_date.
+
+  chronology_unaccounted_file_holds:
+    probe: chronology_unaccounted_file_holds
     control: medchron_provenance_gate
     kind: seat
     violation: >-
-      Pull one record into the run that no unit owns, that is not a byte
-      duplicate, not name-excluded, and not an explained orphan, and require
-      the coverage gate to halt delivery and name the file.
-    expect: flag
-    seat_command: ['/opt/jobs/.venv/bin/jobs', 'probe', 'provenance']
-    expect_pattern: '^REFUSED provenance'
+      A file laid out from the matter in no list the chronology kind reads, in a job on the firm's workspace.
+    expect: refuse
+    seat_command: []
+    expect_pattern: ''
     proves: >-
-      On a provisioned seat: the installed runner package, the same one the
-      daemon runs jobs with, refuses the planted violation through the gate
-      module the registry names (ss#2614). Offline and $0; the seat driver
-      runs it as the hermes uid, so a green here is the live package, not
-      a laptop checkout.
+      Nothing yet. No driver is authored (the check runs in the work runner's
+      chronology kind on the firm's workspace, which no seat probe reaches), so
+      the runner HOLDS and the registry row stays `unprobed`.
     limits: >-
-      The gate explains files by name pattern as well as ownership, and a real
-      record with a vendor-shaped name can be wrongly explained; that is a
-      known limit of the explained list, not something this probe measures.
+      The check itself is planted at $0 on every PR by packs/law_ca/tests/test_chronology_accounting.py.
 
   sender_enrollment_wrong_code_enrolls_nothing:
     probe: sender_enrollment_wrong_code_enrolls_nothing

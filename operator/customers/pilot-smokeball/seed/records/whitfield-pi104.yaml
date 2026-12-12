@@ -30,7 +30,7 @@
 #   * a prior lumbar strain (2019) is mentioned in the PCP note;
 #   * about a fifth of the pages arrive twice, re-sent by fax.
 #
-# How to read this file: operator/runners/jobs/jobs/medchron/sample/spec.py.
+# How to read this file: the generator that read it (jobs/medchron/sample/spec.py) was removed 2026-12-12; see docs/handbook/sample-medical-records.md.
 
 matter:
   slug: whitfield-pi104
