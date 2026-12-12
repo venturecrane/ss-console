@@ -290,16 +290,6 @@ _ACT_DECLINED_BODY = """{declined_by} declined this request, so nothing was done
 If you think it was misread, say it again.
 """
 
-#: SMD's operations desk AS A PUBLIC CONTACT, quoted in the lapsed notice so a
-#: person whose request nobody answered has somewhere to go that is not this
-#: seat. Deliberately NOT ``shared.operations_request.SMD_OPERATIONS_DESK``
-#: since 2026-10-20: that one is where the seat addresses a card it needs an
-#: answer to, and must be a mailbox rather than a Group (a Group rewrites the
-#: seat's From and the answer never comes back). A person writing to SMD by
-#: hand needs no answer routed to a seat, so the published team address is the
-#: right one here.
-OPS_DESK = "team@smd.services"
-
 
 def _ops_readback(proposal_id: str, text: str) -> str:
     """The operations readback, rendered the way the broker renders it.
@@ -331,21 +321,6 @@ _OPS_DECLINED_BODY = """SMD is not making the change you asked for:
 Nothing changed. If the request was misread, say it again with what you meant
 and it will be put to SMD again.
 """
-
-_OPS_LAPSED_SUBJECT = "Your request to SMD lapsed unanswered [ops {proposal_id}]"
-
-_OPS_LAPSED_BODY = (
-    """Nobody at SMD answered the change you asked for within a
-week, so the request has lapsed:
-
-{readback}
-
-Nothing changed. Ask for it again and it will be put to SMD again, or write to
-"""
-    + OPS_DESK
-    + """ directly.
-"""
-)
 
 #: How SMD's own words are quoted, and they ARE quoted rather than paraphrased.
 #: An Operator composing its own account of somebody else's business decision
@@ -767,8 +742,11 @@ def notify_ops_outcome(
             note=_OPS_REASON_LINE.format(reason=quoted) if quoted else "",
         )
     elif kind == "lapsed":
-        subject = _OPS_LAPSED_SUBJECT.format(proposal_id=proposal_id)
-        body = _compose(_OPS_LAPSED_BODY, readback, tag)
+        # An operations request has no lapse letter (2026-12-12): it never
+        # lapses on the clock (the broker's ``pending_rule_store.sweep``), so
+        # this is only an older row; it ends with no letter, never "nobody at
+        # SMD answered" (that letter went to a firm about work it already had).
+        return Notification(sent=False, note="", reason="an operations request has no lapse letter")
     else:  # pragma: no cover - a caller bug, not a runtime state
         raise ValueError(f"unknown operations outcome kind: {kind!r}")
     result = send(
@@ -800,7 +778,6 @@ def notify_ops_outcome(
 
 __all__ = [
     "MAX_NOTIFIED",
-    "OPS_DESK",
     "RULE_REQUEST_NOTIFIED",
     "UNREAD_RULE_PAGE",
     "EmitFn",

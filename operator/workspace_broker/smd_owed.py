@@ -103,6 +103,11 @@ KIND_NOT_FULFILLED = "reply_not_fulfilled"
 #: firm's workspace by the gateway's ticker. Only ever a hand-over row: off, nothing is written and the
 #: ticker sends SMD the alarm card as before.
 KIND_NO_REPLY = handover.KIND_NO_REPLY
+#: A firm person's operations request (``ops_request``) that SMD has not decided
+#: (``ops_owed.py``, 2026-12-12): open while the request is open, closed when it
+#: ends. It pages SMD and is listed by the triage until then, so an ask only SMD
+#: can decide never ends by the clock.
+KIND_OPS = "ops_request"
 #: SMD's own "record this rule" tasks (Captain, 2026-12-02). The firm person
 #: was given the one acknowledgment and is owed no further message, so these
 #: never page SMD as a person waiting: the heartbeat does not send their audit
@@ -124,6 +129,7 @@ _LANE = {
     KIND_RULE_UNRECORDED: "operator",
     KIND_NOT_FULFILLED: "operator",
     KIND_NO_REPLY: "operator",
+    KIND_OPS: "operator",
     # A stopped job's hand-over row pages on its own lane (``handover.JOB_KINDS``).
     **{kind: lane for lane, kind in handover.JOB_KINDS.items()},
     # Row g: a workspace recipe job's declared stop, handed over (``handover_return.open_stop``).

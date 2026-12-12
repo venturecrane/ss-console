@@ -96,8 +96,9 @@ TO ANSWER, reply to this email keeping [ops {proposal_id}] in the subject:
 
 {requester} is told your answer once, automatically, and nothing else is sent.
 An answer that is neither of those leaves the request open, and you are asked
-once for a plain "done" or "no". Nobody answering within seven days lapses it,
-and {requester} is told that too.
+once for a plain "done" or "no". It never lapses: it stays open, and on the
+hourly triage, until it is answered, and it closes by itself when work
+delivered in its thread answers it.
 """
 
 #: What the Operator says to the person. FIXED, and the send-time gate refuses a
