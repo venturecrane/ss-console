@@ -10,11 +10,8 @@ When a firm person emails an Operator seat, SMD (team@smd.services) gets:
   reply told the person the Operator could not do what they asked, which the
   email reads as NOT FULFILLED (2026-11-01; ``shared.reply_could_not``);
 * a ``no_reply`` alarm when nothing has answered the request within
-  :data:`NO_REPLY_AFTER` and nothing else is already handling it, sent only
-  when the request could not be handed to the firm's workspace instead (the
-  hand-over's ``no_reply`` reason, ``workspace_broker/handover.py``; 2026-12-12,
-  "a hold to SMD by hand is a miss"): a request handed over is the workspace's
-  to answer, and SMD hears of it only if the workspace cannot;
+  :data:`NO_REPLY_AFTER` and nothing else is already handling it, only when it
+  could not be handed to the firm's workspace (``shared.no_reply_handover``);
 * a ``job_done`` card when a demand, drafting, litigation status or chronology job the request started
   reaches ``delivered``, ``failed`` or ``held``;
 * a ``lane_unproven`` card the moment a request asks for a kind of job not
@@ -79,7 +76,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from shared import lane_proofs, request_card_kind, request_index
+from shared import lane_proofs, no_reply_handover, request_card_kind, request_index
 from shared.action_classes import TOOL_ACTION_CLASS_MAP
 
 logger = logging.getLogger(__name__)
@@ -1094,10 +1091,8 @@ def send_due_cards(
     monotonic_fn: Callable[[], float] = time.monotonic,
     proofs_dir: str | None = None,
     name_of: Callable[[str], str | None] | None = None,
-    hand_over: Callable[[str], bool] | None = None,
 ) -> int:
     """POST every due card, within the per-tick bounds. Returns how many landed.
-    A due ``no_reply`` card is first offered to ``hand_over`` (:func:`_hand_over_no_replies`).
 
     ``post_fn(url, headers, body, timeout)`` returns the HTTP status. A card is
     done on any 200; anything else (or a raise) leaves it for the next tick
@@ -1153,9 +1148,8 @@ def send_due_cards(
             conn.close()
         if not _seat_carries_text():
             cards = [withhold_text(card) for card in cards]
-        cards = _hand_over_no_replies(cards, requests, hand_over, store, (now_s, monotonic_fn))
-        started = monotonic_fn()
-        sent_this_tick = 0
+        cards = no_reply_handover.offer(cards, requests, store, now_s, monotonic_fn)
+        started, sent_this_tick = monotonic_fn(), 0
         for card in cards:
             if sent_this_tick >= MAX_CARDS_PER_TICK:
                 break
@@ -1175,8 +1169,14 @@ def send_due_cards(
             store.note_attempt(card["card_key"], now_s)
             sent_this_tick += 1
             body = json.dumps(card).encode("utf-8")
+            headers = {
+                "Authorization": f"Bearer {key}",
+                "X-Tenant-Slug": slug,
+                "Content-Type": "application/json",
+                "Content-Length": str(len(body)),
+            }
             try:
-                status = post_fn(url, _headers(key, slug, body), body, POST_TIMEOUT_SECONDS)
+                status = post_fn(url, headers, body, POST_TIMEOUT_SECONDS)
             except Exception as exc:  # noqa: BLE001 — one bad POST never stops the leg
                 logger.warning("request_cards: card POST failed: %s", exc)
                 continue
@@ -1191,58 +1191,6 @@ def send_due_cards(
     except Exception:  # noqa: BLE001 — the leg must never take the ticker down
         logger.error("request_cards: leg failed", exc_info=True)
     return landed
-
-
-def _headers(key: str, slug: str, body: bytes) -> dict[str, str]:
-    """The card POST's headers: the heartbeat's own bearer and tenant."""
-    return {
-        "Authorization": f"Bearer {key}",
-        "X-Tenant-Slug": slug,
-        "Content-Type": "application/json",
-        "Content-Length": str(len(body)),
-    }
-
-
-def _hand_over_no_replies(
-    cards: list[dict],
-    requests: list[dict],
-    hand_over: Callable[[str], bool] | None,
-    store: CardStore,
-    clock: tuple[float, Callable[[], float]],
-) -> list[dict]:
-    """``cards`` less each ``no_reply`` card whose request is now the firm's workspace's.
-
-    Each due ``no_reply`` card's request (by its internet message id) is offered
-    to ``hand_over`` (default :func:`shared.smd_owed.hand_over_no_reply`, the
-    broker's ``no_reply`` hand-over). Handed over, the card is marked done and
-    not POSTed: the workspace answers it, and SMD hears only if it cannot. Not
-    handed over (the reason off, no broker, no message id, a refusal or a
-    raise), the alarm goes to SMD as before. Offers stop at half the tick's
-    budget (a slow broker): the cards left go to SMD as alarms."""
-    now_s, monotonic_fn = clock
-    started = monotonic_fn()
-    if hand_over is None:
-        from shared import smd_owed
-
-        hand_over = smd_owed.hand_over_no_reply
-    ref_of = {
-        card_key(str(r["vendor_message_id"]), "no_reply"): str(r.get("internet_message_id") or "")
-        for r in requests
-    }
-    out = []
-    for card in cards:
-        in_time = monotonic_fn() - started < TICK_BUDGET_SECONDS / 2
-        ref = ref_of.get(card["card_key"], "") if card["kind"] == "no_reply" and in_time else ""
-        try:
-            handed = bool(ref) and hand_over(ref) is True
-        except Exception:  # noqa: BLE001 - a failed hand-over sends SMD the alarm instead
-            logger.warning("request_cards: the no-reply hand-over failed", exc_info=True)
-            handed = False
-        if handed:
-            store.mark_done(card["card_key"], now_s)
-        else:
-            out.append(card)
-    return out
 
 
 __all__ = [

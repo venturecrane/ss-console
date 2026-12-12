@@ -33,19 +33,22 @@ def _plant(minutes_ago: float = 45) -> None:
     )
 
 
-def _tick(ledger, poster, hand_over, store=None):
+def _tick(ledger, poster, hand_over, store=None, monotonic_fn=lambda: 0.0):
+    """One tick of the leg, with the broker's hand-over replaced by ``hand_over`` (None: the real one)."""
     store = store or rc.CardStore()
-    landed = rc.send_due_cards(
-        slug="pilot",
-        key="k3y",
-        url=rc.card_url("https://smd.services/api/internal/heartbeat"),
-        audit_db_path=str(ledger.path),
-        post_fn=poster,
-        store=store,
-        now_fn=lambda: NOW.timestamp(),
-        monotonic_fn=lambda: 0.0,
-        hand_over=hand_over,
-    )
+    with pytest.MonkeyPatch.context() as mp:
+        if hand_over is not None:
+            mp.setattr(smd_owed, "hand_over_no_reply", hand_over)
+        landed = rc.send_due_cards(
+            slug="pilot",
+            key="k3y",
+            url=rc.card_url("https://smd.services/api/internal/heartbeat"),
+            audit_db_path=str(ledger.path),
+            post_fn=poster,
+            store=store,
+            now_fn=lambda: NOW.timestamp(),
+            monotonic_fn=monotonic_fn,
+        )
     return landed, store
 
 
@@ -133,16 +136,6 @@ def test_a_slow_broker_stops_the_offers_and_the_rest_go_to_smd(ledger) -> None:
         return True
 
     poster = _Poster()
-    rc.send_due_cards(
-        slug="pilot",
-        key="k3y",
-        url=rc.card_url("https://smd.services/api/internal/heartbeat"),
-        audit_db_path=str(ledger.path),
-        post_fn=poster,
-        store=rc.CardStore(),
-        now_fn=lambda: NOW.timestamp(),
-        monotonic_fn=lambda: clock["t"],
-        hand_over=slow,
-    )
+    _tick(ledger, poster, slow, monotonic_fn=lambda: clock["t"])
     assert len(asked) == 1
     assert [c[2]["kind"] for c in poster.calls] == ["no_reply"]

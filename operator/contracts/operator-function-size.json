@@ -64,7 +64,7 @@
     "hermes-smd-overlay/shared/prerendered_dispatch.py::dispatch_prerendered": 217,
     "hermes-smd-overlay/shared/read_volume.py::note_read": 90,
     "hermes-smd-overlay/shared/request_cards.py::decide": 102,
-    "hermes-smd-overlay/shared/request_cards.py::send_due_cards": 101,
+    "hermes-smd-overlay/shared/request_cards.py::send_due_cards": 105,
     "hermes-smd-overlay/shared/spec_gate.py::check_spec_gate": 118,
     "hermes-smd-overlay/skills_applier/applier.py::stage": 91,
     "hermes-smd-overlay/webhook_gate.py::_Handler.do_POST": 119,
