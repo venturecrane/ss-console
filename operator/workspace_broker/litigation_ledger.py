@@ -65,6 +65,7 @@ from .audit_ledger import _iso_utc, _ulid
 from .litigation_scope import SCOPE_ID_KEYS, normalize as normalize_scope, scope_key
 from .litigation_report import EnvelopeError, counts as _counts, report_keys as _report_keys, writes as _writes
 from .lane_ledger import RecentJobs, ReplyOnce, SpendMeter, StateRecord
+from .lane_take import guard_release, release_table
 
 STATES = ("queued", "running", "held", "delivered", "failed")
 TERMINAL = frozenset({"delivered", "failed"})
@@ -78,6 +79,11 @@ _ALLOWED_NEXT = {
     "delivered": set(),
     "failed": {"running"},
 }
+#: The release edge (``lane_take.release_table``, 2026-12-12): the firm's workspace gives a job it took back
+#: to the lane gate's wait, ``queued`` with its ``lane_unproven: <key>`` note
+#: (``jobs.litigation.workspace_job``). Off the table above, and illegal, word for word, for any row the
+#: workspace did not take: the old route's running row carries no ``workrunner`` reason.
+RELEASE_EDGE = ("running", "queued")
 TRIGGERS = ("request", "scheduled")
 SKILL_NAME = "litigation-status"
 KIND = "litigation"
@@ -459,8 +465,13 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
             out["counts"] = counts
         return out
 
+    def _next(self) -> dict[str, Any]:
+        """The lane's table of moves plus the release edge (``lane_take``)."""
+        return release_table(_ALLOWED_NEXT, RELEASE_EDGE)
+
     def _guard(self, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
         self._closed_guard(job_id, cur, state)
+        guard_release(job_id, cur, state, fields, RELEASE_EDGE)
 
     def _apply(
         self, conn: sqlite3.Connection, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], now: str
@@ -550,6 +561,7 @@ __all__ = [
     "PROJECTION",
     "REPORT_FIELDS",
     "SKILL_NAME",
+    "RELEASE_EDGE",
     "STATES",
     "TERMINAL",
     "TRIGGERS",

@@ -562,6 +562,21 @@
       "producerFile": "operator/workspace_broker/litigation_verbs.py",
       "reason": "A person asked the runner to resume a failed litigation job (litigation_job_resume, root only), with a reason."
     },
+    "LITIGATION_JOB_RELEASED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/litigation_take.py",
+      "reason": "2026-12-12. The firm's workspace handed a litigation job it took back to the lane gate's wait (the release edge running -> queued, litigation_ledger.RELEASE_EDGE; reason 'lane_unproven: <key>'). Written by litigation_verbs.py. Its own row so it is never read as a second submission. The job id, the state, the reason, the cents."
+    },
+    "LITIGATION_JOB_LANE_HELD": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/litigation_take.py",
+      "reason": "2026-12-12. The lane gate's same-state note on a waiting litigation job (queued, reason 'lane_unproven: <key>'), its own row so the ops machine's pickup and the hourly work-health read the wait. Written by litigation_verbs.py. The job id, the state, the reason, the cents; never a matter fact."
+    },
+    "LITIGATION_JOB_PROGRESS": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/litigation_take.py",
+      "reason": "2026-12-12. A same-state note while the firm's workspace runs a litigation job (running, a 'workrunner' reason): its stage or its cost so far. Written by litigation_verbs.py. Not a new start. The job id, the state, the stage, the cents; never a matter fact."
+    },
     "NEGOTIATION_JOB_SUBMITTED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/negotiation_verbs.py",

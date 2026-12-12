@@ -1,0 +1,110 @@
+"""The calls a litigation job's sitting makes to the firm's seat (mixed into seat_calls ``RealSeat``).
+
+- ``litigation_envelope``: the waiting job's envelope, root (``<LITIGATION_QUEUE>/<job>.json``, written by the
+  broker's ``litigation_job_submit`` for a request or the weekday schedule; once taken, its job dir's copy);
+- ``litigation_take``, ``_progress``, ``_release``, ``_end``: ``python -m jobs.litigation.workspace_job <verb>
+  <job> ... --by workrunner`` (runners/jobs/jobs/workspace_take.py, bound for the litigation lane);
+- ``litigation_inputs``: the same command's ``inputs``, root, read only: the job file the seat's own route
+  would have written, the firm's litigation settings, whether the cycle's list allowance stops the list, and
+  with ``with_state`` the lane's state;
+- ``litigation_textcache``: the lane's store of paid text, once per workspace, streamed to a file here, so
+  the first lists do not pay again to read what the firm already paid for;
+- ``litigation_allowance``: that stop recorded as the seat's route records it (held, SMD paged);
+- ``litigation_deliver``: the run's verdict handed to the lane's own report on the seat: the ending, SMD paged
+  on a hold or a failure, the DELIVER wake that replies to the firm.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import subprocess
+from typing import Any
+
+from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, take_argv
+
+#: The longest stage note a litigation row carries (jobs/litigation/workspace_job.py ``MARKER_MAX``).
+MARKER_MOST = 40
+LITIGATION = Lane(
+    module="jobs.litigation.workspace_job",
+    verbs=(*TAKE_VERBS, "inputs", "allowance", "deliver"),
+    marker=re.compile(rf"\A[a-z][a-z0-9_]{{0,{MARKER_MOST - 1}}}\Z"),
+    queue="LITIGATION_QUEUE",
+    job_dir="{JOBS_RUN}/litigation-jobs/{job}/envelope.json",
+)
+#: The litigation ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
+LITIGATION_READS = frozenset({"litigation_envelope", "litigation_inputs", "litigation_textcache"})
+#: The longest the store of paid text may take to come over (once per workspace).
+TEXTCACHE_TIMEOUT_S = 3600
+
+
+class LitigationOps(TakeOps):
+    """The litigation lane's seat ops; mixed into RealSeat, which supplies ``_root``, ``_read_file``,
+    ``_placed`` and ``layout``."""
+
+    layout: dict[str, str]
+
+    def op_litigation_envelope(self, job: str) -> dict[str, Any]:
+        return self.lane_envelope(LITIGATION, job)
+
+    def op_litigation_take(self, job: str) -> dict[str, Any]:
+        return self.lane_take(LITIGATION, job)
+
+    def op_litigation_progress(self, job: str, marker: str, cents: int | None = None) -> dict[str, Any]:
+        return self.lane_progress(LITIGATION, job, marker, cents)
+
+    def op_litigation_release(self, job: str) -> dict[str, Any]:
+        return self.lane_release(LITIGATION, job)
+
+    def op_litigation_end(self, job: str, code: str, cents: int | None = None) -> dict[str, Any]:
+        return self.lane_end(LITIGATION, job, code, cents)
+
+    def op_litigation_inputs(self, job: str, with_state: bool = False) -> dict[str, Any]:
+        argv = take_argv(self.layout, LITIGATION, "inputs", job, *(["--with-state"] if with_state else []))
+        done = self._root(argv)  # type: ignore[attr-defined]
+        got = answer_of(done)
+        if done.returncode != DONE or not got.get("ok"):
+            return {"ok": False, "error": f"inputs_{got.get('error') or done.returncode}"}
+        return got
+
+    def op_litigation_allowance(self, job: str) -> dict[str, Any]:
+        done = self._root(take_argv(self.layout, LITIGATION, "allowance", job))  # type: ignore[attr-defined]
+        got = answer_of(done)
+        if done.returncode != DONE or not got.get("ok"):
+            return {"ok": False, "error": f"allowance_{got.get('error') or done.returncode}"}
+        return got
+
+    def op_litigation_textcache(self, job: str, dest: str) -> dict[str, Any]:
+        """The lane's store of paid text, as one gzipped tar, written to ``dest`` here (read only on the seat).
+        Streamed to the file, never held in memory: the store can run to hundreds of megabytes."""
+        argv = take_argv(self.layout, LITIGATION, "textcache", job)
+        command = "env -i PATH=/usr/bin:/bin " + shlex.join(argv)
+        with open(dest, "wb") as out:
+            done = subprocess.run(  # noqa: S603 - argv is fly and a fixed, quoted command line; no shell here
+                ["fly", "ssh", "console", "-a", self.app, "--pty=false", "-C", command],  # type: ignore[attr-defined]
+                stdout=out,
+                stderr=subprocess.PIPE,
+                timeout=TEXTCACHE_TIMEOUT_S,
+                check=False,
+            )
+        if done.returncode != DONE:
+            return {"ok": False, "error": f"textcache_{done.returncode}"}
+        return {"ok": True, "bytes": os.path.getsize(dest)}
+
+    def op_litigation_deliver(self, job: str, verdict: dict[str, Any]) -> dict[str, Any]:
+        path = f"/tmp/workrunner-litigation-verdict-{job}.json"
+        with self._placed(path, json.dumps(verdict).encode("utf-8")) as placed:  # type: ignore[attr-defined]
+            if not placed:
+                return {"ok": False, "error": "verdict_not_placed"}
+            done = self._root(take_argv(self.layout, LITIGATION, "deliver", job, path))  # type: ignore[attr-defined]
+        got = answer_of(done)
+        if done.returncode == 4:  # already recorded: the same ending, not a second one
+            return {**got, "ok": True, "already": True}
+        if done.returncode != DONE or not got.get("ok"):
+            return {"ok": False, "error": f"deliver_{got.get('error') or done.returncode}"}
+        return got
+
+
+__all__ = ["LITIGATION", "LITIGATION_READS", "MARKER_MOST", "LitigationOps"]

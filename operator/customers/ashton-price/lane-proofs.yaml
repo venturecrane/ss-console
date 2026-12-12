@@ -274,6 +274,22 @@ revoked:
     why: >-
       Closed 2026-12-12 on the Captain's order ("Complete these and completely remove the old code"): the negotiation watch's weekday slot runs on the work runner in the firm's workspace (#4470, operator/ops-machine/workspaces.json), the seat's own writer entering each new offer once and emailing the firm once per offer; the seat's older negotiation route must not also take it.
     taken_by: workrunner
+  - key: litigation-status
+    why: >-
+      Closed 2026-12-12 on the Captain's order ("Complete these and completely remove the old code"): the litigation status list and its reports run on the work runner in the firm's workspace, the same job with every check kept (operator/workrunner_adapters/litigation_sitting.py, operator/ops-machine/workspaces.json), the weekday schedule queued on the seat as before; the seat's older litigation route must not also take them.
+    taken_by: workrunner
+  - key: litigation-status.deadlines
+    why: >-
+      Closed 2026-12-12 on the Captain's order ("Complete these and completely remove the old code"): the litigation status list and its reports run on the work runner in the firm's workspace, the same job with every check kept (operator/workrunner_adapters/litigation_sitting.py, operator/ops-machine/workspaces.json), the weekday schedule queued on the seat as before; the seat's older litigation route must not also take them.
+    taken_by: workrunner
+  - key: litigation-status.reassign
+    why: >-
+      Closed 2026-12-12 on the Captain's order ("Complete these and completely remove the old code"): the litigation status list and its reports run on the work runner in the firm's workspace, the same job with every check kept (operator/workrunner_adapters/litigation_sitting.py, operator/ops-machine/workspaces.json), the weekday schedule queued on the seat as before; the seat's older litigation route must not also take them.
+    taken_by: workrunner
+  - key: litigation-status.discovery12
+    why: >-
+      Closed 2026-12-12 on the Captain's order ("Complete these and completely remove the old code"): the litigation status list and its reports run on the work runner in the firm's workspace, the same job with every check kept (operator/workrunner_adapters/litigation_sitting.py, operator/ops-machine/workspaces.json), the weekday schedule queued on the seat as before; the seat's older litigation route must not also take them.
+    taken_by: workrunner
 
 # The seat hands the request to the firm's workspace for these stops (docs/plans/job-runner/workspace-handoff.md); switched on 2026-12-11.
 # no_reply added 2026-12-12 on the Captain's order ("Complete these and completely remove the old code"): a request nothing answered goes to the workspace, not to SMD.
