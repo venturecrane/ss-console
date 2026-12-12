@@ -380,7 +380,7 @@ def _staged(data: Path) -> None:
     (out / "upload_manifest.json").write_text(json.dumps([{"name": "Demand.docx", "bytes": 5, "role": "demand"}]))
 
 
-@pytest.mark.parametrize("module", ["demand", "drafting"])
+@pytest.mark.parametrize("module", ["drafting"])
 def test_demand_and_drafting_stop_before_filing(module, tmp_path, monkeypatch):
     import importlib
 

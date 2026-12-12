@@ -38,7 +38,7 @@
   "operator/hermes-smd-overlay/tests/test_no_real_addresses_in_source.py": 1,
   "operator/hermes-smd-overlay/tests/test_rep_desk.py": 1,
   "operator/hermes-smd-overlay/tests/test_root_pollers.py": 6,
-  "operator/hermes-smd-overlay/tests/test_rule_reader_registry.py": 14,
+  "operator/hermes-smd-overlay/tests/test_rule_reader_registry.py": 12,
   "operator/hermes-smd-overlay/tests/test_seat_log_level_not_debug.py": 2,
   "operator/hermes-smd-overlay/tests/test_training_report.py": 3,
   "operator/hermes-smd-overlay/tests/test_voice_mechanism_b_gone.py": 1,

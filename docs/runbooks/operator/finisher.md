@@ -1,5 +1,12 @@
 # The finisher: a stopped drafting job finished without SMD
 
+**Removed from the seat, 2026-12-12.** The firm's workspace finishes a stopped job (the workspace
+hand-over); the finisher was off for every workspace and is not needed. Its seat half is gone: the
+broker verbs `drafting_job_finish_inputs`, `drafting_job_finish` and `drafting_job_finish_resume`, and
+the drafting lane's finisher code. The workspace scripts below that start a finisher session go in the
+next removal; until then a finisher session cannot file anything. The claim and tick scripts named here
+also carry the workspace's own job pickup, which stays.
+
 **What it does.** When a drafting job on a client seat ends held or failed on a
 stop that is SMD's to settle, a bounded Claude session (the finisher) starts on
 that client's ops workspace within about 10 minutes. It reads the attorney's

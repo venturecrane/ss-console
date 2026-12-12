@@ -95,6 +95,7 @@ codes:
       revise_scope_unclear,
       revise_set_unsupported,
       revise_unchanged,
+      revise_unchecked,
       roster_unreadable,
       rule_changed,
       rule_left,
@@ -606,25 +607,6 @@ sub_codes:
       grid_refused: drafting/rulebook/stage.py:282
       topic_no_model: drafting/rulebook/sets_check.py:119
       topic_refused: drafting/rulebook/sets_check.py:127
-  revise_unchecked:
-    subs:
-      [
-        email_unread,
-        definition_refused,
-        items_refused,
-        followup_refused,
-        ranking_short,
-        drop_short,
-        values_refused,
-      ]
-    emitted_by:
-      email_unread: drafting/revise/propounded_ask.py:77
-      definition_refused: drafting/revise/propounded_ask.py:191
-      items_refused: drafting/revise/propounded_ask.py:203
-      followup_refused: drafting/revise/propounded_ask.py:241
-      ranking_short: drafting/revise/propounded_ask.py:271
-      drop_short: drafting/revise/propounded_set.py:216
-      values_refused: drafting/revise/set_rehearse.py:98
   unexpected:
     # drafting/endings.py "unexpected": the exception class, mapped to this closed list
     subs: [permission_error, timeout, os_error, value_error, key_error, runtime_error, other]

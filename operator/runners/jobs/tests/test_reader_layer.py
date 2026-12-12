@@ -23,11 +23,9 @@ from pathlib import Path
 
 import pytest
 
-import library_testkit as lt
 from operator_connector_sdk.library import readers
-from operator_connector_sdk.library.caller import record_problems
 
-from jobs import firm_wording, wording_rules_store
+from jobs import wording_rules_store
 from jobs_testkit import PRICING
 
 RUNNER = Path(__file__).resolve().parents[1]
@@ -81,27 +79,6 @@ def seat(tmp_path, monkeypatch, _spec_store):
         (_spec_store / "manifest.json").write_text(json.dumps(manifest), "utf-8")
 
     return install
-
-
-def _demand(root: Path):
-    from demand_testkit import ScriptedClient, make_inputs, make_job, seat_with, standard_docs
-    from jobs.demand.run import DemandRun
-
-    root.mkdir(parents=True, exist_ok=True)
-    pricing = root / "pricing.json"
-    pricing.write_text(json.dumps(PRICING), encoding="utf-8")
-    client = ScriptedClient()
-    r = DemandRun(
-        make_job(root / "job"),
-        inputs_dir=str(make_inputs(root / "inputs")),
-        pricing=str(pricing),
-        seat_factory=lambda: seat_with(standard_docs()),
-        client=client,
-        log=lambda m: None,
-        readback_pause=0.0,
-        vendor_factory=lambda: None,
-    )
-    return r, r.run(), client
 
 
 def _drafting(root: Path, cls: str):
@@ -165,31 +142,6 @@ def test_a_letter_takes_its_addressees_reader_when_the_roles_name_one():
 # ---- one matter, a demand and a memo: different readers, nothing else different ---------------
 
 
-def test_a_demand_and_a_memo_on_one_matter_differ_by_their_reader_and_nothing_else(tmp_path, seat):
-    """FALSIFIER: pass no reader (as every caller did before) and neither job gets
-    its reader's rule; pass one reader to both and the two blocks are equal."""
-    seat(RULES)
-    dr, dv, dclient = _demand(tmp_path / "demand")
-    mr, mv, mclient = _drafting(tmp_path / "memo", "memo")
-    assert dv.outcome == "delivered" and mv.outcome == "delivered", (dv.reason, mv.reason)
-    demand_block, memo_block = firm_wording.block_for(dr.data), firm_wording.block_for(mr.data)
-    a = "- [rule bbbb2222] " + FOR_ADJUSTER
-    i = "- [rule cccc3333] " + FOR_INTERNAL
-    # Exactly the reader's rule differs, in both directions.
-    assert demand_block.replace(a, i) == memo_block and memo_block.replace(i, a) == demand_block
-    assert UNSCOPED in demand_block and UNSCOPED in memo_block
-    # What each job sent the model: its own reader's rule, never the other's.
-    sent_demand, sent_memo = _composed(dclient, "COMPOSE-PROMPT"), _composed(mclient, "COMPOSE-PROMPT")
-    assert FOR_ADJUSTER in sent_demand and FOR_INTERNAL not in sent_demand
-    assert FOR_INTERNAL in sent_memo and FOR_ADJUSTER not in sent_memo
-    # The records name each reader and the profile that carried it.
-    for run, reader, profile in ((dr, "adjuster", "adjuster"), (mr, "internal", "internal")):
-        rec = lt.record(run.data)
-        assert record_problems(rec) == [] and rec["reader"]["reader"] == reader
-        assert rec["reader"]["profile"] == profile
-        assert json.loads((run.data / firm_wording.FILE).read_text())["reader"] == reader
-
-
 # ---- no reader-scoped rule: every lane sends exactly what it sent before --------------------
 
 
@@ -205,13 +157,4 @@ def test_with_no_reader_scoped_rule_a_drafting_job_sends_todays_requests(tmp_pat
     _as_before(monkeypatch)
     old, v_old, c_old = _drafting(tmp_path / "old", cls)
     assert v_new.outcome == v_old.outcome, (v_new.reason, v_old.reason)
-    assert _sent(c_new) == _sent(c_old)
-
-
-def test_with_no_reader_scoped_rule_a_demand_sends_todays_requests(tmp_path, seat, monkeypatch):
-    seat([_rule("aaaa1111", UNSCOPED)])
-    new, v_new, c_new = _demand(tmp_path / "new")
-    _as_before(monkeypatch)
-    old, v_old, c_old = _demand(tmp_path / "old")
-    assert v_new.outcome == v_old.outcome == "delivered", (v_new.reason, v_old.reason)
     assert _sent(c_new) == _sent(c_old)

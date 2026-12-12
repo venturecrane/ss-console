@@ -334,20 +334,6 @@ def _drafting(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
     t.test_a_mediation_brief_runs_pull_to_read_back(tmp, inspect.unwrap(t.pricing)(tmp))
 
 
-def _demand(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
-    import test_demand as t
-
-    inspect.unwrap(t._checker)(mp)
-    t.test_a_demand_runs_pull_to_read_back_and_files_both_deliverables(tmp, inspect.unwrap(t.pricing)(tmp))
-
-
-def _demand_estimate_hold(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
-    import test_demand as t
-
-    inspect.unwrap(t._checker)(mp)
-    t.test_the_estimate_holds_before_anything_is_paid(tmp, inspect.unwrap(t.pricing)(tmp))
-
-
 def _litigation(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
     import test_litigation_run as t
 
@@ -366,18 +352,6 @@ def _negotiation(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
     import test_negotiation_proof as t
 
     t.test_a_clean_offer_is_written_reviewed_and_proven(tmp, mp)
-
-
-def _records_with(test: str) -> Callable[[Path, pytest.MonkeyPatch, Any], list[Any]]:
-    def case(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> list[Any]:
-        import test_records_run as t
-
-        model = t.FakeFinderModel()
-        env = inspect.unwrap(t.env)(tmp, mp, model)
-        getattr(t, test)(tmp, env, model)
-        return list(model.bodies)
-
-    return case
 
 
 def _medchron(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
@@ -403,45 +377,36 @@ def _medchron_update(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
 
 
 def _run_classes() -> dict[str, list[type]]:
-    from jobs.demand.run import DemandRun
     from jobs.drafting.run import DraftingRun
     from jobs.litigation.run import LitigationRun
     from jobs.medchron.driver import Driver
     from jobs.negotiation.run import NegotiationRun
-    from jobs.records.run import RecordsRun
 
     return {
-        "demand": [DemandRun],
         "drafting": [DraftingRun],
         "litigation": [LitigationRun],
         "medchron": [Driver],
         "negotiation": [NegotiationRun],
-        "records": [RecordsRun],
     }
 
 
 #: case -> (lane, the case, whether its events are compared in order)
 CASES: dict[str, tuple[str, Callable[..., Any], bool]] = {
-    "demand": ("demand", _demand, False),
-    "demand_estimate_hold": ("demand", _demand_estimate_hold, True),
     "drafting": ("drafting", _drafting, False),
     "litigation": ("litigation", _litigation, False),
     "litigation_cap": ("litigation", _litigation_cap, False),
     "medchron": ("medchron", _medchron, False),
     "medchron_update": ("medchron", _medchron_update, False),
     "negotiation": ("negotiation", _negotiation, True),
-    "records": ("records", _records_with("test_a_whole_request_delivers_both_records_with_code_written_facts"), False),
-    "records_cap": ("records", _records_with("test_a_cap_reached_mid_read_holds_with_a_words_only_reply"), False),
 }
 
 
 def record_case(case: str, tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> list[dict[str, Any]]:
     lane, fn, ordered = CASES[case]
-    from jobs.demand.run import DemandRun
     from jobs.drafting.run import DraftingRun
 
     tape = Tape(tmp)
-    for run_class in (DemandRun, DraftingRun):
+    for run_class in (DraftingRun,):
         mp.setitem(run_class.__init__.__kwdefaults__, "today", lambda: FIXED_TODAY)
     install(mp, tape, _run_classes()[lane])
     finder = fn(tmp, mp, rq)

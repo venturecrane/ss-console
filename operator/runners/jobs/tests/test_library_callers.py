@@ -31,7 +31,6 @@ from __future__ import annotations
 import ast
 import hashlib
 import io
-import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -55,7 +54,6 @@ JOBS = "runners/jobs/jobs"
 ADAPTERS = {
     "chat_tool": (f"{CONNECTOR}/library_pick.py", "chat_base"),
     "drafting_job": (f"{JOBS}/drafting/library_pick.py", "pick_base"),
-    "demand_job": (f"{JOBS}/demand/library_pick.py", "select"),
 }
 #: A function that asks an adapter on its callers' behalf and adds to its answer
 #: (the drafting job's ``ranked`` asks ``pick_base`` and decides the order of
@@ -65,12 +63,6 @@ WRAPPERS = {(f"{JOBS}/drafting/library_pick.py", "pick_base"): [(f"{JOBS}/drafti
 CALLERS = {
     "chat_tool": [(f"{CONNECTOR}/server.py", "_render_with_format")],
     "drafting_job": [(f"{JOBS}/drafting/finish.py", "_render_unit"), (f"{JOBS}/drafting/placing.py", "_place_unit")],
-    "demand_job": [
-        (f"{JOBS}/demand/run.py", "_select_format"),
-        (f"{JOBS}/demand/run.py", "_build_deliverables"),
-        # the $0 replay of a finished job: the job's own select and render, filing nothing
-        (f"{JOBS}/demand/replay.py", "replay"),
-    ],
 }
 #: The functions that write a document's Word bytes.
 ENTRY_POINTS = {
@@ -145,8 +137,6 @@ WORD_WRITERS = {
     f"{JOBS}/drafting/briefpage.py": "edits the rendered file in place (brief page rules)",
     f"{JOBS}/drafting/response_page.py": "edits the rendered file in place (a response's page on plain paper)",
     f"{JOBS}/drafting/revise/inplace.py": "a revision, edited in the filed document itself",
-    f"{JOBS}/drafting/finisher/accept.py": "the finisher's checked edit rows, applied to the filed document itself",
-    f"{JOBS}/drafting/paper/write.py": "a paper revision, edited in the filed document itself (shadow, slice 3)",
     f"{JOBS}/firmbase/adopt.py": "makes a firm base from a firm document (setup, a later piece); files nothing",
     f"{JOBS}/library_setup/make.py": (
         "makes the firm's library file from a document the administrator chose (drops its custom XML); "
@@ -308,6 +298,11 @@ OUTSIDE = {
         "LIBRARY_SCRIPT (tested in workrunner_adapters/tests), and its write step makes the document in "
         "that base"
     ),
+    "demand_job": (
+        "the demand job runs on the firm's workspace since the seat's own demand run was removed "
+        "(2026-12-12): it reads its variant's library slot through the seat's library call "
+        "(workrunner_adapters/demand_sitting.library, tested in workrunner_adapters/tests)"
+    ),
 }
 
 
@@ -353,9 +348,6 @@ HANDS_ON = [
     (f"{JOBS}/drafting/finish.py", "_render_unit", "lay_out", "made_in.held"),
     (f"{JOBS}/drafting/finish.py", "_render_unit", "lay_out", "styles=made_in.styles"),
     (f"{JOBS}/drafting/placing.py", "_place_unit", "render", "made_in.styles"),
-    (f"{JOBS}/demand/run.py", "_build_deliverables", "render_demand", "self._reference"),
-    (f"{JOBS}/demand/run.py", "_build_deliverables", "render_demand", "example=self._example"),
-    (f"{JOBS}/demand/run.py", "_select_format", "select", "self"),
 ]
 
 
@@ -544,29 +536,6 @@ def test_a_caller_starts_from_what_the_resolver_returned(caller, accepted, spec,
     opened, record = caller(monkeypatch, tmp_path)
     assert record["resolution"]["status"] == ("resolved" if accepted else "none_accepted")
     assert started_from(opened, record) == []
-
-
-def test_the_demand_job_starts_from_what_the_resolver_returned(spec, tmp_path, monkeypatch):
-    """The demand's full run is in ``test_demand_library_pick.py``; here, the
-    reference the adapter hands the writer against the record, both answers."""
-    from demand_testkit import make_inputs
-    from jobs.demand import firm as firm_mod, library_pick
-
-    firm = firm_mod.load(make_inputs(tmp_path / "inputs"))
-    firm = firm.select("pre_suit", firm.attorney_for("Example Lawyer"))
-    data = tmp_path / "data"
-    data.mkdir()
-    (data / "facts.json").write_text(json.dumps({"responsible_attorney": "Example Lawyer"}))
-    run = SimpleNamespace(
-        firm=firm, data=data, seat=None, _is_done=lambda _s: False, _json=lambda n: json.loads((data / n).read_text())
-    )
-    for accepted in (False, True):
-        if accepted:
-            lib = MemoryLibrary()
-            lt.install(spec, lt.entry(lib, "acc-1", "demand_letter.pre_suit", _styles_file("X"), contract="prototypes"))
-            monkeypatch.setattr(library_pick, "open_store", lambda *_a: lib)
-        path = library_pick.pick_reference(run)
-        assert started_from(path.read_bytes(), lt.record(data)) == []
 
 
 def test_the_guard_fails_on_a_caller_that_substitutes_another_file(spec, tmp_path, monkeypatch):

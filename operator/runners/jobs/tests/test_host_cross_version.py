@@ -104,10 +104,7 @@ def _ticks(cell: str) -> int:
 #: of the cost (the full set runs against the merge-base in the goldens job).
 SAMPLE = {
     "medchron/delivered": 1,
-    "demand/delivered": 1,
     "note/wake_paused": 1,
-    "drafting/delivered": 1,
-    "records/delivered": 1,
 }
 
 
@@ -323,7 +320,7 @@ def test_a_host_that_reads_a_folder_differently_fails(tmp_path, monkeypatch, rea
     runs = {}
     for name, plan in (("same", [("old", NEW), ("old again", NEW)]), ("old_new", [("old", NEW), ("new", mutant)])):
         with monkeypatch.context() as mp:
-            runs[name] = _run(tmp_path, mp, "demand/delivered", plan)
+            runs[name] = _run(tmp_path, mp, "litigation/delivered", plan)
     found = _diffs(runs["same"], runs["old_new"])
     assert any(".wake_posts." in d for d in found), found
 

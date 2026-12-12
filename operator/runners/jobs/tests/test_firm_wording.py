@@ -334,25 +334,6 @@ def test_a_drafting_job_held_on_an_untrustworthy_store_carries_its_own_code(
     assert "wording rules cannot be trusted" in str(triage.next_step("drafting", firm_wording.UNUSABLE_CODE))
 
 
-def test_the_demand_lane_holds_on_an_untrustworthy_store(tmp_path, monkeypatch, _spec_store):
-    from jobs.demand.outcome import DemandHold
-    from jobs.demand.run import DemandRun
-
-    _store(_spec_store, [_rule("aaaa0002", ["demand_letter"])])
-    (_spec_store / "manifest.json").write_text("{", "utf-8")
-    _switch(tmp_path, monkeypatch, on=True)
-    with pytest.raises(DemandHold, match="^rule_store_unusable: "):
-        firm_wording.freeze_or_hold(tmp_path, firm_wording.DEMAND_KIND, {"responsible_attorney": ATTORNEY}, DemandHold)
-    src = inspect.getsource(DemandRun)
-    assert 'firm_wording.freeze_or_hold(self.data, kind, self._json("facts.json"), DemandHold, reader)' in src
-    # frozen after the variant is read and before anything is paid
-    assert (
-        src.index("self._select_format()\n        #")
-        < src.index("self._freeze_wording()")
-        < src.index("return self._paid()")
-    )
-
-
 def test_the_daemon_pages_an_untrustworthy_store_only_when_switched_on(tmp_path, monkeypatch, _spec_store):
     from jobs.proof import watch
 

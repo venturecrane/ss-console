@@ -123,41 +123,8 @@ def test_the_stock_command_writes_a_prototypes_sidecar(tmp_path):
     assert side["contract"] == "prototypes" and side["kind"] == "demand_letter.pre_suit"
 
 
-def test_the_demand_job_writes_its_demand_in_the_stocked_file(spec, tmp_path, monkeypatch, opened):
-    from test_demand_library_pick import _accept, _demand, _run
-
-    made = DM.make_prototypes(_firm_demand(), "house", IDENTITY)
-    _accept(monkeypatch, spec, made.data)
-    r, v, log, _ = _run(tmp_path / "job")
-    assert v.outcome == "delivered", (v.reason, log[-5:])
-    assert opened == [made.data]
-    demand = docx.Document(io.BytesIO(_demand(r)))
-    assert demand.sections[0].header.paragraphs[0].text == FIRM
-    body = "\n".join(p.text for p in demand.paragraphs)
-    assert "PROTO:" not in body and "Rowan Examplar was struck" not in body
-
-
 @pytest.fixture
 def spec(tmp_path):
 
     (tmp_path / "specs").mkdir()
     return tmp_path / "specs"
-
-
-@pytest.fixture
-def opened(monkeypatch, tmp_path):
-    from test_demand_library_pick import CHECKER
-
-    from jobs.drafting import firm_rules
-
-    monkeypatch.setenv("SMD_DRAFTING_GATE_CHECK", str(CHECKER))
-    monkeypatch.setenv(firm_rules.ENV_DIR, str(tmp_path / "specs"))
-    seen: list[bytes] = []
-    real = house.HouseWriter.__init__
-
-    def spy(self, reference, *a, **k):
-        seen.append(Path(reference).read_bytes())
-        real(self, reference, *a, **k)
-
-    monkeypatch.setattr(house.HouseWriter, "__init__", spy)
-    return seen

@@ -14,7 +14,6 @@ import pytest
 
 from drafting_testkit import ScriptedClient, make_inputs, make_job, seat_with, standard_docs
 from jobs_testkit import PRICING
-from jobs.__main__ import _argv_without_redo
 from jobs.drafting import nestquote
 from jobs.drafting.run import DraftingRun
 
@@ -87,18 +86,6 @@ def test_the_nested_draft_passes_the_quote_pairing_after_repair():
     quotes = [q.normalized for q in _gate().extract_quotes(fixed)]
     assert "difficulty 'even climbing the back stairs.'" in quotes
     assert "I could not lift the boxes at work anymore after that day." in quotes
-
-
-@pytest.mark.parametrize(
-    "argv,expected",
-    [
-        (["jobs", "draft", "/j", "--redo", "gate,render"], ["jobs", "draft", "/j"]),
-        (["jobs", "draft", "--redo=gate", "/j"], ["jobs", "draft", "/j"]),
-        (["jobs", "draft", "/j"], ["jobs", "draft", "/j"]),
-    ],
-)
-def test_a_fresh_process_never_reopens_finished_stages(argv, expected):
-    assert _argv_without_redo(argv) == expected
 
 
 @pytest.fixture(autouse=True)

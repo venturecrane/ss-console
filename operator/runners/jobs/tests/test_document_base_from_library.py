@@ -48,12 +48,10 @@ SITES: dict[str, str] = {
     # The stand-alone Index of Exhibits, laid in the file its response was.
     "drafting/finish.py::_alone_index": "via:drafting/finish.py::_render_unit:ranked",
     "drafting/placing.py::_place_unit": "library:pick_base",
-    "demand/run.py::_build_deliverables": "via:demand/run.py::_select_format:select",
     # Probes and rehearsals: nothing reaches a firm.
     "drafting/firm_rules.py::_probe_fails": "not_delivered:the seat's PROBE_MD format probe",
     "drafting/layout_rehearse.py::_margins_hold": "not_delivered:$0 layout rehearsal",
     "drafting/revise/rehearse.py::rehearse": "not_delivered:$0 revise rehearsal",
-    "demand/replay.py::replay": "not_delivered:$0 demand replay",
 }
 
 
@@ -136,22 +134,6 @@ def test_each_delivered_site_resolves_through_the_library() -> None:
         elif kind not in {"layer", "not_delivered"} or not rest:
             bad.append(f"{site}: unknown or unexplained kind {how!r}")
     assert not bad, bad
-
-
-def test_demand_hands_the_resolved_reference_to_the_renderer() -> None:
-    """The ``via`` site must actually pass what the resolver chose."""
-    node = _functions(JOBS / "demand/run.py")["_build_deliverables"]
-    passed = [
-        n
-        for n in ast.walk(node)
-        if isinstance(n, ast.Call)
-        and isinstance(n.func, ast.Attribute)
-        and n.func.attr == "render_demand"
-        and any(
-            isinstance(a, ast.Attribute) and a.attr == "_reference" for a in [*n.args, *(k.value for k in n.keywords)]
-        )
-    ]
-    assert passed, "demand/run.py::_build_deliverables no longer passes self._reference to render_demand"
 
 
 def test_the_guard_can_fail(tmp_path: Path, monkeypatch) -> None:

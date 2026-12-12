@@ -122,19 +122,6 @@ def _verdict_class(module: str) -> Any:
     return Verdict
 
 
-def _demand_like(module: str, job_dir: Path, **extra: Any) -> Any:
-    Verdict = _verdict_class(module)
-    s = _state(ENDING)
-    if s == "delivered":
-        files = [{"name": "Out.docx", "size": 41000, "role": module}]
-        return Verdict(
-            "delivered", stage="file", dollars=5.0, folder_id="folder-7", files=files, proof=dict(PROOF), **extra
-        )
-    if s == "held":
-        return Verdict("held", stage="render", reason="format: the layout did not hold", dollars=5.0, **extra)
-    return Verdict("failed", stage="compose", reason="unexpected: a stage failed", dollars=5.0, **extra)
-
-
 def _one_object(module: str, **delivered: Any) -> Any:
     Verdict = _verdict_class(module)
     s = _state(ENDING)
@@ -157,44 +144,6 @@ def _negotiation() -> dict[str, Any]:
             "proof": {"readback": "confirmed", "rows": 1, "review": "code_only", "review_cents": 0},
         }  # fmt: skip
     return {"verdict": "failed", "stage": "read", "cents": 500, "reason": "unexpected: a stage failed"}
-
-
-def _records(job_dir: Path) -> Any:
-    """The records verdict, and the reply facts its run leaves in ``data/``
-    (``records/run.py`` writes ``facts.json`` and the cuts; here in the shape
-    ``test_records_lane.py``'s runner writes them, since the reply composer the
-    lane runs reads them)."""
-    import hashlib
-    import json
-
-    from jobs.records.outcome import Verdict
-
-    s = _state(ENDING)
-    data = job_dir / "data"
-    (data / "cuts").mkdir(parents=True, exist_ok=True)
-    blob = b"%PDF-1.4 matrix cut " + b"x" * 5000
-    sha = hashlib.sha256(blob).hexdigest()
-    (data / "cuts" / "1-1.pdf").write_bytes(blob)
-    cut = {"n": 1, "k": 1, "file_id": "00000001-aaaa-bbbb-cccc-dddddddddddd", "pages": "1-4", "page_count": 4,
-           "sha256": sha, "size": len(blob)}  # fmt: skip
-    (data / "cuts.json").write_text(json.dumps([{**cut, "name": "Clinic records pp. 1-4.pdf", "path": "cuts/1-1.pdf"}]))
-    held = s == "held"
-    facts = {
-        "text": "Attached:\n- a", "html": "<p>Attached:</p>", "items": [],
-        "hold_reason": "per_job_cap_usd: x" if held else None,
-        "reply_text": "Attached:\n- a\n\nSMD is finishing this request." if held else "Here is what we found.\n\nAttached:\n- a",
-        "reply_html": "<p>x</p>",
-    }  # fmt: skip
-    (data / "facts.json").write_text(json.dumps(facts))
-    items = [{"n": 1, "outcome": "attached", "files": 1}]
-    if s == "delivered":
-        proof = {"readback": "confirmed", "files": [{"name": "1-1.pdf", "file_id": cut["file_id"], "size": len(blob),
-                 "sha256": sha}], "review": "code_only", "review_cents": 0, "review_model": ""}  # fmt: skip
-        return Verdict("delivered", stage="verdict", cents=500, items=items, cuts=[cut], proof=proof)
-    if held:
-        reason = "per_job_cap_usd: the run's spend reached the job's cost cap during locate; the run stopped"
-        return Verdict("held", stage="verdict", cents=500, reason=reason, items=items)
-    return Verdict("failed", stage="cut", cents=500, reason="unexpected: a stage failed")
 
 
 class _Run:
@@ -228,16 +177,6 @@ def _patch(sub: str) -> None:
         from jobs.medchron import driver
 
         driver.Driver = run_class("medchron", _medchron)
-    elif sub == "demand":
-        from jobs.demand import run
-
-        run.DemandRun = run_class("demand", lambda jd: _demand_like("demand", jd))
-    elif sub == "draft":
-        from jobs.drafting import run
-        from jobs.drafting.revise import run as revise
-
-        run.DraftingRun = run_class("drafting", lambda jd: _demand_like("drafting", jd, document_class="memo"))
-        revise.ReviseRun = run.DraftingRun
     elif sub == "litigate":
         from jobs.litigation import run
 
@@ -259,10 +198,6 @@ def _patch(sub: str) -> None:
             raise RuntimeError("a stage failed")
 
         setup_job.run_dir = run_dir
-    elif sub == "records":
-        from jobs.records import run
-
-        run.RecordsRun = run_class("records", _records)
 
 
 def main() -> int:

@@ -12,7 +12,6 @@ from typing import Any
 import docx
 import pytest
 from test_drafting_revise import VersionSeat, _plan
-from test_drafting_revise_set import world  # noqa: F401 - the pytest fixture the change-job tests use
 
 from jobs.drafting.outcome import DraftingFailed, DraftingHold
 from jobs.drafting.revise import fetch_filed, versions
@@ -147,18 +146,6 @@ def test_other_bytes_end_coded(tmp_path, blob: bytes) -> None:
         fetch_filed.word_only(tmp_path / "b.docx", "Responses.docx")
 
 
-def test_a_change_to_a_file_saved_as_doc_stops_at_revise_base_before_spend(world) -> None:
-    from test_drafting_revise_set import _three
-
-    seat = _three()
-    fid = next(iter(seat.files))
-    seat.files[fid] = [OLD_WORD]
-    v, client, _jd = _change(world, seat, "Please apply all new rules to the already prepared responses.", None)
-    assert v.outcome == "failed" and v.stage == "revise-base", (v.stage, v.reason)
-    assert v.reason.startswith("revise_base_unproven:") and "a Word 97-2003 file" in v.reason
-    assert client.calls == [] and seat.sent == []
-
-
 @pytest.mark.parametrize(
     "name, what",
     [
@@ -182,69 +169,10 @@ def test_a_docx_or_an_unnamed_extension_goes_on_to_the_download(name) -> None:
     fetch_filed.registered_word(name, "the filed draft")  # the bytes decide (word_only)
 
 
-def test_a_change_to_a_unit_registered_as_a_pdf_downloads_nothing_and_stops_at_revise_base(world) -> None:
-    from test_drafting_revise_set import _three
-
-    seat = _three()
-    fid = next(iter(seat.files))
-    seat.names[fid] = seat.names[fid][: -len(".docx")] + ".pdf"
-    seat.files[fid] = [b"%PDF-1.7 an invented filed set"]
-    fetched: list[str] = []
-    seat.on_fetch = fetched.append
-    v, client, jd = _change(world, seat, "Please apply all new rules to the already prepared responses.", None)
-    assert v.outcome == "failed" and v.stage == "revise-base", (v.stage, v.reason)
-    assert v.reason.startswith("revise_base_unproven:") and "a PDF, not a .docx" in v.reason
-    assert fid not in fetched and client.calls == [] and seat.sent == []
-    assert not any(p.read_bytes().startswith(b"%PDF") for p in jd.rglob("*.docx"))
-
-
 # ---- a firm rule no code applies yet stops a change as it stops a first draft --------------------
-def _change(world: Path, seat: Any, request: str, listed: dict | None):
-    import json
-
-    from drafting_testkit import envelope, make_inputs
-    from jobs_testkit import PRICING
-    from test_drafting_revise_set import ANSWERS, ValuesClient, _units
-
-    from jobs.drafting.revise.set_run import ReviseSetRun
-
-    jd = world / "jobs" / "01JBBBBBBBBBBBBBBBBBBBBBBB"
-    jd.mkdir(parents=True, exist_ok=True)
-    units = _units(seat)
-    env = {**envelope(job_id=jd.name, cls="discovery_response"), "request_text": request, "slug": "example",
-           "month_cents_used": 0, "allowance_remaining": 0,
-           "revise": {"prior_job_id": units[0]["prior_job_id"], "folder_id": "folder-0001", "units": units}}  # fmt: skip
-    (jd / "job.json").write_text(json.dumps(env))
-    (world / "pricing.json").write_text(json.dumps(PRICING))
-    client = ValuesClient(ANSWERS)
-    run = ReviseSetRun(jd, inputs_dir=str(make_inputs(world / "inputs", **(listed or {}))),
-                       pricing=str(world / "pricing.json"), seat_factory=lambda: seat, client=client,
-                       log=lambda m: None)  # fmt: skip
-    return run.run(), client, jd
 
 
 NO_CODE = {"rules_without_code": [{"rule_id": "wr-nodocs", "set_types": ["requests_for_production"]}]}
-
-
-def test_a_change_to_a_set_carrying_a_rule_with_no_code_stops_before_spend(world) -> None:
-    """FALSIFIER (cause 9, the change side): without the stop the production
-    responses go back changed WITHOUT the firm's rule, in silence."""
-    from test_drafting_revise_set import _three
-
-    seat = _three()
-    v, client, jd = _change(world, seat, "Please apply all new rules to the already prepared responses.", NO_CODE)
-    assert v.outcome == "failed" and v.reason.startswith("rule_uncoded:"), v.reason
-    assert "wr-nodocs on requests_for_production" in v.reason
-    assert client.calls == [] and seat.sent == []
-    assert (jd / "smd-needs.json").is_file()
-
-
-def test_a_change_to_other_sets_only_is_not_stopped_by_that_rule(world) -> None:
-    from test_drafting_revise_set import _three
-
-    seat = _three()
-    v, _client, _jd = _change(world, seat, "For the special interrogatory responses, apply the new rules.", NO_CODE)
-    assert v.outcome == "delivered", v.reason
 
 
 # ---- his plain word edits, made by code ---------------------------------------------------------
@@ -254,13 +182,22 @@ EDIT = {"kind": "replace_words", "unit": "00", "number": "2", "old": "item 2", "
 
 
 def _special(tmp_path: Path, answers: dict[str, str] | None = None):
-    from test_drafting_revise_set import response_doc
-
+    """A filed special interrogatory response set (three requests), read as the paper reader reads it."""
     from jobs.drafting.paper import target as rs
     from jobs.drafting.revise import prior
 
+    d = docx.Document()
+    d.add_paragraph("SUPERIOR COURT OF THE STATE OF EXAMPLE")
+    d.add_paragraph("PLAINTIFF'S RESPONSES TO SPECIAL INTERROGATORIES, SET ONE")
+    for n in ("1", "2", "3"):
+        d.add_paragraph().add_run(f"SPECIAL INTERROGATORY NO. {n}:").bold = True
+        d.add_paragraph(f"Identify every document about item {n}.")
+        d.add_paragraph().add_run(f"RESPONSE TO SPECIAL INTERROGATORY NO. {n}:").bold = True
+        d.add_paragraph((answers or {}).get(n, f"Responding party answers item {n}. No documents exist."))
+    d.add_paragraph("DATED: December 1, 2026")
+    d.add_paragraph("By: Example Lawyer, attorney for Plaintiff")
     p = tmp_path / "filed.docx"
-    p.write_bytes(response_doc("special", answers))
+    d.save(str(p))
     return rs.read(prior.docx_to_md(p), "special_interrogatories")
 
 

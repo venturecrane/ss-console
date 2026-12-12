@@ -1,8 +1,8 @@
 """The demand job's verdict and the exceptions that decide it.
 
-Split from ``run.py`` at the module-size ceiling (2026-10-13, when the
-verdict gained its ``proof`` block); ``run.py`` re-exports every name, so
-``from jobs.demand.run import DemandHold`` keeps working.
+Split from the old demand run at the module-size ceiling (2026-10-13, when
+the verdict gained its ``proof`` block); the firm's workspace route reads it
+(``workspace_layout``).
 """
 
 from __future__ import annotations

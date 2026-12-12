@@ -352,7 +352,7 @@ def test_stocking_an_untyped_example_of_a_kind_with_no_set_types_is_made():
     assert made is not None and made.set_type is None
 
 
-# A demand's example is its variant's own since 2026-12-09 (test_demand_firm_example_format.py); a
+# A demand's example is its variant's own since 2026-12-09; a
 # demand with no variant, or a plain letter, still takes none.
 @pytest.mark.parametrize("kind", ["letter", "demand_letter"])
 def test_stocking_refuses_an_example_of_a_kind_nothing_drafts_from(kind, tmp_path, monkeypatch):

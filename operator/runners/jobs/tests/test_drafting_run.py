@@ -134,19 +134,6 @@ def test_the_verdict_is_the_lanes_contract(tmp_path, pricing):
     assert set(d) >= {"outcome", "stage", "reason", "dollars", "folder_id", "files", "caption_discrepancies", "markers"}
 
 
-def test_the_cli_draft_command_writes_the_verdict(tmp_path, pricing, monkeypatch, capsys):
-    from jobs import __main__ as cli
-
-    monkeypatch.setattr(run_mod.DraftingRun, "run", lambda self: run_mod.Verdict("failed", stage="pull", reason="x"))
-    make_inputs(tmp_path / "inputs")
-    jd = make_job(tmp_path / "job")
-    code = cli.main(
-        ["draft", str(jd), "--inputs", str(tmp_path / "inputs"), "--pricing", str(pricing), "--redo", "pull"]
-    )
-    assert code == 1
-    assert json.loads((jd / "verdict.json").read_text())[0]["outcome"] == "failed"
-
-
 DISCOVERY_DRAFT = """| | |
 | --- | --- |
 | PROPOUNDING PARTY: | GAMMA EXAMPLE |

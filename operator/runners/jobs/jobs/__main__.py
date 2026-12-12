@@ -48,98 +48,6 @@ def _cmd_run(args: argparse.Namespace) -> int:
     return _exit_code(outcomes)
 
 
-def _cmd_demand(args: argparse.Namespace) -> int:
-    """One demand job (``demand/run.py``). Same verdict contract as ``run``:
-    the JSON list goes to verdict.json and stdout, progress to stderr."""
-    import json
-
-    from .demand import firm as demand_firm, job as demand_job
-    from .demand.run import DemandRun
-
-    try:
-        r = DemandRun(
-            Path(args.job_dir), inputs_dir=args.inputs, pricing=args.pricing, log=lambda m: print(m, file=sys.stderr)
-        )
-    except (demand_firm.DemandConfigError, demand_job.DemandJobError) as exc:
-        print(f"jobs: {exc}", file=sys.stderr)
-        return 2
-    v = r.run()
-    payload = json.dumps(v.to_list())
-    verdict_mod.write(Path(args.job_dir), payload)
-    print(payload)
-    return {"delivered": 0, "held": 3, "failed": 1}.get(v.outcome, 1)
-
-
-def _argv_without_redo(argv: list[str]) -> list[str]:
-    """``argv`` with ``--redo`` and its value removed: the stages it reopened
-    are already reopened in the job's state, and reopening them again in the
-    fresh process would redo finished (paid) work."""
-    out: list[str] = []
-    skip = False
-    for a in argv:
-        if skip:
-            skip = False
-        elif a == "--redo":
-            skip = True
-        elif not a.startswith("--redo="):
-            out.append(a)
-    return out
-
-
-def _reexec_without_redo() -> None:
-    """Replace this process with a fresh run of the same command (same pid, so
-    the daemon's child bookkeeping and stdout verdict are unchanged)."""
-    import os
-
-    argv = _argv_without_redo(sys.argv)
-    # `python -m jobs` puts this file's path in argv[0]; run it as a module
-    # again, or its relative imports break. The installed `jobs` script runs
-    # as itself.
-    head = ["-m", "jobs"] if argv[0].endswith("__main__.py") else [argv[0]]
-    sys.stdout.flush()
-    sys.stderr.flush()
-    # nosemgrep: python.lang.security.audit.dangerous-os-exec-tainted-env-args.dangerous-os-exec-tainted-env-args - re-runs this process with its own argv (the daemon's fixed `jobs draft <job_dir>` line) minus --redo; no input reaches it
-    os.execv(sys.executable, [sys.executable, *head, *argv[1:]])
-
-
-def _cmd_draft(args: argparse.Namespace) -> int:
-    """One drafting job (``drafting/run.py``). Same verdict contract as
-    ``demand``: the JSON list goes to verdict.json and stdout, progress to
-    stderr. ``--redo`` (a resume request's stages) reopens those stages."""
-    import json
-
-    from .drafting import firm as drafting_firm, job as drafting_job
-    from .drafting.revise.propounded_run import runner_for
-
-    try:
-        # A revision of a filed brief (the broker put ``revise`` on the
-        # envelope from its job store) never reads the matter file; one of
-        # every filed response of a request carries ``units`` (set_run.py),
-        # and of every filed propounded set, ``units`` on a discovery_set
-        # (propounded_run.py).
-        job = drafting_job.load(Path(args.job_dir))
-        runner = runner_for(job.revise, job.document_class)
-        r = runner(
-            Path(args.job_dir),
-            inputs_dir=args.inputs,
-            pricing=args.pricing,
-            log=lambda m: print(m, file=sys.stderr),
-            reexec=_reexec_without_redo,
-        )
-    except (drafting_firm.DraftingConfigError, drafting_job.DraftingJobError) as exc:
-        print(f"jobs: {exc}", file=sys.stderr)
-        return 2
-    for stage in (x.strip() for x in (args.redo or "").split(",") if x.strip()):
-        st = r._state()
-        if st.pop(stage, None) is not None:
-            r._put(stage, {"status": "reopened"})
-    v = r.run()
-    payload = json.dumps(v.to_list())
-    verdict_mod.write(Path(args.job_dir), payload)
-    print(payload)
-    return {"delivered": 0, "held": 3, "failed": 1}.get(v.outcome, 1)
-
-
 def _report_of(job_dir: Path) -> str:
     """The litigation job's ``report`` as its job file names it (``status``
     when absent or unreadable: the status run then refuses the file itself)."""
@@ -414,10 +322,8 @@ def _add_negotiate_correct_summary(sub: "argparse._SubParsersAction[argparse.Arg
 def _add_tools(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     """The commands SMD runs by hand on a seat, beside the lanes' own."""
     from . import lane_proof_cli, rewake
-    from .demand import replay as demand_replay
 
     _add_negotiate_dry_run(sub)
-    demand_replay.add(sub)
     _add_negotiate_correct_summary(sub)
     lane_proof_cli.add(sub)
     rewake.add(sub)
@@ -506,12 +412,12 @@ def _cmd_explain_date(args: argparse.Namespace) -> int:
 
 
 def _dispatch(args: argparse.Namespace) -> int:
-    """Run the chosen command. A job run (``run``, ``draft``) watches for the
+    """Run the chosen command. A job run (``run``) watches for the
     daemon's Machine-stop checkpoint (``stop_request.py``) and exits 76 at it,
     writing no verdict, so the job stays claimed and the next boot resumes it."""
-    if args.cmd in ("run", "draft") and not getattr(args, "dry_run", False):
+    if args.cmd == "run" and not getattr(args, "dry_run", False):
         stop_request.arm(args.job_dir)
-    elif args.cmd in ("demand", "negotiate", "litigate"):
+    elif args.cmd in ("negotiate", "litigate"):
         # No Machine-stop checkpoint in these runners (a seat restart drains
         # them as before); SMD's job stop still lands at their next model call.
         stop_request.arm_smd(args.job_dir)
@@ -624,26 +530,13 @@ def _tree() -> tuple[argparse.ArgumentParser, "argparse._SubParsersAction[argpar
     rh.add_argument("--pricing", default=None)
     rh.add_argument("--json", action="store_true")
     rh.set_defaults(fn=_cmd_rehearse)
-    dm = sub.add_parser("demand", help="run one demand job (gap audit + draft demand) from pull to read-back")
-    dm.add_argument("job_dir")
-    dm.add_argument("--inputs", default=None, help="the demand firm-inputs dir (default: JOBS_DEMAND_INPUTS)")
-    dm.add_argument("--pricing", default=None)
-    dm.set_defaults(fn=_cmd_demand)
-    dr = sub.add_parser("draft", help="run one drafting job (one document of one class) from pull to read-back")
-    dr.add_argument("job_dir")
-    dr.add_argument("--inputs", default=None, help="the drafting firm-inputs dir (default: JOBS_DRAFTING_INPUTS)")
-    dr.add_argument("--pricing", default=None)
-    dr.add_argument("--redo", default="", help="comma-separated stages to reopen (a resume request)")
-    dr.set_defaults(fn=_cmd_draft)
     _add_litigate(sub)
-    from .records.cli import add_parser as _records_parser
 
     # Built when run (``_cmd_later``): their parsers import the drafting lane's modules.
     for name, (help_, _module) in _LAZY.items():
         lazy = sub.add_parser(name, help=help_, **_LATER)
         lazy.add_argument("rest", nargs=argparse.REMAINDER)
         lazy.set_defaults(fn=_cmd_later)
-    _records_parser(sub)
     ng = sub.add_parser("negotiate", help="run one negotiation-watch job: new offer documents to Negotiation Details")
     ng.add_argument("job_dir")
     ng.add_argument("--pricing", default=None)
