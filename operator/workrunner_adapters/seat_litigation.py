@@ -29,13 +29,13 @@ from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answe
 MARKER_MOST = 40
 LITIGATION = Lane(
     module="jobs.litigation.workspace_job",
-    verbs=(*TAKE_VERBS, "inputs", "allowance", "deliver"),
+    verbs=(*TAKE_VERBS, "inputs", "allowance", "deliver", "textcache", "state"),
     marker=re.compile(rf"\A[a-z][a-z0-9_]{{0,{MARKER_MOST - 1}}}\Z"),
     queue="LITIGATION_QUEUE",
     job_dir="{JOBS_RUN}/litigation-jobs/{job}/envelope.json",
 )
 #: The litigation ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
-LITIGATION_READS = frozenset({"litigation_envelope", "litigation_inputs", "litigation_textcache"})
+LITIGATION_READS = frozenset({"litigation_envelope", "litigation_inputs", "litigation_textcache", "litigation_state"})
 #: The longest the store of paid text may take to come over (once per workspace).
 TEXTCACHE_TIMEOUT_S = 3600
 
@@ -74,6 +74,14 @@ class LitigationOps(TakeOps):
         got = answer_of(done)
         if done.returncode != DONE or not got.get("ok"):
             return {"ok": False, "error": f"allowance_{got.get('error') or done.returncode}"}
+        return got
+
+    def op_litigation_state(self, job: str = "seed") -> dict[str, Any]:
+        """The lane's state, every file and its count (read only; ``seed``: no job, the workspace's seed)."""
+        done = self._root(take_argv(self.layout, LITIGATION, "state", job))  # type: ignore[attr-defined]
+        got = answer_of(done)
+        if done.returncode != DONE or not got.get("ok"):
+            return {"ok": False, "error": f"state_{got.get('error') or done.returncode}"}
         return got
 
     def op_litigation_textcache(self, job: str, dest: str) -> dict[str, Any]:

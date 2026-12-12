@@ -7,7 +7,8 @@
     python -m jobs.litigation.workspace_job inputs <job_id> --by workrunner [--with-state]   (read only)
     python -m jobs.litigation.workspace_job allowance <job_id> --by workrunner
     python -m jobs.litigation.workspace_job deliver <job_id> <verdict.json> --by workrunner
-    python -m jobs.litigation.workspace_job textcache <job_id> --by workrunner > store.tar.gz   (read only)
+    python -m jobs.litigation.workspace_job textcache <job_id|seed> --by workrunner > store.tar.gz   (read only)
+    python -m jobs.litigation.workspace_job state <job_id|seed> --by workrunner                (read only)
 
 Root only, on the seat, with the jobs venv's python. Each prints one JSON line and exits 0 (done), 4
 (already so: an idempotent repeat, nothing written), 2 (refused, nothing written) or 3 (a write failed
@@ -59,6 +60,11 @@ MARKER_MAX = 40
 #: The most bytes ``inputs`` sends of the firm's settings, and of the lane's state: more is refused, never cut.
 SETTINGS_MOST = 16 * 1024 * 1024
 STATE_MOST = 256 * 1024 * 1024
+#: The job id of a lane-wide read with no job (``state``, ``textcache``): the workspace's seed before its first list.
+SEED = "seed"
+#: The verbs this lane answers beside every lane's take (``workspace_take.VERBS``); the workspace binds the same set
+#: (workrunner_adapters/seat_litigation.py ``LITIGATION``), and a test holds them equal.
+EXTRA_VERBS = ("inputs", "allowance", "deliver", "textcache", "state")
 #: The child's exit code for each verdict (``jobs/__main__.py`` ``_cmd_litigate``), as the lane reports it.
 EXIT = {"delivered": 0, "held": 1, "failed": 2}
 
@@ -146,17 +152,40 @@ def inputs(d: Any, job_id: str, *, by: str, with_state: bool = False) -> dict[st
         "allowance": allowance,
     }
     if with_state:
-        out["state"] = files_of(Path(d.state_dir or ""), STATE_MOST, "litigation state") if d.state_dir else {}
+        out["state"] = _state_files(d)
+        out["state_count"] = len(out["state"])  # what the workspace must lay before it runs from it
     return out
+
+
+def _lane_read(d: Any, job_id: str, by: str) -> None:
+    """A lane-wide read (the lane's state, its store of paid text) is for the workspace's own take, or with
+    ``SEED`` for no job at all: the workspace laying both before its first list (litigation_sitting ``seed``).
+    Read only either way. Raises Refused."""
+    if job_id == SEED:
+        if by != wt.PREFIX:
+            raise Refused(f"the no-job read is the firm's workspace's ({wt.PREFIX}) only")
+        return
+    _taken(d, job_id, by)
+
+
+def _state_files(d: Any) -> dict[str, str]:
+    return files_of(Path(d.state_dir or ""), STATE_MOST, "litigation state") if d.state_dir else {}
+
+
+def state(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
+    """The lane's state (each matter's last delivered values), every file, and how many: read only."""
+    _lane_read(d, job_id, by)
+    files = _state_files(d)
+    return {"ok": True, "state": files, "state_count": len(files)}
 
 
 def textcache(d: Any, job_id: str, *, by: str, out: Any) -> int:
     """The lane's store of paid text (``textcache.cache_dir``, as the lane runs it) written to ``out`` as one
     gzipped tar, so the workspace's first jobs do not pay again to read what the firm already paid for. Read
-    only; the workspace's own take only. Returns the number of files sent. Raises Refused."""
+    only; the workspace's own take, or ``SEED``. Returns the number of files sent. Raises Refused."""
     import tarfile
 
-    _taken(d, job_id, by)
+    _lane_read(d, job_id, by)
     root = Path(d.textcache_dir or "")
     n = 0
     with tarfile.open(fileobj=out, mode="w|gz") as tar:
@@ -207,7 +236,7 @@ def main(argv: list[str] | None = None) -> int:
     ap, verbs = wt.parser(
         "jobs.litigation.workspace_job",
         (__doc__ or "").split("\n\n")[0],
-        ("inputs", "allowance", "deliver", "textcache"),
+        EXTRA_VERBS,
     )
     verbs["inputs"].add_argument("--with-state", action="store_true")
     verbs["deliver"].add_argument("verdict")
@@ -230,6 +259,7 @@ def main(argv: list[str] | None = None) -> int:
         **wt.acts(a, BINDING),
         "inputs": lambda d: inputs(d, a.job_id, by=by, with_state=bool(getattr(a, "with_state", False))),
         "allowance": lambda d: allowance(d, a.job_id, by=by),
+        "state": lambda d: state(d, a.job_id, by=by),
         "deliver": lambda d: deliver(d, a.job_id, getattr(a, "verdict", ""), by=by),
     }
     wt.daemon_env(BINDING)
@@ -242,12 +272,14 @@ __all__ = [
     "BINDING",
     "DONE",
     "EXIT",
+    "EXTRA_VERBS",
     "MARKER_MAX",
     "PARTWAY",
     "PREFIX",
     "REFUSED",
     "Refused",
     "STATE",
+    "SEED",
     "WAITING",
     "allowance",
     "build",
@@ -258,6 +290,7 @@ __all__ = [
     "main",
     "progress",
     "release",
+    "state",
     "take",
     "textcache",
 ]
