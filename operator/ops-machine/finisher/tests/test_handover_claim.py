@@ -163,3 +163,34 @@ def test_a_recipe_job_waits_for_a_live_hand_over_and_recipe_jobs_still_run_besid
         "documents",
         ROW,
     ]
+
+
+def _drafting_kinds() -> list[str]:
+    """Every drafting class the seat runs a job for (``workrunner_adapters/seat_job.py`` ``KIND_OF``), read from
+    its source so a class added there and not to the claim's documents group fails here."""
+    import ast
+
+    src = Path(__file__).resolve().parents[3] / "workrunner_adapters" / "seat_job.py"
+    tree = ast.parse(src.read_text(encoding="utf-8"))
+    node = next(
+        n
+        for n in tree.body
+        if isinstance(n, (ast.Assign, ast.AnnAssign))
+        and getattr(n.targets[0] if isinstance(n, ast.Assign) else n.target, "id", "") == "KIND_OF"
+    )
+    assert node.value is not None
+    return list(ast.literal_eval(node.value))
+
+
+def test_every_drafting_kind_and_its_revision_holds_a_hand_over(tmp_path: Path) -> None:
+    """FALSIFIER: a drafting class missing from DOCUMENTS (a kind only a job makes, pleadings_chart or
+    osc_response, as #4555 left it) runs beside a hand-over on the same matter and the same accounts."""
+    kinds = _drafting_kinds()
+    assert {"memo", "pleadings_chart", "osc_response"} <= set(kinds)
+    t = 1_000_000
+    for i, kind in enumerate(k for c in kinds for k in (c, f"revise_{c}")):
+        home = tmp_path / str(i)
+        home.mkdir()
+        assert _claim(home, "start", RECIPE, kind, "workrunner", now=t).split()[0] == "STARTED", kind
+        got = _claim(home, "start", ROW, "as_asked", "workrunner", now=t + 1).split()
+        assert got == ["WAIT", ROW, "documents", RECIPE], kind

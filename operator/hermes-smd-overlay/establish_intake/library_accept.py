@@ -124,8 +124,9 @@ EXAMPLE_SET_TYPES: dict[str, tuple[str, ...]] = {
         "requests_for_admission",
     ),
 }
-#: The kinds a job reads examples for, the drafting lane's and the chronology
-#: job's (``jobs/library_setup/stock.EXAMPLE_KINDS``, pinned by the same test):
+#: The kinds a job reads examples for: every kind the registry says a job makes
+#: (``contracts/document-kinds.yaml``; ``jobs/library_setup/stock.EXAMPLE_KINDS``,
+#: both pinned to it by ``tests/document-kinds-registry.test.ts``):
 #: an example of any other kind, a demand's say, would sit in the library and
 #: never be read.
 EXAMPLE_KINDS = (
@@ -134,6 +135,8 @@ EXAMPLE_KINDS = (
     "discovery_response",
     "memo",
     "depo_outline",
+    "pleadings_chart",
+    "osc_response",
     "medical_chronology",
     # a demand's example is its variant's own (``jobs/demand/library_pick.pick_example``)
     "demand_letter.pre_suit",
