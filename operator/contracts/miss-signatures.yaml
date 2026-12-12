@@ -95,6 +95,7 @@ codes:
       revise_scope_unclear,
       revise_set_unsupported,
       revise_unchanged,
+      revise_unchecked,
       roster_unreadable,
       rule_changed,
       rule_left,
