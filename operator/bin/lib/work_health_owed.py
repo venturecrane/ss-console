@@ -183,8 +183,9 @@ _TODO = {
     ),
     "ops_request": (
         "Decide it: reply to its card (subject carries the [ops] tag) with done or no, and the firm is told "
-        "your answer. It closes by itself when that answer is recorded, or when work delivered in its thread "
-        "answers it; close it in work-health-closed.yaml (job: {owed}) only if it was answered another way."
+        "your answer. It closes by itself when that answer is recorded, or when SMD's note in its thread "
+        "answers it. If work delivered for the firm already answered it, close it in work-health-closed.yaml "
+        "(job: {owed}) and send the firm nothing."
     ),
     "reply_not_fulfilled": (
         "Do what they asked and answer in that thread through the SMD note lane, then close it in "
@@ -230,7 +231,9 @@ def owed_refs(open_owed: Optional[dict]) -> frozenset[str]:
     return frozenset(
         str(r.get("request_ref"))
         for r in rows
-        if isinstance(r, dict) and r.get("request_ref") and str(r.get("kind") or "") not in INTERNAL_KINDS
+        if isinstance(r, dict)
+        and r.get("request_ref")
+        and str(r.get("kind") or "") not in INTERNAL_KINDS | {"ops_request"}
     )
 
 

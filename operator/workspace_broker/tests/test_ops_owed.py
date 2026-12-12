@@ -4,9 +4,9 @@ The shapes come from two real asks on one seat, rebuilt with invented values:
 an ask answered nine minutes later by a note SMD sent in reply to the very email
 that asked, and an ask that was a follow-up email in the thread of a chronology
 job delivered two days later (the job recorded the earlier email by its RFC
-Message-ID, the ask the later email by its Graph id). Both went on to a "nobody
-at SMD answered" letter. The tests here are on variations of those shapes, not
-on their values. All values are synthetic.
+Message-ID, the ask the later email by its Graph id). One got a false "nobody at
+SMD answered" letter; the other had to be closed by hand to stop it. The tests
+are on variations of those shapes, not on their values. All values are synthetic.
 """
 
 from __future__ import annotations
@@ -36,14 +36,17 @@ OTHER_GRAPH_ID = "AAMkADQ0ZmI1ZTRhLTEyMzQtTEST-unrelated-mail=="
 EARLIER_RFC = "CA+earlier.request.7781@mail.firm.example"
 THREAD = "AAQkADQ0-thread-of-the-job"
 OTHER_THREAD = "AAQkADQ0-some-other-thread"
+BOTH = {ASK_GRAPH_ID: frozenset({THREAD}), f"<{EARLIER_RFC}>": frozenset({THREAD})}
 
 
 @pytest.fixture(autouse=True)
 def _fresh_thread_cache():
     """Conversation ids are kept for the broker's life; each test is its own mailbox."""
     ops_owed._CACHE.clear()
+    ops_owed._MISSES.clear()
     yield
     ops_owed._CACHE.clear()
+    ops_owed._MISSES.clear()
 
 
 def _broker(tmp_path: Path) -> Broker:
@@ -88,28 +91,26 @@ def _iso(epoch: float) -> str:
     return ops_owed._iso(epoch)
 
 
-def _note(broker: Broker, request_ref: str, at: float) -> None:
+def _note(broker: Broker, request_ref: str, at: float, note_id: str = "01NOTEJOB0000000000000001") -> None:
     conn = sqlite3.connect(broker.db_path)  # type: ignore[attr-defined]
     try:
         conn.execute(
             "INSERT INTO note_jobs (id, created_at, requester, request_ref, text, text_digest, approved_by, "
             "recorded_by, state, reply_sent_at) VALUES (?,?,?,?,?,?,?,?, 'delivered', ?)",
-            ("01NOTEJOB0000000000000001", _iso(at), REQUESTER, request_ref, "t", "d1", SMD, SMD, _iso(at)),
+            (note_id, _iso(at), REQUESTER, request_ref, "t", note_id, SMD, SMD, _iso(at)),
         )
         conn.commit()
     finally:
         conn.close()
 
 
-def _job(
-    broker: Broker, request_ref: str, at: float, state: str = "delivered", job_id: str = "01JOB00000000000000000001"
-):
+def _job(broker: Broker, request_ref: str, at: float) -> None:
     conn = sqlite3.connect(broker.db_path)  # type: ignore[attr-defined]
     try:
         conn.execute(
             "INSERT INTO medchron_jobs (id, created_at, updated_at, state, matter_id, matter_number, request_ref, "
-            "envelope_digest) VALUES (?, ?, ?, ?, 'm-1', '0000-TEST', ?, 'e')",
-            (job_id, _iso(at - 86400), _iso(at), state, request_ref),
+            "envelope_digest) VALUES ('01JOB00000000000000000001', ?, ?, 'delivered', 'm-1', '0000-TEST', ?, 'e')",
+            (_iso(at - 86400), _iso(at), request_ref),
         )
         conn.commit()
     finally:
@@ -148,10 +149,18 @@ def _thread_pass(broker: Broker, threads) -> dict[str, int]:
     return ops_owed.reconcile(pending._db_path, broker.ledger.append, pending.close_ops_by_smd, threads)
 
 
-# --- 1. answered is closed ------------------------------------------------------------------------
+def _resolve(broker: Broker, pid: str, outcome: str) -> dict:
+    return broker.handle(
+        {"action": "ops_resolve", "proposal_id": pid, "outcome": outcome, "resolved_by": SMD, "source_ref": "r-1"},
+        peer_pid=9999,
+        peer_uid=AGENT_UID,
+    )
 
 
-def test_a_note_in_reply_to_the_asking_email_closes_it_with_no_letter(tmp_path, monkeypatch):
+# --- 1. SMD's note closes it; nothing else does ---------------------------------------------------
+
+
+def test_a_note_in_reply_to_the_asking_email_closes_it_with_no_letter(tmp_path):
     broker = _broker(tmp_path)
     pid = _ask(broker)
     _note(broker, ASK_GRAPH_ID, time.time() + 5)
@@ -160,7 +169,7 @@ def test_a_note_in_reply_to_the_asking_email_closes_it_with_no_letter(tmp_path, 
 
     row = _row(broker, pid)
     assert row["smd_closed_at"] is not None and row["lapse_notified_at"] is not None
-    assert "note_jobs" in (row["outcome_reason"] or "")
+    assert "note" in (row["outcome_reason"] or "")
     assert broker.establishment.pending.unreported_outcomes_for(None) == []
     assert _owed(broker) == []
 
@@ -182,14 +191,13 @@ def test_an_already_open_request_is_closed_at_its_next_check(tmp_path):
     assert len(_owed(broker, open_only=False)) == 1
 
 
-def test_a_follow_up_in_the_thread_of_a_delivered_job_closes_across_id_kinds(tmp_path):
-    """The ask is a later email, by Graph id; the job was started from the
-    earlier email, by RFC Message-ID; one conversation holds both. The job is
-    delivered after the ask."""
+def test_a_note_in_the_asks_thread_closes_it_across_id_kinds(tmp_path):
+    """SMD's note answered the earlier email of the thread (an RFC Message-ID);
+    the ask is the later email (a Graph id). One conversation holds both."""
     broker = _broker(tmp_path)
     pid = _ask(broker)
-    _job(broker, EARLIER_RFC, time.time() + 60)
-    look = _threads({ASK_GRAPH_ID: frozenset({THREAD}), f"<{EARLIER_RFC}>": frozenset({THREAD})})
+    _note(broker, EARLIER_RFC, time.time() + 60)
+    look = _threads(BOTH)
 
     counts = _thread_pass(broker, look)
 
@@ -198,10 +206,51 @@ def test_a_follow_up_in_the_thread_of_a_delivered_job_closes_across_id_kinds(tmp
     assert f"<{EARLIER_RFC}>" in look.calls  # the RFC id was bracketed for the lookup
 
 
+def test_the_same_email_matches_across_bracket_forms_without_the_mailbox(tmp_path):
+    broker = _broker(tmp_path)
+    rfc = "CAasking.email.4410@mail.firm.example"
+    got = broker.handle(
+        {
+            "action": "ops_propose",
+            "text": "Go past the allowance.",
+            "instructed_by": REQUESTER,
+            "source_ref": rfc,
+            "origin": {"kind": "agentmail_message", "message_id": f"<{rfc}>"},
+        },
+        peer_pid=9999,
+        peer_uid=AGENT_UID,
+    )
+    assert got["ok"] is True, got
+    _note(broker, rfc, time.time() + 5)
+
+    broker.establishment.sweep()
+
+    assert _row(broker, got["proposal_id"])["smd_closed_at"] is not None
+
+
+@pytest.mark.parametrize("same_email", [True, False])
+def test_a_delivered_job_never_closes_it(tmp_path, same_email):
+    """Both reviews of the first build: an email asking for a draft AND for
+    something only SMD decides, or a revision delivered later in the thread, is
+    not SMD's decision. The ask stays open and owed, and SMD's later answer
+    still lands."""
+    broker = _broker(tmp_path)
+    pid = _ask(broker)
+    _job(broker, ASK_GRAPH_ID if same_email else EARLIER_RFC, time.time() + 60)
+
+    _thread_pass(broker, _threads(BOTH))
+    broker.establishment.sweep()
+
+    assert _row(broker, pid)["smd_closed_at"] is None
+    assert len(_owed(broker)) == 1
+    _resolve(broker, pid, "done")
+    assert _row(broker, pid)["consumed_at"] is not None
+
+
 def test_without_the_mailbox_a_thread_link_is_not_guessed(tmp_path):
     broker = _broker(tmp_path)
     pid = _ask(broker)
-    _job(broker, EARLIER_RFC, time.time() + 60)
+    _note(broker, EARLIER_RFC, time.time() + 60)
 
     broker.establishment.sweep()  # the frequent sweep: no mailbox in hand
 
@@ -209,34 +258,24 @@ def test_without_the_mailbox_a_thread_link_is_not_guessed(tmp_path):
     assert len(_owed(broker)) == 1
 
 
-def test_a_delivered_job_in_another_thread_does_not_close_it(tmp_path):
+def test_a_note_in_another_thread_does_not_close_it(tmp_path):
     broker = _broker(tmp_path)
     pid = _ask(broker)
-    _job(broker, EARLIER_RFC, time.time() + 60)
+    _note(broker, EARLIER_RFC, time.time() + 60)
     look = _threads({ASK_GRAPH_ID: frozenset({THREAD}), f"<{EARLIER_RFC}>": frozenset({OTHER_THREAD})})
 
     assert _thread_pass(broker, look)["answered"] == 0
     assert _row(broker, pid)["smd_closed_at"] is None
 
 
-def test_a_job_delivered_before_the_ask_does_not_close_it(tmp_path):
-    """The ask came after that delivery, so the delivery cannot be its answer."""
+def test_a_note_sent_before_the_ask_does_not_close_it(tmp_path):
+    """The ask came after that note, so the note cannot be its answer."""
     broker = _broker(tmp_path)
     pid = _ask(broker)
-    _job(broker, EARLIER_RFC, time.time() - 3600)
-    look = _threads({ASK_GRAPH_ID: frozenset({THREAD}), f"<{EARLIER_RFC}>": frozenset({THREAD})})
+    _note(broker, ASK_GRAPH_ID, time.time() - 3600)
 
-    assert _thread_pass(broker, look)["answered"] == 0
-    assert _row(broker, pid)["smd_closed_at"] is None
-
-
-def test_a_job_in_the_thread_that_is_not_delivered_does_not_close_it(tmp_path):
-    broker = _broker(tmp_path)
-    pid = _ask(broker)
-    _job(broker, EARLIER_RFC, time.time() + 60, state="running")
-    look = _threads({ASK_GRAPH_ID: frozenset({THREAD}), f"<{EARLIER_RFC}>": frozenset({THREAD})})
-
-    assert _thread_pass(broker, look)["answered"] == 0
+    broker.establishment.sweep()
+    assert _thread_pass(broker, _threads(BOTH))["answered"] == 0
     assert _row(broker, pid)["smd_closed_at"] is None
 
 
@@ -250,21 +289,37 @@ def test_a_note_to_a_different_email_does_not_close_it(tmp_path):
     assert _row(broker, pid)["smd_closed_at"] is None
 
 
+def test_a_new_message_note_does_not_stop_the_thread_match(tmp_path):
+    """A scheduled note's ref names no email (``new:<key>``): it is never sent
+    to the mailbox, and the real note after it still closes the ask."""
+    broker = _broker(tmp_path)
+    pid = _ask(broker)
+    _note(broker, "new:0f3a9c", time.time() + 30, note_id="01NOTEJOB00000000000000NEW")
+    _note(broker, EARLIER_RFC, time.time() + 60)
+
+    def look(ref: str) -> frozenset[str]:
+        if ":" in ref:
+            raise ValueError("a mailbox path segment cannot carry ':'")
+        return BOTH.get(ref, frozenset())
+
+    assert _thread_pass(broker, look)["answered"] == 1
+    assert _row(broker, pid)["smd_closed_at"] is not None
+
+
 def test_a_mailbox_that_cannot_be_read_leaves_it_open_and_retries(tmp_path):
     broker = _broker(tmp_path)
     pid = _ask(broker)
-    _job(broker, EARLIER_RFC, time.time() + 60)
+    _note(broker, EARLIER_RFC, time.time() + 60)
 
     def broken(_ref: str) -> frozenset[str]:
         raise OSError("mailbox unreachable")
 
     assert _thread_pass(broker, broken)["answered"] == 0
     assert _row(broker, pid)["smd_closed_at"] is None
-    look = _threads({ASK_GRAPH_ID: frozenset({THREAD}), f"<{EARLIER_RFC}>": frozenset({THREAD})})
-    assert _thread_pass(broker, look)["answered"] == 1
+    assert _thread_pass(broker, _threads(BOTH))["answered"] == 1
 
 
-# --- 2. undecided is owed, and never lapses into a letter ------------------------------------------
+# --- 2. undecided is owed once, and never lapses into a letter --------------------------------------
 
 
 def test_an_undecided_request_is_owed_once_and_pages_smd(tmp_path):
@@ -287,6 +342,51 @@ def test_an_undecided_request_is_owed_once_and_pages_smd(tmp_path):
     finally:
         conn.close()
     assert [p["kind"] for p in pages if p.get("code") == smd_owed.CODE] == [ops_owed.KIND]
+
+
+def test_two_passes_at_once_page_once(tmp_path):
+    """The broker is threaded and several daemons tick together: a pass that
+    finds one running does nothing, and the running one pages once."""
+    broker = _broker(tmp_path)
+    _ask(broker)
+    pending = broker.establishment.pending
+    inner: list[dict[str, int]] = []
+
+    def slow_lookup(ref: str) -> frozenset[str]:
+        inner.append(ops_owed.reconcile(pending._db_path, broker.ledger.append, pending.close_ops_by_smd))
+        return frozenset()
+
+    _note(broker, EARLIER_RFC, time.time() + 60)
+    _thread_pass(broker, slow_lookup)
+
+    assert inner and all(c == {"answered": 0, "owed": 0, "owed_closed": 0} for c in inner)
+    assert len(_owed(broker, open_only=False)) == 1
+
+
+def test_an_owed_row_smd_closed_by_hand_is_not_reopened(tmp_path):
+    broker = _broker(tmp_path)
+    _ask(broker)
+    broker.establishment.sweep()
+    conn = sqlite3.connect(broker.db_path)  # type: ignore[attr-defined]
+    try:
+        conn.execute("UPDATE smd_owed SET closed_at='2026-01-01T00:00:00.000Z', closed_why='by hand'")
+        conn.commit()
+    finally:
+        conn.close()
+
+    broker.establishment.sweep()
+
+    assert _owed(broker) == [] and len(_owed(broker, open_only=False)) == 1
+
+
+def test_an_open_ops_row_does_not_hide_the_emails_other_asks(tmp_path):
+    """It owes SMD's decision, not the email's answer: a could-not reply to the
+    same email is still owed on its own row."""
+    broker = _broker(tmp_path)
+    _ask(broker)
+    broker.establishment.sweep()
+
+    assert smd_owed._open_for(broker.db_path, ASK_GRAPH_ID) is False  # type: ignore[attr-defined]
 
 
 def test_past_a_week_it_is_still_open_still_owed_and_no_letter_is_offered(tmp_path):
@@ -317,11 +417,7 @@ def test_smds_answer_closes_the_owed_row(tmp_path):
     broker.establishment.sweep()
     assert len(_owed(broker)) == 1
 
-    broker.handle(
-        {"action": "ops_resolve", "proposal_id": pid, "outcome": "declined", "resolved_by": SMD, "source_ref": "r-1"},
-        peer_pid=9999,
-        peer_uid=AGENT_UID,
-    )
+    _resolve(broker, pid, "declined")
     broker.establishment.sweep()
 
     assert _owed(broker) == []
@@ -349,12 +445,12 @@ def test_the_lane_tick_reads_the_thread_through_the_mailbox(tmp_path, monkeypatc
 
     broker = _broker(tmp_path)
     pid = _ask(broker)
-    _job(broker, EARLIER_RFC, time.time() + 60)
+    _note(broker, EARLIER_RFC, time.time() + 60)
     seen: list[tuple[object, str]] = []
 
     def conversation_ids(ops, ref):
         seen.append((ops, ref))
-        return frozenset({THREAD}) if ref in (ASK_GRAPH_ID, f"<{EARLIER_RFC}>") else frozenset()
+        return BOTH.get(ref, frozenset())
 
     monkeypatch.setattr(msgraph_lookup, "conversation_ids", conversation_ids)
     mailbox = object()

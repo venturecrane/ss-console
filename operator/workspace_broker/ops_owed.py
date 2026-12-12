@@ -4,42 +4,56 @@ WHY. A firm person's ask that only SMD can decide (a change the Operator cannot
 make, a spend past an allowance) is recorded as an ``ops_request`` row and
 emailed to SMD once. Until 12-12 nothing else happened: an unanswered row
 lapsed after seven days into a letter to the firm saying nobody at SMD had
-answered. On ashton-price every real request since 11-12 ended that way or was
-closed by hand, and the one letter sent was false: the work the firm asked for
-had been delivered five days earlier, so the attorney asked again.
+answered. On ashton-price, of the three recorded since 11-12, the one letter
+sent was false (the work had been delivered five days earlier, so the attorney
+asked again), and another, answered by SMD's note nine minutes after it was
+asked, had to be closed by hand to stop the same letter.
 
 WHAT THIS DOES, on every establishment sweep (the broker runs one on each
 establishment verb, and the seat's outcome sweeper calls one every 30 seconds)
 and on each lane daemon's ``handover_sweep`` tick (which can read the mailbox),
 so a request already open when this shipped is covered at its next check:
 
-1. ANSWERED IS CLOSED. An open request is closed quietly, as answered, through
-   the store's existing quiet close (``close_ops_by_smd``: no letter, the firm
-   already has its answer) when a record delivered at or after the ask answers
-   it: one started from the very email that asked (a note SMD sent in reply to
-   it), or, where the mailbox can be read, one whose request email is in the
-   same conversation (the ask was a follow-up in the thread of the work it was
-   about). A job records its email as a Graph id or an RFC Message-ID; both
-   are looked up (:func:`lookup_ref`).
-2. UNDECIDED IS OWED. Every request still open has one open ``smd_owed`` row of
-   kind ``ops_request``, the path SMD's other owed decisions take: the audit row
-   pages SMD once (the heartbeat's ``proof:smd_owed``), and the hourly triage
-   lists it with no lookback until it is decided.
+1. SMD'S NOTE CLOSES IT. An open request is closed quietly, as answered,
+   through the store's existing quiet close (``close_ops_by_smd``: no letter,
+   the firm already has its answer) when a note SMD sent after the ask answers
+   it: a note in reply to the very email that asked (every sweep), or, where the
+   mailbox can be read, a note in the same conversation. A note is SMD's own
+   answer, written by a person at SMD; nothing else closes a request.
+
+   A DELIVERED JOB NEVER CLOSES ONE (both reviews of the first build, 12-12): an
+   operations request is by definition something no job could do, and a job
+   delivered in its thread, or from its email, is as often the other half of a
+   two-part email as the answer. Closing then would end an ask nobody decided,
+   and block SMD's later "done" or "no". Such an ask stays on SMD's list, where
+   one look decides it.
+2. UNDECIDED IS OWED. Every request still open has one ``smd_owed`` row of kind
+   ``ops_request``, the path SMD's other owed decisions take: the audit row
+   pages SMD once (the heartbeat's ``proof:smd_owed``), the two-hour reminder
+   and the hourly triage list it until it is decided.
 3. DECIDED CLOSES THE OWED ROW. When the request ends (SMD answered "done" or
-   "no", it was closed by SMD, or step 1 closed it), its owed row is closed.
+   "no", it was closed by SMD, or step 1 closed it), every open owed row it has
+   is closed.
 
 The lapse letter is gone for this kind (``pending_rule_store.sweep`` no longer
 lapses an ``ops_request`` row): an undecided ask is never ended by the clock.
 
-Ids only on every row this writes (Law 15). Never raises: a pass that cannot
-reconcile leaves the rows as they were, and the next pass tries again.
+One pass at a time per broker (:data:`_LOCK`; a pass that finds one running
+returns at once): the broker is a threaded server and several daemons tick
+together, so two passes must not both see a request with no owed row and both
+page. An owed row is opened once per request, ever. Ids only on every row this writes (Law 15).
+Never raises: a pass that cannot reconcile leaves the rows as they were, and the
+next pass tries again.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import re
 import sqlite3
+import threading
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -50,29 +64,14 @@ from .audit_ledger import _iso_utc
 logger = logging.getLogger(__name__)
 
 KIND = smd_owed.KIND_OPS
-#: Who the quiet close names: the broker, from a delivered record, not a person.
+#: Who the quiet close names: the broker, from SMD's note, not a person.
 CLOSED_BY = "workspace-broker"
 
-#: Each lane table whose delivered row answers a request: ``(table, id column,
-#: the time it was delivered)``. A table the seat does not have delivered nothing.
-LANES: tuple[tuple[str, str, str], ...] = (
-    ("note_jobs", "id", "COALESCE(reply_sent_at, created_at)"),
-    ("drafting_jobs", "id", "updated_at"),
-    ("medchron_jobs", "id", "updated_at"),
-    ("demand_jobs", "id", "updated_at"),
-    ("litigation_jobs", "id", "updated_at"),
-    ("records_jobs", "job_id", "updated_at"),
+#: SMD's notes delivered at or after a time, with the email each answered. The
+#: time is when the reply went (``reply_sent_at``), else when the note was made.
+_NOTES_SINCE = (
+    "SELECT id, request_ref FROM note_jobs WHERE state='delivered' AND COALESCE(reply_sent_at, created_at) >= ?"
 )
-#: One query per table, built from the literal names above only (a table name
-#: cannot be a bound parameter). ``records_jobs`` also keeps the reply email it
-#: answered (``message_ref``), so both of its ids are read.
-_DELIVERED_SINCE = {
-    table: (
-        f"SELECT {key}, request_ref{', message_ref' if table == 'records_jobs' else ''} "  # noqa: S608 - table and column names are the literal LANES above; the time is bound
-        f"FROM {table} WHERE state='delivered' AND {at} >= ?"
-    )
-    for table, key, at in LANES
-}
 
 #: (an email id as :func:`lookup_ref` forms it) -> the conversation ids the
 #: mailbox holds it in, empty when it holds none. Raises when it cannot look.
@@ -84,27 +83,41 @@ _OPEN_OPS = (
     "AND smd_closed_at IS NULL ORDER BY created_at"
 )
 
-#: Conversation ids never change, so a looked-up email is kept (bounded).
+#: A Graph message id's alphabet (``reply_binding._GRAPH_ID``); an RFC id has an '@'.
+_GRAPH_ID = re.compile(r"^[A-Za-z0-9=_+/-]{16,512}$")
+#: Conversation ids never change, so a found email is kept (bounded); an email
+#: the mailbox did not hold is asked again after :data:`_MISS_SECONDS`.
 _CACHE_MAX = 2000
+_MISS_SECONDS = 600.0
 _CACHE: dict[str, frozenset[str]] = {}
+_MISSES: dict[str, float] = {}
+_LOCK = threading.Lock()
 
 
-def request_ref(origin_json: Any) -> str:
-    """The request email's id from a row's stored origin anchor, or ""."""
+def _norm(ref: Any) -> str:
+    return str(ref or "").strip().strip("<>").strip()
+
+
+def ask_refs(origin_json: Any) -> frozenset[str]:
+    """Every id the row's stored origin anchor holds for the asking email, brackets dropped."""
     try:
         anchor = json.loads(origin_json) if isinstance(origin_json, str) and origin_json else {}
     except ValueError:
-        return ""
+        return frozenset()
     if not isinstance(anchor, dict):
-        return ""
-    return str(anchor.get("graph_message_id") or anchor.get("message_id") or "").strip()
+        return frozenset()
+    found = {_norm(anchor.get(k)) for k in ("graph_message_id", "message_id", "internet_message_id")}
+    return frozenset(found - {""})
 
 
 def lookup_ref(ref: str) -> str:
-    """One email id in the form the mailbox lookup reads: an RFC Message-ID
-    (it has an '@') bracketed, a Graph id as it is."""
-    ref = str(ref or "").strip()
-    return f"<{ref.strip('<>')}>" if "@" in ref else ref
+    """One email id in the form the mailbox lookup reads, or "" for an id that
+    names no email (a scheduled note's ``new:<key>``): an RFC Message-ID
+    bracketed, a Graph id as it is."""
+    ref = _norm(ref)
+    if "@" in ref and " " not in ref:
+        return f"<{ref}>"
+    return ref if _GRAPH_ID.match(ref) else ""
 
 
 def _iso(epoch: float) -> str:
@@ -112,59 +125,62 @@ def _iso(epoch: float) -> str:
     return dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt.microsecond // 1000:03d}Z"
 
 
-def delivered_since(conn: sqlite3.Connection, since_epoch: float) -> list[tuple[str, tuple[str, ...]]]:
-    """``("<table> <id>", (its email ids))`` for every record delivered at or
-    after ``since_epoch`` (the ask's own recording)."""
-    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    since = _iso(since_epoch)
-    found: list[tuple[str, tuple[str, ...]]] = []
-    for table, sql in _DELIVERED_SINCE.items():
-        if table not in tables:
-            continue
-        try:
-            rows = conn.execute(sql, (since,)).fetchall()
-        except sqlite3.OperationalError:  # an older table without a column: nothing we can link
-            continue
-        found += [(f"{table} {r[0]}", tuple(str(v) for v in tuple(r)[1:] if v)) for r in rows]
-    return found
+def notes_since(conn: sqlite3.Connection, since_epoch: float) -> list[tuple[str, str]]:
+    """``(note id, the email it answered)`` for every note SMD sent at or after the ask."""
+    try:
+        rows = conn.execute(_NOTES_SINCE, (_iso(since_epoch),)).fetchall()
+    except sqlite3.OperationalError:  # no note lane on this seat: no note answered anything
+        return []
+    return [(str(r[0]), _norm(r[1])) for r in rows if r[1]]
 
 
 def answered_by(
-    ask_ref: str,
-    candidates: list[tuple[str, tuple[str, ...]]],
+    refs: frozenset[str],
+    notes: list[tuple[str, str]],
     threads: Threads | None,
     cache: dict[str, frozenset[str]] | None = None,
 ) -> str:
-    """The first delivered record that answers the ask, or "".
+    """``"note <id>"`` for the first note that answers the ask, or "".
 
-    The same email always answers it. With ``threads``, so does a record whose
-    email is in one of the ask's conversations. Raises when the mailbox cannot
-    be read (the caller keeps the ask open and tries again)."""
-    if not ask_ref:
-        return ""
-    for name, refs in candidates:
-        if ask_ref in refs:
-            return name
-    if threads is None or not candidates:
+    A note to the asking email always answers it. With ``threads``, so does a
+    note in one of the asking email's conversations. A lookup that fails for one
+    email is skipped (that email cannot be placed this pass), never the pass."""
+    for note_id, ref in notes:
+        if ref in refs:
+            return f"note {note_id}"
+    if threads is None or not notes:
         return ""
     memo = _CACHE if cache is None else cache
-    ask_threads = _threads(ask_ref, threads, memo)
+    ask_threads: frozenset[str] = frozenset()
+    for ref in sorted(refs):
+        ask_threads |= _threads(ref, threads, memo)
     if not ask_threads:
         return ""
-    for name, refs in candidates:
-        if any(_threads(ref, threads, memo) & ask_threads for ref in refs):
-            return name
+    for note_id, ref in notes:
+        if _threads(ref, threads, memo) & ask_threads:
+            return f"note {note_id}"
     return ""
 
 
 def _threads(ref: str, threads: Threads, cache: dict[str, frozenset[str]]) -> frozenset[str]:
     if ref in cache:
         return cache[ref]
-    found = frozenset(threads(lookup_ref(ref)))  # raises when it cannot look: nothing kept
-    if found:  # an email the mailbox does not hold yet is looked up again next time
+    wanted = lookup_ref(ref)
+    if not wanted or time.monotonic() < _MISSES.get(ref, float("-inf")):
+        return frozenset()
+    try:
+        found = frozenset(threads(wanted))
+    except Exception:  # noqa: BLE001 - this email cannot be placed now; the next pass asks again
+        logger.warning("ops_owed: the thread of one email could not be read", exc_info=True)
+        return frozenset()
+    if found:
         if len(cache) >= _CACHE_MAX:
             cache.pop(next(iter(cache)))
         cache[ref] = found
+    else:
+        if len(_MISSES) >= _CACHE_MAX:
+            _MISSES.pop(next(iter(_MISSES)))
+        _MISSES[ref] = time.monotonic() + _MISS_SECONDS
     return found
 
 
@@ -178,49 +194,64 @@ def reconcile(
     close: Callable[[str, str, str], bool],
     threads: Threads | None = None,
 ) -> dict[str, int]:
-    """One pass of steps 1 to 3. ``close(proposal_id, closed_by, reason)`` is the
-    store's quiet close; ``threads`` the mailbox's conversation lookup, or None.
-    Returns the counts it changed. Never raises."""
+    """One pass of steps 1 to 3, one pass at a time. ``close(proposal_id,
+    closed_by, reason)`` is the store's quiet close; ``threads`` the mailbox's
+    conversation lookup, or None. Returns the counts it changed. Never raises."""
     counts = {"answered": 0, "owed": 0, "owed_closed": 0}
     if not db_path:
         return counts
-    try:
-        conn = smd_owed._connect(db_path)
-        try:
-            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            if "pending_rules" not in tables:
-                return counts
-            open_rows = [(str(r[0]), request_ref(r[1]), float(r[2])) for r in conn.execute(_OPEN_OPS).fetchall()]
-            candidates = {pid: delivered_since(conn, at) for pid, _ref, at in open_rows}
-            owed = {
-                _proposal(r[1]): str(r[0])
-                for r in conn.execute(
-                    "SELECT id, envelope_json FROM smd_owed WHERE kind=? AND closed_at IS NULL", (KIND,)
-                ).fetchall()
-            }
-        finally:
-            conn.close()
-    except sqlite3.Error:
-        logger.warning("ops_owed: the open operations requests could not be read", exc_info=True)
+    # A pass already running (a lane tick reading the mailbox) does this pass's
+    # work: this one returns at once rather than holding up the verb that ran it.
+    if not _LOCK.acquire(blocking=False):
         return counts
-    still_open: dict[str, str] = {}
-    for pid, ref, _at in open_rows:
-        try:
-            why = answered_by(ref, candidates[pid], threads)
-        except Exception:  # noqa: BLE001 - the mailbox could not be read: still open, tried again
-            logger.warning("ops_owed: the thread of [ops %s] could not be read", pid, exc_info=True)
-            why = ""
-        if why and close(pid, CLOSED_BY, f"answered by {why}"):
+    try:
+        _pass(db_path, append, close, threads, counts)
+    except Exception:  # noqa: BLE001 - never fails the verb or the tick that ran it; the next pass retries
+        logger.warning("ops_owed: the operations requests could not be reconciled", exc_info=True)
+    finally:
+        _LOCK.release()
+    return counts
+
+
+def _pass(
+    db_path: str,
+    append: Callable[[dict[str, Any]], Any] | None,
+    close: Callable[[str, str, str], bool],
+    threads: Threads | None,
+    counts: dict[str, int],
+) -> None:
+    conn = smd_owed._connect(db_path)
+    try:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "pending_rules" not in tables:
+            return
+        open_rows = [(str(r[0]), ask_refs(r[1]), float(r[2])) for r in conn.execute(_OPEN_OPS).fetchall()]
+        notes = {pid: notes_since(conn, at) for pid, _refs, at in open_rows}
+        owed_rows = conn.execute("SELECT id, envelope_json, closed_at FROM smd_owed WHERE kind=?", (KIND,)).fetchall()
+    finally:
+        conn.close()
+    ever_owed = {_proposal(r[1]) for r in owed_rows}
+    open_owed: dict[str, list[str]] = {}
+    for r in owed_rows:
+        if r[2] is None:
+            open_owed.setdefault(_proposal(r[1]), []).append(str(r[0]))
+    still_open: dict[str, frozenset[str]] = {}
+    for pid, refs, _at in open_rows:
+        why = answered_by(refs, notes[pid], threads)
+        if why and close(pid, CLOSED_BY, f"answered by SMD's {why}"):
             counts["answered"] += 1
             continue
-        still_open[pid] = ref
-    for pid, ref in still_open.items():
-        if pid not in owed and smd_owed.record(db_path, append, KIND, ref, detail(pid), envelope={"proposal_id": pid}):
+        still_open[pid] = refs
+    for pid, refs in still_open.items():
+        # Once per request: an owed row SMD closed by hand is not opened again.
+        if pid in ever_owed:
+            continue
+        ref = sorted(refs)[0] if refs else ""
+        if smd_owed.record(db_path, append, KIND, ref, detail(pid), envelope={"proposal_id": pid}):
             counts["owed"] += 1
-    ended = [owed_id for pid, owed_id in owed.items() if pid not in still_open]
+    ended = [owed_id for pid, ids in open_owed.items() if pid not in still_open for owed_id in ids]
     if ended:
         counts["owed_closed"] = _close_owed(db_path, ended)
-    return counts
 
 
 def _proposal(envelope_json: Any) -> str:
@@ -232,32 +263,27 @@ def _proposal(envelope_json: Any) -> str:
 
 
 def _close_owed(db_path: str, owed_ids: list[str]) -> int:
+    conn = smd_owed._connect(db_path)
     try:
-        conn = smd_owed._connect(db_path)
-        try:
-            with conn:
-                return sum(
-                    conn.execute(
-                        "UPDATE smd_owed SET closed_at=?, closed_why=? WHERE id=? AND closed_at IS NULL",
-                        (_iso_utc(), "the operations request ended", owed_id),
-                    ).rowcount
-                    for owed_id in owed_ids
-                )
-        finally:
-            conn.close()
-    except sqlite3.Error:
-        logger.warning("ops_owed: an ended request's owed row could not be closed", exc_info=True)
-        return 0
+        with conn:
+            return sum(
+                conn.execute(
+                    "UPDATE smd_owed SET closed_at=?, closed_why=? WHERE id=? AND closed_at IS NULL",
+                    (_iso_utc(), "the operations request ended", owed_id),
+                ).rowcount
+                for owed_id in owed_ids
+            )
+    finally:
+        conn.close()
 
 
 __all__ = [
     "CLOSED_BY",
     "KIND",
-    "LANES",
     "answered_by",
-    "delivered_since",
+    "ask_refs",
     "detail",
     "lookup_ref",
+    "notes_since",
     "reconcile",
-    "request_ref",
 ]

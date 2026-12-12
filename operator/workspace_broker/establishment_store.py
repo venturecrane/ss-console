@@ -164,8 +164,8 @@ class EstablishmentStore:
             # nothing.
             with suppress(sqlite3.Error):
                 self.pending.sweep(now, ledger=self._ledger)
-            # An operations request answered by a delivered record from its own
-            # email is closed, and one still open is on SMD's owed list
+            # An operations request answered by SMD's note to its own email is
+            # closed, and one still open is on SMD's owed list
             # (``ops_owed.py``; the thread half runs on the lane tick, which can
             # read the mailbox). Never raises.
             ops_owed.reconcile(

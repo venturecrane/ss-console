@@ -421,8 +421,8 @@ def sweep_verb(
 
 
 def _ops_reconcile(broker: BrokerContext) -> None:
-    """The operations requests' pass with the mailbox in hand (``ops_owed.py``): an ask answered by work
-    delivered in its thread is closed. The lane tick is the broker's clock that holds the mailbox."""
+    """The operations requests' pass with the mailbox in hand (``ops_owed.py``): an ask answered by SMD's note
+    in its thread is closed. The lane tick is the broker's clock that holds the mailbox."""
     establishment = getattr(broker, "establishment", None)
     pending = getattr(establishment, "pending", None)
     if pending is None:
