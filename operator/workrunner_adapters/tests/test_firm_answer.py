@@ -194,7 +194,8 @@ def test_the_workspace_switch_is_off_unless_its_entry_says_true(tmp_path: Path) 
     assert firm_answer.switched_on(tmp_path, "hermes-x") and not firm_answer.switched_on(tmp_path, "hermes-y")
     real = Path(__file__).resolve().parents[3]
     doc = json.loads((real / "operator" / "ops-machine" / "workspaces.json").read_text())
-    assert not any(firm_answer.switched_on(real, w["seat_app"]) for w in doc["workspaces"].values())  # on for no firm
+    on = {name for name, w in doc["workspaces"].items() if firm_answer.switched_on(real, w["seat_app"])}
+    assert on == {"ashton-price"}  # on for the one firm whose Captain said it runs with no SMD person (2026-12-11)
 
 
 def test_a_declared_answer_is_checked_and_every_asked_question_declares_one() -> None:
