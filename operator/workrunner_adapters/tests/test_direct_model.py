@@ -176,11 +176,25 @@ def test_the_wrapper_client_sends_each_op_to_the_root_wrapper_and_reads_its_answ
     assert raised.value.status_code == 529, "a retryable status, as the doorway reads it"
 
 
+def test_the_firms_switch_at_sessions_plans_new_jobs_on_sessions_and_keeps_the_port_for_planned_ones(
+    tmp_path: Path,
+) -> None:
+    ready = WA.WrapperClient(run=Wrapper({"--api-ready": (0, "")}))
+    port, route = DM.for_workspace(tmp_path, ["facts"], client=ready, chron_route="sessions")
+    assert isinstance(port, DM.DirectModel), "a job planned on direct calls before the switch keeps making them"
+    assert route == {"direct": True, "plan": False, "batch": ["facts"]}
+    assert DM.for_workspace(tmp_path, [], client=ready, chron_route="direct")[1]["plan"] is True
+
+
 def test_a_workspace_whose_wrapper_has_no_direct_mode_keeps_agent_sessions(tmp_path: Path) -> None:
     """An image before this change answers ``--api-ready`` with its usage refusal: no port, sessions as before."""
     client = WA.WrapperClient(run=Wrapper({}))
     port, route = DM.for_workspace(tmp_path, ["vision", "facts"], client=client)
-    assert port is None and route == {"direct": False, "batch": []}
+    assert port is None and route == {"direct": False, "plan": False, "batch": []}
     ready = WA.WrapperClient(run=Wrapper({"--api-ready": (0, "")}))
     port, route = DM.for_workspace(tmp_path, ["vision", "facts", "billing"], client=ready)
-    assert isinstance(port, DM.DirectModel) and route == {"direct": True, "batch": ["facts", "transcribe"]}
+    assert isinstance(port, DM.DirectModel) and route == {
+        "direct": True,
+        "plan": True,
+        "batch": ["facts", "transcribe"],
+    }

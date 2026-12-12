@@ -209,7 +209,10 @@ def runner_for(
     folders = s_folders(s.home / "inputs")
     # One direct model call per single-file run where the wrapper can make one; the firm's batch lever as the
     # seat's chronology reads it (seat_chron ``chron_facts``' ``levers``).
-    direct, route = direct_model.for_workspace(state, list((s.facts.get("levers") or {}).get("batch_stages") or []))
+    levers = s.facts.get("levers") or {}
+    direct, route = direct_model.for_workspace(
+        state, list(levers.get("batch_stages") or []), chron_route=str(levers.get("chron_route") or "direct")
+    )
     if direct is not None:
         ports.model = direct
     ports.doorway = ChronDoorway(

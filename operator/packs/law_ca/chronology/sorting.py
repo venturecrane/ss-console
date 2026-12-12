@@ -153,7 +153,7 @@ def sort_step(ctx: Ctx) -> Outcome:
     brief = common.brief("sort", listed_files["briefs"])
     sorted_files: dict[str, dict[str, str]] = {}
     spent = 0
-    calls = direct.route(ctx)["direct"]
+    calls = direct.route(ctx)["plan"]  # before planning: the route a new job is planned on
     for n, group in enumerate(listed_files["groups"]):
         if ctx.should_pause():
             return Retry()

@@ -91,6 +91,35 @@ def test_a_workspace_that_cannot_make_direct_calls_keeps_agent_sessions(tmp_path
     assert ctx.results["pages"]["calls"] == DR.SESSIONS and not ctx.model_calls
 
 
+@pytest.mark.parametrize("switch,want", [(False, DR.SESSIONS), (True, DR.DIRECT)], ids=["sessions", "direct"])
+def test_the_firms_route_switch_plans_a_new_job(tmp_path: Path, switch: bool, want: str) -> None:
+    """``levers.chron_route``: ``sessions`` plans a new job on agent sessions, ``direct`` on direct calls."""
+    ctx = ds.DirectCtx(tmp_path)
+    ctx.route["plan"] = switch  # the firm's switch as the workspace's route read carries it
+    _run(ctx)
+    assert ctx.results["pages"]["calls"] == want
+    if want == DR.SESSIONS:
+        assert not ctx.model_calls and len(ctx.sessions()) > 10, "every run an agent session, as before"
+    else:
+        assert {k.split(":")[0] for k in ctx.sessions()} <= set(SESSIONS)
+
+
+@pytest.mark.parametrize("planned_on", [DR.DIRECT, DR.SESSIONS])
+def test_a_planned_job_keeps_its_route_when_the_switch_flips(tmp_path: Path, planned_on: str) -> None:
+    ctx = ds.DirectCtx(tmp_path)
+    ctx.route["plan"] = planned_on == DR.DIRECT
+    cs.run(ctx, until="pages")
+    assert ctx.results["pages"]["calls"] == planned_on
+    ctx.route["plan"] = planned_on != DR.DIRECT  # the firm flips the switch mid-job
+    before = len(ctx.model_calls)
+    _run(ctx)
+    if planned_on == DR.DIRECT:
+        assert {k.split(":")[0] for k in ctx.sessions()} <= set(SESSIONS), "still direct calls"
+        assert len(ctx.model_calls) > before
+    else:
+        assert len(ctx.model_calls) == before, "still agent sessions"
+
+
 def test_a_job_planned_on_sessions_keeps_them_after_the_workspace_can_make_calls(tmp_path: Path) -> None:
     """A job planned before this release replays its settled sessions: none of its runs becomes a call."""
     ctx = ds.DirectCtx(tmp_path, direct=False)
