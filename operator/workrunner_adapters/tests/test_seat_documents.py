@@ -271,7 +271,7 @@ def test_the_question_is_previewed_then_sent_by_the_broker_itself_with_no_wake(
         ),
         (
             {"ok": True, "reply": {"ok": True, "outcome": "unknown", "job_id": "01N"}},
-            {"ok": False, "error": "note_unknown"},
+            {"ok": True, "asked": "unknown"},
         ),
         (
             {"ok": True, "reply": {"ok": True, "outcome": "refused", "code": "stale"}},
@@ -281,11 +281,12 @@ def test_the_question_is_previewed_then_sent_by_the_broker_itself_with_no_wake(
         (None, {"ok": False, "error": "no_answer"}),
     ],
 )
-def test_only_a_sent_note_counts_as_asked(
+def test_a_note_that_may_have_gone_counts_as_asked_and_one_that_did_not_never_does(
     monkeypatch: pytest.MonkeyPatch, answer: dict[str, Any] | None, want: dict[str, Any]
 ) -> None:
-    """A note whose send is not known to have gone (``unknown``: never resent), was refused, failed before
-    the post, or whose answer was lost, is not asked: the job waits on SMD rather than on a firm never asked."""
+    """A note that went, went earlier, or may have gone (``unknown``: a post was attempted, never resent) is
+    asked, so nobody asks the firm again in other words (review, 2026-12-12). One refused, failed before the
+    post, or whose answer was lost is not: the job waits on SMD rather than on a firm never asked."""
     seat, _asked = _note_seat(monkeypatch, [answer])
     assert seat("ask", {**ASK, "confirm": "dg-1"}) == want
 

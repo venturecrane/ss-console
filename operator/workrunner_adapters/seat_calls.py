@@ -565,9 +565,13 @@ class RealSeat(
         and ``note_send`` (seat_notes.py, workspace_broker/note_send.py): the dry run's digest, or the send.
 
         The confirm run is ``note_send``: the broker records the note and sends its words itself, once per
-        email and words, with no wake and no model. ``sent`` and ``already_sent`` are asked; ``unknown`` (a
-        send was attempted, its outcome not known: never resent), ``refused``, ``failed`` and a lost answer
-        are not, and the caller may ask the same confirm again, which answers what the first call settled.
+        email and words, with no wake and no model. ``sent``, ``already_sent`` and ``unknown`` are asked:
+        ``unknown`` is a send that was attempted and may have reached the firm, never resent (the seat records
+        it ``unknown`` for a person, and the job's asked mark keeps ``unknown``), so it is never handed back
+        as "not asked": someone asking again in other words would ask the firm twice. The old route counted a
+        recorded note asked the same way. If it never went, the question's wait runs out. ``refused``, ``failed`` and
+        a lost answer are not, and the caller may ask the same confirm again, which answers what the first
+        call settled.
         """
         found = self._graph_id(request_ref)
         if not found.get("ok"):
@@ -582,6 +586,6 @@ class RealSeat(
         if not got.get("ok"):
             return {"ok": False, "error": str(got.get("error") or "no_answer")}
         outcome = str((got.get("reply") or {}).get("outcome") or "")
-        if outcome in ("sent", "already_sent"):
+        if outcome in ("sent", "already_sent", "unknown"):
             return {"ok": True, "asked": outcome}
         return {"ok": False, "error": f"note_{outcome or 'no_outcome'}"}
