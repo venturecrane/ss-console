@@ -1401,44 +1401,30 @@ def test_an_answered_request_is_not_asked_again(tmp_path):
 # --- nobody answered --------------------------------------------------------
 
 
-def test_an_unanswered_request_lapses_and_reports_its_own_type(tmp_path):
-    """Not RULE_LAPSED. Nobody at the firm failed to answer this; SMD did, and a
-    ledger that said otherwise would misattribute the silence."""
+def test_an_unanswered_request_never_lapses_and_stays_answerable(tmp_path):
+    """2026-12-12 (ops_owed.py): an operations request is SMD's decision, so the
+    clock never ends it. Past the old week it is still open, no lapse is
+    recorded or offered to the seat's letter sweeper, and SMD's late answer lands.
+    The falsifier: a RULE past its week still lapses and writes RULE_LAPSED."""
     broker = _broker(tmp_path)
     recorded = _ops_propose(broker)
     _age_out(broker, recorded["proposal_id"])
     broker.establishment.sweep()
 
     row = broker.establishment.pending.get(recorded["proposal_id"])
-    assert row is not None, "a deleted row is a person who never hears back"
-    assert row["lapsed_at"] is not None
+    assert row is not None and row["lapsed_at"] is None
+    assert broker.establishment.pending.unreported_outcomes_for(None) == []
+    assert _rows(broker, OPS_REQUEST_LAPSED_ACTION_TYPE) == []
 
-    reported = _call(broker, action="establish_lapse_notified", proposal_id=recorded["proposal_id"])
-    assert reported["state"] == "lapsed"
+    answered = _ops_resolve(broker, recorded["proposal_id"], "done")
+    assert answered["state"] == "committed"
 
-    lapsed = _rows(broker, OPS_REQUEST_LAPSED_ACTION_TYPE)
-    assert len(lapsed) == 1
-    assert json.loads(lapsed[0]["metadata"])["instructed_by"] == PARALEGAL
-    assert _rows(broker, RULE_LAPSED_ACTION_TYPE) == []
-
-    # The falsifier: a LAPSED RULE still writes RULE_LAPSED, so the branch is
-    # choosing on the stored kind rather than having renamed the type.
     rule = _propose(broker)
     _age_out(broker, rule["proposal_id"])
     broker.establishment.sweep()
     _call(broker, action="establish_lapse_notified", proposal_id=rule["proposal_id"])
     assert len(_rows(broker, RULE_LAPSED_ACTION_TYPE)) == 1
-    assert len(_rows(broker, OPS_REQUEST_LAPSED_ACTION_TYPE)) == 1
-
-
-def test_a_lapsed_request_cannot_be_answered_late(tmp_path):
-    broker = _broker(tmp_path)
-    recorded = _ops_propose(broker)
-    _age_out(broker, recorded["proposal_id"])
-    broker.establishment.sweep()
-
-    with pytest.raises(EstablishmentValidationError, match="lapsed unanswered"):
-        _ops_resolve(broker, recorded["proposal_id"], "done")
+    assert _rows(broker, OPS_REQUEST_LAPSED_ACTION_TYPE) == []
 
 
 def test_the_pending_view_carries_who_answered_and_what_they_wrote(tmp_path):

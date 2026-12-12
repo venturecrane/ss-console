@@ -416,7 +416,28 @@ def sweep_verb(
             handover_mail.fill(broker.audit_db_path, handover_mail.resolver(broker.msgraph))
         except Exception:  # never stops the clock: the ids are filled on a later sweep
             logger.exception("handover: the request ids could not be filled")
+    _ops_reconcile(broker)
     return {"ok": True, "ended": sweep(broker.audit_db_path, ledger.append if ledger is not None else None)}
+
+
+def _ops_reconcile(broker: BrokerContext) -> None:
+    """The operations requests' pass with the mailbox in hand (``ops_owed.py``): an ask answered by SMD's note
+    in its thread is closed. The lane tick is the broker's clock that holds the mailbox."""
+    establishment = getattr(broker, "establishment", None)
+    pending = getattr(establishment, "pending", None)
+    if pending is None:
+        return
+    from . import msgraph_lookup, ops_owed
+
+    ops = broker.msgraph
+    threads = (lambda ref: msgraph_lookup.conversation_ids(ops, ref)) if ops is not None else None
+    ledger = broker.ledger
+    try:
+        ops_owed.reconcile(
+            pending._db_path, ledger.append if ledger is not None else None, pending.close_ops_by_smd, threads
+        )
+    except Exception:  # never stops the clock
+        logger.exception("handover: the operations requests could not be reconciled")
 
 
 def row_values(reason: str, opened: datetime | None = None) -> tuple[str, str, str]:
