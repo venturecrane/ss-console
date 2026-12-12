@@ -228,9 +228,14 @@ def record(
     detail: str,
     *,
     page: bool = True,
+    alert_detail: str | None = None,
     **fields: Any,
 ) -> bool:
     """Write the owed row and its audit row. True only when both landed; never raises.
+
+    ``alert_detail``: what the audit row carries instead of ``detail``, for a
+    row whose detail quotes the firm's own words (an operations request's line
+    for SMD): the owed row is read only by SMD's triage, the audit log is kept.
 
     A stop the hand-over admits, with its reason on (``handover.reason_for``), is written as a
     hand-over row; when the email already has one, nothing is written and True is answered (one row
@@ -284,7 +289,8 @@ def record(
         logger.exception("smd_owed: %s for %s could not be recorded", kind, request_ref[-16:])
         return False
     try:
-        row_id = append(alert_row(kind, owed_id, request_ref, detail)) if append is not None else None
+        alerted = detail if alert_detail is None else alert_detail
+        row_id = append(alert_row(kind, owed_id, request_ref, alerted)) if append is not None else None
     except Exception:  # not recorded means smd_told false, never a crash
         logger.exception("smd_owed: %s for %s could not be recorded", kind, request_ref[-16:])
         return False

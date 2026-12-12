@@ -344,6 +344,42 @@ def test_an_undecided_request_is_owed_once_and_pages_smd(tmp_path):
     assert [p["kind"] for p in pages if p.get("code") == smd_owed.CODE] == [ops_owed.KIND]
 
 
+def test_the_line_smd_reads_names_who_asked_and_what_to_decide_and_the_audit_row_does_not(tmp_path):
+    """The Captain judges it on a phone: the hourly triage line, built from the
+    broker's open read, says who asked and what they asked SMD to decide, in
+    the words recorded from the ask (which carry the matter when the person
+    named it). The kept audit row carries the tag only."""
+    from datetime import datetime, timezone
+
+    from bin.lib import work_health as wh
+    from bin.lib import work_health_owed as owed_wh
+
+    broker = _broker(tmp_path)
+    ask = "Approve going past the page allowance on the chronology for matter 0000-TEST."
+    pid = _ask(broker, text=ask)
+    broker.establishment.sweep()
+
+    page = smd_owed.open_items(broker.db_path)  # type: ignore[attr-defined]
+    (line,) = owed_wh.smd_owed_items("seat-x", [], wh.load_config(), datetime.now(timezone.utc), None, page)
+    assert line.what.startswith("Yours to decide")
+    assert REQUESTER in line.what and "0000-TEST" in line.what and "page allowance" in line.what
+    assert f"[ops {pid}]" in line.what and "done or no" in line.todo
+    conn = sqlite3.connect(broker.db_path)  # type: ignore[attr-defined]
+    try:
+        (meta,) = [
+            json.loads(r[0])
+            for r in conn.execute("SELECT metadata FROM audit_log WHERE action_type=?", (smd_owed.AUDIT_TYPE,))
+        ]
+    finally:
+        conn.close()
+    assert "page allowance" not in meta["detail"] and REQUESTER not in meta["detail"]
+
+
+def test_a_long_ask_is_cut_to_fit_the_line():
+    line = ops_owed.detail("0a1b2c3d", REQUESTER, "word " * 200)
+    assert len(line) <= smd_owed.DETAIL_MAX and line.endswith('..."')
+
+
 def test_two_passes_at_once_page_once(tmp_path):
     """The broker is threaded and several daemons tick together: a pass that
     finds one running does nothing, and the running one pages once."""

@@ -125,8 +125,8 @@ _WHAT = {
         "were told we'll do it that way from now on and are waiting on nothing. Request email {ref}."
     ),
     "ops_request": (
-        "Yours to decide: a firm person asked for something only SMD decides (a change the Operator cannot "
-        "make, or spend past an allowance) at {at} ({detail}). It stays open until decided. Request email {ref}."
+        "Yours to decide, asked at {at}: {detail}. Only SMD decides this (a change the Operator cannot make, "
+        "or spend past an allowance), and it stays open until decided. Request email {ref}."
     ),
     "request_no_reply": (
         "A firm person's request had no reply and no job at {at}, 30 minutes or more after it arrived. "
