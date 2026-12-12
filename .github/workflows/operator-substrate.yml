@@ -444,7 +444,7 @@ jobs:
             PYTHONPATH="$PWD" /tmp/jobsv/bin/python -m pytest -q -rs -p no:cacheprovider \
               workrunner_adapters/tests/test_chron_cuts.py workrunner_adapters/tests/test_chron_records.py \
               workrunner_adapters/tests/test_doc_pages.py workrunner_adapters/tests/test_cut_audit.py \
-              workrunner_adapters/tests/test_direct_model.py \
+              workrunner_adapters/tests/test_direct_model.py workrunner_adapters/tests/test_chron_page_store.py \
               workrunner_adapters/tests/test_demand_sitting.py workrunner_adapters/tests/test_records_sitting.py
           fi
 

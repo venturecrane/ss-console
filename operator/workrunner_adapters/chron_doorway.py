@@ -14,6 +14,8 @@ job's matter only:
   step inserts into is the one the firm has at filing time; the new version is
   filed only while the matter still holds those bytes (seat_calls
   ``file_version``), so a change the firm makes in between is never overwritten.
+- ``stored_pages`` ``{matter, pages: [[file, page], ...]}``: ``{"pages": {"<file>#<page>": text}}``, each asked
+  page the workspace's page store already holds a reading of (chron_page_store.py).
 - ``model_route`` (any query): whether the kind's single-file runs are direct model calls on this workspace, and
   the stages the firm batches (direct_model.py).
 - ``cut_pages`` ``{matter, file, pages}``: a PDF of just those pages; ``{matter, pieces: [{file, pages}]}``:
@@ -34,7 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner.ports.errors import WorkDeferred
-from workrunner_adapters import chron_pages, chron_records
+from workrunner_adapters import chron_page_store, chron_pages, chron_records
 from workrunner_adapters.rehearse_job import library_counts
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_doorway import SeatDoorway
@@ -61,12 +63,15 @@ class ChronDoorway(SeatDoorway):
         chronology_id: str = "",
         tools: chron_records.PdfTools | None = None,
         route: dict[str, Any] | None = None,
+        page_store: Any = None,
     ) -> None:
         super().__init__(seat=seat, matter=matter, matter_id=matter_id, folders=folders, home=home, folder=folder)
         self.state_dir = state_dir
         #: ``model_route``: whether the kind's single-file runs are direct calls here, and the stages the firm
         #: batches (direct_model.py ``route``). None: agent sessions, as before.
         self.route = route or {"direct": False, "batch": []}
+        #: The workspace's store of transcribed pages (chron_page_store.py), read by ``stored_pages``; None: off.
+        self.page_store = page_store
         self.unit = unit
         #: An update's delivered chronology, by file id; "" for a new chronology.
         self.chronology_id = chronology_id
@@ -92,6 +97,9 @@ class ChronDoorway(SeatDoorway):
             return {"path": str(self.folders["covered"])}
         if target == "delivered" and self.chronology_id:
             return {"path": str(self._fetch_delivered())}
+        if target == "stored_pages" and "records" in self.folders:
+            asked = [list(p) for p in query.get("pages") or []]
+            return {"pages": chron_page_store.stored(self.folders["records"], asked, self.page_store)}
         try:
             return self._made(target, query)
         except WorkDeferred:

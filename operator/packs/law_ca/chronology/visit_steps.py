@@ -168,8 +168,12 @@ def labels_step(ctx: Ctx) -> Outcome:
     folder = Path(str(ctx.read("records", _matter(ctx))["path"]))
     runs = Runs.of(ctx, planned)
     texts = {p.key: pages.text(folder, p) for p in mine if p.has_text}
+    # A scanned page the workspace's page store already holds (this job's earlier sitting, an earlier job, another
+    # lane) is read from it, never transcribed again; the rest are transcribed and kept for the next job.
+    stored = _stored(ctx, [p for p in mine if not p.has_text])
+    texts |= stored
     try:
-        texts |= _transcribe(ctx, runs, folder, [p for p in mine if not p.has_text])
+        texts |= _transcribe(ctx, runs, folder, [p for p in mine if not p.has_text and p.key not in stored])
         labels = _label(ctx, runs, mine, texts)
     except _Pause:
         return Retry()
@@ -177,10 +181,25 @@ def labels_step(ctx: Ctx) -> Outcome:
         return NeedHelp("work_failed", tried=f"{exc.key}: {exc.why}")
     kept = common.keep_json(ctx, "texts.json", texts)
     done = {"method": common.VISIT_FACTS, "texts": common.ref(kept, "texts.json"), "labels": labels}
-    done |= {"pages": len(mine), "transcribed": sum(not p.has_text for p in mine), "again": runs.again}
+    done |= {"pages": len(mine), "transcribed": sum(not p.has_text for p in mine) - len(stored), "again": runs.again}
     done["text_pages"] = [p.key for p in mine if p.has_text]
     done["failed_pages"] = [p.key for p in mine if texts[p.key] == FAILED_PAGE]
+    done["from_store"] = sorted(stored)
     return Done({**done, "usage_micros": runs.spent})
+
+
+def _stored(ctx: Ctx, images: list[pages.Page]) -> dict[str, str]:
+    """Each picture page's text as the page store holds it (the read ``stored_pages``); none where the runner
+    has no store."""
+    if not images:
+        return {}
+    try:
+        got = ctx.read("stored_pages", {**_matter(ctx), "pages": [[p.file, p.page] for p in images]})
+    except Exception:  # noqa: BLE001 - a runner with no page store transcribes every page, as before
+        return {}
+    held = got.get("pages") if isinstance(got, dict) else None
+    wanted = {p.key for p in images}
+    return {k: str(v) for k, v in (held or {}).items() if k in wanted and isinstance(v, str) and v.strip()}
 
 
 def left_out(ctx: Ctx) -> list[dict[str, Any]]:
