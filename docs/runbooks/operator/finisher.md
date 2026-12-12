@@ -175,6 +175,14 @@ way, from that file, never from a name.
   login, under `claude -p --max-budget-usd <budget>`. Print mode uses an
   environment key whenever one is set (Claude Code 2.1.301). An account letter
   is refused (`CLIENT_KEY_ONLY`, exit 2).
+- Each run names its model (2026-12-11, the drafting cost build): the runner
+  passes it as the wrapper's optional fifth argument, which becomes
+  `claude --model <name>` (a name or alias only; anything else is refused). A
+  wrapper says it takes the argument by answering `--takes-model` with
+  `TAKES_MODEL`; the runner's code comes from main's checkout and the wrapper
+  from the image, so a wrapper that does not answer is given no model and its
+  run is on the program's own choice, as before. The model of each drafting
+  run is one table: `operator/packs/law_ca/documents/models.py`.
 - The scan below catches the key as it catches a token (`sk-ant-`).
 - The canary's last line must run on the key (`apiKeySource`
   `ANTHROPIC_API_KEY`), under a $0.50 cap, and its pass mark is keyed to the
@@ -362,6 +370,29 @@ restart, never by a release.
   `python -m workrunner_adapters.seat_job <job_id> --dry --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
   Every write is logged and answered as done; `<out>/filed/` holds what would be filed and
   `<out>/record.json` the recorder's file list.
+
+## The firm's answer to a job's question
+
+A drafting or demand job may ask the firm one question, written by code from its kind's fixed list, as an
+SMD note in the requester's thread (`workrunner_adapters/seat_job.py` `ask_firm`). Each question declares
+what its answer is (`answer` in the kind's `kind.toml`): the firm's Document Library holding it
+(`example_needed`), the reply's own words (`question_needed`, `witness_needed`), one or more of a list of
+sets (`which_set`, `set_unclear`), or the served papers attached or words saying where (`served_missing`).
+
+Switched off (every firm today), only `example_needed` goes on by itself, when the library holds the
+example; every other question ends the claim held with `asked_firm:<code>`, for SMD to carry the reply.
+
+Switched on for a workspace (`"firm_answers": true` under its `workrunner` in
+`operator/ops-machine/workspaces.json`), the claim waits `asked` (`awaiting_firm:<code>`) and each
+offer reads the requester's thread from the seat (`jobs.handover_seat answers`, the broker's
+`firm_answer_thread`): the first reply from the requester that is not a new request (one the seat took as
+a job, or one that asks for new documents by the seat's own rule) is judged by the declared answer
+(`workrunner_adapters/firm_answer.py`). Usable, it is recorded as the answer and the job goes on from the
+step that asked, with any attached papers laid into the matter's files. Not usable, the job waits
+`needs_smd:<code>`: read the reply in the thread and finish the request by hand. The firm is asked once
+per job; a second question in the same job also waits `needs_smd:<code>`. An example the firm attaches
+instead of adding it to its library is stocked by SMD (`jobs library-stock --example`); no workspace path
+stocks it.
 
 ## The work runner's records requests
 

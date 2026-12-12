@@ -151,6 +151,7 @@ OPS: dict[str, Op] = {
     "saved": lambda rt, run, a: steps.ctx_saved(rt, run),
     "save": lambda rt, run, a: steps.ctx_save(rt, run, a["value"]),
     "model": lambda rt, run, a: spend.ctx_model(rt, run, str(a["call_key"]), dict(a["request"])),
+    "model_batch": lambda rt, run, a: spend.ctx_model_batch(rt, run, list(a["calls"])),
     "work": lambda rt, run, a: work.ctx_work(
         rt,
         run,
@@ -159,6 +160,7 @@ OPS: dict[str, Op] = {
         list(a["reads"]),
         int(a["timeout_s"]),
         None if a.get("max_cost_micros") is None else int(a["max_cost_micros"]),
+        None if a.get("model") is None else str(a["model"]),
     ),
     "effect": lambda rt, run, a: effects.ctx_effect(rt, run, str(a["key"]), str(a["target"]), dict(a["payload"])),
     "read": lambda rt, run, a: steps.ctx_read(rt, run, str(a["target"]), dict(a["query"])),

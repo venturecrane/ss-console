@@ -5,11 +5,13 @@ finished example of this kind in the firm's Document Library, the job asks the
 firm for one before any paid work (the firm's own format and voice come only
 from its library).
 
-``draft`` is one work run on the matter's files, the firm's base and examples,
-its rules and the request. It leaves Word files and result.json; a ``need`` in
-result.json becomes the kind's declared question. ``check`` is a separate run
-that sees the matter, the rules, the base, the examples and the draft documents,
-never the drafter's result.json, and returns a verdict per document. Findings
+``draft`` is one work run on the matter as code prepared it once for the job (documents/prepared.py: each
+file's text page by page, the served requests, a tool that serves any other page; never the raw folder), the
+firm's base and examples, its rules and the request. It leaves Word files and result.json, which cites the
+pages each statement rests on; a ``need`` in result.json becomes the kind's declared question. ``check`` is a
+separate run that sees only the pages the draft cites, the rules, the base, the examples and the draft
+documents, never the drafter's result.json, and returns a verdict per document. Every run names its model
+(documents/models.py). Findings
 get one revision with the findings in the brief and one more check. What the
 recheck still finds is advice: it is filed with the documents as one note,
 "Check before serving.docx", that code writes (discovery/companion.py) in the
@@ -58,7 +60,10 @@ from packs.law_ca.documents import (
     format_apply,
     format_check,
     format_strict,
+    levers,
+    models,
     planned,
+    prepared,
     reference,
     second_look,
     subkinds,
@@ -158,10 +163,10 @@ def _revising(ctx: Ctx) -> bool:
 
 
 def _inputs(ctx: Ctx) -> list[dict[str, Any]]:
-    """What every run reads: named sources the Doorway gives as paths, laid out by the runner."""
+    """What every run reads of the firm's library: named sources the Doorway gives as paths, laid out by the
+    runner. The matter itself is never laid out raw: each run is handed the prepared set (prepared.py)."""
     matter = {"matter": ctx.inputs()["matter"]}
     reads = [
-        {"source": "matter_files", "query": matter, "as": "matter"},
         {"source": "firm_base", "query": matter, "as": "base"},
         {"source": "examples", "query": matter, "as": "examples"},
         {"source": "rules", "query": matter, "as": "rules.txt"},
@@ -331,9 +336,16 @@ class Job:
         """The job's plan (documents/planned.py), or [] for a kind that plans nothing or a job with no order."""
         return planned.of(ctx) if self.spec.planned else []
 
-    def _reads(self, ctx: Ctx) -> list[Any]:
-        """What every draft and check run reads: the kind's own (Spec.reads), else the matter's whole file."""
-        return self.spec.reads(ctx) if self.spec.reads is not None else _inputs(ctx)
+    def _reads(self, ctx: Ctx, prep: dict[str, Any] | None) -> list[Any]:
+        """What every draft run reads: the kind's own (Spec.reads), else the library and the prepared set."""
+        return self.spec.reads(ctx) if self.spec.reads is not None else [*_inputs(ctx), *prepared.reads(prep or {})]
+
+    def _prepared(self, ctx: Ctx, call_key: str) -> dict[str, Any] | None:
+        """The job's prepared set (prepared.py): made by the first draft, carried in its result for every later
+        run; None for a kind that reads its own (Spec.reads)."""
+        if self.spec.reads is not None:
+            return None
+        return prepared.build(ctx) if call_key == "draft" else prepared.of_job(ctx, ctx.result_of("draft"))
 
     def check_step(self, step_id: str, ctx: Ctx, result: Any) -> CheckVerdict:
         """The runner checks nothing about what an agent read: the independent check run is the check."""
@@ -385,24 +397,33 @@ class Job:
         brief = with_voice(
             second_look.with_note(brief, second), _examples_dir(ctx, self.spec)
         )  # whose voice (voice_note.py)
-        reads = self._reads(ctx)
+        prep = self._prepared(ctx, call_key)
+        reads = self._reads(ctx, prep)
         if findings:
             docs = ctx.result_of("draft")["documents"] if earlier is None else earlier
             reads += [_kept(doc, f"earlier/{doc['name']}") for doc in docs]
         held = second_look.held_counts(second, ctx.kept, _listed, _exhibits)
-        drafted = self._drafted(ctx, ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S), held)
+        reply = ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S, model=models.of(call_key))
+        drafted = self._drafted(ctx, reply, held, prep)
         if not self.spec.exhibits or not isinstance(drafted, Done):
             return drafted
 
         def again(more: str, extra: list[dict[str, Any]]) -> dict[str, Any]:
             """One small run that rewrites only the exhibit list code could not use (discovery/exhibits.py)."""
             more = second_look.with_note(more, second)
-            return ctx.work(f"{call_key}-exhibits", more, reads=[*reads, *extra], timeout_s=RUN_TIMEOUT_S)
+            key = f"{call_key}-exhibits"
+            return ctx.work(key, more, reads=[*reads, *extra], timeout_s=RUN_TIMEOUT_S, model=models.of(key))
 
         # Code cuts the exhibits from the pages the draft named, and writes the index from what it cut.
         return draft_exhibits.stage(ctx, drafted.result, again)
 
-    def _drafted(self, ctx: Ctx, reply: dict[str, Any], held: second_look.Counts | None = None) -> Outcome:
+    def _drafted(
+        self,
+        ctx: Ctx,
+        reply: dict[str, Any],
+        held: second_look.Counts | None = None,
+        prep: dict[str, Any] | None = None,
+    ) -> Outcome:
         """A draft run's reply as the step's result, or the question it needs, or help.
 
         The documents to file are every Word file the run made and every exhibit result.json names that it
@@ -449,6 +470,8 @@ class Job:
         refs = self._references(ctx)  # the one answer the writer and both checks take (reference.py)
         docs = format_apply.documents(docs, lambda d: _readable(ctx, d), ctx.keep, refs, MAX_KEPT_BYTES)
         out = {"result": result, "documents": docs, "usage_micros": reply.get("usage_micros", 0)}
+        if prep is not None:
+            out["prepared"] = prep  # every later run of the job reads this set, never the matter again
         choice = chosen.read(_examples_dir(ctx, self.spec))
         if choice:  # whose examples and rules, and each file's tier, as the workspace chose them
             out["examples_choice"] = choice
@@ -465,12 +488,13 @@ class Job:
         Refused as unreadable: no check.json, a finding that is not an object, or a document of result.json
         with a numbered request that has no verdict.
         """
-        reads = [*self._reads(ctx), *(_kept(d, f"draft/{d['name']}") for d in drafted["documents"])]
+        reads = [*self._check_reads(ctx, drafted), *(_kept(d, f"draft/{d['name']}") for d in drafted["documents"])]
         wanted = _listed(drafted["result"])
         named = {"examples": _example_names(ctx, self.spec)}
         said = self.spec.check_brief(documents=wanted, **named) + planned.check_brief(self._plan(ctx))
         brief = with_voice(said, _examples_dir(ctx, self.spec))
-        reply = ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S)
+        brief = prepared.check_brief(brief, levers.full_check(ctx))  # the firm's check_scope switch
+        reply = ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S, model=models.of(call_key))
         verdict = _json_file(ctx, reply, "check.json") if reply.get("ok") else None
         if verdict is None or not isinstance(verdict.get("documents"), list):
             return None
@@ -487,6 +511,17 @@ class Job:
                 return None
             findings += one
         return findings
+
+    def _check_reads(self, ctx: Ctx, drafted: dict[str, Any]) -> list[Any]:
+        """What a check run reads: the kind's own (Spec.reads), else the library and the whole prepared set (the
+        default, ``check_scope: full``), or, for a firm that opts into ``check_scope: cited`` (levers.py), only
+        the matter pages the draft cites (prepared.cited_reads)."""
+        if self.spec.reads is not None:
+            return self.spec.reads(ctx)
+        prep = prepared.of_job(ctx, drafted if "prepared" in drafted else ctx.result_of("draft"))
+        if levers.full_check(ctx):
+            return [*_inputs(ctx), *prepared.reads(prep)]
+        return [*_inputs(ctx), *prepared.cited_reads(ctx, prep, drafted["result"])]
 
     def _code(self, ctx: Ctx, drafted: dict[str, Any]) -> list[dict[str, Any]]:
         """Code's own findings on a draft (code_checks): what it verifies itself, never what it judges."""

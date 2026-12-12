@@ -61,6 +61,7 @@ from . import library_edit_verbs, library_setup_verbs
 from . import (
     attachment_intake,
     delivery_proof,
+    firm_answer,
     handover,
     handover_return,
     help_signals,
@@ -241,6 +242,9 @@ VERBS: tuple[Verb, ...] = (
     Verb("handover_deliver", _only(ROOT), handover_return.verb),
     Verb("handover_end", _only(ROOT), handover_return.verb),
     Verb("handover_stop_open", _only(ROOT), handover_return.verb),
+    # The firm's reply to a job's one fixed question, read for the firm's workspace (firm_answer.py).
+    Verb("firm_answer_thread", _only(ROOT), firm_answer.verb),
+    Verb("firm_answer_file", _only(ROOT), firm_answer.verb),
     # ss#2614 routine 11; compound gates per medchron_verbs.py.
     Verb("medchron_job_submit", GATEWAY_OR_ROOT, _medchron),
     Verb("medchron_job_status", GATEWAY_ROOT_OR_AGENT, _medchron_status),

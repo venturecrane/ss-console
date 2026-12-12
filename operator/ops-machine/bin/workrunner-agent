@@ -1,6 +1,9 @@
 #!/usr/bin/python3 -I
-"""workrunner-agent <inputs_dir> <out_dir> <account|budget_usd> <timeout_s> | --accounts | --canary: one work
-run of the work runner's agent, walled as the finisher is (docs/runbooks/operator/finisher.md).
+"""workrunner-agent <inputs_dir> <out_dir> <account|budget_usd> <timeout_s> [<model>] | --accounts | --canary |
+--takes-model: one work run of the work runner's agent, walled as the finisher is (docs/runbooks/operator/finisher.md).
+
+``--api <op> [<batch id>]`` and ``--api-ready``: one direct Messages API request with no tools, on a client
+workspace's own key, made here so the driver never holds the key (``api`` below; 2026-12-11).
 
 Root-owned, run as root through sudo by ops and nobody else
 (/etc/sudoers.d/smd-finisher), keeping nothing from ops's environment. It
@@ -112,6 +115,8 @@ import stat
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 
 OPS_WORK = "/home/ops/workrunner/"
 JOBS = "/home/finisher/jobs"
@@ -143,6 +148,10 @@ MARK_UID = 0
 #: The files the canary proves: the agent, this wrapper, the finisher's settings and the no-network runner.
 KEYED = (CLAUDE, "/opt/ops/bin/workrunner-agent", SETTINGS, "/opt/ops/finisher/offline")
 ACCOUNT = re.compile(r"^[A-Z]$")
+#: The optional fifth argument: the model the run is named to run on (``claude --model``), a name or alias.
+MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,63}$")
+#: What ``--takes-model`` answers: this wrapper takes the model as its fifth argument.
+TAKES_MODEL = "TAKES_MODEL"
 NO_SUBSCRIPTION = "NO_SUBSCRIPTION"
 #: The client workspace's own metered key: ops's tool secrets file, as the entrypoint writes it (``printf %q``).
 SECRETS = "/home/ops/.ops-secrets"
@@ -298,14 +307,17 @@ def _leaked(out_dir: str | None, said: str, token: str) -> bool:
     return any(wanted in b or CREDENTIAL.search(b) for b in blobs)
 
 
-def _argv(job: str, budget: float | None = None) -> list[str]:
-    """The agent's command line. ``budget``: on the client's key, the run's dollar cap (``--max-budget-usd``)."""
+def _argv(job: str, budget: float | None = None, model: str | None = None) -> list[str]:
+    """The agent's command line. ``budget``: on the client's key, the run's dollar cap (``--max-budget-usd``).
+    ``model``: the model the runner named for the run (``--model``); none, the program's own choice."""
     conf = f"{JOBS}/.config-{os.path.basename(job)}"
     capped = ["--max-budget-usd", f"{budget:.2f}"] if budget is not None else []
+    named = ["--model", model] if model else []
     return [
         CLAUDE,
         "-p",
         *capped,
+        *named,
         "--settings",
         SETTINGS,
         "--permission-mode",
@@ -335,7 +347,13 @@ def _argv(job: str, budget: float | None = None) -> list[str]:
 
 
 def _run(
-    job: str, task: str, token: str | None, timeout: int, key: str | None = None, budget: float | None = None
+    job: str,
+    task: str,
+    token: str | None,
+    timeout: int,
+    key: str | None = None,
+    budget: float | None = None,
+    model: str | None = None,
 ) -> tuple[int, str]:
     """(exit, what the program printed) of one run of the agent in ``job``: on the client's ``key`` under
     ``budget`` dollars, else on the account ``token``."""
@@ -343,7 +361,7 @@ def _run(
     os.makedirs(conf, mode=0o700)
     pw = pwd.getpwnam("finisher")
     os.chown(conf, pw.pw_uid, pw.pw_gid)
-    argv = [TIMEOUT, "--kill-after=30", str(timeout), *_argv(job, budget if key is not None else None)]
+    argv = [TIMEOUT, "--kill-after=30", str(timeout), *_argv(job, budget if key is not None else None, model)]
     done = _as_finisher(argv, _env(conf, token, key), job, task)
     return done.returncode, done.stdout
 
@@ -537,6 +555,92 @@ def canary() -> int:
     return rc
 
 
+# -- one direct Messages API request on the client's key (--api) ------------------------------------------------
+#
+# WHY (2026-12-11, the chronology's cost): a step that reads one file and needs no tool is one model call, not an
+# agent session (workrunner_adapters/direct_model.py). The driver never holds the client's key, so the call is made
+# here, as root, with the key read as for a run: ``--api <op> [<batch id>]``, the JSON body on stdin, the API's
+# answer on stdout. Only on a client workspace (no client key: refused, never a subscription). Only the five ops
+# below, to the one host, with no redirect followed; a request that carries tools is refused (a direct call never
+# has any); an answer holding the key is never printed.
+
+API_HOST = "api.anthropic.com"
+API_VERSION = "2023-06-01"
+API_OPS = {
+    "messages": ("POST", "/v1/messages"),
+    "batch-create": ("POST", "/v1/messages/batches"),
+    "batch-get": ("GET", "/v1/messages/batches/{id}"),
+    "batch-results": ("GET", "/v1/messages/batches/{id}/results"),
+    "batch-cancel": ("POST", "/v1/messages/batches/{id}/cancel"),
+}
+BATCH_ID = re.compile(r"^msgbatch_[A-Za-z0-9]{1,80}$")
+#: The largest body one op may send: a batch's own ceiling is 256 MB (the runner splits at 200 MB).
+MAX_API_BODY = 256 * 1024 * 1024
+API_TIMEOUT_S = 1800
+#: The exits the runner reads (workrunner_adapters/wrapper_api.py): the first line names the failure.
+API_HTTP_EXIT, API_NET_EXIT = 6, 7
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Every 30x is an error: the key stays on the one host it was sent to."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001, ANN201 - urllib's signature
+        raise urllib.error.HTTPError(req.full_url, code, "redirect refused", headers, fp)
+
+
+def _carries_tools(body: object) -> bool:
+    """A Messages request, or any request of a batch, that names tools."""
+    if not isinstance(body, dict):
+        return True
+    if "tools" in body:
+        return True
+    for item in body.get("requests") or []:
+        params = item.get("params") if isinstance(item, dict) else None
+        if not isinstance(params, dict) or "tools" in params:
+            return True
+    return False
+
+
+def api(argv: list[str], key: str, body: bytes) -> int:
+    """One op: its answer printed, 0; else its failure's first line and ``API_HTTP_EXIT`` or ``API_NET_EXIT``."""
+    op, ident = argv[0], argv[1] if len(argv) > 1 else ""
+    if op not in API_OPS or len(argv) > 2:
+        return _refuse("usage: workrunner-agent --api <" + "|".join(API_OPS) + "> [<batch id>]")
+    method, path = API_OPS[op]
+    if ("{id}" in path) != bool(ident) or (ident and not BATCH_ID.match(ident)):
+        return _refuse("a batch op names one batch id; no other op names one")
+    data: bytes | None = None
+    if method == "POST" and op != "batch-cancel":
+        if len(body) > MAX_API_BODY:
+            return _refuse("the request is too large")
+        try:
+            parsed = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            return _refuse("the request is not JSON")
+        if _carries_tools(parsed):
+            return _refuse("a direct call carries no tools")
+        data = body
+    headers = {"content-type": "application/json", "anthropic-version": API_VERSION, "x-api-key": key}
+    request = urllib.request.Request(f"https://{API_HOST}{path.replace('{id}', ident)}", data=data, method=method,
+                                     headers=headers)  # fmt: skip
+    try:
+        # The URL is the fixed Messages API host and a fixed path; a batch id is checked above.
+        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+        with urllib.request.build_opener(_NoRedirect).open(request, timeout=API_TIMEOUT_S) as response:
+            said = response.read()
+    except urllib.error.HTTPError as exc:
+        print(f"HTTP {exc.code}")
+        return API_HTTP_EXIT
+    except OSError as exc:
+        print(f"NET {type(exc).__name__}")
+        return API_NET_EXIT
+    if key.encode() in said:
+        print(f"{CREDENTIAL_IN_OUTPUT} the answer held the key; nothing was printed")
+        return 4
+    sys.stdout.buffer.write(said)
+    return 0
+
+
 def lost_key() -> bool:
     """A client workspace (its marker is there) whose tool secrets file holds no client key."""
     return os.path.exists(WORKSPACE_MARKER) and client_key() is None
@@ -566,9 +670,23 @@ def main(argv: list[str]) -> int:
         return 0
     if argv == ["--canary-passed"]:
         return 0 if canary_passed() else 1
-    if len(argv) != 4:
-        return _refuse("usage: workrunner-agent <inputs_dir> <out_dir> <account> <timeout_s>")
-    inputs, out, account, timeout_s = argv
+    if argv == ["--api-ready"]:
+        return 0 if key else 1
+    if argv[:1] == ["--api"]:
+        if not key:
+            return _refuse("a direct call runs on a client's own key only")
+        return api(argv[1:], key, sys.stdin.buffer.read(MAX_API_BODY + 1))
+    if argv == ["--takes-model"]:
+        # The runner names each run's model only to a wrapper that answers this (an older one refuses the
+        # fifth argument), so a checkout ahead of the image never breaks a run (worker_cli.WalledWorker).
+        print(TAKES_MODEL)
+        return 0
+    if len(argv) not in (4, 5):
+        return _refuse("usage: workrunner-agent <inputs_dir> <out_dir> <account> <timeout_s> [<model>]")
+    inputs, out, account, timeout_s = argv[:4]
+    model = argv[4] if len(argv) == 5 else None
+    if model is not None and not MODEL.match(model):
+        return _refuse("the model is a model's name or alias")
     if not (_real_dir(inputs) and _real_dir(out)):
         return _refuse("the folders must be real directories under /home/ops/workrunner/")
     try:
@@ -606,7 +724,7 @@ def main(argv: list[str]) -> int:
     try:
         _owned_copy(inputs, f"{job}/inputs", "finisher")
         _owned_copy(out, f"{job}/out", "finisher")
-        rc, said = _run(job, task, token, timeout, key, budget)
+        rc, said = _run(job, task, token, timeout, key, budget, model)
         if _leaked(f"{job}/out", said, key or token or ""):
             # Nothing leaves the job dir: no file is copied back and the result is not printed.
             print(f"{CREDENTIAL_IN_OUTPUT} the run's output held a credential; nothing was copied back")

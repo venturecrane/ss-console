@@ -35,6 +35,8 @@ from wire_kit import locked, read, target, union
 DIRECT = (
     "attachment_put",
     "drafting_job_resume",
+    "firm_answer_file",
+    "firm_answer_thread",
     "handover_deliver",
     "handover_end",
     "handover_mail",

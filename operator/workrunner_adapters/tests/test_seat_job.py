@@ -104,6 +104,7 @@ def test_a_finished_job_files_once_then_stops_then_delivers_dry_run_then_confirm
         "library",
         "rules",
         "voice",
+        "drafting_levers",  # the firm's switches, read once with the inputs (drafting_levers.py)
         "file",
         "measures",
         "stop",
@@ -154,6 +155,7 @@ def test_no_base_and_no_finished_example_waits_on_the_firm_with_nothing_filed_or
         "library",
         "rules",
         "voice",
+        "drafting_levers",
         "measures",
     ]  # no filing, no stop, no delivery
     assert not (tmp_path / "checks").exists()  # and no paid run

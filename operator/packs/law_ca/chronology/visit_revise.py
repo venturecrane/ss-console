@@ -169,7 +169,7 @@ def _cited(entries: list[dict[str, Any]], added: dict[str, list[tuple[str, int]]
 
 def revise_step(ctx: Ctx) -> Outcome:
     planned, cut, merged, written = (ctx.result_of(s) for s in ("pages", "visits", "merge", "write"))
-    runs = Runs(ctx, planned["briefs"])
+    runs = Runs.of(ctx, planned)
     rows_of = {vid: [row_of(r) for r in rs] for vid, rs in json.loads(ctx.kept(merged["rows"])).items()}
     packets = packets_of(ctx, cut)
     hd = FW.Headings(tuple(written["form"]["headings"]))

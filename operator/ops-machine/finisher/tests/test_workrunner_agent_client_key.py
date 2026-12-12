@@ -246,3 +246,31 @@ def test_a_client_workspace_that_lost_its_key_refuses_everything_and_never_runs_
     monkeypatch.setattr(subprocess, "run", REAL_RUN)
     fake = [sys.executable, "-c", "print('NO_CLIENT_KEY x'); raise SystemExit(5)"]
     assert WallAccounts.probe_wall(fake) == ("unknown", None)
+
+
+def test_the_model_the_runner_names_reaches_the_agent_and_a_bad_name_is_refused(
+    wall: dict[str, Any], monkeypatch: Any, capsys: Any
+) -> None:
+    """The drafting cost build (2026-12-11): each run names its model, as the wrapper's optional fifth argument.
+    A wrapper that takes it says so (``--takes-model``), so a runner ahead of the image never breaks a run."""
+    rc, out = _main(wall, monkeypatch, capsys, "--takes-model")
+    assert rc == 0 and wall["agent"].TAKES_MODEL in out
+    job = wall["work"] / "job"
+    folders = (str(job / "inputs"), str(job / "out"), "12.50", "600")
+    rc, out = _main(wall, monkeypatch, capsys, *folders, "claude-opus-5-5")
+    assert rc == 0, out
+    ((argv, _kw),) = wall["ran"]
+    assert argv[argv.index("--model") + 1] == "claude-opus-5-5"
+    for bad in ("--settings", "opus;rm", "a" * 70):
+        rc, out = _main(wall, monkeypatch, capsys, *folders, bad)
+        assert rc == 2 and out.startswith("REFUSED_HERE "), bad
+    assert len(wall["ran"]) == 1
+
+
+def test_with_no_model_named_the_agent_runs_on_its_own_choice_as_before(
+    wall: dict[str, Any], monkeypatch: Any, capsys: Any
+) -> None:
+    rc, out = _run_job(wall, monkeypatch, capsys)
+    assert rc == 0, out
+    ((argv, _kw),) = wall["ran"]
+    assert "--model" not in argv

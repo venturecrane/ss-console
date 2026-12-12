@@ -91,8 +91,13 @@ def chunks(packet: str, most: int = PAGES) -> list[str]:
 
 def gap_request(chunk: str, rows: list[Row]) -> str:
     """The chunk's pages, then the rows found so far on them."""
+    return f"{chunk.rstrip()}\n\n{listed_rows(rows)}"
+
+
+def listed_rows(rows: list[Row]) -> str:
+    """The rows found so far, under the line that says what they are (the gap request's second half)."""
     listed = [{"id": r.id, "cat": r.cat, "fact": r.fact} for r in rows]
-    return f"{chunk.rstrip()}\n\n{_LISTED}\n{json.dumps(listed, indent=1, ensure_ascii=False)}\n"
+    return f"{_LISTED}\n{json.dumps(listed, indent=1, ensure_ascii=False)}\n"
 
 
 #: Names a reply may use for a category.
