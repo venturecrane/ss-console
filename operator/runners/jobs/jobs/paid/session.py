@@ -85,6 +85,24 @@ class PaidSession:
     doorway: Doorway
 
 
+#: The child's variable naming where its model calls go: unset, the doorway's own client (the key in its
+#: environment, on the seat); ``wrapper``, the firm's workspace's root wrapper, which holds the key so the job
+#: never does (workrunner_adapters/wrapper_api.py; the litigation job on the workspace, 2026-12-12).
+CLIENT_ENV = "JOBS_MODEL_CLIENT"
+
+
+def env_client() -> Any:
+    """The client ``CLIENT_ENV`` names, or None for the doorway's own. An unknown value is refused."""
+    name = (os.environ.get(CLIENT_ENV) or "").strip()
+    if not name:
+        return None
+    if name == "wrapper":
+        from workrunner_adapters.wrapper_api import WrapperClient  # pyright: ignore[reportMissingImports]
+
+        return WrapperClient()
+    raise ValueError(f"{CLIENT_ENV}={name!r} is not a model client (unset | wrapper)")
+
+
 def open_session(
     data: Path,
     caps: Caps,
@@ -104,6 +122,7 @@ def open_session(
     doorway calls the first before every interactive call and the second
     before a batch is submitted, before any money moves."""
     card = load_pricing(pricing)
+    client = client if client is not None else env_client()
     ledger = Ledger(data / LEDGER_NAME)
     spend = budget(card, caps.cap_usd, [ledger.path], usd_per_million_chars)
     limits = caps.limits()
@@ -111,4 +130,14 @@ def open_session(
     return PaidSession(pricing=card, ledger=ledger, budget=spend, limits=limits, doorway=doorway)
 
 
-__all__ = ["LEDGER_NAME", "Caps", "PaidSession", "budget", "load_pricing", "open_session", "pricing_path"]
+__all__ = [
+    "CLIENT_ENV",
+    "LEDGER_NAME",
+    "Caps",
+    "PaidSession",
+    "budget",
+    "env_client",
+    "load_pricing",
+    "open_session",
+    "pricing_path",
+]

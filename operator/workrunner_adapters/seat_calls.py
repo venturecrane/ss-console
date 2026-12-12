@@ -91,6 +91,7 @@ from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, NegotiationOps
 from workrunner_adapters.seat_notes import NOTE_READS, NoteOps
 from workrunner_adapters.seat_order import ORDER_READS, OrderOps
+from workrunner_adapters.seat_litigation import LITIGATION_READS, LitigationOps
 from workrunner_adapters.seat_records import RECORDS_READS, RecordsOps
 from workrunner_adapters.voice_inputs import VoiceOps
 from workrunner_adapters.seat_scripts import (
@@ -112,6 +113,7 @@ READS = (
     | DEMAND_READS
     | NOTE_READS
     | RECORDS_READS
+    | LITIGATION_READS
     | HANDOVER_READS
     | ANSWER_READS
     | ORDER_READS
@@ -162,6 +164,7 @@ class RealSeat(
     NegotiationOps,
     DemandOps,
     RecordsOps,
+    LitigationOps,
     NoteOps,
     VoiceOps,
     HandoverOps,

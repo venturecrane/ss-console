@@ -100,6 +100,9 @@ NEEDED: dict[str, tuple[str, ...]] = {
         "records_contract.picks",
         "records_contract.relate",
     ),
+    # The litigation status list and its reports: the jobs runner's own litigation job, run unchanged in a child
+    # (litigation_sitting.py): its workbook, its PDF reads and its model doorway.
+    "litigation_list": (*COMMON, "openpyxl", "pymupdf", "yaml", "anthropic", "httpx"),
     # The hand-over's general kind (packs/general): the firm's pack's revision engine (docx-free, but the
     # jobs runner's matter pulls), the one shared check before filing.
     "handover": (*COMMON, "records_contract", "records_contract.filing_check"),
@@ -110,6 +113,7 @@ LANE_OF_KIND = {
     "revise_medical_chronology": "chron",
     "negotiation_offers": "negotiation",
     "matter_documents": "records",
+    "litigation_status": "litigation_list",
     "as_asked": "handover",
     "work_order": "drafting",
 }

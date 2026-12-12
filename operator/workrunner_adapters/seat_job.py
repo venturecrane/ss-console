@@ -115,6 +115,9 @@ DEMAND = "demand_letter"
 RECORDS = "matter_documents"
 #: Nor the negotiation watch's weekday slot (negotiation_sitting.py), its kind the pack's of the same name.
 NEGOTIATION = "negotiation_offers"
+#: Nor the litigation lane's (litigation_sitting.py), which runs the jobs runner's own litigation job unchanged
+#: and so has no kind in the pack: built when its driver is.
+LITIGATION = "litigation_status"
 #: Beside a job's inputs: the attorney its files and rules were chosen for (library_choice.Whose).
 WHOSE = "whose.json"
 DEFAULT_CAP_USD = 30.0
@@ -139,6 +142,11 @@ def unbuilt(enabled: list[str]) -> list[str]:
     registry = Registry([PACK_KINDS])
     out = []
     for name in enabled:
+        if name == LITIGATION:
+            from workrunner_adapters import litigation_sitting
+
+            if litigation_sitting.LANE.driver is not None:
+                continue
         bare = name.removeprefix("revise_")
         # A demand, a records request and a negotiation slot have no revision kind: only the bare name is built.
         kind = (

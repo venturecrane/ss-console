@@ -85,7 +85,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from . import job_measures
-from . import delivery_proof, hold_class, litigation_allowance, page_store_meta
+from . import delivery_proof, hold_class, litigation_allowance, litigation_take, page_store_meta, run_meta
 from .broker_context import BrokerContext
 from .litigation_intake import (
     DEADLINES_FOLDER_KEY,
@@ -571,14 +571,17 @@ class LitigationVerbs:
         fields = request.get("fields")
         if not job_id or state not in STATES or not isinstance(fields, dict):
             raise ValueError("litigation_job_record requires job_id, a known state, and a fields object")
-        fields = dict(fields)
         # Audit-only metadata (a lost deliver wake, recorded in the job's
         # current state), never a column, as the chronology lane keeps it
         # (2026-10-30: a litigation job's lost wake was refused twice).
-        wake = fields.pop("wake", None)
-        store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
+        wake = (fields := dict(fields)).pop("wake", None)
+        # Audit-only: the job's page-store counts, and the run record (run_meta.py): the workspace's take and end.
+        store, run = page_store_meta.take(fields), run_meta.take(fields)
         row = self._db.record(job_id, state, fields)
-        if row.get("prev_state") == state and not isinstance(wake, dict):
+        # A same-state note writes no row but its own: the lane gate's wait, the workspace's progress, the lost
+        # wake; the release edge has its own (litigation_take.py).
+        action = litigation_take.audit_type(row, state, fields, AUDIT_TYPES, wake)
+        if action is None:
             return {"ok": True, "job": LitigationLedger.project(row)}
         projected = LitigationLedger.project(row)
         meta: dict[str, Any] = {
@@ -599,7 +602,7 @@ class LitigationVerbs:
             meta["writes"] = report_writes(fields["writes"])
         if isinstance(wake, dict):
             meta["wake"] = {k: wake.get(k) for k in ("wake_failed", "outcome")}
-        self._audit(AUDIT_TYPES[state], page_store_meta.add(meta, store))
+        self._audit(action, run_meta.add(page_store_meta.add(meta, store), run))
         return {"ok": True, "job": projected}
 
     def _resume(self, request: dict[str, Any]) -> dict[str, Any]:

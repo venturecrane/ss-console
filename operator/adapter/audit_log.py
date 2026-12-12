@@ -417,6 +417,12 @@ ACCEPTED_ACTION_TYPES = frozenset(
         "LITIGATION_JOB_DELIVERED",
         "LITIGATION_JOB_FAILED",
         "LITIGATION_JOB_RESUME_REQUESTED",
+        # 2026-12-12: the firm's workspace handed a litigation job back to its lane gate's wait
+        # (workspace_broker/litigation_ledger.RELEASE_EDGE), and the same-state notes of the lane gate's
+        # wait and of progress while the workspace runs it (workspace_broker/litigation_take.py).
+        "LITIGATION_JOB_RELEASED",
+        "LITIGATION_JOB_LANE_HELD",
+        "LITIGATION_JOB_PROGRESS",
         "NEGOTIATION_JOB_SUBMITTED",
         "NEGOTIATION_JOB_RUNNING",
         "NEGOTIATION_JOB_DELIVERED",

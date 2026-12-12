@@ -56,6 +56,7 @@
 # or retrying; not asked or waiting), `start` prints "WAIT <job> <group> <other job>" and
 # claims nothing (a kind in no group is not counted and not held back). Two groups:
 # chronology, the two chronology kinds (CHRON), which take hours and many runs; and
+# litigation, the litigation lane's one kind (LITIGATION): each list reads and writes the lane's state;
 # negotiation, the negotiation watch's slot (NEGOTIATION): each slot reads the documents
 # saved since the last one handled, so two at once would read and enter the same offers.
 # documents: every drafting kind and the hand-over's general kind as_asked (DOCUMENTS): they file on the
@@ -161,6 +162,9 @@ now="${OPS_FINISHER_NOW:-$(date +%s)}"
 CHRON='^(revise_)?medical_chronology$'
 # The negotiation watch's kind.
 NEGOTIATION='^negotiation_offers$'
+# The litigation lane's kind: one list at a time, as the seat's single litigation slot ran them (each run reads
+# and writes the lane's state, each matter's last delivered values).
+LITIGATION='^litigation_status$'
 # The hand-over's general kind (packs/general/kinds/as_asked), and every document kind beside it: each drafting
 # class and its revision (workrunner_adapters/seat_job.py KIND_OF), and as_asked.
 HANDOVER='^as_asked$'
@@ -169,6 +173,7 @@ DOCUMENTS='^((revise_)?(discovery_response|discovery_set|mediation_brief|memo|de
 # a group is written. A kind matching no pattern runs beside anything.
 ONE_AT_A_TIME="chronology $CHRON
 negotiation $NEGOTIATION
+litigation $LITIGATION
 documents $DOCUMENTS"
 STALLS=3
 WR_HOME="${OPS_WORKRUNNER_HOME:-$HOME/workrunner}"

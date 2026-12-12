@@ -344,10 +344,15 @@ class SshSeat:
 
 
 def open_seat(customer_slug: str) -> Seat:
-    """The backend `JOBS_SEAT` names: `client` (default) or `ssh`."""
+    """The backend `JOBS_SEAT` names: `client` (default), `ssh`, or `workspace` (the firm's workspace:
+    `ssh` plus the connector's client and its writes, run on the seat, `workspace_seat.py`)."""
     kind = (os.environ.get(SEAT_ENV) or "client").strip().lower()
     if kind == "client":
         return ClientSeat()
     if kind == "ssh":
         return SshSeat(customer_slug)
-    raise SeatError(f"{SEAT_ENV}={kind!r} is not a seat backend (client | ssh)")
+    if kind == "workspace":
+        from .workspace_seat import WorkspaceSeat
+
+        return WorkspaceSeat(customer_slug)
+    raise SeatError(f"{SEAT_ENV}={kind!r} is not a seat backend (client | ssh | workspace)")
