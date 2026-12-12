@@ -273,11 +273,35 @@ def test_billing_queued_holds_one_group(job_dir: Path, firm_config_path: Path, d
 
 
 # ---- the pool itself --------------------------------------------------------------
-def test_stream_pool_pulls_only_when_a_worker_is_free_and_stops_on_the_first_error() -> None:
+def test_stream_pool_pulls_only_when_a_worker_is_free_and_stops_on_the_first_error(monkeypatch) -> None:
+    """The pool holds at most ``workers`` pulled-and-unfinished items, and once
+    a job has failed it pulls nothing more but the one pull already under way.
+
+    Jobs after the failing one wait until the pool has seen the failure, so
+    nothing completes, and no slot frees, while the failure is still on its way
+    to the pool. Without that wait the count measured scheduling, not the pool:
+    a loaded runner that put the failing thread to sleep let the other workers
+    finish and pull more jobs, all of them pulled before the failure existed
+    (merge queue, 2026-12-11: 25 pulled against a bound of 24)."""
+    FAIL, WORKERS = 20, 3
+    seen = threading.Event()
+
+    class _Halt(threading.Event):
+        """The pool's stop signal, which also tells the waiting jobs."""
+
+        def set(self) -> None:
+            super().set()
+            seen.set()
+
+    monkeypatch.setattr(
+        page_images,
+        "threading",
+        NS(Event=_Halt, BoundedSemaphore=threading.BoundedSemaphore, Lock=threading.Lock),
+    )
     pulled: list[int] = []
-    live = [0]
     peak = [0]
     lock = threading.Lock()
+    done = [0]
 
     def source():
         for i in range(50):
@@ -287,22 +311,23 @@ def test_stream_pool_pulls_only_when_a_worker_is_free_and_stops_on_the_first_err
                 peak[0] = max(peak[0], held)
             yield i
 
-    done = [0]
-
     def fn(i: int) -> None:
+        if i > FAIL:
+            assert seen.wait(10), "the pool never saw the failure"
+        else:
+            threading.Event().wait(0.002)
         with lock:
-            live[0] += 1
-        threading.Event().wait(0.002)
-        with lock:
-            live[0] -= 1
             done[0] += 1
-        if i == 20:
+        if i == FAIL:
             raise OSError("no space left on device")
 
     with pytest.raises(OSError):
-        page_images.stream_pool(source(), fn, 3)
-    assert peak[0] <= 3
-    assert len(pulled) <= 20 + 1 + 3
+        page_images.stream_pool(source(), fn, WORKERS)
+    assert peak[0] <= WORKERS
+    # Jobs 0..FAIL, then at most one job for each other slot: those jobs wait,
+    # so their slots never free, and the failing job's slot frees only after
+    # the stop signal is set (a pull racing the signal takes one of them).
+    assert len(pulled) <= FAIL + WORKERS, f"pulled {len(pulled)} after a failure at job {FAIL}"
 
 
 def test_demand_a_group_still_in_the_queue_stops_before_the_next_is_sent(tmp_path: Path, monkeypatch) -> None:
