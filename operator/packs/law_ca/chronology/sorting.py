@@ -99,8 +99,12 @@ def inventory_step(ctx: Ctx) -> Outcome:
         unread = pages.not_read(folder)
         todo = pages.to_read(files, covered)
         words = _words(folder, covered)
+        left = pages.unaccounted(folder, files, pages.words(folder))
     except (ValueError, OSError) as exc:  # RecordsError is a ValueError, as is a covered record not JSON
         return NeedHelp("records_unreadable", tried=str(exc)[:300])
+    if left:  # a pulled file in no list: held before anything is paid or filed, never left out unseen
+        ctx.save({"unaccounted": left})  # which files, for whoever helps the held job
+        return NeedHelp(pages.UNACCOUNTED, tried=f"{len(left)} files laid out are in no list code reads")
     named = [u["file"] for u in unread if pages.named_in(str(ctx.inputs()["ask"]), u["file"])]
     if named:
         held = _named_unread(ctx, named)
