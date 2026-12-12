@@ -4,11 +4,12 @@ Each turns back one part of the 2026-12-11 drafting cost build for one firm, by 
 never a release (the same shape as the chronology's ``levers.chron_route`` in ``medchron-firm.yaml``):
 
     levers:
-      check_scope: cited   # cited: the check reads only the pages the draft cites; full: the whole prepared set
+      check_scope: full    # full: the check reads the whole prepared set; cited: only the pages the draft cites
       fill_marks: on       # on: code types served requests and the firm's own paragraphs; off: the drafter does
 
-Absent, or a key absent, means the default (``cited``, ``on``). The workspace reads them once, when a job's
-inputs are laid out (workrunner_adapters/drafting_levers.py, seat_job.py ``lay_out``), and a job keeps the
+Absent, or a key absent, means the default (``full``, ``on``). ``full`` is the default because narrowing the
+check to the cited pages needs a measurement first (the seat monitor, 2026-12-11): ``cited`` is opted into.
+The workspace reads them once, when a job's inputs are laid out (workrunner_adapters/drafting_levers.py, seat_job.py ``lay_out``), and a job keeps the
 values it was planned with. A wrong value is refused when the firm's settings are checked, so a mistyped
 switch never silently means the default.
 """
@@ -20,7 +21,7 @@ from typing import Any
 KEY = "levers"
 CHECK_SCOPES = ("cited", "full")
 FILL_MARKS = ("on", "off")
-DEFAULTS = {"check_scope": "cited", "fill_marks": "on"}
+DEFAULTS = {"check_scope": "full", "fill_marks": "on"}
 
 
 def _fill(value: Any) -> Any:

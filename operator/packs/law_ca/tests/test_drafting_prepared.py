@@ -114,8 +114,12 @@ def test_every_run_reads_the_prepared_set_and_never_the_raw_matter(tmp_path: Pat
     assert again == {k: v for k, v in first.items() if k in again} and len(again) >= 4
 
 
+#: A firm that opted into the narrowed check (documents/levers.py; the default is full).
+CITED_ONLY = {"check_scope": "cited"}
+
+
 def test_the_check_opens_only_the_pages_the_draft_cites(tmp_path: Path) -> None:
-    ctx = MatterCtx(matter=MATTER, runs=_runs(CLEAN), tmp=tmp_path)
+    ctx = MatterCtx(matter=MATTER, levers=CITED_ONLY, runs=_runs(CLEAN), tmp=tmp_path)
     _through(GENERAL, ctx)
     reads = ctx.reads_of["check"]
     assert not any(n.startswith(f"{prepared.TEXT}/") for n in _names(reads))
@@ -128,7 +132,7 @@ def test_a_cited_page_with_no_text_reaches_the_check_as_its_picture_only(tmp_pat
     cites = [{"part": "Facts", "file": "Site Report.pdf", "pages": [2, 9]}]
     drafted = {"Memo.docx": b"PK memo", "result.json": {"documents": [{"file": "Memo.docx", "cites": cites}]}}
     runs = {"draft": drafted, "check": {"check.json": CLEAN}}
-    ctx = MatterCtx(matter=MATTER, runs=runs, tmp=tmp_path)
+    ctx = MatterCtx(matter=MATTER, levers=CITED_ONLY, runs=runs, tmp=tmp_path)
     _through(GENERAL, ctx)
     cited = {r["name"]: r for r in ctx.reads_of["check"] if str(r.get("name", "")).startswith("cited/")}
     assert set(cited) == {"cited/Site Report.pdf.txt", "cited/scans/Site Report.pdf.pdf"}
@@ -171,37 +175,44 @@ def test_a_matter_code_cannot_read_is_an_empty_set_never_a_crash(tmp_path: Path)
 
 def test_sessions_and_pages_per_job_before_and_after_are_bounded(tmp_path: Path) -> None:
     """The call-count check on a sample job (draft, check, revision, recheck). Before: each session was handed
-    the raw matter, every page of every file. After: drafters read each text page once, as prepared; checkers
-    read only the cited pages."""
-    ctx = MatterCtx(matter=MATTER, runs=_runs(FLAGGED), tmp=tmp_path)
-    _through(GENERAL, ctx)
+    the raw matter, every page of every file. After: every session reads each text page as prepared, never a
+    raw page; by default (check_scope full) a checker reads the prepared set, and a firm that opts into cited
+    has its checkers read only the cited pages."""
     total = sum(len(pages) for pages in MATTER.values())
-    before = {key: total for key in ctx.reads_of}  # the raw folder, laid out for every session
-    after = {key: len(_pages(ctx, reads)) for key, reads in ctx.reads_of.items()}
-    assert len(after) == len(before) == 4  # no session added
-    assert after["check"] == after["recheck"] == 2  # the two cited pages, nothing else of the matter
     text_pages = sum(1 for pages in MATTER.values() for p in pages if prepared.has_text(p))
-    assert after["draft"] == after["redraft"] == text_pages
-    assert sum(after.values()) <= 2 * text_pages + 2 * 2 < sum(before.values())
+    for scope, check_pages in ((None, text_pages), (CITED_ONLY, 2)):
+        here = tmp_path / str(bool(scope))
+        here.mkdir()
+        ctx = MatterCtx(matter=MATTER, levers=scope, runs=_runs(FLAGGED), tmp=here)
+        _through(GENERAL, ctx)
+        before = {key: total for key in ctx.reads_of}  # the raw folder, laid out for every session
+        after = {key: len(_pages(ctx, reads)) for key, reads in ctx.reads_of.items()}
+        assert len(after) == len(before) == 4  # no session added
+        assert after["draft"] == after["redraft"] == text_pages
+        assert after["check"] == after["recheck"] == check_pages
+        assert sum(after.values()) == 2 * text_pages + 2 * check_pages < sum(before.values())
 
 
-def test_check_scope_full_hands_the_check_the_whole_prepared_set(tmp_path: Path) -> None:
-    """The firm's switch (documents/levers.py): with check_scope full, the check is handed the prepared set,
-    as before the cited-pages check, and told so."""
-    ctx = MatterCtx(matter=MATTER, levers={"check_scope": "full"}, runs=_runs(CLEAN), tmp=tmp_path)
-    _through(GENERAL, ctx)
-    names = _names(ctx.reads_of["check"])
-    assert {"text/Served Rogs.pdf.txt", "text/Letter to Carrier.pdf.txt", prepared.INDEX, prepared.TOOL} <= set(names)
-    assert not any(n.startswith(f"{prepared.CITED}/") for n in names)
-    assert prepared.CHECK_FULL_INPUTS in ctx.brief_of["check"] and prepared.CHECK_INPUTS not in ctx.brief_of["check"]
-    assert not any(isinstance(r, dict) and r.get("source") == "matter_files" for r in ctx.reads_of["check"])
-
-
-def test_check_scope_cited_or_an_unknown_value_reads_only_the_cited_pages(tmp_path: Path) -> None:
-    for n, said in enumerate(({"check_scope": "cited"}, {"check_scope": "everything"}, {})):
+def test_check_scope_full_absent_or_unknown_hands_the_check_the_whole_prepared_set(tmp_path: Path) -> None:
+    """The firm's switch (documents/levers.py): full is the default, so full, no switch laid out, an empty
+    one or an unknown value all hand the check the whole prepared set, and tell it so."""
+    for n, said in enumerate(({"check_scope": "full"}, None, {}, {"check_scope": "everything"})):
         here = tmp_path / str(n)
         here.mkdir()
         ctx = MatterCtx(matter=MATTER, levers=said, runs=_runs(CLEAN), tmp=here)
         _through(GENERAL, ctx)
-        assert sorted(_pages(ctx, ctx.reads_of["check"])) == [("Letter to Carrier.pdf", 1), ("Site Report.pdf", 1)]
-        assert prepared.CHECK_INPUTS in ctx.brief_of["check"] or "cited/" in ctx.brief_of["check"]
+        names = _names(ctx.reads_of["check"])
+        assert {"text/Served Rogs.pdf.txt", "text/Letter to Carrier.pdf.txt", prepared.INDEX, prepared.TOOL} <= set(
+            names
+        )
+        assert not any(nm.startswith(f"{prepared.CITED}/") for nm in names), said
+        brief = ctx.brief_of["check"]
+        assert prepared.CHECK_FULL_INPUTS in brief and prepared.CHECK_INPUTS not in brief
+        assert not any(isinstance(r, dict) and r.get("source") == "matter_files" for r in ctx.reads_of["check"])
+
+
+def test_check_scope_cited_reads_only_the_cited_pages(tmp_path: Path) -> None:
+    ctx = MatterCtx(matter=MATTER, levers=CITED_ONLY, runs=_runs(CLEAN), tmp=tmp_path)
+    _through(GENERAL, ctx)
+    assert sorted(_pages(ctx, ctx.reads_of["check"])) == [("Letter to Carrier.pdf", 1), ("Site Report.pdf", 1)]
+    assert prepared.CHECK_INPUTS in ctx.brief_of["check"]

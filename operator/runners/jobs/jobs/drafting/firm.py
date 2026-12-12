@@ -75,7 +75,7 @@ The schema (the engagements author writes to exactly this)::
                  set one rides on stops before spend (rules_uncoded.py)
     discovery_counts: {<variant>: {min?, max?}}   OPTIONAL, a propounded set's
                  request count targets (counts.py); absent, counts as before
-    levers:      {check_scope: cited | full, fill_marks: on | off}   OPTIONAL, the
+    levers:      {check_scope: full | cited, fill_marks: on | off}   OPTIONAL, the
                  firm's switches for its workspace drafting route (levers.py)
     paper_profiles: {<paper type>: {path}}   OPTIONAL, the style profile a filed
                  set's revision and a first draft of a set or a response

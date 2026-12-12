@@ -1,8 +1,9 @@
 """The firm's drafting switches as a job reads them: each part of the 2026-12-11 cost build that could change
 what the firm receives can be turned back for one firm by its settings, never by a release.
 
-- ``check_scope``: ``cited`` (the check reads only the pages the draft cites, prepared.py ``cited_reads``) or
-  ``full`` (the check is handed the whole prepared set, as the drafter is).
+- ``check_scope``: ``full`` (the default: the check is handed the whole prepared set, as the drafter is) or
+  ``cited`` (the check reads only the pages the draft cites, prepared.py ``cited_reads``). Narrowing the check
+  needs a measurement first (the seat monitor, 2026-12-11), so a firm opts into ``cited``.
 - ``fill_marks``: ``on`` (code types served requests and the firm's own paragraphs, fill.py) or ``off`` (the
   drafter writes those passages itself, as before).
 
@@ -20,7 +21,7 @@ from typing import Any
 
 from workrunner.api import Ctx
 
-DEFAULTS = {"check_scope": "cited", "fill_marks": "on"}
+DEFAULTS = {"check_scope": "full", "fill_marks": "on"}
 VALUES = {"check_scope": ("cited", "full"), "fill_marks": ("on", "off")}
 
 

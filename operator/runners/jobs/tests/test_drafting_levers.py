@@ -1,5 +1,5 @@
 """The firm's workspace drafting switches, ``levers`` in drafting-firm.yaml (jobs/drafting/levers.py):
-``check_scope: cited | full`` and ``fill_marks: on | off``, each absent meaning its default. A wrong value is
+``check_scope: full | cited`` and ``fill_marks: on | off``, each absent meaning its default (full, on). A wrong value is
 refused when the firm's settings are checked, so a mistyped switch never silently means the default. Invented
 settings only."""
 
@@ -19,7 +19,7 @@ def _problems(data: dict) -> list[str]:
 
 def test_each_value_of_each_switch_is_accepted_and_read() -> None:
     base = {**firm_data(), "inputs": {}}
-    assert levers.of(base) == {"check_scope": "cited", "fill_marks": "on"}  # absent: the defaults
+    assert levers.of(base) == {"check_scope": "full", "fill_marks": "on"}  # absent: the defaults
     for scope in levers.CHECK_SCOPES:
         for marks in levers.FILL_MARKS:
             data = copy.deepcopy(base)
@@ -32,7 +32,7 @@ def test_yaml_on_and_off_read_as_true_and_false_mean_the_same_switch() -> None:
     data = {**firm_data(), "inputs": {}, "levers": {"fill_marks": False}}
     assert _problems(data) == [] and levers.of(data)["fill_marks"] == "off"
     data["levers"] = {"fill_marks": True}
-    assert levers.of(data) == {"check_scope": "cited", "fill_marks": "on"}
+    assert levers.of(data) == {"check_scope": "full", "fill_marks": "on"}
 
 
 def test_a_mistyped_switch_is_refused() -> None:

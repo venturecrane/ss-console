@@ -7,7 +7,8 @@ filed. The fixture was written again from this tree on 2026-12-09 for one change
 brief: the examples are named, and the drafter copies each paragraph's formatting from the example's paragraph
 of the same kind (documents/format_check.py checks it); nothing else in those briefs moved. It was written again
 on 2026-12-11 for one more change on purpose, in every kind's brief: the matter is handed as the text code
-prepared once for the job, and the check as the pages the draft cites (documents/prepared.py). Two kinds changed
+prepared once for the job, and the check that same prepared set (documents/prepared.py; the firm's switch
+check_scope, default full, documents/levers.py). Two kinds changed
 on purpose besides:
 
 - discovery_responses: the drafter lists each exhibit's pages and makes no PDF; code cuts each exhibit from

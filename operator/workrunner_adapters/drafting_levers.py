@@ -22,7 +22,7 @@ from typing import Any
 NAME = "levers.json"
 TARGET = "levers"
 #: The defaults, the same as the jobs runner's (runners/jobs/jobs/drafting/levers.py ``DEFAULTS``).
-DEFAULTS = {"check_scope": "cited", "fill_marks": "on"}
+DEFAULTS = {"check_scope": "full", "fill_marks": "on"}
 
 #: Run on the seat in the jobs venv (``JOBS_PYTHON``), root, read only. Prints one JSON document after the
 #: sentinel; any failure to read the firm's settings is the defaults, said so.

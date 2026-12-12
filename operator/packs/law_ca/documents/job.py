@@ -495,9 +495,9 @@ class Job:
         return findings
 
     def _check_reads(self, ctx: Ctx, drafted: dict[str, Any]) -> list[Any]:
-        """What a check run reads: the kind's own (Spec.reads), else the library and only the matter pages the
-        draft cites (prepared.cited_reads): the check verifies each statement, it does not re-read the matter.
-        The firm's switch ``check_scope: full`` (levers.py) hands it the whole prepared set instead."""
+        """What a check run reads: the kind's own (Spec.reads), else the library and the whole prepared set (the
+        default, ``check_scope: full``), or, for a firm that opts into ``check_scope: cited`` (levers.py), only
+        the matter pages the draft cites (prepared.cited_reads)."""
         if self.spec.reads is not None:
             return self.spec.reads(ctx)
         prep = prepared.of_job(ctx, drafted if "prepared" in drafted else ctx.result_of("draft"))
