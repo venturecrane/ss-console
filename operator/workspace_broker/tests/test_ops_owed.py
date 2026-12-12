@@ -505,3 +505,33 @@ def test_the_lane_tick_reads_the_thread_through_the_mailbox(tmp_path, monkeypatc
 
     assert _row(broker, pid)["smd_closed_at"] is not None
     assert seen and all(ops is mailbox for ops, _ref in seen)
+
+
+def test_a_request_whose_card_never_left_the_seat_stays_owed(tmp_path):
+    """Withdrawn (the card's send was refused): SMD never saw it and the person
+    was told the Operator would look into it, so the owed row stays open."""
+    broker = _broker(tmp_path)
+    pid = _ask(broker)
+    assert len(_owed(broker)) == 1
+    _resolve(broker, pid, "withdrawn")
+
+    broker.establishment.sweep()
+
+    assert len(_owed(broker)) == 1
+
+
+def test_the_asks_own_step_waits_for_a_running_pass(tmp_path):
+    """A lane tick holding the pass (reading the mailbox) does not cost the ask
+    its owed row: the ask's step waits for it, then writes the row."""
+    import threading
+
+    broker = _broker(tmp_path)
+    ops_owed._LOCK.acquire()
+    release = threading.Timer(0.3, ops_owed._LOCK.release)
+    release.start()
+    try:
+        _ask(broker)
+    finally:
+        release.join()
+
+    assert len(_owed(broker)) == 1
