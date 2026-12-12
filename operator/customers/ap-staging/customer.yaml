@@ -475,7 +475,7 @@ personas:
         enabled: true
         settings:
           drafting_allowance_per_cycle: 25
-          enabled_classes: mediation_brief, discovery_set, discovery_response, memo, depo_outline
+          enabled_classes: mediation_brief, discovery_set, discovery_response, memo, depo_outline, pleadings_chart, osc_response
           rehearsal_matter_id: '84693f0c-ddc7-4d9d-8921-26dce238f96c' # OPS-OPERATOR-LIBRARY in SMD's staging tenant (read 2026-11-10)
       - name: litigation-status
         version: pending
