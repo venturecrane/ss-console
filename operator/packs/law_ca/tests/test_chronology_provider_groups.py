@@ -85,6 +85,22 @@ def test_a_provider_name_holding_the_clients_name_or_a_forms_title_is_unsafe() -
     ]
 
 
+def test_a_provider_sharing_one_word_with_a_clients_name_is_not_unsafe_but_the_person_is() -> None:
+    # A saint's name or a surname shared with a client is a provider's own name; the client named as a person
+    # (first name with last name, either order, a middle name between) is not. Invented names throughout.
+    client = ["Theresa Q Lindqvist", "Lindqvist, Bernard", "Okafor Theresa"]
+    names = [
+        "St. Theresa Medical Center",
+        "St. Bernard Hospital",
+        "Lindqvist Chiropractic",
+        "Okafor Spine Institute",
+        "Bernard Lindqvist records",
+        "Okafor, Theresa J intake",
+        "Desert Ridge Imaging",
+    ]
+    assert PG.unsafe_names(names, client) == ["Bernard Lindqvist records", "Okafor, Theresa J intake"]
+
+
 def test_a_form_title_with_the_clients_name_holds_the_job_and_nothing_is_filed(
     tmp_path: Path, monkeypatch: Any
 ) -> None:

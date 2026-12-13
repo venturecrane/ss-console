@@ -62,6 +62,22 @@ def name_match(printed: str | None, names: list[Name]) -> str | None:
     return "other"
 
 
+def names_person(text: str | None, names: list[Name]) -> bool:
+    """Whether ``text`` (a provider name, a file name) carries one of ``names`` as a person: the first name next
+    to the whole last name, in either order, a middle name between allowed ("Dana Whitcombe file", "Whitcombe,
+    Dana M"). One shared word is not a person: "St. Brendan Hospital" for a client named Brendan, "Halvorsen Physical
+    Therapy" for a client surnamed Halvorsen."""
+    words = values.name_words(text)
+    for n in names:
+        last, k = list(n.last), len(n.last)
+        for i, w in enumerate(words):
+            if w != n.first:
+                continue
+            if words[max(0, i - k) : i] == last or any(words[j : j + k] == last for j in (i + 1, i + 2)):
+                return True
+    return False
+
+
 def born_match(printed: str | None, client_born: str | None, today: date) -> bool | None:
     """Whether a printed birth date is the client's; None when there is nothing to compare."""
     if not isinstance(printed, str) or client_born is None:
