@@ -376,3 +376,30 @@ def test_a_v3_read_is_adapted_to_the_v4_shape_so_there_is_one_decision():
         "answer_mode": None,
     }  # fmt: skip
     assert job.v4_of(GOOD) is GOOD
+
+
+@pytest.mark.parametrize(
+    "quote", ["Please propound discovery to Jane Doe", "Please handle the Doe matter", "to every defendant"]
+)
+def test_a_v3_scope_quote_naming_no_set_is_a_general_ask_never_a_claim_per_set(quote: str) -> None:
+    """FALSIFIER (Builder B): a v3 read of "Please propound discovery to Jane Doe" became three "for all" claims
+    quoting words that name no set, so the decision asked the firm instead of giving the usual sets."""
+    v3 = {k: v for k, v in GOOD.items() if k not in order.READ_KEYS}
+    v3["scope"] = {
+        **GOOD["scope"],
+        "quote": quote,
+        "set_types": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
+    }
+    assert order.read_of(job._answer(v3, "v3")) == {
+        "sets": [], "general": {"for": "all", "quote": quote}, "answer_mode": None,
+    }  # fmt: skip
+    # The form, mentioned in its own quote, is kept beside the general ask; a form quote naming no set is not.
+    with_form = {**v3, "scope": {**v3["scope"], "set_types": [*v3["scope"]["set_types"], "form_interrogatories"]},
+                 "form_interrogatories": {"for": "all", "for_quote": "form rogs too", "not_for": None,
+                                          "not_for_quote": None}}  # fmt: skip
+    read = order.read_of(job._answer(with_form, "v3"))
+    assert read is not None and read["general"] == {"for": "all", "quote": quote}
+    assert read["sets"] == [{"set_type": "form_interrogatories", "for": "all", "for_quote": "form rogs too",
+                             "not_for": None, "not_for_quote": None}]  # fmt: skip
+    unnamed = {**with_form, "form_interrogatories": {**with_form["form_interrogatories"], "for_quote": "too"}}
+    assert order.read_of(job._answer(unnamed, "v3"))["sets"] == []  # type: ignore[index]

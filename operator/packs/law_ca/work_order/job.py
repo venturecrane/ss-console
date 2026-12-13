@@ -30,7 +30,7 @@ from typing import Any
 
 from packs.law_ca.chronology import common
 from packs.law_ca.documents import propounded, second_look
-from records_contract import matters, order
+from records_contract import matters, order, set_names
 from workrunner.api import CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
 #: v2 (2026-12-11): the pick may choose the matter's saved emails, the read may leave a party out on a dismissal
@@ -215,26 +215,39 @@ def read(ctx: Ctx, kind: str, index: str, answer: str | None = None) -> Outcome:
 
 def v4_of(answer: dict[str, Any]) -> dict[str, Any]:
     """A read in the v4 shape (records_contract.order ``read_of``). A read of brief v3 or older (a job indexed
-    before v4, read on its own brief) is adapted by code: each ``scope.set_types`` entry is a set asked "for
-    all" with the scope's quote, and the form, when the read gave ``form_interrogatories``, takes that read's
-    lists and quotes. A v4 read, or an answer with no usable scope, is returned as it is (the order's checks
-    then judge it)."""
+    before v4, read on its own brief) is adapted by code:
+
+    * a scope quote that names no set ("Please propound discovery to Jane Doe") is a general ask for every
+      covered party, with no set entries (the usual sets are the kind's decision), never a "for all" claim per
+      set quoting words that name none;
+    * a scope quote that names a set: each ``scope.set_types`` entry is a set asked "for all" with that quote;
+    * the form, when the read gave ``form_interrogatories`` with a quote that names the form, takes that read's
+      lists and quotes, in either case.
+
+    A v4 read, or an answer with no usable scope, is returned as it is (the order's checks then judge it)."""
     if order.is_v4(answer):
         return answer
     scope = answer.get("scope")
     if not isinstance(scope, dict) or not isinstance(scope.get("set_types"), list):
         return answer
+    quote = scope.get("quote")
+    general = None if set_names.types(str(quote or "")) else {"for": "all", "quote": quote}
     form = answer.get("form_interrogatories")
+    form = form if isinstance(form, dict) else {}
+    form_named = any(
+        propounded.FROGS in set_names.types(str(form.get(k) or "")) for k in ("for_quote", "not_for_quote")
+    )
     sets = []
     for set_type in scope["set_types"]:
-        entry = {"set_type": set_type, "for": "all", "for_quote": scope.get("quote"), "not_for": None,
-                 "not_for_quote": None}  # fmt: skip
-        if set_type == propounded.FROGS and isinstance(form, dict):
+        entry = {"set_type": set_type, "for": "all", "for_quote": quote, "not_for": None, "not_for_quote": None}
+        if set_type == propounded.FROGS and form_named:
             entry.update({k: form.get(k) for k in ("for", "for_quote", "not_for", "not_for_quote")})
+        elif general is not None:
+            continue
         sets.append(entry)
     rest = {k: v for k, v in answer.items() if k != "form_interrogatories"}
     scope_rest = {k: v for k, v in scope.items() if k != "set_types"}
-    return {**rest, "scope": scope_rest, "sets": sets, "general": None, "answer_mode": None}
+    return {**rest, "scope": scope_rest, "sets": sets, "general": general, "answer_mode": None}
 
 
 def _answer(value: Any, briefs: str = BRIEFS) -> dict[str, Any]:

@@ -195,7 +195,9 @@ def mentions(text: str, skip: Iterable[str] = ()) -> list[Mention]:
             out.append(Mention(kind, found.start(), found.end(), text[found.start() : found.end()], bare))
         taken.append((found.start(), found.end()))
     for found in _CAPS.finditer(plain):
-        if _inside(found.start(), found.end(), spans) or _one_of_name(found.group(1), words):
+        # The letters alone ("SI" of "SIs"): whichever of the two named groups matched.
+        letters = found.group("fi") or found.group("si")
+        if _inside(found.start(), found.end(), spans) or _one_of_name(letters, words):
             continue
         if any(a < found.end() and found.start() < b for a, b in taken):
             continue
