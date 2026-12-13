@@ -3,8 +3,9 @@ matter's own files (2026-12-13).
 
 Every earlier set of form interrogatories (a DISC-001, by its printed text)
 from our client to this answering party counts: a caption line names a party
-only when it is exactly that party's name; a line that shares a name word but
-is not exact (a middle initial, "Plaintiff ...", "an individual") holds; a line
+only when its name is exactly that party's, once the caption's grammar is set
+aside ("Plaintiff ...", ", an individual", "et al.", a possessive: ``bare_name``);
+a line that shares a name word but is not exact (a middle initial) holds; a line
 that shares none is another party's (``party_match``). Each one is read through its
 own layout (``firm_blank``): who asks, who answers, its set number. None found:
 Set One. Found sets numbered one to N: N + 1. A DISC-001 in the matter that
@@ -94,16 +95,39 @@ def _words(text: str) -> set[str]:
     return {w.casefold() for w in _WORD.findall(text or "")}
 
 
+#: A party's role in a caption, as courts print it before a name: "Plaintiff",
+#: "Defendants", "Cross-Complainant", "Plaintiff and Cross-Defendant",
+#: "Petitioner/Respondent". The caption's grammar, never a party's name.
+_ROLE = r"(?:cross[- ]?)?(?:plaintiff|defendant|complainant|petitioner|respondent|claimant)s?"
+_LEAD_ROLE = re.compile(rf"(?i)^\s*{_ROLE}(?:\s*(?:and|/|&|,)\s*{_ROLE})*\s*[,:]?\s+")
+_TRAIL = re.compile(r"(?i)\s*,?\s*(?:an individual|et\.?\s*al\.?)\s*$")
+_POSSESSIVE = re.compile(r"(?i)(?<=\w)['\u2019]s?\b")
+
+
+def bare_name(text: str) -> str:
+    """A caption line's party name without the caption's grammar around it: a
+    leading role ("Plaintiff ...", "Defendant and Cross-Complainant ..."), a
+    trailing ", an individual" or "et al.", a possessive ("CLIENT'S")."""
+    t = " ".join((text or "").split())
+    while True:
+        cut = _TRAIL.sub("", _LEAD_ROLE.sub("", t))
+        if cut == t:
+            return _POSSESSIVE.sub("", t).strip(" ,")
+        t = cut
+
+
 def party_match(field: str, names: Sequence[str]) -> str:
-    """Whether a caption line is one of ``names``: ``same`` only when it is
-    exactly one of them (case, spacing and full stops aside); ``other`` only
-    when it shares no name word with any of them (plainly another party's);
-    else ``unclear``: a middle initial, a role prefix ("Plaintiff ..."), "an
-    individual" make a line that may be the same party and may not."""
-    if any(n.strip() and same_name(field, n) for n in names):
+    """Whether a caption line is one of ``names``, each read as its ``bare_name``:
+    ``same`` only when the bare names are exactly equal (case, spacing and full
+    stops aside); ``other`` only when they share no name word (plainly another
+    party's); else ``unclear``: a middle initial, a different spelling, a name
+    run on to another, which may be the same party and may not."""
+    line = bare_name(field)
+    bare = [bare_name(n) for n in names if n.strip()]
+    if any(n and same_name(line, n) for n in bare):
         return SAME
-    mine = set().union(*(_words(n) for n in names)) if names else set()
-    return UNCLEAR if _words(field) & mine else OTHER
+    mine = set().union(*(_words(n) for n in bare)) if bare else set()
+    return UNCLEAR if _words(line) & mine else OTHER
 
 
 def earlier_set(pdf: bytes, clients: Sequence[str], answering: str) -> int | None | Hold:
@@ -160,4 +184,15 @@ def count(
     return SetNumber(n, written(n, style), len(numbers))
 
 
-__all__ = ["UNSURE", "SetNumber", "count", "earlier_set", "firm_style", "number_of", "style_of", "written"]
+__all__ = [
+    "UNSURE",
+    "bare_name",
+    "party_match",
+    "SetNumber",
+    "count",
+    "earlier_set",
+    "firm_style",
+    "number_of",
+    "style_of",
+    "written",
+]
