@@ -133,18 +133,33 @@ NEXT = (
 )
 
 
+def fingerprint_of(copy: bytes) -> str | None:
+    """The copy's ``propound.fill_fingerprint`` through its own derived layout,
+    or None when it cannot be read (the form checks then refuse it)."""
+    cat = catalogue_of(LEDGER_REVISION.get(firm_blank.revision(copy) or "") or "")
+    if cat is None:
+        return None
+    try:
+        return propound.fill_fingerprint(copy, firm_blank.derive(copy, cat, check=False).layout)
+    except firm_blank.FirmBlankError:
+        return None
+
+
 def provenance(copy: bytes, records: list[Path], source_name: str, source_folder: str) -> dict[str, Any] | None:
     """A refusal when the copy is one the Operator filed (its sha256 in the filing
-    records) or sits where the Operator writes (``served_papers.ours_written``);
+    records, or its fill fingerprint: the same form served after the attorney
+    dated and signed it) or sits where the Operator writes (``served_papers.ours_written``);
     None when neither. Records that cannot be read refuse: never assumed the firm's."""
     from ..drafting.served_papers import ours_written
 
     try:
-        filed = filed_records.filed_sha256s(records)
+        filed = filed_records.read(records)
     except filed_records.RecordsUnreadable:
         return _refused("filing_records_unreadable")
-    if hashlib.sha256(copy).hexdigest() in filed:
+    if hashlib.sha256(copy).hexdigest() in filed.sha256s:
         return _refused("operator_filed")
+    if filed.fingerprints and fingerprint_of(copy) in filed.fingerprints:
+        return _refused("operator_filed_signed")
     if ours_written(source_name, source_folder):
         return _refused("operator_folder")
     return None

@@ -26,11 +26,13 @@ value of the client's (``Hold.why``).
 from __future__ import annotations
 
 import hashlib
+import json
 from dataclasses import dataclass
 from typing import Sequence
 
 from . import caption, disc001, firm_blank, form_fill, form_gate, pattern, set_count
 from .catalog import fillable, load
+from .form_spec import Layout
 from .stocked import Hold, Stocked, read
 
 MISMATCH = form_gate.MISMATCH
@@ -60,6 +62,27 @@ class Filled:
     name: str  # the file name it is filed under
     set_number: int
     boxes: tuple[str, ...]
+    fingerprint: str = ""  # ``fill_fingerprint``: the filing records it as FINGERPRINT_KEY
+
+
+#: The key a filing record keeps a filed form's ``fill_fingerprint`` under
+#: (``library_setup/filed_records.py`` reads it).
+FINGERPRINT_KEY = "form_fingerprint"
+#: The lines the attorney fills in after we file: never part of the fingerprint.
+SIGNED_ROLES = disc001.NEVER_TYPED
+
+
+def fill_fingerprint(pdf: bytes, layout: Layout) -> str:
+    """A sha256 over what a filled form says, except the lines the attorney adds
+    by hand (the date and the signature line): every other role's text (spacing
+    normalised) and the boxes on, in order. Our filled copy and the copy served
+    after the attorney dates and signs it have the same fingerprint, though not
+    the same bytes. ``layout`` is the copy's own (``firm_blank.derive``); only its
+    roles and box keys count, never its blank's digest."""
+    read = form_gate.read_fields(pdf, layout)
+    values = {r: " ".join(str(read.values.get(r, "")).split()) for r in sorted(layout.fields) if r not in SIGNED_ROLES}
+    body = json.dumps({"values": values, "on": sorted(read.on)}, sort_keys=True, ensure_ascii=True)
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
 def marked_as_ours(pdf: bytes) -> bool:
@@ -115,7 +138,13 @@ def fill_one(line: PlanLine, stocked: Sequence[Stocked], matter: MatterInputs) -
         return Hold(MISMATCH)
     if not form_gate.check(pdf, spec, planned).ok:
         return Hold(MISMATCH)
-    return Filled(pdf, file_name(number.number, line.to_party), number.number, planned.boxes)
+    return Filled(
+        pdf,
+        file_name(number.number, line.to_party),
+        number.number,
+        planned.boxes,
+        fill_fingerprint(pdf, derived.layout),
+    )
 
 
 def fill_sets(plan_lines: Sequence[PlanLine], stocked: Sequence[Stocked], matter: MatterInputs) -> list[Filled | Hold]:
@@ -124,6 +153,7 @@ def fill_sets(plan_lines: Sequence[PlanLine], stocked: Sequence[Stocked], matter
 
 
 __all__ = [
+    "FINGERPRINT_KEY",
     "MISMATCH",
     "NO_CURRENT_COPY",
     "Filled",
@@ -132,6 +162,7 @@ __all__ = [
     "blank_copy",
     "file_name",
     "fill_one",
+    "fill_fingerprint",
     "fill_sets",
     "marked_as_ours",
 ]
