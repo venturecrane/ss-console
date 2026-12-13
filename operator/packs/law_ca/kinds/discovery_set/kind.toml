@@ -142,6 +142,9 @@ text = "The read of the request and the matter's papers was not sure of somethin
 [stops.too_many_lines]
 text = "The request would make more sets than one job may carry. Nothing was drafted."
 
+[stops.set_still_unclear]
+text = "Two answers to the question of which discovery to prepare still did not make clear whether the firm wants form interrogatories, or for which party. Nothing was drafted on a guess."
+
 [stops.order_sets_differ]
 text = "The read of who the sets go to planned other kinds of set than code reads from the request. Nothing was drafted."
 

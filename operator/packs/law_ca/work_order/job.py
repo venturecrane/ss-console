@@ -150,10 +150,25 @@ def read_step(ctx: Ctx) -> Outcome:
     return read(ctx, str(ctx.inputs()["kind"]), "index")
 
 
-def read(ctx: Ctx, kind: str, index: str) -> Outcome:
+def with_answer(ctx: Ctx, planned: dict[str, Any], answer: str | None) -> dict[str, Any]:
+    """The index's request with the firm's answer to a question asked after the index set beside it, as the
+    index sets an answer it already had (``ANSWER_HEAD``), kept anew so the read reads both: the firm's words
+    in the answer are read by the same declared, quoted read as its request's."""
+    if not answer or ANSWER_HEAD in str(planned.get("request") or ""):
+        return planned
+    request = f"{planned['request']}\n\n{ANSWER_HEAD}\n{answer.strip()}"
+    return {
+        **planned, "request": request, "request_sha256": hashlib.sha256(request.encode("utf-8")).hexdigest(),
+        "request_ref": dict(ctx.keep("request.txt", request.encode("utf-8"))),
+    }  # fmt: skip
+
+
+def read(ctx: Ctx, kind: str, index: str, answer: str | None = None) -> Outcome:
     """``read_step`` for a job of ``kind`` whose index step is ``index``: this kind's own, or a document kind
-    that plans its request before drafting (packs/law_ca/documents/planned.py)."""
-    given, planned = ctx.inputs(), ctx.result_of(index)
+    that plans its request before drafting (packs/law_ca/documents/planned.py). ``answer``: the firm's answer
+    to a question the kind asked after its index, read with the request (``with_answer``)."""
+    given = ctx.inputs()
+    planned = with_answer(ctx, ctx.result_of(index), answer)
     if ctx.should_pause():
         return Retry()
     base = [common.ref(planned["request_ref"], "request.txt")]
@@ -226,6 +241,7 @@ __all__ = [
     "ROLES",
     "SET_TYPES",
     "check_step",
+    "with_answer",
     "index_step",
     "picked",
     "read",
