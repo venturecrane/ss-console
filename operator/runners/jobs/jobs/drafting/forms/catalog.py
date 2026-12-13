@@ -26,9 +26,21 @@ from .form_spec import Layout, SpecError, parse_layout
 
 DISC_001 = "DISC-001"
 #: form id -> revision -> the catalogue file in this package.
-_FILES: Mapping[str, Mapping[str, str]] = {DISC_001: {"Rev. January 1, 2024": "disc001-rev-2024-01-01.json"}}
+_FILES: Mapping[str, Mapping[str, str]] = {
+    DISC_001: {
+        "Rev. January 1, 2024": "disc001-rev-2024-01-01.json",
+        "Rev. January 1, 2008": "disc001-rev-2008-01-01.json",
+    }
+}
 #: The revision a served DISC-001 prints today.
 CURRENT = "Rev. January 1, 2024"
+#: The revision before it, which the firm served for years: read for its boxes
+#: and printed text only, never filled (its caption is free lines, not labelled
+#: fields), so its layouts are box-only. A set on it counts for box choice
+#: through ``revision_map``.
+REV_2008 = "Rev. January 1, 2008"
+#: The revisions the filler fills: their layouts carry every role.
+FILLABLE: frozenset[str] = frozenset({CURRENT})
 REPEATS = frozenset({"provider", "employer", "person", "item", "vehicle", "none", "unknown"})
 #: Every text field a propounding party fills, by role (the build tool finds
 #: each one from the label printed beside it; its FIELD_LABELS keys are these).
@@ -37,6 +49,9 @@ ROLES = (
     "email", "attorney_for", "county", "short_title", "case_number", "asking_party", "answering_party",
     "set_number", "date", "definition_text", "signature_name",
 )  # fmt: skip
+#: The roles a read-only revision's layout carries: the caption lines a set
+#: count reads (``blank_layout.READ_ROLES``).
+READ_ROLES = ("asking_party", "answering_party", "set_number")
 #: Roles a blank may lack: the court's blank has no signature-name field.
 OPTIONAL_ROLES: frozenset[str] = frozenset({"signature_name"})
 
@@ -153,9 +168,11 @@ def from_data(data: Mapping[str, Any]) -> Catalogue:
     if len(pages) != int(data["source"]["pages"]):
         raise CatalogueError("the catalogue holds a page text hash for some pages only")
     keys = (*(i.number for i in items), *(str(k) for k in data["definition_boxes"]))
+    fills = str(data["revision"]) in FILLABLE
+    roles = ROLES if fills else READ_ROLES
     try:
         blanks = {
-            str(sha): parse_layout(str(sha), raw, roles=ROLES, optional=OPTIONAL_ROLES, keys=keys)
+            str(sha): parse_layout(str(sha), raw, roles=roles, optional=OPTIONAL_ROLES, keys=keys, read_only=not fills)
             for sha, raw in data["blanks"].items()
         }
     except SpecError as exc:
@@ -178,13 +195,32 @@ def from_data(data: Mapping[str, Any]) -> Catalogue:
     )
 
 
-def raw_data(form: str = DISC_001, revision: str = CURRENT) -> dict[str, Any]:
+def revisions(form: str = DISC_001) -> tuple[str, ...]:
+    """Every catalogued revision of ``form``, newest first as listed, read-only ones included."""
+    return tuple(_FILES.get(form, {}))
+
+
+def fillable(cat: Catalogue) -> bool:
+    return cat.revision in FILLABLE
+
+
+def raw_data(form: str = DISC_001, revision: str = CURRENT, *, read_only: bool = False) -> dict[str, Any]:
+    """A revision's catalogue data. Only a fillable revision unless ``read_only``:
+    the answering lane and the filler never take a revision read for its boxes only."""
     name = _FILES.get(form, {}).get(revision)
-    if name is None:
+    if name is None or not (read_only or revision in FILLABLE):
         raise CatalogueError(f"no catalogue for {form} [{revision}]")
     return json.loads((Path(__file__).resolve().parent / name).read_text(encoding="utf-8"))
 
 
 @lru_cache(maxsize=4)
 def load(form: str = DISC_001, revision: str = CURRENT) -> Catalogue:
+    """A fillable revision's catalogue (the answering lane and the filler)."""
     return from_data(raw_data(form, revision))
+
+
+@lru_cache(maxsize=4)
+def load_any(form: str = DISC_001, revision: str = CURRENT) -> Catalogue:
+    """Any catalogued revision, a read-only one included (the firm's own past
+    sets, read for their boxes, ``pattern`` and ``set_count``)."""
+    return from_data(raw_data(form, revision, read_only=True))
