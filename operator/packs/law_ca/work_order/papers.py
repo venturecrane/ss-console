@@ -191,7 +191,8 @@ def open_distinct(ids: list[str], read: Callable[[str], Any], room: int | None =
         scan = bool(answer.get("no_layer")) if isinstance(answer, dict) else False
         head = _head(pages)
         twin = next(
-            (k for k in got.pages if (k in got.scanned) == scan and _alike(_head(got.pages[k]), head) >= NEAR_COPY), None
+            (k for k in got.pages if (k in got.scanned) == scan and _alike(_head(got.pages[k]), head) >= NEAR_COPY),
+            None,
         )
         got.pages[fid], got.sha256[fid], got.data[fid] = pages, sha, data
         if scan:

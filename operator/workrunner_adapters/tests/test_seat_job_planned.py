@@ -96,7 +96,7 @@ def docx(paras):
 if "second.json" in task:
     (out / "second.json").write_text(json.dumps({"decision": "cannot", "note": "", "cause": "other", "seen": "held"}))
 elif "pleadings.json" in task:
-    (out / "pleadings.json").write_text(json.dumps({"files": ["c-1", "c-2"]}))
+    (out / "pleadings.json").write_text(os.environ.get("FAKE_PICK") or json.dumps({"files": ["c-1", "c-2"]}))
 elif "order_read.json" in task:
     (out / "order_read.json").write_text(os.environ["FAKE_ORDER_READ"])
 elif "You are checking" in task:
@@ -305,3 +305,122 @@ def test_form_interrogatories_with_none_of_the_firms_served_sets_ask_for_one_onc
     again = PlannedSeat(ask=seat.ask)
     assert _run(tmp_path, again, read) == "asked_firm:form_example_needed"  # the next offer asks nothing more
     assert again.asked == [] and "ask:dry" not in again.ops
+
+
+# -- design D: a two-defendant matter whose complaint is a scan, with Does and a dismissal known from an email --
+
+SCAN_CAPTION = (
+    "PAT QUILL, Plaintiff, v. DANA ROE, an individual; ROE HAULING, INC., a corporation; LEE PARK; and DOES 1 "
+    "through 50, inclusive, Defendants."
+)
+SCAN_BODY = (
+    "4. Defendant DANA ROE was operating a truck owned by Defendant ROE HAULING, INC. 5. ROE HAULING, INC. was the "
+    "employer of DANA ROE. 6. Defendant LEE PARK was the driver of the second vehicle."
+)
+SCAN_EMAIL = (
+    "Subject: Re: Quill\nFrom: counsel@example.test\nTo: firm@example.test\nDate: Mon, 02 Nov 2026 10:00:00 -0700\n\n"
+    "We have signed the dismissal of Lee Park and will file it next week.\n"
+)
+SCAN_LISTING = [
+    {"id": "s-1", "name": "Scan_0041.pdf", "folder": "Pleadings"},
+    {"id": "s-2", "name": "Re Quill.eml", "folder": "Correspondence"},
+]
+SCAN_PARTIES = ("DANA ROE", "ROE HAULING, INC.", "LEE PARK")
+SCAN_RECORDS = {
+    "parties": [{"name": "Pat Quill", "side": "client", "roles": ["Plaintiff"]}]
+    + [{"name": n, "side": "other", "roles": ["Defendant"]} for n in SCAN_PARTIES]
+}
+
+
+class ScanSeat(PlannedSeat):
+    """The matter's complaint is a scan whose first page only the seat's page store has read; Lee Park's
+    dismissal is signed and not filed, known only from a saved email the pick never chose."""
+
+    def __init__(self, ask: str) -> None:
+        super().__init__(ask)
+        from workrunner_adapters.tests.chron_fakes import fake_pdf
+
+        self.pdf = fake_pdf("", SCAN_BODY)
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "pull_matter":
+            dest = Path(args["dest"])
+            laid = []
+            for row, data in zip(SCAN_LISTING, (self.pdf, SCAN_EMAIL.encode()), strict=True):
+                name = file_marks.laid_name(row["id"], row["name"])
+                (dest / name).write_bytes(data)
+                laid.append((row["id"], name))
+            file_marks.write_layout(dest, laid)
+            return {"ok": True, "files": 2}
+        if op == "order_listing":
+            Path(args["dest"]).write_text(json.dumps(SCAN_LISTING))
+            return {"ok": True, "files": len(SCAN_LISTING)}
+        if op == "matter_parties":
+            Path(args["dest"]).write_text(json.dumps(SCAN_RECORDS))
+            return {"ok": True, "parties": 4}
+        if op == "page_readings":
+            self.ops.append(op)
+            mine = args["sha256"] == hashlib.sha256(self.pdf).hexdigest()
+            held = {"1": f"HANDWRITING: no\n{SCAN_CAPTION}"} if mine else {}
+            return {"ok": True, "pages": {str(p): held.get(str(p)) for p in args["pages"]}}
+        return super().__call__(op, args)
+
+
+def _scan_read() -> dict[str, Any]:
+    """The planner's v4 read: two defendants planned, the Does listed as printed, Lee Park left out on the
+    email's signed dismissal, roles as a list each with its quote, a typed doubt about the Does."""
+    cap = {"file_id": "s-1", "page": 1}
+
+    def role(value: str, quote: str) -> dict[str, Any]:
+        return {"value": value, "file_id": "s-1", "page": 2, "quote": quote}
+
+    return {
+        "complaint": {**cap, "quote": SCAN_CAPTION},
+        "caption_names": [*SCAN_PARTIES, "DOES 1 through 50, inclusive"],
+        "defendants": [
+            {"name": "DANA ROE", **cap, "quote": "DANA ROE", "roles": [role("driver", "DANA ROE was operating a truck")]},
+            {"name": "ROE HAULING, INC.", **cap, "quote": "ROE HAULING, INC.",
+             "roles": [role("owner", "a truck owned by Defendant ROE HAULING, INC."),
+                       role("employer", "ROE HAULING, INC. was the employer of DANA ROE")]},
+            {"name": "LEE PARK", **cap, "quote": "LEE PARK", "roles": [role("driver", "LEE PARK was the driver")]},
+        ],
+        "our_client": [{"name": "Pat Quill"}],
+        "scope": {"parties": "all", "quote": "every defendant", "stated_count": None},
+        "excluded": [{"name": "LEE PARK", "reason": "dismissal_unfiled", "file_id": "s-2", "page": 1,
+                      "quote": "signed the dismissal of Lee Park"}],
+        "dismissals": [{"file_id": "s-2", "page": 1, "quote": "signed the dismissal of Lee Park"}],
+        "doe_amendments": [],
+        "unsure": [{"about": "doe", "text": "whether the Doe defendants get sets"}],
+        "sets": [],
+        "general": {"for": "all", "quote": "propound discovery"},
+        "answer_mode": None,
+    }  # fmt: skip
+
+
+@pytest.mark.xfail(reason="until A wires order_rules, papers and email_hits into the planner (design D)", strict=False)
+def test_a_two_defendant_matter_with_a_scan_does_and_an_unfiled_dismissal_plans_without_a_question(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Design D on the real runner: the scanned complaint's caption is read from the seat's page store, the
+    dismissal email is opened by code (the fake pick chose files that are not it), the Does get no set and no
+    line, the signed and unfiled dismissal leaves Lee Park out on a general ask, roles reach the brief, and the
+    firm is asked nothing. Every name invented; no rule names one."""
+    from workrunner_adapters import doc_pages
+    from workrunner_adapters.tests.chron_fakes import FakeTools
+
+    monkeypatch.setattr(doc_pages, "default_tools", FakeTools)
+    monkeypatch.setenv("FAKE_PICK", json.dumps({"files": ["s-1"]}))  # the agent ranks the scan; never the email
+    seat = ScanSeat("Please propound discovery to every defendant.")
+    end = _run(tmp_path, seat, _scan_read())
+    assert end == "delivered"
+    assert seat.asked == [] and "ask:dry" not in seat.ops  # no question to the firm
+    assert "page_readings" in seat.ops  # the scan's caption came from the seat's store: nothing paid
+    drafts = [n for n in seat.filed if n.startswith("Set ")]
+    assert drafts and not any("PARK" in n or "DOES" in n for n in drafts)
+    assert {"DANA ROE", "ROE HAULING, INC."} <= {p for n in drafts for p in SCAN_PARTIES if p in n}
+    brief = (tmp_path / "drafter-brief.txt").read_text()
+    assert "ROE HAULING, INC. (the owner and employer)" in brief and "DOES" not in brief
+    coverage = seat.delivered[-1]["coverage"]
+    assert coverage[0] == "This covers: 1. DANA ROE; 2. ROE HAULING, INC."
+    assert f"Not covered: LEE PARK, because {order.REASONS['dismissal_unfiled']}." in coverage
+    assert not any("DOES" in line for line in coverage)
