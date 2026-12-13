@@ -101,7 +101,7 @@ ENDED_DAEMON = frozenset({"failed", "stopped_by_smd"})
 #: (``drafting_revise_units.collect``), and the broker holds a change to a delivery
 #: with exhibits for SMD (``drafting_route._exhibits_by_smd``).
 #: A court's form code filled on the firm's own copy (form interrogatories, 2026-12-13) keeps its own role
-#: ``form``: never a unit a change request revises (``drafting_revise_units.collect`` lists it apart), and the
+#: ``form``: never a unit a change request revises (``drafting_revise_units.collect`` takes drafts only), and the
 #: job's document where it filed no Word draft (``DOCUMENT_ROLES``).
 ROLES = ("draft", "attorney_notes", "exhibit", "exhibit_index", "form")
 #: The roles a first draft's record must name one of: a Word draft, or a court form when that was all it made.
