@@ -367,7 +367,7 @@ class Job:
             self.steps[planned.INDEX] = planned.index_step
             self.steps[planned.ORDER] = partial(planned.order_step, kind=kind_dir.name)
         if spec.forms:
-            self.steps[forms_step.FORMS] = forms_step.step
+            self.steps[forms_step.FORMS] = partial(forms_step.step, kind_dir=kind_dir)
 
     def run_step(self, step_id: str, ctx: Ctx) -> Outcome:
         if ctx.should_pause():

@@ -29,6 +29,11 @@ _LOOSE_ASK = re.compile(r"(?i)\b(?:amend(?:ed|ing|ment)?|updat(?:e|ed|ing)|corre
 _NAME_NOISE = frozenset({"draft", "attorney", "review", "notes", "docx", "with", "from", "plaintiff", "defendant"})
 
 
+#: The filed files an email may name a delivery by: its Word drafts and the court forms code filled on the
+#: firm's own copy (role "form", 2026-12-13: "the form rogs" names a delivery that filed them).
+NAMED_ROLES = ("draft", "form")
+
+
 def _name_words(row: dict[str, Any]) -> set[str]:
     try:
         files = (json.loads(row.get("delivery_json") or "{}") or {}).get("files") or []
@@ -36,7 +41,7 @@ def _name_words(row: dict[str, Any]) -> set[str]:
         return set()
     out: set[str] = set()
     for f in files:
-        if isinstance(f, dict) and f.get("role", "draft") == "draft":
+        if isinstance(f, dict) and f.get("role", "draft") in NAMED_ROLES:
             words = re.findall(r"[a-z]{4,}", str(f.get("name") or "").lower())
             out |= {w[:6] for w in words if w not in _NAME_NOISE}
     return out
@@ -102,7 +107,7 @@ def draft_names(row: dict[str, Any]) -> list[str]:
         files = (json.loads(row.get("delivery_json") or "{}") or {}).get("files") or []
     except (TypeError, ValueError):
         return []
-    return [str(f.get("name") or "") for f in files if isinstance(f, dict) and f.get("role", "draft") == "draft"]
+    return [str(f.get("name") or "") for f in files if isinstance(f, dict) and f.get("role", "draft") in NAMED_ROLES]
 
 
 #: What a change rests on, after the document it changes: "revise the form interrogatory

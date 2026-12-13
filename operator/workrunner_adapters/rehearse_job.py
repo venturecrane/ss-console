@@ -136,7 +136,7 @@ def base_from_examples(base: Path, examples: Path) -> None:
         shutil.copy2(newest, base / newest.name)
 
 
-def library_counts(folders: dict[str, Path]) -> dict[str, Any]:
+def library_counts(folders: dict[str, Path], attorney: str | None = None) -> dict[str, Any]:
     """How many accepted bases and finished examples the run was given, and how many of the firm's served court
     forms and whether one is on the revision the filler fills (form_sets.py): the kind's ``library`` step reads it."""
 
@@ -147,7 +147,7 @@ def library_counts(folders: dict[str, Path]) -> dict[str, Any]:
     return {
         "base": count("firm_base"),
         "examples": count("examples"),
-        **form_sets.counts(folders.get(form_sets.FOLDER)),
+        **form_sets.counts(folders.get(form_sets.FOLDER), attorney),  # ``attorney``: the job's, by ledger key
     }
 
 
@@ -162,7 +162,7 @@ class FolderDoorway:
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
         if target == "library" and query.get("matter") == self.matter:
-            return library_counts(self.folders)
+            return library_counts(self.folders, self.attorney)
         if target == form_sets.TARGET and query.get("matter") == self.matter:
             # The court's form interrogatories, filled on the firm's own served copy as the seat's doorway fills them.
             return form_sets.serve(query, self.folders, self.filed.parent / "forms", self.attorney)

@@ -82,9 +82,23 @@ text = "The short title was composed from the complaint's caption; confirm it be
 [notes.form_not_prepared]
 text = "Form interrogatories were not prepared: your Document Library holds none of your firm's own served sets on the current form. Add one and ask again for them."
 
+[notes.form_not_prepared_for]
+text = "Form interrogatories were not prepared for this party, so only the other sets were drafted:"
+
 [notes.unclassified]
 text = "The check raised a concern about this document that it did not name; read it against the matter's file and the firm's examples."
 
 # The note's opening sentence when the request was for form interrogatories alone and no Word set was drafted.
 [lead]
 form_only = "The form interrogatories below were filled on your firm's own copy of the court's form. Each point is for the attorney to look at before the set is served."
+
+# Why a form the request did not name was not prepared, in fixed words after the party's name (documents/forms_step.py).
+[form_hold]
+form_current_copy_missing = "your Document Library holds your served sets only on an earlier revision of the court's form."
+form_pattern_unsettled = "your own served sets do not settle which boxes to check for this kind of case and party."
+form_definition_custom = "most of your own served sets give their own definition of INCIDENT, which is yours to write."
+form_attorney_block_missing = "none of your served sets in your Document Library carries the matter attorney's own block."
+form_caption_unverified = "the county, case number or a party on the caption could not be checked on the matter's papers."
+form_set_number_unsure = "the matter's files hold an earlier set of form interrogatories that could not be read, so the set number is not sure."
+form_fill_mismatch = "the filled form did not read back exactly as planned."
+form_sets_unusable = "the filled form did not come back complete."

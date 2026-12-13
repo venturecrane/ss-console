@@ -87,9 +87,11 @@ def _read(set_types: list[str], parties: Any = "all", scope_quote: str = "discov
 class FormSeat(PlannedSeat):
     """The planned seat with this matter's papers and records, and the firm's served court forms when stocked."""
 
-    def __init__(self, ask: str, stocked: bool = True) -> None:
+    def __init__(self, ask: str, stocked: bool = True, attorney: str = "lee park") -> None:
         super().__init__(ask=ask)
         self.stocked = stocked
+        #: Whose copy the firm stocked (the ledger's attorney key); the matter's attorney is "lee park".
+        self.copy_of = attorney
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         if op == "pull_matter":
@@ -114,10 +116,10 @@ class FormSeat(PlannedSeat):
             got = super().__call__(op, args)
             pdf = b"%PDF-1.7 a served set of the firm's"
             entry = {"data": base64.b64encode(pdf).decode(), "sha256": hashlib.sha256(pdf).hexdigest(),
-                     "attorney": "lee park", "court_form": {"form": "DISC-001", "revision": "2024-01-01",
+                     "attorney": self.copy_of, "court_form": {"form": "DISC-001", "revision": "2024-01-01",
                      "case_class": "motor_vehicle", "answering_kind": "person"}}  # fmt: skip
             form_sets.write_stocked(Path(args["forms_dir"]), [entry] if self.stocked else [])
-            return {**got, **form_sets.counts(Path(args["forms_dir"]))}
+            return {**got, **form_sets.counts(Path(args["forms_dir"]), (args.get("whose") or {}).get("key"))}
         return super().__call__(op, args)
 
 
@@ -286,15 +288,45 @@ def test_send_discovery_with_no_served_set_stocked_is_the_three_word_sets_and_a_
     assert "Form interrogatories were not prepared" in _note(tmp_path)
 
 
-def test_a_form_the_doorway_holds_stops_the_job_on_its_declared_stop_before_anything_is_drafted(
+def test_a_named_form_the_doorway_holds_stops_the_job_on_its_declared_stop_before_anything_is_drafted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    seat, filler = FormSeat("Please send discovery to both defendants."), Filler(hold="form_pattern_unsettled")
-    read = _read([*WORD, FROGS], scope_quote="send discovery to both defendants")
+    seat, filler = FormSeat("Form rogs and RFAs to both defendants."), Filler(hold="form_pattern_unsettled")
+    read = _read([WORD[1], FROGS], scope_quote="Form rogs and RFAs to both defendants")
     end = _run(tmp_path, seat, read, filler, monkeypatch)
     assert end == "help_form_pattern_unsettled"
     assert _runs(tmp_path) == 2 and not (tmp_path / "drafter-brief.txt").exists()  # nothing drafted or spent
     assert not {"file", "deliver:dry", "deliver:confirm", "ask:dry"} & set(seat.ops)
+
+
+@pytest.mark.parametrize("hold", ["form_pattern_unsettled", "form_caption_unverified"])
+def test_a_form_the_request_never_named_that_cannot_be_filled_never_costs_the_word_sets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hold: str
+) -> None:
+    """Bug review of #4611: "send discovery" brought the form in by default, a form hold stopped the job, and the
+    three Word sets the firm did ask for were lost. Now the form is dropped with a note line naming the party and
+    why, in fixed words, and the Word sets are drafted and filed. FALSIFIER: the old step ends help_<hold>."""
+    seat, filler = FormSeat("Please send discovery to both defendants."), Filler(hold=hold)
+    read = _read([*WORD, FROGS], scope_quote="send discovery to both defendants")
+    assert _run(tmp_path, seat, read, filler, monkeypatch) == "delivered"
+    assert len([n for n in seat.filed if n.startswith("Set ")]) == 6 and not any(n.endswith(".pdf") for n in seat.filed)
+    note = _note(tmp_path)
+    assert note.count("Form interrogatories were not prepared for this party") == 2
+    assert f"{SAM}: " in note and f"{ACME}: " in note and "{" not in note
+
+
+def test_another_attorneys_copy_does_not_make_the_library_ready_for_this_matter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """forms_ready is the matter attorney's: a current copy of another attorney's leaves "send discovery" as the
+    three Word sets with the note line, and a request naming the form asks for one, nothing spent."""
+    seat, filler = FormSeat("Send discovery to the driver.", attorney="robin sample"), Filler()
+    read = _read(WORD, parties=[SAM], scope_quote="Send discovery to the driver")
+    assert _run(tmp_path / "a", seat, read, filler, monkeypatch) == "delivered"
+    assert filler.queries == [] and "Form interrogatories were not prepared" in _note(tmp_path / "a")
+    seat = FormSeat("FROGs to the driver.", attorney="robin sample")
+    read = _read([FROGS], parties=[SAM], scope_quote="FROGs to the driver")
+    assert _run(tmp_path / "b", seat, read, filler, monkeypatch) == "asked_firm:form_example_needed"
 
 
 def test_a_planner_that_leaves_out_the_form_the_request_names_is_held(

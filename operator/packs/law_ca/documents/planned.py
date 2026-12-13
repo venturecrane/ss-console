@@ -82,6 +82,9 @@ DEFAULT_KEY = "default_sets"
 #: The index result's record that the request named no set and the library was not ready for the form, so the
 #: form was not prepared (the note says so: documents/forms_step.py).
 FORM_SKIPPED_KEY = "form_not_prepared"
+#: The index result's record that the firm's own words named form interrogatories: only then does a form that
+#: cannot be filled hold the job; a form the default sets brought in is dropped with a note line instead.
+FORM_NAMED_KEY = "form_named"
 
 
 def forms_ready(ctx: Ctx) -> bool:
@@ -110,7 +113,7 @@ def index_step(ctx: Ctx) -> Outcome:
     got = work_order.index_step(ctx, answer=answer)
     if isinstance(got, Done) and isinstance(got.result, dict):
         kept = {SETS_KEY: list(asked.sets), DEFAULT_KEY: list(propounded.default_sets(ready))}
-        return Done({**got.result, **kept, FORM_SKIPPED_KEY: asked.form_skipped})
+        return Done({**got.result, **kept, FORM_SKIPPED_KEY: asked.form_skipped, FORM_NAMED_KEY: asked.form})
     return got
 
 
@@ -316,6 +319,7 @@ def findings(plan: list[Line], listed: list[dict[str, Any]]) -> list[dict[str, A
 
 __all__ = [
     "DEFAULT_KEY",
+    "FORM_NAMED_KEY",
     "FORM_SKIPPED_KEY",
     "INDEX",
     "NO_SET",

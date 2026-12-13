@@ -85,7 +85,9 @@ def _query(**over: Any) -> dict[str, Any]:
 def test_each_line_is_a_filled_set_on_the_firms_copy_numbered_after_the_matters_earlier_set(
     folders: dict[str, Path], tmp_path: Path
 ) -> None:
-    assert form_sets.counts(folders[form_sets.FOLDER]) == {"forms": 6, "forms_ready": True}
+    assert form_sets.counts(folders[form_sets.FOLDER], "Robin Q  SAMPLE") == {"forms": 6, "forms_ready": True}
+    assert form_sets.counts(folders[form_sets.FOLDER], "lee park")["forms_ready"] is False  # not his copies
+    assert form_sets.counts(folders[form_sets.FOLDER])["forms_ready"] is False  # no attorney known
     got = form_sets.serve(_query(), folders, tmp_path / "a", ATTORNEY)["lines"]
     sam, acme = got
     assert (sam["n"], sam["name"], sam["set_number"], sam["earlier"]) == (
