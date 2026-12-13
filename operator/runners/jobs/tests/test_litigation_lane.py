@@ -21,7 +21,12 @@ jd = pathlib.Path(sys.argv[1])
 job = json.loads(jd.joinpath('job.json').read_text())
 assert job['kind'] == 'litigation' and job['month_cents_used'] == 4321, job
 assert job['per_job_cap_usd'] == 50.0 and job['monthly_budget_usd'] == 100.0 and job['slug'] == 'example', job
-time.sleep(float(job.get('sleep', 0)))
+if job.get('wait_for'):  # held open until the test has seen the beats it needs, never for a fixed time
+    go, end = pathlib.Path(job['wait_for']), time.monotonic() + 30
+    while not go.exists():
+        if time.monotonic() > end:
+            sys.exit(9)  # no beat arrived at all: the job fails and so does the test
+        time.sleep(0.01)
 print('a library banner on stdout')
 v = {"verdict": "delivered", "stage": "report", "cents": 1234, "matters_total": 12, "matters_reread": 3, "flags_new": 2,
      "files": [{"role": "workbook", "name": "Litigation status 2026-10-07 (Operator 0000AA).xlsx", "size": 20480, "sha256": "ab", "file_id": "up-1"}],
@@ -140,12 +145,23 @@ def test_the_lane_waits_behind_a_live_demand_or_drafting_child(tmp_path):
 
 def test_the_heartbeat_keeps_the_tick_fresh_during_a_long_job(tmp_path, monkeypatch):
     lane, client = _lane(tmp_path)
+    """The child runs until the beat thread has rewritten the heartbeat three
+    times, however slowly the host schedules it: a fixed-length child made the
+    count depend on the host's speed (failed once in CI with 3 of 4)."""
     lane.heartbeat_seconds = 0.05
-    beats = []
+    go = tmp_path / "beats-seen"
+    beats: list[str | None] = []
     real = lane.heartbeat
-    monkeypatch.setattr(lane, "heartbeat", lambda running=None: (beats.append(running), real(running=running)))
-    _submit(lane, client, sleep=0.6)
-    assert lane.tick() == "delivered"
+
+    def beat(running: str | None = None) -> None:
+        beats.append(running)
+        real(running=running)
+        if beats.count(JOB) >= 4:
+            go.touch()
+
+    monkeypatch.setattr(lane, "heartbeat", beat)
+    _submit(lane, client, wait_for=str(go))
+    assert lane.tick() == "delivered"  # the child saw the beats; with none it exits 9 and the job fails
     assert beats.count(JOB) >= 4  # the tick's own beat plus the thread's during the child
 
 
