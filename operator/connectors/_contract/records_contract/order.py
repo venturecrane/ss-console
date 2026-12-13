@@ -32,6 +32,15 @@ TWO OPTIONAL READS, CHECKED AND NEVER FAILED (2026-12-13, form interrogatories o
   check: only the court form that would print it holds on it (jobs/drafting/forms/caption.py).
 * a defendant's ``kind`` (``KINDS``: a person or a company), with a quote, checked like a role; a kind not on
   the list or not on its page is dropped (None), never a failed check.
+
+WHICH SETS EACH PARTY GETS, READ v4 (2026-12-13, PR #4611: one home for the sets). The read declares, in place
+of ``scope.set_types`` and ``form_interrogatories``, one entry per set type the firm's words mention, a general
+ask with no set named, and how an answer to the firm's question changes the request (``read_of`` is the shape,
+each value normalised). Code here checks only the shape and the set types, and carries the read as given in
+the order as ``order["read"]``: the order's lines are decided by the kind that makes the sets
+(packs/law_ca/documents/sets_decided.py), which checks every quote against the firm's words. A v4 order leaves
+``lines`` empty for that step to fill. ``only`` is the one rule for a name: it counts only when it picks exactly
+one planned party; a scope name two defendants share is kept in ``order["ambiguous"]``, and the kind asks.
 """
 
 from __future__ import annotations
@@ -40,7 +49,11 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-SCHEMA = 2
+from records_contract import set_names
+
+#: 3 (2026-12-13): a v4 read is carried as ``read`` with no lines; scope names two parties share are
+#: ``ambiguous``.
+SCHEMA = 3
 PLANNED, NOT_PLANNED = "planned", "not_planned"
 #: A check failed: the read goes back to the agent once, then the request holds.
 CHECK_FAILED = "order_check_failed"
@@ -83,6 +96,12 @@ CASE_FIELDS = ("county", "case_number", "plaintiff_first", "case_class")
 CASE_CLASSES = ("motor_vehicle", "other")
 #: The kinds of party a defendant may be read as (the ledger's ``answering_kind``).
 KINDS = ("person", "company")
+#: The v4 read's keys (module doc): one entry per set type mentioned, a general ask, how an answer changes it.
+READ_KEYS = ("sets", "general", "answer_mode")
+#: Each v4 set entry's keys.
+SET_KEYS = ("set_type", "for", "for_quote", "not_for", "not_for_quote")
+#: How an answer to the firm's question changes the request's sets: adds to them, or replaces them.
+ANSWER_MODES = ("adds", "replaces")
 
 # -- names ------------------------------------------------------------------------------------------------
 
@@ -102,7 +121,22 @@ def same(a: str, b: str) -> bool:
 
 
 def _flat(text: str) -> str:
-    return " ".join(str(text or "").split()).lower()
+    return set_names.norm(text)
+
+
+def only(name: Any, parties: list[str] | tuple[str, ...]) -> str | None:
+    """The one planned party a written or declared name picks, or None when it picks none or more than one.
+    Every distinctive word of one spelling is in the other (``same``); where two parties both fit, the one
+    whose words are exactly the name's settles it ("John Smith" of JOHN SMITH and JOHN SMITH TRUCKING), and a
+    name two parties share with nothing to tell them apart ("Smith") picks none: the firm is asked, never
+    guessed."""
+    if not isinstance(name, str) or not _words(name):
+        return None
+    fits = [p for p in parties if same(name, p)]
+    if len(fits) == 1:
+        return fits[0]
+    exact = [p for p in fits if _words(p) == _words(name)]
+    return exact[0] if len(exact) == 1 else None
 
 
 def spellings(name: str) -> list[str]:
@@ -147,7 +181,7 @@ def _on_page(facts: Facts, cite: Any) -> bool:
 
 
 def _in_request(facts: Facts, quote: Any) -> bool:
-    return isinstance(quote, str) and bool(_flat(quote)) and _flat(quote) in _flat(facts.request)
+    return quoted(quote, facts.request)
 
 
 def _named(name: str, quote: str) -> bool:
@@ -169,8 +203,100 @@ def _shape(answer: Any) -> bool:
         and all(isinstance(e, dict) and isinstance(e.get("name"), str) for e in answer["excluded"])
         and isinstance(scope, dict)
         and (scope.get("parties") == "all" or isinstance(scope.get("parties"), list))
-        and isinstance(scope.get("set_types"), list)
+        and (read_of(answer) is not None if is_v4(answer) else isinstance(scope.get("set_types"), list))
     )
+
+
+# -- the v4 read ---------------------------------------------------------------------------------------------
+
+
+def is_v4(answer: Any) -> bool:
+    """A read of brief v4: it declares ``sets`` (module doc) in place of ``scope.set_types``."""
+    return isinstance(answer, dict) and "sets" in answer
+
+
+_BAD = object()
+
+
+def _quote(value: Any) -> Any:
+    """A quote: a string kept as given ("" is none), None, or a wrong shape."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    return value if isinstance(value, str) else _BAD
+
+
+def _who(value: Any) -> Any:
+    """A list of parties: "all" in any case or spacing, a list of names trimmed (blank names dropped), None for
+    "", [] and null; a wrong shape otherwise."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        if not value.strip():
+            return None
+        return "all" if value.strip().lower() == "all" else _BAD
+    if not isinstance(value, list) or any(not isinstance(v, str) for v in value):
+        return _BAD
+    names = [" ".join(v.split()) for v in value if v.strip()]
+    if any(n.lower() == "all" for n in names):
+        return "all" if len(names) == 1 else _BAD
+    return names or None
+
+
+def _entry(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict) or not isinstance(raw.get("set_type"), str):
+        return None
+    out = {"set_type": raw["set_type"].strip(), "for": _who(raw.get("for")), "for_quote": _quote(raw.get("for_quote")),
+           "not_for": _who(raw.get("not_for")), "not_for_quote": _quote(raw.get("not_for_quote"))}  # fmt: skip
+    return None if any(v is _BAD for v in out.values()) else out
+
+
+def read_of(answer: Any) -> dict[str, Any] | None:
+    """The v4 read (``READ_KEYS``) with every value normalised, or None when its shape is wrong (the planner's
+    run then goes once more, never a question to the firm):
+
+    * ``sets``: a list (possibly empty) of ``{"set_type", "for", "for_quote", "not_for", "not_for_quote"}``;
+      "for" and "not_for" are "all" (any case, any spacing), a list of names trimmed, or None for "", [] and
+      null; a quote is a string or None ("" is None). Quotes are kept as given: compare them with ``quoted``
+      (``set_names.norm``).
+    * ``general``: None, or ``{"for": "all" | [names] | None, "quote": str | None}``: the firm asked for
+      discovery without naming sets.
+    * ``answer_mode``: None, "adds" or "replaces" (any case)."""
+    if not isinstance(answer, dict) or not isinstance(answer.get("sets"), list):
+        return None
+    sets = [_entry(e) for e in answer["sets"]]
+    if any(e is None for e in sets):
+        return None
+    general_raw, general = answer.get("general"), None
+    if isinstance(general_raw, dict):
+        general = {"for": _who(general_raw.get("for")), "quote": _quote(general_raw.get("quote"))}
+        if any(v is _BAD for v in general.values()):
+            return None
+    elif general_raw not in (None, "", False):
+        return None
+    mode = answer.get("answer_mode")
+    mode = mode.strip().lower() if isinstance(mode, str) else mode
+    if mode in ("", None):
+        mode = None
+    elif mode not in ANSWER_MODES:
+        return None
+    return {"sets": sets, "general": general, "answer_mode": mode}
+
+
+def quoted(quote: Any, words: str) -> bool:
+    """Whether a planner's quote is in the firm's words, compared after ``set_names.norm`` (line breaks, curly
+    quotes and dashes, spacing and case aside)."""
+    return isinstance(quote, str) and bool(set_names.norm(quote)) and set_names.norm(quote) in set_names.norm(words)
+
+
+def ambiguous(answer: dict[str, Any]) -> list[str]:
+    """The scope's party names that fit more than one defendant and pick none (``only``): "Smith" of two Smiths.
+    The order keeps them (``order["ambiguous"]``) and the kind asks the firm."""
+    scope = answer["scope"]["parties"]
+    if scope == "all":
+        return []
+    names = [d["name"] for d in answer["defendants"]]
+    return [s for s in scope if isinstance(s, str) and only(s, names) is None
+            and sum(same(s, n) for n in names) > 1]  # fmt: skip
 
 
 def _quotes(answer: dict[str, Any], facts: Facts) -> list[str]:
@@ -216,18 +342,28 @@ def _accounted(name: str, names: list[str]) -> bool:
 
 
 def planned(answer: dict[str, Any]) -> list[str]:
-    """The parties the order covers: the read's defendants the scope covers ("all", or those it names),
+    """The parties the order covers: the read's defendants the scope covers ("all", or those it names, each
+    name the one party it picks by ``only``; a name two defendants share keeps both, and is ``ambiguous``),
     less every party it leaves out."""
     scope = answer["scope"]["parties"]
+    names = [d["name"] for d in answer["defendants"]]
     out = []
     for d in answer["defendants"]:
         name = d["name"]
-        if scope != "all" and not any(isinstance(s, str) and same(name, s) for s in scope):
+        if scope != "all" and not any(_picks(s, name, names) for s in scope):
             continue
         if _accounted(name, [e["name"] for e in answer["excluded"]]) or _accounted(name, out):
             continue
         out.append(name)
     return out
+
+
+def _picks(scope_name: Any, name: str, names: list[str]) -> bool:
+    """A scope name covers a defendant: the one it picks, or every one it fits when it picks none."""
+    if not isinstance(scope_name, str):
+        return False
+    one = only(scope_name, names)
+    return one == name if one is not None else same(name, scope_name)
 
 
 def _dropped(answer: dict[str, Any], facts: Facts, plan: list[str]) -> list[str]:
@@ -253,9 +389,14 @@ def check(answer: Any, facts: Facts) -> tuple[list[str], list[str]]:
     stated = answer["scope"].get("stated_count")
     if isinstance(stated, dict) and stated.get("n") != len(plan):
         problems.append(COUNT_DIFFERS)  # (d)
-    sets = answer["scope"]["set_types"]
-    if not sets or any(s not in facts.set_types for s in sets) or len(set(sets)) != len(sets):
-        problems.append(SET_TYPE_UNKNOWN)
+    if is_v4(answer):
+        sets = [e["set_type"] for e in (read_of(answer) or {"sets": []})["sets"]]
+        if any(s not in facts.set_types for s in sets) or len(set(sets)) != len(sets):
+            problems.append(SET_TYPE_UNKNOWN)
+    else:
+        sets = answer["scope"]["set_types"]
+        if not sets or any(s not in facts.set_types for s in sets) or len(set(sets)) != len(sets):
+            problems.append(SET_TYPE_UNKNOWN)
     if not plan:
         problems.append(NO_PARTY)
     return [p for p in PROBLEMS if p in problems], plan
@@ -331,8 +472,12 @@ def build(req: Request, answer: dict[str, Any], facts: Facts) -> dict[str, Any]:
         return {**order, "ending": CHECK_FAILED}
     if answer["unsure"]:
         return {**order, "ending": AGENT_UNSURE}
-    sets = list(answer["scope"]["set_types"])
-    if len(plan) * len(sets) > facts.max_lines:
+    read = read_of(answer) if is_v4(answer) else None
+    # A v4 order's lines are the kind's decision (module doc): the cap is checked on the sets the read names,
+    # or every set the kind makes when it names none.
+    sets = list(answer["scope"]["set_types"]) if read is None else []
+    widest = len(sets) or len({e["set_type"] for e in read["sets"]} if read else ()) or len(facts.set_types)
+    if len(plan) * widest > facts.max_lines:
         return {**order, "ending": TOO_MANY_LINES}
     cited = {d["name"]: d for d in answer["defendants"]}
     order["parties"] = [
@@ -353,6 +498,9 @@ def build(req: Request, answer: dict[str, Any], facts: Facts) -> dict[str, Any]:
     # that makes them checks its quotes against the request (packs/law_ca/documents/planned.py ``form_wanted``).
     form_read = answer.get("form_interrogatories")
     order["form_read"] = dict(form_read) if isinstance(form_read, dict) else None
+    # The v4 read as given, each value normalised (``read_of``): the kind decides the lines from it.
+    order["read"] = read
+    order["ambiguous"] = ambiguous(answer)
     order["ending"] = NOT_PLANNED if len(plan) == 1 else PLANNED
     return order
 
@@ -396,6 +544,15 @@ def checked_reply_lines(lines: Any) -> list[str]:
 __all__ = [
     "AGENT_UNSURE",
     "ANSWER_KEYS",
+    "ANSWER_MODES",
+    "READ_KEYS",
+    "SCHEMA",
+    "SET_KEYS",
+    "ambiguous",
+    "is_v4",
+    "only",
+    "quoted",
+    "read_of",
     "CASE_CLASSES",
     "CASE_FIELDS",
     "KINDS",

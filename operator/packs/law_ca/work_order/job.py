@@ -38,7 +38,11 @@ from workrunner.api import CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 #: v3 (2026-12-13): the read is told the kind's set types and what a request naming none means, both from code
 #: (``{set_types}``, ``{default_sets}``: form interrogatories among them), and may give each defendant's kind
 #: and the caption's county, case number and first plaintiff with quotes (records_contract.order ``case_of``).
-BRIEFS = "v3"
+#: v4 (2026-12-13, one home for the sets): the read declares one entry per set type the words mention, a general
+#: ask and an answer's mode (records_contract.order ``read_of``) in place of ``scope.set_types`` and
+#: ``form_interrogatories``; the kind decides the lines (packs/law_ca/documents/sets_decided.py). A read of an
+#: older brief is adapted to that shape by code (``v4_of``), so there is one decision.
+BRIEFS = "v4"
 BRIEF_DIR = Path(__file__).resolve().parent / "briefs"
 WORK_FAILED = "work_failed"
 PICK, ANSWER = "pleadings.json", "order_read.json"
@@ -188,7 +192,8 @@ def read(ctx: Ctx, kind: str, index: str, answer: str | None = None) -> Outcome:
     )
     brief = second_look.with_note(read_brief, ctx.second_note())
     reads = [*base, common.ref(planned["records_ref"], "records.json"), *opened]
-    answer = _usable(ctx, READ_RUNS, brief, reads, READ_CEILING_MICROS, _answer)
+    answer = _usable(ctx, READ_RUNS, brief, reads, READ_CEILING_MICROS,
+                     lambda v: _answer(v, str(planned["briefs"])))  # fmt: skip
     if isinstance(answer, str):
         return NeedHelp(WORK_FAILED, tried=answer)
     facts = order.Facts(
@@ -208,10 +213,38 @@ def read(ctx: Ctx, kind: str, index: str, answer: str | None = None) -> Outcome:
     return Done(made)
 
 
-def _answer(value: Any) -> dict[str, Any]:
+def v4_of(answer: dict[str, Any]) -> dict[str, Any]:
+    """A read in the v4 shape (records_contract.order ``read_of``). A read of brief v3 or older (a job indexed
+    before v4, read on its own brief) is adapted by code: each ``scope.set_types`` entry is a set asked "for
+    all" with the scope's quote, and the form, when the read gave ``form_interrogatories``, takes that read's
+    lists and quotes. A v4 read, or an answer with no usable scope, is returned as it is (the order's checks
+    then judge it)."""
+    if order.is_v4(answer):
+        return answer
+    scope = answer.get("scope")
+    if not isinstance(scope, dict) or not isinstance(scope.get("set_types"), list):
+        return answer
+    form = answer.get("form_interrogatories")
+    sets = []
+    for set_type in scope["set_types"]:
+        entry = {"set_type": set_type, "for": "all", "for_quote": scope.get("quote"), "not_for": None,
+                 "not_for_quote": None}  # fmt: skip
+        if set_type == propounded.FROGS and isinstance(form, dict):
+            entry.update({k: form.get(k) for k in ("for", "for_quote", "not_for", "not_for_quote")})
+        sets.append(entry)
+    rest = {k: v for k, v in answer.items() if k != "form_interrogatories"}
+    scope_rest = {k: v for k, v in scope.items() if k != "set_types"}
+    return {**rest, "scope": scope_rest, "sets": sets, "general": None, "answer_mode": None}
+
+
+def _answer(value: Any, briefs: str = BRIEFS) -> dict[str, Any]:
+    """The read's file as an object in the v4 shape. A read of brief v4 or later whose sets are not in that
+    shape is unusable, so the run goes once more (never a question to the firm)."""
     if not isinstance(value, dict):
         raise Unusable("order_read.json is not an object")
-    return value
+    if int(str(briefs).lstrip("v") or 0) >= 4 and order.read_of(value) is None:
+        raise Unusable("order_read.json without its sets in the declared shape")
+    return v4_of(value)
 
 
 STEPS = {"index": index_step, "read": read_step}
@@ -247,4 +280,5 @@ __all__ = [
     "read",
     "read_step",
     "run_step",
+    "v4_of",
 ]
