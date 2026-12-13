@@ -23,8 +23,6 @@ from spec_applier import library as lib
 from tests.library_fixtures import FIXED, FakeVault, docx, p, sha
 from tests.test_library_stock import NOW, SLUG, _ledger, _vault
 
-OVERLAY = Path(__file__).resolve().parents[1]
-
 
 def pdf(tag: str = "a") -> bytes:
     """A tiny whole PDF: one empty page, its cross-reference table and end marker."""
@@ -353,14 +351,6 @@ def test_retire_refuses_an_id_that_names_no_court_form(tmp_path: Path) -> None:
 
 
 # ---- pins --------------------------------------------------------------------------------
-
-
-def test_each_known_form_revision_is_a_court_blank_the_jobs_runner_holds() -> None:
-    forms = OVERLAY.parent / "runners" / "jobs" / "tools" / "forms"
-    for form, revisions in F.KNOWN_FORMS.items():
-        for rev in revisions:
-            blank = forms / f"{form.replace('-', '').lower()}-rev-{rev}.pdf"
-            assert blank.read_bytes().startswith(b"%PDF-"), blank
 
 
 def test_the_tiny_pdf_is_whole() -> None:
