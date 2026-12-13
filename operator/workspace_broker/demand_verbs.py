@@ -202,7 +202,8 @@ class DemandVerbs:
             exclude=exclude,
         )
         month, cents = self._cents_this_month(exclude, now)
-        return {"ok": True, **state, "cents_used": cents, "cents_month": month}
+        # What happens past the allowance, read as the submit reads it (``job_measures.overage``).
+        return {"ok": True, **state, "cents_used": cents, "cents_month": month, "overage": job_measures.overage()}
 
     #: The clock the spend month is read on (a test fixes it on the instance).
     _now = staticmethod(lambda: datetime.now(timezone.utc))

@@ -26,6 +26,8 @@ from shared import inbound, provenance
 from shared.cron_attribution import parse_cron_session
 from shared.jobs_client import JobsBrokerClient, JobsBrokerError
 
+from . import allowance
+
 logger = logging.getLogger(__name__)
 
 STRING = {"type": "string"}
@@ -159,8 +161,7 @@ def demand_job_status(args: dict[str, Any], **_: Any) -> str:
 def demand_allowance(args: dict[str, Any], **_: Any) -> str:
     client = JobsBrokerClient()
     resp = client.demand_allowance()
-    keys = ("unit", "cycle", "allowance", "used", "remaining", "authored")
-    out = {k: resp.get(k) for k in keys}
+    out = allowance.shaped(resp, ("unit", "cycle", "allowance", "used", "remaining", "authored"))
     if args.get("include_recent_jobs"):
         out["recent_jobs"] = client.demand_status().get("jobs") or []
     return json.dumps(out, ensure_ascii=False)
@@ -210,7 +211,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         demand_job_status,
     ),
     "demand_allowance": (
-        "The firm's demand allowance for the current billing cycle: authored, used, remaining (a count of demands).",
+        "The firm's demand allowance for the current billing cycle: authored, used, remaining (a count of demands)."
+        " overage 'proceed' (with past_allowance) means work past the allowance is billed as agreed and never "
+        "stops or delays a request: submit the job, never an operations request.",
         _schema(
             {
                 "include_recent_jobs": {

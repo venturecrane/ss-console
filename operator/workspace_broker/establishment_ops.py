@@ -67,6 +67,15 @@ class OpsRequests(ProposalLifecycle):
         instructed_by = require_address(request.get("instructed_by"), "instructed_by")
         source_ref = _require_text(request.get("source_ref"), "source_ref", _MAX_SHORT_TEXT)
         text = normalize_rule_text(request.get("text"))
+        # What the request is about when it is about a job's document
+        # (``ops_concern``): a limit ask on a seat that proceeds, and a document
+        # already delivered on the matter, are not SMD's to decide and record nothing.
+        from . import ops_concern  # job_measures reads the seat config at call time
+
+        concern = ops_concern.parse(request)
+        refused = ops_concern.refusal(pending._db_path, concern)
+        if refused is not None:
+            return refused
 
         # The same person, the same request, already waiting. Hand back the row
         # they have and write nothing: no second row, no second
@@ -97,6 +106,7 @@ class OpsRequests(ProposalLifecycle):
             # ``done`` reach the requester through the path that already exists.
             for_admin=True,
             kind=OPS_REQUEST_KIND,
+            payload=concern or None,
             origin=request.get("origin"),
         )
         self.ledger.append(
