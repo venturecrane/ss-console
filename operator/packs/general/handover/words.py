@@ -17,6 +17,7 @@ from collections.abc import Mapping, Sequence
 from types import ModuleType
 from typing import Any
 
+from packs.general.handover.plain import norm as _norm
 from packs.general.handover.result import CONFORM, Change
 
 
@@ -33,12 +34,8 @@ class Refused(ValueError):
 APPLIED = ("replace", "shorten", "add_sentence", "caption_field", "append_item")
 
 
-def _norm(text: str) -> str:
-    return " ".join(text.replace("’", "'").replace("“", '"').replace("”", '"').split())
-
-
 def quote_in(email: str, quote: str) -> bool:
-    """The quote is in the email, word for word, whitespace and curly quotes aside."""
+    """The quote is in the email, word for word, whitespace and typographic quotes and dashes aside (plain.py)."""
     q = _norm(quote)
     return bool(q) and q in _norm(email)
 
