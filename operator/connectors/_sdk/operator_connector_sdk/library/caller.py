@@ -178,7 +178,7 @@ def needs_matter_attorney(ledger_read: LedgerRead, kind: str) -> bool:
     ledger = ledger_read.ledger
     if ledger is None:
         return False
-    return any(e.kind == kind and e.attorney is not None and not e.is_example for e in ledger.entries)
+    return any(e.kind == kind and e.attorney is not None and e.is_base for e in ledger.entries)
 
 
 class LazyStore:
