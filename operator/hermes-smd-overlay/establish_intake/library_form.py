@@ -24,7 +24,8 @@ from, kept as provenance only. ``sha256`` is the copy's digest as the tool
 computed it.
 
 REFUSED, AND NOTHING WRITTEN, when: the sidecar is not exactly that shape; the
-form or its revision is not one this code knows (:data:`KNOWN_FORMS`); the case
+form or its revision is not one this code knows (:data:`KNOWN_FORMS`: an older
+revision is kept as evidence of the firm's checked boxes only, never filled); the case
 class or the answering party's kind is not one the ledger holds; the library
 file is the matter file itself (it has not been filed into the library); the
 bytes are not a whole PDF, are empty or are over the seat's copy ceiling; the
@@ -77,10 +78,13 @@ COPY = "court-form.pdf"
 SIDECAR = "court-form.json"
 KIND = "discovery_set"
 #: The court forms, and the revisions of each, this code keeps. DISC-001 at the
-#: revision of the court's blank the jobs runner fills
-#: (``runners/jobs/tools/forms/disc001-rev-2024-01-01.pdf``): a new revision is
-#: added here when the runner can fill it, never before.
-KNOWN_FORMS: dict[str, tuple[str, ...]] = {"DISC-001": ("2024-01-01",)}
+#: current revision, the court's blank the jobs runner fills
+#: (``runners/jobs/tools/forms/disc001-rev-2024-01-01.pdf``), and at Rev. January 1,
+#: 2008, the revision most of the firm's own past sets were served on. A kept 2008
+#: copy is BOX EVIDENCE ONLY: the forms package reads which boxes it checks and maps
+#: them to the current revision's numbers. It is never a fill blank; a new set is
+#: filled only on the current revision.
+KNOWN_FORMS: dict[str, tuple[str, ...]] = {"DISC-001": ("2024-01-01", "2008-01-01")}
 SIDECAR_KEYS = frozenset(
     {
         "form",

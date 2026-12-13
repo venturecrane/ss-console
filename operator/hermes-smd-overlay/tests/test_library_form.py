@@ -241,6 +241,21 @@ def test_a_second_form_keeps_the_first_and_a_base_change_prunes_neither(tmp_path
         assert (tmp_path / "specs" / lib.copy_rel(sha(data))).read_bytes() == data
 
 
+def test_a_rev_2008_set_is_kept_as_box_evidence_and_an_unknown_revision_is_still_refused(
+    tmp_path: Path,
+) -> None:
+    fake = FakeVault()
+    out = _keep(tmp_path, fake, _dir(tmp_path, SET_ONE, revision="2008-01-01"))
+    assert out["status"] == "installed", out
+    ledger = _ledger(fake)
+    assert [e.file_id for e in ledger.court_forms("DISC-001", "2008-01-01")] == ["lib-0101"]
+    assert ledger.court_forms("DISC-001", "2024-01-01") == ()  # never read as the current form
+    for rev in ("2016-01-01", "2008-07-01"):
+        bad = _keep(tmp_path, fake, _dir(tmp_path, SET_TWO, name=f"r{rev}", revision=rev))
+        assert bad["status"] == "rejected" and "not one this code keeps" in bad["reasons"][0]
+    assert len(_ledger(fake).entries) == 1
+
+
 def test_check_only_runs_every_check_and_writes_nothing(tmp_path: Path) -> None:
     fake = FakeVault()
     out = _keep(tmp_path, fake, _dir(tmp_path, SET_ONE), check_only=True)
