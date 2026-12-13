@@ -47,10 +47,14 @@ BATCH_WINDOW_S = 3600.0
 #: How often a batch in flight is looked at.
 BATCH_POLL_S = 30.0
 #: The workspace kind's stage names, as the seat's batch lever spells the same work (jobs/medchron/config.py
-#: ``BATCHABLE_STAGES``): a page transcription is the seat's ``vision``; the gap turn is part of the fact reading.
-LEVER_NAMES = {"transcribe": "vision", "gap": "facts"}
-#: The kind's names for the stages a firm's lever names (the route the kind reads, ``route``).
-KIND_NAMES = {"vision": "transcribe", "facts": "facts", "write": "write"}
+#: ``BATCHABLE_STAGES``): a page transcription is the seat's ``vision``; the gap turn is part of the fact reading;
+#: the image reads (``images:<n>``) are the ``cite`` step's. Any other stage is its own name (the step's id).
+LEVER_NAMES = {"transcribe": "vision", "gap": "facts", "images": "cite"}
+#: The kind's names for the stages a firm's lever names (the route the kind reads, ``route``). The steps nobody
+#: waits on, past transcription, facts and writing, are named as the step is: labels, revise (the measure's
+#: repair is a revise run), measure, sort, cite.
+KIND_NAMES = {"vision": "transcribe", "facts": "facts", "write": "write",
+              **{s: s for s in ("labels", "revise", "measure", "sort", "cite")}}  # fmt: skip
 
 
 #: The firm's route switch (the seat's ``levers.chron_route``, jobs/medchron/config.py): ``sessions`` plans every
