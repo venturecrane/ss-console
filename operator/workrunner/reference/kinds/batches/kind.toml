@@ -38,6 +38,7 @@ timeout_s = 30
 id = "read"
 mode = "agent"
 paid = true
+model = "standin-model"
 reads = ["batches", "fail"]
 after = ["plan"]
 check = true

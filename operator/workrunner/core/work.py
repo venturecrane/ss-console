@@ -117,7 +117,9 @@ def ctx_work(
         raise CtxRefused("a work run's ceiling is a positive number of micros")
     if call_key.startswith(SECOND_KEY):
         raise CtxRefused(f"a work run's key may not start {SECOND_KEY!r}: those are the runner's own")
-    request = _request(brief, reads, timeout_s, max_cost_micros, model)
+    # A run that names no model runs on its step's (kind.toml ``model``), as a direct call does (spend.with_model):
+    # until 2026-12-13 such a run went to the agent program's own default, whatever the step declared.
+    request = _request(brief, reads, timeout_s, max_cost_micros, model if model is not None else run.step.model)
 
     cost = RunCost(rt, run, None if max_cost_micros is None else int(max_cost_micros))
     ran: list[bool] = []
