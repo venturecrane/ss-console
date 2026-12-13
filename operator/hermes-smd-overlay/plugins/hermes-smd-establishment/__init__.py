@@ -323,6 +323,7 @@ from .operations_tool import (  # noqa: F401 - tests read the tool text here
     _OPERATIONS_TOOL_SCHEMA,
 )
 from .operations_tool import concern_fields as _concern_fields
+from .operations_tool import not_recorded as _ops_not_recorded
 
 logger = logging.getLogger(__name__)
 
@@ -3095,14 +3096,8 @@ def _operations_request(args: dict[str, Any], **kwargs: Any) -> str:
     except Exception as exc:  # noqa: BLE001 -- an unreachable broker records nothing
         logger.warning("hermes-smd-establishment: ops_propose failed", exc_info=True)
         return ops_request.REFUSED_REPLY.format(reason=f"the request could not be recorded ({exc})")
-    if isinstance(recorded, dict) and recorded.get("ok") and recorded.get("refused"):
-        # Not SMD's to decide (``ops_concern``): the broker recorded nothing and
-        # says what to do instead; nothing is emailed and nothing was passed on.
-        return str(recorded.get("message") or "Nothing was passed to SMD.")
-    if not isinstance(recorded, dict) or not recorded.get("ok"):
-        reason = str((recorded or {}).get("error") or "the request could not be recorded")
-        logger.info("hermes-smd-establishment: ops_propose refused (%s)", reason)
-        return ops_request.REFUSED_REPLY.format(reason=reason)
+    if not isinstance(recorded, dict) or not recorded.get("ok") or recorded.get("refused"):
+        return _ops_not_recorded(recorded)
     proposal_id = str(recorded.get("proposal_id") or "")
     if recorded.get("duplicate_of"):
         if proposal_id in _OPS_OUTCOME_UNKNOWN:

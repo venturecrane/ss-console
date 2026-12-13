@@ -7,9 +7,14 @@ ratchet) when the tool gained the job an ask is about (``lane``,
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from shared import capabilities
+from shared import operations_request as ops_request
+
+#: The plugin package's own logger, so the line lands where its other lines do.
+logger = logging.getLogger(__name__.rpartition(".")[0] or __name__)
 
 _OPERATIONS_TOOL_DESCRIPTION = (
     "Pass an operations request to SMD: a change to WHEN something runs, WHICH "
@@ -64,3 +69,15 @@ def concern_fields(args: dict[str, Any]) -> dict[str, Any]:
     if args.get("limit") is True:
         out["limit"] = True
     return out
+
+
+def not_recorded(recorded: Any) -> str:
+    """The sentence for an ask the broker did not record: one SMD has nothing to
+    decide (``ops_concern``: a limit ask on a seat that proceeds, or a document
+    already delivered; the broker's message says what to do instead and nothing is
+    sent), or one that could not be recorded (never emailed)."""
+    if isinstance(recorded, dict) and recorded.get("refused"):
+        return str(recorded.get("message") or "Nothing was passed to SMD.")
+    reason = str((recorded or {}).get("error") or "the request could not be recorded")
+    logger.info("hermes-smd-establishment: ops_propose refused (%s)", reason)
+    return ops_request.REFUSED_REPLY.format(reason=reason)
