@@ -38,6 +38,7 @@ timeout_s = 30
 id = "find"
 mode = "agent"
 paid = true
+model = "standin-model"
 reads = ["wanted", "turns"]
 after = ["survey"]
 check = true

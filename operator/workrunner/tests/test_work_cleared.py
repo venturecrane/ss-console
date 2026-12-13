@@ -34,6 +34,7 @@ text = "code's own check held the revision"
 id = "check"
 mode = "agent"
 paid = true
+model = "standin-model"
 check = true
 timeout_s = 60
 """

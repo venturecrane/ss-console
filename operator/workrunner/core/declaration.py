@@ -59,8 +59,9 @@ PICKS = ("one", "some")
 INPUT_KEYS = frozenset({"type", "required"})
 # "list": a JSON array; inputs travel as JSON, so a kind that takes several values says so here.
 INPUT_TYPES = {"str": str, "int": int, "bool": bool, "list": list}
-# "model": the model a paid step's direct calls run on (Ctx.model fills it into a request that names none): one
-# setting per step, so a comparison of tiers changes one line of a kind's declaration.
+# "model": the model a paid step runs on: Ctx.model fills it into a request that names none, and Ctx.work hands it
+# to a run that names none. One setting per step, so a comparison of tiers changes one line of a kind's
+# declaration; a paid step without one is refused (check_paid_steps_name_a_model).
 STEP_KEYS = frozenset(
     {"id", "rev", "mode", "paid", "fresh", "reads", "after", "timeout_s", "check", "effects", "asks", "model"}
 )
@@ -214,6 +215,17 @@ def check_agent_steps(raw: dict[str, Any]) -> None:
             raise DeclarationError("agent_step_without_check", f"step {step.get('id')!r} is an agent step")
 
 
+def check_paid_steps_name_a_model(raw: dict[str, Any]) -> None:
+    """Every paid step names the model it runs on (``model``). A paid step that named none ran on the agent
+    program's own choice for whatever credential it had, never a tier anyone chose (2026-12-13: six kinds had
+    such steps). A run that names its own model (``Ctx.work(model=...)``, ``Ctx.model`` with one in the
+    request) still wins."""
+    for step in _steps(raw):
+        model = step.get("model")
+        if step.get("paid", False) and (not isinstance(model, str) or not model.strip()):
+            raise DeclarationError("paid_step_without_model", f"step {step.get('id')!r} is paid and names no model")
+
+
 def check_steps_order(raw: dict[str, Any]) -> None:
     _topo_order(_steps(raw))
 
@@ -230,7 +242,14 @@ def check_versions(raw: dict[str, Any]) -> None:
         raise DeclarationError("invalid_version", f"version {version} cannot resume from {later}")
 
 
-CHECKS: tuple[Check, ...] = (check_closed_keys, check_codes, check_agent_steps, check_steps_order, check_versions)
+CHECKS: tuple[Check, ...] = (
+    check_closed_keys,
+    check_codes,
+    check_agent_steps,
+    check_paid_steps_name_a_model,
+    check_steps_order,
+    check_versions,
+)
 
 
 def load(path: Path) -> KindDecl:
