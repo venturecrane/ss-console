@@ -13,10 +13,15 @@ state, the delivered marks or an earlier ask. The sitting's wall is the replay's
 firm's thread is not read.
 
 A RUNNER-ONLY JOB (``replay_runner``: a rehearsal or a hand-driven run, no seat job behind it) goes through the
-runner itself from its own saved inputs: the same kind, its recorded inputs, rehearse_job's ``FolderDoorway``
-over the folders its run laid out (filing into the replay's scratch, reading back from there), and the stub
-held to that runner state's saved answers. A kind whose runner-only run has no folder entry (a chronology's
-case folder, a demand's or a records request's own lay-out) is named ``no_runner_entry``, never guessed.
+runner itself: the same kind, its recorded inputs, its kind's folder entry over what its home laid out
+(readiness_entries.py: a document kind's matter files, a chronology's laid-out records, a demand's lay-out, a
+records request's listing), filing into the replay's scratch, and the stub held to that runner state's saved
+answers. A home lacking what its kind's first step needs ends ``missing_input:<what>``; a kind with no entry
+(the planner) ``no_runner_entry:<kind>``; never guessed.
+
+A SAVED RUN THAT WAS NOT OVER (waiting on help, running, queued) holds answers only up to its
+cursor: either kind of replay is judged by whether today's code reaches that step again (``saved_cursor``),
+with the old job's state beside it (``old_state``).
 """
 
 from __future__ import annotations
@@ -102,61 +107,47 @@ def replay(
         line |= {"ending": str(got.get("ending")), "filed": int(got.get("filed") or 0)}
     except Exception as exc:  # noqa: BLE001 - a crash in today's code is the finding: named, never re-raised
         line |= {"crash": {"exception": type(exc).__name__, "first_frame": first_frame(exc)}}
+    if saved is not None:  # a saved run that was not over: judged by reaching its cursor again
+        from workrunner_adapters.readiness_entries import seat_cursor
+
+        cursor = seat_cursor(saved, out / "home" / job_id)
+        if cursor is not None:
+            line["old_state"], line["saved_cursor"] = cursor
     return _finish(line, answers)
 
 
-def runner_folders(db: Path, scratch: Path) -> dict[str, Path] | None:
-    """The folders a runner-only run laid out, as rehearse_job (``<out>/matter``, ``base``, ``examples``) or the
-    seat driver (``inputs/...``) lays them, beside its state; None when they are gone."""
-    for root in (db.parent, db.parent.parent, db.parent.parent.parent):
-        inputs = root / "inputs" if (root / "inputs" / "matter").is_dir() else root
-        if not (inputs / "matter").is_dir():
-            continue
-        folders = {"matter_files": inputs / "matter", "firm_base": inputs / "base", "examples": inputs / "examples"}
-        for key in ("firm_base", "examples"):
-            if not folders[key].is_dir():
-                folders[key] = scratch / key
-                folders[key].mkdir(parents=True, exist_ok=True)
-        rules = inputs / "rules.txt"
-        if not rules.is_file():
-            rules = scratch / "rules.txt"
-            rules.write_text("", encoding="utf-8")
-        folders["rules"] = rules
-        if (inputs / "delivered").is_dir():
-            folders["delivered"] = inputs / "delivered"
-        return folders
-    return None
-
-
-def replay_runner(db: Path, runner_job: int, out: Path, *, timeout_s: float) -> dict[str, Any]:
-    """One runner-only job through the runner from its own saved inputs and answers. Codes and counts only."""
+def replay_runner(db: Path, runner_job: int, out: Path, *, timeout_s: float, tools: Any = None) -> dict[str, Any]:
+    """One runner-only job through the runner, its kind's folder entry over what its home laid out
+    (readiness_entries.py), on its own saved answers. Codes and counts only."""
     from workrunner.core import intake, store
     from workrunner.core.registry import Registry
     from workrunner.core.runner import Runner
     from workrunner.core.runtime import Runtime
     from workrunner.standins.clock import SystemClock
     from workrunner.standins.kit import standin_ports
+    from workrunner_adapters import readiness_entries as entries
     from workrunner_adapters import seat_job
     from workrunner_adapters.readiness_finder import rows_of
-    from workrunner_adapters.rehearse_job import FolderDoorway
 
     row = next((r for r in rows_of(db) if r.id == runner_job), None)
-    if row is None or row.kind not in seat_job.KIND_OF.values():
+    entry = entries.entry_of(row.kind) if row is not None else None
+    if row is None or entry is None:
         return {"ending": f"no_runner_entry:{row.kind if row else 'gone'}"}
+    root = entries.laid_out_root(db, entry.marker)
+    if root is None or "matter" not in row.inputs:
+        return {"ending": entry.missing}  # the home lacks what the kind's first step reads: named, never guessed
     out.mkdir(parents=True, exist_ok=True)
-    folders = runner_folders(db, out / "folders")
-    if folders is None or "matter" not in row.inputs:
-        return {"ending": "runner_inputs_gone"}
     answers = Answers(None, strict=True)
     answers.dbs = [db]
     state = out / "state"
     state.mkdir(parents=True, exist_ok=True)
-    line: dict[str, Any] = {}
+    line: dict[str, Any] = {"old_state": row.state}
     try:
         with stub_paths(answers):
             ports = standin_ports(state / "standins.db", clock=SystemClock())
-            ports.doorway = FolderDoorway(matter=str(row.inputs["matter"]), folders=folders, filed=out / "filed",
-                                          state_dir=state)  # fmt: skip
+            ports.doorway = entry.build(root, row.inputs, out, state, tools)
+            if row.kind == seat_job.CHRONOLOGY and answers.made_model_calls():
+                ports.doorway.route = {"direct": True, "batch": []}  # type: ignore[attr-defined] - CaseDoorway
             ports.worker, ports.model = StubWorker(answers), StubModel(answers)  # type: ignore[assignment]
             st = store.Store(state / "state.db")
             registry = Registry([seat_job.PACK_KINDS])
@@ -169,6 +160,8 @@ def replay_runner(db: Path, runner_job: int, out: Path, *, timeout_s: float) -> 
             finally:
                 runner.close()
             line["ending"] = seat_job.ending(st.conn, job)
+            if row.state in entries.OPEN_STATES:  # its answers end at its cursor: judged by reaching it again
+                line["saved_cursor"] = entries.saved_cursor(row, st.conn, job)
     except Exception as exc:  # noqa: BLE001 - a crash in today's code is the finding: named, never re-raised
         line["crash"] = {"exception": type(exc).__name__, "first_frame": first_frame(exc)}
     line["filed"] = sum(1 for p in (out / "filed").iterdir() if p.suffix != ".json") if (out / "filed").is_dir() else 0

@@ -58,6 +58,7 @@ class Row:
     routine_id: str
     submit_key: str
     state: str
+    cursor_step: str = ""
 
 
 def enabled_kind_of(runner_kind: str, inputs: dict[str, Any]) -> str | None:
@@ -79,20 +80,20 @@ def rows_of(db: Path) -> list[Row]:
         return []
     try:
         got = conn.execute(
-            "SELECT id, kind, inputs_json, routine_id, submit_key, state FROM jobs ORDER BY id"
+            "SELECT id, kind, inputs_json, routine_id, submit_key, state, cursor_step FROM jobs ORDER BY id"
         ).fetchall()
     except sqlite3.Error:
         return []
     finally:
         conn.close()
     out = []
-    for i, kind, inputs, routine, key, state in got:
+    for i, kind, inputs, routine, key, state, cursor in got:
         try:
             parsed = json.loads(inputs or "{}")
         except ValueError:
             parsed = {}
         out.append(Row(int(i), str(kind), parsed if isinstance(parsed, dict) else {}, str(routine or ""),
-                       str(key or ""), str(state or "")))  # fmt: skip
+                       str(key or ""), str(state or ""), str(cursor or "")))  # fmt: skip
     return out
 
 

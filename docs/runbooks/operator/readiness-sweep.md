@@ -60,9 +60,19 @@ checkout holds.
      (`stub_worker.py`) serves that home's saved answers only, and a call the old run never made stops the
      replay (`replay_no_saved_answer`). A job only the seat keeps has nothing saved: every call gets the
      stub's empty reply, and each step's own checks judge it;
-   - a `runner_only` job through the runner itself, from the folders its run laid out (rehearse_job's
-     `FolderDoorway`), filing into scratch, on its own saved answers. A kind with no such folder entry (a
-     chronology's case folder, a demand's own lay-out) ends `no_runner_entry:<kind>`.
+   - a `runner_only` job through the runner itself, on its own saved answers, filing into scratch. Every
+     kind follows one rule (`readiness_entries.py`): the doorway reads only what the saved home laid out,
+     where a seat home (`inputs/`) or a rehearsal (beside its state) keeps it. That is a document kind's
+     matter files, a chronology's laid-out records (`records/manifest.json`) and library, a demand's
+     lay-out (`layout/`), or a records request's served listing (`listing.json`) and the files it opened.
+     A home without what its kind's first step reads ends `missing_input:<what>`, one code per home; the
+     planner (`work_order`), which has no entry, ends `no_runner_entry:work_order`.
+
+   A saved run that was not over (`waiting_help`, `running`, `queued`) holds answers only up to its cursor.
+   A replay that reaches that step again and runs out of saved answers there counts `reached_saved_cursor`,
+   tallied by the old state in `saved_cursor_by_state`. One that ends on its own declared stop or question
+   still counts stopped.
+
 3. **Reads the gates** of each kind (below).
 
 A **litigation** job is replayed the same way. Its child process runs on the dry seat backend and the stub
@@ -89,8 +99,10 @@ discovery_response verdict=stopped found=runner_only=3,workspace_home=12 replaye
   (`needs_smd:<code>`), `could_not:<stage>`, or `replay_no_saved_answer`. Counted per code in `stops=`.
 - `crashed`: an exception escaped, or a step failed with one: its class and where it was raised
   (`<file>:<line> <function>`, or `step:<id>` for a step), never its message. Counted in `crashes=`.
-- `not_replayable`: the seat keeps no envelope of the job (`envelope_not_found`), a runner job's laid-out
-  folders are gone (`runner_inputs_gone`), or its kind has no runner entry (`no_runner_entry:<kind>`).
+- `reached_saved_cursor`: a saved run that was not over got back to its cursor (above).
+- `not_replayable`: the seat keeps no envelope of the job (`envelope_not_found`), a runner job's home
+  lacks what its first step reads (`missing_input:<what>`), or its kind has no runner entry
+  (`no_runner_entry:<kind>`).
 - `hand_work=<included>/<known>`: hand-work requests replayed, of those found.
 
 `verdict` per kind: `refused_at_load` (the runner refuses the kind's declaration, with its code, e.g.

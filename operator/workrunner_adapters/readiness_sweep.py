@@ -18,12 +18,16 @@ workspaces.json), or the ``--kinds`` given:
    least one, and the sweep can fail.
 2. EACH REPLAY (readiness_replay.py), its own scratch under ``--out``: a seat job through the dry sitting on
    the stub (its saved answers only, or, a seat envelope with nothing saved, the stub's empty replies); a
-   runner-only job through the runner from its own saved inputs and answers. Its outcome: ``reached_filing``
-   (the dry sitting delivered, or the runner job finished: every filing made into scratch), ``stopped`` (by
-   its ending code: a declared stop, a question, a hold, ``could_not:<stage>``; ``replay_no_saved_answer``
+   runner-only job through the runner, its kind's folder entry over what its home laid out
+   (readiness_entries.py), on its saved answers. Its outcome: ``reached_filing`` (the dry sitting delivered,
+   or the runner job finished: every filing made into scratch), ``reached_saved_cursor`` (a saved run that was
+   not over, waiting on help, running or queued, reached its cursor again and ran out of saved answers there:
+   counted by its old state in ``saved_cursor_by_state``), ``stopped`` (by its ending code: a declared stop,
+   a question, a hold, ``could_not:<stage>``; ``replay_no_saved_answer``
    when today's code asked a call the old run never made), ``crashed`` (an exception escaped, or a step failed
    with one: its class and where, never its message), or ``not_replayable`` (``envelope_*``: the seat no
-   longer keeps it; ``runner_inputs_gone``; ``no_runner_entry:<kind>``). A litigation job's child runs on the
+   longer keeps it; ``missing_input:<what>``: the home lacks what the kind's first step reads;
+   ``no_runner_entry:<kind>``). A litigation job's child runs on the
    dry seat backend and the stub model client (litigation_dry.py), on a copy of the lane's data the sweep
    makes once in its own scratch (``<out>/lane-data``).
 3. THE GATES (readiness_gates.py): load (refused at load is shown with its code), checkout against
@@ -61,7 +65,7 @@ STEP_FAILED = re.compile(r"^step (\S+) failed: ([A-Za-z_][\w.]*):", re.M)
 DEFECT = re.compile(r"^\d+ job \S+: ([A-Za-z_][\w.]*):", re.M)
 #: The sources whose replays have saved answers: a kind's verdict comes from these first.
 SAVED_SOURCES = ("workspace_home", "runner_only")
-NOT_REPLAYABLE = ("envelope_", "runner_inputs_gone", "no_runner_entry:")
+NOT_REPLAYABLE = ("envelope_", "missing_input:", "no_runner_entry:")
 
 
 # -- one replay's outcome -----------------------------------------------------------------------------
@@ -82,6 +86,10 @@ def outcome(line: dict[str, Any], home: Path) -> dict[str, Any]:
     """reached_filing, stopped (code), crashed (exception, frame) or not_replayable (code)."""
     if "crash" in line:
         return {"outcome": "crashed", **line["crash"]}
+    if line.get("saved_cursor") is True and line.get("no_saved_answer_by_stage"):
+        # A saved run that was not over has answers only to its cursor: today's code reaching that step again and
+        # running out of answers there is its pass. One that stops on its own declared stop is counted stopped.
+        return {"outcome": "reached_saved_cursor", "code": str(line.get("old_state") or "")}
     ending = str(line.get("ending") or "")
     code = ending if CODE.match(ending) else "unparsed_ending"
     if ending.startswith("delivered") or ending == "finished":
@@ -124,6 +132,7 @@ def sweep_kind(
     by_source: dict[str, Counter[str]] = {}
     stops: Counter[str] = Counter()
     crashes: Counter[str] = Counter()
+    cursors: Counter[str] = Counter()
     rows = []
     for n, s in enumerate(picks, 1):
         got = replay_one(s, out / "replays" / kind / f"{n:02d}", seat, timeout_s, lane_data)
@@ -135,9 +144,12 @@ def sweep_kind(
             stops[got["code"]] += 1
         if got["outcome"] == "crashed":
             crashes[f"{got['exception']} at {got['first_frame']}"] += 1
+        if got["outcome"] == "reached_saved_cursor":
+            cursors[got["code"]] += 1
         rows.append({"job": s.job_id, "source": s.source, "hand_work": s.hand_work, **got})
     return {"counts": dict(counts), "by_source": {k: dict(v) for k, v in by_source.items()},
-            "stopped_by_code": dict(stops), "crashed_by": dict(crashes), "replays": rows}  # fmt: skip
+            "stopped_by_code": dict(stops), "crashed_by": dict(crashes),
+            "saved_cursor_by_state": dict(cursors), "replays": rows}  # fmt: skip
 
 
 def _worst(counts: dict[str, int]) -> str:
@@ -254,7 +266,8 @@ def summary(report: dict[str, Any]) -> list[str]:
         crash = ",".join(f"{what}={n}" for what, n in sorted(k["crashed_by"].items())) or "-"
         lines.append(
             f"{kind} verdict={k['verdict']} found={found} replayed={c.get('replayed', 0)} "
-            f"reached_filing={c.get('reached_filing', 0)} stopped={c.get('stopped', 0)} "
+            f"reached_filing={c.get('reached_filing', 0)} reached_saved_cursor={c.get('reached_saved_cursor', 0)} "
+            f"stopped={c.get('stopped', 0)} "
             f"crashed={c.get('crashed', 0)} not_replayable={c.get('not_replayable', 0)} "
             f"hand_work={k['hand_work_included']}/{k['hand_work_known']} stops={stops} crashes={crash}"
         )
