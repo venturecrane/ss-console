@@ -59,6 +59,23 @@ def test_the_bare_noun_inside_an_unknown_compound_asks_and_never_reads_as_specia
         assert S.types(words) == () and S.residue(words), words
 
 
+@pytest.mark.parametrize(
+    ("words", "skip", "want"),
+    [
+        ("Send SI, RFA, RFP, FI to Smith", ["JOHN SMITH"], (SROGS, RFAS, RFPS, FROGS)),
+        ("SIs to Smith.", ["JOHN SMITH"], (SROGS,)),
+        ("SI's to Smith.", ["JOHN SMITH", "SMITH TRUCKING, INC."], (SROGS,)),
+        ("FI to the driver.", ["DOE, JANE"], (FROGS,)),
+        ("FIs and SIs to both.", ["DOE, JANE", "ACME FREIGHT, LLC"], (SROGS, FROGS)),
+        ("RFAs to SI.", ["SI"], (RFAS,)),  # a one-word name that is the letters themselves
+    ],
+)
+def test_the_capital_abbreviations_read_with_any_skip_list(words: str, skip: list[str], want: tuple[str, ...]) -> None:
+    """FALSIFIER (Builder B, 4c28792e1): SI with a non-empty skip list read the FI group, None, and crashed."""
+    assert S.types(words, skip) == want, words
+    assert S.residue(words, skip) == [], words
+
+
 def test_party_names_are_skipped_for_the_grammar_and_the_wide_net() -> None:
     """Risks 8 and 9: no set read inside a party's printed name, no question on a word of one."""
     assert S.types("Send RFAs to SI Trucking.", ["SI TRUCKING, INC."]) == (RFAS,)
