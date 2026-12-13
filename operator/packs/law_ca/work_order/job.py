@@ -70,14 +70,21 @@ def _records(raw: Any) -> dict[str, list[str]]:
     return {side: [str(p["name"]) for p in rows if p.get("side") == side] for side in ("other", "client")}
 
 
-def index_step(ctx: Ctx) -> Outcome:
-    """The listing, the party records and the request's own words, kept for the read."""
+#: How the firm's answer to a kind's question is set beside the request the read is given.
+ANSWER_HEAD = "The firm's answer to the question it was asked:"
+
+
+def index_step(ctx: Ctx, answer: str | None = None) -> Outcome:
+    """The listing, the party records and the request's own words, kept for the read. ``answer``: the firm's
+    answer to a question the kind asked before planning (documents/planned.py), read with the request."""
     given = ctx.inputs()
     matter = str(given["matter"])
     listed = Path(str(ctx.read("listing", {"matter": matter})["path"]))
     rows = [_row(r) for r in json.loads(listed.read_text(encoding="utf-8")) if isinstance(r, dict) and r.get("id")]
     records = _records(ctx.read("matter_parties", {"matter": matter}))
     request = f"{given.get('subject') or ''}\n{matters.new_text(str(given['ask']))}".strip()
+    if answer:
+        request = f"{request}\n\n{ANSWER_HEAD}\n{answer.strip()}"
     return Done(
         {
             "briefs": BRIEFS, "listing": rows, "records": records, "request": request,

@@ -74,14 +74,37 @@ SKIPPED = {"skipped": "revision"}
 NO_SET = "set_unclear"
 
 
+#: The index result's record of the sets code read from the request and the firm's answer.
+SETS_KEY = "sets"
+
+
 def index_step(ctx: Ctx) -> Outcome:
     """The planner's index; a revision plans nothing. A request that names no set this kind makes (form
-    interrogatories only) asks the kind's fixed question before anything is read or paid for."""
+    interrogatories only) asks the kind's fixed question before anything is read or paid for. Once the firm
+    has answered it, the sets are read from the request's words and the answer together (propounded.words,
+    the drafter's own reading), the planner reads the answer with the request, and the sets read are kept
+    for the order step's comparison."""
     if _revising(ctx):
         return Done(dict(SKIPPED))
-    if not propounded.read(str(ctx.inputs().get("ask") or "")).sets:
+    answer = ctx.answer(NO_SET)
+    sets = propounded.read(propounded.words(str(ctx.inputs().get("ask") or ""), {NO_SET: answer or ""})).sets
+    if not sets:
         return Ask(NO_SET)
-    return work_order.index_step(ctx)
+    got = work_order.index_step(ctx, answer=answer)
+    if isinstance(got, Done) and isinstance(got.result, dict):
+        return Done({**got.result, SETS_KEY: list(sets)})
+    return got
+
+
+def _asked_sets(ctx: Ctx) -> set[str]:
+    """The sets the index read (request and answer); a job indexed before it kept them reads the request."""
+    try:
+        kept = ctx.result_of(INDEX)
+    except KeyError:
+        kept = None
+    if isinstance(kept, dict) and isinstance(kept.get(SETS_KEY), list):
+        return {str(s) for s in kept[SETS_KEY]}
+    return set(propounded.read(propounded.words(str(ctx.inputs().get("ask") or ""), {})).sets)
 
 
 def order_step(ctx: Ctx, kind: str) -> Outcome:
@@ -95,7 +118,7 @@ def order_step(ctx: Ctx, kind: str) -> Outcome:
     if not isinstance(got, Done):
         return got
     planned = {ln["set_type"] for ln in got.result["lines"]}
-    asked = set(propounded.read(str(ctx.inputs().get("ask") or "")).sets)
+    asked = _asked_sets(ctx)
     if planned != asked:
         said = f"{SETS_DIFFER}: the order plans {sorted(planned)}, the request reads as {sorted(asked)}"
         return NeedHelp(SETS_DIFFER, tried=said[:300])
