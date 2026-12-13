@@ -78,6 +78,7 @@ NEEDED: dict[str, tuple[str, ...]] = {
         "records_contract.relate",
         "records_contract.matters",
         "records_contract.order",
+        "records_contract.set_names",
         "records_contract.wall",
     ),
     # The chronology's exhibits are named and numbered by the contract's one copy of the firm's standard,

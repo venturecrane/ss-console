@@ -318,3 +318,110 @@ def test_a_defendants_kind_is_kept_only_from_the_list_and_its_page():
     made = order.build(REQ, _answer(defendants=[company, unprinted, off_list]), _facts())
     assert made["ending"] == order.PLANNED and made["problems"] == []
     assert [p["kind"] for p in made["parties"]] == ["company", None, None]
+
+
+# -- the v4 read: one entry per set the words mention, carried as given; one rule for a name (2026-12-13) --------
+
+
+def _v4(sets: list[dict[str, Any]], **more: Any) -> dict[str, Any]:
+    answer = _answer(**{"sets": sets, "general": None, "answer_mode": None, **more})
+    answer["scope"] = {k: v for k, v in answer["scope"].items() if k != "set_types"}
+    return answer
+
+
+def _set(set_type: str, **more: Any) -> dict[str, Any]:
+    return {"set_type": set_type, "for": None, "for_quote": None, "not_for": None, "not_for_quote": None, **more}
+
+
+def test_a_v4_read_is_carried_as_given_and_its_lines_are_the_kinds_decision():
+    """The order never decides which sets a party gets from a v4 read: it checks the set types, carries the
+    read normalised, and leaves the lines to the kind (packs/law_ca/documents/sets_decided.py)."""
+    asked = _set(SROGS, **{"for": "all", "for_quote": "special interrogatories to each"})
+    made = order.build(REQ, _v4([asked]), _facts())
+    assert made["v"] == order.SCHEMA == 3 and made["ending"] == order.PLANNED and made["lines"] == []
+    assert made["read"] == {"sets": [asked], "general": None, "answer_mode": None}
+    assert made["ambiguous"] == [] and len(made["parties"]) == 3
+    assert order.reply_lines(made)[0].startswith("This covers: 1. ALPHA EXAMPLE CORP")
+    # A request naming no set: no entry, a general ask; the cap is checked on every set the kind makes.
+    general = order.build(REQ, _v4([], general={"for": "all", "quote": "each defendant"}), _facts(max_lines=8))
+    assert general["ending"] == order.TOO_MANY_LINES  # 3 parties x 3 sets > 8
+    assert order.build(REQ, _v4([_set("special_rogs")]), _facts())["problems"] == [order.SET_TYPE_UNKNOWN]
+    assert order.build(REQ, _v4([_set(SROGS), _set(SROGS)]), _facts())["problems"] == [order.SET_TYPE_UNKNOWN]
+    assert order.build(REQ, _v4([_set(SROGS, **{"for": 3})]), _facts())["problems"] == [order.SHAPE]
+    # A v3 read is built as before (its lines), with no read carried.
+    assert order.build(REQ, _answer(), _facts())["read"] is None
+
+
+def test_planner_values_are_normalised():
+    """p3 G, H, I, J: a quote across a line break or with a curly apostrophe is still the firm's words; "All"
+    is "all"; "" is none. A wrong shape is None (the planner's run goes once more), never a question."""
+    assert order.quoted("Please send FROGs to both defendants.", "Please send FROGs\nto both defendants.")
+    assert order.quoted("Send FROG's to both defendants.", "Send FROG\u2019s to both defendants.")
+    assert order.quoted("send frogs \u2013 both", "Send FROGs - both, thanks")
+    assert not order.quoted("Send FROGs to Acme.", "Send FROGs to both defendants.")
+    assert not order.quoted("", "anything") and not order.quoted(None, "anything")
+    read = order.read_of(
+        {"sets": [{"set_type": " form_interrogatories ", "for": "All", "for_quote": "FROGs to everyone",
+                   "not_for": "", "not_for_quote": ""},
+                  {"set_type": "requests_for_admission", "for": [" Jane  Doe ", "", "ACME"], "not_for": [],
+                   "for_quote": "RFAs to Jane Doe and Acme"},
+                  {"set_type": "requests_for_production", "for": " ALL ", "not_for": ["all"]}],
+         "general": {"for": "", "quote": None}, "answer_mode": " Replaces "})  # fmt: skip
+    assert read == {
+        "sets": [
+            {"set_type": "form_interrogatories", "for": "all", "for_quote": "FROGs to everyone", "not_for": None,
+             "not_for_quote": None},
+            {"set_type": "requests_for_admission", "for": ["Jane Doe", "ACME"],
+             "for_quote": "RFAs to Jane Doe and Acme", "not_for": None, "not_for_quote": None},
+            {"set_type": "requests_for_production", "for": "all", "for_quote": None, "not_for": "all",
+             "not_for_quote": None},
+        ],
+        "general": {"for": None, "quote": None},
+        "answer_mode": "replaces",
+    }  # fmt: skip
+    for wrong in (
+        {"sets": "all"},
+        {"sets": [{"for": "all"}]},
+        {"sets": [{"set_type": "x", "for": 3}]},
+        {"sets": [{"set_type": "x", "for": ["Doe", 2]}]},
+        {"sets": [{"set_type": "x", "for": "everyone"}]},
+        {"sets": [{"set_type": "x", "for": ["all", "Doe"]}]},
+        {"sets": [], "general": "yes"},
+        {"sets": [], "answer_mode": "sometimes"},
+        {"sets": [{"set_type": "x", "for_quote": ["a"]}]},
+    ):
+        assert order.read_of(wrong) is None, wrong  # fmt: skip
+    assert order.read_of({"sets": []}) == {"sets": [], "general": None, "answer_mode": None}
+
+
+TWO_SMITHS = ["JOHN SMITH", "SMITH TRUCKING, INC."]
+
+
+def test_a_name_two_parties_share_asks_and_a_full_name_settles():
+    """p3 D and L: "Smith" fits both and picks neither (the firm is asked); "John Smith" and "Smith Trucking"
+    each pick one. Variations the fix was not built from: a name every word of which is in a longer name, a
+    "SURNAME, GIVEN" record, and a name that fits nobody."""
+    assert order.only("Smith", TWO_SMITHS) is None
+    assert order.only("John Smith", TWO_SMITHS) == "JOHN SMITH"
+    assert order.only("Smith Trucking", TWO_SMITHS) == "SMITH TRUCKING, INC."
+    assert order.only("smith trucking inc", TWO_SMITHS) == "SMITH TRUCKING, INC."
+    assert order.only("Jane Doe", ["DOE, JANE", "JANE DOE TRUCKING"]) == "DOE, JANE"  # exact words settle
+    assert order.only("Doe", ["DOE, JANE", "DOE, JOHN"]) is None
+    assert order.only("Roe", TWO_SMITHS) is None and order.only("", TWO_SMITHS) is None
+    assert order.only(None, TWO_SMITHS) is None
+    # The same rule for the scope: "Smith" keeps both planned and is ambiguous; a full name plans one.
+    pages = {"c1": ["v. JOHN SMITH, an individual; SMITH TRUCKING, INC., a corporation, Defendants."]}
+    facts = order.Facts(request="Form rogs to Smith only. RFAs to John Smith.", pages=pages, sha256={"c1": "c" * 64},
+                        record=(), clients=(), set_types=(SROGS, "form_interrogatories"), max_lines=30)  # fmt: skip
+    base = _answer(complaint={"file_id": "c1", "page": 1, "quote": "v. JOHN SMITH"}, caption_names=[],
+                   defendants=[{"name": n, "file_id": "c1", "page": 1, "quote": n} for n in TWO_SMITHS],
+                   our_client=[])  # fmt: skip
+    vague = {**base, "scope": {"parties": ["Smith"], "set_types": [SROGS], "quote": "to Smith only",
+                               "stated_count": None}}  # fmt: skip
+    made = order.build(REQ, vague, facts)
+    assert made["ambiguous"] == ["Smith"] and [p["name_as_printed"] for p in made["parties"]] == TWO_SMITHS
+    full = {**base, "scope": {"parties": ["John Smith"], "set_types": [SROGS], "quote": "to John Smith",
+                              "stated_count": None},
+            "excluded": [{"name": "SMITH TRUCKING, INC.", "reason": "not_requested"}]}  # fmt: skip
+    made = order.build(REQ, full, facts)
+    assert made["ambiguous"] == [] and [p["name_as_printed"] for p in made["parties"]] == ["JOHN SMITH"]
