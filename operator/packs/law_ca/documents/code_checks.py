@@ -50,7 +50,10 @@ HOLD = (
 )
 #: Visible text that is Word's markup, as python-docx would read it, once or twice escaped.
 #: And a mark code could not fill (documents/fill.py): [[SERVED n]] or [[COPY file | n]] left as words.
-MARKUP = ("<w:", "</w:", "&lt;w:", "&lt;/w:", "xml:space", "[[SERVED", "[[COPY")
+MARKUP = ("<w:", "</w:", "&lt;w:", "&lt;/w:", "xml:space")
+#: A fill mark as written: [[SERVED n]] or [[COPY file | n]], any spacing or case. documents/fill.py reads
+#: marks by this same pattern, so a mark it leaves unfilled is always one this check finds.
+MARK = re.compile(r"(?i)\[\[\s*(SERVED|COPY)\s+([^\]]*?)\s*\]\]")
 _RUN_TEXT = re.compile(r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>")
 
 #: Our own ids as the runner and the seat write them, as whole words. A hex or ULID word must mix letters and
@@ -104,7 +107,7 @@ def paragraphs(data: bytes) -> list[str] | None:
 def markup_in(data: bytes) -> bool:
     """True when a Word file's visible text, paragraph by paragraph, holds Word markup. A file that is not
     a readable Word file is the checker's to read, not this check's."""
-    return any(any(mark in text for mark in MARKUP) for text in paragraphs(data) or [])
+    return any(any(mark in text for mark in MARKUP) or MARK.search(text) for text in paragraphs(data) or [])
 
 
 def markup_findings(documents: list[dict[str, Any]], read: Any) -> list[dict[str, Any]]:
