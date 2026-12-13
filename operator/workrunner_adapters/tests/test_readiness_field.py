@@ -210,3 +210,10 @@ def test_the_seats_request_record_read_names_the_envelope_fields_only(tmp_path: 
     assert read(ref="<01JOLD@mail>", klass="memo")["job_id"] == "01JOLD"
     assert read(number="M-9", klass="memo")["job_id"] == "01JNEW"  # the newest of the matter's class
     assert read(job="01JNONE") == {"ok": False, "error": "no_record"}
+
+
+def test_a_seat_on_a_release_before_its_dry_reads_says_so_never_unreachable() -> None:
+    """Until the seat runs a release with ``--dry``, the reader's argparse refuses it on stderr: named as such."""
+    done = subprocess.CompletedProcess(["x"], 2, b"", b"error: unrecognized arguments: --dry\n")
+    assert seat_take.dry_unknown(done) == {"ok": False, "error": "dry_read_unknown", "why": seat_take.NO_DRY_READ}
+    assert seat_take.dry_unknown(subprocess.CompletedProcess(["x"], 2, b"", b"")) is None

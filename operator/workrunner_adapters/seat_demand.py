@@ -23,7 +23,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, refusal, take_argv
+from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, dry_unknown, refusal, take_argv
 
 #: The longest stage note a demand's progress row carries (jobs/demand/workspace_job.py ``MARKER_MAX``).
 MARKER_MOST = 60
@@ -92,6 +92,8 @@ class DemandOps(TakeOps):
         """The demand's inputs (``dry``: any job the ledger holds, for a dry sitting: read only)."""
         done = self._root(demand_argv(self.layout, "inputs", job, *(["--dry"] if dry else [])))  # type: ignore[attr-defined]
         got = answer_of(done)
+        if dry and (unknown := dry_unknown(done)) is not None:
+            return unknown  # a seat on a release before its dry reads: said so, never an unreachable seat
         if done.returncode != DONE or not got.get("ok"):
             return refusal(done, got, "inputs")
         return got

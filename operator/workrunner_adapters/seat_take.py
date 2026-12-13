@@ -81,6 +81,17 @@ def reason_of(got: dict[str, Any]) -> str:
     return ""
 
 
+#: What a seat whose release predates a reader's ``--dry`` says to it (argparse, on stderr, exit 2).
+NO_DRY_READ = "this seat's release has no dry read of this kind yet (unrecognized --dry)"
+
+
+def dry_unknown(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any] | None:
+    """A dry read the seat's release does not know yet: a refusal that says so, never an unreachable seat."""
+    if done.returncode == REFUSED and b"unrecognized arguments: --dry" in done.stderr:
+        return {"ok": False, "error": "dry_read_unknown", "why": NO_DRY_READ}
+    return None
+
+
 def refusal(done: subprocess.CompletedProcess[bytes], got: dict[str, Any], prefix: str) -> dict[str, Any]:
     """A seat read that did not answer ok: its code (the reader's ``error``, else ``refused`` for its REFUSED
     exit, else the exit) and, beside it, the reader's own reason, never only an exit code (2026-12-13)."""

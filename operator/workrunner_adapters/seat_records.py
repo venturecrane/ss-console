@@ -25,7 +25,17 @@ import re
 from typing import Any
 
 from workrunner_adapters.seat_errors import SeatUnreachable
-from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, refusal, take_argv, written_answer
+from workrunner_adapters.seat_take import (
+    DONE,
+    TAKE_VERBS,
+    Lane,
+    TakeOps,
+    answer_of,
+    dry_unknown,
+    refusal,
+    take_argv,
+    written_answer,
+)
 
 #: The ledger's stage column keeps 40 characters (jobs/records/workspace_job.py ``MARKER_MAX``).
 MARKER_MOST = 40
@@ -83,6 +93,8 @@ class RecordsOps(TakeOps):
     def op_records_plan(self, job: str, dry: bool = False) -> dict[str, Any]:
         done = self._root([*plan_argv(self.layout, job), *(["--dry"] if dry else [])])  # type: ignore[attr-defined]
         got = answer_of(done)
+        if dry and (unknown := dry_unknown(done)) is not None:
+            return unknown  # a seat on a release before its dry reads: said so, never an unreachable seat
         if done.returncode == RETRY or not got:
             raise SeatUnreachable("the records plan was not read now")  # asked again: a read
         if done.returncode != DONE:

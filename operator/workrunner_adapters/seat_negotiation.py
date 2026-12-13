@@ -25,7 +25,17 @@ import subprocess
 from typing import Any
 
 from workrunner_adapters.seat_errors import SeatUnreachable
-from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, refusal, take_argv, written_answer
+from workrunner_adapters.seat_take import (
+    DONE,
+    TAKE_VERBS,
+    Lane,
+    TakeOps,
+    answer_of,
+    dry_unknown,
+    refusal,
+    take_argv,
+    written_answer,
+)
 
 #: The ledger's stage column keeps 40 characters (workspace_broker/negotiation_ledger.py).
 MARKER_MOST = 40
@@ -97,6 +107,8 @@ class NegotiationOps(TakeOps):
     ) -> dict[str, Any]:
         done = self._root(plan_argv(self.layout, job, files, held, dry))  # type: ignore[attr-defined]
         got = answer_of(done)
+        if dry and (unknown := dry_unknown(done)) is not None:
+            return unknown  # a seat on a release before its dry reads: said so, never an unreachable seat
         if done.returncode != DONE or not got:
             if not got:
                 raise SeatUnreachable("no negotiation plan from the seat")
