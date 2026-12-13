@@ -50,11 +50,11 @@ NAMES = {
 #: character to a space. Length-preserving, so a mention's offsets index the text as given.
 _SAME_LENGTH = str.maketrans(
     {
-        **dict.fromkeys("‘’‚‛′`´", "'"),
-        **dict.fromkeys("“”„‟″", '"'),
-        **dict.fromkeys("‐‑‒–—―−﹘﹣－", "-"),
-        **dict.fromkeys("             "
-                        "  　\t\r\n\f\v", " "),  # fmt: skip
+        **dict.fromkeys("\u2018\u2019\u201a\u201b\u2032`\u00b4", "'"),
+        **dict.fromkeys("\u201c\u201d\u201e\u201f\u2033", '"'),
+        **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d", "-"),
+        **dict.fromkeys("".join(map(chr, (0xA0, 0x1680, *range(0x2000, 0x200B), 0x202F, 0x205F, 0x3000))), " "),
+        **dict.fromkeys("\t\r\n\f\v", " "),
     }
 )
 
@@ -102,9 +102,7 @@ _OTHERS = {
 _OTHER = re.compile("|".join(f"(?P<{k}>\\b(?:{w})\\b)" for k, w in _OTHERS.items()), re.I)
 #: The wide net: set-like tokens the grammar may not read. A letter or two stuck to "rogs", an
 #: interrogatories stem, a "rog" stem, "rf" and letters.
-_NET = re.compile(
-    r"\b[a-z]{1,3}(?:[-.]\s?)?rogg?(?:'?s)?\b|\binterrog\w*|\brogg?\w*|\brf[a-z]{1,3}(?:'?s)?\b", re.I
-)
+_NET = re.compile(r"\b[a-z]{1,3}(?:[-.]\s?)?rogg?(?:'?s)?\b|\binterrog\w*|\brogg?\w*|\brf[a-z]{1,3}(?:'?s)?\b", re.I)
 
 #: Words that never tell a party's name apart (as records_contract.order reads names).
 _FILLER = frozenset("the of a an and inc llc l c corp corporation co company ltd lp llp pc".split())
