@@ -47,6 +47,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Protocol
 
+from records_contract import set_names
+
 #: The declared stops a request code cannot pin ends in; each is a hold for SMD, never a question to the firm.
 NOT_PINNED = "revise_not_pinned"
 WHICH_DOCUMENT = "revise_which_document"
@@ -209,13 +211,6 @@ def numbers_in(text: str, known: frozenset[str] = frozenset()) -> tuple[str, ...
 
 # ---- the set a request names (mirrors set_units.named_set_types) ---------------------------------------
 
-NAMED_SETS: dict[str, re.Pattern[str]] = {
-    "special_interrogatories": re.compile(r"\bspecial\s+(?:rog|interrogator)|\bSROGs?\b", re.I),
-    "form_interrogatories": re.compile(r"\bform\s+(?:rog|interrogator)|\bFROGs?\b", re.I),
-    "requests_for_production": re.compile(r"\bproduction\b|\bRFPs?\b|\bdocument\s+requests?\b", re.I),
-    "requests_for_admission": re.compile(r"\badmissions?\b|\bRFAs?\b", re.I),
-}
-_INTERROGATORIES = re.compile(r"\binterrogator(?:y|ies)\b|\brogs\b", re.I)
 _PAREN = re.compile(r"\([^()]*\)|\[[^\[\]]*\]")
 _EXAMPLE = re.compile(r"\b(?:such\s+as|e\.\s?g\.|for\s+(?:example|instance))[^.;:\n]*", re.I)
 _REFERENCE = re.compile(r"\b(?:identified|listed|disclosed|referenced|elsewhere)\b[^.;:\n]{0,40}$", re.I)
@@ -228,17 +223,15 @@ def _without_asides(text: str) -> str:
     return _EXAMPLE.sub(" ", text)
 
 
-def _names_set(pat: re.Pattern[str], text: str) -> bool:
-    return any(not _REFERENCE.search(text[max(0, m.start() - 60) : m.start()]) for m in pat.finditer(text))
-
-
 def named_set_types(text: str) -> set[str]:
-    """The set types ``text`` names as the documents to change; an aside or a reference names none."""
+    """The set types ``text`` names as the documents to change, read by the one grammar of set names
+    (records_contract.set_names ``filed``: a bare interrogatories noun names either interrogatories set when the
+    text names neither by its type); an aside or a reference names none."""
     text = _without_asides(text or "")
-    got = {kind for kind, pat in NAMED_SETS.items() if _names_set(pat, text)}
-    if not got & {"special_interrogatories", "form_interrogatories"} and _names_set(_INTERROGATORIES, text):
-        got |= {"special_interrogatories", "form_interrogatories"}
-    return got
+    for m in reversed(set_names.mentions(text)):
+        if _REFERENCE.search(text[max(0, m.start - 60) : m.start]):
+            text = text[: m.start] + " " * (m.end - m.start) + text[m.end :]
+    return set(set_names.filed(text))
 
 
 def set_type_of(file: str, units: Units) -> str | None:
@@ -256,7 +249,7 @@ def set_type_of(file: str, units: Units) -> str | None:
 
 def set_type_in(text: str) -> str | None:
     """The one set type ``text`` (a title, a file name) names; None when it names none or more than one."""
-    hit = [k for k, pat in NAMED_SETS.items() if pat.search(text)]
+    hit = set_names.filed(text or "")
     return hit[0] if len(hit) == 1 else None
 
 

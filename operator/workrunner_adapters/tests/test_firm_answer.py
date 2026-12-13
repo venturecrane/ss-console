@@ -187,6 +187,36 @@ def test_the_reply_and_the_switch_are_read_by_code() -> None:
     assert firm_answer.named_choices("the form interrogatories", ("form_interrogatories",)) == ["form_interrogatories"]
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "Lena Ostrova",
+        "the driver",
+        "Both.",
+        "Yes, send the form rogs too",
+        "Just the RFAs and the FROGs, to Lena Ostrova only.",
+    ],
+)
+def test_a_party_only_answer_is_taken(answer: str) -> None:
+    """Which discovery a planned job prepares is answered in the firm's own words (set_unclear, answer =
+    "text"): a reply naming only a party is taken, never ended needs_smd for naming no set, and a reply naming
+    the sets it wants is the answer, never a new request (it names no set "never filed": nothing was filed).
+    FALSIFIER: set_unclear back to answer = "choice" and "Lena Ostrova" is not usable; read a set named in a
+    waiting job's thread as a set never filed (drafting_new_ask) and the FROGs answer is skipped as a new ask."""
+    from workrunner.core.registry import Registry
+
+    decl = Registry([seat_job.PACK_KINDS]).get("discovery_set").decl  # type: ignore[union-attr]
+    spec = decl.answers["set_unclear"]
+    assert spec.shape == "text"
+    request = "Send discovery to Lena Ostrova and Quillmark Hauling. Don't forget the form rogs."
+    reply = firm_answer.take({"requester": REQUESTER, "messages": [_reply(answer)]}, request)
+    assert reply is not None and reply.words == answer
+    job = {"job_id": JOB, "matter_id": "m-1"}
+    assert firm_answer.judge(AnsweringSeat(), spec, reply, job, Path("/nonexistent")).value == answer
+    thanks = firm_answer.Reply("AAMkTHANKS=", "Thanks!", [])
+    assert firm_answer.judge(AnsweringSeat(), spec, thanks, job, Path("/nonexistent")).value is None
+
+
 def test_the_workspace_switch_is_off_unless_its_entry_says_true(tmp_path: Path) -> None:
     path = tmp_path / "operator" / "ops-machine" / "workspaces.json"
     path.parent.mkdir(parents=True)
