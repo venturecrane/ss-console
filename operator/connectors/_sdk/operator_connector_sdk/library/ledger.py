@@ -27,13 +27,28 @@ the list. One entry per (kind, attorney or none) slot:
                  finished documents, kept whole, whose wording and voice a first
                  draft of the kind follows (2026-12-03). An example is not a
                  base: several may be accepted for one slot, in order, and
-                 :meth:`Ledger.entry_for` never returns one
+                 :meth:`Ledger.entry_for` never returns one; "court_form": one of
+                 the firm's own SERVED copies of a court's fillable form (a PDF:
+                 DISC-001, the form interrogatories), kept whole, whose checked
+                 boxes and caption a new set of the same form follows
+                 (2026-12-13). Like an example it is not a base and replaces
+                 nothing: several are kept for one slot, in order, only
+                 :meth:`Ledger.court_forms` returns one, and neither
+                 :meth:`Ledger.entry_for` nor :meth:`Ledger.examples_for` ever does
     set_type     OPTIONAL, an example only: the kind of discovery set it is
                  (``requests_for_admission``), so a response to requests for
                  admission follows the firm's own response to requests for
                  admission and never its response to requests for production.
                  Absent for an example of any set type and on every other entry,
                  so a ledger written before it existed reads, and dumps, the same
+    court_form   REQUIRED on a court_form entry and absent on every other:
+                 ``{"form", "revision", "case_class", "answering_kind",
+                 "source_file_id"}``: the court form's number (``DISC-001``), its
+                 revision date (``2024-01-01``), the kind of case the set was
+                 served in (:data:`CASE_CLASSES`), the kind of party it asked
+                 (:data:`ANSWERING_KINDS`, or null when not known), and the matter
+                 file it was copied from (provenance only: ``file_id`` is the copy
+                 in the firm's Document Library folder, the file the ledger names)
     accepted_by  who said yes
     accepted_at  when, ISO 8601 UTC
     replaces     the slot's previous accepted file (file_id, version, sha256),
@@ -107,7 +122,12 @@ STYLES = "styles"
 MARKED = "marked"
 PROTOTYPES = "prototypes"
 EXAMPLE = "example"
-CONTRACTS = (STYLES, MARKED, PROTOTYPES, EXAMPLE)
+COURT_FORM = "court_form"
+CONTRACTS = (STYLES, MARKED, PROTOTYPES, EXAMPLE, COURT_FORM)
+#: The contracts a document is made IN: one per slot, the one ``entry_for`` returns.
+BASE_CONTRACTS = (STYLES, MARKED, PROTOTYPES)
+#: The contracts several of which a slot keeps, in order, and that replace nothing.
+LISTED_CONTRACTS = (EXAMPLE, COURT_FORM)
 
 OK = "ok"
 EMPTY = "empty"
@@ -140,7 +160,17 @@ CHART_FROM = ("firm_memo", "body_look")
 SET_TYPE = "set_type"
 RETIRED = "retired"
 _RETIRED_KEYS = frozenset({"by", "at", "why"})
-_OPTIONAL_KEYS = frozenset({CHART_SOURCE, SET_TYPE, RETIRED})
+#: A court form entry's own description (module doc).
+COURT_FORM_KEYS = frozenset({"form", "revision", "case_class", "answering_kind", "source_file_id"})
+#: The document kinds a court form is kept for: the sets the firm serves.
+COURT_FORM_KINDS = ("discovery_set",)
+#: The kind of case a served set was in: its checked boxes differ by it.
+CASE_CLASSES = ("motor_vehicle", "other")
+#: The kind of party a served set asked, when known.
+ANSWERING_KINDS = ("person", "company")
+_FORM_NUMBER = re.compile(r"^[A-Z]{2,8}-\d{3}$")
+_REVISION = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_OPTIONAL_KEYS = frozenset({CHART_SOURCE, SET_TYPE, RETIRED, COURT_FORM})
 _TOP_KEYS = frozenset({"schema_version", "entries", "superseded"})
 
 
@@ -178,6 +208,8 @@ class Entry:
     set_type: str | None = None
     #: Out of use, by SMD: {"by", "at", "why"}; only ever on a superseded entry.
     retired: dict[str, str] | None = None
+    #: A court form's own description (module doc); only ever on a court_form entry.
+    court_form: dict[str, Any] | None = None
 
     @property
     def slot(self) -> tuple[str, str | None]:
@@ -186,6 +218,15 @@ class Entry:
     @property
     def is_example(self) -> bool:
         return self.contract == EXAMPLE
+
+    @property
+    def is_base(self) -> bool:
+        """A file a document is made in: never an example, never a court form."""
+        return self.contract in BASE_CONTRACTS
+
+    @property
+    def is_court_form(self) -> bool:
+        return self.contract == COURT_FORM
 
 
 #: An acceptance is an entry before it is placed: ``replaces`` is the ledger's
@@ -211,7 +252,7 @@ class Ledger:
     def entry_for(self, kind: str, attorney: str | None) -> Entry | None:
         """The slot's accepted base (never an example)."""
         for entry in self.entries:
-            if entry.slot == (kind, attorney) and not entry.is_example:
+            if entry.slot == (kind, attorney) and entry.is_base:
                 return entry
         return None
 
@@ -222,6 +263,17 @@ class Ledger:
         want = (kind, set_type, attorney)
         return tuple(
             e for e in self.entries if e.is_example and (e.kind, e.set_type, e.attorney) == want
+        )
+
+    def court_forms(self, form: str, revision: str) -> tuple[Entry, ...]:
+        """The firm's served copies of court form ``form`` at ``revision`` in use, in
+        acceptance order, of every attorney and case class (the reader narrows them)."""
+        return tuple(
+            e
+            for e in self.entries
+            if e.is_court_form
+            and isinstance(e.court_form, dict)
+            and (e.court_form.get("form"), e.court_form.get("revision")) == (form, revision)
         )
 
 
@@ -357,6 +409,7 @@ def _entry_problems(where: str, raw: Any) -> list[str]:
         out.append(f"{where}.accepted_at is not ISO 8601 UTC")
     out += chart_source_problems(where, raw.get(CHART_SOURCE))
     out += _set_type_problems(where, raw)
+    out += court_form_problems(where, raw)
     out += retired_problems(where, raw.get(RETIRED, None), RETIRED in raw)
     return out + _replaced_problems(where, raw["replaces"])
 
@@ -370,6 +423,35 @@ def retired_problems(where: str, raw: Any, present: bool) -> list[str]:
     out = [f"{where}.retired.{k} is empty" for k in ("by", "why") if not _text(raw[k])]
     if not isinstance(raw["at"], str) or not _WHEN.match(raw["at"]):
         out.append(f"{where}.retired.at is not ISO 8601 UTC")
+    return out
+
+
+def court_form_problems(where: str, raw: dict[str, Any]) -> list[str]:
+    """A court_form entry is of a court form kind, describes its form exactly, names
+    no set type or chart, and replaces nothing; no other entry carries a description."""
+    if raw.get("contract") != COURT_FORM:
+        return [f"{where}.court_form is for a court_form entry only"] if COURT_FORM in raw else []
+    out: list[str] = []
+    if raw.get("kind") not in COURT_FORM_KINDS:
+        out.append(f"{where}.kind must be one of {list(COURT_FORM_KINDS)} for a court form")
+    if raw.get("replaces") is not None:
+        out.append(f"{where}.replaces must be null for a court form")
+    out += [f"{where}.{k} is not for a court form" for k in (SET_TYPE, CHART_SOURCE) if k in raw]
+    desc = raw.get(COURT_FORM)
+    if not isinstance(desc, dict) or set(desc) != COURT_FORM_KEYS:
+        return [*out, f"{where}.court_form must be an object of exactly {sorted(COURT_FORM_KEYS)}"]
+    if not isinstance(desc["form"], str) or not _FORM_NUMBER.match(desc["form"]):
+        out.append(f"{where}.court_form.form is not a court form number (DISC-001)")
+    if not isinstance(desc["revision"], str) or not _REVISION.match(desc["revision"]):
+        out.append(f"{where}.court_form.revision is not a date (YYYY-MM-DD)")
+    if desc["case_class"] not in CASE_CLASSES:
+        out.append(f"{where}.court_form.case_class must be one of {list(CASE_CLASSES)}")
+    if desc["answering_kind"] is not None and desc["answering_kind"] not in ANSWERING_KINDS:
+        out.append(
+            f"{where}.court_form.answering_kind must be null or one of {list(ANSWERING_KINDS)}"
+        )
+    if not _text(desc["source_file_id"]):
+        out.append(f"{where}.court_form.source_file_id is empty")
     return out
 
 
@@ -419,6 +501,10 @@ def validate_ledger(doc: Any) -> list[str]:
             slot: tuple[Any, ...] = (EXAMPLE, *key)
             if slot in seen:
                 out.append(f"the same example twice for kind {slot[1]!r}, set type {slot[2]!r}")
+        elif raw["contract"] == COURT_FORM:
+            slot = (COURT_FORM, raw["kind"], raw["attorney"], raw["sha256"])
+            if slot in seen:
+                out.append(f"the same court form twice for kind {slot[1]!r}")
         else:
             slot = (raw["kind"], raw["attorney"])
             if slot in seen:
@@ -445,6 +531,7 @@ def _entry(raw: dict[str, Any]) -> Entry:
         chart_source=dict(raw[CHART_SOURCE]) if raw.get(CHART_SOURCE) else None,
         set_type=raw.get(SET_TYPE),
         retired=dict(raw[RETIRED]) if raw.get(RETIRED) else None,
+        court_form=dict(raw[COURT_FORM]) if raw.get(COURT_FORM) else None,
     )
 
 
@@ -470,6 +557,9 @@ def _entry_json(entry: Entry) -> dict[str, Any]:
         out[SET_TYPE] = entry.set_type
     if entry.retired is not None:  # written only when retired: older ledgers dump the same
         out[RETIRED] = dict(entry.retired)
+    if entry.court_form is not None:  # as given: the validator names any shape that is not one
+        cf = entry.court_form
+        out[COURT_FORM] = dict(cf) if isinstance(cf, dict) else cf
     return out
 
 
@@ -517,8 +607,8 @@ def accept(ledger: Ledger, acceptance: Acceptance) -> Ledger:
         problems.append("acceptance.replaces is the ledger's to fill, not the caller's")
     if problems:
         raise AcceptanceInvalid("; ".join(problems))
-    if acceptance.is_example:
-        return _add_example(ledger, acceptance)
+    if acceptance.contract in LISTED_CONTRACTS:
+        return _add_listed(ledger, acceptance)
     current = ledger.entry_for(acceptance.kind, acceptance.attorney)
     if (
         current is not None
@@ -541,16 +631,23 @@ def accept(ledger: Ledger, acceptance: Acceptance) -> Ledger:
         acceptance,
         replaces=Replaced(current.file_id, current.version, current.sha256) if current else None,
     )
-    kept = tuple(e for e in ledger.entries if e.is_example or e.slot != placed.slot)
+    kept = tuple(e for e in ledger.entries if not e.is_base or e.slot != placed.slot)
     superseded = ledger.superseded + ((current,) if current else ())
     return replace(ledger, entries=kept + (placed,), superseded=superseded)
 
 
-def _add_example(ledger: Ledger, acceptance: Acceptance) -> Ledger:
-    """An example joins its slot's list at the end; the very file already there
-    (same bytes) returns the ledger unchanged. Nothing is replaced."""
-    have = ledger.examples_for(acceptance.kind, acceptance.set_type, acceptance.attorney)
-    if any(e.sha256 == acceptance.sha256 for e in have):
+def _add_listed(ledger: Ledger, acceptance: Acceptance) -> Ledger:
+    """An example or a court form joins its slot's list at the end; the very file
+    already there (same contract, slot and bytes) returns the ledger unchanged.
+    Nothing is replaced."""
+    same = (
+        acceptance.contract,
+        acceptance.kind,
+        acceptance.set_type,
+        acceptance.attorney,
+        acceptance.sha256,
+    )
+    if any((e.contract, e.kind, e.set_type, e.attorney, e.sha256) == same for e in ledger.entries):
         return ledger
     return replace(ledger, entries=ledger.entries + (acceptance,))
 
@@ -613,9 +710,15 @@ def read_installed(spec_dir: str | Path) -> LedgerRead:
 
 
 __all__ = [
+    "ANSWERING_KINDS",
+    "BASE_CONTRACTS",
+    "CASE_CLASSES",
     "CHART_FROM",
     "CHART_SOURCE",
     "CONTRACTS",
+    "COURT_FORM",
+    "COURT_FORM_KEYS",
+    "COURT_FORM_KINDS",
     "EMPTY",
     "EXAMPLE",
     "LEDGER_REL",
@@ -628,6 +731,7 @@ __all__ = [
     "SCHEMA_VERSION",
     "SET_TYPE",
     "STYLES",
+    "LISTED_CONTRACTS",
     "TYPED_EXAMPLE_KINDS",
     "UNUSABLE",
     "Acceptance",
@@ -639,6 +743,7 @@ __all__ = [
     "Replaced",
     "accept",
     "chart_source_problems",
+    "court_form_problems",
     "dump_ledger",
     "parse_ledger",
     "parse_slot",
