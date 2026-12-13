@@ -132,7 +132,7 @@ def _ran_since(conn: sqlite3.Connection, run: StepRun, row: sqlite3.Row) -> bool
     return False
 
 
-def need(conn: sqlite3.Connection, run: StepRun) -> int:
+def need(rt: Runtime, conn: sqlite3.Connection, run: StepRun) -> int:
     """The room a consult needs: its ceiling, the settled cost of the runs a rerun sets aside, and that cost
     again for every paid step after this one (a redraft is checked again)."""
     decl = run.claim.decl
@@ -140,7 +140,7 @@ def need(conn: sqlite3.Connection, run: StepRun) -> int:
     cost = sum(int(conn.execute("SELECT settled FROM calls WHERE id = ?", (i,)).fetchone()[0] or 0) for i in aside)
     later = decl.order[decl.order.index(run.step.id) + 1 :]
     paid_after = sum(1 for sid in later if decl.step(sid).paid)
-    return decl.second_cost_micros + cost * (1 + paid_after)
+    return _cost(rt, run).price() + cost * (1 + paid_after)
 
 
 def why_not(rt: Runtime, run: StepRun, stop_code: str, tried: str) -> str | None:
@@ -157,7 +157,7 @@ def why_not(rt: Runtime, run: StepRun, stop_code: str, tried: str) -> str | None
         return "rounds_used"
     if rows and not _ran_since(conn, run, rows[-1]):
         return "nothing_ran"
-    if spend.room(rt, run) < need(conn, run):
+    if spend.room(rt, run) < need(rt, conn, run):
         return "no_room"
     return None
 
@@ -218,14 +218,15 @@ def _consult(rt: Runtime, run: StepRun, stop_code: str, tried: str, rnd: int) ->
     aside = work.runs_to_set_aside(rt.store.conn, run.job_id, run.step.id)
     request = {"second": rnd, "stop": stop_code, "tried": tried, "runs": aside, "timeout_s": decl.second_timeout_s}
     call_key = f"{work.SECOND_KEY}{rnd}"
+    cost = _cost(rt, run)
     try:
         wire = spend.paid_call(
             rt,
             run,
             call_key,
             request,
-            price=lambda: decl.second_cost_micros,
-            call=lambda idem_key, reserved: _run(rt, run, idem_key, request, reserved),
+            price=cost.price,
+            call=lambda idem_key, reserved: _run(rt, run, idem_key, request, reserved, cost),
             keeps=work.keeps,
         )
     except CostLimitReached:
@@ -275,7 +276,15 @@ def _rerun(rt: Runtime, run: StepRun, stop_code: str, tried: str, record: dict[s
     return "release"
 
 
-def _run(rt: Runtime, run: StepRun, idem_key: str, request: dict[str, Any], reserved: int) -> ModelReply:
+def _cost(rt: Runtime, run: StepRun) -> work.RunCost:
+    """How the consult is paid: a work run with the kind's consult ceiling, by the same rule as the step's own
+    runs (nothing reserved or spent on no metered key; a lost cost report presumed at the ceiling)."""
+    return work.RunCost(rt, run, run.claim.decl.second_cost_micros)
+
+
+def _run(
+    rt: Runtime, run: StepRun, idem_key: str, request: dict[str, Any], reserved: int, cost: work.RunCost
+) -> ModelReply:
     """The consult's run: its inputs laid out, the worker asked, second.json read; the folder then removed
     with everything else it left."""
     folder = work._folder(rt, run, idem_key)
@@ -285,15 +294,16 @@ def _run(rt: Runtime, run: StepRun, idem_key: str, request: dict[str, Any], rese
             "brief": BRIEF,
             "inputs_dir": str(folder / "inputs"),
             "out_dir": str(folder / "out"),
-            "limits": {"max_cost_micros": reserved, "timeout_s": int(request["timeout_s"])},
+            "limits": cost.limits(reserved, int(request["timeout_s"])),
         }
         reply = rt.ports.worker.run(idem_key, task)
         answer = _answer(folder / "out" / ANSWER)
     finally:
         shutil.rmtree(folder, ignore_errors=True)
-    content = {"ok": reply.ok, "error_code": reply.error_code, "answer": answer}
-    usage = {"usage_micros": int(reply.usage_micros), work.SECOND_RUN: True}
-    return ModelReply(content=content, cost_micros=int(reply.usage_micros), usage=usage)
+    settled, marks = cost.settled(reply, task["limits"])
+    content = {"ok": reply.ok, "error_code": reply.error_code, "answer": answer, **marks}
+    usage = {"usage_micros": settled, work.SECOND_RUN: True, **marks}
+    return ModelReply(content=content, cost_micros=settled, usage=usage)
 
 
 def _answer(path: Path) -> Any:
