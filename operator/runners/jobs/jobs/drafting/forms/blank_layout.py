@@ -35,6 +35,8 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
+from ...matter import pdf as matter_pdf
+
 #: Each role and the label printed beside it, whitespace normalised.
 FIELD_LABELS: dict[str, str] = {
     "attorney_name": "NAME:", "bar_number": "STATE BAR NUMBER:", "firm_name": "FIRM NAME:",
@@ -76,11 +78,10 @@ def label_rects(doc: Any, roles: tuple[str, ...] | None = None) -> dict[str, tup
     found: dict[str, list[tuple[int, Any]]] = {role: [] for role in labels}
     wanted = {text: role for role, text in labels.items()}
     for pi, page in enumerate(doc):
-        for block in page.get_text("dict")["blocks"]:
-            for ln in block.get("lines", []):
-                role = wanted.get(ws("".join(s["text"] for s in ln["spans"])))
-                if role:
-                    found[role].append((pi, pymupdf.Rect(ln["bbox"])))
+        for text, box in matter_pdf.text_lines(page):
+            role = wanted.get(ws(text))
+            if role:
+                found[role].append((pi, pymupdf.Rect(box)))
     bad = {role: len(hits) for role, hits in found.items() if len(hits) != 1}
     if bad:
         raise ValueError(f"labels not printed exactly once: {bad}")

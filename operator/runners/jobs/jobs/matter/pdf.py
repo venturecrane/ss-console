@@ -403,6 +403,18 @@ def word_boxes(page: Any) -> list[tuple[float, float, float, float]]:
     return [(float(w[0]), float(w[1]), float(w[2]), float(w[3])) for w in page.get_text("words")]
 
 
+def text_lines(page: Any) -> list[tuple[str, tuple[float, float, float, float]]]:
+    """An open page's text-layer lines: each line's text (its spans joined) and
+    its box (x0, y0, x1, y1, in points), for a reader that maps a form's printed
+    labels to its fields (``drafting/forms/blank_layout.label_rects``)."""
+    out: list[tuple[str, tuple[float, float, float, float]]] = []
+    for block in page.get_text("dict")["blocks"]:
+        for ln in block.get("lines", []):
+            x0, y0, x1, y1 = (float(v) for v in ln["bbox"])
+            out.append(("".join(s["text"] for s in ln["spans"]), (x0, y0, x1, y1)))
+    return out
+
+
 def page_text(path: Path | str, page: int) -> str | None:
     """One page's text layer (1-based), or None when the PDF has no such page."""
     import pymupdf
