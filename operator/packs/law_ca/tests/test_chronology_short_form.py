@@ -111,3 +111,44 @@ def test_a_folder_with_one_good_base_among_others_passes_and_an_empty_one_stops(
     assert short_form.check_base(empty) == "the firm's base folder holds no Word file"
     (empty / "broken.docx").write_bytes(b"not a zip")
     assert "cannot be read as a Word file" in short_form.check_base(empty)
+
+
+def _renamed(docx: bytes, old: bytes, new: bytes) -> bytes:
+    """The Word file with one heading's words changed: an older base in another form."""
+    import io
+    import zipfile
+
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(docx)) as src, zipfile.ZipFile(out, "w") as dst:
+        for name in src.namelist():
+            data = src.read(name)
+            dst.writestr(name, data.replace(old, new) if name == "word/document.xml" else data)
+    return out.getvalue()
+
+
+#: An older base: the short form's layout with its "Medical Summary" heading called "Narrative".
+OLD_BASE = _renamed(cs.SHORT_FORM_BASE, b"Medical Summary", b"Narrative")
+
+
+def test_the_chosen_base_is_the_first_that_passes_wherever_it_sorts(tmp_path: Path) -> None:
+    assert short_form.problems(OLD_BASE), "the older base is not in the short form"
+    (tmp_path / "1 older base.docx").write_bytes(OLD_BASE)
+    (tmp_path / "2 current base.docx").write_bytes(cs.SHORT_FORM_BASE)
+    (tmp_path / "3 landscape base.docx").write_bytes(LANDSCAPE)
+    chosen, lacks = short_form.choose_base(tmp_path)
+    assert chosen is not None and chosen.name == "2 current base.docx" and lacks == ""
+
+
+def test_compose_builds_on_the_base_the_library_step_passed_and_the_composer_sees_only_it(tmp_path: Path) -> None:
+    # The base folder holds an older base sorted before the short-form one and another after it: the library
+    # check passes on the middle one, and the chronology is built on it, never on the first file by name.
+    folder = tmp_path / "firm_base"
+    folder.mkdir()
+    (folder / "A older base.docx").write_bytes(OLD_BASE)  # sorts before "Chronology base.docx"
+    (folder / "Zz landscape base.docx").write_bytes(LANDSCAPE)
+    ctx = cs.Ctx(tmp_path)
+    step, outcome = cs.run(ctx)
+    assert step == "file" and isinstance(outcome, Done), (step, outcome)
+    bases = {n: d for n, d in ctx.given["compose"].items() if n.startswith("base/")}
+    assert bases == {"base/Chronology base.docx": cs.SHORT_FORM_BASE}, "the chosen base alone"
+    assert ctx.results["library"]["base_file"] == "Chronology base.docx"
