@@ -534,9 +534,8 @@ def apply(d: Any, p: dict[str, Any]) -> None:
         return
     if not p.get("already_recorded"):
         hand_delivery.apply(d, p)
-    queued = d.queue / f"{p['job_id']}.json"
-    if p.get("state", {}).get("delivered_by") == WORKRUNNER and queued.is_file():
-        smd_stop.set_aside(d, queued, p["job_id"], "delivered by the firm's workspace")
+    if p.get("state", {}).get("delivered_by") == WORKRUNNER:
+        smd_stop.set_aside_queue_copy(d, p["job_id"], "delivered by the firm's workspace")
 
 
 def run(d: Any, make_plan: Any, *, dry_run: bool, confirm: str | None, need_confirm: bool, done: str) -> int:

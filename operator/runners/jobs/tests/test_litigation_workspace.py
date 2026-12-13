@@ -209,3 +209,48 @@ def test_a_verdict_with_no_ending_is_refused(seat, tmp_path) -> None:
     wj.take(lane, jid, by="workrunner")
     with pytest.raises(Refused):
         wj.deliver(lane, jid, _verdict(tmp_path, verdict="maybe"), by="workrunner")
+
+
+def _held_by(how: str, lane, jid: str, tmp_path: Path, monkeypatch) -> None:
+    """The two ways a list the workspace took ends held: its allowance, or a held verdict (its gates)."""
+    if how == "allowance":
+        monkeypatch.setattr(type(lane), "_allowance_reason", lambda self, j: "list_allowance: 2 of the 2 status lists")
+        assert wj.allowance(lane, jid, by="workrunner")["held"] == "held"
+    else:
+        v = _verdict(tmp_path, verdict="held", stage="gates", cents=90, reason="gates_held: an invented rule")
+        assert wj.deliver(lane, jid, v, by="workrunner")["state"] == "held"
+
+
+@pytest.mark.parametrize("how", ["allowance", "gates"])
+def test_a_list_held_after_the_take_leaves_no_queue_copy_and_the_seat_never_runs_it(
+    seat, tmp_path, monkeypatch, how
+) -> None:
+    """2026-12-13: the take's queue copy outlived a hold; the seat's own route then claimed the held list
+    (every lane proven here, the conftest default), so a proven lane would run and file it a second time."""
+    broker, lane, _db = seat
+    jid = _waiting(seat)
+    wj.take(lane, jid, by="workrunner")
+    _held_by(how, lane, jid, tmp_path, monkeypatch)
+    reason = broker.litigation._db.read(jid)["reason"]
+    assert not (lane.queue / f"{jid}.json").exists()
+    assert lane.claim_next() is None
+    st = lane._daemon_state(jid)
+    assert st["state"] == "held" and not st.get("claimed")
+    assert broker.litigation._db.read(jid)["reason"] == reason  # the held reason stands
+    with pytest.raises(Refused):
+        wj.take(lane, jid, by="workrunner")  # nor is it offered to the workspace again
+
+
+def test_a_held_list_whose_queue_copy_survived_is_set_aside_by_the_claim(seat, tmp_path, monkeypatch) -> None:
+    """The claim's own rule, whatever left the copy (a Machine stopped between the hold and its set-aside)."""
+    broker, lane, _db = seat
+    jid = _waiting(seat)
+    wj.take(lane, jid, by="workrunner")
+    copy = (lane.queue / f"{jid}.json").read_bytes()
+    _held_by("gates", lane, jid, tmp_path, monkeypatch)
+    (lane.queue / f"{jid}.json").write_bytes(copy)
+    reason = broker.litigation._db.read(jid)["reason"]
+    assert lane.claim_next() is None
+    assert not (lane.queue / f"{jid}.json").exists()
+    assert lane._daemon_state(jid)["state"] == "held"
+    assert broker.litigation._db.read(jid)["reason"] == reason

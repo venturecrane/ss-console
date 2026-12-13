@@ -64,9 +64,7 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
     # aside, so a Machine stopped anywhere below never leaves the daemon's own route a queued job it would
     # act on (a false lane_unproven page, or a claim that never records the delivery). The job's own
     # envelope stays in its job dir, and the same confirm finishes the rest.
-    queued = lane.queue / f"{job_id}.json"
-    if queued.is_file():
-        smd_stop.set_aside(lane, queued, job_id, "being sent by the firm's workspace")
+    smd_stop.set_aside_queue_copy(lane, job_id, "being sent by the firm's workspace")
     files = [_file(lane, job_id, c) for c in plan["cuts"]]
 
     def build() -> dict[str, Any]:
