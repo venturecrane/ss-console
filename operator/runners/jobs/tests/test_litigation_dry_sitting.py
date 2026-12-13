@@ -208,7 +208,7 @@ def test_with_saved_reads_the_dry_sitting_reaches_the_dry_filing(seat, tmp_path,
     past = _past_run(tmp_path, pricing_path)
     jid, line, ops, out = _sit(seat, tmp_path, monkeypatch, pricing_path, answers=past)
     assert line["ending"] == "delivered", line
-    lit = line["litigation"]
+    lit = line["child_job"]
     assert lit["data"] == "copied" and lit["reads_laid"] >= 2 and lit["verdict"] == "delivered"
     filings = json.loads((out / FILINGS).read_text())
     assert lit["child_filed"] == len(filings) >= 2 and line["filed"] == len(filings)
@@ -226,7 +226,7 @@ def test_with_saved_reads_the_dry_sitting_reaches_the_dry_filing(seat, tmp_path,
 def test_with_no_saved_reads_the_stages_hold_on_their_own_checks(seat, tmp_path, monkeypatch, pricing_path, no_network):
     jid, line, ops, out = _sit(seat, tmp_path, monkeypatch, pricing_path, answers=None)
     assert line["ending"].startswith("could_not:"), line
-    assert line["litigation"]["verdict"] == "held" and line["litigation"]["reads_laid"] == 0
+    assert line["child_job"]["verdict"] == "held" and line["child_job"]["reads_laid"] == 0
     assert not (out / "filed").exists()
     assert no_network == []
 

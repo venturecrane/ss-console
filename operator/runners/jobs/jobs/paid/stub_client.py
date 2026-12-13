@@ -6,7 +6,7 @@ parent reaches them. In a dry sitting the parent names this client instead of th
 
 WHAT IT ANSWERS. A litigation run keeps no reply per request: what it paid for is kept as each matter's read
 files (``data/m/<matter>/read1.json``, ``read2.json``, ``read3.json``: the extract, the verify and its
-verdicts, the audit) and the store of paid page text (``JOBS_TEXTCACHE_DIR``). The dry sitting lays the saved
+verdicts, the audit) and the store of paid page text (jobs/matter/store.py). The dry sitting lays the saved
 ones in its own scratch copy before the child starts (workrunner_adapters/litigation_dry.py), and the job's own
 resume serves them: a matter whose read is laid is never asked of a model again, and a page in the store is
 never read again. Every call that is still made gets the reply that says nothing, in the SDK's shape (one

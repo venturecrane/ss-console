@@ -36,6 +36,8 @@ LITIGATION = Lane(
 )
 #: The litigation ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
 LITIGATION_READS = frozenset({"litigation_envelope", "litigation_inputs", "litigation_textcache", "litigation_state"})
+#: The prefix of every litigation seat op (``litigation_take``, ``litigation_inputs``, ...).
+LITIGATION_OPS = "litigation_"
 #: The reads a dry sitting makes of a job it never takes (``--dry``: any job, read only, the workspace's own).
 LITIGATION_DRY_READS = frozenset({"litigation_inputs", "litigation_textcache", "litigation_state"})
 #: The longest the store of paid text may take to come over (once per workspace).
@@ -124,4 +126,12 @@ class LitigationOps(TakeOps):
         return got
 
 
-__all__ = ["LITIGATION", "LITIGATION_DRY_READS", "LITIGATION_READS", "MARKER_MOST", "LitigationOps", "litigation_argv"]
+__all__ = [
+    "LITIGATION",
+    "LITIGATION_DRY_READS",
+    "LITIGATION_OPS",
+    "LITIGATION_READS",
+    "MARKER_MOST",
+    "LitigationOps",
+    "litigation_argv",
+]

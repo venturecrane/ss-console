@@ -79,7 +79,7 @@ from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_chron import chron_argv
 from workrunner_adapters.seat_demand import DEMAND_READS, deliver_argv, demand_argv
-from workrunner_adapters.seat_litigation import LITIGATION_DRY_READS, LITIGATION_READS, litigation_argv
+from workrunner_adapters.seat_litigation import LITIGATION_DRY_READS, LITIGATION_OPS, LITIGATION_READS, litigation_argv
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, enter_argv, negotiation_argv
 from workrunner_adapters.seat_order import ORDER_READS
 from workrunner_adapters.seat_records import RECORDS_READS, records_argv, send_argv
@@ -227,7 +227,7 @@ class DrySeat:
             ("negotiation_", negotiation_argv),
             ("demand_", demand_argv),
             ("records_", records_argv),
-            ("litigation_", litigation_argv),
+            (LITIGATION_OPS, litigation_argv),
         ):
             if op.startswith(prefix) and op.removeprefix(prefix) in take_verbs(args):
                 verb, *rest = take_verbs(args)[op.removeprefix(prefix)]
@@ -517,8 +517,8 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
             write_document_manifest(out, job_id, dry)
     line = {"ending": ending, "writes": len(dry.writes), "filed": dry.filed, "score": score}
     if dry.litigation_scratch is not None:
-        line["litigation"] = litigation_line(out, dry)
-        line["filed"] += int(line["litigation"]["child_filed"])
+        child = line["child_job"] = litigation_line(out, dry)  # the litigation child's own counts
+        line["filed"] += int(child["child_filed"])
     if supplied is not None:
         line["approved_pages_supplied"] = supplied
     (out / "dry-sitting.json").write_text(json.dumps(line, indent=1, sort_keys=True), encoding="utf-8")
