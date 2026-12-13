@@ -153,3 +153,93 @@ def test_an_index_kept_before_the_sets_were_recorded_reads_the_request(monkeypat
     ctx.results[planned.INDEX] = {"request": "kept by an earlier release"}
     monkeypatch.setattr(planned.work_order, "read", lambda c, kind, index: Done(_order(SROGS)))
     assert isinstance(planned.order_step(ctx, "discovery_set"), Done)  # type: ignore[arg-type]
+
+
+# -- a mentioned form: the planner's quoted per-party read decides, checked by code (second review of #4611) ----
+
+TWO = [{"id": "p1", "name_as_printed": "SMITH, PAT"}, {"id": "p2", "name_as_printed": "ACME EXAMPLE INC"}]
+
+
+def _two(form: dict[str, Any] | None, *sets: str) -> dict[str, Any]:
+    made = {"ending": "planned", "parties": [{**p, "role": None} for p in TWO],
+            "lines": [{"n": i, "kind": "discovery_set", "matter": "M-7", "to_party": p["id"], "set_type": s}
+                      for i, (p, s) in enumerate(((p, s) for p in TWO for s in sets), 1)]}  # fmt: skip
+    made["form_read"] = form
+    return made
+
+
+def _plan(monkeypatch: pytest.MonkeyPatch, ask: str, made: dict[str, Any], answer: str | None = None) -> Any:
+    ctx = _Ctx(ask, answer=answer)
+    ctx.results[planned.INDEX] = {"request": ask, planned.DEFAULT_KEY: list(propounded.default_sets(True))}
+    ctx.keep = lambda name, data: {"name": name, "sha256": "0" * 64}  # type: ignore[method-assign]
+    monkeypatch.setattr(planned.work_order, "read", lambda c, kind, index: Done(made))
+    return planned.order_step(ctx, "discovery_set")  # type: ignore[arg-type]
+
+
+def _types(got: Any) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for ln in got.result["lines"]:
+        out.setdefault(ln["to_party"], []).append(ln["set_type"])
+    return out
+
+
+W = list(propounded.WORD_SETS)
+
+
+def test_a_split_request_gives_the_form_to_one_party_only_by_the_planners_quotes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ask = "Discovery to both. Form interrogatories are not needed for Smith but please do them for Acme."
+    form = {"for": ["Acme Example Inc"], "for_quote": "please do them for Acme", "not_for": ["Smith"],
+            "not_for_quote": "Form interrogatories are not needed for Smith"}  # fmt: skip
+    got = _plan(monkeypatch, ask, _two(form, *W, propounded.FROGS))
+    assert isinstance(got, Ask)  # "please do them for Acme" never mentions the form: not a quote that counts
+    form["for_quote"] = "Form interrogatories are not needed for Smith but please do them for Acme"
+    form["not_for_quote"] = form["for_quote"]
+    got = _plan(monkeypatch, ask, _two(form, *W, propounded.FROGS))
+    assert isinstance(got, Done) and _types(got) == {"p1": W, "p2": [*W, propounded.FROGS]}
+    assert got.result[planned.FORM_ASKED_KEY] is True
+    assert [ln["n"] for ln in got.result["lines"]] == list(range(1, 8))  # renumbered by code
+
+
+@pytest.mark.parametrize(
+    ("ask", "form", "why"),
+    [
+        ("Send discovery to both but no form rogs.", None, "no read of the form at all"),
+        (
+            "Send discovery to both but no form rogs.",
+            {"for": [], "not_for": "all", "not_for_quote": "keep it short"},
+            "a quote not in the request",
+        ),
+        ("FROGs to Smith, please.", {"for": ["Smith"], "for_quote": "FROGs to Smith"}, "Acme in neither list"),
+        (
+            "FROGs to everyone.",
+            {"for": "all", "for_quote": "FROGs to everyone", "not_for": ["Acme"], "not_for_quote": "FROGs to everyone"},
+            "Acme in both lists",
+        ),
+    ],
+)
+def test_a_mentioned_form_whose_read_is_not_clear_asks_the_firm(
+    monkeypatch: pytest.MonkeyPatch, ask: str, form: dict[str, Any] | None, why: str
+) -> None:
+    got = _plan(monkeypatch, ask, _two(form, *W, propounded.FROGS))
+    assert isinstance(got, Ask) and got.question_code == planned.NO_SET, why
+
+
+def test_a_refused_form_is_never_planned_and_the_default_word_sets_go_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    ask = "Send discovery to both but no form rogs."
+    form = {"for": [], "for_quote": None, "not_for": "all", "not_for_quote": "no form rogs"}
+    got = _plan(monkeypatch, ask, _two(form, *W))
+    assert isinstance(got, Done) and _types(got) == {"p1": W, "p2": W}
+    assert got.result[planned.FORM_ASKED_KEY] is False
+    # A planner that adds Word sets the request cannot mean (only two of the three, named nowhere) is held.
+    held = _plan(monkeypatch, ask, _two(form, *W[:2]))
+    assert isinstance(held, NeedHelp) and held.stop_code == planned.SETS_DIFFER
+
+
+def test_the_firms_answer_to_the_question_decides_the_form_for_every_party(monkeypatch: pytest.MonkeyPatch) -> None:
+    ask = "FROGs to Smith, please."
+    got = _plan(monkeypatch, ask, _two(None, propounded.FROGS), answer="Form interrogatories to both, please.")
+    assert isinstance(got, Done) and _types(got) == {"p1": [propounded.FROGS], "p2": [propounded.FROGS]}
+    got = _plan(monkeypatch, ask, _two(None, propounded.RFAS), answer="Just the RFAs.")
+    assert isinstance(got, Done) and _types(got) == {"p1": [propounded.RFAS], "p2": [propounded.RFAS]}

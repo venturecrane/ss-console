@@ -80,6 +80,8 @@ def _read(set_types: list[str], parties: Any = "all", scope_quote: str = "discov
             "case_class": _cite(2, "struck Plaintiff's vehicle", "motor_vehicle"),
         },
     }
+    if FROGS in set_types:  # the planner's per-party read of who the form is for, quoting the request
+        got["form_interrogatories"] = {"for": parties, "for_quote": scope_quote, "not_for": [], "not_for_quote": None}
     got.update(more)
     return got
 
@@ -119,7 +121,7 @@ class FormSeat(PlannedSeat):
                      "attorney": self.copy_of, "court_form": {"form": "DISC-001", "revision": "2024-01-01",
                      "case_class": "motor_vehicle", "answering_kind": "person"}}  # fmt: skip
             form_sets.write_stocked(Path(args["forms_dir"]), [entry] if self.stocked else [])
-            return {**got, **form_sets.counts(Path(args["forms_dir"]), (args.get("whose") or {}).get("key"))}
+            return {**got, **form_sets.counts(Path(args["forms_dir"]), (args.get("whose") or {}).get("name"))}
         return super().__call__(op, args)
 
 
@@ -160,6 +162,11 @@ def _run(tmp: Path, seat: FormSeat, read: dict[str, Any], filler: Filler, monkey
     from workrunner_adapters.worker_cli import CliWorker
 
     monkeypatch.setattr(form_sets, "serve", filler)
+    # Whether a stocked copy gives the matter attorney's block is the fill's own test (the jobs runner's, run for
+    # real in test_form_sets_fill.py): here, whether the copy was stocked for that attorney.
+    monkeypatch.setattr(
+        form_sets, "attorney_has_copy", lambda folder, name: " ".join(name.split()).casefold() == seat.copy_of
+    )
     tmp.mkdir(parents=True, exist_ok=True)
     (tmp / "fake.py").write_text(FAKE)
     monkeypatch.setitem(os.environ, "FAKE_ORDER_READ", json.dumps(read))
@@ -333,29 +340,40 @@ def test_another_attorneys_copy_does_not_make_the_library_ready_for_this_matter(
     seat = FormSeat("FROGs to the driver.", attorney="robin sample")
     read = _read([FROGS], parties=[SAM], scope_quote="FROGs to the driver")
     assert _run(tmp_path / "b", seat, read, filler, monkeypatch) == "asked_firm:form_example_needed"
+    assert _runs(tmp_path / "b") == 2 and not (tmp_path / "b" / "drafter-brief.txt").exists()  # no draft paid
 
 
-def test_a_planner_that_leaves_out_the_form_the_request_names_is_held(
+def test_a_planner_that_leaves_the_mentioned_form_undecided_asks_the_firm_before_any_draft(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """order_sets_differ is kept: the planner's set types must be the sets code reads from the request."""
+    """A request that mentions the form, whose read does not say who it is for, asks the fixed question
+    (set_unclear, form interrogatories among its choices) before any draft: never a guess either way."""
     seat, filler = FormSeat("Form rogs and RFAs to the driver."), Filler()
     read = _read(WORD[1:2], parties=[SAM], scope_quote="Form rogs and RFAs to the driver")
-    assert _run(tmp_path, seat, read, filler, monkeypatch) == "needs_smd:order_sets_differ"
-    assert filler.queries == [] and "file" not in seat.ops
+    assert _run(tmp_path, seat, read, filler, monkeypatch) == "asked_firm:set_unclear"
+    assert filler.queries == [] and "file" not in seat.ops and not (tmp_path / "drafter-brief.txt").exists()
 
 
-def test_a_delivery_of_a_form_alone_is_recordable_and_a_revisions_forms_are_named_never_laid_out() -> None:
-    from workrunner_adapters import seat_revise
-
-    form = {"file_id": "fi-1", "sha256": "a" * 64, "role": "form", "name": "Form Interrogatories, Set One - X.pdf"}
-    notes = {"file_id": "fi-2", "sha256": "b" * 64, "role": "attorney_notes", "name": "Check before serving.docx"}
-    assert seat_job.record_problem([form, notes]) is None
-    assert seat_job.record_problem([notes]) == "deliver_no_draft"
-    revise = {"prior_job_id": "j1", "units": [{"file_id": "d1", "name": "Set 1 - X.docx"}],
-              "forms": [{"file_id": "fi-1", "name": form["name"], "role": "form", "prior_job_id": "j1"}]}  # fmt: skip
-    assert seat_revise.delivered_of(revise) == {"d1": "Set 1 - X.docx"}  # the form is not laid out
-    assert seat_revise.forms_of(revise) == {form["name"]: {"delivery": "j1"}}
-    kept = {"folder_id": "fo", "files": {"d1": {"name": "Set 1 - X.docx", "role": "draft", "delivery": "j1"}},
-            "forms": seat_revise.forms_of(revise)}  # fmt: skip
-    assert seat_revise.came_from(kept)[form["name"]] == {"delivery": "j1", "role": "form"}
+@pytest.mark.parametrize(
+    ("ask", "form"),
+    [
+        # A refusal: the Word sets go out, and the form is neither filled nor noted as not prepared.
+        (
+            "Send discovery to the driver but no form rogs.",
+            {"for": [], "for_quote": None, "not_for": "all", "not_for_quote": "no form rogs"},
+        ),
+        (
+            "Discovery to the driver, but we already did FROGs.",
+            {"for": [], "for_quote": None, "not_for": "all", "not_for_quote": "we already did FROGs"},
+        ),
+    ],
+)
+def test_a_mentioned_form_the_firm_refused_is_never_filed_and_the_word_sets_go_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ask: str, form: dict[str, Any]
+) -> None:
+    """Second review of #4611: a refusal cleared only the reader's flag, and the defaults put the form back."""
+    seat, filler = FormSeat(ask), Filler()
+    read = _read(WORD, parties=[SAM], scope_quote=ask.split(" but")[0].split(",")[0], form_interrogatories=form)
+    assert _run(tmp_path, seat, read, filler, monkeypatch) == "delivered"
+    assert len([n for n in seat.filed if n.startswith("Set ")]) == 3 and filler.queries == []
+    assert not any(n.endswith(".pdf") for n in seat.filed)

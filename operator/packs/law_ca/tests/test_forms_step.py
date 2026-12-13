@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from packs.law_ca.documents import forms_step, planned, propounded
-from workrunner.api import Ask, Done, NeedHelp
+from workrunner.api import Done, NeedHelp
 
 KIND = Path(__file__).resolve().parents[1] / "kinds" / "discovery_set"
 
@@ -69,7 +69,8 @@ def test_every_stop_the_forms_can_end_on_is_declared_and_the_kind_is_version_5()
     assert "does not prepare" not in raw["questions"]["set_unclear"]["text"]
     steps = [s["id"] for s in raw["step"]]
     assert steps.index("order") < steps.index("forms") < steps.index("draft")
-    assert forms_step.NEEDED in next(s for s in raw["step"] if s["id"] == "library")["asks"]
+    assert forms_step.NEEDED in next(s for s in raw["step"] if s["id"] == "forms")["asks"]
+    assert "set_unclear" in next(s for s in raw["step"] if s["id"] == "order")["asks"]
     # Every sentence a form's note can carry is the kind's own (notes.toml), and none is a code name.
     job = _plugin().JOB
     assert set(forms_step.NOTE_CODES) <= set(job.notes)
@@ -112,15 +113,18 @@ def test_the_answering_partys_kind_is_the_planners_else_a_designator_else_unknow
     assert forms_step.answering_kind(party) == kind
 
 
-def test_the_library_step_asks_for_a_served_set_only_when_the_form_is_named_and_none_is_stocked() -> None:
-    def library(ask: str, ready: bool) -> tuple[Any, bool, bool]:
+def test_the_library_step_never_decides_a_mentioned_form_and_leaves_the_word_check_to_the_plan() -> None:
+    """Mentioned is not wanted: the library step asks nothing about the form (the forms step asks, after the
+    plan says the form is wanted), and a request that mentions the form and names no Word set leaves the Word
+    check to the plan ("discovery, but no form rogs" wants Word sets; "FROGs to Lee" wants none)."""
+
+    def library(ask: str, ready: bool) -> tuple[bool, bool]:
         return forms_step.library(_Ctx(ask), {"base": 1, "examples": 1, "forms_ready": ready})  # type: ignore[arg-type]
 
-    asked, word, _ = library("FROGs to Lee Other.", False)
-    assert asked == Ask(forms_step.NEEDED) and word is False
-    assert library("FROGs to Lee Other.", True) == (None, False, True)  # a form-only request needs no Word file
-    assert library("Send discovery to the driver.", False) == (None, True, False)  # the three Word sets, no ask
-    assert library("RFAs to the driver.", True) == (None, True, True)
+    assert library("FROGs to Lee Other.", False) == (False, False)
+    assert library("Send discovery to Acme but no form rogs.", True) == (False, True)
+    assert library("Send discovery to the driver.", False) == (True, False)
+    assert library("RFAs and form rogs to the driver.", True) == (True, True)
 
 
 def _revision(ask: str, deliveries: dict[str, Any]) -> Any:
@@ -137,6 +141,28 @@ def test_a_revision_naming_the_form_or_of_a_form_only_delivery_stops_before_any_
     form_only = {"Form Interrogatories, Set One - SAM DRIVER.pdf": {"delivery": "j1", "role": "form"},
                  "Check before serving.docx": {"delivery": "j1", "role": "attorney_notes"}}  # fmt: skip
     held = _revision("Please fix the caption.", form_only)  # names no set; all it could mean is the form
+    assert isinstance(held, NeedHelp) and held.stop_code == forms_step.REVISE_BY_HAND
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        # The second review's phrasings: each mentions the form, whatever its verbs (served, done, sent, out).
+        "The form rogs served on Acme have the wrong set number, please fix.",
+        "Form interrogatories done for Acme should check 17.1, please change.",
+        "Please fix the form interrogatories, wrong set number.",
+        "FROGs sent to Smith need box 4.1 checked.",
+        # It also names a Word set: the whole revision is SMD's, never half applied.
+        "The special rogs are fine, but the form rogs out to Smith need the case number fixed.",
+        # Variations not from the review.
+        "On the F. rogs to Acme, the short title is off.",
+        "Swap the attorney block on the DISC-001 we sent and fix RFA 3.",
+    ],
+)
+def test_a_reply_that_mentions_the_form_on_a_delivery_with_one_stops_whole(ask: str) -> None:
+    with_form = {"Form Interrogatories, Set One - ACME.pdf": {"delivery": "j1", "role": "form"},
+                 "Set 1 - ACME.docx": {"delivery": "j1", "role": "draft"}}  # fmt: skip
+    held = _revision(ask, with_form)
     assert isinstance(held, NeedHelp) and held.stop_code == forms_step.REVISE_BY_HAND
     # Not built from: the form named by its number, in a delivery the Doorway says nothing about.
     held = _revision("Change the DISC-001 short title.", {})

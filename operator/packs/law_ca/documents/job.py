@@ -428,12 +428,10 @@ class Job:
         base, examples = int(held.get("base") or 0), int(held.get("examples") or 0)
         forms: dict[str, Any] = {}
         if self.spec.forms:
-            # The court's form: asked for and none of the firm's served sets in its library asks the firm, unpaid;
-            # a request for the form alone needs no Word base or example (forms_step.py).
-            ask, word, ready = forms_step.library(ctx, held)
-            if ask is not None:
-                return ask
-            forms = {"forms_ready": ready}
+            # A request that mentions the form and names no Word set leaves the Word check to the plan, which says
+            # whether it wants Word sets at all; the forms step asks then, before any draft (forms_step.py).
+            word, ready = forms_step.library(ctx, held)
+            forms = {"forms_ready": ready, "word_checked": word}
             if not word:
                 return Done({"base": base, "examples": examples, **forms})
         if asks_for_library(base, examples):

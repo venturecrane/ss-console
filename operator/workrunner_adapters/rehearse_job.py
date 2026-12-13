@@ -147,7 +147,7 @@ def library_counts(folders: dict[str, Path], attorney: str | None = None) -> dic
     return {
         "base": count("firm_base"),
         "examples": count("examples"),
-        **form_sets.counts(folders.get(form_sets.FOLDER), attorney),  # ``attorney``: the job's, by ledger key
+        **form_sets.counts(folders.get(form_sets.FOLDER), attorney),  # ``attorney``: the job's, by printed name
     }
 
 

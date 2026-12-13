@@ -297,7 +297,7 @@ class RealSeat(
         out = {"ok": bool(got.get("ok")), "base": len(kept["base"]), "examples": len(kept["examples"])}
         if forms_dir is not None:
             form_sets.write_stocked(Path(forms_dir), list(got.get("forms") or []))
-            out |= form_sets.counts(Path(forms_dir), (whose or {}).get("key"))
+            out |= form_sets.counts(Path(forms_dir), (whose or {}).get("name"))
         return out
 
     def op_rules(

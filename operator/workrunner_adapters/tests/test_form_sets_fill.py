@@ -86,9 +86,13 @@ def _query(**over: Any) -> dict[str, Any]:
 def test_each_line_is_a_filled_set_on_the_firms_copy_numbered_after_the_matters_earlier_set(
     folders: dict[str, Path], tmp_path: Path
 ) -> None:
+    # Ready means a current copy that gives this attorney's block, by the fill's own test (caption.attorney_block).
     assert form_sets.counts(folders[form_sets.FOLDER], "Robin Q  SAMPLE") == {"forms": 6, "forms_ready": True}
-    assert form_sets.counts(folders[form_sets.FOLDER], "lee park")["forms_ready"] is False  # not his copies
-    assert form_sets.counts(folders[form_sets.FOLDER])["forms_ready"] is False  # no attorney known
+    assert form_sets.counts(folders[form_sets.FOLDER], "Lee Park")["forms_ready"] is False  # no copy prints him
+    # No responsible attorney known: any current copy is ready, and the fill holds on the attorney block.
+    assert form_sets.counts(folders[form_sets.FOLDER])["forms_ready"] is True
+    nobody = form_sets.serve(_query(), folders, tmp_path / "x", None)["lines"]
+    assert {h["hold"] for h in nobody} == {"form_attorney_block_missing"}
     got = form_sets.serve(_query(), folders, tmp_path / "a", ATTORNEY)["lines"]
     sam, acme = got
     assert (sam["n"], sam["name"], sam["set_number"], sam["earlier"]) == (
@@ -142,3 +146,18 @@ def test_no_stocked_copy_on_the_current_form_holds_and_counts_say_not_ready(tmp_
     assert form_sets.counts(empty) == {"forms": 0, "forms_ready": False}
     got = form_sets.serve(_query(), {form_sets.FOLDER: empty, "matter_files": tmp_path}, tmp_path / "o", ATTORNEY)
     assert {h["hold"] for h in got["lines"]} == {"form_current_copy_missing"}
+
+
+def test_a_firm_level_copy_kept_under_no_attorney_makes_the_library_ready_for_the_attorney_it_prints(
+    tmp_path: Path,
+) -> None:
+    """Second review of #4611: readiness keyed on the ledger's attorney missed copies the stock tool keeps at the
+    firm level (attorney null), though the fill would use them. One test now: would the copy give the block."""
+    blank = firm_style_blank()
+    entries = [_entry(firm_served(PERSON, case_number=f"XX-30{i}", blank=blank), "person") for i in range(3)]
+    for e in entries:
+        e["attorney"] = None
+    stocked = tmp_path / form_sets.FOLDER
+    form_sets.write_stocked(stocked, entries)
+    assert form_sets.counts(stocked, ATTORNEY)["forms_ready"] is True
+    assert form_sets.counts(stocked, "Dana Other")["forms_ready"] is False

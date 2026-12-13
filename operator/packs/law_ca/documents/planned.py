@@ -128,8 +128,77 @@ def _asked_sets(ctx: Ctx) -> set[str]:
     return set(propounded.read(propounded.words(str(ctx.inputs().get("ask") or ""), {})).sets)
 
 
+#: The order result's record of whether the firm itself asked for the form (its request mentioned it and the
+#: planner's checked read wants it, or its answer to the fixed question named it): a form that cannot be filled
+#: then holds the job; a form the default sets brought in is dropped with a note line (forms_step.py).
+FORM_ASKED_KEY = "form_asked"
+
+
+def _flat(text: Any) -> str:
+    return " ".join(str(text or "").split()).casefold()
+
+
+def _quoted(quote: Any, request: str) -> bool:
+    """Words the read quotes from the request: in it as written (spacing and case aside) and mentioning the form."""
+    return bool(_flat(quote)) and _flat(quote) in _flat(request) and propounded.read(str(quote)).form
+
+
+def _covers(value: Any, name: str) -> bool:
+    return value == "all" or (
+        isinstance(value, list) and any(isinstance(v, str) and order.same(name, v) for v in value)
+    )
+
+
+def form_wanted(read: Any, parties: list[dict[str, Any]], request: str) -> dict[str, bool] | None:
+    """Per planned party, whether the form is wanted, from the planner's declared read of a request that mentions
+    the form (``form_interrogatories``: ``for`` and ``not_for``, each "all" or names, each with the request's own
+    words that mention the form), checked by code: a list must carry its quote, in the request and mentioning the
+    form; each party must be in exactly one list. None when the read is missing, unquoted or leaves a party in
+    neither or both: the firm is asked (``set_unclear``), never guessed for. Code reads no "no" from verbs."""
+    if not isinstance(read, dict):
+        return None
+    for key, quote in (("for", "for_quote"), ("not_for", "not_for_quote")):
+        value = read.get(key)
+        if value not in (None, [], "all") and not isinstance(value, list):
+            return None
+        if value not in (None, []) and not _quoted(read.get(quote), request):
+            return None
+    out: dict[str, bool] = {}
+    for p in parties:
+        wanted, refused = (
+            _covers(read.get("for"), p["name_as_printed"]),
+            _covers(read.get("not_for"), p["name_as_printed"]),
+        )
+        if wanted == refused:
+            return None
+        out[str(p["id"])] = wanted
+    return out
+
+
+def _rebuilt(made: dict[str, Any], word: tuple[str, ...], wanted: dict[str, bool]) -> list[dict[str, Any]]:
+    """The order's lines, one per party and set, by code: the Word sets, then the form where it is wanted."""
+    head = (made.get("lines") or [{}])[0]
+    out: list[dict[str, Any]] = []
+    for p in made.get("parties") or []:
+        for set_type in (*word, *((propounded.FROGS,) if wanted.get(str(p["id"])) else ())):
+            out.append({"n": len(out) + 1, "kind": head.get("kind"), "matter": head.get("matter"),
+                        "to_party": p["id"], "set_type": set_type})  # fmt: skip
+    return out
+
+
+def _differ(planned: set[str], asked: set[str]) -> NeedHelp:
+    said = f"{SETS_DIFFER}: the order plans {sorted(planned)}, the request reads as {sorted(asked)}"
+    return NeedHelp(SETS_DIFFER, tried=said[:300])
+
+
 def order_step(ctx: Ctx, kind: str) -> Outcome:
-    """The planner's read and code's checks; a held order drafts nothing; a revision plans nothing."""
+    """The planner's read and code's checks; a held order drafts nothing; a revision plans nothing.
+
+    The Word sets are code's read (named, or the default three), checked against the planner's (else held
+    ``order_sets_differ``). The form: a request that does not mention it gets the default rule (beside the three
+    only when the library is ready); a request that mentions it gets the planner's quoted per-party read, checked
+    by code (``form_wanted``), and the fixed question when that read is not clear; the firm's answer to that
+    question decides both. The lines are then rebuilt by code, one per party and set."""
     if _revising(ctx):
         return Done(dict(SKIPPED))
     try:
@@ -138,12 +207,51 @@ def order_step(ctx: Ctx, kind: str) -> Outcome:
         return NeedHelp(common.BRIEF_TOO_NEW, tried=str(exc))
     if not isinstance(got, Done):
         return got
-    planned = {ln["set_type"] for ln in got.result["lines"]}
-    asked = _asked_sets(ctx)
-    if planned != asked:
-        said = f"{SETS_DIFFER}: the order plans {sorted(planned)}, the request reads as {sorted(asked)}"
-        return NeedHelp(SETS_DIFFER, tried=said[:300])
-    return got
+    made = dict(got.result)
+    try:
+        index = ctx.result_of(INDEX)
+    except Exception:  # noqa: BLE001 - no index result (a stand-in): the request alone
+        index = {}
+    index = index if isinstance(index, dict) else {}
+    ready = propounded.FROGS in (index.get(DEFAULT_KEY) or [])
+    ask = str(ctx.inputs().get("ask") or "")
+    answer = ctx.answer(NO_SET)
+    said = propounded.read(str(answer or ""))
+    planned = {ln["set_type"] for ln in made.get("lines") or []}
+    parties = list(made.get("parties") or [])
+    if answer and (said.named or said.form):  # the firm answered which sets: its answer decides
+        asked = propounded.answered(ask, answer, ready)
+        word = asked.word_sets
+        if planned - {propounded.FROGS} != set(word):  # the planner read the answer too: the Word sets agree
+            return _differ(planned - {propounded.FROGS}, set(word))
+        wanted = {str(p["id"]): propounded.FROGS in asked.sets for p in parties}
+    else:
+        asked = propounded.read(propounded.words(ask, {}), ready)
+        if not asked.form:  # no mention: the default rule, the planner's sets checked whole
+            expected = set(index[SETS_KEY]) if isinstance(index.get(SETS_KEY), list) else set(asked.sets)
+            if planned != expected:
+                return _differ(planned, expected)
+            word = tuple(k for k in propounded.WORD_SETS if k in expected)
+            wanted = {str(p["id"]): propounded.FROGS in expected for p in parties}
+        else:
+            planned_word = planned - {propounded.FROGS}
+            allowed = [set(asked.word_sets)] if asked.named else [set(), set(propounded.DEFAULT_SETS)]
+            if planned_word not in allowed:
+                return _differ(planned_word, allowed[0])
+            word = tuple(k for k in propounded.WORD_SETS if k in planned_word)
+            found = form_wanted(made.get("form_read"), parties, str(index.get("request") or ask))
+            if found is None:
+                return Ask(NO_SET)
+            wanted = found
+    lines = _rebuilt(made, word, wanted)
+    if not lines:
+        return Ask(NO_SET)  # the request, as read, asks for nothing: which sets it wants is the firm's to say
+    if len(lines) > work_order.MAX_LINES:
+        return NeedHelp(order.TOO_MANY_LINES, tried=f"{len(lines)} lines")
+    asked_form = any(wanted.values()) and (asked.form or bool(answer and said.form))
+    made = {**made, "lines": lines, FORM_ASKED_KEY: asked_form}
+    common.keep_json(ctx, "order.json", made)
+    return Done(made)
 
 
 def lines(made: Any) -> list[Line]:
@@ -319,6 +427,7 @@ def findings(plan: list[Line], listed: list[dict[str, Any]]) -> list[dict[str, A
 
 __all__ = [
     "DEFAULT_KEY",
+    "FORM_ASKED_KEY",
     "FORM_NAMED_KEY",
     "FORM_SKIPPED_KEY",
     "INDEX",
@@ -333,6 +442,7 @@ __all__ = [
     "file_name",
     "findings",
     "form_lines",
+    "form_wanted",
     "forms_ready",
     "index_step",
     "lines",

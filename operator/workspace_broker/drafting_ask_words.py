@@ -135,7 +135,12 @@ def how_named(text: str, row: dict[str, Any]) -> int:
     if said_kinds and kinds:
         if not said_kinds & kinds:
             return 0
-        said_sets, sets = set_numbers([asked]), set_numbers(names)
+        # Numbers count only on files of the kinds the email names: "special interrogatories set two" is never
+        # matched by a filed "Form Interrogatories, Set Two" (second review of #4611).
+        named = [
+            n for n in names if not revise_units.set_types_named(n) or revise_units.set_types_named(n) & said_kinds
+        ]
+        said_sets, sets = set_numbers([asked]), set_numbers(named)
         if said_sets and sets:
             return 3 if said_sets & sets else 0
         return 2

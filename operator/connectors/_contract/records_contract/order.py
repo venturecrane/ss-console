@@ -349,6 +349,10 @@ def build(req: Request, answer: dict[str, Any], facts: Facts) -> dict[str, Any]:
     order["case"] = case_of(answer.get("case"), facts)
     names = [n for n in answer["caption_names"] if isinstance(n, str) and n.strip()]
     order["caption"] = {"first_defendant": names[0] if names else "", "names": len(names)}
+    # Who the court's form interrogatories are wanted for, as the read declares it, carried as given: the kind
+    # that makes them checks its quotes against the request (packs/law_ca/documents/planned.py ``form_wanted``).
+    form_read = answer.get("form_interrogatories")
+    order["form_read"] = dict(form_read) if isinstance(form_read, dict) else None
     order["ending"] = NOT_PLANNED if len(plan) == 1 else PLANNED
     return order
 

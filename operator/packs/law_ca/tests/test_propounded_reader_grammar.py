@@ -87,27 +87,44 @@ def test_the_sets_are_read_from_the_new_words_and_the_firms_answer() -> None:
     assert p.answered(ask, "yes please").sets == (p.FROGS,)  # an answer naming no set leaves the request's
 
 
-@pytest.mark.parametrize(
-    ("words", "sets"),
-    [
-        # The four phrasings of the bug review (2026-12-13): each says the form is not wanted.
-        ("SROGs and RFAs, but not form rogs.", (S, A)),
-        ("We already did FROGs; please send RFAs to the owner.", (A,)),
-        ("No form interrogatories needed, just RFPs.", (R,)),
-        ("The form rogs were already served. Send the special interrogatories.", (S,)),
-        # Variations the rule was not built from.
-        ("Please prepare RFAs without the FROGs.", (A,)),
-        ("Form interrogatories are not needed; RFPs to the driver.", (R,)),
-    ],
-)
-def test_words_that_say_the_form_is_not_wanted_mean_no_form(words: str, sets: tuple[str, ...]) -> None:
-    asked = p.read(words)
-    assert not asked.form and asked.sets == sets
+#: The second review's phrasings (2026-12-13) and six more not from it: each MENTIONS the form, whatever it says
+#: about it. Whether a mentioned form is wanted is the planner's quoted read, checked by code (planned.py
+#: ``form_wanted``); the reader never reads "no" from verbs, and the defaults never add or remove it.
+MENTIONS = [
+    "Send discovery to Acme but no form rogs.",
+    "Propound discovery to Acme - no FROGs.",
+    "Please send all discovery except form rogs.",
+    "Send everything except the form interrogatories.",
+    "Please get FROGs out to Smith.",
+    "Please get the form interrogatories out by Friday.",
+    "Form rogs to Acme, they need to go out this week.",
+    "We need form rogs done for Acme.",
+    "Can you have form interrogatories sent to the driver?",
+    "Discovery to Acme, but we already did FROGs.",
+    "except for the form rogs, send everything",
+    "not needed for Smith but please do them for Acme: form interrogatories",
+    # Variations the redesign was not built from.
+    "Skip the frogs this time; discovery to the owner.",
+    "Hold off on form interrogatories until the answer is in.",
+    "f rogs to the driver when you can",
+    "Form Interrogatories - General (DISC-001) were served last month; send the rest.",
+    "Can you knock out the FROGs for Beta Example LLC?",
+    "Form rogs: yes for the driver, no for the owner.",
+]
 
 
-def test_a_wanted_form_beside_a_denied_word_elsewhere_is_still_the_form() -> None:
-    assert p.read("No rush. Form rogs and RFAs to the driver.").form  # "No" is in another sentence
-    assert p.read("Form rogs to the driver, not the owner.").form  # the "not" follows, about the party
+@pytest.mark.parametrize("words", MENTIONS)
+@pytest.mark.parametrize("ready", [True, False])
+def test_a_mentioned_form_is_mentioned_and_never_added_or_removed_by_defaults(words: str, ready: bool) -> None:
+    asked = p.read(words, ready)
+    assert asked.form and not asked.form_skipped
+    assert p.FROGS in asked.sets and asked.sets == (*asked.word_sets, p.FROGS)  # the form decision is not code's
+    assert asked.word_open == (not asked.word_sets)
+
+
+def test_a_request_that_never_mentions_the_form_gets_the_default_rule() -> None:
+    assert p.read("Send discovery to the driver.", True).sets == (S, A, R, p.FROGS)
+    assert p.read("Send discovery to the driver.", False).form_skipped
 
 
 def test_a_count_beside_the_form_never_crashes_and_stays_with_its_own_set() -> None:

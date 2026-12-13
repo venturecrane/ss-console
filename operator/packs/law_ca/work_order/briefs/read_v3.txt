@@ -28,6 +28,10 @@ order_read.json:
   "dismissals": [{"file_id": "<id>", "page": 1, "quote": "<the words that dismiss>"}],
   "doe_amendments": [{"name": "<the true name given>", "file_id": "<id>", "page": 1, "quote": "<the words that give it>"}],
   "unsure": ["<anything you are not sure of, in plain words>"],
+  "form_interrogatories": {"for": "all" or ["<defendant names the form interrogatories are wanted for>"],
+                           "for_quote": null or "<the request's words that ask for them>",
+                           "not_for": "all" or ["<defendant names the request says not to send them to>"],
+                           "not_for_quote": null or "<the request's words that leave them out>"},
   "case": {"county": {"value": "<the county as the complaint's caption prints it>", "file_id": "<id>", "page": 1, "quote": "<the caption's words that hold it>"},
            "case_number": {"value": "<the case number as printed>", "file_id": "<id>", "page": 1, "quote": "<the words that hold it>"},
            "plaintiff_first": {"value": "<the caption's first plaintiff as printed>", "file_id": "<id>", "page": 1, "quote": "<the words that hold it>"},
@@ -47,7 +51,14 @@ Rules:
   the request turns on that role, say so in "unsure".
 - set_types: only the sets the request asks for ("form rogs", "FROGs" and "form interrogatories" are
   "form_interrogatories"; bare "rogs" are special interrogatories); when it asks for discovery and names no
-  set, exactly these: {default_sets}.
+  set, exactly these: {default_sets}. When the request mentions form interrogatories, set_types lists
+  "form_interrogatories" when it asks for them for any party, and the other sets it asks for (none, or those
+  three when it asks for discovery in general); form_interrogatories says who they are for.
+- form_interrogatories: give it only when the request mentions form interrogatories (in any spelling). Put
+  every defendant the request covers in exactly one of "for" (it asks for them for that party) or "not_for"
+  (it says not to send them to that party, or that they were already done), "all" for every covered party.
+  Quote the request's own words for each list you fill, words that mention the form interrogatories. When
+  the request does not make clear whether a party gets them, leave that party out of both lists.
 - kind: give a defendant's kind only when a paper states it ("an individual", "a California corporation"),
   quoting the words; otherwise leave it null.
 - case: copy each value exactly as the complaint prints it, with a quote that holds it; "motor_vehicle" when

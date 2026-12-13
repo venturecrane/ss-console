@@ -44,7 +44,7 @@ MAX_JOBS = 50
 #: short names are the firm's own ("the amended RFA responses", 2026-12-08).
 _NAMES = (
     (re.compile(r"form\s+interrogator|\bfrogs?\b", re.I), "form_interrogatories"),
-    (re.compile(r"special\s+interrogator|\bsrogs?\b", re.I), "special_interrogatories"),
+    (re.compile(r"special(?:ly\s+prepared)?\s+(?:interrogator|rogg?s?\b)|\bsrogs?\b", re.I), "special_interrogatories"),
     (re.compile(r"production|\brfpd?s?\b", re.I), "requests_for_production"),
     (re.compile(r"admission|\brfas?\b", re.I), "requests_for_admission"),
 )
