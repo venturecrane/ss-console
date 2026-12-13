@@ -219,9 +219,11 @@ def test_an_unsure_read_holds_without_going_back(tmp_path):
     assert line["ending"] == {"state": "waiting_help", "help": "agent_unsure"} and line["sent_back"] == 0
 
 
-def test_a_pick_outside_the_listing_is_run_once_more_then_stops(tmp_path):
+def test_a_pick_outside_the_listing_is_skipped_and_the_complaint_opens_by_its_name(tmp_path):
+    """Design D (e): code chooses the complaint by the law's name for it; the agent's pick only ranks the rest,
+    and an id not in the listing is skipped, never a refusal."""
     line = _run(tmp_path, [GOOD], pick=["Elsewhere/Another matter.txt"])
-    assert line["ending"] == {"state": "waiting_help", "help": "work_failed"}
+    assert line["ending"] == {"state": "finished", "help": None} and line["order"]["opened"] == 1
 
 
 def test_a_set_type_that_differs_across_defendants_is_not_near_identical(tmp_path):
@@ -231,10 +233,17 @@ def test_a_set_type_that_differs_across_defendants_is_not_near_identical(tmp_pat
     assert line["alike"]["special_interrogatories"]["near_identical"] is True
 
 
-def test_picked_ids_are_the_listings_own_once_and_capped():
+def test_picked_ids_are_the_listings_own_once_ranked_and_cut_to_the_room_never_refused():
     rows = [{"id": "a", "name": "A", "folder": ""}, {"id": "b", "name": "B", "folder": ""}]
-    assert job.picked({"files": ["b", "a"]}, rows) == ["b", "a"]
-    for bad in ({"files": []}, {"files": ["a", "a"]}, {"files": ["c"]}, {"files": ["a"] * 13}, None, []):
+    assert job.picked({"files": ["b", "a"]}, rows).ids == ["b", "a"]
+    assert job.picked({"files": ["a", "a", "c"]}, rows).ids == ["a"]
+    many = [{"id": f"f{i}", "name": f"Letter {i}", "folder": ""} for i in range(13)]
+    got = job.picked({"files": [r["id"] for r in many]}, many)
+    assert len(got.ids) == job.MAX_OPEN and got.not_opened == 1
+    # A complaint named as one is opened whatever the pick says.
+    pleading = [*rows, {"id": "c", "name": "First Amended Complaint.pdf", "folder": ""}]
+    assert job.picked(None, pleading).ids == ["c"]
+    for bad in ({"files": []}, {"files": ["c"]}, None, []):
         with pytest.raises(job.Unusable):
             job.picked(bad, rows)
 
@@ -310,11 +319,13 @@ def test_a_dismissal_known_only_from_an_email_leaves_the_party_out_with_its_quot
     assert line["order"]["opened"] == 2 and line["order"]["reply_lines"] == 2
 
 
-def test_the_read_is_told_the_kinds_roles_and_a_role_off_the_list_holds(tmp_path):
-    beta = {**_cite("BETA EXAMPLE LLC"), "role": {"value": "passenger", "file_id": COMPLAINT, "page": 1,
-                                                  "quote": "BETA EXAMPLE LLC"}}  # fmt: skip
+def test_the_read_is_told_the_kinds_roles_and_a_role_off_the_list_is_dropped_never_held(tmp_path):
+    """Design D (b): a role off the kind's list is dropped and counted (records_contract.order_rules ``roles``),
+    never a failed check that holds the request."""
+    beta = {**_cite("BETA EXAMPLE LLC"), "roles": [{"value": "passenger", "file_id": COMPLAINT, "page": 1,
+                                                    "quote": "BETA EXAMPLE LLC"}]}  # fmt: skip
     line = _run(tmp_path, [_with(defendants=[_cite("ALPHA EXAMPLE CORP"), beta, _cite("GAMMA EXAMPLE DISTRICT")])])
-    assert line["ending"]["help"] == "order_check_failed" and line["problems"] == ["role_unknown"]
+    assert line["ending"] == {"state": "finished", "help": None} and line["sent_back"] == 0
     brief = (tmp_path / "fake-state" / "brief-0").read_text()
     assert 'one of "driver" | "owner" | "employer"' in brief and "{roles}" not in brief
     # The kind's set types and what a request naming none means, from code (briefs v3 and v4, 2026-12-13).
@@ -329,7 +340,7 @@ def test_three_defendants_one_dismissed_by_a_filed_request_for_dismissal(tmp_pat
     dismissal = "Pleadings/Request for Dismissal.txt"
     filed = "REQUEST FOR DISMISSAL\nPlaintiff dismisses GAMMA EXAMPLE DISTRICT only, with prejudice. Entered."
     left = [{"name": "GAMMA EXAMPLE DISTRICT", "reason": "dismissed", "file_id": dismissal, "page": 1,
-             "quote": "dismisses GAMMA EXAMPLE DISTRICT only"}]  # fmt: skip
+             "quote": "dismisses GAMMA EXAMPLE DISTRICT only", "filed_quote": "Entered."}]  # fmt: skip
     answer = _with(excluded=left, dismissals=[{k: left[0][k] for k in ("file_id", "page", "quote")}])
     line = _run(tmp_path, [answer], files={dismissal: filed.encode()}, pick=[COMPLAINT, dismissal])
     assert line["ending"] == {"state": "finished", "help": None}

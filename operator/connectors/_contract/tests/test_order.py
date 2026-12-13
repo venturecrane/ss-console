@@ -36,11 +36,11 @@ SROGS = "special_interrogatories"
 
 
 def _facts(record: tuple[str, ...] = (), clients: tuple[str, ...] = ("Omega Example",), request: str = REQUEST,
-           max_lines: int = 30) -> order.Facts:  # fmt: skip
+           max_lines: int = 30, emails: tuple[str, ...] = ()) -> order.Facts:  # fmt: skip
     return order.Facts(
         request=request, pages=PAGES, sha256={k: k * 32 for k in PAGES}, record=record, clients=clients,
         set_types=(SROGS, "requests_for_admission", "requests_for_production"), max_lines=max_lines,
-        roles=("driver", "owner", "employer"),
+        roles=("driver", "owner", "employer"), emails=emails,
     )  # fmt: skip
 
 
@@ -132,7 +132,7 @@ def test_a_dropped_defendant_fails_its_check(wrong, record):
 
 def test_a_party_left_out_with_its_reason_is_said_in_the_reply():
     dismissed = {"name": "GAMMA EXAMPLE DISTRICT", "reason": "dismissed", "file_id": "d1", "page": 1,
-                 "quote": "Dismissal of GAMMA EXAMPLE DISTRICT only"}  # fmt: skip
+                 "quote": "Dismissal of GAMMA EXAMPLE DISTRICT only", "filed_quote": "entered 11/02/2026"}  # fmt: skip
     made = order.build(REQ, _answer(excluded=[dismissed]), _facts())
     assert made["ending"] == order.PLANNED and len(made["lines"]) == 2
     assert (
@@ -141,6 +141,9 @@ def test_a_party_left_out_with_its_reason_is_said_in_the_reply():
     )
     unquoted = order.build(REQ, _answer(excluded=[{**dismissed, "quote": "Dismissal of everyone"}]), _facts())
     assert order.QUOTE_NOT_FOUND in unquoted["problems"]  # a dismissal must be on its page
+    # With no court's filed mark the read gives, the dismissal is signed and not filed (design D, (d)).
+    unmarked = order.build(REQ, _answer(excluded=[{**dismissed, "filed_quote": None}]), _facts())
+    assert unmarked["excluded"] == [{"name": "GAMMA EXAMPLE DISTRICT", "reason": "dismissal_unfiled"}]
 
 
 def test_a_dismissal_known_only_from_an_email_leaves_the_party_out_with_its_quote():
@@ -170,30 +173,38 @@ def _roled(value: str, quote: str = "BETA EXAMPLE LLC was the driver of the van"
 def test_a_role_from_the_kinds_list_with_its_quote_is_carried_on_the_party():
     made = order.build(REQ, _roled("driver"), _facts())
     assert made["ending"] == order.PLANNED and made["parties"][0]["role"] is None
-    assert made["parties"][1]["role"] == {"value": "driver", "file_id": "p2", "page": 1,
-                                          "quote": "BETA EXAMPLE LLC was the driver of the van", "sha256": "p2" * 32}  # fmt: skip
+    driver = {"value": "driver", "file_id": "p2", "page": 1, "quote": "BETA EXAMPLE LLC was the driver of the van",
+              "sha256": "p2" * 32}  # fmt: skip
+    assert made["parties"][1]["role"] == driver and made["parties"][1]["roles"] == [driver]
+    assert made["roles_dropped"] == []
 
 
 @pytest.mark.parametrize(
-    "answer, problem",
+    "answer, why",
     [
-        (_roled("driver", quote=""), order.QUOTE_NOT_FOUND),  # no quote
-        (_roled("driver", quote="BETA EXAMPLE LLC drove"), order.QUOTE_NOT_FOUND),  # not on its page
-        (_roled("driver", page=2), order.QUOTE_NOT_FOUND),  # a page the file lacks
-        (_roled("passenger"), order.ROLE_UNKNOWN),  # not on the kind's list
+        (_roled("driver", quote=""), "quote_not_found"),  # no quote
+        (_roled("driver", quote="BETA EXAMPLE LLC drove"), "quote_not_found"),  # not on its page
+        (_roled("driver", page=2), "quote_not_found"),  # a page the file lacks
+        (_roled("passenger"), "not_a_role"),  # not on the kind's list
+        (_roled("owner"), "role_word_missing"),  # on its page, but no word of that role sits with this party
         (_answer(defendants=[{**_cite("BETA EXAMPLE LLC"), "role": "driver"}, _cite("ALPHA EXAMPLE CORP"),
-                             _cite("GAMMA EXAMPLE DISTRICT")]), order.ROLE_UNKNOWN),  # a bare word, no source
+                             _cite("GAMMA EXAMPLE DISTRICT")]), "not_a_role"),  # a bare word, no source
     ],
 )  # fmt: skip
-def test_a_role_with_no_quote_or_not_on_the_list_is_refused(answer, problem):
-    """FALSIFIER: take the read's role unchecked and a set goes to "the driver" on the agent's word alone."""
+def test_a_role_with_no_quote_or_not_on_the_list_is_dropped_never_carried_never_failed(answer, why):
+    """FALSIFIER: take the read's role unchecked and a set goes to "the driver" on the agent's word alone. Design
+    D (b): a bad role is dropped and counted, never a failed check that holds the request."""
     made = order.build(REQ, answer, _facts())
-    assert made["ending"] == order.CHECK_FAILED and made["problems"] == [problem] and made["lines"] == []
+    assert made["ending"] == order.PLANNED and made["problems"] == []
+    assert all(p["role"] is None and p["roles"] == [] for p in made["parties"])
+    assert [(x["party"], x["why"]) for x in made["roles_dropped"]] == [("BETA EXAMPLE LLC", why)]
 
 
 def test_no_role_is_accepted_where_the_kind_declares_none():
     facts = order.Facts(**{**_facts().__dict__, "roles": ()})
-    assert order.build(REQ, _roled("driver"), facts)["problems"] == [order.ROLE_UNKNOWN]
+    made = order.build(REQ, _roled("driver"), facts)
+    assert made["problems"] == [] and made["parties"][1]["roles"] == []
+    assert made["roles_dropped"] == [{"party": "BETA EXAMPLE LLC", "value": "driver", "why": "not_a_role"}]
 
 
 # -- (c) never our own client ---------------------------------------------------------------------------------
@@ -425,3 +436,100 @@ def test_a_name_two_parties_share_asks_and_a_full_name_settles():
             "excluded": [{"name": "SMITH TRUCKING, INC.", "reason": "not_requested"}]}  # fmt: skip
     made = order.build(REQ, full, facts)
     assert made["ambiguous"] == [] and [p["name_as_printed"] for p in made["parties"]] == ["JOHN SMITH"]
+
+
+# -- the party rules called from the order (design D: records_contract.order_rules) -----------------------------
+
+DOES = "DOES 1 through 50, inclusive"
+
+
+def test_a_doe_is_never_planned_needs_no_exclusion_and_gets_one_note_never_a_reply_line():
+    """FALSIFIER: read Does as parties and "DOES 1 through 50" is dropped in silence, or told "not covered"."""
+    pages = {"c1": [f"v. ALPHA EXAMPLE CORP; BETA EXAMPLE LLC; and {DOES} Defendants."]}
+    facts = order.Facts(**{**_facts().__dict__, "pages": pages, "sha256": {"c1": "c" * 64}})
+    two = [_cite("ALPHA EXAMPLE CORP"), _cite("BETA EXAMPLE LLC")]
+    base = _answer(complaint={"file_id": "c1", "page": 1, "quote": "v. ALPHA EXAMPLE CORP"},
+                   caption_names=["ALPHA EXAMPLE CORP", "BETA EXAMPLE LLC", DOES], defendants=two)  # fmt: skip
+    for variant in (base, _answer(**{**base, "defendants": [*two, _cite(DOES)]}),
+                    _answer(**{**base, "excluded": [{"name": DOES, "reason": "not_a_defendant"}]})):  # fmt: skip
+        made = order.build(REQ, variant, facts)
+        assert made["ending"] == order.PLANNED and made["problems"] == []
+        assert [p["name_as_printed"] for p in made["parties"]] == ["ALPHA EXAMPLE CORP", "BETA EXAMPLE LLC"]
+        assert made["excluded"] == [] and made["does"] == [DOES]
+        assert made["notes"] == ["No set was made for the unnamed Doe defendants."]
+        assert order.reply_lines(made) == ["This covers: 1. ALPHA EXAMPLE CORP; 2. BETA EXAMPLE LLC."]
+    # A stated count counts named parties only; a person named Doe is an ordinary party.
+    counted = _answer(**{**base, "scope": {**base["scope"], "stated_count": {"n": 2, "quote": "each defendant"}}})
+    assert order.build(REQ, counted, facts)["problems"] == []
+    assert not order.planned(_answer(defendants=[_cite(DOES)], excluded=[]))
+    assert order.planned(_answer(defendants=[_cite("DOE, JANE")], excluded=[])) == ["DOE, JANE"]
+
+
+def test_a_party_holds_two_roles_each_with_its_own_source():
+    pages = {**PAGES, "p3": ["4. Defendant ALPHA EXAMPLE CORP owned the van and employed its driver."]}
+    facts = order.Facts(**{**_facts().__dict__, "pages": pages, "sha256": {**_facts().sha256, "p3": "3" * 64}})
+    alpha = {**_cite("ALPHA EXAMPLE CORP"), "roles": [
+        {"value": "owner", "file_id": "p3", "page": 1, "quote": "ALPHA EXAMPLE CORP owned the van"},
+        {"value": "employer", "file_id": "p3", "page": 1, "quote": "ALPHA EXAMPLE CORP owned the van and employed"},
+        {"value": "driver", "file_id": "p3", "page": 1, "quote": "ALPHA EXAMPLE CORP owned the van"},
+    ]}  # fmt: skip
+    made = order.build(REQ, _answer(defendants=[alpha, _cite("BETA EXAMPLE LLC"), _cite("GAMMA EXAMPLE DISTRICT")]),
+                       facts)  # fmt: skip
+    assert made["problems"] == [] and [r["value"] for r in made["parties"][0]["roles"]] == ["owner", "employer"]
+    assert made["parties"][0]["role"]["value"] == "owner"
+    assert made["roles_dropped"] == [{"party": "ALPHA EXAMPLE CORP", "value": "driver", "why": "role_word_missing"}]
+
+
+def test_only_a_doubt_about_the_parties_or_an_untyped_one_holds():
+    for unsure, held in (([{"about": "role", "text": "who drove"}], False), ([{"about": "doe", "text": "x"}], False),
+                         ([{"about": "caption", "text": "cut off"}], False), ([{"about": "party", "text": "x"}], True),
+                         (["a plain doubt"], True), ([{"about": "mood", "text": "x"}], True)):  # fmt: skip
+        made = order.build(REQ, _answer(unsure=unsure), _facts())
+        assert (made["ending"] == order.AGENT_UNSURE) is held, unsure
+        assert made["unsure"][0]["about"] in ("role", "doe", "caption", "party", "other")
+
+
+def test_a_name_code_saw_after_defendant_is_placed_or_sent_back():
+    """Design D (f): a name code saw in the complaint that the read ignores is a dropped party (sent back once);
+    placed as not a party with a reason, it passes and is carried."""
+    facts = order.Facts(**{**_facts().__dict__, "seen": ("DELTA EXAMPLE COUNTY",)})
+    assert order.build(REQ, _answer(), facts)["problems"] == [order.PARTY_DROPPED]
+    placed = _answer(not_a_party=[{"name": "DELTA EXAMPLE COUNTY", "reason": "the county where the court sits"}])
+    made = order.build(REQ, placed, facts)
+    assert made["problems"] == [] and made["not_a_party"] == [
+        {"name": "DELTA EXAMPLE COUNTY", "reason": "the county where the court sits"}
+    ]
+    no_reason = _answer(not_a_party=[{"name": "DELTA EXAMPLE COUNTY", "reason": ""}])
+    assert order.build(REQ, no_reason, facts)["problems"] == [order.PARTY_DROPPED]
+
+
+def test_a_signed_unfiled_dismissal_leaves_out_on_a_general_ask_and_plans_on_a_named_one():
+    unfiled = {"name": "BETA EXAMPLE LLC", "reason": "dismissal_unfiled", "file_id": "e1", "page": 1,
+               "quote": "request for dismissal of BETA EXAMPLE LLC, signed by both sides"}  # fmt: skip
+    general = order.build(REQ, _answer(excluded=[unfiled]), _facts(emails=("e1",)))
+    assert general["excluded"] == [{"name": "BETA EXAMPLE LLC", "reason": "dismissal_unfiled"}]
+    request = "Please prepare special interrogatories to Beta Example and Alpha Example."
+    scope = {"parties": ["Beta Example", "Alpha Example"], "set_types": [SROGS], "quote": "to Beta Example and Alpha",
+             "stated_count": None}  # fmt: skip
+    named = _answer(excluded=[unfiled, {"name": "GAMMA EXAMPLE DISTRICT", "reason": "not_requested"}], scope=scope)
+    made = order.build(REQ, named, _facts(request=request, emails=("e1",)))
+    assert made["problems"] == [] and [p["name_as_printed"] for p in made["parties"]] == [
+        "ALPHA EXAMPLE CORP", "BETA EXAMPLE LLC"]  # fmt: skip
+    assert made["notes"] == [
+        "A dismissal of BETA EXAMPLE LLC appears signed and not yet filed; a set was made because your request "
+        "names them."
+    ]
+    # An email can show a dismissal signed, never filed, whatever reason the read gives.
+    as_filed = order.build(REQ, _answer(excluded=[{**unfiled, "reason": "dismissed", "filed_quote": "signed"}]),
+                           _facts(emails=("e1",)))  # fmt: skip
+    assert as_filed["excluded"] == [{"name": "BETA EXAMPLE LLC", "reason": "dismissal_unfiled"}]
+
+
+def test_a_name_that_ends_in_its_own_period_ends_the_reply_sentence_once():
+    made = {
+        "ending": order.PLANNED,
+        "excluded": [],
+        "parties": [{"name_as_printed": "ALPHA EXAMPLE CORP"}, {"name_as_printed": "ROE EXAMPLE HAULING, INC."}],
+    }
+    assert order.reply_lines(made) == ["This covers: 1. ALPHA EXAMPLE CORP; 2. ROE EXAMPLE HAULING, INC."]
+    assert order.checked_reply_lines(order.reply_lines(made))
