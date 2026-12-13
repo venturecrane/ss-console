@@ -55,6 +55,15 @@ text = "After its revision the letter still shows Word markup as visible text, s
 [stops.placeholder_in_paper]
 text = "After its revision the letter still holds a placeholder where a fact belongs, so it was not filed."
 
+[stops.internal_mark_in_file]
+text = "After its revision a Word file still carries a mark of ours (our name, our domain, our tools or an internal id) in its text, a header, a field or the name of a style, shape or bookmark, so it was not filed."
+
+[stops.format_differs]
+text = "After its revision a document still spaces its paragraphs or underlines its headings unlike the firm's finished examples, so it was not filed."
+
+[stops.internal_id_in_text]
+text = "After its revision a document still shows one of our own internal ids (a file id, a checksum or a job id) in its text, so it was not filed."
+
 [stops.draft_check_failed]
 text = "After its revision code's own check still finds a fault in the letter, so it was not filed."
 
