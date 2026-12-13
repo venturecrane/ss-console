@@ -336,13 +336,13 @@ def _scope(request: str, docs: dict[str, Units]) -> dict[str, Units]:
     numbered = _numbered(docs)
     named = named_set_types(request)
     if not named:
-        return numbered
+        return _for_party(request, numbered)
     picked = {f: u for f, u in numbered.items() if set_type_of(f, u) in named}
     unsaid = {f: u for f, u in numbered.items() if set_type_of(f, u) is None}
     if not picked and not unsaid:
         said = ", ".join(sorted(k.replace("_", " ") for k in named))
         raise Unpinned(NO_SUCH_NUMBER, f"the request names {said}, and no delivered document is that set")
-    return picked or unsaid
+    return _for_party(request, picked or unsaid)
 
 
 def _one_document(pool: dict[str, Units], what: str) -> str:
@@ -415,11 +415,68 @@ _FORMATTING = re.compile(
     r"(?i)\b(?:formatting|re-?format\w*|(?:double|single)[- ]?spac\w*|line\s+spacing|underlin\w*)\b"
 )
 #: Every set, named by what it is rather than by its type: "every request", "all of the discovery".
-_ALL_SETS = re.compile(r"(?i)\b(?:all|every|each)\s+(?:of\s+)?(?:the\s+|our\s+)?(?:discovery|requests?|sets?)\b")
+_ALL_SETS = re.compile(
+    r"(?i)\b(?:all|every|each|both)\s+(?:of\s+)?(?:the\s+|our\s+|these\s+|those\s+)?"
+    r"(?:(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+)?"
+    r"(?:discovery|requests?|sets?|papers?|documents?)\b"
+)
+#: Discovery named by what it is, after which a party may follow ("the discovery to Dana Roe").
+_PAPERS = re.compile(r"(?i)\b(?:discovery|requests?|sets?|papers?|documents?)\b")
+#: Where a party is named after a set: "to", "directed to", "for", "propounded to", "served on".
+_TO_PARTY = re.compile(
+    r"(?i)\s*,?\s*(?:directed\s+to|propounded\s+(?:to|on)|served\s+on|to|for|on)\s+([^.;:!?\n]{1,120})"
+)
+#: Words of a file's name or title that never tell one party's paper from another's.
+_NOT_A_NAME = frozenset("the and set one two three four five plaintiff plaintiffs defendant defendants docx".split())
+
+
+def _file_words(f: str, units: Units) -> set[str]:
+    cap = units.caption("title")
+    title = _text_of_parts(cap) if cap is not None else ""
+    return {w for w in re.findall(r"[a-z]{3,}", f"{f} {title}".lower()) if w not in _NOT_A_NAME}
+
+
+def _for_party(text: str, pool: dict[str, Units]) -> dict[str, Units]:
+    """The pool narrowed to one party's papers when the request names a party with the set ("the special
+    interrogatories to Dana Roe"): the words after the set that tell some of the pool's files (their names and
+    titles) from the rest. Words that tell no file apart ("to reflect who was driving") narrow nothing."""
+    if len(pool) < 2:
+        return pool
+    words = {f: _file_words(f, u) for f, u in pool.items()}
+    every = set().union(*words.values())
+    telling = every - set.intersection(*words.values())
+    anchors = [m.end for m in set_names.mentions(text)] + [m.end() for m in _PAPERS.finditer(text)]
+    for end in sorted(anchors):
+        m = _TO_PARTY.match(text, end)
+        run: list[str] = []  # the name right after "to": the words of the files' names it opens with
+        for w in re.findall(r"[a-z]+", m.group(1).lower()) if m else []:
+            if w in _NOT_A_NAME or len(w) < 3 and not run:
+                continue
+            if w not in every:
+                break
+            run.append(w)
+        said = set(run) & telling
+        narrowed = {f: u for f, u in pool.items() if said and said <= words[f]}
+        if narrowed:
+            return narrowed
+    return pool
+
+
+def _before_items(units: Units) -> list[Any]:
+    """The paragraphs and headed sections between the caption and item 1: the preliminary statement and the
+    definitions ("Change the definition of YOU in each set") a correction of whole sets may change."""
+    out = []
+    for u in units.units:
+        if u.kind == "item":
+            break
+        if u.kind in ("paragraph", "section"):
+            out.append(u)
+    return out
 
 
 def _whole_set_targets(text: str, docs: dict[str, Units]) -> list[Target]:
-    """Every item of each set a correction of whole sets names, each one the agent may leave as it is."""
+    """Every item of each set a correction of whole sets names, and the paragraphs before its first item,
+    each one the agent may leave as it is; only the named party's papers when the request names one."""
     if not _CORRECTION.search(text):
         return []
     numbered = _numbered(docs)
@@ -433,7 +490,12 @@ def _whole_set_targets(text: str, docs: dict[str, Units]) -> list[Target]:
         pool = numbered
     else:
         return []
-    return [Target(f, f"item:{n}", "whole", may_keep=True) for f in sorted(pool) for n in _item_numbers(pool[f])]
+    pool = _for_party(text, pool)
+    out: list[Target] = []
+    for f in sorted(pool):
+        out += [Target(f, u.id, "whole", may_keep=True) for u in _before_items(pool[f])]
+        out += [Target(f, f"item:{n}", "whole", may_keep=True) for n in _item_numbers(pool[f])]
+    return out
 
 
 def _section_targets(text: str, docs: dict[str, Units]) -> list[Target]:

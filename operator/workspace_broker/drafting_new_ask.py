@@ -14,7 +14,10 @@ running. Read by code from the request's own words, never by the model:
   ("sets of discovery to the school district") whose words appear neither in
   the earlier job's request nor in its filed files' names. A "to" that names a
   count or a rank ("cut the special interrogatories to the most important
-  120125", "to 35", "to the top 20") names no party; a party named in a
+  120125", "to 35", "to the top 20") names no party, nor does one after a
+  verb that changes papers rather than making them ("Correct all of the
+  discovery to reflect that", "Change the definition of YOU in each set to the
+  owner of the truck": the "to" says what the paper should say); a party named in a
   sentence that also asks for a change is still new.
 
 * or a SET NEVER FILED (2026-12-13): an email in the thread of a delivery that
@@ -45,6 +48,16 @@ _CUE = re.compile(r"\b(?:also|additional|new|another|more)\b", re.I)
 #: How far after a cue word its document may be named: six words between.
 _CUE_WORDS = 7
 _CHANGE = re.compile(r"\b(?:needs?|should|revise|change|fix|update|edit|correct|follow[\s-]?ups?)\b", re.I)
+#: The verb that governs a document: a party after it is named unless it is a change verb ("prepare sets of
+#: discovery to the school district" names one); after a change verb the "to" says what the paper should say ("correct
+#: all of the discovery to reflect that", "change the definition of YOU in each set to the owner").
+_MAKE = r"send|sent|sending|prepar(?:e|es|ed|ing)|draft(?:s|ed|ing)?|propound(?:s|ed|ing)?|serv(?:e|es|ed|ing)"
+_CHANGE_VERB = (
+    r"correct(?:s|ed|ing)?|chang(?:e|es|ed|ing)|revis(?:e|es|ed|ing)|fix(?:es|ed|ing)?|updat(?:e|es|ed|ing)"
+    r"|edit(?:s|ed|ing)?|amend(?:s|ed|ing)?|modif(?:y|ies|ied|ying)|reword(?:s|ed|ing)?|rewrit(?:e|es|ing|ten)"
+    r"|redo|redraft(?:s|ed|ing)?|conform(?:s|ed|ing)?|adjust(?:s|ed|ing)?|cut(?:s|ting)?"
+)
+_VERB = re.compile(rf"\b(?:(?P<make>{_MAKE})|(?P<change>{_CHANGE_VERB}))\b", re.I)
 #: A party named after a document: "to", "directed to" or "for", never "for production/admission/inspection".
 _PARTY_AFTER = re.compile(
     r"\W+(?:directed\s+to|to|for)\s+(?!production\b|admission\b|inspection\b)([^.;:!?\n]{1,160})", re.I
@@ -151,6 +164,13 @@ def _files(row: dict[str, Any]) -> list[Any]:
         return []
 
 
+def _made(before: str) -> bool:
+    """The last verb before a document is not a change verb: one that makes papers (send, prepare, draft,
+    propound, serve), or none ("We need sets of discovery to the school district")."""
+    verbs = list(_VERB.finditer(before))
+    return not verbs or verbs[-1].group("make") is not None
+
+
 def asks_new(text: str, prior_rows: list[dict[str, Any]]) -> bool:
     """True when ``text`` asks for documents the earlier jobs did not cover."""
     if _set_never_filed(str(text), prior_rows):
@@ -162,7 +182,9 @@ def asks_new(text: str, prior_rows: list[dict[str, Any]]) -> bool:
         docs = _documents(sentence)
         if _cued(sentence, docs) and not _CHANGE.search(sentence):
             return True
-        for _start, end in docs:
+        for start, end in docs:
+            if not _made(sentence[:start]):
+                continue  # "correct all of the discovery to reflect that": what the paper says, never a party
             m = _PARTY_AFTER.match(sentence, end)
             if m is None:
                 continue
