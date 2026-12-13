@@ -31,6 +31,12 @@ READ_TIMED_OUT = "timeout_expired"
 NEXT_SLOT = "next_slot:"
 
 
+# THE RULE for an ending that gives a job back to wait or ends its seat row (sitting.py ``not_laid_out`` and
+# ``after``, lane_sitting ``slot_not_laid_out``): a quiet ending (``continue:``, ``next_slot:``: nothing
+# mailed) only when that write answered ok. Otherwise the job is held and mailed (``could_not_release:``,
+# ``could_not_end:``), because a row the seat still shows as running is never offered or ended again.
+
+
 def read_ending(name: str, error: object) -> str:
     """How a sitting ends when its read ``name`` of the seat failed with ``error``.
 

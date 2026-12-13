@@ -68,6 +68,17 @@ def test_a_command_the_seat_stopped_is_a_timeout_and_its_read_is_asked_again(mon
     assert all(_remote(a)[3] == "timeout" for a in tries)
 
 
+@pytest.mark.parametrize("rc", [124, 137])
+def test_a_command_the_seat_stopped_or_killed_is_a_timeout_never_an_unreachable_seat(monkeypatch: Any, rc: int) -> None:
+    """124: the command obeyed the seat's TERM; 137: it ignored it and was killed after the grace. Both are
+    the bound firing, read as the local timeout was (asked again), never as no answer from the seat."""
+    monkeypatch.setattr(
+        seat_calls.subprocess, "run", lambda argv, **_kw: subprocess.CompletedProcess(argv, rc, b"", b"")
+    )
+    with pytest.raises(subprocess.TimeoutExpired):
+        _seat()._root(["true"])
+
+
 def test_the_litigation_text_store_keeps_its_own_longer_bound(monkeypatch: Any, tmp_path: Path) -> None:
     seen: list[tuple[list[str], float]] = []
 

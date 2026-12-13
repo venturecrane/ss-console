@@ -31,6 +31,8 @@ MARGIN_S = 30
 KILL_AFTER_S = 10
 #: coreutils ``timeout``'s exit when it stopped the command (its TERM obeyed).
 TIMED_OUT = 124
+#: Its exit when the command ignored the TERM and was killed after ``--kill-after`` (128 + SIGKILL).
+KILLED = 137
 #: The variable seat-probe.sh reads: the words after ``timeout`` (it applies them, it never works them out).
 PROBE_ENV = "SMD_SEAT_TIMEOUT"
 
@@ -63,9 +65,10 @@ def probe_env(wait_s: float) -> dict[str, str]:
 
 
 def raise_if_timed_out(done: subprocess.CompletedProcess[Any], wait_s: float) -> None:
-    """A command the Machine stopped at its bound raises ``TimeoutExpired``, exactly as the local wait did
-    before (a read is asked again on it), never read as an answer."""
-    if done.returncode == TIMED_OUT:
+    """A command the Machine stopped at its bound (124), or killed when it ignored the stop (137), raises
+    ``TimeoutExpired``, exactly as the local wait did before (a read is asked again on it), never read as an
+    answer or as an unreachable seat."""
+    if done.returncode in (TIMED_OUT, KILLED):
         raise subprocess.TimeoutExpired("bounded command", wait_s)
 
 

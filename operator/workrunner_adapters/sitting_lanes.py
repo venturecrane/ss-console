@@ -21,6 +21,7 @@ from workrunner_adapters import negotiation_sitting as nego
 from workrunner_adapters import seat_chron_job, seat_negotiation
 from workrunner_adapters.lane_sitting import LaneJob
 from workrunner_adapters.seat_calls import SeatCall
+from workrunner_adapters.sitting_end import read_ending
 
 
 def _chronology(
@@ -89,6 +90,10 @@ def run_lane(
             return lane.run(
                 job_id, home=home, seat=seat, make_worker=make_worker, cap_usd=cap_usd, envelope=found["job"]
             ), {}
+        if found.get("error") != "not_queued":
+            # A lane's read that failed is not "no such job": a timeout waits (``read_ending``), and any other
+            # failure keeps its code, never read as the job missing from every queue.
+            return read_ending("envelope", found.get("error")), {}
     return None, got
 
 

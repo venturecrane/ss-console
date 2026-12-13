@@ -561,3 +561,22 @@ def test_a_read_that_only_timed_out_is_a_wait_and_any_other_failure_keeps_its_co
     assert sitting.read_ending("facts", "timeout_expired") == "continue:facts_timeout_expired"
     assert sitting.read_ending("plan", "refused:no_envelope") == "plan_refused:no_envelope"
     assert sitting.read_ending("listing", "seat_unreachable:no_answer") == "listing_seat_unreachable:no_answer"
+
+
+class PlanAndEndFail(PlanFails):
+    """The plan read times out, and so does the slot's end write (the review's probe, 2026-12-13)."""
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "negotiation_end":
+            self.calls.append((op, args))
+            return {"ok": False, "error": "timeout_expired"}
+        return super().__call__(op, args)
+
+
+def test_a_slot_whose_end_write_failed_after_a_timed_out_plan_is_held_not_next_slot(tmp_path: Path) -> None:
+    """The row the end write did not reach stays running: every later slot is refused and no claim follows to
+    reach the three-in-a-row hold, so a quiet next_slot would stop the watch with nobody told."""
+    seat = PlanAndEndFail("timeout_expired")
+    end = _run(tmp_path, seat, Readers({r: {} for r in (1, 2, 3)}))
+    assert end == "could_not_end:plan_timeout_expired"
+    assert "negotiation_release" not in seat.ops() and "negotiation_enter" not in seat.ops()

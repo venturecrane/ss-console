@@ -163,7 +163,7 @@ def run_lane_job(
         return sitting.not_laid_out(s, why)
     end = sit(s, kind, make_worker(), pause_at)
     end = lane.deliver(s) if end == FINISHED else after(s, end)  # type: ignore[misc]
-    if end.startswith(("delivered", "could_not_")):
+    if end.startswith(("delivered", "could_not_")) and not end.startswith(sitting.END_NOT_WRITTEN):
         if lane.done is not None:
             lane.done(s)
     else:
@@ -177,9 +177,13 @@ def slot_not_laid_out(s: LaneSitting, why: str) -> str:
     every later slot of the lane (workspace_broker/negotiation_ledger.py ``submit``: "already underway"). A
     read that only timed out ends ``next_slot:<code>``: the claim ends done and the next slot reads the same
     documents again, held for SMD only on the third slot in a row (bin/ops-finisher-claim). Any other cause
-    ends ``could_not_<code>``, held for SMD as before, the lane free for its next slot."""
+    ends ``could_not_<code>``, held for SMD as before, the lane free for its next slot. Either way a quiet
+    ending is given only when the seat took the end write: one it did not take ends
+    ``could_not_end:<code>``, held and mailed, because the row it left running refuses every later slot."""
     code = why.removeprefix("continue:")
     end = sitting.after(s, f"could_not_{code}")
+    if end.startswith(sitting.END_NOT_WRITTEN):
+        return end  # the row is still running: a quiet next_slot would leave the lane stopped with no one told
     return f"{sitting.NEXT_SLOT}{code}" if why.startswith("continue:") else end
 
 

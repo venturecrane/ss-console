@@ -299,7 +299,7 @@ def run_chron(
         return sitting.not_laid_out(s, why)
     end = sit(s, make_worker, tools, pause_at)
     report_measures(s)
-    if not end.startswith(("delivered", "could_not_")):
+    if not end.startswith(("delivered", "could_not_")) or end.startswith(sitting.END_NOT_WRITTEN):
         # Held, waiting or continued: the seat row carries the job's cost as it stands (the month budget).
         s.note(s.last_marker or "start")
     return end
