@@ -7,7 +7,8 @@ moves the entry out of use in the accepted-file ledger (``shared/library_ledger.
 (``Ledger.entry_for`` and ``Ledger.examples_for`` read only the entries in use). The file stays on
 the matter, and its copy in the vault stays where it is; only the ledger changes.
 
-* An EXAMPLE in use is retired outright.
+* An EXAMPLE or a COURT FORM (a firm's served court form, ``library_form``) in use is retired
+  outright: neither is a base, so no kind is left without one.
 * A BASE in use is never retired on its own: a kind would then have no base. Accept its
   replacement first (``establish_intake.library_stock`` or the firm's own acceptance), which moves
   it out of use; a superseded base may then be marked retired.
@@ -68,7 +69,7 @@ def retire(ledger: L.Ledger, kind: str, eid: str, *, by: str, at: str, why: str)
         raise RetireInvalid(f"{eid} names more than one entry of {kind}; nothing was retired")
     if live:
         entry = live[0]
-        if not entry.is_example:
+        if entry.is_base:
             raise RetireInvalid(
                 f"{eid} is the base in use for {kind}: accept its replacement first, "
                 "which moves it out of use; nothing was retired"

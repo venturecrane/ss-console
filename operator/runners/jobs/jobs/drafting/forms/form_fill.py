@@ -24,6 +24,7 @@ No model call, no network: a pure function of the bytes and the plan.
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Iterator, Mapping
 
@@ -235,17 +236,60 @@ def write(doc: Any, lay: Layout, planned: Planned) -> None:
             set_widget(w, planned.values.get(role, ""))
 
 
-def save(doc: Any) -> bytes:
+def save(doc: Any, *, no_new_id: bool = False) -> bytes:
+    """The saved bytes. ``no_new_id`` keeps the file's /ID, so the same plan on
+    the same blank saves the same bytes on every run (a re-run changes nothing)."""
     drop_xfa(doc)
-    return bytes(doc.tobytes(garbage=3, deflate=True))
+    return bytes(doc.tobytes(garbage=3, deflate=True, no_new_id=no_new_id))
 
 
-def fill(blank: bytes, spec: FormSpec, values: Mapping[str, str], boxes: Iterable[str]) -> bytes:
-    """The filled form's PDF bytes (unflattened), or ``FillError``."""
+_XMP_TEXT = re.compile(r">([^<]+)<")
+#: The document-information keys PyMuPDF reads and writes.
+INFO_KEYS = ("title", "author", "subject", "keywords", "creator", "producer")
+
+
+def marks_in_properties(doc: Any) -> list[str]:
+    """Every mark of ours in an open PDF's information dictionary and its XMP,
+    by the one definition of a mark of ours in a document's properties
+    (``records_contract.file_marks.property_marks``)."""
+    from records_contract.file_marks import property_marks
+
+    meta = doc.metadata or {}
+    found = [m for k in INFO_KEYS for m in property_marks(str(meta.get(k) or ""))]
+    return found + [m for t in _XMP_TEXT.findall(doc.get_xml_metadata() or "") for m in property_marks(t)]
+
+
+def scrub_properties(doc: Any) -> None:
+    """Blank each property value that is a mark of ours, in the information
+    dictionary and in the XMP; every other value (the firm's own) is kept."""
+    from records_contract.file_marks import property_marks
+
+    meta = doc.metadata or {}
+    marked = {k: "" for k in INFO_KEYS if property_marks(str(meta.get(k) or ""))}
+    if marked:
+        doc.set_metadata({**{k: str(meta.get(k) or "") for k in INFO_KEYS}, **marked})
+    xmp = doc.get_xml_metadata() or ""
+    clean = _XMP_TEXT.sub(lambda m: "><" if property_marks(m.group(1)) else m.group(0), xmp)
+    if clean != xmp:
+        doc.set_xml_metadata(clean)
+
+
+def fill(
+    blank: bytes,
+    spec: FormSpec,
+    values: Mapping[str, str],
+    boxes: Iterable[str],
+    *,
+    no_new_id: bool = False,
+) -> bytes:
+    """The filled form's PDF bytes (unflattened), or ``FillError``. The file's
+    properties carry no mark of ours: a firm's document is the firm's
+    (``scrub_properties``); whatever the firm's blank carries is kept."""
     problems = check_blank(blank, spec)
     if problems:
         raise FillError(problems)
     planned = plan(spec, sha256(blank), values, boxes)
     with open_pdf(blank) as doc:
         write(doc, spec.layout(planned.blank_sha256), planned)
-        return save(doc)
+        scrub_properties(doc)
+        return save(doc, no_new_id=no_new_id)
