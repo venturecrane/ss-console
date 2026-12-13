@@ -180,6 +180,29 @@ def test_a_blank_in_a_run_with_a_tab_is_highlighted_and_the_rest_of_the_run_is_n
     assert "<w:tab/>" in filled and "<w:t>Re:</w:t>" in filled
 
 
+def test_a_run_of_one_text_keeps_its_tab_where_it_stood() -> None:
+    """A run of a tab and one text holding a token (a letter's indented line) keeps the tab before the value:
+    a run rebuilt from its text alone dropped it."""
+    xml = "<w:p><w:r><w:rPr><w:i/></w:rPr><w:tab/><w:t>[CLIENT]</w:t></w:r></w:p>"
+    filled, placed = fill.fill_xml(xml, {"client": "Example Client"})
+    assert placed == {"[CLIENT]": 1}
+    assert filled == (
+        "<w:p><w:r><w:rPr><w:i/></w:rPr><w:tab/></w:r>"
+        '<w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve">Example Client</w:t></w:r></w:p>'
+    )
+
+
+def test_a_run_of_one_text_keeps_its_break_after_the_token_and_its_properties() -> None:
+    """The same for a line break after the token's text, with a blank: the break stays after the yellow blank,
+    and the run's own properties stay on both."""
+    xml = "<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Claim [CLAIM NUMBER]</w:t><w:br/></w:r></w:p>"
+    filled, _ = fill.fill_xml(xml, {"claim_number": None})
+    assert filled.index(fill.BLANK) < filled.index("<w:br/>")
+    assert "<w:r><w:rPr><w:b/></w:rPr><w:br/></w:r>" in filled
+    assert f'<w:rPr><w:b/><w:highlight w:val="yellow"/></w:rPr><w:t xml:space="preserve">{fill.BLANK}</w:t>' in filled
+    assert '<w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Claim </w:t>' in filled
+
+
 def test_a_token_cut_across_runs_is_left_and_named() -> None:
     xml = "<w:p><w:r><w:t>[CLI</w:t></w:r><w:r><w:t>ENT]</w:t></w:r></w:p>"
     filled, placed = fill.fill_xml(xml, {"client": "Example Client"})

@@ -85,9 +85,10 @@ def _one_run(run: str, text: str, values: dict[str, str | None]) -> str:
 
 
 def _many_texts(run: str, values: dict[str, str | None]) -> str:
-    """A run of several texts (a tab or a break between them, as python-docx writes "Re:\\t..."): the run is cut
-    at each text holding a token, that text written as :func:`_one_run` writes it (a blank yellow), and every
-    other child (the other texts, the tab, the break) kept in a run of the run's own properties."""
+    """A run holding a token, of one text or several (a tab or a break beside it, as python-docx writes
+    "Re:\\t..."): the run is cut at each text holding a token, that text written as :func:`_one_run` writes it
+    (a blank yellow), and every other child (the other texts, the tab, the break) kept in a run of the run's own
+    properties."""
     inner = _RPR.sub("", run[run.index(">") + 1 : -len("</w:r>")], count=1)
     plain = _rpr(run, False)
     out, at = [], 0
@@ -115,7 +116,9 @@ def fill_xml(xml: str, values: dict[str, str | None]) -> tuple[str, Counter[str]
         if not found:
             return whole
         placed.update(found)
-        return _one_run(whole, texts[0], values) if len(texts) == 1 else _many_texts(whole, values)
+        # Every token's run goes through _many_texts, one text or several: it keeps the run's other children
+        # (a tab, a break) where they stood, which a run rebuilt from its text alone would drop.
+        return _many_texts(whole, values)
 
     return _RUN.sub(run, xml), placed
 

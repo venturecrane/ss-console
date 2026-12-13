@@ -91,6 +91,21 @@ SAY_MAX = verdicts.SAY_MAX
 #: A finding the checker names by any other word is kept as this (documents/verdicts.py).
 UNCLASSIFIED = verdicts.UNCLASSIFIED
 
+#: The stops a held draft may end on (``_filed_with_note``), in the order it picks among its holds; the kind's
+#: own hold codes follow (Spec.stop_order). A hold none of them names stops on DRAFT_CHECK_FAILED. Spec.stops
+#: is the subset a kind can reach, and every one of those is declared in the kind's [stops] (an undeclared stop
+#: is a kind defect at run time: workrunner/core/help.py); tests/test_kind_stops_declared.py holds every kind.
+SHARED_STOPS = ("markup_in_text", "internal_id_in_text", file_marks.CODE, "placeholder_in_paper", format_check.CODE)
+DRAFT_CHECK_FAILED = "draft_check_failed"
+#: The codes ``Job._code`` gives on every kind's draft, whatever its Spec (code_checks and reference.py).
+GENERAL_CODES = (
+    "markup_in_text",
+    "internal_id_in_text",
+    file_marks.CODE,
+    format_check.CODE,
+    format_strict.NO_EXAMPLE_OF_ITS_TYPE,
+)
+
 DraftBrief = Callable[..., str]
 CheckBrief = Callable[..., str]
 #: (ask, answers, listed, documents, read) -> code's own findings on a first draft's documents
@@ -132,6 +147,28 @@ class Spec:
     def held(self) -> tuple[str, ...]:
         """Every code that keeps a draft from being filed: code_checks.HOLD and the kind's own."""
         return (*code_checks.HOLD, *self.hold_codes)
+
+    @property
+    def given(self) -> tuple[str, ...]:
+        """Every code ``Job._code`` can give on this kind's draft: the general checks, and each one its Spec turns on."""
+        # An exhibit kind's own check, and what code noted of the exhibits it cut (never held).
+        exhibit = ("exhibit_not_made", *draft_exhibits.CODES) if self.exhibits else ()
+        counted = ("count_short",) if self.counted else ()
+        plan = (planned.NOT_FOLLOWED,) if self.planned else ()
+        return tuple(dict.fromkeys((*GENERAL_CODES, *exhibit, *counted, *plan, *self.code_codes)))
+
+    @property
+    def stop_order(self) -> tuple[str, ...]:
+        """The order a held draft's stop is picked in: the shared stops, then the kind's own hold codes."""
+        return tuple(dict.fromkeys((*SHARED_STOPS, *self.hold_codes)))
+
+    @property
+    def stops(self) -> tuple[str, ...]:
+        """Every stop a held draft of this kind can end on; each must be declared in its kind.toml [stops]."""
+        held = [c for c in self.given if c in self.held]
+        reached = tuple(c for c in self.stop_order if c in held)
+        unnamed = (DRAFT_CHECK_FAILED,) if any(c not in self.stop_order for c in held) else ()
+        return (*reached, *unnamed)
 
     @property
     def note_codes(self) -> tuple[str, ...]:
@@ -601,15 +638,7 @@ class Job:
         noted = [*noted, *(dict(f) for f in notes_of_code)]
         if holds:
             codes = sorted({f["code"] for f in holds})
-            stops = (
-                "markup_in_text",
-                "internal_id_in_text",
-                file_marks.CODE,
-                "placeholder_in_paper",
-                format_check.CODE,
-                *self.spec.hold_codes,
-            )
-            stop = next((c for c in stops if c in codes), "draft_check_failed")
+            stop = next((c for c in self.spec.stop_order if c in codes), DRAFT_CHECK_FAILED)
             return _held(ctx, stop, f"{len(holds)} findings: {', '.join(codes)}", first or holds)
         made = {d["name"] for d in drafted["documents"]}
         noted = [{**f, "file": f["file"] if f.get("file") in made else None} for f in noted]

@@ -194,8 +194,7 @@ def _declared() -> dict[str, Any]:
 def test_every_stop_the_kind_can_give_is_declared() -> None:
     stops = set(_declared()["stops"])
     can = {*steps.LAYOUT_STOPS, steps.LAYOUT_UNUSABLE, steps.WORK_FAILED, job.COVERAGE_DISPUTED,
-           job.FILL_UNREADABLE, *checks.HOLD, "markup_in_text", "placeholder_in_paper", "draft_check_failed",
-           "shorter_than_held"}  # fmt: skip
+           job.FILL_UNREADABLE, *checks.HOLD, *job.spec().stops, "shorter_than_held"}  # fmt: skip
     assert can <= stops, sorted(can - stops)
 
 

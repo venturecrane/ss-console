@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Sequence
 
+from packs.general.handover.plain import norm as _norm
 from packs.general.handover.result import Sentence
 
 #: A question, or a sentence about what could not be done: never an answer.
@@ -24,10 +25,6 @@ LIMIT = re.compile(
     re.IGNORECASE,
 )
 _NUMBER = re.compile(r"\d[\d,./-]*\d|\d")
-
-
-def _norm(text: str) -> str:
-    return " ".join(text.replace("’", "'").replace("“", '"').replace("”", '"').split())
 
 
 def _names(sentence: str) -> list[str]:
