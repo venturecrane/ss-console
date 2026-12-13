@@ -55,7 +55,7 @@ Every op answers ``{"ok": bool, ...}`` with an ``error`` code when not ok, and
 is logged as its op and that code only. A medical chronology's own are in seat_chron.py; an SMD
 note's (``note_preview``, ``note_send`` and the reads a hand note takes) in seat_notes.py; a
 hand-over's in seat_handover.py; the firm's answer to a
-job's fixed question in seat_answers.py; the request planner's reads (``matter_listing``, ``matter_parties``,
+job's fixed question in seat_answers.py; the request planner's reads (``order_listing``, ``matter_parties``,
 ``page_readings``) in seat_order.py.
 """
 

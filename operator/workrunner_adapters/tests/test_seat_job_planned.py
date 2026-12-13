@@ -148,7 +148,7 @@ class PlannedSeat:
             return {"ok": True, "rules": 1}
         if op == "voice":
             return {"ok": True, "finals": 0, "codes": []}
-        if op == "matter_listing":
+        if op == "order_listing":
             Path(args["dest"]).write_text(json.dumps(LISTING))
             return {"ok": True, "files": len(LISTING)}
         if op == "matter_parties":
@@ -272,7 +272,7 @@ def test_the_seats_listing_names_each_live_file_with_its_folder_and_a_page_read_
             return Listing()
 
     dest = tmp_path / "listing.json"
-    assert Ops().op_matter_listing("m-9", str(dest)) == {"ok": True, "files": 1}
+    assert Ops().op_order_listing("m-9", str(dest)) == {"ok": True, "files": 1}
     assert json.loads(dest.read_text()) == [{"id": "a", "name": "Complaint.pdf", "folder": "Pleadings"}]
     assert Ops().op_page_readings("not-a-sha", [1]) == {"ok": False, "error": "bad_query"}  # nothing sent
     assert Ops().op_page_readings("a" * 64, []) == {"ok": False, "error": "bad_query"}
@@ -291,7 +291,7 @@ def test_a_request_for_form_interrogatories_only_asks_its_one_fixed_question_onc
     assert _run(tmp_path, seat, _read()) == "asked_firm:set_unclear"
     decl = Registry([seat_job.PACK_KINDS]).get("discovery_set").decl  # type: ignore[union-attr]
     assert seat.asked == [responses.NEED_PREFIX + responses.question_text(decl, "set_unclear")]
-    assert not (tmp_path / "drafter-brief.txt").exists() and "matter_listing" in seat.ops
+    assert not (tmp_path / "drafter-brief.txt").exists() and "order_listing" in seat.ops
     assert not {"file", "stop", "deliver:dry", "deliver:confirm"} & set(seat.ops)
     again = PlannedSeat(ask=seat.ask)
     assert _run(tmp_path, again, _read()) == "asked_firm:set_unclear"  # the next offer asks nothing more
