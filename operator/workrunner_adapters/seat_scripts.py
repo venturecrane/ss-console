@@ -3,23 +3,45 @@ document after the sentinel ``@@SEAT@@``. Kept apart from the calls that run the
 small; they are data to seat_calls, never imported on the seat.
 """
 
-LIBRARY_SCRIPT = """
+#: The library ledger's contracts a seat script lays out as Word files: the firm's bases (each a Word file the
+#: draft is written in) and its finished examples (operator_connector_sdk.library.ledger ``CONTRACTS``, which
+#: a test holds these to). An entry of any other contract is skipped, never laid out as a base or an example
+#: (2026-12-13: "anything not an example" was laid out as a base, so a later contract, a court's PDF form,
+#: would have reached a draft as its Word base).
+BASE_CONTRACTS = ("styles", "marked", "prototypes")
+EXAMPLE_CONTRACT = "example"
+
+#: The one reading of the ledger every seat script shares: this kind's entries whose contract is known, and
+#: one entry's Word file. None when there is no readable ledger.
+LEDGER_HEAD = f"""
 import base64, json, sys
+BASES = {BASE_CONTRACTS!r}
+EXAMPLE = {EXAMPLE_CONTRACT!r}
 root = sys.argv[1] + "/library"
 kind = sys.argv[2]
-try:
-    doc = json.load(open(root + "/accepted.json"))
-except (OSError, ValueError):
-    print("@@SEAT@@" + json.dumps({"ok": True, "base": [], "examples": []}))
-    raise SystemExit
+def entries():
+    try:
+        doc = json.load(open(root + "/accepted.json"))
+    except (OSError, ValueError):
+        return []
+    rows = doc.get("entries") if isinstance(doc, dict) else None
+    return [e for e in rows or [] if isinstance(e, dict) and e.get("kind") == kind
+            and e.get("contract") in BASES + (EXAMPLE,)]
+def word(e):
+    return base64.b64encode(open(root + "/files/" + e["sha256"] + ".docx", "rb").read()).decode()
+"""
+
+LIBRARY_SCRIPT = (
+    LEDGER_HEAD
+    + """
 def blob(e):
-    data = base64.b64encode(open(root + "/files/" + e["sha256"] + ".docx", "rb").read()).decode()
-    return {"data": data, "attorney": e.get("attorney"), "set_type": e.get("set_type"), "accepted_at": e.get("accepted_at")}
-mine = [e for e in doc.get("entries") or [] if isinstance(e, dict) and e.get("kind") == kind]
-base = [e for e in mine if e.get("contract") != "example"]
-examples = [e for e in mine if e.get("contract") == "example"]
+    return {"data": word(e), "attorney": e.get("attorney"), "set_type": e.get("set_type"), "accepted_at": e.get("accepted_at")}
+mine = entries()
+base = [e for e in mine if e["contract"] in BASES]
+examples = [e for e in mine if e["contract"] == EXAMPLE]
 print("@@SEAT@@" + json.dumps({"ok": True, "base": [blob(e) for e in base], "examples": [blob(e) for e in examples]}))
 """
+)
 
 FILE_SCRIPT = """
 import json, os, sys
