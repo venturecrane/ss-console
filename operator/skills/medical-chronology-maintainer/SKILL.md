@@ -360,11 +360,14 @@ seat does not queue a second full run on a delivered matter.
    requester. If it is not authored, `medchron_job_submit` refuses with a
    sentence: relay it verbatim and stop. A remainder of zero is NOT a stop, and
    neither is a matter larger than what remains: submit exactly as below. Going
-   over the allowance is the firm's choice, never a refusal, so the job is queued
-   and holds before anything is read or charged until SMD records the overage the
-   firm agreed to (or declines it); the Operator never runs past the allowance on
-   its own. Say nothing about the hold yourself: the firm hears next when the
-   chronology is filed.
+   over the allowance is the firm's choice, never a refusal, so the job is queued.
+   When `medchron_allowance` answers `overage: proceed` (with `past_allowance`),
+   the seat proceeds: the job runs past the allowance, billed as agreed, and
+   nobody at SMD or the firm approves anything. Otherwise it holds before
+   anything is read or charged until SMD records the overage the firm agreed to
+   (or declines it). Either way you submit, and a spent allowance is never an
+   `operations_request`. Say nothing about the allowance or a hold yourself: the
+   firm hears next when the chronology is filed.
 5. **Submit.** Call `medchron_job_submit` with the resolved matter id and number,
    the units (name, surname, DOB, folder prefix when joint), the incident date and
    its source, the claimed injuries when authored, and `requested_by` +
@@ -380,7 +383,10 @@ seat does not queue a second full run on a delivered matter.
    chronology request, or the work a refusal left undone, to
    `operations_request`: that tool is for SMD changes to routines, schedules,
    channels and settings (ADR 0085), and a chronology the firm asked for is
-   client work on this lane, not a change to the seat. A duplicate refusal that
+   client work on this lane, not a change to the seat. Before saying a
+   chronology is not started, missing or not done, call `medchron_job_status`
+   with the matter's `matter_id`: a chronology delivered by any route is on that
+   record, and the answer comes from it. A duplicate refusal that
    names a job (`job_id`, `job_state`) means that job IS the work in flight,
    including when the new request named the same client another way or
    asked for other files (the broker matches by surname, date of birth and
