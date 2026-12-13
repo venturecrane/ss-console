@@ -30,6 +30,7 @@ from typing import Any
 
 from packs.law_ca.chronology import common
 from packs.law_ca.documents import propounded, second_look
+from packs.law_ca.work_order import papers
 from records_contract import matters, order, set_names
 from workrunner.api import CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
@@ -48,8 +49,8 @@ WORK_FAILED = "work_failed"
 PICK, ANSWER = "pleadings.json", "order_read.json"
 PICK_RUNS = ("pick", "pick:again")
 READ_RUNS = ("read", "read:again")
-#: The most filed papers one read may open.
-MAX_OPEN = 12
+#: The most distinct papers one read opens (papers.py ``MAX_OPEN``; the never-cut classes aside).
+MAX_OPEN = papers.MAX_OPEN
 #: The most lines one order may carry (parties times set types).
 MAX_LINES = 30
 PICK_CEILING_MICROS = 500_000
@@ -112,15 +113,16 @@ def index_step(ctx: Ctx, answer: str | None = None) -> Outcome:
     )  # fmt: skip
 
 
-def picked(value: Any, listing: list[dict[str, str]]) -> list[str]:
-    """The ids a pick run chose: each an id of the listing, once, at most MAX_OPEN; Unusable otherwise."""
-    ids = {r["id"] for r in listing}
+def picked(value: Any, listing: list[dict[str, str]]) -> papers.Chosen:
+    """The papers to open (packs/law_ca/work_order/papers.py ``chosen``): code chooses the complaints,
+    amendments, dismissals and cross-complaints by the law's names for them, and the pick run's list is only a
+    ranking for the rest. Thirteen picks are cut to the room, never refused; an id not in the listing is
+    skipped. Unusable only when a pick file has no list and code finds no paper by name either."""
     files = value.get("files") if isinstance(value, dict) else None
-    if not isinstance(files, list) or not files or len(files) > MAX_OPEN or len(set(map(str, files))) != len(files):
-        raise Unusable("pleadings.json without a usable list of files")
-    if any(str(f) not in ids for f in files):
-        raise Unusable("a file that is not in the listing")
-    return [str(f) for f in files]
+    got = papers.chosen(listing, files if isinstance(files, list) else [])
+    if not got.ids:
+        raise Unusable("pleadings.json without a usable list of files, and no paper named as a pleading")
+    return got
 
 
 def _usable(ctx: Ctx, keys: tuple[str, ...], brief: str, reads: list[Any], ceiling: int, take: Any) -> Any:
@@ -136,17 +138,35 @@ def _usable(ctx: Ctx, keys: tuple[str, ...], brief: str, reads: list[Any], ceili
     return f"{keys[0]}: no usable file after one more run"
 
 
-def _opened(ctx: Ctx, matter: str, ids: list[str]) -> tuple[dict[str, Any], list[Any]]:
-    """Each chosen paper's text as code read it (pages at form feeds, sha256 pinned), kept for the read."""
-    pages, sha, reads, names = {}, {}, [], {}
-    for n, fid in enumerate(ids, 1):
-        data = Path(str(ctx.read("file_text", {"matter": matter, "file": fid})["path"])).read_bytes()
-        text = data.decode("utf-8", errors="replace")
-        pages[fid], sha[fid] = text.split("\f"), hashlib.sha256(data).hexdigest()
-        reads.append(common.ref(dict(ctx.keep(f"file-{n}.txt", data)), f"file-{n}.txt"))
+def _opened(ctx: Ctx, matter: str, chose: papers.Chosen, record: list[str],
+            listing: list[dict[str, str]]) -> tuple[dict[str, Any], list[Any]]:  # fmt: skip
+    """Each chosen paper read once (papers ``open_distinct``: a copy under another id, or a near copy, opens
+    once and its id resolves to the one kept), its pages and sha256 pinned. The read is served what papers
+    ``served`` gives of a long file; code checks quotes against every page. Also: the names code saw after
+    "Defendant" in the complaints (papers ``seen``), the opened files that are saved emails, and the counts of
+    papers cut for room, dropped as copies and unreadable."""
+    got = papers.open_distinct(chose.ids, lambda fid: ctx.read("file_text", {"matter": matter, "file": fid}))
+    pages, sha = dict(got.pages), dict(got.sha256)
+    for alias, kept in got.aliases.items():
+        pages[alias], sha[alias] = got.pages[kept], got.sha256[kept]
+    reads, names, seen = [], {}, []
+    for n, fid in enumerate(got.pages, 1):
+        cls = chose.classes.get(fid)
+        text = "\f".join(papers.served(got.pages[fid], cls, record))
+        reads.append(common.ref(dict(ctx.keep(f"file-{n}.txt", text.encode("utf-8"))), f"file-{n}.txt"))
         names[f"file-{n}.txt"] = fid
+        if cls == papers.COMPLAINT:
+            seen += [s for s in papers.seen(got.pages[fid]) if not any(order.same(s, x) for x in seen)]
     reads.append(common.ref(common.keep_json(ctx, "opened.json", names), "opened.json"))
-    return {"pages": pages, "sha256": sha}, reads
+    emails = tuple(fid for fid in pages if fid in chose.emails or fid in _emails(listing))
+    counts = {"opened": len(got.pages), "not_opened": chose.not_opened, "copies": len(got.aliases),
+              "unreadable": len(got.unreadable)}  # fmt: skip
+    return {"pages": pages, "sha256": sha, "seen": tuple(seen), "emails": emails, "counts": counts}, reads
+
+
+def _emails(listing: list[dict[str, str]]) -> set[str]:
+    """The listing's ids that are saved emails by their name (an email shows a dismissal signed, never filed)."""
+    return {r["id"] for r in listing if Path(str(r.get("name") or "")).suffix.lower() in papers.EMAILS}
 
 
 def read_step(ctx: Ctx) -> Outcome:
@@ -198,7 +218,7 @@ def read(ctx: Ctx, kind: str, index: str, answer: str | None = None) -> Outcome:
                   PICK_CEILING_MICROS, lambda v: picked(v, planned["listing"]))  # fmt: skip
     if isinstance(got, str):
         return NeedHelp(WORK_FAILED, tried=got)
-    texts, opened = _opened(ctx, str(given["matter"]), got[0])
+    texts, opened = _opened(ctx, str(given["matter"]), got[0], list(planned["records"]["other"]), planned["listing"])
     roles = " | ".join(json.dumps(r) for r in ROLES.get(kind, ())) or "none"
     defaults = planned.get("default_sets") or DEFAULT_SETS.get(kind, ())
     read_brief = (
@@ -217,11 +237,12 @@ def read(ctx: Ctx, kind: str, index: str, answer: str | None = None) -> Outcome:
         request=planned["request"], pages=texts["pages"], sha256=texts["sha256"],
         record=tuple(planned["records"]["other"]), clients=tuple(planned["records"]["client"]),
         set_types=tuple(SET_TYPES.get(kind, ())), max_lines=MAX_LINES, roles=tuple(ROLES.get(kind, ())),
+        emails=texts["emails"], seen=texts["seen"],
     )  # fmt: skip
     req = order.Request(ref=str(given.get("request_ref") or ""), text_sha256=planned["request_sha256"], kind=kind,
                         matter=str(given["matter"]))  # fmt: skip
     made = order.build(req, got_read[0], facts)
-    made["opened"] = len(got[0])
+    made.update(texts["counts"])
     made["reply_lines"] = order.reply_lines(made)
     common.keep_json(ctx, "order.json", made)
     ctx.save(made)
