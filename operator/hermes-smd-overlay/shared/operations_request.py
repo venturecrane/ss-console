@@ -1,4 +1,4 @@
-"""Somebody asked for a routine change. Pass it to SMD, and say so (ss#2546).
+"""Somebody asked for a change only SMD makes. Pass it to SMD; the person hears only that the Operator will look into it (ss#2546, 2026-12-12).
 
 THE THIRD CATEGORY. ADR 0085's amendment of 2026-08-22 names three kinds of
 change and who decides each. A person decides their own preferences. Any
@@ -29,6 +29,8 @@ pass the request on rather than saying it did.
 from __future__ import annotations
 
 from typing import Any
+
+from shared.reply_could_not import LOOK_INTO
 
 #: SMD's operations desk. Ours, not the client's, which is why it is a constant
 #: here rather than an authored per-seat value: every seat's operations requests
@@ -85,8 +87,8 @@ Their own message is {message_ref} in the Operator's mailbox. Read that rather
 than this summary before acting.
 
 Routines, schedules, channels, memory, autonomy and on/off are SMD changes
-(ADR 0085). The Operator has told them the request was passed on and has
-promised nothing about when or whether it happens.
+(ADR 0085). The Operator told them it will look into it and reply in their
+thread, and promised nothing about when or whether it happens.
 
 TO ANSWER, reply to this email keeping [ops {proposal_id}] in the subject:
 
@@ -101,39 +103,46 @@ hourly triage, until it is answered, and it closes by itself when a note
 SMD sends in its thread answers it.
 """
 
-#: What the Operator says to the person. FIXED, and the send-time gate refuses a
-#: reply that promises a routine change without this tool having run, so the
-#: sentence and the act cannot come apart. It promises exactly one thing that
-#: has already happened (the request was passed on) and nothing about the
-#: future, because nothing about the future has been decided.
-FIXED_REPLY = (
-    "Routines, schedules, channels, memory, autonomy and turning things on or "
-    "off are changes SMD makes rather than ones I can make myself. I have "
-    "passed your request to them with your own message attached. Say this to "
-    "the person in your own words, and do NOT say when it will happen, whether "
-    "it will happen, or that you have started doing it."
+#: The one sentence the Operator says to the person about the request, whatever
+#: happened behind it (2026-12-12; the owner's sentence, ``reply_could_not
+#: .LOOK_INTO``). The Operator never names SMD, never says the request was
+#: passed on, and never gives the firm another address: it owns the follow-up,
+#: and SMD's answer reaches the person through the Operator's own outcome
+#: letter or SMD's note in the thread. ``reply_could_not`` stamps the sentence
+#: ``looking_into``, and the broker has already written SMD's owed row for the
+#: ask in the same step (``workspace_broker/ops_owed.py``), so the reply is not
+#: owed twice.
+#:
+#: NO STATUS (2026-12-12): the old text told the model not to say "that you have
+#: started doing it", and the live reply then told an attorney his chronology
+#: "has not been started", five days after it was delivered. This tool reads no
+#: job, so its words carry no status and forbid stating one; a status the
+#: Operator gives comes only from a job status it read.
+_SAY = (
+    'Reply to the person with exactly this sentence as its own paragraph: "{sentence}" '
+    "Do not name SMD or anyone else as who decides or answers it, do not say it was passed "
+    "on, do not give an address to write to, and do not say when or whether it will happen. "
+    "Say nothing about whether any document or job has started, is under way, is done or was "
+    "delivered: this step read no job's status. Answer the rest of their email as usual."
 )
 
-#: What the Operator says when the request could NOT be passed on. The point of
-#: having a second sentence at all: the first one is only true if the send went.
+#: The request was recorded and SMD's card went.
+FIXED_REPLY = "The request is recorded and with SMD. " + _SAY.format(sentence=LOOK_INTO)
+
+#: The request could NOT be passed on. The person is still told the one sentence:
+#: a failure on our side is not theirs to fix (never "send it yourself"). The
+#: reply's ``looking_into`` stamp records it as owed to SMD.
 REFUSED_REPLY = (
-    "Routines, schedules, channels, memory, autonomy and turning things on or "
-    "off are changes SMD makes rather than ones I can make myself, and this "
-    "seat COULD NOT pass the request on: {reason}. Tell the person exactly "
-    "that, and ask them to send it to SMD themselves. Do not say it was passed "
-    "on and do not say it will happen."
+    "This seat COULD NOT pass the request on ({reason}); the reply you send records it for "
+    "SMD. Do not say it was passed on. " + _SAY.format(sentence=LOOK_INTO)
 )
 
-#: What the Operator says when the request was handed over and the answer was
-#: lost: SMD may already hold it, so asking the person to resend it would be
-#: the duplicate, and saying it was not passed on would be a guess.
+#: The card was handed over and the answer was lost: SMD may hold it, and the
+#: owed row already puts it in front of SMD either way.
 UNKNOWN_REPLY = (
-    "Routines, schedules, channels, memory, autonomy and turning things on or "
-    "off are changes SMD makes rather than ones I can make myself. This seat "
-    "handed your request to SMD, but the connection failed before the answer "
-    "came back, so it is not confirmed that it arrived; SMD is checking. Say "
-    "this to the person in your own words. Do not ask them to send it again, "
-    "do not say it was passed on or that it was not, and do not say it will happen."
+    "The request was handed to SMD but the answer was lost, so it is not confirmed that it "
+    "arrived; it is recorded for SMD either way. Do not ask them to send it again. "
+    + _SAY.format(sentence=LOOK_INTO)
 )
 
 
@@ -193,6 +202,7 @@ def build(
 __all__ = [
     "BODY",
     "FIXED_REPLY",
+    "LOOK_INTO",
     "MAX_SUMMARY_CHARS",
     "REFUSED_REPLY",
     "SMD_MAILING_LISTS",

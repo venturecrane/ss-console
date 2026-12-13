@@ -150,7 +150,7 @@ for (const [name, cfg] of Object.entries(SKILLS)) {
           expect(w).toContain('Nothing is needed from you')
         }
         if (cls === 'smd_finishing') {
-          expect(w).toContain('SMD is finishing it')
+          expect(w).toContain("I'm finishing it")
           expect(w).toMatch(
             /the next message you get about this (list|chronology) will be the filed/
           )

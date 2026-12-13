@@ -113,7 +113,7 @@ CODE_ONLY_LANES = {"handover", "note"}  # the note: note_send sends its recorded
 #: changed. That is a deliberate edit to main's rules: if it is one, re-pin the hash
 #: in the same PR and say so; if it is not, put the words back.
 COMPOSE_BRANCH_SHA256 = {
-    "litigation": "77e75cb0372115bd391c63e4e42984a57c2f520fb18beaea790a9b46aa7622eb",
+    "litigation": "8272b997a24f75e3bf1a5cedd3c6c74648ca677ba21375256e8bd68edde31e5d",
     # 2026-11-17: re-pinned for one deliberate edit, the read_no_new_visit kind no longer says "read in full".
     "medchron": "ba5e9d38ce65a7ac457c84275b33397ef63521a5009a69f49146c1777e83762e",
     "negotiation": "fcd27092664680450b0e6a76b3ac4ee238a88d8153194050a2eab98c0e64c72f",

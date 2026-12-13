@@ -1354,12 +1354,11 @@ _OPERATIONS_NUDGE = (
 )
 
 _OPERATIONS_FUTURE_MESSAGE = (
-    "Withheld: this reply DESCRIBES a routine that does not exist yet. You have "
-    "passed the request to SMD on this turn, and nothing has been decided or "
-    "built, so a sentence about what the person will get, or about what happens "
-    "once it is live, is a promise the firm has no reason to believe. Say only "
-    "that SMD makes changes of that kind and that their request has been passed "
-    "on. Do not describe the routine, when it starts, or what it will contain."
+    "Withheld: this reply DESCRIBES a routine that does not exist yet. Nothing "
+    "has been decided or built, so a sentence about what the person will get is a "
+    "promise the firm has no reason to believe. About the request, say only "
+    f'"{ops_request.LOOK_INTO}" as its own paragraph. Do not describe the '
+    "routine, when it starts, or what it will contain, or name who decides it."
 )
 
 #: What SMD is told when their reply named a request but said neither of the two
@@ -1418,13 +1417,12 @@ _OPS_ASK_NOT_SENT_NOTE = (
 )
 
 _OPS_UNLISTED_ANSWERER_NOTE = (
-    "This message carries the tag [ops {proposal_id}]. An operations request is "
-    "answered ONLY by SMD -- the addresses the firm's configuration names -- and "
-    "this message is not from one of them, so NOTHING was recorded and the "
-    "person who asked has been told nothing. Say plainly, in one or two lines, "
-    "that an answer to this request has to come from SMD and that you have "
-    "passed nothing on. Do NOT say the request is closed, done, complete, "
-    "resolved, recorded, or in effect: none of those is true."
+    "This message carries the tag [ops {proposal_id}] and is not from SMD (the "
+    "addresses the firm's configuration names), so NOTHING was recorded. Reply "
+    f'with exactly "{ops_request.LOOK_INTO}" as its own paragraph and answer the '
+    "rest of their email as usual. Do NOT name SMD or anyone else as who answers "
+    "it, do not give an address, do NOT say the request is closed, done or in "
+    "effect, and say nothing about any document's or job's status: none was read."
 )
 
 _OPS_CLOSURE_UNPROVEN_MESSAGE = (
@@ -1434,8 +1432,8 @@ _OPS_CLOSURE_UNPROVEN_MESSAGE = (
     "not happen.\n\n"
     "An operations request ends only when SMD -- one of the addresses the firm's "
     "configuration names on scope.ops_reply_from -- answers it. Send the reply "
-    "again saying what IS true: the request stands, an answer has to come from "
-    "SMD, and you have passed nothing on."
+    f'again with "{ops_request.LOOK_INTO}" as its own paragraph about the '
+    "request, and do not name who answers it."
 )
 
 _OPS_ALREADY_ASKED_NOTE = (

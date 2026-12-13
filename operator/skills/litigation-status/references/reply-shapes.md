@@ -65,7 +65,7 @@ not move (never a name or a date with them).
   already has the reason, paged with it):
   - `smd_finishing` (our side, the default for any class not listed): "The
     litigation status list is not filed yet, and nothing new has been put in
-    the firm's Operator Library. Nothing is needed from you; SMD is finishing
+    the firm's Operator Library. Nothing is needed from you; I'm finishing
     it, and the next message you get about this list will be the filed list."
   - `nothing_in_scope`: "No list was filed: none of the firm's open litigation
     matters fit this request. Nothing is needed from you."
@@ -81,11 +81,11 @@ not move (never a name or a date with them).
     name as Smokeball shows it; that is all that is needed." The other hold whose
     answer is the firm's.
   - `smd_finishing` on a staff reassignment: "The cases have not all been moved
-    yet. Nothing is needed from you; SMD is finishing it, and the next message
+    yet. Nothing is needed from you; I'm finishing it, and the next message
     you get about this will say what was moved."
   - `smd_finishing` on the deadlines report: "The deadlines report is not filed
     yet, and nothing new has been put in the firm's Operator Library. Nothing is
-    needed from you; SMD is finishing it, and the next message you get about this
+    needed from you; I'm finishing it, and the next message you get about this
     report will be the filed report."
   - `nothing_in_scope` on the deadlines report: "No report was filed: none of
     the firm's Open or Pending matters fit this request. Nothing is needed from

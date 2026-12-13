@@ -62,7 +62,7 @@ IMPROVISED = (
 )
 STATUS_SMD = (
     "The litigation status list is not filed yet, and nothing new has been put in the firm's Operator "
-    "Library. Nothing is needed from you; SMD is finishing it, and the next message you get about this "
+    "Library. Nothing is needed from you; I'm finishing it, and the next message you get about this "
     "list will be the filed list."
 )
 
@@ -177,7 +177,7 @@ def test_the_exact_wording_passes_with_line_breaks_and_rendered_html(tmp_path: P
     [
         "Hi,\n\n" + STATUS_SMD,
         STATUS_SMD + "\n\nThanks",
-        STATUS_SMD.replace("SMD is finishing it", "SMD is working on it"),
+        STATUS_SMD.replace("I'm finishing it", "SMD is working on it"),
         STATUS_SMD.rstrip("."),
     ],
 )
@@ -219,7 +219,7 @@ LIT_CASES = [
         "deadlines",
         "filing_refused: x",
         "The deadlines report is not filed yet, and nothing new has been put in the firm's Operator Library. "
-        "Nothing is needed from you; SMD is finishing it, and the next message you get about this report will "
+        "Nothing is needed from you; I'm finishing it, and the next message you get about this report will "
         "be the filed report.",
     ),
     (
@@ -230,7 +230,7 @@ LIT_CASES = [
     (
         "reassign",
         "gate_refused: x",
-        "The cases have not all been moved yet. Nothing is needed from you; SMD is finishing it, and the next "
+        "The cases have not all been moved yet. Nothing is needed from you; I'm finishing it, and the next "
         "message you get about this will say what was moved.",
     ),
     (
@@ -294,12 +294,12 @@ def test_staff_unresolved_refuses_the_wrong_kind(tmp_path: Path) -> None:
 
 CHRON_SMD = (
     "The chronology for matter 900201 is not filed yet, and nothing new has been put on the matter. Nothing "
-    "is needed from you; SMD is finishing it, and the next message you get about this chronology will be the "
+    "is needed from you; I'm finishing it, and the next message you get about this chronology will be the "
     "filed one."
 )
 CHRON_SMD_UPDATE = (
     "The chronology for matter 900201 is not filed yet, and nothing new has been put on the matter; the "
-    "chronology already there is unchanged. Nothing is needed from you; SMD is finishing it, and the next "
+    "chronology already there is unchanged. Nothing is needed from you; I'm finishing it, and the next "
     "message you get about this chronology will be the filed one."
 )
 CHRON_OLD_WORDINGS = [

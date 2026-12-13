@@ -538,7 +538,7 @@ def _report_failure(
     store.claim(row["id"], from_status=STATUS_SENDING, to_status=STATUS_FAILED, fields={"result": str(exc)[:500]})
     _settle(broker, "SEND_AS_FAILED", {**meta, "reason": str(exc)}, intent_id)
     sure = isinstance(exc, MsGraphRefused)
-    said = f"was not sent: {exc}." if sure else f"did not complete ({exc}); SMD is checking whether it went out."
+    said = f"was not sent: {exc}." if sure else f"did not complete ({exc}); whether it went out is being checked."
     subject = f"{'Not sent' if sure else 'Not confirmed'}: {msg['subject']} {tag_for(row['id'])}"
     body = f"The email {said} Nothing was retried. Look in your Sent folder before sending it again."
     try:
