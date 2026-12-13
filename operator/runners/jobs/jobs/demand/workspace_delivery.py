@@ -18,7 +18,6 @@ runner's own:
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any, Callable
 
 from .. import hand_delivery, hand_notify, run_record, smd_stop, spend
@@ -98,9 +97,7 @@ def plan(
 def apply(d: Any, p: dict[str, Any]) -> None:
     """The plan's writes, then the take's queued envelope set aside: the job has ended."""
     hand_delivery.apply(d, p)
-    queued = Path(d.queue) / f"{p['job_id']}.json"
-    if queued.is_file():
-        smd_stop.set_aside(d, queued, p["job_id"], "delivered by the firm's workspace")
+    smd_stop.set_aside_queue_copy(d, p["job_id"], "delivered by the firm's workspace")
 
 
 __all__ = ["WORKRUNNER", "WORKRUNNER_EVENT", "apply", "plan", "recordable_row"]

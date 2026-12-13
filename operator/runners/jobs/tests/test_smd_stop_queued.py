@@ -293,6 +293,37 @@ def test_a_resume_of_a_stopped_job_is_refused_by_the_ledger_rule_once_it_has_end
     assert (lane.queue / smd_stop.ENDED_DIR / f"{jid}.json").is_file()
 
 
+@cut_t.LANES
+@pytest.mark.parametrize("ended", ["held", "delivered", "failed"])
+def test_claim_sets_aside_an_envelope_whose_job_already_ended_on_the_seat(tmp_path, make, ended, caplog):
+    """The daemon state decides, whatever the row says (2026-12-13): an attempt that ended (its final state
+    and ``finished_at``) with an envelope still queued, the row still live, is never claimed on any lane."""
+    lane, client, submit, _skill = make(tmp_path)
+    jid = submit()
+    lane.job_dir(jid).mkdir(parents=True)
+    lane._write_state(jid, state=ended, claimed=False, finished_at=5.0)
+    n = len(client.records)
+    assert lane.claim_next() is None
+    assert len(client.records) == n, "nothing recorded"
+    assert not (lane.queue / f"{jid}.json").exists()
+    assert (lane.queue / smd_stop.ENDED_DIR / f"{jid}.json").is_file()
+    st = lane._daemon_state(jid)
+    assert st["state"] == ended and not st.get("claimed")
+    said = [r.getMessage() for r in caplog.records if jid in r.getMessage() and "not claimed" in r.getMessage()]
+    assert len(said) == 1 and f"already ended {ended}" in said[0]
+
+
+@cut_t.LANES
+def test_smd_resume_of_a_held_job_still_runs(tmp_path, make):
+    """A resume clears ``finished_at``: the job's attempt is open again, so the claim takes it."""
+    lane, client, submit, _skill = make(tmp_path)
+    jid = submit()
+    lane.job_dir(jid).mkdir(parents=True)
+    lane._write_state(jid, state="held", claimed=False, finished_at=5.0, resumes=1)
+    lane._write_state(jid, finished_at=None)
+    assert lane.claim_next() == jid
+
+
 def test_set_aside_envelopes_and_holds_are_pruned_after_the_terminal_window(tmp_path, real_lane_gate):
     """They hold a firm's request text: gone means gone. The window is the
     terminal workdir's (``wipe_hours``) and starts when the file is set aside."""
