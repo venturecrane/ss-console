@@ -212,6 +212,10 @@ def _try_hash(
         tries += 1
 
 
+#: On a settled reply's usage: its cost is presumed, not known (a work run that came back with no cost report
+#: settles at its budget, core/work.py RunCost). Counted as presumed spend, as a killed call's reservation is.
+PRESUMED = "presumed"
+
 # A settled row set aside (its request hash carries this suffix) is no longer its key's answer, and
 # still holds its try, so the next call makes a new try with its own idem key (work.set_aside_last_run).
 ASIDE = "~aside"
@@ -323,15 +327,20 @@ def _limit_hit(conn: sqlite3.Connection, job_id: int, generation: int, price: in
 def _settle(rt: Runtime, run: StepRun, call_id: int, price: int, reply: ModelReply) -> None:
     now = rt.now()
     cost = int(reply.cost_micros)
+    # A reply that says its cost is presumed (it came back with no cost report) is counted as a killed call's
+    # reservation is (store.presume_reserved): presumed, not spent, so at the cap a person is asked.
+    presumed = cost if reply.usage.get(PRESUMED) else 0
     with rt.store.tx() as conn:
         store.fence(conn, run.job_id, run.claim.epoch)
         conn.execute(
-            "UPDATE calls SET reserved = 0, settled = ?, reply_json = ?, settled_at = ? WHERE id = ?",
-            (cost, hashing.canonical(reply.to_wire()), now, call_id),
+            "UPDATE calls SET reserved = 0, settled = ?, presumed = presumed + ?, reply_json = ?, settled_at = ? "
+            "WHERE id = ?",
+            (cost, presumed, hashing.canonical(reply.to_wire()), now, call_id),
         )
         conn.execute(
-            "UPDATE runs SET reserved = reserved - ?, spent = spent + ? WHERE job_id = ? AND generation = ?",
-            (price, cost, run.job_id, run.claim.generation),
+            "UPDATE runs SET reserved = reserved - ?, spent = spent + ?, presumed = presumed + ? "
+            "WHERE job_id = ? AND generation = ?",
+            (price, cost - presumed, presumed, run.job_id, run.claim.generation),
         )
         conn.execute("UPDATE allowance SET reserved = reserved - ?, spent = spent + ? WHERE id = 1", (price, cost))
 

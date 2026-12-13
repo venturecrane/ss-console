@@ -3,8 +3,8 @@
 The runner reaches it only through ``Ctx.work``, which reserves the run's own
 ceiling (or, given none, the job's remaining room) under its cost cap first and
 passes the same amount as ``limits.max_cost_micros``, and the run's own spending bound as
-``limits.budget_micros`` (the step's ceiling, never the reservation), settles what the run reports it cost,
-and replays a settled run's reply after a kill, so a finished run is never run
+``limits.budget_micros`` (the step's ceiling, never the reservation), settles what the run reports it cost
+(one that brings back no cost report, ``usage_micros`` None, at its budget, as presumed spend), and replays a settled run's reply after a kill, so a finished run is never run
 twice. The task names a folder of inputs the runner laid out and an empty
 folder for the work; everything the program leaves in ``out_dir`` comes back
 as kept files.
@@ -77,7 +77,9 @@ class WorkerReply:
     ok: bool
     files: list[dict[str, Any]] = field(default_factory=list)
     result: dict[str, Any] = field(default_factory=dict)
-    usage_micros: int = 0
+    #: What the run reported it cost. None when it brought back no cost report (a timeout, a crash that printed
+    #: nothing, a reply withheld): never 0 for a lost report, since 0 is a cost (core/work.py RunCost).
+    usage_micros: int | None = 0
     error_code: str | None = None
 
     def to_wire(self) -> dict[str, Any]:
@@ -85,7 +87,7 @@ class WorkerReply:
             "ok": self.ok,
             "files": [dict(f) for f in self.files],
             "result": dict(self.result),
-            "usage_micros": int(self.usage_micros),
+            "usage_micros": None if self.usage_micros is None else int(self.usage_micros),
             "error_code": self.error_code,
         }
 
