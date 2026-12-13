@@ -4,9 +4,11 @@ takes, served on the firm's workspace through the seat's own calls, and what its
 Three read-only seat ops, mixed into RealSeat (seat_calls.py) and asked again on a dropped connection like
 every read:
 
-- ``matter_listing`` ``{matter_id, dest}``: the matter's files as its listing shows them (id, name with its
+- ``order_listing`` ``{matter_id, dest}``: the matter's files as its listing shows them (id, name with its
   extension, the folder's path), through the jobs runner's own ssh seat (jobs/seat.py ``list_files`` and
-  ``folder_tree``), written to ``dest``.
+  ``folder_tree``), written to ``dest``. Its own name, not ``matter_listing``: that name is TakeOps' read
+  (seat_take.py, ``{matter_id}`` only), and two mixins of RealSeat defining one op name means one silently
+  shadows the other (tests/test_seat_op_names.py).
 - ``matter_parties`` ``{matter_id, dest}``: the matter's party records, the client's and the other side's
   (``{"parties": [{"name", "side": "client"|"other", "roles": [...]}]}``), read on the seat by the
   connector's own readers, written to ``dest``.
@@ -34,7 +36,7 @@ from records_contract import file_marks
 from workrunner_adapters.seat_errors import SeatUnreachable, shown_name
 
 #: The ops below that only read the seat.
-ORDER_READS = frozenset({"matter_listing", "matter_parties", "page_readings"})
+ORDER_READS = frozenset({"order_listing", "matter_parties", "page_readings"})
 #: The document classes whose kind plans its request first (their kind.toml declares the order steps).
 PLANNED_CLASSES = ("discovery_set",)
 LISTING, PARTIES = "listing.json", "parties.json"
@@ -80,7 +82,7 @@ class OrderOps:
 
     layout: dict[str, str]
 
-    def op_matter_listing(self, matter_id: str, dest: str) -> dict[str, Any]:
+    def op_order_listing(self, matter_id: str, dest: str) -> dict[str, Any]:
         seat = self._ssh_seat()  # type: ignore[attr-defined]
         folders = {str(f.get("id")): str(f.get("path") or "").strip("/") for f in seat.folder_tree(matter_id)}
         rows = [
@@ -135,7 +137,7 @@ def lay_out(seat: Any, job: dict[str, Any], inputs: Path) -> bool:
     job plans nothing: a revision, or a class that does not plan)."""
     if job.get("revise") or job.get("document_class") not in PLANNED_CLASSES:
         return True
-    listed = seat("matter_listing", {"matter_id": job["matter_id"], "dest": str(inputs / LISTING)})
+    listed = seat("order_listing", {"matter_id": job["matter_id"], "dest": str(inputs / LISTING)})
     parties = seat("matter_parties", {"matter_id": job["matter_id"], "dest": str(inputs / PARTIES)})
     return bool(listed.get("ok") and parties.get("ok"))
 
