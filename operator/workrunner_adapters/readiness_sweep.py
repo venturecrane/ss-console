@@ -1,5 +1,5 @@
-"""One $0 sweep: every switched-on kind's saved past real requests replayed through today's code, on the firm's
-ops workspace, and each kind's READY gates read. Nothing is filed, sent or paid for.
+"""One $0 sweep: every switched-on kind's past real requests replayed through today's code, on the firm's ops
+workspace, and each kind's READY gates read. Nothing is filed, sent or paid for.
 
     python -m workrunner_adapters.readiness_sweep --firm <slug> [--kinds k1,k2] [--limit N] --out <dir>
         [--home ~/workrunner] [--cases ~/cases] [--logs ~/logs] [--repo ~/dev/ss-console] [--timeout-s N]
@@ -8,27 +8,32 @@ Run it ON the firm's workspace (docs/runbooks/operator/readiness-sweep.md): the 
 there and never leave it. For every kind in the firm's ``workrunner.enabled_kinds`` (ops-machine/
 workspaces.json), or the ``--kinds`` given:
 
-1. THE SAVED REQUESTS. Each job home the work runner kept (``--home``: a document job's runner state, a
-   lane's kept envelope; delivered work is kept 30 days, a held job until it is finished) and each miss case
-   saved with its job copy (``--cases``, ops-case-save), sorted to that kind. A request that needed hand work
-   comes first: a saved miss case, or a job whose last sitting (``--logs``, ``WORKRUNNER_END``) ended any way
-   but delivered or still going. ``--limit`` per kind (default 10), so a kind with a hand-work request always
-   replays at least one, and the sweep can fail.
-2. EACH REPLAY (readiness_replay.py): the dry sitting on the job's saved answers, its own scratch home under
-   ``--out``. Its outcome: ``reached_filing`` (the dry sitting delivered: every filing and the delivery record
-   made, logged, not sent), ``stopped`` (by its ending code: a declared stop, a question, a hold;
-   ``replay_no_saved_answer`` when today's code asked a call the old run never made), ``crashed`` (an
-   exception escaped, or a step failed with one: the exception's class and where, never its message), or
-   ``not_replayable`` (the seat no longer keeps the job's envelope: ``envelope_*``). A litigation job is
-   replayed the same way: its child runs on the dry seat backend and the stub model client (litigation_dry.py),
-   with its past run's saved reads, on a copy of the lane's data the sweep makes once in its own scratch
-   (``<out>/lane-data``): ``delivered`` reached filing, ``could_not:<stage>`` stopped at that stage.
+1. THE REQUESTS, found by the sweep itself, read only (readiness_finder.py), each under its source:
+   ``workspace_home`` (a seat job the work runner sat here, with its saved answers: ``--home``, and miss
+   cases' job copies under ``--cases``), ``runner_only`` (a runner job no seat job is behind: a rehearsal, a
+   hand-driven run) and ``seat_envelope`` (a job the seat still keeps, listed by the seat's own read, with no
+   home here). A request that needed hand work comes first: a saved miss case, a job whose last sitting
+   (``--logs``, ``WORKRUNNER_END``) ended any way but delivered or still going, or a runner job left waiting
+   on help. ``--limit`` per kind and source (default 10), so a kind with a hand-work request always replays at
+   least one, and the sweep can fail.
+2. EACH REPLAY (readiness_replay.py), its own scratch under ``--out``: a seat job through the dry sitting on
+   the stub (its saved answers only, or, a seat envelope with nothing saved, the stub's empty replies); a
+   runner-only job through the runner from its own saved inputs and answers. Its outcome: ``reached_filing``
+   (the dry sitting delivered, or the runner job finished: every filing made into scratch), ``stopped`` (by
+   its ending code: a declared stop, a question, a hold, ``could_not:<stage>``; ``replay_no_saved_answer``
+   when today's code asked a call the old run never made), ``crashed`` (an exception escaped, or a step failed
+   with one: its class and where, never its message), or ``not_replayable`` (``envelope_*``: the seat no
+   longer keeps it; ``runner_inputs_gone``; ``no_runner_entry:<kind>``). A litigation job's child runs on the
+   dry seat backend and the stub model client (litigation_dry.py), on a copy of the lane's data the sweep
+   makes once in its own scratch (``<out>/lane-data``).
 3. THE GATES (readiness_gates.py): load (refused at load is shown with its code), checkout against
    origin/main, lane proof, firm files, model key presence, the lane.
 
-The answer: one line per kind on stdout and ``<out>/readiness.json``, codes, counts and job ids only. A kind
-with no saved request says ``no_saved_requests`` with 0 replayed, never ok. Exit 0 only when every swept
-kind replayed at least one request and every replay reached filing.
+The answer: one line per kind on stdout and ``<out>/readiness.json``, codes, counts and job ids only. A kind's
+verdict comes from its replays with saved answers (``workspace_home``, ``runner_only``), else from the seat's
+envelopes; with none of either it is ``never_requested`` when the seat was read and holds none, or
+``no_saved_requests`` when the seat could not be read: the gap is stated, never hidden. Exit 0 only when every
+swept kind's verdict is ``reached_filing``.
 """
 
 from __future__ import annotations
@@ -37,7 +42,6 @@ import argparse
 import json
 import re
 import shutil
-import sqlite3
 import sys
 from collections import Counter
 from collections.abc import Callable
@@ -47,108 +51,17 @@ from typing import Any
 
 from workrunner.core.registry import Registry
 from workrunner_adapters import readiness_gates as gates
-from workrunner_adapters import readiness_replay, seat_chron_job, seat_job
-from workrunner_adapters.stub_worker import state_dbs
+from workrunner_adapters import readiness_replay, seat_job
+from workrunner_adapters.readiness_finder import Saved, chosen, saved_requests, seat_kept_requests
 
 OPERATOR = Path(__file__).resolve().parents[1]
 WORKSPACES = OPERATOR / "ops-machine" / "workspaces.json"
-#: Endings that are not hand work: delivered, or a sitting still going on its own.
-NOT_HAND = ("delivered", "already_delivered", "continue:", "waiting_usage:", "waiting_allowance:", "awaiting_firm:")
 CODE = re.compile(r"^[a-z0-9_][a-z0-9_:.,+-]{0,95}$")
 STEP_FAILED = re.compile(r"^step (\S+) failed: ([A-Za-z_][\w.]*):", re.M)
 DEFECT = re.compile(r"^\d+ job \S+: ([A-Za-z_][\w.]*):", re.M)
-
-
-@dataclass
-class Saved:
-    job_id: str
-    kind: str
-    home: Path
-    hand_work: bool
-    mtime: float
-
-
-# -- the saved requests -------------------------------------------------------------------------------
-
-
-def lane_kinds() -> dict[str, str]:
-    """A lane's kept envelope file (each lane module's own name for it) -> the switched-on kind of its jobs."""
-    from workrunner_adapters import demand_sitting, litigation_sitting, negotiation_sitting, records_sitting
-
-    return {
-        negotiation_sitting.ENVELOPE: seat_job.NEGOTIATION,
-        demand_sitting.ENVELOPE: seat_job.DEMAND,
-        records_sitting.ENVELOPE: seat_job.RECORDS,
-        litigation_sitting.ENVELOPE: seat_job.LITIGATION,
-    }
-
-
-def kind_of_home(home: Path) -> str | None:
-    """The switched-on kind a saved job home is of, from its kept envelope or its runner state."""
-    from workrunner_adapters.sitting_lanes import lane_of_home
-
-    lane = lane_of_home(home)
-    if lane is not None:
-        if lane.envelope_file == seat_chron_job.ENVELOPE:
-            env = json.loads((home / lane.envelope_file).read_text(encoding="utf-8"))
-            return f"revise_{seat_job.CHRONOLOGY}" if env.get("update") else seat_job.CHRONOLOGY
-        return lane_kinds().get(lane.envelope_file)
-    dbs = state_dbs(home)
-    if not dbs:
-        return None
-    conn = sqlite3.connect(f"file:{dbs[0]}?mode=ro", uri=True)
-    try:
-        row = conn.execute("SELECT kind, inputs_json FROM jobs ORDER BY id LIMIT 1").fetchone()
-    except sqlite3.Error:
-        return None
-    finally:
-        conn.close()
-    if row is None:
-        return None
-    klass = next((c for c, k in seat_job.KIND_OF.items() if k == row[0]), None)
-    if klass is None:
-        return None
-    return f"revise_{klass}" if json.loads(row[1] or "{}").get("revise") else klass
-
-
-def past_endings(logs: Path) -> dict[str, str]:
-    """Each job's last sitting's ending (``WORKRUNNER_END <job> <code>``), its newest attempt's log first."""
-    out: dict[str, tuple[int, str]] = {}
-    for log in logs.glob("workrunner-*-a*.log") if logs.is_dir() else []:
-        m = re.fullmatch(r"workrunner-(.+)-a(\d+)\.log", log.name)
-        if not m:
-            continue
-        found = re.findall(rf"^WORKRUNNER_END {re.escape(m.group(1))} (\S+)", log.read_text(errors="replace"), re.M)
-        if found and int(m.group(2)) >= out.get(m.group(1), (-1, ""))[0]:
-            out[m.group(1)] = (int(m.group(2)), found[-1])
-    return {job: code for job, (_n, code) in out.items()}
-
-
-def needed_hand_work(ending: str | None) -> bool:
-    return ending is not None and not ending.startswith(NOT_HAND)
-
-
-def saved_requests(home_root: Path, cases: Path, logs: Path) -> list[Saved]:
-    """Every saved request a replay can read: the work runner's job homes, then miss cases' job copies."""
-    endings, out, seen = past_endings(logs), [], set()
-    misses = {p.parent.name: p.parent for p in cases.glob("*/*/miss.json")} if cases.is_dir() else {}
-    homes = [p for p in sorted(home_root.iterdir()) if p.is_dir()] if home_root.is_dir() else []
-    homes += [d / "job" for d in misses.values() if (d / "job").is_dir()]
-    for home in homes:
-        job = home.parent.name if home.name == "job" and (home.parent / "miss.json").is_file() else home.name
-        kind = kind_of_home(home)
-        if job in seen or kind is None:
-            continue
-        seen.add(job)
-        hand = job in misses or needed_hand_work(endings.get(job))
-        out.append(Saved(job, kind, home, hand, home.stat().st_mtime))
-    return out
-
-
-def chosen(saved: list[Saved], kind: str, limit: int) -> list[Saved]:
-    """A kind's requests to replay: hand work first, then the newest."""
-    mine = [s for s in saved if s.kind == kind]
-    return sorted(mine, key=lambda s: (not s.hand_work, -s.mtime, s.job_id))[:limit]
+#: The sources whose replays have saved answers: a kind's verdict comes from these first.
+SAVED_SOURCES = ("workspace_home", "runner_only")
+NOT_REPLAYABLE = ("envelope_", "runner_inputs_gone", "no_runner_entry:")
 
 
 # -- one replay's outcome -----------------------------------------------------------------------------
@@ -171,14 +84,14 @@ def outcome(line: dict[str, Any], home: Path) -> dict[str, Any]:
         return {"outcome": "crashed", **line["crash"]}
     ending = str(line.get("ending") or "")
     code = ending if CODE.match(ending) else "unparsed_ending"
-    if ending.startswith("delivered"):
+    if ending.startswith("delivered") or ending == "finished":
         return {"outcome": "reached_filing"}
     if line.get("no_saved_answer_by_stage"):
         return {"outcome": "stopped", "code": "replay_no_saved_answer"}
     crashes = step_crashes(home)
     if crashes:
         return {"outcome": "crashed", **crashes[0]}
-    if ending.startswith("envelope_"):
+    if ending.startswith(NOT_REPLAYABLE):
         return {"outcome": "not_replayable", "code": code}
     return {"outcome": "stopped", "code": code}
 
@@ -195,38 +108,58 @@ def scratch_lane_data(home_root: Path, out: Path) -> Path:
     return dest
 
 
+def replay_one(s: Saved, where: Path, seat: Any, timeout_s: float, lane_data: Path) -> dict[str, Any]:
+    if s.source == "runner_only" and s.db is not None and s.runner_job is not None:
+        line = readiness_replay.replay_runner(s.db, s.runner_job, where, timeout_s=timeout_s)
+        return outcome(line, where) | {"served": line.get("served", {})}
+    line = readiness_replay.replay(s.home, s.job_id, where, seat, timeout_s=timeout_s, cap_usd=450.0,
+                                   lane_data=lane_data)  # fmt: skip
+    return outcome(line, where / "home" / s.job_id) | {"served": line.get("served", {})}
+
+
 def sweep_kind(
     kind: str, picks: list[Saved], out: Path, seat: Any, timeout_s: float, lane_data: Path
 ) -> dict[str, Any]:
     counts: Counter[str] = Counter()
+    by_source: dict[str, Counter[str]] = {}
     stops: Counter[str] = Counter()
     crashes: Counter[str] = Counter()
     rows = []
     for n, s in enumerate(picks, 1):
-        where = out / "replays" / kind / f"{n:02d}"
-        line = readiness_replay.replay(
-            s.home, s.job_id, where, seat, timeout_s=timeout_s, cap_usd=450.0, lane_data=lane_data
-        )
-        got = outcome(line, where / "home" / s.job_id)
-        counts["replayed"] += 1
-        counts[got["outcome"]] += 1
+        got = replay_one(s, out / "replays" / kind / f"{n:02d}", seat, timeout_s, lane_data)
+        mine = by_source.setdefault(s.source, Counter())
+        for c in (counts, mine):
+            c["replayed"] += 1
+            c[got["outcome"]] += 1
         if got["outcome"] in ("stopped", "not_replayable"):
             stops[got["code"]] += 1
         if got["outcome"] == "crashed":
             crashes[f"{got['exception']} at {got['first_frame']}"] += 1
-        rows.append({"job": s.job_id, "hand_work": s.hand_work, **got, "served": line.get("served", {})})
-    return {"counts": dict(counts), "stopped_by_code": dict(stops), "crashed_by": dict(crashes), "replays": rows}
+        rows.append({"job": s.job_id, "source": s.source, "hand_work": s.hand_work, **got})
+    return {"counts": dict(counts), "by_source": {k: dict(v) for k, v in by_source.items()},
+            "stopped_by_code": dict(stops), "crashed_by": dict(crashes), "replays": rows}  # fmt: skip
 
 
-def verdict(load: dict[str, Any], found: int, counts: dict[str, int]) -> str:
-    if load["state"] != "loaded":
-        return str(load["state"])
-    if not found:
-        return "no_saved_requests"
+def _worst(counts: dict[str, int]) -> str:
     for bad in ("crashed", "stopped", "not_replayable"):
         if counts.get(bad):
             return bad
     return "reached_filing"
+
+
+def verdict(load: dict[str, Any], by_source: dict[str, dict[str, int]], seat_read: bool) -> str:
+    """From the replays with saved answers, else the seat's envelopes; with none, the gap named."""
+    if load["state"] != "loaded":
+        return str(load["state"])
+    saved: Counter[str] = Counter()
+    for source in SAVED_SOURCES:
+        saved.update(by_source.get(source) or {})
+    if saved.get("replayed"):
+        return _worst(saved)
+    envelopes = by_source.get("seat_envelope") or {}
+    if envelopes.get("replayed"):
+        return _worst(envelopes)
+    return "never_requested" if seat_read else "no_saved_requests"
 
 
 # -- the sweep ----------------------------------------------------------------------------------------
@@ -253,16 +186,28 @@ def enabled_kinds(workspaces: Path, firm: str) -> list[str]:
     return [str(k) for k in (ws.get("workrunner") or {}).get("enabled_kinds") or []]
 
 
-def kind_gates(kind: str, w: Where, seat: Any, common: dict[str, Any], enabled: list[str]) -> dict[str, Any]:
+def kind_gates(kind: str, seat: Any, common: dict[str, Any], enabled: list[str]) -> dict[str, Any]:
     return {
         "checkout_at_main": common["checkout"]["at_main"],
         "lane_proof": gates.lane_proof(common["proofs"], kind),
-        "firm_files": {
-            "library": gates.library_counts(seat, kind),
-        },
+        "firm_files": {"library": gates.library_counts(seat, kind)},
         "model_key_present": common["model_key_present"],
         "lane": gates.lane_state(kind, enabled),
     }
+
+
+def all_requests(w: Where, seat: Any, out: Path) -> tuple[list[Saved], dict[str, Any]]:
+    """The workspace's saved requests and the seat's kept jobs that have no home here; what was found, in counts."""
+    saved, not_swept = saved_requests(w.home, w.cases, w.logs, skip=out)
+    kept, listing = seat_kept_requests(seat, getattr(seat, "layout", None))
+    homes = {s.job_id for s in saved if s.source == "workspace_home"}
+    extra = [s for s in kept or [] if s.job_id not in homes]
+    found = {
+        "seat_listing": listing,
+        "seat_kept": len(kept or []),
+        "runner_jobs_of_no_switched_on_kind": dict(not_swept),
+    }
+    return saved + extra, found
 
 
 def run(w: Where, seat: Any, out: Path, *, kinds: list[str] | None = None, limit: int = 10,
@@ -270,29 +215,28 @@ def run(w: Where, seat: Any, out: Path, *, kinds: list[str] | None = None, limit
     """The sweep: every kind's replays and gates, written to ``<out>/readiness.json``."""
     out.mkdir(parents=True, exist_ok=True)
     enabled = enabled_kinds(w.workspaces, w.firm)
-    swept = kinds or enabled
     registry = Registry(pack_roots or [seat_job.PACK_KINDS])
     common = {
         "checkout": gates.checkout(w.repo),
         "proofs": gates.lane_proofs(w.repo, w.firm),
         "model_key_present": gates.model_key_present(w.secrets),
     }
-    saved = saved_requests(w.home, w.cases, w.logs)
-    report: dict[str, Any] = {"firm": w.firm, "checkout": common["checkout"], "kinds": {}}
+    requests, found = all_requests(w, seat, out)
+    report: dict[str, Any] = {"firm": w.firm, "checkout": common["checkout"], "found": found, "kinds": {}}
     lane_data = scratch_lane_data(w.home, out)
-    for kind in swept:
+    for kind in kinds or enabled:
         load = gates.load_state(kind, registry)
-        mine = [s for s in saved if s.kind == kind]
-        picks = chosen(saved, kind, limit) if load["state"] == "loaded" else []
-        swept_kind = sweep_kind(kind, picks, out, seat, timeout_s, lane_data)
+        mine = [s for s in requests if s.kind == kind]
+        picks = chosen(requests, kind, limit) if load["state"] == "loaded" else []
+        swept = sweep_kind(kind, picks, out, seat, timeout_s, lane_data)
         report["kinds"][kind] = {
-            "verdict": verdict(load, len(mine), swept_kind["counts"]),
+            "verdict": verdict(load, swept["by_source"], found["seat_listing"] == "read"),
             "load": load,
-            "saved_requests": len(mine),
+            "requests_found": dict(Counter(s.source for s in mine)),
             "hand_work_known": sum(s.hand_work for s in mine),
             "hand_work_included": sum(s.hand_work for s in picks),
-            **swept_kind,
-            "gates": kind_gates(kind, w, seat, common, enabled),
+            **swept,
+            "gates": kind_gates(kind, seat, common, enabled),
         }
     (out / "readiness.json").write_text(json.dumps(report, indent=1, sort_keys=True), encoding="utf-8")
     return report
@@ -300,13 +244,16 @@ def run(w: Where, seat: Any, out: Path, *, kinds: list[str] | None = None, limit
 
 def summary(report: dict[str, Any]) -> list[str]:
     """One line per kind: codes and counts only."""
-    lines = [f"READINESS {report['firm']} checkout_at_main={report['checkout']['at_main']}"]
+    f = report["found"]
+    lines = [f"READINESS {report['firm']} checkout_at_main={report['checkout']['at_main']} "
+             f"seat_listing={f['seat_listing']} seat_kept={f['seat_kept']}"]  # fmt: skip
     for kind, k in report["kinds"].items():
         c = k["counts"]
+        found = ",".join(f"{s}={n}" for s, n in sorted(k["requests_found"].items())) or "-"
         stops = ",".join(f"{code}={n}" for code, n in sorted(k["stopped_by_code"].items())) or "-"
         crash = ",".join(f"{what}={n}" for what, n in sorted(k["crashed_by"].items())) or "-"
         lines.append(
-            f"{kind} verdict={k['verdict']} saved={k['saved_requests']} replayed={c.get('replayed', 0)} "
+            f"{kind} verdict={k['verdict']} found={found} replayed={c.get('replayed', 0)} "
             f"reached_filing={c.get('reached_filing', 0)} stopped={c.get('stopped', 0)} "
             f"crashed={c.get('crashed', 0)} not_replayable={c.get('not_replayable', 0)} "
             f"hand_work={k['hand_work_included']}/{k['hand_work_known']} stops={stops} crashes={crash}"
@@ -323,7 +270,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.readiness_sweep")
     ap.add_argument("--firm", required=True, help="the workspace's slug in workspaces.json")
     ap.add_argument("--kinds", default=None, help="comma-separated switched-on kinds (default: every one)")
-    ap.add_argument("--limit", type=int, default=10, help="saved requests replayed per kind, hand work first")
+    ap.add_argument("--limit", type=int, default=10, help="requests replayed per kind and source, hand work first")
     ap.add_argument("--out", required=True, help="an empty folder on the workspace: scratch homes and the report")
     ap.add_argument("--home", default=str(home / "workrunner"), help="the work runner's job homes")
     ap.add_argument("--cases", default=str(home / "cases"), help="saved miss cases (ops-case-save)")

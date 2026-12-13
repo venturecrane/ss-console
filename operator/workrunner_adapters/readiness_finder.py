@@ -1,0 +1,264 @@
+"""Where the readiness sweep finds the requests it replays, read only (readiness_sweep.py).
+
+Three sources, each request counted under the one it came from:
+
+* ``workspace_home``: a seat job the work runner sat on this workspace, its home under ``--home`` (or a miss
+  case's job copy under ``--cases``): its runner state holds the answers its past run recorded. A home is a
+  seat job's when it keeps a lane's envelope or its runner jobs were submitted by the seat driver
+  (``routine_id`` ``seat:<kind>``); its id is the home's name, the seat's job id.
+* ``runner_only``: a runner job some other way ran on this workspace (a rehearsal, a hand-driven run): its
+  runner state names no seat job, so it is replayed through the runner from its own saved inputs
+  (readiness_replay ``replay_runner``), never through a seat sitting.
+* ``seat_envelope``: a job the seat still keeps (a queued envelope, or the one its job dir keeps), listed by
+  the seat's own read (seat_kept ``kept_jobs``), with no workspace home: replayed through the dry sitting on
+  the stub with nothing saved, so every code step runs and each step's own checks judge an empty answer.
+
+A runner job's kind is mapped to the switched-on kind by ``enabled_kind_of`` (seat_job ``KIND_OF``, the one
+home of that mapping): ``discovery_responses`` is the class ``discovery_response``, a revision's
+``revise_<class>``. Ids and codes only: a runner-only job's id is a digest of where it lives, never its path.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sqlite3
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from workrunner_adapters import seat_chron_job, seat_job
+
+#: Endings that are not hand work: delivered, or a sitting still going on its own.
+NOT_HAND = ("delivered", "already_delivered", "continue:", "waiting_usage:", "waiting_allowance:", "awaiting_firm:")
+#: A runner job's states that say a person had to take it over.
+HAND_STATES = ("waiting_help",)
+SEAT_ROUTINE = "seat:"
+
+
+@dataclass
+class Saved:
+    job_id: str
+    kind: str
+    source: str
+    hand_work: bool
+    mtime: float
+    home: Path | None = None
+    db: Path | None = None
+    runner_job: int | None = None
+
+
+@dataclass
+class Row:
+    id: int
+    kind: str
+    inputs: dict[str, Any]
+    routine_id: str
+    submit_key: str
+    state: str
+
+
+def enabled_kind_of(runner_kind: str, inputs: dict[str, Any]) -> str | None:
+    """The switched-on kind a runner job of ``runner_kind`` does (seat_job ``KIND_OF`` and its lanes' kinds)."""
+    klass = next((c for c, k in seat_job.KIND_OF.items() if k == runner_kind), None)
+    if klass is not None:
+        return f"revise_{klass}" if inputs.get("revise") else klass
+    if runner_kind == seat_job.CHRONOLOGY:
+        return f"revise_{runner_kind}" if inputs.get("update") else runner_kind
+    if runner_kind in (seat_job.DEMAND, seat_job.RECORDS, seat_job.NEGOTIATION):
+        return runner_kind
+    return None
+
+
+def rows_of(db: Path) -> list[Row]:
+    try:
+        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return []
+    try:
+        got = conn.execute(
+            "SELECT id, kind, inputs_json, routine_id, submit_key, state FROM jobs ORDER BY id"
+        ).fetchall()
+    except sqlite3.Error:
+        return []
+    finally:
+        conn.close()
+    out = []
+    for i, kind, inputs, routine, key, state in got:
+        try:
+            parsed = json.loads(inputs or "{}")
+        except ValueError:
+            parsed = {}
+        out.append(Row(int(i), str(kind), parsed if isinstance(parsed, dict) else {}, str(routine or ""),
+                       str(key or ""), str(state or "")))  # fmt: skip
+    return out
+
+
+def lane_kinds() -> dict[str, str]:
+    """A lane's kept envelope file (each lane module's own name for it) -> the switched-on kind of its jobs."""
+    from workrunner_adapters import demand_sitting, litigation_sitting, negotiation_sitting, records_sitting
+
+    return {
+        negotiation_sitting.ENVELOPE: seat_job.NEGOTIATION,
+        demand_sitting.ENVELOPE: seat_job.DEMAND,
+        records_sitting.ENVELOPE: seat_job.RECORDS,
+        litigation_sitting.ENVELOPE: seat_job.LITIGATION,
+    }
+
+
+def seat_home_kind(home: Path, rows: list[Row]) -> str | None:
+    """A seat job home's kind: its kept lane envelope, else its seat-submitted runner job's."""
+    from workrunner_adapters.sitting_lanes import lane_of_home
+
+    lane = lane_of_home(home)
+    if lane is not None:
+        if lane.envelope_file == seat_chron_job.ENVELOPE:
+            env = json.loads((home / lane.envelope_file).read_text(encoding="utf-8"))
+            return f"revise_{seat_job.CHRONOLOGY}" if env.get("update") else seat_job.CHRONOLOGY
+        return lane_kinds().get(lane.envelope_file)
+    mine = [r for r in rows if r.submit_key.split(":")[0] == home.name] or rows
+    return next((k for r in mine if (k := enabled_kind_of(r.kind, r.inputs))), None)
+
+
+def home_of(db: Path) -> Path | None:
+    """The job home a runner state belongs to: the folder holding its ``state`` folder."""
+    for parent in db.parents:
+        if parent.name == "state":
+            return parent.parent
+    return None
+
+
+def past_endings(logs: Path) -> dict[str, str]:
+    """Each job's last sitting's ending (``WORKRUNNER_END <job> <code>``), its newest attempt's log first."""
+    out: dict[str, tuple[int, str]] = {}
+    for log in logs.glob("workrunner-*-a*.log") if logs.is_dir() else []:
+        m = re.fullmatch(r"workrunner-(.+)-a(\d+)\.log", log.name)
+        if not m:
+            continue
+        found = re.findall(rf"^WORKRUNNER_END {re.escape(m.group(1))} (\S+)", log.read_text(errors="replace"), re.M)
+        if found and int(m.group(2)) >= out.get(m.group(1), (-1, ""))[0]:
+            out[m.group(1)] = (int(m.group(2)), found[-1])
+    return {job: code for job, (_n, code) in out.items()}
+
+
+def needed_hand_work(ending: str | None) -> bool:
+    return ending is not None and not ending.startswith(NOT_HAND)
+
+
+def _dbs(root: Path) -> list[Path]:
+    if not root.is_dir():
+        return []
+    return sorted(p for p in root.rglob("state.db") if "work" not in p.parts[len(root.parts) :])
+
+
+def saved_requests(
+    home_root: Path, cases: Path, logs: Path, skip: Path | None = None
+) -> tuple[list[Saved], Counter[str]]:
+    """Every request this workspace saved, and the runner jobs of kinds no switched-on kind does (by kind).
+    ``skip``: the sweep's own out folder, whose scratch homes are never taken for saved ones."""
+    from workrunner_adapters.sitting_lanes import lane_of_home
+
+    endings, out, seen, not_swept = past_endings(logs), [], set(), Counter()
+    misses = {p.parent.name: p.parent for p in cases.glob("*/*/miss.json")} if cases.is_dir() else {}
+    homes = [p for p in sorted(home_root.iterdir()) if p.is_dir() and lane_of_home(p)] if home_root.is_dir() else []
+    dbs = _dbs(home_root) + [db for d in misses.values() for db in _dbs(d / "job")]
+    for home in homes:  # a lane's home whose sitting has not yet made a runner state
+        dbs.append(home / "state" / "state.db")
+    if skip is not None:
+        dbs = [db for db in dbs if skip.resolve() not in db.resolve().parents]
+    for db in dbs:
+        home, rows = home_of(db), rows_of(db) if db.is_file() else []
+        seat = home is not None and (
+            lane_of_home(home) is not None or any(r.routine_id.startswith(SEAT_ROUTINE) for r in rows)
+        )
+        if seat and home is not None:
+            job = home.parent.name if home.name == "job" and (home.parent / "miss.json").is_file() else home.name
+            kind = seat_home_kind(home, rows)
+            if job in seen or kind is None:
+                continue
+            seen.add(job)
+            hand = job in misses or needed_hand_work(endings.get(job)) or any(r.state in HAND_STATES for r in rows)
+            out.append(Saved(job, kind, "workspace_home", hand, home.stat().st_mtime, home=home))
+            continue
+        for r in rows:
+            kind = enabled_kind_of(r.kind, r.inputs)
+            if kind is None:
+                not_swept[r.kind] += 1
+                continue
+            rid = f"runner-{hashlib.sha256(str(db).encode()).hexdigest()[:10]}-{r.id}"
+            out.append(
+                Saved(rid, kind, "runner_only", r.state in HAND_STATES, db.stat().st_mtime, db=db, runner_job=r.id)
+            )
+    return out, not_swept
+
+
+# -- what the seat still keeps ------------------------------------------------------------------------
+
+
+def _drafting_kind(entry: dict[str, Any]) -> str | None:
+    klass = str(entry.get("document_class") or "")
+    if klass not in seat_job.KIND_OF:
+        return None
+    return f"revise_{klass}" if entry.get("revise") else klass
+
+
+def _chron_kind(entry: dict[str, Any]) -> str:
+    return f"revise_{seat_job.CHRONOLOGY}" if entry.get("update") else seat_job.CHRONOLOGY
+
+
+def kept_specs(layout: dict[str, str]) -> list[tuple[str, str, str, Any]]:
+    """(tag, queue folder, job dirs folder, the kind of an entry) of every queue the seat keeps jobs in."""
+    from workrunner_adapters.seat_chron import CHRON
+    from workrunner_adapters.seat_demand import DEMAND
+    from workrunner_adapters.seat_litigation import LITIGATION
+    from workrunner_adapters.seat_negotiation import NEGOTIATION
+    from workrunner_adapters.seat_records import RECORDS
+
+    def jobs_dir(template: str) -> str:
+        return template.split("{job}")[0].format(**layout).rstrip("/")
+
+    drafting = f"{layout['JOBS_RUN']}/drafting-jobs"
+    out: list[tuple[str, str, str, Any]] = [("0", layout["DRAFTING_QUEUE"], drafting, _drafting_kind)]
+    for n, (lane, kind) in enumerate(
+        ((CHRON, None), (DEMAND, seat_job.DEMAND), (RECORDS, seat_job.RECORDS),
+         (NEGOTIATION, seat_job.NEGOTIATION), (LITIGATION, seat_job.LITIGATION)), 1,
+    ):  # fmt: skip
+        of = _chron_kind if kind is None else (lambda _e, k=kind: k)
+        out.append((str(n), layout[lane.queue], jobs_dir(lane.job_dir), of))
+    return out
+
+
+def seat_kept_requests(seat: Any, layout: dict[str, str] | None) -> tuple[list[Saved] | None, str]:
+    """Every job the seat still keeps, as requests to replay; None and why when the seat could not be read."""
+    try:
+        specs = kept_specs(layout or {})
+    except KeyError:  # a seat whose layout names no queue: nothing can be listed
+        return None, "no_layout"
+    try:
+        got = seat("kept_jobs", {"specs": [[t, q, j] for t, q, j, _ in specs]})
+    except Exception as exc:  # noqa: BLE001 - an unreadable seat is the listing's answer, not the sweep's end
+        return None, f"unreadable:{type(exc).__name__}"
+    if not got.get("ok"):
+        return None, f"unreadable:{str(got.get('error') or '')[:40]}"
+    kinds = {t: of for t, _q, _j, of in specs}
+    out = []
+    for entry in got.get("jobs") or []:
+        of = kinds.get(str(entry.get("tag")))
+        kind = of(entry) if of is not None else None
+        if kind:
+            out.append(Saved(str(entry["job"]), kind, "seat_envelope", False, 0.0))
+    return out, "read"
+
+
+def chosen(saved: list[Saved], kind: str, limit: int) -> list[Saved]:
+    """A kind's requests to replay, up to ``limit`` from each source: hand work first, then the newest."""
+    out: list[Saved] = []
+    for source in ("workspace_home", "runner_only", "seat_envelope"):
+        mine = [s for s in saved if s.kind == kind and s.source == source]
+        out += sorted(mine, key=lambda s: (not s.hand_work, -s.mtime, s.job_id))[:limit]
+    return out
+
+
+__all__ = ["Saved", "chosen", "enabled_kind_of", "saved_requests", "seat_kept_requests"]

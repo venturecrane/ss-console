@@ -67,6 +67,10 @@ LANE_JOBS: tuple[LaneJob, ...] = (
 )
 
 
+#: A job no queue on the seat holds, the document queue nor any lane's: the sitting ends ``envelope_not_found``.
+NOT_FOUND = "not_found"
+
+
 def lane_of_home(home: Path) -> LaneJob | None:
     """The lane whose envelope this job's home keeps, or None (a job not yet sat, or a document job)."""
     return next((lane for lane in LANE_JOBS if lane.kept(home)), None)
@@ -85,11 +89,13 @@ def run_lane(
         return None, got
     for lane in LANE_JOBS:
         found = seat(lane.envelope_op, {"job": job_id})
-        if found.get("ok"):
+        # Only an envelope is a find: an answer that says ok and holds none (a read answered as a write by a
+        # dry seat that did not know the op, 2026-12-13) is no job of this lane, never a KeyError.
+        if found.get("ok") and isinstance(found.get("job"), dict):
             return lane.run(
                 job_id, home=home, seat=seat, make_worker=make_worker, cap_usd=cap_usd, envelope=found["job"]
             ), {}
-    return None, got
+    return None, {"ok": False, "error": NOT_FOUND}  # no queue holds it: seat_job ends envelope_not_found
 
 
 __all__ = ["LANE_JOBS", "lane_of_home", "run_lane"]

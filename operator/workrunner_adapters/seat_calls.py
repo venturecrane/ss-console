@@ -82,6 +82,7 @@ from workrunner_adapters.drafting_levers import DraftingLeverOps
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_answers import ANSWER_READS, AnswerOps
 from workrunner_adapters.seat_chron import CHRON_READS, ChronOps
+from workrunner_adapters.seat_kept import KeptOps
 from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
 from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
 from workrunner_adapters.seat_errors import error_code as error_code
@@ -171,6 +172,7 @@ class RealSeat(
     DraftingLeverOps,
     AnswerOps,
     OrderOps,
+    KeptOps,
 ):
     """The seat, from a client workspace, as the ops user (its seat token in FLY_API_TOKEN)."""
 

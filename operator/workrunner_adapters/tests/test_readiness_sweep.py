@@ -4,9 +4,11 @@ A fake workspace is made the way a real one is: the real seat driver (seat_job `
 request on a fake seat with the fake agent program, which leaves the job's home with its recorded answers. The
 fake agent program is then removed, so a replay that ran an agent would fail: the sweep replays the homes on
 their recorded answers alone. Two kinds hold requests (a discovery response that reaches filing and one that
-stops on its declared question; a mediation brief whose replay crashes), a third has none, and a fourth is
-refused at load (a paid step that names no model, #4600). A name planted in the requests appears nowhere in
-what the sweep prints or writes.
+stops on its declared question; a mediation brief whose replay crashes). A rehearsal of a discovery response
+(a runner job no seat job is behind) is replayed through the runner from its own saved inputs. A memo only the
+seat still keeps (its listing, ``kept_jobs``) is replayed on nothing saved; a depo outline nobody ever asked
+for is ``never_requested``; a fifth kind is refused at load (a paid step that names no model, #4600). A name
+planted in the requests appears nowhere in what the sweep prints or writes.
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from typing import Any
 import pytest
 
 from workrunner.core.registry import Registry
-from workrunner_adapters import readiness_sweep, seat_job, worker_cli
+from workrunner_adapters import readiness_finder, readiness_sweep, rehearse_job, seat_calls, seat_job, worker_cli
 from workrunner_adapters.readiness_replay import replay_wall
 from workrunner_adapters.stub_worker import Answers, PaidPathRefused, StubWorker, stub_paths
 from workrunner_adapters.tests.test_rehearse_job import FAKE
@@ -36,19 +38,30 @@ JOBS = {
     "01JCRASHCRASHCRASHCRASHCRA": ("mediation_brief", "ok"),
 }
 REACH, STOP, CRASH = JOBS
+#: A memo only the seat still keeps: no home on the workspace.
+MEMO = "01JMEMOMEMOMEMOMEMOMEMOMEM"
+REPO = Path(__file__).resolve().parents[3]
 
 
 class WorkspaceSeat(FakeSeat):
     """The fake seat, one envelope per invented job; a crash on the matter pull of the job told to crash."""
 
-    def __init__(self, crash: str | None = None) -> None:
+    def __init__(self, crash: str | None = None, layout: bool = True) -> None:
         super().__init__()
         self.crash, self.job = crash, ""
+        if layout:
+            self.layout = seat_calls.layout(REPO)
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "kept_jobs":  # the seat's own listing: the three homes' jobs, the memo, and a stranger's tag
+            jobs = [{"tag": "0", "job": j, "from": "job_dir", "document_class": k} for j, (k, _m) in JOBS.items()]
+            jobs.append({"tag": "0", "job": MEMO, "from": "queue", "document_class": "memo"})
+            return {"ok": True, "jobs": [*jobs, {"tag": "99", "job": "01JSTRANGER", "document_class": "memo"}]}
+        if op == "envelope" and args["job"] not in (*JOBS, MEMO):
+            return {"ok": False, "error": "not_queued"}
         if op == "envelope":
             self.job = str(args["job"])
-            klass = JOBS[self.job][0]
+            klass = JOBS[self.job][0] if self.job in JOBS else "memo"
             job = {"job_id": self.job, "matter_id": "m-7", "matter_number": "M-7", "document_class": klass}
             words = f"please draft it for our client {PLANTED}"
             return {"ok": True, "job": {**job, "requester": "a@firm.example", "request_text": words}}
@@ -71,12 +84,30 @@ def _record(tmp: Path) -> Path:
                              make_worker=lambda: CliWorker(f"{sys.executable} {tmp / 'fake.py'} {tmp}"), cap_usd=20.0)  # fmt: skip
         finally:
             del os.environ["FAKE_MODE"]
+    _rehearse(tmp, home / "rehearsal-1")
     (tmp / "fake.py").unlink()  # no agent from here on: a replay that ran one would fail
     logs = tmp / "ws" / "logs"
     logs.mkdir()
     (logs / f"workrunner-{STOP}-a1.log").write_text(f"WORKRUNNER_END {STOP} needs_firm:served_missing not_read=0\n")
     (logs / f"workrunner-{REACH}-a1.log").write_text(f"WORKRUNNER_END {REACH} delivered not_read=0\n")
     return home
+
+
+def _rehearse(tmp: Path, out: Path) -> None:
+    """A rehearsal of a discovery response on this workspace (rehearse_job): a runner job no seat job is behind."""
+    src = tmp / "rehearsal-src"
+    src.mkdir()
+    (src / "Special Interrogatories.pdf").write_bytes(b"%PDF fake")
+    (tmp / "rehearsal-base.docx").write_bytes(b"PK base")
+    (tmp / "rehearsal-rules.txt").write_text("Use the firm's caption.")
+    argv = ["--src", str(src), "--base", str(tmp / "rehearsal-base.docx"), "--rules", str(tmp / "rehearsal-rules.txt"),
+            "--ask", f"responses for {PLANTED}", "--matter", "M-9", "--out", str(out), "--state", str(out / "state"),
+            "--worker-cmd", f"{sys.executable} {tmp / 'fake.py'} {tmp}"]  # fmt: skip
+    os.environ["FAKE_MODE"] = "ok"
+    try:
+        assert rehearse_job.run_job(rehearse_job.build_parser().parse_args(argv))["ending"]["state"] == "finished"
+    finally:
+        del os.environ["FAKE_MODE"]
 
 
 def _paid_kind(root: Path) -> None:
@@ -98,7 +129,7 @@ def _where(tmp: Path) -> readiness_sweep.Where:
         "revoked:\n  - key: document-drafter.discovery_response\n    taken_by: workrunner\n"
     )
     (tmp / "secrets").write_text("export ANTHROPIC_API_KEY='planted-value-for-presence'\n")
-    enabled = ["discovery_response", "mediation_brief", "memo", "fake_paid_kind"]
+    enabled = ["discovery_response", "mediation_brief", "memo", "depo_outline", "fake_paid_kind"]
     ws = {"workspaces": {FIRM: {"seat_app": f"hermes-{FIRM}", "workrunner": {"enabled_kinds": enabled}}}}
     (tmp / "workspaces.json").write_text(json.dumps(ws))
     return readiness_sweep.Where(FIRM, repo, tmp / "ws" / "workrunner", tmp / "ws" / "cases", tmp / "ws" / "logs",
@@ -121,22 +152,49 @@ def swept(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict[str, Any], Pat
 def test_each_replay_is_counted_by_how_it_ended(swept: tuple[dict[str, Any], Path]) -> None:
     report, _ = swept
     responses = report["kinds"]["discovery_response"]
-    assert responses["counts"] == {"replayed": 2, "reached_filing": 1, "stopped": 1}, responses
+    assert responses["by_source"] == {
+        "workspace_home": {"replayed": 2, "reached_filing": 1, "stopped": 1},
+        "runner_only": {"replayed": 1, "reached_filing": 1},
+    }, responses
+    assert responses["requests_found"] == {"workspace_home": 2, "runner_only": 1}  # the seat's two: homes here
     assert responses["stopped_by_code"] == {"needs_firm:served_missing": 1}
     assert responses["verdict"] == "stopped" and responses["hand_work_known"] == 1
     by_job = {r["job"]: r for r in responses["replays"]}
     assert by_job[REACH]["outcome"] == "reached_filing" and by_job[STOP]["code"] == "needs_firm:served_missing"
     assert by_job[REACH]["served"].get("no_saved_answer", 0) == 0 and sum(by_job[REACH]["served"].values()) >= 2
+    assert report["found"]["seat_listing"] == "read" and report["found"]["seat_kept"] == 4  # the stranger dropped
     brief = report["kinds"]["mediation_brief"]
     assert brief["counts"] == {"replayed": 1, "crashed": 1} and brief["verdict"] == "crashed"
     ((what, n),) = brief["crashed_by"].items()
     assert n == 1 and what.startswith("KeyError at test_readiness_sweep.py:")
 
 
-def test_a_kind_with_no_saved_request_shows_none_replayed_not_ok(swept: tuple[dict[str, Any], Path]) -> None:
+def test_a_job_only_the_seat_keeps_is_replayed_on_nothing_saved(swept: tuple[dict[str, Any], Path]) -> None:
     memo = swept[0]["kinds"]["memo"]
-    assert memo["verdict"] == "no_saved_requests" and memo["saved_requests"] == 0 and memo["counts"] == {}
+    assert memo["requests_found"] == {"seat_envelope": 1} and memo["by_source"]["seat_envelope"]["replayed"] == 1
+    assert memo["verdict"] != "reached_filing", memo  # an empty answer: the kind's own checks hold it
+    assert memo["replays"][0]["served"].get("stubbed", 0) >= 1
+
+
+def test_a_kind_nobody_ever_asked_for_says_so(swept: tuple[dict[str, Any], Path]) -> None:
+    depo = swept[0]["kinds"]["depo_outline"]
+    assert depo["verdict"] == "never_requested" and depo["counts"] == {} and depo["requests_found"] == {}
     assert not readiness_sweep.passed(swept[0])
+
+
+def test_a_seat_that_cannot_be_listed_leaves_the_gap_unknown_not_never(tmp_path: Path) -> None:
+    w = _where(tmp_path)
+    report = readiness_sweep.run(w, WorkspaceSeat(layout=False), tmp_path / "out", kinds=["depo_outline"])
+    assert report["found"]["seat_listing"] == "no_layout"
+    assert report["kinds"]["depo_outline"]["verdict"] == "no_saved_requests"
+
+
+def test_a_runner_kind_is_mapped_to_its_seat_class_in_one_place() -> None:
+    of = readiness_finder.enabled_kind_of
+    assert of("discovery_responses", {}) == "discovery_response"
+    assert of("discovery_responses", {"revise": True}) == "revise_discovery_response"
+    assert of("legal_memo", {}) == "memo" and of("medical_chronology", {"update": True}) == "revise_medical_chronology"
+    assert of("work_order", {}) is None  # the planner: no switched-on kind of its own, counted apart
 
 
 def test_a_paid_step_that_names_no_model_shows_refused_at_load(swept: tuple[dict[str, Any], Path]) -> None:
@@ -168,8 +226,8 @@ def test_no_client_text_and_no_secret_in_what_the_sweep_writes(swept: tuple[dict
 
 def test_a_hand_work_request_is_always_among_those_replayed(swept: tuple[dict[str, Any], Path]) -> None:
     _, tmp = swept
-    saved = readiness_sweep.saved_requests(tmp / "ws" / "workrunner", tmp / "ws" / "cases", tmp / "ws" / "logs")
-    picked = readiness_sweep.chosen(saved, "discovery_response", 1)
+    saved, _ = readiness_finder.saved_requests(tmp / "ws" / "workrunner", tmp / "ws" / "cases", tmp / "ws" / "logs")
+    picked = [s for s in readiness_finder.chosen(saved, "discovery_response", 1) if s.source == "workspace_home"]
     assert [s.job_id for s in picked] == [STOP] and picked[0].hand_work  # the newest is not it: hand work first
 
 
@@ -181,9 +239,10 @@ def test_a_saved_miss_case_is_hand_work_and_its_job_copy_is_replayable(tmp_path:
     case.mkdir(parents=True)
     (case / "miss.json").write_text(json.dumps({"lane": "drafting", "job": REACH, "code": "x"}))
     shutil.move(str(home / REACH), str(case / "job"))
-    saved = readiness_sweep.saved_requests(home, tmp_path / "ws" / "cases", tmp_path / "ws" / "logs")
+    saved, _ = readiness_finder.saved_requests(home, tmp_path / "ws" / "cases", tmp_path / "ws" / "logs")
     by_job = {s.job_id: s for s in saved}
-    assert by_job[REACH].hand_work and by_job[REACH].kind == "discovery_response" and by_job[REACH].home.name == "job"
+    got = by_job[REACH]
+    assert got.hand_work and got.kind == "discovery_response" and got.home is not None and got.home.name == "job"
 
 
 def test_a_call_with_no_saved_answer_stops_and_calls_no_agent(tmp_path: Path) -> None:
@@ -221,3 +280,27 @@ def test_the_pack_loads_every_kind_the_firm_switched_on() -> None:
     for firm in json.loads(readiness_sweep.WORKSPACES.read_text())["workspaces"]:
         for kind in readiness_sweep.enabled_kinds(readiness_sweep.WORKSPACES, firm):
             assert readiness_sweep.gates.load_state(kind, registry)["state"] == "loaded", (firm, kind)
+
+
+def test_the_seats_listing_reads_queues_and_job_dirs_and_returns_codes_only(tmp_path: Path) -> None:
+    """The seat-side script of ``kept_jobs`` (seat_kept.py), run here on a fake run dir: a queued envelope, a
+    job dir's kept one, the same job in both (listed once, the queue's), and a file that is no envelope."""
+    import subprocess
+
+    from workrunner_adapters.seat_kept import KEPT_SCRIPT
+
+    queue, jobs = tmp_path / "drafting-queue", tmp_path / "drafting-jobs"
+    for job, where in (("01JQUEUED", queue / "01JQUEUED.json"), ("01JKEPT", jobs / "01JKEPT" / "envelope.json"),
+                       ("01JBOTH", queue / "01JBOTH.json"), ("01JBOTH", jobs / "01JBOTH" / "envelope.json")):  # fmt: skip
+        where.parent.mkdir(parents=True, exist_ok=True)
+        env = {"job_id": job, "document_class": "memo", "request_text": PLANTED, "revise": {"folder_id": "f"}}
+        where.write_text(json.dumps(env))
+    (queue / "notes.txt").write_text(PLANTED)
+    argv = [sys.executable, "-I", "-c", KEPT_SCRIPT, json.dumps([["0", str(queue), str(jobs)]])]
+    done = subprocess.run(argv, capture_output=True, text=True, check=True)  # noqa: S603 - this repo's own script
+    assert PLANTED not in done.stdout
+    got = seat_calls.RealSeat._payload(done.stdout.encode())
+    assert sorted((j["job"], j["from"]) for j in got["jobs"]) == [
+        ("01JBOTH", "queue"), ("01JKEPT", "job_dir"), ("01JQUEUED", "queue")
+    ]  # fmt: skip
+    assert all(j["revise"] is True and j["document_class"] == "memo" for j in got["jobs"])

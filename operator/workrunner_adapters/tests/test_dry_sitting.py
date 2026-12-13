@@ -193,3 +193,25 @@ def test_the_command_line_takes_a_job_or_a_matter_and_builds_the_brokers_envelop
          "dob": "03/17/1984"}
     ]  # fmt: skip
     assert env["matter"]["number"] == "FX-0412" and env["update"]["chronology_file_id"] == "c-1"
+
+
+def test_a_job_no_queue_holds_ends_envelope_not_found_and_never_raises(tmp_path: Path) -> None:
+    """A dry sitting of an id the seat keeps nowhere (2026-12-13, the first field replay): every queue says so,
+    or a lane's read comes back ok with no envelope; the sitting ends ``envelope_not_found``, a declared ending,
+    never ``KeyError: 'job'``."""
+
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "envelope":
+            return {"ok": False, "error": "not_queued"}
+        return {"ok": True} if op.endswith("_envelope") else {"ok": False, "error": "no_such_op"}
+
+    line = dry_sitting.run(_args(tmp_path / "dry", job_id="01JNOWHERENOWHERENOWHERENO"), seat, FakeWorker)
+    assert line["ending"] == "envelope_not_found"
+
+
+def test_every_lanes_envelope_read_is_a_read_in_a_dry_sitting() -> None:
+    """A lane's envelope op the dry seat did not know was answered as a write ("ok", no envelope): the class
+    behind the field KeyError. Each lane's envelope read, and the seat's listing, pass through as reads."""
+    from workrunner_adapters.sitting_lanes import LANE_JOBS
+
+    assert {lane.envelope_op for lane in LANE_JOBS} | {"envelope", "kept_jobs"} <= dry_sitting.READ_OPS

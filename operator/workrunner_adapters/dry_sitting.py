@@ -79,6 +79,7 @@ from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_chron import chron_argv
 from workrunner_adapters.seat_demand import DEMAND_READS, deliver_argv, demand_argv
+from workrunner_adapters.seat_kept import KEPT_READS
 from workrunner_adapters.seat_litigation import LITIGATION_DRY_READS, LITIGATION_OPS, LITIGATION_READS, litigation_argv
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, enter_argv, negotiation_argv
 from workrunner_adapters.seat_order import ORDER_READS
@@ -88,7 +89,7 @@ from workrunner_adapters.seat_records import RECORDS_READS, records_argv, send_a
 READ_OPS = frozenset(
     {"envelope", "chron_envelope", "chron_facts", "chron_approved", "chron_approval_file", "client_names",
      "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha", "matter_attorney", "voice"}
-) | NEGOTIATION_READS | DEMAND_READS | RECORDS_READS | ORDER_READS | LITIGATION_READS  # fmt: skip
+) | NEGOTIATION_READS | DEMAND_READS | RECORDS_READS | ORDER_READS | LITIGATION_READS | KEPT_READS  # fmt: skip
 #: Why a record was not checked by the recorder's code in this process (written to record-check.txt).
 NOT_CHECKED: list[str] = []
 #: A synthetic job (built from --matter): no row on the seat to read an approval of.

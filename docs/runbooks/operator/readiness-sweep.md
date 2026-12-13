@@ -33,20 +33,36 @@ checkout holds.
 
 ## What it does
 
-1. **Finds the saved requests.** Each job home the work runner kept under `--home` (a document job's
-   runner state with its recorded answers; a chronology's or another lane's kept envelope; delivered work
-   is kept 30 days, a held job until it is finished) and each miss case saved with its job copy under
-   `--cases` (`ops-case-save`). A request that needed hand work goes first: a saved miss case, or a job
-   whose last sitting in `--logs` (`WORKRUNNER_END`) ended any way but delivered or still going. So a kind
-   with a hand-work request always replays at least one of them, and the sweep can fail.
-2. **Replays each one** through the dry sitting (`seat_job --dry`, `dry_sitting.py`), the same code a real
-   sitting runs: seat reads go to the seat, every seat write is logged and answered as done
-   (`seat-writes.log`), nothing is filed or sent. The agent runs and model calls are served from the
-   answers the job's own past run recorded, never from a model (the stub worker, `stub_worker.py`, held to
-   saved answers only): a call today's code makes that the old run never made stops the replay
-   (`replay_no_saved_answer`). Every path to a paid model is shut for the length of the replay (the walled
+1. **Finds the requests itself, read only** (`readiness_finder.py`), each counted under its source:
+   - `workspace_home`: a seat job the work runner sat on this workspace. Its home under `--home` holds the
+     runner state with the answers its past run recorded (delivered work is kept 30 days, a held job until
+     it is finished). Miss cases saved with their job copy under `--cases` (`ops-case-save`) count here too.
+   - `runner_only`: a runner job with no seat job behind it (a rehearsal, a hand-driven run), found by its
+     runner state anywhere under `--home`.
+   - `seat_envelope`: a job the seat still keeps (a queued envelope, or the one its job dir keeps) with no
+     home on this workspace, listed by the seat's own read (`kept_jobs`, `seat_kept.py`: job ids and kind
+     codes only).
+
+   A runner job's kind is mapped to the switched-on kind in one place (`seat_job.KIND_OF`):
+   `discovery_responses` is `discovery_response`, a revision `revise_<class>`. Runner jobs of a kind no
+   switched-on kind does (the planner, `work_order`) are counted in `found.runner_jobs_of_no_switched_on_kind`,
+   not swept. A request that needed hand work goes first: a saved miss case, a job whose last sitting in
+   `--logs` (`WORKRUNNER_END`) ended any way but delivered or still going, or a runner job left waiting on
+   help. `--limit` applies per kind and source, so a kind with a hand-work request always replays at least
+   one of them, and the sweep can fail.
+
+2. **Replays each one** in its own scratch under `--out`, with every path to a paid model shut (the walled
    agent, the subscription agent, the root wrapper, the chronology's direct calls and batch rounds), so a
-   call that reaches one fails the replay instead of spending.
+   call that reaches one fails the replay instead of spending:
+   - a seat job (`workspace_home`, `seat_envelope`) through the dry sitting (`seat_job --dry`,
+     `dry_sitting.py`): seat reads go to the seat, every seat write is logged and answered as done
+     (`seat-writes.log`), nothing is filed or sent. With a workspace home the stub worker
+     (`stub_worker.py`) serves that home's saved answers only, and a call the old run never made stops the
+     replay (`replay_no_saved_answer`). A job only the seat keeps has nothing saved: every call gets the
+     stub's empty reply, and each step's own checks judge it;
+   - a `runner_only` job through the runner itself, from the folders its run laid out (rehearse_job's
+     `FolderDoorway`), filing into scratch, on its own saved answers. A kind with no such folder entry (a
+     chronology's case folder, a demand's own lay-out) ends `no_runner_entry:<kind>`.
 3. **Reads the gates** of each kind (below).
 
 A **litigation** job is replayed the same way. Its child process runs on the dry seat backend and the stub
@@ -58,27 +74,32 @@ as stopped at that stage.
 ## Read it
 
 One line per kind on the screen, the whole report in `<out>/readiness.json`. Codes, counts and job ids
-only: no name, matter text, file name or secret value.
+only: no name, matter text, file name or secret value. The first line says whether the seat was listed
+(`seat_listing=read`) and how many jobs it keeps.
 
 ```
-discovery_response verdict=stopped saved=12 replayed=10 reached_filing=9 stopped=1 crashed=0 not_replayable=0 hand_work=2/2 stops=needs_firm:served_missing=1 crashes=-
+discovery_response verdict=stopped found=runner_only=3,workspace_home=12 replayed=13 reached_filing=12 stopped=1 crashed=0 not_replayable=0 hand_work=2/2 stops=needs_firm:served_missing=1 crashes=-
 ```
 
-- `saved`: the kind's saved requests on the workspace; `replayed`: those replayed (at most `--limit`).
-- `reached_filing`: the dry sitting delivered: every filing and the delivery record were made (logged,
-  not sent).
+- `found`: the kind's requests by source; `replayed`: those replayed (at most `--limit` per source);
+  `by_source` in the JSON splits every count the same way.
+- `reached_filing`: the dry sitting delivered, or the runner job finished: every filing and the delivery
+  record were made (into scratch, logged, not sent).
 - `stopped`: ended on a code: a declared stop or question (`needs_firm:<code>`, `help_<code>`), a hold
-  (`needs_smd:<code>`), or `replay_no_saved_answer`. Counted per code in `stops=`.
+  (`needs_smd:<code>`), `could_not:<stage>`, or `replay_no_saved_answer`. Counted per code in `stops=`.
 - `crashed`: an exception escaped, or a step failed with one: its class and where it was raised
   (`<file>:<line> <function>`, or `step:<id>` for a step), never its message. Counted in `crashes=`.
-- `not_replayable`: the seat no longer keeps the job's envelope (`envelope_*`): an old request, not a
-  defect.
+- `not_replayable`: the seat keeps no envelope of the job (`envelope_not_found`), a runner job's laid-out
+  folders are gone (`runner_inputs_gone`), or its kind has no runner entry (`no_runner_entry:<kind>`).
 - `hand_work=<included>/<known>`: hand-work requests replayed, of those found.
 
-`verdict` per kind, worst first: `refused_at_load` (the runner refuses the kind's declaration, with its
-code, e.g. `paid_step_without_model`), `kind_not_built`, `no_saved_requests` (0
-replayed: nothing is known, never "ok"), `crashed`, `stopped`, `not_replayable`, `reached_filing`. The
-command exits 0 only when every swept kind's verdict is `reached_filing`.
+`verdict` per kind: `refused_at_load` (the runner refuses the kind's declaration, with its code, e.g.
+`paid_step_without_model`) or `kind_not_built` first. Otherwise it comes from the replays with saved answers
+(`workspace_home`, `runner_only`), else from the seat's envelopes, worst first: `crashed`, `stopped`,
+`not_replayable`, `reached_filing`. With nothing to replay at all it is `never_requested` when the seat was
+listed and keeps none of that kind, or `no_saved_requests` when the seat could not be listed: the gap is
+stated, never hidden, and neither is ever "ok". The command exits 0 only when every swept kind's verdict is
+`reached_filing`. The sweep never builds a request from text outside the workspace and the seat.
 
 **The gates** (`gates` in each kind of the JSON):
 
