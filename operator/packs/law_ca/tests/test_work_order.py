@@ -71,17 +71,17 @@ GOOD: dict[str, Any] = {
     "caption_names": list(THREE),
     "defendants": [_cite(n) for n in THREE],
     "our_client": [{"name": "Omega Example"}],
-    "scope": {
-        "parties": "all",
-        "set_types": ["special_interrogatories"],
-        "quote": "to each defendant still in the action",
-        "stated_count": None,
-    },  # fmt: skip
+    "scope": {"parties": "all", "quote": "to each defendant still in the action", "stated_count": None},
     "excluded": [],
     "dismissals": [],
     "doe_amendments": [],
     "unsure": [],
-}
+    # Briefs v4 (2026-12-13): one entry per set the words mention; the kind that makes the sets decides the lines.
+    "sets": [{"set_type": "special_interrogatories", "for": "all", "for_quote": "special interrogatories to each",
+              "not_for": None, "not_for_quote": None}],
+    "general": None,
+    "answer_mode": None,
+}  # fmt: skip
 
 
 def _with(**more: Any) -> dict[str, Any]:
@@ -172,7 +172,8 @@ def _run(tmp: Path, reads: list[Any], *, ask: str = ASK, records: list[dict[str,
 def test_a_correct_answer_is_the_order_scored_against_the_hand_finished_sets(tmp_path):
     line = _run(tmp_path, [GOOD], key=_key(tmp_path))
     assert line["ending"] == {"state": "finished", "help": None} and line["sent_back"] == 0
-    assert line["order"] == {"ending": "planned", "lines": 3, "parties": 3, "excluded": [], "opened": 1,
+    # A v4 order carries the read; its lines are the drafting kind's decision (documents/sets_decided.py).
+    assert line["order"] == {"ending": "planned", "lines": 0, "parties": 3, "excluded": [], "opened": 1,
                              "reply_lines": 1}  # fmt: skip
     assert line["score"] == {"key_parties": 3, "order_parties": 3, "matched": 3, "missing_positions": [], "extra": 0,
                              "met": True}  # fmt: skip
@@ -209,7 +210,7 @@ def test_a_wrong_answer_goes_back_to_the_agent_once_then_holds(tmp_path, case):
 def test_a_read_sent_back_that_comes_back_right_is_the_order(tmp_path):
     line = _run(tmp_path, [WRONG["a wrong quote"][0], GOOD])
     assert line["ending"] == {"state": "finished", "help": None} and line["sent_back"] == 1
-    assert line["order"]["lines"] == 3
+    assert line["order"]["parties"] == 3
 
 
 def test_an_unsure_read_holds_without_going_back(tmp_path):
@@ -315,10 +316,11 @@ def test_the_read_is_told_the_kinds_roles_and_a_role_off_the_list_holds(tmp_path
     assert line["ending"]["help"] == "order_check_failed" and line["problems"] == ["role_unknown"]
     brief = (tmp_path / "fake-state" / "brief-0").read_text()
     assert 'one of "driver" | "owner" | "employer"' in brief and "{roles}" not in brief
-    # The kind's set types and what a request naming none means, from code (briefs v3, 2026-12-13).
+    # The kind's set types and what a request naming none means, from code (briefs v3 and v4, 2026-12-13).
     read = next(b.read_text() for b in (tmp_path / "fake-state").glob("brief-*") if "order_read.json" in b.read_text())
     assert '"form_interrogatories"' in read and "{set_types}" not in read and "{default_sets}" not in read
-    assert 'exactly these: "special_interrogatories" | "requests_for_admission" | "requests_for_production".' in read
+    assert '("special_interrogatories" | "requests_for_admission" | "requests_for_production")' in read
+    assert '"sets": [{"set_type"' in read and '"set_types"' not in read
 
 
 def test_three_defendants_one_dismissed_by_a_filed_request_for_dismissal(tmp_path):
@@ -331,3 +333,43 @@ def test_three_defendants_one_dismissed_by_a_filed_request_for_dismissal(tmp_pat
     line = _run(tmp_path, [answer], files={dismissal: filed.encode()}, pick=[COMPLAINT, dismissal])
     assert line["ending"] == {"state": "finished", "help": None}
     assert line["order"]["parties"] == 2 and line["order"]["excluded"] == ["dismissed"]
+
+
+# -- briefs v4: the sets read in one declared shape, a v3 read adapted to it (2026-12-13) ------------------------
+
+
+def test_a_read_whose_sets_are_not_in_the_declared_shape_runs_once_more_and_never_asks_the_firm(tmp_path):
+    """FALSIFIER: take a wrong shape as a set decision and a number where the parties belong is a guess."""
+    bad = _with(sets=[{"set_type": "special_interrogatories", "for": 3}])
+    line = _run(tmp_path, [bad, GOOD])
+    assert line["ending"] == {"state": "finished", "help": None} and line["sent_back"] == 0
+    assert len(list((tmp_path / "fake-state").glob("read-*"))) == 2  # the read, and read:again
+    for wrong in ({"sets": "all"}, {"answer_mode": "sometimes"}, {"general": "yes"}):
+        with pytest.raises(job.Unusable):
+            job._answer(_with(**wrong), "v4")
+    v3 = {k: v for k, v in GOOD.items() if k not in order.READ_KEYS}
+    with pytest.raises(job.Unusable):
+        job._answer(v3, "v4")
+
+
+def test_a_v3_read_is_adapted_to_the_v4_shape_so_there_is_one_decision():
+    """A read of an older brief: each planned set asked "for all" with the scope's quote; the form takes its
+    own read's lists. The adapted read is what the order carries."""
+    v3 = {k: v for k, v in GOOD.items() if k not in order.READ_KEYS}
+    v3["scope"] = {**GOOD["scope"], "set_types": ["requests_for_admission", "form_interrogatories"],
+                   "quote": "RFAs to all, FROGs to Alpha"}
+    v3["form_interrogatories"] = {"for": ["ALPHA EXAMPLE CORP"], "for_quote": "FROGs to Alpha", "not_for": "",
+                                  "not_for_quote": None}  # fmt: skip
+    got = job._answer(v3, "v3")
+    assert "set_types" not in got["scope"] and "form_interrogatories" not in got
+    assert order.read_of(got) == {
+        "sets": [
+            {"set_type": "requests_for_admission", "for": "all", "for_quote": "RFAs to all, FROGs to Alpha",
+             "not_for": None, "not_for_quote": None},
+            {"set_type": "form_interrogatories", "for": ["ALPHA EXAMPLE CORP"], "for_quote": "FROGs to Alpha",
+             "not_for": None, "not_for_quote": None},
+        ],
+        "general": None,
+        "answer_mode": None,
+    }  # fmt: skip
+    assert job.v4_of(GOOD) is GOOD
