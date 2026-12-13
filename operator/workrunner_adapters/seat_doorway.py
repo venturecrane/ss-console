@@ -71,7 +71,8 @@ class SeatDoorway:
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
         if target == "library" and query.get("matter") == self.matter:
-            return library_counts(self.folders)
+            inputs = self.folders["firm_base"].parent if "firm_base" in self.folders else None
+            return library_counts(self.folders, form_sets.attorney_key_of(inputs) if inputs else None)
         if target == form_sets.TARGET and query.get("matter") == self.matter:
             # The court's form interrogatories, filled on the firm's own served copy (form_sets.py), for the job's
             # responsible attorney as its lay-out chose them (whose.json beside its inputs).

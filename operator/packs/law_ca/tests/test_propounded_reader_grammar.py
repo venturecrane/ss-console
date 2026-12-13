@@ -87,6 +87,29 @@ def test_the_sets_are_read_from_the_new_words_and_the_firms_answer() -> None:
     assert p.answered(ask, "yes please").sets == (p.FROGS,)  # an answer naming no set leaves the request's
 
 
+@pytest.mark.parametrize(
+    ("words", "sets"),
+    [
+        # The four phrasings of the bug review (2026-12-13): each says the form is not wanted.
+        ("SROGs and RFAs, but not form rogs.", (S, A)),
+        ("We already did FROGs; please send RFAs to the owner.", (A,)),
+        ("No form interrogatories needed, just RFPs.", (R,)),
+        ("The form rogs were already served. Send the special interrogatories.", (S,)),
+        # Variations the rule was not built from.
+        ("Please prepare RFAs without the FROGs.", (A,)),
+        ("Form interrogatories are not needed; RFPs to the driver.", (R,)),
+    ],
+)
+def test_words_that_say_the_form_is_not_wanted_mean_no_form(words: str, sets: tuple[str, ...]) -> None:
+    asked = p.read(words)
+    assert not asked.form and asked.sets == sets
+
+
+def test_a_wanted_form_beside_a_denied_word_elsewhere_is_still_the_form() -> None:
+    assert p.read("No rush. Form rogs and RFAs to the driver.").form  # "No" is in another sentence
+    assert p.read("Form rogs to the driver, not the owner.").form  # the "not" follows, about the party
+
+
 def test_a_count_beside_the_form_never_crashes_and_stays_with_its_own_set() -> None:
     """The form has no word of its own in the Word sets' table: a count beside it is read, never a crash."""
     asked = p.read("40 form interrogatories and 20 RFAs, no more than 10 RFPs")

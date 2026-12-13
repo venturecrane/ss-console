@@ -703,3 +703,40 @@ def test_a_number_that_is_not_a_list_marker_still_counts() -> None:
     fixed_wording.check("note_job", {"text": note}, note + "\n\nThanks,", "")
     with pytest.raises(fixed_wording.FixedWordingRefused):
         fixed_wording.check("note_job", {"text": note}, "Hi,\n\nrecords are filed.\n\nThanks,", "")
+
+
+def _forms_row(files: list[dict[str, str]]) -> dict[str, object]:
+    return {"state": "delivered", "matter_number": "900201", "matter_id": MATTER, "file_to_matter_id": MATTER,
+            "delivery_json": json.dumps({"files": files})}  # fmt: skip
+
+
+def test_a_filed_court_form_is_named_in_its_own_sentence_never_as_house_style() -> None:
+    """Bug review of #4611: the reply named role-draft files only, so a filed form went unmentioned, and a
+    form-only delivery read as a bare "The document ... is filed". A court form is the court's, never "in the
+    firm's house style"; it counts with the drafts for "it" or "them"."""
+    form = {"role": "form", "name": "Form Interrogatories, Set One - SAM DRIVER.pdf"}
+    notes = {"role": "attorney_notes", "name": "Check before serving.docx"}
+    (alone,) = fixed_wording.render("drafting_job", _forms_row([form, notes]))
+    assert alone.startswith("The form interrogatories for matter 900201 are filed in the client matter, on the firm")
+    assert '"Form Interrogatories, Set One - SAM DRIVER.pdf"' in alone and "house style" not in alone
+    assert 'The attorney notes are filed beside it as "Check before serving.docx".' in alone
+    (both,) = fixed_wording.render("drafting_job", _forms_row([{"role": "draft", "name": "Set 1.docx"}, form, notes]))
+    assert (
+        'house style and ready for attorney review: "Set 1.docx". The form interrogatories are filed beside it' in both
+    )
+    assert "beside them as" in both  # one draft and one form: the notes are beside them
+    two = [form, {"role": "form", "name": "Form Interrogatories, Set One - ACME.pdf"}, notes]
+    (pair,) = fixed_wording.render("drafting_job", _forms_row(two))
+    assert "beside them as" in pair and pair.count("Form Interrogatories, Set One") == 2
+
+
+def test_a_reply_naming_the_form_names_the_delivery_that_filed_it() -> None:
+    from workspace_broker import drafting_ask_words
+
+    row = {
+        "delivery_json": json.dumps(
+            {"files": [{"role": "form", "name": "Form Interrogatories, Set One - SAM DRIVER.pdf"}]}
+        )
+    }
+    assert drafting_ask_words.draft_names(row) == ["Form Interrogatories, Set One - SAM DRIVER.pdf"]
+    assert drafting_ask_words.names_delivery("About the form interrogatories you sent", [row])

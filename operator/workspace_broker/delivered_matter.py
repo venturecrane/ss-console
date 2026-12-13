@@ -143,6 +143,20 @@ SENTENCES: dict[str, dict[str, str]] = {
             "The documents for matter {number} are filed in the firm's library matter, not the client matter, in "
             "the firm's house style and ready for attorney review: {drafts}."
         ),
+        # The court's form interrogatories code filled on the firm's own served copy (role "form", 2026-12-13): a
+        # court form, never "in the firm's house style". Beside Word sets, or the whole delivery.
+        "forms": "The form interrogatories are filed beside it, on the firm's own copy of the court's form: {forms}.",
+        "forms_many": (
+            "The form interrogatories are filed beside them, on the firm's own copy of the court's form: {forms}."
+        ),
+        "lead_client_forms": (
+            "The form interrogatories for matter {number} are filed in the client matter, on the firm's own copy "
+            "of the court's form and ready for attorney review: {forms}."
+        ),
+        "lead_library_forms": (
+            "The form interrogatories for matter {number} are filed in the firm's library matter, not the client "
+            "matter, on the firm's own copy of the court's form and ready for attorney review: {forms}."
+        ),
         "notes": "The attorney notes are filed beside it as {notes}.",
         "notes_many": "The attorney notes are filed beside them as {notes}.",
         "attorney": "For the attorney, marked in the draft: {items}.",
@@ -596,16 +610,21 @@ def drafting(row: dict[str, Any]) -> str:
         return _revise_delivered(row, files, delivery)
     where = "client" if _in_client_matter(row) else "library"
     drafts = [f'"{n}"' for n in names(files, "draft")]
+    forms = [f'"{n}"' for n in names(files, "form")]
     notes = [f'"{n}"' for n in names(files, "attorney_notes")]
     many = "_many" if len(drafts) > 1 else ""
+    # A court form counts with the drafts for "it" or "them" (its own sentence: never "house style").
+    beside = "_many" if len(drafts) + len(forms) > 1 else ""
+    if drafts or not forms:
+        lead = first(
+            _s("drafting", f"lead_{where}{many}", number=_number(row), drafts=and_list(drafts) or None),
+            _s("drafting", f"lead_{where}_bare", number=_number(row)),
+        )
+        form_line = _s("drafting", f"forms{many}", forms=and_list(forms) or None)
+    else:
+        lead, form_line = _s("drafting", f"lead_{where}_forms", number=_number(row), forms=and_list(forms)), None
     return compose(
-        paragraph(
-            first(
-                _s("drafting", f"lead_{where}{many}", number=_number(row), drafts=and_list(drafts) or None),
-                _s("drafting", f"lead_{where}_bare", number=_number(row)),
-            ),
-            _s("drafting", f"notes{many}", notes=and_list(notes) or None),
-        ),
+        paragraph(lead, form_line, _s("drafting", f"notes{beside}", notes=and_list(notes) or None)),
         _served_sets(delivery),
         coverage(delivery),
         lines(

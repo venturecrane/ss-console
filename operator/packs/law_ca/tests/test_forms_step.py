@@ -91,9 +91,18 @@ def test_a_job_planned_before_the_form_existed_passes_the_forms_step_untouched()
     [
         ({"name_as_printed": "SAM DRIVER", "kind": "person"}, "person"),  # the planner's, checked on its page
         ({"name_as_printed": "ACME HAULING, INC.", "kind": None}, "company"),
-        ({"name_as_printed": "Beta Example L.L.C.", "kind": None}, "company"),
-        ({"name_as_printed": "COUNTY OF EXAMPLE", "kind": None}, "company"),
+        ({"name_as_printed": "Beta Example, L.L.C.", "kind": None}, "company"),
+        ({"name_as_printed": "Gamma Example, LLP", "kind": None}, "company"),
+        ({"name_as_printed": "Delta Example, P.C.", "kind": None}, "company"),
         ({"name_as_printed": "LEE OTHER", "kind": None}, None),  # never guessed to be a person
+        # People whose names hold a word a looser rule took for a company (bug review of #4611).
+        ({"name_as_printed": "KEVIN NA", "kind": None}, None),
+        ({"name_as_printed": "MICHAEL CO", "kind": None}, None),
+        ({"name_as_printed": "MELISSA BANK", "kind": None}, None),
+        ({"name_as_printed": "JOHN TRUST", "kind": None}, None),
+        ({"name_as_printed": "JOHN DOE, individually and as trustee of the DOE FAMILY TRUST", "kind": None}, None),
+        ({"name_as_printed": "COUNTY OF EXAMPLE", "kind": None}, None),  # not a designator: unknown
+        ({"name_as_printed": "Beta Example L.L.C.", "kind": None}, None),  # no comma closing the name: unknown
         ({"name_as_printed": "ACME INC", "kind": "person"}, "person"),  # the planner's quote wins
     ],
 )
@@ -119,13 +128,15 @@ def _revision(ask: str, deliveries: dict[str, Any]) -> Any:
     return job.run_step("draft", _Ctx(ask, revise=True, reads={"deliveries": deliveries}))
 
 
-def test_a_revision_naming_the_form_or_a_whole_set_reply_to_a_delivery_with_a_form_stops_before_any_run() -> None:
+def test_a_revision_naming_the_form_or_of_a_form_only_delivery_stops_before_any_run() -> None:
     """Where it fires: the revision's draft step, before the delivered documents are read or any run is paid."""
     with_form = {"Form Interrogatories, Set One - SAM DRIVER.pdf": {"delivery": "j1", "role": "form"},
                  "Set 1 - SAM DRIVER.docx": {"delivery": "j1", "role": "draft"}}  # fmt: skip
     held = _revision("In the form rogs, uncheck 17.1 please.", with_form)
     assert isinstance(held, NeedHelp) and held.stop_code == forms_step.REVISE_BY_HAND
-    held = _revision("Please fix the caption on everything you sent.", with_form)  # names no Word set
+    form_only = {"Form Interrogatories, Set One - SAM DRIVER.pdf": {"delivery": "j1", "role": "form"},
+                 "Check before serving.docx": {"delivery": "j1", "role": "attorney_notes"}}  # fmt: skip
+    held = _revision("Please fix the caption.", form_only)  # names no set; all it could mean is the form
     assert isinstance(held, NeedHelp) and held.stop_code == forms_step.REVISE_BY_HAND
     # Not built from: the form named by its number, in a delivery the Doorway says nothing about.
     held = _revision("Change the DISC-001 short title.", {})
@@ -137,7 +148,64 @@ def test_a_revision_naming_a_word_set_goes_on_to_the_word_lane(monkeypatch: pyte
 
     seen: list[str] = []
     monkeypatch.setattr(job_mod.revise_flow, "draft", lambda ctx, kind_dir, exhibits: seen.append("word") or Done({}))
-    with_form = {"Form Interrogatories, Set One - SAM DRIVER.pdf": {"delivery": "j1", "role": "form"}}
+    with_form = {"Form Interrogatories, Set One - SAM DRIVER.pdf": {"delivery": "j1", "role": "form"},
+                 "Set 2 - SAM DRIVER.docx": {"delivery": "j1", "role": "draft"}}  # fmt: skip
     assert _revision("In the RFAs, change request 4 to say Tuesday.", with_form) == Done({})
     assert _revision("Shorten request 2 of the special interrogatories.", {}) == Done({})
-    assert seen == ["word", "word"]
+    # The bug review's case: "fix request 5" about the RFAs, in a delivery that also filed a form.
+    assert _revision("Please fix request 5.", with_form) == Done({})
+    assert seen == ["word", "word", "word"]
+
+
+def test_a_word_set_revision_keeps_every_forms_section_of_the_note() -> None:
+    """The note is carried forward line by line (revise/flow.py ``carry_note``): a change to a Word set's request
+    drops that request's line only, never a form's section."""
+    from packs.law_ca.discovery import companion
+    from packs.law_ca.documents.revise import flow
+    from packs.law_ca.wordxml import read_xml, text_of
+
+    form = "Form Interrogatories, Set One - SAM DRIVER.pdf"
+    findings = [
+        {"file": "Set 1 - SAM DRIVER.docx", "request": "5", "code": "count_short", "rule": None},
+        {"file": form, "request": None, "code": forms_step.BOXES, "rule": None, "detail": "1.1, 2.1."},
+        {"file": form, "request": None, "code": forms_step.FOR_ATTORNEY, "rule": None},
+    ]
+    note = companion.docx(findings, _plugin().JOB.notes, {})
+    carried = flow.carry_note(note, {"Set 1 - SAM DRIVER.docx": {"5"}})
+    assert carried is not None
+    text = text_of(read_xml(carried))
+    assert form in text and "most of your firm's own served sets check" in text and "sign and date" in text
+    assert "fewer requests" not in text
+
+
+# -- a version 4 job past `order` resumes on version 5 (bug review of #4611) ----------------------------------
+
+
+@pytest.mark.parametrize("cursor", ["draft", "check", "file"])
+def test_a_version_4_job_past_order_resumes_on_version_5_at_its_cursor(tmp_path: Path, cursor: str) -> None:
+    """``forms`` is declared ``since = 5``: a job saved on version 4 never ran it and goes on at its cursor.
+    FALSIFIER: drop ``since`` and the runner refuses it, kind_version_incompatible, "never ran ['forms']"."""
+    import json as _json
+
+    from workrunner.core import versions
+    from workrunner.core.registry import Registry
+    from workrunner.core.store import Store
+
+    decl = Registry([KIND.parent]).get("discovery_set").decl  # type: ignore[union-attr]
+    st = Store(tmp_path / "state.db")
+    order = list(decl.order)
+    ran = [s for s in order[: order.index(cursor)] if s != "forms"]
+    st.conn.execute(
+        "INSERT INTO jobs (kind, kind_version, routine_id, inputs_json, inputs_hash, state, cursor_step, max_attempts,"
+        " created_at, updated_at) VALUES ('discovery_set', 4, 'r', ?, 'h', 'queued', ?, 2, 0, 0)",
+        (_json.dumps({"matter": "M-1", "ask": "RFAs to the driver."}), cursor),
+    )
+    for step in ran:
+        st.conn.execute(
+            "INSERT INTO step_results (job_id, step, input_hash, generation, result_json, result_hash, source,"
+            " committed_at) VALUES (1, ?, 'i', 1, '{}', 'r', 'step', 0)",
+            (step,),
+        )
+    assert versions.incompatibility(st.conn, 1, 1, 4, decl) is None
+    # A job saved on version 5 that somehow lacks the step is still refused: ``since`` excuses older jobs only.
+    assert "never ran" in str(versions._unrun_before_cursor(st.conn, 1, decl, 5))

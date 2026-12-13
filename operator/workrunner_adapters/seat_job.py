@@ -410,8 +410,12 @@ def form_arrived(seat: SeatCall, job: dict[str, Any], inputs: Path) -> bool:
     shutil.rmtree(fresh, ignore_errors=True)
     for name in ("base", "examples"):
         (fresh / name).mkdir(parents=True)
-    args = {"kind": job["document_class"], "base_dir": str(fresh / "base"), "examples_dir": str(fresh / "examples"),
-            "forms_dir": str(fresh / form_sets.FOLDER)}  # fmt: skip
+    args: dict[str, Any] = {"kind": job["document_class"], "base_dir": str(fresh / "base"),
+                            "examples_dir": str(fresh / "examples"), "forms_dir": str(fresh / form_sets.FOLDER)}  # fmt: skip
+    try:  # the attorney the job was laid out for: ready means a current copy of that attorney's
+        args["whose"] = json.loads((inputs / WHOSE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
     got = seat("library", args)
     if not got.get("ok") or got.get("forms_ready") is not True:
         shutil.rmtree(fresh, ignore_errors=True)

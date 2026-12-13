@@ -192,6 +192,31 @@ def _counts(text: str) -> dict[str, Bounds]:
     return out
 
 
+#: Words in the same clause just before a mention of the form that say it is not wanted: "but not form rogs",
+#: "no form interrogatories needed", "we already did FROGs", "without the FROGs" (bug review of #4611).
+_FORM_DENIED_BEFORE = re.compile(
+    r"\b(?:not|no|never|without|except|excluding|skip(?:ping)?|minus|don'?t|do\s+not|already(?:\s+\w+){0,2})"
+    r"(?:\s+(?:the|any|a|our|your|new|more|another))*\s*$",
+    re.I,
+)
+#: Words just after it that say the same: "form rogs were already served", "FROGs are not needed".
+_FORM_DENIED_AFTER = re.compile(
+    r"^\s*(?:(?:were|was|are|is|have\s+been|has\s+been|went)\s+)?(?:already\s+)?"
+    r"(?:served|sent|done|propounded|out\b|not\s+needed|aren'?t\s+needed|unnecessary|not\s+necessary)",
+    re.I,
+)
+#: Where a clause starts, for the words before a mention: a sentence or clause mark, or "but".
+_CLAUSE = re.compile(r"[.;:!?\n]|,\s*|\bbut\b", re.I)
+
+
+def _form_denied(text: str, m: re.Match[str]) -> bool:
+    """Whether the words around one mention of the form say it is not wanted (its own clause only)."""
+    before = text[max(0, m.start() - 80) : m.start()]
+    cut = [c.end() for c in _CLAUSE.finditer(before)]
+    clause = before[cut[-1] :] if cut else before
+    return bool(_FORM_DENIED_BEFORE.search(clause) or _FORM_DENIED_AFTER.match(text[m.end() : m.end() + 60]))
+
+
 def _interrogatories(text: str) -> tuple[bool, str]:
     """Whether the words name form interrogatories, and the words with each interrogatories phrase read: a
     phrase that names special interrogatories (or no kind) stands as "special interrogatories", a phrase that
@@ -202,6 +227,8 @@ def _interrogatories(text: str) -> tuple[bool, str]:
         nonlocal form
         mods = (m.group("mods") or "").lower()
         is_form = m.group("compound") is not None or re.search(r"\bform\b", mods) is not None
+        if is_form and _form_denied(text, m):
+            return " "  # the form, said not to be wanted: neither the form nor a set read from its words
         form = form or is_form
         special = m.group("compound") is None and (not mods or "special" in mods)
         return "special interrogatories" if special else " "

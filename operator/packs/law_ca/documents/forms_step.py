@@ -18,16 +18,20 @@ The steps, as kind.toml declares them:
 * ``library`` (unpaid): a request that names the form, when the library holds none of the firm's own served
   sets on the current form, asks the firm one fixed question, ``form_example_needed`` (``library``), and
   nothing is spent. A request for the form alone needs no Word base or example.
-* ``forms`` (code, after ``order``, before ``draft``): one filled PDF per form line, kept with role ``form``;
-  any line the Doorway holds stops the job on that hold's declared stop before anything is drafted. A job with
-  no form line does nothing here (an order planned on an earlier version has none).
+* ``forms`` (code, after ``order``, before ``draft``): one filled PDF per form line, kept with role ``form``.
+  A line the Doorway holds stops the job on that hold's declared stop before anything is drafted only when the
+  firm's own words named the form; a form the default sets brought in ("send discovery") is dropped instead,
+  with a note line saying it was not prepared and why in fixed words, and the Word sets go on (bug review of
+  #4611: a request that never asked for the form must never lose its Word sets to it). A job with no form line
+  does nothing here (an order planned on an earlier version has none).
 * ``draft`` and ``check`` are skipped when every line is a form; otherwise they see the Word lines only.
 * The note, "Check before serving", gets one section per form in the kind's fixed sentences (notes.toml):
   the boxes it checks, as numbers; 17.1's state; the lines left for the attorney; where its set number comes
   from; and that the short title was composed by code.
 
-A revision never changes a filed form: a reply that names form interrogatories, or one that names no Word set
-about a delivery that filed a form (a whole-set reply), stops as ``revise_form_by_hand`` (``revise_stop``).
+A revision never changes a filed form: a reply that names form interrogatories, or any reply to a delivery
+that filed only forms, stops as ``revise_form_by_hand`` (``revise_stop``). Any other reply to a delivery that
+filed forms beside Word sets revises the Word sets as before, and the note keeps every form's section.
 """
 
 from __future__ import annotations
@@ -78,17 +82,19 @@ SET_ONE = "form_set_one"
 SET_NEXT = "form_set_after_earlier"
 SHORT_TITLE = "form_short_title"
 NOT_PREPARED = "form_not_prepared"
+#: A form the default sets brought in and code could not fill: dropped, the line names its party and why.
+NOT_PREPARED_FOR = "form_not_prepared_for"
 NOTE_CODES = (BOXES, SEVENTEEN_ON, SEVENTEEN_NO_RFA, SEVENTEEN_OFF, FOR_ATTORNEY, SET_ONE, SET_NEXT, SHORT_TITLE,
-              NOT_PREPARED)  # fmt: skip
+              NOT_PREPARED, NOT_PREPARED_FOR)  # fmt: skip
 SEVENTEEN = "17.1"
 
-#: The words that make a printed name a business or public body's (a legal-entity designator, or a public
-#: body's own form of name): its answering kind is then "company" when the planner gave none. A person's name
-#: carries none, and is never guessed to be a person from that: an unknown kind is left unknown.
+#: An unambiguous legal-entity designator closing a printed name after a comma ("ACME HAULING, INC.",
+#: "Beta Example, L.L.C."): the answering kind is then "company" when the planner gave none. Nothing else is
+#: read: a word inside a name ("KEVIN NA", "MICHAEL CO", "MELISSA BANK", "JOHN TRUST") or a trustee's
+#: capacity ("JOHN DOE, individually and as trustee of the DOE FAMILY TRUST") says nothing, and a kind not
+#: shown is left unknown, never guessed (bug review of #4611).
 _COMPANY = re.compile(
-    r"\b(?:inc|incorporated|corp|corporation|co|company|llc|l\s?l\s?c|ltd|limited|lp|l\s?p|llp|l\s?l\s?p|pc|p\s?c"
-    r"|plc|pllc|n\s?a|na|lllp|dba|d\s?b\s?a|association|partnership|trust|bank|authority|district|agency"
-    r"|department|county\s+of|city\s+of|state\s+of)\b\.?",
+    r",\s*(?:inc\.?|incorporated|l\.?l\.?c\.?|corp\.?|corporation|company|l\.p\.|l\.?l\.?p\.?|p\.c\.)\s*$",
     re.I,
 )
 
@@ -103,7 +109,7 @@ def answering_kind(party: dict[str, Any]) -> str | None:
     kind = party.get("kind")
     if kind in ("person", "company"):
         return str(kind)
-    name = " ".join(str(party.get("name_as_printed") or "").replace(",", " ").replace(".", " ").split())
+    name = " ".join(str(party.get("name_as_printed") or "").split())
     return "company" if _COMPANY.search(name) else None
 
 
@@ -199,8 +205,25 @@ def _filled(ctx: Ctx, line: planned.Line, got: Any, admissions: bool) -> tuple[d
     return doc, _notes(name, got, admissions)
 
 
-def step(ctx: Ctx) -> Outcome:
-    """One filled form per form line, or the first line's hold; nothing for a job with no form line."""
+def _named(ctx: Ctx) -> bool:
+    """Whether the firm's own words named the form, as the index recorded it; an index that recorded nothing
+    (planned before the record existed) counts as named, so such a form still holds rather than vanishing."""
+    try:
+        index = ctx.result_of(planned.INDEX)
+    except Exception:  # noqa: BLE001 - no index result: treated as named, the stricter ending
+        return True
+    return not (isinstance(index, dict) and index.get(planned.FORM_NAMED_KEY) is False)
+
+
+def why_words(kind_dir: Path) -> dict[str, str]:
+    """Each hold's reason in the kind's fixed words (notes.toml [form_hold]), for the note."""
+    raw = tomllib.loads((kind_dir / "notes.toml").read_text(encoding="utf-8"))
+    return {str(k): str(v) for k, v in raw.get("form_hold", {}).items()}
+
+
+def step(ctx: Ctx, kind_dir: Path | None = None) -> Outcome:
+    """One filled form per form line; a line that cannot be filled holds the job when the firm named the form,
+    and is dropped with a note line when the default sets brought it in; nothing for a job with no form line."""
     if _revising(ctx):
         return Done({"skipped": "revision", "documents": [], "notes": []})
     lines = planned.form_lines(planned.of(ctx))
@@ -212,10 +235,16 @@ def step(ctx: Ctx) -> Outcome:
     by_n = {r.get("n"): r for r in (answer or {}).get("lines") or [] if isinstance(r, dict)}
     docs: list[dict[str, Any]] = []
     notes: list[dict[str, Any]] = []
+    named = _named(ctx)
+    words = why_words(kind_dir) if kind_dir is not None else {}
     for line in lines:
         got = _filled(ctx, line, by_n.get(line.n), line.party in query["admissions_to"])
         if isinstance(got, NeedHelp):
-            return got
+            if named:
+                return got
+            why = words.get(got.stop_code) or words.get(UNUSABLE, "")
+            notes.append(_note(None, NOT_PREPARED_FOR, f"{line.party}: {why}"))
+            continue
         docs.append(got[0])
         notes += got[1]
     return Done({"documents": docs, "notes": notes})
@@ -247,13 +276,15 @@ def lead(kind_dir: Path) -> str:
 
 def revise_stop(ctx: Ctx, deliveries: dict[str, dict[str, str]]) -> NeedHelp | None:
     """The stop for a revision that would change a filed form: its words name form interrogatories, or the
-    delivery filed a form and the words name no Word set (a reply about the whole delivery). ``deliveries``:
-    each delivered file's role by name (documents/revise/exhibits.py ``deliveries``)."""
+    delivery it revises filed forms and no Word set. Any other reply ("fix request 5", about a Word set of a
+    delivery that also filed a form) revises as before. ``deliveries``: each delivered file's role by name
+    (documents/revise/exhibits.py ``deliveries``)."""
     asked = propounded.read(matters.new_text(str(ctx.inputs().get("ask") or "")))
     if asked.form:
         return NeedHelp(REVISE_BY_HAND, tried="the revision names form interrogatories")
-    if any(v.get("role") == ROLE for v in deliveries.values()) and not asked.named:
-        return NeedHelp(REVISE_BY_HAND, tried="the revision names no Word set, and the delivery filed a form")
+    roles = {str(v.get("role") or "") for v in deliveries.values()}
+    if ROLE in roles and "draft" not in roles:
+        return NeedHelp(REVISE_BY_HAND, tried="the delivery filed only form interrogatories")
     return None
 
 
@@ -269,6 +300,7 @@ __all__ = [
     "TARGET",
     "UNUSABLE",
     "answering_kind",
+    "why_words",
     "form_only",
     "lead",
     "library",

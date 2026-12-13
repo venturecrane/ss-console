@@ -224,6 +224,8 @@ id = "forms"
 mode = "code"
 reads = ["matter", "ask", "revise"]
 after = ["library", "order_index", "order"]
+# Added in version 5: a version 4 job past `order` goes on without it (it has no form line to fill).
+since = 5
 timeout_s = 900
 
 [[step]]
