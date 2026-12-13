@@ -14,9 +14,8 @@ PDF or a hold:
    responsible attorney (``caption``);
 4. the fill, on the blank derived at run time from that same firm copy
    (``firm_blank``), with the file's /ID kept so the same inputs give the same
-   bytes on every run (``form_fill.fill(no_new_id=True)``), marked as the
-   Operator's own in its properties (``operator_made``: never stocked as the
-   firm's);
+   bytes on every run (``form_fill.fill(no_new_id=True)``), and no mark of
+   ours anywhere in its properties (a firm's document is the firm's);
 5. the gate (``form_gate.check``): both reads and the control must say ``ok``,
    else the line holds as ``form_fill_mismatch``.
 
@@ -27,7 +26,6 @@ value of the client's (``Hold.why``).
 from __future__ import annotations
 
 import hashlib
-import re
 from dataclasses import dataclass
 from typing import Sequence
 
@@ -39,9 +37,6 @@ MISMATCH = form_gate.MISMATCH
 #: No stocked copy on the revision the filler fills (Rev. January 1, 2024): an
 #: earlier revision's copy is evidence for the boxes only, never a blank.
 NO_CURRENT_COPY = "form_current_copy_missing"
-#: What the Operator writes in the properties of every set it fills.
-OPERATOR_CREATOR = "SMD Operator"
-_OPERATOR = re.compile(r"(?i)\bSMD\b|\boperator\b")
 
 
 @dataclass(frozen=True)
@@ -67,14 +62,16 @@ class Filled:
     boxes: tuple[str, ...]
 
 
-def operator_made(pdf: bytes) -> bool:
-    """The file's properties name the Operator (or SMD) as its maker."""
+def marked_as_ours(pdf: bytes) -> bool:
+    """The file's properties carry a mark of ours (``form_fill.marks_in_properties``,
+    by ``records_contract.file_marks``): a file we made before marks were scrubbed,
+    or one a writer of ours marked. A set the Operator fills now carries none, so
+    whether a copy was the Operator's is decided by where it came from, not here."""
     try:
         with form_fill.open_pdf(pdf) as doc:
-            meta = doc.metadata or {}
+            return bool(form_fill.marks_in_properties(doc))
     except Exception:  # noqa: BLE001 - an unreadable file is not proven ours; other checks refuse it
         return False
-    return any(_OPERATOR.search(str(meta.get(k) or "")) for k in ("creator", "producer", "author"))
 
 
 def file_name(set_number: int, party: str) -> str:
@@ -113,7 +110,7 @@ def fill_one(line: PlanLine, stocked: Sequence[Stocked], matter: MatterInputs) -
         derived = firm_blank.derive(source.pdf, cur)
         spec = disc001.spec(cur).with_blank(derived.layout)
         planned = form_fill.plan(spec, derived.layout.sha256, values, boxes.boxes)
-        pdf = form_fill.fill(derived.blank, spec, values, boxes.boxes, no_new_id=True, creator=OPERATOR_CREATOR)
+        pdf = form_fill.fill(derived.blank, spec, values, boxes.boxes, no_new_id=True)
     except (firm_blank.FirmBlankError, form_fill.FillError):
         return Hold(MISMATCH)
     if not form_gate.check(pdf, spec, planned).ok:
@@ -129,7 +126,6 @@ def fill_sets(plan_lines: Sequence[PlanLine], stocked: Sequence[Stocked], matter
 __all__ = [
     "MISMATCH",
     "NO_CURRENT_COPY",
-    "OPERATOR_CREATOR",
     "Filled",
     "MatterInputs",
     "PlanLine",
@@ -137,5 +133,5 @@ __all__ = [
     "file_name",
     "fill_one",
     "fill_sets",
-    "operator_made",
+    "marked_as_ours",
 ]

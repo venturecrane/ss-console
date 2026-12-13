@@ -299,7 +299,7 @@ def test_each_line_is_filled_gated_and_named(stocked: list[Stocked]) -> None:
     assert form_gate.check(
         a.pdf, spec, pf.Planned(d.layout.sha256, {k: v for k, v in read.values.items() if v}, a.boxes)
     ).ok
-    assert propound.operator_made(a.pdf) and not propound.operator_made(stocked[0].pdf)
+    assert not propound.marked_as_ours(a.pdf)
 
 
 def test_the_same_inputs_give_the_same_bytes(stocked: list[Stocked]) -> None:
@@ -326,6 +326,58 @@ def test_a_hold_names_codes_and_boxes_never_a_value(stocked: list[Stocked]) -> N
     assert isinstance(h, Hold) and h.code == pattern.UNSETTLED
     assert "SAM" not in h.why()
     assert h.why().startswith("form_pattern_unsettled: box 2.1, box 2.2, box 2.3,") and h.why().endswith("box 3.7")
+
+
+# -- no mark of ours in the file's properties ------------------------------------------
+
+
+def _with_properties(pdf: bytes, info: dict[str, str], xmp: str | None = None) -> bytes:
+    doc = pymupdf.open(stream=pdf, filetype="pdf")
+    doc.set_metadata(info)
+    if xmp is not None:
+        doc.set_xml_metadata(xmp)
+    return bytes(doc.tobytes())
+
+
+XMP = (
+    '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+    '<rdf:Description xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/">'
+    "<xmp:CreatorTool>{tool}</xmp:CreatorTool><pdf:Producer>{producer}</pdf:Producer>"
+    "</rdf:Description></rdf:RDF></x:xmpmeta>"
+)
+
+
+def test_a_filled_set_carries_no_mark_of_ours_and_keeps_the_firms_properties(blank: bytes) -> None:
+    import dataclasses
+
+    from records_contract.file_marks import property_marks
+
+    cat = catalog.load()
+    d = firm_blank.derive(blank, cat)
+    planted = _with_properties(
+        d.blank,
+        {"creator": "SMD Operator", "producer": "Sample Office Suite 7", "author": "smdurgan"},
+        XMP.format(tool="python-docx", producer="Sample Office Suite 7"),
+    )
+    lay = dataclasses.replace(d.layout, sha256=pf.sha256(planted))
+    spec = disc001.spec(cat).with_blank(lay)
+    with pf.open_pdf(planted) as doc:
+        assert pf.marks_in_properties(doc)  # the falsifier: the planted blank does carry marks
+    out = pf.fill(planted, spec, {"case_number": "XX-0003"}, PERSON, no_new_id=True)
+    with pf.open_pdf(out) as doc:
+        meta, xmp = doc.metadata, doc.get_xml_metadata()
+        assert pf.marks_in_properties(doc) == []
+    assert not any(property_marks(str(v or "")) for v in meta.values())
+    assert "python-docx" not in xmp and "SMD" not in xmp and "smdurgan" not in str(meta)
+    assert meta["producer"] == "Sample Office Suite 7" and "Sample Office Suite 7" in xmp  # the firm's own, kept
+
+
+def test_a_set_the_operator_fills_reads_as_unmarked(stocked: list[Stocked]) -> None:
+    (a,) = propound.fill_sets([propound.PlanLine("SAM DRIVER", "person")], stocked, _matter())
+    assert isinstance(a, propound.Filled)
+    with pf.open_pdf(a.pdf) as doc:
+        assert pf.marks_in_properties(doc) == [] and not (doc.get_xml_metadata() or "").strip()
+        assert not any(str(v or "").strip() for k, v in doc.metadata.items() if k not in ("format", "encryption"))
 
 
 # -- the stock tool --------------------------------------------------------------------
@@ -385,7 +437,7 @@ def test_the_stock_tool_refuses_and_writes_nothing(
 
     pdf = stocked[0].pdf
     if case == "operator":
-        (pdf,) = [f.pdf for f in propound.fill_sets([propound.PlanLine("SAM DRIVER", "person")], stocked, _matter())]  # type: ignore[union-attr]
+        pdf = _with_properties(stocked[0].pdf, {"creator": "SMD Operator"})  # a set of ours, marked as we once did
     if case == "flat":
         pdf = _pages(["a letter, not the form"])
     out = tmp_path / "dir"
