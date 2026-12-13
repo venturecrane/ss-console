@@ -271,6 +271,16 @@ revoked for the work runner in `lane-proofs.yaml`.
   (`jobs/negotiation/decide.py`), enters it and emails the firm. A declared
   stop (a read that did not finish) ends the slot failed on the seat and its
   claim held, mailed once; the next slot reads the same documents again.
+  A slot whose plan read fails is never given back to wait (a waiting slot
+  refuses every later one, "already underway"): its seat row ends failed.
+  A plan read that only timed out ends `next_slot:plan_timeout_expired`,
+  done and not mailed; the claim is held only when the lane's last three
+  slots all ended that way (`ops-finisher-claim`, counted from the claim
+  records). A refused plan read ends with its fixed reason,
+  `could_not_plan_refused:<code>` (`bad_by`, `no_lane`, `no_job`,
+  `not_waiting`, `no_envelope`, `refused`), held and mailed. Any other job
+  whose read of the seat timed out with nothing changed ends `continue:`
+  and is offered again, held on the third time running.
 - **The hold-and-check.** Run
   `python -m workrunner_adapters.seat_job --dry --negotiation --held --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
   It first reads the held set as ids alone (`plan_by_workspace --held
@@ -293,9 +303,13 @@ revoked for the work runner in `lane-proofs.yaml`.
   deciding in its dry run. Use it to exercise the kind's own steps at $0 on
   documents you name.
 - **Seat commands are bounded on the seat.** Every root command the workspace
-  sends runs under the seat's own `timeout`, 30 seconds shorter than the
-  workspace's wait (`seat_errors.seat_command`), so a read the workspace gives
-  up on is stopped on the seat too and never left running there.
+  sends under a wait runs under the Machine's own `timeout`, stopped a tenth
+  of the wait (at most 30 seconds) before the wait ends
+  (`runners/jobs/jobs/seat_bound.py`, the one rule; `seat-probe.sh` applies
+  the `SMD_SEAT_TIMEOUT` its caller names, and the shell callers use
+  `bin/lib/fly-transport.sh seat_bound_words`), so a read the workspace gives
+  up on is stopped on the seat too and never left running there. A probe run
+  by hand, with no wait, is unbounded.
 
 ## The work runner's hand-over rows
 

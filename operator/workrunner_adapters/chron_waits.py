@@ -27,6 +27,7 @@ from workrunner.core import signals, store
 from workrunner.standins.clock import SystemClock
 from workrunner_adapters import chron_records, seat_job
 from workrunner_adapters.seat_home import write_whole
+from workrunner_adapters.sitting_end import read_ending
 
 if TYPE_CHECKING:
     from workrunner_adapters.seat_chron_job import Sitting
@@ -244,10 +245,10 @@ def allowance_gate(s: Sitting) -> str | None:
          "cap_usd": s.env.get("cap_usd")},
     )  # fmt: skip
     if not facts.get("ok"):
-        return f"facts_{facts.get('error')}"
+        return read_ending("facts", facts.get("error"))
     approved = s.seat("chron_approved", {"job": s.job_id})
     if not approved.get("ok"):
-        return f"approved_{approved.get('error')}"
+        return read_ending("approved", approved.get("error"))
     s.facts["limits"] = facts["limits"]
     s.facts["approved_pages"] = int(approved["approved_pages"])
     room = max(int(facts["limits"]["pages_left"]), 0) + int(approved["approved_pages"])

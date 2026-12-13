@@ -92,6 +92,7 @@ from workrunner_adapters.sitting_end import deferred_ending, marker
 from workrunner_adapters.seat_doorway import SeatDoorway as SeatDoorway
 from workrunner_adapters.seat_home import keep_as_delivered, note_not_read, second_rounds, write_whole
 from workrunner_adapters.seat_revise import KEPT, lay_out_delivered
+from workrunner_adapters.sitting_end import read_ending
 
 PACK_KINDS = Path(__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
 #: The seat's document class -> the pack's kind that does it. A class whose kind the pack does not
@@ -508,7 +509,7 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
     if lane_end is not None:
         return lane_end
     if not got.get("ok"):
-        return f"envelope_{got.get('error')}"
+        return read_ending("envelope", got.get("error"))
     job = got["job"]
     if job.get("job_id") != job_id:
         return "envelope_mismatch"

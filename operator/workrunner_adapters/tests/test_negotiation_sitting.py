@@ -512,3 +512,52 @@ def test_the_capped_rehearsal_refuses_no_files_and_more_than_one_slot(files: str
 
     with pytest.raises(SystemExit):
         negotiation_check.given_slots(files.split(","))
+
+
+# -- a plan read that fails: the slot never stays waiting (it would refuse every later slot) ---------------------
+
+
+class PlanFails(Seat):
+    """A seat whose plan read answers ``error`` (as seat_negotiation ``op_negotiation_plan`` does)."""
+
+    def __init__(self, error: str) -> None:
+        super().__init__()
+        self.error = error
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "negotiation_plan":
+            self.calls.append((op, args))
+            return {"ok": False, "error": self.error}
+        return super().__call__(op, args)
+
+
+def test_a_plan_read_that_timed_out_ends_the_slot_failed_and_the_next_slot_reads_again(tmp_path: Path) -> None:
+    """2026-12-13: the plan read past the 900 s seat-call wait gave the slot back to wait and held its claim
+    for SMD; a waiting slot refuses every later slot ("already underway"), so the watch stopped until a
+    person stepped in. Now the slot's row ends failed with the read's code, nothing read or entered, and the
+    claim ends ``next_slot:`` (done: bin/ops-finisher-claim holds it only on the third slot running)."""
+    seat = PlanFails("timeout_expired")
+    end = _run(tmp_path, seat, Readers({r: {} for r in (1, 2, 3)}))
+    assert end == "next_slot:plan_timeout_expired"
+    assert [(a["job"], a["code"]) for op, a in seat.calls if op == "negotiation_end"] == [(JOB, "plan_timeout_expired")]
+    assert "negotiation_release" not in seat.ops() and "negotiation_enter" not in seat.ops()
+
+
+@pytest.mark.parametrize("code", ["no_envelope", "not_waiting", "no_job", "no_lane", "bad_by", "refused"])
+def test_a_refused_plan_read_ends_the_slot_failed_with_its_fixed_code_and_is_held(tmp_path: Path, code: str) -> None:
+    """A refusal is the seat saying no, not a wait: the claim is held for SMD with the refusal's fixed code
+    (never ``plan_plan_exit_2``), and the slot's row ends failed so the lane's next slot is not refused."""
+    seat = PlanFails(f"refused:{code}")
+    end = _run(tmp_path, seat, Readers({r: {} for r in (1, 2, 3)}))
+    assert end == f"could_not_plan_refused:{code}" and "exit" not in end
+    assert [a["code"] for op, a in seat.calls if op == "negotiation_end"] == [f"plan_refused_{code}"]
+    assert "negotiation_release" not in seat.ops()
+
+
+def test_a_read_that_only_timed_out_is_a_wait_and_any_other_failure_keeps_its_code() -> None:
+    from workrunner_adapters import sitting
+
+    assert sitting.read_ending("envelope", "timeout_expired") == "continue:envelope_timeout_expired"
+    assert sitting.read_ending("facts", "timeout_expired") == "continue:facts_timeout_expired"
+    assert sitting.read_ending("plan", "refused:no_envelope") == "plan_refused:no_envelope"
+    assert sitting.read_ending("listing", "seat_unreachable:no_answer") == "listing_seat_unreachable:no_answer"

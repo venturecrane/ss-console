@@ -85,7 +85,7 @@ from workrunner_adapters.seat_chron import CHRON_READS, ChronOps
 from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
 from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
 from workrunner_adapters.seat_errors import error_code as error_code
-from workrunner_adapters.seat_errors import raise_if_timed_out, seat_command
+from workrunner_adapters.seat_errors import probe_env, raise_if_timed_out, seat_command
 from workrunner_adapters.seat_errors import shown_name, why_not_read
 from workrunner_adapters.seat_errors import transient as transient
 from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
@@ -422,15 +422,17 @@ class RealSeat(
         return {"ok": sha is not None, "sha256": sha, "folder_id": meta["folder_id"], "name": meta["name"]}
 
     def _connector(self, script: str, *args: str) -> dict[str, Any]:
-        """One connector script on the seat as the hermes user, through seat-probe.sh (it names the writer)."""
+        """One connector script on the seat as the hermes user, through seat-probe.sh (it names the writer),
+        bounded on the seat (``probe_env``: the probe runs it under ``timeout``)."""
         code = f"import sys;sys.argv=['seat',{','.join(json.dumps(a) for a in args)}];exec({script!r})"
         done = subprocess.run(  # noqa: S603 - argv is the checkout's seat-probe.sh, the slug and a fixed script; no shell
             [str(self.probe), self.slug, CONNECTOR_PYTHON, "-c", code],
             capture_output=True,
             timeout=TIMEOUT_S,
-            env={**os.environ, "SMD_ACTOR": BY},
+            env={**os.environ, "SMD_ACTOR": BY, **probe_env(TIMEOUT_S)},
             check=False,
         )
+        raise_if_timed_out(done, TIMEOUT_S)
         return self._payload(done.stdout)
 
     def _remote_sha(self, matter_id: str, file_id: str) -> str | None:

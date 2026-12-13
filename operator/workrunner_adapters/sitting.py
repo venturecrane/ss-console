@@ -36,6 +36,8 @@ from workrunner.core.registry import Registry
 from workrunner.core.runner import Runner
 from workrunner.standins.clock import SystemClock
 from workrunner_adapters import seat_job, sitting_end
+from workrunner_adapters.sitting_end import NEXT_SLOT as NEXT_SLOT
+from workrunner_adapters.sitting_end import read_ending as read_ending
 from workrunner_adapters.seat_calls import SeatCall
 
 #: The drain is asked this long before the claim's wall (seat_job WALL_S, counted from this process's start).
@@ -208,7 +210,9 @@ def not_laid_out(s: Sitting, why: str) -> str:
     if not s.worked() and not int(s.facts.get("approved_pages") or 0):
         s.seat(f"{s.lane}_release", {"job": s.job_id})
         return why
-    return why if why == "no_space" else f"continue:{as_marker(why)}"
+    if why == "no_space" or why.startswith("continue:"):  # a timed-out read is already a continue (read_ending)
+        return why
+    return f"continue:{as_marker(why)}"
 
 
 def after(s: Sitting, end: str) -> str:

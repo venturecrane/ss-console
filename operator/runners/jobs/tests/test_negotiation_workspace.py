@@ -517,6 +517,107 @@ def test_a_slot_reads_at_most_twenty_documents_whatever_its_backlog_and_its_retr
     assert sorted(fetched) == sorted(plan["planned"])
 
 
+# ---- the plan read's command line and its refusals, end to end -------------------------------------
+
+
+def _workspace_argv(**kw):
+    """The argv each workspace path sends the seat (workrunner_adapters/seat_negotiation.py ``plan_argv``),
+    after ``<python> -m jobs.negotiation.plan_by_workspace``."""
+    from workrunner_adapters.seat_negotiation import plan_argv
+
+    argv = plan_argv({"JOBS_PYTHON": "/py"}, **kw)
+    assert argv[:3] == ["/py", "-m", "jobs.negotiation.plan_by_workspace"]
+    return argv[3:]
+
+
+@pytest.mark.parametrize(
+    "kw, want",
+    [
+        ({"job": "01HZZZZZZZZZZZZZZZZZZZNEGO"}, ("job", "01HZZZZZZZZZZZZZZZZZZZNEGO")),  # Monday's slot
+        ({"job": "x", "files": ["f1", "f2"]}, ("files", ["f1", "f2"])),  # the capped rehearsal's slot
+        ({"job": "x", "held": True}, ("ids", None)),  # the hold-and-check's held index
+    ],
+)
+def test_every_argv_the_workspace_sends_is_accepted_by_the_seats_parser(monkeypatch, kw, want):
+    """The seat's own parser (``plan_by_workspace.main``) on the exact argv each workspace path builds: none
+    is an argparse refusal (exit 2 with a usage line), each reaches the read it names."""
+    seen = []
+    monkeypatch.setattr(pbw.workspace_take, "daemon_env", lambda b: None)
+    monkeypatch.setattr(pbw, "build", lambda: "lane")
+    monkeypatch.setattr(pbw.workspace_plan, "run", lambda lane, job, r, by: seen.append(("job", job, by)) or 0)
+    monkeypatch.setattr(pbw, "run_given", lambda lane, ids, by: seen.append(("files", ids, by)) or 0)
+    monkeypatch.setattr(pbw, "run_ids", lambda lane, by: seen.append(("ids", None, by)) or 0)
+    assert pbw.main(_workspace_argv(**kw)) == 0
+    assert seen == [(*want, "workrunner")]
+
+
+def _refusal(seat, capsys, job, by="workrunner", lane="seat"):
+    """The seat's plan read as Monday's slot sends it, its one line, and what the workspace makes of it."""
+    import subprocess
+
+    from workrunner_adapters import seat_negotiation, sitting
+
+    code = pbw.workspace_plan.run(seat.lane if lane == "seat" else None, job, pbw.READER, by=by)
+    line = capsys.readouterr().out.strip().splitlines()[-1]
+    out = json.loads(line)
+
+    class Ops(seat_negotiation.NegotiationOps):
+        layout = {"JOBS_PYTHON": "/py"}
+
+        def _root(self, argv, stdin=b""):
+            return subprocess.CompletedProcess(argv, code, (line + "\n").encode(), b"")
+
+    got = Ops().op_negotiation_plan(job)
+    return code, out, got, sitting.read_ending("plan", got["error"])
+
+
+def test_each_plan_refusal_reaches_the_ending_as_its_fixed_code(tmp_path, monkeypatch, capsys):
+    seat = _seeded(tmp_path, monkeypatch)
+    waiting = seat.submit()
+    cases = {
+        "bad_by": _refusal(seat, capsys, waiting, by="someone"),
+        "no_lane": _refusal(seat, capsys, waiting, lane=None),
+    }
+    cases["no_job"] = _refusal(seat, capsys, "01HZZZZZZZZZZZZZZZZZZNOJOB")
+    (seat.queue / f"{waiting}.json").rename(seat.tmp / "set-aside.json")  # waiting, its queue envelope gone
+    cases["no_envelope"] = _refusal(seat, capsys, waiting)
+    (seat.tmp / "set-aside.json").rename(seat.queue / f"{waiting}.json")
+    seat.take(waiting)
+    wj.end(seat.lane, waiting, by="workrunner", code="no_capacity")
+    cases["not_waiting"] = _refusal(seat, capsys, waiting)  # ended: what a replay of a past slot meets
+    for code, (rc, out, got, ending) in cases.items():
+        assert rc == 2 and out["code"] == code, (code, out)
+        assert got == {"ok": False, "error": f"refused:{code}"}
+        assert ending == f"plan_refused:{code}" and "exit" not in ending
+
+
+def test_a_seat_released_before_refusal_codes_still_gives_the_fixed_code(monkeypatch):
+    """The seat on the firm's workspace today prints its refusal's words and no code; each is named by the
+    seat's own fixed words, and the words never reach the ending."""
+    from workrunner_adapters.seat_take import refusal_code
+
+    old = {
+        "bad_by": "only the work runner reads this way (--by workrunner)",
+        "no_lane": "this seat runs no negotiation lane",
+        "no_job": "there is no negotiation job 01HZZZ",
+        "not_waiting": "job 01HZZZ is delivered; only a waiting job or one the workspace runs is checked",
+        "no_envelope": "job 01HZZZ has no envelope on this seat",
+        "refused": "the run names no firm mail domain",
+    }
+    assert {c: refusal_code({"ok": False, "refused": w}) for c, w in old.items()} == {c: c for c in old}
+
+
+def test_a_taken_slot_keeps_its_envelope_for_the_plan(tmp_path, monkeypatch, capsys):
+    """Monday's slot is taken before its plan is read (lane_sitting ``run_lane_job``: take, then lay_out); the
+    take keeps the envelope in the job's own folder and a copy in the queue, so the plan read finds it."""
+    seat = _seeded(tmp_path, monkeypatch)
+    _one_offer(seat)
+    job = seat.submit()
+    seat.take(job)
+    assert pbw.workspace_take.envelope(seat.lane, job)
+    assert seat.plan(job, capsys)["planned"] == ["f1"]
+
+
 def test_a_scans_text_is_each_kept_transcription_of_every_scanned_page(tmp_path, monkeypatch):
     """The seat transcribes nothing: a scan's texts are the ways its every scanned page is already kept
     (the store of paid page text). A way missing a page is not a transcription of the document."""

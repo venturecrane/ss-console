@@ -28,8 +28,19 @@ import subprocess
 from typing import Any
 
 from workrunner_adapters.seat_errors import SeatUnreachable
-from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, take_argv, written_answer
+from workrunner_adapters.seat_take import (
+    DONE,
+    TAKE_VERBS,
+    Lane,
+    TakeOps,
+    answer_of,
+    refusal_code,
+    take_argv,
+    written_answer,
+)
 
+#: plan_by_workspace's exit when a read of the seat failed for now (runners/jobs/jobs/workspace_plan.py).
+RETRY = 3
 #: The ledger's stage column keeps 40 characters (workspace_broker/negotiation_ledger.py).
 MARKER_MOST = 40
 NEGOTIATION = Lane(
@@ -94,12 +105,14 @@ class NegotiationOps(TakeOps):
         return self.lane_end(NEGOTIATION, job, code, cents)
 
     def op_negotiation_plan(self, job: str, files: list[str] | None = None, held: bool = False) -> dict[str, Any]:
+        """The plan; a refusal as ``refused:<code>`` (seat_take ``refusal_code``), never an exit number; a
+        read the seat could not make now (exit 3, ``retry``) asked again like a dropped connection."""
         done = self._root(plan_argv(self.layout, job, files, held))  # type: ignore[attr-defined]
         got = answer_of(done)
-        if done.returncode != DONE or not got:
-            if not got:
-                raise SeatUnreachable("no negotiation plan from the seat")
-            return {"ok": False, "error": str(got.get("error") or f"plan_exit_{done.returncode}")}
+        if not got or done.returncode == RETRY or got.get("retry"):
+            raise SeatUnreachable("no negotiation plan from the seat now")
+        if done.returncode != DONE or "refused" in got:
+            return {"ok": False, "error": f"refused:{refusal_code(got)}"}
         return {**got, "ok": bool(got.get("ok", True))}
 
     def op_negotiation_enter(

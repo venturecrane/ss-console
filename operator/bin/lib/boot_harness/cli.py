@@ -25,7 +25,7 @@ from typing import Any
 
 import yaml
 
-from bin.lib import seat_purpose
+from bin.lib import seat_bound, seat_purpose
 from bin.lib.boot_harness import fixture, judge
 from bin.lib.boot_harness.stream import ANSI, LogStream, machine_lines
 from bin.lib.fleet.build import dockerfile_arg
@@ -195,8 +195,9 @@ def masked(argv: list[str], dummy: dict[str, str]) -> str:
     return text
 
 
-def _ssh(app: str, machine: str, command: str) -> list[str]:
-    return ["fly", "ssh", "console", "-a", app, "--machine", machine, "-C", command]
+def _ssh(app: str, machine: str, command: str, wait: float) -> list[str]:
+    """The command on the Machine, stopped there before the caller's ``wait`` ends (bin/lib/seat_bound.py)."""
+    return ["fly", "ssh", "console", "-a", app, "--machine", machine, "-C", seat_bound.bounded(command, wait)]
 
 
 def _machine_id(text: str) -> str | None:
@@ -218,7 +219,7 @@ def wait_ready(runner: Runner, app: str, machine: str, budget: float) -> tuple[f
             return None, False
         try:
             res = runner.run(
-                _ssh(app, machine, "/opt/hermes/.venv/bin/python3 -I /harness/collect.py --ready"), timeout=90
+                _ssh(app, machine, "/opt/hermes/.venv/bin/python3 -I /harness/collect.py --ready", 90), timeout=90
             )
             if res.rc == 0:
                 return time.time() - start, True
@@ -248,7 +249,7 @@ def start_postmortem_boot(runner: Runner, app: str, machine: str, volume: bool =
         time.sleep(5)
     command = (VOLUME_PRELUDE if volume else "") + POSTMORTEM_START
     b64 = base64.b64encode(command.encode("utf-8")).decode("ascii")
-    res = runner.run(_ssh(app, machine, f'bash -c "echo {b64} | base64 -d | bash"'), timeout=120)
+    res = runner.run(_ssh(app, machine, f'bash -c "echo {b64} | base64 -d | bash"', 120), timeout=120)
     if not res.ok:
         raise ToolingError(f"could not start the entrypoint on the held Machine: {res.text[-300:]}")
 
@@ -258,7 +259,7 @@ def collect(runner: Runner, app: str, machine: str, booted: bool = True) -> dict
     waits = "900 180" if booted else "20 20"
     try:
         res = runner.run(
-            _ssh(app, machine, f"/opt/hermes/.venv/bin/python3 -I /harness/collect.py {waits}"), timeout=1500
+            _ssh(app, machine, f"/opt/hermes/.venv/bin/python3 -I /harness/collect.py {waits}", 1500), timeout=1500
         )
     except ToolingError:
         return None

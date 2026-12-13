@@ -16,10 +16,11 @@ from typing import Any
 
 import pytest
 
+from jobs.seat_bound import timeout_words
+
 from workrunner_adapters import seat_calls, seat_errors, seat_litigation
 
 REPO = Path(__file__).resolve().parents[3]
-ADAPTERS = Path(__file__).resolve().parents[1]
 
 
 def _seat() -> seat_calls.RealSeat:
@@ -82,22 +83,101 @@ def test_the_litigation_text_store_keeps_its_own_longer_bound(monkeypatch: Any, 
     assert int(words[5]) + seat_errors.KILL_AFTER_S < local and int(words[5]) > seat_calls.TIMEOUT_S
 
 
-@pytest.mark.parametrize("local", [5, seat_errors.SEAT_MARGIN_S + seat_errors.KILL_AFTER_S])
-def test_a_wait_too_short_to_leave_the_seat_its_margin_is_refused(local: int) -> None:
+@pytest.mark.parametrize("wait", [2, 10, 90, 120, 300, 600, 900, 1500, 3600])
+def test_every_wait_has_the_command_stopped_and_killed_by_the_time_it_ends(wait: int) -> None:
+    """The waits the callers use today, and the test-sized ones: the seat's stop plus its kill grace never
+    passes the wait, so the seat always acts first."""
+    _timeout, kill, bound = seat_errors.seat_command(["true"], wait).split()[3:6]
+    assert 1 <= int(bound) and int(bound) + int(kill.removeprefix("--kill-after=")) <= wait
+
+
+@pytest.mark.parametrize("wait", [0, 1])
+def test_a_wait_too_short_to_run_anything_is_refused(wait: int) -> None:
     with pytest.raises(ValueError):
-        seat_errors.seat_command(["true"], local)
+        seat_errors.seat_command(["true"], wait)
 
 
-def test_every_fly_ssh_command_in_the_adapters_goes_through_the_seats_bound() -> None:
-    """A class guard, not the one call: any adapter that opens ``fly ssh console -C`` builds its command with
-    ``seat_command``, so a new op cannot leave a seat process running after the workspace gives up."""
-    missing = []
-    for path in sorted(ADAPTERS.glob("*.py")):
-        text = path.read_text(encoding="utf-8")
-        for m in re.finditer(r'"ssh",\s*"console"', text):
-            call = text[m.start() : m.start() + 400]
-            body = text[: m.start()]
-            near = body[body.rfind("\n    def ") :]  # the function this call is made in
-            if "seat_command(" not in near and "seat_command(" not in call:
-                missing.append(path.name)
+OPERATOR = Path(__file__).resolve().parents[2]
+#: A ``fly ssh console`` call that opens a command on a Machine: an argv in Python, a command line in shell
+#: (comment lines aside).
+PY_SSH = re.compile(r'"ssh",\s*"console"')
+SH_SSH = re.compile(r"^(?!\s*#).*\bfly ssh console\b.*(?:-C|--command)\b", re.M)
+#: A local wait: Python's ``timeout=``, a shell's ``with_timeout`` or ``timeout <n>``.
+PY_WAIT = re.compile(r"\btimeout\s*=")
+SH_WAIT = re.compile(r"^(?!\s*#).*(?:\bwith_timeout\b|\btimeout\s+[0-9$])", re.M)
+#: The one rule, as each kind of caller reaches it.
+BOUND = re.compile(r"\bseat_bound\b|\bseat_command\(|\bSMD_SEAT_TIMEOUT\b|\bseat_bound_words\b")
+#: A Python call of seat-probe.sh under a local wait, and the rule's variable for it.
+PROBE_CALL = re.compile(r"subprocess\.run\(\s*(?:#[^\n]*\n\s*)?\[\s*(?:str\()?(?:self\.probe|SEAT_PROBE)", re.M)
+
+
+def _sources() -> list[Path]:
+    skip = {".venv", ".venv-builder", "node_modules", "tests", "__pycache__"}
+    return [
+        p
+        for p in sorted(OPERATOR.rglob("*"))
+        if p.suffix in (".py", ".sh") and p.is_file() and not skip & set(p.relative_to(OPERATOR).parts)
+    ]
+
+
+def test_every_fly_ssh_command_under_a_local_wait_is_bounded_on_the_machine() -> None:
+    """A class guard over every Python and shell file under operator/ that opens ``fly ssh console -C``: one
+    that waits for it locally reaches the one rule (jobs/seat_bound.py, or its shell mirror), so no caller,
+    today's or a new one, leaves a command running on a Machine after it stops waiting. A call with no local
+    wait cannot leave one behind and is not held."""
+    unbounded, seen = [], 0
+    for path in _sources():
+        text = path.read_text(encoding="utf-8", errors="replace")
+        opens = PY_SSH.search(text) if path.suffix == ".py" else SH_SSH.search(text)
+        if not opens:
+            continue
+        seen += 1
+        waits = (PY_WAIT if path.suffix == ".py" else SH_WAIT).search(text)
+        if waits and not BOUND.search(text):
+            unbounded.append(str(path.relative_to(OPERATOR)))
+    assert seen >= 10  # the scan reaches the tree (today: 14 files, shell and Python)
+    assert unbounded == []
+
+
+def _function_around(text: str, at: int) -> str:
+    """The text of the function (or method) the position ``at`` is in."""
+    starts = [m.start() for m in re.finditer(r"^\s*def ", text, re.M)]
+    begin = max([s for s in starts if s <= at], default=0)
+    end = min([s for s in starts if s > at], default=len(text))
+    return text[begin:end]
+
+
+def test_every_python_call_of_seat_probe_under_a_wait_names_the_seats_bound() -> None:
+    """seat-probe.sh bounds its command only when its caller names the bound (``probe_env``): every Python
+    caller that waits for it does."""
+    missing, seen = [], 0
+    for path in _sources():
+        if path.suffix != ".py":
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for m in PROBE_CALL.finditer(text):
+            seen += 1
+            fn = _function_around(text, m.start())
+            if "timeout=" in fn and "probe_env" not in fn:
+                missing.append(str(path.relative_to(OPERATOR)))
+    assert seen >= 4  # seat_calls, jobs.seat, jobs.workspace_seat, control-probes
     assert missing == []
+
+
+def test_the_shell_mirror_of_the_rule_answers_as_the_rule_does_for_every_wait() -> None:
+    """lib/fly-transport.sh ``seat_bound_words`` mirrors jobs/seat_bound.py ``timeout_words`` for the shell
+    callers; the two give the same words for every wait from 0 to 4000 s, refusals included."""
+    lib = OPERATOR / "bin" / "lib" / "fly-transport.sh"
+    waits = list(range(0, 4001))
+    script = f'source "{lib}"; for w in {" ".join(map(str, waits))}; do seat_bound_words "$w" || echo refused; done'
+    got = subprocess.run(  # noqa: S603 - bash with this test's own fixed script over the checkout's library
+        ["bash", "-c", script], capture_output=True, text=True, check=True
+    ).stdout.splitlines()
+
+    def rule(w: int) -> str:
+        try:
+            return " ".join(timeout_words(w))
+        except ValueError:
+            return "refused"
+
+    assert got == [rule(w) for w in waits]

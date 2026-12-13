@@ -48,6 +48,15 @@
 #                        lists nothing.
 #                        Any other ending clears what was mailed, and resets the
 #                        continue count (a wait never trips the no-progress hold).
+#                        `done` with reason `next_slot:<code>` (a scheduled lane's
+#                        slot whose seat read timed out with nothing done; the
+#                        driver already ended its seat row failed, so the next
+#                        slot reads the same documents again): ends done, never
+#                        mailed, unless the same kind's last SLOT_HOLD (3) slots,
+#                        this one included, all ended with that same reason: then
+#                        it ends held with it, which the tick mails once. Counted
+#                        from the claim records themselves, newest ended first; a
+#                        slot that ended any other way breaks the run.
 #
 # ONE AT A TIME (ONE_AT_A_TIME): a kind in one of its groups runs one claim at a time per
 # workspace. While another claim of the same group is live (running, continuing
@@ -140,6 +149,8 @@ USAGE_MAIL="${OPS_WORKRUNNER_USAGE_MAIL_SECONDS:-10800}"
 # never takes a claim whose attempt is still alive.
 GRACE=$((900 + 30 + 1200 + 60))
 MAX_ATTEMPTS=2
+# How many scheduled slots running whose seat read timed out (`next_slot:<code>`) hold the last one for SMD.
+SLOT_HOLD=3
 # A work-runner run the Machine killed (crash_rc<N>: no ending at all, 137 a kill for memory) or its driver
 # stopped at its memory ceiling: not the job's fault. With nothing filed and an attempt left, it ends `retry`,
 # and the next tick runs the same job again from where its runner state stopped, never mailed (2026-12-12:
@@ -359,6 +370,22 @@ start_asked() {
   echo "STARTED $job attempt $attempt"
 }
 
+# slots_running <job> <reason>: how many of the same kind's other claims, newest ended first, ended with
+# <reason> before any that ended another way (the claim records themselves; no counter is kept).
+slots_running() {
+  local job="$1" reason="$2" kind n=0 f r
+  kind=$(field "$job" kind)
+  while IFS=$'\t' read -r _ f r; do
+    [ "$f" = "$(rec "$job")" ] && continue
+    [ "$r" = "$reason" ] || break
+    n=$((n + 1))
+  done < <(for f in "$CLAIMS"/*.json; do
+    [ -f "$f" ] || continue
+    jq -r --arg k "$kind" --arg f "$f" 'select(.kind == $k and (.ended_at // null) != null) | "\(.ended_at)\t\($f)\t\(.reason // "")"' "$f" 2>/dev/null
+  done | sort -t$'\t' -k1,1nr)
+  echo "$n"
+}
+
 cmd_end() {
   [ $# -eq 4 ] || die "usage: ops-finisher-claim end <job> <attempt> done|held|asked|continue|waiting <reason>"
   local job="$1" attempt="$2" ending="$3" reason="$4" mark prev stalls code since
@@ -408,6 +435,9 @@ cmd_end() {
     write "$job" 'del(.wait_code, .mailed, .mailed_at, .waiting_since) | .state = "continue" | .reason = $r | .ended_at = $t | .progress = $p | .stalls = $n' \
       --arg r "$reason" --argjson t "$now" --arg p "$mark" --argjson n "$stalls"
     echo "ENDED $job continue $reason"; return 0
+  fi
+  if [ "$ending" = done ] && [[ "$reason" == next_slot:* ]] && [ "$(slots_running "$job" "$reason")" -ge $((SLOT_HOLD - 1)) ]; then
+    ending=held
   fi
   if [ "$ending" = held ] && [[ "$reason" =~ $RERUN ]] && [ "$(field "$job" mode)" = workrunner ] \
     && [ "$attempt" -lt "$MAX_ATTEMPTS" ] && nothing_filed "$job"; then

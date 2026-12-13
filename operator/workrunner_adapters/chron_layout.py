@@ -19,6 +19,7 @@ from workrunner_adapters import chron_records
 from workrunner_adapters.chron_waits import note_listed
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import note_not_read, write_whole
+from workrunner_adapters.sitting_end import read_ending
 
 if TYPE_CHECKING:
     from workrunner_adapters.seat_chron_job import Sitting
@@ -37,7 +38,7 @@ def disk_short(seat: SeatCall, home: Path, matter_id: str) -> str | None:
     """None when the volume holds twice the matter plus the spare; else the ending code."""
     listed = seat("matter_listing", {"matter_id": matter_id})
     if not listed.get("ok"):
-        return f"listing_{listed.get('error')}"
+        return read_ending("listing", listed.get("error"))
     size = sum(int(f.get("size") or 0) for f in listed["files"])
     if _free_bytes(home) < 2 * size + DISK_SPARE:
         return "no_space"
@@ -66,7 +67,7 @@ def _first_lay_out(s: Sitting, folders: dict[str, Path], tools: chron_records.Pd
     if pulled.get("error") == "no_space":
         return "no_space"
     if not pulled.get("ok"):
-        return f"pull_{pulled.get('error')}"
+        return read_ending("pull", pulled.get("error"))
     not_pulled = list(pulled.get("not_read") or [])
     note_not_read(folders["matter"], s.home, not_pulled)
     library = s.seat(

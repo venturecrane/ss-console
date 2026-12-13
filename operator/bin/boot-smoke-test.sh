@@ -255,9 +255,12 @@ with_timeout() { # <seconds> <command...> -- exit 124 and print the timeout mark
 # is left as it is, for the no-verdict retry below.
 EXEC_FLAG="$(mktemp -u "${TMPDIR:-/tmp}/smd-boot-smoke-exec.XXXXXX")"
 remote_run() {
-  local out rc=0
+  local out rc=0 bound
   if [ ! -e "${EXEC_FLAG}" ]; then
-    out="$(with_timeout "${SSH_TIMEOUT_S}" fly ssh console -a "${APP_NAME}" --command "$1" 2>&1)" || rc=$?
+    # The Machine stops the check itself before with_timeout gives up on fly, so
+    # no check is left running on the seat (lib/fly-transport.sh seat_bound_words).
+    bound="$(seat_bound_words "${SSH_TIMEOUT_S}")"
+    out="$(with_timeout "${SSH_TIMEOUT_S}" fly ssh console -a "${APP_NAME}" --command "${bound} $1" 2>&1)" || rc=$?
     if [ "${rc}" -eq 0 ] || ! fly_tunnel_refused <<<"${out}"; then
       printf '%s\n' "${out}"
       return "${rc}"

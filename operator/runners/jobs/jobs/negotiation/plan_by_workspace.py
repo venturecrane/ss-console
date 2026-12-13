@@ -93,17 +93,28 @@ def given(lane: Any, ids: list[str] | None) -> dict[str, Any]:
     return view_mod.to_json(v, lane, firm)
 
 
+def _gate(lane: Any, by: str) -> None:
+    """A read with no job: by the work runner, on a seat that runs the lane (``workspace_plan.CODES``)."""
+    if by != workspace_write.WORKRUNNER:
+        raise workspace_plan.PlanRefused(
+            "bad_by", f"only the work runner reads this way (--by {workspace_write.WORKRUNNER})"
+        )
+    if lane is None:
+        raise workspace_plan.PlanRefused("no_lane", f"this seat runs no {BINDING.noun} lane")
+
+
+def _refused(exc: BaseException) -> int:
+    print(json.dumps({"ok": False, "refused": str(exc), "code": workspace_plan.code_of(exc)}))
+    return workspace_plan.REFUSED
+
+
 def run_ids(lane: Any, by: str) -> int:
     """The held set's ids, matters and counters from the lane's state, one line; no seat is opened."""
     try:
-        if by != workspace_write.WORKRUNNER:
-            raise Refused(f"only the work runner reads this way (--by {workspace_write.WORKRUNNER})")
-        if lane is None:
-            raise Refused(f"this seat runs no {BINDING.noun} lane")
+        _gate(lane, by)
         held = view_mod.held_index(view_mod.state_mod.state_dir(getattr(lane, "state_dir", None)))
     except (Refused, OSError, ValueError) as exc:
-        print(json.dumps({"ok": False, "refused": str(exc)}))
-        return workspace_plan.REFUSED
+        return _refused(exc)
     print(json.dumps({"ok": True, "held": held, "max_docs": view_mod.scan_mod.MAX_DOCS}, sort_keys=True))
     return workspace_plan.DONE
 
@@ -111,17 +122,13 @@ def run_ids(lane: Any, by: str) -> int:
 def run_given(lane: Any, ids: list[str] | None, by: str) -> int:
     """One read for a hold-and-check run, one line (the exits of ``workspace_plan.run``)."""
     try:
-        if by != workspace_write.WORKRUNNER:
-            raise Refused(f"only the work runner reads this way (--by {workspace_write.WORKRUNNER})")
-        if lane is None:
-            raise Refused(f"this seat runs no {BINDING.noun} lane")
+        _gate(lane, by)
         out = given(lane, ids)
     except Transient as exc:
         print(json.dumps({"ok": False, "retry": True, "reason": str(exc)}))
         return workspace_plan.RETRY
     except (Refused, OSError, ValueError, BrokerError) as exc:
-        print(json.dumps({"ok": False, "refused": str(exc)}))
-        return workspace_plan.REFUSED
+        return _refused(exc)
     print(json.dumps({"ok": True, **out}, sort_keys=True, default=str))
     return workspace_plan.DONE
 
