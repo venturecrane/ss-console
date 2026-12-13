@@ -9,8 +9,11 @@
 - ``negotiation_plan``: ``python -m jobs.negotiation.plan_by_workspace <job> --by workrunner``, root, read
   only: one JSON line, the slot's new documents (at most 20, oldest first, each with its text as the seat
   extracts it), each matter's Negotiation Details tab as it stands, who the firm is, and the files the seat
-  could not read. Valid for a waiting or a taken job. In place of the job, ``--held`` plans the seat's held
-  documents and ``--files <id,...>`` exactly those (a dry sitting's hold-and-check, negotiation_check.py).
+  could not read. Valid for a waiting or a taken job. In place of the job, ``--held --ids-only`` gives the
+  seat's held documents' ids, matters and counters with nothing fetched, and ``--files <id,...>`` plans
+  exactly those (a dry sitting's hold-and-check pages the held set by them, negotiation_check.py). ``--held``
+  alone (every held document fetched and read in one call) is never asked from here: it ran past the
+  seat call's timeout (2026-12-13).
 - ``negotiation_enter``: ``python -m jobs.negotiation.enter_by_workspace <job> <record> --by workrunner``,
   dry run then ``--confirm <digest>``, root (runners/jobs/jobs/workspace_write.py): every outcome the
   deciding code planned entered on its tab and the firm emailed once per notice, from the confirmed plan;
@@ -48,9 +51,10 @@ def negotiation_argv(layout: dict[str, str], verb: str, job: str, *args: str) ->
 
 
 def plan_argv(layout: dict[str, str], job: str, files: list[str] | None = None, held: bool = False) -> list[str]:
-    """A job's plan; or, for a dry sitting's hold-and-check (no job row read), the held set (``held``) or the
-    plan of exactly the documents ``files`` names."""
-    which = ["--held"] if held else ["--files", ",".join(files)] if files is not None else [job]
+    """A job's plan; or, for a dry sitting's hold-and-check (no job row read), the held set's ids, matters
+    and counters (``held``: ``--held --ids-only``, nothing fetched) or the plan of exactly the documents
+    ``files`` names."""
+    which = ["--held", "--ids-only"] if held else ["--files", ",".join(files)] if files is not None else [job]
     return [layout["JOBS_PYTHON"], "-m", "jobs.negotiation.plan_by_workspace", *which, "--by", "workrunner"]
 
 

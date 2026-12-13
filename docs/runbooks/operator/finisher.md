@@ -273,11 +273,29 @@ revoked for the work runner in `lane-proofs.yaml`.
   claim held, mailed once; the next slot reads the same documents again.
 - **The hold-and-check.** Run
   `python -m workrunner_adapters.seat_job --dry --negotiation --held --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
-  It runs the real slot's code over the seat's held documents in slots of whole
-  matters (at most twenty documents, a larger matter alone), the seat's writer
-  deciding in its own dry run, writing nothing. `<out>/outcomes.json` holds
-  every slot's decided outcomes and `<out>/slots.json` each slot's files and
-  ending, for the scorer to compare with the answer key and the other runs.
+  It first reads the held set as ids alone (`plan_by_workspace --held
+--ids-only`: each held file, its matter and its counters, nothing fetched
+  from Smokeball), then runs the real slot's code over the held documents in
+  slots of whole matters (at most the seat's twenty, a larger matter alone),
+  each slot planning only its own documents, the seat's writer deciding in its
+  own dry run, writing nothing. `<out>/outcomes.json` holds every slot's
+  decided outcomes and `<out>/slots.json` each slot's files and ending, for the
+  scorer to compare with the answer key and the other runs. The held set is
+  never read whole: one call that fetched and read every held document ran past
+  the workspace's 900-second seat call three times (2026-12-13). It needs a seat
+  release that carries `--ids-only`; an older seat refuses it and the sitting
+  says so.
+- **The capped rehearsal.** Run
+  `python -m workrunner_adapters.seat_job --dry --negotiation --files <id,id,...> --seat-app hermes-<slug> --repo <checkout> --out <dir>`
+  (at most twenty file ids). It needs no held set and no job home: the seat
+  plans exactly those documents, and the kind runs on them through the real
+  slot, on the stub worker by default (no paid call), the seat's writer
+  deciding in its dry run. Use it to exercise the kind's own steps at $0 on
+  documents you name.
+- **Seat commands are bounded on the seat.** Every root command the workspace
+  sends runs under the seat's own `timeout`, 30 seconds shorter than the
+  workspace's wait (`seat_errors.seat_command`), so a read the workspace gives
+  up on is stopped on the seat too and never left running there.
 
 ## The work runner's hand-over rows
 

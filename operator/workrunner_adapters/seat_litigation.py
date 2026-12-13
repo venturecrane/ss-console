@@ -19,10 +19,10 @@ from __future__ import annotations
 import json
 import os
 import re
-import shlex
 import subprocess
 from typing import Any
 
+from workrunner_adapters.seat_errors import raise_if_timed_out, seat_command
 from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, take_argv
 
 #: The longest stage note a litigation row carries (jobs/litigation/workspace_job.py ``MARKER_MAX``).
@@ -88,7 +88,7 @@ class LitigationOps(TakeOps):
         """The lane's store of paid text, as one gzipped tar, written to ``dest`` here (read only on the seat).
         Streamed to the file, never held in memory: the store can run to hundreds of megabytes."""
         argv = take_argv(self.layout, LITIGATION, "textcache", job)
-        command = "env -i PATH=/usr/bin:/bin " + shlex.join(argv)
+        command = seat_command(argv, TEXTCACHE_TIMEOUT_S)  # its own bound: the store can take long to stream
         with open(dest, "wb") as out:
             done = subprocess.run(  # noqa: S603 - argv is fly and a fixed, quoted command line; no shell here
                 ["fly", "ssh", "console", "-a", self.app, "--pty=false", "-C", command],  # type: ignore[attr-defined]
@@ -97,6 +97,7 @@ class LitigationOps(TakeOps):
                 timeout=TEXTCACHE_TIMEOUT_S,
                 check=False,
             )
+        raise_if_timed_out(done, TEXTCACHE_TIMEOUT_S)
         if done.returncode != DONE:
             return {"ok": False, "error": f"textcache_{done.returncode}"}
         return {"ok": True, "bytes": os.path.getsize(dest)}

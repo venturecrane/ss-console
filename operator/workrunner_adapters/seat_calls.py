@@ -85,6 +85,7 @@ from workrunner_adapters.seat_chron import CHRON_READS, ChronOps
 from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
 from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
 from workrunner_adapters.seat_errors import error_code as error_code
+from workrunner_adapters.seat_errors import raise_if_timed_out, seat_command
 from workrunner_adapters.seat_errors import shown_name, why_not_read
 from workrunner_adapters.seat_errors import transient as transient
 from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
@@ -207,15 +208,18 @@ class RealSeat(
     # -- transport ------------------------------------------------------------------------------------
 
     def _root(self, argv: list[str], stdin: bytes = b"") -> subprocess.CompletedProcess[bytes]:
-        """One command as root on the seat, from an empty environment, as the hand-work runbooks run it."""
-        command = "env -i PATH=/usr/bin:/bin " + shlex.join(argv)
-        return subprocess.run(  # noqa: S603 - argv is fly and a fixed, quoted command line; no shell here
-            ["fly", "ssh", "console", "-a", self.app, "--pty=false", "-C", command],
+        """One command as root on the seat, from an empty environment, as the hand-work runbooks run it,
+        under the seat's own bound (seat_errors ``seat_command``): a command that runs past it is stopped on
+        the seat, never left running there after the workspace gives up."""
+        done = subprocess.run(  # noqa: S603 - argv is fly and a fixed, quoted command line; no shell here
+            ["fly", "ssh", "console", "-a", self.app, "--pty=false", "-C", seat_command(argv, TIMEOUT_S)],
             input=stdin,
             capture_output=True,
             timeout=TIMEOUT_S,
             check=False,
         )
+        raise_if_timed_out(done, TIMEOUT_S)
+        return done
 
     @staticmethod
     def _payload(stdout: bytes) -> dict[str, Any]:

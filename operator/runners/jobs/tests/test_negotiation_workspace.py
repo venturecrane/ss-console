@@ -467,6 +467,56 @@ def test_the_held_plan_reads_files_held_on_two_matters_and_stops_once_all_are_fo
     assert m3 not in listed
 
 
+def test_the_held_index_names_each_held_files_matter_and_counters_and_fetches_nothing(tmp_path, monkeypatch, capsys):
+    # A hold-and-check pages the held set from this (2026-12-13: the held set fetched and read whole ran past the
+    # workspace's 900 s seat call three times): it reads the lane's state alone, never the firm's files.
+    m2 = "22222222-2222-4222-8222-222222222222"
+    seat = _seeded(tmp_path, monkeypatch)
+    _one_offer(seat, "f1", "Offer 10-05", 5, OFFER)
+
+    def never(*_a, **_k):
+        raise AssertionError("the held index reached the firm's files")
+
+    monkeypatch.setattr(pbw, "open_seat", never)
+    monkeypatch.setattr(pbw.view_mod.doc_text, "fetch", never)
+    monkeypatch.setattr(seat.sb, "list_files", never)
+    state_mod.dump(seat.state / "held.json", [{"matter_id": M1, "matter_number": "200123", "file_id": "f2"}])
+    state_mod.dump(seat.state / state_mod.ATTEMPTS, {"held:f1": 2, "held:f7": 1, "held:f8": 1, "f9": 1})
+    state_mod.dump(seat.state / state_mod.RETRYING, {m2: {"number": "200124", "title": "", "files": {"f7": []}}})
+    assert pbw.run_ids(seat.lane, "workrunner") == 0
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    got = [(r["file_id"], r["matter_id"], r["held"], r["held_attempts"]) for r in out["held"]]
+    assert got == [("f2", M1, True, 0), ("f1", "", False, 2), ("f7", m2, False, 1), ("f8", "", False, 1)]
+    assert [r["file_id"] for r in out["held"]] == pbw.view_mod.held_ids(seat.state)[0]  # the --held set, exactly
+    assert out["max_docs"] == 20 and "documents" not in out
+    with pytest.raises(SystemExit):
+        pbw.main(["--files", "f1", "--ids-only", "--by", "workrunner"])  # ids-only goes with --held alone
+
+
+def test_a_slot_reads_at_most_twenty_documents_whatever_its_backlog_and_its_retries(tmp_path, monkeypatch, capsys):
+    # The weekday slot (``job_view``): days of new offers on two matters and files the watch is still retrying
+    # (``held:<file>`` counters, ``retrying.json``) are fetched at most ``scan.MAX_DOCS`` at a time, oldest first;
+    # the rest wait for the next slot. Nothing a held count grows to reaches one plan read.
+    m2 = "22222222-2222-4222-8222-222222222222"
+    seat = _seeded(tmp_path, monkeypatch)
+    seat.sb.matter(m2, number="200124", title="Roe v. Example")
+    seat.sb.add_file("g0", "Intake", b"intake", "2026-09-01T00:00:00Z", mid=m2, ext=".pdf")
+    arrivals.commit("negotiation", m2, seat.sb.list_files(m2), data=seat.state)
+    for n in range(23):
+        seat.sb.add_file(f"f{n:02d}", f"Offer {n}", carrier_email(OFFER, 5), f"2026-10-05T{n:02d}:00:00Z")
+    for n in range(4):
+        seat.sb.add_file(f"g{n + 1}", f"Offer g{n}", carrier_email(OFFER2, 4), f"2026-10-04T{n:02d}:00:00Z", mid=m2)
+    state_mod.dump(seat.state / state_mod.ATTEMPTS, {"held:f00": 2, "held:g1": 1, "f01": 1})
+    state_mod.dump(seat.state / state_mod.RETRYING, {m2: {"number": "200124", "title": "", "files": {"g1": []}}})
+    fetched: list[str] = []
+    real = pbw.view_mod.doc_text.fetch
+    monkeypatch.setattr(pbw.view_mod.doc_text, "fetch", lambda *a: fetched.append(str(a[2]["id"])) or real(*a))
+    plan = seat.plan(seat.submit(), capsys)
+    assert plan["max_docs"] == 20 and len(plan["planned"]) == 20 and plan["left"] == 7
+    assert plan["planned"][:4] == ["g1", "g2", "g3", "g4"] and plan["planned"][4:] == [f"f{n:02d}" for n in range(16)]
+    assert sorted(fetched) == sorted(plan["planned"])
+
+
 def test_a_scans_text_is_each_kept_transcription_of_every_scanned_page(tmp_path, monkeypatch):
     """The seat transcribes nothing: a scan's texts are the ways its every scanned page is already kept
     (the store of paid page text). A way missing a page is not a transcription of the document."""
