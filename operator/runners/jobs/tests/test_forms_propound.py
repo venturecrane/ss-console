@@ -87,6 +87,16 @@ def test_a_box_is_on_with_a_strict_majority_of_at_least_three_sets() -> None:
     assert "17.1" not in got.boxes  # off in every set: no rule of ours turns it on
 
 
+def test_a_kind_of_case_not_known_holds_and_never_widens(stocked: list[Stocked]) -> None:
+    """Every stocked set is motor vehicle; a job whose kind of case is not known
+    or not checked holds rather than taking them as its pattern."""
+    assert pattern.choose(stocked, None, "person") == Hold(pattern.UNSETTLED)
+    (h,) = propound.fill_sets(
+        [propound.PlanLine("SAM DRIVER", "person")], stocked, propound.MatterInputs(None, _inputs(), ())
+    )
+    assert h == Hold(pattern.UNSETTLED)
+
+
 def test_fewer_than_three_sets_hold_naming_no_box() -> None:
     assert pattern.choose([], MV, "person") == Hold(pattern.UNSETTLED)
 
@@ -262,6 +272,35 @@ def test_an_unreadable_form_or_a_gap_holds(blank: bytes, stocked: list[Stocked])
     )
 
 
+@pytest.mark.parametrize(
+    "asking,answered,clients,party,unclear",
+    [
+        ("Plaintiff MARIA G. LOPEZ", "SAM DRIVER", ("Maria Lopez",), "SAM DRIVER", ("asking_party",)),
+        ("ALEX CLIENT", "Defendant SAM DRIVER", ("ALEX CLIENT",), "SAM A. DRIVER", ("answering_party",)),
+        ("ALEX CLIENT", "Defendant SAM DRIVER", ("ALEX CLIENT",), "SAM DRIVER, an individual", ("answering_party",)),
+    ],
+)  # fmt: skip
+def test_a_caption_line_near_but_not_exactly_a_party_holds(
+    blank: bytes,
+    stocked: list[Stocked],
+    asking: str,
+    answered: str,
+    clients: tuple[str, ...],
+    party: str,
+    unclear: tuple[str, ...],
+) -> None:
+    near = firm_served(PERSON, asking=asking, answering=answered, set_number="ONE", blank=blank)
+    assert set_count.earlier_set(near, clients, party) == Hold(set_count.UNSURE, roles=unclear)
+    assert set_count.count([near], clients, party, stocked) == Hold(set_count.UNSURE, roles=unclear)
+
+
+def test_a_line_sharing_no_name_word_is_plainly_another_partys(blank: bytes) -> None:
+    theirs = firm_served(PERSON, asking="Defendant SAM DRIVER", answering="Plaintiff ALEX CLIENT", blank=blank)
+    assert set_count.earlier_set(theirs, ("ALEX CLIENT",), "SAM DRIVER") is None
+    assert set_count.party_match("LEE OTHER", ["SAM DRIVER"]) == set_count.OTHER
+    assert set_count.party_match("Sam  Driver.", ["SAM DRIVER"]) == set_count.SAME
+
+
 def test_the_firms_style_is_its_sets_majority() -> None:
     assert [set_count.style_of(t) for t in ("ONE", "One", "1", "first")] == ["upper", "title", "digit", None]
     assert [set_count.written(2, s) for s in ("upper", "title", "digit")] == ["TWO", "Two", "2"]
@@ -433,6 +472,48 @@ def test_a_set_the_operator_filed_is_refused_by_its_digest_though_it_carries_no_
     export = tmp_path / "broker-export.json"
     export.write_text(json.dumps(row), encoding="utf-8")
     assert _check_only(tmp_path, ours.pdf, home=export)["code"] == "operator_filed"
+
+
+def _signed(pdf: bytes) -> bytes:
+    """The filed set as served: the attorney types the date and a signature line, and saves."""
+    cat = catalog.load()
+    lay = firm_blank.derive(pdf, cat, check=False).layout
+    with pf.open_pdf(pdf) as doc:
+        for pi, w in pf.widgets(doc):
+            role = lay.role_of(pi, w.field_name)
+            if role in ("date", "signature_name"):
+                pf.set_widget(w, "December 1, 2026" if role == "date" else "Robin Q. Sample")
+        return bytes(doc.tobytes(garbage=3, deflate=True))
+
+
+def test_a_set_we_filed_then_served_dated_and_signed_is_refused_by_its_fingerprint(
+    tmp_path: Path, stocked: list[Stocked]
+) -> None:
+    (ours,) = propound.fill_sets([propound.PlanLine("SAM DRIVER", "person")], stocked, _matter())
+    assert isinstance(ours, propound.Filled)
+    served = _signed(ours.pdf)
+    assert pf.sha256(served) != pf.sha256(ours.pdf)  # not our bytes any more
+    lay = firm_blank.derive(served, catalog.load(), check=False).layout
+    assert propound.fill_fingerprint(served, lay) == ours.fingerprint  # but the same form
+    filed = {
+        "files": [
+            {
+                "name": ours.name,
+                "file_id": "F-1",
+                "sha256": pf.sha256(ours.pdf),
+                propound.FINGERPRINT_KEY: ours.fingerprint,
+            }
+        ]
+    }
+    assert _check_only(tmp_path, served, home=_home(tmp_path, filed))["code"] == "operator_filed_signed"
+    # A firm copy against the same records is still the firm's.
+    assert _check_only(tmp_path, stocked[0].pdf, home=_home(tmp_path, filed))["status"] == "ok"
+    # One box changed is another form.
+    other = firm_served(PERSON[:-2] + ("4(a)(1)",))
+    assert (
+        propound.fill_fingerprint(other, firm_blank.derive(other, catalog.load(), check=False).layout)
+        != ours.fingerprint
+    )
 
 
 def test_a_firm_copy_is_accepted_against_the_filing_records(tmp_path: Path, stocked: list[Stocked]) -> None:

@@ -2,7 +2,8 @@
 sets decide, by code (2026-12-13).
 
 The candidates are the firm's stocked sets (``stocked.Stocked``) for the job's
-kind of case, read through each copy's own layout; a set on an earlier
+kind of case (not known, or not checked: the set holds, never widened to every
+stocked set), read through each copy's own layout; a set on an earlier
 revision speaks only for the boxes ``revision_map`` carries across. When the
 answering party's kind (person or company) is known and at least ``FLOOR``
 candidate sets asked that kind, only those decide; otherwise every candidate of
@@ -125,6 +126,8 @@ def choose(
 ) -> Pattern | Hold:
     """The boxes a new set checks, or the hold that names the boxes in doubt."""
     cur = cur or load()
+    if case_class is None:  # the kind of case not known or not checked: never every stocked set
+        return Hold(UNSETTLED)
     reads = [r for r in (read(s) for s in stocked) if r is not None]
     pool = candidates(reads, case_class, answering_kind)
     if len(pool) < FLOOR:
