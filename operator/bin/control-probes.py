@@ -44,11 +44,12 @@ import ast
 import asyncio
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 import yaml
 
@@ -398,8 +399,24 @@ LOCAL_PROBES: dict[str, Callable[[dict, ProbeContext], tuple[bool, str]]] = {
 # --------------------------------------------------------------------------- #
 
 
+#: How long one seat probe waits; seat-probe.sh has the seat stop the probe's command before then.
+SEAT_WAIT_S = 180
+
+
+def _seat_bound() -> Any:
+    """The one rule for a command under a local wait (runners/jobs/jobs/seat_bound.py), loaded from its file."""
+    src = OPERATOR / "runners" / "jobs" / "jobs" / "seat_bound.py"
+    spec = importlib.util.spec_from_file_location("smd_seat_bound", src)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"the seat bound rule is missing ({src})")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def run_seat_command(slug: str, argv: list[str]) -> tuple[int, str]:
-    proc = subprocess.run([str(SEAT_PROBE), slug, *argv], capture_output=True, text=True, timeout=180)  # noqa: S603 - argv list under the repo's seat-probe script, no shell; argv is the probe spec's literal
+    env = {**os.environ, **_seat_bound().probe_env(SEAT_WAIT_S)}
+    proc = subprocess.run([str(SEAT_PROBE), slug, *argv], capture_output=True, text=True, timeout=SEAT_WAIT_S, env=env)  # noqa: S603 - argv list under the repo's seat-probe script, no shell; argv is the probe spec's literal
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 

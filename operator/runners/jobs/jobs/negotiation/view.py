@@ -8,6 +8,10 @@ Read only. Two ways to choose the documents:
   (``--files``), or every file the lane's state holds for SMD or is still retrying (``--held``:
   ``held.json`` and each ``held:<file>`` counter), each with its matter, oldest first, no cap. Nothing
   about the slot's cursor is read or moved.
+* THE HELD INDEX (``held_index``, ``--held --ids-only``): the same held set from the lane's state alone,
+  each file's id, its matter and its counters, with nothing fetched from Smokeball. A hold-and-check pages
+  the held set from it, ``--files`` a slot at a time: every held document fetched and read in one call ran
+  past the seat call's timeout on a held set of unknown size (2026-12-13).
 
 ``seen`` is a digest of what the workspace's reads rest on (the documents, their bytes' hashes, the tabs
 of their matters): the seat writer works the run out again and writes nothing when it differs.
@@ -130,6 +134,34 @@ def held_ids(state: Path) -> tuple[list[str], dict[str, dict[str, Any]]]:
     return ids, rows
 
 
+def held_index(state: Path) -> list[dict[str, Any]]:
+    """The held set (``held_ids``) from the lane's state alone, nothing fetched: each file's id, its matter
+    (``held.json``'s, else the matter ``retrying.json`` keeps it under, else "" when the state names none)
+    and its counters, in the state's order."""
+    ids, rows = held_ids(state)
+    attempts = state_mod.load(state / state_mod.ATTEMPTS, {})
+    attempts = attempts if isinstance(attempts, dict) else {}
+    kept_on = {
+        str(fid): str(mid)
+        for mid, kept in scan_mod.retrying(state).items()
+        if isinstance(kept, dict)
+        for fid in (kept.get("files") or {})
+    }
+    out = []
+    for fid in ids:
+        h = rows.get(fid) or {}
+        out.append(
+            {
+                "file_id": fid,
+                "matter_id": str(h.get("matter_id") or kept_on.get(fid) or ""),
+                "held": fid in rows,
+                "attempts": int(attempts.get(fid) or 0),
+                "held_attempts": int(attempts.get(f"{state_mod.HELD_KEY}{fid}") or 0),
+            }
+        )
+    return out
+
+
 def given_view(
     lane: Any, env: dict[str, Any], seat: Any, scratch: Path, firm: decide.Firm, ids: list[str] | None
 ) -> View:
@@ -230,6 +262,7 @@ __all__ = [
     "env_of_seat",
     "given_view",
     "held_ids",
+    "held_index",
     "job_view",
     "read_doc",
     "statuses_of",

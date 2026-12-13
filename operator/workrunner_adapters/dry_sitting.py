@@ -7,6 +7,8 @@
         --seat-app hermes-<slug> --repo <checkout> --out <dir> [--worker stub|subscription|walled]
     python -m workrunner_adapters.seat_job --dry --negotiation --held [<job_id>]
         --seat-app hermes-<slug> --repo <checkout> --out <dir> [--worker stub|subscription|walled]
+    python -m workrunner_adapters.seat_job --dry --negotiation --files <id,id,...>
+        --seat-app hermes-<slug> --repo <checkout> --out <dir> [--worker stub|subscription|walled]
 
 The same code a real sitting runs (seat_job ``run_job``, seat_chron_job ``run_chron``): the envelope read
 from the seat (a job's queue file, or the envelope its job dir still keeps), or built from the matter and
@@ -29,9 +31,11 @@ seat that cannot answer is read through the approval file itself. Each such fall
 ``<out>/dry-fallbacks.log``. The finish (finish_from.py) always reads the seat's own approval again.
 
 ``--negotiation --held`` runs the negotiation watch's hold-and-check over the seat's held documents
-(negotiation_check.py): the real slot's code, slots of whole matters, the seat writer deciding in its own
-dry run (``enter_by_workspace --dry-run`` writes nothing, so it is passed through as a read), nothing
-entered or emailed.
+(negotiation_check.py): the held set read as ids alone, then the real slot's code a slot of whole matters at
+a time, each slot planning only its own documents, the seat writer deciding in its own dry run
+(``enter_by_workspace --dry-run`` writes nothing, so it is passed through as a read), nothing entered or
+emailed. ``--negotiation --files <id,...>`` is the capped rehearsal: exactly those documents (at most one
+slot's worth), with no held set and no job home, through the same slot.
 
 A DEMAND the seat still keeps (``<job_id>``, its queued envelope or its job dir's copy) is driven the same way
 (demand_sitting.py): the seat's inputs and the lane's own pull read, the lay-out and the kind run, every
@@ -464,6 +468,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--negotiation", action="store_true", help="the negotiation watch (negotiation_check.py)")
     ap.add_argument("--held", action="store_true", help="with --negotiation: a hold-and-check of the held documents")
     ap.add_argument(
+        "--files", default=None, help="with --negotiation: a capped rehearsal of exactly these file ids, comma-joined"
+    )
+    ap.add_argument(
         "--approved-pages", type=int, default=None,
         help="a job's approved overage pages, given in place of the seat's read (a dry sitting only)",
     )  # fmt: skip
@@ -482,9 +489,11 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
     if getattr(a, "negotiation", False):
         from workrunner_adapters import negotiation_check
 
-        if not a.held:
-            raise SystemExit("--negotiation needs --held: a hold-and-check of the seat's held documents")
-        check = negotiation_check.hold_and_check(dry, out, make_worker, a.cap_usd, a.job_id)
+        given = getattr(a, "files", None)
+        if bool(a.held) == (given is not None):
+            raise SystemExit("--negotiation needs one of --held (the seat's held documents) or --files <id,...>")
+        files = None if given is None else [x for x in str(given).split(",") if x.strip()]
+        check = negotiation_check.hold_and_check(dry, out, make_worker, a.cap_usd, a.job_id, files)
         ok = all(s["ending"] == "delivered" for s in check["slots"])
         line = {"ending": "delivered" if ok else "not_all_delivered", "writes": len(dry.writes), "check": check}
         (out / "dry-sitting.json").write_text(json.dumps(line, indent=1, sort_keys=True), encoding="utf-8")

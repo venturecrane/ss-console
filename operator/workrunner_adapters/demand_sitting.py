@@ -44,6 +44,7 @@ from workrunner_adapters.lane_sitting import LaneJob, LaneSitting
 from workrunner_adapters.seat_demand import MARKER_MOST
 from workrunner_adapters.seat_doorway import SeatDoorway
 from workrunner_adapters.seat_home import write_whole
+from workrunner_adapters.sitting_end import read_ending
 
 KIND = "demand_letter"
 #: The demand's library slots are ``demand_letter.<variant>`` (packs/law_ca/demand/job.py ``_slot``).
@@ -86,7 +87,7 @@ def before_take(s: LaneSitting, cap_micros: int) -> str | None:
     """The seat's inputs read and kept, and the job's cap: the firm's own, within what the month has left."""
     got = s.seat("demand_inputs", {"job": s.job_id})
     if not got.get("ok"):
-        return f"inputs_{str(got.get('error') or 'refused').removeprefix('inputs_')}"  # nothing taken
+        return read_ending("inputs", str(got.get("error") or "refused").removeprefix("inputs_"))  # nothing taken
     limits = got["limits"]
     month_left = int(float(limits["monthly_budget_usd"]) * 1_000_000) - int(limits["month_cents_used"]) * 10_000
     if month_left <= 0:

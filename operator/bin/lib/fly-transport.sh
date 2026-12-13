@@ -50,3 +50,26 @@ fly_exec_sh() {
   [ -n "${status}" ] || return 255
   return "${status}"
 }
+
+# seat_bound_words <wait_s>: the `timeout` words for a command sent over
+# `fly ssh console` by a caller that waits <wait_s> seconds, so the Machine stops
+# the command itself before the caller gives up; a local wait kills only the
+# local fly client, and the command would go on running on the Machine
+# (2026-12-13: three negotiation plan reads left running on a seat). The one
+# rule is runners/jobs/jobs/seat_bound.py timeout_words; this is its shell
+# mirror for the callers here that run no Python, and
+# operator/workrunner_adapters/tests/test_seat_command_bound.py pins the two
+# equal for every wait. Prints nothing and returns 1 for a wait too short to
+# run anything.
+seat_bound_words() {
+  local wait="${1%.*}" kill margin bound
+  kill=$((wait / 20))
+  [ "${kill}" -lt 1 ] && kill=1
+  [ "${kill}" -gt 10 ] && kill=10
+  margin=$((wait / 10))
+  [ "${margin}" -lt "${kill}" ] && margin="${kill}"
+  [ "${margin}" -gt 30 ] && margin=30
+  bound=$((wait - margin))
+  [ "${bound}" -ge 1 ] || return 1
+  printf 'timeout --kill-after=%s %s\n' "${kill}" "${bound}"
+}

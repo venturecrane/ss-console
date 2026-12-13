@@ -21,6 +21,10 @@
 #   delivered, already_delivered -> the claim ends done
 #   could_not:<code>            -> done: a hand-over (kind as_asked, workrunner_adapters/handover_job.py)
 #                                  the seat ended could-not and paged SMD; never taken again
+#   next_slot:<code>           -> done: a scheduled slot whose seat read timed out with nothing
+#                                  done, its seat row ended failed; the next slot reads again.
+#                                  Held (mailed) only on the third slot running
+#                                  (ops-finisher-claim SLOT_HOLD)
 #   asked_firm:example_needed  -> asked: the runner asked the firm for an example
 #                                  in the requester's thread; not mailed, and the
 #                                  claim is offered again on a slow beat
@@ -246,6 +250,10 @@ case "$code" in
   delivered|delivered:not_marked|already_delivered) end "done" "$code" ;;
   # A hand-over the seat ended could-not: the row is SMD's now and paged there; this claim is over.
   could_not:*) end "done" "$code" ;;
+  # A scheduled slot whose seat read timed out with nothing done: its seat row is ended failed and the next
+  # slot reads again (workrunner_adapters/lane_sitting.py slot_not_laid_out). Done, not mailed; the claim
+  # holds it only on the third slot running (ops-finisher-claim SLOT_HOLD).
+  next_slot:*) end "done" "$code" ;;
   # The one rule for a job waiting on the firm: asked for a library example, it waits and is offered
   # again; any other question waits for SMD.
   asked_firm:example_needed) end asked "$code" ;;
@@ -253,7 +261,8 @@ case "$code" in
   # read): it waits on the firm the same way, and each offer reads the thread for the reply.
   awaiting_firm:*) end asked "$code" ;;
   asked_firm:*|needs_firm:*) end held "$code" ;;
-  # A chronology that stopped at a safe point before the wall or on a usage limit: not an attempt, not
+  # A chronology that stopped at a safe point before the wall or on a usage limit, or any job whose read of
+  # the seat timed out with nothing changed (workrunner_adapters/sitting.py read_ending): not an attempt, not
   # mailed; the claim offers it again next tick, and holds it once the same marker repeats three times.
   continue|continue:*) end continue "$code" ;;
   # Waiting on SMD (an approval past the page allowance, or an answer only SMD gives); nothing was sent to

@@ -211,3 +211,70 @@ def test_the_chronology_is_the_tables_first_lane_and_keeps_its_envelope_where_it
         "records",
         "litigation",
     ]
+
+
+class WriteRefused(Seat):
+    """A seat that takes the job but answers its release or end write not ok (a dropped connection)."""
+
+    def __init__(self, refuse: str) -> None:
+        super().__init__()
+        self.refuse = refuse
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == self.refuse:
+            self.calls.append((op, args))
+            return {"ok": False, "error": "timeout_expired"}
+        return super().__call__(op, args)
+
+
+def test_a_timed_out_read_whose_release_did_not_land_is_held_never_quiet(tmp_path, monkeypatch) -> None:
+    """The rule (sitting_end.py, above ``read_ending``): a quiet ``continue:`` only when the seat took the
+    release; one it did not take leaves the row the workspace's, so the job is held and mailed."""
+    seen = Seen()
+    said = "continue:listing_timeout_expired"
+    assert _run(tmp_path / "a", _lane(seen, lay_out_says=said), Seat(), monkeypatch) == said
+    lane = _lane(Seen(), lay_out_says=said)
+    assert _run(tmp_path / "b", lane, WriteRefused("tally_release"), monkeypatch) == (
+        "could_not_release:listing_timeout_expired"
+    )
+
+
+@pytest.mark.parametrize("lay_out_says", ["continue:plan_timeout_expired", "plan_refused:no_envelope"])
+def test_a_slot_whose_end_write_did_not_land_is_held_never_next_slot(tmp_path, monkeypatch, lay_out_says) -> None:
+    """A scheduled slot (``stops_end_failed``) ends its row failed before a quiet ``next_slot:``; when the seat
+    did not take that end the row stays running, every later slot is refused "already underway" and no
+    claim follows to count, so the ending is ``could_not_end:<code>``, held and mailed, its inputs kept."""
+    seen = Seen()
+    lane = _lane(seen, lay_out_says=lay_out_says, stops_end_failed=True)
+    end = _run(tmp_path, lane, WriteRefused("tally_end"), monkeypatch)
+    code = lay_out_says.removeprefix("continue:").replace(":", "_")
+    assert end == f"could_not_end:{code}" and not end.startswith(("next_slot:", "continue:"))
+    assert seen.done == 0
+
+
+def test_a_declared_stop_whose_end_write_did_not_land_is_held_and_keeps_its_inputs(tmp_path, monkeypatch) -> None:
+    seen = Seen()
+    lane = _lane(seen, stops_end_failed=True)
+    assert _run(tmp_path, lane, WriteRefused("tally_end"), monkeypatch, sits="help_no_matters") == (
+        "could_not_end:no_matters"
+    )
+    assert seen.done == 0
+
+
+@pytest.mark.parametrize(("error", "ending"), [("timeout_expired", "continue:envelope_timeout_expired"),
+                                               ("unreadable", "envelope_unreadable")])  # fmt: skip
+def test_a_lane_envelope_read_that_failed_is_never_read_as_no_such_job(tmp_path, monkeypatch, error, ending) -> None:
+    """The document queue says not_queued, then a lane's own envelope read fails: a timeout waits like any
+    read (``read_ending``), any other failure keeps its code; neither becomes ``envelope_not_queued``."""
+
+    def driver(job_id: str, **kw: Any) -> str:
+        raise AssertionError("no lane runs on an envelope that was not read")
+
+    lane = LaneJob(lane="tally", envelope_op="tally_envelope", envelope_file="tally.json", driver=driver)
+    monkeypatch.setattr(sitting_lanes, "LANE_JOBS", (lane,))
+
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        return {"ok": False, "error": "not_queued" if op == "envelope" else error}
+
+    end, _got = sitting_lanes.run_lane(JOB, home=tmp_path, seat=seat, make_worker=lambda: None, cap_usd=1.0)  # type: ignore[arg-type]
+    assert end == ending

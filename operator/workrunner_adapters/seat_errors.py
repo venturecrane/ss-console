@@ -9,6 +9,33 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+# The one rule for a command the workspace sends under a local wait (the Machine stops it first) is the jobs
+# runner's ``seat_bound``. It is imported inside each function, never when this module loads: no module of
+# this package imports ``jobs`` at load, because the walled worker loads this package with the operator tree
+# alone on its path (tests/test_walled_subscription.py; tests/test_seat_command_bound.py holds the rule). The
+# functions run only on a seat call, where the jobs runner is on the path (bin/ops-workrunner-run).
+
+
+def _rule() -> Any:
+    from jobs import seat_bound  # the jobs runner: on the path of every seat call, never at load
+
+    return seat_bound
+
+
+def seat_command(argv: list[str], wait_s: float) -> str:
+    """One root command line for ``fly ssh console -C``, bounded on the Machine (``seat_bound``)."""
+    return str(_rule().seat_command(argv, wait_s))
+
+
+def probe_env(wait_s: float) -> dict[str, str]:
+    """What a caller of seat-probe.sh adds to the probe's environment (``seat_bound``)."""
+    return {str(k): str(v) for k, v in _rule().probe_env(wait_s).items()}
+
+
+def raise_if_timed_out(done: subprocess.CompletedProcess[Any], wait_s: float) -> None:
+    """A command the Machine stopped or killed at its bound raises ``TimeoutExpired`` (``seat_bound``)."""
+    _rule().raise_if_timed_out(done, wait_s)
+
 
 class SeatUnreachable(RuntimeError):
     """A read whose answer never came back (no sentinel in the output): the connection, not the seat."""

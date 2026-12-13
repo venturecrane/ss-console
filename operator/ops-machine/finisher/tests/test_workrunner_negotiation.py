@@ -128,3 +128,44 @@ def test_one_slot_claim_per_workspace_and_a_failed_slot_never_holds_the_next(tmp
     # A declared stop ends the slot failed on the seat and its claim held (mailed once); the next slot goes.
     _claim(tmp_path, "end", WAIT, "1", "held", "could_not_work_failed", now=t + 3)
     assert _claim(tmp_path, "start", MINE, KIND, "workrunner", now=t + 4).split()[0] == "STARTED"
+
+
+def _slot(home: Path, job: str, reason: str, ending: str, now: int) -> str:
+    """One slot claimed and ended as the driver's ending says (bin/ops-workrunner-run)."""
+    assert _claim(home, "start", job, KIND, "workrunner", now=now).split()[0] == "STARTED"
+    return _claim(home, "end", job, "1", ending, reason, now=now + 1).strip()
+
+
+TIMED_OUT = "next_slot:plan_timeout_expired"
+
+
+def test_a_slot_whose_plan_read_timed_out_ends_done_and_only_the_third_running_is_held(tmp_path: Path) -> None:
+    """A timed-out seat read changed nothing and its seat row is already ended failed: the claim is done and
+    the next slot reads again. Only the third slot running that ends so is held (mailed once), counted from the
+    claim records themselves."""
+    jobs = [f"01HNT{n:021d}" for n in range(3)]
+    assert _slot(tmp_path, jobs[0], TIMED_OUT, "done", 2_000_000) == f"ENDED {jobs[0]} done {TIMED_OUT}"
+    assert _slot(tmp_path, jobs[1], TIMED_OUT, "done", 2_000_100) == f"ENDED {jobs[1]} done {TIMED_OUT}"
+    assert _slot(tmp_path, jobs[2], TIMED_OUT, "done", 2_000_200) == f"ENDED {jobs[2]} held {TIMED_OUT}"
+    report = _claim(tmp_path, "report", now=2_000_300)
+    assert f"HELD {jobs[2]}" in report and jobs[0] not in report and jobs[1] not in report
+
+
+def test_a_slot_that_ended_another_way_between_resets_the_count(tmp_path: Path) -> None:
+    jobs = [f"01HNR{n:021d}" for n in range(5)]
+    _slot(tmp_path, jobs[0], TIMED_OUT, "done", 3_000_000)
+    _slot(tmp_path, jobs[1], "delivered", "done", 3_000_100)  # a slot that ran
+    assert _slot(tmp_path, jobs[2], TIMED_OUT, "done", 3_000_200).split()[2] == "done"
+    assert _slot(tmp_path, jobs[3], TIMED_OUT, "done", 3_000_300).split()[2] == "done"
+    assert _slot(tmp_path, jobs[4], TIMED_OUT, "done", 3_000_400).split()[2] == "held"
+
+
+def test_another_kinds_timeouts_never_count_toward_a_slots_hold(tmp_path: Path) -> None:
+    # A chronology whose read timed out (a different kind, a different reason) is not one of the lane's
+    # slots: the run of two slot timeouts stays two.
+    other = "01HRQQQQQQQQQQQQQQQQQQQQQQ"
+    assert _claim(tmp_path, "start", other, "medical_chronology", "workrunner", now=4_000_000).split()[0] == "STARTED"
+    _claim(tmp_path, "end", other, "1", "done", TIMED_OUT, now=4_000_001)
+    jobs = [f"01HNQ{n:021d}" for n in range(2)]
+    _slot(tmp_path, jobs[0], TIMED_OUT, "done", 4_000_100)
+    assert _slot(tmp_path, jobs[1], TIMED_OUT, "done", 4_000_200).split()[2] == "done"
