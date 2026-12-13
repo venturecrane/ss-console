@@ -107,7 +107,7 @@ def _lit_job(tmp: Path, name: str, keys: list[str], store: Path) -> dict[str, An
 
 
 def litigation(tmp: Path, mp: Any) -> dict[str, Any]:
-    from jobs.litigation import textcache
+    from jobs import textcache
 
     rk.Sleeps(mp)
     _fake_msg(mp)

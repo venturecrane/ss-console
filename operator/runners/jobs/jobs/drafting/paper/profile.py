@@ -108,8 +108,7 @@ def _written(values: dict[str, list[Value]], fields: tuple[str, ...] = FIELDS) -
 class Template:
     """One layout the firm keeps for the type: the values its papers showed.
     Where those papers agree a field holds one value. ``fields`` is the field
-    list of the profile's kind (a letter profile keeps its own,
-    ``letter_profile.FIELDS``)."""
+    list of the profile's kind."""
 
     fields: ClassVar[tuple[str, ...]] = FIELDS
 
