@@ -16,8 +16,9 @@ folder (a separate act on the firm's system; this tool never writes there)::
         --file-id LIBRARY_FILE_ID --version V --source-file-id MATTER_FILE_ID --out DIR
 
 It REFUSES, and writes nothing, a copy that: prints no catalogued revision on
-its form pages; the Operator made (its properties name it: our sets must never
-become the firm's pattern); is not a fillable firm copy of the printed form
+its form pages; carries a mark of ours in its properties (our sets must never
+become the firm's pattern; a set the Operator fills now carries no mark, so the
+matter file it came from must be the firm's own: SMD names it); is not a fillable firm copy of the printed form
 (``firm_blank.derive``); whose field read and page-image read of its boxes
 disagree, or whose pages do not all register; or whose printed attorney is not
 the attorney named. The case kind and the answering party's kind come from the
@@ -75,7 +76,7 @@ def check(copy: bytes, attorney_name: str) -> dict[str, Any]:
     cat = catalogue_of(ledger_rev or "")
     if cat is None or ledger_rev is None:
         return _refused("form_revision_unknown")
-    if propound.operator_made(copy):
+    if propound.marked_as_ours(copy):
         return _refused("operator_authored")
     try:
         derived = firm_blank.derive(copy, cat, check=fillable(cat))
