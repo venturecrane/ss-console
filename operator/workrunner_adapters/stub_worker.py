@@ -1,0 +1,248 @@
+"""The stub worker: a dry sitting (dry_sitting.py ``--worker stub``, its default) that runs every code step, every
+check, the hold before filing and the dry filing with NO paid call of any kind.
+
+A sitting reaches a model three ways, and the stub answers all three:
+
+1. AN AGENT SESSION (``Ctx.work``, the worker port: worker_cli ``walled`` or ``CliWorker``): ``StubWorker``.
+2. A DIRECT MODEL CALL (``Ctx.model``, the model port: the chronology's direct port, direct_model
+   ``for_workspace``, or a runner's stand-in): ``StubModel.call``.
+3. A BATCH ROUND (``Ctx.model_batch``, the chronology's batched stages, #4561): ``StubModel.call_many``, the
+   port the round goes to; the route still names the firm's batched stages, so the kind plans its round as on
+   the seat.
+
+EACH ANSWER, in order:
+
+* SAVED: the answer the job's own past run recorded for the same call (its home's ``state/**/state.db``
+  calls and their kept files: ``--answers-from <job home>``, default ``~/workrunner/<job>`` when it exists),
+  the old run of the same request hash first (``served_exact``), else the newest of the call's key
+  (``served_changed``: today's code asks it in other words);
+* else MINIMAL: a reply of the valid shape that says nothing (a session that left no file, a model reply with
+  no text), counted ``stubbed`` by stage. The step's own checks accept or reject it on their own, so a
+  sitting shows which steps hold without an answer: never a made-up document.
+
+``strict`` (the readiness sweep's replay) refuses a call with no saved answer instead (``Unreplayable``,
+chron_replay.py): the step fails and no reply is made up.
+
+THE PAID PATHS ARE SHUT for the length of a stub sitting (``stub_paths``): the walled agent and the
+subscription agent raise ``PaidPathRefused``; the root wrapper's client (wrapper_api ``WrapperClient``) is never
+ready; the direct port is the stub; every runner's model port (``standin_ports``) is the stub. A path left open
+would be a paid call, so a call that reaches one fails the sitting instead.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import sqlite3
+import sys
+from collections import Counter
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+from workrunner.core import kept
+from workrunner.core.work import WORK_RUN
+from workrunner.ports.model import ModelReply
+from workrunner.ports.worker import WorkerReply
+from workrunner_adapters.chron_replay import Unreplayable, _parts
+
+
+class PaidPathRefused(RuntimeError):
+    """A stub sitting reached a path that would call a paid model: it fails, and nothing is called."""
+
+
+def state_dbs(home: Path) -> list[Path]:
+    """Every runner state a job home keeps (a document job's ``state/state.db``, a chronology's per client)."""
+    root = home / "state"
+    return sorted(p for p in root.rglob("state.db") if "work" not in p.relative_to(root).parts) if root.is_dir() else []
+
+
+class Answers:
+    """The old run's settled calls (none when no job home is given), read only, by call key; and what was
+    served, stubbed or refused, by stage (a call key's first part, never its rest, which may name a file)."""
+
+    def __init__(self, home: Path | None, *, strict: bool = False) -> None:
+        self.dbs = state_dbs(home) if home is not None else []
+        self.strict = strict
+        self.counts: Counter[str] = Counter()
+        self.missing: Counter[str] = Counter()
+
+    def runs(self, key: str, *, work: bool) -> list[tuple[Path, int, str, dict[str, Any]]]:
+        """(state dir, old job id, request hash, reply wire) of each settled old run of ``key``, newest first."""
+        out = []
+        for db in self.dbs:
+            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+            try:
+                rows = conn.execute(
+                    "SELECT job_id, request_hash, reply_json FROM calls WHERE call_key = ? AND reply_json IS NOT "
+                    "NULL ORDER BY id DESC",
+                    (key,),
+                ).fetchall()
+            finally:
+                conn.close()
+            for job_id, request_hash, reply in rows:
+                wire = json.loads(reply)
+                if bool((wire.get("usage") or {}).get(WORK_RUN)) == work:
+                    out.append((db.parent, int(job_id), str(request_hash), wire))
+        return out
+
+    def pick(self, idem_key: str, *, work: bool) -> tuple[Path, int, dict[str, Any]] | None:
+        """The saved answer to this call, or None (a minimal reply follows); strict: raise instead."""
+        key, prefix = _parts(idem_key)
+        found = self.runs(key, work=work)
+        exact = [r for r in found if r[2].startswith(prefix)]
+        if exact or found:
+            self.counts["served_exact" if exact else "served_changed"] += 1
+            state, job_id, _hash, wire = (exact or found)[0]
+            return state, job_id, wire
+        stage = key.split(":")[0] or "?"
+        self.missing[stage] += 1
+        if self.strict:
+            self.counts["no_saved_answer"] += 1
+            raise Unreplayable(f"unreplayable: no saved answer for a {stage!r} call")
+        self.counts["stubbed"] += 1
+        return None
+
+    def made_model_calls(self) -> bool:
+        """Whether the old run made model calls of its own (a chronology planned on direct calls)."""
+        for db in self.dbs:
+            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+            try:
+                for (reply,) in conn.execute("SELECT reply_json FROM calls WHERE reply_json IS NOT NULL"):
+                    if not (json.loads(reply).get("usage") or {}).get(WORK_RUN):
+                        return True
+            finally:
+                conn.close()
+        return False
+
+    def report(self) -> dict[str, Any]:
+        return {"answers_held": len(self.dbs), **dict(self.counts), "unanswered_by_stage": dict(self.missing)}
+
+
+class StubWorker:
+    """The Worker port of a stub sitting: each agent session served its saved files and result, else a run that
+    left no file; never billed (``metered = False``: the runner reserves and settles nothing)."""
+
+    metered = False
+
+    def __init__(self, answers: Answers) -> None:
+        self.answers = answers
+
+    def run(self, idem_key: str, task: dict[str, Any]) -> WorkerReply:
+        picked = self.answers.pick(idem_key, work=True)
+        if picked is None:
+            return WorkerReply(True, [], {}, 0, None)
+        state, job_id, wire = picked
+        content = wire.get("content") or {}
+        out, files = Path(task["out_dir"]), []
+        for ref in content.get("files") or []:
+            data = kept.read_kept(state, job_id, ref)
+            target = out / str(ref["name"])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            files.append({"name": str(ref["name"]), "sha256": ref["sha256"], "size": len(data)})
+        got = content.get("result")
+        result: dict[str, Any] = dict(got) if isinstance(got, dict) else {}
+        return WorkerReply(bool(content.get("ok")), files, result, 0, content.get("error_code"))
+
+
+#: A model reply that says nothing, in the direct port's shape (direct_model ``DirectModel``).
+EMPTY_REPLY = {"text": "", "json": None, "stop_reason": "end_turn"}
+
+
+class StubModel:
+    """The Model port of a stub sitting: each direct call, and each call of a batch round, served its saved
+    reply, else an empty one; priced and billed at nothing."""
+
+    def __init__(self, answers: Answers) -> None:
+        self.answers = answers
+
+    def price(self, request: dict[str, Any]) -> int:
+        return 0
+
+    def call(self, idem_key: str, request: dict[str, Any]) -> ModelReply:
+        picked = self.answers.pick(idem_key, work=False)
+        content = picked[2].get("content") if picked is not None else dict(EMPTY_REPLY)
+        return ModelReply(content=content, cost_micros=0, usage={"stub": 1})
+
+    def call_many(self, pairs: list[tuple[str, dict[str, Any]]]) -> list[ModelReply]:
+        return [self.call(k, q) for k, q in pairs]
+
+
+# -- the paid paths, shut -----------------------------------------------------------------------------
+
+
+def _refuse(*_a: Any, **_k: Any) -> Any:
+    raise PaidPathRefused("a stub sitting never runs a paid agent or model")
+
+
+class _ShutClient:
+    """The root wrapper's client in a stub sitting: never ready, and a call through it is refused."""
+
+    def __init__(self, *_a: Any, **_k: Any) -> None:
+        self.messages = self
+
+    def ready(self) -> bool:
+        return False
+
+    def __getattr__(self, name: str) -> Any:
+        return _refuse
+
+
+def _with_stub_model(original: Any, answers: Answers) -> Any:
+    def ports(*a: Any, **k: Any) -> Any:
+        made = original(*a, **k)
+        made.model = StubModel(answers)
+        return made
+
+    return ports
+
+
+def _replacements(answers: Answers) -> list[tuple[Any, str, Any]]:
+    """(module, attribute, replacement) for every paid path a sitting can reach."""
+    from workrunner_adapters import direct_model, wrapper_api
+
+    def for_workspace(state_dir: Path, batch_stages: list[str], *a: Any, chron_route: str = "direct", **k: Any) -> Any:
+        if answers.strict and not answers.made_model_calls():
+            return None, direct_model.route(False, [])  # an old run on sessions is replayed on sessions
+        return StubModel(answers), direct_model.route(True, list(batch_stages), chron_route)
+
+    out: list[tuple[Any, str, Any]] = [(wrapper_api, "WrapperClient", _ShutClient)]
+    out.append((direct_model, "for_workspace", for_workspace))
+    for name, module in list(sys.modules.items()):
+        if not name.startswith("workrunner_adapters") or module is None or name == __name__:
+            continue
+        for attr in ("walled", "CliWorker"):
+            if hasattr(module, attr):
+                out.append((module, attr, _refuse))
+        if hasattr(module, "standin_ports"):
+            out.append((module, "standin_ports", _with_stub_model(module.standin_ports, answers)))
+    return out
+
+
+@contextlib.contextmanager
+def stub_paths(answers: Answers) -> Iterator[None]:
+    """Every paid path replaced by the stub for the length of the block; each restored after."""
+    from workrunner_adapters import sitting_lanes  # noqa: F401 - every lane's driver loaded, so its names are replaced too
+
+    saved: list[tuple[Any, str, Any]] = []
+    try:
+        for module, attr, new in _replacements(answers):
+            saved.append((module, attr, getattr(module, attr)))
+            setattr(module, attr, new)
+        yield
+    finally:
+        for module, attr, old in reversed(saved):
+            setattr(module, attr, old)
+
+
+def wall_answers_metered(agent: tuple[str, ...] | None = None) -> bool:
+    """Whether this workspace's walled wrapper runs the agent on a metered key (accounts ``probe_wall``): on a
+    client workspace every agent run, walled or not, is on the firm's key (#4548)."""
+    from workrunner_adapters.accounts import METERED, WallAccounts
+    from workrunner_adapters.worker_cli import WALLED_AGENT
+
+    return WallAccounts.probe_wall(agent or WALLED_AGENT)[0] == METERED
+
+
+__all__ = ["Answers", "PaidPathRefused", "StubModel", "StubWorker", "stub_paths", "wall_answers_metered"]

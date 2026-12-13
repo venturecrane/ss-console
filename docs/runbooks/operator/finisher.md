@@ -349,7 +349,11 @@ restart, never by a release.
 - **A $0 practice run** of a demand the seat still keeps:
   `python -m workrunner_adapters.seat_job <job_id> --dry --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
   Every write is logged and answered as done; `<out>/filed/` holds what would be filed and
-  `<out>/record.json` the recorder's file list.
+  `<out>/record.json` the recorder's file list. It runs on the stub worker by default (`--worker stub`,
+  `workrunner_adapters/stub_worker.py`): no paid call of any kind, each agent session, model call and batch
+  round answered from the job's saved answers in `~/workrunner/<job_id>` (or `--answers-from <job home>`),
+  else with an empty reply the step's own checks judge. `--worker subscription` and `--worker walled` are
+  refused on a workspace whose agent runs on the firm's metered key.
 
 ## The firm's answer to a job's question
 

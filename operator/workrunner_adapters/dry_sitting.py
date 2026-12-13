@@ -1,12 +1,12 @@
 """A DRY SITTING: the real seat driver's own sitting against the real seat, with no seat write of any kind.
 
     python -m workrunner_adapters.seat_job <job_id> --dry --seat-app hermes-<slug> --repo <checkout>
-        --out <dir> [--worker subscription|walled] [--cap-usd N]
+        --out <dir> [--worker stub|subscription|walled] [--answers-from <job home>] [--cap-usd N]
     python -m workrunner_adapters.seat_job --dry --matter <matter id> --matter-number <number>
         --client "<First Last>" --birth-date <YYYY-MM-DD> --ask-file <path> [--revise --chronology-file-id <id>]
-        --seat-app hermes-<slug> --repo <checkout> --out <dir> [--worker subscription|walled]
+        --seat-app hermes-<slug> --repo <checkout> --out <dir> [--worker stub|subscription|walled]
     python -m workrunner_adapters.seat_job --dry --negotiation --held [<job_id>]
-        --seat-app hermes-<slug> --repo <checkout> --out <dir> [--worker subscription|walled]
+        --seat-app hermes-<slug> --repo <checkout> --out <dir> [--worker stub|subscription|walled]
 
 The same code a real sitting runs (seat_job ``run_job``, seat_chron_job ``run_chron``): the envelope read
 from the seat (a job's queue file, or the envelope its job dir still keeps), or built from the matter and
@@ -41,9 +41,13 @@ A RECORDS REQUEST the seat still keeps is driven the same way (records_sitting.p
 matter's files read, the kind run, and the staged record kept as ``<out>/record.json``. The seat writer's dry
 run (``send_by_workspace --dry-run`` writes nothing) is passed through as a read; its confirm is never sent.
 
-``--worker subscription`` (the default here) runs the agent on the workspace's own subscription, as a
-rehearsal does (worker_cli ``CliWorker``), so a dry sitting costs nothing metered; ``walled`` is the real
-sitting's walled agent on the client's key.
+``--worker stub`` (the default) makes no paid call of any kind (stub_worker.py): every agent session, direct
+model call and batch round is answered from the job's own saved answers (``--answers-from <job home>``, default
+``~/workrunner/<job>`` when it exists), else with a reply that says nothing, which the step's own checks accept or
+reject on their own; every path to a real model raises for the length of the sitting. What it served and stubbed
+is ``stub`` in ``dry-sitting.json``. ``subscription`` runs the agent as a rehearsal does (worker_cli
+``CliWorker``); ``walled`` is the real sitting's walled agent. Both are refused on a workspace whose walled
+wrapper answers metered (accounts ``probe_wall``): there every agent run is on the firm's key (#4548).
 """
 
 from __future__ import annotations
@@ -386,7 +390,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--seat-app", required=True)
     ap.add_argument("--repo", required=True, help="this workspace's checkout")
     ap.add_argument("--out", required=True, help="an empty folder: the sitting's home, what would be filed, the score")
-    ap.add_argument("--worker", choices=("subscription", "walled"), default="subscription")
+    ap.add_argument("--worker", choices=("stub", "subscription", "walled"), default="stub")
+    ap.add_argument("--answers-from", default=None, help="stub: the job home whose saved answers are served")
     ap.add_argument("--cap-usd", type=float, default=450.0)
     for flag in ("--matter", "--matter-number", "--client", "--birth-date", "--ask-file", "--chronology-file-id"):
         ap.add_argument(flag, default=None)
@@ -506,18 +511,46 @@ def main(argv: list[str]) -> int:
         from workrunner_adapters import finish_from
 
         return finish_from.main(argv)
-    from workrunner_adapters import seat_job
     from workrunner_adapters.seat_calls import RealSeat
-    from workrunner_adapters.worker_cli import CliWorker, walled
 
     a = build_parser().parse_args(argv)
     out = Path(a.out)
+    if a.worker != "stub":
+        from workrunner_adapters.stub_worker import wall_answers_metered
+
+        if wall_answers_metered():
+            raise SystemExit(f"--worker {a.worker} refused: this workspace's agent runs on the firm's metered key")
     seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=out / "readback")
+    line = run_with_worker(a, seat)
+    print(json.dumps(line, sort_keys=True))
+    return 0 if str(line["ending"]).startswith("delivered") else 1
+
+
+def answers_home(a: argparse.Namespace) -> Path | None:
+    """The job home whose saved answers a stub sitting serves: given, else the work runner's own for this job."""
+    if getattr(a, "answers_from", None):
+        return Path(a.answers_from)
+    home = Path.home() / "workrunner" / str(a.job_id) if a.job_id else None
+    return home if home is not None and home.is_dir() else None
+
+
+def run_with_worker(a: argparse.Namespace, seat: SeatCall) -> dict[str, Any]:
+    """One dry sitting on the worker named: the stub (no paid path open), or a real agent."""
+    from workrunner_adapters import seat_job
+    from workrunner_adapters.worker_cli import CliWorker, walled
+
+    if a.worker == "stub":
+        from workrunner_adapters.stub_worker import Answers, StubWorker, stub_paths
+
+        answers = Answers(answers_home(a))
+        with stub_paths(answers):
+            line = run(a, seat, lambda: StubWorker(answers))
+        line["stub"] = answers.report()
+        (Path(a.out) / "dry-sitting.json").write_text(json.dumps(line, indent=1, sort_keys=True), encoding="utf-8")
+        return line
     deadline = seat_job.STARTED + seat_job.WALL_S - seat_job.DELIVER_MARGIN_S
 
     def make() -> Any:
         return walled(deadline=deadline) if a.worker == "walled" else CliWorker(None, deadline=deadline)
 
-    line = run(a, seat, make)
-    print(json.dumps(line, sort_keys=True))
-    return 0 if str(line["ending"]).startswith("delivered") else 1
+    return run(a, seat, make)
