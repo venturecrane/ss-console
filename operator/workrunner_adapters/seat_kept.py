@@ -56,6 +56,37 @@ print("@@SEAT@@" + json.dumps({"ok": True, "jobs": out}))
 """
 
 
+#: A drafting job's request record (the broker's ``drafting_jobs`` row in the audit db): the fields an envelope
+#: names, never the request's words (those are the workspace's own saved request). By job id; else by the
+#: request's reference and class; else the newest of the matter's number and class.
+RECORD_SCRIPT = r"""
+import json, sqlite3, sys
+paths, job, ref, number, klass = json.loads(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
+cols = "id, matter_id, matter_number, file_to_matter_id, document_class, requester, request_ref, state"
+for path in paths:
+    try:
+        conn = sqlite3.connect("file:" + path + "?mode=ro", uri=True)
+        if job:
+            row = conn.execute("SELECT " + cols + " FROM drafting_jobs WHERE id = ?", (job,)).fetchone()
+        elif ref:
+            row = conn.execute("SELECT " + cols + " FROM drafting_jobs WHERE request_ref = ? AND document_class = ? "
+                               "ORDER BY created_at DESC", (ref, klass)).fetchone()
+        else:
+            row = conn.execute("SELECT " + cols + " FROM drafting_jobs WHERE matter_number = ? AND document_class = ? "
+                               "ORDER BY created_at DESC", (number, klass)).fetchone()
+    except sqlite3.Error:
+        continue
+    if row:
+        keys = ["job_id", "matter_id", "matter_number", "file_to_matter_id", "document_class", "requester",
+                "request_ref", "state"]
+        print("@@SEAT@@" + json.dumps({"ok": True, **dict(zip(keys, row))}))
+        break
+else:
+    print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_record"}))
+"""
+RECORD_READS = frozenset({"drafting_record"})
+
+
 class KeptOps:
     """Mixed into RealSeat: uses its ``_root`` and ``_payload``."""
 
@@ -66,5 +97,27 @@ class KeptOps:
         jobs = [j for j in got.get("jobs") or [] if isinstance(j, dict) and JOB_ID.match(str(j.get("job") or ""))]
         return {"ok": bool(got.get("ok")), "jobs": jobs}
 
+    def op_drafting_record(
+        self, job: str = "", request_ref: str = "", matter_number: str = "", document_class: str = ""
+    ) -> dict[str, Any]:
+        """A drafting job's request record from the seat's audit db (read only): see ``RECORD_SCRIPT``."""
+        layout: dict[str, str] = self.layout  # type: ignore[attr-defined]
+        paths = [layout[k] for k in ("AUDIT_DB", "AUDIT_VOLUME_DB") if layout.get(k)]
+        argv = [
+            "python3",
+            "-I",
+            "-c",
+            RECORD_SCRIPT,
+            json.dumps(paths),
+            job,
+            request_ref,
+            matter_number,
+            document_class,
+        ]
+        got = self._payload(self._root(argv).stdout)  # type: ignore[attr-defined]
+        if got.get("error") == "no_payload":
+            raise SeatUnreachable("no drafting record from the seat")
+        return got
 
-__all__ = ["JOB_ID", "KEPT_READS", "KEPT_SCRIPT", "KeptOps"]
+
+__all__ = ["JOB_ID", "KEPT_READS", "KEPT_SCRIPT", "RECORD_READS", "RECORD_SCRIPT", "KeptOps"]

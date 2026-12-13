@@ -148,51 +148,115 @@ def needed_hand_work(ending: str | None) -> bool:
     return ending is not None and not ending.startswith(NOT_HAND)
 
 
-def _dbs(root: Path) -> list[Path]:
+#: Folders never searched for runner state: environments, caches, version control, and a runner state's own
+#: working copies (``state/work``, every run's scratch).
+PRUNE = frozenset({".venv", "venv", "node_modules", ".cache", "__pycache__", ".git", "site-packages", ".npm"})
+#: How deep under a root a runner state is looked for: hand-driven runs keep theirs several folders down.
+MAX_DEPTH = 10
+
+
+def state_files(root: Path, skip: Path | None = None) -> list[Path]:
+    """Every runner state (``state.db``) under ``root``, at any depth to ``MAX_DEPTH``, never in a pruned folder,
+    a run's working copies or ``skip`` (the sweep's own out folder)."""
+    import os
+
     if not root.is_dir():
         return []
-    return sorted(p for p in root.rglob("state.db") if "work" not in p.parts[len(root.parts) :])
+    skipped = skip.resolve() if skip is not None else None
+    out = []
+    for here, dirs, files in os.walk(root):
+        base = Path(here)
+        depth = len(base.relative_to(root).parts)
+        dirs[:] = sorted(
+            d for d in dirs
+            if d not in PRUNE and not d.startswith(".venv") and depth < MAX_DEPTH
+            and not (base.name == "state" and d == "work")
+            and (skipped is None or (base / d).resolve() != skipped)
+        )  # fmt: skip
+        if "state.db" in files:
+            out.append(base / "state.db")
+    return out
+
+
+@dataclass
+class Root:
+    """A folder the sweep searches: its label in the report, its path, and whether its runs are SMD's own
+    rehearsals (never a firm's request)."""
+
+    label: str
+    path: Path
+    rehearsal: bool = False
+
+
+def census_of(dbs: list[Path]) -> dict[str, Any]:
+    """A root's runner state in counts: its state files and its runner jobs by kind and state."""
+    by_kind: Counter[str] = Counter()
+    by_state: Counter[str] = Counter()
+    for db in dbs:
+        for r in rows_of(db):
+            by_kind[r.kind] += 1
+            by_state[r.state] += 1
+    return {"state_files": len(dbs), "runner_jobs_by_kind": dict(by_kind), "runner_jobs_by_state": dict(by_state)}
 
 
 def saved_requests(
-    home_root: Path, cases: Path, logs: Path, skip: Path | None = None
-) -> tuple[list[Saved], Counter[str]]:
-    """Every request this workspace saved, and the runner jobs of kinds no switched-on kind does (by kind).
-    ``skip``: the sweep's own out folder, whose scratch homes are never taken for saved ones."""
+    roots: list[Root] | Path, cases: Path, logs: Path, skip: Path | None = None
+) -> tuple[list[Saved], dict[str, Any]]:
+    """Every request this workspace saved, from every root (a seat job's home, a runner-only job, an SMD
+    rehearsal), and the census of each root searched: its state files, its runner jobs by kind and by state,
+    and the runner jobs of kinds no switched-on kind does. ``skip``: the sweep's own out folder."""
     from workrunner_adapters.sitting_lanes import lane_of_home
 
-    endings, out, seen, not_swept = past_endings(logs), [], set(), Counter()
+    if isinstance(roots, Path):
+        roots = [Root(str(roots), roots)]
+    endings, out, seen = past_endings(logs), [], set()
     misses = {p.parent.name: p.parent for p in cases.glob("*/*/miss.json")} if cases.is_dir() else {}
-    homes = [p for p in sorted(home_root.iterdir()) if p.is_dir() and lane_of_home(p)] if home_root.is_dir() else []
-    dbs = _dbs(home_root) + [db for d in misses.values() for db in _dbs(d / "job")]
-    for home in homes:  # a lane's home whose sitting has not yet made a runner state
-        dbs.append(home / "state" / "state.db")
-    if skip is not None:
-        dbs = [db for db in dbs if skip.resolve() not in db.resolve().parents]
-    for db in dbs:
-        home, rows = home_of(db), rows_of(db) if db.is_file() else []
-        seat = home is not None and (
-            lane_of_home(home) is not None or any(r.routine_id.startswith(SEAT_ROUTINE) for r in rows)
-        )
-        if seat and home is not None:
-            job = home.parent.name if home.name == "job" and (home.parent / "miss.json").is_file() else home.name
-            kind = seat_home_kind(home, rows)
-            if job in seen or kind is None:
-                continue
-            seen.add(job)
-            hand = job in misses or needed_hand_work(endings.get(job)) or any(r.state in HAND_STATES for r in rows)
-            out.append(Saved(job, kind, "workspace_home", hand, home.stat().st_mtime, home=home))
+    found: dict[str, Any] = {"roots": {}, "runner_jobs_of_no_switched_on_kind": Counter()}
+    searched = [*roots, *(Root(f"cases:{d.parent.name}/{d.name}", d / "job") for d in misses.values())]
+    for root in searched:
+        dbs = state_files(root.path, skip)
+        if not root.label.startswith("cases:"):
+            found["roots"][root.label] = {"rehearsal": root.rehearsal, **census_of(dbs)}
+        homes = [p for p in sorted(root.path.iterdir()) if p.is_dir() and lane_of_home(p)] if root.path.is_dir() else []
+        dbs += [home / "state" / "state.db" for home in homes]  # a lane's home with no runner state yet
+        for db in dbs:
+            got = _saved_of(db, root, misses, endings, seen, found["runner_jobs_of_no_switched_on_kind"])
+            out += got
+    found["runner_jobs_of_no_switched_on_kind"] = dict(found["runner_jobs_of_no_switched_on_kind"])
+    return out, found
+
+
+def _saved_of(
+    db: Path, root: Root, misses: dict[str, Path], endings: dict[str, str], seen: set[str], not_swept: Counter[str]
+) -> list[Saved]:
+    """The requests one runner state holds: its seat job's home once, else each of its runner jobs."""
+    from workrunner_adapters.sitting_lanes import lane_of_home
+
+    home, rows = home_of(db), rows_of(db) if db.is_file() else []
+    seat = home is not None and (
+        lane_of_home(home) is not None or any(r.routine_id.startswith(SEAT_ROUTINE) for r in rows)
+    )
+    if seat and home is not None and not root.rehearsal:
+        job = home.parent.name if home.name == "job" and (home.parent / "miss.json").is_file() else home.name
+        kind = seat_home_kind(home, rows)
+        if job in seen or kind is None:
+            return []
+        seen.add(job)
+        hand = job in misses or needed_hand_work(endings.get(job)) or any(r.state in HAND_STATES for r in rows)
+        return [Saved(job, kind, "workspace_home", hand, home.stat().st_mtime, home=home)]
+    out = []
+    for r in rows:
+        kind = enabled_kind_of(r.kind, r.inputs)
+        if kind is None:
+            not_swept[r.kind] += 1
             continue
-        for r in rows:
-            kind = enabled_kind_of(r.kind, r.inputs)
-            if kind is None:
-                not_swept[r.kind] += 1
-                continue
-            rid = f"runner-{hashlib.sha256(str(db).encode()).hexdigest()[:10]}-{r.id}"
-            out.append(
-                Saved(rid, kind, "runner_only", r.state in HAND_STATES, db.stat().st_mtime, db=db, runner_job=r.id)
-            )
-    return out, not_swept
+        rid = f"runner-{hashlib.sha256(f'{db}:{r.id}'.encode()).hexdigest()[:12]}"
+        if rid in seen:
+            continue
+        seen.add(rid)
+        source = "rehearsal" if root.rehearsal else "runner_only"
+        out.append(Saved(rid, kind, source, r.state in HAND_STATES, db.stat().st_mtime, db=db, runner_job=r.id))
+    return out
 
 
 # -- what the seat still keeps ------------------------------------------------------------------------
@@ -249,17 +313,19 @@ def seat_kept_requests(seat: Any, layout: dict[str, str] | None) -> tuple[list[S
         of = kinds.get(str(entry.get("tag")))
         kind = of(entry) if of is not None else None
         if kind:
-            out.append(Saved(str(entry["job"]), kind, "seat_envelope", False, 0.0))
+            # Kept only as its job dir's copy (the queue file gone): classed apart, replayed through that copy.
+            source = "kept_without_envelope" if entry.get("from") == "job_dir" else "seat_envelope"
+            out.append(Saved(str(entry["job"]), kind, source, False, 0.0))
     return out, "read"
 
 
 def chosen(saved: list[Saved], kind: str, limit: int) -> list[Saved]:
     """A kind's requests to replay, up to ``limit`` from each source: hand work first, then the newest."""
     out: list[Saved] = []
-    for source in ("workspace_home", "runner_only", "seat_envelope"):
+    for source in ("workspace_home", "runner_only", "seat_envelope", "kept_without_envelope", "rehearsal"):
         mine = [s for s in saved if s.kind == kind and s.source == source]
         out += sorted(mine, key=lambda s: (not s.hand_work, -s.mtime, s.job_id))[:limit]
     return out
 
 
-__all__ = ["Saved", "chosen", "enabled_kind_of", "saved_requests", "seat_kept_requests"]
+__all__ = ["Root", "Saved", "chosen", "enabled_kind_of", "saved_requests", "seat_kept_requests", "state_files"]

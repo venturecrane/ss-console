@@ -1,0 +1,212 @@
+"""The readiness sweep's field fixes (2026-12-13, the first sweep on a firm's workspace), each on invented data.
+
+* Saved runner state is found at any depth under every root searched (the work runner's own, the firm's hand
+  runs ``~/work/<firm>``), never in an environment or a run's working copies; SMD's own rehearsals only with
+  ``--include-rehearsals``, labelled ``rehearsal``; each root reported with its census by kind and state.
+* A seat read that refuses carries the reader's own reason beside its code, and the sweep shows that reason's
+  fixed text (ids out), never only an exit code.
+* A past request is no waiting job: the dry sitting makes the lanes' reads of it as dry reads.
+* A document job whose queue file is gone is read from its job dir's copy; one whose copy is gone too has its
+  envelope rebuilt from its request record on the seat and the request its saved state holds; a runner-only
+  run whose folders were cleaned is laid out again through its seat job, on its own saved answers.
+* A job the seat keeps only as its job dir's copy is classed ``kept_without_envelope``.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from workrunner_adapters import dry_sitting, readiness_finder, readiness_replay, readiness_sweep, seat_take
+from workrunner_adapters.readiness_finder import Root
+from workrunner_adapters.tests.test_readiness_sweep import PLANTED, WorkspaceSeat, _rehearse
+from workrunner_adapters.tests.test_rehearse_job import FAKE
+
+
+def _runner_state(where: Path, kind: str = "discovery_responses", routine: str = "rehearsal") -> Path:
+    """An invented runner state at ``where`` (its state.db), one job of ``kind``."""
+    from workrunner.core import intake, store
+    from workrunner.core.registry import Registry
+    from workrunner.standins.clock import SystemClock
+    from workrunner_adapters import seat_job
+
+    where.mkdir(parents=True, exist_ok=True)
+    st = store.Store(where / "state.db")
+    intake.submit(st, Registry([seat_job.PACK_KINDS]), kind=kind, inputs={"matter": "M-1", "ask": "please"},
+                  routine_id=routine, reply_to=None, now=SystemClock().now(), cost_cap_micros=1)  # fmt: skip
+    st.conn.close()
+    return where / "state.db"
+
+
+def test_runner_state_is_found_at_any_depth_in_every_root_and_rehearsals_only_when_asked(tmp_path: Path) -> None:
+    firm_runs = tmp_path / "work" / "fake-firm"
+    _runner_state(firm_runs / "a" / "b" / "c" / "d" / "state")  # a hand-driven run, deep down
+    _runner_state(firm_runs / ".venv" / "lib" / "state")  # an environment: never searched
+    _runner_state(firm_runs / "x" / "state" / "work" / "run1")  # a run's working copy: never searched
+    _runner_state(tmp_path / "dry" / "r1" / "state", kind="legal_memo")
+    roots = [Root("~/workrunner", tmp_path / "workrunner"), Root("~/work/fake-firm", firm_runs)]
+    saved, found = readiness_finder.saved_requests(roots, tmp_path / "cases", tmp_path / "logs")
+    assert [(s.kind, s.source) for s in saved] == [("discovery_response", "runner_only")]
+    assert found["roots"]["~/work/fake-firm"]["state_files"] == 1
+    assert found["roots"]["~/work/fake-firm"]["runner_jobs_by_kind"] == {"discovery_responses": 1}
+    assert found["roots"]["~/workrunner"]["state_files"] == 0  # searched, and said so
+    with_dry = [*roots, Root("~/dry", tmp_path / "dry", rehearsal=True)]
+    saved, found = readiness_finder.saved_requests(with_dry, tmp_path / "cases", tmp_path / "logs")
+    assert sorted((s.kind, s.source) for s in saved) == [("discovery_response", "runner_only"), ("memo", "rehearsal")]
+    assert found["roots"]["~/dry"]["rehearsal"] is True
+
+
+def test_the_default_roots_are_the_work_runners_and_the_firms_hand_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HOME", "/home/ops")
+    a = readiness_sweep.build_parser().parse_args(["--firm", "fake-firm", "--out", "/o"])
+    assert [(r.label, r.rehearsal) for r in readiness_sweep.roots_of(a)] == [
+        ("~/workrunner", False), ("~/work/fake-firm", False)
+    ]  # fmt: skip
+    a = readiness_sweep.build_parser().parse_args(["--firm", "fake-firm", "--out", "/o", "--include-rehearsals"])
+    assert [r.label for r in readiness_sweep.roots_of(a) if r.rehearsal] == ["~/dry", "~/fmt-proof-out"]
+
+
+def test_a_refused_seat_read_carries_the_readers_reason_and_the_sweep_shows_its_fixed_text() -> None:
+    said = '{"ok": false, "refused": "job 01JABCDEFGHJKMNPQRSTVWXYZ0 has no envelope on this seat"}\n'
+    done = subprocess.CompletedProcess(["x"], 2, said.encode(), b"")
+    got = seat_take.refusal(done, seat_take.answer_of(done), "plan")
+    assert got == {
+        "ok": False,
+        "error": "plan_refused",
+        "why": "job 01JABCDEFGHJKMNPQRSTVWXYZ0 has no envelope on this seat",
+    }
+    line = {"ending": "could_not:plan_refused", "seat_refusals": [{"op": "negotiation_plan", **got}]}
+    assert readiness_sweep.outcome(line, Path("/nowhere")) == {
+        "outcome": "stopped", "code": "could_not:plan_refused", "why": "job <id> has no envelope on this seat"
+    }  # fmt: skip
+
+
+def test_a_past_requests_lane_reads_are_dry_reads(tmp_path: Path) -> None:
+    seen: list[tuple[str, dict[str, Any]]] = []
+
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        seen.append((op, args))
+        return {"ok": False, "error": "inputs_refused", "why": "job 01JX is delivered"}
+
+    dry = dry_sitting.DrySeat(seat, tmp_path)
+    for op in ("demand_inputs", "records_plan", "negotiation_plan"):
+        dry(op, {"job": "01JX"})
+    assert [a.get("dry") for _op, a in seen] == [True, True, True]
+    assert dry.refusals[0] == {"op": "demand_inputs", "error": "inputs_refused", "why": "job 01JX is delivered"}
+
+
+def test_a_drafting_envelope_is_read_from_its_job_dirs_copy_when_the_queue_file_is_gone(tmp_path: Path) -> None:
+    from workrunner_adapters.seat_calls import RealSeat
+
+    seat = RealSeat.__new__(RealSeat)
+    seat.layout = {"DRAFTING_QUEUE": "/q", "JOBS_RUN": "/run"}
+    files = {"/run/drafting-jobs/01JKEPT/envelope.json": b'{"job_id": "01JKEPT", "document_class": "memo"}'}
+    seat._read_file = lambda path: files.get(path)  # type: ignore[method-assign]
+    assert seat.op_envelope("01JKEPT") == {"ok": True, "job": {"job_id": "01JKEPT", "document_class": "memo"}}
+    assert seat.op_envelope("01JGONE") == {"ok": False, "error": "not_queued"}
+
+
+RELAID = "01JRELAIDRELAIDRELAIDRELAI"
+
+
+class RecordSeat(WorkspaceSeat):
+    """The fake seat that keeps no envelope of the relaid job, only its request record (``drafting_record``)."""
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "drafting_record":
+            self.asked = [*getattr(self, "asked", []), dict(args)]
+            return {"ok": True, "job_id": RELAID, "matter_id": "m-7", "matter_number": "M-9",
+                    "document_class": "discovery_response", "requester": "a@firm.example", "request_ref": "",
+                    "file_to_matter_id": None, "state": "delivered"}  # fmt: skip
+        if op == "envelope" and args["job"] == RELAID:
+            return {"ok": False, "error": "not_queued"}
+        if op == "pull_matter":
+            (Path(args["dest"]) / "Special Interrogatories.pdf").write_bytes(b"%PDF fake")
+            return {"ok": True, "files": 1}
+        return super().__call__(op, args)
+
+
+def test_a_rehearsal_whose_folders_were_cleaned_is_laid_out_again_through_its_seat_job(tmp_path: Path) -> None:
+    (tmp_path / "fake.py").write_text(FAKE)
+    home = tmp_path / "work" / "fake-firm" / "set-rerun"
+    _rehearse(tmp_path, home)
+    (tmp_path / "fake.py").unlink()  # no agent from here on
+    for folder in ("matter", "base", "no-examples", "filed"):
+        shutil.rmtree(home / folder, ignore_errors=True)  # cleaned, as the field found them
+    (row,) = readiness_finder.rows_of(home / "state" / "state.db")
+    seat = RecordSeat()
+    line = readiness_replay.replay_runner(home / "state" / "state.db", row.id, tmp_path / "replay", timeout_s=120,
+                                          seat=seat, lane_data=tmp_path / "none")  # fmt: skip
+    assert seat.asked == [
+        {"request_ref": "", "matter_number": "M-9", "document_class": "discovery_response"},
+        {"job": RELAID},
+    ]  # found by its request, then its envelope rebuilt from that record
+    assert line["relaid"] == "through_seat_record" and line["envelope"] == "from_record"
+    assert line["ending"] == "delivered", line  # laid out again by the sitting's own pulls, on its saved answers
+    assert line["served"].get("no_saved_answer", 0) == 0
+    assert readiness_sweep.outcome(line, tmp_path / "replay") == {"outcome": "reached_filing"}
+
+
+def test_a_revision_with_no_envelope_left_is_named_never_run_as_a_fresh_draft(tmp_path: Path) -> None:
+    door = readiness_replay.RebuiltEnvelope(RecordSeat(), RELAID, {"job": RELAID}, "shorten it", revise=True)
+    assert door("envelope", {"job": RELAID}) == {"ok": False, "error": "no_revise_block"}
+    assert door.rebuilt == "no_revise_block"
+
+
+def test_a_job_kept_only_as_its_job_dirs_copy_is_classed_apart() -> None:
+    from workrunner_adapters import seat_calls
+
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        return {"ok": True, "jobs": [{"tag": "0", "job": "01JQ", "from": "queue", "document_class": "memo"},
+                                     {"tag": "0", "job": "01JD", "from": "job_dir", "document_class": "memo"}]}  # fmt: skip
+
+    layout = seat_calls.layout(Path(__file__).resolve().parents[3])
+    kept, how = readiness_finder.seat_kept_requests(seat, layout)
+    assert how == "read" and kept is not None
+    assert {(s.job_id, s.source) for s in kept} == {("01JQ", "seat_envelope"), ("01JD", "kept_without_envelope")}
+
+
+def test_no_planted_text_reaches_a_reason(tmp_path: Path) -> None:
+    line = {
+        "ending": "inputs_refused",
+        "seat_refusals": [{"op": "demand_inputs", "why": f"job 01JABCDEFGHJKMNPQRSTVWXY is delivered"}],
+    }
+    assert PLANTED not in str(readiness_sweep.outcome(line, tmp_path)) and sys.executable  # reasons are the code's
+
+
+def test_the_seats_request_record_read_names_the_envelope_fields_only(tmp_path: Path) -> None:
+    """The seat-side script of ``drafting_record`` (seat_kept.py), run here on an invented audit db: by job id,
+    by request reference and class, else the newest of the matter's number and class; never the request's words."""
+    import json
+    import sqlite3
+
+    from workrunner_adapters.seat_calls import RealSeat
+    from workrunner_adapters.seat_kept import RECORD_SCRIPT
+
+    db = tmp_path / "audit.db"
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE drafting_jobs (id TEXT, created_at TEXT, matter_id TEXT, matter_number TEXT, "
+        "file_to_matter_id TEXT, document_class TEXT, requester TEXT, request_ref TEXT, state TEXT, request_text TEXT)"
+    )
+    for jid, at in (("01JOLD", "2026-12-01"), ("01JNEW", "2026-12-05")):
+        conn.execute("INSERT INTO drafting_jobs VALUES (?, ?, 'm-7', 'M-9', '', 'memo', 'a@firm.example', ?, "
+                     "'delivered', ?)", (jid, at, f"<{jid}@mail>", PLANTED))  # fmt: skip
+    conn.commit()
+    conn.close()
+
+    def read(job: str = "", ref: str = "", number: str = "", klass: str = "") -> dict[str, Any]:
+        argv = [sys.executable, "-I", "-c", RECORD_SCRIPT, json.dumps([str(db)]), job, ref, number, klass]
+        done = subprocess.run(argv, capture_output=True, check=True)  # noqa: S603 - this repo's own script
+        assert PLANTED.encode() not in done.stdout
+        return RealSeat._payload(done.stdout)
+
+    assert read(job="01JOLD")["job_id"] == "01JOLD" and read(job="01JOLD")["matter_id"] == "m-7"
+    assert read(ref="<01JOLD@mail>", klass="memo")["job_id"] == "01JOLD"
+    assert read(number="M-9", klass="memo")["job_id"] == "01JNEW"  # the newest of the matter's class
+    assert read(job="01JNONE") == {"ok": False, "error": "no_record"}

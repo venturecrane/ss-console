@@ -245,8 +245,10 @@ class RealSeat(
 
     def op_envelope(self, job: str) -> dict[str, Any]:
         data = self._read_file(f"{self.layout['DRAFTING_QUEUE']}/{job}.json")
+        if data is None:  # once run, the copy its job dir keeps (until wiped), as every lane's envelope read
+            data = self._read_file(f"{self.layout['JOBS_RUN']}/drafting-jobs/{job}/envelope.json")
         if data is None:
-            return {"ok": False, "error": "not_queued"}  # proven absent: the queue file is not there
+            return {"ok": False, "error": "not_queued"}  # proven absent: neither the queue nor the job dir has it
         return {"ok": True, "job": json.loads(data)}
 
     def op_matter_attorney(self, matter_id: str, request: str) -> dict[str, Any]:

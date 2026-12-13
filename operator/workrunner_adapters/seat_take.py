@@ -73,6 +73,23 @@ def answer_of(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any]:
     return {}
 
 
+def reason_of(got: dict[str, Any]) -> str:
+    """The seat reader's own words for a refusal (its ``refused``, ``why`` or ``reason``), or ""."""
+    for key in ("refused", "why", "reason"):
+        if isinstance(got.get(key), str) and got[key].strip():
+            return str(got[key]).strip()[:300]
+    return ""
+
+
+def refusal(done: subprocess.CompletedProcess[bytes], got: dict[str, Any], prefix: str) -> dict[str, Any]:
+    """A seat read that did not answer ok: its code (the reader's ``error``, else ``refused`` for its REFUSED
+    exit, else the exit) and, beside it, the reader's own reason, never only an exit code (2026-12-13)."""
+    code = str(got.get("error") or ("refused" if done.returncode == REFUSED else done.returncode))
+    out: dict[str, Any] = {"ok": False, "error": f"{prefix}_{code.removeprefix(f'{prefix}_')}"}
+    why = reason_of(got)
+    return {**out, "why": why} if why else out
+
+
 def confirmed_answer(done: subprocess.CompletedProcess[bytes], already: tuple[str, ...]) -> dict[str, Any] | None:
     """The dry-run-then-confirm half every lane's delivery shares: ``already_delivered`` when the seat says the
     record is already the job's (exit 0 with "Nothing was written" and one of ``already``, or a refusal saying

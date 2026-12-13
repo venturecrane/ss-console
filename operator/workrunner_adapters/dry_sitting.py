@@ -79,7 +79,7 @@ from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_chron import chron_argv
 from workrunner_adapters.seat_demand import DEMAND_READS, deliver_argv, demand_argv
-from workrunner_adapters.seat_kept import KEPT_READS
+from workrunner_adapters.seat_kept import KEPT_READS, RECORD_READS
 from workrunner_adapters.seat_litigation import LITIGATION_DRY_READS, LITIGATION_OPS, LITIGATION_READS, litigation_argv
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, enter_argv, negotiation_argv
 from workrunner_adapters.seat_order import ORDER_READS
@@ -89,7 +89,10 @@ from workrunner_adapters.seat_records import RECORDS_READS, records_argv, send_a
 READ_OPS = frozenset(
     {"envelope", "chron_envelope", "chron_facts", "chron_approved", "chron_approval_file", "client_names",
      "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha", "matter_attorney", "voice"}
-) | NEGOTIATION_READS | DEMAND_READS | RECORDS_READS | ORDER_READS | LITIGATION_READS | KEPT_READS  # fmt: skip
+) | NEGOTIATION_READS | DEMAND_READS | RECORDS_READS | ORDER_READS | LITIGATION_READS | KEPT_READS | RECORD_READS  # fmt: skip
+#: The reads of a job this sitting never takes, made as the dry sitting's (``--dry`` on the seat: any job the
+#: lane's ledger holds, whatever its state, read only): a past request replayed is never a waiting one.
+DRY_READS = LITIGATION_DRY_READS | frozenset({"demand_inputs", "negotiation_plan", "records_plan"})
 #: Why a record was not checked by the recorder's code in this process (written to record-check.txt).
 NOT_CHECKED: list[str] = []
 #: A synthetic job (built from --matter): no row on the seat to read an approval of.
@@ -133,6 +136,8 @@ class DrySeat:
         self.answers_from: Path | None = None
         self.litigation_data_from: Path | None = None
         self.litigation_scratch: dict[str, Any] | None = None
+        #: Each seat read that did not answer ok: its op, its code and the reader's own reason.
+        self.refusals: list[dict[str, str]] = []
         out.mkdir(parents=True, exist_ok=True)
 
     @property
@@ -166,9 +171,12 @@ class DrySeat:
                 return {"ok": True, "approved_pages": self.standing}
             if op == "chron_approved":
                 return self._approved(args)
-            if op in LITIGATION_DRY_READS:  # a job this sitting never takes: read as the dry sitting's (--dry)
+            if op in DRY_READS:  # a job this sitting never takes: read as the dry sitting's (--dry)
                 args = {**args, "dry": True}
             got = self.inner(op, args)
+            if not got.get("ok") and (got.get("why") or got.get("error")):
+                # The seat reader's own reason beside its code (seat_take ``refusal``): a stop names why.
+                self.refusals.append({"op": op, "error": str(got.get("error") or ""), "why": str(got.get("why") or "")})
             if op == "matter_listing" and got.get("ok"):
                 self.last_listing = list(got.get("files") or [])
             if op == "pull_matter":
@@ -527,6 +535,8 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
         line["filed"] += int(child["child_filed"])
     if supplied is not None:
         line["approved_pages_supplied"] = supplied
+    if dry.refusals:
+        line["seat_refusals"] = dry.refusals
     (out / "dry-sitting.json").write_text(json.dumps(line, indent=1, sort_keys=True), encoding="utf-8")
     return line
 

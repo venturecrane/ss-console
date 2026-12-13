@@ -122,15 +122,16 @@ def limits(d: Any, job_id: str, firm: Any) -> dict[str, Any]:
     }
 
 
-def inputs(d: Any, job_id: str, *, seat_factory: Callable[[], Any] | None = None) -> dict[str, Any]:
-    """What the workspace lays a waiting or taken demand out from. Read only. Raises Refused."""
+def inputs(d: Any, job_id: str, *, seat_factory: Callable[[], Any] | None = None, dry: bool = False) -> dict[str, Any]:
+    """What the workspace lays a waiting or taken demand out from (``dry``: any demand the ledger holds, for the
+    workspace's $0 dry sitting, which never takes one). Read only. Raises Refused."""
     from operator_connector_sdk.library import roster as roster_mod
 
     from . import facts as facts_mod, firm as firm_mod
 
     row = wt.row_of(d, job_id, BINDING)
     ours = row.get("state") == "running" and str(row.get("reason") or "").startswith(PREFIX)
-    if row.get("state") != WAITING and not ours:
+    if row.get("state") != WAITING and not ours and not dry:
         raise Refused(f"job {job_id} is {row.get('state')}; only a waiting demand or the workspace's take is read")
     env = wt.envelope(d, job_id)
     matter_id = str((env.get("matter") or {}).get("id") or "")
@@ -163,9 +164,12 @@ def run(d: Any, act: Callable[[Any], Any]) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap, _verbs = wt.parser("jobs.demand.workspace_job", (__doc__ or "").split("\n\n")[0], ("inputs",))
+    ap, verbs = wt.parser("jobs.demand.workspace_job", (__doc__ or "").split("\n\n")[0], ("inputs",))
+    verbs["inputs"].add_argument("--dry", action="store_true", help="a dry sitting's read: any demand, never taken")
     a = ap.parse_args(argv)
-    acts = {**wt.acts(a, BINDING), "inputs": lambda d: inputs(d, a.job_id)}
+    # A dry read is the firm's workspace's only (the work runner), as every take is.
+    dry = bool(getattr(a, "dry", False)) and a.by.strip() == PREFIX
+    acts = {**wt.acts(a, BINDING), "inputs": lambda d: inputs(d, a.job_id, dry=dry)}
     wt.daemon_env(BINDING)
     return run(build(), acts[a.verb])
 

@@ -135,7 +135,8 @@ def test_a_read_that_lost_its_connection_is_asked_again_and_a_write_never_is(
 def test_a_queue_file_is_gone_only_when_the_seat_says_so(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A dropped connection (no answer) is never read as a missing queue file: it is asked again, and ends a
     transient code, not ``not_queued``."""
-    absent, _ = _real(monkeypatch, tmp_path, [(0, b"@@SEAT@@NONE\n")])
+    # Proven absent from both places the envelope is kept: the queue, then the job dir's copy.
+    absent, _ = _real(monkeypatch, tmp_path, [(0, b"@@SEAT@@NONE\n"), (0, b"@@SEAT@@NONE\n")])
     assert absent("envelope", {"job": JOB}) == {"ok": False, "error": "not_queued"}
     dropped, ran = _real(monkeypatch, tmp_path, [(255, b""), (255, b""), (255, b"")])
     got = dropped("envelope", {"job": JOB})

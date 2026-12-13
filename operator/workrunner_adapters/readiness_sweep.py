@@ -49,14 +49,14 @@ import shutil
 import sys
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from workrunner.core.registry import Registry
 from workrunner_adapters import readiness_gates as gates
 from workrunner_adapters import readiness_replay, seat_job
-from workrunner_adapters.readiness_finder import Saved, chosen, saved_requests, seat_kept_requests
+from workrunner_adapters.readiness_finder import Root, Saved, chosen, saved_requests, seat_kept_requests
 
 OPERATOR = Path(__file__).resolve().parents[1]
 WORKSPACES = OPERATOR / "ops-machine" / "workspaces.json"
@@ -65,6 +65,16 @@ STEP_FAILED = re.compile(r"^step (\S+) failed: ([A-Za-z_][\w.]*):", re.M)
 DEFECT = re.compile(r"^\d+ job \S+: ([A-Za-z_][\w.]*):", re.M)
 #: The sources whose replays have saved answers: a kind's verdict comes from these first.
 SAVED_SOURCES = ("workspace_home", "runner_only")
+#: A job id in a seat reader's reason: shown as <id>, so a reason is its fixed text.
+ID_TOKEN = re.compile(r"\b[0-9A-Za-z]{20,}\b")
+
+
+def reason_text(line: dict[str, Any]) -> str:
+    """The last seat read's own reason for refusing (seat_take ``refusal``), as its fixed text: ids out, short."""
+    refusals = [r for r in line.get("seat_refusals") or [] if r.get("why")]
+    return ID_TOKEN.sub("<id>", str(refusals[-1]["why"]))[:160] if refusals else ""
+
+
 NOT_REPLAYABLE = ("envelope_", "missing_input:", "no_runner_entry:")
 
 
@@ -99,9 +109,10 @@ def outcome(line: dict[str, Any], home: Path) -> dict[str, Any]:
     crashes = step_crashes(home)
     if crashes:
         return {"outcome": "crashed", **crashes[0]}
+    why = {"why": reason_text(line)} if reason_text(line) else {}
     if ending.startswith(NOT_REPLAYABLE):
-        return {"outcome": "not_replayable", "code": code}
-    return {"outcome": "stopped", "code": code}
+        return {"outcome": "not_replayable", "code": code, **why}
+    return {"outcome": "stopped", "code": code, **why}
 
 
 def scratch_lane_data(home_root: Path, out: Path) -> Path:
@@ -117,9 +128,11 @@ def scratch_lane_data(home_root: Path, out: Path) -> Path:
 
 
 def replay_one(s: Saved, where: Path, seat: Any, timeout_s: float, lane_data: Path) -> dict[str, Any]:
-    if s.source == "runner_only" and s.db is not None and s.runner_job is not None:
-        line = readiness_replay.replay_runner(s.db, s.runner_job, where, timeout_s=timeout_s)
-        return outcome(line, where) | {"served": line.get("served", {})}
+    if s.source in ("runner_only", "rehearsal") and s.db is not None and s.runner_job is not None:
+        line = readiness_replay.replay_runner(s.db, s.runner_job, where, timeout_s=timeout_s, seat=seat,
+                                              lane_data=lane_data)  # fmt: skip
+        extra = {k: line[k] for k in ("relaid", "envelope") if k in line}
+        return outcome(line, where) | {"served": line.get("served", {}), **extra}
     line = readiness_replay.replay(s.home, s.job_id, where, seat, timeout_s=timeout_s, cap_usd=450.0,
                                    lane_data=lane_data)  # fmt: skip
     return outcome(line, where / "home" / s.job_id) | {"served": line.get("served", {})}
@@ -141,7 +154,7 @@ def sweep_kind(
             c["replayed"] += 1
             c[got["outcome"]] += 1
         if got["outcome"] in ("stopped", "not_replayable"):
-            stops[got["code"]] += 1
+            stops[f"{got['code']} ({got['why']})" if got.get("why") else got["code"]] += 1
         if got["outcome"] == "crashed":
             crashes[f"{got['exception']} at {got['first_frame']}"] += 1
         if got["outcome"] == "reached_saved_cursor":
@@ -168,7 +181,9 @@ def verdict(load: dict[str, Any], by_source: dict[str, dict[str, int]], seat_rea
         saved.update(by_source.get(source) or {})
     if saved.get("replayed"):
         return _worst(saved)
-    envelopes = by_source.get("seat_envelope") or {}
+    envelopes: Counter[str] = Counter()
+    for source in ("seat_envelope", "kept_without_envelope"):
+        envelopes.update(by_source.get(source) or {})
     if envelopes.get("replayed"):
         return _worst(envelopes)
     return "never_requested" if seat_read else "no_saved_requests"
@@ -188,6 +203,9 @@ class Where:
     logs: Path
     secrets: Path
     workspaces: Path = WORKSPACES
+    #: Every folder searched for saved runner state (``--home``, and SMD's rehearsals with
+    #: ``--include-rehearsals``); none given: ``home`` alone.
+    roots: list[Root] = field(default_factory=list)
 
 
 def enabled_kinds(workspaces: Path, firm: str) -> list[str]:
@@ -210,14 +228,16 @@ def kind_gates(kind: str, seat: Any, common: dict[str, Any], enabled: list[str])
 
 def all_requests(w: Where, seat: Any, out: Path) -> tuple[list[Saved], dict[str, Any]]:
     """The workspace's saved requests and the seat's kept jobs that have no home here; what was found, in counts."""
-    saved, not_swept = saved_requests(w.home, w.cases, w.logs, skip=out)
+    saved, census = saved_requests(w.roots or [Root(str(w.home), w.home)], w.cases, w.logs, skip=out)
     kept, listing = seat_kept_requests(seat, getattr(seat, "layout", None))
     homes = {s.job_id for s in saved if s.source == "workspace_home"}
     extra = [s for s in kept or [] if s.job_id not in homes]
     found = {
+        "roots": census["roots"],
         "seat_listing": listing,
         "seat_kept": len(kept or []),
-        "runner_jobs_of_no_switched_on_kind": dict(not_swept),
+        "seat_kept_without_envelope": sum(1 for s in kept or [] if s.source == "kept_without_envelope"),
+        "runner_jobs_of_no_switched_on_kind": census["runner_jobs_of_no_switched_on_kind"],
     }
     return saved + extra, found
 
@@ -235,7 +255,7 @@ def run(w: Where, seat: Any, out: Path, *, kinds: list[str] | None = None, limit
     }
     requests, found = all_requests(w, seat, out)
     report: dict[str, Any] = {"firm": w.firm, "checkout": common["checkout"], "found": found, "kinds": {}}
-    lane_data = scratch_lane_data(w.home, out)
+    lane_data = scratch_lane_data(w.home, out)  # the work runner's own root keeps the lane's data
     for kind in kinds or enabled:
         load = gates.load_state(kind, registry)
         mine = [s for s in requests if s.kind == kind]
@@ -258,7 +278,12 @@ def summary(report: dict[str, Any]) -> list[str]:
     """One line per kind: codes and counts only."""
     f = report["found"]
     lines = [f"READINESS {report['firm']} checkout_at_main={report['checkout']['at_main']} "
-             f"seat_listing={f['seat_listing']} seat_kept={f['seat_kept']}"]  # fmt: skip
+             f"seat_listing={f['seat_listing']} seat_kept={f['seat_kept']} "
+             f"kept_without_envelope={f.get('seat_kept_without_envelope', 0)}"]  # fmt: skip
+    for label, r in (f.get("roots") or {}).items():
+        jobs = ",".join(f"{k}={n}" for k, n in sorted(r["runner_jobs_by_kind"].items())) or "-"
+        lines.append(f"ROOT {label}{' (rehearsals)' if r['rehearsal'] else ''} state_files={r['state_files']} "
+                     f"runner_jobs={jobs}")  # fmt: skip
     for kind, k in report["kinds"].items():
         c = k["counts"]
         found = ",".join(f"{s}={n}" for s, n in sorted(k["requests_found"].items())) or "-"
@@ -285,13 +310,42 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--kinds", default=None, help="comma-separated switched-on kinds (default: every one)")
     ap.add_argument("--limit", type=int, default=10, help="requests replayed per kind and source, hand work first")
     ap.add_argument("--out", required=True, help="an empty folder on the workspace: scratch homes and the report")
-    ap.add_argument("--home", default=str(home / "workrunner"), help="the work runner's job homes")
+    ap.add_argument(
+        "--home",
+        action="append",
+        default=None,
+        help="a folder searched for saved runner state, repeatable (default ~/workrunner and ~/work/<firm>)",
+    )
+    ap.add_argument(
+        "--include-rehearsals",
+        action="store_true",
+        help="also SMD's own rehearsals (--rehearsal-root), counted apart, never as the firm's requests",
+    )
+    ap.add_argument("--rehearsal-root", action="append", default=None,
+                    help="a folder of SMD's rehearsals, repeatable (default ~/dry and ~/fmt-proof-out)")  # fmt: skip
     ap.add_argument("--cases", default=str(home / "cases"), help="saved miss cases (ops-case-save)")
     ap.add_argument("--logs", default=str(home / "logs"), help="the work runner's sitting logs")
     ap.add_argument("--repo", default=str(home / "dev" / "ss-console"), help="this workspace's checkout")
     ap.add_argument("--secrets", default=str(home / ".ops-secrets"), help="read for a model key's presence only")
     ap.add_argument("--timeout-s", type=float, default=1800.0, help="one replay's wall")
     return ap
+
+
+def roots_of(a: argparse.Namespace) -> list[Root]:
+    """Every folder searched, labelled as given: ``--home`` (default the work runner's own and the firm's hand
+    runs, ``~/work/<firm>``), then SMD's rehearsals with ``--include-rehearsals``."""
+    home = Path.home()
+
+    def label(p: Path) -> str:
+        return f"~/{p.relative_to(home)}" if p.is_relative_to(home) else str(p)
+
+    homes = [Path(h).expanduser() for h in a.home] if a.home else [home / "workrunner", home / "work" / a.firm]
+    roots = [Root(label(p), p) for p in homes]
+    if a.include_rehearsals:
+        given = [Path(h).expanduser() for h in a.rehearsal_root] if a.rehearsal_root else [home / "dry",
+                                                                                            home / "fmt-proof-out"]  # fmt: skip
+        roots += [Root(label(p), p, rehearsal=True) for p in given]
+    return roots
 
 
 def real_seat(app: str, checkout: Path, scratch: Path) -> Any:
@@ -306,7 +360,8 @@ def main(argv: list[str] | None = None, seat_of: Callable[[str, Path, Path], Any
     ws = json.loads(WORKSPACES.read_text(encoding="utf-8"))["workspaces"].get(a.firm) or {}
     out, repo = Path(a.out), Path(a.repo)
     seat = (seat_of or real_seat)(str(ws.get("seat_app") or f"hermes-{a.firm}"), repo, out / "readback")
-    w = Where(a.firm, repo, Path(a.home), Path(a.cases), Path(a.logs), Path(a.secrets))
+    w = Where(a.firm, repo, Path.home() / "workrunner", Path(a.cases), Path(a.logs), Path(a.secrets),
+              roots=roots_of(a))  # fmt: skip
     kinds = [k.strip() for k in a.kinds.split(",") if k.strip()] if a.kinds else None
     report = run(w, seat, out, kinds=kinds, limit=a.limit, timeout_s=a.timeout_s)
     print("\n".join(summary(report)))

@@ -25,7 +25,7 @@ import subprocess
 from typing import Any
 
 from workrunner_adapters.seat_errors import SeatUnreachable
-from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, take_argv, written_answer
+from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, refusal, take_argv, written_answer
 
 #: The ledger's stage column keeps 40 characters (workspace_broker/negotiation_ledger.py).
 MARKER_MOST = 40
@@ -47,11 +47,14 @@ def negotiation_argv(layout: dict[str, str], verb: str, job: str, *args: str) ->
     return take_argv(layout, NEGOTIATION, verb, job, *args)
 
 
-def plan_argv(layout: dict[str, str], job: str, files: list[str] | None = None, held: bool = False) -> list[str]:
+def plan_argv(
+    layout: dict[str, str], job: str, files: list[str] | None = None, held: bool = False, dry: bool = False
+) -> list[str]:
     """A job's plan; or, for a dry sitting's hold-and-check (no job row read), the held set (``held``) or the
-    plan of exactly the documents ``files`` names."""
+    plan of exactly the documents ``files`` names. ``dry``: a job's plan read whatever its state (read only)."""
     which = ["--held"] if held else ["--files", ",".join(files)] if files is not None else [job]
-    return [layout["JOBS_PYTHON"], "-m", "jobs.negotiation.plan_by_workspace", *which, "--by", "workrunner"]
+    dry_flag = ["--dry"] if dry and files is None and not held else []
+    return [layout["JOBS_PYTHON"], "-m", "jobs.negotiation.plan_by_workspace", *which, "--by", "workrunner", *dry_flag]
 
 
 def enter_argv(layout: dict[str, str], job: str, path: str, confirm: str | None, plan: str | None = None) -> list[str]:
@@ -89,13 +92,15 @@ class NegotiationOps(TakeOps):
     def op_negotiation_end(self, job: str, code: str, cents: int | None = None) -> dict[str, Any]:
         return self.lane_end(NEGOTIATION, job, code, cents)
 
-    def op_negotiation_plan(self, job: str, files: list[str] | None = None, held: bool = False) -> dict[str, Any]:
-        done = self._root(plan_argv(self.layout, job, files, held))  # type: ignore[attr-defined]
+    def op_negotiation_plan(
+        self, job: str, files: list[str] | None = None, held: bool = False, dry: bool = False
+    ) -> dict[str, Any]:
+        done = self._root(plan_argv(self.layout, job, files, held, dry))  # type: ignore[attr-defined]
         got = answer_of(done)
         if done.returncode != DONE or not got:
             if not got:
                 raise SeatUnreachable("no negotiation plan from the seat")
-            return {"ok": False, "error": str(got.get("error") or f"plan_exit_{done.returncode}")}
+            return refusal(done, got, "plan")
         return {**got, "ok": bool(got.get("ok", True))}
 
     def op_negotiation_enter(

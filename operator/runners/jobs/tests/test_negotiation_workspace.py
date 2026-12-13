@@ -573,3 +573,20 @@ def test_letters_are_read_by_the_firms_name_and_its_peoples_full_names(tmp_path,
     ]
     rows = seat.sb.tabs[M1][0]["rows"]
     assert rows[0]["demand_amount"] == "100000" and rows[0]["offer_amount"] == "18000"
+
+
+def test_a_dry_read_plans_an_ended_job_and_a_plain_read_refuses_it_with_its_reason(tmp_path, monkeypatch, capsys):
+    """A past request replayed at $0 (the readiness sweep's dry sitting) is no waiting job: ``--dry`` reads its
+    plan whatever its state, read only; without it the reader refuses and says why, never only an exit code."""
+    seat = _seeded(tmp_path, monkeypatch)
+    _one_offer(seat)
+    job = seat.submit()
+    seat.take(job)
+    wj.end(seat.lane, job, by="workrunner", code="no_capacity", cents=0)
+    code = pbw.workspace_plan.run(seat.lane, job, pbw.READER, by="workrunner")
+    refused = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert code == pbw.workspace_plan.REFUSED and "only a waiting job" in refused["refused"]
+    code = pbw.workspace_plan.run(seat.lane, job, pbw.READER, by="workrunner", dry=True)
+    plan = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert code == 0 and plan["planned"] == ["f1"]
+    assert seat.row(job)["state"] == "failed"  # read only: the row never moved

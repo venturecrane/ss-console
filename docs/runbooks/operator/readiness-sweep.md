@@ -23,10 +23,14 @@ PYTHONPATH="$PWD:$PWD/runners/jobs" runners/jobs/.venv/bin/python -m workrunner_
 ```
 
 Options: `--kinds k1,k2` (default: every switched-on kind), `--limit N` saved requests per kind (default
-10), `--timeout-s` one replay's wall (default 1800). The folders it reads default to the work runner's own:
-`--home ~/workrunner`, `--cases ~/cases`, `--logs ~/logs`, `--repo ~/dev/ss-console`. Put `--out` outside
-`~/workrunner`: it holds scratch copies of each replayed job and the report, and the workspace's daily
-sweep does not delete it, so remove it when read.
+10), `--timeout-s` one replay's wall (default 1800). `--home <folder>`, repeatable, is each folder searched
+for saved runner state; by default the work runner's own (`~/workrunner`) and the firm's hand-driven runs
+(`~/work/<firm>`). `--include-rehearsals` adds SMD's own rehearsals (`--rehearsal-root`, repeatable, default
+`~/dry` and `~/fmt-proof-out`): labelled `rehearsal`, counted apart, never as the firm's requests. The other
+folders: `--cases ~/cases`, `--logs ~/logs`, `--repo ~/dev/ss-console`. Every replay runs on the stub worker
+(no paid call of any kind; there is no other worker for the sweep). Put `--out` outside every root searched:
+it holds scratch copies of each replayed job and the report, and the workspace's daily sweep does not delete
+it, so remove it when read.
 
 Bring the checkout to main first if the gate below says it is behind: the sweep replays the code the
 checkout holds.
@@ -37,11 +41,15 @@ checkout holds.
    - `workspace_home`: a seat job the work runner sat on this workspace. Its home under `--home` holds the
      runner state with the answers its past run recorded (delivered work is kept 30 days, a held job until
      it is finished). Miss cases saved with their job copy under `--cases` (`ops-case-save`) count here too.
-   - `runner_only`: a runner job with no seat job behind it (a rehearsal, a hand-driven run), found by its
-     runner state anywhere under `--home`.
-   - `seat_envelope`: a job the seat still keeps (a queued envelope, or the one its job dir keeps) with no
-     home on this workspace, listed by the seat's own read (`kept_jobs`, `seat_kept.py`: job ids and kind
-     codes only).
+   - `runner_only`: a runner job with no seat job behind it (a hand-driven run on a real request), found
+     by its runner state (`state.db`) at any depth under a root, never in an environment, a cache or a run's
+     working copies; `rehearsal` when the root is one of SMD's rehearsal folders.
+   - `seat_envelope`: a job the seat still keeps (a queued envelope) with no home on this workspace, listed
+     by the seat's own read (`kept_jobs`, `seat_kept.py`: job ids and kind codes only);
+     `kept_without_envelope` when the seat keeps only its job dir's copy.
+
+   The report's first lines name every root searched (`ROOT`), with its state files and its runner jobs by
+   kind; the JSON adds them by state (`found.roots`).
 
    A runner job's kind is mapped to the switched-on kind in one place (`seat_job.KIND_OF`):
    `discovery_responses` is `discovery_response`, a revision `revise_<class>`. Runner jobs of a kind no
@@ -96,7 +104,20 @@ discovery_response verdict=stopped found=runner_only=3,workspace_home=12 replaye
 - `reached_filing`: the dry sitting delivered, or the runner job finished: every filing and the delivery
   record were made (into scratch, logged, not sent).
 - `stopped`: ended on a code: a declared stop or question (`needs_firm:<code>`, `help_<code>`), a hold
-  (`needs_smd:<code>`), `could_not:<stage>`, or `replay_no_saved_answer`. Counted per code in `stops=`.
+  (`needs_smd:<code>`), `could_not:<stage>`, or `replay_no_saved_answer`. Counted per code in `stops=`. A
+  stop that came from a seat read that refused carries that reader's own reason beside its code, as its
+  fixed text with ids shown as `<id>` (for example `plan_refused (job <id> has no envelope on this seat)`).
+
+A past request is no waiting job, so the dry sitting makes the lanes' reads of it as dry reads (`--dry` on the
+seat: a demand's inputs, a negotiation or records plan, a litigation job's reads), read only. A document
+job whose queue file is gone is read from its job dir's copy. When that copy is gone too, the envelope is
+rebuilt from the job's request record on the seat (`drafting_record`, read only) and the request words its
+saved state holds, then laid out again by the sitting's own read-only pulls. A revision cannot be rebuilt
+this way (its delivered-documents block is not in the record), so it ends `envelope_no_revise_block`. A
+runner-only document run whose folders were cleaned is laid out again the same way, through the seat job of
+its request (`relaid`), on its own saved answers. The seat-side dry reads take effect once the seat runs a
+release that has them.
+
 - `crashed`: an exception escaped, or a step failed with one: its class and where it was raised
   (`<file>:<line> <function>`, or `step:<id>` for a step), never its message. Counted in `crashes=`.
 - `reached_saved_cursor`: a saved run that was not over got back to its cursor (above).
