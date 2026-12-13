@@ -100,7 +100,12 @@ ENDED_DAEMON = frozenset({"failed", "stopped_by_smd"})
 #: (``exhibit_stage``, ``exhibit_change``): a change request's units are its drafts only
 #: (``drafting_revise_units.collect``), and the broker holds a change to a delivery
 #: with exhibits for SMD (``drafting_route._exhibits_by_smd``).
-ROLES = ("draft", "attorney_notes", "exhibit", "exhibit_index")
+#: A court's form code filled on the firm's own copy (form interrogatories, 2026-12-13) keeps its own role
+#: ``form``: never a unit a change request revises (``drafting_revise_units.collect`` takes drafts only), and the
+#: job's document where it filed no Word draft (``DOCUMENT_ROLES``).
+ROLES = ("draft", "attorney_notes", "exhibit", "exhibit_index", "form")
+#: The roles a first draft's record must name one of: a Word draft, or a court form when that was all it made.
+DOCUMENT_ROLES = ("draft", "form")
 QUIET = hand_notify.NO_WAKE
 #: What the tool needs from the daemon's environment (`daemon.build`, `drafting_lane.build_lane`).
 #: The rate card is one of them: without it a job's spend is priced from a path the seat does not
@@ -135,10 +140,10 @@ def parse_record(rec: Any, *, revision: bool = False) -> dict[str, Any]:
             raise Refused(f"record.files role must be one of {list(ROLES)}")
         out.append({**clean, "role": role})
     versions_only = all(isinstance(f, dict) and f.get("revises") for f in files)
-    if not any(f["role"] == "draft" for f in out) and not (revision and versions_only):
+    if not any(f["role"] in DOCUMENT_ROLES for f in out) and not (revision and versions_only):
         raise Refused(
-            "record.files must name at least one filed draft (role draft), or, for a revision, only new "
-            "versions of delivered files (each with revises)"
+            "record.files must name at least one filed draft (role draft) or court form (role form), or, for a "
+            "revision, only new versions of delivered files (each with revises)"
         )
     if len({f["file_id"] for f in out}) != len(out):
         raise Refused("record.files names one file id twice")
