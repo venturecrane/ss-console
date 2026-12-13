@@ -57,12 +57,12 @@ text = "a finished example of this kind of document: a set of discovery requests
 answer = "library"
 
 [questions.set_unclear]
-text = "which discovery to prepare: your request names more than one party without saying which one the set is for. Please name the party, and the form interrogatories, special interrogatories, requests for admission or requests for production you want."
+text = "which discovery to prepare: your request names more than one party without saying which one the set is for, or does not make clear whether you want form interrogatories, or for which party. Please name the party, and the form interrogatories, special interrogatories, requests for admission or requests for production you want."
 answer = "choice"
 pick = "some"
 choices = ["special_interrogatories", "requests_for_admission", "requests_for_production", "form_interrogatories"]
 
-# Asked in the unpaid library step when the request names form interrogatories and the firm's Document Library
+# Asked by the forms step, after the plan and before any draft, when the firm asked for form interrogatories and its Document Library
 # holds none of its own served sets on the current form (documents/forms_step.py): nothing is spent.
 [questions.form_example_needed]
 text = "one of your firm's own served sets of form interrogatories (the court's form DISC-001, the January 1, 2024 revision), as the fillable PDF your office served. Please add it to your Document Library; we fill each new set on your own copy, with the boxes your own sets check, and we start once it is there."
@@ -191,7 +191,7 @@ id = "library"
 mode = "code"
 fresh = true
 reads = ["matter", "ask"]
-asks = ["example_needed", "form_example_needed"]
+asks = ["example_needed"]
 timeout_s = 60
 
 # The request planner (documents/planned.py): code's index of the listing, the party records and the request,
@@ -214,6 +214,9 @@ paid = true
 model = "claude-opus-5-5"
 reads = ["matter", "ask", "request_ref", "revise"]
 after = ["order_index"]
+# A request that mentions form interrogatories, whose read does not make clear for whom they are wanted, asks
+# the kind's fixed question, before any draft is paid for (documents/planned.py ``form_wanted``).
+asks = ["set_unclear"]
 check = true
 timeout_s = 7200
 
@@ -224,6 +227,9 @@ id = "forms"
 mode = "code"
 reads = ["matter", "ask", "revise"]
 after = ["library", "order_index", "order"]
+# The firm asked for the form and its library holds no copy that fits, or the plan wants Word sets the library
+# step left unchecked: asked here, unpaid, before the draft.
+asks = ["form_example_needed", "example_needed"]
 # Added in version 5: a version 4 job past `order` goes on without it (it has no form line to fill).
 since = 5
 timeout_s = 900

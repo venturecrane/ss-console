@@ -15,10 +15,16 @@ gate that reads the filled file back. A pack never imports the jobs runner: it a
 
 The steps, as kind.toml declares them:
 
-* ``library`` (unpaid): a request that names the form, when the library holds none of the firm's own served
-  sets on the current form, asks the firm one fixed question, ``form_example_needed`` (``library``), and
-  nothing is spent. A request for the form alone needs no Word base or example.
-* ``forms`` (code, after ``order``, before ``draft``): one filled PDF per form line, kept with role ``form``.
+* ``library`` (unpaid): never decides a mentioned form. A request that mentions the form and names no Word set
+  leaves the Word base check to the plan (it may want Word sets, or none).
+* ``order``: code reads only whether the request MENTIONS the form (documents/propounded.py); whether a
+  mentioned form is wanted, and for whom, is the planner's quoted read, checked by code (planned.py
+  ``form_wanted``); not clear, the firm is asked ``set_unclear``. A request that never mentions it gets the
+  default rule (beside the three Word sets only when the library is ready).
+* ``forms`` (code, after ``order``, before ``draft``): when the firm asked for the form and the library holds
+  no copy that fits, asks ``form_example_needed``; when the plan wants Word sets the library step left
+  unchecked and the library holds none, ``example_needed``; both before any draft. Then one filled PDF per
+  form line, kept with role ``form``.
   A line the Doorway holds stops the job on that hold's declared stop before anything is drafted only when the
   firm's own words named the form; a form the default sets brought in ("send discovery") is dropped instead,
   with a note line saying it was not prepared and why in fixed words, and the Word sets go on (bug review of
@@ -120,15 +126,29 @@ def answering_kind(party: dict[str, Any]) -> str | None:
 # -- the library step's part ---------------------------------------------------------------------------------
 
 
-def library(ctx: Ctx, held: dict[str, Any]) -> tuple[Outcome | None, bool, bool]:
-    """(the question to ask or None, whether the request needs a Word base or example, whether the library is
-    ready for the form). ``held``: the Doorway's ``library`` read, with ``forms_ready`` where it counts the
-    firm's served form sets on the current form (a Doorway that does not say: not ready)."""
+def library(ctx: Ctx, held: dict[str, Any]) -> tuple[bool, bool]:
+    """(whether the library step checks the Word base and examples now, whether the library is ready for the
+    form). A request that mentions the form and names no Word set leaves both to the plan: whether it wants the
+    form, and whether it wants Word sets, is the planner's checked read, so the forms step asks either question
+    then, still before any draft is paid for. ``held``: the Doorway's ``library`` read."""
     ready = held.get("forms_ready") is True
     asked = propounded.read(matters.new_text(str(ctx.inputs().get("ask") or "")), ready)
-    if asked.form and not ready:
-        return Ask(NEEDED), bool(asked.word_sets), ready
-    return None, bool(asked.word_sets), ready
+    return not asked.word_open, ready
+
+
+def _library_now(ctx: Ctx) -> dict[str, Any]:
+    """The Doorway's library read now (a question answered by the library is answered by reading it again)."""
+    got = ctx.read("library", {"matter": ctx.inputs()["matter"]})
+    return got if isinstance(got, dict) else {}
+
+
+def _deferred_word_check(ctx: Ctx) -> bool:
+    """The library step left the Word base and examples to the plan (``library``)."""
+    try:
+        held = ctx.result_of("library")
+    except Exception:  # noqa: BLE001 - no library result: nothing was deferred
+        return False
+    return isinstance(held, dict) and held.get("word_checked") is False
 
 
 # -- the forms step ------------------------------------------------------------------------------------------
@@ -212,13 +232,13 @@ def _filled(ctx: Ctx, line: planned.Line, got: Any, admissions: bool) -> tuple[d
 
 
 def _named(ctx: Ctx) -> bool:
-    """Whether the firm's own words named the form, as the index recorded it; an index that recorded nothing
-    (planned before the record existed) counts as named, so such a form still holds rather than vanishing."""
+    """Whether the firm itself asked for the form, as the order recorded it (planned.py ``FORM_ASKED_KEY``); an
+    order that recorded nothing counts as asked, so such a form still holds rather than vanishing."""
     try:
-        index = ctx.result_of(planned.INDEX)
-    except Exception:  # noqa: BLE001 - no index result: treated as named, the stricter ending
+        made = ctx.result_of(planned.ORDER)
+    except Exception:  # noqa: BLE001 - no order result: treated as asked, the stricter ending
         return True
-    return not (isinstance(index, dict) and index.get(planned.FORM_NAMED_KEY) is False)
+    return not (isinstance(made, dict) and made.get(planned.FORM_ASKED_KEY) is False)
 
 
 def why_words(kind_dir: Path) -> dict[str, str]:
@@ -232,9 +252,16 @@ def step(ctx: Ctx, kind_dir: Path | None = None) -> Outcome:
     and is dropped with a note line when the default sets brought it in; nothing for a job with no form line."""
     if _revising(ctx):
         return Done({"skipped": "revision", "documents": [], "notes": []})
-    lines = planned.form_lines(planned.of(ctx))
+    plan = planned.of(ctx)
+    lines = planned.form_lines(plan)
+    if planned.word_lines(plan) and _deferred_word_check(ctx):
+        held = _library_now(ctx)
+        if not int(held.get("base") or 0) and not int(held.get("examples") or 0):
+            return Ask("example_needed")  # the plan wants Word sets and the library holds none of the kind
     if not lines:
         return Done({"documents": [], "notes": _not_prepared(ctx)})
+    if _named(ctx) and _library_now(ctx).get("forms_ready") is not True:
+        return Ask(NEEDED)  # the firm asked for the form, and its library holds no copy that fits: nothing spent
     made = ctx.result_of(planned.ORDER)
     query = _query(ctx, made, lines)
     answer = ctx.read(TARGET, query)
@@ -286,9 +313,12 @@ def revise_stop(ctx: Ctx, deliveries: dict[str, dict[str, str]]) -> NeedHelp | N
     delivery that also filed a form) revises as before. ``deliveries``: each delivered file's role by name
     (documents/revise/exhibits.py ``deliveries``)."""
     asked = propounded.read(matters.new_text(str(ctx.inputs().get("ask") or "")))
-    if asked.form:
-        return NeedHelp(REVISE_BY_HAND, tried="the revision names form interrogatories")
     roles = {str(v.get("role") or "") for v in deliveries.values()}
+    if asked.form and (ROLE in roles or not deliveries):
+        # The reply mentions the form (the one mention reader the job reads requests with) on a delivery that
+        # filed one, or one the Doorway does not describe: SMD makes the whole revision by hand, Word sets
+        # included, so it is never half applied.
+        return NeedHelp(REVISE_BY_HAND, tried="the revision mentions form interrogatories")
     if ROLE in roles and "draft" not in roles:
         return NeedHelp(REVISE_BY_HAND, tried="the delivery filed only form interrogatories")
     return None

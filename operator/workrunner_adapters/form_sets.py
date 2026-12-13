@@ -82,34 +82,32 @@ def rows(folder: Path | None) -> list[dict[str, Any]]:
     return [r for r in got if isinstance(r, dict) and r.get("file")] if isinstance(got, list) else []
 
 
-def attorney_key(name: str | None) -> str:
-    """An attorney's ledger key from a name: case and spacing folded (operator_connector_sdk.library
-    ``attorney_key``, restated: the bare suite has no SDK package import)."""
-    return " ".join(str(name or "").split()).casefold()
+def attorney_has_copy(folder: Path | None, attorney: str) -> bool:
+    """Whether a stocked copy on the current form would give this attorney's block to a new set: the one test
+    the fill itself makes (``jobs.drafting.forms.caption.attorney_block``, by the attorney's printed name), so a
+    firm-level copy that prints the attorney's name counts as much as one kept under their name."""
+    from jobs.drafting.forms import caption  # pyright: ignore[reportMissingImports] - the jobs runner
+    from jobs.drafting.forms.stocked import Hold  # pyright: ignore[reportMissingImports]
+
+    current = [s for s in stocked_of(folder) if s.revision == CURRENT]
+    return bool(current) and not isinstance(caption.attorney_block(current, attorney), Hold)
 
 
 def counts(folder: Path | None, attorney: str | None = None) -> dict[str, Any]:
-    """What the kind's library step reads: how many court-form copies, and whether the job's responsible
-    attorney (``attorney``, the ledger's key) has one of DISC-001 on the revision the filler fills: a new set is
-    filled on that attorney's own copy (jobs/drafting/forms/caption.py), and an earlier revision's copy is box
-    evidence only. No attorney known: not ready (bug review of #4611: the firm's copies of another attorney
-    made a job of this attorney's ready, and it then held)."""
+    """What the kind's library step reads: how many court-form copies, and whether the library is ready for the
+    form for this matter: a copy of DISC-001 on the revision the filler fills that would give the matter
+    attorney's block (``attorney``, their printed name; ``attorney_has_copy``). With no responsible attorney
+    known, any current copy: the fill then holds as ``form_attorney_block_missing``, as designed, rather than
+    asking the firm for a copy it already gave. One home for op_library, both doorways and form_arrived."""
     have = rows(folder)
-    key = attorney_key(attorney)
-    ready = bool(key) and any(
-        r.get("form") == FORM and r.get("revision") == CURRENT and attorney_key(r.get("attorney")) == key for r in have
-    )
+    current = [r for r in have if r.get("form") == FORM and r.get("revision") == CURRENT]
+    if not current:
+        ready = False
+    elif not str(attorney or "").strip():
+        ready = True
+    else:
+        ready = attorney_has_copy(folder, str(attorney))
     return {"forms": len(have), "forms_ready": ready}
-
-
-def attorney_key_of(inputs: Path) -> str | None:
-    """The job's responsible attorney's ledger key, as its lay-out chose it (seat_job ``WHOSE``)."""
-    try:
-        whose = json.loads((inputs / "whose.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    key = whose.get("key") if isinstance(whose, dict) else None
-    return str(key) if key else None
 
 
 class MatterPdfs(Sequence[bytes]):
@@ -238,8 +236,7 @@ __all__ = [
     "INDEX",
     "TARGET",
     "MatterPdfs",
-    "attorney_key",
-    "attorney_key_of",
+    "attorney_has_copy",
     "attorney_of",
     "counts",
     "rows",

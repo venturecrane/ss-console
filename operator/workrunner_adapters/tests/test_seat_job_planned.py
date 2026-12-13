@@ -284,18 +284,24 @@ def test_form_interrogatories_with_none_of_the_firms_served_sets_ask_for_one_onc
     tmp_path: Path,
 ) -> None:
     """The Captain's call (2026-12-05, restored in #4546): a job may ask the firm one fixed question from its
-    list. A request for form interrogatories, when the firm's library holds none of its own served sets, asks
-    form_example_needed in the unpaid library step, once per job: nothing is planned, read or drafted.
-    FALSIFIER: plan it, and the order read runs (paid) before anyone could fill a form."""
+    list. A request whose planner's checked read wants form interrogatories, when the firm's library holds none
+    of its own served sets, asks form_example_needed once per job, after the plan and before any draft is paid
+    for (whether a mentioned form is wanted is the planner's read: second review of #4611)."""
     from workrunner.core.registry import Registry
     from workrunner.core import responses
 
-    seat = PlannedSeat(ask="FROGs to Lee Other, please.")
-    assert _run(tmp_path, seat, _read()) == "asked_firm:form_example_needed"
+    ask = "FROGs to each defendant still in the action, please."
+    scope = {"parties": "all", "set_types": ["form_interrogatories"], "quote": "to each defendant still in the action",
+             "stated_count": None}  # fmt: skip
+    form = {"for": "all", "for_quote": "FROGs to each defendant", "not_for": [], "not_for_quote": None}
+    read = _read(scope=scope, form_interrogatories=form)
+    seat = PlannedSeat(ask=ask)
+    assert _run(tmp_path, seat, read) == "asked_firm:form_example_needed"
     decl = Registry([seat_job.PACK_KINDS]).get("discovery_set").decl  # type: ignore[union-attr]
     assert seat.asked == [responses.NEED_PREFIX + responses.question_text(decl, "form_example_needed")]
-    assert not (tmp_path / "runs.txt").exists()  # no agent run at all: not the planner's, not the drafter's
+    assert (tmp_path / "runs.txt").read_text().count("run") == 2  # the planner's pick and read; no draft
+    assert not (tmp_path / "drafter-brief.txt").exists()
     assert not {"file", "stop", "deliver:dry", "deliver:confirm"} & set(seat.ops)
     again = PlannedSeat(ask=seat.ask)
-    assert _run(tmp_path, again, _read()) == "asked_firm:form_example_needed"  # the next offer asks nothing more
+    assert _run(tmp_path, again, read) == "asked_firm:form_example_needed"  # the next offer asks nothing more
     assert again.asked == [] and "ask:dry" not in again.ops
