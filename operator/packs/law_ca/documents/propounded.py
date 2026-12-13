@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from packs.law_ca.documents.code_checks import paragraphs
+from records_contract import matters
 
 SROGS, RFAS, RFPS = "special_interrogatories", "requests_for_admission", "requests_for_production"
 #: The sets this kind makes, in the order a request is told them.
@@ -64,13 +65,26 @@ CODES = (
 
 # -- the request's words --------------------------------------------------------------------------------
 
-_FORM = re.compile(r"\bform\s+interrogator(?:y|ies)\b|\bf\.?\s?rogs?\b", re.I)
-#: How a firm names each set in a request.
+#: Interrogatories as a word grammar, not a list of phrases (2026-12-13: "form rogs" read as special
+#: interrogatories, "Form/Special Interrogatories" lost the form). The noun is "interrogatories" or "rogs";
+#: the words that govern it are "form" and "special" ("specially prepared"), alone or coordinated so that
+#: they share the one noun ("form and special interrogatories", "Form/Special", "special & form rogs").
+#: A compound names the form on its own: "FROGs", "f. rogs", the Judicial Council form's number "DISC-001".
+#: The noun with no governing word is special interrogatories, as before.
+_ROG_NOUN = r"interrogator(?:y|ies)|rogg?s?"
+_ROG_MOD = r"form|special(?:ly)?(?:[\s-]+prepared)?"
+_ROG_JOIN = r"\s*(?:/|&|\+|,?\s*\band\b|,?\s*\bor\b|,)\s*"
+_ROGS = re.compile(
+    rf"(?P<compound>\bf\.?\s?rogg?s?\b|\bdisc[\s-]?0*01\b)"
+    rf"|\b(?:(?P<mods>(?:{_ROG_MOD})(?:{_ROG_JOIN}(?:{_ROG_MOD}))*)[\s-]+)?(?:{_ROG_NOUN})\b",
+    re.I,
+)
+#: How a firm names each set in a request (interrogatories are read by ``_ROGS`` first).
 _SET_WORDS = {
-    SROGS: r"special(?:ly)?(?:[\s-]+prepared)?[\s-]+interrogator(?:y|ies)|s\.?\s?rogs?|rogs?|interrogator(?:y|ies)",
+    SROGS: r"special(?:ly)?(?:[\s-]+prepared)?[\s-]+interrogator(?:y|ies)|s\.?\s?rogg?s?|rogg?s?|interrogator(?:y|ies)",
     RFAS: r"requests?\s+(?:for|to)\s+admi(?:t|ssions?)|rfas?|admissions",
     RFPS: (
-        r"requests?\s+for\s+(?:the\s+)?production(?:\s+of\s+documents)?|rfps?|rpds?|document\s+requests?"
+        r"requests?\s+for\s+(?:the\s+)?production(?:\s+of\s+documents)?|rfps?|rpds?|rfpo?ds?|document\s+requests?"
         r"|requests?\s+for\s+documents|demands?\s+for\s+(?:inspection|production)"
     ),
 }
@@ -155,18 +169,42 @@ def _counts(text: str) -> dict[str, Bounds]:
     return out
 
 
+def _interrogatories(text: str) -> tuple[bool, str]:
+    """Whether the words name form interrogatories, and the words with each interrogatories phrase read: a
+    phrase that names special interrogatories (or no kind) stands as "special interrogatories", a phrase that
+    names only the form is taken out (this kind does not make it)."""
+    form = False
+
+    def one(m: re.Match[str]) -> str:
+        nonlocal form
+        mods = (m.group("mods") or "").lower()
+        is_form = m.group("compound") is not None or re.search(r"\bform\b", mods) is not None
+        form = form or is_form
+        special = m.group("compound") is None and (not mods or "special" in mods)
+        return "special interrogatories" if special else " "
+
+    rest = _ROGS.sub(one, text)
+    return form, rest
+
+
 def read(text: str) -> Asked:
     """The request's own words (and the firm's answers to an earlier question) as code reads them."""
-    form = bool(_FORM.search(text))
-    rest = _FORM.sub(" ", text)
+    form, rest = _interrogatories(text)
     named = tuple(k for k in SETS if any(f.group(k) for f in _SET.finditer(rest)))
     untied = next((_bounds(m) for m in _UNTIED.finditer(rest)), None)
     sets = named if named or form else SETS
     return Asked(sets, bool(named), form, _counts(rest), untied, _waived(rest))
 
 
+def words(ask: str, answers: dict[str, str]) -> str:
+    """The words every step reads the sets from: the request's own new words (quoted history cut off, as the
+    request planner reads them) and the firm's answers to the kind's questions. One home, so the plan and the
+    draft never read the sets from different words (2026-12-13: an answered set_unclear was asked again)."""
+    return " ".join([matters.new_text(str(ask or "")), *(str(a) for a in answers.values() if a)])
+
+
 def _said(ask: str, answers: dict[str, str]) -> Asked:
-    return read(" ".join([ask, *answers.values()]))
+    return read(words(ask, answers))
 
 
 def _stated(asked: Asked, kind: str) -> Bounds | None:
