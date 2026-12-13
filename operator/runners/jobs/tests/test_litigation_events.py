@@ -453,17 +453,6 @@ def test_a_full_read_replaces_a_stored_status(tmp_path: Path) -> None:
     assert d["status"] == vocab.ANSWERED and d["status_from"] == vocab.FROM_DERIVED and "stored_status" not in d
 
 
-def test_a_seed_is_marked_and_a_later_read_overrides_it() -> None:
-    from jobs.litigation import baseline
-
-    row = {"defendants": [{"name": "Delta Example", "status": "dismissed 2019"}], "case_status": "Active"}
-    seed = baseline.from_firm(row, [])
-    d = seed["defendants"][0]
-    assert d["status"] == vocab.D_DISMISSED and d["status_from"] == vocab.FROM_SEED and defstatus.asserted(d)
-    two = baseline.from_two_pass([{"defendant": "Delta Example", "status": "served"}], [])
-    assert two["defendants"][0]["status_from"] == vocab.FROM_SEED
-
-
 def test_the_run_prints_a_stored_list_unchanged_and_delivers(tmp_path: Path) -> None:
     """The first run of this code on a seat, with nothing new on a matter: no
     read, no new key, the status as it printed."""

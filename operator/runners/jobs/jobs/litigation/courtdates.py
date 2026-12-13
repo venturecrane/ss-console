@@ -1,7 +1,7 @@
 """`courtdates`: the court dates on the firm's own calendar, merged into the list.
 
 WHY (2026-10-29). The list's "Next court date" came only from court papers a
-model read (``baseline.py``, ``read.py``). A case whose trial and settlement
+model read (``read.py``). A case whose trial and settlement
 conference were set by an order never saved to the file showed no court date,
 although both dates sat on the matter's Smokeball calendar, entered by
 LawToolBox. The deadlines report already reads that calendar with no model

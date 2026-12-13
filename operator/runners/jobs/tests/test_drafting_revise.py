@@ -18,7 +18,7 @@ import pytest
 from jobs import lane_proof
 from jobs.drafting import job as job_mod
 from jobs.drafting.outcome import DraftingFailed, DraftingHold
-from jobs.drafting.revise import checklist as ck, checks, core, edit, prior, rehearse, sections as sec, versions
+from jobs.drafting.revise import checklist as ck, checks, core, edit, prior, sections as sec, versions
 
 BRIEF = """**SUPERIOR COURT OF THE STATE OF EXAMPLE**
 
@@ -495,19 +495,6 @@ def test_a_revision_waits_for_its_own_proof_run() -> None:
 
 
 # ---- the $0 rehearsal ----------------------------------------------------------------------
-def test_the_rehearsal_passes_the_hand_revision_and_refuses_a_bad_one(tmp_path) -> None:
-    (tmp_path / "base.md").write_text(BRIEF)
-    good = sec.join(
-        core.revise(BRIEF, REQUEST, checklist_ask=never, edit_ask=scripted_edit(), read_ask=None, items=items()).edited
-    )
-    (tmp_path / "good.md").write_text(good)
-    key = {"items": [i for i in KEY["items"] if i["kind"] != "formatting"]}
-    rep = rehearse.rehearse(REQUEST, tmp_path / "base.md", tmp_path / "good.md", key)
-    assert rep["ok"], rep
-    (tmp_path / "bad.md").write_text(good.replace("A witness saw it.", "Three witnesses saw it."))
-    assert not rehearse.rehearse(REQUEST, tmp_path / "base.md", tmp_path / "bad.md", key)["ok"]
-
-
 # ---- the whole job, off the seat -----------------------------------------------------------
 class RunSeat(VersionSeat):
     def matter_number(self, matter_id: str) -> str | None:

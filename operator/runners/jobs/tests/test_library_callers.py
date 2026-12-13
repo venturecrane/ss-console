@@ -104,10 +104,6 @@ EXEMPT = {
         "a classless reference template (render_docx_template with no document_class), filed only "
         "on the firm's Document Library matter: a library file itself, never a document of a kind"
     ),
-    (f"{JOBS}/drafting/revise/rehearse.py", "rehearse"): (
-        "revise mode proves the filed brief renders back as filed: a revision is made in the "
-        "filed document itself, never a new document from a library file"
-    ),
 }
 #: Modules that write Word bytes by hand, each with why that is not a firm
 #: document made from a library file (or which renderer it is).

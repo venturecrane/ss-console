@@ -1,4 +1,4 @@
-"""`baseline final`: a delivered job's values into the lane's state, per group.
+"""`finalload final`: a delivered job's values into the lane's state, per group.
 
 WHY (2026-10-24). Until this loader, ``report`` was the only writer of lane
 state (``run.py``), so a list a person finished by hand (a held job corrected
@@ -279,7 +279,7 @@ def main(args: list[str]) -> int:
     """``final <final.json> <files_dir> <state> [--job-id X] [--read-at YYYY-MM-DD] [--dry-run]``."""
     pos = [a for i, a in enumerate(args) if not a.startswith("--") and (i == 0 or args[i - 1] not in _VALUED)]
     if len(pos) != 4 or pos[0] != "final":
-        print(f"usage: python -m jobs.litigation.baseline {main.__doc__}", file=sys.stderr)
+        print(f"usage: python -m jobs.litigation.finalload {main.__doc__}", file=sys.stderr)
         return 2
     opt = {k: args[args.index(k) + 1] for k in _VALUED if k in args}
     try:
@@ -299,3 +299,7 @@ def main(args: list[str]) -> int:
 
 
 _VALUED = ("--job-id", "--read-at")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

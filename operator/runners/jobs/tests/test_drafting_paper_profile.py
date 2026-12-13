@@ -19,7 +19,7 @@ import paper_testkit as kit
 import pytest
 from docx import Document
 
-from jobs.drafting.paper import blocks, learn, read, rehearse
+from jobs.drafting.paper import blocks, learn, read
 from jobs.drafting.paper.model import Paper, Unread
 from jobs.drafting.paper.profile import StyleProfile, Template, check, measure
 
@@ -359,7 +359,7 @@ def test_learn_stops_on_an_unread_or_other_type_paper(tmp_path: Path) -> None:
         learn.learn("special_interrogatories", [resp])
 
 
-def test_learn_and_rehearse_commands(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_learn_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _corpus(tmp_path / "corpus", [Firm(n=10), Firm(n=11), Firm(n=12)])
     out = tmp_path / "profile.json"
     assert learn.main([str(tmp_path / "corpus"), "--type", "special_interrogatories", "--out", str(out)]) == 0
@@ -367,12 +367,3 @@ def test_learn_and_rehearse_commands(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert "special_interrogatories: 3 papers, 1 templates" in printed
     assert "term_quote.punct: VARIANTS inside, none" in printed
     assert "invented topic" not in printed
-    check_dir = tmp_path / "check"
-    _corpus(check_dir, [Firm(n=13), Firm(n=13, counts=2)])
-    assert rehearse.main([str(check_dir)]) == 0
-    capsys.readouterr()
-    assert rehearse.main([str(check_dir), "--profile", str(out)]) == 1
-    printed = capsys.readouterr().out
-    assert "1.docx: UNREAD region=declaration" in printed
-    assert "profile: declaration.count_mentions expected 4 got 2 (template t1)" in printed
-    assert "2 files, 1 read, 1 not" in printed

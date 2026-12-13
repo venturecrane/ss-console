@@ -139,7 +139,7 @@ def test_the_extractor_writes_the_answer_without_its_margin_numbers(tmp_path: Pa
 
 def test_a_cached_litigation_text_is_read_without_its_margin_numbers(tmp_path: Path) -> None:
     from jobs.litigation import extract as lit
-    from jobs.litigation import textcache
+    from jobs import textcache
 
     cache = textcache.TextCache(tmp_path / "tc", method_version="v", job_id="J", log=lambda m: None)
     assert cache.put_text("ab" * 32, "===== page 1 =====\n" + _leading(BODY), scanned_pages=0, matter_id="m1")

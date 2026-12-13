@@ -51,7 +51,6 @@ SITES: dict[str, str] = {
     # Probes and rehearsals: nothing reaches a firm.
     "drafting/firm_rules.py::_probe_fails": "not_delivered:the seat's PROBE_MD format probe",
     "drafting/layout_rehearse.py::_margins_hold": "not_delivered:$0 layout rehearsal",
-    "drafting/revise/rehearse.py::rehearse": "not_delivered:$0 revise rehearsal",
 }
 
 

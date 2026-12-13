@@ -20,7 +20,7 @@ from test_firm_wording import _rule, _store, _switch
 
 from jobs import firm_wording
 from jobs.drafting.paper import target as rs
-from jobs.drafting.revise import prior, rules as rules_mod, score
+from jobs.drafting.revise import prior, rules as rules_mod
 
 PROD = (
     "Responding Party will produce all non-privileged, responsive documents within Responding Party's "
@@ -341,24 +341,6 @@ def test_values_keep_their_exhibits_through_the_jobs_file() -> None:
 
 
 # ---- the score --------------------------------------------------------------------------------
-def test_the_score_counts_made_correct_missed_and_extra() -> None:
-    def doc(answers: dict[str, str], index: list[str]) -> rs.Document:
-        blocks = []
-        for n in ("1", "2", "3", "4"):
-            blocks += [f"REQUEST FOR PRODUCTION NO. {n}:", f"RESPONSE TO REQUEST FOR PRODUCTION NO. {n}:"]
-            blocks.append(answers.get(n, f"Answer {n}."))
-        return rs.read("\n\n".join([*blocks, *index, "DATED: today"]) + "\n")
-
-    base = doc({}, INDEX)
-    out = doc({"1": "Answer one, revised.", "2": "Answer two, my way.", "4": "Answer four, extra."}, INDEX)
-    key = doc({"1": "Answer one, revised.", "2": "Answer two, the key's way.", "3": "Answer three, key."}, INDEX[:-1])
-    got = score.responses(base, out, key)
-    assert got["responses"] == {"1": "correct", "2": "wrong", "3": "missed", "4": "extra"}
-    assert {c: got[c] for c in score.COUNTS} == {"made": 3, "correct": 1, "missed": 2, "extra": 1, "wrong": 1}
-    idx = score.index(base, out, key)
-    assert (idx["made"], idx["correct"], idx["missed"], idx["extra"]) == (0, 0, 1, 0)
-
-
 @pytest.mark.parametrize(
     "dated", ["Date: December 2, 2026", "Dated: December 2, 2026", "DATED this 2nd day of December"]
 )
