@@ -9161,6 +9161,7 @@
           "cycle": "2023-11",
           "cycle_start": "<TS>",
           "ok": true,
+          "overage": null,
           "remaining": 0,
           "unit": "demands",
           "used": 0
@@ -9178,6 +9179,7 @@
           "cycle": "2023-11",
           "cycle_start": "<TS>",
           "ok": true,
+          "overage": null,
           "remaining": 0,
           "unit": "demands",
           "used": 0
@@ -9222,6 +9224,7 @@
           "cycle_start": "<TS>",
           "enabled_classes": [],
           "ok": true,
+          "overage": null,
           "remaining": 0,
           "unit": "drafts",
           "used": 0
@@ -9240,6 +9243,7 @@
           "cycle_start": "<TS>",
           "enabled_classes": [],
           "ok": true,
+          "overage": null,
           "remaining": 0,
           "unit": "drafts",
           "used": 0
@@ -9972,6 +9976,7 @@
           "cycle": "str",
           "cycle_start": "str",
           "ok": "bool",
+          "overage": "null",
           "remaining": "int",
           "unit": "str",
           "used": "int"
@@ -10088,6 +10093,7 @@
           "cycle_start": "str",
           "enabled_classes": [],
           "ok": "bool",
+          "overage": "null",
           "remaining": "int",
           "unit": "str",
           "used": "int"

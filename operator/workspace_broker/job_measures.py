@@ -85,6 +85,13 @@ def lifted(path: str | Path | None = None) -> bool:
     return isinstance(value, str) and value.strip().lower() == PROCEED
 
 
+def overage(path: str | Path | None = None) -> str | None:
+    """What every allowance read tells the Operator about work past the allowance: ``proceed`` on a seat
+    whose limits are lifted (it is billed as agreed and never stops or delays a request), else None (the
+    limit binds as authored). One reading, so the read and the submit can never disagree."""
+    return PROCEED if lifted(path) else None
+
+
 # -- the columns ---------------------------------------------------------------------------------
 
 
