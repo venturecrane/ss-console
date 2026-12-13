@@ -101,6 +101,22 @@ def test_a_provider_sharing_one_word_with_a_clients_name_is_not_unsafe_but_the_p
     assert PG.unsafe_names(names, client) == ["Bernard Lindqvist records", "Okafor, Theresa J intake"]
 
 
+def test_a_provider_name_that_is_only_the_clients_surname_is_unsafe() -> None:
+    # The patient's own surname lifted from a header as the provider: alone, titled, or with an initial. A surname
+    # with a facility word beside it is a provider's own name. Invented names throughout.
+    client = ["Priya Vandermeer", "Lucas Oyelaran-Brandt"]
+    names = [
+        "Vandermeer",
+        "Mrs. Vandermeer",
+        "Vandermeer, P.",
+        "Dr Oyelaran-Brandt",
+        "Vandermeer Orthopedics",
+        "Oyelaran Imaging",
+        "Brandt",
+    ]
+    assert PG.unsafe_names(names, client) == ["Vandermeer", "Mrs. Vandermeer", "Vandermeer, P.", "Dr Oyelaran-Brandt"]
+
+
 def test_a_form_title_with_the_clients_name_holds_the_job_and_nothing_is_filed(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
