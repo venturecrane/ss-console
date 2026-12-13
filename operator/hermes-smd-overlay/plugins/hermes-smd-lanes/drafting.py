@@ -66,7 +66,7 @@ from typing import Any
 from shared import attachment_spool, email_adapter, msgraph_attachments, request_index
 from shared.jobs_client import JobsBrokerClient, JobsBrokerError
 
-from . import drafting_filed
+from . import allowance, drafting_filed
 from .demand import STRING, _matter, _origin, _refuse, _schema
 
 logger = logging.getLogger(__name__)
@@ -167,8 +167,7 @@ _NOT_ADDED = drafting_filed.LOOK_INTO_SAY
 #: one plain sentence with no mechanics. ``{doc}`` is the document and matter.
 FIRM_SAY = {
     "not_admin": (
-        "Received. Drafts are requested by one of the firm's named administrators, so we have not started "
-        "the {doc}."
+        "Received. Drafts are requested by one of the firm's named administrators, so we have not started the {doc}."
     ),
     "class_not_enabled": (
         "Received. Drafting {a_what} isn't switched on for your firm, so we have not started the {doc}."
@@ -570,8 +569,9 @@ def drafting_job_status(args: dict[str, Any], **_: Any) -> str:
 def drafting_allowance(args: dict[str, Any], **_: Any) -> str:
     client = JobsBrokerClient()
     resp = client.drafting_allowance()
-    keys = ("unit", "cycle", "allowance", "used", "remaining", "authored", "enabled_classes")
-    out = {k: resp.get(k) for k in keys}
+    out = allowance.shaped(
+        resp, ("unit", "cycle", "allowance", "used", "remaining", "authored", "enabled_classes")
+    )
     if args.get("include_recent_jobs"):
         out["recent_jobs"] = client.drafting_status().get("jobs") or []
     return json.dumps(out, ensure_ascii=False)
@@ -631,7 +631,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
     ),
     "drafting_allowance": (
         "The firm's drafting allowance for the current billing cycle: authored, used, remaining "
-        "(a count of drafts), and which document classes are switched on.",
+        "(a count of drafts), and which document classes are switched on."
+        " overage 'proceed' (with past_allowance) means work past the allowance is billed as agreed and never "
+        "stops or delays a request: submit the job, never an operations request.",
         _schema(
             {
                 "include_recent_jobs": {

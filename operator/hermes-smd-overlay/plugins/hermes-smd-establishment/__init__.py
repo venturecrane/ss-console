@@ -273,6 +273,7 @@ from shared import (
     act_broker,
     admin_possession,
     broker_socket,
+    capabilities,
     layout_rules,
     matter_gate,
     msgraph_broker,
@@ -1457,7 +1458,14 @@ _OPERATIONS_TOOL_DESCRIPTION = (
     "channel it arrives on, what this Operator remembers, how much it may do on "
     "its own, or turning a routine on or off. Those are SMD changes, not yours. "
     "The request is emailed to SMD with the person's own message attached, and "
-    "the tool returns the sentence to say back to them."
+    "the tool returns the sentence to say back to them. A document a job makes, or a "
+    "job's allowance, is NOT an operations request: submit the job (a spent allowance "
+    "never stops one). When the ask is still about a job's document, name its lane and "
+    "matter_number, and set limit when it is about an allowance, budget or count: the "
+    "tool then refuses what SMD has nothing to decide (a seat that proceeds past its "
+    "allowances, a document already delivered on that matter) and says what to do. "
+    "Before saying any document is not started, missing or not done, read that lane's "
+    "job status for the matter."
 )
 
 _OPERATIONS_TOOL_SCHEMA: dict[str, Any] = {
@@ -1469,7 +1477,20 @@ _OPERATIONS_TOOL_SCHEMA: dict[str, Any] = {
                 "One sentence saying what the person asked for, in their terms. "
                 "SMD reads their original message too; this is the subject line."
             ),
-        }
+        },
+        "lane": {
+            "type": "string",
+            "enum": list(capabilities.JOB_LANES),
+            "description": "When the ask is about a document a job makes: that job's lane.",
+        },
+        "matter_number": {
+            "type": "string",
+            "description": "When the ask is about one matter's document: the firm's matter number.",
+        },
+        "limit": {
+            "type": "boolean",
+            "description": "True when the ask is about a page allowance, a budget or a count.",
+        },
     },
     "required": ["summary"],
 }
@@ -3066,6 +3087,18 @@ def _note_operations_sent(session_id: str) -> None:
         _OPERATIONS_SENT.popitem(last=False)
 
 
+def _concern_fields(args: dict[str, Any]) -> dict[str, Any]:
+    """What the request is about when it is about a job's document; the broker validates."""
+    out: dict[str, Any] = {}
+    for key in ("lane", "matter_number"):
+        value = str(args.get(key) or "").strip()
+        if value:
+            out[key] = value
+    if args.get("limit") is True:
+        out["limit"] = True
+    return out
+
+
 def _operations_request(args: dict[str, Any], **kwargs: Any) -> str:
     """Pass one operations request to SMD, and return the sentence to say.
 
@@ -3105,12 +3138,17 @@ def _operations_request(args: dict[str, Any], **kwargs: Any) -> str:
                 "instructed_by": sender,
                 "text": summary,
                 "source_ref": source_ref,
+                **_concern_fields(args),
                 **_origin_field(session_id),
             }
         )
     except Exception as exc:  # noqa: BLE001 -- an unreachable broker records nothing
         logger.warning("hermes-smd-establishment: ops_propose failed", exc_info=True)
         return ops_request.REFUSED_REPLY.format(reason=f"the request could not be recorded ({exc})")
+    if isinstance(recorded, dict) and recorded.get("ok") and recorded.get("refused"):
+        # Not SMD's to decide (``ops_concern``): the broker recorded nothing and
+        # says what to do instead; nothing is emailed and nothing was passed on.
+        return str(recorded.get("message") or "Nothing was passed to SMD.")
     if not isinstance(recorded, dict) or not recorded.get("ok"):
         reason = str((recorded or {}).get("error") or "the request could not be recorded")
         logger.info("hermes-smd-establishment: ops_propose refused (%s)", reason)

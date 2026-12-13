@@ -367,3 +367,15 @@ def test_a_review_holds_every_finding_reaches_the_audit_row_and_the_reason_stays
     assert [f["code"] for f in meta["findings"]] == [f["code"] for f in findings]
     assert meta["findings"][4]["finding"] == findings[4]["finding"]  # whole, not cut at 500
     assert meta["reason"] == summary
+
+
+@pytest.mark.parametrize("proceeds", [True, False])
+def test_the_allowance_read_says_whether_the_seat_proceeds_past_it(seat, monkeypatch, proceeds) -> None:
+    """The Operator's read of a spent allowance carries what the submit will do
+    (job_measures.overage): 'proceed' on a seat whose limits are lifted, so a
+    remainder of 0 is never taken for a stop only SMD can lift; None elsewhere."""
+    from workspace_broker import job_measures
+
+    monkeypatch.setattr(job_measures, "lifted", lambda path=None: proceeds)
+    out = call(seat[0], "demand_allowance", uid=0)
+    assert out["overage"] == ("proceed" if proceeds else None)

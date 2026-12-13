@@ -623,6 +623,8 @@ def plugin(monkeypatch, tmp_path):
         if action == "ops_propose":
             if state.get("ops_propose_error"):
                 return {"ok": False, "error": state["ops_propose_error"]}
+            if state.get("ops_refused"):
+                return {"ok": True, "recorded": False, **state["ops_refused"]}
             return {
                 "ok": True,
                 "duplicate_of": state.get("ops_duplicate_of"),
@@ -3077,3 +3079,64 @@ def test_a_letter_with_no_proposal_id_still_asks_no_broker(plugin):
     assert mod._notify_requester(kind="done", row=row) is True
     assert state["claims"] == {}
     assert len(_ops_notes(state)) == 1
+
+
+@pytest.mark.parametrize(
+    ("lane", "refused"),
+    [
+        ("medchron", "limit_proceeds"),
+        # Unseen variations: another lane, and a document already delivered.
+        ("drafting", "limit_proceeds"),
+        ("demand", "already_delivered"),
+    ],
+)
+def test_an_ask_smd_has_nothing_to_decide_is_never_emailed(plugin, lane, refused):
+    """2026-12-13: a chronology ask became an operations request about the page
+    allowance on a seat whose limits proceed. The tool now names the job the ask
+    is about; when the broker says SMD has nothing to decide, nothing is sent and
+    the model gets the broker's instruction, never the passed-on sentence."""
+    mod, state = plugin
+    state["ops_refused"] = {
+        "refused": refused,
+        "message": "Nothing was passed to SMD. Submit the job.",
+    }
+    mod._ADMIN_STASH["sess-1"] = {"sender": PARALEGAL, "is_admin": False}
+    reply = mod._operations_request(
+        {
+            "summary": "Allow going past the allowance",
+            "lane": lane,
+            "matter_number": "7731-TEST",
+            "limit": True,
+        },
+        session_id="sess-1",
+    )
+    assert reply == "Nothing was passed to SMD. Submit the job."
+    assert state["sends"] == []
+    sent_req = [r for r in state["requests"] if r.get("action") == "ops_propose"][-1]
+    assert (sent_req["lane"], sent_req["matter_number"], sent_req["limit"]) == (
+        lane,
+        "7731-TEST",
+        True,
+    )
+
+
+def test_an_ask_naming_no_job_carries_no_concern(plugin):
+    mod, state = plugin
+    mod._ADMIN_STASH["sess-1"] = {"sender": PARALEGAL, "is_admin": False}
+    assert (
+        mod._operations_request({"summary": "a digest"}, session_id="sess-1")
+        == ops_request.FIXED_REPLY
+    )
+    sent_req = [r for r in state["requests"] if r.get("action") == "ops_propose"][-1]
+    assert not {"lane", "matter_number", "limit"} & set(sent_req)
+
+
+def test_the_operations_tool_offers_the_job_lanes_and_steers_allowances_to_the_job(plugin):
+    mod, _state = plugin
+    props = mod._OPERATIONS_TOOL_SCHEMA["properties"]
+    assert set(props["lane"]["enum"]) == set(mod.capabilities.JOB_LANES)
+    assert (
+        "allowance" in mod._OPERATIONS_TOOL_DESCRIPTION
+        and "submit the job" in mod._OPERATIONS_TOOL_DESCRIPTION
+    )
+    assert "not started" in mod._OPERATIONS_TOOL_DESCRIPTION
