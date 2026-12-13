@@ -10,6 +10,7 @@ import json
 import pytest
 
 from operator_connector_sdk.library import (
+    COURT_FORM,
     PROTOTYPES,
     Attorney,
     Entry,
@@ -213,6 +214,20 @@ def test_the_matter_attorney_is_needed_only_for_an_attorneys_own_file():
     assert needs_matter_attorney(LedgerRead("ok", own), "memo")
     assert not needs_matter_attorney(LedgerRead("ok", own), "letter")
     assert not needs_matter_attorney(LedgerRead("unusable", None, "x"), "memo")
+
+
+def test_an_attorneys_served_court_form_is_no_reason_to_look_the_attorney_up():
+    """A court form is kept per attorney, but no document is made in it, so it
+    changes no base answer (the attorney's own base is the only one that does)."""
+    form = Entry(
+        "discovery_set", "dana example", "lib-9", "1", SHA, COURT_FORM, "smd:x", WHEN,
+        court_form={"form": "DISC-001", "revision": "2024-01-01", "case_class": "other",
+                    "answering_kind": None, "source_file_id": "matter-9"},
+    )  # fmt: skip
+    ledger = accept(Ledger(), form)
+    assert not needs_matter_attorney(LedgerRead("ok", ledger), "discovery_set")
+    assert ledger.entry_for("discovery_set", "dana example") is None
+    assert parse_ledger(dump_ledger(ledger)).court_forms("DISC-001", "2024-01-01") == (form,)
 
 
 def test_the_attorney_key_folds_case_and_spacing():
