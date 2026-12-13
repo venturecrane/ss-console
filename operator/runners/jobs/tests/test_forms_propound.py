@@ -277,7 +277,7 @@ def test_an_unreadable_form_or_a_gap_holds(blank: bytes, stocked: list[Stocked])
     [
         ("Plaintiff MARIA G. LOPEZ", "SAM DRIVER", ("Maria Lopez",), "SAM DRIVER", ("asking_party",)),
         ("ALEX CLIENT", "Defendant SAM DRIVER", ("ALEX CLIENT",), "SAM A. DRIVER", ("answering_party",)),
-        ("ALEX CLIENT", "Defendant SAM DRIVER", ("ALEX CLIENT",), "SAM DRIVER, an individual", ("answering_party",)),
+        ("Plaintiff ALEX CLIENT", "Defendant SAM DRIVER", ("ALEX CLIENT",), "SAM DRIVR", ("answering_party",)),
     ],
 )  # fmt: skip
 def test_a_caption_line_near_but_not_exactly_a_party_holds(
@@ -292,6 +292,22 @@ def test_a_caption_line_near_but_not_exactly_a_party_holds(
     near = firm_served(PERSON, asking=asking, answering=answered, set_number="ONE", blank=blank)
     assert set_count.earlier_set(near, clients, party) == Hold(set_count.UNSURE, roles=unclear)
     assert set_count.count([near], clients, party, stocked) == Hold(set_count.UNSURE, roles=unclear)
+
+
+@pytest.mark.parametrize(
+    "asking,answered,clients,party",
+    [
+        ("Plaintiff ALEX CLIENT", "Defendant SAM DRIVER", ("Alex Client",), "SAM DRIVER"),
+        ("ALEX CLIENT", "Defendant SAM DRIVER", ("ALEX CLIENT",), "SAM DRIVER, an individual"),
+        ("Plaintiffs and Cross-Defendants ALEX CLIENT", "Defendant/Cross-Complainant SAM DRIVER, et al.", ("ALEX CLIENT",), "SAM DRIVER"),
+    ],
+)  # fmt: skip
+def test_the_captions_grammar_around_a_name_is_set_aside(
+    blank: bytes, asking: str, answered: str, clients: tuple[str, ...], party: str
+) -> None:
+    earlier = firm_served(PERSON, asking=asking, answering=answered, set_number="ONE", blank=blank)
+    assert set_count.earlier_set(earlier, clients, party) == 1
+    assert set_count.bare_name("Plaintiff ALEX CLIENT'S") == "ALEX CLIENT"
 
 
 def test_a_line_sharing_no_name_word_is_plainly_another_partys(blank: bytes) -> None:
