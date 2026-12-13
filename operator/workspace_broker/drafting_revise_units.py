@@ -26,7 +26,8 @@ from __future__ import annotations
 import json
 from typing import Any, Callable
 
-from . import set_names
+from records_contract import set_names
+
 from .job_lanes import LANE_REVISE_MAX_UNITS
 
 #: The class whose delivery files a document per served set.
@@ -44,8 +45,7 @@ MAX_JOBS = 50
 
 def set_types_named(text: str) -> set[str]:
     """Every kind of served set a text names (an email may name several), read by the one grammar of set
-    names (``set_names``, a byte-identical copy of records_contract/set_names.py: the broker's interpreter
-    cannot import the contract). Papers already filed: a bare interrogatories noun ("interrogatory 3") names
+    names (records_contract/set_names.py, installed in the broker's venv by the image). Papers already filed: a bare interrogatories noun ("interrogatory 3") names
     either interrogatories set when the text names neither by its type (``set_names.filed``)."""
     return set(set_names.filed(text or ""))
 

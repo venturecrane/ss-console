@@ -27,8 +27,8 @@ running. Read by code from the request's own words, never by the model:
   ("Fix RFA 5 and add FROGs.") is a revision, and the revision stops on it
   (packs/law_ca/documents/forms_step.py ``revise_stop``).
 
-Every kind of document is read by the one grammar of set names (``set_names``,
-a byte-identical copy of records_contract/set_names.py), beside the plain words
+Every kind of document is read by the one grammar of set names
+(records_contract/set_names.py), beside the plain words
 for discovery as a whole (sets, discovery, requests). Either is a new ask.
 Anything else is about what was filed.
 """
@@ -40,7 +40,9 @@ import re
 import sqlite3
 from typing import Any
 
-from . import drafting_revise_units as revise_units, set_names
+from records_contract import set_names
+
+from . import drafting_revise_units as revise_units
 
 #: Discovery named as a whole; every kind of set is a ``set_names`` mention.
 _GENERAL = re.compile(r"\b(?:sets?|discovery|requests?)\b", re.I)
