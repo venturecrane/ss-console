@@ -17,7 +17,9 @@ One waiting demand (the seat's demand lane, ``demand-letter-drafter``) is one ru
   (``demand_letter.<variant>``) and its rules. A variant with no base and no example lays out empty slots:
   the kind asks for them before any paid run (``documents.asks_for_library``), and demand_ask.py asks the
   firm in the request's thread, once;
-- the doorway: the lay-out's folder for code and its ``scan/`` part for the transcribing run; the slot's base
+- the doorway: the lay-out's folder for code; its scanned pages as the shared page reader asks for them
+  (demand_pages.py), with the workspace's model route and page store as the chronology has them, and each
+  page read kept in the store at every sitting's end (``keep_pages``); the slot's base
   and examples; each document filed on the job's matter (the envelope's ``file_to`` when it names one) and
   read back by sha256 (seat_doorway.py), under the role code gave it;
 - ``deliver``: every filing, read back, recorded by the lane's own recorder (seat_demand ``demand_deliver``,
@@ -40,6 +42,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from workrunner.core import kept
+from workrunner_adapters import chron_page_store, chron_records, demand_pages, direct_model
 from workrunner_adapters.lane_sitting import LaneJob, LaneSitting
 from workrunner_adapters.seat_demand import MARKER_MOST
 from workrunner_adapters.seat_doorway import SeatDoorway
@@ -172,12 +176,22 @@ def inputs_of(s: LaneSitting) -> dict[str, Any]:
 
 
 class DemandDoorway(SeatDoorway):
-    """The seat's doorway with the lay-out's folder (its ``scan/`` part for the transcribing run alone) and the
+    """The seat's doorway with the lay-out's folder, the scanned pages as the shared page reader asks for them
+    (demand_pages.py: what the page store holds, each page's picture), the workspace's model route, and the
     demand's roles kept on each filing."""
 
+    #: ``model_route``: whether the page reader's runs are direct calls here (direct_model.py ``route``).
+    route: dict[str, Any] = {"direct": False, "plan": False, "batch": []}
+    #: The workspace's store of read pages (chron_page_store.py); None: off.
+    page_store: Any = None
+    tools: Any = None
+
     def read(self, target: str, query: dict[str, Any]) -> Any:
-        if target == LAYOUT and query.get("matter") == self.matter and query.get("part") == "scan":
-            return {"path": str(self.folders[LAYOUT] / "scan")}
+        if target == "model_route":
+            return dict(self.route)  # about this workspace, not the matter
+        if target in demand_pages.TARGETS and query.get("matter") == self.matter:
+            tools = self.tools or chron_records.Poppler()
+            return demand_pages.serve(target, query, self.folders[LAYOUT], self.home / "cuts", tools, self.page_store)
         return super().read(target, query)
 
     @staticmethod
@@ -187,12 +201,40 @@ class DemandDoorway(SeatDoorway):
 
 
 def doorway(s: LaneSitting) -> DemandDoorway:
+    """The job's doorway, with the workspace's model route and page store as the chronology's has them: one
+    direct model call per group of scanned pages where the wrapper can make one (the port is the sitting's
+    ``model_port``), and the store every lane's read pages are kept in."""
     number, filed_on = matter_of(s.env)
     laid = json.loads((folders(s)[LAYOUT] / "laid_out.json").read_text(encoding="utf-8"))
-    return DemandDoorway(
+    state = s.state_dir(str(s.units[0]["unit"]))
+    door = DemandDoorway(
         seat=s.seat, matter=number, matter_id=filed_on, folders=folders(s), home=s.home,
-        folder=str((laid.get("names") or {}).get("folder") or ""), state_dir=s.state_dir(str(s.units[0]["unit"])),
+        folder=str((laid.get("names") or {}).get("folder") or ""), state_dir=state,
     )  # fmt: skip
+    s.model_port, door.route = direct_model.for_workspace(state, [])
+    if s.page_store is None:
+        s.page_store = chron_page_store.open_store(lane="demand")
+    door.page_store = s.page_store
+    return door
+
+
+def keep_pages(s: LaneSitting, st: Any, job_id: int) -> int:
+    """Every scanned page the job read so far, into the workspace's page store (demand_pages.py ``keep``), so no
+    later job of any lane pays to read it again. At every sitting's end, whatever it ended in."""
+    row = st.conn.execute(
+        "SELECT result_json FROM step_results WHERE job_id = ? AND step = 'transcribe' ORDER BY generation DESC LIMIT 1",
+        (job_id,),
+    ).fetchone()
+    result = json.loads(row[0]) if row else None
+    if not result or not result.get("texts"):
+        return 0
+    try:
+        texts = dict(json.loads(kept.read_kept(s.state_dir(str(s.units[0]["unit"])), job_id, result["texts"])))
+    except (OSError, ValueError, KeyError, kept.KeptFileRefused):
+        return 0
+    # Under the matter the pages were read from (the envelope's ``matter``), so a purge by matter finds them.
+    matter_id = str((s.env.get("matter") or {}).get("id") or "")
+    return demand_pages.keep(result, texts, folders(s)[LAYOUT], matter_id, s.page_store)
 
 
 def filed(home: Path) -> list[list[str]] | str:
@@ -250,6 +292,7 @@ PIECES = LaneJob(
     doorway=doorway,
     deliver=deliver,
     done=done,
+    after_sit=keep_pages,
 )
 
 
@@ -269,6 +312,7 @@ __all__ = [
     "filed",
     "folders",
     "inputs_of",
+    "keep_pages",
     "kind_of",
     "lay_out",
     "library",

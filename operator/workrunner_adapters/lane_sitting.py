@@ -58,6 +58,11 @@ class LaneSitting(sitting.Sitting):
         self.units = [{"unit": lane.lane}]
         #: What the job may spend in all, in micros: set by ``before_take`` (else the workspace's cap).
         self.cap_micros = 0
+        #: The runner's Model port where the lane's ``doorway`` made one (a direct model call per run, as the
+        #: chronology's: direct_model.py); None keeps the stand-in, and every run is an agent session.
+        self.model_port: Any = None
+        #: The workspace's store of read pages where the lane reads scanned pages (chron_page_store.py).
+        self.page_store: Any = None
 
     def marker(self, st: store.Store, job_id: int) -> str:
         row = store.job(st.conn, job_id)
@@ -98,6 +103,9 @@ class LaneJob:
     done: Callable[[LaneSitting], None] | None = None
     #: A stop the kind declares ends the seat row failed (True), or is held for SMD (False).
     stops_end_failed: bool = False
+    #: At every sitting's end, whatever it ended in, given the sitting, the runner's store and its job id: what
+    #: the job made this sitting that outlives it (the demand's read pages into the page store). Never a gate.
+    after_sit: Callable[[LaneSitting, store.Store, int], Any] | None = None
 
     def kept(self, home: Path) -> bool:
         """Whether this job's home is this lane's: its envelope was kept on a first sitting."""
@@ -176,6 +184,8 @@ def sit(s: LaneSitting, kind: str, worker: Worker, pause_at: float | None) -> st
     state = s.state_dir(name)
     ports = standin_ports(state / "standins.db", clock=SystemClock())
     ports.doorway = s.doorway = lane.doorway(s)  # type: ignore[misc]
+    if s.model_port is not None:
+        ports.model = s.model_port
     ports.worker = worker
     ports.level = FixedLevel("handles")
     st = store.Store(state / "state.db")
@@ -192,6 +202,11 @@ def sit(s: LaneSitting, kind: str, worker: Worker, pause_at: float | None) -> st
         sitting.drive(s, runner, st, job_id, sitting.pause_time(pause_at))
     finally:
         runner.close()
+    if lane.after_sit is not None:
+        try:
+            lane.after_sit(s, st, job_id)
+        except Exception:  # noqa: BLE001 - an economy after the sitting, never its ending
+            pass
     job_measures.report(s.seat, lane.lane, s.job_id, limits={"cap_cents": s.cap_micros // 10_000})
     try:
         if getattr(s.doorway, "no_space", False):

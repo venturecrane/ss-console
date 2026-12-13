@@ -142,6 +142,9 @@ after = ["layout"]
 asks = ["example_needed"]
 timeout_s = 60
 
+# The scanned pages, read by the chronology's own page reader (packs/law_ca/demand/steps.py transcribe_step):
+# a page the workspace's page store holds costs nothing; each new page is read once, a group of pages per
+# direct call where the workspace makes them, and kept. Its time limit is the chronology's labels step's.
 [[step]]
 id = "transcribe"
 mode = "agent"
@@ -152,7 +155,7 @@ model = "claude-opus-5-5"
 reads = ["matter"]
 after = ["layout", "library"]
 check = true
-timeout_s = 3600
+timeout_s = 28800
 
 # Code, unpaid: the wall on transcribed pages; a document with no text is held out, not read.
 [[step]]

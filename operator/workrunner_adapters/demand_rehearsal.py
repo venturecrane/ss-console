@@ -34,6 +34,7 @@ from workrunner.core.runtime import Runtime
 from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
+from workrunner_adapters import chron_records, demand_pages
 from workrunner_adapters.accounts import MachineAccounts
 from workrunner_adapters.rehearse_job import FolderDoorway, _drive, _results, base_from_examples
 from workrunner_adapters.worker_cli import CliWorker
@@ -43,12 +44,14 @@ LAYOUT = "demand_layout"
 
 
 class DemandDoorway(FolderDoorway):
-    """The rehearsal's doorway with the lay-out's folder: the whole of it for code, its scan/ part for the run
-    that transcribes (an agent run never reads the rest: it holds the walled documents' text)."""
+    """The rehearsal's doorway with the lay-out's folder: the whole of it for code, and each scanned page's
+    picture for the shared page reader (demand_pages.py; an agent run never reads the folder: it holds the
+    walled documents' text). No page store and no direct calls: a $0 rehearsal reads its pages in sessions."""
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
-        if target == LAYOUT and query.get("matter") == self.matter and query.get("part") == "scan":
-            return {"path": str(self.folders[LAYOUT] / "scan")}
+        if target in demand_pages.TARGETS and query.get("matter") == self.matter:
+            layout = self.folders[LAYOUT]
+            return demand_pages.serve(target, query, layout, layout.parent / "cuts", chron_records.Poppler(), None)
         return super().read(target, query)
 
 

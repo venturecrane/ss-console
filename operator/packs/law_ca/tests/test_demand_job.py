@@ -34,7 +34,7 @@ def _runs(letter: bytes | None = None, bills: dict[str, Any] | None = None, chec
     }
     read = bills or ds.bills_read()
     return {
-        "transcribe": {"doc-scan.txt": b"[p.1]\nA transcribed page of a carrier letter.\n"},
+        "transcribe:0": ds.read_by_session({"doc-scan#1": "A transcribed page of a carrier letter."}),
         "bills:1:1": {"bills.json": read}, "bills:1:2": {"bills.json": read},
         "draft": made, "check": {"check.json": check}, "redraft": made, "recheck": {"check.json": check},
         "holdfix": made,
@@ -53,7 +53,7 @@ def test_a_demand_is_filed_with_its_gap_audit_each_under_codes_name_and_role(tmp
     filed = _filed(ctx)
     assert filed[ds.NAMES["demand"]] == "demand" and filed[ds.NAMES["gap_audit"]] == "gap_audit"
     assert filed[ds.NAMES["attorney_notes"]] == "attorney_notes"  # the blank claim number is noted
-    assert ctx.calls == ["transcribe", "bills:1:1", "bills:1:2", "draft", "check"]
+    assert ctx.calls == ["transcribe:0", "bills:1:1", "bills:1:2", "draft", "check"]
 
 
 def test_codes_fill_writes_the_record_and_leaves_a_blank_for_a_field_it_lacks(tmp_path: Path) -> None:
@@ -83,8 +83,8 @@ def test_no_run_ever_reads_a_walled_documents_text(tmp_path: Path) -> None:
 def test_a_transcribed_printed_email_between_firm_and_client_is_walled(tmp_path: Path) -> None:
     ds.lay_out(tmp_path)
     runs = _runs()
-    head = "[p.1]\nFrom: atty@firm.example\nSent: Monday\nTo: client@mail.example\nSubject: Your case\n\nWords."
-    runs["transcribe"] = {"doc-scan.txt": head.encode()}
+    head = "From: atty@firm.example\nSent: Monday\nTo: client@mail.example\nSubject: Your case\n\nWords."
+    runs["transcribe:0"] = ds.read_by_session({"doc-scan#1": head})
     ctx = ds.Ctx(tmp_path, runs)
     ds.run_all(ctx, _job(), until="wall")
     walled = ctx.results["wall"]["walled"]
@@ -97,7 +97,7 @@ def test_a_document_with_no_text_after_transcription_is_held_out_not_read(tmp_pa
     ds.lay_out(tmp_path)
     (tmp_path / "layout" / "text" / "doc-scan.txt").write_text("[p.1]\n\n[p.2]\n\n")
     runs = _runs()
-    runs["transcribe"] = {"doc-scan.txt": b"[p.1]\n"}
+    runs["transcribe:0"] = ds.read_by_session({"doc-scan#1": ""})
     ctx = ds.Ctx(tmp_path, runs)
     ds.run_all(ctx, _job())
     assert ctx.results["wall"]["not_read"] == ["Scanned page.pdf"]
@@ -234,10 +234,10 @@ def test_a_transcription_that_leaves_out_a_file_stops_before_any_page_goes_unrea
     audit would pass over it with nothing said. So a file missing from the run stops the job for SMD."""
     ds.lay_out(tmp_path)
     runs = _runs()
-    runs["transcribe"] = {"other.txt": b"[p.1]\nsomething\n"}
+    runs["transcribe:0"] = ds.read_by_session({"doc-other#1": "something"})
     ctx = ds.Ctx(tmp_path, runs)
     out = ds.run_all(ctx, _job())
-    assert isinstance(out, NeedHelp) and out.stop_code == steps.WORK_FAILED and ctx.calls == ["transcribe"]
+    assert isinstance(out, NeedHelp) and out.stop_code == steps.WORK_FAILED and ctx.calls == ["transcribe:0"]
     assert ctx.effects == []
 
 
