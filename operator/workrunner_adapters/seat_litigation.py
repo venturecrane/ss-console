@@ -36,8 +36,17 @@ LITIGATION = Lane(
 )
 #: The litigation ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
 LITIGATION_READS = frozenset({"litigation_envelope", "litigation_inputs", "litigation_textcache", "litigation_state"})
+#: The prefix of every litigation seat op (``litigation_take``, ``litigation_inputs``, ...).
+LITIGATION_OPS = "litigation_"
+#: The reads a dry sitting makes of a job it never takes (``--dry``: any job, read only, the workspace's own).
+LITIGATION_DRY_READS = frozenset({"litigation_inputs", "litigation_textcache", "litigation_state"})
 #: The longest the store of paid text may take to come over (once per workspace).
 TEXTCACHE_TIMEOUT_S = 3600
+
+
+def litigation_argv(layout: dict[str, str], verb: str, job: str, *args: str) -> list[str]:
+    """The litigation lane's command lines (seat_take ``take_argv``), as a dry sitting logs them."""
+    return take_argv(layout, LITIGATION, verb, job, *args)
 
 
 class LitigationOps(TakeOps):
@@ -61,8 +70,9 @@ class LitigationOps(TakeOps):
     def op_litigation_end(self, job: str, code: str, cents: int | None = None) -> dict[str, Any]:
         return self.lane_end(LITIGATION, job, code, cents)
 
-    def op_litigation_inputs(self, job: str, with_state: bool = False) -> dict[str, Any]:
-        argv = take_argv(self.layout, LITIGATION, "inputs", job, *(["--with-state"] if with_state else []))
+    def op_litigation_inputs(self, job: str, with_state: bool = False, dry: bool = False) -> dict[str, Any]:
+        more = [*(["--with-state"] if with_state else []), *(["--dry"] if dry else [])]
+        argv = take_argv(self.layout, LITIGATION, "inputs", job, *more)
         done = self._root(argv)  # type: ignore[attr-defined]
         got = answer_of(done)
         if done.returncode != DONE or not got.get("ok"):
@@ -76,18 +86,19 @@ class LitigationOps(TakeOps):
             return {"ok": False, "error": f"allowance_{got.get('error') or done.returncode}"}
         return got
 
-    def op_litigation_state(self, job: str = "seed") -> dict[str, Any]:
+    def op_litigation_state(self, job: str = "seed", dry: bool = False) -> dict[str, Any]:
         """The lane's state, every file and its count (read only; ``seed``: no job, the workspace's seed)."""
-        done = self._root(take_argv(self.layout, LITIGATION, "state", job))  # type: ignore[attr-defined]
+        argv = take_argv(self.layout, LITIGATION, "state", job, *(["--dry"] if dry else []))
+        done = self._root(argv)  # type: ignore[attr-defined]
         got = answer_of(done)
         if done.returncode != DONE or not got.get("ok"):
             return {"ok": False, "error": f"state_{got.get('error') or done.returncode}"}
         return got
 
-    def op_litigation_textcache(self, job: str, dest: str) -> dict[str, Any]:
+    def op_litigation_textcache(self, job: str, dest: str, dry: bool = False) -> dict[str, Any]:
         """The lane's store of paid text, as one gzipped tar, written to ``dest`` here (read only on the seat).
         Streamed to the file, never held in memory: the store can run to hundreds of megabytes."""
-        argv = take_argv(self.layout, LITIGATION, "textcache", job)
+        argv = take_argv(self.layout, LITIGATION, "textcache", job, *(["--dry"] if dry else []))
         command = "env -i PATH=/usr/bin:/bin " + shlex.join(argv)
         with open(dest, "wb") as out:
             done = subprocess.run(  # noqa: S603 - argv is fly and a fixed, quoted command line; no shell here
@@ -115,4 +126,12 @@ class LitigationOps(TakeOps):
         return got
 
 
-__all__ = ["LITIGATION", "LITIGATION_READS", "MARKER_MOST", "LitigationOps"]
+__all__ = [
+    "LITIGATION",
+    "LITIGATION_DRY_READS",
+    "LITIGATION_OPS",
+    "LITIGATION_READS",
+    "MARKER_MOST",
+    "LitigationOps",
+    "litigation_argv",
+]

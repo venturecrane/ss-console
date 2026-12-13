@@ -87,7 +87,8 @@ class PaidSession:
 
 #: The child's variable naming where its model calls go: unset, the doorway's own client (the key in its
 #: environment, on the seat); ``wrapper``, the firm's workspace's root wrapper, which holds the key so the job
-#: never does (workrunner_adapters/wrapper_api.py; the litigation job on the workspace, 2026-12-12).
+#: never does (workrunner_adapters/wrapper_api.py; the litigation job on the workspace, 2026-12-12); ``stub``, a
+#: $0 dry sitting's client, which calls nothing and shuts every other paid path in the process (stub_client.py).
 CLIENT_ENV = "JOBS_MODEL_CLIENT"
 
 
@@ -100,7 +101,12 @@ def env_client() -> Any:
         from workrunner_adapters.wrapper_api import WrapperClient  # pyright: ignore[reportMissingImports]
 
         return WrapperClient()
-    raise ValueError(f"{CLIENT_ENV}={name!r} is not a model client (unset | wrapper)")
+    if name == "stub":
+        from .stub_client import StubClient, shut_paid_paths
+
+        shut_paid_paths()
+        return StubClient()
+    raise ValueError(f"{CLIENT_ENV}={name!r} is not a model client (unset | wrapper | stub)")
 
 
 def open_session(
