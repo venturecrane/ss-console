@@ -6,7 +6,8 @@ Run in the client's ops workspace by SMD, with a set the firm served
 (downloaded from the matter's file)::
 
     python -m jobs.library_setup.form_stock --form SERVED.pdf --attorney-name NAME \\
-        --case-class motor_vehicle|other --answering-kind person|company|unknown --check-only
+        --case-class motor_vehicle|other --answering-kind person|company|unknown \\
+        --filed-records WORKRUNNER_HOME [--filed-records ...] --source-folder "MATTER FOLDER" --check-only
 
 then, once the copy is filed, unchanged, into the firm's Document Library
 folder (a separate act on the firm's system; this tool never writes there)::
@@ -15,7 +16,12 @@ folder (a separate act on the firm's system; this tool never writes there)::
         --case-class ... --answering-kind ... [--attorney KEY] \\
         --file-id LIBRARY_FILE_ID --version V --source-file-id MATTER_FILE_ID --out DIR
 
-It REFUSES, and writes nothing, a copy that: prints no catalogued revision on
+It REFUSES, and writes nothing, a copy that: the Operator filed (its sha256 is
+in the filing records given with ``--filed-records``, ``filed_records.py``; a
+set the Operator fills carries no mark of ours, so this, not the file, is how
+one is known; records that cannot be read refuse); sits in a folder the
+Operator delivers into or is named as a draft (``served_papers.ours_written``);
+prints no catalogued revision on
 its form pages; carries a mark of ours in its properties (our sets must never
 become the firm's pattern; a set the Operator fills now carries no mark, so the
 matter file it came from must be the firm's own: SMD names it); is not a fillable firm copy of the printed form
@@ -40,6 +46,7 @@ from pathlib import Path
 from typing import Any
 
 from ..drafting.forms import caption, disc001, firm_blank, form_fill, propound
+from . import filed_records
 from ..drafting.forms.catalog import fillable
 from ..drafting.forms.form_gate import read_fields
 from ..drafting.forms.stocked import ANSWERING_KINDS, CASE_CLASSES, LEDGER_REVISION, catalogue_of
@@ -126,8 +133,30 @@ NEXT = (
 )
 
 
+def provenance(copy: bytes, records: list[Path], source_name: str, source_folder: str) -> dict[str, Any] | None:
+    """A refusal when the copy is one the Operator filed (its sha256 in the filing
+    records) or sits where the Operator writes (``served_papers.ours_written``);
+    None when neither. Records that cannot be read refuse: never assumed the firm's."""
+    from ..drafting.served_papers import ours_written
+
+    try:
+        filed = filed_records.filed_sha256s(records)
+    except filed_records.RecordsUnreadable:
+        return _refused("filing_records_unreadable")
+    if hashlib.sha256(copy).hexdigest() in filed:
+        return _refused("operator_filed")
+    if ours_written(source_name, source_folder):
+        return _refused("operator_folder")
+    return None
+
+
 def run(args: argparse.Namespace) -> dict[str, Any]:
     copy = Path(args.form).read_bytes()
+    refused = provenance(
+        copy, [Path(r) for r in args.filed_records], args.source_name or Path(args.form).name, args.source_folder
+    )
+    if refused is not None:
+        return refused
     answer = check(copy, args.attorney_name)
     if answer["status"] != "ok":
         return answer
@@ -151,6 +180,15 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--attorney", default=None, help="the ledger's attorney key, if the library keys by attorney")
     p.add_argument("--case-class", required=True, choices=CASE_CLASSES)
     p.add_argument("--answering-kind", required=True, choices=(*ANSWERING_KINDS, "unknown"))
+    p.add_argument(
+        "--filed-records",
+        action="append",
+        required=True,
+        help="a filing record, or a folder of them (the work runner's job homes, seat job folders, an export of "
+        "the broker's delivered jobs); repeat for each; every one must read",
+    )
+    p.add_argument("--source-folder", required=True, help="the matter folder the served copy is filed in")
+    p.add_argument("--source-name", default=None, help="the matter file's name (default: the --form file's name)")
     p.add_argument("--check-only", action="store_true", help="run every check; write nothing")
     p.add_argument("--file-id", default=None, help="the copy's file id IN the Document Library folder")
     p.add_argument("--version", default=None, help="that library file's version")

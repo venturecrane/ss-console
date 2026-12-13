@@ -383,7 +383,19 @@ def test_a_set_the_operator_fills_reads_as_unmarked(stocked: list[Stocked]) -> N
 # -- the stock tool --------------------------------------------------------------------
 
 
-def _stock_args(tmp: Path, pdf: bytes, *extra: str) -> list[str]:
+#: An invented work-runner job home's filing record: one filed file of another job.
+OTHER_FILING = {"receipts": {"r1": {"name": "Other.docx", "file_id": "F-9", "sha256": "ab" * 32}}}
+
+
+def _home(tmp: Path, filed: dict[str, object] = OTHER_FILING, raw: str | None = None) -> Path:
+    """A work runner's job homes with one job's ``filed.json`` (invented)."""
+    home = tmp / "workrunner-home"
+    (home / "job-1").mkdir(parents=True, exist_ok=True)
+    (home / "job-1" / "filed.json").write_text(raw if raw is not None else json.dumps(filed), encoding="utf-8")
+    return home
+
+
+def _stock_args(tmp: Path, pdf: bytes, *extra: str, home: Path | None = None, folder: str = "Discovery") -> list[str]:
     src = tmp / "served.pdf"
     src.write_bytes(pdf)
     return [
@@ -395,8 +407,55 @@ def _stock_args(tmp: Path, pdf: bytes, *extra: str) -> list[str]:
         MV,
         "--answering-kind",
         "person",
+        "--filed-records",
+        str(home or _home(tmp)),
+        "--source-folder",
+        folder,
         *extra,
     ]
+
+
+def _check_only(tmp: Path, pdf: bytes, **kw: object) -> dict[str, object]:
+    from jobs.library_setup import form_stock
+
+    return form_stock.run(form_stock.parser().parse_args(_stock_args(tmp, pdf, "--check-only", **kw)))  # type: ignore[arg-type]
+
+
+def test_a_set_the_operator_filed_is_refused_by_its_digest_though_it_carries_no_mark(
+    tmp_path: Path, stocked: list[Stocked]
+) -> None:
+    (ours,) = propound.fill_sets([propound.PlanLine("SAM DRIVER", "person")], stocked, _matter())
+    assert isinstance(ours, propound.Filled) and not propound.marked_as_ours(ours.pdf)  # no mark to find
+    filed = {"files": [{"name": ours.name, "file_id": "F-1", "sha256": pf.sha256(ours.pdf), "bytes": len(ours.pdf)}]}
+    assert _check_only(tmp_path, ours.pdf, home=_home(tmp_path, filed))["code"] == "operator_filed"
+    # The same record shape as the broker exports a delivered job: its files inside delivery_json.
+    row = {"jobs": [{"id": "J-1", "delivery_json": json.dumps(filed)}]}
+    export = tmp_path / "broker-export.json"
+    export.write_text(json.dumps(row), encoding="utf-8")
+    assert _check_only(tmp_path, ours.pdf, home=export)["code"] == "operator_filed"
+
+
+def test_a_firm_copy_is_accepted_against_the_filing_records(tmp_path: Path, stocked: list[Stocked]) -> None:
+    assert _check_only(tmp_path, stocked[0].pdf)["status"] == "ok"
+
+
+@pytest.mark.parametrize("bad", ["unparsable", "missing", "empty_dir", "bad_delivery_json"])
+def test_filing_records_that_cannot_be_read_refuse(tmp_path: Path, stocked: list[Stocked], bad: str) -> None:
+    if bad == "unparsable":
+        home = _home(tmp_path, raw="{not json")
+    elif bad == "missing":
+        home = tmp_path / "no-such-home"
+    elif bad == "empty_dir":
+        home = tmp_path / "empty"
+        home.mkdir()
+    else:
+        home = _home(tmp_path, {"id": "J-1", "delivery_json": "{cut off"})
+    assert _check_only(tmp_path, stocked[0].pdf, home=home)["code"] == "filing_records_unreadable"
+
+
+def test_a_copy_in_a_folder_the_operator_delivers_into_is_refused(tmp_path: Path, stocked: list[Stocked]) -> None:
+    got = _check_only(tmp_path, stocked[0].pdf, folder="Discovery (Operator 01ABCD)")
+    assert got["code"] == "operator_folder"
 
 
 def test_the_stock_tool_writes_exactly_the_root_writers_directory(
