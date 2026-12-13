@@ -25,7 +25,16 @@ import re
 from typing import Any
 
 from workrunner_adapters.seat_errors import SeatUnreachable
-from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, take_argv, written_answer
+from workrunner_adapters.seat_take import (
+    DONE,
+    TAKE_VERBS,
+    Lane,
+    TakeOps,
+    answer_of,
+    refusal_code,
+    take_argv,
+    written_answer,
+)
 
 #: The ledger's stage column keeps 40 characters (jobs/records/workspace_job.py ``MARKER_MAX``).
 MARKER_MOST = 40
@@ -86,7 +95,7 @@ class RecordsOps(TakeOps):
         if done.returncode == RETRY or not got:
             raise SeatUnreachable("the records plan was not read now")  # asked again: a read
         if done.returncode != DONE:
-            return {"ok": False, "error": "plan_refused"}
+            return {"ok": False, "error": f"plan_refused:{refusal_code(got)}"}
         return {**got, "ok": bool(got.get("ok", True))}
 
     def op_records_send(

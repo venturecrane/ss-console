@@ -271,13 +271,45 @@ revoked for the work runner in `lane-proofs.yaml`.
   (`jobs/negotiation/decide.py`), enters it and emails the firm. A declared
   stop (a read that did not finish) ends the slot failed on the seat and its
   claim held, mailed once; the next slot reads the same documents again.
+  A slot whose plan read fails is never given back to wait (a waiting slot
+  refuses every later one, "already underway"): its seat row ends failed.
+  A plan read that only timed out ends `next_slot:plan_timeout_expired`,
+  done and not mailed; the claim is held only when the lane's last three
+  slots all ended that way (`ops-finisher-claim`, counted from the claim
+  records). A refused plan read ends with its fixed reason,
+  `could_not_plan_refused:<code>` (`bad_by`, `no_lane`, `no_job`,
+  `not_waiting`, `no_envelope`, `refused`), held and mailed. Any other job
+  whose read of the seat timed out with nothing changed ends `continue:`
+  and is offered again, held on the third time running.
 - **The hold-and-check.** Run
   `python -m workrunner_adapters.seat_job --dry --negotiation --held --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
-  It runs the real slot's code over the seat's held documents in slots of whole
-  matters (at most twenty documents, a larger matter alone), the seat's writer
-  deciding in its own dry run, writing nothing. `<out>/outcomes.json` holds
-  every slot's decided outcomes and `<out>/slots.json` each slot's files and
-  ending, for the scorer to compare with the answer key and the other runs.
+  It first reads the held set as ids alone (`plan_by_workspace --held
+--ids-only`: each held file, its matter and its counters, nothing fetched
+  from Smokeball), then runs the real slot's code over the held documents in
+  slots of whole matters (at most the seat's twenty, a larger matter alone),
+  each slot planning only its own documents, the seat's writer deciding in its
+  own dry run, writing nothing. `<out>/outcomes.json` holds every slot's
+  decided outcomes and `<out>/slots.json` each slot's files and ending, for the
+  scorer to compare with the answer key and the other runs. The held set is
+  never read whole: one call that fetched and read every held document ran past
+  the workspace's 900-second seat call three times (2026-12-13). It needs a seat
+  release that carries `--ids-only`; an older seat refuses it and the sitting
+  says so.
+- **The capped rehearsal.** Run
+  `python -m workrunner_adapters.seat_job --dry --negotiation --files <id,id,...> --seat-app hermes-<slug> --repo <checkout> --out <dir>`
+  (at most twenty file ids). It needs no held set and no job home: the seat
+  plans exactly those documents, and the kind runs on them through the real
+  slot, on the stub worker by default (no paid call), the seat's writer
+  deciding in its dry run. Use it to exercise the kind's own steps at $0 on
+  documents you name.
+- **Seat commands are bounded on the seat.** Every root command the workspace
+  sends under a wait runs under the Machine's own `timeout`, stopped a tenth
+  of the wait (at most 30 seconds) before the wait ends
+  (`runners/jobs/jobs/seat_bound.py`, the one rule; `seat-probe.sh` applies
+  the `SMD_SEAT_TIMEOUT` its caller names, and the shell callers use
+  `bin/lib/fly-transport.sh seat_bound_words`), so a read the workspace gives
+  up on is stopped on the seat too and never left running there. A probe run
+  by hand, with no wait, is unbounded.
 
 ## The work runner's hand-over rows
 

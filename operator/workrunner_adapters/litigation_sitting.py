@@ -50,6 +50,7 @@ from workrunner.ports.worker import Worker
 from workrunner_adapters.lane_sitting import LaneJob
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
+from workrunner_adapters.sitting_end import read_ending
 
 ENVELOPE = "litigation-envelope.json"
 #: The job dir the child runs in, under the job's home (``job.json``, ``envelope.json``, ``data/``).
@@ -284,7 +285,7 @@ def run_litigation(
         return f"take_{taken.get('error')}"
     got = seat("litigation_inputs", {"job": job_id, "with_state": not (state_dir(home) / SEEDED).is_file()})
     if not got.get("ok"):
-        return f"litigation_{got.get('error')}"
+        return read_ending("litigation", got.get("error"))
     if got.get("allowance"):
         held = seat("litigation_allowance", {"job": job_id})
         if not held.get("ok"):
