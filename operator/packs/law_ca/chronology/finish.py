@@ -34,8 +34,9 @@ IMAGE_GROUP = 20
 class Pages:
     """The records' pages as cite reads them: text layers, and one batched image read of each page asked for."""
 
-    def __init__(self, ctx: Ctx, inventory: list[dict[str, Any]], version: str, calls: bool = False) -> None:
-        self.ctx, self.version, self.direct = ctx, version, calls
+    def __init__(self, ctx: Ctx, inventory: list[dict[str, Any]], version: str, calls: bool = False,
+                 batch: frozenset[str] = frozenset()) -> None:  # fmt: skip
+        self.ctx, self.version, self.direct, self.batch = ctx, version, calls, batch
         self.folder = Path(str(ctx.read("records", {"matter": _matter(ctx)})["path"]))
         self.pages = {p.key: p for f in inventory for p in map(pages.from_json, f["pages"])}
         self.wanted: list[str] = []
@@ -66,9 +67,10 @@ class Pages:
             out.append((k, dict(self.ctx.keep(f"images/{len(out):05d}{shown[1]}", shown[0]))))
         return out
 
-    def read_images(self) -> None:
-        """One run per group of wanted pages, in page order; what each saw, by page."""
+    def _groups(self) -> list[tuple[str, list[str], list[Any]]]:
+        """(key, the group's pages, the run's inputs) of each image-read run, in page order."""
         order = sorted(self.wanted, key=lambda k: (self.pages[k].file, self.pages[k].page))
+        out = []
         for g in range(0, len(order), IMAGE_GROUP):
             kept = self._shown(order[g : g + IMAGE_GROUP])
             if not kept:
@@ -79,11 +81,24 @@ class Pages:
                 | {"numbers_too": not self.pages[k].has_text}
                 for k, r in zip(group, refs, strict=True)
             ]
+            reads = [common.ref(common.keep_json(self.ctx, "pages.json", listed), "pages.json"), *refs]
+            out.append((f"images:{g // IMAGE_GROUP}", group, reads))
+        return out
+
+    def read_images(self) -> None:
+        """One run per group of wanted pages, in page order; what each saw, by page. Where the firm batches the
+        cite step (``cite``), every run is asked at once first, at half price, and each is then replayed."""
+        runs = self._groups()
+        brief = common.brief("image", self.version)
+        if self.direct and "cite" in self.batch:
+            direct.prefetch(self.ctx, [(key, direct.request(self.ctx, key, brief, reads, "seen.json"))
+                                       for key, _g, reads in runs], self.batch)  # fmt: skip
+        for key, group, reads in runs:
             reply = direct.work(
                 self.ctx,
-                f"images:{g // IMAGE_GROUP}",
-                common.brief("image", self.version),
-                reads=[common.ref(common.keep_json(self.ctx, "pages.json", listed), "pages.json"), *refs],
+                key,
+                brief,
+                reads=reads,
                 answer="seen.json",
                 timeout_s=common.IMAGE_TIMEOUT_S,
                 max_cost_micros=common.IMAGE_CEILING_MICROS,
@@ -203,7 +218,9 @@ def cite_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
     kept_rows, entries, alias, dropped = cite_files.hold_to_records(written_rows["rows"], entries, texts, planned)
     by_id = {e["id"]: e for e in entries}
     client = {k for k, v in held["verdicts"].items() if v["verdict"] == "client"}
-    src = Pages(ctx, planned["inventory"], planned["briefs"], direct.on(ctx, planned))
+    calls = direct.on(ctx, planned)
+    batch = frozenset(direct.route(ctx)["batch"]) if calls else frozenset()
+    src = Pages(ctx, planned["inventory"], planned["briefs"], calls, batch)
     rows, checks, holds = [], [], []
     for i, row in enumerate(kept_rows):
         found, code = cites.row_cites(row, by_id, groups, client)
