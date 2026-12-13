@@ -219,8 +219,9 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
 }
 
 # ``facts`` and ``write``: the firm's workspace chronology's fact reading and entry writing (its transcription is
-# ``vision`` here too), batched at half price there when named (workrunner_adapters/direct_model.py).
-BATCHABLE_STAGES = {"vision", "billing", "compose", "facts", "write"}
+# ``vision`` here too), batched at half price there when named (workrunner_adapters/direct_model.py). ``labels``,
+# ``revise``, ``measure``, ``sort`` and ``cite``: the workspace chronology's other single-file steps, by step id.
+BATCHABLE_STAGES = {"vision", "billing", "compose", "facts", "write", "labels", "revise", "measure", "sort", "cite"}
 AUDIT_MODES = {"image", "text"}
 DEFAULT_AUDIT_WORKERS = 4
 MAX_AUDIT_WORKERS = 12

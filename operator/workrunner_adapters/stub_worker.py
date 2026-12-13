@@ -20,6 +20,12 @@ EACH ANSWER, in order:
   no text), counted ``stubbed`` by stage. The step's own checks accept or reject it on their own, so a
   sitting shows which steps hold without an answer: never a made-up document.
 
+A BATCH WINDOW THAT RUNS OUT (``--batch-window-elapsed all|<stage,...>``, ``Answers.elapsed_for``): the round's
+items of the stages named (the firm's names: vision, facts, write, labels, revise, measure, sort, cite; ``all``
+for every one) are answered ``window_elapsed``, as the live port answers a batch past its window. The runner keeps
+nothing for them and each step then asks them directly, so a $0 rehearsal shows the fallback-to-direct path;
+counted ``window_elapsed_by_stage``.
+
 ``strict`` (the readiness sweep's replay) refuses a call with no saved answer instead (``Unreplayable``,
 chron_replay.py): the step fails and no reply is made up.
 
@@ -42,7 +48,7 @@ from typing import Any
 
 from workrunner.core import kept
 from workrunner.core.work import WORK_RUN
-from workrunner.ports.model import ModelReply
+from workrunner.ports.model import ModelReply, window_elapsed
 from workrunner.ports.worker import WorkerReply
 from workrunner_adapters.chron_replay import Unreplayable, _parts
 
@@ -57,15 +63,44 @@ def state_dbs(home: Path) -> list[Path]:
     return sorted(p for p in root.rglob("state.db") if "work" not in p.relative_to(root).parts) if root.is_dir() else []
 
 
+def elapsed_stages(given: str | None) -> frozenset[str] | None:
+    """``--batch-window-elapsed`` read: ``all`` or the firm's batchable stage names; a name it does not know is
+    refused, so a typo never rehearses nothing."""
+    from workrunner_adapters.direct_model import KIND_NAMES
+
+    if not given:
+        return None
+    named = frozenset(s.strip() for s in given.split(",") if s.strip())
+    unknown = sorted(named - {"all", *KIND_NAMES})
+    if unknown or not named:
+        raise ValueError(f"--batch-window-elapsed: not a batchable stage {unknown}; all, or of {sorted(KIND_NAMES)}")
+    return named
+
+
 class Answers:
     """The old run's settled calls (none when no job home is given), read only, by call key; and what was
     served, stubbed or refused, by stage (a call key's first part, never its rest, which may name a file)."""
 
-    def __init__(self, home: Path | None, *, strict: bool = False) -> None:
+    def __init__(self, home: Path | None, *, strict: bool = False, batch_window_elapsed: str | None = None) -> None:
         self.dbs = state_dbs(home) if home is not None else []
         self.strict = strict
         self.counts: Counter[str] = Counter()
         self.missing: Counter[str] = Counter()
+        #: The stages whose batch rounds run out of window (``elapsed_for``): None, ``{"all"}`` or firm names.
+        self.window_out = elapsed_stages(batch_window_elapsed)
+        self.elapsed: Counter[str] = Counter()
+
+    def elapsed_for(self, request: dict[str, Any]) -> bool:
+        """Whether this batch item's window runs out: its stage, as the firm's batch setting names it, is named."""
+        from workrunner_adapters.direct_model import _stage
+
+        if self.window_out is None:
+            return False
+        stage = _stage(request)
+        if "all" in self.window_out or stage in self.window_out:
+            self.elapsed[stage] += 1
+            return True
+        return False
 
     def runs(self, key: str, *, work: bool) -> list[tuple[Path, int, str, dict[str, Any]]]:
         """(state dir, old job id, request hash, reply wire) of each settled old run of ``key``, newest first."""
@@ -116,7 +151,8 @@ class Answers:
         return False
 
     def report(self) -> dict[str, Any]:
-        return {"answers_held": len(self.dbs), **dict(self.counts), "unanswered_by_stage": dict(self.missing)}
+        out = {"answers_held": len(self.dbs), **dict(self.counts), "unanswered_by_stage": dict(self.missing)}
+        return out | ({"window_elapsed_by_stage": dict(self.elapsed)} if self.window_out is not None else {})
 
 
 class StubWorker:
@@ -166,7 +202,9 @@ class StubModel:
         return ModelReply(content=content, cost_micros=0, usage={"stub": 1})
 
     def call_many(self, pairs: list[tuple[str, dict[str, Any]]]) -> list[ModelReply]:
-        return [self.call(k, q) for k, q in pairs]
+        """Each item's saved reply, or ``window_elapsed`` for a stage whose window this sitting runs out: the
+        runner keeps nothing for it and the step asks it directly (``call``)."""
+        return [window_elapsed() if self.answers.elapsed_for(q) else self.call(k, q) for k, q in pairs]
 
 
 # -- the paid paths, shut -----------------------------------------------------------------------------

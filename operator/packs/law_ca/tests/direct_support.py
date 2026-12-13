@@ -12,11 +12,13 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from packs.law_ca.tests import visit_support as vs
 from workrunner.api import ModelReply
+from workrunner.ports.model import window_elapsed
 
 #: What a stand-in direct call costs, in micros (a session costs chron_support's 1000).
 CALL_MICROS = 400
@@ -41,6 +43,9 @@ class DirectCtx(vs.Ctx):
         self.batches: list[list[str]] = []
         self.settled: dict[tuple[str, str], ModelReply] = {}
         self.replays = 0
+        #: The keys a batch round answers ``window_elapsed`` (its window ran out): kept nowhere, as the runner
+        #: keeps nothing for them, so the step's own later call is a direct one.
+        self.window_out: Callable[[str], bool] = lambda _key: False
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
         if target == "model_route":
@@ -61,7 +66,7 @@ class DirectCtx(vs.Ctx):
 
     def model_batch(self, calls: list[tuple[str, dict[str, Any]]]) -> list[ModelReply]:
         self.batches.append([k for k, _ in calls])
-        return [self._model(k, q, batched=True) for k, q in calls]
+        return [window_elapsed() if self.window_out(k) else self._model(k, q, batched=True) for k, q in calls]
 
     def _model(self, call_key: str, request: dict[str, Any], batched: bool) -> ModelReply:
         memo = (call_key, json.dumps(request, sort_keys=True))

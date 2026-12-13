@@ -99,6 +99,7 @@ def reading(ctx: Ctx, runs: Runs, job: dict[str, Any], texts: dict[str, EP.Parts
         raise Void(f"reading {name}: no sentence read states one value of its own, so no control could be planted")
     answers: dict[str, Any] = {}
     kept: list[MR.Visit] = []
+    MR.prefetch(runs, name, taken, job["version"])
     for v in taken:
         if ctx.should_pause():
             raise _Paused
@@ -120,12 +121,15 @@ def repair(runs: Runs, job: dict[str, Any], texts: dict[str, EP.Parts], missed: 
     the pages each one's inserted additions cite."""
     changed: dict[str, EP.Parts] = {}
     added: dict[str, list[tuple[str, int]]] = {}
-    for vid in sorted({m["vid"] for m in missed}):
-        facts: dict[tuple[str, int], list[str]] = {}
-        for m in (x for x in missed if x["vid"] == vid):
-            facts.setdefault((m["file"], m["p"]), []).append(m["fact"])
+    asked: dict[str, VR.Missed] = {}
+    for m in missed:
+        asked.setdefault(m["vid"], ("revise:bar", {}))[1].setdefault((m["file"], m["p"]), []).append(m["fact"])
+    vids = sorted(asked)
+    # The repair is the reviser's run: it follows the firm's batch setting for ``revise``.
+    VR.prefetch(runs, [(v, job["rows"].get(v) or [], texts[v], job["packets"][v]) for v in vids], asked)
+    for vid in vids:
         rows = job["rows"].get(vid) or []
-        parts, _counts, pages = VR.revise_entry(runs, vid, rows, texts[vid], job["hd"], job["packets"][vid], ("revise:bar", facts))  # fmt: skip
+        parts, _counts, pages = VR.revise_entry(runs, vid, rows, texts[vid], job["hd"], job["packets"][vid], asked[vid])  # fmt: skip
         if EP.render(parts) != EP.render(texts[vid]):
             changed[vid], added[vid] = parts, pages
     return changed, added
