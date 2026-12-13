@@ -19,9 +19,10 @@ workspaces.json), or the ``--kinds`` given:
    made, logged, not sent), ``stopped`` (by its ending code: a declared stop, a question, a hold;
    ``replay_no_saved_answer`` when today's code asked a call the old run never made), ``crashed`` (an
    exception escaped, or a step failed with one: the exception's class and where, never its message), or
-   ``not_replayable`` (the seat no longer keeps the job's envelope: ``envelope_*``). A litigation job is never
-   replayed: its sitting runs the jobs runner's own job in a child that writes to the seat and calls the model
-   itself, which no dry doorway reaches; it is counted ``not_replayable_at_0``.
+   ``not_replayable`` (the seat no longer keeps the job's envelope: ``envelope_*``). A litigation job is
+   replayed the same way: its child runs on the dry seat backend and the stub model client (litigation_dry.py),
+   with its past run's saved reads, on a copy of the lane's data the sweep makes once in its own scratch
+   (``<out>/lane-data``): ``delivered`` reached filing, ``could_not:<stage>`` stopped at that stage.
 3. THE GATES (readiness_gates.py): load (refused at load is shown with its code), checkout against
    origin/main, lane proof, firm files, model key presence, the lane.
 
@@ -35,6 +36,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import sqlite3
 import sys
 from collections import Counter
@@ -181,18 +183,30 @@ def outcome(line: dict[str, Any], home: Path) -> dict[str, Any]:
     return {"outcome": "stopped", "code": code}
 
 
-def sweep_kind(kind: str, picks: list[Saved], out: Path, seat: Any, timeout_s: float) -> dict[str, Any]:
+def scratch_lane_data(home_root: Path, out: Path) -> Path:
+    """The litigation lane's data, copied once from the workspace (read, never written) into the sweep's own
+    scratch; every litigation replay copies it from here into its own home (litigation_dry ``lay_scratch``).
+    The workspace holding none: a path that does not exist, and each replay reads the seat as a first list."""
+    from workrunner_adapters.litigation_sitting import DATA
+
+    dest = out / "lane-data" / DATA
+    if not dest.exists() and (home_root / DATA).is_dir():
+        shutil.copytree(home_root / DATA, dest, symlinks=True)
+    return dest
+
+
+def sweep_kind(
+    kind: str, picks: list[Saved], out: Path, seat: Any, timeout_s: float, lane_data: Path
+) -> dict[str, Any]:
     counts: Counter[str] = Counter()
     stops: Counter[str] = Counter()
     crashes: Counter[str] = Counter()
     rows = []
     for n, s in enumerate(picks, 1):
-        if kind == seat_job.LITIGATION:
-            counts["not_replayable_at_0"] += 1
-            rows.append({"job": s.job_id, "hand_work": s.hand_work, "outcome": "not_replayable_at_0"})
-            continue
         where = out / "replays" / kind / f"{n:02d}"
-        line = readiness_replay.replay(s.home, s.job_id, where, seat, timeout_s=timeout_s, cap_usd=450.0)
+        line = readiness_replay.replay(
+            s.home, s.job_id, where, seat, timeout_s=timeout_s, cap_usd=450.0, lane_data=lane_data
+        )
         got = outcome(line, where / "home" / s.job_id)
         counts["replayed"] += 1
         counts[got["outcome"]] += 1
@@ -207,8 +221,6 @@ def sweep_kind(kind: str, picks: list[Saved], out: Path, seat: Any, timeout_s: f
 def verdict(load: dict[str, Any], found: int, counts: dict[str, int]) -> str:
     if load["state"] != "loaded":
         return str(load["state"])
-    if counts.get("not_replayable_at_0"):
-        return "not_replayable_at_0"
     if not found:
         return "no_saved_requests"
     for bad in ("crashed", "stopped", "not_replayable"):
@@ -267,11 +279,12 @@ def run(w: Where, seat: Any, out: Path, *, kinds: list[str] | None = None, limit
     }
     saved = saved_requests(w.home, w.cases, w.logs)
     report: dict[str, Any] = {"firm": w.firm, "checkout": common["checkout"], "kinds": {}}
+    lane_data = scratch_lane_data(w.home, out)
     for kind in swept:
         load = gates.load_state(kind, registry)
         mine = [s for s in saved if s.kind == kind]
         picks = chosen(saved, kind, limit) if load["state"] == "loaded" else []
-        swept_kind = sweep_kind(kind, picks, out, seat, timeout_s)
+        swept_kind = sweep_kind(kind, picks, out, seat, timeout_s, lane_data)
         report["kinds"][kind] = {
             "verdict": verdict(load, len(mine), swept_kind["counts"]),
             "load": load,

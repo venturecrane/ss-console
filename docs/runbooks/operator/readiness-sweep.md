@@ -49,9 +49,11 @@ checkout holds.
    call that reaches one fails the replay instead of spending.
 3. **Reads the gates** of each kind (below).
 
-A **litigation** job is never replayed: its sitting runs the jobs runner's own job in a child process that
-writes to the seat and calls the model itself, which no dry doorway reaches. It is counted
-`not_replayable_at_0`.
+A **litigation** job is replayed the same way. Its child process runs on the dry seat backend and the stub
+model client (`litigation_dry.py`), with the past run's saved reads from its job home. The lane's data
+(`~/workrunner/litigation-data`) is copied once into the sweep's own scratch (`<out>/lane-data`) and only
+read there; the workspace's copy is never written. `delivered` counts as reached filing, `could_not:<stage>`
+as stopped at that stage.
 
 ## Read it
 
@@ -74,7 +76,7 @@ discovery_response verdict=stopped saved=12 replayed=10 reached_filing=9 stopped
 - `hand_work=<included>/<known>`: hand-work requests replayed, of those found.
 
 `verdict` per kind, worst first: `refused_at_load` (the runner refuses the kind's declaration, with its
-code, e.g. `paid_step_without_model`), `kind_not_built`, `not_replayable_at_0`, `no_saved_requests` (0
+code, e.g. `paid_step_without_model`), `kind_not_built`, `no_saved_requests` (0
 replayed: nothing is known, never "ok"), `crashed`, `stopped`, `not_replayable`, `reached_filing`. The
 command exits 0 only when every swept kind's verdict is `reached_filing`.
 

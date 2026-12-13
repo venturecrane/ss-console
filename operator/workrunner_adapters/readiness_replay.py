@@ -63,15 +63,21 @@ def first_frame(exc: BaseException) -> str:
     return f"{Path(f.filename).name}:{f.lineno} {f.name}"
 
 
-def replay(saved: Path, job_id: str, out: Path, seat: Any, *, timeout_s: float, cap_usd: float) -> dict[str, Any]:
-    """One saved request through the dry sitting on its saved answers. Codes and counts only."""
+def replay(
+    saved: Path, job_id: str, out: Path, seat: Any, *, timeout_s: float, cap_usd: float, lane_data: Path
+) -> dict[str, Any]:
+    """One saved request through the dry sitting on its saved answers. Codes and counts only.
+
+    ``lane_data``: the litigation lane's data as the sweep copied it into its own scratch (readiness_sweep
+    ``scratch_lane_data``), so a litigation replay never reads or writes the workspace's own (litigation_dry.py)."""
     from workrunner_adapters import dry_sitting
 
     fresh_home(saved, out / "home" / job_id)
     answers = Answers(saved, strict=True)
     args = dry_sitting.build_parser().parse_args(
-        [job_id, "--dry", "--seat-app", "hermes-replay", "--repo", ".", "--out", str(out), "--cap-usd", str(cap_usd)]
-    )
+        [job_id, "--dry", "--seat-app", "hermes-replay", "--repo", ".", "--out", str(out), "--cap-usd", str(cap_usd),
+         "--answers-from", str(saved), "--litigation-data-from", str(lane_data)]
+    )  # fmt: skip
     line: dict[str, Any] = {}
     try:
         with stub_paths(answers), replay_wall(timeout_s):
