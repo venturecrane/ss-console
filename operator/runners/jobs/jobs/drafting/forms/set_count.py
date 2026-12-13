@@ -2,7 +2,10 @@
 matter's own files (2026-12-13).
 
 Every earlier set of form interrogatories (a DISC-001, by its printed text)
-from our client to this answering party counts. Each one is read through its
+from our client to this answering party counts: a caption line names a party
+only when it is exactly that party's name; a line that shares a name word but
+is not exact (a middle initial, "Plaintiff ...", "an individual") holds; a line
+that shares none is another party's (``party_match``). Each one is read through its
 own layout (``firm_blank``): who asks, who answers, its set number. None found:
 Set One. Found sets numbered one to N: N + 1. A DISC-001 in the matter that
 cannot be read (a scan, a flattened print, an uncatalogued revision), a set
@@ -18,13 +21,14 @@ sets use: a word in capitals ("ONE"), a word with a capital ("One"), or a digit
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import dataclass
 from typing import Sequence
 
 from ...matter import pdf as matter_pdf
 from . import firm_blank
-from .caption import same_name
+from .caption import joined, same_name
 from .stocked import Hold, Stocked, catalogue_of, read
 from .stocked import LEDGER_REVISION
 
@@ -81,9 +85,25 @@ def _is_form(pdf: bytes) -> bool | None:
         return None
 
 
-def _mentions(field: str, names: Sequence[str]) -> bool:
-    f = " ".join(field.split()).casefold()
-    return any(n.strip() and (" ".join(n.split()).casefold() in f or same_name(field, n)) for n in names)
+#: A name word: three letters or more (initials and "an" are not names to tell parties apart by).
+_WORD = re.compile(r"[^\W\d_]{3,}")
+SAME, OTHER, UNCLEAR = "same", "other", "unclear"
+
+
+def _words(text: str) -> set[str]:
+    return {w.casefold() for w in _WORD.findall(text or "")}
+
+
+def party_match(field: str, names: Sequence[str]) -> str:
+    """Whether a caption line is one of ``names``: ``same`` only when it is
+    exactly one of them (case, spacing and full stops aside); ``other`` only
+    when it shares no name word with any of them (plainly another party's);
+    else ``unclear``: a middle initial, a role prefix ("Plaintiff ..."), "an
+    individual" make a line that may be the same party and may not."""
+    if any(n.strip() and same_name(field, n) for n in names):
+        return SAME
+    mine = set().union(*(_words(n) for n in names)) if names else set()
+    return UNCLEAR if _words(field) & mine else OTHER
 
 
 def earlier_set(pdf: bytes, clients: Sequence[str], answering: str) -> int | None | Hold:
@@ -107,8 +127,14 @@ def earlier_set(pdf: bytes, clients: Sequence[str], answering: str) -> int | Non
         return None  # a blank copy kept in the file, not a served set
     if not asking.strip() or not answered.strip():
         return Hold(UNSURE, roles=("asking_party", "answering_party"))
-    if not _mentions(asking, clients) or not _mentions(answered, [answering]):
-        return None
+    ours = party_match(asking, [*clients, joined(clients)])
+    them = party_match(answered, [answering])
+    if OTHER in (ours, them):
+        return None  # plainly another party's set
+    if UNCLEAR in (ours, them):
+        return Hold(
+            UNSURE, roles=tuple(r for r, m in (("asking_party", ours), ("answering_party", them)) if m == UNCLEAR)
+        )
     n = number_of(num)
     return n if n is not None else Hold(UNSURE, roles=("set_number",))
 

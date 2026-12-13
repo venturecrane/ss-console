@@ -16,7 +16,10 @@ writes:
   carries the delivered ``files`` (``drafting/deliver_by_smd.py``).
 
 Every dict in a record that names a filed file (a ``sha256`` of 64 lowercase
-hex beside a ``file_id`` or a ``name``) counts. The Operator's only maker of
+hex beside a ``file_id`` or a ``name``) counts, and every filed form's
+fingerprint (``propound.FINGERPRINT_KEY``, the record writer of #4611): a copy
+served after the attorney dated and signed it is not our bytes, but says what
+our filed form says. The Operator's only maker of
 a DISC-001 is ``drafting/forms/propound.py``, which runs in the work-runner
 route, so the work runner's job homes are where its filed forms are recorded.
 
@@ -30,7 +33,10 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from dataclasses import dataclass
 from typing import Any, Iterable
+
+from ..drafting.forms.propound import FINGERPRINT_KEY
 
 RECORD_NAMES = frozenset({"filed.json", "delivered.json", "delivery.json", "receipts.json"})
 SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -54,34 +60,53 @@ def _record_files(roots: Iterable[Path]) -> list[Path]:
     return out
 
 
-def _walk(value: Any, found: set[str]) -> None:
+@dataclass(frozen=True)
+class Filed:
+    """What the records say was filed: each file's sha256, and each filed form's
+    ``fill_fingerprint`` (``propound.FINGERPRINT_KEY``), which a copy served
+    after the attorney dates and signs it still has."""
+
+    sha256s: frozenset[str]
+    fingerprints: frozenset[str]
+
+
+def _walk(value: Any, shas: set[str], prints: set[str]) -> None:
     if isinstance(value, dict):
         sha = value.get("sha256")
         if isinstance(sha, str) and SHA256.fullmatch(sha) and ("file_id" in value or "name" in value):
-            found.add(sha)
+            shas.add(sha)
+        fp = value.get(FINGERPRINT_KEY)
+        if isinstance(fp, str) and SHA256.fullmatch(fp):
+            prints.add(fp)
         inner = value.get("delivery_json")
         if isinstance(inner, str) and inner.strip():
             try:
-                _walk(json.loads(inner), found)
+                _walk(json.loads(inner), shas, prints)
             except ValueError:
                 raise RecordsUnreadable("a delivered job's delivery record does not parse") from None
         for v in value.values():
-            _walk(v, found)
+            _walk(v, shas, prints)
     elif isinstance(value, list):
         for v in value:
-            _walk(v, found)
+            _walk(v, shas, prints)
 
 
-def filed_sha256s(roots: Iterable[Path]) -> frozenset[str]:
-    """The sha256 of every file the records under ``roots`` say was filed."""
-    found: set[str] = set()
+def read(roots: Iterable[Path]) -> Filed:
+    """Every filed file's sha256 and every filed form's fingerprint the records under ``roots`` hold."""
+    shas: set[str] = set()
+    prints: set[str] = set()
     for path in _record_files(list(roots)):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError, UnicodeDecodeError):
             raise RecordsUnreadable("a filing record cannot be read") from None
-        _walk(data, found)
-    return frozenset(found)
+        _walk(data, shas, prints)
+    return Filed(frozenset(shas), frozenset(prints))
 
 
-__all__ = ["RECORD_NAMES", "RecordsUnreadable", "filed_sha256s"]
+def filed_sha256s(roots: Iterable[Path]) -> frozenset[str]:
+    """The sha256 of every file the records under ``roots`` say was filed."""
+    return read(roots).sha256s
+
+
+__all__ = ["RECORD_NAMES", "Filed", "RecordsUnreadable", "filed_sha256s", "read"]
