@@ -22,6 +22,16 @@ it checks the answer and builds the order:
 
 A failed check is ``order_check_failed`` (the runner's second agent may send the read back once, then the
 request holds); an answer that is unsure of anything, or more lines than the cap, holds. Stdlib only.
+
+TWO OPTIONAL READS, CHECKED AND NEVER FAILED (2026-12-13, form interrogatories on the court's form). Outside
+``ANSWER_KEYS``, so an answer without them (a plan of briefs v2) passes as before:
+
+* ``case``: the caption's county, case number and first plaintiff, and the kind of case (motor vehicle or
+  other), each ``{"value", "file_id", "page", "quote"}``. Code keeps each with ``verified``: its quote is on
+  its cited page and holds its value (``case_of``). An unverified value is kept unverified, never a failed
+  check: only the court form that would print it holds on it (jobs/drafting/forms/caption.py).
+* a defendant's ``kind`` (``KINDS``: a person or a company), with a quote, checked like a role; a kind not on
+  the list or not on its page is dropped (None), never a failed check.
 """
 
 from __future__ import annotations
@@ -67,6 +77,12 @@ ANSWER_KEYS = (
     "complaint", "caption_names", "defendants", "our_client", "scope", "excluded", "dismissals",
     "doe_amendments", "unsure",
 )  # fmt: skip
+#: The optional caption read (module doc): each field's value with its quote, checked on its page.
+CASE_FIELDS = ("county", "case_number", "plaintiff_first", "case_class")
+#: The kinds of case a court form's boxes differ by (the library ledger's court_form ``case_class``).
+CASE_CLASSES = ("motor_vehicle", "other")
+#: The kinds of party a defendant may be read as (the ledger's ``answering_kind``).
+KINDS = ("person", "company")
 
 # -- names ------------------------------------------------------------------------------------------------
 
@@ -261,9 +277,48 @@ def _cite(x: dict[str, Any], facts: Facts) -> dict[str, Any]:
 
 
 def _sourced(d: dict[str, Any], facts: Facts) -> dict[str, Any]:
-    """A planned party's source, and its role with the role's own source (None when the read gave none)."""
+    """A planned party's source, its role with the role's own source (None when the read gave none), and its
+    kind (person or company) when the read gave one its page holds (``kind_of``)."""
     role = d.get("role")
-    return {"source": _cite(d, facts), "role": None if role is None else {"value": role["value"], **_cite(role, facts)}}
+    return {
+        "source": _cite(d, facts),
+        "role": None if role is None else {"value": role["value"], **_cite(role, facts)},
+        "kind": kind_of(d, facts),
+    }
+
+
+def _holds(cite: Any, facts: Facts) -> bool:
+    """A value read with its quote: its quote on its cited page, and the value inside that quote."""
+    if not isinstance(cite, dict) or not isinstance(cite.get("value"), str) or not _flat(cite["value"]):
+        return False
+    return _on_page(facts, cite) and _flat(cite["value"]) in _flat(str(cite.get("quote")))
+
+
+def kind_of(d: dict[str, Any], facts: Facts) -> str | None:
+    """A defendant's kind (``KINDS``) when the read gave one whose quote is on its page; None otherwise."""
+    k = d.get("kind")
+    if not isinstance(k, dict) or k.get("value") not in KINDS or not _on_page(facts, k):
+        return None
+    return str(k["value"])
+
+
+def case_of(raw: Any, facts: Facts) -> dict[str, Any]:
+    """The caption read (module doc), each field ``{"value", "verified"}`` with its source when verified. A
+    field the read did not give is left out; the kind of case is kept only from its list. Never a failure."""
+    out: dict[str, Any] = {}
+    if not isinstance(raw, dict):
+        return out
+    for field in CASE_FIELDS:
+        cite = raw.get(field)
+        if not isinstance(cite, dict) or not isinstance(cite.get("value"), str):
+            continue
+        value = " ".join(cite["value"].split())
+        if field == "case_class":
+            ok = value in CASE_CLASSES and _on_page(facts, cite)
+        else:
+            ok = _holds(cite, facts)
+        out[field] = {"value": value, "verified": ok, **(_cite(cite, facts) if ok else {})}
+    return out
 
 
 def build(req: Request, answer: dict[str, Any], facts: Facts) -> dict[str, Any]:
@@ -289,6 +344,11 @@ def build(req: Request, answer: dict[str, Any], facts: Facts) -> dict[str, Any]:
     ]
     order["excluded"] = [{"name": e["name"], "reason": e["reason"]} for e in answer["excluded"]]
     order["scope_quote"] = answer["scope"]["quote"]
+    # The caption as a court form prints it (module doc): checked, kept verified or not, never a failure; and
+    # the caption's first defendant as printed (each caption name is on the caption's page: ``_quotes``).
+    order["case"] = case_of(answer.get("case"), facts)
+    names = [n for n in answer["caption_names"] if isinstance(n, str) and n.strip()]
+    order["caption"] = {"first_defendant": names[0] if names else "", "names": len(names)}
     order["ending"] = NOT_PLANNED if len(plan) == 1 else PLANNED
     return order
 
@@ -332,6 +392,9 @@ def checked_reply_lines(lines: Any) -> list[str]:
 __all__ = [
     "AGENT_UNSURE",
     "ANSWER_KEYS",
+    "CASE_CLASSES",
+    "CASE_FIELDS",
+    "KINDS",
     "CHECK_FAILED",
     "HELD",
     "NOT_PLANNED",
@@ -343,8 +406,10 @@ __all__ = [
     "Facts",
     "Request",
     "build",
+    "case_of",
     "check",
     "checked_reply_lines",
+    "kind_of",
     "on_page",
     "planned",
     "reply_lines",

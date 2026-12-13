@@ -112,11 +112,13 @@ def test_a_revision_plans_nothing_and_has_no_plan() -> None:
 FORM_ONLY = "Please send form rogs to the driver, Alpha Example Corp."
 
 
-def test_a_request_for_form_interrogatories_only_asks_the_firm_which_sets_it_wants(tmp_path: Path) -> None:
+def test_a_request_for_form_interrogatories_only_plans_the_form_and_asks_nothing(tmp_path: Path) -> None:
+    """Since 2026-12-13 the form is a set this kind makes (documents/forms_step.py): planned, never asked about."""
     ctx = _Ctx(FORM_ONLY)
     ctx.tmp = tmp_path
-    asked = planned.index_step(ctx)  # type: ignore[arg-type]
-    assert isinstance(asked, Ask) and asked.question_code == planned.NO_SET
+    got = planned.index_step(ctx)  # type: ignore[arg-type]
+    assert isinstance(got, Done) and got.result[planned.SETS_KEY] == [propounded.FROGS]
+    assert not isinstance(got, Ask)
 
 
 @pytest.mark.parametrize(

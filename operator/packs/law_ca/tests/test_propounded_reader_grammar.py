@@ -39,8 +39,10 @@ def test_form_interrogatories_are_read_wherever_form_governs_the_noun(
     words: str, sets: tuple[str, ...], form: bool
 ) -> None:
     asked = p.read(words)
-    assert (asked.sets, asked.form) == (sets, form)
+    assert (asked.word_sets, asked.form) == (sets, form)
     assert asked.named == bool(sets)
+    # The form is a set of its own since 2026-12-13, made by code on the court's form.
+    assert (p.FROGS in asked.sets) == form
 
 
 @pytest.mark.parametrize(
@@ -67,14 +69,33 @@ def test_a_count_still_belongs_to_its_set() -> None:
     assert (asked.counts[A].low, asked.counts[A].high) == (125, 150)
 
 
-def test_a_form_only_request_is_told_to_ask_and_form_with_other_sets_is_noted() -> None:
-    assert '"set_unclear"' in p.told("Please send form rogs to the driver.", {})
+def test_a_form_only_request_makes_no_word_set_and_form_with_other_sets_is_told_code_fills_it() -> None:
+    said = p.told("Please send form rogs to the driver.", {})
+    assert "make no document" in said and '"set_unclear"' not in said
     said = p.told("Form/Special Interrogatories, RFAs, RFPDs", {})
-    assert "form interrogatories, which this job does not make" in said
+    assert "code fills them on the court's form" in said
     assert "special interrogatories; requests for admission; requests for production" in said
 
 
 def test_the_sets_are_read_from_the_new_words_and_the_firms_answer() -> None:
     ask = "Form rogs to the driver please.\n\nOn Mon, Jan 5, 2026, Jane Example wrote:\n> RFAs to the owner"
-    assert p.read(p.words(ask, {})).sets == ()  # the quoted history's set is not this request's
-    assert p.read(p.words(ask, {"set_unclear": "special interrogatories"})).sets == (S,)
+    assert p.read(p.words(ask, {})).sets == (p.FROGS,)  # the quoted history's set is not this request's
+    assert p.read(p.words(ask, {"set_unclear": "special interrogatories"})).sets == (S, p.FROGS)
+    # The firm's answer to which sets to prepare is the sets (a version 4 answer that left the form out).
+    assert p.answered(ask, "special interrogatories").sets == (S,)
+    assert p.answered(ask, "special_interrogatories, requests_for_admission").sets == (S, A)
+    assert p.answered(ask, "yes please").sets == (p.FROGS,)  # an answer naming no set leaves the request's
+
+
+def test_a_count_beside_the_form_never_crashes_and_stays_with_its_own_set() -> None:
+    """The form has no word of its own in the Word sets' table: a count beside it is read, never a crash."""
+    asked = p.read("40 form interrogatories and 20 RFAs, no more than 10 RFPs")
+    assert asked.sets == (A, R, p.FROGS) and asked.word_sets == (A, R)
+    assert asked.counts[A].low == 20 and asked.counts[R].high == 10 and p.FROGS not in asked.counts
+
+
+def test_a_request_naming_no_set_means_the_form_too_only_when_the_library_is_ready() -> None:
+    ready, not_ready = p.read("Propound discovery to the owner.", True), p.read("Propound discovery to the owner.")
+    assert ready.sets == (S, A, R, p.FROGS) and not ready.form_skipped
+    assert not_ready.sets == (S, A, R) and not_ready.form_skipped
+    assert not p.read("RFAs to the owner.").form_skipped  # a named set never means the form was skipped

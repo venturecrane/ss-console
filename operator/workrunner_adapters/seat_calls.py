@@ -77,7 +77,7 @@ from typing import Any
 
 from records_contract import file_marks
 
-from workrunner_adapters import firm_rules, library_choice
+from workrunner_adapters import firm_rules, form_sets, library_choice
 from workrunner_adapters.drafting_levers import DraftingLeverOps
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_answers import ANSWER_READS, AnswerOps
@@ -259,11 +259,17 @@ class RealSeat(
         return {"ok": True, "whose": whose.to_json()}
 
     def op_library(
-        self, kind: str, base_dir: str, examples_dir: str, whose: dict[str, Any] | None = None
+        self,
+        kind: str,
+        base_dir: str,
+        examples_dir: str,
+        whose: dict[str, Any] | None = None,
+        forms_dir: str | None = None,
     ) -> dict[str, Any]:
         """The accepted base and examples of ``kind``; with ``whose`` (op_matter_attorney's), only the files
         that attorney's job takes, each kind of set's own or the firm's (library_choice.choose), recorded
-        beside the examples."""
+        beside the examples. ``forms_dir``: where the firm's served court forms are laid out, every attorney's
+        (form_sets.py: the caption takes the job's attorney's own copy)."""
         done = self._root(["python3", "-I", "-c", LIBRARY_SCRIPT, SPECS, kind])
         got = self._payload(done.stdout)
         if got.get("error") == "no_payload":
@@ -288,7 +294,11 @@ class RealSeat(
             kept["base"].append({"name": name, "set_type": newest.get("set_type"), "tier": "example"})
         if who is not None:
             library_choice.write_choice(Path(examples_dir), who, kept)
-        return {"ok": bool(got.get("ok")), "base": len(kept["base"]), "examples": len(kept["examples"])}
+        out = {"ok": bool(got.get("ok")), "base": len(kept["base"]), "examples": len(kept["examples"])}
+        if forms_dir is not None:
+            form_sets.write_stocked(Path(forms_dir), list(got.get("forms") or []))
+            out |= form_sets.counts(Path(forms_dir))
+        return out
 
     def op_rules(
         self, kind: str, dest: str, requester: str | None = None, whose: dict[str, Any] | None = None
