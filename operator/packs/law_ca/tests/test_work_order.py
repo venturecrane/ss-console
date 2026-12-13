@@ -172,8 +172,9 @@ def _run(tmp: Path, reads: list[Any], *, ask: str = ASK, records: list[dict[str,
 def test_a_correct_answer_is_the_order_scored_against_the_hand_finished_sets(tmp_path):
     line = _run(tmp_path, [GOOD], key=_key(tmp_path))
     assert line["ending"] == {"state": "finished", "help": None} and line["sent_back"] == 0
-    # A v4 order carries the read; its lines are the drafting kind's decision (documents/sets_decided.py).
-    assert line["order"] == {"ending": "planned", "lines": 0, "parties": 3, "excluded": [], "opened": 1,
+    # A v4 order carries the read; its lines are the one decision (documents/sets_decided.py), made on the dry
+    # order too: one set for each of the three parties.
+    assert line["order"] == {"ending": "planned", "lines": 3, "parties": 3, "excluded": [], "opened": 1,
                              "reply_lines": 1}  # fmt: skip
     assert line["score"] == {"key_parties": 3, "order_parties": 3, "matched": 3, "missing_positions": [], "extra": 0,
                              "met": True}  # fmt: skip

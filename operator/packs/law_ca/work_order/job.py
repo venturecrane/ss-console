@@ -150,8 +150,25 @@ def _opened(ctx: Ctx, matter: str, ids: list[str]) -> tuple[dict[str, Any], list
 
 
 def read_step(ctx: Ctx) -> Outcome:
-    """The papers chosen, read, and the answer checked by code; the order when every check holds."""
-    return read(ctx, str(ctx.inputs()["kind"]), "index")
+    """The papers chosen, read, and the answer checked by code; the order when every check holds, with its lines
+    as the one decision of which sets each party gets (packs/law_ca/documents/sets_decided.py) makes them for a
+    kind that makes sets. Dry: an unsettled decision leaves no line and says why (``unsettled``), never asks."""
+    kind = str(ctx.inputs()["kind"])
+    got = read(ctx, kind, "index")
+    if not isinstance(got, Done) or kind not in SET_TYPES:
+        return got
+    from packs.law_ca.documents import sets_decided  # the kind's decision: imported where a dry order uses it
+
+    made, index = dict(got.result), ctx.result_of("index")
+    request = str(index.get("request") or "").split(ANSWER_HEAD)[0].strip()
+    ready = propounded.FROGS in (index.get("default_sets") or ())
+    decided = sets_decided.decide(made.get("read"), request, list(made.get("parties") or []), ready)
+    if decided.settled:
+        made = sets_decided.with_lines(made, decided, kind, str(ctx.inputs()["matter"]))
+    made = {**made, "unsettled": [g.why for g in decided.gaps], "reply_lines": order.reply_lines(made)}
+    common.keep_json(ctx, "order.json", made)
+    ctx.save(made)
+    return Done(made)
 
 
 def with_answer(ctx: Ctx, planned: dict[str, Any], answer: str | None) -> dict[str, Any]:

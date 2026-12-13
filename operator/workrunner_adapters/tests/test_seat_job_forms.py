@@ -22,7 +22,7 @@ from typing import Any
 
 import pytest
 
-from records_contract import file_marks
+from records_contract import file_marks, set_names
 from workrunner_adapters import form_sets, seat_job
 from workrunner_adapters.tests.test_seat_job_planned import FAKE, JOB, PlannedSeat
 
@@ -80,10 +80,25 @@ def _read(set_types: list[str], parties: Any = "all", scope_quote: str = "discov
             "case_class": _cite(2, "struck Plaintiff's vehicle", "motor_vehicle"),
         },
     }
-    if FROGS in set_types:  # the planner's per-party read of who the form is for, quoting the request
-        got["form_interrogatories"] = {"for": parties, "for_quote": scope_quote, "not_for": [], "not_for_quote": None}
     got.update(more)
-    return got
+    return _v4(got, set_types, parties, scope_quote)
+
+
+def _v4(got: dict[str, Any], set_types: list[str], parties: Any, quote: str) -> dict[str, Any]:
+    """The read in the v4 shape (records_contract.order ``read_of``), as an honest planner gives it: each set the
+    request's words name, asked for its parties with those words; the usual sets ("send discovery") as
+    ``general``; the form's own per-party read where the test gives one."""
+    form = got.pop("form_interrogatories", None)
+    scope = {k: v for k, v in got["scope"].items() if k != "set_types"}
+    named = set(set_names.types(quote))
+    sets = [{"set_type": t, "for": parties, "for_quote": quote, "not_for": None, "not_for_quote": None}
+            for t in set_types if t in named and not (t == FROGS and isinstance(form, dict))]  # fmt: skip
+    if isinstance(form, dict):
+        sets.append(
+            {"set_type": FROGS, **{k: form.get(k) or None for k in ("for", "for_quote", "not_for", "not_for_quote")}}
+        )
+    general = {"for": parties, "quote": quote} if set(set_types) - named - {FROGS} else None
+    return {**got, "scope": scope, "sets": sets, "general": general, "answer_mode": None}
 
 
 class FormSeat(PlannedSeat):
@@ -377,3 +392,38 @@ def test_a_mentioned_form_the_firm_refused_is_never_filed_and_the_word_sets_go_o
     assert _run(tmp_path, seat, read, filler, monkeypatch) == "delivered"
     assert len([n for n in seat.filed if n.startswith("Set ")]) == 3 and filler.queries == []
     assert not any(n.endswith(".pdf") for n in seat.filed)
+
+
+@pytest.mark.parametrize(
+    ("ask", "refused", "said"),
+    [
+        # main_f7 (design of #4611): the drafter was told the refused set, and code's check asked for it.
+        ("Send discovery to the driver, but no RFAs this time.", ("requests_for_admission", "no RFAs this time"),
+         "special interrogatories; requests for production."),
+        # Not built from: the form refused beside the usual sets, on a library ready for it.
+        ("Send discovery to the driver, but no form rogs.", (FROGS, "no form rogs"),
+         "special interrogatories; requests for admission; requests for production."),
+    ],
+)  # fmt: skip
+def test_told_check_and_note_all_follow_the_orders_lines(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ask: str, refused: tuple[str, str], said: str
+) -> None:
+    """One home: the drafter's brief names exactly the lines' Word sets, code's own check finds no set "not asked"
+    or "missing", and the note never says a set may not be one the firm asked for."""
+    seat, filler = FormSeat(ask), Filler()
+    read = _read(WORD, parties=[SAM], scope_quote="Send discovery to the driver")
+    read["sets"].append(
+        {"set_type": refused[0], "for": None, "for_quote": None, "not_for": "all", "not_for_quote": refused[1]}
+    )
+    assert _run(tmp_path, seat, read, filler, monkeypatch) == "delivered"
+    brief = (tmp_path / "drafter-brief.txt").read_text()
+    assert f"Make these sets and no other (" in brief and brief.count(said) == 1, brief[:2000]
+    made = sorted(n for n in seat.filed if n.startswith("Set "))
+    assert len(made) == said.count(";") + 1
+    # The form only where the order holds it: brought in by the usual sets when only a Word set was refused.
+    assert bool(filler.queries) == (refused[0] != FROGS)
+    try:
+        note = _note(tmp_path)
+    except AssertionError:
+        note = ""  # nothing left for the attorney: no note at all, so nothing in it about the sets
+    assert "may not be one the firm" not in note and "may not have been made" not in note

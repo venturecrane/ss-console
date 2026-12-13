@@ -4,9 +4,9 @@ own served copy, beside the Word sets the drafter makes (2026-12-13).
 Why. The firm serves form interrogatories in nearly every matter where it serves discovery, as the first set
 to each defendant. Until now the job refused them, and "form rogs" was read as special interrogatories.
 
-Who decides what. Nothing here calls a model. The request's words say whether the form is asked for
-(documents/propounded.py ``read``: named, or meant by a request that names no set once the firm's library is
-ready for it); the planner says who each form goes to (documents/planned.py ``form_lines``). The filling is
+Who decides what. Nothing here calls a model, and nothing here decides a set. Whether the form is made, and
+for whom, is the order's (documents/sets_decided.py, its lines: planned.py ``form_lines``), each line with its
+source: the firm named it, or the usual sets brought it in because the library is ready. The filling is
 the jobs runner's own code behind the Doorway's ``form_sets`` read (workrunner_adapters/form_sets.py, which
 calls jobs/drafting/forms/propound.py ``fill_sets``): the boxes most of the firm's own served sets check for
 the case and the party, the attorney block from the attorney's own copy, the county and case number the
@@ -15,18 +15,15 @@ gate that reads the filled file back. A pack never imports the jobs runner: it a
 
 The steps, as kind.toml declares them:
 
-* ``library`` (unpaid): never decides a mentioned form. A request that mentions the form and names no Word set
-  leaves the Word base check to the plan (it may want Word sets, or none).
-* ``order``: code reads only whether the request MENTIONS the form (documents/propounded.py); whether a
-  mentioned form is wanted, and for whom, is the planner's quoted read, checked by code (planned.py
-  ``form_wanted``); not clear, the firm is asked ``set_unclear``. A request that never mentions it gets the
-  default rule (beside the three Word sets only when the library is ready).
+* ``library`` (unpaid): never decides a set. A request that mentions the form and names no Word set (the one
+  grammar, records_contract/set_names.py) leaves the Word base check to the plan (it may want Word sets, or none).
+* ``order``: the one decision (documents/sets_decided.py); not settled, the firm is asked ``set_unclear``, once.
 * ``forms`` (code, after ``order``, before ``draft``): when the firm asked for the form and the library holds
   no copy that fits, asks ``form_example_needed``; when the plan wants Word sets the library step left
   unchecked and the library holds none, ``example_needed``; both before any draft. Then one filled PDF per
   form line, kept with role ``form``.
-  A line the Doorway holds stops the job on that hold's declared stop before anything is drafted only when the
-  firm's own words named the form; a form the default sets brought in ("send discovery") is dropped instead,
+  A line the Doorway holds stops the job on that hold's declared stop before anything is drafted only when its
+  source is the firm's words or answer; a form the usual sets brought in ("send discovery") is dropped instead,
   with a note line saying it was not prepared and why in fixed words, and the Word sets go on (bug review of
   #4611: a request that never asked for the form must never lose its Word sets to it). A job with no form line
   does nothing here (an order planned on an earlier version has none).
@@ -37,7 +34,9 @@ The steps, as kind.toml declares them:
 
 A revision never changes a filed form: a reply that names form interrogatories, or any reply to a delivery
 that filed only forms, stops as ``revise_form_by_hand`` (``revise_stop``). Any other reply to a delivery that
-filed forms beside Word sets revises the Word sets as before, and the note keeps every form's section.
+filed forms beside Word sets revises the Word sets as before, and the note keeps every form's section. A reply
+that also names a set the delivery never filed ("Fix RFA 5 and add FROGs.") stops as ``revise_asks_new_set``
+before any paid run: that set is a new request, never half of a revision.
 """
 
 from __future__ import annotations
@@ -48,8 +47,8 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.documents import planned, propounded
-from records_contract import matters
+from packs.law_ca.documents import planned, propounded, sets_decided
+from records_contract import matters, set_names
 from workrunner.api import Ask, Ctx, Done, NeedHelp, Outcome
 
 FORMS = "forms"
@@ -61,6 +60,8 @@ TARGET = "form_sets"
 NEEDED = "form_example_needed"
 #: A revision that would change a filed form: SMD makes it by hand (kind.toml [stops]).
 REVISE_BY_HAND = "revise_form_by_hand"
+#: A reply that changes a filed set and also names a set the delivery did not file (kind.toml [stops]).
+REVISE_ASKS_NEW = "revise_asks_new_set"
 #: The Doorway's answer could not be used (a line missing, a file not where it said, bytes that differ).
 UNUSABLE = "form_sets_unusable"
 #: The forms package's holds (jobs/drafting/forms: propound, pattern, caption, set_count, form_gate), each a
@@ -74,7 +75,7 @@ HOLDS = (
     "form_set_number_unsure",
     "form_fill_mismatch",
 )
-STOPS = (*HOLDS, UNUSABLE, REVISE_BY_HAND)
+STOPS = (*HOLDS, UNUSABLE, REVISE_BY_HAND, REVISE_ASKS_NEW)
 #: The key the filed form's fill fingerprint travels under, to the filing record (workrunner_adapters/form_sets.py
 #: ``FINGERPRINT``): what the form says, the attorney's date and signature aside.
 FINGERPRINT = "form_fingerprint"
@@ -132,8 +133,9 @@ def library(ctx: Ctx, held: dict[str, Any]) -> tuple[bool, bool]:
     form, and whether it wants Word sets, is the planner's checked read, so the forms step asks either question
     then, still before any draft is paid for. ``held``: the Doorway's ``library`` read."""
     ready = held.get("forms_ready") is True
-    asked = propounded.read(matters.new_text(str(ctx.inputs().get("ask") or "")), ready)
-    return not asked.word_open, ready
+    named = set(set_names.types(matters.new_text(str(ctx.inputs().get("ask") or ""))))
+    # A mention only, never a decision: the form named with no Word set leaves the Word base check to the plan.
+    return not (propounded.FROGS in named and not named & set(propounded.WORD_SETS)), ready
 
 
 def _library_now(ctx: Ctx) -> dict[str, Any]:
@@ -161,15 +163,20 @@ def _note(file: str | None, code: str, detail: str = "") -> dict[str, Any]:
     return out
 
 
-def _not_prepared(ctx: Ctx) -> list[dict[str, Any]]:
-    """The note's line when a request that names no set got the three Word sets because the library holds no
-    served form set, as the index recorded it (an index of a version 4 job recorded nothing: no line)."""
+def _order(ctx: Ctx) -> dict[str, Any] | None:
     try:
-        index = ctx.result_of(planned.INDEX)
-    except Exception:  # noqa: BLE001 - no index result (a revision, a stand-in): nothing to say
-        return []
-    skipped = isinstance(index, dict) and index.get(planned.FORM_SKIPPED_KEY) is True
-    return [_note(None, NOT_PREPARED)] if skipped else []
+        made = ctx.result_of(planned.ORDER)
+    except Exception:  # noqa: BLE001 - no order result (a revision, a stand-in)
+        return None
+    return made if isinstance(made, dict) else None
+
+
+def _not_prepared(ctx: Ctx) -> list[dict[str, Any]]:
+    """The note's line when the usual sets went out, the form was not among them because the library holds no
+    served form set, and the firm never mentioned it, as the order recorded it (planned.py ``FORM_SKIPPED_KEY``;
+    an order made before it recorded nothing: no line)."""
+    made = _order(ctx)
+    return [_note(None, NOT_PREPARED)] if made is not None and made.get(planned.FORM_SKIPPED_KEY) is True else []
 
 
 def _query(ctx: Ctx, made: dict[str, Any], lines: list[planned.Line]) -> dict[str, Any]:
@@ -231,14 +238,20 @@ def _filled(ctx: Ctx, line: planned.Line, got: Any, admissions: bool) -> tuple[d
     return doc, _notes(name, got, admissions)
 
 
-def _named(ctx: Ctx) -> bool:
-    """Whether the firm itself asked for the form, as the order recorded it (planned.py ``FORM_ASKED_KEY``); an
-    order that recorded nothing counts as asked, so such a form still holds rather than vanishing."""
-    try:
-        made = ctx.result_of(planned.ORDER)
-    except Exception:  # noqa: BLE001 - no order result: treated as asked, the stricter ending
-        return True
-    return not (isinstance(made, dict) and made.get(planned.FORM_ASKED_KEY) is False)
+#: The version 5 order's record that the firm did not itself ask for the form (an order made before lines
+#: carried their source).
+_V5_FORM_ASKED = "form_asked"
+
+
+def _named(ctx: Ctx, line: planned.Line) -> bool:
+    """Whether the firm itself asked for this form line: its source is the firm's words or its answer, never the
+    usual sets the library brought it in with (sets_decided ``DEFAULT``). A line made before lines carried their
+    source reads the version 5 order's record, and counts as asked when that is missing too: such a form holds
+    rather than vanishing."""
+    if line.source is not None:
+        return line.source != sets_decided.DEFAULT
+    made = _order(ctx)
+    return not (made is not None and made.get(_V5_FORM_ASKED) is False)
 
 
 def why_words(kind_dir: Path) -> dict[str, str]:
@@ -260,7 +273,7 @@ def step(ctx: Ctx, kind_dir: Path | None = None) -> Outcome:
             return Ask("example_needed")  # the plan wants Word sets and the library holds none of the kind
     if not lines:
         return Done({"documents": [], "notes": _not_prepared(ctx)})
-    if _named(ctx) and _library_now(ctx).get("forms_ready") is not True:
+    if any(_named(ctx, ln) for ln in lines) and _library_now(ctx).get("forms_ready") is not True:
         return Ask(NEEDED)  # the firm asked for the form, and its library holds no copy that fits: nothing spent
     made = ctx.result_of(planned.ORDER)
     query = _query(ctx, made, lines)
@@ -268,12 +281,11 @@ def step(ctx: Ctx, kind_dir: Path | None = None) -> Outcome:
     by_n = {r.get("n"): r for r in (answer or {}).get("lines") or [] if isinstance(r, dict)}
     docs: list[dict[str, Any]] = []
     notes: list[dict[str, Any]] = []
-    named = _named(ctx)
     words = why_words(kind_dir) if kind_dir is not None else {}
     for line in lines:
         got = _filled(ctx, line, by_n.get(line.n), line.party in query["admissions_to"])
         if isinstance(got, NeedHelp):
-            if named:
+            if _named(ctx, line):
                 return got
             why = words.get(got.stop_code) or words.get(UNUSABLE, "")
             notes.append(_note(None, NOT_PREPARED_FOR, f"{line.party}: {why}"))
@@ -312,16 +324,39 @@ def revise_stop(ctx: Ctx, deliveries: dict[str, dict[str, str]]) -> NeedHelp | N
     delivery it revises filed forms and no Word set. Any other reply ("fix request 5", about a Word set of a
     delivery that also filed a form) revises as before. ``deliveries``: each delivered file's role by name
     (documents/revise/exhibits.py ``deliveries``)."""
-    asked = propounded.read(matters.new_text(str(ctx.inputs().get("ask") or "")))
+    # A revision has no order: the one grammar of set names (records_contract/set_names.py) reads what the reply
+    # mentions, for a stop only, never a set decision.
+    named = set(set_names.types(matters.new_text(str(ctx.inputs().get("ask") or ""))))
     roles = {str(v.get("role") or "") for v in deliveries.values()}
-    if asked.form and (ROLE in roles or not deliveries):
-        # The reply mentions the form (the one mention reader the job reads requests with) on a delivery that
-        # filed one, or one the Doorway does not describe: SMD makes the whole revision by hand, Word sets
-        # included, so it is never half applied.
+    if propounded.FROGS in named and (ROLE in roles or not deliveries):
+        # The reply mentions the form on a delivery that filed one, or one the Doorway does not describe: SMD
+        # makes the whole revision by hand, Word sets included, so it is never half applied.
         return NeedHelp(REVISE_BY_HAND, tried="the revision mentions form interrogatories")
     if ROLE in roles and "draft" not in roles:
         return NeedHelp(REVISE_BY_HAND, tried="the delivery filed only form interrogatories")
+    filed = _filed(deliveries)
+    if filed is not None and named - filed:
+        # "Fix RFA 5 and add FROGs.": a set the delivery never filed is a new request, never a revision; held before
+        # any paid run, so neither half is made on a guess.
+        new = ", ".join(propounded.NAMES[k] for k in propounded.SETS if k in named - filed)
+        return NeedHelp(REVISE_ASKS_NEW, tried=f"the revision also asks for {new}, which the delivery did not file")
     return None
+
+
+def _filed(deliveries: dict[str, dict[str, str]]) -> frozenset[str] | None:
+    """The kinds of set a delivery filed: each Word draft's by its file name, the court's form by its role; None
+    when a draft's name names no kind (what it filed is then not known, and nothing is held on it)."""
+    out: set[str] = set()
+    for name, v in deliveries.items():
+        role = str(v.get("role") or "")
+        if role == ROLE:
+            out.add(propounded.FROGS)
+        elif role == "draft":
+            kinds = set(set_names.filed(Path(name).stem.replace("_", " ")))
+            if not kinds:
+                return None
+            out |= kinds
+    return frozenset(out) if out else None
 
 
 __all__ = [
@@ -330,6 +365,7 @@ __all__ = [
     "HOLDS",
     "NEEDED",
     "NOTE_CODES",
+    "REVISE_ASKS_NEW",
     "REVISE_BY_HAND",
     "ROLE",
     "STOPS",

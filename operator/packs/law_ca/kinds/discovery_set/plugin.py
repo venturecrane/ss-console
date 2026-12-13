@@ -1,13 +1,14 @@
 """A set of written discovery our client propounds: the law pack's document job (documents/job.py) with this kind's one note.
 
 ``KIND.needs`` is what this kind needs that a finished example alone does not give; the rest of the task is
-the general one (documents/briefs.py). Code reads the request first (documents/propounded.py): which sets
-to make (none named means all three), the count it states and whether it waives the limit, told to the
-drafter (``told``). The check reads the set whole and confirms the numbering, the addressee and the
-admissions about fault (``check_also``); code confirms from the Word files themselves the sets made, their
-counts against the request, the declaration for additional discovery over 35, and that each admission about
-fault names the tortfeasor (``code_check``). It names no exhibits. Before the draft, the request planner reads who
-the sets go to, and the draft makes one set per line of its order (documents/planned.py).
+the general one (documents/briefs.py). Before the draft, the request planner reads who the sets go to and code
+decides, once, which sets each party gets (documents/planned.py, documents/sets_decided.py); the draft makes one
+set per line of that order. The drafter is told the order's Word sets and why, and the count the request states
+and whether it waives the limit (documents/propounded.py ``told``). The check reads the set whole and confirms
+the numbering, the addressee and the admissions about fault (``check_also``); code confirms from the Word files
+themselves that each holds its own line's set, their counts against the request, the declaration for additional
+discovery over 35, and that each admission about fault names the tortfeasor (``code_check``). It names no
+exhibits.
 """
 
 from __future__ import annotations

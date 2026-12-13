@@ -12,8 +12,9 @@ that an example alone does not give (its plugin.py). No client, firm or matter i
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from packs.law_ca.discovery.briefs import NOT_READ, READING
 from packs.law_ca.documents.prepared import CHECK_INPUTS, DRAFT_INPUTS
@@ -39,8 +40,8 @@ class Kind:
     questions: dict[str, str]  # each question the drafter may stop on -> when to stop on it
     check_also: str = ""  # what the checker of this kind confirms beside the general reading
     counted: bool = False  # result.json gives each document's count_asked and count_written
-    # What code decided from the request (ask, answers) -> lines the drafter is told, or None
-    told: Callable[[str, dict[str, str]], str] | None = None
+    # What code decided (ask, answers, the order's lines: documents/planned.py) -> lines the drafter is told
+    told: Callable[[str, dict[str, str], Sequence[Any]], str] | None = None
 
 
 DRAFT = """\
@@ -119,7 +120,9 @@ def draft(
     answers: dict[str, str],
     findings: list[dict[str, object]],
     examples: list[str] | None = None,
+    plan: Sequence[Any] = (),
 ) -> str:
+    """The drafter's task. ``plan``: the order's lines (documents/planned.py), which the kind's ``told`` reads."""
     said = "".join(f"The firm answered your earlier question ({c}): {a}\n" for c, a in sorted(answers.items()))
     lines = "\n".join(
         f"- {f.get('file')}: {f.get('code')}"
@@ -135,7 +138,7 @@ def draft(
         not_read=NOT_READ,
         reading=READING,
         needs=kind.needs,
-        decided=kind.told(ask, answers) if kind.told else "",
+        decided=kind.told(ask, answers, plan) if kind.told else "",
         stops=_stops(kind),
         findings=found,
         examples=_named(examples),
