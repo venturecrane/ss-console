@@ -202,7 +202,8 @@ id = "sort"
 mode = "agent"
 # The model each step's direct calls run on (direct.py): the one its agent sessions ran on before 2026-12-11 (the
 # agent program's default on a client's key, Opus 5.5), no tier changed. One line per step for a comparison to
-# flip. Cheaper tier: candidate (sorts by a file's first pages; Haiku 5.5 after a page-quality test).
+# flip. Haiku 5.5 tested 2026-12-13 on 18 pages, rejected for page reading: handwriting 0.571 word similarity
+# (Sonnet 5 re-read 0.853), 6.9% names missed (Sonnet 0); dense forms 8/29 fields missed (Sonnet 1/29). No step moves to Haiku.
 model = "claude-opus-5-5"
 paid = true
 after = ["inventory"]
@@ -223,7 +224,8 @@ timeout_s = 1800
 [[step]]
 id = "read"
 mode = "agent"
-# Cheaper tier: candidate (whose each page is, and billed lines: a reading task; Sonnet 5.5 first).
+# Page reading stays on Opus 5.5: Sonnet 5 compared 2026-12-13 on 12 pages and rejected, less steady between its own two
+# reads (names changed 15 vs 0 on handwriting, 22 vs 7 on forms; numbers 13 vs 0 on handwriting).
 model = "claude-opus-5-5"
 paid = true
 after = ["pages"]
@@ -241,7 +243,7 @@ timeout_s = 600
 [[step]]
 id = "labels"
 mode = "agent"
-# Transcription and labels. Cheaper tier: candidate (the seat transcribes on its transcription tier, Sonnet).
+# Transcription and labels. Stays on Opus 5.5: Sonnet 5 compared 2026-12-13 and rejected as less steady (see the read step).
 model = "claude-opus-5-5"
 paid = true
 reads = ["matter"]
@@ -324,7 +326,7 @@ timeout_s = 28800
 [[step]]
 id = "cite"
 mode = "agent"
-# The image reads of cited values. Cheaper tier: candidate (reads printed values off a picture; Sonnet 5.5).
+# The image reads of cited values. Stays on Opus 5.5: Sonnet 5 compared 2026-12-13 and rejected as less steady (see the read step).
 model = "claude-opus-5-5"
 paid = true
 reads = ["matter"]
