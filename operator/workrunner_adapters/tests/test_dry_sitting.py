@@ -182,7 +182,7 @@ def test_the_real_kind_dry_on_the_fixture_writes_nothing_and_files_what_the_real
 def test_the_command_line_takes_a_job_or_a_matter_and_builds_the_brokers_envelope_shape() -> None:
     common = ["--dry", "--seat-app", "hermes-firm", "--repo", "/repo", "--out", "/out"]
     by_job = dry_sitting.build_parser().parse_args([JOB, *common])
-    assert by_job.job_id == JOB and by_job.worker == "subscription"
+    assert by_job.job_id == JOB and by_job.worker == "stub"  # no paid call unless asked (stub_worker.py)
     by_matter = dry_sitting.build_parser().parse_args(
         [*common, "--matter", "m-1", "--matter-number", "FX-0412", "--client", "Dana  Whitcombe",
          "--birth-date", "1984-03-17", "--ask-file", "/ask.txt", "--revise", "--chronology-file-id", "c-1"]
