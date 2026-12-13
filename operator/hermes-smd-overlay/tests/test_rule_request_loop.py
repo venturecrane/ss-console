@@ -36,8 +36,8 @@ import time
 
 import pytest
 
+from shared import capabilities, reply_could_not, rule_dispatch, send_dispatch
 from shared import operations_request as ops_request
-from shared import reply_could_not, rule_dispatch, send_dispatch
 from shared import rule_confirm as rc
 from shared.customer_config import CustomerConfig
 from shared.inbound import (
@@ -3134,7 +3134,7 @@ def test_an_ask_naming_no_job_carries_no_concern(plugin):
 def test_the_operations_tool_offers_the_job_lanes_and_steers_allowances_to_the_job(plugin):
     mod, _state = plugin
     props = mod._OPERATIONS_TOOL_SCHEMA["properties"]
-    assert set(props["lane"]["enum"]) == set(mod.capabilities.JOB_LANES)
+    assert set(props["lane"]["enum"]) == set(capabilities.JOB_LANES)
     assert (
         "allowance" in mod._OPERATIONS_TOOL_DESCRIPTION
         and "submit the job" in mod._OPERATIONS_TOOL_DESCRIPTION
