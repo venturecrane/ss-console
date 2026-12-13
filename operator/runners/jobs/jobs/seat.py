@@ -344,8 +344,9 @@ class SshSeat:
 
 
 def open_seat(customer_slug: str) -> Seat:
-    """The backend `JOBS_SEAT` names: `client` (default), `ssh`, or `workspace` (the firm's workspace:
-    `ssh` plus the connector's client and its writes, run on the seat, `workspace_seat.py`)."""
+    """The backend `JOBS_SEAT` names: `client` (default), `ssh`, `workspace` (the firm's workspace:
+    `ssh` plus the connector's client and its writes, run on the seat, `workspace_seat.py`), or `dry` (a $0
+    dry sitting's child: `workspace` for reads, every write logged and never sent, `dry_seat.py`)."""
     kind = (os.environ.get(SEAT_ENV) or "client").strip().lower()
     if kind == "client":
         return ClientSeat()
@@ -355,4 +356,8 @@ def open_seat(customer_slug: str) -> Seat:
         from .workspace_seat import WorkspaceSeat
 
         return WorkspaceSeat(customer_slug)
-    raise SeatError(f"{SEAT_ENV}={kind!r} is not a seat backend (client | ssh | workspace)")
+    if kind == "dry":
+        from .dry_seat import open_dry
+
+        return open_dry(customer_slug)
+    raise SeatError(f"{SEAT_ENV}={kind!r} is not a seat backend (client | ssh | workspace | dry)")

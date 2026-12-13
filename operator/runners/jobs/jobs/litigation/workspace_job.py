@@ -4,11 +4,11 @@
     python -m jobs.litigation.workspace_job progress <job_id> <marker> --by workrunner [--cents N]
     python -m jobs.litigation.workspace_job release <job_id> --by workrunner
     python -m jobs.litigation.workspace_job end <job_id> could-not <reason_code> --by workrunner [--cents N]
-    python -m jobs.litigation.workspace_job inputs <job_id> --by workrunner [--with-state]   (read only)
+    python -m jobs.litigation.workspace_job inputs <job_id> --by workrunner [--with-state] [--dry]   (read only)
     python -m jobs.litigation.workspace_job allowance <job_id> --by workrunner
     python -m jobs.litigation.workspace_job deliver <job_id> <verdict.json> --by workrunner
-    python -m jobs.litigation.workspace_job textcache <job_id|seed> --by workrunner > store.tar.gz   (read only)
-    python -m jobs.litigation.workspace_job state <job_id|seed> --by workrunner                (read only)
+    python -m jobs.litigation.workspace_job textcache <job_id|seed> --by workrunner [--dry] > store.tar.gz   (read only)
+    python -m jobs.litigation.workspace_job state <job_id|seed> --by workrunner [--dry]                (read only)
 
 Root only, on the seat, with the jobs venv's python. Each prints one JSON line and exits 0 (done), 4
 (already so: an idempotent repeat, nothing written), 2 (refused, nothing written) or 3 (a write failed
@@ -34,7 +34,9 @@ seat's own route would have written (``LitigationLane.job_doc``: the envelope, t
 and the firm's two caps), the firm's litigation settings (sent whole so the workspace loads them with the
 lane's own loader), whether the cycle's list allowance stops this list (``_allowance_reason``), and with
 ``--with-state`` the lane's state (each matter's last delivered values), which the workspace keeps from its
-first job on. ``allowance`` records that stop exactly as the seat's route did (held, SMD paged, the firm told
+first job on. ``--dry`` (a $0 dry sitting of the workspace, workrunner_adapters/dry_sitting.py, which never
+takes a job) reads any job the ledger holds without the take, still read only and still the workspace's own.
+``allowance`` records that stop exactly as the seat's route did (held, SMD paged, the firm told
 nothing). ``deliver`` hands the run's verdict to the lane's own report (``LitigationLane._report``): the
 ledger's ending, SMD paged on a hold or a failure, and the DELIVER wake that replies to the firm.
 """
@@ -130,18 +132,42 @@ def _taken(d: Any, job_id: str, by: str) -> dict[str, Any]:
     return row
 
 
-def inputs(d: Any, job_id: str, *, by: str, with_state: bool = False) -> dict[str, Any]:
-    """What the workspace runs a taken job from. Read only. Raises Refused."""
+def _readable(d: Any, job_id: str, by: str, dry: bool) -> None:
+    """A job's read is the workspace's own running take; or, ``dry``, any job the ledger holds, for the
+    workspace's dry sitting, which never takes one (nothing is written either way). Raises Refused."""
+    if not dry:
+        _taken(d, job_id, by)
+        return
+    if by != wt.PREFIX:
+        raise Refused(f"a dry read is the firm's workspace's ({wt.PREFIX}) only")
+    wt.row_of(d, job_id, BINDING)
+
+
+def _dry_envelope(d: Any, job_id: str) -> dict[str, Any]:
+    """A job's envelope for a dry read: its job dir's copy once taken, else the queue's (never taken). Raises
+    OSError or ValueError when neither can be read."""
+    for path in (Path(d.job_dir(job_id)) / "envelope.json", Path(d.queue) / f"{job_id}.json"):
+        if path.is_file():
+            got = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(got, dict):
+                raise ValueError("the envelope is not an object")
+            return got
+    raise OSError(f"no envelope of job {job_id} in its job dir or the queue")
+
+
+def inputs(d: Any, job_id: str, *, by: str, with_state: bool = False, dry: bool = False) -> dict[str, Any]:
+    """What the workspace runs a taken job from (``dry``: any job, for a dry sitting). Read only. Raises Refused."""
     from . import firm as firm_mod
 
-    _taken(d, job_id, by)
+    _readable(d, job_id, by, dry)
     try:
         firm_mod.load(d.inputs_dir)
     except firm_mod.LitigationConfigError as exc:
         raise Refused(f"the firm's litigation settings are not usable: {exc}") from exc
     try:
-        doc = d.job_doc(job_id)
-        allowance = d._allowance_reason(job_id)
+        given = {"envelope": _dry_envelope(d, job_id)} if dry else {}  # a job never taken: its queue copy
+        doc = d.job_doc(job_id, **given)
+        allowance = d._allowance_reason(job_id, **given)
     except (OSError, ValueError) as exc:
         raise Refused(f"job {job_id}'s job file could not be read: {exc}") from exc
     out: dict[str, Any] = {
@@ -157,7 +183,7 @@ def inputs(d: Any, job_id: str, *, by: str, with_state: bool = False) -> dict[st
     return out
 
 
-def _lane_read(d: Any, job_id: str, by: str) -> None:
+def _lane_read(d: Any, job_id: str, by: str, dry: bool = False) -> None:
     """A lane-wide read (the lane's state, its store of paid text) is for the workspace's own take, or with
     ``SEED`` for no job at all: the workspace laying both before its first list (litigation_sitting ``seed``).
     Read only either way. Raises Refused."""
@@ -165,27 +191,27 @@ def _lane_read(d: Any, job_id: str, by: str) -> None:
         if by != wt.PREFIX:
             raise Refused(f"the no-job read is the firm's workspace's ({wt.PREFIX}) only")
         return
-    _taken(d, job_id, by)
+    _readable(d, job_id, by, dry)
 
 
 def _state_files(d: Any) -> dict[str, str]:
     return files_of(Path(d.state_dir or ""), STATE_MOST, "litigation state") if d.state_dir else {}
 
 
-def state(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
+def state(d: Any, job_id: str, *, by: str, dry: bool = False) -> dict[str, Any]:
     """The lane's state (each matter's last delivered values), every file, and how many: read only."""
-    _lane_read(d, job_id, by)
+    _lane_read(d, job_id, by, dry)
     files = _state_files(d)
     return {"ok": True, "state": files, "state_count": len(files)}
 
 
-def textcache(d: Any, job_id: str, *, by: str, out: Any) -> int:
+def textcache(d: Any, job_id: str, *, by: str, out: Any, dry: bool = False) -> int:
     """The lane's store of paid text (``textcache.cache_dir``, as the lane runs it) written to ``out`` as one
     gzipped tar, so the workspace's first jobs do not pay again to read what the firm already paid for. Read
     only; the workspace's own take, or ``SEED``. Returns the number of files sent. Raises Refused."""
     import tarfile
 
-    _lane_read(d, job_id, by)
+    _lane_read(d, job_id, by, dry)
     root = Path(d.textcache_dir or "")
     n = 0
     with tarfile.open(fileobj=out, mode="w|gz") as tar:
@@ -247,6 +273,8 @@ def main(argv: list[str] | None = None) -> int:
         EXTRA_VERBS,
     )
     verbs["inputs"].add_argument("--with-state", action="store_true")
+    for verb in ("inputs", "state", "textcache"):
+        verbs[verb].add_argument("--dry", action="store_true", help="a dry sitting's read: any job, never taken")
     verbs["deliver"].add_argument("verdict")
     a = ap.parse_args(argv)
     by = a.by.strip()
@@ -257,7 +285,8 @@ def main(argv: list[str] | None = None) -> int:
             if d is None:
                 raise Refused("this seat has no litigation lane running; nothing was sent")
             print(
-                json.dumps({"ok": True, "files": textcache(d, a.job_id, by=by, out=sys.stdout.buffer)}), file=sys.stderr
+                json.dumps({"ok": True, "files": textcache(d, a.job_id, by=by, out=sys.stdout.buffer, dry=a.dry)}),
+                file=sys.stderr,
             )
         except (Refused, ValueError, OSError) as exc:
             print(json.dumps({"ok": False, "error": "refused", "why": str(exc)}), file=sys.stderr)
@@ -265,9 +294,11 @@ def main(argv: list[str] | None = None) -> int:
         return DONE
     acts = {
         **wt.acts(a, BINDING),
-        "inputs": lambda d: inputs(d, a.job_id, by=by, with_state=bool(getattr(a, "with_state", False))),
+        "inputs": lambda d: inputs(
+            d, a.job_id, by=by, with_state=bool(getattr(a, "with_state", False)), dry=bool(getattr(a, "dry", False))
+        ),
         "allowance": lambda d: allowance(d, a.job_id, by=by),
-        "state": lambda d: state(d, a.job_id, by=by),
+        "state": lambda d: state(d, a.job_id, by=by, dry=bool(getattr(a, "dry", False))),
         "deliver": lambda d: deliver(d, a.job_id, getattr(a, "verdict", ""), by=by),
     }
     wt.daemon_env(BINDING)
