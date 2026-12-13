@@ -10,13 +10,28 @@ from pathlib import Path
 from typing import Any
 
 # The one rule for a command the workspace sends under a local wait (the Machine stops it first): the jobs
-# runner's ``seat_bound``, on the path wherever this driver runs (bin/ops-workrunner-run's PYTHONPATH).
-from jobs.seat_bound import KILL_AFTER_S as KILL_AFTER_S
-from jobs.seat_bound import MARGIN_S as MARGIN_S
-from jobs.seat_bound import TIMED_OUT as TIMED_OUT
-from jobs.seat_bound import probe_env as probe_env
-from jobs.seat_bound import raise_if_timed_out as raise_if_timed_out
-from jobs.seat_bound import seat_command as seat_command
+# runner's ``seat_bound``, on the path wherever this driver runs (bin/ops-workrunner-run's PYTHONPATH). Its
+# names are given here as typed functions that call it, so this module's callers are checked against them.
+from jobs import seat_bound as _rule
+
+KILL_AFTER_S: int = _rule.KILL_AFTER_S
+MARGIN_S: int = _rule.MARGIN_S
+TIMED_OUT: int = _rule.TIMED_OUT
+
+
+def seat_command(argv: list[str], wait_s: float) -> str:
+    """One root command line for ``fly ssh console -C``, bounded on the Machine (``seat_bound``)."""
+    return str(_rule.seat_command(argv, wait_s))
+
+
+def probe_env(wait_s: float) -> dict[str, str]:
+    """What a caller of seat-probe.sh adds to the probe's environment (``seat_bound``)."""
+    return {str(k): str(v) for k, v in _rule.probe_env(wait_s).items()}
+
+
+def raise_if_timed_out(done: subprocess.CompletedProcess[Any], wait_s: float) -> None:
+    """A command the Machine stopped or killed at its bound raises ``TimeoutExpired`` (``seat_bound``)."""
+    _rule.raise_if_timed_out(done, wait_s)
 
 
 class SeatUnreachable(RuntimeError):
