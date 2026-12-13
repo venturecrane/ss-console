@@ -35,7 +35,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import common, direct, pages
+from packs.law_ca.chronology import common, direct, pages, person
 from packs.law_ca.chronology import compose_check as CC
 from packs.law_ca.chronology import provider_merge as PM
 from packs.law_ca.chronology.provider_titles import _printed, _words, titles
@@ -121,12 +121,13 @@ def code_providers(
 
 
 def unsafe_names(names: list[str], client: list[str]) -> list[str]:
-    """The provider names a job may not use: one holding a client's first or last name, or a form's title."""
-    parts = {w for n in client for w in re.findall(r"[a-z]+", n.casefold()) if len(w) >= 2}
+    """The provider names a job may not use: one carrying a client's name as a person (first name with last
+    name, ``person.names_person``), or a form's title. A word shared with the client's name is not enough: "St.
+    Brendan Hospital" is a provider's name for a client named Brendan."""
+    people = [n for n in map(person.name_of, client) if n is not None]
     out = []
     for name in dict.fromkeys(names):
-        said = set(re.findall(r"[a-z]+", name.casefold()))
-        if said & parts or FORM_TITLE.search(name):
+        if person.names_person(name, people) or FORM_TITLE.search(name):
             out.append(name)
     return out
 

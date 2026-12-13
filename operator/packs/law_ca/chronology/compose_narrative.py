@@ -184,13 +184,12 @@ def compose_step(ctx: Ctx) -> Outcome:
     version = ctx.result_of("pages")["briefs"]
     if _number(version) < FROM:
         return C.compose_step(ctx)
-    base = C.firm_base(ctx)
+    name, base = C.firm_base(ctx)
     try:
         w, job = _prepare(ctx, base)
     except (table.TableError, CB.BuildError, OSError, KeyError, ValueError) as exc:  # the chronology cannot be read
         return NeedHelp("chronology_unreadable", tried=str(exc)[:300])
-    reads: list[Any] = [{"source": s, "query": {"matter": ctx.inputs()["matter"]}, "as": n}
-                        for s, n in (("firm_base", "base"), ("examples", "examples"), ("rules", "rules.txt"))]  # fmt: skip
+    reads: list[Any] = C.base_reads(ctx, name, base)  # the chosen base alone, never the folder's other files
     reads.append(common.ref(dict(ctx.keep("job.json", json.dumps(job, ensure_ascii=False, indent=1).encode()))))
     try:
         _reply, raw = w.ask("compose", reads, version)

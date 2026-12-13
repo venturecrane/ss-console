@@ -64,10 +64,11 @@ def library(ctx: Ctx) -> Outcome:
     base, examples = int(held.get("base") or 0), int(held.get("examples") or 0)
     if base == 0 or examples == 0:
         return Ask("example_needed")
-    lacks = short_form.check_base(Path(str(ctx.read("firm_base", {"matter": _matter(ctx)})["path"])))
-    if lacks:
+    chosen, lacks = short_form.choose_base(Path(str(ctx.read("firm_base", {"matter": _matter(ctx)})["path"])))
+    if chosen is None:
         return NeedHelp(short_form.STOP, tried=lacks)
-    return Done({"base": base, "examples": examples})
+    # The base that passed is the one compose builds on (compose.firm_base), never another file of the folder.
+    return Done({"base": base, "examples": examples, "base_file": chosen.name})
 
 
 def _allowance(ctx: Ctx, count: int) -> Outcome | None:

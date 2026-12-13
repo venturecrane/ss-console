@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.chronology import cite_files, common, compose_check as CC, compose_content as CN, entry_parts as EP
-from packs.law_ca.chronology import finish, table, values
+from packs.law_ca.chronology import finish, short_form, table, values
 from packs.law_ca.chronology.facts import write as FW
 from packs.law_ca.chronology.facts.numbers import EX_CITE
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
@@ -158,24 +158,38 @@ def _no_repair(ctx: Ctx, reply: dict[str, Any]) -> str:
     return f"the repair wrote no {ANSWER} and gave no reason ({reply.get('error_code') or 'it ended without one'})"
 
 
-def firm_base(ctx: Ctx) -> bytes:
-    """The firm's short-form base (the first Word file of its base folder; the library step checked it)."""
+def firm_base(ctx: Ctx) -> tuple[str, bytes]:
+    """The firm's short-form base: the Word file the library step chose and recorded (``base_file``), its name and
+    bytes. A job whose library step ran before the name was recorded chooses the same way (short_form.choose_base:
+    the first file that passes), never the first file of the folder whatever its form."""
     base_dir = Path(str(ctx.read("firm_base", _matter(ctx))["path"]))
-    return next((p.read_bytes() for p in sorted(base_dir.iterdir()) if p.suffix.lower() == ".docx"), b"")
+    name = str(ctx.result_of("library").get("base_file") or "")
+    path = base_dir / name if name and Path(name).name == name else None
+    if path is None or not path.is_file():
+        path = short_form.choose_base(base_dir)[0]
+    return (path.name, path.read_bytes()) if path is not None else ("", b"")
+
+
+def base_reads(ctx: Ctx, name: str, base: bytes) -> list[Any]:
+    """The composer's reads: the chosen base as its one ``inputs/base/`` file (the folder's other Word files never
+    reach it), the firm's examples, its rules."""
+    called = name or "base.docx"
+    chosen = common.ref(dict(ctx.keep(called, base)), f"base/{called}")
+    return [chosen, *({"source": s, "query": _matter(ctx), "as": n}
+                      for s, n in (("examples", "examples"), ("rules", "rules.txt")))]  # fmt: skip
 
 
 def compose_step(ctx: Ctx) -> Outcome:
     """A job planned on briefs before v5: one run writes the whole document (compose_narrative.py is the step)."""
     version = ctx.result_of("pages")["briefs"]
-    base = firm_base(ctx)
+    name, base = firm_base(ctx)
     try:
         delivered = delivered_now(ctx, finish.written(ctx))
         inputs = job_inputs(ctx, base, delivered)
         exp = expected(ctx, inputs, base, delivered)
     except (table.TableError, OSError, KeyError, ValueError) as exc:  # the delivered chronology cannot be read
         return NeedHelp("chronology_unreadable", tried=str(exc)[:300])
-    reads: list[Any] = [{"source": s, "query": _matter(ctx), "as": n}
-                        for s, n in (("firm_base", "base"), ("examples", "examples"), ("rules", "rules.txt"))]  # fmt: skip
+    reads = base_reads(ctx, name, base)
     reads.append(common.ref(dict(ctx.keep("job.json", json.dumps(inputs, ensure_ascii=False, indent=1).encode()))))
     if delivered is not None:
         reads.append(common.ref(dict(ctx.keep("delivered.docx", delivered))))
@@ -198,4 +212,4 @@ def compose_step(ctx: Ctx) -> Outcome:
     return Done({"document": common.ref(kept), "refused_first": first, "repaired": bool(first), "usage_micros": spent})
 
 
-__all__ = ["ANSWER", "STOP", "compose_step", "delivered_now", "expected", "firm_base", "job_inputs"]
+__all__ = ["ANSWER", "STOP", "base_reads", "compose_step", "delivered_now", "expected", "firm_base", "job_inputs"]

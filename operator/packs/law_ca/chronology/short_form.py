@@ -11,7 +11,7 @@ THE CHECK (``problems``), from ``word/document.xml`` alone, no model: the page i
 heading above is a paragraph of the body, in that order; the heading of each table section is followed, past
 any empty paragraph, by a table, and the "Medical Summary" table has two columns. The library step runs it
 on the firm's base before anything is read: no base passes, the job stops at help ``base_not_short_form``,
-naming what each base lacks.
+naming what each base lacks. The first base that passes (``choose_base``) is the one the chronology is built on.
 """
 
 from __future__ import annotations
@@ -96,18 +96,26 @@ def problems(docx: bytes) -> list[str]:
     return found
 
 
-def check_base(folder: Path) -> str:
-    """'' when a Word file in the firm's base folder is in the short form; else what each one lacks."""
+def choose_base(folder: Path) -> tuple[Path | None, str]:
+    """The firm's base a chronology is built on: the first Word file of the base folder (by name) that is in the
+    short form, and ''; or None and what each Word file lacks. The one choice of base: the library step records
+    the chosen file's name and the compose step builds on that file alone, so a folder holding an older base
+    in another form beside a short-form one never passes the check on one file and builds on the other."""
     bases = sorted(p for p in folder.iterdir() if p.suffix.lower() == ".docx") if folder.is_dir() else []
     if not bases:
-        return "the firm's base folder holds no Word file"
+        return None, "the firm's base folder holds no Word file"
     said = []
     for path in bases:
         found = problems(path.read_bytes())
         if not found:
-            return ""
+            return path, ""
         said.append(f"{path.name}: " + "; ".join(found))
-    return " | ".join(said)[:900]
+    return None, " | ".join(said)[:900]
 
 
-__all__ = ["SECTIONS", "STOP", "blocks", "check_base", "problems"]
+def check_base(folder: Path) -> str:
+    """'' when a Word file in the firm's base folder is in the short form; else what each one lacks."""
+    return choose_base(folder)[1]
+
+
+__all__ = ["SECTIONS", "STOP", "blocks", "check_base", "choose_base", "problems"]

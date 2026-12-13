@@ -23,6 +23,8 @@ from packs.law_ca.chronology import values
 
 #: Words that join two people in one printed name field.
 _SEVERAL = re.compile(r"\s(?:and|&)\s|;|/|\n", re.IGNORECASE)
+#: Words that title a person's name ("Mr. Whitcombe"): set aside when asking whether a name is a surname alone.
+_TITLES = frozenset({"mr", "mrs", "ms", "miss", "mx", "dr", "prof", "sir", "madam", "mstr", "master"})
 _NUMERIC = re.compile(r"(?<!\d)(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?!\d)")
 
 
@@ -60,6 +62,27 @@ def name_match(printed: str | None, names: list[Name]) -> str | None:
     if any(words & set(n.last) for n in names):
         return "surname"
     return "other"
+
+
+def names_person(text: str | None, names: list[Name]) -> bool:
+    """Whether ``text`` (a provider name, a file name) carries one of ``names`` as a person: the first name next
+    to the whole last name, in either order, a middle name between allowed ("Dana Whitcombe file", "Whitcombe,
+    Dana M"). One shared word is not a person: "St. Brendan Hospital" for a client named Brendan, "Halvorsen Physical
+    Therapy" for a client surnamed Halvorsen. The whole last name alone is a person too, once titles, initials and
+    punctuation are set aside ("Whitcombe", "Mr. Whitcombe", "Whitcombe, M."): the patient's own name lifted from a
+    page's header as if it were the provider."""
+    words = values.name_words(text)
+    bare = [w for w in words if w not in _TITLES]
+    for n in names:
+        last, k = list(n.last), len(n.last)
+        if bare == last:
+            return True
+        for i, w in enumerate(words):
+            if w != n.first:
+                continue
+            if words[max(0, i - k) : i] == last or any(words[j : j + k] == last for j in (i + 1, i + 2)):
+                return True
+    return False
 
 
 def born_match(printed: str | None, client_born: str | None, today: date) -> bool | None:
