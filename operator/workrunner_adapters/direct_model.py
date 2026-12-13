@@ -25,8 +25,16 @@ HALF-PRICE BATCH (the Captain, 2026-12-11: "We expect Anthropic to keep data for
 ``call_many`` answers ``Ctx.model_batch``: the calls are grouped by stage, model, brief and limits, and each group
 goes through the doorway's ``batch_call``, which batches only a stage the firm's ``levers.batch_stages`` names
 (read from the seat's config the way the seat's own chronology reads it) and otherwise calls one by one. A batch
-that has not ended within ``window_s`` is cancelled and its unanswered items are called directly, so a job is
-never stuck on a batch.
+that has not ended within its window is cancelled and its unanswered items are answered ``window_elapsed``: the
+runner keeps nothing for them, and each step asks them directly as it reaches them, between its own pause checks.
+
+A BATCH WAIT IS BOUNDED AND DECLARED (2026-12-13). The window is ``window_s`` or the time left before the sitting's
+pause point (``deadline``, seat_chron_job: the claim's wall less sitting.PAUSE_BEFORE_S), whichever is shorter, so
+no batch carries a sitting past its wall; with less than ``MIN_WINDOW_S`` left the round is not submitted and every
+item is ``window_elapsed``. While a batch is waited on, ``on_wait`` is called at its start and every ``WAIT_BEAT_S``
+(each poll looks), and the sitting writes it as a progress note, so the watchers that read a job's progress
+(work-health ``job_stuck``) see a job waiting, never a silent one. ``clock`` is injectable: a test runs a full
+window without sleeping.
 """
 
 from __future__ import annotations
@@ -34,18 +42,23 @@ from __future__ import annotations
 import base64
 import hashlib
 import shutil
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from workrunner.core import kept as kept_files
 from workrunner.core.spend import parse_call_idem_key
-from workrunner.ports.model import ModelReply
+from workrunner.ports.model import ModelReply, window_elapsed
 
 #: How long a batch may take before its unanswered items are called directly: most batches end within the hour.
 BATCH_WINDOW_S = 3600.0
 #: How often a batch in flight is looked at.
 BATCH_POLL_S = 30.0
+#: A round is not submitted with less than this left before the sitting's pause point: it would not end in time.
+MIN_WINDOW_S = 300.0
+#: How often a batch being waited on is declared (``on_wait``): well inside every watcher's limit.
+WAIT_BEAT_S = 600.0
 #: The workspace kind's stage names, as the seat's batch lever spells the same work (jobs/medchron/config.py
 #: ``BATCHABLE_STAGES``): a page transcription is the seat's ``vision``; the gap turn is part of the fact reading;
 #: the image reads (``images:<n>``) are the ``cite`` step's. Any other stage is its own name (the step's id).
@@ -81,18 +94,21 @@ PRICING = Path(__file__).resolve().parents[1] / "adapter" / "cost_telemetry" / "
 
 
 def for_workspace(state_dir: Path, batch_stages: list[str], client: Any = None, pricing: Path = PRICING,
-                  chron_route: str = "direct") -> tuple[DirectModel | None, dict[str, Any]]:  # fmt: skip
+                  chron_route: str = "direct", deadline: float | None = None,
+                  on_wait: Callable[[float], None] | None = None) -> tuple[DirectModel | None, dict[str, Any]]:  # fmt: skip
     """The port and the route for one chronology's runner: a DirectModel when the wrapper can make direct calls
     here (a client workspace on an image with ``--api``) and the jobs runner is installed; else no port and agent
     sessions, as before. With the firm's ``chron_route`` at ``sessions`` the port is still made, so a job planned
-    on direct calls before the switch keeps them; only new jobs are planned on sessions."""
+    on direct calls before the switch keeps them; only new jobs are planned on sessions. ``deadline`` (monotonic)
+    and ``on_wait``: the sitting's pause point and its progress note (the module's docstring)."""
     from workrunner_adapters.wrapper_api import WrapperClient
 
     use = client if client is not None else WrapperClient()
     if not use.ready():
         return None, route(False, [])
     try:
-        port = DirectModel(client=use, state_dir=state_dir, pricing=pricing, batch_stages=frozenset(batch_stages))
+        port = DirectModel(client=use, state_dir=state_dir, pricing=pricing, batch_stages=frozenset(batch_stages),
+                           deadline=deadline, on_wait=on_wait)  # fmt: skip
     except (ImportError, OSError, ValueError):  # no jobs runner, or no price table: sessions, as before
         return None, route(False, [])
     return port, route(True, batch_stages, chron_route)
@@ -111,6 +127,9 @@ class DirectModel:
         window_s: float = BATCH_WINDOW_S,
         poll_s: float = BATCH_POLL_S,
         log: Callable[[str], None] = print,
+        deadline: float | None = None,
+        on_wait: Callable[[float], None] | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         from jobs.budget import Pricing  # pyright: ignore[reportMissingImports] - the jobs runner
         from jobs.ledger import Ledger  # pyright: ignore[reportMissingImports] - the jobs runner
@@ -119,15 +138,38 @@ class DirectModel:
         self.state_dir = Path(state_dir)
         self.pricing = Pricing.load(pricing)
         self.client = client
+        self.window_s, self.deadline, self.on_wait, self.clock = window_s, deadline, on_wait, clock
+        #: When the batch being waited on was submitted, and when it was last declared; None between batches.
+        self._waiting: tuple[float, float] | None = None
         self.door = Doorway(
             ledger=Ledger(self.state_dir / "usage-ledger.jsonl"),
             batch_stages=frozenset(batch_stages),
-            client=client,
+            client=_Watched(client, self._looked),
             log=log,
             max_wait_s=window_s,
             poll_s=poll_s,
         )
         self.log = log
+
+    def window(self) -> float:
+        """The longest the next batch may be waited on: its window, cut to the time left before ``deadline``."""
+        if self.deadline is None:
+            return self.window_s
+        return min(self.window_s, self.deadline - self.clock())
+
+    def _declare(self, waited: float) -> None:
+        if self.on_wait is not None:
+            self.on_wait(waited)
+
+    def _looked(self) -> None:
+        """Each look at a batch in flight: declared again once ``WAIT_BEAT_S`` has passed since the last."""
+        if self._waiting is None:
+            return
+        started, last = self._waiting
+        now = self.clock()
+        if now - last >= WAIT_BEAT_S:
+            self._waiting = (started, now)
+            self._declare(now - started)
 
     # -- the port -------------------------------------------------------------------------------------------
 
@@ -186,6 +228,11 @@ class DirectModel:
         stage = _stage(first)
         if len(members) == 1 or stage not in self.door.batch_stages:
             return {i: self.call(key, request) for i, key, request in members}
+        window = self.window()
+        if window < min(MIN_WINDOW_S, self.window_s):  # it would not end before the pause point: the step asks
+            self.log(f"  batch: {len(members)} item(s) not batched, {max(window, 0):.0f}s left before the pause")
+            return {i: window_elapsed() for i, _key, _request in members}
+        self.door.max_wait_s = window
         by_id = {_custom_id(key): (i, key, request) for i, key, request in members}
         items = [Item(cid, self._messages(parse_call_idem_key(key)[0], req)) for cid, (_i, key, req) in by_id.items()]
         got: dict[int, ModelReply] = {}
@@ -195,15 +242,21 @@ class DirectModel:
             got[i] = self._reply(request, result) if result is not None else _error(error)
 
         batch_dir = self._batch_dir(members[0][1])
-        summary = self.door.batch_call(
-            stage, items, on_result, model=str(first["model"]), max_tokens=int(first["max_tokens"]),
-            batch_dir=batch_dir, system=str(first["system"]), effort=first.get("effort"),
-        )  # fmt: skip
+        started = self.clock()
+        self._waiting = (started, started)
+        self._declare(0.0)  # waiting, declared from the first second
+        try:
+            summary = self.door.batch_call(
+                stage, items, on_result, model=str(first["model"]), max_tokens=int(first["max_tokens"]),
+                batch_dir=batch_dir, system=str(first["system"]), effort=first.get("effort"),
+            )  # fmt: skip
+        finally:
+            self._waiting = None
         if summary.timed_out:
             self._give_up(summary, batch_dir)
             for cid in summary.timed_out:
-                i, key, request = by_id[cid]
-                got[i] = self.call(key, request)  # past the window: answered directly, never left waiting
+                # Past the window: nothing kept; the step asks it directly, between its own pause checks.
+                got[by_id[cid][0]] = window_elapsed()
         return got
 
     def _give_up(self, summary: Any, batch_dir: Path) -> None:
@@ -260,3 +313,25 @@ def _custom_id(idem_key: str) -> str:
 
 def _error(why: str | None) -> ModelReply:
     return ModelReply(content={"error": str(why or "failed")[:200]}, cost_micros=0, usage={})
+
+
+class _Watched:
+    """The client as the doorway holds it: every attribute the client's own, except that each look at a batch
+    (``messages.batches.retrieve``, the doorway's poll) first tells ``looked``, so a wait is declared."""
+
+    def __init__(self, client: Any, looked: Callable[[], None]) -> None:
+        self._client, self._looked = client, looked
+
+    def __getattr__(self, name: str) -> Any:
+        if name == "messages":
+            return _Watched(self._client.messages, self._looked)
+        if name == "batches":
+            return _Watched(self._client.batches, self._looked)
+        if name == "retrieve":
+
+            def retrieve(*a: Any, **k: Any) -> Any:
+                self._looked()
+                return self._client.retrieve(*a, **k)
+
+            return retrieve
+        return getattr(self._client, name)

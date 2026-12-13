@@ -56,7 +56,7 @@ def _batched(ctx: Any) -> set[str]:
     return {DR.lever(k) for k, _q, b in ctx.model_calls if b}
 
 
-@pytest.mark.parametrize("stage", STAGES)
+@pytest.mark.parametrize("stage", ("transcribe", "facts", "write", *STAGES))
 def test_a_named_stage_is_asked_as_one_batch_and_the_step_ends_as_it_does_one_by_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str
 ) -> None:
@@ -114,6 +114,25 @@ def test_an_answer_the_batch_did_not_bring_back_ends_as_a_failed_direct_call(
     )
     assert {DR.lever(k) for k in again} == {"labels", "revise", "measure"}, "the steps that ask again do"
     assert _results(named) == _results(one)
+
+
+def test_a_round_whose_window_ran_out_is_asked_directly_by_each_step_and_ends_the_same(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every batched stage named, every round's window run out (the port's ``window_elapsed``, as a stand-in in a
+    $0 rehearsal can answer it): each step asks every call directly, between its own pause checks, and every
+    step's result is the one-by-one result."""
+    laid = _big(monkeypatch)
+    (tmp_path / "one").mkdir()
+    (tmp_path / "out").mkdir()
+    one = ds.DirectCtx(tmp_path / "one", batch=())
+    out = ds.DirectCtx(tmp_path / "out", batch=("transcribe", "facts", "write", *STAGES))
+    out.window_out = lambda _key: True
+    assert _run(one, laid)[0] == _run(out, laid)[0] == "file"
+    assert out.batches and not [k for k, _q, b in out.model_calls if b], "no answer came from a batch"
+    asked = {k for b in out.batches for k in b}
+    assert asked <= {k for k, _q, _b in out.model_calls}, "each handed-back call was then asked directly"
+    assert _results(out) == _results(one)
 
 
 # -- the measure's repair: a revise run, batched with revise ---------------------------------------------------

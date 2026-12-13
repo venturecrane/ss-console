@@ -22,9 +22,11 @@ THE BATCH. The route names the stages the firm batches (its ``levers.batch_stage
 call of a round at once (``Ctx.model_batch``), at half price, and its own loop then replays each answer free
 (``prefetch``). A stage is named as the step is (``labels``, ``revise``, ``measure``, ``sort``, ``cite``), or by the
 seat's own name for the same work where it has one (transcription is ``vision``: workrunner_adapters/direct_model.py
-maps the two). A stage the firm's setting does not name is asked call by call, as before. An answer the batch did
-not bring back replays as a failed call, and the step's own loop treats it as it treats one (``:again``, or the
-step's own no-answer path), so a batch never changes what a step does with an answer, only what it pays.
+maps the two). A stage the firm's setting does not name is asked call by call, as before. A call whose batch window
+ran out (``window_elapsed``) is kept nowhere, so the step's loop asks it directly where it reaches it, between its
+own pause checks; an item the batch answered with an error replays as a failed call, and the loop treats it as it
+treats one (``:again``, or the step's own no-answer path). A batch never changes what a step does with an answer,
+only what it pays.
 """
 
 from __future__ import annotations
