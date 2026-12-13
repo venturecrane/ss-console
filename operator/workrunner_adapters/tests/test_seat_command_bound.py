@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from jobs import seat_bound
 from jobs.seat_bound import timeout_words
 
 from workrunner_adapters import seat_calls, seat_errors, seat_litigation
@@ -49,8 +50,8 @@ def test_a_root_command_runs_under_the_seats_timeout_shorter_than_the_workspaces
         words = _remote(argv)
         assert words[:3] == ["env", "-i", "PATH=/usr/bin:/bin"] and words[3] == "timeout"
         bound = int(words[5])
-        assert words[4] == f"--kill-after={seat_errors.KILL_AFTER_S}"
-        assert bound + seat_errors.KILL_AFTER_S < local == seat_calls.TIMEOUT_S
+        assert words[4] == f"--kill-after={seat_bound.KILL_AFTER_S}"
+        assert bound + seat_bound.KILL_AFTER_S < local == seat_calls.TIMEOUT_S
 
 
 def test_a_command_the_seat_stopped_is_a_timeout_and_its_read_is_asked_again(monkeypatch: Any) -> None:
@@ -58,7 +59,7 @@ def test_a_command_the_seat_stopped_is_a_timeout_and_its_read_is_asked_again(mon
 
     def run(argv: list[str], **_kw: Any) -> subprocess.CompletedProcess[bytes]:
         tries.append(argv)
-        return subprocess.CompletedProcess(argv, seat_errors.TIMED_OUT, b"", b"")
+        return subprocess.CompletedProcess(argv, seat_bound.TIMED_OUT, b"", b"")
 
     monkeypatch.setattr(seat_calls.subprocess, "run", run)
     monkeypatch.setattr(seat_calls, "READ_PAUSE_S", 0.0)
@@ -91,7 +92,7 @@ def test_the_litigation_text_store_keeps_its_own_longer_bound(monkeypatch: Any, 
     ((argv, local),) = seen
     words = _remote(argv)
     assert local == seat_litigation.TEXTCACHE_TIMEOUT_S and words[3] == "timeout"
-    assert int(words[5]) + seat_errors.KILL_AFTER_S < local and int(words[5]) > seat_calls.TIMEOUT_S
+    assert int(words[5]) + seat_bound.KILL_AFTER_S < local and int(words[5]) > seat_calls.TIMEOUT_S
 
 
 @pytest.mark.parametrize("wait", [2, 10, 90, 120, 300, 600, 900, 1500, 3600])
@@ -192,3 +193,42 @@ def test_the_shell_mirror_of_the_rule_answers_as_the_rule_does_for_every_wait() 
             return "refused"
 
     assert got == [rule(w) for w in waits]
+
+
+def test_no_module_of_the_adapters_imports_the_jobs_runner_when_it_loads() -> None:
+    """The walled worker loads this package with the operator tree alone on its path (no jobs runner): a
+    module that imports ``jobs`` at load breaks every walled and subscription run on the workspace, as
+    seat_errors' import of the seat bound did (2026-12-13, test_walled_subscription.py). Imports of ``jobs``
+    belong inside the functions that run on a seat call. Every module here, by its syntax tree: an import at
+    module level (an ``if`` or ``try`` at module level included), never one inside a function."""
+    import ast
+
+    def top_level(body: list[ast.stmt]) -> list[ast.stmt]:
+        out: list[ast.stmt] = []
+        for node in body:
+            out.append(node)
+            if isinstance(node, (ast.If, ast.Try)):
+                for part in (
+                    node.body,
+                    node.orelse,
+                    getattr(node, "finalbody", []),
+                    *[h.body for h in getattr(node, "handlers", [])],
+                ):
+                    out.extend(top_level(part))
+        return out
+
+    def names(node: ast.stmt) -> list[str]:
+        if isinstance(node, ast.Import):
+            return [a.name for a in node.names]
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            return [node.module]
+        return []
+
+    found = [
+        f"{path.name}:{node.lineno}"
+        for path in sorted((OPERATOR / "workrunner_adapters").glob("*.py"))
+        for node in top_level(ast.parse(path.read_text(encoding="utf-8")).body)
+        if any(n == "jobs" or n.startswith("jobs.") for n in names(node))
+    ]
+    assert len(list((OPERATOR / "workrunner_adapters").glob("*.py"))) > 50  # the scan reaches the package
+    assert found == []
