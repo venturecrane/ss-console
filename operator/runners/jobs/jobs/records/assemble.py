@@ -10,7 +10,7 @@ exactly what a live job would send.
   when the range is every page.
 * :func:`outcomes`: one outcome per record from the renderer's own accounting.
 * :func:`compose`: the reply: one fixed opening line and the facts block, and
-  nothing a model wrote. A held reply is words only and says SMD is finishing it.
+  nothing a model wrote. A held reply is words only and says I'm finishing it.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from typing import Any
 from records_contract import facts as facts_mod
 
 OPENING = "Here is what we found for the records you asked for on this matter."
-HELD_LINE = "SMD is finishing this request."
+HELD_LINE = "I'm finishing this request."
 #: A record's outcome is the first heading any of its items landed under.
 _ORDER = (
     facts_mod.HEADING_ATTACHED,
@@ -319,7 +319,7 @@ def held_line(asked: str, reason: str, looked: list[str] | None = None, files: d
         which = next((v.get("name") for k, v in (files or {}).items() if f and k.startswith(f.group(1))), None)
         where = facts_mod._name(which) if which else "the file it is in"
         parts.append(f"{_pages(n)} of {where} {'is' if n == 1 else 'are'} not read yet")
-    why = "; ".join(parts) + ", and SMD is finishing it" if parts else "SMD is finishing it"
+    why = "; ".join(parts) + ", and I'm finishing it" if parts else "I'm finishing it"
     return f"- {facts_mod._tame(asked) or 'the record asked for'}: not established yet; {why}"
 
 

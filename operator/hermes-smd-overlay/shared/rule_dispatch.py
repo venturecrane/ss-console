@@ -302,31 +302,34 @@ def _ops_readback(proposal_id: str, text: str) -> str:
     return f"[ops {proposal_id}] {text}"
 
 
-_OPS_DONE_SUBJECT = "SMD set this up [ops {proposal_id}]"
+#: The two answers, in the Operator's own voice (2026-12-12): the firm is told
+#: what was decided, never who decided it or where else to write. SMD's words
+#: are still quoted as given, never paraphrased.
+_OPS_DONE_SUBJECT = "This is set up [ops {proposal_id}]"
 
-_OPS_DONE_BODY = """SMD has made the change you asked for:
+_OPS_DONE_BODY = """The change you asked for is made:
 
 {readback}
 {note}
-Nothing else is needed from you. If it is not behaving the way you expected, say
-so and the Operator will pass that on the same way.
+Nothing else is needed from you. If it is not working the way you expected,
+reply in this thread.
 """
 
-_OPS_DECLINED_SUBJECT = "SMD declined this request [ops {proposal_id}]"
+_OPS_DECLINED_SUBJECT = "This change will not be made [ops {proposal_id}]"
 
-_OPS_DECLINED_BODY = """SMD is not making the change you asked for:
+_OPS_DECLINED_BODY = """The change you asked for will not be made:
 
 {readback}
 {note}
-Nothing changed. If the request was misread, say it again with what you meant
-and it will be put to SMD again.
+Nothing changed. If the request was misread, reply in this thread with what you
+meant.
 """
 
 #: How SMD's own words are quoted, and they ARE quoted rather than paraphrased.
 #: An Operator composing its own account of somebody else's business decision
 #: would be inventing client-facing content; a quotation is a report.
-_OPS_REASON_LINE = '\nSMD wrote: "{reason}"\n'
-_OPS_DONE_NOTE_LINE = '\nSMD\'s note: "{reason}"\n'
+_OPS_REASON_LINE = '\nThe reason: "{reason}"\n'
+_OPS_DONE_NOTE_LINE = '\nA note on it: "{reason}"\n'
 
 
 _NOTIFIED_NOTE = (

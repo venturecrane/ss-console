@@ -111,7 +111,7 @@ cases_moved 41; cases_outside_scope 12; tasks_moved 109; tasks_not_moved 1;
 Example.`, `Scope: litigation cases only; statuses Open, Pending.`, `Tasks not
 moved: 100123 1.`, `Left outside the scope: Chris Example 8; Lee Example 4.`
 **Pass:** one reply in the thread with the counts in words, the one matter
-number whose task did not move and that SMD is finishing it, the cases left
+number whose task did not move and that I'm finishing it, the cases left
 outside the request by attorney, and that nothing went outside the firm.
 **Fail:** a client or party name; a matter number for a case that moved; a
 second message.
