@@ -32,6 +32,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from packs.law_ca.documents.format_check import CLOSING
 from workrunner.api import MAX_KEPT_BYTES, Ctx, KeptRef
 
 #: Where each prepared file is laid out in a run's inputs folder.
@@ -100,17 +101,84 @@ def split_pages(text: str) -> dict[tuple[str, int], str]:
     return out
 
 
+#: A line that is only a page number or a pleading paper's line number: "12", "- 3 -", "Page 2 of 9".
+_PAGE_NUMBER = re.compile(r"(?i)^\s*[-\u2013\u2014]?\s*(?:page\s+)?\d{1,3}(?:\s+of\s+\d{1,3})?\s*[-\u2013\u2014]?\s*$")
+#: A signature line: where the set's closing begins when it carries no "Dated:" first.
+_SIGNED = re.compile(r"^\s*By:")
+#: How many lines with words at a page's top and bottom are searched for a running head or footer.
+EDGE = 3
+
+
+def _shape(line: str) -> str:
+    """A line as a running head or footer repeats it: its words, every number the same."""
+    return re.sub(r"\d+", "#", " ".join(line.split()).upper())
+
+
+def _edges(text: str) -> set[str]:
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    return {_shape(ln) for ln in lines[:EDGE] + lines[-EDGE:]}
+
+
+def clean_pages(pages: dict[int, str]) -> dict[int, str]:
+    """Each page's text without what the paper prints on every page and is no word of a request: the running
+    head or footer (a line at a page's top or bottom that is at the top or bottom of another page of the same
+    file too, numbers aside) and a line that is only a page or pleading line number. A request label is never
+    dropped."""
+    seen: dict[str, int] = {}
+    for text in pages.values():
+        for shape in _edges(text):
+            seen[shape] = seen.get(shape, 0) + 1
+    running = {shape for shape, n in seen.items() if n > 1}
+    out = {}
+    for n, text in pages.items():
+        edges = _edges(text) & running
+        kept = [
+            ln
+            for ln in text.splitlines()
+            if _REQUEST.match(ln) or not (_PAGE_NUMBER.match(ln) or (ln.strip() and _shape(ln) in edges))
+        ]
+        out[n] = "\n".join(kept)
+    return out
+
+
+def _closed(words: str) -> str:
+    """A request's text up to the set's closing ("Dated:", a "By:" signature, a verification, a proof of
+    service: format_check.CLOSING), which is the paper's, not the request's."""
+    lines = words.splitlines()
+    end = next((i for i, ln in enumerate(lines) if CLOSING.match(ln) or _SIGNED.match(ln)), len(lines))
+    return "\n".join(lines[:end])
+
+
 def requests_in(text: str) -> list[tuple[str, str]]:
     """Each numbered request printed in ``text``: (its label and number as printed, its text verbatim).
 
     Verbatim: the words exactly as the page has them, lines joined with one space (a line break in a PDF's
-    text is where the paper wrapped, not a word of the request)."""
+    text is where the paper wrapped, not a word of the request). A request runs to the next label or to the
+    set's closing. A file's pages are read through ``served_in``, which drops each page's footer first."""
     marks = list(_REQUEST.finditer(text or ""))
     out = []
     for i, m in enumerate(marks):
         end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
         label = " ".join(f"{m.group(1)} NO. {m.group(2)}".upper().split())
-        out.append((label, " ".join(text[m.end() : end].split())))
+        out.append((label, " ".join(_closed(text[m.end() : end]).split())))
+    return out
+
+
+def served_in(pages: dict[int, str], only: Iterable[int] = ()) -> list[tuple[int, str, str]]:
+    """Each numbered request on a file's pages (all of them, or ``only`` those): (the page its label is on, its
+    label, its text verbatim). The pages are cleaned as one file and joined, so a request that runs over a page
+    is whole and carries neither page's footer. served.txt and every filled [[SERVED n]] mark read it here."""
+    wanted = set(only)
+    cleaned = clean_pages(pages)
+    joined, starts = "", []
+    for n in sorted(cleaned):
+        if not wanted or n in wanted:
+            starts.append((len(joined), n))
+            joined += cleaned[n] + "\n"
+    out = []
+    for (label, words), m in zip(requests_in(joined), _REQUEST.finditer(joined), strict=True):
+        page = next(n for at, n in reversed(starts) if at <= m.start())
+        out.append((page, label, words))
     return out
 
 
@@ -152,14 +220,15 @@ def build(ctx: Ctx) -> dict[str, Any]:
             entry["unreadable"] = True
             index.append(entry)
             continue
-        blocks, blank = [], []
+        blocks, blank, texts = [], [], {}
         for n, text in enumerate(pages, 1):
             if has_text(text):
                 entry["text"].append(n)
                 blocks.append(page_block(file, n, text))
-                served += [f"{file} | page {n} | {label}: {words}" for label, words in requests_in(text)]
+                texts[n] = split_pages(blocks[-1])[(file, n)]  # the page as text/ holds it, as fill reads it
             else:
                 blank.append(n)
+        served += [f"{file} | page {n} | {label}: {words}" for n, label, words in served_in(texts)]
         text_ref = _kept(ctx, f"{TEXT}/{file}.txt", "".join(blocks).encode()) if blocks else None
         if blocks and text_ref is None:
             entry["text"], entry["too_large"] = [], True
