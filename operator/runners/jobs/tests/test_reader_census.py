@@ -70,6 +70,10 @@ SITES: dict[str, str] = {
     "text jobs/medchron/audit/retired.py::_first_page_text": (
         "the retired audit's first-page probe of an exhibit SMD built; kept for its tests"
     ),
+    "text jobs/drafting/forms/blank_layout.py::label_rects": (
+        "where a form's printed field labels sit on a page with its widgets removed, to map each field; "
+        "not text read for its words (moved from tools/forms/ 2026-12-13)"
+    ),
     "text jobs/stages/classify.py::run_nonrecord": (
         "the non-record classifier's first-page look at a file already read; it decides a kind, not the text"
     ),

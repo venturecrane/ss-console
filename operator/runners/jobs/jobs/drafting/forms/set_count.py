@@ -1,0 +1,137 @@
+"""The set number of a new set of form interrogatories, counted by code from the
+matter's own files (2026-12-13).
+
+Every earlier set of form interrogatories (a DISC-001, by its printed text)
+from our client to this answering party counts. Each one is read through its
+own layout (``firm_blank``): who asks, who answers, its set number. None found:
+Set One. Found sets numbered one to N: N + 1. A DISC-001 in the matter that
+cannot be read (a scan, a flattened print, an uncatalogued revision), a set
+whose parties or number cannot be read, or numbers with a gap holds as
+``form_set_number_unsure``: a set may already have been served that the count
+cannot see. A set served but not in the matter's files is not seen at all
+(named risk).
+
+The number is written in the firm's own style, the one most of its stocked
+sets use: a word in capitals ("ONE"), a word with a capital ("One"), or a digit
+("1"); no strict majority holds.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass
+from typing import Sequence
+
+from ...matter import pdf as matter_pdf
+from . import firm_blank
+from .caption import same_name
+from .stocked import Hold, Stocked, catalogue_of, read
+from .stocked import LEDGER_REVISION
+
+UNSURE = "form_set_number_unsure"
+WORDS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+FORM_ID = "DISC-001"
+
+
+@dataclass(frozen=True)
+class SetNumber:
+    number: int
+    text: str  # as the firm writes it
+    earlier: int  # earlier sets found
+
+
+def number_of(text: str) -> int | None:
+    t = " ".join(text.split()).casefold()
+    if t.isdigit():
+        return int(t) or None
+    return WORDS.index(t) + 1 if t in WORDS else None
+
+
+def style_of(text: str) -> str | None:
+    t = " ".join(text.split())
+    if t.isdigit():
+        return "digit"
+    if t.casefold() not in WORDS:
+        return None
+    return "upper" if t.isupper() else "title" if t[:1].isupper() and t[1:].islower() else "lower"
+
+
+def written(n: int, style: str) -> str:
+    if style == "digit" or n > len(WORDS):
+        return str(n)
+    w = WORDS[n - 1]
+    return {"upper": w.upper(), "title": w.capitalize()}.get(style, w)
+
+
+def firm_style(stocked: Sequence[Stocked]) -> str | None:
+    styles = [s for s in (style_of(r.values.get("set_number", "")) for r in map(read, stocked) if r) if s]
+    ranked = Counter(styles).most_common()
+    if not ranked or (len(ranked) > 1 and ranked[0][1] == ranked[1][1]):
+        return None
+    return ranked[0][0]
+
+
+def _is_form(pdf: bytes) -> bool | None:
+    """True when a page prints the form id, False when none does, None when unreadable."""
+    if not pdf.startswith(b"%PDF-"):
+        return False
+    try:
+        return any(FORM_ID in t for t in matter_pdf.page_texts(pdf))
+    except Exception:  # noqa: BLE001 - an unreadable PDF is a doubt, never "no set"
+        return None
+
+
+def _mentions(field: str, names: Sequence[str]) -> bool:
+    f = " ".join(field.split()).casefold()
+    return any(n.strip() and (" ".join(n.split()).casefold() in f or same_name(field, n)) for n in names)
+
+
+def earlier_set(pdf: bytes, clients: Sequence[str], answering: str) -> int | None | Hold:
+    """This file's set number when it is our client's set to this party; None
+    when it is not such a set; a hold when that cannot be told."""
+    form = _is_form(pdf)
+    if form is None:
+        return Hold(UNSURE)
+    if not form:
+        return None
+    rev = firm_blank.revision(pdf)
+    cat = catalogue_of(LEDGER_REVISION.get(rev or "", ""))
+    if cat is None:
+        return Hold(UNSURE)
+    try:
+        values = firm_blank.read_copy(pdf, cat).values
+    except firm_blank.FirmBlankError:
+        return Hold(UNSURE)
+    asking, answered, num = (values.get(r, "") for r in ("asking_party", "answering_party", "set_number"))
+    if not any(v.strip() for v in (asking, answered, num)):
+        return None  # a blank copy kept in the file, not a served set
+    if not asking.strip() or not answered.strip():
+        return Hold(UNSURE, roles=("asking_party", "answering_party"))
+    if not _mentions(asking, clients) or not _mentions(answered, [answering]):
+        return None
+    n = number_of(num)
+    return n if n is not None else Hold(UNSURE, roles=("set_number",))
+
+
+def count(
+    matter_files: Sequence[bytes], clients: Sequence[str], answering: str, stocked: Sequence[Stocked]
+) -> SetNumber | Hold:
+    """The new set's number, as the firm writes it, or ``form_set_number_unsure``."""
+    found: list[int] = []
+    for pdf in matter_files:
+        got = earlier_set(pdf, clients, answering)
+        if isinstance(got, Hold):
+            return got
+        if got is not None:
+            found.append(got)
+    numbers = sorted(set(found))
+    if numbers != list(range(1, len(numbers) + 1)):
+        return Hold(UNSURE, roles=("set_number",))
+    style = firm_style(stocked)
+    if style is None:
+        return Hold(UNSURE, roles=("set_number",))
+    n = len(numbers) + 1
+    return SetNumber(n, written(n, style), len(numbers))
+
+
+__all__ = ["UNSURE", "SetNumber", "count", "earlier_set", "firm_style", "number_of", "style_of", "written"]
