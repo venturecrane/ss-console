@@ -61,6 +61,17 @@ def spans(pages: list[str] | None, page: Any, quote: Any) -> bool:
     return 0 <= at < len(here)
 
 
+_PARTY_WORD = re.compile(r"(?<![a-z])(?:plaintiffs?|defendants?|petitioners?|respondents?)(?![a-z])")
+
+
+def caption_thin(page: Any) -> bool:
+    """Whether a pleading's first page has a text layer naming neither side ("plaintiff", "defendant",
+    "petitioner", "respondent"): its caption box is an image, so the page is read like a scan, its text the
+    layer and the reading. A blank page is a scan already, not thin."""
+    text = _norm(page)
+    return bool(text) and not _PARTY_WORD.search(text)
+
+
 def cite_spans(pages_by_file: dict[str, list[str]], cite: Any) -> bool:
     """``spans`` for a cite ``{"file_id", "page", "quote"}`` against the files code read itself."""
     if not isinstance(cite, dict):
@@ -406,6 +417,7 @@ __all__ = [
     "ROLE_WORDS",
     "UNFILED",
     "UNFILED_NOTE",
+    "caption_thin",
     "cite_spans",
     "conditional",
     "dismissal",
