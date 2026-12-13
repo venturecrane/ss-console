@@ -268,13 +268,8 @@ class Ledger:
     def court_forms(self, form: str, revision: str) -> tuple[Entry, ...]:
         """The firm's served copies of court form ``form`` at ``revision`` in use, in
         acceptance order, of every attorney and case class (the reader narrows them)."""
-        return tuple(
-            e
-            for e in self.entries
-            if e.is_court_form
-            and isinstance(e.court_form, dict)
-            and (e.court_form.get("form"), e.court_form.get("revision")) == (form, revision)
-        )
+        kept = [(e, e.court_form or {}) for e in self.entries if e.is_court_form]
+        return tuple(e for e, d in kept if (d.get("form"), d.get("revision")) == (form, revision))
 
 
 @dataclass(frozen=True)
@@ -447,9 +442,7 @@ def court_form_problems(where: str, raw: dict[str, Any]) -> list[str]:
     if desc["case_class"] not in CASE_CLASSES:
         out.append(f"{where}.court_form.case_class must be one of {list(CASE_CLASSES)}")
     if desc["answering_kind"] is not None and desc["answering_kind"] not in ANSWERING_KINDS:
-        out.append(
-            f"{where}.court_form.answering_kind must be null or one of {list(ANSWERING_KINDS)}"
-        )
+        out.append(f"{where}.court_form.answering_kind must be null or {list(ANSWERING_KINDS)}")
     if not _text(desc["source_file_id"]):
         out.append(f"{where}.court_form.source_file_id is empty")
     return out
@@ -636,18 +629,15 @@ def accept(ledger: Ledger, acceptance: Acceptance) -> Ledger:
     return replace(ledger, entries=kept + (placed,), superseded=superseded)
 
 
+def _listed_key(e: Entry) -> tuple[Any, ...]:
+    return (e.contract, e.kind, e.set_type, e.attorney, e.sha256)
+
+
 def _add_listed(ledger: Ledger, acceptance: Acceptance) -> Ledger:
     """An example or a court form joins its slot's list at the end; the very file
     already there (same contract, slot and bytes) returns the ledger unchanged.
     Nothing is replaced."""
-    same = (
-        acceptance.contract,
-        acceptance.kind,
-        acceptance.set_type,
-        acceptance.attorney,
-        acceptance.sha256,
-    )
-    if any((e.contract, e.kind, e.set_type, e.attorney, e.sha256) == same for e in ledger.entries):
+    if any(_listed_key(e) == _listed_key(acceptance) for e in ledger.entries):
         return ledger
     return replace(ledger, entries=ledger.entries + (acceptance,))
 
