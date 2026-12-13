@@ -33,12 +33,18 @@ class _Broker(ud.FakeBroker):
         super().__init__()
         self.resumes: list[dict] = []
         self.refuse_resume = False
+        #: Set to the lane's queue to write the resume marker there, as the real broker does
+        #: (``workspace_broker/medchron_verbs.py``, ``.resume-<job>.json``).
+        self.queue_dir: Path | None = None
 
     def _request(self, req):
         if req["action"] == "medchron_job_resume":
             if self.refuse_resume:
                 raise ValueError("refused for the test")
             self.resumes.append(req)
+            if self.queue_dir is not None:
+                payload = {k: v for k, v in req.items() if k != "action"}
+                (self.queue_dir / f".resume-{req['job_id']}.json").write_text(json.dumps(payload, sort_keys=True))
             return {"ok": True, "queued": True}
         return super()._request(req)
 
@@ -227,6 +233,32 @@ def test_resume_limit_refuses_while_the_held_step_still_does_not_fit(tmp_path):
     assert broker.resumes == []
     with pytest.raises(allowance.Refused, match="not held on a dollar limit"):
         allowance.plan_resume_limit(_spent(tmp_path / "other")[0], JOB, by="Scott")
+
+
+@pytest.mark.parametrize("decide", ["approve", "resume-limit"])
+def test_a_held_chronology_runs_again_once_smd_decides(tmp_path, decide):
+    """The live path past a hold (2026-12-13): the hold ended the attempt (``held`` with
+    ``finished_at``), which the claim refuses as an ended job. SMD's approve, or resume-limit
+    once the limit is raised, goes through the broker's resume marker, whose re-queue clears
+    ``finished_at``: the same job is claimed again, not set aside."""
+    from jobs import resume as resume_mod, smd_stop
+
+    if decide == "approve":
+        d, broker, state = _held(tmp_path)
+    else:
+        d, broker, state = _budget_held(tmp_path, 40_000)
+    assert state == "held"
+    st = d._daemon_state(JOB)
+    assert st["state"] == "held" and st.get("finished_at") is not None, "the hold ended the attempt"
+    broker.queue_dir = d.queue
+    if decide == "approve":
+        allowance.apply_approve(d, allowance.plan_approve(d, JOB, by="Scott", pages=None))
+    else:
+        allowance.apply_resume_limit(d, allowance.plan_resume_limit(d, JOB, by="Scott"))
+    assert resume_mod.take_requests(d) == [JOB]
+    assert d.claim_next() == JOB
+    assert not (d.queue / smd_stop.ENDED_DIR / f"{JOB}.json").exists()
+    assert d._daemon_state(JOB)["claimed"] is True
 
 
 def test_a_refusal_names_the_one_limit_that_binds(tmp_path):

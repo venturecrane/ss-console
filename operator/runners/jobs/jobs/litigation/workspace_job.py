@@ -47,7 +47,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from .. import daemon as daemon_mod, litigation_lane, seat_config, verdict as verdict_mod
+from .. import daemon as daemon_mod, litigation_lane, seat_config, smd_stop, verdict as verdict_mod
 from .. import workspace_take as wt
 from ..hand_delivery import Refused
 from ..matter import store as page_store
@@ -203,7 +203,14 @@ def allowance(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
     state = d._allowance_hold(job_id)
     if state == "deferred":
         raise Refused(f"the broker could not meter job {job_id}'s list allowance; nothing was written")
+    _ended(d, job_id, "held by its list allowance")
     return {"ok": True, "job_id": job_id, "held": state}
+
+
+def _ended(d: Any, job_id: str, why: str) -> None:
+    """A list whose attempt ended (its daemon state stamped ``finished_at``) leaves no queue copy behind."""
+    if d._daemon_state(job_id).get("finished_at") is not None:
+        smd_stop.set_aside_queue_copy(d, job_id, f"{why} in the firm's workspace")
 
 
 def deliver(d: Any, job_id: str, verdict_path: str, *, by: str) -> dict[str, Any]:
@@ -225,6 +232,7 @@ def deliver(d: Any, job_id: str, verdict_path: str, *, by: str) -> dict[str, Any
         # The take's own reason is not the delivered row's: a reason left on a delivered row once told a
         # requester false things (lane_proof.py). A same-state note, no audit row.
         d.broker.record(job_id, "delivered", {"reason": ""})
+    _ended(d, job_id, f"ended {state}")
     return {"ok": True, "job_id": job_id, "state": state}
 
 

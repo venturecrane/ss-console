@@ -298,9 +298,7 @@ def _end(d: Any, job_id: str, *, by: str, code: str, b: Binding, cents: Optional
         fields.update(_spend(b, cents))
     d.broker.record(job_id, "failed", fields)
     d._write_state(job_id, state="failed", reason=code, finished_at=d.clock())
-    queued = d.queue / f"{job_id}.json"
-    if queued.is_file():
-        smd_stop.set_aside(d, queued, job_id, f"the firm's workspace ended it ({code})")
+    smd_stop.set_aside_queue_copy(d, job_id, f"the firm's workspace ended it ({code})")
     return {"ok": True, "job_id": job_id, "ended": code}
 
 
