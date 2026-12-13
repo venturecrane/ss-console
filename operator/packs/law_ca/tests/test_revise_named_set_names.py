@@ -10,15 +10,16 @@ import pytest
 
 from packs.law_ca.documents.revise import named
 from records_contract import set_names
-from workspace_broker.tests.test_drafting_set_names import BARE, NOT_SETS, SPELLINGS
+from workspace_broker.tests.test_drafting_set_names import BARE, NOT_A_SET, VARIANTS, _of_filed
 
 FROGS, SROGS = set_names.FROGS, set_names.SROGS
 
 
-@pytest.mark.parametrize(("spelling", "kind"), SPELLINGS)
-def test_every_spelling_reads_as_its_set(spelling: str, kind: str) -> None:
-    assert named.named_set_types(f"Please fix the answer to the {spelling}, No. 4.") == {kind}
-    assert named.set_type_in(f"Responses to {spelling}, Set One") == kind
+@pytest.mark.parametrize(("spelling", "want"), VARIANTS)
+def test_every_spelling_reads_as_its_set(spelling: str, want: tuple[str, ...]) -> None:
+    kinds = _of_filed(spelling, want)
+    assert named.named_set_types(f"Please fix the answer to the {spelling}, No. 4.") == kinds
+    assert named.set_type_in(f"Responses to {spelling}, Set One") == (next(iter(kinds)) if len(kinds) == 1 else None)
 
 
 @pytest.mark.parametrize("bare", BARE)
@@ -29,7 +30,7 @@ def test_a_bare_noun_names_either_interrogatories_set_and_a_typed_one_wins(bare:
     assert named.set_type_in(f"Responses to {bare}") is None  # a title naming neither type pins none
 
 
-@pytest.mark.parametrize("word", NOT_SETS)
+@pytest.mark.parametrize("word", NOT_A_SET)
 def test_a_word_that_is_no_set_names_none(word: str) -> None:
     assert named.named_set_types(f"Please fix the {word}.") == set()
 

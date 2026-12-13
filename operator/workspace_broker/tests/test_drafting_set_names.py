@@ -10,8 +10,10 @@ party, matter and file name is invented.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -23,46 +25,31 @@ ROOT = Path(__file__).resolve().parents[2]
 FROGS, SROGS = set_names.FROGS, set_names.SROGS
 RFAS, RFPS = set_names.RFAS, set_names.RFPS
 
-#: Each spelling of a set a firm writes, and the set it is (the design's variant table, section 4).
-SPELLINGS = (
-    ("form interrogatories", FROGS),
-    ("form rogs", FROGS),
-    ("form interrogs", FROGS),
-    ("form int's", FROGS),
-    ("FROGs", FROGS),
-    ("FROG's", FROGS),
-    ("F-ROGS", FROGS),
-    ("f. rogs", FROGS),
-    ("FIs", FROGS),
-    ("DISC-001", FROGS),
-    ("Judicial Council interrogatories", FROGS),
-    ("special interrogatories", SROGS),
-    ("specially prepared interrogatories", SROGS),
-    ("special rogs", SROGS),
-    ("SROGs", SROGS),
-    ("SROG's", SROGS),
-    ("S-ROGS", SROGS),
-    ("SIs", SROGS),
-    ("RFA", RFAS),
-    ("RFAs", RFAS),
-    ("RFA's", RFAS),
-    ("requests for admission", RFAS),
-    ("requests to admit", RFAS),
-    ("admissions", RFAS),
-    ("RFP", RFPS),
-    ("RFPs", RFPS),
-    ("RPDs", RFPS),
-    ("RFPD", RFPS),
-    ("RFPOD", RFPS),
-    ("document requests", RFPS),
-    ("requests for documents", RFPS),
-    ("demands for inspection or production", RFPS),
-    ("inspection demands", RFPS),
-)
+
+def _contract_table() -> Any:
+    """The grammar's own variant table and must-not-read list (connectors/_contract/tests/test_set_names.py),
+    loaded by path: every reader runs the one table through itself."""
+    path = ROOT / "connectors" / "_contract" / "tests" / "test_set_names.py"
+    spec = importlib.util.spec_from_file_location("contract_set_names_table", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_TABLE = _contract_table()
+#: Each spelling a firm writes, and the set types it names.
+VARIANTS: list[tuple[str, tuple[str, ...]]] = list(_TABLE.VARIANTS)
+#: Words that look like a set and are not one.
+NOT_A_SET: list[str] = list(_TABLE.NOT_A_SET)
 #: The bare noun: special interrogatories in a request; of papers already filed, either interrogatories set.
 BARE = ("rogs", "interrogatories", "interrogs")
-#: Words that are no set (the wide net's own must-not-read list).
-NOT_SETS = ("P-ROGs", "Rogers", "progress", "admissible", "specials")
+
+
+def _of_filed(words: str, want: tuple[str, ...]) -> set[str]:
+    """What a spelling names of papers already filed: its sets, a bare interrogatories noun either one."""
+    bare = any(m.bare for m in set_names.mentions(words))
+    return {SROGS, FROGS} if bare and set(want) == {SROGS} else set(want)
 
 
 def _row(names: list[str], *, roles: list[str] | None = None, words: str = "") -> dict:
@@ -94,16 +81,17 @@ def test_the_broker_carries_the_contracts_set_names_byte_for_byte() -> None:
     assert broker.read_bytes() == contract.read_bytes()
 
 
-@pytest.mark.parametrize(("spelling", "kind"), SPELLINGS)
-def test_every_spelling_reads_as_its_set(spelling: str, kind: str) -> None:
-    """Each spelling is its one set to every broker reader: the kinds an email names, the delivery it names
-    (2 for a delivery of that set, 0 for one of another), the kinds a change covers, and a new ask on a
-    delivery that filed only the Word sets (new exactly when it is the form)."""
-    assert revise_units.set_types_named(f"Please revise the {spelling}.") == {kind}
-    assert kinds_asked(f"Please revise the {spelling}.") == frozenset({kind})
+@pytest.mark.parametrize(("spelling", "want"), VARIANTS)
+def test_every_spelling_reads_as_its_set(spelling: str, want: tuple[str, ...]) -> None:
+    """Each spelling of the grammar's table is its set to every broker reader: the kinds an email names, the
+    delivery it names (2 for a delivery of a set it names, 0 for one of another), the kinds a change covers,
+    and a new ask on a delivery that filed only the Word sets (new exactly when it names the form alone)."""
+    ask, kinds = f"Please revise the {spelling}.", _of_filed(spelling, want)
+    assert revise_units.set_types_named(ask) == kinds
+    assert kinds_asked(ask) == frozenset(kinds)
     for other, row in ONE_OF.items():
-        assert how_named(f"Please revise the {spelling}.", row) == (2 if other == kind else 0), other
-    assert asks_new(f"Can you add the {spelling} to these?", [WORD_ONLY]) is (kind == FROGS)
+        assert how_named(ask, row) == (2 if other in kinds else 0), other
+    assert asks_new(f"Can you add the {spelling} to these?", [WORD_ONLY]) is (kinds == {FROGS})
 
 
 @pytest.mark.parametrize("bare", BARE)
@@ -116,7 +104,7 @@ def test_a_bare_noun_of_filed_papers_names_either_interrogatories_set(bare: str)
     assert revise_units.set_types_named(f"Fix the form {bare}.") == {FROGS}  # its type named: that set alone
 
 
-@pytest.mark.parametrize("word", NOT_SETS)
+@pytest.mark.parametrize("word", NOT_A_SET)
 def test_a_word_that_is_no_set_names_none(word: str) -> None:
     ask = f"Please revise the {word}."
     assert revise_units.set_types_named(ask) == set()
