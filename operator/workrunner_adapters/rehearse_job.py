@@ -191,7 +191,7 @@ class FolderDoorway:
         held = self._held()
         # What a revision's filing carries beside the document (the file it replaces, a note's role) is kept
         # with the receipt and read back with it, as a receiver that files in place would.
-        extra = {k: payload[k] for k in ("revises", "role", "beside") if k in payload}
+        extra = {k: payload[k] for k in ("revises", "role", "beside", form_sets.FINGERPRINT) if k in payload}
         held[idem_key] = {"name": Path(str(payload["name"])).name, **extra}
         self.receipts.write_text(json.dumps(held, indent=1))
         return held[idem_key]
@@ -203,7 +203,7 @@ class FolderDoorway:
         """What is filed now, in the payload's own terms, so the runner compares it with what it sent."""
         data = (self.filed / str(receipt["name"])).read_bytes()
         sha = hashlib.sha256(data).hexdigest()
-        extra = {k: receipt[k] for k in ("revises", "role", "beside") if k in receipt}
+        extra = {k: receipt[k] for k in ("revises", "role", "beside", form_sets.FINGERPRINT) if k in receipt}
         return {"name": receipt["name"], "sha256": sha, "size": len(data), "matter": self.matter, **extra}
 
 

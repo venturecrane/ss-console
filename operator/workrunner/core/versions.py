@@ -84,7 +84,7 @@ def _unrun_before_cursor(conn: sqlite3.Connection, job_id: int, decl: KindDecl, 
     nothing where the declaration promises its result. A step the declaration
     says was added after the job's saved version (``since``) is the exception:
     the kind declares that a job saved before it goes on without it, and its
-    later steps read no result of it (2026-12-13: the discovery set's ``forms``).
+    later steps read no result of it (2026-12-13).
     """
     cursor = store.job(conn, job_id)["cursor_step"]
     if cursor is None:

@@ -738,6 +738,8 @@ class Job:
                 # The court's form code filled (forms_step.py): its own role, never a draft the Word lane revises
                 # and never an exhibit; the delivery counts it as the job's document where nothing else is.
                 payload["role"] = forms_step.ROLE
+                if doc.get(forms_step.FINGERPRINT):  # kept in the filing record: our set, known when served back
+                    payload[forms_step.FINGERPRINT] = doc[forms_step.FINGERPRINT]
             elif doc.get("role") == "exhibit" or str(doc["name"]).lower().endswith(".pdf"):
                 # An exhibit PDF code cut from the matter's pages, on a first draft or a revision: never a draft
                 # to revise. A first draft records it so only after the seat has the revisions release, whose

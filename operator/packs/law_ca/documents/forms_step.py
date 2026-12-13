@@ -69,6 +69,10 @@ HOLDS = (
     "form_fill_mismatch",
 )
 STOPS = (*HOLDS, UNUSABLE, REVISE_BY_HAND)
+#: The key the filed form's fill fingerprint travels under, to the filing record (workrunner_adapters/form_sets.py
+#: ``FINGERPRINT``): what the form says, the attorney's date and signature aside.
+FINGERPRINT = "form_fingerprint"
+_HEX64 = re.compile(r"[0-9a-f]{64}")
 #: A form-only request's draft and check: nothing to draft or check.
 FORM_ONLY = "form_only"
 
@@ -202,6 +206,8 @@ def _filled(ctx: Ctx, line: planned.Line, got: Any, admissions: bool) -> tuple[d
         return NeedHelp(UNUSABLE, tried=f"line {line.n}: the filled form is not the one the answer names")
     kept = dict(ctx.keep(name, data))
     doc = {**kept, "role": ROLE, "line": line.n, "set_number": got.get("set_number")}
+    if isinstance(got.get(FINGERPRINT), str) and _HEX64.fullmatch(got[FINGERPRINT]):
+        doc[FINGERPRINT] = got[FINGERPRINT]
     return doc, _notes(name, got, admissions)
 
 
