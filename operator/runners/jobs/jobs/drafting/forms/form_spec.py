@@ -3,7 +3,8 @@ know about one fillable court form: its ``FormSpec``.
 
 A spec is data plus the form's own rules, never code that fills:
 
-* ``blanks``: the catalogue of the form's blanks, each keyed by its sha256,
+* ``blanks``: the form's blanks, each keyed by its sha256 (the catalogue's,
+  plus a firm blank derived at run time, ``with_blank``),
   each a ``Layout``: the text field of every role and the checkbox of every
   box, as THAT blank names them (the court's blank and a firm's own copy are
   different builds of one printed form);
@@ -23,7 +24,7 @@ pure data, so a form's spec can be built and checked anywhere.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable, Mapping
 
 BLANK_KINDS = frozenset({"court", "firm"})
@@ -106,8 +107,15 @@ class FormSpec:
             return self.blanks[sha256]
         except KeyError:
             raise SpecError(
-                f"no layout for the blank {sha256}: add it with tools/forms/build_catalog.py --blank"
+                f"no layout for the blank {sha256}: derive it from the firm's stocked copy "
+                "(firm_blank.derive) and add it with with_blank"
             ) from None
+
+    def with_blank(self, lay: Layout) -> "FormSpec":
+        """This spec with one more blank's layout, derived at run time from a
+        firm's stocked copy (``firm_blank.derive``) and never committed: a
+        firm's blank is kept beside its stocked copy, not in the catalogue."""
+        return replace(self, blanks={**self.blanks, lay.sha256: lay})
 
 
 def _rect(raw: Any) -> tuple[float, float, float, float]:
@@ -116,11 +124,18 @@ def _rect(raw: Any) -> tuple[float, float, float, float]:
 
 
 def parse_layout(
-    sha: str, raw: Mapping[str, Any], *, roles: tuple[str, ...], optional: frozenset[str], keys: tuple[str, ...]
+    sha: str,
+    raw: Mapping[str, Any],
+    *,
+    roles: tuple[str, ...],
+    optional: frozenset[str],
+    keys: tuple[str, ...],
+    read_only: bool = False,
 ) -> Layout:
     """One blank's layout from its catalogue entry, or ``SpecError`` naming
     every way it is not the form's: a required role missing, an unknown role,
-    not one checkbox per box in form order, a firm copy with extra widgets."""
+    not one checkbox per box in form order, a firm copy with extra widgets
+    (allowed in a ``read_only`` layout: a revision read, never filled)."""
     fields = {
         str(r): Field(str(r), str(f["name"]), int(f["page"]), _rect(f["rect"]), str(f["label"]))
         for r, f in raw["fields"].items()
@@ -135,7 +150,7 @@ def parse_layout(
         problems.append(f"roles {sorted(fields)} are not the form's")
     if tuple(boxes) != keys:
         problems.append("its checkboxes are not one per box of the form, in form order")
-    if lay.kind == "firm" and lay.extras:
+    if lay.kind == "firm" and lay.extras and not read_only:  # a read-only layout is read, never filled
         problems.append("a firm's blank carries widgets that are not form fields")
     if problems:
         raise SpecError(f"the layout of blank {sha}: " + "; ".join(problems))
