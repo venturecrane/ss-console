@@ -17,7 +17,17 @@ running. Read by code from the request's own words, never by the model:
   120125", "to 35", "to the top 20") names no party; a party named in a
   sentence that also asks for a change is still new.
 
-Either is a new ask. Anything else is about what was filed.
+* or a SET NEVER FILED (2026-12-13): an email in the thread of a delivery that
+  names a kind of set no delivery there filed, and names neither a set it did file
+  nor an item number ("Thanks. Please also do FROGs to both", "Can you add form
+  rogs to these?"), whatever verb it uses. One that also changes a filed set
+  ("Fix RFA 5 and add FROGs.") is a revision, and the revision stops on it
+  (packs/law_ca/documents/forms_step.py ``revise_stop``).
+
+Every kind of document is read by the one grammar of set names (``set_names``,
+a byte-identical copy of records_contract/set_names.py), beside the plain words
+for discovery as a whole (sets, discovery, requests). Either is a new ask.
+Anything else is about what was filed.
 """
 
 from __future__ import annotations
@@ -27,12 +37,21 @@ import re
 import sqlite3
 from typing import Any
 
-_DOC = r"(?:sets?|discovery|interrogator(?:y|ies)|rfas?|rfps?|requests?|special\s+rogs?)"
-_CUE = re.compile(rf"\b(?:also|additional|new|another|more)\b(?:\W+\w+){{0,6}}?\W+{_DOC}\b", re.I)
+from . import drafting_revise_units as revise_units, set_names
+
+#: Discovery named as a whole; every kind of set is a ``set_names`` mention.
+_GENERAL = re.compile(r"\b(?:sets?|discovery|requests?)\b", re.I)
+_CUE = re.compile(r"\b(?:also|additional|new|another|more)\b", re.I)
+#: How far after a cue word its document may be named: six words between.
+_CUE_WORDS = 7
 _CHANGE = re.compile(r"\b(?:needs?|should|revise|change|fix|update|edit|correct|follow[\s-]?ups?)\b", re.I)
-_PARTY = re.compile(
-    rf"\b{_DOC}\W+(?:directed\s+to|to|for)\s+(?!production\b|admission\b|inspection\b)([^.;:!?\n]{{1,160}})", re.I
+#: A party named after a document: "to", "directed to" or "for", never "for production/admission/inspection".
+_PARTY_AFTER = re.compile(
+    r"\W+(?:directed\s+to|to|for)\s+(?!production\b|admission\b|inspection\b)([^.;:!?\n]{1,160})", re.I
 )
+#: An item number: a lead word or a kind of set with a number after it ("RFA 5", "No. 3", "#7").
+_ITEM_NO = re.compile(r"(?i)\b(?:nos?\.?|number|item|#)\s*\d")
+_AFTER_SET = re.compile(r"(?i)\s*(?:nos?\.?\s*|number\s+|#\s*)?\d")
 #: Where a party's name ends: the clause after it says what to do, not who.
 _PARTY_END = re.compile(
     r",|\b(?:so|that|because|with|which|who|whom|to|for|per|by|about|regarding|including|asking|on|in|is|are|was|"
@@ -58,7 +77,7 @@ _WORD = re.compile(r"[a-z][a-z'-]{2,}")
 _STOP = frozenset(
     "the and each all any our your their his her its this that these those with from into onto upon "
     "please thanks thank you also set sets discovery defendant defendants plaintiff plaintiffs party parties "
-    "propound propounded prepare draft serve send them him who what when".split()
+    "propound propounded prepare draft serve send them him who what when only just both too either".split()
 )
 #: Where the earlier request's words are kept (``record``), so a new party is told
 #: from a known one. A row written before it has none: its files' names are read.
@@ -84,25 +103,69 @@ def _words(text: str) -> set[str]:
 def known_words(row: dict[str, Any]) -> set[str]:
     """The earlier job's request and its filed files' names."""
     out = _words(row.get("request_words") or "")
-    try:
-        files = (json.loads(row.get("delivery_json") or "{}") or {}).get("files") or []
-    except ValueError:
-        files = []
-    for f in files:
+    for f in _files(row):
         if isinstance(f, dict):
             out |= _words(f.get("name") or "")
     return out
 
 
+def _documents(sentence: str) -> list[tuple[int, int]]:
+    """Where the sentence names a document: each set mention, and discovery named as a whole outside one."""
+    named = [(m.start, m.end) for m in set_names.mentions(sentence)]
+    general = [m.span() for m in _GENERAL.finditer(sentence) if not any(a <= m.start() < b for a, b in named)]
+    return sorted({*named, *general})
+
+
+def _cued(sentence: str, docs: list[tuple[int, int]]) -> bool:
+    """A cue word with a document named within the words after it."""
+    for cue in _CUE.finditer(sentence):
+        window = re.match(rf"(?:\W+\w+){{0,{_CUE_WORDS}}}", sentence[cue.end() :])
+        reach = cue.end() + (window.end() if window else 0)
+        if any(cue.end() < a < reach for a, _b in docs):
+            return True
+    return False
+
+
+def _names_item(text: str) -> bool:
+    if _ITEM_NO.search(text):
+        return True
+    return any(_AFTER_SET.match(text, m.end) for m in set_names.mentions(text))
+
+
+def _set_never_filed(text: str, prior_rows: list[dict[str, Any]]) -> bool:
+    """The email names a kind of set no delivery filed, and no set one did nor an item number. Only against
+    rows that filed something: an email to a job that has filed nothing yet (its question's answer) names
+    no set "never filed"."""
+    filed_rows = [r for r in prior_rows if _files(r)]
+    if not filed_rows:
+        return False
+    filed = set().union(*map(revise_units.filed_kinds, filed_rows))
+    said = set(set_names.types(text))
+    return bool(said - filed) and not said & filed and not _names_item(text)
+
+
+def _files(row: dict[str, Any]) -> list[Any]:
+    try:
+        return list((json.loads(row.get("delivery_json") or "{}") or {}).get("files") or [])
+    except (TypeError, ValueError):
+        return []
+
+
 def asks_new(text: str, prior_rows: list[dict[str, Any]]) -> bool:
     """True when ``text`` asks for documents the earlier jobs did not cover."""
+    if _set_never_filed(str(text), prior_rows):
+        return True
     known: set[str] = set()
     for row in prior_rows:
         known |= known_words(row)
     for sentence in _SENTENCE.findall(str(text)):
-        if _CUE.search(sentence) and not _CHANGE.search(sentence):
+        docs = _documents(sentence)
+        if _cued(sentence, docs) and not _CHANGE.search(sentence):
             return True
-        for m in _PARTY.finditer(sentence):
+        for _start, end in docs:
+            m = _PARTY_AFTER.match(sentence, end)
+            if m is None:
+                continue
             name = _PARTY_END.split(m.group(1), maxsplit=1)[0]
             if _QUANTITY.match(name):
                 continue  # "cut the specials to the most important 120125": a number, never a party
