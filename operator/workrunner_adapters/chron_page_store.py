@@ -36,21 +36,30 @@ FAILED = "[page transcription failed]"
 HANDWRITTEN = "[handwritten]\n"
 
 
-def open_store(root: Path | None = STORE_DIR, *, read_only: bool = False) -> Any:
-    """The jobs runner's page store at ``root``, or None when the jobs runner is not installed here."""
+def open_store(root: Path | None = STORE_DIR, *, read_only: bool = False, lane: str = "chronology") -> Any:
+    """The jobs runner's page store at ``root``, or None when the jobs runner is not installed here. ``lane``:
+    whose counts the store's stats carry (the demand reads its scanned pages through this same door,
+    demand_pages.py)."""
     try:
         from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
     except ImportError:
         return None
-    return page_store.PageStore(root, lane="chronology", read_only=read_only, log=lambda _m: None)
+    return page_store.PageStore(root, lane=lane, read_only=read_only, log=lambda _m: None)
 
 
-def _shas(records: Path) -> dict[str, str]:
+#: Where a page's file is found: a records folder (its manifest names each file's sha256), or the files'
+#: sha256 by name already in hand (the demand's scanned files, which have no manifest).
+Files = Path | dict[str, str]
+
+
+def _shas(records: Files) -> dict[str, str]:
+    if isinstance(records, dict):
+        return {str(k): str(v) for k, v in records.items()}
     manifest = json.loads((records / "manifest.json").read_text(encoding="utf-8"))
     return {str(f["file"]): str(f["sha256"]) for f in manifest.get("files") or [] if f.get("sha256")}
 
 
-def stored(records: Path, pages: list[list[Any]], store: Any) -> dict[str, str]:
+def stored(records: Files, pages: list[list[Any]], store: Any) -> dict[str, str]:
     """``{"<file>#<page>": text}`` for each asked page the store holds a finished reading of."""
     if store is None or not store.on:
         return {}
@@ -71,7 +80,7 @@ def raw(text: str) -> str:
     return "HANDWRITING: no\n" + text
 
 
-def keep(labelled: dict[str, Any] | None, texts_of: Callable[[dict[str, Any]], dict[str, str]], records: Path,
+def keep(labelled: dict[str, Any] | None, texts_of: Callable[[dict[str, Any]], dict[str, str]], records: Files,
          matter_id: str, store: Any) -> int:  # fmt: skip
     """Write every page the job transcribed (not a text-layer page, not a failed one, not one it read from the
     store) into the store under ``matter_id``; how many were written."""

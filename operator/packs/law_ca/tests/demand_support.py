@@ -61,6 +61,22 @@ def lay_out(tmp: Path, **over: Any) -> Path:
     return folder
 
 
+def transcripts(pages: dict[str, str], handwritten: tuple[str, ...] = ()) -> dict[str, Any]:
+    """The page reader's answer (the chronology's transcripts.json) for ``{"<doc id>#<page>": text}``."""
+    rows = []
+    for key, text in pages.items():
+        file, _, page = key.rpartition("#")
+        rows.append(
+            {"file": file, "page": int(page), "handwriting": "yes" if key in handwritten else "no", "text": text}
+        )
+    return {"pages": rows}
+
+
+def read_by_session(pages: dict[str, str]) -> dict[str, Any]:
+    """A page reader's session answer as the stand-in Ctx's ``work`` takes it."""
+    return {"transcripts.json": transcripts(pages)}
+
+
 def letter(*paragraphs: str) -> bytes:
     return companion.plain([(p, False) for p in paragraphs])
 
@@ -104,10 +120,30 @@ class Ctx:
     def inputs(self) -> dict[str, Any]:
         return dict(self.given)
 
+    #: The workspace's store of read pages, ``{"<doc id>#<page>": text}`` (the read ``stored_pages``).
+    store: dict[str, str] | None = None
+    #: Whether the workspace makes direct model calls (the read ``model_route``); each is answered by ``answers``.
+    direct = False
+    #: A direct call's answer by its key: the reply's JSON, or a callable of the request.
+    answers: dict[str, Any] | None = None
+
     def read(self, target: str, query: dict[str, Any]) -> Any:
         self.asked.append((target, dict(query)))
         if target == "demand_layout":
-            return {"path": str(self.folder / "scan" if query.get("part") == "scan" else self.folder)}
+            return {"path": str(self.folder)}
+        if target == "model_route":
+            return {"direct": self.direct, "plan": self.direct, "batch": []}
+        if target == "stored_pages":
+            if self.store is None:
+                raise KeyError("no page store here")
+            return {
+                "pages": {f"{f}#{p}": self.store[f"{f}#{p}"] for f, p in query["pages"] if f"{f}#{p}" in self.store}
+            }
+        if target == "page_image":
+            pic = self.tmp / "pictures" / f"{query['file']}-{query['page']}.png"
+            pic.parent.mkdir(exist_ok=True)
+            pic.write_bytes(f"picture of {query['file']} page {query['page']}".encode())
+            return {"path": str(pic)}
         if target == "library":
             return {"base": self.library, "examples": self.library}
         return {"path": str(self.tmp / ("rules.txt" if target == "rules" else target))}
@@ -128,6 +164,19 @@ class Ctx:
         made = made(self, reads) if callable(made) else made
         files = [self.keep(n, d if isinstance(d, bytes) else json.dumps(d).encode()) for n, d in made.items()]
         return {"ok": True, "files": files, "usage_micros": 10}
+
+    def model(self, call_key: str, request: dict[str, Any]) -> Any:
+        """One direct call, answered from ``answers`` by its key (the stub model)."""
+        from workrunner.ports.model import ModelReply
+
+        self.calls.append(call_key)
+        self.reads_of[call_key] = list(request["messages"][0]["content"])
+        made = (self.answers or {})[call_key]
+        made = made(request) if callable(made) else made
+        return ModelReply(content={"json": made, "stop_reason": "end_turn"}, cost_micros=7, usage={})
+
+    def model_batch(self, calls: list[tuple[str, dict[str, Any]]]) -> list[Any]:
+        return [self.model(k, q) for k, q in calls]
 
     def answer(self, code: str) -> None:
         return None

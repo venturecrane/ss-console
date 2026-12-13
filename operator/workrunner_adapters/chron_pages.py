@@ -321,12 +321,20 @@ def page_image(records: Path, dest_dir: Path, file: str, page: Any, tools: PdfTo
     laid = next((p.get("image") for p in row["pages"] if p["page"] == page), None)
     if laid:
         return records / str(laid)
-    key = hashlib.sha256(json.dumps([_key(row), page]).encode()).hexdigest()[:24]
+    return rendered(path, page, dest_dir, tools, key=[_key(row), page])
+
+
+def rendered(path: Path, page: int, dest_dir: Path, tools: PdfTools, *, key: list[Any]) -> Path:
+    """One page of the file at ``path`` rendered as a picture, once, and kept in ``dest_dir`` under a name
+    made from ``key``. The one renderer every lane's page reader asks through: the chronology's
+    ``page_image`` above, and the demand's (demand_pages.py). Raises NoSpace before the volume fills, and
+    ReadRefused (``page_unrenderable``) for a page the renderer fails on."""
+    name = hashlib.sha256(json.dumps(key).encode()).hexdigest()[:24]
     dest_dir.mkdir(parents=True, exist_ok=True)
-    dest = dest_dir / f"page-{key}.jpg"
+    dest = dest_dir / f"page-{name}.jpg"
     if not dest.is_file():
         ensure_room(dest_dir, IMAGE_ESTIMATE)  # stop before the volume fills, never mid-write
-        partial = dest_dir / f".page-{key}.jpg"
+        partial = dest_dir / f".page-{name}.jpg"
         try:
             tools.render(path, page, partial)
         except OSError as exc:

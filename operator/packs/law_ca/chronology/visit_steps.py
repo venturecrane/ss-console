@@ -90,7 +90,7 @@ def _group_reads(ctx: Ctx, runs: Runs, folder: Path, group: list[pages.Page]) ->
     return [runs.text_input("pages.json", json.dumps(listed, sort_keys=True, ensure_ascii=False)), *refs]
 
 
-def _transcribe(ctx: Ctx, runs: Runs, folder: Path, images: list[pages.Page]) -> dict[str, str]:
+def transcribe(ctx: Ctx, runs: Runs, folder: Path, images: list[pages.Page]) -> dict[str, str]:
     brief = common.brief("transcribe", runs.version)
     groups = [images[g : g + TRANSCRIBE] for g in range(0, len(images), TRANSCRIBE)]
     reads = [_group_reads(ctx, runs, folder, group) for group in groups]
@@ -170,10 +170,10 @@ def labels_step(ctx: Ctx) -> Outcome:
     texts = {p.key: pages.text(folder, p) for p in mine if p.has_text}
     # A scanned page the workspace's page store already holds (this job's earlier sitting, an earlier job, another
     # lane) is read from it, never transcribed again; the rest are transcribed and kept for the next job.
-    stored = _stored(ctx, [p for p in mine if not p.has_text])
+    stored = stored_pages(ctx, [p for p in mine if not p.has_text])
     texts |= stored
     try:
-        texts |= _transcribe(ctx, runs, folder, [p for p in mine if not p.has_text and p.key not in stored])
+        texts |= transcribe(ctx, runs, folder, [p for p in mine if not p.has_text and p.key not in stored])
         labels = _label(ctx, runs, mine, texts)
     except _Pause:
         return Retry()
@@ -188,7 +188,7 @@ def labels_step(ctx: Ctx) -> Outcome:
     return Done({**done, "usage_micros": runs.spent})
 
 
-def _stored(ctx: Ctx, images: list[pages.Page]) -> dict[str, str]:
+def stored_pages(ctx: Ctx, images: list[pages.Page]) -> dict[str, str]:
     """Each picture page's text as the page store holds it (the read ``stored_pages``); none where the runner
     has no store."""
     if not images:

@@ -22,10 +22,11 @@ import re
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import common
+from packs.law_ca.chronology import common, direct, visit_steps
+from packs.law_ca.chronology import pages as scanned_pages
+from packs.law_ca.chronology.visit_runs import Failed, Runs
 from packs.law_ca.demand import bills, briefs, gap
 from packs.law_ca.discovery import companion
-from packs.law_ca.discovery.briefs import READING
 from records_contract import wall
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
@@ -78,6 +79,9 @@ def layout_step(ctx: Ctx) -> Outcome:
     keys = ("variant", "names", "record", "pulled_on", "today", "figure_cents")
     out = {"path": path, "wants": wants, **{k: laid.get(k) for k in keys}}
     out["premise_facts"] = list((laid.get("premise") or {}).get("premise_facts") or [])
+    # How the scanned pages are read, decided once (the chronology's own rule, direct.py ``planned``): direct
+    # calls where this workspace makes them, else a session a group of pages; the reader's brief version with it.
+    out |= {"calls": direct.planned(ctx), "briefs": common.BRIEFS}
     if path == "coverage":
         out["coverage"] = common.ref(dict(ctx.keep("report.md", str(laid["coverage_md"]).encode("utf-8"))))
     return Done(out)
@@ -91,30 +95,55 @@ def _laid(ctx: Ctx) -> tuple[Path, dict[str, Any]]:
     return where, json.loads((where / "laid_out.json").read_text(encoding="utf-8"))
 
 
+def _scanned(doc: dict[str, Any]) -> list[int]:
+    """The pages of a document the lay-out marked for transcription: "all" is every page of it."""
+    asked = doc.get("transcribe")
+    if asked == "all":
+        return list(range(1, int(doc.get("pages") or 0) + 1))
+    return sorted({int(p) for p in asked or [] if type(p) is int and p >= 1})
+
+
+def _shown(text: str) -> str:
+    """A page as the demand's runs read it: the reader's handwriting mark is the store's, not the matter's."""
+    return text.removeprefix(visit_steps.HANDWRITTEN + "\n")
+
+
 def transcribe_step(ctx: Ctx) -> Outcome:
-    """One run that turns every page with no text layer into text; nothing judged. None to do, no run."""
-    if ctx.result_of("layout")["path"] == "coverage":
+    """Every page with no text layer as text, read by the chronology's own page reader (visit_steps
+    ``transcribe``): a page the workspace's page store already holds (any lane, any earlier job) costs nothing;
+    each other page is read once, TRANSCRIBE pages a run, a direct model call where the job was planned on
+    them (``layout``'s ``calls``), and kept for the next job at the sitting's end (demand_pages.py ``keep``).
+    A page the reader could not read carries the chronology's own mark; a file none of whose pages could be
+    read stops the job, as one left untranscribed always has (it would be read as blank). None to do, no run."""
+    laid_path = ctx.result_of("layout")
+    if laid_path["path"] == "coverage":
         return Done({"files": {}, "usage_micros": 0})
     _where, laid = _laid(ctx)
-    todo = [
-        {"id": d["id"], "path": d["source"], "pages": d["transcribe"]}
-        for d in laid.get("documents") or []
-        if d.get("transcribe") and d.get("source")
-    ]
+    todo = [(str(d["id"]), _scanned(d)) for d in laid.get("documents") or [] if d.get("transcribe") and d.get("source")]
+    todo = [(doc, nums) for doc, nums in todo if nums]
     if not todo:
         return Done({"files": {}, "usage_micros": 0})
-    reads = [
-        {"source": LAYOUT, "query": {"matter": str(ctx.inputs()["matter"]), "part": "scan"}, "as": "scan"},
-        common.ref(common.keep_json(ctx, "pages.json", todo), "pages.json"),
+    asked = [scanned_pages.Page(doc, n, False, None, None) for doc, nums in todo for n in nums]
+    stored = visit_steps.stored_pages(ctx, asked)
+    planned = {"calls": laid_path.get("calls") or direct.SESSIONS, "briefs": laid_path.get("briefs") or common.BRIEFS}
+    runs = Runs.of(ctx, planned)
+    try:
+        texts = {**stored, **visit_steps.transcribe(ctx, runs, Path("."), [p for p in asked if p.key not in stored])}
+    except Failed as exc:
+        return NeedHelp(WORK_FAILED, tried=f"transcribe: {exc.key}: {exc.why}"[:300])
+    failed = sorted(k for k, t in texts.items() if t == visit_steps.FAILED_PAGE)
+    unread = [
+        doc for doc, nums in todo if all(texts[scanned_pages.key(doc, n)] == visit_steps.FAILED_PAGE for n in nums)
     ]
-    reply = ctx.work("transcribe", briefs.TRANSCRIBE.format(reading=READING), reads=reads, timeout_s=RUN_TIMEOUT_S)
-    if not reply.get("ok"):
-        return NeedHelp(WORK_FAILED, tried=f"transcribe: {reply.get('error_code') or 'failed'}")
-    made = {str(f.get("name")): f for f in reply.get("files") or []}
-    files = {t["id"]: dict(made[f"{t['id']}.txt"]) for t in todo if f"{t['id']}.txt" in made}
-    if len(files) < len(todo):  # a page left untranscribed would be read as blank, by the bills and the gap audit
-        return NeedHelp(WORK_FAILED, tried=f"transcribe: no text for {len(todo) - len(files)} of {len(todo)} files")
-    return Done({"files": files, "usage_micros": common.usage(reply)})
+    if unread:  # a file left untranscribed would be read as blank, by the bills and the gap audit
+        return NeedHelp(WORK_FAILED, tried=f"transcribe: no text for {len(unread)} of {len(todo)} files")
+    files = {}
+    for doc, nums in todo:
+        body = "\n".join(f"[p.{n}]\n{_shown(texts[scanned_pages.key(doc, n)])}" for n in nums)
+        files[doc] = dict(ctx.keep(f"{doc}.txt", body.encode("utf-8")))
+    done = {"files": files, "texts": common.ref(common.keep_json(ctx, "texts.json", texts), "texts.json")}
+    done |= {"from_store": sorted(stored), "failed_pages": failed, "transcribed": len(asked) - len(stored)}
+    return Done({**done, "again": runs.again, "usage_micros": runs.spent})
 
 
 def pages(text: str) -> dict[int, str]:

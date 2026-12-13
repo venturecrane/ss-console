@@ -1,4 +1,6 @@
-"""The demand's words to each agent run: transcribe, read the bills, take notes, draft, check, check a report.
+"""The demand's words to each agent run: read the bills, take notes, draft, check, check a report. Its scanned
+pages are read by the chronology's own page reader and its brief (packs/law_ca/demand/steps.py
+``transcribe_step``), not by words of the demand's.
 
 Every content decision is code's before a run starts (packs/law_ca/demand/job.py, the lay-out in
 jobs/demand/workspace_layout.py): whether the file can carry a demand, pre-suit or litigation, who signs, the
@@ -13,20 +15,6 @@ from __future__ import annotations
 from packs.law_ca.demand import fill
 from packs.law_ca.discovery.briefs import READING
 from packs.law_ca.documents import briefs as general
-
-TRANSCRIBE = """\
-You are transcribing pages of a law firm's matter file that have no text layer, as a careful typist would.
-
-Your inputs folder holds scan/ (the files) and pages.json: for each file, its id, its path under scan/ and
-the pages to transcribe ("all", or page numbers). Transcribe exactly what each page shows, word for word,
-including every email header line (From, Sent, To, Cc, Subject) as printed. Judge nothing, summarise
-nothing, leave out nothing you can read; write [illegible] for a word you cannot read.
-
-For each file write <id>.txt in your out folder: each page you transcribed as a line "[p.N]" (its page
-number) followed by its text. A page that shows nothing readable is its "[p.N]" line alone.
-{reading}
-Nothing goes to anyone.
-"""
 
 BILLS = """\
 You are reading a law firm's matter file for medical bills, as a careful billing clerk would.
