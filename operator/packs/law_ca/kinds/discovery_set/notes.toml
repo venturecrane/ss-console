@@ -53,5 +53,38 @@ text = "The set may carry a placeholder where a fact belongs; fill it from the m
 [notes.request_left_out]
 text = "A request was left out because the matter's file does not hold what it needs; add it by hand if it is wanted."
 
+# One section per form interrogatory set code filled on the firm's own copy (documents/forms_step.py). A line's
+# detail after the sentence is code's own: box numbers and counts, never a value from the matter.
+[notes.form_boxes]
+text = "It checks the interrogatories most of your firm's own served sets check for this kind of case and party:"
+
+[notes.form_17_1_checked]
+text = "Interrogatory 17.1 is checked, as in most of your firm's own sets; the requests for admission it asks about go to this party in the same job."
+
+[notes.form_17_1_without_admissions]
+text = "Interrogatory 17.1 is checked, as in most of your firm's own sets, but no requests for admission go to this party in this job; serve them together or uncheck 17.1."
+
+[notes.form_17_1_unchecked]
+text = "Interrogatory 17.1 is left unchecked, as in most of your firm's own sets."
+
+[notes.form_left_for_attorney]
+text = "The date and the attorney's signature are left empty for the attorney to sign and date."
+
+[notes.form_set_one]
+text = "This is the first set: the matter's files hold no earlier form interrogatories from our client to this party."
+
+[notes.form_set_after_earlier]
+text = "The set number follows the earlier form interrogatories from our client to this party in the matter's files:"
+
+[notes.form_short_title]
+text = "The short title was composed from the complaint's caption; confirm it before the set is served."
+
+[notes.form_not_prepared]
+text = "Form interrogatories were not prepared: your Document Library holds none of your firm's own served sets on the current form. Add one and ask again for them."
+
 [notes.unclassified]
 text = "The check raised a concern about this document that it did not name; read it against the matter's file and the firm's examples."
+
+# The note's opening sentence when the request was for form interrogatories alone and no Word set was drafted.
+[lead]
+form_only = "The form interrogatories below were filled on your firm's own copy of the court's form. Each point is for the attorney to look at before the set is served."

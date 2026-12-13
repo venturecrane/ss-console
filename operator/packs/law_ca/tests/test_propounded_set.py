@@ -84,11 +84,12 @@ def test_propound_discovery_naming_no_set_means_all_three_and_code_tells_the_dra
     assert 'do not choose: stop with "set_unclear"' in said
 
 
-def test_a_named_set_is_the_only_set_and_form_interrogatories_alone_ask() -> None:
+def test_a_named_set_is_the_only_set_and_form_interrogatories_alone_make_no_word_set() -> None:
     assert propounded.read("Please serve SROGs on Dana Roe").sets == (propounded.SROGS,)
     assert propounded.read("RFAs and document requests to Roe").sets == (propounded.RFAS, propounded.RFPS)
-    assert propounded.read("form interrogatories and special interrogatories").sets == (propounded.SROGS,)
-    assert 'stop with "set_unclear"' in _brief("Form interrogatories to Dana Roe, please.")
+    both = propounded.read("form interrogatories and special interrogatories")
+    assert both.sets == (propounded.SROGS, propounded.FROGS) and both.word_sets == (propounded.SROGS,)
+    assert "make no document" in _brief("Form interrogatories to Dana Roe, please.")
 
 
 def test_a_set_the_request_asked_for_and_never_made_is_noted(tmp_path: Path) -> None:

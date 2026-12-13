@@ -38,10 +38,7 @@ KIND = briefs.Kind(
         'and list it, with what the file lacks, in that set\'s "left_out" in result.json.'
     ),
     questions={
-        "set_unclear": (
-            "the request names more than one party without saying which one the set goes to, or code says "
-            "below that it asks only for form interrogatories"
-        ),
+        "set_unclear": "the request names more than one party without saying which one the set goes to",
     },
     check_also=(
         "Confirm the requests are numbered in order from 1 with no gap or repeat, that the set goes to "
@@ -60,6 +57,8 @@ JOB = job.Job(
         code_codes=propounded.CODES,
         planned=True,
         hold_codes=(planned.NOT_FOLLOWED,),
+        # Form interrogatories: the court's form, filled by code (documents/forms_step.py).
+        forms=True,
     ),
     Path(__file__).parent,
 )

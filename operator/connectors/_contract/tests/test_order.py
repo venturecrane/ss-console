@@ -275,3 +275,46 @@ def test_a_delivery_records_reply_lines_are_only_ones_reply_lines_can_write():
     ):
         with pytest.raises(ValueError):
             order.checked_reply_lines(bad)
+
+
+# -- the caption read and a party's kind, for the court's form interrogatories (2026-12-13) -------------------
+#
+# Both optional and outside ANSWER_KEYS: an answer of briefs v2 passes as before. Each value is kept verified
+# only when its quote is on its cited page and holds the value; an unverified value is kept unverified (the
+# form that would print it holds) and never fails the order.
+
+
+def _case(**fields: Any) -> dict[str, Any]:
+    return {k: {"value": v[0], "file_id": "c1", "page": v[1], "quote": v[2]} for k, v in fields.items()}
+
+
+def test_the_caption_read_is_kept_verified_only_where_its_page_holds_it_and_never_fails_the_order():
+    case = _case(
+        county=("EXAMPLE", 1, "SUPERIOR COURT"),  # the quote is on the page, but does not hold the value
+        case_number=("24-0001", 1, "Case No. 24-0001"),
+        plaintiff_first=("OMEGA EXAMPLE", 1, "OMEGA EXAMPLE, an individual, Plaintiff"),
+        case_class=("other", 2, "owns the lot"),
+    )
+    made = order.build(REQ, _answer(case=case), _facts())
+    assert made["ending"] == order.PLANNED and made["problems"] == []
+    assert {k: v["verified"] for k, v in made["case"].items()} == {
+        "county": False, "case_number": True, "plaintiff_first": True, "case_class": True,
+    }  # fmt: skip
+    assert "sha256" in made["case"]["case_number"] and "file_id" not in made["case"]["county"]
+    assert made["caption"] == {"first_defendant": "ALPHA EXAMPLE CORP", "names": 3}
+    # A kind of case off the list, or a quote on no page, is unverified; an answer with no case read has none.
+    odd = order.case_of(_case(case_class=("premises", 2, "owns the lot"), case_number=("24-0001", 9, "x")), _facts())
+    assert odd["case_class"]["verified"] is False and odd["case_number"]["verified"] is False
+    assert order.build(REQ, _answer(), _facts())["case"] == {}
+
+
+def test_a_defendants_kind_is_kept_only_from_the_list_and_its_page():
+    def kind(value: str, quote: str) -> dict[str, Any]:
+        return {"value": value, "file_id": "c1", "page": 1, "quote": quote}
+
+    company = {**_cite("ALPHA EXAMPLE CORP"), "kind": kind("company", "a corporation")}
+    unprinted = {**_cite("BETA EXAMPLE LLC"), "kind": kind("company", "not printed anywhere")}
+    off_list = {**_cite("GAMMA EXAMPLE DISTRICT"), "kind": kind("public entity", "a public entity")}
+    made = order.build(REQ, _answer(defendants=[company, unprinted, off_list]), _facts())
+    assert made["ending"] == order.PLANNED and made["problems"] == []
+    assert [p["kind"] for p in made["parties"]] == ["company", None, None]

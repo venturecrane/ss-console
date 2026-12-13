@@ -315,6 +315,10 @@ def test_the_read_is_told_the_kinds_roles_and_a_role_off_the_list_holds(tmp_path
     assert line["ending"]["help"] == "order_check_failed" and line["problems"] == ["role_unknown"]
     brief = (tmp_path / "fake-state" / "brief-0").read_text()
     assert 'one of "driver" | "owner" | "employer"' in brief and "{roles}" not in brief
+    # The kind's set types and what a request naming none means, from code (briefs v3, 2026-12-13).
+    read = next(b.read_text() for b in (tmp_path / "fake-state").glob("brief-*") if "order_read.json" in b.read_text())
+    assert '"form_interrogatories"' in read and "{set_types}" not in read and "{default_sets}" not in read
+    assert 'exactly these: "special_interrogatories" | "requests_for_admission" | "requests_for_production".' in read
 
 
 def test_three_defendants_one_dismissed_by_a_filed_request_for_dismissal(tmp_path):

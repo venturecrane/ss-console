@@ -35,7 +35,10 @@ from workrunner.api import CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
 #: v2 (2026-12-11): the pick may choose the matter's saved emails, the read may leave a party out on a dismissal
 #: signed and not yet filed, and may give a party's role from ``ROLES``.
-BRIEFS = "v2"
+#: v3 (2026-12-13): the read is told the kind's set types and what a request naming none means, both from code
+#: (``{set_types}``, ``{default_sets}``: form interrogatories among them), and may give each defendant's kind
+#: and the caption's county, case number and first plaintiff with quotes (records_contract.order ``case_of``).
+BRIEFS = "v3"
 BRIEF_DIR = Path(__file__).resolve().parent / "briefs"
 WORK_FAILED = "work_failed"
 PICK, ANSWER = "pleadings.json", "order_read.json"
@@ -48,8 +51,17 @@ MAX_LINES = 30
 PICK_CEILING_MICROS = 500_000
 READ_CEILING_MICROS = 3_000_000
 RUN_TIMEOUT_S = 1800
-#: The kinds an order is made for, and the set types each makes.
+#: The kinds an order is made for, and the set types each may plan (the allowed types: form interrogatories
+#: among them). What a request that names none means is the index's own record (documents/planned.py).
 SET_TYPES = {"discovery_set": propounded.SETS}
+#: What a request that names no set means, per kind, when the index kept none (the work order's own index).
+DEFAULT_SETS = {"discovery_set": propounded.DEFAULT_SETS}
+
+
+def _listed(values: Any) -> str:
+    return " | ".join(json.dumps(str(v)) for v in values) or "none"
+
+
 #: The roles a planned party may carry, per kind, each with a quote from the papers (records_contract.order
 #: ``_roles``): the driver of the vehicle, its owner, or the employer of either. A closed list: any other is
 #: refused, and a role the papers do not settle is left out or said unsure.
@@ -152,7 +164,13 @@ def read(ctx: Ctx, kind: str, index: str) -> Outcome:
         return NeedHelp(WORK_FAILED, tried=got)
     texts, opened = _opened(ctx, str(given["matter"]), got[0])
     roles = " | ".join(json.dumps(r) for r in ROLES.get(kind, ())) or "none"
-    read_brief = common.brief("read", planned["briefs"], BRIEF_DIR, BRIEFS).replace("{roles}", roles)
+    defaults = planned.get("default_sets") or DEFAULT_SETS.get(kind, ())
+    read_brief = (
+        common.brief("read", planned["briefs"], BRIEF_DIR, BRIEFS)
+        .replace("{roles}", roles)
+        .replace("{set_types}", _listed(SET_TYPES.get(kind, ())))
+        .replace("{default_sets}", _listed(defaults))
+    )
     brief = second_look.with_note(read_brief, ctx.second_note())
     reads = [*base, common.ref(planned["records_ref"], "records.json"), *opened]
     answer = _usable(ctx, READ_RUNS, brief, reads, READ_CEILING_MICROS, _answer)
@@ -200,6 +218,7 @@ def check_step(step_id: str, ctx: Ctx, result: Any) -> CheckVerdict:
 
 __all__ = [
     "BRIEFS",
+    "DEFAULT_SETS",
     "MAX_LINES",
     "MAX_OPEN",
     "PICK_RUNS",

@@ -5,7 +5,9 @@ Three faults of four real requests (2026-12-07) were decisions the drafter made 
 - "Propound discovery to <one party>" named no kind of set and the job stopped to ask; a request to
   propound discovery that names no kind of set means all three (special interrogatories, requests for
   admission, requests for production). Which sets to make is read here from the request's words and told
-  to the drafter; the drafter no longer chooses. Form interrogatories are not made by this kind.
+  to the drafter; the drafter no longer chooses. Form interrogatories are filled by code on the court's form
+  (documents/forms_step.py) where the firm's Document Library holds its own served sets (2026-12-13): a
+  request that names them gets them, and one that names no set gets them beside the three only then.
 - A request that asked for 125 to 150, or waived the limit, got the firm's recorded caps. The count or
   range a request states, and a waiver of the limit, are read here and override a recorded cap; the made
   count is read from the Word file itself, never from the drafter's own count. A set of special
@@ -22,16 +24,29 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from packs.law_ca.documents.code_checks import paragraphs
 from records_contract import matters
 
 SROGS, RFAS, RFPS = "special_interrogatories", "requests_for_admission", "requests_for_production"
-#: The sets this kind makes, in the order a request is told them.
-SETS = (SROGS, RFAS, RFPS)
-NAMES = {SROGS: "special interrogatories", RFAS: "requests for admission", RFPS: "requests for production"}
+#: Form interrogatories: the court's own form (DISC-001), filled by code on the firm's own served copy
+#: (documents/forms_step.py), never drafted in Word (2026-12-13).
+FROGS = "form_interrogatories"
+#: The sets the drafter makes as Word documents, in the order a request is told them.
+WORD_SETS = (SROGS, RFAS, RFPS)
+#: Every set this kind makes: the Word sets and the court's form (the order's allowed set types).
+SETS = (*WORD_SETS, FROGS)
+#: What a request that names no kind of set means: the three Word sets, and the form beside them only where
+#: the firm's Document Library is ready for it (``default_sets``). Kept apart from the allowed types (SETS).
+DEFAULT_SETS = WORD_SETS
+NAMES = {
+    SROGS: "special interrogatories",
+    RFAS: "requests for admission",
+    RFPS: "requests for production",
+    FROGS: "form interrogatories",
+}
 #: Above this many requests in one set, these sets carry a declaration for additional discovery.
 STATUTORY_LIMIT = 35
 NEEDS_DECLARATION = (SROGS, RFAS)
@@ -135,11 +150,19 @@ class Asked:
     """What code read from the request: the sets to make, their stated counts, and a waiver of the limit."""
 
     sets: tuple[str, ...]
-    named: bool  # the request names a kind of set (else all three)
-    form: bool  # it names form interrogatories, which this kind does not make
+    named: bool  # the request names a kind of Word set (else, with no form named either, the default sets)
+    form: bool  # it names form interrogatories
     counts: dict[str, Bounds]
     untied: Bounds | None  # a count stated with no set word
     waived: bool
+    #: It names no set, so it means the default sets, and the firm's library is not ready for the form: the
+    #: form was not prepared, and the note says so (documents/forms_step.py).
+    form_skipped: bool = False
+
+    @property
+    def word_sets(self) -> tuple[str, ...]:
+        """The sets the drafter makes in Word: every set but the court's form."""
+        return tuple(k for k in self.sets if k in WORD_SETS)
 
 
 def _bounds(m: re.Match[str]) -> Bounds:
@@ -158,7 +181,7 @@ def _bounds(m: re.Match[str]) -> Bounds:
 def _counts(text: str) -> dict[str, Bounds]:
     out: dict[str, Bounds] = {}
     for found in _SET.finditer(text):
-        kind = next(k for k in SETS if found.group(k))
+        kind = next(k for k in _SET_WORDS if found.group(k))
         if _NOT_A_COUNT.match(text[found.end() :]):
             continue
         before = [m for m in _COUNT_BEFORE.finditer(text, 0, found.start() + 1) if m.end() == found.start()]
@@ -172,7 +195,7 @@ def _counts(text: str) -> dict[str, Bounds]:
 def _interrogatories(text: str) -> tuple[bool, str]:
     """Whether the words name form interrogatories, and the words with each interrogatories phrase read: a
     phrase that names special interrogatories (or no kind) stands as "special interrogatories", a phrase that
-    names only the form is taken out (this kind does not make it)."""
+    names only the form is taken out (the form is read here, never as a Word set)."""
     form = False
 
     def one(m: re.Match[str]) -> str:
@@ -187,13 +210,29 @@ def _interrogatories(text: str) -> tuple[bool, str]:
     return form, rest
 
 
-def read(text: str) -> Asked:
-    """The request's own words (and the firm's answers to an earlier question) as code reads them."""
+def default_sets(forms_ready: bool) -> tuple[str, ...]:
+    """What a request that names no kind of set means: the three Word sets, and the court's form beside them
+    only when the firm's Document Library holds its own served form sets on the current form."""
+    return (*DEFAULT_SETS, FROGS) if forms_ready else DEFAULT_SETS
+
+
+#: A set type as a firm's answer to the kind's choice question may spell it ("form_interrogatories").
+_CHOICE_WORDS = re.compile(r"\b(" + "|".join(SETS) + r")\b")
+
+
+def read(text: str, forms_ready: bool = False) -> Asked:
+    """The request's own words (and the firm's answers to an earlier question) as code reads them.
+    ``forms_ready``: the firm's Document Library holds its own served form sets on the current form (the
+    kind's library step reads it), so a request that names no set means the form too."""
+    text = _CHOICE_WORDS.sub(lambda m: NAMES[m.group(1)], text)
     form, rest = _interrogatories(text)
-    named = tuple(k for k in SETS if any(f.group(k) for f in _SET.finditer(rest)))
+    named = tuple(k for k in _SET_WORDS if any(f.group(k) for f in _SET.finditer(rest)))
     untied = next((_bounds(m) for m in _UNTIED.finditer(rest)), None)
-    sets = named if named or form else SETS
-    return Asked(sets, bool(named), form, _counts(rest), untied, _waived(rest))
+    if named or form:
+        sets, skipped = (*named, *((FROGS,) if form else ())), False
+    else:
+        sets, skipped = default_sets(forms_ready), not forms_ready
+    return Asked(sets, bool(named), form, _counts(rest), untied, _waived(rest), skipped)
 
 
 def words(ask: str, answers: dict[str, str]) -> str:
@@ -203,28 +242,45 @@ def words(ask: str, answers: dict[str, str]) -> str:
     return " ".join([matters.new_text(str(ask or "")), *(str(a) for a in answers.values() if a)])
 
 
-def _said(ask: str, answers: dict[str, str]) -> Asked:
-    return read(words(ask, answers))
+def answered(ask: str, answer: str | None, forms_ready: bool = False) -> Asked:
+    """The sets of a request whose firm answered the kind's question of which sets to prepare: the sets its
+    answer names replace the request's (version 4 asked it of a request for form interrogatories alone, saying
+    they were not prepared, so its answer is the sets wanted); the request's own words with the answer when the
+    answer names none. Counts and a waiver are read from both."""
+    both = read(words(ask, {"answer": answer or ""}), forms_ready)
+    said = read(str(answer or ""), forms_ready)
+    if answer and (said.named or said.form):
+        return replace(both, sets=said.sets, named=said.named, form=said.form, form_skipped=False)
+    return both
+
+
+def _said(ask: str, answers: dict[str, str], forms_ready: bool = False) -> Asked:
+    return read(words(ask, answers), forms_ready)
 
 
 def _stated(asked: Asked, kind: str) -> Bounds | None:
     """The count the request states for one set: its own, or a count with no set word when one set is made."""
-    return asked.counts.get(kind) or (asked.untied if asked.sets == (kind,) else None)
+    return asked.counts.get(kind) or (asked.untied if asked.word_sets == (kind,) else None)
 
 
 def told(ask: str, answers: dict[str, str]) -> str:
     """What code decided from the request, as the drafter is told it."""
     asked = _said(ask, answers)
-    if asked.form and not asked.named:
+    word = asked.word_sets
+    if not word:
+        # The court's form alone makes no Word set: the job files the form with no draft (documents/job.py).
         return (
-            '\nThe request asks only for form interrogatories, which this job does not make: stop with "set_unclear".'
+            "\nThe request asks only for form interrogatories, which code fills on the court's form: make no document."
         )
     lines = ["Code read the request and decided the following; do not decide these yourself."]
     why = "the request names them" if asked.named else "a request that names no kind of set means all three"
-    lines.append(f"- Make these sets and no other ({why}): {'; '.join(NAMES[k] for k in asked.sets)}.")
+    lines.append(f"- Make these sets and no other ({why}): {'; '.join(NAMES[k] for k in word)}.")
     if asked.form:
-        lines.append("- The request also names form interrogatories, which this job does not make: say so in notes.")
-    for kind in asked.sets:
+        lines.append(
+            "- The request also names form interrogatories: code fills them on the court's form, so make no "
+            "document for them."
+        )
+    for kind in word:
         b = _stated(asked, kind)
         if b is not None:
             lines.append(
@@ -233,7 +289,7 @@ def told(ask: str, answers: dict[str, str]) -> str:
             )
     if asked.waived:
         lines.append("- The request waives the usual limit on the number of requests: no cap in rules.txt applies.")
-    elif not any(_stated(asked, k) for k in asked.sets):
+    elif not any(_stated(asked, k) for k in word):
         lines.append("- The request states no count: the limits in rules.txt apply.")
     lines.append(
         f"- A set of special interrogatories or requests for admission with more than {STATUTORY_LIMIT} requests "
@@ -458,7 +514,7 @@ def findings(
             say = f"The request does not ask for {NAMES[set_.kind]}. Make only the sets it asks for."
             out.append(_finding(file, "set_not_asked", say))
     if every_read:
-        for kind in asked.sets:
+        for kind in asked.word_sets:
             if kind not in kinds:
                 say = f"The request asks for {NAMES[kind]} and no document holds them. Make that set."
                 out.append(_finding(None, "set_missing", say))

@@ -1,0 +1,323 @@
+"""Form interrogatories in a discovery-set job on the firm's workspace, start to finish against a fake seat and a
+fake agent program (packs/law_ca/documents/forms_step.py, workrunner_adapters/form_sets.py, 2026-12-13).
+
+The firm serves the court's form interrogatories (DISC-001) in nearly every matter where it serves discovery.
+Before, the job refused them and read "form rogs" as special interrogatories. Here the seat driver runs the
+discovery_set kind on the real runner: the planner plans the form lines, the ``forms`` step asks the Doorway's
+``form_sets`` read for one filled form per line (its filling is the jobs runner's code, stood in for here: the
+real fill runs in test_form_sets_fill.py, where the PDF library is installed), and the job files each form with
+role ``form`` beside the Word sets, with one section per form in the note. Every name, matter and paper is
+invented.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import io
+import json
+import zipfile
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from records_contract import file_marks
+from workrunner_adapters import form_sets, seat_job
+from workrunner_adapters.tests.test_seat_job_planned import FAKE, JOB, PlannedSeat
+
+COMPLAINT = (
+    "ALEX CLIENT, Plaintiff, v. SAM DRIVER, an individual; ACME HAULING, INC., a California corporation; and "
+    "DOES 1 through 20, Defendants. Superior Court of California, County of EXAMPLE. Case No. XX-0042\f"
+    "1. Defendant SAM DRIVER was the driver of the vehicle that struck Plaintiff's vehicle.\n"
+    "2. Defendant ACME HAULING, INC. was the owner of the vehicle.\n"
+)
+#: The fake planner's pick opens c-1 and c-2: the complaint, and a cover sheet that names nobody new.
+LISTING = [
+    {"id": "c-1", "name": "Complaint.txt", "folder": "Pleadings"},
+    {"id": "c-2", "name": "Cover Sheet.txt", "folder": "Pleadings"},
+]
+COVER = "CIVIL CASE COVER SHEET. Auto (22).\n"
+SAM, ACME = "SAM DRIVER", "ACME HAULING, INC."
+RECORDS = {
+    "parties": [
+        {"name": "Alex Client", "side": "client", "roles": ["Plaintiff"]},
+        {"name": "Sam Driver", "side": "other", "roles": ["Defendant"]},
+        {"name": "Acme Hauling, Inc.", "side": "other", "roles": ["Defendant"]},
+    ]
+}
+WORD = ["special_interrogatories", "requests_for_admission", "requests_for_production"]
+FROGS = "form_interrogatories"
+
+
+def _cite(page: int, quote: str, value: str | None = None) -> dict[str, Any]:
+    return {**({"value": value} if value is not None else {}), "file_id": "c-1", "page": page, "quote": quote}
+
+
+def _read(set_types: list[str], parties: Any = "all", scope_quote: str = "discovery", **more: Any) -> dict[str, Any]:
+    """The planner's read of the invented complaint: two defendants, each with a role and a kind, and the caption."""
+    sam = {"name": SAM, **_cite(1, "SAM DRIVER, an individual"), "role": {"value": "driver", **_cite(2, "SAM DRIVER was the driver")},
+           "kind": {"value": "person", **_cite(1, "SAM DRIVER, an individual")}}  # fmt: skip
+    acme = {"name": ACME, **_cite(1, "ACME HAULING, INC., a California corporation"),
+            "role": {"value": "owner", **_cite(2, "ACME HAULING, INC. was the owner")}, "kind": None}  # fmt: skip
+    excluded = (
+        [] if parties == "all" else [{"name": n, "reason": "not_requested"} for n in (SAM, ACME) if n not in parties]
+    )
+    got: dict[str, Any] = {
+        "complaint": _cite(1, "v. SAM DRIVER, an individual; ACME HAULING, INC."),
+        "caption_names": [SAM, ACME],
+        "defendants": [sam, acme],
+        "our_client": [{"name": "Alex Client"}],
+        "scope": {"parties": parties, "set_types": set_types, "quote": scope_quote, "stated_count": None},
+        "excluded": excluded,
+        "dismissals": [],
+        "doe_amendments": [],
+        "unsure": [],
+        "case": {
+            "county": _cite(1, "County of EXAMPLE", "EXAMPLE"),
+            "case_number": _cite(1, "Case No. XX-0042", "XX-0042"),
+            "plaintiff_first": _cite(1, "ALEX CLIENT, Plaintiff", "ALEX CLIENT"),
+            "case_class": _cite(2, "struck Plaintiff's vehicle", "motor_vehicle"),
+        },
+    }
+    got.update(more)
+    return got
+
+
+class FormSeat(PlannedSeat):
+    """The planned seat with this matter's papers and records, and the firm's served court forms when stocked."""
+
+    def __init__(self, ask: str, stocked: bool = True) -> None:
+        super().__init__(ask=ask)
+        self.stocked = stocked
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "pull_matter":
+            self.ops.append(op)
+            dest = Path(args["dest"])
+            laid = []
+            for row, text in zip(LISTING, (COMPLAINT, COVER), strict=True):
+                name = file_marks.laid_name(row["id"], row["name"])
+                (dest / name).write_text(text)
+                laid.append((row["id"], name))
+            file_marks.write_layout(dest, laid)
+            return {"ok": True, "files": 2}
+        if op == "order_listing":
+            self.ops.append(op)
+            Path(args["dest"]).write_text(json.dumps(LISTING))
+            return {"ok": True, "files": 2}
+        if op == "matter_parties":
+            self.ops.append(op)
+            Path(args["dest"]).write_text(json.dumps(RECORDS))
+            return {"ok": True, "parties": 3}
+        if op == "library" and args.get("forms_dir"):
+            got = super().__call__(op, args)
+            pdf = b"%PDF-1.7 a served set of the firm's"
+            entry = {"data": base64.b64encode(pdf).decode(), "sha256": hashlib.sha256(pdf).hexdigest(),
+                     "attorney": "lee park", "court_form": {"form": "DISC-001", "revision": "2024-01-01",
+                     "case_class": "motor_vehicle", "answering_kind": "person"}}  # fmt: skip
+            form_sets.write_stocked(Path(args["forms_dir"]), [entry] if self.stocked else [])
+            return {**got, **form_sets.counts(Path(args["forms_dir"]))}
+        return super().__call__(op, args)
+
+
+class Filler:
+    """The Doorway's fill stood in for (the jobs runner's propound.fill_sets is test_form_sets_fill.py's): one
+    PDF per line, or the hold it is told to give; every query it was asked is kept."""
+
+    def __init__(self, hold: str | None = None) -> None:
+        self.queries: list[dict[str, Any]] = []
+        self.attorneys: list[str | None] = []
+        self.hold = hold
+
+    def __call__(self, query: dict[str, Any], folders: dict[str, Path], out_dir: Path, attorney: str | None) -> Any:
+        self.queries.append(query)
+        self.attorneys.append(attorney)
+        assert len(form_sets.rows(folders.get(form_sets.FOLDER))) == 1
+        out_dir.mkdir(parents=True, exist_ok=True)
+        lines = []
+        for ln in query["lines"]:
+            if self.hold:
+                lines.append({"n": ln["n"], "hold": self.hold, "why": f"{self.hold}: box 20.1"})
+                continue
+            pdf = f"%PDF-1.7 form for line {ln['n']}".encode()
+            path = out_dir / f"line-{ln['n']}.pdf"
+            path.write_bytes(pdf)
+            boxes = ["1.1", "2.1", "16.1", "4(a)(1)"] + (["17.1"] if ln["answering_kind"] == "person" else [])
+            lines.append({"n": ln["n"], "path": str(path), "sha256": hashlib.sha256(pdf).hexdigest(),
+                          "name": f"Form Interrogatories, Set One - {ln['party'].rstrip('. ')}.pdf", "set_number": 1,
+                          "earlier": 0, "boxes": boxes, "boxes_compact": "1.1, 2.1, 16.1"})  # fmt: skip
+        return {"lines": lines}
+
+
+def _run(tmp: Path, seat: FormSeat, read: dict[str, Any], filler: Filler, monkeypatch: pytest.MonkeyPatch) -> str:
+    import os
+    import sys
+
+    from workrunner_adapters.worker_cli import CliWorker
+
+    monkeypatch.setattr(form_sets, "serve", filler)
+    tmp.mkdir(parents=True, exist_ok=True)
+    (tmp / "fake.py").write_text(FAKE)
+    monkeypatch.setitem(os.environ, "FAKE_ORDER_READ", json.dumps(read))
+    return seat_job.run_job(
+        JOB,
+        home_root=tmp / "workrunner",
+        seat=seat,
+        make_worker=lambda: CliWorker(f"{sys.executable} {tmp / 'fake.py'} {tmp}"),
+        cap_usd=20.0,
+    )
+
+
+def _runs(tmp: Path) -> int:
+    path = tmp / "runs.txt"
+    return len(path.read_text().splitlines()) if path.exists() else 0
+
+
+def _note(tmp: Path) -> str:
+    """The filed note's text, as code wrote it into its Word file."""
+    found = list((tmp / "workrunner" / JOB / "state").rglob("*"))
+    for path in found:
+        if path.is_file():
+            data = path.read_bytes()
+            if data.startswith(b"PK") and b"Check before serving" in _xml(data):
+                return _xml(data).decode()
+    raise AssertionError("no note kept")
+
+
+def _xml(data: bytes) -> bytes:
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            return z.read("word/document.xml")
+    except (KeyError, zipfile.BadZipFile):
+        return b""
+
+
+def test_full_discovery_to_both_defendants_files_a_form_for_each_beside_the_word_sets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Example 1: "send discovery to both defendants" with the firm's served sets stocked: a form for each (the
+    person read as a person, the company by its designator), the three Word sets for each, and one note."""
+    seat, filler = FormSeat("Please send discovery to both defendants."), Filler()
+    end = _run(
+        tmp_path, seat, _read([*WORD, FROGS], scope_quote="send discovery to both defendants"), filler, monkeypatch
+    )
+    assert end == "delivered"
+    forms = [n for n in seat.filed if n.startswith("Form Interrogatories")]
+    assert forms == [
+        "Form Interrogatories, Set One - SAM DRIVER.pdf",
+        "Form Interrogatories, Set One - ACME HAULING, INC.pdf",
+    ]
+    assert len([n for n in seat.filed if n.startswith("Set ")]) == 6  # three Word sets to each
+    (query,) = filler.queries
+    assert [(ln["party"], ln["answering_kind"]) for ln in query["lines"]] == [(SAM, "person"), (ACME, "company")]
+    assert query["clients"] == ["Alex Client"] and filler.attorneys == ["Lee Park"]
+    assert {k: v["verified"] for k, v in query["case"].items()} == {
+        "county": True, "case_number": True, "plaintiff_first": True, "case_class": True,
+    }  # fmt: skip
+    assert query["caption"] == {"first_defendant": SAM, "names": 2}
+    assert query["admissions_to"] == [ACME, SAM]
+    roles = {f["name"]: f["role"] for f in seat.delivered[-1]["files"]}
+    assert all(roles[n] == "form" for n in forms) and roles["Check before serving.docx"] == "attorney_notes"
+    assert sum(r == "draft" for r in roles.values()) == 6
+    note = _note(tmp_path)
+    assert note.count("It checks the interrogatories most of your firm") == 2
+    assert "Interrogatory 17.1 is checked" in note and "the requests for admission it asks about" in note
+    assert "Interrogatory 17.1 is left unchecked" in note  # the company's form, in this stand-in fill
+    assert note.count("left empty for the attorney to sign and date") == 2
+    # The drafter is told only the Word lines; the form is code's.
+    brief = (tmp_path / "drafter-brief.txt").read_text()
+    assert "form interrogatories to" not in brief and "special interrogatories to SAM DRIVER" in brief
+
+
+def test_form_interrogatories_alone_to_the_owner_file_one_form_and_its_note_with_no_draft_or_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Example 2: form interrogatories only, to the owner: the planner's two runs and nothing else; one PDF and
+    the note, filed with no Word draft; the delivery counts the form as the job's document."""
+    seat, filler = FormSeat("Form interrogatories only to the owner, Acme."), Filler()
+    read = _read([FROGS], parties=[ACME], scope_quote="Form interrogatories only to the owner")
+    assert _run(tmp_path, seat, read, filler, monkeypatch) == "delivered"
+    assert _runs(tmp_path) == 2  # the planner's pick and read: no draft, no check
+    assert not (tmp_path / "drafter-brief.txt").exists()
+    assert seat.filed == ["Form Interrogatories, Set One - ACME HAULING, INC.pdf", "Check before serving.docx"]
+    assert [f["role"] for f in seat.delivered[-1]["files"]] == ["form", "attorney_notes"]
+    note = _note(tmp_path)
+    assert "filled on your firm's own copy of the court's form" in note  # the form-only lead
+    assert "An independent check of this first draft" not in note
+    assert "Interrogatory 17.1 is left unchecked" in note
+
+
+def test_form_rogs_to_the_driver_is_one_form_never_special_interrogatories(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Example 3: "Please send form rogs to the driver": one form to the driver (before: special interrogatories)."""
+    seat, filler = FormSeat("Please send form rogs to the driver."), Filler()
+    read = _read([FROGS], parties=[SAM], scope_quote="form rogs to the driver")
+    assert _run(tmp_path, seat, read, filler, monkeypatch) == "delivered"
+    assert [n for n in seat.filed if n.endswith(".pdf")] == ["Form Interrogatories, Set One - SAM DRIVER.pdf"]
+    assert not any(n.startswith("Set ") for n in seat.filed)
+    # 17.1 checked and no requests for admission to the driver in this job: the note says so.
+    assert "no requests for admission go to this party in this job" in _note(tmp_path)
+
+
+def test_rfas_and_rfps_to_the_driver_are_exactly_the_two_word_sets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Example 6: with the firm's served sets stocked, a request naming two Word sets makes exactly those two."""
+    seat, filler = FormSeat("RFAs and RFPs to the driver."), Filler()
+    read = _read(WORD[1:], parties=[SAM], scope_quote="RFAs and RFPs to the driver")
+    assert _run(tmp_path, seat, read, filler, monkeypatch) == "delivered"
+    assert sorted(n for n in seat.filed if n.startswith("Set ")) == [
+        "Set 1 - SAM DRIVER.docx", "Set 2 - SAM DRIVER.docx",
+    ]  # fmt: skip
+    assert filler.queries == [] and not any(n.endswith(".pdf") for n in seat.filed)
+
+
+def test_send_discovery_with_no_served_set_stocked_is_the_three_word_sets_and_a_note_the_form_was_not_prepared(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Example 7: a request naming no set, the library holding none of the firm's served form sets: the three
+    Word sets as before, the planner told so, and the note says the form was not prepared."""
+    seat, filler = FormSeat("Send discovery to the driver.", stocked=False), Filler()
+    read = _read(WORD, parties=[SAM], scope_quote="Send discovery to the driver")
+    assert _run(tmp_path, seat, read, filler, monkeypatch) == "delivered"
+    assert len([n for n in seat.filed if n.startswith("Set ")]) == 3 and filler.queries == []
+    assert "Form interrogatories were not prepared" in _note(tmp_path)
+
+
+def test_a_form_the_doorway_holds_stops_the_job_on_its_declared_stop_before_anything_is_drafted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seat, filler = FormSeat("Please send discovery to both defendants."), Filler(hold="form_pattern_unsettled")
+    read = _read([*WORD, FROGS], scope_quote="send discovery to both defendants")
+    end = _run(tmp_path, seat, read, filler, monkeypatch)
+    assert end == "help_form_pattern_unsettled"
+    assert _runs(tmp_path) == 2 and not (tmp_path / "drafter-brief.txt").exists()  # nothing drafted or spent
+    assert not {"file", "deliver:dry", "deliver:confirm", "ask:dry"} & set(seat.ops)
+
+
+def test_a_planner_that_leaves_out_the_form_the_request_names_is_held(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """order_sets_differ is kept: the planner's set types must be the sets code reads from the request."""
+    seat, filler = FormSeat("Form rogs and RFAs to the driver."), Filler()
+    read = _read(WORD[1:2], parties=[SAM], scope_quote="Form rogs and RFAs to the driver")
+    assert _run(tmp_path, seat, read, filler, monkeypatch) == "needs_smd:order_sets_differ"
+    assert filler.queries == [] and "file" not in seat.ops
+
+
+def test_a_delivery_of_a_form_alone_is_recordable_and_a_revisions_forms_are_named_never_laid_out() -> None:
+    from workrunner_adapters import seat_revise
+
+    form = {"file_id": "fi-1", "sha256": "a" * 64, "role": "form", "name": "Form Interrogatories, Set One - X.pdf"}
+    notes = {"file_id": "fi-2", "sha256": "b" * 64, "role": "attorney_notes", "name": "Check before serving.docx"}
+    assert seat_job.record_problem([form, notes]) is None
+    assert seat_job.record_problem([notes]) == "deliver_no_draft"
+    revise = {"prior_job_id": "j1", "units": [{"file_id": "d1", "name": "Set 1 - X.docx"}],
+              "forms": [{"file_id": "fi-1", "name": form["name"], "role": "form", "prior_job_id": "j1"}]}  # fmt: skip
+    assert seat_revise.delivered_of(revise) == {"d1": "Set 1 - X.docx"}  # the form is not laid out
+    assert seat_revise.forms_of(revise) == {form["name"]: {"delivery": "j1"}}
+    kept = {"folder_id": "fo", "files": {"d1": {"name": "Set 1 - X.docx", "role": "draft", "delivery": "j1"}},
+            "forms": seat_revise.forms_of(revise)}  # fmt: skip
+    assert seat_revise.came_from(kept)[form["name"]] == {"delivery": "j1", "role": "form"}

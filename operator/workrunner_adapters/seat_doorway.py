@@ -33,14 +33,14 @@ from typing import Any
 from workrunner.core.kept import read_kept
 from workrunner.core.spend import parse_call_idem_key
 from workrunner.ports.errors import NotSupported, ReceiverError, WorkDeferred
-from workrunner_adapters import doc_pages, seat_order
+from workrunner_adapters import doc_pages, form_sets, seat_order
 from workrunner_adapters.rehearse_job import library_counts
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
 
 #: The roles a filing may say it has beside a draft (the delivery record files it under its role): the firm's
 #: note, and an exhibit PDF code cut from the matter's pages (never a draft to revise, never a unit of one).
-ROLES = ("attorney_notes", "exhibit", "exhibit_index")
+ROLES = ("attorney_notes", "exhibit", "exhibit_index", "form")
 #: A filing that failed before any byte reached the seat's connector: safe to try again.
 NOTHING_SENT = ("spool_failed", "no_such_op")
 
@@ -72,6 +72,11 @@ class SeatDoorway:
     def read(self, target: str, query: dict[str, Any]) -> Any:
         if target == "library" and query.get("matter") == self.matter:
             return library_counts(self.folders)
+        if target == form_sets.TARGET and query.get("matter") == self.matter:
+            # The court's form interrogatories, filled on the firm's own served copy (form_sets.py), for the job's
+            # responsible attorney as its lay-out chose them (whose.json beside its inputs).
+            attorney = form_sets.attorney_of(self.folders["firm_base"].parent) if "firm_base" in self.folders else None
+            return form_sets.serve(query, self.folders, self.home / "forms", attorney)
         if query.get("matter") == self.matter and "matter_files" in self.folders:
             # The request planner's listing and party records, laid out beside the job's inputs (seat_order.py).
             served = seat_order.serve(target, query, self.folders, self.home / "cuts")

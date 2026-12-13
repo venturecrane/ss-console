@@ -87,5 +87,23 @@ def test_a_library_holding_only_an_unknown_contract_or_no_ledger_lays_out_nothin
 def test_the_known_contracts_are_the_ledgers_own() -> None:
     """One home: the scripts know exactly the contracts the ledger writes (a new contract must be placed)."""
     ledger = _ledger()
-    assert set(seat_scripts.BASE_CONTRACTS) | {seat_scripts.EXAMPLE_CONTRACT} == set(ledger.CONTRACTS)  # type: ignore[attr-defined]
+    known = set(seat_scripts.BASE_CONTRACTS) | {seat_scripts.EXAMPLE_CONTRACT, seat_scripts.COURT_FORM_CONTRACT}
+    assert known == set(ledger.CONTRACTS)  # type: ignore[attr-defined]
     assert seat_scripts.EXAMPLE_CONTRACT == ledger.EXAMPLE  # type: ignore[attr-defined]
+    assert seat_scripts.COURT_FORM_CONTRACT == ledger.COURT_FORM  # type: ignore[attr-defined]
+
+
+def test_the_library_script_lists_court_forms_apart_and_skips_one_whose_copy_is_not_laid_down(tmp_path: Path) -> None:
+    """A court form is listed for the discovery set's form interrogatories only (form_sets.py), with its
+    description, never as a base or an example; one whose copy the seat has not laid down is left out."""
+    desc = {"form": "DISC-001", "revision": "2024-01-01", "case_class": "other", "answering_kind": None,
+            "source_file_id": "m-1"}  # fmt: skip
+    entries = [*ENTRIES, {"kind": KIND, "contract": "court_form", "sha256": "c2", "attorney": "lee park",
+                          "court_form": desc}]  # fmt: skip
+    store = _store(tmp_path, entries)
+    (store / "library" / "files" / "c2.docx").write_bytes(b"%PDF-1.7 a served form")
+    got = _run(seat_scripts.LIBRARY_SCRIPT, store)
+    assert _words(got["base"]) == ["word a1", "word a2"] and _words(got["examples"]) == ["word e1"]
+    assert [(base64.b64decode(str(f["data"])), f["court_form"], f["attorney"]) for f in got["forms"]] == [
+        (b"%PDF-1.7 a served form", desc, "lee park")
+    ]  # c1 names no copy on disk: left out, the script does not fail

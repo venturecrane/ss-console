@@ -10,6 +10,10 @@ small; they are data to seat_calls, never imported on the seat.
 #: would have reached a draft as its Word base).
 BASE_CONTRACTS = ("styles", "marked", "prototypes")
 EXAMPLE_CONTRACT = "example"
+#: The firm's served copies of a court's form (a PDF laid down under its digest's ``.docx`` name): listed by the
+#: library script apart from the bases and examples, for the discovery set's form interrogatories only
+#: (workrunner_adapters/form_sets.py), never laid out as a Word file (2026-12-13).
+COURT_FORM_CONTRACT = "court_form"
 
 #: The one reading of the ledger every seat script shares: this kind's entries whose contract is known, and
 #: one entry's Word file. None when there is no readable ledger.
@@ -33,13 +37,34 @@ def word(e):
 
 LIBRARY_SCRIPT = (
     LEDGER_HEAD
+    + f"""
+COURT_FORM = {COURT_FORM_CONTRACT!r}
+"""
     + """
 def blob(e):
     return {"data": word(e), "attorney": e.get("attorney"), "set_type": e.get("set_type"), "accepted_at": e.get("accepted_at")}
+def court_forms():
+    try:
+        doc = json.load(open(root + "/accepted.json"))
+    except (OSError, ValueError):
+        return []
+    rows = doc.get("entries") if isinstance(doc, dict) else None
+    out = []
+    for e in rows or []:
+        if not isinstance(e, dict) or e.get("kind") != kind or e.get("contract") != COURT_FORM:
+            continue
+        try:
+            data = word(e)
+        except (OSError, KeyError, TypeError):
+            continue
+        out.append({"data": data, "sha256": e.get("sha256"), "attorney": e.get("attorney"),
+                    "court_form": e.get("court_form") if isinstance(e.get("court_form"), dict) else {}})
+    return out
 mine = entries()
 base = [e for e in mine if e["contract"] in BASES]
 examples = [e for e in mine if e["contract"] == EXAMPLE]
-print("@@SEAT@@" + json.dumps({"ok": True, "base": [blob(e) for e in base], "examples": [blob(e) for e in examples]}))
+print("@@SEAT@@" + json.dumps({"ok": True, "base": [blob(e) for e in base], "examples": [blob(e) for e in examples],
+                               "forms": court_forms()}))
 """
 )
 

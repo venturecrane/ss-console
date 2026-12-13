@@ -1,0 +1,143 @@
+"""Form interrogatories in the discovery-set kind (packs/law_ca/documents/forms_step.py), with invented parties.
+
+The kind declares every stop the forms can end on; a job planned before the form existed passes the ``forms``
+step untouched; a revision that would change a filed form stops for SMD, and where it fires; the answering
+party's kind; the library step's question. The end-to-end runs on a fake seat are in
+workrunner_adapters/tests/test_seat_job_forms.py.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import tomllib
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from packs.law_ca.documents import forms_step, planned, propounded
+from workrunner.api import Ask, Done, NeedHelp
+
+KIND = Path(__file__).resolve().parents[1] / "kinds" / "discovery_set"
+
+
+def _plugin() -> Any:
+    spec = importlib.util.spec_from_file_location("forms_discovery_set", KIND / "plugin.py")
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class _Ctx:
+    """A step's Ctx with only what these steps read; a result the job never saved is refused, as the runner's is."""
+
+    def __init__(self, ask: str, results: dict[str, Any] | None = None, revise: bool = False,
+                 reads: dict[str, Any] | None = None) -> None:  # fmt: skip
+        self.given = {"matter": "M-1", "ask": ask, **({"revise": True} if revise else {})}
+        self.results = results or {}
+        self.reads = reads or {}
+        self.asked_reads: list[str] = []
+
+    def inputs(self) -> dict[str, Any]:
+        return self.given
+
+    def result_of(self, step: str) -> Any:
+        if step not in self.results:
+            raise RuntimeError(f"step {step!r} has no saved result")  # the runner's own refusal is not a KeyError
+        return self.results[step]
+
+    def answer(self, code: str) -> str | None:
+        return None
+
+    def read(self, target: str, query: dict[str, Any]) -> Any:
+        self.asked_reads.append(target)
+        if target not in self.reads:
+            raise KeyError(target)
+        return self.reads[target]
+
+    def should_pause(self) -> bool:
+        return False
+
+
+def test_every_stop_the_forms_can_end_on_is_declared_and_the_kind_is_version_5() -> None:
+    raw = tomllib.loads((KIND / "kind.toml").read_text(encoding="utf-8"))
+    assert set(forms_step.STOPS) <= set(raw["stops"]), sorted(set(forms_step.STOPS) - set(raw["stops"]))
+    assert raw["version"] == 5 and raw["resumes_from"] == [1, 2, 3, 4]
+    assert raw["questions"][forms_step.NEEDED]["answer"] == "library"
+    assert "form_interrogatories" in raw["questions"]["set_unclear"]["choices"]
+    assert "does not prepare" not in raw["questions"]["set_unclear"]["text"]
+    steps = [s["id"] for s in raw["step"]]
+    assert steps.index("order") < steps.index("forms") < steps.index("draft")
+    assert forms_step.NEEDED in next(s for s in raw["step"] if s["id"] == "library")["asks"]
+    # Every sentence a form's note can carry is the kind's own (notes.toml), and none is a code name.
+    job = _plugin().JOB
+    assert set(forms_step.NOTE_CODES) <= set(job.notes)
+    assert forms_step.lead(KIND)
+
+
+def test_a_job_planned_before_the_form_existed_passes_the_forms_step_untouched() -> None:
+    """A version 4 order has no form line, and its index recorded nothing of the form: nothing filed, nothing said."""
+    v4 = {"ending": "not_planned", "parties": [{"id": "p1", "name_as_printed": "ALPHA EXAMPLE CORP", "role": None}],
+          "lines": [{"n": 1, "to_party": "p1", "set_type": propounded.SROGS}]}  # fmt: skip
+    ctx = _Ctx("Special interrogatories to Alpha.", {planned.ORDER: v4, planned.INDEX: {"request": "kept earlier"}})
+    assert forms_step.step(ctx) == Done({"documents": [], "notes": []})  # type: ignore[arg-type]
+    assert ctx.asked_reads == []  # the Doorway is never asked
+    assert forms_step.of(_Ctx("x")) == {"documents": [], "notes": []}  # type: ignore[arg-type]  # never ran
+
+
+@pytest.mark.parametrize(
+    ("party", "kind"),
+    [
+        ({"name_as_printed": "SAM DRIVER", "kind": "person"}, "person"),  # the planner's, checked on its page
+        ({"name_as_printed": "ACME HAULING, INC.", "kind": None}, "company"),
+        ({"name_as_printed": "Beta Example L.L.C.", "kind": None}, "company"),
+        ({"name_as_printed": "COUNTY OF EXAMPLE", "kind": None}, "company"),
+        ({"name_as_printed": "LEE OTHER", "kind": None}, None),  # never guessed to be a person
+        ({"name_as_printed": "ACME INC", "kind": "person"}, "person"),  # the planner's quote wins
+    ],
+)
+def test_the_answering_partys_kind_is_the_planners_else_a_designator_else_unknown(
+    party: dict[str, Any], kind: str | None
+) -> None:
+    assert forms_step.answering_kind(party) == kind
+
+
+def test_the_library_step_asks_for_a_served_set_only_when_the_form_is_named_and_none_is_stocked() -> None:
+    def library(ask: str, ready: bool) -> tuple[Any, bool, bool]:
+        return forms_step.library(_Ctx(ask), {"base": 1, "examples": 1, "forms_ready": ready})  # type: ignore[arg-type]
+
+    asked, word, _ = library("FROGs to Lee Other.", False)
+    assert asked == Ask(forms_step.NEEDED) and word is False
+    assert library("FROGs to Lee Other.", True) == (None, False, True)  # a form-only request needs no Word file
+    assert library("Send discovery to the driver.", False) == (None, True, False)  # the three Word sets, no ask
+    assert library("RFAs to the driver.", True) == (None, True, True)
+
+
+def _revision(ask: str, deliveries: dict[str, Any]) -> Any:
+    job = _plugin().JOB
+    return job.run_step("draft", _Ctx(ask, revise=True, reads={"deliveries": deliveries}))
+
+
+def test_a_revision_naming_the_form_or_a_whole_set_reply_to_a_delivery_with_a_form_stops_before_any_run() -> None:
+    """Where it fires: the revision's draft step, before the delivered documents are read or any run is paid."""
+    with_form = {"Form Interrogatories, Set One - SAM DRIVER.pdf": {"delivery": "j1", "role": "form"},
+                 "Set 1 - SAM DRIVER.docx": {"delivery": "j1", "role": "draft"}}  # fmt: skip
+    held = _revision("In the form rogs, uncheck 17.1 please.", with_form)
+    assert isinstance(held, NeedHelp) and held.stop_code == forms_step.REVISE_BY_HAND
+    held = _revision("Please fix the caption on everything you sent.", with_form)  # names no Word set
+    assert isinstance(held, NeedHelp) and held.stop_code == forms_step.REVISE_BY_HAND
+    # Not built from: the form named by its number, in a delivery the Doorway says nothing about.
+    held = _revision("Change the DISC-001 short title.", {})
+    assert isinstance(held, NeedHelp) and held.stop_code == forms_step.REVISE_BY_HAND
+
+
+def test_a_revision_naming_a_word_set_goes_on_to_the_word_lane(monkeypatch: pytest.MonkeyPatch) -> None:
+    from packs.law_ca.documents import job as job_mod
+
+    seen: list[str] = []
+    monkeypatch.setattr(job_mod.revise_flow, "draft", lambda ctx, kind_dir, exhibits: seen.append("word") or Done({}))
+    with_form = {"Form Interrogatories, Set One - SAM DRIVER.pdf": {"delivery": "j1", "role": "form"}}
+    assert _revision("In the RFAs, change request 4 to say Tuesday.", with_form) == Done({})
+    assert _revision("Shorten request 2 of the special interrogatories.", {}) == Done({})
+    assert seen == ["word", "word"]

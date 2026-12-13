@@ -61,6 +61,7 @@ from packs.law_ca.documents import (
     format_apply,
     format_check,
     format_strict,
+    forms_step,
     levers,
     models,
     planned,
@@ -71,6 +72,7 @@ from packs.law_ca.documents import (
     verdicts,
 )
 from packs.law_ca.documents.voice_note import with_voice
+from packs.law_ca.documents.revise import exhibits as revise_exhibits
 from packs.law_ca.documents.revise import flow as revise_flow
 from workrunner.api import MAX_KEPT_BYTES, Ask, CheckVerdict, Ctx, Done, KeptRef, NeedHelp, Outcome, Retry
 
@@ -142,6 +144,9 @@ class Spec:
     # The kind plans its request before drafting (documents/planned.py): its kind.toml declares the order steps,
     # the drafter is told the plan, each document is named for its party and every line must have its document.
     planned: bool = False
+    # The kind fills the court's form interrogatories for its form lines (documents/forms_step.py): its
+    # kind.toml declares the ``forms`` step and the form question, and the note gets one section per form.
+    forms: bool = False
 
     @property
     def held(self) -> tuple[str, ...]:
@@ -174,7 +179,8 @@ class Spec:
     def note_codes(self) -> tuple[str, ...]:
         """Every code a filed draft's note can carry; each has its sentence in the kind's notes.toml."""
         counted = ("count_short",) if self.counted else ()
-        return tuple(dict.fromkeys((*self.checker_codes, *counted, *self.code_codes, UNCLASSIFIED)))
+        forms = forms_step.NOTE_CODES if self.forms else ()
+        return tuple(dict.fromkeys((*self.checker_codes, *counted, *self.code_codes, *forms, UNCLASSIFIED)))
 
 
 def general(kind: briefs.Kind) -> Spec:
@@ -360,10 +366,18 @@ class Job:
         if spec.planned:
             self.steps[planned.INDEX] = planned.index_step
             self.steps[planned.ORDER] = partial(planned.order_step, kind=kind_dir.name)
+        if spec.forms:
+            self.steps[forms_step.FORMS] = forms_step.step
 
     def run_step(self, step_id: str, ctx: Ctx) -> Outcome:
         if ctx.should_pause():
             return Retry()
+        if self.spec.forms and _revising(ctx) and step_id in ("draft", "check"):
+            # A filed form is never changed by a revision: SMD makes that change by hand (forms_step.py).
+            matter = str(ctx.inputs()["matter"])
+            stop = forms_step.revise_stop(ctx, revise_exhibits.deliveries(ctx, matter))
+            if stop is not None:
+                return stop
         if _revising(ctx) and step_id == "draft":
             return revise_flow.draft(ctx, self.kind_dir, self.spec.exhibits)  # changes as values, code writes them
         if _revising(ctx) and step_id == "check":
@@ -371,8 +385,9 @@ class Job:
         return self.steps[step_id](ctx)
 
     def _plan(self, ctx: Ctx) -> list[planned.Line]:
-        """The job's plan (documents/planned.py), or [] for a kind that plans nothing or a job with no order."""
-        return planned.of(ctx) if self.spec.planned else []
+        """The job's plan as the drafter makes it (documents/planned.py): its Word lines, never the court's form,
+        which code fills (forms_step.py); [] for a kind that plans nothing or a job with no order."""
+        return planned.word_lines(planned.of(ctx)) if self.spec.planned else []
 
     def _reads(self, ctx: Ctx, prep: dict[str, Any] | None) -> list[Any]:
         """What every draft run reads: the kind's own (Spec.reads), else the library and the prepared set."""
@@ -411,6 +426,16 @@ class Job:
         asked: workrunner_adapters/seat_calls.py ``op_library``)."""
         held = ctx.read("library", {"matter": ctx.inputs()["matter"]})
         base, examples = int(held.get("base") or 0), int(held.get("examples") or 0)
+        forms: dict[str, Any] = {}
+        if self.spec.forms:
+            # The court's form: asked for and none of the firm's served sets in its library asks the firm, unpaid;
+            # a request for the form alone needs no Word base or example (forms_step.py).
+            ask, word, ready = forms_step.library(ctx, held)
+            if ask is not None:
+                return ask
+            forms = {"forms_ready": ready}
+            if not word:
+                return Done({"base": base, "examples": examples, **forms})
         if asks_for_library(base, examples):
             return Ask("example_needed")
         # Every kind: the examples are the formatting's reference; split evenly on a role, it is SMD's call, unpaid.
@@ -421,7 +446,7 @@ class Job:
             firm = format_check.firm_uses(group)
             if firm.unsettled:
                 return NeedHelp(format_check.UNSETTLED, tried=format_check.unsettled_why(firm)[:300])
-        return Done({"base": base, "examples": examples})
+        return Done({"base": base, "examples": examples, **forms})
 
     def _references(self, ctx: Ctx) -> reference.References:
         """The firm's examples as laid out for the job, answered per document (reference.py)."""
@@ -441,6 +466,11 @@ class Job:
         findings: list[dict[str, Any]] | None = None,
         earlier: list[dict[str, Any]] | None = None,
     ) -> Outcome:
+        if self.spec.forms and call_key == "draft" and forms_step.form_only(ctx):
+            # Every line is the court's form, which code filled: nothing to draft, nothing spent.
+            return Done(
+                {"result": {"documents": []}, "documents": [], "usage_micros": 0, "skipped": forms_step.FORM_ONLY}
+            )
         named = {"examples": _example_names(ctx, self.spec)}
         brief = self.spec.draft_brief(
             ask=ctx.inputs()["ask"], answers=self._answers(ctx), findings=findings or [], **named
@@ -640,14 +670,18 @@ class Job:
             codes = sorted({f["code"] for f in holds})
             stop = next((c for c in self.spec.stop_order if c in codes), DRAFT_CHECK_FAILED)
             return _held(ctx, stop, f"{len(holds)} findings: {', '.join(codes)}", first or holds)
-        made = {d["name"] for d in drafted["documents"]}
+        # The court's forms code filled (forms_step.py), each filed beside the sets with its section of the note.
+        forms = forms_step.of(ctx) if self.spec.forms else {"documents": [], "notes": []}
+        form_docs = [dict(d) for d in forms.get("documents") or []]
+        noted = [*noted, *(dict(f) for f in forms.get("notes") or [])]
+        made = {d["name"] for d in [*drafted["documents"], *form_docs]}
         noted = [{**f, "file": f["file"] if f.get("file") in made else None} for f in noted]
-        done = {**drafted, "documents": _scrubbed(ctx, drafted["documents"]), "findings": first, "noted": noted}
+        filed = [*_scrubbed(ctx, drafted["documents"]), *form_docs]
+        done = {**drafted, "documents": filed, "findings": first, "noted": noted}
         if not noted:
             return Done(done)
-        data = file_marks.scrub(
-            companion.docx(noted, self.notes, companion.rules_of(_rules_text(ctx)), self.spec.note_lead)
-        )
+        lead = self.spec.note_lead if drafted["documents"] else forms_step.lead(self.kind_dir)
+        data = file_marks.scrub(companion.docx(noted, self.notes, companion.rules_of(_rules_text(ctx)), lead))
         done["documents"] = [*done["documents"], dict(ctx.keep(companion.NAME, data))]
         return Done(done)
 
@@ -658,6 +692,9 @@ class Job:
         that way on 2026-12-06 with their documents made): the note says the documents were not checked.
         """
         drafted = ctx.result_of("draft")
+        if drafted.get("skipped") == forms_step.FORM_ONLY:
+            # A request for the court's form alone: no draft to check; the forms and their note are filed.
+            return self._filed_with_note(ctx, {**drafted, "revised": False}, [], [], hold_round=False)
         findings = self._verdict(ctx, "check", drafted)
         if findings is None:
             findings = self._code(ctx, drafted)  # code's own findings get their one revision all the same
@@ -697,6 +734,10 @@ class Job:
                 payload["revises"] = doc["revises"]  # a new version of that delivered file, in place
             if doc["name"] == companion.NAME:
                 payload["role"] = "attorney_notes"  # never listed later as a document to revise
+            elif doc.get("role") == forms_step.ROLE:
+                # The court's form code filled (forms_step.py): its own role, never a draft the Word lane revises
+                # and never an exhibit; the delivery counts it as the job's document where nothing else is.
+                payload["role"] = forms_step.ROLE
             elif doc.get("role") == "exhibit" or str(doc["name"]).lower().endswith(".pdf"):
                 # An exhibit PDF code cut from the matter's pages, on a first draft or a revision: never a draft
                 # to revise. A first draft records it so only after the seat has the revisions release, whose

@@ -7,9 +7,10 @@ that named several parties, or none by name, was finished by hand (two requests 
 The steps, declared in the kind's kind.toml before ``draft``:
 
 - ``order_index`` (code, unpaid): the planner's index (work_order ``index_step``): the matter's listing, its
-  party records and the request's own words. A request that names no set this kind makes (form interrogatories
-  only) asks the kind's one fixed question, ``set_unclear``, as the drafter asked it before (the Captain's
-  2026-12-05 call: a job may ask the firm one fixed question from its list), and nothing is planned or paid.
+  party records and the request's own words, and the sets code reads from them: the sets the request names,
+  form interrogatories among them (2026-12-13), or, when it names none, the default sets
+  (propounded.default_sets: the form beside the three only where the library step found the firm's own
+  served form sets). A request code reads no set from asks the kind's one fixed question, ``set_unclear``.
 - ``order`` (agent): the planner's read (work_order ``read``), checked by code (records_contract.order). An
   order code holds (``order.HELD``) drafts nothing and asks the firm nothing: the seat driver ends it
   ``needs_smd:<code>`` (workrunner_adapters/seat_order.py). Who the parties are is never a question to the
@@ -76,6 +77,21 @@ NO_SET = "set_unclear"
 
 #: The index result's record of the sets code read from the request and the firm's answer.
 SETS_KEY = "sets"
+#: The index result's record of what a request that names no set means for this job (the planner is told it).
+DEFAULT_KEY = "default_sets"
+#: The index result's record that the request named no set and the library was not ready for the form, so the
+#: form was not prepared (the note says so: documents/forms_step.py).
+FORM_SKIPPED_KEY = "form_not_prepared"
+
+
+def forms_ready(ctx: Ctx) -> bool:
+    """Whether the job's library step found the firm's own served form sets on the current form; a library
+    step run before it recorded this (an in-flight job of version 4) says no."""
+    try:
+        held = ctx.result_of("library")
+    except Exception:  # noqa: BLE001 - no library result (a stand-in, or a step that never ran): not ready
+        return False
+    return isinstance(held, dict) and held.get("forms_ready") is True
 
 
 def index_step(ctx: Ctx) -> Outcome:
@@ -87,12 +103,14 @@ def index_step(ctx: Ctx) -> Outcome:
     if _revising(ctx):
         return Done(dict(SKIPPED))
     answer = ctx.answer(NO_SET)
-    sets = propounded.read(propounded.words(str(ctx.inputs().get("ask") or ""), {NO_SET: answer or ""})).sets
-    if not sets:
+    ready = forms_ready(ctx)
+    asked = propounded.answered(str(ctx.inputs().get("ask") or ""), answer, ready)
+    if not asked.sets:
         return Ask(NO_SET)
     got = work_order.index_step(ctx, answer=answer)
     if isinstance(got, Done) and isinstance(got.result, dict):
-        return Done({**got.result, SETS_KEY: list(sets)})
+        kept = {SETS_KEY: list(asked.sets), DEFAULT_KEY: list(propounded.default_sets(ready))}
+        return Done({**got.result, **kept, FORM_SKIPPED_KEY: asked.form_skipped})
     return got
 
 
@@ -156,13 +174,24 @@ def _who(line: Line) -> str:
     return f"{line.party} (the {line.role})" if line.role else line.party
 
 
+def word_lines(plan: list[Line]) -> list[Line]:
+    """The lines the drafter makes in Word: every line but the court's form, which code fills
+    (documents/forms_step.py). The briefs, the names and the line check see only these."""
+    return [ln for ln in plan if ln.set_type in propounded.WORD_SETS]
+
+
+def form_lines(plan: list[Line]) -> list[Line]:
+    """The lines code fills on the court's form (documents/forms_step.py)."""
+    return [ln for ln in plan if ln.set_type == propounded.FROGS]
+
+
 def _rows(plan: list[Line]) -> str:
-    return "\n".join(f"- Line {ln.n}: {propounded.NAMES[ln.set_type]} to {_who(ln)}." for ln in plan)
+    return "\n".join(f"- Line {ln.n}: {propounded.NAMES[ln.set_type]} to {_who(ln)}." for ln in word_lines(plan))
 
 
 def check_brief(plan: list[Line]) -> str:
     """What the checker is told of the plan: who each set goes to, so it confirms the addressee by the plan."""
-    if not plan:
+    if not word_lines(plan):
         return ""
     return (
         "\n\nCode read the request and the matter's papers and planned who the sets go to, one document per "
@@ -174,7 +203,7 @@ def check_brief(plan: list[Line]) -> str:
 
 def brief(plan: list[Line]) -> str:
     """What the drafter is told of the plan: one document per line, and the party it goes to."""
-    if not plan:
+    if not word_lines(plan):
         return ""
     rows = _rows(plan)
     return (
@@ -215,7 +244,7 @@ def file_name(current: str, line: Line, taken: set[str]) -> str:
 
 def _line_of(entry: dict[str, Any], plan: list[Line]) -> Line | None:
     n = entry.get("line")
-    return next((ln for ln in plan if type(n) is int and ln.n == n), None)
+    return next((ln for ln in word_lines(plan) if type(n) is int and ln.n == n), None)
 
 
 def rename(
@@ -262,7 +291,9 @@ def _finding(file: str | None, say: str) -> dict[str, Any]:
 
 
 def findings(plan: list[Line], listed: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Code's own findings on a planned draft: a line with no document, a line made twice, a document for no line."""
+    """Code's own findings on a planned draft: a line with no document, a line made twice, a document for no line.
+    The court's form lines are code's to fill, never the drafter's: they are not looked for here."""
+    plan = word_lines(plan)
     if not plan:
         return []
     out: list[dict[str, Any]] = []
@@ -284,6 +315,8 @@ def findings(plan: list[Line], listed: list[dict[str, Any]]) -> list[dict[str, A
 
 
 __all__ = [
+    "DEFAULT_KEY",
+    "FORM_SKIPPED_KEY",
     "INDEX",
     "NO_SET",
     "NEEDS_SMD",
@@ -295,10 +328,13 @@ __all__ = [
     "check_brief",
     "file_name",
     "findings",
+    "form_lines",
+    "forms_ready",
     "index_step",
     "lines",
     "of",
     "order_step",
     "rename",
     "reply_lines",
+    "word_lines",
 ]

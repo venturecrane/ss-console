@@ -82,6 +82,8 @@ task = sys.stdin.read()
 out = Path(re.search(r"Your out folder \\(write only here\\): (.+)", task).group(1).strip())
 inputs = Path(re.search(r"Your inputs folder: (.+)", task).group(1).strip())
 state = Path(sys.argv[1])
+with (state / "runs.txt").open("a") as runs:  # every agent run, paid or not, leaves a line here
+    runs.write("run\\n")
 LABELS = {"special interrogatories": "SPECIAL INTERROGATORY", "requests for admission": "REQUEST FOR ADMISSION",
           "requests for production": "REQUEST FOR PRODUCTION"}
 def docx(paras):
@@ -278,21 +280,22 @@ def test_the_seats_listing_names_each_live_file_with_its_folder_and_a_page_read_
     assert Ops().op_page_readings("a" * 64, []) == {"ok": False, "error": "bad_query"}
 
 
-def test_a_request_for_form_interrogatories_only_asks_its_one_fixed_question_once_and_drafts_nothing(
+def test_form_interrogatories_with_none_of_the_firms_served_sets_ask_for_one_once_and_spend_nothing(
     tmp_path: Path,
 ) -> None:
     """The Captain's call (2026-12-05, restored in #4546): a job may ask the firm one fixed question from its
-    list. A request that names no set this kind makes asks set_unclear exactly as before the plan, once per job;
-    only a held order waits on SMD. FALSIFIER: plan it, and it ends needs_smd with the firm never asked."""
+    list. A request for form interrogatories, when the firm's library holds none of its own served sets, asks
+    form_example_needed in the unpaid library step, once per job: nothing is planned, read or drafted.
+    FALSIFIER: plan it, and the order read runs (paid) before anyone could fill a form."""
     from workrunner.core.registry import Registry
     from workrunner.core import responses
 
-    seat = PlannedSeat(ask="Please serve form interrogatories on each defendant.")
-    assert _run(tmp_path, seat, _read()) == "asked_firm:set_unclear"
+    seat = PlannedSeat(ask="FROGs to Lee Other, please.")
+    assert _run(tmp_path, seat, _read()) == "asked_firm:form_example_needed"
     decl = Registry([seat_job.PACK_KINDS]).get("discovery_set").decl  # type: ignore[union-attr]
-    assert seat.asked == [responses.NEED_PREFIX + responses.question_text(decl, "set_unclear")]
-    assert not (tmp_path / "drafter-brief.txt").exists() and "order_listing" in seat.ops
+    assert seat.asked == [responses.NEED_PREFIX + responses.question_text(decl, "form_example_needed")]
+    assert not (tmp_path / "runs.txt").exists()  # no agent run at all: not the planner's, not the drafter's
     assert not {"file", "stop", "deliver:dry", "deliver:confirm"} & set(seat.ops)
     again = PlannedSeat(ask=seat.ask)
-    assert _run(tmp_path, again, _read()) == "asked_firm:set_unclear"  # the next offer asks nothing more
+    assert _run(tmp_path, again, _read()) == "asked_firm:form_example_needed"  # the next offer asks nothing more
     assert again.asked == [] and "ask:dry" not in again.ops
