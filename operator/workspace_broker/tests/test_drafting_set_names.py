@@ -1,11 +1,9 @@
 """The broker reads a firm's set names by the one grammar (records_contract/set_names.py, PR #4611).
 
-The broker runs on its own interpreter, which cannot import the records contract (entrypoint.sh
-``launch_broker``: ``env -i PYTHONPATH=/opt/workspace-broker``; the broker venv installs only
-requirements/broker.txt). So it carries a copy, declared in operator/contracts/skill-shared-modules.yaml and
-written and checked by operator/bin/gen-skill-shared.py. Every reader the broker has of
+The broker reads the contract itself: the image installs records_contract into the broker's venv
+(operator/templates/Dockerfile, with an import check that fails the build). Every reader the broker has of
 which set an email names (``drafting_revise_units.set_types_named`` and, through it, ``how_named``,
-``kinds_asked``, ``asked_of`` and the filed kinds; ``drafting_new_ask.asks_new``) reads that copy. Every
+``kinds_asked``, ``asked_of`` and the filed kinds; ``drafting_new_ask.asks_new``) reads it. Every
 party, matter and file name is invented.
 """
 
@@ -18,7 +16,8 @@ from typing import Any
 
 import pytest
 
-from workspace_broker import drafting_revise_units as revise_units, set_names
+from records_contract import set_names
+from workspace_broker import drafting_revise_units as revise_units
 from workspace_broker.drafting_ask_words import how_named, kinds_asked
 from workspace_broker.drafting_new_ask import asks_new
 
