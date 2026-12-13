@@ -30,6 +30,7 @@ cap_micros = 1000000
 id = "work"
 mode = "agent"
 paid = true
+model = "standin-model"
 check = true
 timeout_s = 60
 """

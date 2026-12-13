@@ -30,6 +30,7 @@ cap_micros = {cap}
 id = "work"
 mode = "agent"
 paid = true
+model = "standin-model"
 check = true
 timeout_s = 60
 """

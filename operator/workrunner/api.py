@@ -195,8 +195,8 @@ class Ctx(Protocol):
     ) -> dict[str, Any]:
         """One whole agent run on a task, through the same cost choke point as ``model``.
 
-        ``model``: the model the run is named to run on, passed to the agent program; None leaves the
-        program's own choice, as every run was before 2026-12-11.
+        ``model``: the model the run is named to run on, passed to the agent program; None runs it on the
+        step's declared one (kind.toml ``model``, which every paid step names), hashed with the request.
 
         ``reads`` are kept-file references, or ``{"source", "query", "as"}`` naming a Doorway read that
         gives a path, laid out in the run's inputs folder. With ``max_cost_micros`` (one batch of a

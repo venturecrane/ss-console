@@ -93,6 +93,7 @@ timeout_s = 60
 id = "read"
 mode = "agent"
 paid = true
+model = "standin-model"
 reads = ["matter"]
 after = ["pages"]
 check = true
