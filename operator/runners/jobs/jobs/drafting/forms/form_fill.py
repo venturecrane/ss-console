@@ -235,17 +235,31 @@ def write(doc: Any, lay: Layout, planned: Planned) -> None:
             set_widget(w, planned.values.get(role, ""))
 
 
-def save(doc: Any) -> bytes:
+def save(doc: Any, *, no_new_id: bool = False) -> bytes:
+    """The saved bytes. ``no_new_id`` keeps the file's /ID, so the same plan on
+    the same blank saves the same bytes on every run (a re-run changes nothing)."""
     drop_xfa(doc)
-    return bytes(doc.tobytes(garbage=3, deflate=True))
+    return bytes(doc.tobytes(garbage=3, deflate=True, no_new_id=no_new_id))
 
 
-def fill(blank: bytes, spec: FormSpec, values: Mapping[str, str], boxes: Iterable[str]) -> bytes:
-    """The filled form's PDF bytes (unflattened), or ``FillError``."""
+def fill(
+    blank: bytes,
+    spec: FormSpec,
+    values: Mapping[str, str],
+    boxes: Iterable[str],
+    *,
+    no_new_id: bool = False,
+    creator: str | None = None,
+) -> bytes:
+    """The filled form's PDF bytes (unflattened), or ``FillError``. ``creator``
+    names the maker in the file's properties (the Operator marks its own sets,
+    so one is never stocked as the firm's)."""
     problems = check_blank(blank, spec)
     if problems:
         raise FillError(problems)
     planned = plan(spec, sha256(blank), values, boxes)
     with open_pdf(blank) as doc:
         write(doc, spec.layout(planned.blank_sha256), planned)
-        return save(doc)
+        if creator is not None:
+            doc.set_metadata({"creator": creator, "producer": creator})
+        return save(doc, no_new_id=no_new_id)

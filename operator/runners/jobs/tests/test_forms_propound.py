@@ -1,0 +1,433 @@
+"""Form interrogatories sent out by the Operator (2026-12-13): the firm's own
+served sets decide the boxes, the caption and the set number, by code.
+
+Every set here is synthetic: the firm-style blank (``forms_firm_blank``) filled
+with invented names, or the court's own Rev. 2008 copy with boxes checked.
+Nothing comes from a firm's file."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pymupdf
+import pytest
+
+import forms_tool
+from forms_firm_blank import ATTORNEY, court_2008_served, firm_served, firm_style_blank
+from jobs.drafting.forms import (
+    caption,
+    catalog,
+    disc001,
+    firm_blank,
+    form_gate,
+    pattern,
+    propound,
+    revision_map,
+    set_count,
+)
+from jobs.drafting.forms import form_fill as pf
+from jobs.drafting.forms.stocked import Hold, SetRead, Stocked
+
+PERSON = ("1.1", "2.1", "2.2", "4.1", "12.1", "16.1", "20.1", "4(a)(1)")
+COMPANY = ("1.1", "3.1", "4.1", "12.1", "16.1", "20.1", "4(a)(1)")
+MV = "motor_vehicle"
+
+
+def _stock(pdf: bytes, kind: str | None, *, case_class: str = MV, revision: str = "2024-01-01") -> Stocked:
+    return Stocked(pdf, revision, case_class, kind)
+
+
+@pytest.fixture(scope="module")
+def blank() -> bytes:
+    return firm_style_blank()
+
+
+@pytest.fixture(scope="module")
+def stocked(blank: bytes) -> list[Stocked]:
+    """Three person sets and three company sets, each from another invented matter."""
+    out = [
+        _stock(firm_served(PERSON, case_number=f"XX-10{i}", answering=f"PAT DRIVER{i}", blank=blank), "person")
+        for i in range(3)
+    ]
+    out += [
+        _stock(firm_served(COMPANY, case_number=f"XX-20{i}", answering=f"ACME {i} INC", blank=blank), "company")
+        for i in range(3)
+    ]
+    return out
+
+
+def _inputs(attorney: str = "Robin Q Sample", **kw: object) -> caption.CaptionInputs:
+    base: dict[str, object] = dict(
+        attorney=attorney,
+        county=caption.Checked("EXAMPLE", True),
+        case_number=caption.Checked("XX-9999", True),
+        clients=("ALEX CLIENT",),
+        plaintiff="ALEX CLIENT",
+        first_defendant="SAM DRIVER",
+        et_al=False,
+    )
+    base.update(kw)
+    return caption.CaptionInputs(**base)  # type: ignore[arg-type]
+
+
+# -- the box pattern: majority over a floor ------------------------------------------
+
+
+def _reads(*sets: tuple[tuple[str, ...], str | None]) -> list[SetRead]:
+    cat = catalog.load()
+    return [SetRead(Stocked(b"", "2024-01-01", MV, kind), cat, frozenset(on)) for on, kind in sets]
+
+
+def test_a_box_is_on_with_a_strict_majority_of_at_least_three_sets() -> None:
+    cur = catalog.load()
+    got = pattern.decide(_reads((PERSON, "person"), (PERSON, "person"), (PERSON[:-2] + ("4(a)(1)",), "person")), cur)
+    assert isinstance(got, pattern.Pattern)
+    assert got.boxes == PERSON  # 20.1 checked by two of three: on
+    assert "17.1" not in got.boxes  # off in every set: no rule of ours turns it on
+
+
+def test_fewer_than_three_sets_hold_naming_no_box() -> None:
+    assert pattern.choose([], MV, "person") == Hold(pattern.UNSETTLED)
+
+
+def test_a_tie_on_a_box_holds_naming_that_box() -> None:
+    four = _reads(
+        (PERSON, None), (PERSON, None), (PERSON[:-2] + ("4(a)(1)",), None), (PERSON[:-2] + ("4(a)(1)",), None)
+    )
+    got = pattern.decide(four, catalog.load())
+    assert got == Hold(pattern.UNSETTLED, boxes=("20.1",))
+
+
+def test_a_majority_for_the_firms_own_definition_holds() -> None:
+    own = tuple(b for b in PERSON if b != "4(a)(1)") + ("4(a)(2)",)
+    got = pattern.decide(_reads((own, None), (own, None), (own, None)), catalog.load())
+    assert got == Hold(pattern.CUSTOM_DEFINITION, boxes=("4(a)(2)",))
+
+
+def test_person_and_company_narrow_only_with_three_sets_of_that_kind(stocked: list[Stocked]) -> None:
+    person = pattern.choose(stocked, MV, "person")
+    company = pattern.choose(stocked, MV, "company")
+    assert isinstance(person, pattern.Pattern) and person.boxes == PERSON
+    assert isinstance(company, pattern.Pattern) and company.boxes == COMPANY
+    # Not known: the wider group decides every box but those about one kind of
+    # party (sections 2.0 and 3.0, by their printed titles), which hold.
+    by_kind = tuple(n for n in catalog.load().numbers if n.split(".")[0] in ("2", "3"))
+    assert pattern.choose(stocked, MV, None) == Hold(pattern.UNSETTLED, boxes=by_kind)
+    # A person, with two person sets and three company sets stocked: the wider
+    # group would ask the person a company's questions (3.1 on); only the two
+    # person sets speak on 2.x and 3.x, below the floor, so it holds instead.
+    assert pattern.choose(stocked[1:], MV, "person") == Hold(pattern.UNSETTLED, boxes=by_kind)
+    # Another kind of case has no sets: hold.
+    assert pattern.choose(stocked, "other", "person") == Hold(pattern.UNSETTLED)
+
+
+# -- Rev. 2008 counts only through matching printed text -----------------------------
+
+
+def test_the_2008_map_carries_only_numbers_whose_printed_text_matches() -> None:
+    old, new = catalog.load_any(revision=catalog.REV_2008), catalog.load()
+    m = revision_map.number_map(old, new)
+    for k, v in m.items():
+        if k in old.definition_boxes:
+            continue
+        assert old.get(k).text == new.get(v).text
+    left_out = [n for n in old.numbers if n not in m]
+    assert left_out and all(old.get(n).text != new.get(n).text for n in left_out)
+    assert "2.3" in left_out  # a comma added in 2024 is enough to leave it out
+    assert "1.1" in m and m["1.1"] == "1.1"
+    # The printed INCIDENT definition changed, so a 2008 set has no say on 4(a)(1).
+    assert "4(a)(1)" not in m
+
+
+def test_a_2008_set_votes_only_on_the_boxes_the_map_carries(stocked: list[Stocked]) -> None:
+    m = revision_map.number_map(catalog.load_any(revision=catalog.REV_2008), catalog.load())
+    assert "20.1" in m and "2.3" not in m  # the premise: 20.1 printed the same, 2.3 not
+    person = [s for s in stocked if s.answering_kind == "person"]
+    old = court_2008_served(tuple(b for b in PERSON if b not in ("20.1", "4(a)(1)")) + ("2.3",))
+    pool = person + [_stock(old, "person", revision="2008-01-01")] * 3
+    got = pattern.choose(pool, MV, "person")
+    # 20.1: three 2024 sets on, three 2008 sets off: the 2008 sets voted, and it is a tie.
+    # 2.3: checked on every 2008 set, but its text changed, so only the 2024 sets (off) speak.
+    # 4(a)(1): its printed definition changed, so only the 2024 sets (on) speak.
+    assert got == Hold(pattern.UNSETTLED, boxes=("20.1",))
+
+
+# -- a FILLED firm copy is read through the layout derived from it --------------------
+
+
+def _filled_with_label_value(blank: bytes) -> bytes:
+    """A filled copy whose city line holds text that is also a printed label."""
+    cat = catalog.load()
+    d = firm_blank.derive(blank, cat)
+    vals = {
+        **ATTORNEY,
+        "city": "STATE:",
+        "asking_party": "ALEX CLIENT",
+        "answering_party": "SAM DRIVER",
+        "set_number": "ONE",
+    }
+    return pf.fill(d.blank, disc001.spec(cat).with_blank(d.layout), vals, PERSON)
+
+
+def _filled_with_typed_note(blank: bytes) -> bytes:
+    """A filled copy with a note typed on its page (a viewer's add-text tool)."""
+    doc = pymupdf.open(stream=firm_served(PERSON, blank=blank), filetype="pdf")
+    doc[0].add_freetext_annot(pymupdf.Rect(400, 30, 560, 44), "Served by mail")
+    return bytes(doc.tobytes())
+
+
+@pytest.mark.parametrize("make", [_filled_with_label_value, _filled_with_typed_note])
+def test_a_filled_firm_copy_reads_its_boxes_and_caption(blank: bytes, make: object) -> None:
+    copy = make(blank)  # type: ignore[operator]
+    read = firm_blank.read_copy(copy, catalog.load())
+    assert read.on == frozenset(PERSON)
+    assert read.values["answering_party"] == "SAM DRIVER" and read.values["attorney_name"] == ATTORNEY["attorney_name"]
+
+
+# -- the printed revision, from the form's own pages -----------------------------------
+
+
+def _pages(texts: list[str]) -> bytes:
+    doc = pymupdf.open()
+    for t in texts:
+        page = doc.new_page()
+        for i, line in enumerate(t.split("\n")):
+            page.insert_text((40, 60 + 14 * i), line, fontsize=9)
+    return bytes(doc.tobytes())
+
+
+def test_the_revision_reads_without_a_space_after_the_comma() -> None:
+    form = [f"DISC-001\nPage {i} of 8\nDISC-001 [Rev. January 1,2008]" for i in range(1, 9)]
+    assert firm_blank.revision(_pages(form)) == catalog.REV_2008
+
+
+def test_a_footer_on_another_page_never_decides_the_revision() -> None:
+    form = [f"DISC-001\nPage {i} of 8\nDISC-001 [Rev. January 1, 2008]" for i in range(1, 9)]
+    pos = "PROOF OF SERVICE\nDISC-001 [Rev. January 1, 2007]"  # not a form page: no "Page n of 8"
+    assert firm_blank.revision(_pages([*form, pos])) == catalog.REV_2008
+    assert firm_blank.revision(_pages([pos])) is None
+
+
+# -- the caption ------------------------------------------------------------------------
+
+
+def test_the_attorney_block_comes_from_the_attorneys_own_copy(stocked: list[Stocked]) -> None:
+    got = caption.caption(stocked, _inputs(), "SAM DRIVER", "TWO")
+    assert isinstance(got, dict)
+    assert {k: got[k] for k in caption.ATTORNEY_ROLES if ATTORNEY[k]} == {k: v for k, v in ATTORNEY.items() if v}
+    assert got["short_title"] == "ALEX CLIENT v. SAM DRIVER" and got["asking_party"] == "ALEX CLIENT"
+    assert "date" not in got and "signature_name" not in got
+    assert caption.caption(stocked, _inputs(et_al=True), "SAM DRIVER", "TWO")["short_title"].endswith(", et al.")  # type: ignore[index]
+
+
+def test_a_caption_holds_when_no_copy_prints_the_attorney(stocked: list[Stocked]) -> None:
+    assert caption.caption(stocked, _inputs(attorney="Jordan Elsewhere"), "SAM DRIVER", "ONE") == Hold(
+        caption.MISSING_ATTORNEY, roles=("attorney_name",)
+    )
+
+
+def test_an_unchecked_county_or_case_number_holds_never_blank(stocked: list[Stocked]) -> None:
+    got = caption.caption(
+        stocked, _inputs(county=caption.Checked("EXAMPLE", False), case_number=None), "SAM DRIVER", "ONE"
+    )
+    assert got == Hold(caption.UNVERIFIED, roles=("county", "case_number"))
+
+
+# -- the set number -----------------------------------------------------------------------
+
+
+def test_no_earlier_set_is_set_one_in_the_firms_style(stocked: list[Stocked]) -> None:
+    got = set_count.count([], ("ALEX CLIENT",), "SAM DRIVER", stocked)
+    assert got == set_count.SetNumber(1, "ONE", 0)
+
+
+def test_an_earlier_set_to_this_party_makes_set_two(blank: bytes, stocked: list[Stocked]) -> None:
+    ours = firm_served(PERSON, asking="ALEX CLIENT", answering="SAM DRIVER", set_number="ONE", blank=blank)
+    other_party = firm_served(PERSON, asking="ALEX CLIENT", answering="LEE OTHER", set_number="ONE", blank=blank)
+    theirs = firm_served(PERSON, asking="SAM DRIVER", answering="ALEX CLIENT", set_number="ONE", blank=blank)
+    got = set_count.count([ours, other_party, theirs, b"not a pdf"], ("ALEX CLIENT",), "SAM DRIVER", stocked)
+    assert got == set_count.SetNumber(2, "TWO", 1)
+    # A 2008 set counts too, read through its own lines.
+    old = court_2008_served(("1.1",), asking="ALEX CLIENT", answering="SAM DRIVER", set_number="One")
+    assert set_count.count([old], ("ALEX CLIENT",), "SAM DRIVER", stocked) == set_count.SetNumber(2, "TWO", 1)
+
+
+def test_an_unreadable_form_or_a_gap_holds(blank: bytes, stocked: list[Stocked]) -> None:
+    flat = _pages([f"DISC-001\nPage {i} of 8\nDISC-001 [Rev. January 1, 2024]" for i in range(1, 9)])
+    assert set_count.count([flat], ("ALEX CLIENT",), "SAM DRIVER", stocked) == Hold(set_count.UNSURE)
+    three = firm_served(PERSON, asking="ALEX CLIENT", answering="SAM DRIVER", set_number="THREE", blank=blank)
+    assert set_count.count([three], ("ALEX CLIENT",), "SAM DRIVER", stocked) == Hold(
+        set_count.UNSURE, roles=("set_number",)
+    )
+
+
+def test_the_firms_style_is_its_sets_majority() -> None:
+    assert [set_count.style_of(t) for t in ("ONE", "One", "1", "first")] == ["upper", "title", "digit", None]
+    assert [set_count.written(2, s) for s in ("upper", "title", "digit")] == ["TWO", "Two", "2"]
+
+
+# -- the whole set: fill, gate, determinism, nothing of another matter -------------------
+
+
+def _matter(files: tuple[bytes, ...] = ()) -> propound.MatterInputs:
+    return propound.MatterInputs(MV, _inputs(), files)
+
+
+def _streams(data: bytes) -> bytes:
+    doc = pymupdf.open(stream=data, filetype="pdf")
+    out = b""
+    for x in range(1, doc.xref_length()):
+        out += doc.xref_object(x).encode("latin-1", "replace")
+        if doc.xref_is_stream(x):
+            out += doc.xref_stream(x) or b""
+    return out
+
+
+def test_each_line_is_filled_gated_and_named(stocked: list[Stocked]) -> None:
+    lines = [propound.PlanLine("SAM DRIVER", "person"), propound.PlanLine("ACME HAULING, INC.", "company")]
+    a, b = propound.fill_sets(lines, stocked, _matter())
+    assert isinstance(a, propound.Filled) and isinstance(b, propound.Filled)
+    assert a.name == "Form Interrogatories, Set One - SAM DRIVER.pdf" and a.boxes == PERSON
+    assert b.name == "Form Interrogatories, Set One - ACME HAULING, INC.pdf" and b.boxes == COMPANY
+    cat = catalog.load()
+    d = firm_blank.derive(propound.blank_copy(stocked, "Robin Q Sample").pdf, cat)  # type: ignore[union-attr]
+    spec = disc001.spec(cat).with_blank(d.layout)
+    read = form_gate.read_fields(a.pdf, d.layout)
+    assert read.on == frozenset(PERSON) and read.values["answering_party"] == "SAM DRIVER"
+    assert read.values["date"] == "" and read.values["signature_name"] == ""
+    assert form_gate.check(
+        a.pdf, spec, pf.Planned(d.layout.sha256, {k: v for k, v in read.values.items() if v}, a.boxes)
+    ).ok
+    assert propound.operator_made(a.pdf) and not propound.operator_made(stocked[0].pdf)
+
+
+def test_the_same_inputs_give_the_same_bytes(stocked: list[Stocked]) -> None:
+    line = [propound.PlanLine("SAM DRIVER", "person")]
+    (a,) = propound.fill_sets(line, stocked, _matter())
+    firm_blank._DERIVED.clear()  # a fresh derivation, as a new run makes
+    (b,) = propound.fill_sets(line, stocked, _matter())
+    assert isinstance(a, propound.Filled) and isinstance(b, propound.Filled) and a.pdf == b.pdf
+
+
+def test_no_value_of_a_stocked_matter_reaches_the_new_set(stocked: list[Stocked]) -> None:
+    (a,) = propound.fill_sets([propound.PlanLine("SAM DRIVER", "person")], stocked, _matter())
+    assert isinstance(a, propound.Filled)
+    body = _streams(a.pdf)
+    assert b"XX-100" in _streams(stocked[0].pdf)  # the falsifier: the stocked copy carries its case number
+    for v in [b"XX-100", b"XX-101", b"XX-102", b"PAT DRIVER", b"CLIENT v. DRIVER"]:
+        assert v not in body
+    lay = firm_blank.derive(a.pdf, catalog.load(), check=False).layout
+    assert form_gate.read_fields(a.pdf, lay).values["case_number"] == "XX-9999"  # this matter's own
+
+
+def test_a_hold_names_codes_and_boxes_never_a_value(stocked: list[Stocked]) -> None:
+    (h,) = propound.fill_sets([propound.PlanLine("SAM DRIVER", "person")], stocked[1:], _matter())
+    assert isinstance(h, Hold) and h.code == pattern.UNSETTLED
+    assert "SAM" not in h.why()
+    assert h.why().startswith("form_pattern_unsettled: box 2.1, box 2.2, box 2.3,") and h.why().endswith("box 3.7")
+
+
+# -- the stock tool --------------------------------------------------------------------
+
+
+def _stock_args(tmp: Path, pdf: bytes, *extra: str) -> list[str]:
+    src = tmp / "served.pdf"
+    src.write_bytes(pdf)
+    return [
+        "--form",
+        str(src),
+        "--attorney-name",
+        "Robin Q. Sample",
+        "--case-class",
+        MV,
+        "--answering-kind",
+        "person",
+        *extra,
+    ]
+
+
+def test_the_stock_tool_writes_exactly_the_root_writers_directory(
+    tmp_path: Path, stocked: list[Stocked], capsys: pytest.CaptureFixture[str]
+) -> None:
+    from jobs.library_setup import form_stock
+
+    out = tmp_path / "dir"
+    args = _stock_args(
+        tmp_path,
+        stocked[0].pdf,
+        "--file-id",
+        "LIB-1",
+        "--version",
+        "v1",
+        "--source-file-id",
+        "MAT-1",
+        "--out",
+        str(out),
+    )
+    assert form_stock.main(args) == 0
+    side = json.loads((out / form_stock.SIDECAR).read_text())
+    assert set(side) == set(form_stock.SIDECAR_KEYS)
+    assert side["revision"] == "2024-01-01" and side["answering_kind"] == "person" and side["form"] == "DISC-001"
+    assert (out / form_stock.COPY).read_bytes() == stocked[0].pdf
+    assert "XX-100" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "case,code",
+    [("operator", "operator_authored"), ("attorney", "form_attorney_mismatch"), ("flat", "form_revision_unknown"),
+     ("same_file", "library_file_is_matter_file")],
+)  # fmt: skip
+def test_the_stock_tool_refuses_and_writes_nothing(
+    tmp_path: Path, stocked: list[Stocked], case: str, code: str
+) -> None:
+    from jobs.library_setup import form_stock
+
+    pdf = stocked[0].pdf
+    if case == "operator":
+        (pdf,) = [f.pdf for f in propound.fill_sets([propound.PlanLine("SAM DRIVER", "person")], stocked, _matter())]  # type: ignore[union-attr]
+    if case == "flat":
+        pdf = _pages(["a letter, not the form"])
+    out = tmp_path / "dir"
+    ids = (
+        "--file-id",
+        "MAT-1" if case == "same_file" else "LIB-1",
+        "--version",
+        "v1",
+        "--source-file-id",
+        "MAT-1",
+        "--out",
+        str(out),
+    )
+    args = _stock_args(tmp_path, pdf, *ids)
+    if case == "attorney":
+        args[args.index("Robin Q. Sample")] = "Jordan Elsewhere"
+    assert form_stock.run(form_stock.parser().parse_args(args))["code"] == code
+    assert not out.exists()
+
+
+def test_a_library_of_2008_copies_only_never_fills() -> None:
+    """A Rev. 2008 copy is box evidence, never the blank a set is filled on: with
+    only 2008 copies stocked (enough of them to decide boxes), nothing is filled."""
+    old = court_2008_served(("1.1", "2.1", "4.1", "12.1", "20.1", "4(a)(1)"))
+    only_2008 = [_stock(old, "person", revision="2008-01-01")] * 4
+    (h,) = propound.fill_sets([propound.PlanLine("SAM DRIVER", "person")], only_2008, _matter())
+    assert h == Hold(propound.NO_CURRENT_COPY)
+    assert propound.blank_copy(only_2008, "Robin Q Sample") is None
+
+
+def test_the_court_2008_copy_is_pinned() -> None:
+    bc = forms_tool.build_catalog()
+    assert pf.sha256(bc.SOURCE_2008.read_bytes()) == bc.SOURCE_2008_SHA256
+    assert catalog.load_any(revision=catalog.REV_2008).sha256 == bc.SOURCE_2008_SHA256
+    with pytest.raises(catalog.CatalogueError):
+        catalog.load(revision=catalog.REV_2008)  # the answering lane and the filler never take it
+
+
+def test_the_2008_catalogue_equals_a_fresh_build_from_the_court_pdf() -> None:
+    bc = forms_tool.build_catalog()
+    committed = json.loads(bc.OUTPUT_2008.read_text(encoding="utf-8"))
+    assert committed == bc.build(bc.SOURCE_2008, boxes_only=True, output=bc.OUTPUT_2008)
+    cat = catalog.load_any(revision=catalog.REV_2008)
+    assert len(cat.numbers) == 88 and set(cat.definition_boxes) == {"4(a)(1)", "4(a)(2)"}
+    assert set(cat.blanks[cat.sha256].fields) == {"asking_party", "answering_party", "set_number"}
