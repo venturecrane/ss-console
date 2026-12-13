@@ -453,6 +453,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--litigation-data-from", default=None,
         help="a litigation job: the lane's data copied into the sitting's scratch (default ~/workrunner/litigation-data)",
     )  # fmt: skip
+    ap.add_argument(
+        "--batch-window-elapsed", default=None, metavar="all|STAGE,...",
+        help="stub: the batch rounds of these stages (the firm's names, or all) run out of window, so each step "
+        "asks their calls directly (the fallback-to-direct path)",
+    )  # fmt: skip
     ap.add_argument("--cap-usd", type=float, default=450.0)
     for flag in ("--matter", "--matter-number", "--client", "--birth-date", "--ask-file", "--chronology-file-id"):
         ap.add_argument(flag, default=None)
@@ -631,7 +636,7 @@ def run_with_worker(a: argparse.Namespace, seat: SeatCall) -> dict[str, Any]:
     if a.worker == "stub":
         from workrunner_adapters.stub_worker import Answers, StubWorker, stub_paths
 
-        answers = Answers(answers_home(a))
+        answers = Answers(answers_home(a), batch_window_elapsed=getattr(a, "batch_window_elapsed", None))
         with stub_paths(answers):
             line = run(a, seat, lambda: StubWorker(answers))
         line["stub"] = answers.report()
