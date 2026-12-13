@@ -203,9 +203,11 @@ def folder_for(s: Sitting, unit: dict[str, Any]) -> str:
 
 
 def runner_for(
-    s: Sitting, unit: dict[str, Any], worker: Worker, tools: chron_records.PdfTools, ask: str
-) -> tuple[Runner, store.Store, int]:
-    """Each client's runner, its store and its runner job (submitted once, under the seat job and the client)."""
+    s: Sitting, unit: dict[str, Any], worker: Worker, tools: chron_records.PdfTools, ask: str,
+    pause: float | None = None,
+) -> tuple[Runner, store.Store, int]:  # fmt: skip
+    """Each client's runner, its store and its runner job (submitted once, under the seat job and the client).
+    ``pause``: the sitting's pause point; no batch round is waited on past it (direct_model ``deadline``)."""
     name = str(unit["unit"])
     state = s.state_dir(name)
     ports = standin_ports(state / "standins.db", clock=SystemClock())
@@ -214,8 +216,9 @@ def runner_for(
     # seat's chronology reads it (seat_chron ``chron_facts``' ``levers``).
     levers = s.facts.get("levers") or {}
     direct, route = direct_model.for_workspace(
-        state, list(levers.get("batch_stages") or []), chron_route=str(levers.get("chron_route") or "direct")
-    )
+        state, list(levers.get("batch_stages") or []), chron_route=str(levers.get("chron_route") or "direct"),
+        deadline=pause, on_wait=s.waiting,
+    )  # fmt: skip
     if direct is not None:
         ports.model = direct
     ports.doorway = ChronDoorway(
@@ -338,7 +341,7 @@ def drive_unit(
     the job driven again at once: it never waits for SMD (2026-12-08, the Captain's standing rule)."""
     for turn in (1, 2):
         s.gate = None  # each client's job is checked against the seat before it files, with every page so far
-        runner, st, job_id = runner_for(s, unit, worker, tools, ask)
+        runner, st, job_id = runner_for(s, unit, worker, tools, ask, pause)
         runner.start()
         try:
             sitting.drive(s, runner, st, job_id, pause)

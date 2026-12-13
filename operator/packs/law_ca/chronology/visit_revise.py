@@ -122,16 +122,16 @@ def inserted(entry: EP.Parts, kept: list[Kept], hd: FW.Headings) -> EP.Parts:
 Missed = tuple[str, dict[tuple[str, int], list[str]]]
 
 
-def revise_entry(runs: Runs, vid: str, rows: list[Row], entry: EP.Parts, hd: FW.Headings, packets: list[Any], missed: Missed | None = None) -> tuple[EP.Parts, dict[str, int], list[tuple[str, int]]]:  # fmt: skip
-    """One entry's chunks run, its additions judged, the kept ones inserted; the entry, its counts and the pages
-    its inserted additions cite. ``missed``: the bar's repair (its key prefix, and each page's facts two readers
-    found the entry lacks): only the chunks showing such a page run, under brief ``revise_bar``, given the facts
-    as ``missed.txt``; code judges every addition exactly as it judges the reviser's."""
-    counts = dict.fromkeys(COUNTS, 0)
-    keep: list[Kept] = []
+def _brief(runs: Runs, missed: Missed | None) -> str:
+    return common.brief("revise_bar" if missed is not None else "revise", runs.version)
+
+
+def entry_runs(runs: Runs, vid: str, rows: list[Row], entry: EP.Parts, packets: list[Any], missed: Missed | None = None) -> list[tuple[str, list[Any], PK.AnyChunk]]:  # fmt: skip
+    """(key, inputs, chunk) of every run one entry's revision makes, in order: every chunk of the visit, or for the
+    bar's repair only the chunks showing a missed page. Each run's inputs depend only on the entry as it was given,
+    so the whole list is known before the first run answers (the firm's batch asks it at once)."""
     prefix, facts = missed if missed is not None else ("revise", {})
-    brief = common.brief("revise_bar" if missed is not None else "revise", runs.version)
-    headings = {h for s in entry.sections if (h := hd.canon_heading(s.heading)) is not None}
+    out = []
     for name, chunk in fact_chunks(packets):
         shown = chunk.page_texts()
         mine = [f"{file} p.{p}: {fact}" for (file, p), fs in facts.items() if (file, p) in shown for fact in fs]
@@ -141,9 +141,38 @@ def revise_entry(runs: Runs, vid: str, rows: list[Row], entry: EP.Parts, hd: FW.
                  runs.text_input("pages.txt", chunk.text)]  # fmt: skip
         if mine:
             reads.append(runs.text_input("missed.txt", "\n".join(mine) + "\n"))
-        got_all = runs.run(f"{prefix}:{vid}:{name}", brief, reads, ANSWER, common.VISIT_WRITE_CEILING_MICROS,
-                           valid=_valid, proposes=True)  # fmt: skip
+        out.append((f"{prefix}:{vid}:{name}", reads, chunk))
+    return out
+
+
+def prefetch(runs: Runs, todo: list[tuple[str, list[Row], EP.Parts, list[Any]]], missed: dict[str, Missed] | None = None) -> None:  # fmt: skip
+    """The firm's half-price batch, when it batches revision (``revise``): every run of every entry in ``todo``
+    ((vid, rows, entry, packets)) asked at once; ``revise_entry`` then replays each. ``missed``: the bar's repair,
+    by visit."""
+    if not runs.batches("revise"):
+        return
+    asks = []
+    for vid, rows, entry, packets in todo:
+        m = missed.get(vid) if missed is not None else None
+        brief = _brief(runs, m)
+        for key, reads, _chunk in entry_runs(runs, vid, rows, entry, packets, m):
+            asks += runs.asked(key, brief, reads, ANSWER)
+    runs.prefetch(asks)
+
+
+def revise_entry(runs: Runs, vid: str, rows: list[Row], entry: EP.Parts, hd: FW.Headings, packets: list[Any], missed: Missed | None = None) -> tuple[EP.Parts, dict[str, int], list[tuple[str, int]]]:  # fmt: skip
+    """One entry's chunks run, its additions judged, the kept ones inserted; the entry, its counts and the pages
+    its inserted additions cite. ``missed``: the bar's repair (its key prefix, and each page's facts two readers
+    found the entry lacks): only the chunks showing such a page run, under brief ``revise_bar``, given the facts
+    as ``missed.txt``; code judges every addition exactly as it judges the reviser's."""
+    counts = dict.fromkeys(COUNTS, 0)
+    keep: list[Kept] = []
+    brief = _brief(runs, missed)
+    headings = {h for s in entry.sections if (h := hd.canon_heading(s.heading)) is not None}
+    for key, reads, chunk in entry_runs(runs, vid, rows, entry, packets, missed):
+        got_all = runs.run(key, brief, reads, ANSWER, common.VISIT_WRITE_CEILING_MICROS, valid=_valid, proposes=True)
         counts["empty"] += got_all is None
+        shown = chunk.page_texts()
         for raw in got_all or []:
             counts["proposed"] += 1
             why, got = judged(raw, shown, headings, hd, chunk.resolve)
@@ -176,6 +205,8 @@ def revise_step(ctx: Ctx) -> Outcome:
     parts = EP.of_result(written, hd, EP.names_of(cut["visits"]))
     final, counts, added = dict(written["entry_texts"]), {}, {}
     try:
+        todo = [vid for vid in written["entry_texts"] if rows_of.get(vid)]
+        prefetch(runs, [(vid, rows_of[vid], parts[vid], packets[vid]) for vid in todo])
         for vid in written["entry_texts"]:
             if not rows_of.get(vid):
                 continue  # a prose entry: copy B revised only entries written from rows

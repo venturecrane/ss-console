@@ -143,6 +143,13 @@ class Sitting:
         """The seat's stage note with the job's cost so far: never blocks (an answer refused is logged)."""
         self.seat(f"{self.lane}_progress", {"job": self.job_id, "marker": marker, "cents": self.cents()})
 
+    def waiting(self, waited_s: float) -> None:
+        """A batch round being waited on, declared as the job's progress (direct_model ``on_wait``): the last
+        marker and the minutes waited, so each note is new to the seat and the watchers that read progress see
+        a job waiting, never a silent one. The marker the sitting ends on is untouched."""
+        base = (self.last_marker or "start")[:44]
+        self.note(as_marker(f"{base}_batch_wait_{int(waited_s // 60)}m"))
+
 
 def results_of(s: Sitting, unit: str) -> dict[str, Any]:
     """The settled step results of one runner job of the sitting, by step (the newest generation's)."""
