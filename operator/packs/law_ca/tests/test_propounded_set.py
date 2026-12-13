@@ -85,10 +85,11 @@ def test_propound_discovery_naming_no_set_means_all_three_and_code_tells_the_dra
 
 
 def test_a_named_set_is_the_only_set_and_form_interrogatories_alone_make_no_word_set() -> None:
-    assert propounded.read("Please serve SROGs on Dana Roe").sets == (propounded.SROGS,)
-    assert propounded.read("RFAs and document requests to Roe").sets == (propounded.RFAS, propounded.RFPS)
-    both = propounded.read("form interrogatories and special interrogatories")
-    assert both.sets == (propounded.SROGS, propounded.FROGS) and both.word_sets == (propounded.SROGS,)
+    # A job with no order (the stand-in here plans nothing) reads its named sets by the one grammar.
+    assert propounded._legacy_sets("Please serve SROGs on Dana Roe")[0] == (propounded.SROGS,)
+    assert propounded._legacy_sets("RFAs and document requests to Roe")[0] == (propounded.RFAS, propounded.RFPS)
+    both = propounded._legacy_sets("form interrogatories and special interrogatories")[0]
+    assert both == (propounded.SROGS, propounded.FROGS)
     assert "make no document" in _brief("Form interrogatories to Dana Roe, please.")
 
 

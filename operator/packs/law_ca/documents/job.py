@@ -110,7 +110,8 @@ GENERAL_CODES = (
 
 DraftBrief = Callable[..., str]
 CheckBrief = Callable[..., str]
-#: (ask, answers, listed, documents, read) -> code's own findings on a first draft's documents
+#: (ask, answers, [the order's lines, for a planned kind,] listed, documents, read) -> code's own findings on a
+#: first draft's documents
 CodeCheck = Callable[..., list[dict[str, Any]]]
 
 
@@ -389,6 +390,11 @@ class Job:
         which code fills (forms_step.py); [] for a kind that plans nothing or a job with no order."""
         return planned.word_lines(planned.of(ctx)) if self.spec.planned else []
 
+    def _decided(self, ctx: Ctx) -> dict[str, Any]:
+        """The order's lines, the court's form among them, for what the drafter is told and code's own check (the
+        one home of which sets each party gets: documents/sets_decided.py); nothing for a kind that plans nothing."""
+        return {"plan": planned.of(ctx)} if self.spec.planned else {}
+
     def _reads(self, ctx: Ctx, prep: dict[str, Any] | None) -> list[Any]:
         """What every draft run reads: the kind's own (Spec.reads), else the library and the prepared set."""
         return self.spec.reads(ctx) if self.spec.reads is not None else [*_inputs(ctx), *prepared.reads(prep or {})]
@@ -471,7 +477,7 @@ class Job:
             )
         named = {"examples": _example_names(ctx, self.spec)}
         brief = self.spec.draft_brief(
-            ask=ctx.inputs()["ask"], answers=self._answers(ctx), findings=findings or [], **named
+            ask=ctx.inputs()["ask"], answers=self._answers(ctx), findings=findings or [], **named, **self._decided(ctx)
         ) + planned.brief(self._plan(ctx))
         second = ctx.second_note()  # the second agent's note, while its clearance is the step's newest
         brief = with_voice(
@@ -630,7 +636,7 @@ class Job:
                 ctx, _listed(drafted["result"]), drafted["documents"], partial(_readable, ctx)
             )
         if self.spec.code_check is not None:
-            said = (ctx.inputs()["ask"], self._answers(ctx))
+            said = (ctx.inputs()["ask"], self._answers(ctx), *self._decided(ctx).values())
             found += self.spec.code_check(
                 *said, _listed(drafted["result"]), drafted["documents"], lambda d: _readable(ctx, d)
             )

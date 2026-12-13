@@ -60,13 +60,16 @@ class _Ctx:
         return False
 
 
-def test_every_stop_the_forms_can_end_on_is_declared_and_the_kind_is_version_5() -> None:
+def test_every_stop_the_forms_can_end_on_is_declared_and_the_kind_is_version_6() -> None:
     raw = tomllib.loads((KIND / "kind.toml").read_text(encoding="utf-8"))
     assert set(forms_step.STOPS) <= set(raw["stops"]), sorted(set(forms_step.STOPS) - set(raw["stops"]))
-    assert raw["version"] == 5 and raw["resumes_from"] == [1, 2, 3, 4]
+    assert raw["version"] == 6 and raw["resumes_from"] == [1, 2, 3, 4, 5]
     assert raw["questions"][forms_step.NEEDED]["answer"] == "library"
-    assert "form_interrogatories" in raw["questions"]["set_unclear"]["choices"]
+    # The one question takes the firm's reply in its own words ("Jane Doe", "both"), never a pick from a list.
+    assert raw["questions"]["set_unclear"]["answer"] == "text" and "choices" not in raw["questions"]["set_unclear"]
     assert "does not prepare" not in raw["questions"]["set_unclear"]["text"]
+    assert planned.STILL_UNCLEAR in raw["stops"] and "order_sets_differ" not in raw["stops"]
+    assert not next(s for s in raw["step"] if s["id"] == "order_index").get("asks")  # the index asks nothing
     steps = [s["id"] for s in raw["step"]]
     assert steps.index("order") < steps.index("forms") < steps.index("draft")
     assert forms_step.NEEDED in next(s for s in raw["step"] if s["id"] == "forms")["asks"]
@@ -235,3 +238,55 @@ def test_a_version_4_job_past_order_resumes_on_version_5_at_its_cursor(tmp_path:
     assert versions.incompatibility(st.conn, 1, 1, 4, decl) is None
     # A job saved on version 5 that somehow lacks the step is still refused: ``since`` excuses older jobs only.
     assert "never ran" in str(versions._unrun_before_cursor(st.conn, 1, decl, 5))
+
+
+# -- a reply that also names a set the delivery never filed (design of #4611, section 5) ------------------------
+
+WORD_ONLY = {"Special Interrogatories - DOE.docx": {"delivery": "j1", "role": "draft"},
+             "RFA - DOE.docx": {"delivery": "j1", "role": "draft"}}  # fmt: skip
+WITH_FORM = {**WORD_ONLY, "Form Interrogatories - DOE.pdf": {"delivery": "j1", "role": "form"}}
+
+
+@pytest.mark.parametrize(
+    ("ask", "word_only", "with_form"),
+    [
+        ("Fix RFA 5 and add FROGs.", forms_step.REVISE_ASKS_NEW, forms_step.REVISE_BY_HAND),
+        ("Fix RFA 5 and add F-ROGs.", forms_step.REVISE_ASKS_NEW, forms_step.REVISE_BY_HAND),
+        ("Fix RFA 5; also the form interrogs.", forms_step.REVISE_ASKS_NEW, forms_step.REVISE_BY_HAND),
+        # Not built from: a Word set the delivery never filed, by its abbreviation, beside a change to one it did.
+        ("Shorten RFA 2 and add RFPs to Doe.", forms_step.REVISE_ASKS_NEW, forms_step.REVISE_ASKS_NEW),
+        ("In the SROGs, fix number 4.", None, None),
+    ],
+)
+def test_revise_stop_reads_every_spelling_and_stops_a_mixed_reply(
+    ask: str, word_only: str | None, with_form: str | None
+) -> None:
+    for deliveries, want in ((WORD_ONLY, word_only), (WITH_FORM, with_form)):
+        got = forms_step.revise_stop(_Ctx(ask, revise=True), deliveries)  # type: ignore[arg-type]
+        assert (got.stop_code if isinstance(got, NeedHelp) else None) == want, (ask, sorted(deliveries))
+
+
+def test_a_delivery_whose_file_names_name_no_set_is_never_held_as_a_new_set() -> None:
+    unnamed = {"Set 1 - DOE.docx": {"delivery": "j1", "role": "draft"}}
+    assert forms_step.revise_stop(_Ctx("Fix request 5 and add RFAs.", revise=True), unnamed) is None  # type: ignore[arg-type]
+
+
+def test_a_form_line_holds_or_drops_by_its_own_source() -> None:
+    """The firm's words or answer asked for this form: a fill that fails holds. The usual sets brought it in:
+    dropped with the note line, the Word sets go on. FALSIFIER: read one flag for the whole order and the two
+    lines below end alike."""
+    parties = [{"id": "p1", "name_as_printed": "SAM DRIVER", "role": None},
+               {"id": "p2", "name_as_printed": "ACME HAULING, INC.", "role": None}]  # fmt: skip
+    lines = [{"n": 1, "to_party": "p1", "set_type": propounded.RFAS, "source": "named"},
+             {"n": 2, "to_party": "p1", "set_type": propounded.FROGS, "source": "default"},
+             {"n": 3, "to_party": "p2", "set_type": propounded.FROGS, "source": "named"}]  # fmt: skip
+    made = {"ending": "planned", "parties": parties, "lines": lines}
+    held = {"lines": [{"n": 2, "hold": "form_pattern_unsettled"}, {"n": 3, "hold": "form_pattern_unsettled"}]}
+    ctx = _Ctx("x", {planned.ORDER: made, planned.INDEX: {}, "library": {}},
+               reads={"library": {"forms_ready": True}, forms_step.TARGET: held})  # fmt: skip
+    got = forms_step.step(ctx)  # type: ignore[arg-type]
+    assert isinstance(got, NeedHelp) and got.stop_code == "form_pattern_unsettled" and "line 3" in got.tried
+    made["lines"] = lines[:2]
+    got = forms_step.step(ctx)  # type: ignore[arg-type]
+    assert isinstance(got, Done) and got.result["documents"] == []
+    assert [n["code"] for n in got.result["notes"]] == [forms_step.NOT_PREPARED_FOR]

@@ -41,7 +41,9 @@ RECORDS = {
 }
 
 
-def _read(**more: Any) -> dict[str, Any]:
+def _read(
+    sets_quote: str = "special interrogatories and requests for admission to each defendant", **more: Any
+) -> dict[str, Any]:
     """The planner's read of the invented papers: three defendants, one dismissed, Alpha the driver."""
     cite = {"file_id": "c-1", "page": 1}
     alpha_role = {"value": "driver", "file_id": "c-1", "page": 2, "quote": "ALPHA EXAMPLE CORP was the driver"}
@@ -70,7 +72,28 @@ def _read(**more: Any) -> dict[str, Any]:
         "unsure": [],
     }
     got.update(more)
-    return got
+    return v4(got, sets_quote)
+
+
+def v4(got: dict[str, Any], quote: str) -> dict[str, Any]:
+    """The read in the v4 shape (records_contract.order ``read_of``): each set type the scope plans, asked for its
+    parties with the request's own words that name it (the one decision checks them: documents/sets_decided.py);
+    the form's own per-party read where the read gave one."""
+    scope = dict(got["scope"])
+    form = got.pop("form_interrogatories", None)
+    sets = []
+    for set_type in scope.pop("set_types"):
+        entry = {
+            "set_type": set_type,
+            "for": scope["parties"],
+            "for_quote": quote,
+            "not_for": None,
+            "not_for_quote": None,
+        }
+        if set_type == "form_interrogatories" and isinstance(form, dict):
+            entry.update({k: form.get(k) or None for k in ("for", "for_quote", "not_for", "not_for_quote")})
+        sets.append(entry)
+    return {**got, "scope": scope, "sets": sets, "general": None, "answer_mode": None}
 
 
 #: The agent program: the planner's pick and read, the drafter (one Word file per line of the plan it is told,
@@ -294,7 +317,7 @@ def test_form_interrogatories_with_none_of_the_firms_served_sets_ask_for_one_onc
     scope = {"parties": "all", "set_types": ["form_interrogatories"], "quote": "to each defendant still in the action",
              "stated_count": None}  # fmt: skip
     form = {"for": "all", "for_quote": "FROGs to each defendant", "not_for": [], "not_for_quote": None}
-    read = _read(scope=scope, form_interrogatories=form)
+    read = _read(scope=scope, form_interrogatories=form, sets_quote="FROGs to each defendant")
     seat = PlannedSeat(ask=ask)
     assert _run(tmp_path, seat, read) == "asked_firm:form_example_needed"
     decl = Registry([seat_job.PACK_KINDS]).get("discovery_set").decl  # type: ignore[union-attr]

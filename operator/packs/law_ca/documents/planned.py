@@ -7,15 +7,18 @@ that named several parties, or none by name, was finished by hand (two requests 
 The steps, declared in the kind's kind.toml before ``draft``:
 
 - ``order_index`` (code, unpaid): the planner's index (work_order ``index_step``): the matter's listing, its
-  party records and the request's own words, and the sets code reads from them: the sets the request names,
-  form interrogatories among them (2026-12-13), or, when it names none, the default sets
-  (propounded.default_sets: the form beside the three only where the library step found the firm's own
-  served form sets). A request code reads no set from asks the kind's one fixed question, ``set_unclear``.
+  party records and the request's own words, and what a request naming no set means for this job
+  (``default_sets``: the form beside the three only where the library step found the firm's own served form
+  sets). It decides nothing about sets and asks nothing (design of #4611, section 3).
 - ``order`` (agent): the planner's read (work_order ``read``), checked by code (records_contract.order). An
   order code holds (``order.HELD``) drafts nothing and asks the firm nothing: the seat driver ends it
   ``needs_smd:<code>`` (workrunner_adapters/seat_order.py). Who the parties are is never a question to the
-  firm. The order's set types must be the sets code reads from the request (documents/propounded.py ``read``,
-  which the drafter is told), else it holds ``order_sets_differ``: the two never disagree in one draft.
+  firm. Which sets each party gets is decided here, once, by documents/sets_decided.py from the planner's
+  declared read and code's own readers; the order's lines, each with its ``source``, are then the only home
+  of that decision: the drafter's brief, code's checks, the forms step and the note all read them. A request
+  the decision cannot settle asks the kind's one question, ``set_unclear``, once; an answer that still does not
+  settle it is the declared hold ``set_still_unclear``. A planned party left with no line is listed as not
+  covered (``not_requested``), so the reply never names a party that got nothing.
 
 A revision skips both: the delivered documents already name their parties (documents/revise/flow.py).
 
@@ -36,55 +39,47 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.chronology import common
-from packs.law_ca.documents import propounded
+from packs.law_ca.documents import propounded, sets_decided
 from packs.law_ca.work_order import job as work_order
-from records_contract import order
+from records_contract import matters, order
 from workrunner.api import Ask, Ctx, Done, NeedHelp, Outcome
 
 INDEX, ORDER = "order_index", "order"
-#: The order's set types are not the sets code read from the request: held, nothing drafted (kind.toml).
-SETS_DIFFER = "order_sets_differ"
 #: A draft that left a line of the plan without its document, or made one for no line: held after one revision.
 NOT_FOLLOWED = "plan_not_followed"
+#: The kind's one question when the decision cannot settle which sets, or for whom (kind.toml
+#: ``[questions.set_unclear]``), asked at most once per job, before any draft.
+NO_SET = "set_unclear"
+#: The firm's answer to that question still does not settle it: held for SMD, never guessed, never asked again.
+STILL_UNCLEAR = "set_still_unclear"
 #: Every stop of the plan that waits on SMD and never on the firm.
-NEEDS_SMD = (*order.HELD, SETS_DIFFER)
+NEEDS_SMD = (*order.HELD, STILL_UNCLEAR)
 #: Characters a file name in the firm's system never carries.
 _UNSAFE = re.compile(r'[\\/:*?"<>|\x00-\x1f]+')
 MAX_NAME = 180
+SKIPPED = {"skipped": "revision"}
+#: The index result's record of what a request that names no set means for this job.
+DEFAULT_KEY = "default_sets"
+#: The order's record that the usual sets went out and the library was not ready for the form, which the
+#: firm never mentioned: the note says the form was not prepared and why (documents/forms_step.py).
+FORM_SKIPPED_KEY = "form_not_prepared"
 
 
 @dataclass(frozen=True)
 class Line:
-    """One line of the order: its number, the set it makes, the party as the papers print it, and its role."""
+    """One line of the order: its number, the set it makes, the party as the papers print it, its role, and why
+    it is on the order (sets_decided ``NAMED``/``GENERAL``/``DEFAULT``/``ANSWER``; None on an order made before
+    lines carried it)."""
 
     n: int
     set_type: str
     party: str
     role: str | None
+    source: str | None = None
 
 
 def _revising(ctx: Ctx) -> bool:
     return ctx.inputs().get("revise") is True
-
-
-SKIPPED = {"skipped": "revision"}
-
-
-#: The kind's one fixed question when the request names no set the planner can plan (form interrogatories only):
-#: asked exactly as the drafter asked it before the plan (kind.toml ``[questions.set_unclear]``), never held.
-NO_SET = "set_unclear"
-
-
-#: The index result's record of the sets code read from the request and the firm's answer.
-SETS_KEY = "sets"
-#: The index result's record of what a request that names no set means for this job (the planner is told it).
-DEFAULT_KEY = "default_sets"
-#: The index result's record that the request named no set and the library was not ready for the form, so the
-#: form was not prepared (the note says so: documents/forms_step.py).
-FORM_SKIPPED_KEY = "form_not_prepared"
-#: The index result's record that the firm's own words named form interrogatories: only then does a form that
-#: cannot be filled hold the job; a form the default sets brought in is dropped with a note line instead.
-FORM_NAMED_KEY = "form_named"
 
 
 def forms_ready(ctx: Ctx) -> bool:
@@ -98,135 +93,42 @@ def forms_ready(ctx: Ctx) -> bool:
 
 
 def index_step(ctx: Ctx) -> Outcome:
-    """The planner's index; a revision plans nothing. A request that names no set this kind makes (form
-    interrogatories only) asks the kind's fixed question before anything is read or paid for. Once the firm
-    has answered it, the sets are read from the request's words and the answer together (propounded.words,
-    the drafter's own reading), the planner reads the answer with the request, and the sets read are kept
-    for the order step's comparison."""
+    """The planner's index; a revision plans nothing. Nothing about sets is decided or asked here: it records
+    what a request naming no set means for this job. The step declares no question (kind.toml): an answer a job of
+    an earlier version had is read by the order step, beside the request (work_order ``with_answer``)."""
     if _revising(ctx):
         return Done(dict(SKIPPED))
-    answer = ctx.answer(NO_SET)
-    ready = forms_ready(ctx)
-    asked = propounded.answered(str(ctx.inputs().get("ask") or ""), answer, ready)
-    if not asked.sets:
-        return Ask(NO_SET)
-    got = work_order.index_step(ctx, answer=answer)
+    got = work_order.index_step(ctx)
     if isinstance(got, Done) and isinstance(got.result, dict):
-        kept = {SETS_KEY: list(asked.sets), DEFAULT_KEY: list(propounded.default_sets(ready))}
-        return Done({**got.result, **kept, FORM_SKIPPED_KEY: asked.form_skipped, FORM_NAMED_KEY: asked.form})
+        return Done({**got.result, DEFAULT_KEY: list(propounded.default_sets(forms_ready(ctx)))})
     return got
 
 
-def _asked_sets(ctx: Ctx) -> set[str]:
-    """The sets the index read (request and answer); a job indexed before it kept them reads the request."""
+def _index(ctx: Ctx) -> dict[str, Any]:
     try:
-        kept = ctx.result_of(INDEX)
-    except KeyError:
-        kept = None
-    if isinstance(kept, dict) and isinstance(kept.get(SETS_KEY), list):
-        return {str(s) for s in kept[SETS_KEY]}
-    return set(propounded.read(propounded.words(str(ctx.inputs().get("ask") or ""), {})).sets)
+        index = ctx.result_of(INDEX)
+    except Exception:  # noqa: BLE001 - no index result (a stand-in): the request alone
+        index = {}
+    return index if isinstance(index, dict) else {}
 
 
-#: The order result's record of whether the firm itself asked for the form (its request mentioned it and the
-#: planner's checked read wants it, or its answer to the fixed question named it): a form that cannot be filled
-#: then holds the job; a form the default sets brought in is dropped with a note line (forms_step.py).
-FORM_ASKED_KEY = "form_asked"
-
-
-def _flat(text: Any) -> str:
-    return " ".join(str(text or "").split()).casefold()
-
-
-def _quoted(quote: Any, request: str) -> bool:
-    """Words the read quotes from the request: in it as written (spacing and case aside) and mentioning the form."""
-    return bool(_flat(quote)) and _flat(quote) in _flat(request) and propounded.read(str(quote)).form
-
-
-def _covers(value: Any, name: str) -> bool:
-    return value == "all" or (
-        isinstance(value, list) and any(isinstance(v, str) and order.same(name, v) for v in value)
-    )
-
-
-def form_wanted(read: Any, parties: list[dict[str, Any]], request: str) -> dict[str, bool] | None:
-    """Per planned party, whether the form is wanted, from the planner's declared read of a request that mentions
-    the form (``form_interrogatories``: ``for`` and ``not_for``, each "all" or names, each with the request's own
-    words that mention the form), checked by code: a list must carry its quote, in the request and mentioning the
-    form; each party must be in exactly one list. None when the read is missing, unquoted or leaves a party in
-    neither or both: the firm is asked (``set_unclear``), never guessed for. Code reads no "no" from verbs."""
-    if not isinstance(read, dict):
-        return None
-    for key, quote in (("for", "for_quote"), ("not_for", "not_for_quote")):
-        value = read.get(key)
-        if value not in (None, [], "all") and not isinstance(value, list):
-            return None
-        if value not in (None, []) and not _quoted(read.get(quote), request):
-            return None
-    out: dict[str, bool] = {}
-    for p in parties:
-        wanted, refused = (
-            _covers(read.get("for"), p["name_as_printed"]),
-            _covers(read.get("not_for"), p["name_as_printed"]),
-        )
-        if wanted == refused:
-            return None
-        out[str(p["id"])] = wanted
-    return out
-
-
-def _rebuilt(made: dict[str, Any], word: tuple[str, ...], wanted: dict[str, bool]) -> list[dict[str, Any]]:
-    """The order's lines, one per party and set, by code: the Word sets, then the form where it is wanted."""
-    head = (made.get("lines") or [{}])[0]
-    out: list[dict[str, Any]] = []
-    for p in made.get("parties") or []:
-        for set_type in (*word, *((propounded.FROGS,) if wanted.get(str(p["id"])) else ())):
-            out.append({"n": len(out) + 1, "kind": head.get("kind"), "matter": head.get("matter"),
-                        "to_party": p["id"], "set_type": set_type})  # fmt: skip
-    return out
-
-
-def _differ(planned: set[str], asked: set[str]) -> NeedHelp:
-    said = f"{SETS_DIFFER}: the order plans {sorted(planned)}, the request reads as {sorted(asked)}"
-    return NeedHelp(SETS_DIFFER, tried=said[:300])
-
-
-#: A request whose form decision two answers to the fixed question still do not settle: held, never guessed.
-STILL_UNCLEAR = "set_still_unclear"
-#: The order step's own record of how many times it asked the fixed question.
-ASKED_KEY = "unclear_asked"
-#: The most times the order step asks the fixed question before it holds.
-MAX_ASKS = 2
-
-
-def _asked_before(ctx: Ctx) -> int:
-    try:
-        kept = ctx.saved()
-    except Exception:  # noqa: BLE001 - a Ctx with no checkpoint: never asked
-        return 0
-    return int(kept.get(ASKED_KEY) or 0) if isinstance(kept, dict) else 0
-
-
-def _unclear(ctx: Ctx, made: dict[str, Any], asked: int) -> Outcome:
-    """The fixed question, once and once more; a third unsettled read is a declared hold, never a guess."""
-    if asked >= MAX_ASKS:
-        return NeedHelp(STILL_UNCLEAR, tried=f"{asked} answers to set_unclear left the sets unsettled")
-    ctx.save({**made, ASKED_KEY: asked + 1})
-    return Ask(NO_SET)
+def _request(ctx: Ctx, index: dict[str, Any]) -> str:
+    """The firm's request as the planner read it (the index's, any answer an earlier version set beside it cut
+    off); a stand-in index without it reads the request's own new words."""
+    kept = str(index.get("request") or "")
+    if kept:
+        return kept.split(work_order.ANSWER_HEAD)[0].strip()
+    given = ctx.inputs()
+    return f"{given.get('subject') or ''}\n{matters.new_text(str(given.get('ask') or ''))}".strip()
 
 
 def order_step(ctx: Ctx, kind: str) -> Outcome:
-    """The planner's read and code's checks; a held order drafts nothing; a revision plans nothing.
-
-    The Word sets are code's read (named, or the default three), checked against the planner's (else held
-    ``order_sets_differ``). The form: a request that does not mention it gets the default rule (beside the three
-    only when the library is ready); a request that mentions it gets the planner's quoted per-party read, checked
-    by code (``form_wanted``), and the fixed question when that read is not clear; the firm's answer to that
-    question decides both. The lines are then rebuilt by code, one per party and set."""
+    """The planner's read, code's checks and the one decision of which sets each party gets; a held order drafts
+    nothing; a revision plans nothing. Not settled: the one question, or, once the firm has answered it, the
+    declared hold ``set_still_unclear``."""
     if _revising(ctx):
         return Done(dict(SKIPPED))
     answer = ctx.answer(NO_SET)
-    asked_before = _asked_before(ctx)
     try:
         got = work_order.read(ctx, kind, INDEX, answer=answer)
     except common.BriefTooNew as exc:
@@ -234,61 +136,32 @@ def order_step(ctx: Ctx, kind: str) -> Outcome:
     if not isinstance(got, Done):
         return got
     made = dict(got.result)
-    try:
-        index = ctx.result_of(INDEX)
-    except Exception:  # noqa: BLE001 - no index result (a stand-in): the request alone
-        index = {}
-    index = index if isinstance(index, dict) else {}
+    index = _index(ctx)
     ready = propounded.FROGS in (index.get(DEFAULT_KEY) or [])
-    ask = str(ctx.inputs().get("ask") or "")
-    # One meaning for the firm's words, in its request and in its answer to the fixed question alike: code reads
-    # the sets each NAMES and whether each MENTIONS the form; whether a mentioned form is wanted, and for whom, is
-    # the planner's quoted read of both, checked by code (``form_wanted``). Mention is never choice.
-    request = str(index.get("request") or ask)
-    text = (
-        f"{request}\n\n{work_order.ANSWER_HEAD}\n{answer}"
-        if answer and work_order.ANSWER_HEAD not in request
-        else request
-    )
-    asked = propounded.read(propounded.words(ask, {}), ready)
-    said = propounded.read(str(answer or ""))
-    planned = {ln["set_type"] for ln in made.get("lines") or []}
-    parties = list(made.get("parties") or [])
-    mentioned = asked.form or said.form
-    if not mentioned:  # no mention anywhere: the default rule, the planner's sets checked whole
-        expected = (
-            set(said.sets)
-            if said.named
-            else (set(index[SETS_KEY]) if isinstance(index.get(SETS_KEY), list) else set(asked.sets))
-        )
-        if planned != expected:
-            return _differ(planned, expected)
-        word = tuple(k for k in propounded.WORD_SETS if k in expected)
-        wanted = {str(p["id"]): propounded.FROGS in expected for p in parties}
+    request, parties = _request(ctx, index), list(made.get("parties") or [])
+    if made.get("ambiguous") and answer:  # a scope name two parties share: the answer says which (order.py)
+        parties = sets_decided.named_in(answer, parties)
+    if made.get("ambiguous") and not (answer and parties):
+        decided = sets_decided.Decision(gaps=[sets_decided.Gap(None, f"names two parties share: {made['ambiguous']}")])
+    elif answer:
+        decided = sets_decided.settle_answer(made.get("read"), request, answer, parties, ready)
     else:
-        planned_word = planned - {propounded.FROGS}
-        named = said if said.named else asked  # the answer's named Word sets replace the request's
-        allowed = [set(named.word_sets)] if named.named else [set(), set(propounded.DEFAULT_SETS)]
-        if planned_word not in allowed:
-            return _differ(planned_word, allowed[0])
-        word = tuple(k for k in propounded.WORD_SETS if k in planned_word)
-        found = form_wanted(made.get("form_read"), parties, text)
-        if found is None:
-            return _unclear(ctx, made, asked_before)
-        wanted = found
-    lines = _rebuilt(made, word, wanted)
-    if not lines:
-        return _unclear(ctx, made, asked_before)  # read as asking for nothing: which sets is the firm's to say
-    if len(lines) > work_order.MAX_LINES:
-        return NeedHelp(order.TOO_MANY_LINES, tried=f"{len(lines)} lines")
-    asked_form = any(wanted.values()) and mentioned
-    made = {**made, "lines": lines, FORM_ASKED_KEY: asked_form}
+        decided = sets_decided.decide(made.get("read"), request, parties, ready)
+    if not decided.settled:
+        if answer:
+            return NeedHelp(STILL_UNCLEAR, tried="; ".join(g.why for g in decided.gaps)[:300] or "no set")
+        return Ask(NO_SET)
+    general = any(src == sets_decided.GENERAL for src in decided.made.values())
+    skipped = general and not ready and propounded.FROGS not in decided.mentioned
+    made = {**sets_decided.with_lines(made, decided, kind, str(ctx.inputs()["matter"])), FORM_SKIPPED_KEY: skipped}
+    if len(made["lines"]) > work_order.MAX_LINES:
+        return NeedHelp(order.TOO_MANY_LINES, tried=f"{len(made['lines'])} lines")
     common.keep_json(ctx, "order.json", made)
     return Done(made)
 
 
 def lines(made: Any) -> list[Line]:
-    """The order's lines, each with its party's printed name and role; [] for none (a revision, no order)."""
+    """The order's lines, each with its party's printed name, role and source; [] for none (a revision, no order)."""
     if not isinstance(made, dict) or made.get("ending") not in (order.PLANNED, order.NOT_PLANNED):
         return []
     parties = {p["id"]: p for p in made.get("parties") or []}
@@ -296,7 +169,11 @@ def lines(made: Any) -> list[Line]:
     for ln in made.get("lines") or []:
         p = parties[ln["to_party"]]
         role = p.get("role")
-        out.append(Line(int(ln["n"]), str(ln["set_type"]), str(p["name_as_printed"]), role and str(role["value"])))
+        source = ln.get("source")
+        out.append(
+            Line(int(ln["n"]), str(ln["set_type"]), str(p["name_as_printed"]), role and str(role["value"]),
+                 str(source) if source else None)
+        )  # fmt: skip
     return out
 
 
@@ -460,23 +337,19 @@ def findings(plan: list[Line], listed: list[dict[str, Any]]) -> list[dict[str, A
 
 __all__ = [
     "DEFAULT_KEY",
-    "FORM_ASKED_KEY",
-    "STILL_UNCLEAR",
-    "FORM_NAMED_KEY",
     "FORM_SKIPPED_KEY",
     "INDEX",
-    "NO_SET",
     "NEEDS_SMD",
     "NOT_FOLLOWED",
+    "NO_SET",
     "ORDER",
-    "SETS_DIFFER",
+    "STILL_UNCLEAR",
     "Line",
     "brief",
     "check_brief",
     "file_name",
     "findings",
     "form_lines",
-    "form_wanted",
     "forms_ready",
     "index_step",
     "lines",
