@@ -9,7 +9,8 @@ One slot is one runner job of the kind ``negotiation_offers`` (packs/law_ca/nego
   one place this lane imports the jobs runner), as the seat will number them when it decides: the
   doorway's ``documents`` read. A document the seat could not read (``unreadable``) is not laid out: it
   goes back to the writer as failed, with its code;
-- the doorway keeps the kind's one effect, the staged record (``negotiation-staged.json``): per document
+- the doorway answers ``model_route`` (each read one direct model call where the workspace can make one,
+  lane_sitting ``LaneJob.direct``) and keeps the kind's one effect, the staged record (``negotiation-staged.json``): per document
   its file id, the sha256 read and the three reads' namings. Nothing is decided here;
 - ``deliver``: the staged record sent to the seat writer (``negotiation_enter``: dry run, then both its
   digests confirmed) with the plan's ``seen``, the slot's cost and every planned document the seat could
@@ -113,8 +114,12 @@ class NegotiationDoorway:
 
     def __init__(self, s: LaneSitting) -> None:
         self.home, self.job_id = s.home, s.job_id
+        #: ``model_route``: whether the reads are direct model calls here (lane_sitting ``LaneJob.direct``).
+        self.route = dict(s.route)
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
+        if target == "model_route":
+            return dict(self.route)  # about this workspace, not the job
         if target != "documents" or query.get("job") != self.job_id:
             raise KeyError(f"no read {target!r} for this job")
         return {"path": str(self.home / DOCUMENTS)}

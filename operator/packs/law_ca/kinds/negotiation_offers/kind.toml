@@ -1,9 +1,9 @@
 # The negotiation watch's one slot: the law pack's negotiation job (packs/law_ca/negotiation/job.py). Three
-# independent read runs only name the message that makes each offer, demand, counter or acceptance and its
-# sentence; the kind stages them, and the seat's writer decides on the seat what is entered
-# (runners/jobs/jobs/negotiation/decide.py), enters it and emails the firm (workrunner_adapters/
-# negotiation_sitting.py). A scheduled job: a declared stop ends it failed and the next slot runs
-# (lane_sitting ``stops_end_failed``).
+# independent reads (one direct model call each where the workspace can make one) only name the message that
+# makes each offer, demand, counter or acceptance and its sentence; the kind stages them, and the seat's writer
+# decides on the seat what is entered (runners/jobs/jobs/negotiation/decide.py), enters it and emails the firm
+# (workrunner_adapters/negotiation_sitting.py). A scheduled job: a declared stop ends it failed and the next
+# slot runs (lane_sitting ``stops_end_failed``).
 kind = "negotiation_offers"
 version = 1
 plugin = "plugin.py"
@@ -44,13 +44,16 @@ mode = "code"
 reads = ["job"]
 timeout_s = 600
 
-# Three independent runs, each under its own ceiling, that only name each event's making message.
+# Three independent runs that only name each event's making message. Each is ONE direct model call where the
+# workspace can make one (job.py ``read_batch``, chronology/direct.py ``work``): the brief the cached system
+# prompt, the documents a cached prefix the three reads share. A job planned before, or on a workspace that
+# cannot make direct calls, runs each as an agent session under its own ceiling.
 [[step]]
 id = "read"
 mode = "agent"
 paid = true
-# The tier it ran on by default on a client's key (measured 2026-12-13: Haiku 5.5 and Sonnet 5
-# rejected for page reading).
+# The model its direct calls run on: the tier its sessions ran on by default on a client's key (measured
+# 2026-12-13: Haiku 5.5 and Sonnet 5 rejected for page reading).
 model = "claude-opus-5-5"
 after = ["documents"]
 check = true

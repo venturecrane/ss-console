@@ -133,12 +133,14 @@ def on(ctx: Any, planned: dict[str, Any]) -> bool:
 
 
 def work(ctx: Any, key: str, brief: str, *, reads: list[Any], answer: str, timeout_s: int,
-         max_cost_micros: int | None, direct: bool) -> dict[str, Any]:  # fmt: skip
+         max_cost_micros: int | None, direct: bool, cache_inputs: bool = False) -> dict[str, Any]:  # fmt: skip
     """``Ctx.work``'s reply, from one direct call when ``direct`` and its inputs allow, else from the agent session
     itself: the answer kept as the file ``answer``, so the step reads it as a session's (``common.json_out``). An
     answer cut off at its token cap is asked once more with the larger cap (``<key>:long``); no answer is the
-    session's ``no_output``."""
-    asked = request(ctx, key, brief, reads, answer) if direct else None
+    session's ``no_output``. ``cache_inputs``: the inputs are a cached prefix too, for a step that asks several
+    calls of the same brief on the same inputs (the negotiation watch's three reads), each after the first billed
+    at the cache rate."""
+    asked = request(ctx, key, brief, reads, answer, cache_inputs=cache_inputs) if direct else None
     if asked is None:
         return dict(ctx.work(key, brief, reads=reads, timeout_s=timeout_s, max_cost_micros=max_cost_micros))
     reply = ctx.model(key, asked)
