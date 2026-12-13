@@ -49,10 +49,23 @@ RUNNER = HERE.parents[1]  # operator/runners/jobs
 SOURCE = HERE / "disc001-rev-2024-01-01.pdf"
 OUTPUT = RUNNER / "jobs" / "drafting" / "forms" / "disc001-rev-2024-01-01.json"
 SOURCE_SHA256 = "d7b3dfa21d04759e7059eab9426afba0e44c50a256b4cc0ad2189cf8f2106f1e"
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))  # blank_layout.py, the sibling tool module
+#: The court's Rev. January 1, 2008 blank, read for its boxes and printed text
+#: only (the firm served sets on it for years; a set on it counts for box choice
+#: through the number map, ``jobs/drafting/forms/revision_map.py``). The court
+#: no longer publishes it: this copy is the court's own file as the Internet
+#: Archive saved it from courts.ca.gov/documents/disc001.pdf on 2016-12-28.
+SOURCE_2008 = HERE / "disc001-rev-2008-01-01.pdf"
+OUTPUT_2008 = RUNNER / "jobs" / "drafting" / "forms" / "disc001-rev-2008-01-01.json"
+SOURCE_2008_SHA256 = "f152276795f354cb30f83f6c8ee61ce22b979fab95becf2fab62e8c42da4461d"
+#: (source, its pinned sha256, the catalogue it writes, box-only) per revision.
+REVISIONS = {
+    "2024": (SOURCE, SOURCE_SHA256, OUTPUT, False),
+    "2008": (SOURCE_2008, SOURCE_2008_SHA256, OUTPUT_2008, True),
+}
+if str(RUNNER) not in sys.path:
+    sys.path.insert(0, str(RUNNER))  # the jobs package, from this tree if not installed
 
-import blank_layout  # noqa: E402 - the sibling path insert above must run first
+from jobs.drafting.forms import blank_layout  # noqa: E402 - the path insert above must run first
 
 
 def printed_text_sha256(data: bytes) -> list[str]:
@@ -323,9 +336,43 @@ def _drawn_box(page: Any, wrect: Any) -> list[float]:
         for it in d["items"]
         if it[0] == "re" and it[1].x0 <= cx <= it[1].x1 and it[1].y0 <= cy <= it[1].y1 and 6 <= it[1].height <= 13
     ]
+    if not hits:
+        hits = _edge_box(page, wrect)
     if len(hits) != 1:
         raise ValueError(f"page {page.number + 1}: {len(hits)} printed boxes around the widget at {_r(wrect)}")
     return _r(hits[0])
+
+
+EDGE_PT = 1.0  # a box drawn as four edges: each edge is a rectangle this thin or thinner
+EDGE_NEAR_PT = 2.0  # an edge of the widget's box lies within this of the widget's rectangle
+
+
+def _edge_box(page: Any, wrect: Any) -> list[Any]:
+    """The printed box drawn as four thin edges (Rev. 2008 draws it so): the
+    union of the thin rectangles hugging the widget, when it is box-sized and
+    has an edge on every side; else nothing."""
+    import pymupdf
+
+    m = EDGE_NEAR_PT
+    near = pymupdf.Rect(wrect.x0 - m, wrect.y0 - m, wrect.x1 + m, wrect.y1 + m)
+    edges = [
+        it[1]
+        for d in page.get_drawings()
+        for it in d["items"]
+        if it[0] == "re" and min(it[1].width, it[1].height) <= EDGE_PT and near.contains(it[1])
+    ]
+    if not edges:
+        return []
+    box = pymupdf.Rect(edges[0])
+    for e in edges[1:]:
+        box |= e
+    sides = (
+        any(e.width <= EDGE_PT and abs(e.x0 - box.x0) <= EDGE_PT for e in edges),
+        any(e.width <= EDGE_PT and abs(e.x1 - box.x1) <= EDGE_PT for e in edges),
+        any(e.height <= EDGE_PT and abs(e.y0 - box.y0) <= EDGE_PT for e in edges),
+        any(e.height <= EDGE_PT and abs(e.y1 - box.y1) <= EDGE_PT for e in edges),
+    )
+    return [box] if all(sides) and 6 <= box.height <= 13 else []
 
 
 def checkboxes(doc: Any) -> list[dict[str, Any]]:
@@ -373,7 +420,9 @@ def assign_boxes(doc: Any, items: list[dict[str, Any]], front: list[Line]) -> tu
     return defs, notes
 
 
-def build(pdf: Path = SOURCE) -> dict[str, Any]:
+def build(pdf: Path = SOURCE, *, boxes_only: bool = False, output: Path = OUTPUT) -> dict[str, Any]:
+    """The catalogue of one revision from the court's PDF; ``boxes_only`` for a
+    revision read for its boxes and text, never filled (no roles)."""
     import pymupdf
 
     data = pdf.read_bytes()
@@ -412,7 +461,10 @@ def build(pdf: Path = SOURCE) -> dict[str, Any]:
         "reserved_sections": [s["number"] for s in sections if s["number"] not in used],
         "interrogatories": items,
         "definition_boxes": defs,
-        "blanks": {sha: blank_layout.layout(doc, "court", printed_boxes(items, defs)), **firm_blanks()},
+        "blanks": {
+            sha: blank_layout.layout(doc, "court", printed_boxes(items, defs), boxes_only=boxes_only),
+            **firm_blanks(output),
+        },
         "repairs": repairs,
         "field_name_notes": notes,
     }
@@ -434,17 +486,11 @@ def firm_blanks(output: Path = OUTPUT) -> dict[str, Any]:
 
 
 def firm_layout(blank: bytes, committed: dict[str, Any]) -> dict[str, Any]:
-    """A firm blank's layout, against the committed catalogue: its printed pages
-    must be the court form's, page by page, before any field is mapped."""
-    import pymupdf
+    """A firm blank's layout, against the committed catalogue
+    (``jobs/drafting/forms/firm_blank.layout_of``, the one derivation)."""
+    from jobs.drafting.forms import catalog, firm_blank
 
-    doc = pymupdf.open(stream=blank, filetype="pdf")
-    texts = printed_text_sha256(blank)
-    differ = [i + 1 for i, (a, b) in enumerate(zip(texts, committed["source"]["page_text_sha256"])) if a != b]
-    if len(texts) != committed["source"]["pages"] or differ:
-        raise ValueError(f"the blank's printed pages are not the court form's (pages {differ or 'count'}); refused")
-    printed = printed_boxes(committed["interrogatories"], committed["definition_boxes"])
-    return blank_layout.layout(doc, "firm", printed)
+    return firm_blank.layout_of(blank, catalog.from_data(committed))
 
 
 def add_blank(path: Path) -> int:
@@ -465,19 +511,21 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Build the DISC-001 catalogue from the official PDF.")
     ap.add_argument("--check", action="store_true", help="exit 1 when the committed JSON differs from the PDF")
     ap.add_argument("--blank", type=Path, help="add a firm's own blank copy's layout, keyed by its sha256")
+    ap.add_argument("--revision", choices=sorted(REVISIONS), default="2024", help="which revision to build")
     args = ap.parse_args(argv)
     if args.blank:
         return add_blank(args.blank)
-    built = build()
-    if built["source"]["sha256"] != SOURCE_SHA256:
+    source, pinned, output, boxes_only = REVISIONS[args.revision]
+    built = build(source, boxes_only=boxes_only, output=output)
+    if built["source"]["sha256"] != pinned:
         print(f"the source PDF's sha256 is {built['source']['sha256']}, not the pinned one", file=sys.stderr)
         return 1
     if args.check:
-        same = json.loads(OUTPUT.read_text(encoding="utf-8")) == built
+        same = json.loads(output.read_text(encoding="utf-8")) == built
         print("catalogue matches the PDF" if same else "catalogue DRIFTED from the PDF: rebuild it")
         return 0 if same else 1
-    OUTPUT.write_text(json.dumps(built, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
-    print(f"wrote {OUTPUT.name}: {len(built['interrogatories'])} interrogatories, {len(built['repairs'])} repairs")
+    output.write_text(json.dumps(built, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+    print(f"wrote {output.name}: {len(built['interrogatories'])} interrogatories, {len(built['repairs'])} repairs")
     return 0
 
 

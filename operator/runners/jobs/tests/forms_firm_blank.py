@@ -63,3 +63,58 @@ def firm_style_blank() -> bytes:
     x = int(doc.xref_get_key(doc.pdf_catalog(), "AcroForm")[1].split()[0])
     doc.xref_set_key(x, "XFA", "null")
     return bytes(doc.tobytes(garbage=3, deflate=True))
+
+
+# -- a firm's served sets, made from that blank (2026-12-13) -----------------------
+#: An invented attorney block. Every value here is made up.
+ATTORNEY = {
+    "attorney_name": "Robin Q. Sample", "bar_number": "000001", "firm_name": "Sample & Lee LLP",
+    "street": "1 Test Way", "city": "Faketown", "state": "CA", "zip": "90000",
+    "telephone": "(555) 010-0000", "fax": "", "email": "robin@sample.example",
+}  # fmt: skip
+
+
+def firm_served(
+    boxes: list[str] | tuple[str, ...],
+    *,
+    asking: str = "ALEX CLIENT",
+    answering: str = "SAM DRIVER",
+    set_number: str = "ONE",
+    case_number: str = "XX-0001",
+    attorney: dict[str, str] | None = None,
+    blank: bytes | None = None,
+) -> bytes:
+    """A firm's served 2024 set on its own copy of the form: the firm-style blank
+    filled with invented values and ``boxes``, as the firm saves it (no mark of ours)."""
+    from jobs.drafting.forms import disc001, firm_blank
+    from jobs.drafting.forms import form_fill as pf
+
+    cat = catalog.load()
+    d = firm_blank.derive(blank or firm_style_blank(), cat)
+    values = {
+        **(attorney or ATTORNEY), "county": "EXAMPLE", "case_number": case_number, "asking_party": asking,
+        "answering_party": answering, "set_number": set_number, "attorney_for": asking,
+        "short_title": "CLIENT v. DRIVER",
+    }  # fmt: skip
+    return pf.fill(d.blank, disc001.spec(cat).with_blank(d.layout), values, boxes)
+
+
+def court_2008_served(
+    boxes: list[str] | tuple[str, ...], *, asking: str = "", answering: str = "", set_number: str = ""
+) -> bytes:
+    """A served Rev. January 1, 2008 set: the court's own 2008 copy with ``boxes``
+    checked and the three caption lines a set count reads typed (invented)."""
+    from jobs.drafting.forms import form_fill as pf
+
+    cat = catalog.load_any(revision=catalog.REV_2008)
+    lay = cat.blanks[cat.sha256]
+    src = forms_tool.build_catalog().SOURCE_2008.read_bytes()
+    typed = {"asking_party": asking, "answering_party": answering, "set_number": set_number}
+    with pf.open_pdf(src) as doc:
+        for pi, w in pf.widgets(doc):
+            key, role = lay.key_of(pi, w.field_name), lay.role_of(pi, w.field_name)
+            if key is not None and pf.is_checkbox(w):
+                pf.set_widget(w, key in boxes)
+            elif role is not None and typed.get(role):
+                pf.set_widget(w, typed[role])
+        return bytes(doc.tobytes(garbage=3, deflate=True))
