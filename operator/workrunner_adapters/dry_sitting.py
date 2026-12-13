@@ -41,6 +41,16 @@ A RECORDS REQUEST the seat still keeps is driven the same way (records_sitting.p
 matter's files read, the kind run, and the staged record kept as ``<out>/record.json``. The seat writer's dry
 run (``send_by_workspace --dry-run`` writes nothing) is passed through as a read; its confirm is never sent.
 
+A LITIGATION job the seat still keeps (the status list and its reports) is driven by its own sitting
+(litigation_sitting.py), whose job runs in a CHILD process with its own seat and model client: the child is given
+the dry seat backend (``JOBS_SEAT=dry``: reads to the real seat, every write logged here and each workbook kept in
+``<out>/filed/`` and read back from there) and, on the stub worker, the stub model client
+(``JOBS_MODEL_CLIENT=stub``: nothing called), and it runs in this sitting's scratch only: the lane's data copied
+from ``--litigation-data-from`` (default ``~/workrunner/litigation-data``, read, never written) and the saved reads
+of ``--answers-from`` laid in its job dir (litigation_dry.py). The seat's reads of a job never taken are ``--dry``
+reads (jobs/litigation/workspace_job.py). Its verdict is kept as ``<out>/litigation-verdict.json``; the take, the
+progress notes and the delivery are logged, never sent.
+
 ``--worker stub`` (the default) makes no paid call of any kind (stub_worker.py): every agent session, direct
 model call and batch round is answered from the job's own saved answers (``--answers-from <job home>``, default
 ``~/workrunner/<job>`` when it exists), else with a reply that says nothing, which the step's own checks accept or
@@ -69,6 +79,7 @@ from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_chron import chron_argv
 from workrunner_adapters.seat_demand import DEMAND_READS, deliver_argv, demand_argv
+from workrunner_adapters.seat_litigation import LITIGATION_DRY_READS, LITIGATION_READS, litigation_argv
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, enter_argv, negotiation_argv
 from workrunner_adapters.seat_order import ORDER_READS
 from workrunner_adapters.seat_records import RECORDS_READS, records_argv, send_argv
@@ -77,11 +88,13 @@ from workrunner_adapters.seat_records import RECORDS_READS, records_argv, send_a
 READ_OPS = frozenset(
     {"envelope", "chron_envelope", "chron_facts", "chron_approved", "chron_approval_file", "client_names",
      "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha", "matter_attorney", "voice"}
-) | NEGOTIATION_READS | DEMAND_READS | RECORDS_READS | ORDER_READS  # fmt: skip
+) | NEGOTIATION_READS | DEMAND_READS | RECORDS_READS | ORDER_READS | LITIGATION_READS  # fmt: skip
 #: Why a record was not checked by the recorder's code in this process (written to record-check.txt).
 NOT_CHECKED: list[str] = []
 #: A synthetic job (built from --matter): no row on the seat to read an approval of.
 SYNTHETIC = "dry-sitting"
+#: A litigation job's verdict as its dry sitting would have handed it to the lane's report on the seat.
+LITIGATION_VERDICT = "litigation-verdict.json"
 
 
 class DrySeat:
@@ -112,7 +125,33 @@ class DrySeat:
         self.standing = 0
         #: Called with the record when the delivery would be confirmed (the score is taken then).
         self.on_record: Callable[[dict[str, Any]], None] | None = None
+        #: A litigation job's child (litigation_dry.py): its model door (``stub`` on the stub worker, else the
+        #: root wrapper's), the past run whose saved reads it is served, the lane's data it copies, and what its
+        #: scratch was laid with.
+        self.child_model = "stub"
+        self.answers_from: Path | None = None
+        self.litigation_data_from: Path | None = None
+        self.litigation_scratch: dict[str, Any] | None = None
         out.mkdir(parents=True, exist_ok=True)
+
+    @property
+    def probe(self) -> str:
+        """The seat probe of the real seat underneath (a child job reads the seat through it)."""
+        return str(getattr(self.inner, "probe", "") or "")
+
+    def child_doors(self) -> dict[str, str]:
+        """A child job's seat and model doors: the dry seat backend, and no model on the stub worker."""
+        from workrunner_adapters import litigation_dry
+
+        return litigation_dry.child_doors(self.out, self.child_model)
+
+    def prepare_litigation(self, home: Path) -> None:
+        """A litigation job's scratch, under this sitting's out folder only (litigation_dry.py)."""
+        from workrunner_adapters import litigation_dry
+
+        self.litigation_scratch = litigation_dry.lay_scratch(
+            home, self.out, self.litigation_data_from, self.answers_from
+        )
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         if op == "negotiation_enter" and args.get("confirm") is None:
@@ -126,6 +165,8 @@ class DrySeat:
                 return {"ok": True, "approved_pages": self.standing}
             if op == "chron_approved":
                 return self._approved(args)
+            if op in LITIGATION_DRY_READS:  # a job this sitting never takes: read as the dry sitting's (--dry)
+                args = {**args, "dry": True}
             got = self.inner(op, args)
             if op == "matter_listing" and got.get("ok"):
                 self.last_listing = list(got.get("files") or [])
@@ -186,12 +227,17 @@ class DrySeat:
             ("negotiation_", negotiation_argv),
             ("demand_", demand_argv),
             ("records_", records_argv),
+            ("litigation_", litigation_argv),
         ):
             if op.startswith(prefix) and op.removeprefix(prefix) in take_verbs(args):
                 verb, *rest = take_verbs(args)[op.removeprefix(prefix)]
                 return shlex.join(argv_of(self.layout, verb, job, *rest))
         if op == "demand_deliver":
             return shlex.join(deliver_argv(self.layout, job, list(args["filed"]), args.get("confirm")))
+        if op == "litigation_allowance":
+            return shlex.join(litigation_argv(self.layout, "allowance", job))
+        if op == "litigation_deliver":
+            return shlex.join(litigation_argv(self.layout, "deliver", job, str(self.out / LITIGATION_VERDICT)))
         if op == "records_send":
             record = str(self.out / "record.json")
             return shlex.join(send_argv(self.layout, job, record, args.get("confirm"), args.get("plan")))
@@ -273,6 +319,16 @@ class DrySeat:
         if self.on_record is not None:
             self.on_record(record)
         return {"ok": True}
+
+    def dry_litigation_allowance(self, job: str) -> dict[str, Any]:
+        """The cycle's list allowance stops the list (the seat's inputs said so): recorded as held, never sent."""
+        return {"ok": True, "job_id": job, "held": "held", "dry": True}
+
+    def dry_litigation_deliver(self, job: str, verdict: dict[str, Any]) -> dict[str, Any]:
+        """The child's verdict handed to the lane's own report on the seat: kept as ``<out>/litigation-verdict.json``
+        and answered as the report records it (jobs/litigation/workspace_job.py ``deliver``), never sent."""
+        (self.out / LITIGATION_VERDICT).write_text(json.dumps(verdict, indent=1, sort_keys=True), encoding="utf-8")
+        return {"ok": True, "job_id": job, "state": str(verdict.get("verdict") or ""), "dry": True}
 
     def _records_dry_run(self, args: dict[str, Any]) -> dict[str, Any]:
         """The records writer's dry run, passed through (it writes nothing on the seat), its record kept."""
@@ -392,6 +448,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--out", required=True, help="an empty folder: the sitting's home, what would be filed, the score")
     ap.add_argument("--worker", choices=("stub", "subscription", "walled"), default="stub")
     ap.add_argument("--answers-from", default=None, help="stub: the job home whose saved answers are served")
+    ap.add_argument(
+        "--litigation-data-from", default=None,
+        help="a litigation job: the lane's data copied into the sitting's scratch (default ~/workrunner/litigation-data)",
+    )  # fmt: skip
     ap.add_argument("--cap-usd", type=float, default=450.0)
     for flag in ("--matter", "--matter-number", "--client", "--birth-date", "--ask-file", "--chronology-file-id"):
         ap.add_argument(flag, default=None)
@@ -413,6 +473,7 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
     out = Path(a.out)
     supplied = getattr(a, "approved_pages", None)
     dry = DrySeat(seat, out, approved_supplied=supplied)
+    litigation_doors(a, dry)
     if getattr(a, "negotiation", False):
         from workrunner_adapters import negotiation_check
 
@@ -455,10 +516,37 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
         elif dry.envelope_seen is not None:
             write_document_manifest(out, job_id, dry)
     line = {"ending": ending, "writes": len(dry.writes), "filed": dry.filed, "score": score}
+    if dry.litigation_scratch is not None:
+        line["litigation"] = litigation_line(out, dry)
+        line["filed"] += int(line["litigation"]["child_filed"])
     if supplied is not None:
         line["approved_pages_supplied"] = supplied
     (out / "dry-sitting.json").write_text(json.dumps(line, indent=1, sort_keys=True), encoding="utf-8")
     return line
+
+
+def litigation_doors(a: argparse.Namespace, dry: DrySeat) -> None:
+    """What a litigation job's child is given in this sitting (litigation_dry.py): no model on the stub worker,
+    the saved reads of the past run its answers come from, and the lane's data to copy into its scratch."""
+    from workrunner_adapters import litigation_dry
+
+    dry.child_model = "stub" if getattr(a, "worker", "stub") == "stub" else "wrapper"
+    dry.answers_from = answers_home(a)
+    given = getattr(a, "litigation_data_from", None)
+    dry.litigation_data_from = Path(given) if given else litigation_dry.WORKSPACE_DATA
+
+
+def litigation_line(out: Path, dry: DrySeat) -> dict[str, Any]:
+    """A litigation job's sitting in counts: its scratch, the child's writes and filings, its verdict."""
+    from jobs.dry_seat import FILINGS  # pyright: ignore[reportMissingImports] - the jobs runner
+
+    filings = json.loads((out / FILINGS).read_text(encoding="utf-8")) if (out / FILINGS).is_file() else []
+    verdict = out / LITIGATION_VERDICT
+    got = json.loads(verdict.read_text(encoding="utf-8")) if verdict.is_file() else {}
+    log = out / "seat-writes.log"
+    lines = len(log.read_text(encoding="utf-8").splitlines()) if log.is_file() else 0
+    return {**(dry.litigation_scratch or {}), "child_filed": len(filings), "child_writes": lines - len(dry.writes),
+            "verdict": got.get("verdict"), "stage": got.get("stage")}  # fmt: skip
 
 
 FINISH = "dry-manifest.json"
