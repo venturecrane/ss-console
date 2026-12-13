@@ -78,8 +78,6 @@ entries:
         why: the drafting revise step sets spacing and size in code from the lane's layout keys
       - path: operator/runners/jobs/jobs/drafting/revise/inplace.py
         why: the drafting revise step sets spacing and size in code from the lane's layout keys
-      - path: operator/runners/jobs/jobs/drafting/revise/rehearse.py
-        why: the drafting revise step sets spacing and size in code from the lane's layout keys
       - path: operator/runners/jobs/jobs/drafting/revise/run.py
         why: the drafting revise step sets spacing and size in code from the lane's layout keys
     new_copy:

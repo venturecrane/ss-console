@@ -320,7 +320,7 @@
       "refused/ascii": "raise ConnectionRefusedError connects=1"
      },
      "calls": [
-      "operator/hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py:1853 broker_socket.request(\n        socket_path, payload, timeout=_TIMEOUT_SECONDS, lone_surrogates=\"raise\"\n    )"
+      "operator/hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py:1851 broker_socket.request(\n        socket_path, payload, timeout=_TIMEOUT_SECONDS, lone_surrogates=\"raise\"\n    )"
      ],
      "file": "operator/hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py",
      "kind": "function",
@@ -1058,7 +1058,7 @@
       "refused/ascii": "raise ConnectionRefusedError connects=1"
      },
      "calls": [
-      "operator/hermes-smd-overlay/shared/smd_owed.py:42 broker_socket.request(socket_path, payload, timeout=_TIMEOUT_SECONDS)"
+      "operator/hermes-smd-overlay/shared/smd_owed.py:44 broker_socket.request(socket_path, payload, timeout=_TIMEOUT_SECONDS)"
      ],
      "file": "operator/hermes-smd-overlay/shared/smd_owed.py",
      "kind": "function",
@@ -7888,7 +7888,6 @@
     "operator/hermes-smd-overlay/spec_applier/__main__.py",
     "operator/hermes-smd-overlay/webhook_gate.py",
     "operator/runners/jobs/jobs/daemon.py",
-    "operator/runners/jobs/jobs/filing_probe.py",
     "operator/skills/client-verification-tracker/pre_run.py",
     "operator/skills/connector-auth-check/pre_run.py",
     "operator/skills/deadline-miss-escalator/broker_writer.py",
@@ -8483,7 +8482,7 @@
       "whitespace": "return none 74234e98afe7498f"
      },
      "calls": [
-      "operator/hermes-smd-overlay/shared/rule_dispatch.py:606 seat_config.slug(on_missing=\"none\", alternate=\"first\")"
+      "operator/hermes-smd-overlay/shared/rule_dispatch.py:584 seat_config.slug(on_missing=\"none\", alternate=\"first\")"
      ],
      "file": "operator/hermes-smd-overlay/shared/rule_dispatch.py",
      "kind": "function",
@@ -8718,7 +8717,7 @@
       "name": "CUSTOMER_SLUG"
      },
      "calls": [
-      "operator/runners/jobs/jobs/daemon.py:694 _require(\"CUSTOMER_SLUG\")"
+      "operator/runners/jobs/jobs/daemon.py:689 _require(\"CUSTOMER_SLUG\")"
      ],
      "file": "operator/runners/jobs/jobs/daemon.py",
      "kind": "function",
@@ -8742,38 +8741,6 @@
      },
      "status": "executable",
      "symbol": "_require",
-     "tree": "runner"
-    },
-    {
-     "behaviour": {
-      "both": "return value:int d4735e3a265e16ee",
-      "empty": "return value:int d4735e3a265e16ee",
-      "padded": "return value:int d4735e3a265e16ee",
-      "unset": "return value:int d4735e3a265e16ee",
-      "valid": "return value:int d4735e3a265e16ee",
-      "whitespace": "return value:int d4735e3a265e16ee"
-     },
-     "calls": [
-      "operator/runners/jobs/jobs/filing_probe.py:230 seat_config.slug(on_missing=\"none\")"
-     ],
-     "file": "operator/runners/jobs/jobs/filing_probe.py",
-     "kind": "function",
-     "modes": [
-      "input-insensitive"
-     ],
-     "slug_names_read": [
-      "CUSTOMER_SLUG"
-     ],
-     "slug_values": {
-      "both": 2,
-      "empty": 2,
-      "padded": 2,
-      "unset": 2,
-      "valid": 2,
-      "whitespace": 2
-     },
-     "status": "executable",
-     "symbol": "main",
      "tree": "runner"
     },
     {
@@ -9357,20 +9324,20 @@
   },
   "slug": {
    "by_status": {
-    "executable": 38,
+    "executable": 37,
     "not-executable": 5
    },
    "by_tree": {
     "adapter": 1,
     "broker": 2,
     "overlay": 23,
-    "runner": 2,
+    "runner": 1,
     "skill": 13,
     "templates": 2
    },
    "fail_open": 14,
-   "files": 41,
-   "sites": 43
+   "files": 40,
+   "sites": 42
   }
  }
 }

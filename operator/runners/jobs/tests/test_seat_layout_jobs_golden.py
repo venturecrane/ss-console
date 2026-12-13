@@ -17,7 +17,8 @@ import pytest
 from jobs import arrivals, daemon, lane_proof_cli
 from jobs.demand_lane import DemandLane
 from jobs.drafting_lane import DraftingLane
-from jobs.litigation import manifest as litigation_manifest, textcache
+from jobs import textcache
+from jobs.litigation import manifest as litigation_manifest
 from jobs.litigation_lane import LitigationLane
 from jobs.negotiation_lane import NegotiationLane
 from jobs.records import parse as records_parse
@@ -27,7 +28,7 @@ from jobs.records_lane import RecordsLane
 CONSTANTS = {
     "arrivals.DEFAULT_DATA_DIR": (arrivals.DEFAULT_DATA_DIR, "/opt/data/jobs"),
     "litigation.manifest.DEFAULT_DATA_DIR": (litigation_manifest.DEFAULT_DATA_DIR, "/opt/data/jobs"),
-    "litigation.textcache.DEFAULT_DATA_DIR": (textcache.DEFAULT_DATA_DIR, "/opt/data/jobs"),
+    "textcache.DEFAULT_DATA_DIR": (textcache.DEFAULT_DATA_DIR, "/opt/data/jobs"),
     "daemon.DEFAULT_RUN_DIR": (daemon.DEFAULT_RUN_DIR, "/run/smd-jobs"),
     "daemon.RUNNER_BIN": (daemon.RUNNER_BIN, "/opt/jobs/.venv/bin/jobs"),
     "lane_proof_cli.DEFAULT_RUN_DIR": (lane_proof_cli.DEFAULT_RUN_DIR, "/run/smd-jobs"),

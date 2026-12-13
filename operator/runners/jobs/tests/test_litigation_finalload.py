@@ -1,4 +1,4 @@
-"""`baseline final`: a delivered job's values into the lane's state, per group.
+"""`finalload final`: a delivered job's values into the lane's state, per group.
 
 Every name, number and date is invented. The stored state carries a discovery
 group and a sent-out date the source job did not read; both must survive.
@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from litigation_testkit import M1, M2
-from jobs.litigation import baseline, finalload, manifest, vocab
+from jobs.litigation import finalload, manifest, vocab
 
 
 def _src(fid: str, name: str = "Paper.pdf") -> dict:
@@ -82,7 +82,7 @@ def _hash(root: Path) -> dict[str, str]:
 
 def test_groups_merge_and_what_the_job_did_not_read_is_kept(tmp_path):
     state, fj, files = _setup(tmp_path)
-    out = baseline.load_final(state, fj, files)
+    out = finalload.load_final(state, fj, files)
     m = manifest.load_prior(state, M1)
     assert m["case_status"]["value"] == vocab.SETTLED_OWED
     assert m["defendants"][0]["answered"]["date"] == "2026-04-30"
@@ -96,7 +96,7 @@ def test_groups_merge_and_what_the_job_did_not_read_is_kept(tmp_path):
         f: "2026-05-02T10:00:00" for f in ("f-c1", "f-p1", "f-a1", "f-s1", "f-d1")
     }
     assert (out["loaded"], out["groups_replaced"], out["kept"], out["sent_for_service_kept"]) == (1, 2, 1, 1)
-    again = baseline.load_final(state, fj, files)
+    again = finalload.load_final(state, fj, files)
     assert again["loaded"] == 0 and again["unchanged"] == 1  # a second load changes nothing
 
 
@@ -183,17 +183,17 @@ def test_another_shape_is_refused_whole_and_the_cli_says_so(tmp_path, capsys):
     state, fj, files = _setup(tmp_path, {"rows": []})
     with pytest.raises(finalload.FinalShapeError):
         finalload.load_final(state, fj, files)
-    assert baseline.main(["final", str(fj), str(files), str(state)]) == 2
+    assert finalload.main(["final", str(fj), str(files), str(state)]) == 2
     assert "not a job's final.json" in json.loads(capsys.readouterr().out)["error"]
 
 
 def test_the_cli_dry_run_prints_one_line(tmp_path, capsys):
     state, fj, files = _setup(tmp_path)
     before = _hash(state)
-    assert baseline.main(["final", str(fj), str(files), str(state), "--job-id", "X1", "--dry-run"]) == 0
+    assert finalload.main(["final", str(fj), str(files), str(state), "--job-id", "X1", "--dry-run"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["loaded"] == 1 and out["dry_run"] is True and _hash(state) == before
-    assert baseline.main(["final", str(fj)]) == 2
+    assert finalload.main(["final", str(fj)]) == 2
 
 
 def test_a_status_a_person_corrected_stays_corrected(tmp_path):

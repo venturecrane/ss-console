@@ -224,13 +224,6 @@ def test_purge_by_sha_drops_one_files_pages_and_its_whole_file_entry(store_dir: 
     assert not (store_dir / SHA).exists() and not (store_dir / f"{SHA}.txt").exists()
 
 
-def test_the_old_entry_point_runs_the_same_commands(store_dir: Path) -> None:
-    from jobs.litigation import textcache as old
-
-    assert old.main is textcache.main and old.method_version is textcache.method_version
-    assert old.ENV == "JOBS_LITIGATION_TEXTCACHE_DIR" and textcache.STORE_ENV == "JOBS_TEXTCACHE_DIR"
-
-
 # ---- the lanes ------------------------------------------------------------------------------
 def test_a_reader_change_no_longer_repays_for_scanned_pages_when_the_store_is_on(
     tmp_path: Path, store_dir: Path, monkeypatch: pytest.MonkeyPatch
