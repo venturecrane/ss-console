@@ -356,8 +356,11 @@ def test_a_v3_read_is_adapted_to_the_v4_shape_so_there_is_one_decision():
     """A read of an older brief: each planned set asked "for all" with the scope's quote; the form takes its
     own read's lists. The adapted read is what the order carries."""
     v3 = {k: v for k, v in GOOD.items() if k not in order.READ_KEYS}
-    v3["scope"] = {**GOOD["scope"], "set_types": ["requests_for_admission", "form_interrogatories"],
-                   "quote": "RFAs to all, FROGs to Alpha"}
+    v3["scope"] = {
+        **GOOD["scope"],
+        "set_types": ["requests_for_admission", "form_interrogatories"],
+        "quote": "RFAs to all, FROGs to Alpha",
+    }
     v3["form_interrogatories"] = {"for": ["ALPHA EXAMPLE CORP"], "for_quote": "FROGs to Alpha", "not_for": "",
                                   "not_for_quote": None}  # fmt: skip
     got = job._answer(v3, "v3")

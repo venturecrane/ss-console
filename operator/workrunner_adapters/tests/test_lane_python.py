@@ -218,5 +218,6 @@ def test_a_module_imported_from_the_jobs_venv_inside_the_checkout_is_a_copy(monk
         "records_contract.relate (an installed copy, not this checkout)",
         "records_contract.matters (an installed copy, not this checkout)",
         "records_contract.order (an installed copy, not this checkout)",
+        "records_contract.set_names (an installed copy, not this checkout)",
         "records_contract.wall (an installed copy, not this checkout)",
     ]

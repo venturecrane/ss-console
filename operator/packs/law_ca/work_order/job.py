@@ -192,10 +192,10 @@ def read(ctx: Ctx, kind: str, index: str, answer: str | None = None) -> Outcome:
     )
     brief = second_look.with_note(read_brief, ctx.second_note())
     reads = [*base, common.ref(planned["records_ref"], "records.json"), *opened]
-    answer = _usable(ctx, READ_RUNS, brief, reads, READ_CEILING_MICROS,
-                     lambda v: _answer(v, str(planned["briefs"])))  # fmt: skip
-    if isinstance(answer, str):
-        return NeedHelp(WORK_FAILED, tried=answer)
+    briefs = str(planned["briefs"])
+    got_read: Any = _usable(ctx, READ_RUNS, brief, reads, READ_CEILING_MICROS, lambda v: _answer(v, briefs))
+    if isinstance(got_read, str):
+        return NeedHelp(WORK_FAILED, tried=got_read)
     facts = order.Facts(
         request=planned["request"], pages=texts["pages"], sha256=texts["sha256"],
         record=tuple(planned["records"]["other"]), clients=tuple(planned["records"]["client"]),
@@ -203,7 +203,7 @@ def read(ctx: Ctx, kind: str, index: str, answer: str | None = None) -> Outcome:
     )  # fmt: skip
     req = order.Request(ref=str(given.get("request_ref") or ""), text_sha256=planned["request_sha256"], kind=kind,
                         matter=str(given["matter"]))  # fmt: skip
-    made = order.build(req, answer[0], facts)
+    made = order.build(req, got_read[0], facts)
     made["opened"] = len(got[0])
     made["reply_lines"] = order.reply_lines(made)
     common.keep_json(ctx, "order.json", made)
