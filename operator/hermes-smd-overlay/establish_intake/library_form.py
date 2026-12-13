@@ -78,7 +78,8 @@ SIDECAR = "court-form.json"
 KIND = "discovery_set"
 #: The court forms, and the revisions of each, this code keeps. DISC-001 at the
 #: revision of the court's blank the jobs runner fills
-#: (``runners/jobs/tools/forms/disc001-rev-2024-01-01.pdf``; a test pins the two).
+#: (``runners/jobs/tools/forms/disc001-rev-2024-01-01.pdf``): a new revision is
+#: added here when the runner can fill it, never before.
 KNOWN_FORMS: dict[str, tuple[str, ...]] = {"DISC-001": ("2024-01-01",)}
 SIDECAR_KEYS = frozenset(
     {
