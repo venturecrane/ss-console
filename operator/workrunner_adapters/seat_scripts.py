@@ -10,6 +10,10 @@ small; they are data to seat_calls, never imported on the seat.
 #: would have reached a draft as its Word base).
 BASE_CONTRACTS = ("styles", "marked", "prototypes")
 EXAMPLE_CONTRACT = "example"
+#: The firm's served copies of a court's form (a PDF laid down under its digest's ``.docx`` name): placed here so
+#: every ledger contract is classified, and deliberately skipped by the Word scripts, never laid out as a Word
+#: file (2026-12-13).
+COURT_FORM_CONTRACT = "court_form"
 
 #: The one reading of the ledger every seat script shares: this kind's entries whose contract is known, and
 #: one entry's Word file. None when there is no readable ledger.

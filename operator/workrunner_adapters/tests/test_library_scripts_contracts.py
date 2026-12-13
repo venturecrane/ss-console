@@ -87,5 +87,16 @@ def test_a_library_holding_only_an_unknown_contract_or_no_ledger_lays_out_nothin
 def test_the_known_contracts_are_the_ledgers_own() -> None:
     """One home: the scripts know exactly the contracts the ledger writes (a new contract must be placed)."""
     ledger = _ledger()
-    assert set(seat_scripts.BASE_CONTRACTS) | {seat_scripts.EXAMPLE_CONTRACT} == set(ledger.CONTRACTS)  # type: ignore[attr-defined]
+    known = set(seat_scripts.BASE_CONTRACTS) | {seat_scripts.EXAMPLE_CONTRACT, seat_scripts.COURT_FORM_CONTRACT}
+    assert known == set(ledger.CONTRACTS)  # type: ignore[attr-defined]
     assert seat_scripts.EXAMPLE_CONTRACT == ledger.EXAMPLE  # type: ignore[attr-defined]
+    assert seat_scripts.COURT_FORM_CONTRACT == ledger.COURT_FORM  # type: ignore[attr-defined]
+
+
+def test_a_court_form_is_never_laid_out_as_a_word_base_or_example(tmp_path: Path) -> None:
+    """The Word scripts skip a court form: its PDF copy reaches no draft as a base or an example."""
+    entries = [*ENTRIES, {"kind": KIND, "contract": "court_form", "sha256": "c2"}]
+    store = _store(tmp_path, entries)
+    (store / "library" / "files" / "c2.docx").write_bytes(b"%PDF-1.7 a served form")
+    got = _run(seat_scripts.LIBRARY_SCRIPT, store)
+    assert _words(got["base"]) == ["word a1", "word a2"] and _words(got["examples"]) == ["word e1"]
