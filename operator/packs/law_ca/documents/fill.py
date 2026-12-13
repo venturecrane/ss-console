@@ -8,7 +8,7 @@ words there before any check reads the document:
 
 - ``[[SERVED <n>]]``: request ``n`` of the served paper the document answers (its ``served`` in result.json:
   ``{"file", "pages"}``), copied from the matter's own pages as code read them (prepared.py
-  ``requests_in``), byte for byte the same text served.txt shows;
+  ``served_in``), byte for byte the same text served.txt shows;
 - ``[[COPY <file> | <n>]]``: paragraph ``n`` of the firm's own base or finished example ``file`` (as
   library.txt numbers them): the firm's form text and its own phrases (an objection, a definition, a
   closing), word for word.
@@ -21,7 +21,6 @@ its one code-written revision, then is held, never filed.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -31,7 +30,8 @@ from packs.law_ca.documents import code_checks, prepared
 from packs.law_ca.documents.revise import apply as apply_mod
 from workrunner.api import Ctx
 
-MARK = re.compile(r"\[\[\s*(SERVED|COPY)\s+([^\]]*?)\s*\]\]")
+#: A mark as the drafter writes it (code_checks.MARK, its one home: a mark fill leaves is one the check holds).
+MARK = code_checks.MARK
 #: The library's paragraphs as the drafter reads them, in the prepared set: "<file> | <n>: <words>".
 LIBRARY = "library.txt"
 
@@ -45,10 +45,9 @@ def served_requests(ctx: Ctx, prep: dict[str, Any], served: Any) -> dict[str, st
     if not isinstance(served, dict) or not isinstance(served.get("file"), str):
         return {}
     pages = {p for p in served.get("pages") or [] if isinstance(p, int) and not isinstance(p, bool)}
-    texts = prepared.text_of(ctx, prep, served["file"])
-    joined = "\n".join(t for (_f, p), t in sorted(texts.items(), key=lambda kv: kv[0][1]) if not pages or p in pages)
+    texts = {p: t for (_f, p), t in prepared.text_of(ctx, prep, served["file"]).items()}
     out: dict[str, str] = {}
-    for label, words in prepared.requests_in(joined):
+    for _page, label, words in prepared.served_in(texts, pages):
         out.setdefault(_number(label), words)
     return out
 
