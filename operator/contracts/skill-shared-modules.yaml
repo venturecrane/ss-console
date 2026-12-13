@@ -208,3 +208,11 @@ modules:
     source: operator/hermes-smd-overlay/shared/same_origin_redirects.py
     copies:
       - operator/workspace_broker/same_origin_redirects.py
+
+  # The one grammar for the names a firm gives its discovery sets (PR #4611): the order, the counts and the
+  # revision readers read it from the records contract; the broker's revision and new-ask readers cannot import
+  # the contract (its interpreter is env -i PYTHONPATH=/opt/workspace-broker), so it carries this copy.
+  set_names:
+    source: operator/connectors/_contract/records_contract/set_names.py
+    copies:
+      - operator/workspace_broker/set_names.py

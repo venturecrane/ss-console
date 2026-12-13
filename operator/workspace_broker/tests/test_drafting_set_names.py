@@ -2,7 +2,8 @@
 
 The broker runs on its own interpreter, which cannot import the records contract (entrypoint.sh
 ``launch_broker``: ``env -i PYTHONPATH=/opt/workspace-broker``; the broker venv installs only
-requirements/broker.txt). So it carries a byte-identical copy, held here. Every reader the broker has of
+requirements/broker.txt). So it carries a copy, declared in operator/contracts/skill-shared-modules.yaml and
+written and checked by operator/bin/gen-skill-shared.py. Every reader the broker has of
 which set an email names (``drafting_revise_units.set_types_named`` and, through it, ``how_named``,
 ``kinds_asked``, ``asked_of`` and the filed kinds; ``drafting_new_ask.asks_new``) reads that copy. Every
 party, matter and file name is invented.
@@ -71,14 +72,6 @@ WORD_ONLY = _row(
 ONE_OF = {
     kind: _row([f"Responses to {set_names.NAMES[kind].title()}, Set One.docx"]) for kind in (FROGS, SROGS, RFAS, RFPS)
 }
-
-
-def test_the_broker_carries_the_contracts_set_names_byte_for_byte() -> None:
-    """FALSIFIER: change one character in either file and this fails: the broker would read set names
-    differently from the order that decided them."""
-    contract = ROOT / "connectors" / "_contract" / "records_contract" / "set_names.py"
-    broker = ROOT / "workspace_broker" / "set_names.py"
-    assert broker.read_bytes() == contract.read_bytes()
 
 
 @pytest.mark.parametrize(("spelling", "want"), VARIANTS)
