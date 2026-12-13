@@ -392,6 +392,11 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--out", required=True, help="an empty folder: the sitting's home, what would be filed, the score")
     ap.add_argument("--worker", choices=("stub", "subscription", "walled"), default="stub")
     ap.add_argument("--answers-from", default=None, help="stub: the job home whose saved answers are served")
+    ap.add_argument(
+        "--batch-window-elapsed", default=None, metavar="all|STAGE,...",
+        help="stub: the batch rounds of these stages (the firm's names, or all) run out of window, so each step "
+        "asks their calls directly (the fallback-to-direct path)",
+    )  # fmt: skip
     ap.add_argument("--cap-usd", type=float, default=450.0)
     for flag in ("--matter", "--matter-number", "--client", "--birth-date", "--ask-file", "--chronology-file-id"):
         ap.add_argument(flag, default=None)
@@ -542,7 +547,7 @@ def run_with_worker(a: argparse.Namespace, seat: SeatCall) -> dict[str, Any]:
     if a.worker == "stub":
         from workrunner_adapters.stub_worker import Answers, StubWorker, stub_paths
 
-        answers = Answers(answers_home(a))
+        answers = Answers(answers_home(a), batch_window_elapsed=getattr(a, "batch_window_elapsed", None))
         with stub_paths(answers):
             line = run(a, seat, lambda: StubWorker(answers))
         line["stub"] = answers.report()
