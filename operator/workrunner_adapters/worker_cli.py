@@ -60,6 +60,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import shlex
@@ -241,6 +242,20 @@ def _files(out_dir: Path) -> list[dict[str, Any]]:
     return out
 
 
+def _usage(report: dict[str, Any]) -> int | None:
+    """What the run said it cost, in micros; None when it said nothing usable. Every way a run loses its cost
+    report (killed at its time, crashed before printing, its output withheld, a report with no cost in it)
+    comes here, so a lost report is never read as $0 (core/work.py settles it at the run's budget)."""
+    value = report.get("total_cost_usd")
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        dollars = float(value)
+    except ValueError:
+        return None
+    return int(round(dollars * 1_000_000)) if math.isfinite(dollars) and dollars >= 0 else None
+
+
 def _report(stdout: str) -> dict[str, Any]:
     """The program's JSON result: its last JSON object line, or {} when it printed none."""
     for line in reversed(stdout.strip().splitlines()):
@@ -295,10 +310,11 @@ class CliWorker:
             return self._once(task, None)[0]
         tried: list[str] = []
         tokenless = 0
-        spent = 0
+        spent: int | None = 0
         while (account := self.accounts.next(tried)) is not None:
             reply, said = self._once(task, account)
-            spent += reply.usage_micros
+            # One run of the loop with no cost report leaves the whole run's cost unknown.
+            spent = None if spent is None or reply.usage_micros is None else spent + reply.usage_micros
             tried.append(account)
             if reply.error_code == "no_subscription" or (
                 reply.error_code == "bad_exit" and ACCOUNT_REFUSED.search(said)
@@ -340,10 +356,11 @@ class CliWorker:
         with tempfile.TemporaryDirectory(prefix="work-scratch-") as scratch:
             code, stdout = _execute(self.argv(task, account), prompt(task, self.offline), scratch, wait, env)
         report = _report(stdout)
-        usage = int(round(float(report.get("total_cost_usd") or 0) * 1_000_000))
+        usage = _usage(report)
         files = _files(Path(task["out_dir"]))
         if code == 2 and stdout.strip().startswith(NO_SUBSCRIPTION):
             error: str | None = "no_subscription"
+            usage = 0  # the wrapper found no login and started nothing: nothing was spent
         elif code == 4 and stdout.strip().startswith(CREDENTIAL_IN_OUTPUT):
             error = "credential_in_output"  # nothing came back; the job is held for SMD
         else:

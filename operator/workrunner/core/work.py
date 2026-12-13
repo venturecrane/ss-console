@@ -55,7 +55,7 @@ from workrunner.core import crashpoint, effects, help, kept, resume, spend, stor
 from workrunner.core.runtime import CtxRefused, Next, Runtime, StepRun
 from workrunner.ports.errors import CostLimitReached, WorkDeferred
 from workrunner.ports.model import ModelReply
-from workrunner.ports.worker import NOTIONAL, WorkTask, metered
+from workrunner.ports.worker import NOTIONAL, WorkerReply, WorkLimits, WorkTask, metered
 
 # The worker reply's error codes for a run that did no work for a reason outside the task: run again.
 NOT_AN_ANSWER = ("usage_limit", "no_time_left", "no_subscription", "worker_unavailable")
@@ -119,22 +119,12 @@ def ctx_work(
         raise CtxRefused(f"a work run's key may not start {SECOND_KEY!r}: those are the runner's own")
     request = _request(brief, reads, timeout_s, max_cost_micros, model)
 
-    def price() -> int:
-        if not metered(rt.ports.worker):
-            return 0  # billed to no metered key: nothing reserved, so no cap or allowance stops the run
-        if max_cost_micros is not None:
-            return int(max_cost_micros)  # the reservation checks it against the cap and the allowance
-        left = spend.room(rt, run)
-        if left <= 0:
-            run.limit_hit = run.limit_hit or "cap"
-            raise CostLimitReached("cap")
-        return left
-
+    cost = RunCost(rt, run, None if max_cost_micros is None else int(max_cost_micros))
     ran: list[bool] = []
 
     def call(idem_key: str, reserved: int) -> ModelReply:
         ran.append(True)
-        reply = _run(rt, run, idem_key, request, reserved)
+        reply = _run(rt, run, idem_key, request, reserved, cost)
         if max_cost_micros is not None:
             reply.usage[CEILING] = int(max_cost_micros)  # a batch: help sets aside this run alone
         return reply
@@ -144,7 +134,7 @@ def ctx_work(
         # wait, so the job waits again. Kept in the calls table, so it holds across a kill or a restart.
         # A person clearing the step from help over the limit is the one exception: they ask for a run.
         raise WorkDeferred("usage_limit")
-    wire = spend.paid_call(rt, run, call_key, request, price=price, call=call, keeps=keeps)
+    wire = spend.paid_call(rt, run, call_key, request, price=cost.price, call=call, keeps=keeps)
     if not keeps(ModelReply.from_wire(wire)):
         raise WorkDeferred(str(wire["content"].get("error_code")))
     if ran and wire["content"].get("ok") is True:
@@ -470,21 +460,75 @@ def _inside(folder: Path, name: str) -> Path:
     return folder.joinpath(*parts)
 
 
-def _budget(rt: Runtime, run: StepRun, request: dict[str, Any], reserved: int) -> int:
-    """The run's own spending bound, for its program's budget flag: the step's ceiling when it gives one, else
-    what was reserved, else (an unmetered worker reserves nothing) the job's room. Never 0 for a run that may
-    work: an unmetered run is settled at 0, but it is still bounded as before."""
-    if "max_cost_micros" in request:
-        return int(request["max_cost_micros"])
-    return reserved if reserved > 0 else spend.room(rt, run)
+class RunCost:
+    """How one work run is paid, decided here and nowhere else: the price it reserves, the limits its task is
+    given, and what it settles at. A step's run and the second agent's consult (core/second.py) both take it,
+    so the two never disagree about a worker (a consult on a subscription booked its notional dollars as real
+    spend, and a metered run that lost its cost report settled at nothing, 2026-12-13).
+
+    ``ceiling``: the most this one run may spend (a batch's, or the consult's), or None for the job's room.
+
+    - On no metered key (``metered = False``) the run reserves nothing and settles at 0; what it reported is
+      kept as ``NOTIONAL``, information only. Its budget is still the ceiling or the job's room: it is bounded.
+    - On a metered key it reserves its ceiling (or the job's whole room) and settles what it reported. A run
+      that brought back no cost report (``usage_micros`` None: a timeout, a crash that printed nothing, a
+      reply withheld for a credential) may have spent up to its budget: it settles at the budget as presumed
+      spend (``spend.PRESUMED``), counted against the cap and the allowance exactly as a killed call's
+      reservation is, so at the cap a person is asked (``presumed_spend_at_cap``), never the client.
+    """
+
+    def __init__(self, rt: Runtime, run: StepRun, ceiling: int | None) -> None:
+        self.rt, self.run, self.ceiling = rt, run, ceiling
+        self.metered = metered(rt.ports.worker)
+
+    def price(self) -> int:
+        """What the run reserves before it starts."""
+        if not self.metered:
+            return 0  # billed to no metered key: nothing reserved, so no cap or allowance stops the run
+        if self.ceiling is not None:
+            return self.ceiling  # the reservation checks it against the cap and the allowance
+        left = spend.room(self.rt, self.run)
+        if left <= 0:
+            self.run.limit_hit = self.run.limit_hit or "cap"
+            raise CostLimitReached("cap")
+        return left
+
+    def limits(self, reserved: int, timeout_s: int) -> WorkLimits:
+        """The task's limits: the reservation, the wall clock, and the run's own spending bound for its
+        program's budget flag (the ceiling, else what was reserved, else the job's room). Never 0 for a run
+        that may work: an unmetered run is settled at 0, but it is still bounded."""
+        if self.ceiling is not None:
+            budget = self.ceiling
+        else:
+            budget = reserved if reserved > 0 else spend.room(self.rt, self.run)
+        return {"max_cost_micros": reserved, "timeout_s": int(timeout_s), "budget_micros": budget}
+
+    def settled(self, reply: WorkerReply, limits: WorkLimits) -> tuple[int, dict[str, Any]]:
+        """(what the run settles at, the marks its settled reply carries beside that)."""
+        reported = reply.usage_micros
+        if not self.metered:
+            return 0, {NOTIONAL: int(reported or 0)}
+        if reported is None:
+            return int(limits.get("budget_micros", limits["max_cost_micros"])), {spend.PRESUMED: True}
+        return int(reported), {}
 
 
-def _run(rt: Runtime, run: StepRun, idem_key: str, request: dict[str, Any], reserved: int) -> ModelReply:
+def _run(
+    rt: Runtime,
+    run: StepRun,
+    idem_key: str,
+    request: dict[str, Any],
+    reserved: int,
+    cost: RunCost | None = None,
+) -> ModelReply:
+    if cost is None:
+        ceiling = request.get("max_cost_micros")
+        cost = RunCost(rt, run, None if ceiling is None else int(ceiling))
     resumes = resume.key_of(idem_key, request)
     folder = _folder(rt, run, idem_key, resumes)
     try:
         resumed = resume.take(rt, run, resumes, folder / "out")  # goes on from a run that stopped short
-        reply = _run_in(rt, run, idem_key, request, reserved, folder, resumed)
+        reply = _run_in(rt, run, idem_key, request, cost, reserved, folder, resumed)
         content = reply.content if isinstance(reply.content, dict) else {}
         resume.settle(rt, run, resumes, folder / "out", content.get("error_code"))
         return reply
@@ -498,6 +542,7 @@ def _run_in(
     run: StepRun,
     idem_key: str,
     request: dict[str, Any],
+    cost: RunCost,
     reserved: int,
     folder: Path,
     resumed: bool = False,
@@ -507,11 +552,7 @@ def _run_in(
         "brief": resume.briefed(str(request["brief"]), resumed),
         "inputs_dir": str(folder / "inputs"),
         "out_dir": str(folder / "out"),
-        "limits": {
-            "max_cost_micros": reserved,
-            "timeout_s": int(request["timeout_s"]),
-            "budget_micros": _budget(rt, run, request, reserved),
-        },
+        "limits": cost.limits(reserved, int(request["timeout_s"])),
     }
     if request.get("model"):
         task["model"] = str(request["model"])
@@ -526,11 +567,7 @@ def _run_in(
             files.append(kept.keep_path(rt, run, name, path))
         except CtxRefused as exc:
             refused.append({"name": name, "size": path.stat().st_size, "why": str(exc)})
-    reported = int(reply.usage_micros)
-    # The one place a work run's cost is decided: what it reported on a metered key, 0 on no metered key.
-    cost = reported if metered(rt.ports.worker) else 0
-    wire = {**reply.to_wire(), "usage_micros": cost, "files": files, "files_refused": refused}
-    usage: dict[str, Any] = {"usage_micros": cost, WORK_RUN: True}
-    if not metered(rt.ports.worker):
-        wire[NOTIONAL] = usage[NOTIONAL] = reported
-    return ModelReply(content=wire, cost_micros=cost, usage=usage)
+    settled, marks = cost.settled(reply, task["limits"])
+    wire = {**reply.to_wire(), "usage_micros": settled, "files": files, "files_refused": refused, **marks}
+    usage: dict[str, Any] = {"usage_micros": settled, WORK_RUN: True, **marks}
+    return ModelReply(content=wire, cost_micros=settled, usage=usage)
