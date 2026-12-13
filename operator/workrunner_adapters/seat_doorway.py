@@ -178,7 +178,10 @@ class SeatDoorway:
         """What the payload said, kept so the read-back answers in its terms (its revises and role), and the
         role the delivery record files it under."""
         role = str(payload["role"]) if payload.get("role") in ROLES else "draft"
-        return {"role": role, "echo": {k: payload[k] for k in ("revises", "role", "beside") if k in payload}}
+        echo = {k: payload[k] for k in ("revises", "role", "beside", form_sets.FINGERPRINT) if k in payload}
+        # A filed form's fill fingerprint, in the filing record (filed.json): the stock tool reads it there.
+        printed = {form_sets.FINGERPRINT: payload[form_sets.FINGERPRINT]} if form_sets.FINGERPRINT in payload else {}
+        return {"role": role, "echo": echo, **printed}
 
     def _revises(self, payload: dict[str, Any]) -> str | None:
         """The file id of the delivered document this payload's document is a new version of, if any."""

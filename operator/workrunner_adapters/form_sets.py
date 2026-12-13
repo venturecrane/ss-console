@@ -35,6 +35,9 @@ INDEX = "forms.json"
 FORM = "DISC-001"
 CURRENT = "2024-01-01"
 TARGET = "form_sets"
+#: The key a filing record keeps a filed form's fill fingerprint under (jobs/drafting/forms/propound.py
+#: ``FINGERPRINT_KEY``, which a test holds this to; restated: the bare suite cannot import the jobs runner).
+FINGERPRINT = "form_fingerprint"
 #: The answer's code when the query itself cannot be used (no line, a line with no party).
 BAD_QUERY = "form_sets_unusable"
 
@@ -207,6 +210,9 @@ def serve(query: dict[str, Any], folders: dict[str, Path], out_dir: Path, attorn
         answers.append({
             "n": ln.get("n"), "path": str(path), "sha256": hashlib.sha256(one.pdf).hexdigest(), "name": one.name,
             "set_number": one.set_number, "earlier": one.set_number - 1, "boxes": list(one.boxes),
+            # What the form says, the attorney's date and signature aside: the filing record keeps it, so the
+            # stock tool refuses our own set served back signed (library_setup/filed_records.py).
+            FINGERPRINT: str(getattr(one, "fingerprint", "") or ""),
             "boxes_compact": "; ".join(x for x in (checked.compact(numbers, cur),
                                                     *(f"INCIDENT as defined in Sec. {d}" for d in definition)) if x),
         })  # fmt: skip
@@ -225,6 +231,7 @@ def attorney_of(inputs: Path) -> str | None:
 
 __all__ = [
     "BAD_QUERY",
+    "FINGERPRINT",
     "CURRENT",
     "FOLDER",
     "FORM",

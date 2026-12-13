@@ -148,7 +148,8 @@ class Filler:
             boxes = ["1.1", "2.1", "16.1", "4(a)(1)"] + (["17.1"] if ln["answering_kind"] == "person" else [])
             lines.append({"n": ln["n"], "path": str(path), "sha256": hashlib.sha256(pdf).hexdigest(),
                           "name": f"Form Interrogatories, Set One - {ln['party'].rstrip('. ')}.pdf", "set_number": 1,
-                          "earlier": 0, "boxes": boxes, "boxes_compact": "1.1, 2.1, 16.1"})  # fmt: skip
+                          "earlier": 0, "boxes": boxes, "boxes_compact": "1.1, 2.1, 16.1",
+                          "form_fingerprint": hashlib.sha256(b"says " + pdf).hexdigest()})  # fmt: skip
         return {"lines": lines}
 
 
@@ -244,6 +245,11 @@ def test_form_interrogatories_alone_to_the_owner_file_one_form_and_its_note_with
     assert not (tmp_path / "drafter-brief.txt").exists()
     assert seat.filed == ["Form Interrogatories, Set One - ACME HAULING, INC.pdf", "Check before serving.docx"]
     assert [f["role"] for f in seat.delivered[-1]["files"]] == ["form", "attorney_notes"]
+    # The filing record keeps the form's fill fingerprint, where the stock tool looks for our own sets.
+    filed = json.loads((tmp_path / "workrunner" / JOB / "filed.json").read_text())
+    prints = [r.get("form_fingerprint") for r in filed.values() if r.get("role") == "form"]
+    assert prints == [hashlib.sha256(b"says %PDF-1.7 form for line 1").hexdigest()]
+    assert all("form_fingerprint" not in f for f in seat.delivered[-1]["files"])  # never in the delivery record
     note = _note(tmp_path)
     assert "filled on your firm's own copy of the court's form" in note  # the form-only lead
     assert "An independent check of this first draft" not in note

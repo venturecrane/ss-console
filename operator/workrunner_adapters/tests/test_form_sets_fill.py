@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -100,9 +101,20 @@ def test_each_line_is_a_filled_set_on_the_firms_copy_numbered_after_the_matters_
     )
     assert tuple(sam["boxes"]) == PERSON and tuple(acme["boxes"]) == COMPANY  # each kind of party's own pattern
     assert sam["boxes_compact"].startswith("1.1, 2.1-2.2, 4.1") and "4(a)(1)" in sam["boxes_compact"]
+    from jobs.drafting.forms import propound
+    from jobs.library_setup import filed_records
+
+    assert form_sets.FINGERPRINT == propound.FINGERPRINT_KEY
     for line in got:
         data = Path(line["path"]).read_bytes()
         assert data.startswith(b"%PDF-") and hashlib.sha256(data).hexdigest() == line["sha256"]
+        assert len(line[form_sets.FINGERPRINT]) == 64
+    # A filing record written as the seat's doorway writes it (filed.json) gives the stock tool each fingerprint.
+    record = tmp_path / "filed.json"
+    rows = {f"k{n}": {"name": x["name"], "sha256": x["sha256"], "file_id": f"f{n}", "role": "form",
+                      "form_fingerprint": x[form_sets.FINGERPRINT]} for n, x in enumerate(got)}  # fmt: skip
+    record.write_text(json.dumps(rows))
+    assert filed_records.read([record]).fingerprints == {x[form_sets.FINGERPRINT] for x in got}
     # The same inputs give the same bytes on every run (a step run again keeps the same file).
     again = form_sets.serve(_query(), folders, tmp_path / "b", ATTORNEY)["lines"]
     assert [x["sha256"] for x in again] == [x["sha256"] for x in got]
