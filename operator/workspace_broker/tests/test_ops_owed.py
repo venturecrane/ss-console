@@ -395,7 +395,7 @@ def test_two_passes_at_once_page_once(tmp_path):
     _note(broker, EARLIER_RFC, time.time() + 60)
     _thread_pass(broker, slow_lookup)
 
-    assert inner and all(c == {"answered": 0, "owed": 0, "owed_closed": 0} for c in inner)
+    assert inner and all(c == {"answered": 0, "delivered": 0, "owed": 0, "owed_closed": 0} for c in inner)
     assert len(_owed(broker, open_only=False)) == 1
 
 

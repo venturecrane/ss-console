@@ -124,9 +124,12 @@ class Runs:
     def prefetch(self, asks: list[tuple[str, dict[str, Any]]]) -> None:
         """Ask a round's direct calls at once when the firm batches their stage (half price): each later call with
         the same key and request replays its answer free. Anything else is asked as the step reaches it."""
-        todo = [(k, q) for k, q in asks if self.direct and DR.lever(k) in self.batch]
-        if len(todo) > 1:
-            self.ctx.model_batch(todo)
+        if self.direct:
+            DR.prefetch(self.ctx, list(asks), self.batch)
+
+    def batches(self, stage: str) -> bool:
+        """Whether this step's calls of ``stage`` (the firm's name for it) are asked as one half-price round."""
+        return self.direct and stage in self.batch
 
     def asked(self, key: str, brief: str, reads: list[Any], answer: str, cache_inputs: bool = False) -> list[tuple[str, dict[str, Any]]]:  # fmt: skip
         """``[(key, request)]`` for ``prefetch``: the direct call ``run`` would make, or nothing."""

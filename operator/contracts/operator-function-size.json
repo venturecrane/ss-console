@@ -35,7 +35,7 @@
     "hermes-smd-overlay/plugins/hermes-smd-escalation/digest_reply.py::handle": 108,
     "hermes-smd-overlay/plugins/hermes-smd-escalation/reply_items.py::escalation_reply_ack": 86,
     "hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py::_confirmation_note": 83,
-    "hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py::_operations_request": 81,
+    "hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py::_operations_request": 80,
     "hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py::_ops_reply_note": 85,
     "hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py::on_pre_tool_call": 81,
     "hermes-smd-overlay/plugins/hermes-smd-initiation/help_review.py::aggregate": 80,

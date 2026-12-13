@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import subprocess
+import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -19,6 +21,7 @@ import pytest
 pytest.importorskip("jobs.llm", reason="the jobs runner's own venv")
 pytest.importorskip("anthropic", reason="the jobs runner's own venv")
 
+from workrunner.ports.model import is_window_elapsed
 from workrunner_adapters import direct_model as DM, wrapper_api as WA
 
 IDEM = "7:1:facts:facts:v001:0.0:abcdef0123456789"
@@ -127,13 +130,173 @@ def test_a_stage_the_firm_does_not_batch_is_called_one_by_one(tmp_path: Path) ->
     assert [r.usage["batch"] for r in replies] == [False, False]
 
 
-def test_a_batch_past_its_window_is_cancelled_and_its_calls_made_directly(tmp_path: Path) -> None:
+def test_a_batch_past_its_window_is_cancelled_and_its_calls_handed_back_for_the_step_to_ask(tmp_path: Path) -> None:
     api = Api(ends=False)
     pairs = [(f"7:1:write:write:v00{n}.g1.write:abcdef0123456789", _request(stage="write")) for n in range(2)]
     replies = _port(tmp_path, api, frozenset({"write"}), window=0.0).call_many(pairs)
     assert api.messages.batches.cancelled == ["msgbatch_1"], "the batch is given up, not left to bill for more"
-    assert len(api.live) == 2 and all(r.content["json"] == {"rows": ["a fact"]} for r in replies)
+    assert not api.live and all(is_window_elapsed(r) for r in replies), "the step asks each, not the round"
     assert not list((tmp_path / "batches").iterdir()), "no later batch of the step resumes it"
+
+
+class Clock:
+    """A fake clock: the port's, the doorway's poll and its sleep all read and advance this one."""
+
+    def __init__(self) -> None:
+        self.t = 1_000_000.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
+    from jobs import llm  # pyright: ignore[reportMissingImports] - the jobs runner
+
+    c = Clock()
+    fake_time = SimpleNamespace(**{k: getattr(time, k) for k in dir(time) if not k.startswith("_")})
+    fake_time.time = c
+    monkeypatch.setattr(llm, "time", fake_time)
+
+    def sleep(seconds: float) -> None:
+        c.t += max(float(seconds), 1.0)  # one poll interval of fake time, no real wait
+
+    monkeypatch.setattr(llm, "_stop_aware_sleep", sleep)
+    return c
+
+
+def _clocked(tmp: Path, api: Api, clock: Clock, batch: frozenset[str], deadline: float | None,
+             said: list[float] | None = None) -> DM.DirectModel:  # fmt: skip
+    return DM.DirectModel(client=api, state_dir=tmp, pricing=DM.PRICING, batch_stages=batch, poll_s=30.0,
+                          log=lambda _m: None, deadline=deadline, clock=clock,
+                          on_wait=None if said is None else (lambda w: said.append(clock.t)))  # fmt: skip
+
+
+def test_a_batch_is_never_waited_on_past_the_sittings_pause_point(tmp_path: Path, clock: Clock) -> None:
+    api = Api(ends=False)
+    pairs = [(f"7:1:write:write:v00{n}.g1.write:abcdef0123456789", _request(stage="write")) for n in range(2)]
+    port = _clocked(tmp_path, api, clock, frozenset({"write"}), deadline=clock.t + 1200.0)
+    replies = port.call_many(pairs)
+    assert port.door.max_wait_s == 1200.0, "the window cut to the time left"
+    assert clock.t <= port.deadline + 30.0 + 1.0, "ended within one poll of the pause point"
+    assert all(is_window_elapsed(r) for r in replies) and not api.live
+
+
+def test_with_too_little_time_left_no_batch_is_submitted(tmp_path: Path, clock: Clock) -> None:
+    api = Api()
+    pairs = [(f"7:1:write:write:v00{n}.g1.write:abcdef0123456789", _request(stage="write")) for n in range(2)]
+    replies = _clocked(tmp_path, api, clock, frozenset({"write"}), deadline=clock.t + 60.0).call_many(pairs)
+    assert not api.messages.batches.made and not api.live
+    assert all(is_window_elapsed(r) for r in replies)
+
+
+def test_a_batch_being_waited_on_is_declared_at_its_start_and_every_beat(tmp_path: Path, clock: Clock) -> None:
+    api, said = Api(ends=False), []
+    pairs = [(f"7:1:write:write:v00{n}.g1.write:abcdef0123456789", _request(stage="write")) for n in range(2)]
+    start = clock.t
+    _clocked(tmp_path, api, clock, frozenset({"write"}), deadline=None, said=said).call_many(pairs)
+    assert said[0] == start, "declared from the first second"
+    gaps = [b - a for a, b in zip([start, *said], [*said, clock.t], strict=True)]
+    assert max(gaps) <= DM.WAIT_BEAT_S + 30.0 + 1.0 and len(said) >= DM.BATCH_WINDOW_S // DM.WAIT_BEAT_S
+
+
+# -- eight batched stages, each waiting a full window, trip no watcher -------------------------------------------
+
+#: The kind's request stage of each batched step, in the job's order, and the step it runs in.
+EIGHT = [("transcribe", "labels"), ("labels", "labels"), ("facts", "facts"), ("write", "write"),
+         ("revise", "revise"), ("measure", "measure"), ("sort", "sort"), ("images", "cite")]  # fmt: skip
+#: The pickup's next tick after a sitting ends, and a step's direct asks after a round handed back.
+PICKUP_S, ASKED_S = 300.0, 60.0
+
+
+def test_eight_stages_each_waiting_a_full_window_trip_no_watcher(tmp_path: Path, clock: Clock) -> None:
+    """Every batch never ends, so each waits its whole window. Sittings run to their pause point and the next
+    starts at the pickup's next tick. Watchers: the claim's wall (ops-workrunner-run WALL), each step's
+    timeout_s (kind.toml), the hourly triage's job_stuck (work-health), and the pickup's no-progress rule
+    (the same marker three sittings running)."""
+    import tomllib
+
+    from bin.lib import work_health as wh
+    from workrunner_adapters import seat_job, sitting
+
+    lanes = {"vision", "labels", "facts", "write", "revise", "measure", "sort", "cite"}
+    kind = tomllib.loads((Path(DM.__file__).parents[1] / "packs/law_ca/kinds/medical_chronology/kind.toml").read_text())
+    timeout = {s["id"]: int(s["timeout_s"]) for s in kind["step"]}
+    notes: list[tuple[float, str]] = []  # (time, marker) of every progress note the seat would get
+    walls: list[tuple[float, float]] = []  # (sitting start, sitting end)
+    waited: dict[str, float] = {}
+    cut: dict[str, bool] = {}
+    ended_on: list[str] = []  # the marker each sitting ended on (its continue: line)
+    todo, sittings = list(EIGHT), 0
+    while todo:
+        sittings += 1
+        start = clock.t
+        deadline = start + seat_job.WALL_S - sitting.PAUSE_BEFORE_S
+        marker = f"m_{len(EIGHT) - len(todo)}"
+        notes.append((clock.t, marker))
+
+        def beat(w: float) -> None:
+            notes.append((clock.t, sitting.as_marker(f"{marker}_batch_wait_{int(w // 60)}m")))
+
+        port = DM.DirectModel(client=Api(ends=False), state_dir=tmp_path / f"s{sittings}", pricing=DM.PRICING,
+                              batch_stages=frozenset(lanes), poll_s=30.0, log=lambda _m: None,
+                              deadline=deadline, on_wait=beat, clock=clock)  # fmt: skip
+        while todo:
+            stage, step = todo[0]
+            began = clock.t
+            pairs = [(f"7:{sittings}:{step}:{stage}:{n}:abcdef0123456789", _request(stage=stage)) for n in range(3)]
+            replies = port.call_many(pairs)
+            assert all(is_window_elapsed(r) for r in replies)
+            if clock.t == began:  # not submitted: too little time left, the step drains at its pause check
+                break
+            waited[stage] = clock.t - began
+            cut[stage] = clock.t >= deadline  # a round cut at the pause point, not at its full window
+            assert clock.t <= deadline + 31.0, "no round is waited on past the sitting's pause point"
+            assert waited[stage] <= timeout[step], f"{step}'s own timeout_s"
+            clock.t += ASKED_S  # the step asks the handed-back calls directly: they settle, the marker moves
+            marker = f"m_{len(EIGHT) - len(todo) + 1}"
+            notes.append((clock.t, marker))
+            todo.pop(0)
+        walls.append((start, clock.t))
+        notes.append((clock.t, marker))  # the sitting's ending note (seat_chron_job run_chron)
+        ended_on.append(marker)
+        clock.t += PICKUP_S
+    assert len(waited) == 8 and all(w >= DM.BATCH_WINDOW_S or cut[s] for s, w in waited.items()), waited
+    assert sum(w >= DM.BATCH_WINDOW_S for w in waited.values()) >= 7 and sittings == 2, (waited, sittings)
+    for begun, ended in walls:
+        assert ended - begun < seat_job.WALL_S - 1800, "well inside the wall (held workrunner_wall_clock)"
+    # The hourly triage: the job's audit rows as the seat writes them (each new note a PROGRESS row), read at
+    # every minute of the run; no job_stuck item, ever.
+    job = "01JOBBATCHWAITAAAAAAAAAAAA"
+    t0 = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
+    base = notes[0][0]
+
+    def at(t: float) -> datetime:
+        return t0 + timedelta(seconds=t - base)
+
+    def row(action: str, t: float) -> tuple[float, dict[str, Any]]:
+        return t, {"id": f"{action}-{len(notes)}-{t}", "ts": at(t).isoformat().replace("+00:00", "Z"),
+                   "action_type": action, "skill_name": None,
+                   "metadata": json.dumps({"job_id": job, "reason": "workrunner: taken"})}  # fmt: skip
+
+    rows = [row("MEDCHRON_JOB_SUBMITTED", base - 60), row("MEDCHRON_JOB_RUNNING", base)]
+    rows += [row("MEDCHRON_JOB_PROGRESS", t) for t, _m in notes[1:]]
+    cfg = wh.load_config()
+    checked = 0
+    for minute in range(0, int((clock.t - base) // 60) + 1, 5):
+        now = base + minute * 60
+        seen = [r for t, r in rows if t <= now]
+        stuck = [i for i in wh.job_items("a-seat", seen, cfg, at(now), revoked=set()) if i.kind == "job_stuck"]
+        assert not stuck, (minute, stuck)
+        checked += 1
+    assert checked > 12 * 7, "seven hours and more of waiting, read every five minutes"
+    # FALSIFIER: with the waits not declared (only the stage notes), the same reading finds the gaps. The
+    # triage's limit is far above one window, so the check is on the largest silence against that limit.
+    silences = [b - a for (a, _m), (b, _n) in zip(notes, notes[1:])]
+    assert max(silences) <= DM.WAIT_BEAT_S + 31.0 + PICKUP_S, max(silences)
+    assert max(silences) < cfg.lanes["medchron"].run_minutes * 60
+    # The pickup's no-progress rule: no sitting ends on the marker the one before ended on.
+    assert len(ended_on) == len(set(ended_on)), ended_on
 
 
 def test_a_call_with_no_answer_after_the_doorways_retries_is_an_error_reply_not_a_crash(tmp_path: Path) -> None:
