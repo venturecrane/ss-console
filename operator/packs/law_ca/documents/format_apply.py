@@ -40,7 +40,7 @@ from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused
 from packs.law_ca.documents import format_check as fc
 from packs.law_ca.documents import format_numbering as fn
 from packs.law_ca.documents import format_strict as strict
-from packs.law_ca.documents import reference
+from packs.law_ca.documents import pleading_grid, reference
 
 DOC = "word/document.xml"
 _W = fc.W
@@ -184,6 +184,8 @@ def documents(
         data = read(doc) if str(doc.get("name", "")).lower().endswith(".docx") else b""
         ref = refs.of(data) if data else None
         new = apply(data, ref.firm, ref.lib) if ref is not None else data
+        grid = pleading_grid.firm_grid(ref.examples) if ref is not None else None
+        new = pleading_grid.lay(new, grid) if grid is not None else new  # on pleading paper: the firm's own grid
         out.append({**doc, **dict(keep(str(doc["name"]), new))} if new != data and len(new) <= most else doc)
     return out
 
@@ -198,7 +200,10 @@ def revised(data: bytes, ref: reference.Reference | None) -> bytes | str:
     bad, _first = strict.offenders(written, ref.lib.ref)
     if bad:
         return "paragraphs unlike the firm's example: " + ", ".join(f"{n} {r}" for r, n in sorted(bad.items()))
-    return written
+    grid = pleading_grid.firm_grid(ref.examples)
+    written = pleading_grid.lay(written, grid) if grid is not None else written
+    off = pleading_grid.check(written, grid)  # a revision keeps the pleading paper's grid as the draft did
+    return "pleading paper: " + "; ".join(off) if off else written
 
 
 # -- writing the values -----------------------------------------------------------------------------------
