@@ -348,9 +348,19 @@ class RebuiltEnvelope:
         return operator_library_number(Path(repo) / "operator" / "customers" / str(slug) / "customer.yaml") or ""
 
     def _index(self, ref: str) -> dict[str, Any]:
-        """The seat's request index read by a request's reference, once per reference."""
+        """The request's words and subject by its reference, once per reference: the seat's request index, else the
+        request email itself in the Operator's mailbox (``request_mail``, read only).
+
+        WHY (2026-12-14): the index nulls a request's words 7 days after it came (request_index
+        ``TEXT_RETENTION_DAYS``), and only the drafting ledger keeps a copy (``request_words``), so every past demand
+        and records row rebuilt with no words (``envelope_no_request_words``). The email itself is still in the
+        mailbox the job read it from. The words stay in the replay's memory on the workspace."""
         if ref not in self.indexed:
-            self.indexed[ref] = self.inner("request_text", {"ref": ref})
+            got = self.inner("request_text", {"ref": ref})
+            if not (got.get("ok") and str(got.get("text") or "").strip()):
+                mail = self.inner("request_mail", {"ref": ref})
+                got = {**mail, "from": "mailbox"} if mail.get("ok") else got
+            self.indexed[ref] = got
         return self.indexed[ref]
 
     def _subject(self, rec: dict[str, Any]) -> str:

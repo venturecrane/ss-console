@@ -12,6 +12,7 @@ from typing import Any
 from workrunner_adapters import readiness_quick as quick
 from workrunner_adapters import readiness_sweep
 from workrunner_adapters.readiness_finder import Saved
+from workrunner_adapters.seat_kept import REQUEST_WORD_READS
 from workrunner_adapters.tests.test_readiness_sweep import WorkspaceSeat, _where
 
 
@@ -80,7 +81,8 @@ def test_a_quick_pass_replays_through_the_real_replay_from_a_snapshot(tmp_path: 
                              timeout_s=300.0, snaps=snaps)  # fmt: skip
     memo = report["kinds"]["memo"]
     assert memo["counts"]["replayed"] == 1 and memo["replays"][0]["snapshot"]["state"] == "built", memo
-    assert memo["replays"][0]["seat_ops"] == {}  # every seat read came from the snapshot
+    # every seat read came from the snapshot but the fresh reads of the request's words (seat_kept REQUEST_WORD_READS)
+    assert memo["replays"][0]["seat_ops"].keys() <= REQUEST_WORD_READS
     assert report["kinds"]["depo_outline"]["verdict"] == "never_requested"
     assert "gates" in memo and len([p for p in snaps.root.iterdir() if p.name != "pulls"]) == 1
 

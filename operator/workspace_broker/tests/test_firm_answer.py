@@ -132,3 +132,19 @@ def test_only_the_closed_list_of_lane_ledgers_is_ever_queried(tmp_path) -> None:
     assert seen and not any("stray" in s or "x_jobs" in s for s in seen)
     reads = [s for s in seen if s.startswith("SELECT request_ref")]
     assert reads == ["SELECT request_ref FROM drafting_jobs"]
+
+
+def test_with_request_the_thread_read_also_gives_the_request_emails_own_words(tmp_path) -> None:
+    """A readiness replay of a past job rebuilds its envelope from the request email itself once the request index
+    has nulled its copy: its subject and whole body, html read as text; asked without it, nothing changes."""
+    box = _mailbox()
+    box.message = {**box.message, "subject": "Demand on 24-0001 (invented)",
+                   "body": {"contentType": "html", "content": "<p>Please draft the demand.</p><p>Thanks</p>"}}  # fmt: skip
+    broker = _broker(tmp_path, box)
+    asked = {"request_ref": IMID, "since": "9999-12-31T23:59:59Z", "with_request": True}
+    got = firm_answer.verb(broker, "firm_answer_thread", asked, 1, 0)
+    assert got["ok"] and got["messages"] == []  # no message is after that time
+    assert got["request"]["subject"] == "Demand on 24-0001 (invented)"
+    assert "Please draft the demand." in got["request"]["text"] and "<p>" not in got["request"]["text"]
+    plain = firm_answer.verb(broker, "firm_answer_thread", {**asked, "with_request": "yes"}, 1, 0)
+    assert "request" not in plain  # only a literal true asks for it
