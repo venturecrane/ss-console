@@ -84,6 +84,14 @@ def printed_text_extent(data: bytes) -> list[list[float]]:
     return [list(e) for e in extent(data)]
 
 
+def page_images(data: bytes) -> list[list[list[float]]]:
+    """Each page's pictures, widgets removed: what a firm copy may draw and no more
+    (``firm_blank.layout_of``)."""
+    from jobs.drafting.forms.form_fill import page_images as images
+
+    return images(data)
+
+
 COLUMN_X = 300.0  # the form is two columns on a 612-point page
 HEADER_Y = 45.0  # the "DISC-001" running head sits above this
 FOOTER_Y = 725.0  # page footers, the form id and the print buttons sit below this
@@ -460,6 +468,7 @@ def build(pdf: Path = SOURCE, *, boxes_only: bool = False, output: Path = OUTPUT
             "pages": doc.page_count,
             "page_text_sha256": printed_text_sha256(data),
             "page_text_extent": printed_text_extent(data),
+            "page_images": page_images(data),
         },
         "page_size": [round(doc[0].rect.width, 1), round(doc[0].rect.height, 1)],
         "generated_by": "python tools/forms/build_catalog.py",

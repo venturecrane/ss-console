@@ -167,3 +167,45 @@ def test_a_drawn_picture_the_file_does_not_have_is_refused() -> None:
     derived = _derive(_edit(COURT, draw_gone))
     with pytest.raises(pf.FillError, match="page 4"):
         _fill(derived)
+
+
+# -- a picture the court's blank does not draw is refused ----------------------------
+
+
+def _picture(page_no: int, rect: tuple[float, float, float, float]) -> Any:
+    def draw(doc: pymupdf.Document) -> None:
+        pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 8, 8), False)
+        pix.set_rect(pix.irect, (200, 30, 30))
+        doc[page_no].insert_image(pymupdf.Rect(rect), stream=pix.tobytes("png"))
+
+    return draw
+
+
+@pytest.mark.parametrize(
+    "page_no,rect",
+    [
+        pytest.param(0, (450.0, 5.0, 590.0, 25.0), id="a received stamp in page 1's margin"),
+        pytest.param(4, (200.0, 300.0, 400.0, 380.0), id="a logo in page 5's body"),
+    ],
+)
+def test_a_picture_the_court_blank_does_not_draw_is_refused(page_no: int, rect: tuple[float, ...]) -> None:
+    copy = _edit(COURT, _picture(page_no, rect))
+    with pymupdf.open(stream=copy, filetype="pdf") as doc:  # the falsifier: the copy draws it
+        assert doc[page_no].get_image_info()
+    assert firm_blank.extra_images(firm_blank.clear(copy), catalog.load()) == [page_no + 1]
+    with pytest.raises(firm_blank.FirmBlankError, match=rf"D_extra_image:\[{page_no + 1}\]"):
+        _derive(copy)
+
+
+def test_the_court_blank_draws_only_the_pictures_it_is_catalogued_with() -> None:
+    cat = catalog.load()
+    assert [list(map(list, p)) for p in cat.page_images] == pf.page_images(COURT)
+    assert firm_blank.extra_images(firm_blank.clear(COURT), cat) == []
+    _derive(COURT)
+
+
+def test_a_catalogue_with_no_picture_record_refuses_every_page() -> None:
+    import dataclasses
+
+    cat = dataclasses.replace(catalog.load(), page_images=())
+    assert firm_blank.extra_images(firm_blank.clear(COURT), cat) == list(range(1, cat.pages + 1))
