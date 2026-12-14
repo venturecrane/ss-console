@@ -336,6 +336,18 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
 (`workrunner.enabled_kinds` empty); the two lists must agree
 (`finisher/tests/test_workrunner_kinds_built.py`).
 
+- A job the workspace ran that ends held (a step's help, a failed job, a revision its kind does not take, a
+  seat refusal) is handed over by one rule (reason `job_stopped`, 2026-12-14,
+  `workrunner_adapters/handover_stops.py`): when it filed nothing and its stop is not an ask only SMD decides
+  (`workspace_broker/handover.py` `hands_over`: a runner or machinery code, a never-list code or word), the
+  seat opens the request's row, found by the job's id in its lane's ledger, and the claim ends
+  `done handed_over:<code>`, never mailed. A job that filed something, a question for the firm, a seat out of
+  reach and a row that could not open end held and are mailed as before; one request is handed over once (a
+  second held job finds its row open; one whose row already ended is SMD's). A seat-run drafting,
+  chronology or demand job that ends held takes the same rule on the seat.
+- Nothing sits unseen: the hourly triage lists a row the workspace has not started an hour after it opened as
+  a MISS (`handover_not_started`), and a hand-work task left in `~/inbox` two hours untaken, or taken and
+  eight hours with no outbox file, as a MISS (`hand_work_waiting`, `bin/lib/work_health_workspace_tasks.py`).
 - A request with no reply and no job at 30 minutes (reason `no_reply`) is handed over by the gateway's
   request-card ticker (`shared/request_cards.py`) instead of sending SMD the NO REPLY alarm; the alarm goes
   out only when the row could not open. A reply the seat sends late, after the row opened, refuses the
@@ -682,7 +694,9 @@ fly ssh console -a ops-<slug> -u ops -C "/opt/ops/bin/ops-finisher-claim list"
 fly ssh console -a ops-<slug> -u ops -C "tail -20 /home/ops/logs/finisher-<job>-a<attempt>.log"
 ```
 
-A held claim is final: it is never tried again. Where the email says "Do not
+A held claim is final: it is never tried again. A held ending of the work that filed nothing reaches this
+email only when it could not be handed over (an ask only SMD decides, or the row could not open; the
+attempt's log says `hand-over not opened` and why); otherwise it went to the workspace's hand-over. Where the email says "Do not
 finish by hand", check the ledger and the matter first: a hand delivery would
 file beside the Operator's. Every other reason: finish the job by hand
 ([drafting-deliver-by-smd](drafting-deliver-by-smd.md)).

@@ -185,13 +185,12 @@ def _stop(path, append, **over) -> bool:
         "kind": "mediation_brief",
         "stop_code": "section_unclear",
         "request_ref": "<CArowg@mail.firm.example>",
-        "handover_declared": True,
         **over,
     }
     return handover_return.open_stop(path, append, **args)
 
 
-def test_row_g_opens_for_a_declared_recipe_stop_with_job_stopped_on(db, switched) -> None:
+def test_row_g_opens_for_any_workspace_stop_with_job_stopped_on(db, switched) -> None:
     path, append, _ = db
     assert _stop(path, append) is False  # switched off
     switched("job_stopped")
@@ -208,7 +207,7 @@ def test_row_g_opens_for_a_declared_recipe_stop_with_job_stopped_on(db, switched
     "over",
     [
         {"kind": "as_asked"},  # a hand-over never hands over again
-        {"handover_declared": False},
+        {"request_ref": ""},  # no request found: nothing to hand over, SMD is mailed
         {"stop_code": "work_failed"},  # a runner code
         {"stop_code": "gate_held"},  # never-list
         {"stop_code": "allowance_spent"},
@@ -221,6 +220,59 @@ def test_row_g_never_opens_for_the_general_kind_a_runner_code_or_a_never_code(db
     switched("job_stopped")
     assert _stop(path, append, **over) is False
     assert smd_owed.open_items(path)["owed"] == []
+
+
+def _lane_job(path: str, table: str, job: str, ref: str, delivery: str | None = None) -> None:
+    """A lane's job row as its ledger keeps the columns the hand-over reads (invented values)."""
+    conn = sqlite3.connect(path)
+    try:
+        with conn:
+            conn.execute(
+                f"CREATE TABLE IF NOT EXISTS {table} (id TEXT PRIMARY KEY, request_ref TEXT, matter_number TEXT, "
+                "matter_id TEXT, delivery_json TEXT, state TEXT)"
+            )
+            row = (job, ref, "900302", "M-ID-2", delivery, "held")
+            conn.execute(f"INSERT INTO {table} VALUES (?,?,?,?,?,?)", row)  # noqa: S608 - the table is one of the test's fixed lane names
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("table", ["drafting_jobs", "demand_jobs", "records_jobs"])
+def test_row_g_finds_the_request_and_matter_by_the_jobs_own_id_in_any_lane(db, switched, table) -> None:
+    """The workspace names only the job: the seat reads its request from whichever lane's ledger holds it, and the
+    row's matter comes from the same job. FALSIFIER: require the workspace to name the request and every held
+    lane job without one is mailed to SMD."""
+    path, append, _ = db
+    switched("job_stopped")
+    job = "01JBBBBBBBBBBBBBBBBBBBBBBB"
+    _lane_job(path, table, job, "<CAlane@mail.firm.example>")
+    assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="revise_no_such_number")
+    (row,) = smd_owed.open_items(path)["owed"]
+    assert (row["request_ref"], row["refusal_code"]) == ("<CAlane@mail.firm.example>", "revise_no_such_number")
+    assert handover_return.read_row(path, row["id"])["matter_id"] == "M-ID-2"
+
+
+def test_row_g_never_opens_for_a_job_that_already_filed(db, switched) -> None:
+    path, append, _ = db
+    switched("job_stopped")
+    job = "01JCCCCCCCCCCCCCCCCCCCCCCC"
+    _lane_job(path, "drafting_jobs", job, "<CAfiled@mail.firm.example>", json.dumps({"files": [{"name": "x"}]}))
+    assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="rule_unmet") is False
+    assert smd_owed.open_items(path)["owed"] == []
+
+
+def test_row_g_hands_one_request_over_once(db, switched) -> None:
+    """No double hand-over: a second held job for the same request finds the row already open (opened, nothing
+    new written); once that row ended could-not (paged, SMD's), a later stop is SMD's and mailed, never reopened."""
+    path, append, pages = db
+    switched("job_stopped")
+    assert _stop(path, append) is True
+    assert _stop(path, append, job_id="01JDDDDDDDDDDDDDDDDDDDDDDD") is True
+    (row,) = smd_owed.open_items(path)["owed"]
+    assert handover.end_could_not(path, append, row["id"], "work_not_finished") is True
+    assert _stop(path, append, job_id="01JEEEEEEEEEEEEEEEEEEEEEEE") is False
+    assert len(smd_owed.open_items(path)["owed"]) == 1
+    assert len(pages) == 1  # the could-not's page alone: opening pages nobody
 
 
 # -- the one bound reply -----------------------------------------------------------------------------

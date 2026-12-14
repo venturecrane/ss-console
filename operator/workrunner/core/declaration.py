@@ -45,7 +45,7 @@ HELP_KEYS = frozenset(
 TEXT_KEYS = frozenset({"text"})
 # A kind's stop may say ``second = true``: before it goes to help, the runner consults the second agent
 # (core/second.py), which may send the step back to run again with a note.
-STOP_KEYS = TEXT_KEYS | {"second", "handover"}
+STOP_KEYS = TEXT_KEYS | {"second"}
 # A question may say what its answer is: ``answer`` is one of ANSWER_SHAPES, and a ``choice`` names its
 # ``choices`` and whether one or ``some`` may be picked (``pick``). The firm's workspace reads the firm's
 # reply against it (workrunner_adapters/firm_answer.py); a question that declares none waits for SMD.
@@ -54,8 +54,8 @@ QUESTION_KEYS = TEXT_KEYS | {"answer", "choices", "pick"}
 #: ``choices`` named in the reply; attachment_or_text: a file attached to the reply, or words saying where.
 ANSWER_SHAPES = ("library", "text", "choice", "attachment_or_text")
 PICKS = ("one", "some")
-# ``handover = true``: a job of this kind that ends on this stop on the ops workspace is handed to the
-# workspace's general kind (row g of the hand-over design; workrunner_adapters/handover_stops.py).
+# A stop declares nothing about the hand-over: every held ending a job of any kind meets on the ops workspace is
+# handed to the workspace's general kind by one rule (workrunner_adapters/handover_stops.py, 12-14).
 INPUT_KEYS = frozenset({"type", "required"})
 # "list": a JSON array; inputs travel as JSON, so a kind that takes several values says so here.
 INPUT_TYPES = {"str": str, "int": int, "bool": bool, "list": list}
@@ -140,8 +140,6 @@ class KindDecl:
     second_timeout_s: int = DEFAULT_SECOND["second_timeout_s"]
     #: This kind's wall clock in seconds on the workspace; 0: the runner's global figure.
     wall_s: int = 0
-    #: The stops a workspace job of this kind hands over when it ends on one (row g).
-    handover_stops: tuple[str, ...] = ()
     #: Each question that declares its answer: what the firm's reply must be to be used.
     answers: dict[str, AnswerSpec] = field(default_factory=dict)
 
@@ -293,7 +291,7 @@ def _build(raw: dict[str, Any]) -> KindDecl:
     help_ = {**DEFAULT_HELP, **DEFAULT_SECOND, **_table(raw, "help")}
     stops = _table(raw, "stops")
     for code, entry in stops.items():
-        for flag in ("second", "handover"):
+        for flag in ("second",):
             if not isinstance(entry.get(flag, False), bool):
                 raise DeclarationError("invalid_value", f"[stops.{code}] {flag} must be true or false")
     wall = _table(raw, "limits").get("wall_s", 0)
@@ -329,7 +327,6 @@ def _build(raw: dict[str, Any]) -> KindDecl:
         second_cost_micros=_int(help_["second_cost_micros"]),
         second_timeout_s=_int(help_["second_timeout_s"]),
         wall_s=wall,
-        handover_stops=tuple(c for c, e in stops.items() if e.get("handover") is True),
         answers=_answers(_table(raw, "questions")),
     )
 

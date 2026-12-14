@@ -371,12 +371,43 @@ def test_every_excluded_safety_code_stays_excluded(code) -> None:
     assert all(admitted != code for _src, admitted in handover.ADMITS)
 
 
-def test_the_census_widening_is_admitted() -> None:
+def test_a_stopped_job_hands_over_by_the_one_rule_never_by_a_listed_code() -> None:
+    """12-14: no job stop is listed one by one; every stop hands over unless it is SMD's alone by class. A code
+    no list has ever named (today's revision miss) hands over in every lane. FALSIFIER: put the job stops back on
+    the allow-list and the unlisted code is not admitted."""
     k = handover
-    assert k.ADMITS[(k.KIND_JOB_STOPPED, "unexpected")][0] == k.JOB_STOPPED
-    assert k.ADMITS[(k.KIND_MEDCHRON_STOPPED, "update_held")][0] == k.JOB_STOPPED
-    assert k.ADMITS[(k.KIND_DEMAND_STOPPED, "no_verdict")][0] == k.JOB_STOPPED
-    assert k.ADMITS[(k.KIND_MEDCHRON_STOPPED, "unreadable")][0] == k.JOB_STOPPED
+    assert not {src for src, _code in k.ADMITS} & k.STOPPED_KINDS
+    for kind in k.STOPPED_KINDS:
+        for code in ("revise_no_such_number", "unexpected", "update_held", "no_verdict", "a_code_never_seen"):
+            assert k.admitted(kind, code), (kind, code)
+        for code in ("work_failed", "credential_in_output", "allowance_spent", "review_held", "gate_held"):
+            assert not k.admitted(kind, code), (kind, code)
+        assert not k.admitted(kind, "Not A Code")
+
+
+@pytest.mark.parametrize("code", KEPT_OUT)
+def test_no_safety_code_hands_over_as_a_job_stop(code) -> None:
+    assert not any(handover.admitted(kind, code) for kind in handover.STOPPED_KINDS)
+
+
+def test_a_held_job_that_already_filed_stays_smds() -> None:
+    """A stop after a filing needs a correction, not a fresh do: never handed over, unreadable counted as filed."""
+    assert handover.filed({"delivery_json": json.dumps({"files": [{"name": "x.docx"}]})})
+    assert handover.filed({"delivery_json": "{not json"})
+    assert not handover.filed({"delivery_json": json.dumps({"files": []})})
+    assert not handover.filed({"delivery_json": None})
+    assert not handover.filed({})
+
+
+def test_a_held_drafting_job_with_a_filed_document_opens_no_row(seat, proofs) -> None:
+    broker, db, *_ = seat
+    proofs("job_stopped")
+    job = submit(broker)["job_id"]
+    filed = {"files": [{"name": "brief.docx", "size": 10, "role": "draft"}], "folder_id": "F1"}
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE drafting_jobs SET delivery_json = ? WHERE id = ?", (json.dumps(filed), job))
+    call(broker, "drafting_job_record", uid=0, job_id=job, state="held", fields={"reason": "rule_unmet: x"})
+    assert smd_owed.open_items(db)["owed"] == []
 
 
 def test_a_review_hold_is_never_handed_over_from_any_source(seat, proofs) -> None:
