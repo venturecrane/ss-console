@@ -25,6 +25,8 @@ import subprocess
 from dataclasses import dataclass
 from typing import Any
 
+from records_contract import plan_refusals
+
 #: Who every line names (``--by``): the work runner, the same on every command.
 BY = "workrunner"
 #: Exit codes: 0 done, 4 already so (nothing written), 2 refused (nothing written), 3 failed partway (the same
@@ -61,8 +63,6 @@ def cents_args(cents: int | None) -> list[str]:
     return [] if cents is None else ["--cents", str(max(int(cents), 0))]
 
 
-#: Why a seat's plan read refused (runners/jobs/jobs/workspace_plan.py ``CODES``), as the ending names it.
-PLAN_REFUSALS = ("bad_by", "no_lane", "no_job", "not_waiting", "no_envelope", "refused")
 #: A seat released before its refusals carried a ``code`` says why in these fixed words of the seat's own
 #: code (workspace_plan ``gate``/``run``, workspace_write ``waiting_or_taken``, workspace_take ``row_of``);
 #: they are matched only to name the code, and never reach an ending.
@@ -76,13 +76,14 @@ _OLD_SEAT_WORDS = (
 
 
 def refusal_code(got: dict[str, Any]) -> str:
-    """A plan read's refusal as a fixed code (``PLAN_REFUSALS``): the seat's own ``code``, else named from a
-    pre-code seat's fixed words, else ``refused``. The refusal's words never leave this function."""
-    code = got.get("code")
-    if code in PLAN_REFUSALS:
-        return str(code)
+    """A plan read's refusal as a fixed code from THE registry (records_contract/plan_refusals.py ``CODES``):
+    the seat's own ``code`` if the registry holds it; a code it does not hold is ``unlabelled``, never passed
+    through; a pre-code seat's refusal is named from its fixed words, else ``unlabelled``. The refusal's words
+    never leave this function."""
+    if "code" in got:
+        return plan_refusals.known(got.get("code"))
     said = str(got.get("refused") or "")
-    return next((c for words, c in _OLD_SEAT_WORDS if words in said), "refused")
+    return next((c for words, c in _OLD_SEAT_WORDS if words in said), plan_refusals.UNLABELLED)
 
 
 def answer_of(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any]:

@@ -271,9 +271,9 @@ def test_the_plan_read_refuses_a_job_the_seats_own_route_runs_or_that_ended(tmp_
     lane = _waiting(tmp_path)
     lane.broker.rows[JOB] = {"state": "delivered", "reason": ""}
     code, out = _read(lane, capsys)
-    assert code == wp.REFUSED and "only a waiting job" in out["refused"]
+    assert code == wp.REFUSED and out == {"ok": False, "refused": "not_waiting", "code": "not_waiting"}
     code, out = _read(_taken(tmp_path / "t"), capsys, by="someone")
-    assert code == wp.REFUSED and "only the work runner" in out["refused"]
+    assert code == wp.REFUSED and out == {"ok": False, "refused": "bad_by", "code": "bad_by"}
 
 
 @pytest.fixture(autouse=True)

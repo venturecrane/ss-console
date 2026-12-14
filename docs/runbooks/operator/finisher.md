@@ -287,8 +287,13 @@ revoked for the work runner in `lane-proofs.yaml`.
   done and not mailed; the claim is held only when the lane's last three
   slots all ended that way (`ops-finisher-claim`, counted from the claim
   records). A refused plan read ends with its fixed reason,
-  `could_not_plan_refused:<code>` (`bad_by`, `no_lane`, `no_job`,
-  `not_waiting`, `no_envelope`, `refused`), held and mailed. Any other job
+  `could_not_plan_refused:<code>` (the shared `bad_by`, `no_lane`, `no_job`,
+  `not_waiting`, `no_envelope`; the lane read's own, such as
+  `no_firm_domain` or `seed_unusable`; `error_broker`, `error_os` or
+  `error_value` for an error no read raises on purpose; `unlabelled` for a
+  refusal raised without a code or a code outside the one registry,
+  `records_contract/plan_refusals.py`, which is ours to fix), held and
+  mailed. Any other job
   whose read of the seat timed out with nothing changed ends `continue:`
   and is offered again, held on the third time running.
 - **The hold-and-check.** Run

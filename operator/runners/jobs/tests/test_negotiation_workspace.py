@@ -605,7 +605,7 @@ def test_a_seat_released_before_refusal_codes_still_gives_the_fixed_code(monkeyp
         "no_job": "there is no negotiation job 01HZZZ",
         "not_waiting": "job 01HZZZ is delivered; only a waiting job or one the workspace runs is checked",
         "no_envelope": "job 01HZZZ has no envelope on this seat",
-        "refused": "the run names no firm mail domain",
+        "unlabelled": "the run names no firm mail domain",  # no fixed words to name: never passed through
     }
     assert {c: refusal_code({"ok": False, "refused": w}) for c, w in old.items()} == {c: c for c in old}
 
@@ -739,7 +739,7 @@ def test_a_dry_read_plans_an_ended_job_and_a_plain_read_refuses_it_with_its_reas
     wj.end(seat.lane, job, by="workrunner", code="no_capacity", cents=0)
     code = pbw.workspace_plan.run(seat.lane, job, pbw.READER, by="workrunner")
     refused = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
-    assert code == pbw.workspace_plan.REFUSED and "only a waiting job" in refused["refused"]
+    assert code == pbw.workspace_plan.REFUSED and refused["code"] == "not_waiting"
     code = pbw.workspace_plan.run(seat.lane, job, pbw.READER, by="workrunner", dry=True)
     plan = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert code == 0 and plan["planned"] == ["f1"]
