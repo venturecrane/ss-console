@@ -336,25 +336,26 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
 (`workrunner.enabled_kinds` empty); the two lists must agree
 (`finisher/tests/test_workrunner_kinds_built.py`).
 
-- A job the workspace ran that ends held on a content failure of its kind is handed over by one rule
-  (reason `job_stopped`, 2026-12-14, `workrunner_adapters/handover_stops.py`), which fails closed. The ending
-  is parsed by its structure and its code read against the runner's own tables
-  (`workrunner/core/states.py`). Who finishes a stop is declared where the stop is defined: every
-  `[stops.<code>]` in every `kind.toml` carries `owner = "workspace"` (a content or work failure of the kind)
-  or `owner = "smd"` (a safeguard, an ask only SMD decides, a question for the firm, machinery), and one
-  function reads it on both sides (`workspace_broker/stop_owners.py`, held to the kinds' files by
-  `workrunner_adapters/tests/test_stop_owners.py`). Only a `help_<stop>` declared `workspace`, with nothing filed, is
-  offered. A cost or allowance ending, an approval ending, a person's stop, a firm question, a row-state repair
-  (`could_not_end:`, `could_not_release:`), machinery, any filing, upload or delivery stage (filing outcome
-  unknown counts as filed), a seat reason no kind declares (`held_for_smd`, `held_for_smd_discarded`) and any
-  code it cannot place stay SMD's. Adding a stop to a kind means choosing its owner and updating
-  `stop_owners.py` (the test prints the tables). The seat judges the stop once more with the same function
-  (`workspace_broker/handover.py` `hands_over`), finds the request by the job's id
-  in its lane's ledger, and opens the row; the claim ends `done handed_over:<code>`, never mailed. Anything
-  else, and a row that could not open, ends held and is mailed as before. A negotiation watch and a note are
-  never handed over. One request is handed over once (a second held job finds its row open; one whose row
-  already ended is SMD's). A seat-run drafting, chronology or demand job that ends held takes the seat's half
-  of the rule.
+- Any job the Operator did not finish is handed to the workspace by one rule (reason `job_stopped`, the
+  Captain, 2026-12-14: "If the Operator doesn't know what to do, why doesn't it just hand it to the workspace
+  and let the workspace and the agents there do it?"). Held, stopped, failed or unknown, any code in any form
+  (`workrunner_adapters/handover_stops.py` `code_of`), on the workspace and on the seat alike
+  (`workspace_broker/handover.py` `hands_over`). Exactly two kinds of ending are not handed over, because
+  they are not "doesn't know what to do": a person's explicit stop or discard (`stop_requested`,
+  `stopped_by_smd`, `held_for_smd_discarded`) and a client's declined spend (`cost_declined`). Everything
+  else goes, a cost cap, a firm question, a review hold (`held_for_smd`), a filing whose outcome is unknown
+  and a code never seen before included. The agents on the workspace decide: the hand-over's brief tells them
+  to check what was already filed or sent before redoing anything, never to send the firm a duplicate, and to
+  end could-not (the workspace then asks the firm or escalates to SMD) when they cannot go on
+  (`packs/general/handover/flow.py`). The hand-over runs inside the firm's caps: the lowest of its own cap,
+  the firm's per-job cap and what its month has left, as the seat states them on the row
+  (`handover_job.within_caps`); a month already spent ends it before any work, and a cap hit inside it ends
+  `could_not:cost_limit`, paged. The run script asks the seat for every ending it would hold (`held`); the
+  tick does the same, by `ops-workrunner-run --handover <job> <reason>`, for a claim ops-finisher-claim held
+  itself (expired, stale, no progress) before it would mail it. Opened: the claim ends or is acknowledged
+  `handed_over`, never mailed. Not opened (an exception, the switch off, the seat out of reach): mailed as
+  before. A seat out of reach mid-run stays a rerun, and a job waiting (on the firm's answer, an allowance,
+  a usage limit) is not ended, so it is not handed over. One request is handed over once.
 - Nothing sits unseen: the hourly triage lists a row the workspace has not started an hour after it opened as
   a MISS (`handover_not_started`), and a hand-work task left in `~/inbox` two hours untaken, or taken and
   eight hours with no outbox file, as a MISS (`hand_work_waiting`, `bin/lib/work_health_workspace_tasks.py`).
@@ -704,9 +705,9 @@ fly ssh console -a ops-<slug> -u ops -C "/opt/ops/bin/ops-finisher-claim list"
 fly ssh console -a ops-<slug> -u ops -C "tail -20 /home/ops/logs/finisher-<job>-a<attempt>.log"
 ```
 
-A held claim is final: it is never tried again. A held ending of the work that filed nothing reaches this
-email only when it could not be handed over (an ask only SMD decides, or the row could not open; the
-attempt's log says `hand-over not opened` and why); otherwise it went to the workspace's hand-over. Where the email says "Do not
+A held claim is final: it is never tried again. A held claim reaches this email only when it could not be
+handed over (someone's stop or discard, a client's declined spend, the switch off, or the row could not
+open; the attempt's log says `hand-over not opened` and why); otherwise it went to the workspace's hand-over. Where the email says "Do not
 finish by hand", check the ledger and the matter first: a hand delivery would
 file beside the Operator's. Every other reason: finish the job by hand
 ([drafting-deliver-by-smd](drafting-deliver-by-smd.md)).

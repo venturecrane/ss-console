@@ -35,9 +35,11 @@
 #    through ops-triage's sender, then acknowledged, so it mails once. A failed
 #    send is not acknowledged and is tried again next tick. A hold where a
 #    filing may be on the matter (finisher_partial, filing_in_flight,
-#    sent_unanswered) is mailed "do not finish by hand". A held ending of the
-#    work that filed nothing never reaches this mail when the seat could hand it
-#    over: the run ended its claim done handed_over:<code> (ops-workrunner-run).
+#    sent_unanswered) is mailed "do not finish by hand". THE ONE RULE first
+#    (the Captain, 12-14): every held claim but a hand-over's own is handed to
+#    the workspace by `ops-workrunner-run --handover` before it is mailed, and
+#    only one the seat did not take (someone's stop or discard, a client's
+#    declined spend, the switch off, the seat out of reach) is mailed.
 # 4. A work-runner claim that answers ASKED (the runner asked the firm for a
 #    library example; ops-finisher-claim says when it is next due) is not woken
 #    for again until then: ~/state/workrunner-due-<job> holds that epoch. One
@@ -296,6 +298,18 @@ while IFS=$'\t' read -r ws app; do
     if [ "$tag" = WAITING ]; then
       waiting_mail "$ws" "$app" "$job" "$kind" "$what" "$reason" "$body" "$(printf '%s' "${age:-0}" | tr -cd '0-9')"
       continue
+    fi
+    # THE ONE RULE before any mail (the Captain, 12-14): a claim held, by the run or by ops-finisher-claim itself
+    # (expired, stale, no progress, a slot held), is handed to the workspace first, by the run script's own
+    # --handover (workrunner_adapters/handover_stops.py). Opened: acknowledged, not mailed. A hand-over itself
+    # (as_asked) never hands over again, and anything not opened is mailed as before.
+    if [ "$kind" != as_asked ] && [[ "$reason" =~ ^[a-z0-9_.:,-]{1,200}$ ]]; then
+      handed=$(wssh "$ws" "$app" "/opt/ops/bin/ops-workrunner-run --handover $job $reason" | grep '^HANDOVER ' | tail -1)
+      if [[ "$handed" =~ ^HANDOVER\ $job\ opened\ [a-z][a-z0-9_]{1,60}$ ]]; then
+        wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim ack $job" >/dev/null
+        echo "$(stamp) $ws $job held ($reason): handed to the workspace"
+        continue
+      fi
     fi
     {
       case "$reason" in

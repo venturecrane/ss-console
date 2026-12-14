@@ -9,8 +9,8 @@ nothing here is said to the firm: the person hears what he hears today.
 THE ALLOW-LIST (:data:`ADMITS`). ``(source, stop code) -> reason``, where the
 source is the ``smd_owed`` kind the stop is recorded under and the code is its
 refusal code (the kind itself when it carries none). A stop not listed takes
-today's path exactly. A job's stop is never listed here: who finishes it is
-declared where the stop is defined (``stop_owners.py``, below).
+today's path exactly. A job's stop is never listed here: every job the Operator
+does not finish goes to the workspace (:func:`hands_over`, below).
 
 THE SWITCH (:func:`switched_on`). ``handover_reasons`` in the seat's
 root-owned ``lane-proofs.yaml``, read beside ``lane_takers``. A reason not
@@ -42,13 +42,14 @@ broker (``transmit_verbs.msgraph`` ``reply_unless_bound``).
 
 A JOB THAT ENDED HELD OR FAILED (:func:`on_job_ended`; the drafting, chronology
 and demand lanes' record verbs, and the firm's workspace through
-``handover_stop_open``). ONE RULE (:func:`hands_over`, 12-14, declared in
-``stop_owners.py``): with ``job_stopped`` on, a stop a kind declares
-``owner = "workspace"`` opens a hand-over row of kind ``<lane>_job_stopped``
-(``workspace_job_stopped`` from the workspace) naming the job, unless the job
-already filed something or the reason comes from a filing stage (a correction
-is SMD's, never a fresh do). Everything else, a seat reason no kind declares
-included, is SMD's. Its opening
+``handover_stop_open``). ONE RULE (:func:`hands_over`, the Captain 12-14: "If
+the Operator doesn't know what to do, hand it to the workspace and let the
+agents there do it"): with ``job_stopped`` on, every job the Operator did not
+finish, whatever its code, opens a hand-over row of kind ``<lane>_job_stopped``
+(``workspace_job_stopped`` from the workspace) naming the job. The agents there
+decide: whether anything was already filed or sent, a question for the firm,
+an escalation to SMD. Only :data:`NOT_HANDED_OVER` is not: someone told it to
+stop, or the client declined the spend. Its opening
 pages nobody (the ended job already reaches SMD through the triage, as
 today); its could-not and its deadline page.
 
@@ -57,14 +58,13 @@ Ids and codes only (Law 15).
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Mapping
 
-from . import lane_takers, stop_owners
+from . import lane_takers
 from .broker_context import BrokerContext
 
 logger = logging.getLogger(__name__)
@@ -182,44 +182,22 @@ def switched_on() -> frozenset[str]:
     return frozenset(lane_takers.authored_list(SWITCH_KEY)) & REASONS
 
 
-#: THE FILING FAMILY, one home for the seat and the workspace (``workrunner_adapters/handover_stops.py`` reads it):
-#: an ending or reason of a filing, upload or delivery stage, or of a filing whose outcome is unknown. Whether
-#: anything reached the matter is yes or cannot be told, so it fails closed: SMD's, for a correction or a read of
-#: the matter, never a fresh do. Matched on the code's start (``upload: ...``, ``filing_send_unknown``,
-#: ``deliver_<error>``, ``stop_<error>`` after a filing) and on a stage named anywhere in a reason
-#: (``internal_mark_in_file: upload: ...``).
-FILING_PREFIXES: tuple[str, ...] = (
-    "filing_",
-    "filed",
-    "upload",
-    "deliver_",
-    "delivered",
-    "already_delivered",
-    "finish_in_progress",
-    "finisher_",
-    "readback",
-    "effect_unknown",
-    "revision_partly_filed",
-    "sent_unanswered",
-    "redo_refused",
-    "stop_",
-)
-_STAGE_IN_REASON = re.compile(r"\b(upload|update_upload|deliver|filing):")
-
-
-def filing_stage(text: str) -> bool:
-    """Whether an ending or a seat reason comes from a filing, upload or delivery stage (see FILING_PREFIXES)."""
-    text = str(text or "").strip().removeprefix("workrunner_")
-    return text.startswith(FILING_PREFIXES) or bool(_STAGE_IN_REASON.search(text))
+#: The only endings that are not "the Operator does not know what to do" (the Captain, 12-14), by code: a person's
+#: explicit stop or discard, and a client's declined spend. Every other ending of any job hands over.
+NOT_HANDED_OVER: dict[str, str] = {
+    "stop_requested": "a person asked for the job to stop",
+    "stopped_by_smd": "SMD stopped the job by hand",
+    "held_for_smd_discarded": "SMD discarded the held draft",
+    "cost_declined": "the client chose not to go over the limit",
+}
 
 
 def hands_over(code: str) -> bool:
-    """THE ONE RULE for a job that ended held or failed, in any lane, on the seat or on the firm's workspace
-    (12-14): only a stop a kind declares ``owner = "workspace"`` goes to the workspace (``stop_owners.py``, the
-    same function the workspace calls). A stop declared ``smd``, a code no kind declares (``held_for_smd``,
-    ``held_for_smd_discarded``, a runner or machinery code), and any filing stage's code are SMD's. Whether the
-    job already filed something is the caller's check (``on_job_ended``, ``handover_stops.route``)."""
-    return stop_owners.hands_over(code) and not filing_stage(code)
+    """THE ONE RULE for a job that ended held, stopped or failed, in any lane, on the seat or on the firm's
+    workspace (12-14): it goes to the workspace unless someone told it to stop or the client declined the spend
+    (:data:`NOT_HANDED_OVER`). Any other code, unknown or empty included, hands over; whether anything was already
+    filed or sent, and whether to ask the firm or escalate to SMD, is the workspace agents' to decide."""
+    return str(code or "").strip() not in NOT_HANDED_OVER
 
 
 #: The ``smd_owed`` kinds a stopped job is recorded under: each takes :func:`hands_over`, not the allow-list.
@@ -258,19 +236,6 @@ def held_for(conn: sqlite3.Connection, request_ref: str, internal: frozenset[str
     return "owed" if any(r[0] not in internal for r in kinds) else ""
 
 
-def filed(row: Mapping[str, Any]) -> bool:
-    """Whether a job's row records a document already filed (its ``delivery_json`` names one): such a stop
-    needs a correction, which is SMD's, never a fresh do by the workspace. Unreadable counts as filed."""
-    raw = row.get("delivery_json")
-    if not raw:
-        return False
-    try:
-        found = json.loads(raw) if isinstance(raw, str) else raw
-    except ValueError:
-        return True
-    return not isinstance(found, dict) or bool(found.get("files"))
-
-
 def on_job_ended(db_path: str | None, row: Mapping[str, Any], lane: str = "drafting") -> bool:
     """A job of ``lane`` (drafting, medchron, demand) ended held or failed: open its hand-over row
     when its stop is admitted and that reason is on. True only when a row was opened. Never raises."""
@@ -280,10 +245,8 @@ def on_job_ended(db_path: str | None, row: Mapping[str, Any], lane: str = "draft
     code = head.group(0) if head else ""
     ref = str(row.get("request_ref") or "")
     kind = JOB_KINDS.get(lane, "")
-    if not db_path or not ref or not row.get("id") or not kind or not reason_for(kind, code) or filed(row):
+    if not db_path or not ref or not row.get("id") or not kind or not reason_for(kind, code):
         return False
-    if filing_stage(str(row.get("reason") or "")):
-        return False  # a filing stage's ending: whether anything reached the matter is unknown, so SMD's
     klass, number, job = (
         str(row.get("document_class") or ""),
         str(row.get("matter_number") or ""),
@@ -428,9 +391,6 @@ __all__ = [
     "REASONS",
     "SWITCH_KEY",
     "end_could_not",
-    "filed",
-    "filing_stage",
-    "FILING_PREFIXES",
     "ensure",
     "held_for",
     "on_job_ended",
@@ -440,6 +400,7 @@ __all__ = [
     "sweep",
     "admitted",
     "hands_over",
+    "NOT_HANDED_OVER",
     "STOPPED_KINDS",
     "sweep_verb",
 ]

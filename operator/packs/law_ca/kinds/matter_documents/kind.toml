@@ -45,16 +45,11 @@ max_round_trips = 1
 time_limit_s = 86400
 step_in_limit_s = 172800
 
-# Each stop's owner (workspace_broker/stop_owners.py): "workspace" only when the hand-over's own checks cover
-# what the stop checks, so the firm's workspace may redo the work through its general kind; "smd" for a stop the
-# hand-over cannot re-check (an accuracy check of this kind's own, a safeguard, a question for the firm, machinery).
 [stops.work_failed]
 text = "A run that splits the request or names its documents did not finish: it ran out of time or budget, failed, or left no usable file twice. Nothing was staged or sent."
-owner = "smd"
 
 [stops.brief_version_unknown]
 text = "The job was planned on instructions from a later release than the one now running (it was taken back). Its instructions are not in this release, so nothing was run."
-owner = "smd"
 
 [effects.stage_record]
 text = "stage each item's settled files and outcome for the seat's writer, which fetches, checks and sends"

@@ -291,7 +291,7 @@ def test_a_held_revision_goes_to_the_hand_over_and_is_never_mailed(tmp_path: Pat
     assert (tmp_path / "handover.log").read_text().split() == [
         ROW,
         "revise_mediation_brief",
-        "help_revise_no_such_number",
+        "workrunner_help_revise_no_such_number",
     ]
     assert _tasks(tmp_path) == []
 
@@ -313,11 +313,28 @@ def test_a_hand_over_that_does_not_open_ends_held_and_is_mailed(tmp_path: Path, 
     assert ended == f"end {ROW} 1 held workrunner_help_allowance_spent"
 
 
-@pytest.mark.parametrize("end", ["needs_firm:which_set", "asked_firm:which_set", "seat_unreachable:restart", ""])
-def test_an_ending_that_is_not_a_hold_of_the_work_is_never_offered_to_the_hand_over(tmp_path: Path, end: str) -> None:
+@pytest.mark.parametrize(
+    ("end", "reason"),
+    [
+        ("needs_firm:which_set", "needs_firm:which_set"),  # a firm question: the agents there ask it
+        ("asked_firm:which_set", "asked_firm:which_set"),
+        ("", "crash_rc0"),  # no line at all
+        ("workrunner_revise_delivered_file_missing", "workrunner_workrunner_revise_delivered_file_missing"),
+        ("a_code_never_seen_before", "workrunner_a_code_never_seen_before"),
+    ],
+)
+def test_every_held_ending_is_offered_to_the_hand_over_first(tmp_path: Path, end: str, reason: str) -> None:
+    """The one rule (the Captain, 12-14): any ending that would hold the job goes to the workspace first."""
     seam = _seat_answers(tmp_path, f"HANDOVER {ROW} opened x_code")
-    _run(tmp_path, "memo", end, OPS_WORKRUNNER_HANDOVER=seam)
-    assert not (tmp_path / "handover.log").exists()
+    _, ended = _run(tmp_path, "memo", end, OPS_WORKRUNNER_HANDOVER=seam)
+    assert ended == f"end {ROW} 1 done handed_over:x_code"
+    assert (tmp_path / "handover.log").read_text().split()[2] == reason
+
+
+def test_a_seat_out_of_reach_is_still_a_rerun_not_a_hand_over(tmp_path: Path) -> None:
+    seam = _seat_answers(tmp_path, f"HANDOVER {ROW} opened x_code")
+    _, ended = _run(tmp_path, "memo", "seat_unreachable:restart", OPS_WORKRUNNER_HANDOVER=seam)
+    assert ended == f"end {ROW} 1 held seat_unreachable:restart" and not (tmp_path / "handover.log").exists()
 
 
 @pytest.mark.parametrize(
@@ -328,8 +345,14 @@ def test_an_ending_that_is_not_a_hold_of_the_work_is_never_offered_to_the_hand_o
         # (2) work nobody could finish: done, one hand-work task the workspace's next session takes.
         ("as_asked", "could_not:work_not_finished", "", "done could_not:work_not_finished", True),
         ("discovery_set", "could_not:form_not_stocked", "", "done could_not:form_not_stocked", True),
-        # (3) an SMD page: an ask only SMD decides, or a hand-over that could not open.
-        ("revise_memo", "help_allowance_spent", "kept not_admitted", "held workrunner_help_allowance_spent", False),
+        # (3) an SMD page: one of the rule's two exceptions, or a hand-over that could not open.
+        (
+            "revise_memo",
+            "stopped_stop_requested",
+            "kept stop_requested",
+            "held workrunner_stopped_stop_requested",
+            False,
+        ),
         ("memo", "help_rule_unmet", "kept seat_broker_unreachable", "held workrunner_help_rule_unmet", False),
         ("memo", "needs_firm:which_set", "", "held needs_firm:which_set", False),
     ],
@@ -348,3 +371,21 @@ def test_every_held_job_that_filed_nothing_reaches_exactly_one_of_the_three_endi
     assert ended == f"end {ROW} 1 {claim}"
     assert bool(_tasks(tmp_path)) is task
     assert claim.startswith("held") or "handed_over:" in claim or task
+
+
+def test_the_tick_hands_a_claim_held_by_ops_finisher_claim_over_by_the_same_rule(tmp_path: Path) -> None:
+    """``ops-workrunner-run --handover <job> <reason>`` runs nothing but the rule and prints its line: the tick's
+    call for an expired, stale or stalled claim before it would mail it."""
+    home, repo, fake = tmp_path / "home", tmp_path / "repo", tmp_path / "bin"
+    (home / "finisher" / "claims").mkdir(parents=True)
+    (home / "finisher" / "claims" / f"{ROW}.json").write_text(json.dumps({"job": ROW, "kind": "revise_memo"}))
+    (home / ".ops-secrets").write_text("FLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
+    _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
+    seam = _seat_answers(tmp_path, f"HANDOVER {ROW} opened expired")
+    env = {"PATH": os.environ["PATH"], "HOME": str(home), "OPS_REPO": str(repo), "OPS_FINISHER_BIN": str(fake),
+           "OPS_WORKRUNNER_HANDOVER": seam}  # fmt: skip
+    argv = [str(BIN / "ops-workrunner-run"), "--handover", ROW, "expired"]
+    out = subprocess.run(argv, env=env, capture_output=True, text=True, check=True, timeout=25).stdout  # noqa: S603 - the script under test
+    assert out.strip().splitlines()[-1] == f"HANDOVER {ROW} opened expired"
+    assert (tmp_path / "handover.log").read_text().split() == [ROW, "revise_memo", "expired"]
+    assert not (tmp_path / "claim.log").exists()  # the claim is the tick's to acknowledge

@@ -146,6 +146,27 @@ def read_request(seat: SeatCall, row: dict[str, Any]) -> tuple[str, str]:
     return str(env.get("request_text") or "").strip(), ""
 
 
+def within_caps(cap_usd: float, limits: Any) -> float:
+    """The hand-over's dollar cap inside the firm's own (the Captain, 12-14): the lowest of this run's own cap, the
+    firm's per-job cap and what its month has left, as the seat states them on the row (``limits``:
+    ``per_job_cap_usd``, ``month_left_usd``). A figure the seat does not state leaves the cap as it is; one that
+    cannot be read counts as nothing left, so the hand-over never spends past a cap it could not read. Hitting the
+    cap inside the run ends it ``could_not:cost_limit``: the row goes back to SMD, paged, and the firm is never
+    asked about cost here."""
+    if not isinstance(limits, dict):
+        return cap_usd
+    out = cap_usd
+    for key in ("per_job_cap_usd", "month_left_usd"):
+        if key not in limits or limits[key] is None:
+            continue
+        try:
+            value = float(limits[key])
+        except (TypeError, ValueError):
+            return 0.0
+        out = min(out, max(value, 0.0))
+    return out
+
+
 def run_runner(home: Path, row: dict[str, Any], doorway: SeatDoorway, worker: Worker, pack: str, cap_usd: float) -> str:
     state = home / "state"
     state.mkdir(parents=True, exist_ok=True)
@@ -240,6 +261,10 @@ def run_job(
     row = got["row"]
     # The matter's number, for the hand-work task bin/ops-workrunner-run leaves when this ends could-not.
     write_whole(home / "matter", str(row.get("matter_number") or row.get("matter_id") or ""))
+    cap_usd = within_caps(cap_usd, row.get("limits"))
+    if cap_usd <= 0:
+        # The firm's month is spent: nothing is run or spent, and the row goes back to SMD, paged (an escalation).
+        return could_not(seat, home, owed_id, "cost_limit", "the firm's monthly budget has nothing left")
     if not row.get("matter_id"):
         return could_not(seat, home, owed_id, "matter_not_settled", "the row names no matter")
     laid = lay_out(seat, row, home / "inputs")
