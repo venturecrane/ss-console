@@ -120,7 +120,7 @@ DELIVERED_SQL: dict[str, str] = {
 }
 
 #: THE ALLOW-LIST: ``(source, stop code) -> (reason, why it is the workspace's to finish)``, for the stops
-#: that are not a job's: the design's rows a, b, c, d and h, widened on the census of ashton-price (186
+#: that are not a job's: the design's rows a, b, c, d and h, widened on the census of the client seat (186
 #: endings since 11-06, read 12-09). Row e (a connector's format refusal) reaches no seat record today.
 ADMITS: dict[tuple[str, str], tuple[str, str]] = {
     # a: a change to documents already filed, refused by the broker's routing (drafting_route.py).
