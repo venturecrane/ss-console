@@ -17,12 +17,22 @@ from __future__ import annotations
 
 import os
 import subprocess
+import threading
+import time
 from dataclasses import dataclass
 from typing import Mapping, Protocol, Sequence
+
+from . import signals
 
 
 class ToolingError(RuntimeError):
     """A tool failed to give an answer (timeout, not installed, transport error)."""
+
+
+class CommandTimeout(ToolingError, TimeoutError):
+    """A command overran its budget and was killed. A TimeoutError too, so
+    signals.changing can tell it from a command that answered, without importing this
+    module: a seat-changing command cut off here may still be changing the seat at Fly."""
 
 
 class Refusal(RuntimeError):
@@ -56,8 +66,22 @@ class Runner(Protocol):
     ) -> Result: ...
 
 
+# How often a running command looks for a cancel: a worker thread hears no signal.
+CANCEL_POLL_S = 0.2
+
+
 class CommandRunner:
-    """Run a command with a wall-clock budget; never via a shell."""
+    """Run a command with a wall-clock budget; never via a shell.
+
+    A cancelled run (signals.CANCELLED) stops its children rather than waiting
+    them out: the command running when the cancel lands is killed and reaped
+    before the cancel goes on unwinding (Terminated in the main thread,
+    Cancelled in a worker), so a step that is reported stopped has no child
+    left changing anything. A worker thread starts no NEW command after the
+    cancel. Bookkeeping and cleanup (signals.unwinding: every D1 call, clearing
+    this run's marker) always run, never killed for the cancel, each capped at
+    signals.UNWIND_TIMEOUT_S once the run is cancelled.
+    """
 
     def run(
         self,
@@ -68,23 +92,53 @@ class CommandRunner:
         cwd: str | None = None,
         env: Mapping[str, str] | None = None,
     ) -> Result:
+        worker = threading.current_thread() is not threading.main_thread()
+        cleanup = signals.is_unwinding()
+        if worker:
+            signals.refuse_new_work()
+        if cleanup and signals.CANCELLED.is_set():
+            timeout = min(timeout, signals.UNWIND_TIMEOUT_S)
+        watch = not cleanup and (worker or not signals.CANCELLED.is_set())
         full_env = {**os.environ, **(env or {})}
         try:
-            proc = subprocess.run(  # noqa: S603 - argv list, never a shell
+            proc = subprocess.Popen(  # noqa: S603 - argv list, never a shell
                 list(argv),
-                input=input_text,
-                capture_output=True,
+                stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 text=True,
-                timeout=timeout,
                 cwd=cwd,
                 env=full_env,
-                check=False,
             )
-        except subprocess.TimeoutExpired as exc:
-            raise ToolingError(f"{argv[0]} gave no answer in {timeout:.0f}s ({' '.join(argv[:3])} ...)") from exc
         except OSError as exc:
             raise ToolingError(f"could not run {argv[0]}: {exc}") from exc
-        return Result(proc.returncode, proc.stdout or "", proc.stderr or "")
+        try:
+            out, err = self._communicate(proc, input_text, timeout, watch)
+        except subprocess.TimeoutExpired as exc:
+            raise CommandTimeout(f"{argv[0]} gave no answer in {timeout:.0f}s ({' '.join(argv[:3])} ...)") from exc
+        return Result(proc.returncode, out or "", err or "")
+
+    @staticmethod
+    def _communicate(
+        proc: subprocess.Popen[str], input_text: str | None, timeout: float, watch: bool
+    ) -> tuple[str, str]:
+        deadline = time.monotonic() + timeout
+        pending = input_text
+        try:
+            while True:
+                left = deadline - time.monotonic()
+                try:
+                    return proc.communicate(pending, timeout=max(0.0, min(CANCEL_POLL_S, left)))
+                except subprocess.TimeoutExpired:
+                    pending = None  # sent with the first call; a retry may not send it again
+                    if watch:
+                        signals.check()
+                    if time.monotonic() >= deadline:
+                        raise
+        except BaseException:
+            proc.kill()
+            proc.communicate()  # reap it: the step is stopped only once its child is gone
+            raise
 
 
 # Output that means the TRANSPORT failed, not the thing being asked about. Fly's
