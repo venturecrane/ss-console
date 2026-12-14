@@ -58,6 +58,17 @@ that the snapshot lacks rebuilds it once; a second miss ends `snapshot_miss:<op>
 reads the seat through its own dry backend, not this doorway, so its reads are still made inside the replay.
 Snapshots hold client documents: they stay on the workspace and are removed with it.
 
+**Fallback answers** (on by default; `--no-fallback-answers` restores the old stop). A replay that reaches a
+call with no saved answer (a step new since the request) is given the stub's generic well-formed reply (a
+session that left no file, a model reply with no text: steps declare no other shape) and goes on, its own
+checks judging it; a firm question it stops on is answered from its declared shape (`readiness_fallback.py`:
+the first declared choice, the library's own answer, or a generic placeholder sentence, never a client value;
+a question that declares no answer is not answered) and the sitting runs on. Every fallback is counted, per
+replay and per kind (`fallback_steps`: how many, and which), and a replay that used any ends
+`reached_filing_with_fallbacks`, never `reached_filing`, so the sweep never passes on it. Fallbacks exist only
+on the stub worker: the dry sitting refuses `--fallback-answers` with any other worker, and the stub refuses
+to make one outside a stub sitting.
+
 **The quick pass** (`--quick`, `readiness_quick.py`): one replay per kind, its newest replayable request
 (saved answers first), `--parallel N` kinds at once (default 4), each kind in its own process, and
 `readiness.json` rewritten whole as each kind ends, so what finished can be read while the rest run. A kind

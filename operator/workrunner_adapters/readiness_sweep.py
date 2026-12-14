@@ -53,6 +53,7 @@ default.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import re
 import shutil
@@ -101,6 +102,8 @@ def seat_read(line: dict[str, Any]) -> str:
 
 
 NOT_REPLAYABLE = ("envelope_", "missing_input:", "no_runner_entry:")
+#: A replay that reached filing with any step answered by fallback: its own state, never ``reached_filing``.
+WITH_FALLBACKS = "reached_filing_with_fallbacks"
 
 
 # -- one replay's outcome -----------------------------------------------------------------------------
@@ -128,7 +131,9 @@ def outcome(line: dict[str, Any], home: Path) -> dict[str, Any]:
     ending = str(line.get("ending") or "")
     code = ending if CODE.match(ending) else "unparsed_ending"
     if ending.startswith("delivered") or ending == "finished":
-        return {"outcome": "reached_filing"}
+        # A replay any step of which was answered by fallback is never a quality pass (readiness_fallback.py).
+        used = int((line.get("fallback_steps") or {}).get("n") or 0)
+        return {"outcome": WITH_FALLBACKS if used else "reached_filing"}
     if line.get("no_saved_answer_by_stage"):
         return {"outcome": "stopped", "code": "replay_no_saved_answer"}
     crashes = step_crashes(home)
@@ -155,11 +160,11 @@ def scratch_lane_data(home_root: Path, out: Path) -> Path:
 
 
 #: What a replay's line carries into its row beside its outcome: how it was laid out and its envelope found.
-CARRIED = ("relaid", "envelope", "library")
+CARRIED = ("relaid", "envelope", "library", "fallback_steps", "fallback_questions")
 
 
 def replay_one(s: Saved, where: Path, seat: Any, timeout_s: float, lane_data: Path,
-               snap: tuple[str, str] | None = None) -> dict[str, Any]:  # fmt: skip
+               snap: tuple[str, str] | None = None, fallback: bool = False) -> dict[str, Any]:  # fmt: skip
     """One request replayed; with ``snap`` (its mode and folder) every seat read goes through the snapshot
     doorway (readiness_snapshot ``Door``), recorded in a build, served in a replay."""
     if snap is not None:
@@ -169,14 +174,14 @@ def replay_one(s: Saved, where: Path, seat: Any, timeout_s: float, lane_data: Pa
         seat = Door(Timed(seat, where), where, Path(snap[1]), snap[0])
     if s.source in ("runner_only", "rehearsal") and s.db is not None and s.runner_job is not None:
         line = readiness_replay.replay_runner(s.db, s.runner_job, where, timeout_s=timeout_s, seat=seat,
-                                              lane_data=lane_data)  # fmt: skip
+                                              lane_data=lane_data, fallback=fallback)  # fmt: skip
         home = where
     elif s.source == "seat_ledger" and s.lane not in rebuilt_lanes():
         # The lane's ledger keeps neither the request's words nor what its first step reads: named, never run.
         line, home = {"ending": f"envelope_not_rebuilt:{s.lane}"}, where
     else:
         line = readiness_replay.replay(s.home, s.job_id, where, seat, timeout_s=timeout_s, cap_usd=450.0,
-                                       lane_data=lane_data, lane=s.lane or "drafting")  # fmt: skip
+                                       lane_data=lane_data, lane=s.lane or "drafting", fallback=fallback)  # fmt: skip
         home = where / "home" / s.job_id
     extra = {k: line[k] for k in CARRIED if k in line}
     return outcome(line, home) | {"served": line.get("served", {}), "seat_ops": seat_ops(where), **extra}
@@ -200,6 +205,7 @@ def sweep_kind(
     deadline: float | None = None,
     progress: Callable[[dict[str, Any]], None] | None = None,
     snaps: SnapConfig | None = None,
+    fallback: bool = False,
 ) -> dict[str, Any]:
     """Each pick replayed, bounded (readiness_bound ``bounded``): its start line on the screen first, and the
     kind's counts handed to ``progress`` after every one. Past ``deadline`` (the sweep's total wall) the rest
@@ -211,12 +217,15 @@ def sweep_kind(
     stops: Counter[str] = Counter()
     crashes: Counter[str] = Counter()
     cursors: Counter[str] = Counter()
+    fallbacks: Counter[str] = Counter()
     rows: list[dict[str, Any]] = []
+    one = functools.partial(replay_one, fallback=True) if fallback else replay_one
 
     def tally() -> dict[str, Any]:
         return {"counts": dict(counts), "by_source": {k: dict(v) for k, v in by_source.items()},
                 "stopped_by_code": dict(stops), "crashed_by": dict(crashes),
-                "saved_cursor_by_state": dict(cursors), "replays": list(rows)}  # fmt: skip
+                "saved_cursor_by_state": dict(cursors), "replays": list(rows),
+                "fallback_steps": {"n": sum(fallbacks.values()), "steps": dict(fallbacks)}}  # fmt: skip
 
     for n, s in enumerate(picks, 1):
         if deadline is not None and time.monotonic() >= deadline:
@@ -227,9 +236,10 @@ def sweep_kind(
         say(f"REPLAY {kind} {n}/{len(picks)} source={s.source} job={s.job_id} hand_work={s.hand_work}")
         where = out / "replays" / kind / f"{n:02d}"
         if snaps is not None:  # its inputs from its kept snapshot, laid out once (readiness_snapshot.py)
-            got = replayed(replay_one, s, where, seat, timeout_s, lane_data, snaps)
+            got = replayed(one, s, where, seat, timeout_s, lane_data, snaps)
         else:
-            got = bounded(replay_one, (s, where, seat, timeout_s, lane_data), where, timeout_s)
+            got = bounded(one, (s, where, seat, timeout_s, lane_data), where, timeout_s)
+        fallbacks.update((got.get("fallback_steps") or {}).get("steps") or {})
         say(f"REPLAYED {kind} {n}/{len(picks)} job={s.job_id} outcome={got['outcome']} code={got.get('code', '-')}")
         mine = by_source.setdefault(s.source, Counter())
         for c in (counts, mine):
@@ -249,7 +259,7 @@ def sweep_kind(
 
 
 def _worst(counts: dict[str, int]) -> str:
-    for bad in ("crashed", "stopped", "not_replayable"):
+    for bad in ("crashed", "stopped", "not_replayable", WITH_FALLBACKS):
         if counts.get(bad):
             return bad
     return "reached_filing"
@@ -400,7 +410,8 @@ def end_report(p: Prepared) -> dict[str, Any]:
 
 def run(w: Where, seat: Any, out: Path, *, kinds: list[str] | None = None, limit: int = 10,
         timeout_s: float = DEFAULT_TIMEOUT_S, total_wall_s: float = DEFAULT_TOTAL_WALL_S,
-        pack_roots: list[Path] | None = None, snaps: SnapConfig | None = None) -> dict[str, Any]:  # fmt: skip
+        pack_roots: list[Path] | None = None, snaps: SnapConfig | None = None,
+        fallback: bool = False) -> dict[str, Any]:  # fmt: skip
     """The sweep: every kind's replays and gates, ``<out>/readiness.json`` written whole after every replay
     and every kind (``complete`` false until the end), each kind's line on the screen as it finishes. With
     ``snaps``, each replay's seat inputs come from its kept snapshot (readiness_snapshot.py)."""
@@ -414,7 +425,7 @@ def run(w: Where, seat: Any, out: Path, *, kinds: list[str] | None = None, limit
             p.report["kinds"][kind] = {**head, **swept, "verdict": "in_progress"}
             write_report(p.path, p.report)
 
-        swept = sweep_kind(kind, picks, out, seat, timeout_s, p.lane_data, p.deadline, keep, snaps)
+        swept = sweep_kind(kind, picks, out, seat, timeout_s, p.lane_data, p.deadline, keep, snaps, fallback)
         p.report["kinds"][kind] = kind_entry(kind, head, swept, p, seat, out)
         write_report(p.path, p.report)
         say(kind_line(kind, p.report["kinds"][kind]))
@@ -444,7 +455,9 @@ def kind_line(kind: str, k: dict[str, Any]) -> str:
     crash = ",".join(f"{what}={n}" for what, n in sorted(k["crashed_by"].items())) or "-"
     return (
         f"{kind} verdict={k['verdict']} found={found} replayed={c.get('replayed', 0)} "
-        f"reached_filing={c.get('reached_filing', 0)} reached_saved_cursor={c.get('reached_saved_cursor', 0)} "
+        f"reached_filing={c.get('reached_filing', 0)} with_fallbacks={c.get(WITH_FALLBACKS, 0)} "
+        f"fallback_steps={(k.get('fallback_steps') or {}).get('n', 0)} "
+        f"reached_saved_cursor={c.get('reached_saved_cursor', 0)} "
         f"stopped={c.get('stopped', 0)} crashed={c.get('crashed', 0)} not_replayable={c.get('not_replayable', 0)} "
         f"not_run={c.get('not_run', 0)} hand_work={k['hand_work_included']}/{k['hand_work_known']} "
         f"stops={stops} crashes={crash}"
@@ -495,6 +508,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--quick", action="store_true",
                     help="one replay per kind (its newest replayable request), several kinds at once")  # fmt: skip
     ap.add_argument("--parallel", type=int, default=4, help="with --quick: how many kinds run at once")
+    ap.add_argument("--no-fallback-answers", dest="fallback_answers", action="store_false",
+                    help="a step with no saved answer stops the replay (replay_no_saved_answer), as before")  # fmt: skip
     return ap
 
 
@@ -546,10 +561,10 @@ def main(argv: list[str] | None = None, seat_of: Callable[[str, Path, Path], Any
         from workrunner_adapters.readiness_quick import run_quick
 
         report = run_quick(w, seat, out, kinds=kinds, parallel=a.parallel, timeout_s=a.timeout_s,
-                           total_wall_s=a.total_wall_s, snaps=snaps)  # fmt: skip
+                           total_wall_s=a.total_wall_s, snaps=snaps, fallback=a.fallback_answers)  # fmt: skip
     else:
         report = run(w, seat, out, kinds=kinds, limit=a.limit, timeout_s=a.timeout_s, total_wall_s=a.total_wall_s,
-                     snaps=snaps)  # fmt: skip
+                     snaps=snaps, fallback=a.fallback_answers)  # fmt: skip
     say(f"READINESS done ended={report['ended']} report={out / 'readiness.json'}")
     return 0 if passed(report) else 1
 

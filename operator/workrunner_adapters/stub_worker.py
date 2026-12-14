@@ -29,6 +29,12 @@ counted ``window_elapsed_by_stage``.
 ``strict`` (the readiness sweep's replay) refuses a call with no saved answer instead (``Unreplayable``,
 chron_replay.py): the step fails and no reply is made up.
 
+``fallback`` (the readiness sweep's replay, ``--fallback-answers``, stub only): a call with no saved answer is
+given the port's generic well-formed reply instead (a session that left no file, a model reply with no text:
+a step declares no other shape, workrunner/core/declaration.py ``StepDecl``), counted ``fallback_by_stage``, so
+a step new since the request is exercised and its own checks judge it. Made only inside ``stub_paths``
+(``assert_stub``): never on a real worker. A replay that used one is never a quality pass (readiness_sweep).
+
 THE PAID PATHS ARE SHUT for the length of a stub sitting (``stub_paths``): the walled agent and the
 subscription agent raise ``PaidPathRefused``; the root wrapper's client (wrapper_api ``WrapperClient``) is never
 ready; the direct port is the stub; every runner's model port (``standin_ports``) is the stub. A path left open
@@ -57,6 +63,20 @@ class PaidPathRefused(RuntimeError):
     """A stub sitting reached a path that would call a paid model: it fails, and nothing is called."""
 
 
+class FallbackRefused(RuntimeError):
+    """A fallback answer asked for outside a stub sitting (every paid path shut): never made."""
+
+
+#: How many ``stub_paths`` blocks are open in this process: a fallback answer is made only inside one.
+_SHUT = [0]
+
+
+def assert_stub() -> None:
+    """Refuse unless every paid path is shut (``stub_paths``): a fallback answer exists only on the stub."""
+    if _SHUT[0] <= 0:
+        raise FallbackRefused("a fallback answer is made only in a stub sitting")
+
+
 def state_dbs(home: Path) -> list[Path]:
     """Every runner state a job home keeps (a document job's ``state/state.db``, a chronology's per client)."""
     root = home / "state"
@@ -81,9 +101,15 @@ class Answers:
     """The old run's settled calls (none when no job home is given), read only, by call key; and what was
     served, stubbed or refused, by stage (a call key's first part, never its rest, which may name a file)."""
 
-    def __init__(self, home: Path | None, *, strict: bool = False, batch_window_elapsed: str | None = None) -> None:
+    def __init__(
+        self, home: Path | None, *, strict: bool = False, batch_window_elapsed: str | None = None,
+        fallback: bool = False,
+    ) -> None:  # fmt: skip
         self.dbs = state_dbs(home) if home is not None else []
         self.strict = strict
+        #: A call with no saved answer given the port's generic reply, counted, never refused (see the module).
+        self.fallback = fallback
+        self.fallbacks: Counter[str] = Counter()
         self.counts: Counter[str] = Counter()
         self.missing: Counter[str] = Counter()
         #: The stages whose batch rounds run out of window (``elapsed_for``): None, ``{"all"}`` or firm names.
@@ -131,6 +157,11 @@ class Answers:
             state, job_id, _hash, wire = (exact or found)[0]
             return state, job_id, wire
         stage = key.split(":")[0] or "?"
+        if self.fallback:
+            assert_stub()
+            self.fallbacks[stage] += 1
+            self.counts["fallback"] += 1
+            return None  # the port's generic reply of the valid shape, marked by its count
         self.missing[stage] += 1
         if self.strict:
             self.counts["no_saved_answer"] += 1
@@ -152,6 +183,7 @@ class Answers:
 
     def report(self) -> dict[str, Any]:
         out = {"answers_held": len(self.dbs), **dict(self.counts), "unanswered_by_stage": dict(self.missing)}
+        out |= {"fallback_by_stage": dict(self.fallbacks)} if self.fallback else {}
         return out | ({"window_elapsed_by_stage": dict(self.elapsed)} if self.window_out is not None else {})
 
 
@@ -264,12 +296,16 @@ def stub_paths(answers: Answers) -> Iterator[None]:
     from workrunner_adapters import sitting_lanes  # noqa: F401 - every lane's driver loaded, so its names are replaced too
 
     saved: list[tuple[Any, str, Any]] = []
+    shut = False
     try:
         for module, attr, new in _replacements(answers):
             saved.append((module, attr, getattr(module, attr)))
             setattr(module, attr, new)
+        _SHUT[0], shut = _SHUT[0] + 1, True
         yield
     finally:
+        if shut:
+            _SHUT[0] -= 1
         for module, attr, old in reversed(saved):
             setattr(module, attr, old)
 
@@ -283,4 +319,13 @@ def wall_answers_metered(agent: tuple[str, ...] | None = None) -> bool:
     return WallAccounts.probe_wall(agent or WALLED_AGENT)[0] == METERED
 
 
-__all__ = ["Answers", "PaidPathRefused", "StubModel", "StubWorker", "stub_paths", "wall_answers_metered"]
+__all__ = [
+    "Answers",
+    "FallbackRefused",
+    "PaidPathRefused",
+    "assert_stub",
+    "StubModel",
+    "StubWorker",
+    "stub_paths",
+    "wall_answers_metered",
+]
