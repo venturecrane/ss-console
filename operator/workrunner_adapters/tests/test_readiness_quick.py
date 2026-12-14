@@ -14,7 +14,7 @@ from workrunner_adapters.readiness_finder import Saved
 from workrunner_adapters.tests.test_readiness_sweep import WorkspaceSeat, _where
 
 
-def test_the_quick_pass_picks_one_per_kind_the_newest_replayable() -> None:
+def test_the_quick_pass_orders_a_kinds_candidates_newest_first() -> None:
     requests = [
         Saved("01JA", "memo", "workspace_home", False, 100.0),
         Saved("01JB", "memo", "workspace_home", True, 200.0),  # the newest saved one
@@ -23,9 +23,9 @@ def test_the_quick_pass_picks_one_per_kind_the_newest_replayable() -> None:
         Saved("01JE", "depo_outline", "seat_ledger", False, 0.0, lane="drafting"),
         Saved("01JF", "depo_outline", "seat_ledger", False, 0.0, lane="drafting"),
     ]
-    assert [s.job_id for s in quick.quick_pick(requests, "memo")] == ["01JB"]
+    assert [s.job_id for s in quick.quick_pick(requests, "memo")] == ["01JB", "01JA", "01JC"]  # newest first
     assert quick.quick_pick(requests, "chronology") == []
-    assert [s.job_id for s in quick.quick_pick(requests, "depo_outline")] == ["01JF"]
+    assert [s.job_id for s in quick.quick_pick(requests, "depo_outline")] == ["01JF", "01JE"]
 
 
 KINDS = ["discovery_response", "mediation_brief", "memo", "depo_outline"]
@@ -80,3 +80,74 @@ def test_a_quick_pass_replays_through_the_real_replay_from_a_snapshot(tmp_path: 
     assert memo["replays"][0]["seat_ops"] == {}  # every seat read came from the snapshot
     assert report["kinds"]["depo_outline"]["verdict"] == "never_requested"
     assert "gates" in memo and len(list(snaps.root.iterdir())) == 1
+
+
+#: Two memos only the seat's ledger holds: the newer has no ledger record (nothing kept), the older one does.
+NEWER, OLDER = "01JZNEWERNEWERNEWERNEWERNE", "01JAOLDEROLDEROLDEROLDEROL"
+
+
+class LedgerOnlySeat(WorkspaceSeat):
+    """A seat that keeps no envelope of either memo: each is rebuilt from its ledger row, or not."""
+
+    def __init__(self, recorded: tuple[str, ...]) -> None:
+        super().__init__()
+        self.recorded = recorded
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "kept_jobs":
+            return {"ok": True, "jobs": []}
+        if op == "ledger_jobs":
+            return {"ok": True, "jobs": [{"tag": "drafting_jobs", "job": j, "state": "delivered",
+                                          "document_class": "memo", "revise": False} for j in (NEWER, OLDER)]}  # fmt: skip
+        if op in ("envelope", "kept_envelope"):
+            return {"ok": False, "error": "not_queued"}
+        if op == "drafting_record":
+            if args.get("job") not in self.recorded:
+                return {"ok": False, "error": "no_row"}
+            return {"ok": True, "job_id": args["job"], "matter_id": "m-7", "matter_number": "M-7",
+                    "document_class": "memo", "requester": "a@firm.example", "request_ref": "",
+                    "state": "delivered", "request_words": "please draft the memo"}  # fmt: skip
+        if op == "pull_matter":
+            (Path(args["dest"]) / "intake.pdf").write_bytes(b"%PDF invented")
+            return {"ok": True, "files": 1}
+        return super().__call__(op, args)
+
+
+def test_an_unrecoverable_first_candidate_is_skipped_and_the_next_is_tested(tmp_path: Path) -> None:
+    report = quick.run_quick(_where(tmp_path), LedgerOnlySeat((OLDER,)), tmp_path / "out", kinds=["memo"],
+                             timeout_s=300.0)  # fmt: skip
+    memo = report["kinds"]["memo"]
+    sel = memo["selection"]
+    assert sel["candidates"] == 2 and sel["picked"] == OLDER, sel
+    assert sel["skipped"] == {"envelope_no_record": 1}  # the newer one, by the replay's own rebuild code, unlaid
+    assert [t["job"] for t in sel["tried"]] == [OLDER] and memo["counts"]["replayed"] == 1
+    assert memo["verdict"] != "untested" and not str(sel["tried"][0]["code"] or "").startswith("envelope_")
+
+
+def test_with_every_candidate_unrecoverable_the_kind_is_untested_with_its_counts(tmp_path: Path) -> None:
+    report = quick.run_quick(_where(tmp_path), LedgerOnlySeat(()), tmp_path / "out", kinds=["memo"], timeout_s=60.0)
+    memo = report["kinds"]["memo"]
+    assert memo["verdict"] == "untested" and memo["counts"] == {}
+    assert memo["selection"] == {"picked": None, "candidates": 2, "tried": [], "skipped": {"envelope_no_record": 2}}
+    assert "gates" in memo
+
+
+def test_a_replay_that_ends_on_its_inputs_goes_on_to_the_next_candidate(tmp_path: Path, monkeypatch: Any) -> None:
+    """A candidate the cheap check passes whose replay still ends on its inputs: the next is replayed."""
+    from workrunner_adapters import readiness_pick
+
+    monkeypatch.setattr(readiness_pick, "rebuildable", lambda s, seat: "")
+    ends = {NEWER: {"outcome": "not_replayable", "code": "snapshot_seat_unreachable"},
+            OLDER: {"outcome": "stopped", "code": "help_draft_failed"}}  # fmt: skip
+
+    def fake_try(kind: str, n: int, s: Saved, *_rest: Any) -> dict[str, Any]:
+        row = {"job": s.job_id, "source": s.source, **ends[s.job_id]}
+        return {**quick.EMPTY, "counts": {"replayed": 1, row["outcome"]: 1}, "replays": [row],
+                "by_source": {s.source: {"replayed": 1, row["outcome"]: 1}}}  # fmt: skip
+
+    monkeypatch.setattr(quick, "_try", fake_try)
+    report = quick.run_quick(_where(tmp_path), LedgerOnlySeat(()), tmp_path / "out", kinds=["memo"], timeout_s=60.0)
+    sel = report["kinds"]["memo"]["selection"]
+    assert sel["picked"] == OLDER and sel["skipped"] == {"snapshot_seat_unreachable": 1}
+    assert [t["job"] for t in sel["tried"]] == [NEWER, OLDER]
+    assert report["kinds"]["memo"]["verdict"] == "stopped"
