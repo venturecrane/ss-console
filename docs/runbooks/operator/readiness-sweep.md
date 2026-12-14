@@ -7,7 +7,8 @@ workspace, for every kind in the firm's `workrunner.enabled_kinds`
 never leave the workspace.
 
 Code: `operator/workrunner_adapters/readiness_sweep.py` (the command and the report),
-`readiness_replay.py` (one replay, on `stub_worker.py`), `readiness_gates.py` (the gates). Tests at $0:
+`readiness_replay.py` (one replay, on `stub_worker.py`), `readiness_gates.py` (the gates), `readiness_snapshot.py`
+(each job's seat inputs kept once), `readiness_quick.py` (the quick pass). Tests at $0:
 `operator/workrunner_adapters/tests/test_readiness_sweep.py`.
 
 ## Run it
@@ -41,6 +42,27 @@ folders: `--cases ~/cases`, `--logs ~/logs`, `--repo ~/dev/ss-console`. Every re
 (no paid call of any kind; there is no other worker for the sweep). Put `--out` outside every root searched:
 it holds scratch copies of each replayed job and the report, and the workspace's daily sweep does not delete
 it, so remove it when read.
+
+**Seat inputs are laid out once** (`readiness_snapshot.py`). Each replayed job's seat reads (its envelope or
+record, the matter's pull, the library, the voice, the matter's attorney, ...) are made once, by a build of its
+own, into a kept snapshot under `--snapshots-dir` (default `~/readiness/snapshots`, on the workspace, refused
+under the repo); every replay then reads them from there through the same doorway reads the job makes, with
+no seat read inside the replay (its `seat-ops.log` stays empty, and its row says `snapshot: kept|built` and how
+many reads it served). A snapshot's key is a hash of the job, its kind, source and lane, its saved home and
+runner state as they stand, and the seat's ledger row for it as the sweep already read it: it is rebuilt only
+when that changes, or with `--refresh-snapshots`. `--snapshot-timeout-s` is one build's wall (default 3600):
+the slow seat reads go there, not into a replay's wall. A build is written to a temporary folder and moved into
+place whole; one that fails (a read that could not reach the seat, a pull whose files did not all come down,
+a read that raised, its wall) leaves nothing and the replay ends `snapshot_<code>`. A read today's code makes
+that the snapshot lacks rebuilds it once; a second miss ends `snapshot_miss:<op>`. The litigation job's child
+reads the seat through its own dry backend, not this doorway, so its reads are still made inside the replay.
+Snapshots hold client documents: they stay on the workspace and are removed with it.
+
+**The quick pass** (`--quick`, `readiness_quick.py`): one replay per kind, its newest replayable request
+(saved answers first), `--parallel N` kinds at once (default 4), each kind in its own process, and
+`readiness.json` rewritten whole as each kind ends, so what finished can be read while the rest run. A kind
+whose process crashes is recorded `crashed` and the others go on. The wide run (every request up to
+`--limit`) stays the default.
 
 Bring the checkout to main first if the gate below says it is behind: the sweep replays the code the
 checkout holds.

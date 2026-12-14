@@ -3,6 +3,8 @@ workspace, and each kind's READY gates read. Nothing is filed, sent or paid for.
 
     python -m workrunner_adapters.readiness_sweep --firm <slug> [--kinds k1,k2] [--limit N] --out <dir>
         [--home ~/workrunner] [--cases ~/cases] [--logs ~/logs] [--repo ~/dev/ss-console] [--timeout-s N]
+        [--snapshots-dir ~/readiness/snapshots] [--snapshot-timeout-s N] [--refresh-snapshots]
+        [--quick [--parallel 4]]
 
 Run it ON the firm's workspace (docs/runbooks/operator/readiness-sweep.md): the client's documents are read
 there and never leave it. For every kind in the firm's ``workrunner.enabled_kinds`` (ops-machine/
@@ -39,6 +41,13 @@ envelopes and ledger rows; with none of either it is ``never_requested`` when th
 hold none, or ``no_saved_requests`` when they could not be read: the gap is stated, never hidden. Every seat
 call a replay makes is timed (``seat_ops`` in its row, readiness_bound ``Timed``). Exit 0 only when every
 swept kind's verdict is ``reached_filing``.
+
+Each replay's seat inputs are laid out ONCE into a kept snapshot on the workspace (``--snapshots-dir``) and
+every replay reads them from there, through the same doorway reads the job makes, with no seat read inside
+the replay (readiness_snapshot.py); a snapshot that could not be built ends the replay ``snapshot_<code>``.
+``--quick`` is the short pass: one replay per kind, its newest replayable request, ``--parallel`` kinds at
+once, each in its own process, the report rewritten as each kind ends (readiness_quick.py). The wide run is the
+default.
 """
 
 from __future__ import annotations
@@ -50,7 +59,7 @@ import shutil
 import sys
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -73,6 +82,7 @@ from workrunner_adapters.readiness_finder import (
     seat_kept_requests,
     seat_ledger_requests,
 )
+from workrunner_adapters.readiness_snapshot import DEFAULT_BUILD_TIMEOUT_S, DEFAULT_DIR, SnapConfig, replayed
 
 OPERATOR = Path(__file__).resolve().parents[1]
 WORKSPACES = OPERATOR / "ops-machine" / "workspaces.json"
@@ -148,7 +158,15 @@ def scratch_lane_data(home_root: Path, out: Path) -> Path:
 CARRIED = ("relaid", "envelope", "library")
 
 
-def replay_one(s: Saved, where: Path, seat: Any, timeout_s: float, lane_data: Path) -> dict[str, Any]:
+def replay_one(s: Saved, where: Path, seat: Any, timeout_s: float, lane_data: Path,
+               snap: tuple[str, str] | None = None) -> dict[str, Any]:  # fmt: skip
+    """One request replayed; with ``snap`` (its mode and folder) every seat read goes through the snapshot
+    doorway (readiness_snapshot ``Door``), recorded in a build, served in a replay."""
+    if snap is not None:
+        from workrunner_adapters.readiness_bound import Timed
+        from workrunner_adapters.readiness_snapshot import Door
+
+        seat = Door(Timed(seat, where), where, Path(snap[1]), snap[0])
     if s.source in ("runner_only", "rehearsal") and s.db is not None and s.runner_job is not None:
         line = readiness_replay.replay_runner(s.db, s.runner_job, where, timeout_s=timeout_s, seat=seat,
                                               lane_data=lane_data)  # fmt: skip
@@ -181,6 +199,7 @@ def sweep_kind(
     lane_data: Path,
     deadline: float | None = None,
     progress: Callable[[dict[str, Any]], None] | None = None,
+    snaps: SnapConfig | None = None,
 ) -> dict[str, Any]:
     """Each pick replayed, bounded (readiness_bound ``bounded``): its start line on the screen first, and the
     kind's counts handed to ``progress`` after every one. Past ``deadline`` (the sweep's total wall) the rest
@@ -207,7 +226,10 @@ def sweep_kind(
             continue
         say(f"REPLAY {kind} {n}/{len(picks)} source={s.source} job={s.job_id} hand_work={s.hand_work}")
         where = out / "replays" / kind / f"{n:02d}"
-        got = bounded(replay_one, (s, where, seat, timeout_s, lane_data), where, timeout_s)
+        if snaps is not None:  # its inputs from its kept snapshot, laid out once (readiness_snapshot.py)
+            got = replayed(replay_one, s, where, seat, timeout_s, lane_data, snaps)
+        else:
+            got = bounded(replay_one, (s, where, seat, timeout_s, lane_data), where, timeout_s)
         say(f"REPLAYED {kind} {n}/{len(picks)} job={s.job_id} outcome={got['outcome']} code={got.get('code', '-')}")
         mine = by_source.setdefault(s.source, Counter())
         for c in (counts, mine):
@@ -296,6 +318,7 @@ def all_requests(w: Where, seat: Any, out: Path) -> tuple[list[Saved], dict[str,
     extra = [s for s in kept or [] if s.job_id not in homes]
     known = homes | {s.job_id for s in extra}
     rows = [s for s in ledger or [] if s.job_id not in known]  # a job found nearer its saved answers is not twice
+    markers = {s.job_id: s.seat_marker for s in ledger or []}  # the seat's record of each job: a snapshot's key
     found = {
         "roots": census["roots"],
         "seat_listing": listing,
@@ -305,14 +328,27 @@ def all_requests(w: Where, seat: Any, out: Path) -> tuple[list[Saved], dict[str,
         "seat_ledger_jobs": dict(Counter(s.kind for s in ledger or [])),
         "runner_jobs_of_no_switched_on_kind": census["runner_jobs_of_no_switched_on_kind"],
     }
-    return saved + extra + rows, found
+    return [replace(s, seat_marker=markers.get(s.job_id, s.seat_marker)) for s in saved + extra + rows], found
 
 
-def run(w: Where, seat: Any, out: Path, *, kinds: list[str] | None = None, limit: int = 10,
-        timeout_s: float = DEFAULT_TIMEOUT_S, total_wall_s: float = DEFAULT_TOTAL_WALL_S,
-        pack_roots: list[Path] | None = None) -> dict[str, Any]:  # fmt: skip
-    """The sweep: every kind's replays and gates, ``<out>/readiness.json`` written whole after every replay
-    and every kind (``complete`` false until the end), each kind's line on the screen as it finishes."""
+@dataclass
+class Prepared:
+    """What every kind of one sweep shares: the report being kept, its path, the requests found, the gates read
+    once, the lane's data copied once, and the sweep's deadline."""
+
+    report: dict[str, Any]
+    path: Path
+    requests: list[Saved]
+    registry: Registry
+    common: dict[str, Any]
+    enabled: list[str]
+    lane_data: Path
+    deadline: float
+
+
+def prepare(w: Where, seat: Any, out: Path, timeout_s: float, total_wall_s: float,
+            pack_roots: list[Path] | None) -> Prepared:  # fmt: skip
+    """The sweep's setup: the requests found, the shared gates read, the report's head written."""
     import time
 
     deadline = time.monotonic() + total_wall_s
@@ -332,31 +368,57 @@ def run(w: Where, seat: Any, out: Path, *, kinds: list[str] | None = None, limit
     for line in summary(report):
         say(line)
     lane_data = scratch_lane_data(w.home, out)  # the work runner's own root keeps the lane's data
-    for kind in kinds or enabled:
-        load = gates.load_state(kind, registry)
-        mine = [s for s in requests if s.kind == kind]
-        picks = chosen(requests, kind, limit) if load["state"] == "loaded" else []
-        head = {"load": load, "requests_found": dict(Counter(s.source for s in mine)),
-                "hand_work_known": sum(s.hand_work for s in mine),
-                "hand_work_included": sum(s.hand_work for s in picks)}  # fmt: skip
+    return Prepared(report, path, requests, registry, common, enabled, lane_data, deadline)
+
+
+def kind_head(kind: str, load: dict[str, Any], requests: list[Saved], picks: list[Saved]) -> dict[str, Any]:
+    mine = [s for s in requests if s.kind == kind]
+    return {"load": load, "requests_found": dict(Counter(s.source for s in mine)),
+            "hand_work_known": sum(s.hand_work for s in mine),
+            "hand_work_included": sum(s.hand_work for s in picks)}  # fmt: skip
+
+
+def kind_entry(kind: str, head: dict[str, Any], swept: dict[str, Any], p: Prepared, seat: Any,
+               out: Path) -> dict[str, Any]:  # fmt: skip
+    """A finished kind's whole entry: its replays, its verdict and its gates."""
+    return {
+        **head, **swept,
+        # never_requested rests on the seat's own record of every job it ran: its ledgers, read.
+        "verdict": verdict(head["load"], swept["by_source"], p.report["found"]["seat_ledger"] == "read"),
+        "gates": kind_gates(kind, seat, p.common, p.enabled, out),
+    }  # fmt: skip
+
+
+def end_report(p: Prepared) -> dict[str, Any]:
+    import time
+
+    p.report["complete"] = time.monotonic() < p.deadline
+    p.report["ended"] = "complete" if p.report["complete"] else "sweep_wall"
+    write_report(p.path, p.report)
+    return p.report
+
+
+def run(w: Where, seat: Any, out: Path, *, kinds: list[str] | None = None, limit: int = 10,
+        timeout_s: float = DEFAULT_TIMEOUT_S, total_wall_s: float = DEFAULT_TOTAL_WALL_S,
+        pack_roots: list[Path] | None = None, snaps: SnapConfig | None = None) -> dict[str, Any]:  # fmt: skip
+    """The sweep: every kind's replays and gates, ``<out>/readiness.json`` written whole after every replay
+    and every kind (``complete`` false until the end), each kind's line on the screen as it finishes. With
+    ``snaps``, each replay's seat inputs come from its kept snapshot (readiness_snapshot.py)."""
+    p = prepare(w, seat, out, timeout_s, total_wall_s, pack_roots)
+    for kind in kinds or p.enabled:
+        load = gates.load_state(kind, p.registry)
+        picks = chosen(p.requests, kind, limit) if load["state"] == "loaded" else []
+        head = kind_head(kind, load, p.requests, picks)
 
         def keep(swept: dict[str, Any], kind: str = kind, head: dict[str, Any] = head) -> None:
-            report["kinds"][kind] = {**head, **swept, "verdict": "in_progress"}
-            write_report(path, report)
+            p.report["kinds"][kind] = {**head, **swept, "verdict": "in_progress"}
+            write_report(p.path, p.report)
 
-        swept = sweep_kind(kind, picks, out, seat, timeout_s, lane_data, deadline, keep)
-        report["kinds"][kind] = {
-            **head, **swept,
-            # never_requested rests on the seat's own record of every job it ran: its ledgers, read.
-            "verdict": verdict(load, swept["by_source"], found["seat_ledger"] == "read"),
-            "gates": kind_gates(kind, seat, common, enabled, out),
-        }  # fmt: skip
-        write_report(path, report)
-        say(kind_line(kind, report["kinds"][kind]))
-    report["complete"] = time.monotonic() < deadline
-    report["ended"] = "complete" if report["complete"] else "sweep_wall"
-    write_report(path, report)
-    return report
+        swept = sweep_kind(kind, picks, out, seat, timeout_s, p.lane_data, p.deadline, keep, snaps)
+        p.report["kinds"][kind] = kind_entry(kind, head, swept, p, seat, out)
+        write_report(p.path, p.report)
+        say(kind_line(kind, p.report["kinds"][kind]))
+    return end_report(p)
 
 
 def summary(report: dict[str, Any]) -> list[str]:
@@ -425,7 +487,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("--total-wall-s", type=float, default=DEFAULT_TOTAL_WALL_S,
                     help="the whole sweep's wall: replays not begun by then are recorded not_run")  # fmt: skip
+    ap.add_argument("--snapshots-dir", default=str(DEFAULT_DIR),
+                    help="where each job's seat inputs are kept once, on the workspace (never under the repo)")  # fmt: skip
+    ap.add_argument("--snapshot-timeout-s", type=float, default=DEFAULT_BUILD_TIMEOUT_S,
+                    help="one snapshot build's wall: the seat reads a replay no longer makes")  # fmt: skip
+    ap.add_argument("--refresh-snapshots", action="store_true", help="rebuild every replayed job's snapshot now")
+    ap.add_argument("--quick", action="store_true",
+                    help="one replay per kind (its newest replayable request), several kinds at once")  # fmt: skip
+    ap.add_argument("--parallel", type=int, default=4, help="with --quick: how many kinds run at once")
     return ap
+
+
+def snap_config(a: argparse.Namespace, repo: Path) -> SnapConfig:
+    """The snapshots' folder and limits; a folder under the repo is refused: client inputs never go there."""
+    root = Path(a.snapshots_dir).expanduser()
+    if root.resolve().is_relative_to(repo.resolve()) or root.resolve().is_relative_to(OPERATOR.parent.resolve()):
+        raise SystemExit("--snapshots-dir is on the workspace, never under the repo")
+    return SnapConfig(root, a.snapshot_timeout_s, a.refresh_snapshots)
 
 
 def roots_of(a: argparse.Namespace) -> list[Root]:
@@ -463,7 +541,15 @@ def main(argv: list[str] | None = None, seat_of: Callable[[str, Path, Path], Any
     w = Where(a.firm, repo, Path.home() / "workrunner", Path(a.cases), Path(a.logs), Path(a.secrets),
               roots=roots_of(a))  # fmt: skip
     kinds = [k.strip() for k in a.kinds.split(",") if k.strip()] if a.kinds else None
-    report = run(w, seat, out, kinds=kinds, limit=a.limit, timeout_s=a.timeout_s, total_wall_s=a.total_wall_s)
+    snaps = snap_config(a, repo)
+    if a.quick:
+        from workrunner_adapters.readiness_quick import run_quick
+
+        report = run_quick(w, seat, out, kinds=kinds, parallel=a.parallel, timeout_s=a.timeout_s,
+                           total_wall_s=a.total_wall_s, snaps=snaps)  # fmt: skip
+    else:
+        report = run(w, seat, out, kinds=kinds, limit=a.limit, timeout_s=a.timeout_s, total_wall_s=a.total_wall_s,
+                     snaps=snaps)  # fmt: skip
     say(f"READINESS done ended={report['ended']} report={out / 'readiness.json'}")
     return 0 if passed(report) else 1
 

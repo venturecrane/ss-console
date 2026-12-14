@@ -55,6 +55,9 @@ class Saved:
     runner_job: int | None = None
     #: A ledger row's lane (``lane_of_table``): the lane that rebuilds its envelope, else its table's stem.
     lane: str = ""
+    #: The seat's own marker for the job, as its ledger row reads (codes only, hashed): a replay snapshot's key
+    #: changes with it (readiness_snapshot ``key_of``).
+    seat_marker: str = ""
 
 
 @dataclass
@@ -381,8 +384,17 @@ def seat_ledger_requests(seat: Any) -> tuple[list[Saved] | None, str]:
         kind = of(row) if of is not None else None
         if kind:
             hand = str(row.get("state") or "") in LEDGER_HAND
-            out.append(Saved(str(row["job"]), kind, "seat_ledger", hand, 0.0, lane=lane_of_table(tag)))
+            out.append(Saved(str(row["job"]), kind, "seat_ledger", hand, 0.0, lane=lane_of_table(tag),
+                             seat_marker=row_marker(row)))  # fmt: skip
     return out, "read"
+
+
+def row_marker(row: dict[str, Any]) -> str:
+    """A ledger row's fields (ids and codes) as one short hash: it moves when the seat's record of the job does."""
+    import hashlib
+    import json
+
+    return hashlib.sha256(json.dumps(row, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
 #: The order a kind's sources are chosen in: saved answers first, the seat's own record last.
@@ -398,5 +410,5 @@ def chosen(saved: list[Saved], kind: str, limit: int) -> list[Saved]:
     return out
 
 
-__all__ = ["SOURCES", "Root", "Saved", "chosen", "enabled_kind_of", "lane_of_table", "ledger_specs", "saved_requests",
-           "seat_kept_requests", "seat_ledger_requests", "state_files"]  # fmt: skip
+__all__ = ["SOURCES", "Root", "Saved", "chosen", "enabled_kind_of", "lane_of_table", "ledger_specs", "row_marker",
+           "saved_requests", "seat_kept_requests", "seat_ledger_requests", "state_files"]  # fmt: skip
