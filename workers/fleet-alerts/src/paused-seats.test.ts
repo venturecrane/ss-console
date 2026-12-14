@@ -21,9 +21,10 @@ describe('withoutPausedSeats', () => {
         (customer_slug) => ({ customer_slug })
       )
     )
-    expect(kept.map((r) => r.customer_slug)).toEqual(['ashton-price', 'captain-mark'])
+    expect(kept.map((r) => r.customer_slug)).toEqual(['ashton-price'])
     expect(paused.map((p) => p.slug)).toEqual([
       'brokery',
+      'captain-mark',
       'pilot-smokeball',
       'smd-guide',
       'smd-office',
