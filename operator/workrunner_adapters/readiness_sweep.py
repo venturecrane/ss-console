@@ -4,7 +4,7 @@ workspace, and each kind's READY gates read. Nothing is filed, sent or paid for.
     python -m workrunner_adapters.readiness_sweep --firm <slug> [--kinds k1,k2] [--limit N] --out <dir>
         [--home ~/workrunner] [--cases ~/cases] [--logs ~/logs] [--repo ~/dev/ss-console] [--timeout-s N]
         [--snapshots-dir ~/readiness/snapshots] [--snapshot-timeout-s N] [--refresh-snapshots]
-        [--quick [--parallel 4]]
+        [--quick [--parallel 4]] [--jobs id1,id2]
 
 Run it ON the firm's workspace (docs/runbooks/operator/readiness-sweep.md): the client's documents are read
 there and never leave it. For every kind in the firm's ``workrunner.enabled_kinds`` (ops-machine/
@@ -75,6 +75,7 @@ from workrunner_adapters.readiness_bound import (
     seat_ops,
     write_report,
 )
+from workrunner_adapters.seat_kept import JOB_ID
 from workrunner_adapters.readiness_finder import (
     Root,
     Saved,
@@ -414,14 +415,22 @@ def end_report(p: Prepared) -> dict[str, Any]:
 def run(w: Where, seat: Any, out: Path, *, kinds: list[str] | None = None, limit: int = 10,
         timeout_s: float = DEFAULT_TIMEOUT_S, total_wall_s: float = DEFAULT_TOTAL_WALL_S,
         pack_roots: list[Path] | None = None, snaps: SnapConfig | None = None,
-        fallback: bool = False) -> dict[str, Any]:  # fmt: skip
+        fallback: bool = False, jobs: list[str] | None = None) -> dict[str, Any]:  # fmt: skip
     """The sweep: every kind's replays and gates, ``<out>/readiness.json`` written whole after every replay
     and every kind (``complete`` false until the end), each kind's line on the screen as it finishes. With
-    ``snaps``, each replay's seat inputs come from its kept snapshot (readiness_snapshot.py)."""
+    ``snaps``, each replay's seat inputs come from its kept snapshot (readiness_snapshot.py). With ``jobs``
+    (``--jobs``), exactly those job ids are replayed, from whatever source found them, and no kind's pick is
+    made; an id no source found is named in ``jobs_not_found``."""
     p = prepare(w, seat, out, timeout_s, total_wall_s, pack_roots)
-    for kind in kinds or p.enabled:
+    named = [s for s in p.requests if s.job_id in set(jobs or ())]
+    if jobs is not None:
+        p.report["jobs_not_found"] = [j for j in jobs if j not in {s.job_id for s in named}]
+        kinds = list(dict.fromkeys(s.kind for s in named))
+    for kind in kinds or ([] if jobs is not None else p.enabled):
         load = gates.load_state(kind, p.registry)
         picks = chosen(p.requests, kind, limit) if load["state"] == "loaded" else []
+        if jobs is not None:
+            picks = [s for s in named if s.kind == kind] if load["state"] == "loaded" else []
         head = kind_head(kind, load, p.requests, picks)
 
         def keep(swept: dict[str, Any], kind: str = kind, head: dict[str, Any] = head) -> None:
@@ -511,6 +520,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--quick", action="store_true",
                     help="one replay per kind (its newest replayable request), several kinds at once")  # fmt: skip
     ap.add_argument("--parallel", type=int, default=4, help="with --quick: how many kinds run at once")
+    ap.add_argument("--jobs", default=None,
+                    help="comma-separated job ids: replay exactly these, from any source, no per-kind pick")  # fmt: skip
+    ap.add_argument("--worker", choices=("stub",), default="stub", help="the replay's worker: the stub, always")
     ap.add_argument("--no-fallback-answers", dest="fallback_answers", action="store_false",
                     help="a step with no saved answer stops the replay (replay_no_saved_answer), as before")  # fmt: skip
     return ap
@@ -560,14 +572,17 @@ def main(argv: list[str] | None = None, seat_of: Callable[[str, Path, Path], Any
               roots=roots_of(a))  # fmt: skip
     kinds = [k.strip() for k in a.kinds.split(",") if k.strip()] if a.kinds else None
     snaps = snap_config(a, repo)
-    if a.quick:
+    jobs = [j.strip() for j in a.jobs.split(",") if j.strip()] if a.jobs else None
+    if jobs is not None and not all(JOB_ID.match(j) for j in jobs):
+        raise SystemExit("--jobs takes job ids only")
+    if a.quick and jobs is None:
         from workrunner_adapters.readiness_quick import run_quick
 
         report = run_quick(w, seat, out, kinds=kinds, parallel=a.parallel, timeout_s=a.timeout_s,
                            total_wall_s=a.total_wall_s, snaps=snaps, fallback=a.fallback_answers)  # fmt: skip
     else:
         report = run(w, seat, out, kinds=kinds, limit=a.limit, timeout_s=a.timeout_s, total_wall_s=a.total_wall_s,
-                     snaps=snaps, fallback=a.fallback_answers)  # fmt: skip
+                     snaps=snaps, fallback=a.fallback_answers, jobs=jobs)  # fmt: skip
     say(f"READINESS done ended={report['ended']} report={out / 'readiness.json'}")
     return 0 if passed(report) else 1
 
