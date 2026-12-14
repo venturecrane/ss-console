@@ -10,7 +10,7 @@
  * fake ps (what runs in each pane) and a fake curl (the healthchecks.io page),
  * and read what was typed, logged and paged.
  */
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -41,6 +41,8 @@ interface Pane {
   claude?: boolean
   /** the bottom of the pane's screen */
   screen?: string
+  /** the shim's ~/state/claude-panes file for the pane; default none (the client's key) */
+  shim?: string
 }
 
 function workspace(panes: Pane[]): string {
@@ -49,7 +51,11 @@ function workspace(panes: Pane[]): string {
   for (const d of ['inbox', 'outbox', 'bin', 'state']) mkdirSync(join(home, d))
   const lines: string[] = []
   for (const p of panes) {
-    lines.push(`${p.pid} ${p.win} ${now - p.idleMin * MIN}`)
+    lines.push(`${p.pid} ${p.win} ${now - p.idleMin * MIN} %${p.win + 10}`)
+    if (p.shim !== undefined) {
+      mkdirSync(join(home, 'state', 'claude-panes'), { recursive: true })
+      writeFileSync(join(home, 'state', 'claude-panes', `pane-${p.win + 10}`), p.shim)
+    }
     if (p.task !== false) {
       writeFileSync(join(home, 'inbox', `task-20261124T150000-${p.pid}.md`), 'the task\n')
     }
@@ -240,6 +246,45 @@ describe('ops-task-nudge', () => {
     expect(typed(home, 3)).toBe('')
     expect(readFileSync(join(home, 'state', 'task-stalls'), 'utf8')).toBe(stalls)
     expect(readFileSync(join(home, 'curl.log'), 'utf8')).toBe(curl)
+  })
+
+  it('never types into a session on a plan account, or one whose account it cannot read: stalled once', () => {
+    const live = `pid=${process.pid}\npane=%13\n`
+    const unreadable = [live, `${live}account=\n`, 'account=client-key\n', '']
+    for (const shim of [`${live}account=B\nsid=x\n`, `${live}account=login\n`, ...unreadable]) {
+      const home = workspace([{ pid: 4242, win: 3, idleMin: 12, shim }])
+      expect(run(home), shim).toMatch(
+        /task session stalled: ops-ashton-price-4242 .* after 0 nudges \(on a plan account, or its account could not be read/
+      )
+      expect(run(home), shim).toBe('')
+      expect(typed(home, 3), shim).toBe('')
+      expect(existsSync(join(home, 'keys-3')), shim).toBe(false)
+      const stalls = readFileSync(join(home, 'state', 'task-stalls'), 'utf8')
+      expect(stalls.trim().split('\n'), shim).toHaveLength(1)
+      expect(readFileSync(join(home, 'curl.log'), 'utf8').match(/\/fail/g), shim).toHaveLength(1)
+    }
+  })
+
+  it('a plan session still working, or at its usage limit, is not stalled', () => {
+    const shim = `pid=${process.pid}\naccount=B\n`
+    const home = workspace([
+      { pid: 1, win: 1, idleMin: 4, shim },
+      { pid: 2, win: 2, idleMin: 30, shim, screen: "You've hit your weekly limit · resets 11pm\n" },
+    ])
+    expect(run(home)).toBe('')
+  })
+
+  it("nudges a session on the client's key, with a file a dead shim left or none", () => {
+    const dead = spawnSync('true').pid
+    for (const shim of [
+      undefined,
+      `pid=${dead}\naccount=B\n`,
+      `pid=${process.pid}\naccount=client-key\n`,
+    ]) {
+      const home = workspace([{ pid: 4242, win: 3, idleMin: 12, shim }])
+      expect(run(home), shim).toMatch(/nudge 1 of 3, read back$/m)
+      expect(typed(home, 3), shim).toContain('Continue your task')
+    }
   })
 
   it('forgets a task once it writes its outcome', () => {
