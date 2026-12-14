@@ -277,6 +277,7 @@ from bin.lib.fleet.waves import Waves
 
 class DeafRunner:
     def run(self, argv, **kw):
+        (OUT / "in-deploy").write_text("1")  # inside Fly.deploy's changing step from here
         time.sleep(120)  # a deploy command that hears no cancel
         return Result(0, "", "")
 
@@ -314,6 +315,9 @@ out = Waves(store, lambda line: None).run(
     try:
         for seat in ("seat-a", "seat-b", "seat-c"):
             _wait_for(tmp_path / f"started-{seat}")
+        # The cancel must land while seat-c is inside the deploy, not before it: a
+        # worker whose step fleet cannot name keeps its row for the TTL instead.
+        _wait_for(tmp_path / "in-deploy")
         assert sorted(_leases(tmp_path)) == ["seat:seat-a", "seat:seat-b", "seat:seat-c"]
         proc.send_signal(signal.SIGTERM)
         freed_in = _wait_until("the waiting seats freed", lambda: sorted(_leases(tmp_path)) == ["seat:seat-c"])
@@ -545,3 +549,90 @@ def test_the_workflow_shell_forwards_cancellation_to_fleet(tmp_path: Path, sig: 
             pass
     assert (tmp_path / "got-term").exists()
     assert (tmp_path / "rc").read_text().strip() == "143"
+
+
+class _TimingOutRunner:
+    """Answers a machine listing; any other fly command overruns, as CommandRunner reports it."""
+
+    def run(self, argv: list[str], **_kw: object) -> object:
+        from bin.lib.fleet.runner import CommandTimeout, Result
+
+        if "machines" in argv and "list" in argv:
+            return Result(0, '[{"id": "m1", "state": "started"}]', "")
+        raise CommandTimeout(f"{argv[0]} gave no answer in 1200s ({' '.join(argv[:3])} ...)")
+
+
+@pytest.mark.parametrize(
+    ("step", "kept_as"),
+    [
+        ("deploy", "rel-1:timed-out-mid-deploy"),  # Fly may still be updating the Machine
+        ("restart", "rel-1:timed-out-mid-restart"),
+        ("quiesce", "rel-1:timed-out-mid-exec"),
+        ("probe", None),  # a read: its child is killed and gone, the seat is as it was
+    ],
+)
+def test_a_timed_out_seat_change_keeps_the_seat_held_and_a_timed_out_read_frees_it(
+    step: str, kept_as: str | None
+) -> None:
+    """A seat-changing command that times out may still be changing the seat at Fly, as one a cancel cut short.
+
+    The seat's own error path (here, as the rollout's: catch ToolingError, report
+    tooling_error) runs as before; the lease follows what the command was doing.
+    """
+    from bin.lib.fleet.busy import BusyGate
+    from bin.lib.fleet.fly import Fly
+    from bin.lib.fleet.rings import Ring
+    from bin.lib.fleet.rollout import SeatOutcome
+    from bin.lib.fleet.runner import ToolingError
+    from bin.lib.fleet.waves import Waves
+    from bin.tests.fleet_fakes import FakeStore
+
+    fly = Fly(_TimingOutRunner(), ".")  # type: ignore[arg-type]
+    gate = BusyGate(fly, "h-1")
+    calls = {
+        "deploy": lambda seat: fly.deploy(f"hermes-{seat}", "registry.fly.io/hermes-fleet:v1", "fly.toml"),
+        "restart": lambda seat: fly.restart(f"hermes-{seat}"),
+        "quiesce": lambda seat: gate.quiesce(seat, "rollout"),
+        "probe": lambda seat: gate.probe(seat),
+    }
+
+    def do_seat(seat: str, ring: int) -> SeatOutcome:
+        try:
+            calls[step](seat)
+        except ToolingError as exc:
+            return SeatOutcome(seat, "tooling_error", str(exc))
+        return SeatOutcome(seat, "done", "")
+
+    store = FakeStore()
+    first = Waves(store, lambda line: None).run(  # type: ignore[arg-type]
+        [Ring(1, ["seat-a"], 1)], do_seat, release={"release_id": "rel-1"},
+        only=None, parallel=1, dry_run=False, lease=None, holder="h-1",
+    )  # fmt: skip
+    assert [o.state for o in first.outcomes] == ["tooling_error"]
+    deployed: list[str] = []
+
+    def deploy_again(seat: str, ring: int) -> SeatOutcome:
+        deployed.append(seat)
+        return SeatOutcome(seat, "done", "")
+
+    second = Waves(store, lambda line: None).run(  # type: ignore[arg-type]
+        [Ring(1, ["seat-a"], 1)], deploy_again, release={"release_id": "rel-2"},
+        only=None, parallel=1, dry_run=False, lease=None, holder="h-2",
+    )  # fmt: skip
+    if kept_as is None:
+        assert deployed == ["seat-a"]
+    else:
+        row = store.leases["seat:seat-a"]
+        assert (row["holder"], row["release_id"], row["expires_at"]) == ("h-1", kept_as, "in 600s")
+        assert deployed == [] and second.outcomes[0].state == "waiting_idle"
+        assert kept_as in second.outcomes[0].detail
+
+
+def test_command_runner_kills_an_overrunning_child_and_reports_a_timeout(tmp_path: Path) -> None:
+    from bin.lib.fleet.runner import CommandRunner, CommandTimeout
+
+    pid_file = tmp_path / "pid"
+    with pytest.raises(CommandTimeout):
+        CommandRunner().run(["sh", "-c", f"echo $$ > {pid_file}; exec sleep 30"], timeout=0.5)
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pid_file.read_text()), 0)  # killed and reaped before the timeout was reported

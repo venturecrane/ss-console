@@ -66,10 +66,12 @@ def install_signal_exits() -> None:
 # A seat lease means "this seat may be changing", so it is deleted only when the
 # seat is known not to be. A call that may change a seat (a deploy, a restart, an
 # exec that writes on the Machine) runs inside ``changing``; one a cancel cuts
-# short leaves a "cut" for the thread's SeatLease, which then keeps its row for
+# short, or whose command times out (runner.CommandTimeout, a TimeoutError),
+# leaves a "cut" for the thread's SeatLease, which then keeps its row for
 # FLY_SIDE_S instead of deleting it, because Fly may carry on with an update
-# after flyctl is killed. I'm inferring the figure from flyctl taking its
-# machine leases for minutes: ten covers that and the update behind it.
+# after flyctl is killed. That holds whatever the caller's error path does with
+# the timeout. I'm inferring the figure from flyctl taking its machine leases
+# for minutes: ten covers that and the update behind it.
 FLY_SIDE_S = 600.0
 
 _local = threading.local()
@@ -99,33 +101,39 @@ def changing(step: str, timeout: float) -> Iterator[None]:
         _in_step[ident] = (step, time.monotonic() + timeout + FLY_SIDE_S)
     try:
         yield
+    except TimeoutError:
+        _note_cut(f"timed-out-mid-{step}")  # the caller reports the error; the seat may still be changing
+        raise
     except Exception:
-        raise  # an error the step reports itself; the caller decides what it means
+        raise  # an answer the step reports itself: the command ended, nothing is left running
     except BaseException:
-        cut = getattr(_local, "cut", None)
-        if cut is None:
-            _local.cut = (step, FLY_SIDE_S)
+        _note_cut(f"cancelled-mid-{step}")
         raise
     finally:
         with _steps_lock:
             _in_step.pop(ident, None)
 
 
+def _note_cut(reason: str) -> None:
+    if getattr(_local, "cut", None) is None:  # the first cut names the seat's state
+        _local.cut = (reason, FLY_SIDE_S)
+
+
 def take_cut() -> tuple[str, float] | None:
-    """The seat-changing step a cancel cut short on this thread, and how long Fly may still change the seat."""
+    """Why a seat-changing call on this thread ended unfinished, and how long Fly may still change the seat."""
     cut = getattr(_local, "cut", None)
     _local.cut = None
     return cut
 
 
 def step_of(ident: int) -> tuple[str, float] | None:
-    """The seat-changing step a thread is inside now, and the most it may still take (with Fly's after)."""
+    """A cancel's view of a thread inside a seat-changing step: why, and the most it may still take."""
     with _steps_lock:
         entry = _in_step.get(ident)
     if entry is None:
         return None
     step, deadline = entry
-    return step, max(FLY_SIDE_S, deadline - time.monotonic())
+    return f"cancelled-mid-{step}", max(FLY_SIDE_S, deadline - time.monotonic())
 
 
 def check() -> None:

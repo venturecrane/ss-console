@@ -29,6 +29,12 @@ class ToolingError(RuntimeError):
     """A tool failed to give an answer (timeout, not installed, transport error)."""
 
 
+class CommandTimeout(ToolingError, TimeoutError):
+    """A command overran its budget and was killed. A TimeoutError too, so
+    signals.changing can tell it from a command that answered, without importing this
+    module: a seat-changing command cut off here may still be changing the seat at Fly."""
+
+
 class Refusal(RuntimeError):
     """A check said no. Nothing was touched; the reason is the message."""
 
@@ -104,7 +110,7 @@ class CommandRunner:
         try:
             out, err = self._communicate(proc, input_text, timeout, watch)
         except subprocess.TimeoutExpired as exc:
-            raise ToolingError(f"{argv[0]} gave no answer in {timeout:.0f}s ({' '.join(argv[:3])} ...)") from exc
+            raise CommandTimeout(f"{argv[0]} gave no answer in {timeout:.0f}s ({' '.join(argv[:3])} ...)") from exc
         return Result(proc.returncode, out or "", err or "")
 
     @staticmethod

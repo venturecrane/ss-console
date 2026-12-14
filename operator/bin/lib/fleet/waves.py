@@ -160,7 +160,7 @@ class SeatLease:
         return self
 
     def __exit__(self, *exc: object) -> None:
-        # The lease means "this seat may be changing". A cancel that cut short a
+        # The lease means "this seat may be changing". A cancel or a timeout that cut short a
         # deploy, restart or exec leaves the seat possibly still changing at Fly,
         # so the row is kept until that bound, naming why, instead of deleted.
         cut = signals.take_cut()
@@ -169,9 +169,9 @@ class SeatLease:
         else:
             self.keep_for(*cut)
 
-    def keep_for(self, step: str, seconds: float) -> None:
-        """Keep the row for ``seconds`` at most, as ``<release>:cancelled-mid-<step>``."""
-        self.store.shorten_lease(self.holder, self.name, seconds, f"{self.release_id}:cancelled-mid-{step}")
+    def keep_for(self, why: str, seconds: float) -> None:
+        """Keep the row for ``seconds`` at most, as ``<release>:<why>`` (cancelled-/timed-out-mid-<step>)."""
+        self.store.shorten_lease(self.holder, self.name, seconds, f"{self.release_id}:{why}")
 
 
 # After a cancel, how long a parallel ring's workers get to stop at their next
@@ -323,7 +323,7 @@ class Waves:
                 continue
             try:
                 lease.keep_for(*step)
-                self.log(f"cancelled: {seat} is still mid-{step[0]}; its lease now expires within {step[1]:.0f}s")
+                self.log(f"{seat}: {step[0]}; its lease now expires within {step[1]:.0f}s")
             except Exception as exc:  # noqa: BLE001 - one failed update must not stop the others
                 self.log(f"cancelled: could not shorten {seat}'s lease: {exc}; it expires with its TTL")
 
