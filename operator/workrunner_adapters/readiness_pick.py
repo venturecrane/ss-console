@@ -26,7 +26,8 @@ from workrunner_adapters.readiness_finder import SOURCES, Saved
 
 #: A replay ending that says its inputs could not be laid out: the job itself was never run.
 INPUT_CODES = ("envelope_", "snapshot_", "missing_input:", "no_runner_entry:", "kind_not_built:",
-               "inputs_not_pulled", "replay_timeout:before_runner", "continue:envelope")  # fmt: skip
+               "inputs_not_pulled", "replay_timeout:before_runner", "continue:envelope",
+               "revise_base_changed_since_submit")  # fmt: skip
 
 
 def replayable(s: Saved) -> bool:
