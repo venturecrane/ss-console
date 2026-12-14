@@ -86,6 +86,7 @@ from workrunner_adapters.readiness_bound import (
     write_report,
 )
 from workrunner_adapters.seat_kept import JOB_ID
+from workrunner_adapters.readiness_entries import ROUTE_REFUSES_BASE, route_refuses_base
 from workrunner_adapters.readiness_finder import (
     Root,
     Saved,
@@ -116,7 +117,9 @@ def seat_read(line: dict[str, Any]) -> str:
 
 
 NOT_REPLAYABLE = ("relay_route_mismatch", "saved_answer_stale:", "envelope_", "missing_input:", "no_runner_entry:",
-                  "revise_base_changed_since_submit", "revise_base_swept", "revise_delivered_file_missing")  # fmt: skip
+                  "revise_base_changed_since_submit", "revise_base_swept", "revise_delivered_file_missing",
+                  # a records plan read with no envelope the seat could read: the replay's input, never the job's
+                  "plan_refused:no_envelope", "plan_dry_read_unknown")  # fmt: skip
 #: A replay that reached filing with any step answered by fallback: its own state, never ``reached_filing``.
 WITH_FALLBACKS = "reached_filing_with_fallbacks"
 #: A replay that reached filing with any model call answered from a request asked another way (served_changed).
@@ -196,6 +199,8 @@ def _outcome(line: dict[str, Any], home: Path) -> dict[str, Any]:
     why = {"seat_read": seat_read(line)} if seat_read(line) else {}
     if isinstance(line.get("base"), dict):  # a stop on the firm's base: the facts that say which base failed
         why["base"] = f"saved:{line['base'].get('saved')} today:{line['base'].get('today')}"
+        if route_refuses_base(line["base"]):
+            return {"outcome": "not_replayable", "code": ROUTE_REFUSES_BASE, **why}
     if ending.startswith(NOT_REPLAYABLE):
         return {"outcome": "not_replayable", "code": code, **why}
     return {"outcome": "stopped", "code": code, **why}

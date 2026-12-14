@@ -20,6 +20,7 @@ import pytest
 
 from workrunner_adapters import readiness_entries, readiness_pick, readiness_quick, readiness_rebuild, readiness_replay
 from workrunner_adapters import readiness_sweep, seat_job
+from workrunner_adapters.readiness_disk import DISK_LOW
 from workrunner_adapters.readiness_finder import Saved, rows_of
 
 SAVED_BASE, TODAY_BASE = b"PK the base this home kept (invented)", b"PK the firm's base now (invented)"
@@ -120,18 +121,23 @@ def _quick(monkeypatch: Any, tmp_path: Path, endings: list[dict[str, Any]]) -> t
 
     def fake_try(kind: str, n: int, s: Saved, *_rest: Any) -> dict[str, Any]:
         ran.append(s.job_id)
+        if endings[n - 1] is DISK:  # the run's disk fell below its floor before this replay
+            return {"replays": [], DISK_LOW: True}
         return {"replays": [endings[n - 1]]}
 
     monkeypatch.setattr(readiness_quick, "_try", fake_try)
     monkeypatch.setattr(readiness_pick, "rebuildable", lambda s, seat: "")
     monkeypatch.setattr(readiness_pick, "coverage", lambda s, registry: (0, 1))
     monkeypatch.setattr(readiness_sweep, "kind_entry", lambda kind, head, swept, *_r: {"best": swept["replays"][0]})
+    monkeypatch.setattr(readiness_sweep, "kind_gates", lambda *_a: {})
     p = readiness_sweep.Prepared({}, tmp_path / "r.json", picks, None, {}, ["memo"], tmp_path, 1e18)  # type: ignore[arg-type]
     got = readiness_quick.quick_kind("memo", {"load": {"state": "loaded"}}, picks, p, None, tmp_path, 10.0, None)
     return got, ran
 
 
 WALL = {"outcome": "reached_fallback_wall", "code": "reached_fallback_wall:draft"}
+#: A candidate whose replay found the disk below its floor (readiness_disk ``DISK_LOW``).
+DISK: dict[str, Any] = {}
 INPUTS = {"outcome": "not_replayable", "code": "missing_input:library_today"}
 STOP = {"outcome": "stopped", "code": "help_work_failed"}
 
@@ -146,12 +152,34 @@ def test_a_wall_or_an_input_failure_moves_on_and_the_best_of_three_is_the_result
     assert got["selection"]["skipped"]["not_tried:max_tries"] == 1
 
 
-def test_a_job_verdict_ends_the_kind_at_once(monkeypatch: Any, tmp_path: Path) -> None:
+def test_a_stop_is_followed_by_the_next_candidate_and_stays_the_kinds_verdict(monkeypatch: Any, tmp_path: Path) -> None:
     got, ran = _quick(monkeypatch, tmp_path, [WALL, STOP, {"outcome": "reached_filing"}])
-    assert ran == ["01J0", "01J1"] and got["best"] == STOP and got["selection"]["picked"] == "01J1"
+    assert ran == ["01J0", "01J1", "01J2"]  # the stop did not end the tries
+    assert got["best"] == STOP and got["selection"]["picked"] == "01J1"  # nor did the pass after it outrank it
 
 
-@pytest.mark.parametrize("held", ["needs_smd:work_failed", "plan_refused:no_envelope", "help_base_not_short_form",
+def test_a_pass_ends_the_tries(monkeypatch: Any, tmp_path: Path) -> None:
+    got, ran = _quick(monkeypatch, tmp_path, [{"outcome": "reached_filing"}, STOP])
+    assert ran == ["01J0"] and got["best"] == {"outcome": "reached_filing"}
+
+
+def test_the_demand_shape_hand_work_with_no_coverage_ranks_below_ledger_rows_and_a_stop_moves_on(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    """The 12-14 demand sweep: a runner-only hand-work job covering 0 of 6 steps was picked over 11 seat ledger
+    rows, tried alone, and stopped ``needs_smd:work_failed``. Ledger rows come first; a stop is followed by the
+    next candidate, up to three."""
+    requests = [Saved("01JHW", "demand_letter", "runner_only", True, 900.0)]
+    requests += [Saved(f"01JL{n:02d}", "demand_letter", "seat_ledger", False, 0.0, lane="demand") for n in range(11)]
+    order = [s.job_id for s in readiness_quick.quick_pick(requests, "demand_letter")]
+    assert order[-1] == "01JHW" and len(order) == 12
+    smd = {"outcome": "stopped", "code": "needs_smd:work_failed"}
+    got, ran = _quick(monkeypatch, tmp_path, [smd, WALL, STOP, {"outcome": "reached_filing"}])
+    assert ran == ["01J0", "01J1", "01J2"] and got["best"] == smd
+    assert [t["code"] for t in got["selection"]["tried"]] == [smd["code"], WALL["code"], STOP["code"]]
+
+
+@pytest.mark.parametrize("held", ["needs_smd:work_failed", "plan_refused:refused", "help_base_not_short_form",
                                   "deliver_refused_locally"])  # fmt: skip
 def test_a_stop_a_live_job_ends_on_too_stays_the_jobs_own_after_an_unrelated_fallback(
     held: str, tmp_path: Path
@@ -171,7 +199,65 @@ def test_a_real_stop_on_any_candidate_is_the_kinds_verdict_never_a_later_pass(mo
     stop = readiness_sweep.outcome(line, tmp_path)
     assert stop == {"outcome": "stopped", "code": "deliver_refused_locally"}
     got, ran = _quick(monkeypatch, tmp_path, [stop, {"outcome": "reached_filing"}])
-    assert got["best"] == stop and got["selection"]["picked"] == "01J0" and ran == ["01J0"]
+    assert got["best"] == stop and got["selection"]["picked"] == "01J0" and ran == ["01J0", "01J1"]
     tried = [(0, "pass", {"outcome": "reached_filing"}), (2, "stop", stop), (3, "wall", WALL)]
     assert readiness_quick._result(tried)[1] == "stop"  # whatever order they were tried in
     assert readiness_quick._result([(3, "wall", WALL), (0, "pass", {"outcome": "reached_filing"})])[1] == "pass"
+
+
+def test_low_disk_after_an_earlier_candidate_gives_the_kind_no_verdict(monkeypatch: Any, tmp_path: Path) -> None:
+    """Candidate 1 ends at a fallback wall, which alone would be the kind's result; candidate 2 finds the disk below
+    its floor. The kind is untested: a low disk never yields a verdict, not even an earlier candidate's."""
+    got, ran = _quick(monkeypatch, tmp_path, [WALL, DISK, STOP])
+    assert ran == ["01J0", "01J1"] and got.get(DISK_LOW) is True
+    assert "best" not in got and got["verdict"] == "untested" and got["selection"]["picked"] is None
+    assert got["selection"]["skipped"][DISK_LOW] == 1
+
+
+#: The chronology's stop on the firm's base, with the base the seat holds NOW failing the kind's own check.
+BASE_REFUSED = {"ending": "help_base_not_short_form",
+                "base": {"saved": "present=yes,docx=1,picks=no", "today": "present=yes,docx=1,picks=no"}}  # fmt: skip
+
+
+def test_a_stop_on_a_base_the_seat_holds_now_is_skipped_never_the_jobs_failure(tmp_path: Path) -> None:
+    got = readiness_sweep.outcome(dict(BASE_REFUSED), tmp_path)
+    assert got["outcome"] == "not_replayable" and got["code"] == readiness_sweep.ROUTE_REFUSES_BASE, got
+    assert readiness_pick.input_failure(got) == readiness_sweep.ROUTE_REFUSES_BASE
+    ours = {**BASE_REFUSED, "base": {"saved": "present=yes,docx=1,picks=no", "today": "present=yes,docx=1,picks=yes"}}
+    assert readiness_sweep.outcome(ours, tmp_path)["outcome"] == "stopped"  # today's base passes: the job's own stop
+    unread = {**BASE_REFUSED, "base": {"saved": "present=yes,docx=1,picks=no", "today": "unread"}}
+    assert readiness_sweep.outcome(unread, tmp_path)["outcome"] == "stopped"  # not read today: never assumed
+
+
+def test_a_rehearsal_pick_that_stops_on_the_route_with_ledger_rows_behind_it(monkeypatch: Any, tmp_path: Path) -> None:
+    """The sweep's shape (2026-12-14): one rehearsal-source pick that stops on the firm's base, ledger candidates
+    available. The ledger rows are tried first; a rehearsal reached later that stops on a base the route refuses
+    today is skipped and the next candidate is tried."""
+    requests = [
+        Saved("01JRH", "memo", "rehearsal", False, 900.0),
+        Saved("01JL1", "memo", "seat_ledger", False, 0.0, lane="drafting"),
+        Saved("01JL2", "memo", "seat_ledger", False, 0.0, lane="drafting"),
+    ]
+    order = [s.job_id for s in readiness_quick.quick_pick(requests, "memo")]
+    assert order[-1] == "01JRH" and set(order[:2]) == {"01JL1", "01JL2"}
+    refused = readiness_sweep.outcome(dict(BASE_REFUSED), tmp_path)
+    got, ran = _quick(monkeypatch, tmp_path, [refused, {"outcome": "reached_filing"}])
+    assert ran == ["01J0", "01J1"] and got["best"] == {"outcome": "reached_filing"}
+    assert got["selection"]["skipped"][readiness_sweep.ROUTE_REFUSES_BASE] == 1
+
+
+def test_the_records_shape_a_planners_missing_envelope_is_an_input_that_moves_on(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    """The 12-14 records sweep: a seat ledger row, its envelope rebuilt from its record, stopped
+    ``plan_refused:no_envelope`` (the planner never saw it). With the envelope handed to the plan read that cannot
+    recur on a seat that knows ``--envelope-stdin``; where it still does (or the seat's release does not know the
+    read yet), it is the replay's input, never the job's verdict, and the next candidate is tried."""
+    for ending in ("plan_refused:no_envelope", "plan_dry_read_unknown"):
+        got = readiness_sweep.outcome({"ending": ending, "envelope": "from_record"}, tmp_path)
+        assert got == {"outcome": "not_replayable", "code": ending}, got
+        assert readiness_pick.input_failure(got) == ending
+    no_env = readiness_sweep.outcome({"ending": "plan_refused:no_envelope"}, tmp_path)
+    got, ran = _quick(monkeypatch, tmp_path, [no_env, {"outcome": "reached_filing"}])
+    assert ran == ["01J0", "01J1"] and got["best"] == {"outcome": "reached_filing"}
+    assert got["selection"]["skipped"]["plan_refused:no_envelope"] == 1

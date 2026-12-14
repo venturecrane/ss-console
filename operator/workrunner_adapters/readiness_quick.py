@@ -91,8 +91,8 @@ def _try(kind: str, n: int, s: Saved, p: sweep.Prepared, seat: Any, out: Path, t
 def quick_kind(kind: str, head: dict[str, Any], picks: list[Saved], p: sweep.Prepared, seat: Any, out: Path,
                timeout_s: float, snaps: SnapConfig | None, fallback: bool = False) -> dict[str, Any]:  # fmt: skip
     """One kind of the quick pass, in its own process: its candidates in order (``quick_pick``), each checked
-    cheaply first; one that ends on its inputs or at a fallback wall is followed by the next, up to ``MAX_TRIES``
-    replays, and the best ending of those tried is the kind's result, through its gates, as the wide run's entry.
+    cheaply first; each that does not reach its end (its inputs, a fallback wall, the job's own stop) is followed by
+    the next, up to ``MAX_TRIES`` replays; the kind's result is the first real stop among them, else the best, through its gates, as the wide run's entry.
     With none replayed, ``untested``. ``selection`` says what was tried (each with its code) and skipped."""
     tried: list[dict[str, Any]] = []
     skipped: Counter[str] = Counter()
@@ -123,11 +123,12 @@ def quick_kind(kind: str, head: dict[str, Any], picks: list[Saved], p: sweep.Pre
         if pick.input_failure(got):
             skipped[pick.input_failure(got)] += 1
             continue
-        if got.get("outcome") == FALLBACK_WALL:
-            continue
-        break
+        if _rank(got) <= 1:  # it reached its end: nothing a later candidate could add
+            break
+        # A stop, a crash or a fallback wall: the next candidate is tried too, up to ``MAX_TRIES``. A real stop stays
+        # the kind's verdict whatever comes after (``_result``); the others' codes are each read in ``selection``.
     best = _result(ran) if ran else None
-    if spent.get(DISK_LOW):  # the disk fell below its floor: no candidate's ending is a verdict, not even an earlier one
+    if spent.get(DISK_LOW):  # the disk fell below its floor: no ending is a verdict, not even an earlier one
         best = None
     if best is not None and best[0] < 4:  # a replay that reached the runner: a real stop, else the best of them
         _rank_of, s, swept, _got = best

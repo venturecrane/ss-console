@@ -221,6 +221,18 @@ def todays_library(seat: Any, kind: str, dest: Path, whose: dict[str, Any] | Non
     return "today"
 
 
+#: A stop on the firm's base when the base the seat holds NOW fails the kind's own check: every job of the kind would
+#: stop the same way today, so it says nothing of this job. Skipped as the replay's input, never scored a failure of
+#: the job, never a pass; the base facts ride beside it (2026-12-14: a chronology rehearsal picked, stopped there).
+ROUTE_REFUSES_BASE = "route_refuses:base_not_short_form"
+
+
+def route_refuses_base(base: dict[str, Any]) -> bool:
+    """Whether the firm's base as the seat holds it now was read and no Word file in it passes the kind's check."""
+    today = str(base.get("today") or "")
+    return today.startswith("present=") and today.endswith("picks=no")
+
+
 def base_facts(folder: Path | None) -> str:
     """Whether a base folder is there, how many Word files it holds, and whether the chronology's short-form check
     picks one (short_form ``choose_base``): codes and counts only, never a file's name."""
@@ -236,5 +248,5 @@ def base_facts(folder: Path | None) -> str:
     return f"present=yes,docx={docx},picks={'yes' if picked else 'no'}"
 
 
-__all__ = ["DOCUMENTS", "ENTRIES", "LIBRARY_UNREAD", "OPEN_STATES", "TODAY", "Entry", "base_dir_of", "base_facts", "entry_of", "laid_out_root",
-           "library_kind", "saved_cursor", "seat_cursor", "todays_library"]  # fmt: skip
+__all__ = ["DOCUMENTS", "ENTRIES", "LIBRARY_UNREAD", "OPEN_STATES", "ROUTE_REFUSES_BASE", "TODAY", "Entry", "base_dir_of", "base_facts", "entry_of", "laid_out_root",
+           "library_kind", "route_refuses_base", "saved_cursor", "seat_cursor", "todays_library"]  # fmt: skip
