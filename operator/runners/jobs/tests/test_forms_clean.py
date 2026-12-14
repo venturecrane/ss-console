@@ -3,9 +3,14 @@
 One firm copy is built carrying one of every kind of extra a served PDF can
 hold: a script on a field's parent node, a link to a web address, a link that
 runs a script, a stamp, a free-text note, a file attachment, an embedded file,
-a document open action, a calculation order, NeedAppearances true, plus the
-court's own push buttons. The copy is shown to carry each of them; the filled
-form is then walked object by object and carries none. Every value is invented."""
+a document open action, a calculation order, NeedAppearances true, the court's
+own push buttons; and old-matter text in a bookmark title, named destinations,
+page labels, a page's attached file, thumbnail and private data, an undrawn
+picture in the page's resources, a kept widget's pressed and rollover looks,
+a field's default, rich-text value and tooltip, a font in the form's
+resources, and the document's properties and XMP. The copy is shown to carry
+each of them; the filled form is then walked object by object and carries
+none. Text in a hidden layer is refused at derive. Every value is invented."""
 
 from __future__ import annotations
 
@@ -31,6 +36,10 @@ VALUES = {
 }  # fmt: skip
 BOXES = ("1.1", "3.1", "4(a)(1)")
 EXTRA_SUBTYPES = ("Link", "Stamp", "FreeText", "FileAttachment", "Popup")
+KEYS_NEVER_KEPT = (
+    "AA", "JS", "OpenAction", "EmbeddedFiles", "CO", "XFA", "URI", "EF", "FS", "DV", "RV", "TU", "Thumb",
+    "PieceInfo", "AF", "Outlines", "PageLabels", "Dests", "Perms",
+)  # fmt: skip
 
 
 def _every_extra(data: bytes) -> bytes:
@@ -67,7 +76,64 @@ def _every_extra(data: bytes) -> bytes:
         assert acro is not None
         doc.xref_set_key(acro, "CO", f"[{text.xref} 0 R]")
         doc.xref_set_key(acro, "NeedAppearances", "true")
+        _old_text_everywhere(doc, page, text.xref, acro)
         return bytes(doc.tobytes())
+
+
+def _stream(doc: pymupdf.Document, data: bytes, keys: str = "") -> int:
+    x = doc.get_new_xref()
+    doc.update_object(x, f"<<{keys}>>")
+    doc.update_stream(x, data, new=True)
+    return x
+
+
+def _old_text_everywhere(doc: pymupdf.Document, page: pymupdf.Page, field: int, acro: int) -> None:
+    """Old-matter text in every place a served copy can hold it that is not a
+    widget, an annotation or an action."""
+    doc.xref_set_key(field, "RV", f"(<body><p>{MARK}</p></body>)")
+    doc.xref_set_key(field, "DV", f"({MARK} default)")
+    doc.xref_set_key(field, "TU", f"({MARK} tooltip)")
+    look = _stream(doc, f"BT /Helv 9 Tf 2 2 Td ({MARK}) Tj ET".encode(), "/Type/XObject/Subtype/Form/BBox[0 0 200 20]")
+    doc.xref_set_key(field, "AP/D", f"{look} 0 R")
+    doc.xref_set_key(field, "AP/R", f"{look} 0 R")
+    doc.set_toc([[1, f"{MARK} Old Client v. Other Co.", 1]])
+    dests = doc.get_new_xref()
+    doc.update_object(dests, f"<</Names[({MARK} dest)[{page.xref} 0 R/Fit]]>>")
+    kind, names = doc.xref_get_key(doc.pdf_catalog(), "Names")
+    if kind == "xref":
+        doc.xref_set_key(int(names.split()[0]), "Dests", f"{dests} 0 R")
+    else:
+        doc.xref_set_key(doc.pdf_catalog(), "Names", f"<</Dests {dests} 0 R>>")
+    doc.xref_set_key(doc.pdf_catalog(), "PageLabels", f"<</Nums[0<</P({MARK} )/S/D>>]>>")
+    attached = _stream(doc, MARK.encode(), "/Type/EmbeddedFile")
+    spec = doc.get_new_xref()
+    doc.update_object(spec, f"<</Type/Filespec/F(old.txt)/UF(old.txt)/EF<</F {attached} 0 R>>/AFRelationship/Data>>")
+    doc.xref_set_key(page.xref, "AF", f"[{spec} 0 R]")
+    thumb = _stream(doc, MARK.encode(), "/Width 1/Height 1")
+    doc.xref_set_key(page.xref, "Thumb", f"{thumb} 0 R")
+    doc.xref_set_key(page.xref, "PieceInfo", f"<</Old<</Private({MARK})/LastModified(D:2020)>>>>")
+    unused = _stream(
+        doc, f"BT /Helv 9 Tf 10 10 Td ({MARK}) Tj ET".encode(), "/Type/XObject/Subtype/Form/BBox[0 0 200 50]"
+    )
+    kind, res = doc.xref_get_key(page.xref, "Resources")
+    holder, path = (int(res.split()[0]), "XObject") if kind == "xref" else (page.xref, "Resources/XObject")
+    if doc.xref_get_key(holder, path)[0] == "dict":
+        doc.xref_set_key(holder, f"{path}/OldX", f"{unused} 0 R")
+    else:
+        doc.xref_set_key(holder, path, f"<</OldX {unused} 0 R>>")
+    proc = _stream(doc, f"% {MARK}\n0 0 d0".encode())
+    font = doc.get_new_xref()
+    doc.update_object(
+        font,
+        f"<</Type/Font/Subtype/Type3/FontBBox[0 0 1 1]/FontMatrix[1 0 0 1 0 0]/CharProcs<</a {proc} 0 R>>"
+        "/Encoding<</Differences[97/a]>>/FirstChar 97/LastChar 97/Widths[1]>>",
+    )
+    doc.xref_set_key(acro, "DR/Font/OldF", f"{font} 0 R")
+    doc.set_metadata({"title": f"{MARK} Old v. Other"})
+    doc.set_xml_metadata(f"<x:xmpmeta xmlns:x='adobe:ns:meta/'><r>{MARK}</r></x:xmpmeta>")
+    kind, info = doc.xref_get_key(-1, "Info")
+    if kind == "xref":
+        doc.xref_set_key(int(info.split()[0]), "OldCase", f"({MARK})")
 
 
 def _findings(pdf: bytes) -> list[str]:
@@ -77,7 +143,7 @@ def _findings(pdf: bytes) -> list[str]:
         widgets = {w.xref for p in doc for w in p.widgets()}
         for x in range(1, doc.xref_length()):
             text = doc.xref_object(x, compressed=True)
-            for key in ("AA", "JS", "OpenAction", "EmbeddedFiles", "CO", "XFA", "URI", "EF", "FS"):
+            for key in KEYS_NEVER_KEPT:
                 if re.search(rf"/{key}(?![A-Za-z])", text):
                     out.append(f"/{key} in object {x}")
             if re.search(r"/A\s*<<[^>]*/S\s*/", text) or re.search(r"/JavaScript(?![A-Za-z])", text):
@@ -97,6 +163,26 @@ def _findings(pdf: bytes) -> list[str]:
             out.append("NeedAppearances is not false")
         if doc.embfile_count():
             out.append("an embedded file")
+        out += _looks_and_properties(doc)
+    return out
+
+
+def _looks_and_properties(doc: pymupdf.Document) -> list[str]:
+    out: list[str] = []
+    for page in doc:
+        for w in page.widgets():
+            kind, ap = doc.xref_get_key(w.xref, "AP")
+            keys = set(form_clean.parse(ap)) if kind == "dict" else set()
+            if keys - {"N"}:
+                out.append(f"an AP state other than /N on {w.xref}")
+        drawn = set(re.findall(r"/([^\s/\[\]()<>{}%]+)\s+Do\b", page.read_contents().decode("latin-1")))
+        kind, xobjects = doc.xref_get_key(page.xref, "Resources/XObject")
+        if kind == "dict":
+            out += [f"page {page.number + 1}: undrawn {n}" for n in form_clean.parse(xobjects) if n not in drawn]
+    if doc.xref_get_key(-1, "Info")[0] != "null":
+        out.append("document information")
+    if (doc.get_xml_metadata() or "").strip():
+        out.append("XMP")
     return out
 
 
@@ -117,8 +203,10 @@ def loaded() -> bytes:
 def test_the_copy_carries_every_extra_kind(loaded: bytes) -> None:
     """The falsifier: the instrument finds each kind on the copy."""
     found = " ".join(_findings(loaded))
-    for kind in ("/AA", "/JS", "/OpenAction", "/EmbeddedFiles", "/CO", "/XFA", "/URI", "a Link", "a Stamp",
-                 "a FreeText", "a FileAttachment", "the old text", "NeedAppearances", "an embedded file"):  # fmt: skip
+    kinds = [f"/{k} in" for k in KEYS_NEVER_KEPT if k not in ("Perms", "EF", "FS")]
+    kinds += ["a Link", "a Stamp", "a FreeText", "a FileAttachment", "the old text", "NeedAppearances"]
+    kinds += ["an embedded file", "an AP state other than /N", "undrawn OldX", "document information", "XMP"]
+    for kind in kinds:
         assert kind in found, kind
 
 
@@ -173,3 +261,14 @@ def test_the_object_reader_writes_back_what_it_read_and_cleans_at_any_depth(text
 def test_a_structure_elements_attributes_are_not_an_action() -> None:
     attrs = form_clean.parse("<</S /P /A <</O /Layout /Placement /Block>>>>")
     assert form_clean._clean(attrs, lambda _x: None) == attrs
+
+
+def test_text_in_a_hidden_layer_is_refused_at_derive() -> None:
+    """Text in an optional-content layer that is off is still in the file: it
+    counts as printed, so a copy carrying it is not the court's printed form."""
+    with pymupdf.open(stream=COURT, filetype="pdf") as doc:
+        doc[0].insert_text((50, 790), f"{MARK} hidden", fontsize=6, oc=doc.add_ocg("Old", on=False))
+        hidden = bytes(doc.tobytes())
+    firm_blank._DERIVED.clear()
+    with pytest.raises(firm_blank.FirmBlankError, match=r"printed pages are not the court form's \(pages \[1\]\)"):
+        firm_blank.derive(hidden, catalog.load(), check=True)
