@@ -18,10 +18,13 @@ The steps, as kind.toml declares them:
 * ``library`` (unpaid): never decides a set. A request that mentions the form and names no Word set (the one
   grammar, records_contract/set_names.py) leaves the Word base check to the plan (it may want Word sets, or none).
 * ``order``: the one decision (documents/sets_decided.py); not settled, the firm is asked ``set_unclear``, once.
-* ``forms`` (code, after ``order``, before ``draft``): when the firm asked for the form and the library holds
-  no copy that fits, asks ``form_example_needed``; when the plan wants Word sets the library step left
-  unchecked and the library holds none, ``example_needed``; both before any draft. Then one filled PDF per
-  form line, kept with role ``form``.
+* ``forms`` (code, after ``order``, before ``draft``): when the firm asked for the form alone and the library
+  holds no copy that fits, asks ``form_example_needed``; asked together with Word sets, the Word sets go on
+  and the note says, in one fixed line, that form interrogatories were not prepared (never a held Word set).
+  When the plan wants Word sets the library step left unchecked and the library holds none,
+  ``example_needed``; both before any draft. Then one filled PDF per form line, kept with role ``form``.
+  A request that names no set while the library holds no copy that fits gets the usual Word sets and no line
+  about the form at all: a line asking the firm to stock the form would ask it to do what SMD does itself.
   A line the Doorway holds stops the job on that hold's declared stop before anything is drafted only when its
   source is the firm's words or answer; a form the usual sets brought in ("send discovery") is dropped instead,
   with a note line saying it was not prepared and why in fixed words, and the Word sets go on (bug review of
@@ -88,13 +91,13 @@ FOR_ATTORNEY = "form_left_for_attorney"
 SET_ONE = "form_set_one"
 SET_NEXT = "form_set_after_earlier"
 SHORT_TITLE = "form_short_title"
+#: The firm asked for the form with Word sets and the library holds no copy that fits: the Word sets go on,
+#: and this one fixed line says the form was not prepared.
 NOT_PREPARED = "form_not_prepared"
 #: A form the default sets brought in and code could not fill: dropped, the line names its party and why.
 NOT_PREPARED_FOR = "form_not_prepared_for"
-#: The note when the library holds current-form copies, none of them for this matter's attorney.
-NOT_PREPARED_ATTORNEY = "form_not_prepared_attorney"
 NOTE_CODES = (BOXES, SEVENTEEN_ON, SEVENTEEN_NO_RFA, SEVENTEEN_OFF, FOR_ATTORNEY, SET_ONE, SET_NEXT, SHORT_TITLE,
-              NOT_PREPARED, NOT_PREPARED_FOR, NOT_PREPARED_ATTORNEY)  # fmt: skip
+              NOT_PREPARED, NOT_PREPARED_FOR)  # fmt: skip
 SEVENTEEN = "17.1"
 
 #: An unambiguous legal-entity designator closing a printed name after a comma ("ACME HAULING, INC.",
@@ -167,25 +170,6 @@ def _order(ctx: Ctx) -> dict[str, Any] | None:
     except Exception:  # noqa: BLE001 - no order result (a revision, a stand-in)
         return None
     return made if isinstance(made, dict) else None
-
-
-def _not_prepared(ctx: Ctx) -> list[dict[str, Any]]:
-    """The note's line when the usual sets went out, the form was not among them because the library holds no
-    served form set, and the firm never mentioned it, as the order recorded it (planned.py ``FORM_SKIPPED_KEY``;
-    an order made before it recorded nothing: no line)."""
-    made = _order(ctx)
-    if made is None or made.get(planned.FORM_SKIPPED_KEY) is not True:
-        return []
-    # Each note says what the library holds, so it is said only after looking now (a job resumed from a version
-    # whose library step recorded nothing of the form never read it), and only the fact the library read gave:
-    # no copy on the current form, or current copies and none for this matter's attorney (never "holds none"
-    # when it holds another attorney's). A read that gives no state claims nothing.
-    try:
-        state = _library_now(ctx).get("forms_state")
-    except Exception:  # noqa: BLE001 - the library could not be read: not looked at, so nothing is claimed
-        state = None
-    code = {"none_current": NOT_PREPARED, "none_for_attorney": NOT_PREPARED_ATTORNEY}.get(str(state))
-    return [_note(None, code)] if code else []
 
 
 def _query(ctx: Ctx, made: dict[str, Any], lines: list[planned.Line]) -> dict[str, Any]:
@@ -283,9 +267,11 @@ def step(ctx: Ctx, kind_dir: Path | None = None) -> Outcome:
         if not int(held.get("base") or 0) and not int(held.get("examples") or 0):
             return Ask("example_needed")  # the plan wants Word sets and the library holds none of the kind
     if not lines:
-        return Done({"documents": [], "notes": _not_prepared(ctx)})
+        return Done({"documents": [], "notes": []})  # no form line: nothing about the form is said
     if any(_named(ctx, ln) for ln in lines) and _library_now(ctx).get("forms_ready") is not True:
-        return Ask(NEEDED)  # the firm asked for the form, and its library holds no copy that fits: nothing spent
+        if planned.word_lines(plan):  # asked with Word sets: never hold them; one fixed line says so
+            return Done({"documents": [], "notes": [_note(None, NOT_PREPARED)]})
+        return Ask(NEEDED)  # the form alone, and the library holds no copy that fits: asked, nothing spent
     made = ctx.result_of(planned.ORDER)
     query = _query(ctx, made, lines)
     answer = ctx.read(TARGET, query)

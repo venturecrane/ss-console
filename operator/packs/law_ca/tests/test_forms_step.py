@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 
 from packs.law_ca.documents import forms_step, planned, propounded
-from workrunner.api import Done, NeedHelp
+from workrunner.api import Ask, Done, NeedHelp
 
 KIND = Path(__file__).resolve().parents[1] / "kinds" / "discovery_set"
 
@@ -273,30 +273,49 @@ def test_revise_stop_stops_only_on_a_filed_form(ask: str, word_only: str | None,
 
 
 @pytest.mark.parametrize(
-    ("library", "noted"),
+    "library",
     [
-        ({"base": 1, "forms_ready": False, "forms_state": "none_current"}, forms_step.NOT_PREPARED),
-        # Current copies, none for this attorney: its own note, never "holds none" (second review of #4611).
-        ({"base": 1, "forms_ready": False, "forms_state": "none_for_attorney"}, forms_step.NOT_PREPARED_ATTORNEY),
-        ({"base": 1, "forms_ready": False}, None),  # a read that names no state: nothing claimed
-        ({"base": 1}, None),  # a library read that says nothing of the form: not known, so nothing claimed
-        ({"base": 1, "forms_ready": True, "forms_state": "ready"}, None),  # the library holds one now
-        (None, None),  # the library could not be read at all
+        {"base": 1, "forms_ready": False, "forms_state": "none_current"},
+        {"base": 1, "forms_ready": False, "forms_state": "none_for_attorney"},
+        {"base": 1, "forms_ready": False},
+        {"base": 1},
+        {"base": 1, "forms_ready": True, "forms_state": "ready"},
+        None,  # the library could not be read at all
     ],
 )
-def test_the_form_not_prepared_note_is_written_only_after_looking(
-    library: dict[str, Any] | None, noted: str | None
+def test_a_request_naming_no_set_says_nothing_of_the_form_while_the_library_is_unstocked(
+    library: dict[str, Any] | None,
 ) -> None:
-    """S4: a job resumed from version 4 recorded nothing of the form at its library step; a note about what the
-    library holds is written only when the library, read now, says so, and says which of the two facts it is."""
+    """ "Send discovery" while the library holds no served form set: the usual Word sets and no line about the form,
+    the note as it was before forms existed. A line asking the firm to stock the form would ask it to do what SMD
+    does itself (a client loop). FALSIFIER: the old step's "add one and ask again" line for none_current."""
     made = {"ending": "not_planned", "parties": [{"id": "p1", "name_as_printed": "SAM DRIVER", "role": None}],
             "lines": [{"n": 1, "to_party": "p1", "set_type": propounded.RFAS, "source": "general"}],
             planned.FORM_SKIPPED_KEY: True}  # fmt: skip
     ctx = _Ctx("Send discovery to the driver.", {planned.ORDER: made, "library": {}},
                reads={"library": library} if library is not None else {})  # fmt: skip
     got = forms_step.step(ctx)  # type: ignore[arg-type]
-    assert isinstance(got, Done)
-    assert [n["code"] for n in got.result["notes"]] == ([noted] if noted else [])
+    assert isinstance(got, Done) and got.result == {"documents": [], "notes": []}
+
+
+@pytest.mark.parametrize("state", ["none_current", "none_for_attorney", None])
+def test_a_named_form_with_word_sets_never_holds_them_while_the_library_is_unstocked(state: str | None) -> None:
+    """Form rogs asked together with Word sets, the library holding no copy that fits: the Word sets go on and the
+    note carries one fixed line, no question. The form alone asks form_example_needed. FALSIFIER: the old step
+    asked the firm for both and the Word sets waited on it."""
+    parties = [{"id": "p1", "name_as_printed": "SAM DRIVER", "role": None}]
+    lines = [{"n": 1, "to_party": "p1", "set_type": propounded.RFAS, "source": "named"},
+             {"n": 2, "to_party": "p1", "set_type": propounded.FROGS, "source": "named"}]  # fmt: skip
+    made = {"ending": "planned", "parties": parties, "lines": lines}
+    library = {"base": 1, "forms_ready": False, **({"forms_state": state} if state else {})}
+    ctx = _Ctx("Form rogs and RFAs to the driver.", {planned.ORDER: made, planned.INDEX: {}, "library": {}},
+               reads={"library": library})  # fmt: skip
+    got = forms_step.step(ctx)  # type: ignore[arg-type]
+    assert isinstance(got, Done) and got.result["documents"] == []
+    assert got.result["notes"] == [{"file": None, "request": None, "code": forms_step.NOT_PREPARED, "rule": None}]
+    made["lines"] = lines[1:]
+    got = forms_step.step(ctx)  # type: ignore[arg-type]
+    assert isinstance(got, Ask) and got.question_code == forms_step.NEEDED
 
 
 def test_current_copies_for_another_attorney_are_their_own_fact(

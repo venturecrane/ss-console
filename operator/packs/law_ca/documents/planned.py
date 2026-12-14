@@ -62,7 +62,7 @@ SKIPPED = {"skipped": "revision"}
 #: The index result's record of what a request that names no set means for this job.
 DEFAULT_KEY = "default_sets"
 #: The order's record that the usual sets went out and the library was not ready for the form, which the
-#: firm never mentioned: the note says the form was not prepared and why (documents/forms_step.py).
+#: firm never mentioned. A record only: the note says nothing of the form then (documents/forms_step.py).
 FORM_SKIPPED_KEY = "form_not_prepared"
 
 

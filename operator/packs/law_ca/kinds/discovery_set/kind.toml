@@ -73,8 +73,9 @@ text = "which discovery to prepare: your request names more than one party witho
 # reads of request and answer (work_order/set_reads.py ``decide``), round one's agreed cells frozen.
 answer = "text"
 
-# Asked by the forms step, after the plan and before any draft, when the firm asked for form interrogatories and its Document Library
-# holds none of its own served sets on the current form (documents/forms_step.py): nothing is spent.
+# Asked by the forms step, after the plan and before any draft, when the firm asked for form interrogatories alone and its Document
+# Library holds none of its own served sets on the current form (documents/forms_step.py): nothing is spent. Asked with Word sets,
+# the Word sets go on and the note says the form was not prepared; nothing is asked.
 [questions.form_example_needed]
 text = "one of your firm's own served sets of form interrogatories (the court's form DISC-001, the January 1, 2024 revision), as the fillable PDF your office served. Please add it to your Document Library; we fill each new set on your own copy, with the boxes your own sets check, and we start once it is there."
 answer = "library"
@@ -240,8 +241,8 @@ id = "forms"
 mode = "code"
 reads = ["matter", "ask", "revise"]
 after = ["library", "order_index", "order"]
-# The firm asked for the form and its library holds no copy that fits, or the plan wants Word sets the library
-# step left unchecked: asked here, unpaid, before the draft.
+# The firm asked for the form alone and its library holds no copy that fits, or the plan wants Word sets the
+# library step left unchecked: asked here, unpaid, before the draft.
 asks = ["form_example_needed", "example_needed"]
 # Added in version 5: a version 4 job past `order` goes on without it (it has no form line to fill).
 since = 5

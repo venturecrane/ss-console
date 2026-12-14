@@ -500,16 +500,19 @@ def test_an_answer_settles_the_open_form_cell_and_the_job_drafts_without_reading
                              THREE[2]: ("not_made", "not_asked", None)})  # fmt: skip
     later = AnsweringPlannedSeat(ask, [answer])
     end = _run(tmp_path, later, read, FAKE_SETS_ANSWER=told)
-    # The plan now wants the form for Alpha, and the library holds none of the firm's served form sets: the forms
-    # step's question, past the job's one question to the firm, goes to SMD (never a set_still_unclear hold).
-    assert end == "needs_smd:form_example_needed"
+    # The plan now wants the form for Alpha beside the special interrogatories, and the library holds none of the
+    # firm's served form sets: the Word sets are drafted and delivered, the note says the form was not prepared,
+    # and nobody is asked (never a set_still_unclear hold, never a held Word set).
+    assert end == "delivered"
     runs = (tmp_path / "runs.txt").read_text().splitlines()
     text_reads = (tmp_path / "sets.txt").read_text().splitlines()
     # Round one: read B and, the form being unsure (never agreement), the tiebreak; each ran once, replayed after.
     assert sum(ln.startswith("request ") for ln in text_reads) == 2
     answers = [ln for ln in text_reads if ln.startswith("answer ")]
     assert len(answers) == 2 and all(ln.endswith(" settled=6") for ln in answers)  # round one's six agreed cells
-    assert len(runs) == 2 + 1 + 2 + 2  # pick and read A once, the dismissal's second read, B and C, the answer's two
+    # Pick and read A once, the dismissal's second read, B and C, the answer's two; then the four runs that draft
+    # and check the Word sets.
+    assert len(runs) == 2 + 1 + 2 + 2 + 4
 
 
 def _as_v6(tmp: Path, *, requeue: bool = False) -> None:
@@ -558,7 +561,7 @@ def test_a_v6_job_waiting_on_its_answer_resumes_with_every_cell_open(
     told = _tableof(read, **{THREE[0]: ("made", "named", "form rogs"), THREE[2]: ("not_made", "not_asked", None)})
     end = _run(tmp_path, AnsweringPlannedSeat(ask, ["Just for Alpha, please."]), _as_v4_read(read),
                FAKE_SETS_ANSWER=told)  # fmt: skip
-    assert end == "needs_smd:form_example_needed"  # planned: the form for Alpha, which the library cannot fill
+    assert end == "delivered"  # the form for Alpha, which the library cannot fill, is noted; the Word sets go
     after = (tmp_path / "sets.txt").read_text().splitlines()[len(before) :]
     assert [ln.split()[0] for ln in after] == ["answer", "answer"]  # no stand-in, no read B: the answer's two
     assert all(ln.endswith(" settled=0") for ln in after)  # every cell open: nothing frozen

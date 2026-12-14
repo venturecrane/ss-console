@@ -330,16 +330,33 @@ def test_rfas_and_rfps_to_the_driver_are_exactly_the_two_word_sets(
     assert filler.queries == [] and not any(n.endswith(".pdf") for n in seat.filed)
 
 
-def test_send_discovery_with_no_served_set_stocked_is_the_three_word_sets_and_a_note_the_form_was_not_prepared(
+def test_send_discovery_with_no_served_set_stocked_is_the_three_word_sets_and_nothing_said_of_the_form(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Example 7: a request naming no set, the library holding none of the firm's served form sets: the three
-    Word sets as before, the planner told so, and the note says the form was not prepared."""
+    Word sets as before, the planner told so, and the note says nothing of the form (no "add one and ask again":
+    SMD stocks the library itself). FALSIFIER: the old note's "Add one and ask again for them" line."""
     seat, filler = FormSeat("Send discovery to the driver.", stocked=False), Filler()
     read = _read(WORD, parties=[SAM], scope_quote="Send discovery to the driver", usual=tuple(WORD))
     assert _run(tmp_path, seat, read, filler, monkeypatch) == "delivered"
     assert len([n for n in seat.filed if n.startswith("Set ")]) == 3 and filler.queries == []
-    assert "Form interrogatories were not prepared" in _note(tmp_path)
+    assert "orm interrogatories" not in _note(tmp_path) and "ask again" not in _note(tmp_path)
+
+
+def test_form_rogs_with_word_sets_and_no_served_set_stocked_files_the_word_sets_and_one_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Form rogs asked together with a Word set while the library holds none of the firm's served form sets: the
+    Word set is drafted and filed, the note has the one fixed line, and the firm is asked nothing. FALSIFIER: the
+    old step ends asked_firm:form_example_needed with nothing drafted."""
+    seat, filler = FormSeat("Form rogs and RFAs to the driver.", stocked=False), Filler()
+    read = _read([WORD[1], FROGS], parties=[SAM], scope_quote="Form rogs and RFAs to the driver")
+    assert _run(tmp_path, seat, read, filler, monkeypatch) == "delivered"
+    assert [n for n in seat.filed if n.startswith("Set ")] == ["Set 1 - SAM DRIVER.docx"]
+    assert filler.queries == [] and not any(n.endswith(".pdf") for n in seat.filed)
+    assert "ask:dry" not in seat.ops and seat.asked == []
+    note = _note(tmp_path)
+    assert note.count("Form interrogatories were not prepared.") == 1 and "ask again" not in note
 
 
 def test_a_named_form_the_doorway_holds_stops_the_job_on_its_declared_stop_before_anything_is_drafted(
@@ -375,11 +392,12 @@ def test_another_attorneys_copy_does_not_make_the_library_ready_for_this_matter(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """forms_ready is the matter attorney's: a current copy of another attorney's leaves "send discovery" as the
-    three Word sets with the note line, and a request naming the form asks for one, nothing spent."""
+    three Word sets with nothing said of the form, and a request naming the form alone asks for one, nothing
+    spent."""
     seat, filler = FormSeat("Send discovery to the driver.", attorney="robin sample"), Filler()
     read = _read(WORD, parties=[SAM], scope_quote="Send discovery to the driver", usual=tuple(WORD))
     assert _run(tmp_path / "a", seat, read, filler, monkeypatch) == "delivered"
-    assert filler.queries == [] and "Form interrogatories were not prepared" in _note(tmp_path / "a")
+    assert filler.queries == [] and "orm interrogatories" not in _note(tmp_path / "a")
     seat = FormSeat("FROGs to the driver.", attorney="robin sample")
     read = _read([FROGS], parties=[SAM], scope_quote="FROGs to the driver")
     assert _run(tmp_path / "b", seat, read, filler, monkeypatch) == "asked_firm:form_example_needed"
