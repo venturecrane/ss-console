@@ -32,3 +32,7 @@ repropose = "claude-opus-5-5"
 "sets:answer:b" = "claude-sonnet-5-5"
 "sets:answer:c" = "claude-opus-5-5"
 "dismissal:b" = "claude-sonnet-5-5"
+# A revision request about formatting, read twice before anything else is paid for (revise/format_reads.py): the
+# tier of the planner's second set read (#4611), text only.
+"format:a" = "claude-sonnet-5-5"
+"format:b" = "claude-sonnet-5-5"

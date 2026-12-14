@@ -7,7 +7,10 @@ the request names (named.py; one it cannot pin holds the job for SMD under its d
 paid work); PROPOSE: one agent run on the request, the pinned parts' current text, the matter and the rules,
 which returns changes.json; ADMIT each change against the request (changes.py); APPLY them into the firm's
 own files (apply.py) and PROVE nothing else moved (prove.py). An exhibit change is cut by code from the pages
-named (exhibits.py) and gets its index line.
+named (exhibits.py) and gets its index line. A request with a FORMATTING word is read by two reads that must
+agree (format_reads.py, code's checks in format_decided.py): one that asks for formatting and nothing else gets
+each document it is about written again by code in the firm's own formatting, with what it asked on the part
+it named, and proven (formatting.py); any other is held for SMD as it always was, the reads its only cost.
 
 ``check`` (one paid run, one re-ask): a separate checker sees only each change's part before and after, the
 request, the matter and the rules, and gives each a verdict; code adds its own mode check (changes.py). A
@@ -32,7 +35,8 @@ from packs.law_ca.documents import briefs, format_apply, format_check, format_st
 from packs.law_ca.documents import reference, second_look
 from packs.law_ca.documents.revise import apply as apply_mod
 from packs.law_ca.documents.revise import changes as ch
-from packs.law_ca.documents.revise import exhibits, implied, named, pairing, prove, units as units_mod
+from packs.law_ca.documents.revise import exhibits, format_pass, formatting, implied, named, pairing, prove
+from packs.law_ca.documents.revise import units as units_mod
 from packs.law_ca.wordxml import WordError, read_xml, spans, text_of, with_xml
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
@@ -46,6 +50,7 @@ REVISE_CHECK_RUNS = ("propose", "propose_again", "check", "check_again", "reprop
 #: The declared stops of this path, beside named.STOPS (each in every document kind's kind.toml).
 STOPS = (
     *named.STOPS,
+    *formatting.STOPS,
     ch.CHANGE_REFUSED,
     ch.CHECK_FAILED,
     ch.UNPROVEN,
@@ -198,10 +203,13 @@ def draft(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
         docs = read_units(documents)
     except units_mod.UnitsError as exc:
         return NeedHelp(named.NOT_PINNED, tried=f"a delivered document cannot be read as parts: {exc}"[:300])
+    if named._FORMATTING.search(ask):  # read by two reads that must agree (format_reads.py), never by patterns
+        return format_pass.by_reads(ctx, kind_dir, documents, docs, ask)
     try:
-        pinned = named.pin(ask, docs)
+        every = named.pin(ask, docs)
     except named.Unpinned as exc:
         return NeedHelp(exc.code, tried=exc.why[:300])
+    pinned, _formats = format_pass.split(every)
     note = exhibit_note(pinned, folder, exhibits_allowed, exhibits.deliveries(ctx, _matter(ctx)))
     if isinstance(note, NeedHelp):
         return note
@@ -231,7 +239,7 @@ def draft(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
     built = build(ctx, kind_dir, admitted, documents, folder)
     if isinstance(built, NeedHelp):
         return built
-    built["pinned"] = [{"file": t.file, "unit": t.unit, "part": t.part, "may_keep": t.may_keep} for t in pinned]
+    built["pinned"] = [{"file": t.file, "unit": t.unit, "part": t.part, "may_keep": t.may_keep} for t in every]
     built["usage_micros"] = reply.get("usage_micros", 0)
     built["prepared"] = prep
     return Done(built)
@@ -285,19 +293,6 @@ def _rows(mine: list[ch.Proposed], changes: list[apply_mod.Change], units: Any, 
     return rows
 
 
-def _copied(ctx: Ctx, kind_dir: Path) -> reference.References | None:
-    """The firm's examples for a kind held to strict.py's rule, answered per document (reference.py, the one
-    answer the first draft's writer and checks take), None otherwise."""
-    if not format_strict.held(kind_dir):
-        return None
-    try:
-        folder = Path(str(ctx.read("examples", {"matter": _matter(ctx)})["path"]))
-    except Exception:  # noqa: BLE001 - a refused read: no example, so no copy and no gate, as a first draft
-        return None
-    examples = format_check.references(folder)
-    return reference.References(examples, held=True) if format_strict.readable(examples) else None
-
-
 def _document(
     ctx: Ctx,
     name: str,
@@ -338,7 +333,11 @@ def _document(
 
 
 def build(
-    ctx: Ctx, kind_dir: Path, admitted: list[ch.Proposed], documents: dict[str, bytes], folder: Path
+    ctx: Ctx,
+    kind_dir: Path,
+    admitted: list[ch.Proposed],
+    documents: dict[str, bytes],
+    folder: Path,
 ) -> dict[str, Any] | NeedHelp:
     """Every admitted change written into the firm's files and proven, each file kept; or the hold."""
     docs = read_units(documents)
@@ -352,7 +351,7 @@ def build(
     made_exhibits, touched, index_lines, known = made
     out_docs: list[dict[str, Any]] = []
     rows: list[dict[str, Any]] = []
-    pools = _copied(ctx, kind_dir)
+    pools = format_pass.copied(ctx, kind_dir)
     fallback: list[dict[str, Any]] = []
     for name, data in documents.items():
         mine = [p for p in admitted if p.file == name and p.kind != "exhibit_add"]
@@ -465,10 +464,12 @@ def reask(
     folder = _delivered_dir(ctx)
     documents = delivered_documents(folder)
     docs = read_units(documents)
-    pinned = [
-        named.Target(t["file"], t["unit"], t["part"], may_keep=bool(t.get("may_keep")))
-        for t in drafted.get("pinned") or []
-    ]
+    pinned, _formats = format_pass.split(
+        [
+            named.Target(t["file"], t["unit"], t["part"], may_keep=bool(t.get("may_keep")))
+            for t in drafted.get("pinned") or []
+        ]
+    )
     wanted = {(f["file"], f["target"]) for f in failed}
     note = exhibit_note(pinned, folder, exhibits_allowed, exhibits.deliveries(ctx, _matter(ctx)))
     if isinstance(note, NeedHelp):
