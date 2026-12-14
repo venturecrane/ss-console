@@ -230,6 +230,25 @@ def filed(text: str, skip: Iterable[str] = ()) -> tuple[str, ...]:
     return tuple(k for k in SETS if k in named)
 
 
+#: How a lane records a filed file it filled on the court's own form, and a Word draft it wrote.
+FORM_ROLE, DRAFT_ROLE = "form", "draft"
+
+
+def filed_kind(name: str, role: str = DRAFT_ROLE) -> tuple[str, ...]:
+    """The set types one filed file is, from what the job recorded of it: a file filed on the court's form
+    (role "form") is form interrogatories; a Word draft is what its name names in the firm's words, a bare
+    "Interrogatories" special interrogatories (the Operator never files the court's form as Word; a Word paper
+    that answers the form says "Form Interrogatories" in its name); attorney notes, an exhibit and any other
+    role name no set. Never the either-set reading of a reply's bare noun (``filed``), which is for what an
+    email asks of."""
+    if role == FORM_ROLE:
+        return (FROGS,)
+    if role != DRAFT_ROLE:
+        return ()
+    stem = re.sub(r"\.(?:docx?|pdf)$", "", str(name or ""), flags=re.I).replace("_", " ")
+    return types(stem)
+
+
 def residue(text: str, skip: Iterable[str] = ()) -> list[str]:
     """The set-like words the grammar does not read (the wide net), as written: "P-ROGs", "RFIs",
     "interrogation". Never a word of a planned party's name (``skip``), nor a word a mention covers. Any one
@@ -257,8 +276,11 @@ __all__ = [
     "RFPS",
     "SETS",
     "SROGS",
+    "DRAFT_ROLE",
+    "FORM_ROLE",
     "Mention",
     "filed",
+    "filed_kind",
     "mentions",
     "norm",
     "residue",
