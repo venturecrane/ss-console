@@ -5,15 +5,20 @@ The firm answers in the requester's thread. Each later sitting of the waiting jo
 seat (seat_answers.py ``answer_thread``: every message received after the question was asked) and, here:
 
 1. TAKES THE ANSWER. The first message from the requester (the request email's own sender, the thread rule
-   the seat's additions follow, workspace_broker/drafting_additions.py) that is an answer. Not an answer: an
-   email the seat already took as a request of its own (``queued``), or one whose own words ask for new
-   documents by the seat's own rule (workspace_broker/drafting_new_ask.py ``asks_new``). Its own words are
-   the reply above any quoted or forwarded part (``own_words``); a forwarded email's files are its own.
+   the seat's additions follow, workspace_broker/drafting_additions.py) after the question is its answer,
+   whatever it names (2026-12-13): the job's own answer reads decide what it means, and anything it adds
+   beyond the question is read there, never by the broker's new-request cut (workspace_broker/
+   drafting_new_ask.py ``asks_new``, which read "Form rogs for Alpha only, please." as a new request and left
+   the job waiting). Not an answer: an email the seat already took as a request of its own (``queued``: the
+   broker queued a job for it, of another kind). Its own words are the reply above any quoted or forwarded
+   part (``own_words``); a forwarded email's files are its own.
 2. JUDGES IT by what the kind declares the question's answer is (kind.toml ``[questions.<code>] answer``,
    workrunner/core/declaration.py ``AnswerSpec``):
-   - ``text``: the reply's own words, when they say anything beyond thanks;
+   - ``text``: the reply's own words, when they say anything beyond thanks. Which discovery a planned job
+     prepares (``set_unclear``) is answered this way: a reply naming only a party ("Jane Doe", "the driver",
+     "both") is taken, and the order's planner reads it with the request (packs/law_ca/documents/planned.py);
    - ``choice``: the reply names one (``pick = "one"``) or at least one (``"some"``) of ``choices``, read by
-     the pack's own reader of how a firm names a set of discovery (packs/law_ca/documents/propounded.py);
+     the one grammar of set names (records_contract/set_names.py ``filed``);
    - ``attachment_or_text``: the files attached (a PDF or a Word file, not an inline picture) laid into the
      job's matter files, or else words saying where, with the matter's files pulled again;
    - ``library``: the firm's Document Library holding it (seat_job.py ``example_arrived`` runs first). A
@@ -38,6 +43,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from records_contract import set_names
 from workrunner.core import signals, store
 from workrunner.core.declaration import AnswerSpec, KindDecl
 from workrunner.standins.clock import SystemClock
@@ -95,19 +101,11 @@ def says_something(words: str) -> bool:
 
 
 def named_choices(words: str, choices: tuple[str, ...]) -> list[str]:
-    """Which of ``choices`` the words name, read by the pack's own reader of how a firm names a set."""
-    from packs.law_ca.documents import propounded
-
-    asked = propounded.read(words)
-    named = set(asked.sets if asked.named else ()) | ({"form_interrogatories"} if asked.form else set())
+    """Which of ``choices`` the words name, read by the one grammar of set names (records_contract.set_names).
+    The sets asked about are papers already served, so a bare interrogatories noun names either interrogatories
+    set (``set_names.filed``): "the interrogatories" is never a guess at one of two served sets."""
+    named = set(set_names.filed(words))
     return [c for c in choices if c in named]
-
-
-def is_new_request(words: str, request_text: str) -> bool:
-    """The seat's own rule for an email in a thread that asks for new documents (drafting_new_ask.py)."""
-    from workspace_broker.drafting_new_ask import asks_new
-
-    return asks_new(words, [{"request_words": request_text}])
 
 
 @dataclass(frozen=True)
@@ -119,14 +117,15 @@ class Reply:
     files: list[dict[str, Any]]
 
 
-def take(thread: dict[str, Any], request_text: str) -> Reply | None:
-    """The first message in the thread that answers: from the requester, not a request of its own."""
+def take(thread: dict[str, Any]) -> Reply | None:
+    """The first message in the thread from the requester that the seat did not queue as a job of its own: the
+    answer, whatever it names."""
     requester = str(thread.get("requester") or "").strip().lower()
     for m in thread.get("messages") or []:
         if not isinstance(m, dict) or not requester or str(m.get("sender") or "").lower() != requester:
             continue
         words = own_words(str(m.get("text") or ""))
-        if m.get("queued") is True or is_new_request(words, request_text):
+        if m.get("queued") is True:
             continue
         files = [
             a
@@ -253,7 +252,7 @@ def from_thread(
     thread = seat("answer_thread", {"request_ref": ref, "since": since(float(entry.get("at") or 0))})
     if not thread.get("ok"):
         return waiting(code, shape)  # could not read: read again on the next offer
-    reply = take(thread, str(job.get("request_text") or ""))
+    reply = take(thread)
     if reply is None:
         return waiting(code, shape)
     judged = judge(seat, spec, reply, job, home / "inputs")

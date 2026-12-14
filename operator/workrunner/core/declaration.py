@@ -62,9 +62,12 @@ INPUT_TYPES = {"str": str, "int": int, "bool": bool, "list": list}
 # "model": the model a paid step runs on: Ctx.model fills it into a request that names none, and Ctx.work hands it
 # to a run that names none. One setting per step, so a comparison of tiers changes one line of a kind's
 # declaration; a paid step without one is refused (check_paid_steps_name_a_model).
+# "since": the kind version a step was added in (default 1). A job saved on an earlier version, resuming at a
+# cursor past it, never ran it and never will: its steps read no result of it (versions._unrun_before_cursor).
 STEP_KEYS = frozenset(
-    {"id", "rev", "mode", "paid", "fresh", "reads", "after", "timeout_s", "check", "effects", "asks", "model"}
-)
+    {"id", "rev", "mode", "paid", "fresh", "reads", "after", "timeout_s", "check", "effects", "asks", "model",
+     "since"}
+)  # fmt: skip
 TABLES_OF_TEXT = ("questions", "reasons", "stops", "effects")
 
 DEFAULT_RETRY_BACKOFF_S = 30
@@ -100,6 +103,7 @@ class StepDecl:
     effects: tuple[str, ...]
     asks: tuple[str, ...]
     model: str | None = None
+    since: int = 1
 
 
 @dataclass(frozen=True)
@@ -230,6 +234,15 @@ def check_steps_order(raw: dict[str, Any]) -> None:
     _topo_order(_steps(raw))
 
 
+def check_steps_since(raw: dict[str, Any]) -> None:
+    """A step's ``since`` is a version of this kind: at least 1 and no later than the kind's own version."""
+    version = raw.get("version")
+    for step in _steps(raw):
+        since = step.get("since", 1)
+        if type(since) is not int or since < 1 or (type(version) is int and since > version):
+            raise DeclarationError("step_since_invalid", f"step {step.get('id')!r} since {since!r}")
+
+
 def check_versions(raw: dict[str, Any]) -> None:
     """A kind resumes only from versions before its own: a job is never carried onto older code by a declaration."""
     version, earlier = raw.get("version"), raw.get("resumes_from", [])
@@ -248,6 +261,7 @@ CHECKS: tuple[Check, ...] = (
     check_agent_steps,
     check_paid_steps_name_a_model,
     check_steps_order,
+    check_steps_since,
     check_versions,
 )
 
@@ -354,6 +368,7 @@ def _step(raw: dict[str, Any]) -> StepDecl:
         effects=tuple(_str(v) for v in raw.get("effects", [])),
         asks=tuple(_str(v) for v in raw.get("asks", [])),
         model=None if raw.get("model") is None else _str(raw["model"]),
+        since=_int(raw.get("since", 1)),
     )
 
 

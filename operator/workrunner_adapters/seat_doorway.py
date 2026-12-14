@@ -33,14 +33,14 @@ from typing import Any
 from workrunner.core.kept import read_kept
 from workrunner.core.spend import parse_call_idem_key
 from workrunner.ports.errors import NotSupported, ReceiverError, WorkDeferred
-from workrunner_adapters import doc_pages, seat_order
+from workrunner_adapters import doc_pages, form_sets, order_pages, seat_order
 from workrunner_adapters.rehearse_job import library_counts
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
 
 #: The roles a filing may say it has beside a draft (the delivery record files it under its role): the firm's
 #: note, and an exhibit PDF code cut from the matter's pages (never a draft to revise, never a unit of one).
-ROLES = ("attorney_notes", "exhibit", "exhibit_index")
+ROLES = ("attorney_notes", "exhibit", "exhibit_index", "form")
 #: A filing that failed before any byte reached the seat's connector: safe to try again.
 NOTHING_SENT = ("spool_failed", "no_such_op")
 
@@ -71,18 +71,38 @@ class SeatDoorway:
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
         if target == "library" and query.get("matter") == self.matter:
-            return library_counts(self.folders)
+            inputs = self.folders["firm_base"].parent if "firm_base" in self.folders else None
+            return library_counts(self.folders, form_sets.attorney_of(inputs) if inputs else None)
+        if target == form_sets.TARGET and query.get("matter") == self.matter:
+            # The court's form interrogatories, filled on the firm's own served copy (form_sets.py), for the job's
+            # responsible attorney as its lay-out chose them (whose.json beside its inputs).
+            attorney = form_sets.attorney_of(self.folders["firm_base"].parent) if "firm_base" in self.folders else None
+            return form_sets.serve(query, self.folders, self.home / "forms", attorney)
         if query.get("matter") == self.matter and "matter_files" in self.folders:
             # The request planner's listing and party records, laid out beside the job's inputs (seat_order.py).
             served = seat_order.serve(target, query, self.folders, self.home / "cuts")
             if served is not None:
                 return served
+        if target == order_pages.TARGET and query.get("matter") == self.matter:
+            # The saved emails the job laid out that may show a dismissal, found by their words at $0 (order_pages).
+            return order_pages.serve(query, order_pages.laid_files(self.folders))
+        if target == order_pages.KEEP and query.get("matter") == self.matter:
+            # The planner's paid page readings kept in the workspace's store under the matter, and this job's
+            # kept text of those files dropped so the draft reads them (packs/law_ca/work_order/page_read.py).
+            files = dict(order_pages.laid_files(self.folders))
+            cuts = self.home / "cuts"
+            return order_pages.keep(query, files, self.matter_id, getattr(self, "workspace_pages", None),
+                                    lambda path: doc_pages.forget(path, cuts))  # fmt: skip
         if target in doc_pages.TARGETS and query.get("matter") == self.matter:
             # A revision's exhibit pages, cut by code from the matter's or the delivered files (doc_pages.py); a
-            # file's text by its listing id too, a scanned page as the seat's page store holds it (seat_order.py).
+            # file's text by its listing id too, a scanned page as the seat's page store holds it (seat_order.py),
+            # else as the workspace's own store holds it (order_pages ``chained``): nothing is paid here. The
+            # planner's page read cuts its pages by listing id too.
             tools = getattr(self, "tools", None) or doc_pages.default_tools()
             asked = seat_order.translated(query, self.folders) if target == "file_text" else query
-            pages = seat_order.SeatPageStore(self.seat)
+            if target == "cut_pages" and query.get("pieces"):
+                asked = {**query, "pieces": [seat_order.translated(p, self.folders) for p in query["pieces"]]}
+            pages = order_pages.chained(seat_order.SeatPageStore(self.seat), getattr(self, "workspace_pages", None))
             return doc_pages.serve(target, asked, self.folders, self.home / "cuts", tools, pages)
         if target == "deliveries" and query.get("matter") == self.matter and self.delivered is not None:
             from workrunner_adapters.seat_revise import came_from
@@ -172,7 +192,10 @@ class SeatDoorway:
         """What the payload said, kept so the read-back answers in its terms (its revises and role), and the
         role the delivery record files it under."""
         role = str(payload["role"]) if payload.get("role") in ROLES else "draft"
-        return {"role": role, "echo": {k: payload[k] for k in ("revises", "role", "beside") if k in payload}}
+        echo = {k: payload[k] for k in ("revises", "role", "beside", form_sets.FINGERPRINT) if k in payload}
+        # A filed form's fill fingerprint, in the filing record (filed.json): the stock tool reads it there.
+        printed = {form_sets.FINGERPRINT: payload[form_sets.FINGERPRINT]} if form_sets.FINGERPRINT in payload else {}
+        return {"role": role, "echo": echo, **printed}
 
     def _revises(self, payload: dict[str, Any]) -> str | None:
         """The file id of the delivered document this payload's document is a new version of, if any."""

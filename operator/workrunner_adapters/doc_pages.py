@@ -11,7 +11,9 @@ A revision's exhibit (packs/law_ca/documents/revise/exhibits.py) is cut by code,
   a form feed; a Word file's; a saved email's head and body; a text file as it is), so code can confirm a
   value the revision copies occurs in the file it cites. A page with no usable text layer is the reading the
   seat's page store already holds for it (``transcribed``: a scanned pleading a litigation or drafting job
-  transcribed), and blank when it holds none; nothing is transcribed here.
+  transcribed), and blank when it holds none; nothing is transcribed here. A first page whose layer names
+  neither side is read the same way, its text the layer and the reading. The answer also names the pages with
+  no text layer (``no_layer``), so the planner never drops a scan as a copy of a text file.
 
 - ``exhibit_cover`` ``{matter, exhibit, title}`` -> ``{"path"}``: a one-page PDF that opens each exhibit, made
   by the drafting lane's own cover maker (jobs/drafting/exhibits.py ``_cover``: "EXHIBIT B", as the firm
@@ -32,6 +34,8 @@ import json
 import re
 from pathlib import Path
 from typing import Any
+
+from records_contract import order_rules
 
 from workrunner_adapters import chron_pages, chron_records
 
@@ -64,13 +68,14 @@ def find(folders: dict[str, Path], name: str) -> Path:
     return found[0]
 
 
-def transcribed(path: Path, texts: list[str], store: Any = None) -> list[str]:
+def transcribed(path: Path, texts: list[str], store: Any = None, filled: list[int] | None = None) -> list[str]:
     """Each page with no usable text layer (the court lanes' rule, jobs/matter/readable ``litigation_no_text``)
     as the jobs runner's page store already read it: any lane's finished reading of this page of these bytes
     (jobs/matter/store ``any_reading``), cleaned as the drafting lane's transcription is (the handwriting field
     and a pleading's margin numbers removed, demand/transcribe ``_merge``). Every other page, and a page the
     store holds nothing for, is its layer. ``store``: a page store (jobs/matter/store ``PageStore``), else the
-    seat's own (``JOBS_TEXTCACHE_DIR``); off, or no jobs runner here, the layers as they are. Nothing is paid."""
+    seat's own (``JOBS_TEXTCACHE_DIR``); off, or no jobs runner here, the layers as they are. Nothing is paid.
+    ``filled``: a list the pages a store filled are added to."""
     try:
         from jobs.matter import paid, readable  # pyright: ignore[reportMissingImports] - the jobs runner
         from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
@@ -79,19 +84,73 @@ def transcribed(path: Path, texts: list[str], store: Any = None) -> list[str]:
     except ImportError:
         return texts
     blank = [n for n, t in enumerate(texts, 1) if readable.litigation_no_text(t)]
+    thin = thin_pages(texts, blank)
     held = store if store is not None else page_store.from_env("drafting", read_only=True, log=lambda _m: None)
-    if not blank or not held.on:
+    if not (blank or thin) or not held.on:
         return texts
     sha, out = paid.sha_file(path), list(texts)
     # A store that answers many pages at once (the seat's, read from a workspace: seat_order.SeatPageStore) is
     # asked once per file.
     many = getattr(held, "readings", None)
-    hits = many(sha, blank) if many is not None else {n: held.any_reading(sha, n) for n in blank}
-    for n in blank:
+    asked = sorted(blank + thin)
+    hits = many(sha, asked) if many is not None else {n: held.any_reading(sha, n) for n in asked}
+    for n in asked:
         hit = hits.get(n)
         if hit is not None:
-            out[n - 1] = strip_page(split_handwriting_field(hit)[1])
+            reading = strip_page(split_handwriting_field(hit)[1])
+            out[n - 1] = f"{texts[n - 1].rstrip()}\n{reading}" if n in thin else reading
+            if filled is not None:
+                filled.append(n)
     return out
+
+
+def thin_pages(texts: list[str], blank: list[int]) -> list[int]:
+    """The pages (from 1) with a layer too thin to be their words, read like a scan, their text the layer and
+    the reading: any page whose layer holds fewer than ``order_rules.THIN_LAYER_WORDS`` words (a scan's printed
+    court header and footer over an image), and a first page whose layer names neither side (its caption box an
+    image, ``order_rules.caption_thin``) or holds a dismissal with no filed mark (an e-filed request whose stamp
+    is only an image, ``order_rules.unstamped_dismissal``). ``blank``: the pages with no layer, never thin."""
+    return [
+        n for n, t in enumerate(texts, 1)
+        if n not in blank and (order_rules.layer_thin(t) or (n == 1 and (
+            order_rules.caption_thin(t) or order_rules.unstamped_dismissal(t))))
+    ]  # fmt: skip
+
+
+def no_layer(texts: list[str]) -> list[int]:
+    """The pages (from 1) with no usable text layer: none (``transcribed``'s rule; outside the jobs runner, the
+    empty pages), or one too thin to be their words (``thin_pages``)."""
+    try:
+        from jobs.matter import readable  # pyright: ignore[reportMissingImports] - the jobs runner
+    except ImportError:
+        blank = [n for n, t in enumerate(texts, 1) if not t.strip()]
+    else:
+        blank = [n for n, t in enumerate(texts, 1) if readable.litigation_no_text(t)]
+    return sorted(blank + thin_pages(texts, blank))
+
+
+def forget(path: Path, dest: Path) -> None:
+    """Drop a file's text kept under ``dest`` (``file_text``), so its next read takes the page store's newest
+    readings (a page the planner just paid to read, kept: packs/law_ca/work_order/page_read.py)."""
+    out = dest / f"text-{hashlib.sha256(str(path).encode()).hexdigest()[:24]}.txt"
+    for p in (out, layer_record(out)):
+        p.unlink(missing_ok=True)
+
+
+def layer_record(text_file: Path) -> Path:
+    """Where a PDF's text file records its pages with no text layer: beside it."""
+    return text_file.with_name(text_file.name + ".layer.json")
+
+
+def file_answer(text_file: Path) -> dict[str, Any]:
+    """The ``file_text`` answer: the text file, the pages it read with no usable text layer (a scan's), and which
+    of those a page store filled."""
+    try:
+        held = json.loads(layer_record(text_file).read_text(encoding="utf-8"))
+        pages, filled = list(held["no_layer"]), list(held.get("filled") or [])
+    except (OSError, ValueError, KeyError, TypeError):
+        pages, filled = [], []
+    return {"path": str(text_file), "no_layer": [int(p) for p in pages], "filled": [int(p) for p in filled]}
 
 
 def email_text(path: Path) -> str:
@@ -128,7 +187,10 @@ def file_text(path: Path, dest: Path, tools: Any, store: Any = None) -> Path:
     if out.is_file():
         return out
     if suffix == ".pdf":
-        text = "\f".join(transcribed(path, list(tools.page_texts(path, tools.page_count(path), dest)), store))
+        layers = list(tools.page_texts(path, tools.page_count(path), dest))
+        filled: list[int] = []
+        text = "\f".join(transcribed(path, layers, store, filled))
+        layer_record(out).write_text(json.dumps({"no_layer": no_layer(layers), "filled": filled}), encoding="utf-8")
     elif suffix in EMAILS:
         text = email_text(path)
     elif suffix == ".docx":
@@ -170,7 +232,7 @@ def serve(
         return {"path": str(exhibit_cover(str(query.get("exhibit") or "").upper(), dest))}
     if target == "file_text":
         try:
-            return {"path": str(file_text(find(folders, str(query.get("file") or "")), dest, tools, store))}
+            return file_answer(file_text(find(folders, str(query.get("file") or "")), dest, tools, store))
         except chron_records.ToolFailed as exc:
             # A file the readers cannot open (a damaged PDF): the step is told there is no text, as for a kind
             # of file code reads none from. Every drafting job reads every matter file's text (the prepared set,

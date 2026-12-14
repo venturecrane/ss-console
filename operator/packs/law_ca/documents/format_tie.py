@@ -24,7 +24,7 @@ from __future__ import annotations
 import re
 import zipfile
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -118,4 +118,32 @@ def why(decided: Sequence[tuple[str, str, str]]) -> list[str]:
     return [f"The {prop} of the {role} followed {_RULE_WORDS.get(rule, rule)}." for role, prop, rule in decided]
 
 
-__all__ = ["ATTORNEY_OWN", "NEWEST", "NOTE", "NOTE_TEXT", "Example", "dated", "decide", "own_names", "settle", "why"]
+def notes(documents: list[dict[str, Any]], read: Callable[[dict[str, Any]], bytes], refs: Any) -> list[dict[str, Any]]:
+    """Each tie settled for a made Word file (its own reference, reference.py), as a line of the note to the
+    attorney under that file: the property, the role and the rule followed (``why``). The note itself is no
+    document of the set (discovery/companion.py)."""
+    from packs.law_ca.discovery import companion
+
+    out: list[dict[str, Any]] = []
+    for d in documents:
+        if not str(d.get("name", "")).lower().endswith(".docx") or companion.is_note(str(d["name"])):
+            continue
+        data = read(d)
+        decided = refs.of(data).firm.decided if data else ()
+        out += [{"code": NOTE, "file": d["name"], "detail": line} for line in why(decided)]
+    return out
+
+
+__all__ = [
+    "ATTORNEY_OWN",
+    "NEWEST",
+    "NOTE",
+    "NOTE_TEXT",
+    "Example",
+    "dated",
+    "decide",
+    "notes",
+    "own_names",
+    "settle",
+    "why",
+]

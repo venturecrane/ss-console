@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.work_order import job
+from packs.law_ca.work_order import job, page_read, papers
 from records_contract import order
 from workrunner.core import declaration
 from workrunner_adapters import doc_pages, order_rehearsal, rehearse_job
@@ -71,17 +71,27 @@ GOOD: dict[str, Any] = {
     "caption_names": list(THREE),
     "defendants": [_cite(n) for n in THREE],
     "our_client": [{"name": "Omega Example"}],
-    "scope": {
-        "parties": "all",
-        "set_types": ["special_interrogatories"],
-        "quote": "to each defendant still in the action",
-        "stated_count": None,
-    },  # fmt: skip
+    "scope": {"parties": "all", "quote": "to each defendant still in the action", "stated_count": None},
     "excluded": [],
     "dismissals": [],
     "doe_amendments": [],
     "unsure": [],
-}
+}  # fmt: skip
+SET_TYPES = ("special_interrogatories", "requests_for_admission", "requests_for_production", "form_interrogatories")
+
+
+def table(parties: list[str], made: dict[str, str], who: str = "each defendant still in the action") -> dict[str, Any]:
+    """Briefs v5 (two reads): the honest cell table for ``parties``, each set in ``made`` asked by name with its
+    quote for every party (``who`` the words that point at them all), every other set not asked."""
+    cells = [
+        {"party": n, "set": st, "state": "made", "basis": "named", "quotes": [made[st]], "ref": 0} if st in made else
+        {"party": n, "set": st, "state": "not_made", "basis": "not_asked", "quotes": [], "ref": None}
+        for n in parties for st in SET_TYPES
+    ]  # fmt: skip
+    return {"refs": [{"quote": who, "parties": "all"}], "cells": cells, "passing": []}
+
+
+GOOD.update(table(THREE, {"special_interrogatories": "special interrogatories"}))
 
 
 def _with(**more: Any) -> dict[str, Any]:
@@ -105,6 +115,16 @@ if "second.json" in task:
 elif "pleadings.json" in task:
     (state / "pick").write_text((inputs / "listing.json").read_text())
     (out / "pleadings.json").write_text(json.dumps({"files": json.loads(os.environ["FAKE_PICK"])}))
+elif "sets_read.json" in task:  # read B (and C): text only, blind to A; honest unless the test says otherwise
+    n = len(list(state.glob("sets-*")))
+    (state / f"sets-{n}").write_text("\\n".join(sorted(p.name for p in inputs.iterdir())))
+    last = json.loads(os.environ["FAKE_READS"])[-1]
+    told = json.loads(os.environ.get("FAKE_SETS") or "null")
+    (out / "sets_read.json").write_text(json.dumps(told or {k: last.get(k, []) for k in ("refs", "cells", "passing")}))
+elif "dismissal_read.json" in task:  # a claimed dismissal's second read
+    n = len(list(state.glob("dismissal-*")))
+    (state / f"dismissal-{n}").write_text((inputs / "pages.txt").read_text())
+    (out / "dismissal_read.json").write_text(os.environ.get("FAKE_DISMISSAL") or json.dumps({"quote": None, "act": "none"}))
 else:
     n = len(list(state.glob("read-*")))
     (state / f"read-{n}").write_text("\\n".join(sorted(p.name for p in inputs.iterdir())))
@@ -142,7 +162,7 @@ def _key(tmp: Path, *, beta_extra: str = "") -> Path:
 
 def _run(tmp: Path, reads: list[Any], *, ask: str = ASK, records: list[dict[str, Any]] | None = None,
          key: Path | None = None, pick: list[str] | None = None, files: dict[str, bytes] | None = None,
-         store: Path | None = None) -> dict[str, Any]:  # fmt: skip
+         store: Path | None = None, dismissal: dict[str, Any] | None = None) -> dict[str, Any]:  # fmt: skip
     src = tmp / "src"
     (src / "Pleadings").mkdir(parents=True)
     (src / COMPLAINT).write_text(PAGE)
@@ -163,23 +183,30 @@ def _run(tmp: Path, reads: list[Any], *, ask: str = ASK, records: list[dict[str,
     if store is not None:
         argv += ["--page-store", str(store)]
     os.environ["FAKE_READS"], os.environ["FAKE_PICK"] = json.dumps(reads), json.dumps(pick or [COMPLAINT])
+    os.environ["FAKE_DISMISSAL"] = json.dumps(dismissal) if dismissal else ""
     try:
         return order_rehearsal.run(rehearse_job.build_parser().parse_args(argv), rehearse_job.PACK_KINDS)
     finally:
-        del os.environ["FAKE_READS"], os.environ["FAKE_PICK"]
+        del os.environ["FAKE_READS"], os.environ["FAKE_PICK"], os.environ["FAKE_DISMISSAL"]
 
 
 def test_a_correct_answer_is_the_order_scored_against_the_hand_finished_sets(tmp_path):
     line = _run(tmp_path, [GOOD], key=_key(tmp_path))
     assert line["ending"] == {"state": "finished", "help": None} and line["sent_back"] == 0
+    # A v4 order carries the read; its lines are the one decision (documents/sets_decided.py), made on the dry
+    # order too: one set for each of the three parties. Design D's counts are reported, each 0 here.
+    counted = dict.fromkeys(order_rehearsal.COUNTED, 0)
     assert line["order"] == {"ending": "planned", "lines": 3, "parties": 3, "excluded": [], "opened": 1,
-                             "reply_lines": 1}  # fmt: skip
+                             "reply_lines": 1, **counted}  # fmt: skip
     assert line["score"] == {"key_parties": 3, "order_parties": 3, "matched": 3, "missing_positions": [], "extra": 0,
                              "met": True}  # fmt: skip
     assert line["alike"]["special_interrogatories"] == {"sets": 3, "min": 1.0, "mean": 1.0, "near_identical": True}
     # the read saw the request, the records, the one paper picked (by code's own read of it) and its map
     seen = (tmp_path / "fake-state" / "read-0").read_text().split("\n")
     assert seen == ["file-1.txt", "opened.json", "records.json", "request.txt"]
+    # read B saw the request and the party table code verified, nothing of the papers or of read A; no tiebreak
+    assert (tmp_path / "fake-state" / "sets-0").read_text().split("\n") == ["parties.json", "request.txt"]
+    assert not (tmp_path / "fake-state" / "sets-1").exists()
 
 
 WRONG = {
@@ -190,8 +217,6 @@ WRONG = {
                                   caption_names=["ALPHA EXAMPLE CORP", "BETA EXAMPLE LLC"]), None, "party_dropped"),
     "our own client": (GOOD, [{"name": "Beta Example LLC", "side": "client", "roles": ["Defendant"]},
                               {"name": "Alpha Example Corp", "side": "other"}], "client_planned"),
-    "a count mismatch": (_with(scope={**GOOD["scope"], "stated_count": {"n": 4, "quote": "each defendant"}}), None,
-                         "stated_count_differs"),
 }  # fmt: skip
 
 
@@ -209,7 +234,7 @@ def test_a_wrong_answer_goes_back_to_the_agent_once_then_holds(tmp_path, case):
 def test_a_read_sent_back_that_comes_back_right_is_the_order(tmp_path):
     line = _run(tmp_path, [WRONG["a wrong quote"][0], GOOD])
     assert line["ending"] == {"state": "finished", "help": None} and line["sent_back"] == 1
-    assert line["order"]["lines"] == 3
+    assert line["order"]["parties"] == 3
 
 
 def test_an_unsure_read_holds_without_going_back(tmp_path):
@@ -217,9 +242,11 @@ def test_an_unsure_read_holds_without_going_back(tmp_path):
     assert line["ending"] == {"state": "waiting_help", "help": "agent_unsure"} and line["sent_back"] == 0
 
 
-def test_a_pick_outside_the_listing_is_run_once_more_then_stops(tmp_path):
+def test_a_pick_outside_the_listing_is_skipped_and_the_complaint_opens_by_its_name(tmp_path):
+    """Design D (e): code chooses the complaint by the law's name for it; the agent's pick only ranks the rest,
+    and an id not in the listing is skipped, never a refusal."""
     line = _run(tmp_path, [GOOD], pick=["Elsewhere/Another matter.txt"])
-    assert line["ending"] == {"state": "waiting_help", "help": "work_failed"}
+    assert line["ending"] == {"state": "finished", "help": None} and line["order"]["opened"] == 1
 
 
 def test_a_set_type_that_differs_across_defendants_is_not_near_identical(tmp_path):
@@ -229,10 +256,17 @@ def test_a_set_type_that_differs_across_defendants_is_not_near_identical(tmp_pat
     assert line["alike"]["special_interrogatories"]["near_identical"] is True
 
 
-def test_picked_ids_are_the_listings_own_once_and_capped():
+def test_picked_ids_are_the_listings_own_once_ranked_and_cut_to_the_room_never_refused():
     rows = [{"id": "a", "name": "A", "folder": ""}, {"id": "b", "name": "B", "folder": ""}]
-    assert job.picked({"files": ["b", "a"]}, rows) == ["b", "a"]
-    for bad in ({"files": []}, {"files": ["a", "a"]}, {"files": ["c"]}, {"files": ["a"] * 13}, None, []):
+    assert job.picked({"files": ["b", "a"]}, rows).ids == ["b", "a"]
+    assert job.picked({"files": ["a", "a", "c"]}, rows).ids == ["a"]
+    many = [{"id": f"f{i}", "name": f"Letter {i}", "folder": ""} for i in range(13)]
+    got = job.picked({"files": [r["id"] for r in many]}, many)
+    assert len(got.ids) == job.MAX_OPEN and got.not_opened == 1
+    # A complaint named as one is opened whatever the pick says.
+    pleading = [*rows, {"id": "c", "name": "First Amended Complaint.pdf", "folder": ""}]
+    assert job.picked(None, pleading).ids == ["c"]
+    for bad in ({"files": []}, {"files": ["c"]}, None, []):
         with pytest.raises(job.Unusable):
             job.picked(bad, rows)
 
@@ -298,32 +332,197 @@ def _email() -> bytes:
     return bytes(msg)
 
 
+UNFILED_QUOTE = "request for dismissal of BETA EXAMPLE LLC, signed by both sides"
+
+
 def test_a_dismissal_known_only_from_an_email_leaves_the_party_out_with_its_quote(tmp_path):
     """FALSIFIER: open filed papers only and BETA, whose signed dismissal is unfiled, is served discovery."""
     left = [{"name": "BETA EXAMPLE LLC", "reason": "dismissal_unfiled", "file_id": EMAIL, "page": 1,
-             "quote": "request for dismissal of BETA EXAMPLE LLC, signed by both sides"}]  # fmt: skip
-    line = _run(tmp_path, [_with(excluded=left)], files={EMAIL: _email()}, pick=[COMPLAINT, EMAIL])
+             "quote": UNFILED_QUOTE, "effect": "filed_said_no", "act": "request_for_dismissal"}]  # fmt: skip
+    second = {"file_id": EMAIL, "page": 1, "quote": UNFILED_QUOTE, "act": "request_for_dismissal",
+              "signed_quote": None, "filed_quote": None}  # fmt: skip
+    two = _with(excluded=left, **table(THREE[::2], {"special_interrogatories": "special interrogatories"}))
+    line = _run(tmp_path, [two], files={EMAIL: _email()}, pick=[COMPLAINT, EMAIL], dismissal=second)
     assert line["ending"] == {"state": "finished", "help": None}
     assert line["order"]["parties"] == 2 and line["order"]["excluded"] == ["dismissal_unfiled"]
     assert line["order"]["opened"] == 2 and line["order"]["reply_lines"] == 2
+    # The second read was given the cited page, never read A's quote beside it.
+    assert "signed by both sides" in (tmp_path / "fake-state" / "dismissal-0").read_text()
 
 
-def test_the_read_is_told_the_kinds_roles_and_a_role_off_the_list_holds(tmp_path):
-    beta = {**_cite("BETA EXAMPLE LLC"), "role": {"value": "passenger", "file_id": COMPLAINT, "page": 1,
-                                                  "quote": "BETA EXAMPLE LLC"}}  # fmt: skip
+def test_a_dismissal_the_second_read_does_not_find_is_dropped_and_the_party_planned(tmp_path):
+    """Design section 6: read A claims a dismissal; the second read, on the same page, finds no sentence that
+    dismisses the party (a motion denied). The claim is dropped and counted, the party planned, nobody asked.
+    FALSIFIER: trust read A alone and BETA is left out of every set."""
+    left = [{"name": "BETA EXAMPLE LLC", "reason": "dismissal_unfiled", "file_id": EMAIL, "page": 1,
+             "quote": UNFILED_QUOTE, "effect": "filed_said_no", "act": "request_for_dismissal"}]  # fmt: skip
+    line = _run(tmp_path, [_with(excluded=left)], files={EMAIL: _email()}, pick=[COMPLAINT, EMAIL],
+                dismissal={"file_id": EMAIL, "page": 1, "quote": None, "act": "none"})  # fmt: skip
+    assert line["ending"] == {"state": "finished", "help": None}
+    assert line["order"]["parties"] == 3 and line["order"]["excluded"] == [] and line["order"]["lines"] == 3
+
+
+def test_the_read_is_told_the_kinds_roles_and_a_role_off_the_list_is_dropped_never_held(tmp_path):
+    """Design D (b): a role off the kind's list is dropped and counted (records_contract.order_rules ``roles``),
+    never a failed check that holds the request."""
+    beta = {**_cite("BETA EXAMPLE LLC"), "roles": [{"value": "passenger", "file_id": COMPLAINT, "page": 1,
+                                                    "quote": "BETA EXAMPLE LLC"}]}  # fmt: skip
     line = _run(tmp_path, [_with(defendants=[_cite("ALPHA EXAMPLE CORP"), beta, _cite("GAMMA EXAMPLE DISTRICT")])])
-    assert line["ending"]["help"] == "order_check_failed" and line["problems"] == ["role_unknown"]
+    assert line["ending"] == {"state": "finished", "help": None} and line["sent_back"] == 0
     brief = (tmp_path / "fake-state" / "brief-0").read_text()
     assert 'one of "driver" | "owner" | "employer"' in brief and "{roles}" not in brief
+    # The kind's set types and what a request naming none means, from code (briefs v3 and v4, 2026-12-13).
+    read = next(b.read_text() for b in (tmp_path / "fake-state").glob("brief-*") if "order_read.json" in b.read_text())
+    assert '"form_interrogatories"' in read and "{set_types}" not in read and "{default_sets}" not in read
+    assert (
+        'exactly these sets: "special_interrogatories" | "requests_for_admission" | "requests_for_production"' in read
+    )
+    assert '"cells": [{"party"' in read and '"sets": [' not in read and '"set_types"' not in read
 
 
 def test_three_defendants_one_dismissed_by_a_filed_request_for_dismissal(tmp_path):
     """A variation the fix was not built from: the dismissal is a filed paper, read beside the complaint."""
     dismissal = "Pleadings/Request for Dismissal.txt"
-    filed = "REQUEST FOR DISMISSAL\nPlaintiff dismisses GAMMA EXAMPLE DISTRICT only, with prejudice. Entered."
+    filed = (
+        "ENDORSED FILED Superior Court 11/02/2026\nREQUEST FOR DISMISSAL\n"
+        "Plaintiff dismisses GAMMA EXAMPLE DISTRICT only, with prejudice."
+    )
     left = [{"name": "GAMMA EXAMPLE DISTRICT", "reason": "dismissed", "file_id": dismissal, "page": 1,
-             "quote": "dismisses GAMMA EXAMPLE DISTRICT only"}]  # fmt: skip
-    answer = _with(excluded=left, dismissals=[{k: left[0][k] for k in ("file_id", "page", "quote")}])
-    line = _run(tmp_path, [answer], files={dismissal: filed.encode()}, pick=[COMPLAINT, dismissal])
+             "quote": "dismisses GAMMA EXAMPLE DISTRICT only", "filed_quote": "ENDORSED FILED Superior Court 11/02/2026",
+             "effect": "dismisses", "act": "request_for_dismissal"}]  # fmt: skip
+    second = {"file_id": dismissal, "page": 1, "quote": "Plaintiff dismisses GAMMA EXAMPLE DISTRICT only, with prejudice.",
+              "act": "request_for_dismissal", "signed_quote": None,
+              "filed_quote": "ENDORSED FILED Superior Court 11/02/2026"}  # fmt: skip
+    answer = _with(excluded=left, dismissals=[{k: left[0][k] for k in ("file_id", "page", "quote")}],
+                   **table(THREE[:2], {"special_interrogatories": "special interrogatories"}))  # fmt: skip
+    line = _run(tmp_path, [answer], files={dismissal: filed.encode()}, pick=[COMPLAINT, dismissal], dismissal=second)
     assert line["ending"] == {"state": "finished", "help": None}
     assert line["order"]["parties"] == 2 and line["order"]["excluded"] == ["dismissed"]
+
+
+# -- briefs v4 and v5: the sets read in its declared shape, a v3 read adapted (2026-12-13) -----------------------
+
+
+V4 = {**{k: v for k, v in GOOD.items() if k not in order.TABLE_KEYS},
+      "sets": [{"set_type": "special_interrogatories", "for": "all", "for_quote": "special interrogatories to each",
+                "not_for": None, "not_for_quote": None}], "general": None, "answer_mode": None}  # fmt: skip
+
+
+def test_a_read_whose_sets_are_not_in_the_declared_shape_runs_once_more_and_never_asks_the_firm(tmp_path):
+    """FALSIFIER: take a wrong shape as a set decision and a number where the parties belong is a guess."""
+    bad = _with(cells="all")
+    line = _run(tmp_path, [bad, GOOD])
+    assert line["ending"] == {"state": "finished", "help": None} and line["sent_back"] == 0
+    assert len(list((tmp_path / "fake-state").glob("read-*"))) == 2  # the read, and read:again
+    for wrong in ({"cells": "all"}, {"refs": None}):
+        with pytest.raises(job.Unusable):
+            job._answer(_with(**wrong), "v5")
+    for wrong in ({"sets": "all"}, {"answer_mode": "sometimes"}, {"general": "yes"}):
+        with pytest.raises(job.Unusable):
+            job._answer({**V4, **wrong}, "v4")
+    v3 = {k: v for k, v in V4.items() if k not in order.READ_KEYS}
+    with pytest.raises(job.Unusable):
+        job._answer(v3, "v4")
+
+
+def test_a_v3_read_is_adapted_to_the_v4_shape_so_there_is_one_decision():
+    """A read of an older brief: each planned set asked "for all" with the scope's quote; the form takes its
+    own read's lists. The adapted read is what the order carries."""
+    v3 = {k: v for k, v in V4.items() if k not in order.READ_KEYS}
+    v3["scope"] = {
+        **GOOD["scope"],
+        "set_types": ["requests_for_admission", "form_interrogatories"],
+        "quote": "RFAs to all, FROGs to Alpha",
+    }
+    v3["form_interrogatories"] = {"for": ["ALPHA EXAMPLE CORP"], "for_quote": "FROGs to Alpha", "not_for": "",
+                                  "not_for_quote": None}  # fmt: skip
+    got = job._answer(v3, "v3")
+    assert "set_types" not in got["scope"] and "form_interrogatories" not in got
+    assert order.read_of(got) == {
+        "sets": [
+            {"set_type": "requests_for_admission", "for": "all", "for_quote": "RFAs to all, FROGs to Alpha",
+             "not_for": None, "not_for_quote": None},
+            {"set_type": "form_interrogatories", "for": ["ALPHA EXAMPLE CORP"], "for_quote": "FROGs to Alpha",
+             "not_for": None, "not_for_quote": None},
+        ],
+        "general": None,
+        "answer_mode": None,
+    }  # fmt: skip
+    assert job.v4_of(V4) is V4
+
+
+@pytest.mark.parametrize(
+    "quote", ["Please propound discovery to Jane Doe", "Please handle the Doe matter", "to every defendant"]
+)
+def test_a_v3_scope_quote_naming_no_set_is_a_general_ask_never_a_claim_per_set(quote: str) -> None:
+    """FALSIFIER (Builder B): a v3 read of "Please propound discovery to Jane Doe" became three "for all" claims
+    quoting words that name no set, so the decision asked the firm instead of giving the usual sets."""
+    v3 = {k: v for k, v in V4.items() if k not in order.READ_KEYS}
+    v3["scope"] = {
+        **GOOD["scope"],
+        "quote": quote,
+        "set_types": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
+    }
+    assert order.read_of(job._answer(v3, "v3")) == {
+        "sets": [], "general": {"for": "all", "quote": quote}, "answer_mode": None,
+    }  # fmt: skip
+    # The form, mentioned in its own quote, is kept beside the general ask; a form quote naming no set is not.
+    with_form = {**v3, "scope": {**v3["scope"], "set_types": [*v3["scope"]["set_types"], "form_interrogatories"]},
+                 "form_interrogatories": {"for": "all", "for_quote": "form rogs too", "not_for": None,
+                                          "not_for_quote": None}}  # fmt: skip
+    read = order.read_of(job._answer(with_form, "v3"))
+    assert read is not None and read["general"] == {"for": "all", "quote": quote}
+    assert read["sets"] == [{"set_type": "form_interrogatories", "for": "all", "for_quote": "form rogs too",
+                             "not_for": None, "not_for_quote": None}]  # fmt: skip
+    unnamed = {**with_form, "form_interrogatories": {**with_form["form_interrogatories"], "for_quote": "too"}}
+    assert order.read_of(job._answer(unnamed, "v3"))["sets"] == []  # type: ignore[index]
+
+
+# -- design D (a): a scanned page read by machine, before anything is kept (page_read.py) ------------------------
+
+
+class _KeepCtx:
+    """The runner as ``_opened`` sees it: a doorway serving file texts, and keep."""
+
+    def __init__(self, files: dict[str, Path]) -> None:
+        self.files, self.kept_files = files, {}
+
+    def read(self, target: str, query: dict[str, Any]) -> Any:
+        assert target == "file_text"
+        return {"path": str(self.files[query["file"]]), "no_layer": [1]}
+
+    def keep(self, name: str, data: bytes) -> dict[str, Any]:
+        self.kept_files[name] = data
+        return {"name": name, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+
+
+def test_a_page_read_by_machine_is_in_the_text_kept_and_pinned_and_its_party_asks_for_its_spelling(
+    tmp_path, monkeypatch
+):
+    """FALSIFIER: read the scan after the texts are kept and the read sees a blank caption while the order pins
+    a sha256 of text it never had. A party read only from that page, matching no record, gets the note."""
+    scan = tmp_path / "scan.txt"
+    scan.write_text("\f2. Defendant ROE EXAMPLE HAULING, INC. owned the truck.")  # page 1 blank: a scan
+    reading = "PAT EXAMPLE, Plaintiff, v. ROE EXAMPLE HAULING, INC., Defendant."
+
+    def fake_read(ctx: Any, matter: str, opened: Any, classes: dict[str, str]) -> Any:
+        page_read._merge(opened, "c", 1, reading)  # what the paid run's reading does to the page
+        return page_read.PageReads(read={"c": [1]}, cost_micros=50_000)
+
+    monkeypatch.setattr(page_read, "read", fake_read)
+    ctx = _KeepCtx({"c": scan})
+    chose = papers.chosen([{"id": "c", "name": "Complaint.pdf"}], [])
+    texts, _reads = job._opened(ctx, "m-1", chose, [], [{"id": "c", "name": "Complaint.pdf"}])  # type: ignore[arg-type]
+    assert reading in ctx.kept_files["file-1.txt"].decode()  # the read is given the reading
+    assert texts["sha256"]["c"] == hashlib.sha256("\f".join(texts["pages"]["c"]).encode()).hexdigest()
+    summary = {"machine_pages": 1, "unread_pages": 0, "cost_micros": 50_000, "skipped": None}
+    assert {k: texts["counts"][k] for k in summary} == summary
+    made = {"parties": [{"name_as_printed": "ROE EXAMPLE HAULING, INC.", "source": {"file_id": "c", "page": 1}},
+                        {"name_as_printed": "ALPHA EXAMPLE CORP", "source": {"file_id": "c", "page": 2}}]}  # fmt: skip
+    job._machine_read(made, texts["pages_read"], [])
+    assert [p["source"]["machine"] for p in made["parties"]] == [True, False]
+    assert made["notes"] == ["ROE EXAMPLE HAULING, INC.: name read from a scanned page; confirm the spelling."]
+    # A machine-read name that matches a party record needs no note.
+    known = {"parties": [{"name_as_printed": "ROE EXAMPLE HAULING, INC.", "source": {"file_id": "c", "page": 1}}]}
+    job._machine_read(known, texts["pages_read"], ["Roe Example Hauling Inc"])
+    assert known["parties"][0]["source"]["machine"] is True and "notes" not in known
