@@ -37,7 +37,22 @@ from __future__ import annotations
 import re
 from typing import Any, Iterable
 
-from .form_clean import Name, Raw, Ref, acroform, drop_links, dump, parse, prune_fields, strip_active
+from .form_clean import (
+    Name,
+    Raw,
+    Ref,
+    acroform,
+    drop_links,
+    dump,
+    exists,
+    get_key,
+    is_stream,
+    parse,
+    prune_fields,
+    read_object,
+    stream_of,
+    strip_active,
+)
 
 CATALOGUE_KEYS = ("Type", "Pages", "AcroForm", "Lang", "MarkInfo", "StructTreeRoot")
 PAGE_KEYS = (
@@ -62,18 +77,14 @@ _DO = re.compile(r"/([^\s/\[\]()<>{}%]+)\s+Do\b")
 _TF = re.compile(r"/([^\s/\[\]()<>{}%]+)\s+[-\d.]+\s+Tf\b")
 
 
-def _obj(doc: Any, x: int) -> Any:
-    try:
-        return parse(doc.xref_object(x, compressed=True))
-    except (IndexError, ValueError):
-        return None
+_obj = read_object
 
 
 def _put(doc: Any, x: int, old: Any, new: dict[str, Any]) -> None:
     """Dictionary object ``x`` (or a stream's dictionary) set to ``new``."""
     if new == old:
         return
-    if not doc.xref_is_stream(x):
+    if not is_stream(doc, x):
         doc.update_object(x, dump(new))
         return
     for k in old:
@@ -100,8 +111,8 @@ def _value(doc: Any, v: Any) -> Any:
 def _set_entry(doc: Any, holder: int, key: str, value: dict[str, Any]) -> None:
     """``holder``'s entry ``key`` set to ``value``: in the object it refers to
     when the entry is a reference, else in place."""
-    kind, ref = doc.xref_get_key(holder, key)
-    if kind == "xref":
+    kind, ref = get_key(doc, holder, key)
+    if kind == "xref" and exists(doc, int(ref.split()[0])):
         x = int(ref.split()[0])
         _put(doc, x, _obj(doc, x), value)
     else:
@@ -121,7 +132,7 @@ Where = tuple[Any, ...]
 
 
 def _has_resources(doc: Any, x: int) -> bool:
-    return doc.xref_get_key(x, "Resources")[0] not in ("null", "")
+    return get_key(doc, x, "Resources")[0] not in ("null", "")
 
 
 def _resources_of(doc: Any, user: int, page: bool) -> int | None:
@@ -133,7 +144,7 @@ def _resources_of(doc: Any, user: int, page: bool) -> int | None:
             return None
         if _has_resources(doc, x):
             return x
-        kind, parent = doc.xref_get_key(x, "Parent")
+        kind, parent = get_key(doc, x, "Parent")
         x = int(parent.split()[0]) if page and kind == "xref" else None
     return None
 
@@ -141,12 +152,12 @@ def _resources_of(doc: Any, user: int, page: bool) -> int | None:
 def _xobject_dict(doc: Any, holder: int) -> tuple[Where | None, dict[str, Any] | None]:
     """Where ``holder``'s resources keep their XObject dictionary, and that
     dictionary; (None, None) when they have none."""
-    kind, raw = doc.xref_get_key(holder, "Resources")
+    kind, raw = get_key(doc, holder, "Resources")
     res_holder, prefix = (int(raw.split()[0]), "") if kind == "xref" else (holder, "Resources/")
-    kind, raw = doc.xref_get_key(res_holder, f"{prefix}XObject")
+    kind, raw = get_key(doc, res_holder, f"{prefix}XObject")
     if kind == "xref":
         x = int(raw.split()[0])
-        found = _obj(doc, x)
+        found = _obj(doc, x)  # None for a dangling reference: no XObject dictionary
         return (("x", x), found) if isinstance(found, dict) else (None, None)
     if kind == "dict":
         return ("in", res_holder, f"{prefix}XObject"), parse(raw)
@@ -174,7 +185,7 @@ def _users(doc: Any) -> list[User]:
         out.append((x, content, where, xobjects))
         for name in sorted(_drawn(content)):
             ref = (xobjects or {}).get(name)
-            if not (isinstance(ref, Ref) and 0 < ref[0] < doc.xref_length() and doc.xref_is_stream(ref[0])):
+            if not (isinstance(ref, Ref) and is_stream(doc, ref[0])):
                 continue
             sub = _obj(doc, ref[0])
             if not (isinstance(sub, dict) and sub.get("Subtype") == "Form"):
@@ -184,7 +195,7 @@ def _users(doc: Any) -> list[User]:
             if key not in seen:
                 seen.add(key)
                 under = _xobject_dict(doc, ref[0]) if own else (where, xobjects)
-                queue.append((ref[0], doc.xref_stream(ref[0]) or b"", under))
+                queue.append((ref[0], stream_of(doc, ref[0]), under))
     return out
 
 
@@ -243,7 +254,7 @@ def unresolved_draws(pdf: bytes) -> list[str]:
         for x, content, _where, xobjects in _users(doc):
             for name in sorted(_drawn(content)):
                 ref = (xobjects or {}).get(name)
-                ok = isinstance(ref, Ref) and 0 < ref[0] < doc.xref_length() and doc.xref_is_stream(ref[0])
+                ok = isinstance(ref, Ref) and is_stream(doc, ref[0])
                 if not ok:
                     at = f"page {pages[x]}" if x in pages else f"the form object {x}"
                     out.append(f"{at} draws /{name}, which the file does not carry")
@@ -251,7 +262,7 @@ def unresolved_draws(pdf: bytes) -> list[str]:
 
 
 def _marks_optional_content(doc: Any, page: Any) -> bool:
-    res = _value(doc, parse(doc.xref_get_key(page.xref, "Resources")[1] or "null"))
+    res = _value(doc, parse(get_key(doc, page.xref, "Resources")[1] or "null"))
     return isinstance(res, dict) and bool(_value(doc, res.get("Properties")))
 
 
@@ -285,7 +296,7 @@ def _field(doc: Any, x: int) -> None:
 def _fonts_named(doc: Any, xs: Iterable[int], acro: int) -> set[str]:
     names: set[str] = set()
     for x in [*xs, acro]:
-        kind, da = doc.xref_get_key(x, "DA")
+        kind, da = get_key(doc, x, "DA")
         if kind == "string":
             names |= set(_TF.findall(da))
     return names
@@ -332,7 +343,7 @@ def _cut_dropped_annotations(doc: Any, kept: set[int]) -> None:
         if new != o:
             if isinstance(o, dict):
                 _put(doc, x, o, new)
-            elif not doc.xref_is_stream(x):
+            elif not is_stream(doc, x):
                 doc.update_object(x, dump(new))
 
 
@@ -355,7 +366,7 @@ def keep_only_the_form(doc: Any, keep: Iterable[int]) -> None:
     _keep(doc, doc.pdf_catalog(), (*CATALOGUE_KEYS, *(("OCProperties",) if optional else ())))
     doc.set_metadata({})
     doc.del_xml_metadata()
-    if doc.xref_get_key(-1, "Info")[0] != "null":
+    if doc.xref_get_key(-1, "Info")[0] != "null":  # the trailer, always there
         doc.xref_set_key(-1, "Info", "null")
     strip_active(doc)
     _cut_dropped_annotations(doc, kept)

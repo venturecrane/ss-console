@@ -133,6 +133,48 @@ def printed_text_sha256(data: bytes) -> list[str]:
     return [sha256(ws(t).encode("utf-8")) for t in matter_pdf.page_texts(printed_only(data))]
 
 
+#: How deep a page's top and bottom bands are: where a filing system stamps
+#: its header or footer (one inch).
+BAND_PT = 72.0
+
+
+def upright(data: bytes) -> bytes:
+    """The PDF with every page's crop box set to its media box and its rotation
+    to 0, so every rectangle read from it is in one space: the media box's,
+    from its top-left corner, unrotated. The court's own blank is already so;
+    a firm's copy may carry a crop box or a rotation (Acrobat sets both), and
+    the same mark then reads at other coordinates (2026-12-14). Deterministic:
+    the file's /ID is kept."""
+    with open_pdf(data) as doc:
+        for page in doc:
+            page.set_rotation(0)
+            page.set_cropbox(page.mediabox)
+        return bytes(doc.tobytes(no_new_id=True))  # the same copy gives the same blank, every run
+
+
+def printed_band_lines(data: bytes) -> list[list[list[float]]]:
+    """Each page's printed lines (widgets removed, every layer on, upright) that
+    reach into its top or bottom band (``BAND_PT``): their rectangles, to one
+    decimal. ``firm_blank.remove_margin_marks`` never touches one."""
+    out: list[list[list[float]]] = []
+    with open_pdf(printed_only(upright(data))) as doc:
+        for page in doc:
+            h = page.rect.height
+            out.append([
+                [round(float(v), 1) for v in b]
+                for t, b in matter_pdf.text_lines(page)
+                if t.strip() and (b[1] < BAND_PT or b[3] > h - BAND_PT)
+            ])  # fmt: skip
+    return out
+
+
+def page_images(data: bytes) -> list[list[list[float]]]:
+    """Each page's pictures as its own content draws them (widgets removed, every
+    layer on): each one's rectangle, to one decimal, in drawing order."""
+    with open_pdf(printed_only(data)) as doc:
+        return [[[round(float(v), 1) for v in i["bbox"]] for i in page.get_image_info()] for page in doc]
+
+
 def _page_problems(data: bytes, doc: Any, spec: FormSpec) -> list[str]:
     if doc.page_count != spec.pages:
         return [f"the blank has {doc.page_count} pages, not the form's {spec.pages}"]

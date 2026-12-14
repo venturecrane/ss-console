@@ -161,11 +161,60 @@ def _clean(v: Any, resolve: Any) -> Any:
     return v
 
 
-def _object(doc: Any, x: int) -> Any:
+def exists(doc: Any, x: int) -> bool:
+    """Whether ``x`` is an object number the file has. A reference to one it
+    does not have reads as null (PDF 32000-1 7.3.10), never as an error
+    (2026-12-14: PyMuPDF raises "bad xref" for one, and a served copy carrying
+    a dangling /A was refused as a file that does not open). So does an entry
+    the file lists but whose object cannot be loaded (an incremental save's
+    deleted or lost object: MuPDF raises "cannot find object in xref" or
+    "cannot load object stream"): every read below answers null for it."""
+    return 0 < x < doc.xref_length()
+
+
+def is_stream(doc: Any, x: int) -> bool:
+    """Whether object ``x`` is a stream; False for one the file does not have or cannot load."""
+    if not exists(doc, x):
+        return False
+    try:
+        return bool(doc.xref_is_stream(x))
+    except RuntimeError:
+        return False
+
+
+def stream_of(doc: Any, x: int) -> bytes:
+    """Object ``x``'s stream, or empty when it has none the file can load."""
+    if not is_stream(doc, x):
+        return b""
+    try:
+        return bytes(doc.xref_stream(x) or b"")
+    except RuntimeError:
+        return b""
+
+
+def read_object(doc: Any, x: int) -> Any:
+    """Object ``x`` parsed, or None when the file has no such object or it
+    cannot be read."""
+    if not exists(doc, x):
+        return None
     try:
         return parse(doc.xref_object(x, compressed=True))
-    except (IndexError, ValueError):
+    except (IndexError, ValueError, RuntimeError):
         return None
+
+
+_object = read_object
+
+
+def get_key(doc: Any, x: int, key: str) -> tuple[str, str]:
+    """``doc.xref_get_key``, with an object the file does not have, or an entry
+    that cannot be read, answering null (a dangling reference is null)."""
+    if not exists(doc, x):
+        return ("null", "null")
+    try:
+        return doc.xref_get_key(x, key)
+    except RuntimeError:
+        return ("null", "null")
 
 
 def strip_active(doc: Any) -> int:
@@ -196,7 +245,7 @@ def strip_active(doc: Any) -> int:
 def _write(doc: Any, x: int, obj: Any, clean: Any) -> None:
     """Object ``x`` rewritten as ``clean``: whole, or key by key for a stream
     (whose dictionary alone is rewritten, so it keeps its stream)."""
-    if not doc.xref_is_stream(x):
+    if not is_stream(doc, x):
         doc.update_object(x, dump(clean))
         return
     for k in obj:
@@ -217,7 +266,7 @@ def drop_keys(doc: Any, x: int, keys: Iterable[str]) -> None:
 
 def _catalogue(doc: Any) -> None:
     cat = doc.pdf_catalog()
-    kind, names = doc.xref_get_key(cat, "Names")
+    kind, names = get_key(doc, cat, "Names")
     if kind == "xref":
         drop_keys(doc, int(names.split()[0]), NAMES_REMOVED)
     elif kind == "dict":
@@ -230,8 +279,9 @@ def _catalogue(doc: Any) -> None:
 
 
 def acroform(doc: Any) -> int | None:
-    kind, ref = doc.xref_get_key(doc.pdf_catalog(), "AcroForm")
-    return int(ref.split()[0]) if kind == "xref" else None
+    kind, ref = get_key(doc, doc.pdf_catalog(), "AcroForm")
+    x = int(ref.split()[0]) if kind == "xref" else None
+    return x if x is not None and exists(doc, x) else None
 
 
 # -- keeping only the form's own widgets ------------------------------------------
@@ -252,10 +302,12 @@ def prune_fields(doc: Any, kept: set[int]) -> set[int]:
         return nodes
 
     def leads(x: int) -> bool:
+        if not exists(doc, x):
+            return False
         if x in kept:
             nodes.add(x)
             return True
-        kind, kids = doc.xref_get_key(x, "Kids")
+        kind, kids = get_key(doc, x, "Kids")
         if kind != "array":
             return False
         left = [r for r in parse(kids) if isinstance(r, Ref) and leads(r[0])]
@@ -264,7 +316,7 @@ def prune_fields(doc: Any, kept: set[int]) -> set[int]:
             nodes.add(x)
         return bool(left)
 
-    kind, fields = doc.xref_get_key(acro, "Fields")
+    kind, fields = get_key(doc, acro, "Fields")
     if kind == "array":
         doc.xref_set_key(acro, "Fields", dump([r for r in parse(fields) if isinstance(r, Ref) and leads(r[0])]))
     return nodes
@@ -275,6 +327,11 @@ __all__ = [
     "acroform",
     "drop_keys",
     "drop_links",
+    "exists",
+    "get_key",
+    "is_stream",
+    "stream_of",
+    "read_object",
     "dump",
     "parse",
     "prune_fields",
