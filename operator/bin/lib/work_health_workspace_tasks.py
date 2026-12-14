@@ -41,6 +41,7 @@ from bin.lib import work_health as wh
 from bin.lib import work_health_workspace_disk as disk
 
 KIND = "hand_work_waiting"
+RANK = 23
 PENDING_AFTER = timedelta(hours=2)
 TAKEN_AFTER = timedelta(hours=8)
 #: One line per task file: ``TASK <mtime epoch> <out|-> <file name>``. Names and times only.
@@ -126,7 +127,9 @@ def task_items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> li
                 f"Attach to that workspace (ops {ws['slug']}) and read the task's window: carry it on, or write its "
                 "outcome to the outbox file of the same name once it is answered."
             )
-        out.append(wh.item(ws["seat"], KIND, f"{ws['app']}:{name}", since, what, todo))
+        waiting = wh.item(ws["seat"], KIND, f"{ws['app']}:{name}", since, what, todo)
+        waiting.rank = RANK  # beside a held job: work nobody is doing
+        out.append(waiting)
     return out
 
 

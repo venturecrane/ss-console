@@ -160,6 +160,7 @@ _COULD_NOT = "Handed to the firm's workspace ({reason}), which could not finish 
 #: never started is a MISS, flagged as its own new line so a stuck hand-over never sits under "nothing to do".
 NOT_STARTED_AFTER = timedelta(minutes=60)
 KIND_NOT_STARTED = "handover_not_started"
+RANK_NOT_STARTED = 21
 _NOT_STARTED = (
     "MISS: handed to the firm's workspace ({reason}) at {at} and not started there {late} minutes later, so "
     "nothing is working on it: "
@@ -297,7 +298,7 @@ def _line(seat: str, owed_id: str, ts: datetime, md: dict, now: Optional[datetim
         and "claimed_at" in md
     ):
         fill["late"] = int(late.total_seconds() // 60)
-        return item(
+        miss = item(
             seat,
             KIND_NOT_STARTED,
             f"owed:{owed_id}:not_started",
@@ -306,6 +307,8 @@ def _line(seat: str, owed_id: str, ts: datetime, md: dict, now: Optional[datetim
             _NOT_STARTED_TODO.format(**fill),
             job=owed_id,
         )
+        miss.rank = RANK_NOT_STARTED  # beside a stuck job, ahead of the owed work it stands for
+        return miss
     if reason and taker == "workspace":
         what, todo = _WITH_WORKSPACE + what, _WORKSPACE_TODO
     elif reason:
