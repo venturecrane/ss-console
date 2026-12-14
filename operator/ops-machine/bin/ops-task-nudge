@@ -1,7 +1,8 @@
 #!/bin/bash
 # ops-task-nudge (cron, every 5 min, client workspaces only): a handed-off task's
 # Claude session that has stopped at its prompt before writing its outcome is
-# told to carry on.
+# told to carry on, when it runs on the client's key; on a plan account it is
+# reported as stalled and nothing is typed.
 #
 # Why: a message typed into a task session (`ops-handoff <client> --say`) is a
 # new turn. The session answers it, ends the turn and waits at its prompt, with
@@ -25,6 +26,14 @@
 #   * the bottom of its screen is not a permission question ("Do you want to
 #     ...") or a usage-limit message: typing there would answer the question
 #     (Enter picks its first option) or fight ops-claude-failover.
+#
+# NEVER INTO A PLAN ACCOUNT (2026-12-13). This runs from cron, and a prompt code
+# submits may not run on the Captain's plan (bin/claude, the top). The claude shim
+# writes ~/state/claude-panes/pane-<n> for a session on an account and none for one
+# on the client's key. So a pane with a live file (its pid runs) naming anything
+# but client-key, or one whose pid or account cannot be read, is never typed into:
+# it goes straight to the stall report below. With no file, or one left by a shim
+# that has died, the session is on the client's key and is nudged.
 #
 # The nudge is typed the way --say types: one short line with an id, Enter, then
 # the id is looked for on the screen with whitespace stripped. Limits: one nudge
@@ -86,9 +95,20 @@ type_nudge() {
   echo "not read back"
 }
 
-panes=$(tmux list-panes -s -t main -F "#{pane_pid} #{window_index} #{window_activity}" 2>/dev/null) || exit 0
+# may_type <pane id>: whether code may type into this pane's session (the top).
+may_type() {
+  [[ "$1" =~ ^%[0-9]+$ ]] || return 1
+  local f="$HOME/state/claude-panes/pane-${1#%}" pid
+  [ -e "$f" ] || return 0
+  pid=$(sed -n 's/^pid=//p' "$f" 2>/dev/null)
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  kill -0 "$pid" 2>/dev/null || return 0
+  [ "$(sed -n 's/^account=//p' "$f" 2>/dev/null)" = client-key ]
+}
 
-while read -r ppid win activity; do
+panes=$(tmux list-panes -s -t main -F "#{pane_pid} #{window_index} #{window_activity} #{pane_id}" 2>/dev/null) || exit 0
+
+while read -r ppid win activity pane; do
   [[ "$ppid" =~ ^[0-9]+$ ]] && [[ "$activity" =~ ^[0-9]+$ ]] || continue
   task=$(ls "$HOME"/inbox/task-*-"$ppid".md 2>/dev/null | head -1)
   [ -n "$task" ] || continue
@@ -108,10 +128,12 @@ while read -r ppid win activity; do
   fi
   sent=$(grep -c '^[0-9]' "$S/$key" 2>/dev/null); sent=${sent:-0}
   last=$(tail -n 1 "$S/$key" 2>/dev/null); [[ "$last" =~ ^[0-9]+$ ]] || last=0
-  if [ $((now - last)) -lt $((GAP_MIN * 60)) ]; then continue; fi
-  if [ "$sent" -ge "$MAX" ]; then
+  plan=''
+  may_type "$pane" || plan=' (on a plan account, or its account could not be read: never typed into)'
+  if [ -z "$plan" ] && [ $((now - last)) -lt $((GAP_MIN * 60)) ]; then continue; fi
+  if [ -n "$plan" ] || [ "$sent" -ge "$MAX" ]; then
     [ -f "$S/$key.stalled" ] && continue
-    line="$(date -u +%FT%TZ) task session stalled: $session ($key) idle ${idle}m at its prompt with no outcome after $sent nudges"
+    line="$(date -u +%FT%TZ) task session stalled: $session ($key) idle ${idle}m at its prompt with no outcome after $sent nudges$plan"
     echo "$line" >> "$HOME/state/task-stalls"
     log "$line"
     : > "$S/$key.stalled"

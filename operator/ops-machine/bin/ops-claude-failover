@@ -11,7 +11,8 @@
 #   * The claude shim registers every interactive session it runs inside tmux
 #     in ~/state/claude-panes/pane-<n>: its own pid, the tmux pane, the account,
 #     the session id and the Machine's account order. Only sessions on an
-#     account token are registered; with no token this script finds nothing.
+#     account token are registered (on a client workspace: hand work only);
+#     with no token this script finds nothing.
 #   * Each run reads the bottom of each registered pane. Claude's limit message
 #     is "You've hit your <session|weekly|Opus|...> limit · resets <when>"
 #     (Claude Code docs, errors page, 2026-11-08). Spend, budget and fast-mode
@@ -114,7 +115,7 @@ for f in "$P"/pane-*; do
   # list when it restarts the session. Cron may lack the tokens the session's
   # environment had (smd-ops), so an empty answer keeps the registered list.
   registered="$accounts"
-  now_accounts=$(OPS_CLAUDE_LIST_ACCOUNTS=1 "$here/claude" 2>/dev/null)
+  now_accounts=$(OPS_CLAUDE_LIST_ACCOUNTS=hand-work "$here/claude" 2>/dev/null)
   case " $now_accounts " in *" "[A-Z]" "*) accounts="$now_accounts" ;; esac
   # shellcheck disable=SC2086
   next=$("$acct" pick $accounts); rc=$?
