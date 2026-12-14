@@ -343,6 +343,27 @@ def pull_facts(*dirs: Path) -> dict[str, int]:
     return {"files_tried": rows, "files_ok": ok, "files_failed": rows - ok, "mint_failed": mint, "bytes": size}
 
 
+def seat_call_facts(work: Path) -> dict[str, Any]:
+    """A failed build's pull's seat calls (seat_calls ``SEAT_CALLS``): how many by op and ending, the HTTP statuses
+    and error classes Smokeball gave across them, the slowest HTTP call and the slowest seat call. Codes and counts."""
+    rows = []
+    for log in work.rglob("seat-calls.jsonl") if work.is_dir() else []:
+        for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                continue
+    if not rows:
+        return {}
+    ends: Counter[str] = Counter(f"{r.get('op')}:{r.get('end')}" for r in rows)
+    codes: Counter[str] = Counter()
+    for r in rows:
+        codes.update({str(k): int(v) for k, v in (r.get("http_codes") or {}).items()})
+    slowest_http = max((float(h.get("s") or 0) for r in rows for h in r.get("http") or []), default=0.0)
+    return {"calls": dict(ends), "http_codes": dict(codes), "slowest_http_s": slowest_http,
+            "slowest_call_s": max(float(r.get("s") or 0) for r in rows)}  # fmt: skip
+
+
 def build_facts(got: dict[str, Any], work: Path, snap: Path | None = None) -> dict[str, Any]:
     """What a failed build measured, before its scratch goes: each seat op's calls and seconds (an open one with how
     long it had run, ``open_s``), and how far a matter pull got, read where it wrote: its scratch, and the matter's
@@ -354,6 +375,9 @@ def build_facts(got: dict[str, Any], work: Path, snap: Path | None = None) -> di
     if snap is not None and (snap / PULL_CACHES).is_file():
         caches = [Path(line) for line in (snap / PULL_CACHES).read_text(encoding="utf-8").split("\n") if line]
     facts: dict[str, Any] = {"seat_ops": got.get("seat_ops") or seat_ops(work)}
+    calls = seat_call_facts(work)
+    if calls:
+        facts["seat_calls"] = calls
     pulled = pull_facts(work, *caches)
     return {**facts, "pull": pulled} if pulled else facts
 
@@ -416,6 +440,7 @@ def replayed(replay_one: Replay, s: Any, where: Path, seat: Any, timeout_s: floa
                 return {"outcome": "not_replayable", "code": f"snapshot_{code}", "seat_ops": facts.get("seat_ops") or {},
                         "snapshot": {"key": key[:12], "state": "build_failed", "bytes_built": sum(spent),
                                      "build_timeout_s": cfg.build_timeout_s,
+                                     **({"seat_calls": facts["seat_calls"]} if "seat_calls" in facts else {}),
                                      **({"pull": facts["pull"]} if "pull" in facts else {})}}  # fmt: skip
             built = True
         touch(final)  # the cache's recency: the least recently used is evicted first

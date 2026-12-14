@@ -60,3 +60,20 @@ def test_a_start_line_without_a_date_still_reads_open(tmp_path: Path) -> None:
     ops = readiness_bound.seat_ops(tmp_path)
     assert ops["pull_matter"]["open"] == 1 and "open_s" not in ops["pull_matter"]
     assert readiness_snapshot.pull_facts(tmp_path) == {}
+
+
+def test_a_failed_builds_seat_calls_are_summed_codes_only(tmp_path: Path) -> None:
+    """The pull's seat calls, noted beside the matter it lays out (jobs/seat.py ``note_call``): by op and ending, the
+    statuses Smokeball gave, the slowest HTTP call and the slowest seat call."""
+    log = tmp_path / "home" / "01JX" / "inputs" / "seat-calls.jsonl"
+    log.parent.mkdir(parents=True)
+    rows = [
+        {"op": "list", "s": 2.1, "end": "ok", "http_codes": {"200": 2}, "http": [{"c": "200", "s": 0.9}]},
+        {"op": "mint", "s": 270.0, "end": "timeout_seat", "http_codes": {"200": 1, "429": 5},
+         "http": [{"c": "429", "s": 0.3}, {"c": "200", "s": 41.5}]},
+    ]  # fmt: skip
+    log.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    got = readiness_snapshot.seat_call_facts(tmp_path)
+    assert got == {"calls": {"list:ok": 1, "mint:timeout_seat": 1}, "http_codes": {"200": 3, "429": 5},
+                   "slowest_http_s": 41.5, "slowest_call_s": 270.0}  # fmt: skip
+    assert readiness_snapshot.build_facts({}, tmp_path)["seat_calls"] == got

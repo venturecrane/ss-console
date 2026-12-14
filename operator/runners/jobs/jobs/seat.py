@@ -252,6 +252,24 @@ def items(r):
     return r if isinstance(r, list) else []
 mode, mid = sys.argv[1], sys.argv[2]
 c = build_client_from_env()
+_t0 = time.monotonic()
+_http = c._http.request
+def _timed(method, url, *a, **k):
+    # each HTTP call to Smokeball as it ends, flushed at once so a call the seat's bound cuts still left its lines:
+    # its kind (auth or api), its status or its error's class, its seconds and when it began; never a url or a name
+    began = time.monotonic()
+    kind, code = ("auth" if "/oauth2/" in str(url) else "api"), "raised"
+    try:
+        r = _http(method, url, *a, **k)
+        code = r.status_code
+    except Exception as exc:
+        code = type(exc).__name__
+        raise
+    finally:
+        print("@@T@@" + json.dumps({"k": kind, "c": str(code),
+              "s": round(time.monotonic() - began, 2), "at": round(began - _t0, 2)}), flush=True)
+    return r
+c._http.request = _timed
 if mode == "list":
     docs, off = [], 0
     while True:
@@ -293,6 +311,46 @@ SENTINEL = "@@SEAT@@"
 SEAT_PYTHON = "/opt/connectors/smokeball/.venv/bin/python3"
 
 
+#: How a timed HTTP line from the seat script starts (``_SEAT_SCRIPT``): before the payload's sentinel.
+TIMED = "@@T@@"
+#: The most HTTP lines one call's note keeps (its counts cover them all).
+HTTP_KEPT = 40
+
+
+def _text(raw: Any) -> str:
+    return raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw or "")
+
+
+def note_call(log: Path | None, op: str, seconds: float, end: str, out: str) -> None:
+    """One seat call as a codes-only line in ``log``: its op (list, folders or the link-mint), its seconds, how it ended
+    (``ok``, ``timeout_seat``, ``timeout_local``, ``no_payload``, ``raised``), and each HTTP call to Smokeball the
+    seat script made before it ended, as the script flushed them: kind, status or error class, seconds.
+
+    WHY (2026-12-14): the link-mint call sat silent past its 300 s bound on a seat that was up, and nothing said
+    whether Smokeball answered slowly, answered 429 and was waited out, or never answered. A failure to write the
+    note never fails the call."""
+    if log is None:
+        return
+    http = []
+    for line in out.splitlines():
+        if line.startswith(TIMED):
+            try:
+                http.append(json.loads(line[len(TIMED) :]))
+            except ValueError:
+                continue
+    codes: dict[str, int] = {}
+    for h in http:
+        codes[str(h.get("c"))] = codes.get(str(h.get("c")), 0) + 1
+    row = {"op": op if op in ("list", "folders", "mint") else "other", "s": round(seconds, 1), "end": end,
+           "http_codes": codes, "http": http[-HTTP_KEPT:]}  # fmt: skip
+    try:
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row) + "\n")
+    except OSError:
+        pass
+
+
 class SshSeat:
     def __init__(self, customer_slug: str, probe: str | None = None, timeout: int = 300) -> None:
         self.customer_slug = customer_slug
@@ -300,23 +358,36 @@ class SshSeat:
         if not self.probe or not Path(self.probe).is_file():
             raise SeatError(f"{SEAT_PROBE_ENV} must name operator/bin/seat-probe.sh for the ssh seat backend")
         self.timeout = timeout
+        #: Where each seat call is noted, codes only (``note_call``); None notes nothing.
+        self.calls_log: Path | None = None
 
     def _call(self, *argv: str) -> dict[str, Any]:
         b64 = base64.b64encode(_SEAT_SCRIPT.encode()).decode()
         argv_json = ",".join(json.dumps(a) for a in argv)
         code = f'import base64,sys;sys.argv=["seat",{argv_json}];exec(base64.b64decode("{b64}").decode())'
-        proc = subprocess.run(  # noqa: S603 - argv is the seat-probe script, the slug, and a base64-wrapped module snippet; no shell
-            [self.probe, self.customer_slug, SEAT_PYTHON, "-c", code],
-            capture_output=True,
-            text=True,
-            timeout=self.timeout,
-            env={**os.environ, **seat_bound.probe_env(self.timeout)},  # the seat stops it before we stop waiting
-            check=False,
-        )
-        seat_bound.raise_if_timed_out(proc, self.timeout)
-        if SENTINEL not in proc.stdout:
-            raise SeatError(f"seat call {argv[0]} returned no payload: {proc.stderr.strip()[-300:]}")
-        return json.loads(proc.stdout.split(SENTINEL, 1)[1])
+        began, end, out = time.monotonic(), "raised", ""
+        try:
+            proc = subprocess.run(  # noqa: S603 - argv is the seat-probe script, the slug, and a base64-wrapped module snippet; no shell
+                [self.probe, self.customer_slug, SEAT_PYTHON, "-c", code],
+                capture_output=True,
+                text=True,
+                timeout=self.timeout,
+                env={**os.environ, **seat_bound.probe_env(self.timeout)},  # the seat stops it before we stop waiting
+                check=False,
+            )
+            out, end = proc.stdout or "", "timeout_seat"
+            seat_bound.raise_if_timed_out(proc, self.timeout)
+            end = "no_payload"
+            if SENTINEL not in proc.stdout:
+                raise SeatError(f"seat call {argv[0]} returned no payload: {proc.stderr.strip()[-300:]}")
+            end = "ok"
+            return json.loads(proc.stdout.split(SENTINEL, 1)[1])
+        except subprocess.TimeoutExpired as exc:
+            if end == "raised":  # our own wait ran out before the seat's bound answered
+                end, out = "timeout_local", _text(exc.stdout)
+            raise
+        finally:
+            note_call(self.calls_log, argv[0], time.monotonic() - began, end, out)
 
     def list_files(self, matter_id: str) -> list[dict[str, Any]]:
         raw = self._call("list", matter_id)["documents"]
