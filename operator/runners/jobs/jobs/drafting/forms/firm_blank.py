@@ -113,6 +113,28 @@ def clear(copy: bytes) -> bytes:
 
 #: A mark in a margin sits at least this far outside the court's own printed text.
 MARGIN_CLEAR_PT = 1.0
+#: A flattened court caption sits within this many points of the court's own place, on every edge.
+CAPTION_PLACE_PT = 2.0
+#: A caption's redaction is inset this far, so it never reaches a court line it touches.
+CAPTION_INSET_PT = 0.5
+
+
+def _flattened_captions(page: Any, captions: tuple[tuple[str, tuple[float, ...]], ...]) -> list[Any]:
+    """The rectangles, inset, of the page's text lines that are the court's own
+    widget captions flattened into the page: the same text as a caption the
+    court's blank draws through a widget, at that caption's place. Acrobat
+    saves a copy so: the court link at the foot of page 1 becomes page text
+    (2026-12-14, the firm's 16 acrobat copies). ``page`` is upright with its
+    widgets removed."""
+    import pymupdf
+
+    out = []
+    for t, b in matter_pdf.text_lines(page):
+        r = pymupdf.Rect(b)
+        text = " ".join(t.split())
+        if any(text == ct and all(abs(a - c) <= CAPTION_PLACE_PT for a, c in zip(r, cr)) for ct, cr in captions):
+            out.append(r + (CAPTION_INSET_PT, CAPTION_INSET_PT, -CAPTION_INSET_PT, -CAPTION_INSET_PT))
+    return out
 
 
 def _margin_marks(page: Any, court: tuple[tuple[float, ...], ...], fields: list[Any]) -> list[Any]:
@@ -159,7 +181,12 @@ def remove_margin_marks(blank: bytes, cat: Catalogue) -> bytes:
     from the blank and from every set filled on it. The printed check then
     runs on the cleaned pages and must match the court's form exactly: a mark
     that is not in a band, touches a field or the court's text, or cannot be
-    removed cleanly, leaves the copy refused. Unchanged bytes when there is none."""
+    removed cleanly, leaves the copy refused. Unchanged bytes when there is none.
+
+    The court's own button captions flattened into the page (``page_widget_lines``:
+    the same text at the same place) are removed the same way, anywhere on the
+    page: they are the court's, drawn by a widget on its blank and burned into
+    the page by Acrobat; the derived blank carries no button and so no caption."""
     import pymupdf
 
     if len(cat.page_band_lines) != cat.pages:
@@ -171,8 +198,9 @@ def remove_margin_marks(blank: bytes, cat: Catalogue) -> bytes:
     upright = form_fill.upright(blank)
     with form_fill.open_pdf(upright) as doc, form_fill.open_pdf(form_fill.printed_only(upright)) as printed:
         found = False
-        for page, seen, court in zip(doc, printed, cat.page_band_lines):
-            marks = _margin_marks(seen, court, [w.rect for w in page.widgets()])
+        captions = cat.page_widget_lines if len(cat.page_widget_lines) == cat.pages else ((),) * cat.pages
+        for page, seen, court, own in zip(doc, printed, cat.page_band_lines, captions):
+            marks = _margin_marks(seen, court, [w.rect for w in page.widgets()]) + _flattened_captions(seen, own)
             for r in marks:
                 page.add_redact_annot(r, fill=False)
             if marks:

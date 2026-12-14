@@ -75,6 +75,15 @@ def printed_text_sha256(data: bytes) -> list[str]:
     return printed(data)
 
 
+def widget_lines(data: bytes) -> list[list[list[Any]]]:
+    """Each page's lines the court's blank draws through its widgets (its
+    buttons' captions): a copy that prints one of them flattened, in its place,
+    has it removed (``firm_blank.remove_margin_marks``)."""
+    from jobs.drafting.forms.form_fill import widget_lines as lines
+
+    return lines(data)
+
+
 def printed_band_lines(data: bytes) -> list[list[list[float]]]:
     """Each page's printed lines that reach into its top or bottom band
     (``firm_blank.remove_margin_marks`` never touches one)."""
@@ -467,6 +476,7 @@ def build(pdf: Path = SOURCE, *, boxes_only: bool = False, output: Path = OUTPUT
             "pages": doc.page_count,
             "page_text_sha256": printed_text_sha256(data),
             "page_band_lines": printed_band_lines(data),
+            "page_widget_lines": widget_lines(data),
             "page_images": page_images(data),
         },
         "page_size": [round(doc[0].rect.width, 1), round(doc[0].rect.height, 1)],
