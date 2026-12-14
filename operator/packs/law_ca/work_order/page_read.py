@@ -9,6 +9,8 @@ pays only for what they leave:
 * which pages (``wanted``): only pages of the chosen pleadings (papers.py ``CLASSES``: the complaint and its
   amendments, Doe amendments, dismissals, cross-complaints), the complaint first, and in each file only the
   first ``HEAD`` pages and the last (the caption, the filing stamp, the parties' paragraphs, the signature).
+  A dismissal's first page with a layer but no filed mark is among them: its stamp may be only an image
+  (doc_pages ``thin_pages``, records_contract.order_rules ``unstamped_dismissal``).
   A page is read only when it has no usable text layer (``no_layer`` from the doorway: none, or one too thin
   to be its words, records_contract.order_rules ``layer_thin``) and no store filled it (``filled``).
 * how much: at most ``MAX_PAGES`` a job, in one run, ``CEILING_MICROS`` at most, on the order step's model.

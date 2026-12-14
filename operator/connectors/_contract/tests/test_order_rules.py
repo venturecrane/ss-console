@@ -23,15 +23,17 @@ NAMES = ["DANA ROE", "ROE HAULING, INC.", "LEE PARK"]
 @pytest.mark.parametrize(
     "name",
     ["DOES 1 through 50, inclusive", "ROE 3", "MOES 1-10", "and DOES 1 to 25", "DOES I through X, inclusive, Defendants.",
-     "Roes 1 thru 20", "DOE 7"],
+     "Roes 1 thru 20", "DOE 7", "DOES ONE through FIFTY, inclusive", "DOE 1 through DOE 50", "ROES I-X"],
 )  # fmt: skip
 def test_a_doe_designation_reads_as_a_doe(name: str) -> None:
     assert r.doe(name)
 
 
 @pytest.mark.parametrize(
-    "name", ["JANE DOE", "DOE, JANE", "John Doe", "DOE 1 (now known as ACME TOWING)", "Doe", "MOE HOLDINGS LLC", "ROE"]
-)
+    "name",
+    ["JANE DOE", "DOE, JANE", "John Doe", "DOE 1 (now known as ACME TOWING)", "Doe", "MOE HOLDINGS LLC", "ROE",
+     "ROE, C.", "DOE, VIC", "MOE, LI", "MOE LI"],
+)  # fmt: skip
 def test_a_person_named_doe_and_a_doe_amendments_true_name_are_parties(name: str) -> None:
     assert not r.doe(name)
 
@@ -127,25 +129,100 @@ DISMISSAL_PAGES = {
 }
 
 
-def test_a_dismissal_without_a_filed_mark_is_unfiled() -> None:
+def test_a_dismissal_without_a_filed_mark_is_unknown_never_unfiled() -> None:
     filed = {"file_id": "d1", "page": 1, "quote": "Dismissal of LEE PARK only", "filed_quote": "ENDORSED FILED"}
     assert r.dismissal(filed, DISMISSAL_PAGES, "LEE PARK") == r.DISMISSED
+    # The stamp code finds on the page itself counts though the read quoted none.
+    assert r.dismissal({**filed, "filed_quote": None}, DISMISSAL_PAGES, "LEE PARK") == r.DISMISSED
     unmarked = {"file_id": "d2", "page": 1, "quote": "Dismissal of LEE PARK only", "filed_quote": "Signed by counsel"}
-    assert r.dismissal(unmarked, DISMISSAL_PAGES, "LEE PARK") == r.UNFILED
-    no_quote = {"file_id": "d2", "page": 1, "quote": "Dismissal of LEE PARK only"}
-    assert r.dismissal(no_quote, DISMISSAL_PAGES, "LEE PARK") == r.UNFILED
+    assert r.dismissal(unmarked, DISMISSAL_PAGES, "LEE PARK") == r.FILED_UNKNOWN
     # A filed mark the file does not hold is no mark.
-    invented = {**unmarked, "filed_quote": "ENDORSED FILED"}
-    assert r.dismissal(invented, DISMISSAL_PAGES, "LEE PARK") == r.UNFILED
-    # An email shows a dismissal signed, never one filed, whatever it quotes.
+    assert r.dismissal({**unmarked, "filed_quote": "ENDORSED FILED"}, DISMISSAL_PAGES, "LEE PARK") == r.FILED_UNKNOWN
+    # An email saying signed and will be filed is unfiled: positive evidence.
     email = {"file_id": "e1", "page": 1, "quote": "signed the dismissal of Lee Park", "filed_quote": "file it"}
     assert r.dismissal(email, DISMISSAL_PAGES, "LEE PARK", email_ids=["e1"]) == r.UNFILED
-    # A conditional dismissal on a filed paper is at most unfiled.
-    cond = {"file_id": "d3", "page": 1, "quote": "LEE PARK will be dismissed if he signs",
-            "filed_quote": "ELECTRONICALLY FILED"}  # fmt: skip
-    assert r.dismissal(cond, DISMISSAL_PAGES, "LEE PARK") == r.UNFILED
     # A dismissal of another party shows none of this one.
     assert r.dismissal(filed, DISMISSAL_PAGES, "DANA ROE") is None
+
+
+#: A request for dismissal the court filed, its stamp and the clerk's date only an image: the form's printed
+#: words alone are in the text layer (the clerk's "Dismissal entered as requested on (date):" line blank).
+CIV110 = (
+    "REQUEST FOR DISMISSAL\nPLAINTIFF: OMEGA EXAMPLE DEFENDANT: DANA ROE, et al.\n1. TO THE CLERK: Please dismiss "
+    "this action as follows: (6) Other (specify): as to defendant LEE PARK only.\n(To be completed by clerk) 5. "
+    "Dismissal entered as requested on (date): 6. Dismissal entered on (date): as to only (name):"
+)
+ASKED = "Please dismiss this action as follows: (6) Other (specify): as to defendant LEE PARK only"
+
+
+def test_an_image_stamped_request_for_dismissal_is_unknown_and_the_blank_clerk_line_is_no_mark() -> None:
+    pages = {"d": [CIV110]}
+    cite = {"file_id": "d", "page": 1, "quote": ASKED}
+    assert r.dismissal(cite, pages, "LEE PARK") == r.FILED_UNKNOWN
+    blank_line = {**cite, "filed_quote": "Dismissal entered as requested on"}
+    assert r.dismissal(blank_line, pages, "LEE PARK") == r.FILED_UNKNOWN
+    # The clerk's line with its date filled in is a mark; so is a stamp a page read added (a variation).
+    dated = {"d": [CIV110.replace("as requested on (date):", "as requested on (date): 10/02/2026")]}
+    assert r.dismissal(blank_line, dated, "LEE PARK") == r.DISMISSED
+    read = {"d": [CIV110 + "\nENDORSED FILED Superior Court of California 10/02/2026"]}
+    assert r.dismissal(cite, read, "LEE PARK") == r.DISMISSED
+    assert "{name}" in r.FILED_UNKNOWN_NOTE and "could not be confirmed" in r.FILED_UNKNOWN_NOTE
+    assert r.NOTES[r.FILED_UNKNOWN] == r.FILED_UNKNOWN_NOTE and r.NOTES[r.UNFILED] == r.UNFILED_NOTE
+
+
+def test_a_filed_mark_or_a_court_order_dismisses_whatever_the_wording() -> None:
+    order_page = ("ORDER\nAfter hearing on defendant's motion, the Court ORDERS that the action against LEE PARK is "
+                  "dismissed with prejudice.")  # fmt: skip
+    quote = "After hearing on defendant's motion, the Court ORDERS that the action against LEE PARK is dismissed"
+    assert r.dismissal({"file_id": "o", "page": 1, "quote": quote}, {"o": [order_page]}, "LEE PARK") == r.DISMISSED
+    shall = ("FILED Superior Court of California, County of Example 11/05/2026. STIPULATION AND ORDER. IT IS HEREBY "
+             "ORDERED that defendant LEE PARK shall be dismissed from this action with prejudice. Each party shall "
+             "bear its own costs.")  # fmt: skip
+    cite = {"file_id": "f", "page": 1, "filed_quote": "FILED Superior Court of California, County of Example",
+            "quote": "IT IS HEREBY ORDERED that defendant LEE PARK shall be dismissed from this action with prejudice."}  # fmt: skip
+    assert r.dismissal(cite, {"f": [shall]}, "LEE PARK") == r.DISMISSED
+    after = "FILED Superior Court 11/05/2026. REQUEST FOR DISMISSAL. Plaintiff dismisses defendant LEE PARK with prejudice after settlement."
+    cite2 = {"file_id": "f", "page": 1, "quote": "Plaintiff dismisses defendant LEE PARK with prejudice after settlement.",
+             "filed_quote": "FILED Superior Court"}  # fmt: skip
+    assert r.dismissal(cite2, {"f": [after]}, "LEE PARK") == r.DISMISSED
+    # A filed stipulation's promise is a dismissal made too: the filed mark comes first.
+    cond = {
+        "file_id": "d3",
+        "page": 1,
+        "quote": "LEE PARK will be dismissed if he signs",
+        "filed_quote": "ELECTRONICALLY FILED",
+    }
+    assert r.dismissal(cond, DISMISSAL_PAGES, "LEE PARK") == r.DISMISSED
+    # With no filed mark, a conditional dismissal is unfiled: positive evidence of an act yet to come.
+    draft = {"x": ["STIPULATION (unsigned draft)\nLEE PARK will be dismissed once the release is signed."]}
+    cite3 = {"file_id": "x", "page": 1, "quote": "LEE PARK will be dismissed once the release is signed"}
+    assert r.dismissal(cite3, draft, "LEE PARK") == r.UNFILED
+
+
+def test_an_email_is_read_for_what_it_says_was_filed() -> None:
+    pages = {
+        "a": ["Email: Re: Quill\n\nAttached is the conformed dismissal of Lee Park, filed today."],
+        "b": ["Email: Re: Quill\n\nThe dismissal of Lee Park has not been filed yet; we expect to do so Monday."],
+        "c": ["Email: Re: Quill\n\nHere is the dismissal of Lee Park for your records."],
+        "d": ["Email: Re: Quill\n\nThe request for dismissal of LEE PARK was filed on 11/02/2026."],
+    }
+    emails = list(pages)
+    assert (
+        r.dismissal({"file_id": "a", "page": 1, "quote": "conformed dismissal of Lee Park"}, pages, "LEE PARK", emails)
+        == r.DISMISSED
+    )
+    assert (
+        r.dismissal({"file_id": "b", "page": 1, "quote": "The dismissal of Lee Park"}, pages, "LEE PARK", emails)
+        == r.UNFILED
+    )
+    assert (
+        r.dismissal({"file_id": "c", "page": 1, "quote": "the dismissal of Lee Park"}, pages, "LEE PARK", emails)
+        == r.FILED_UNKNOWN
+    )
+    assert (
+        r.dismissal({"file_id": "d", "page": 1, "quote": "dismissal of LEE PARK"}, pages, "LEE PARK", emails)
+        == r.DISMISSED
+    )
 
 
 def test_unfiled_leaves_out_on_a_general_ask_and_plans_on_a_named_one() -> None:
