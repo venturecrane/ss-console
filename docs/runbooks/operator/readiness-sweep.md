@@ -48,6 +48,8 @@ per-kind pick (to prove a fix on the very requests that ended one way in an earl
 else on the line is refused. An id no source found is named in the report's `jobs_not_found`. `--worker stub` is
 accepted and is the only worker there is.
 
+**Exact requests** (`--requests hash1,hash2,...`): the first 64 characters of a request card's key (D1 `operator_request_cards.card_key`, sha256 of the request email's vendor message id). The seat's request index ties that id to the internet message id every ledger row names as its request (`request_ref`), read only (`request_jobs`); each hash's latest delivered job, any attempt, is replayed. A hash the records do not tie to a delivered job is named in `requests_not_found` with why (`not_in_request_index`, `no_job_serves_it`, `no_delivered_job`), and the sweep does not pass with one. Hashes only.
+
 **Seat inputs are laid out once** (`readiness_snapshot.py`). Each replayed job's seat reads (its envelope or
 record, the matter's pull, the library, the voice, the matter's attorney, ...) are made once, by a build of its
 own, into a kept snapshot under `--snapshots-dir` (default `~/readiness/snapshots`, on the workspace, refused

@@ -4,7 +4,7 @@ workspace, and each kind's READY gates read. Nothing is filed, sent or paid for.
     python -m workrunner_adapters.readiness_sweep --firm <slug> [--kinds k1,k2] [--limit N] --out <dir>
         [--home ~/workrunner] [--cases ~/cases] [--logs ~/logs] [--repo ~/dev/ss-console] [--timeout-s N]
         [--snapshots-dir ~/readiness/snapshots] [--snapshot-timeout-s N] [--refresh-snapshots]
-        [--quick [--parallel 4]] [--jobs id1,id2]
+        [--quick [--parallel 4]] [--jobs id1,id2] [--requests hash1,hash2]
 
 Run it ON the firm's workspace (docs/runbooks/operator/readiness-sweep.md): the client's documents are read
 there and never leave it. For every kind in the firm's ``workrunner.enabled_kinds`` (ops-machine/
@@ -495,7 +495,9 @@ def kind_line(kind: str, k: dict[str, Any]) -> str:
 
 
 def passed(report: dict[str, Any]) -> bool:
-    return all(k["verdict"] == "reached_filing" for k in report["kinds"].values())
+    """Every swept kind reached filing, and every request and job asked for was found and replayed."""
+    asked_missing = report.get("requests_not_found") or report.get("jobs_not_found")
+    return not asked_missing and all(k["verdict"] == "reached_filing" for k in report["kinds"].values())
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -541,6 +543,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--parallel", type=int, default=4, help="with --quick: how many kinds run at once")
     ap.add_argument("--jobs", default=None,
                     help="comma-separated job ids: replay exactly these, from any source, no per-kind pick")  # fmt: skip
+    ap.add_argument("--requests", default=None,
+                    help="comma-separated request card hashes: replay each one's latest delivered job")  # fmt: skip
     ap.add_argument("--worker", choices=("stub",), default="stub", help="the replay's worker: the stub, always")
     ap.add_argument("--no-fallback-answers", dest="fallback_answers", action="store_false",
                     help="a step with no saved answer stops the replay (replay_no_saved_answer), as before")  # fmt: skip
@@ -594,6 +598,15 @@ def main(argv: list[str] | None = None, seat_of: Callable[[str, Path, Path], Any
     jobs = [j.strip() for j in a.jobs.split(",") if j.strip()] if a.jobs else None
     if jobs is not None and not all(JOB_ID.match(j) for j in jobs):
         raise SystemExit("--jobs takes job ids only")
+    unmapped: list[dict[str, str]] | None = None
+    if a.requests:
+        from workrunner_adapters.readiness_requests import HASH, jobs_for_requests
+
+        hashes = [h.strip().lower()[:64] for h in a.requests.split(",") if h.strip()]
+        if not all(HASH.match(h) for h in hashes):
+            raise SystemExit("--requests takes request card hashes only")
+        mapped, unmapped = jobs_for_requests(seat, hashes)
+        jobs = [str(j) for j in dict.fromkeys([*(jobs or []), *mapped])]
     if a.quick and jobs is None:
         from workrunner_adapters.readiness_quick import run_quick
 
@@ -602,6 +615,9 @@ def main(argv: list[str] | None = None, seat_of: Callable[[str, Path, Path], Any
     else:
         report = run(w, seat, out, kinds=kinds, limit=a.limit, timeout_s=a.timeout_s, total_wall_s=a.total_wall_s,
                      snaps=snaps, fallback=a.fallback_answers, jobs=jobs)  # fmt: skip
+    if unmapped is not None:  # a request the seat's records do not tie to a delivered job: named, never a pass
+        report["requests_not_found"] = unmapped
+        write_report(out / "readiness.json", report)
     say(f"READINESS done ended={report['ended']} report={out / 'readiness.json'}")
     return 0 if passed(report) else 1
 
