@@ -204,6 +204,33 @@ for path in q["paths"]:
         cut = sub[0] if sub and sub[0] is not None else 1 << 62
         rows = [dict(r) for r in conn.execute("SELECT * FROM " + q["table"] + " WHERE matter_id = ? AND rowid < ? "
                                               "ORDER BY rowid", (rev["matter_id"], rev["rowid"]))]
+        # Each row as it stood at the cut: its last state audit row before it, never its state now. A delivery is
+        # the one that audit row recorded (its folder, its files' names, sizes and roles); the row's report is
+        # kept only where its files are those, else rebuilt from the audit row alone.
+        states = {t: s for s, t in q["states"].items()}
+        now_only = []
+        for r in rows:
+            last = conn.execute(
+                "SELECT action_type, metadata FROM audit_log WHERE action_type IN (" + ",".join("?" * len(states))
+                + ") AND json_extract(metadata,'$.job_id') = ? AND rowid < ? ORDER BY rowid DESC LIMIT 1",
+                (*states, r["id"], cut)).fetchone()
+            if last is None:
+                now_only.append(r["id"])
+                continue
+            meta = json.loads(last["metadata"] or "{}")
+            r["state"] = states[last["action_type"]]
+            if r["state"] != "delivered":
+                r["delivery_json"], r["folder_id"] = None, r.get("folder_id") if r["state"] == "held" else None
+                continue
+            r["folder_id"] = meta.get("folder_id") or r.get("folder_id")
+            then = [{"name": f.get("name"), "size": f.get("size"), "role": f.get("role")} for f in meta.get("files") or []]
+            try:
+                kept = json.loads(r.get("delivery_json") or "{}") or {}
+            except ValueError:
+                kept = {}
+            same = [{"name": f.get("name"), "size": f.get("size"), "role": f.get("role")} for f in kept.get("files") or []]
+            if not then or same != then:
+                r["delivery_json"] = json.dumps({"files": then}) if then else None
         proofs = []
         for r in rows:
             proofs += [dict(p) for p in conn.execute(
@@ -211,7 +238,7 @@ for path in q["paths"]:
                 "ORDER BY rowid", (q["proven"], r["id"], cut))]
     except sqlite3.Error:
         continue
-    got = {"rows": rows, "proofs": sorted(proofs, key=lambda p: p["_order"])}
+    got = {"rows": rows, "proofs": sorted(proofs, key=lambda p: p["_order"]), "state_as_of_now": now_only}
     break
 if got is not None:
     refs = sorted({str(r.get("request_ref") or "") for r in got["rows"]} | {q["ref"]} - {""})
@@ -314,6 +341,7 @@ class KeptOps:
         layout: dict[str, str] = self.layout  # type: ignore[attr-defined]
         q = {"paths": self._audit_paths(), "table": DraftingLedger.JOBS, "job": job, "ref": ref,
              "submitted": AUDIT_TYPES["submitted"], "proven": PROVEN_TYPE, "requests": layout["REQUESTS_DB"],
+             "states": dict(AUDIT_TYPES),
              "lane_dir": layout["JOBS_RUN"], "lane_names": [lane_takers.AUTHORED_NAME, lane_takers.RUNTIME_NAME]}  # fmt: skip
         return self._script(SNAPSHOT_SCRIPT, json.dumps(q), what="revise snapshot")
 

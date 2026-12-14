@@ -131,10 +131,11 @@ def base_facts_of(root: Path, out: Path, seat: Any, kind: str, library: str) -> 
     it is there, its Word files, and whether the short-form check picks one. Codes and counts only."""
     from workrunner_adapters.readiness_entries import base_dir_of, base_facts, todays_library
 
-    today = out / "firm_base" if library == "today" else None
+    today = out / "firm_base" if library in ("today", "snapshot") else None
     if today is None and todays_library(seat, kind, out / "today-library") == "today":
         today = out / "today-library" / "firm_base"
-    return {"saved": base_facts(base_dir_of(root)), "today": base_facts(today) if today else "unread"}
+    got = {"saved": base_facts(base_dir_of(root)), "today": base_facts(today) if today else "unread"}
+    return {**got, "read_from": "snapshot"} if getattr(seat, "mode", "") == "serve" else got
 
 
 def _finish(line: dict[str, Any], answers: Answers, questions: list[dict[str, Any]] | None = None) -> dict[str, Any]:
@@ -224,6 +225,8 @@ def replay(
         line |= {"crash": {"exception": type(exc).__name__, "first_frame": first_frame(exc)}}
     if door.rebuilt:
         line["envelope"] = door.rebuilt
+    if door.as_of:
+        line["as_of"] = dict(door.as_of)  # read as it stands now, having no history (readiness_revise_set AS_OF)
     if BASE_STOP in str(line.get("ending") or ""):
         from workrunner_adapters.readiness_entries import base_dir_of, base_facts
 
@@ -317,6 +320,8 @@ def replay_runner(
     # A home that kept no base (its folders cleaned, or laid out before the kind read one) is given the firm's
     # library as it is today, as a real sitting lays it out: never an empty base that stops the job for nothing.
     library = "saved" if entries.base_dir_of(root) is not None else entries.todays_library(seat, row.kind, out)
+    if library == "today" and getattr(seat, "mode", "") == "serve":
+        library = "snapshot"  # the seat's library as the snapshot kept it, not as it is today
     answers = Answers(None, strict=True, fallback=fallback)
     answers.dbs = [db]
     questions: list[dict[str, Any]] = []

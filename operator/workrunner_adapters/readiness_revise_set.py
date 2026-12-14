@@ -121,15 +121,27 @@ def ledger_of(snap: dict[str, Any]) -> Any:
     return db
 
 
-def set_block(seat: Any, job: str, rec: dict[str, Any], ask: str, scratch: Path) -> dict[str, Any]:
+#: What the rebuild reads as it stands now, having no history: the seat's lane files and the request index's
+#: threads. Recorded on every rebuilt row (``as_of``), so a verdict that turns on them is visibly marked.
+AS_OF = {"lanes_as_of": "now", "threads_as_of": "now"}
+
+
+def set_block(
+    seat: Any, job: str, rec: dict[str, Any], ask: str, scratch: Path, as_of: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """The ``revise`` block the broker's route builds for set revision ``job`` (``rec``: its ledger row, with the
-    job it revises), or ``SetNotRebuilt`` with the broker's own refusal code."""
+    job it revises), or ``SetNotRebuilt`` with the broker's own refusal code. ``as_of`` is filled with what was
+    read as of now: the lane files and threads always, and the jobs no state audit row dated (``state_as_of_now``)."""
     from workspace_broker.drafting_route import RouteRefused, route
     from workspace_broker.drafting_threads import ThreadUnknown
 
     snap = seat("revise_snapshot", {"job": job, "ref": str(rec.get("request_ref") or "")})
     if not snap.get("ok"):
         raise SetNotRebuilt("revise_snapshot_unread")
+    if as_of is not None:
+        as_of.update(AS_OF)
+        if snap.get("state_as_of_now"):
+            as_of["rows_state_as_of_now"] = len(snap["state_as_of_now"])
     threads: dict[str, str] = {str(k): str(v) for k, v in (snap.get("threads") or {}).items() if v}
 
     def thread_of(ref: str) -> str:

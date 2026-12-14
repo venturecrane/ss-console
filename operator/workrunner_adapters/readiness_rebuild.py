@@ -169,8 +169,11 @@ class RebuiltEnvelope:
         wants: list[str] | None = None, scratch: Path | None = None,
     ) -> None:  # fmt: skip
         self.inner, self.job_id, self.query, self.ask, self.revise = inner, job_id, query, ask, revise
-        #: Where a set revision's route lays the ledger it reads (the replay's own scratch).
-        self.scratch = scratch if scratch is not None else Path(tempfile.mkdtemp(prefix="readiness-revise-"))
+        #: Where a set revision's route lays the seat's lane files it reads: the replay's own scratch, else a
+        #: temporary folder made and removed around that one call (never one left behind).
+        self.scratch = scratch
+        #: What a set revision's rebuild read as it stands NOW, having no history (readiness_revise_set ``AS_OF``).
+        self.as_of: dict[str, Any] = {}
         self.lane, self.wants, self.rebuilt = lanes()[lane], list(wants or []), ""
 
     def __getattr__(self, name: str) -> Any:
@@ -206,7 +209,10 @@ class RebuiltEnvelope:
         if not prior:
             raise NotRebuilt("no_revise_block")
         try:
-            return set_block(self.inner, self.job_id, {**rec, "revise_of": prior}, ask, self.scratch)
+            if self.scratch is not None:
+                return set_block(self.inner, self.job_id, {**rec, "revise_of": prior}, ask, self.scratch, self.as_of)
+            with tempfile.TemporaryDirectory(prefix="readiness-revise-") as tmp:
+                return set_block(self.inner, self.job_id, {**rec, "revise_of": prior}, ask, Path(tmp), self.as_of)
         except SetNotRebuilt as why:
             raise NotRebuilt(str(why)) from None
 

@@ -161,7 +161,7 @@ def scratch_lane_data(home_root: Path, out: Path) -> Path:
 
 
 #: What a replay's line carries into its row beside its outcome: how it was laid out and its envelope found.
-CARRIED = ("relaid", "envelope", "library", "fallback_steps", "fallback_questions")
+CARRIED = ("relaid", "envelope", "library", "fallback_steps", "fallback_questions", "as_of")
 
 
 def replay_one(s: Saved, where: Path, seat: Any, timeout_s: float, lane_data: Path,
@@ -517,6 +517,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--snapshot-timeout-s", type=float, default=DEFAULT_BUILD_TIMEOUT_S,
                     help="one snapshot build's wall: the seat reads a replay no longer makes")  # fmt: skip
     ap.add_argument("--refresh-snapshots", action="store_true", help="rebuild every replayed job's snapshot now")
+    ap.add_argument("--snapshot-max-age-h", type=float, default=24.0, help="a snapshot older than this is rebuilt")
     ap.add_argument("--quick", action="store_true",
                     help="one replay per kind (its newest replayable request), several kinds at once")  # fmt: skip
     ap.add_argument("--parallel", type=int, default=4, help="with --quick: how many kinds run at once")
@@ -533,7 +534,7 @@ def snap_config(a: argparse.Namespace, repo: Path) -> SnapConfig:
     root = Path(a.snapshots_dir).expanduser()
     if root.resolve().is_relative_to(repo.resolve()) or root.resolve().is_relative_to(OPERATOR.parent.resolve()):
         raise SystemExit("--snapshots-dir is on the workspace, never under the repo")
-    return SnapConfig(root, a.snapshot_timeout_s, a.refresh_snapshots)
+    return SnapConfig(root, a.snapshot_timeout_s, a.refresh_snapshots, a.snapshot_max_age_h * 3600.0)
 
 
 def roots_of(a: argparse.Namespace) -> list[Root]:
