@@ -58,8 +58,9 @@ def test_kinds_run_n_at_once_the_report_is_rewritten_as_each_ends_and_a_crash_st
     assert report["mode"] == "quick" and report["complete"] is True
 
     spans = {k: json.loads((times / k).read_text()) for k in KINDS}
-    most = max(sum(1 for o in spans.values() if o["began"] < s["ended"] and s["began"] < o["ended"])
-               for s in spans.values())  # fmt: skip
+    # The most running at any one instant (at each start, those begun and not yet ended): a pairwise count
+    # would call A-B and B-C three at once though A had ended before C began.
+    most = max(sum(1 for o in spans.values() if o["began"] <= s["began"] < o["ended"]) for s in spans.values())
     assert most == 2, spans  # two at once, never more
     later = sorted(spans, key=lambda k: spans[k]["began"])[2:]
     assert all(spans[k]["saw_done"] for k in later), spans  # a slot opens only after a kind's result is written
