@@ -112,7 +112,7 @@ class Timed:
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         name = op if OP.match(op) else "unnamed"
-        self._line(f"start {name}")
+        self._line(f"start {name} {time.time():.0f}")  # dated: a call still open when cut says how long it ran
         began = time.monotonic()
         try:
             got = self.inner(op, args)
@@ -155,8 +155,23 @@ def seat_ops(scratch: Path) -> dict[str, dict[str, float]]:
                 mine["slowest"] = max(mine["slowest"], float(parts[2]))
     op = in_flight(scratch)
     if op:
-        out.setdefault(op, {"calls": 0, "seconds": 0.0, "slowest": 0.0})["open"] = 1
+        mine = out.setdefault(op, {"calls": 0, "seconds": 0.0, "slowest": 0.0})
+        mine["open"] = 1
+        since = _opened_at(scratch, op)
+        if since is not None:  # how long the open call had run when it was read: slow or stalled is read from this
+            mine["open_s"] = round(max(0.0, time.time() - since), 1)
     return out
+
+
+def _opened_at(scratch: Path, op: str) -> float | None:
+    """When the newest ``start`` of ``op`` was logged (its epoch seconds), when the line carries one."""
+    for line in reversed(_ops_lines(scratch)):
+        parts = line.split()
+        if len(parts) >= 3 and parts[0] == "start" and parts[1] == op:
+            with contextlib.suppress(ValueError):
+                return float(parts[2])
+            return None
+    return None
 
 
 #: The process groups of the replay children running now: killed when the sweep itself is stopped.
