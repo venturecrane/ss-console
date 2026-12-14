@@ -6,8 +6,10 @@ past its limit (readiness_bound ``Timed``, seat-ops.log, 2026-12-13). Now:
 
 * THE KEY (``key_of``): a hash of what decides a job's inputs: the job, its kind, source and lane, its runner
   job, its saved home and runner state as they stand (names, sizes and times, never their words), and the seat's
-  own marker for the job as the sweep already read it (its ledger row: ``Saved.seat_marker``). A snapshot is
-  rebuilt only when that key changes, or with ``--refresh-snapshots``.
+  own marker for the job as the sweep already read it (its ledger row: ``Saved.seat_marker``), and the version
+  of the code that answers its reads and lays out its pulls (``code_version``). A snapshot is rebuilt when that
+  key changes, when it is older than ``--snapshot-max-age-h`` (default 24, its manifest's ``built_at``), or with
+  ``--refresh-snapshots``. A library a replay was served from a snapshot is labelled ``snapshot``, never ``today``.
 * THE BUILD (``build``): the job's replay run once, in a bounded child of its own (``--snapshot-timeout-s``),
   through a recording doorway (``Door`` in ``record`` mode) under the dry seat: every read the job's own code
   makes goes to the seat (timed), and its answer and every file it laid out under the replay's scratch are kept.
@@ -61,13 +63,31 @@ PULL_TRANSIENT = ("not_downloaded", "changed_while_read", "no_space")
 DRY_RUNS = frozenset({"negotiation_enter", "records_send"})
 
 
+#: How old a snapshot may be before it is rebuilt when ``--snapshot-max-age-h`` is not given: a seat's library,
+#: its matter files and its records change, and a snapshot older than a day is not "the seat as it is".
+DEFAULT_MAX_AGE_S = 24 * 3600.0
+#: The code that answers a snapshot's reads and lays out its pulls: the seat's read scripts and every module that
+#: lays a job's inputs out. A change to any is a new key, so a snapshot is never served to code it was not made by.
+CODE = ("seat_*.py", "*_layout.py", "*_sitting.py", "seat_job.py", "library_choice.py", "case_folder.py",
+        "chron_records.py", "readiness_entries.py", "readiness_rebuild.py", "readiness_revise_set.py")  # fmt: skip
+
+
 @dataclass(frozen=True)
 class SnapConfig:
-    """Where snapshots are kept, a build's limit, and whether every one is rebuilt now."""
+    """Where snapshots are kept, a build's limit, whether every one is rebuilt now, and the oldest one served."""
 
     root: Path = DEFAULT_DIR
     build_timeout_s: float = DEFAULT_BUILD_TIMEOUT_S
     refresh: bool = False
+    max_age_s: float = DEFAULT_MAX_AGE_S
+
+
+def code_version(folder: Path = Path(__file__).resolve().parent) -> str:
+    """A hash of the code that answers a snapshot's reads and lays out its pulls (``CODE``), by content."""
+    digest = hashlib.sha256()
+    for path in sorted({p for pattern in CODE for p in folder.glob(pattern) if p.is_file()}):
+        digest.update(path.name.encode() + b"\0" + path.read_bytes())
+    return digest.hexdigest()[:16]
 
 
 # -- the key ------------------------------------------------------------------------------------------
@@ -97,6 +117,7 @@ def key_of(s: Any) -> str:
         "home": _marks(s.home),
         "db": _marks(s.db),
         "seat": getattr(s, "seat_marker", ""),
+        "code": code_version(),
     }
     return hashlib.sha256(json.dumps(facts, sort_keys=True, default=str).encode()).hexdigest()[:32]
 
@@ -241,11 +262,14 @@ class Door:
 # -- build and serve ----------------------------------------------------------------------------------
 
 
-def ready(snap: Path) -> bool:
+def ready(snap: Path, max_age_s: float = DEFAULT_MAX_AGE_S) -> bool:
+    """A whole snapshot of this format, built no longer ago than ``max_age_s`` (its manifest's ``built_at``)."""
     try:
-        return json.loads((snap / MANIFEST).read_text(encoding="utf-8")).get("format") == FORMAT
+        manifest = json.loads((snap / MANIFEST).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
+    age = time.time() - float(manifest.get("built_at") or 0)
+    return manifest.get("format") == FORMAT and 0 <= age <= max_age_s
 
 
 def _build_code(got: dict[str, Any], snap: Path, work: Path) -> str:
@@ -306,7 +330,7 @@ def replayed(replay_one: Replay, s: Any, where: Path, seat: Any, timeout_s: floa
     final = cfg.root / key
     built = False
     for attempt in (1, 2):
-        if (cfg.refresh and attempt == 1) or not ready(final):
+        if (cfg.refresh and attempt == 1) or not ready(final, cfg.max_age_s):
             code = build(replay_one, s, seat, lane_data, cfg, final)
             if code:
                 return {"outcome": "not_replayable", "code": f"snapshot_{code}", "seat_ops": {},

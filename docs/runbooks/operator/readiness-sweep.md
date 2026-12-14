@@ -55,7 +55,7 @@ under the repo); every replay then reads them from there through the same doorwa
 no seat read inside the replay (its `seat-ops.log` stays empty, and its row says `snapshot: kept|built` and how
 many reads it served). A snapshot's key is a hash of the job, its kind, source and lane, its saved home and
 runner state as they stand, and the seat's ledger row for it as the sweep already read it: it is rebuilt only
-when that changes, or with `--refresh-snapshots`. `--snapshot-timeout-s` is one build's wall (default 3600):
+when that changes, when the code that answers its reads and lays out its pulls changes (the key carries its version), when it is older than `--snapshot-max-age-h` (default 24, from its `built_at`), or with `--refresh-snapshots`. A library a replay was served from a snapshot is labelled `library=snapshot` in its row, never `today`. `--snapshot-timeout-s` is one build's wall (default 3600):
 the slow seat reads go there, not into a replay's wall. A build is written to a temporary folder and moved into
 place whole; one that fails (a read that could not reach the seat, a pull whose files did not all come down,
 a read that raised, its wall) leaves nothing and the replay ends `snapshot_<code>`. A read today's code makes
@@ -197,7 +197,7 @@ it read when the revision was submitted (`revise_snapshot`, read only: the matte
 proofs written before the revision's submitted audit row, each request's conversation id from the seat's request
 index, and the seat's lane files), laid into an in-memory ledger and read by the broker's own ledger reads, with the
 job it revises. Its refusal is the rebuild's (`revise_refused:<code>`), and a request the index holds no thread for
-is the route's own "could not tell". The
+is the route's own "could not tell". Each prior job is taken as it stood at the revision's submit (its last state audit row before it; a delivery the one that row recorded), so a job delivered only later is not delivered there. The lane files and the threads have no history: they are read as they stand now, and the row says so (`as_of`: `lanes_as_of: now`, `threads_as_of: now`). The
 row says how its envelope was found (`envelope`: `from_record`, `kept_copy`, or the code). A runner-only
 document, demand or records run whose folders were cleaned is laid out again the same way, through the seat job
 of its request (`relaid`), on its own saved answers; a demand's dry inputs read takes the matter from the
