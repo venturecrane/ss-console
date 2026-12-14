@@ -340,7 +340,7 @@ out = Waves(store, lambda line: None).run(
     ("step", "kept_as"),
     [
         ("probe", None),  # a read whose child is dead: the seat is known not to be changing
-        ("quiesce", "rel-1:cancelled-mid-exec"),  # a write: Fly-side bound, not freed
+        ("quiesce", "rel-1:cancelled-mid-exec"),  # a write: held only for the rest of its Fly --timeout (90 s)
     ],
 )
 def test_a_cancelled_command_is_killed_and_only_a_read_frees_its_seat(
@@ -406,7 +406,7 @@ finally:
             assert left == {}
         else:
             assert left["seat:seat-a"]["release_id"] == kept_as
-            assert left["seat:seat-a"]["expires_at"] == "in 600s"
+            assert 0 < int(left["seat:seat-a"]["expires_at"][3:-1]) <= 90  # never a flat 600 s for an exec
         assert proc.wait(timeout=60) == 128 + signal.SIGTERM
     finally:
         if proc.poll() is None:
@@ -567,7 +567,7 @@ class _TimingOutRunner:
     [
         ("deploy", "rel-1:timed-out-mid-deploy"),  # Fly may still be updating the Machine
         ("restart", "rel-1:timed-out-mid-restart"),
-        ("quiesce", "rel-1:timed-out-mid-exec"),
+        ("quiesce", None),  # Fly ended it at its --timeout, before ours: nothing still changing
         ("probe", None),  # a read: its child is killed and gone, the seat is as it was
     ],
 )

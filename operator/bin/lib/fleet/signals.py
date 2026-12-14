@@ -67,11 +67,12 @@ def install_signal_exits() -> None:
 # seat is known not to be. A call that may change a seat (a deploy, a restart, an
 # exec that writes on the Machine) runs inside ``changing``; one a cancel cuts
 # short, or whose command times out (runner.CommandTimeout, a TimeoutError),
-# leaves a "cut" for the thread's SeatLease, which then keeps its row for
-# FLY_SIDE_S instead of deleting it, because Fly may carry on with an update
-# after flyctl is killed. That holds whatever the caller's error path does with
-# the timeout. I'm inferring the figure from flyctl taking its machine leases
-# for minutes: ten covers that and the update behind it.
+# leaves a "cut" for the thread's SeatLease, which then keeps its row while the
+# seat may still be changing (each step's own settle bound) instead of deleting
+# it. That holds whatever the caller's error path does with the timeout.
+# FLY_SIDE_S is the bound for a deploy or restart Fly carries on after flyctl
+# is killed: I'm inferring it from flyctl taking its machine leases for
+# minutes; ten covers that and the update behind it.
 FLY_SIDE_S = 600.0
 
 _local = threading.local()
@@ -120,56 +121,85 @@ def refuse_new_work() -> None:
 
 
 @contextmanager
-def changing(step: str, timeout: float) -> Iterator[None]:
-    """A call that may change the seat, for at most ``timeout`` s here and FLY_SIDE_S at Fly after."""
+def changing(step: str, timeout: float, settle: float = FLY_SIDE_S, *, fly_ends_it: bool = False) -> Iterator[None]:
+    """A call that may change the seat, for at most ``timeout`` s here.
+
+    ``settle`` is how long the seat may go on changing once our command is
+    gone, from what the step asked of Fly. A deploy or a restart is carried on
+    by Fly after flyctl dies: ``settle`` (FLY_SIDE_S) from that moment. An exec
+    is ended by Fly itself at the ``--timeout`` it was given (``fly_ends_it``):
+    the seat is settled ``settle`` s after the call began, whatever became of
+    flyctl. A cut records when the seat is settled; one already past records
+    nothing, so a timed-out exec holds no lease and keeps no marker.
+    """
     if getattr(_local, "reading", False):
         yield
         return
     ident = threading.get_ident()
     _local.refused = False
+    start = time.monotonic()
+    worst = start + settle if fly_ends_it else start + timeout + settle
     with _steps_lock:
-        _in_step[ident] = (step, time.monotonic() + timeout + FLY_SIDE_S)
+        _in_step[ident] = (step, worst)
+
+    def settled_by() -> float:
+        return start + settle if fly_ends_it else time.monotonic() + settle
+
     try:
         yield
     except TimeoutError:
-        _note_cut(f"timed-out-mid-{step}")  # the caller reports the error; the seat may still be changing
+        # The command used its whole ``timeout``: an exec Fly ends at ``settle``
+        # is settled ``settle - timeout`` from now (past already, as run_python's
+        # timeout is Fly's plus 30 s); a deploy or restart has ``settle`` to go.
+        left = settle - timeout if fly_ends_it else settle
+        _note_cut(f"timed-out-mid-{step}", time.monotonic() + left)
         raise
     except Exception:
         raise  # an answer the step reports itself: the command ended, nothing is left running
     except BaseException:
         if not getattr(_local, "refused", False):  # a refused start changed nothing
-            _note_cut(f"cancelled-mid-{step}")
+            _note_cut(f"cancelled-mid-{step}", settled_by())
         raise
     finally:
         with _steps_lock:
             _in_step.pop(ident, None)
 
 
-def _note_cut(reason: str) -> None:
-    if getattr(_local, "cut", None) is None:  # the first cut names the seat's state
-        _local.cut = (reason, FLY_SIDE_S)
+def _note_cut(reason: str, settled_at: float) -> None:
+    if settled_at <= time.monotonic():
+        return  # Fly has already ended whatever the command started: nothing is still changing
+    cut = getattr(_local, "cut", None)
+    if cut is None or settled_at > cut[1]:  # the seat is settled when its last unfinished step is
+        _local.cut = (reason, settled_at)
+
+
+def _remaining(cut: tuple[str, float] | None) -> tuple[str, float] | None:
+    if cut is None:
+        return None
+    left = cut[1] - time.monotonic()
+    return (cut[0], left) if left > 0 else None
 
 
 def peek_cut() -> tuple[str, float] | None:
     """The cut take_cut would return, left in place."""
-    return getattr(_local, "cut", None)
+    return _remaining(getattr(_local, "cut", None))
 
 
 def take_cut() -> tuple[str, float] | None:
-    """Why a seat-changing call on this thread ended unfinished, and how long Fly may still change the seat."""
+    """Why a seat-changing call on this thread ended unfinished, and how long the seat may still change."""
     cut = getattr(_local, "cut", None)
     _local.cut = None
-    return cut
+    return _remaining(cut)
 
 
 def step_of(ident: int) -> tuple[str, float] | None:
-    """A cancel's view of a thread inside a seat-changing step: why, and the most it may still take."""
+    """A cancel's view of a thread inside a seat-changing step: why, and the most the seat may still change."""
     with _steps_lock:
         entry = _in_step.get(ident)
     if entry is None:
         return None
-    step, deadline = entry
-    return f"cancelled-mid-{step}", max(FLY_SIDE_S, deadline - time.monotonic())
+    step, worst = entry
+    return f"cancelled-mid-{step}", max(1.0, worst - time.monotonic())
 
 
 def check() -> None:

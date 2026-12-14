@@ -18,6 +18,7 @@ import subprocess
 import threading
 import time
 import zlib
+from types import SimpleNamespace
 from typing import Any, Iterator
 
 import pytest
@@ -28,7 +29,7 @@ from bin.lib.fleet.d1 import D1, FleetStore
 from bin.lib.fleet.fly import Fly
 from bin.lib.fleet.rings import Ring
 from bin.lib.fleet.rollout import SeatOutcome
-from bin.lib.fleet.runner import CommandRunner
+from bin.lib.fleet.runner import CommandRunner, CommandTimeout, Result, ToolingError
 from bin.lib.fleet.waves import SeatLease, Waves
 
 HOLDER = "h-1"
@@ -68,10 +69,7 @@ class FakeProc:
         if "machines" in argv and "list" in argv:
             return '[{"id": "m1", "state": "started"}]', ""
         if "exec" in argv:
-            encoded = re.search(r"b64decode\('([^']+)'\)", " ".join(argv))
-            source = zlib.decompress(base64.b64decode(encoded.group(1))).decode() if encoded else ""
-            line = re.search(r"^ARGS = json\.loads\((.*)\)$", source, re.M)
-            action = json.loads(json.loads(line.group(1))).get("action", "?") if line else "?"
+            action = _exec_action(argv)
             with self.rec.lock:
                 self.rec.marker.append(action)
             return ("SMD_QUIESCE set {}" if action == "set" else "SMD_QUIESCE cleared"), ""
@@ -215,3 +213,135 @@ def test_cleanup_after_a_cancel_is_capped_at_the_unwind_bound(rec: Recorder) -> 
     t.start()
     t.join(timeout=30)
     assert timeouts and all(x is not None and x <= signals.UNWIND_TIMEOUT_S for x in timeouts)
+
+
+# -- each step's own settle bound (2026-12-13) --------------------------------------------
+# An unfinished step holds the seat only while the seat may still be changing:
+# a deploy or restart for FLY_SIDE_S after flyctl dies (Fly carries on), an exec
+# only until the --timeout Fly itself ends it at. A timed-out exec is past that.
+
+
+def _exec_action(argv: list[str]) -> str:
+    encoded = re.search(r"b64decode\('([^']+)'\)", " ".join(argv))
+    source = zlib.decompress(base64.b64decode(encoded.group(1))).decode() if encoded else ""
+    line = re.search(r"^ARGS = json\.loads\((.*)\)$", source, re.M)
+    return json.loads(json.loads(line.group(1))).get("action", "?") if line else "?"
+
+
+class ScriptedFlyRunner:
+    """Fly's runner: answers like flyctl, and times out the commands it is told to, as CommandRunner would."""
+
+    def __init__(self, *, time_out_sets_after: int | None = None, time_out_deploy: bool = False) -> None:
+        self.marker: list[str] = []
+        self.time_out_sets_after, self.time_out_deploy = time_out_sets_after, time_out_deploy
+
+    def run(self, argv: list[str], **_kw: Any) -> Result:
+        if "machines" in argv and "list" in argv:
+            return Result(0, '[{"id": "m1", "state": "started"}]', "")
+        if "deploy" in argv:
+            if self.time_out_deploy:
+                raise CommandTimeout("fly gave no answer in 1200s (fly deploy -a ...)")
+            return Result(0, "", "")
+        if "exec" in argv:
+            action = _exec_action(argv)
+            sets = self.marker.count("set")
+            self.marker.append(action)
+            if action == "set" and self.time_out_sets_after is not None and sets >= self.time_out_sets_after:
+                raise CommandTimeout("fly gave no answer in 120s (fly machine exec ...)")
+            return Result(0, "SMD_QUIESCE set {}" if action == "set" else "SMD_QUIESCE cleared", "")
+        return Result(0, "", "")
+
+
+class _Idle(BusyGate):
+    def probe(self, seat: str, judge: Any = None) -> Verdict:
+        return Verdict(False)
+
+
+def _one_seat(rec: Recorder, do_seat: Any) -> list[SeatOutcome]:
+    store = FleetStore(D1(CommandRunner(), "."))
+    result = Waves(store, lambda line: None).run(
+        [Ring(1, ["seat-a"], 1)], do_seat, release={"release_id": RID},
+        only=None, parallel=1, dry_run=False, lease=None, holder=HOLDER,
+    )  # fmt: skip
+    return result.outcomes
+
+
+def test_a_renew_that_times_out_mid_release_still_frees_the_lease_and_clears_the_marker(rec: Recorder) -> None:
+    """Uncancelled release: the marker renewal times out, the release succeeds, and the end of it clears."""
+    fly = ScriptedFlyRunner(time_out_sets_after=1)  # the first set (the wait) answers; the renewal times out
+    gate = _Idle(Fly(fly, "."), HOLDER)  # type: ignore[arg-type]
+
+    def do_seat(seat: str, ring: int) -> SeatOutcome:
+        gate.wait_idle(seat, 600, lambda line: None)
+        try:
+            gate.renew(seat, lambda line: None)  # swallows the timeout, as in a real release
+            return SeatOutcome(seat, "done", "")
+        finally:
+            gate.clear(seat)  # the release's end (rollout.py, bundles.py)
+
+    assert [o.state for o in _one_seat(rec, do_seat)] == ["done"]
+    assert fly.marker == ["set", "set", "clear"]
+    assert _deleted(rec, "seat-a") and not any(s.startswith("UPDATE fleet_lease") for s in rec.sql)
+
+
+def test_a_quiesce_that_times_out_in_the_busy_wait_clears_and_frees(rec: Recorder) -> None:
+    """Nothing deployed: the wait's own marker write timing out leaves no hold and no 30-minute pause."""
+    fly = ScriptedFlyRunner(time_out_sets_after=0)
+    gate = _Idle(Fly(fly, "."), HOLDER)  # type: ignore[arg-type]
+
+    def do_seat(seat: str, ring: int) -> SeatOutcome:
+        try:
+            gate.wait_idle(seat, 600, lambda line: None)
+            return SeatOutcome(seat, "done", "")
+        except ToolingError as exc:
+            return SeatOutcome(seat, "tooling_error", str(exc))
+        finally:
+            gate.clear(seat)
+
+    assert [o.state for o in _one_seat(rec, do_seat)] == ["tooling_error"]
+    assert fly.marker == ["set", "clear"]
+    assert _deleted(rec, "seat-a") and not any(s.startswith("UPDATE fleet_lease") for s in rec.sql)
+
+
+def test_a_deploy_cut_short_holds_600s_and_keeps_the_marker(rec: Recorder) -> None:
+    """Fly may still be updating the Machine: the lease is kept for FLY_SIDE_S and no job may start."""
+    fly = ScriptedFlyRunner(time_out_deploy=True)
+    flyc = Fly(fly, ".")  # type: ignore[arg-type]
+    gate = _Idle(flyc, HOLDER)
+
+    def do_seat(seat: str, ring: int) -> SeatOutcome:
+        gate.wait_idle(seat, 600, lambda line: None)
+        try:
+            flyc.deploy(f"hermes-{seat}", "registry.fly.io/hermes-fleet:v1", "fly.toml")
+            return SeatOutcome(seat, "done", "")
+        except ToolingError as exc:
+            return SeatOutcome(seat, "tooling_error", str(exc))
+        finally:
+            gate.clear(seat)
+
+    assert [o.state for o in _one_seat(rec, do_seat)] == ["tooling_error"]
+    assert fly.marker == ["set"]  # the marker stands: the seat may still restart under Fly
+    assert _shortened(rec, "seat-a", f"{RID}:timed-out-mid-deploy", 600)
+    assert not _deleted(rec, "seat-a")
+
+
+def test_a_cancelled_exec_holds_no_longer_than_the_rest_of_its_fly_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cut short just after it began, a 90 s exec holds at most 90 s; once its Fly timeout has passed, nothing."""
+    out: dict[str, Any] = {}
+
+    def worker() -> None:
+        try:
+            with signals.changing("exec", 120, 90, fly_ends_it=True):
+                raise signals.Cancelled("cut")
+        except signals.Cancelled:
+            out["now"] = signals.peek_cut()
+            later = time.monotonic() + 91
+            monkeypatch.setattr(signals, "time", SimpleNamespace(monotonic=lambda: later))
+            out["past"] = signals.take_cut()
+
+    t = threading.Thread(target=worker)
+    t.start()
+    t.join(timeout=30)
+    reason, left = out["now"]
+    assert reason == "cancelled-mid-exec" and 0 < left <= 90
+    assert out["past"] is None

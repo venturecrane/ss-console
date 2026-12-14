@@ -48,6 +48,7 @@
 from __future__ import annotations
 
 import getpass
+import math
 import os
 import socket
 import threading
@@ -171,7 +172,7 @@ class SeatLease:
 
     def keep_for(self, why: str, seconds: float) -> None:
         """Keep the row for ``seconds`` at most, as ``<release>:<why>`` (cancelled-/timed-out-mid-<step>)."""
-        self.store.shorten_lease(self.holder, self.name, seconds, f"{self.release_id}:{why}")
+        self.store.shorten_lease(self.holder, self.name, max(1, math.ceil(seconds)), f"{self.release_id}:{why}")
 
 
 # After a cancel, how long a parallel ring's workers get to stop at their next

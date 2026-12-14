@@ -322,7 +322,9 @@ class Fly:
         """
         command = exec_command(source)
         mid = self.machine_id(app)
-        with signals.changing("exec", timeout + 30):  # a read when the caller is inside signals.reading()
+        # Fly ends the command on the Machine at --timeout: the seat is settled that long after the start.
+        # A read when the caller is inside signals.reading().
+        with signals.changing("exec", timeout + 30, timeout, fly_ends_it=True):
             return self._fly(
                 "machine", "exec", mid, command, "-a", app, "--timeout", str(int(timeout)),
                 timeout=timeout + 30,
