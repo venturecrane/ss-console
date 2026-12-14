@@ -77,7 +77,7 @@ Rules:
     other sets); quote them.
   * "not_made", "not_asked": the words say nothing that asks for this set for this party; no quote, basis
     "not_asked".
-  * "unsure": you cannot tell; never a guess. The firm is asked.
+  * "unsure": you cannot tell; never a guess. Quote the words that leave it open, if any. The firm is asked.
   A change to a set already served or delivered ("Fix RFA 5", "re-send the RFAs with the corrected date") is
   never a made cell. Never use another party's words for a party they do not point at.
 - refs: for each made, refused or limited cell, give in "ref" the index of an entry in "refs" whose quote is
