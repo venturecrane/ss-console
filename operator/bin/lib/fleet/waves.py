@@ -88,7 +88,7 @@ def take_lease(
 
     The row is ours from the moment D1 writes it, not from the moment
     ``__enter__`` returns, and ``__exit__`` runs only after that return. A
-    SIGTERM (raised as cli.Terminated) or a failed read-back landing inside the
+    SIGTERM (raised as signals.Terminated) or a failed read-back landing inside the
     take would otherwise leave the row held for its 2 h TTL, blocking every
     release to that seat (CI run 49183272573 showed the window on the test
     holder; the real leases had the same one). So any interruption between the
