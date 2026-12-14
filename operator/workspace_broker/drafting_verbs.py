@@ -50,26 +50,30 @@ from __future__ import annotations
 import functools
 import json
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 from . import job_measures
 from . import delivery_proof, drafting_additions, drafting_finish, drafting_progress, library_setup_verbs
-from . import drafting_hand_back, drafting_lane_held, drafting_waiting, handover, page_store_meta, smd_owed
+from . import (
+    drafting_hand_back,
+    drafting_lane_held,
+    drafting_settings,
+    drafting_waiting,
+    handover,
+    page_store_meta,
+    smd_owed,
+)
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
 from .drafting_intake import operator_library_number, resolve_request_graph_id
 from .drafting_route import EXHIBITS_BY_SMD, FILED_BY_SMD, SEVERAL_DRAFTS, WHICH_DELIVERY, RouteRefused, route
+from .drafting_settings import allowance_of, drafting_skill_settings, enabled_classes_of
 from .drafting_threads import ThreadUnknown, graph_thread_of
 from .drafting_ledger import (
-    ALLOWANCE_KEY,
     AUDIT_TYPE,
     CAP_KEY,
-    CLASS_LABEL,
-    CLASSES_KEY,
-    DOCUMENT_CLASSES,
     REPORT_LISTS,
     SKILL_NAME,
     STATES,
@@ -79,8 +83,7 @@ from .drafting_ledger import (
     incoming_delivery,
     validate_envelope,
 )
-from .medchron_ledger import admins_from_customer_yaml, cycle_from_customer_yaml
-from . import seat_config
+from .medchron_ledger import cycle_from_customer_yaml
 
 #: The audit types, spelled as literals here so a reader (and the producer
 #: manifest's token check) finds them in this file; pinned to the ledger's.
@@ -114,41 +117,6 @@ VERBS = (
     "drafting_job_resume",
     "drafting_job_add_to_request",
 )
-
-
-def drafting_skill_settings(path: str | Path) -> dict[str, Any] | None:
-    """The drafting skill's authored settings, or None unless the seat LISTS
-    the skill and does not disable it. Omission is refusal (ADR 0035)."""
-    try:
-        doc = seat_config.load(Path(path), encoding="utf-8", on_missing="raise") or {}
-    except Exception:  # noqa: BLE001 - an unreadable seat config enables nothing
-        return None
-    for persona in doc.get("personas") or []:
-        for skill in (persona or {}).get("skills") or []:
-            if not isinstance(skill, dict) or skill.get("name") != SKILL_NAME:
-                continue
-            if skill.get("enabled") is False:
-                return None
-            settings = skill.get("settings")
-            return settings if isinstance(settings, dict) else {}
-    return None
-
-
-def allowance_of(settings: dict[str, Any] | None) -> int | None:
-    value = (settings or {}).get(ALLOWANCE_KEY)
-    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
-
-
-def enabled_classes_of(settings: dict[str, Any] | None) -> frozenset[str]:
-    """The classes the seat switched on. Authored as a comma-separated string
-    (skill settings are scalars, ADR 0075); a YAML list is read the same way.
-    Unauthored is none; an unknown name switches nothing on."""
-    value = (settings or {}).get(CLASSES_KEY)
-    if isinstance(value, str):
-        value = value.split(",")
-    if not isinstance(value, list):
-        return frozenset()
-    return frozenset(c.strip() for c in value if isinstance(c, str) and c.strip() in DOCUMENT_CLASSES)
 
 
 #: A change email that met a revision of the same filed documents still running
@@ -403,50 +371,11 @@ class DraftingVerbs:
         # by the agent could stop a firm's job short).
         if CAP_KEY in envelope and peer_uid != 0:
             return refused(f"{CAP_KEY} is accepted from root only; nothing was queued", "cap_root_only")
-        settings = drafting_skill_settings(self.customer_yaml)
-        if settings is None:
-            return refused(
-                "the drafting lane is not enabled on this seat (document-drafter is not listed); nothing was queued",
-                "lane_not_enabled",
-            )
+        gated = drafting_settings.seat_gate(self.customer_yaml, self._db, envelope, refused, self._filing_target_ok)
+        if isinstance(gated, dict):
+            return gated
+        anchor, effective_from, state = gated
         klass = envelope["document_class"]
-        try:
-            anchor, effective_from = cycle_from_customer_yaml(self.customer_yaml)
-        except AnchorInvalid as exc:
-            return refused(str(exc), "cycle_unreadable")
-        state = self._db.allowance(allowance_of(settings), anchor_day=anchor, effective_from=effective_from)
-        if not state["authored"]:
-            return refused(
-                f"no drafting allowance is authored for this seat ({ALLOWANCE_KEY}); nothing was queued",
-                "allowance_unauthored",
-            )
-        admins = admins_from_customer_yaml(self.customer_yaml)
-        if not admins:
-            return refused(
-                "the seat's administrator list (scope.admins) is empty or could not be read, so who may "
-                "request a draft cannot be established; nothing was queued",
-                "admins_unreadable",
-            )
-        if envelope["requested_by"] not in admins:
-            return refused(
-                "a draft may only be requested by one of the firm's Named Administrators, and the "
-                "requester on this submission is not one of them; nothing was queued",
-                "not_admin",
-            )
-        # After the requester check, so someone who may not ask never learns
-        # which classes the firm has switched on.
-        if klass not in enabled_classes_of(settings):
-            label = CLASS_LABEL[klass]
-            return refused(
-                f"{label[0].upper()}{label[1:]} isn't switched on for your firm; nothing was queued",
-                "class_not_enabled",
-            )
-        if not self._filing_target_ok(envelope, settings):
-            return refused(
-                "a draft is filed on the matter it reads, or on the firm's own authored "
-                "library matter for a rehearsal; that filing target is neither, so nothing was queued",
-                "filing_target",
-            )
         # A draft of this class still running on the matter: an email about the
         # filed documents reaches it too (the overlay carries the words there,
         # ``underway_job_id``), whether the filed ones are revised or SMD's.
