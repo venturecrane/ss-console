@@ -123,7 +123,14 @@ def step_crashes(home: Path) -> list[dict[str, str]]:
 
 
 def outcome(line: dict[str, Any], home: Path) -> dict[str, Any]:
-    """reached_filing, stopped (code), crashed (exception, frame) or not_replayable (code)."""
+    """reached_filing, stopped (code), crashed (exception, frame) or not_replayable (code); a failure after a
+    fallback answer is ``reached_fallback_wall:<step>`` (readiness_fallback ``judged``)."""
+    from workrunner_adapters.readiness_fallback import judged
+
+    return judged(_outcome(line, home), line, home)
+
+
+def _outcome(line: dict[str, Any], home: Path) -> dict[str, Any]:
     if "crash" in line:
         return {"outcome": "crashed", **line["crash"]}
     if line.get("saved_cursor") is True and line.get("no_saved_answer_by_stage"):
@@ -250,6 +257,8 @@ def sweep_kind(
         if got["outcome"] in ("stopped", "not_replayable"):
             said = got.get("seat_read") or got.get("base")
             stops[f"{got['code']} ({said})" if said else got["code"]] += 1
+        if got["outcome"] == "reached_fallback_wall":
+            stops[got["code"]] += 1
         if got["outcome"] == "crashed":
             crashes[f"{got['exception']} at {got['first_frame']}"] += 1
         if got["outcome"] == "reached_saved_cursor":
@@ -264,7 +273,7 @@ def sweep_kind(
 
 
 def _worst(counts: dict[str, int]) -> str:
-    for bad in ("crashed", "stopped", "not_replayable", WITH_FALLBACKS):
+    for bad in ("crashed", "stopped", "not_replayable", "reached_fallback_wall", WITH_FALLBACKS):
         if counts.get(bad):
             return bad
     return "reached_filing"
@@ -471,6 +480,7 @@ def kind_line(kind: str, k: dict[str, Any]) -> str:
     return (
         f"{kind} verdict={k['verdict']} found={found} replayed={c.get('replayed', 0)} "
         f"reached_filing={c.get('reached_filing', 0)} with_fallbacks={c.get(WITH_FALLBACKS, 0)} "
+        f"reached_fallback_wall={c.get('reached_fallback_wall', 0)} "
         f"fallback_steps={(k.get('fallback_steps') or {}).get('n', 0)} "
         f"reached_saved_cursor={c.get('reached_saved_cursor', 0)} "
         f"stopped={c.get('stopped', 0)} crashed={c.get('crashed', 0)} not_replayable={c.get('not_replayable', 0)} "

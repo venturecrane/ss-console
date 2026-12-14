@@ -68,7 +68,57 @@ def _spec(registry: Registry, kind: str, code: str) -> AnswerSpec | None:
 
 
 def _note(code: str, spec: AnswerSpec | None, how: str) -> dict[str, Any]:
-    return {"step": f"question:{code}", "shape": spec.shape if spec else "", "picked": how}
+    import time
+
+    return {"step": f"question:{code}", "shape": spec.shape if spec else "", "picked": how, "at": time.time()}
+
+
+#: A replay that stopped on a step whose input or answer came from a fallback: "plumbing proven up to <step>",
+#: never the job's own failure and never a pass (``reached_fallback_wall:<step>``).
+FALLBACK_WALL = "reached_fallback_wall"
+#: Endings that wait on someone (the firm, SMD, a later sitting): not a failure of the job.
+WAITS = ("needs_firm:", "asked_firm:", "awaiting_firm:", "needs_smd:", "continue:", "waiting_")
+#: The open help request of a runner state, the start of the failing step's last attempt, and the runner's own
+#: second consult in that attempt (``second-<n>``, made after the step decided to stop): three whole statements.
+OPEN_HELP = "SELECT job_id, step, opened_at FROM help_requests WHERE state = 'open' ORDER BY id DESC LIMIT 1"
+LAST_ATTEMPT = "SELECT started_at FROM attempts WHERE job_id = ? AND step = ? ORDER BY id DESC LIMIT 1"
+CONSULT = ("SELECT MIN(created_at) FROM calls WHERE job_id = ? AND step = ? AND call_key LIKE 'second-%' "
+           "AND created_at >= ?")  # fmt: skip
+
+
+def failure_at(home: Path) -> tuple[float, str] | None:
+    """(when the failing step decided to stop, the step), from the replay's own runner state: its second consult's
+    call, else its help request's opening; None when no help request is open (a crash, a stop with no help row)."""
+    for db in state_dbs(home):
+        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        try:
+            row = conn.execute(OPEN_HELP).fetchone()
+            if row is None or row[1] is None:
+                continue
+            start = conn.execute(LAST_ATTEMPT, (row[0], row[1])).fetchone()
+            consult = conn.execute(CONSULT, (row[0], row[1], start[0] if start else 0.0)).fetchone()
+        except sqlite3.Error:
+            continue
+        finally:
+            conn.close()
+        return min(x for x in (consult[0] if consult else None, float(row[2])) if x is not None), str(row[1])
+    return None
+
+
+def judged(got: dict[str, Any], line: dict[str, Any], home: Path) -> dict[str, Any]:
+    """A replay's outcome; a failure after any fallback ends ``reached_fallback_wall:<step>`` (the step it stopped
+    on; its own ending kept beside it as ``failed``), unless that step decided to stop before the first fallback
+    was served (``failure_at``): then the failure is the job's own."""
+    used = int((line.get("fallback_steps") or {}).get("n") or 0)
+    code = str(got.get("code") or "")
+    failed = got.get("outcome") == "crashed" or (got.get("outcome") == "stopped" and not code.startswith(WAITS))
+    if not used or not failed:
+        return got
+    first, at = line.get("first_fallback_at"), failure_at(home)
+    if first is not None and at is not None and float(first) >= at[0]:
+        return got  # the step had already failed: the fallbacks after it (a second consult) did not cause it
+    step = at[1] if at is not None else str(got.get("first_frame") or "unknown").removeprefix("step:")
+    return {"outcome": FALLBACK_WALL, "code": f"{FALLBACK_WALL}:{step}", "failed": got}
 
 
 def answer_open(home: Path, job_id: str, registry: Registry) -> dict[str, Any] | None:
@@ -125,5 +175,5 @@ def counted(by_stage: dict[str, int], questions: list[dict[str, Any]]) -> dict[s
     return {"n": sum(steps.values()), "steps": steps}
 
 
-__all__ = ["LIBRARY_ANSWER", "MAX_QUESTIONS", "PLACEHOLDER", "answer_in_store", "answer_open", "asked", "counted",
+__all__ = ["FALLBACK_WALL", "LIBRARY_ANSWER", "failure_at", "judged", "MAX_QUESTIONS", "PLACEHOLDER", "answer_in_store", "answer_open", "asked", "counted",
            "value_of"]  # fmt: skip

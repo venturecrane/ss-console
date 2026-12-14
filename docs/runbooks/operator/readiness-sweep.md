@@ -70,7 +70,11 @@ checks judging it; a firm question it stops on is answered from its declared sha
 the first declared choice, the library's own answer, or a generic placeholder sentence, never a client value;
 a question that declares no answer is not answered) and the sitting runs on. Every fallback is counted, per
 replay and per kind (`fallback_steps`: how many, and which), and a replay that used any ends
-`reached_filing_with_fallbacks`, never `reached_filing`, so the sweep never passes on it. Fallbacks exist only
+`reached_filing_with_fallbacks`, never `reached_filing`, so the sweep never passes on it. A replay that stops on a step
+after a fallback was served (its input or answer came from one) ends `reached_fallback_wall:<step>`: the plumbing is
+proven up to that step, and it is neither the job's own failure nor a pass; a step that stopped before the first
+fallback keeps its own ending. A fallback is never built to pass a step's content checks: content is proven by
+saved answers or the first real request. Fallbacks exist only
 on the stub worker: the dry sitting refuses `--fallback-answers` with any other worker, and the stub refuses
 to make one outside a stub sitting.
 
