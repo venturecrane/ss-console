@@ -3,12 +3,17 @@
     python -m jobs.negotiation.plan_by_workspace <job_id> --by workrunner
     python -m jobs.negotiation.plan_by_workspace --files <id,id,...> --by workrunner
     python -m jobs.negotiation.plan_by_workspace --held --by workrunner
+    python -m jobs.negotiation.plan_by_workspace --held --ids-only --by workrunner
 
 The first is a run (waiting, or taken by the work runner: ``jobs.workspace_plan``): the slot's new
 offer-named files by each matter's cursor, oldest saved first, at most 20 (``view.job_view``). The other two
 are for a hold-and-check run ONLY, with no job: exactly the files named, or every file the lane's state
 holds for SMD or is still retrying (``held.json`` and each ``held:<file>`` counter), each with its matter,
 oldest first, no cap (``view.given_view``); the seat's settings come from the broker's root view.
+``--held --ids-only`` is the held set from the lane's state alone, nothing fetched from Smokeball
+(``view.held_index``): ``{"ok", "held": [{file_id, matter_id, held, attempts, held_attempts}], "max_docs"}``.
+A hold-and-check reads it first and then plans ``--files`` a slot of at most ``max_docs`` at a time: the
+whole held set fetched and read in one call ran past the workspace's seat-call timeout (2026-12-13).
 
 It writes nothing: no ledger row, no daemon state, no cursor, no tab. Printed (``view.to_json``):
 
@@ -88,20 +93,42 @@ def given(lane: Any, ids: list[str] | None) -> dict[str, Any]:
     return view_mod.to_json(v, lane, firm)
 
 
+def _gate(lane: Any, by: str) -> None:
+    """A read with no job: by the work runner, on a seat that runs the lane (``workspace_plan.CODES``)."""
+    if by != workspace_write.WORKRUNNER:
+        raise workspace_plan.PlanRefused(
+            "bad_by", f"only the work runner reads this way (--by {workspace_write.WORKRUNNER})"
+        )
+    if lane is None:
+        raise workspace_plan.PlanRefused("no_lane", f"this seat runs no {BINDING.noun} lane")
+
+
+def _refused(exc: BaseException) -> int:
+    print(json.dumps({"ok": False, "refused": str(exc), "code": workspace_plan.code_of(exc)}))
+    return workspace_plan.REFUSED
+
+
+def run_ids(lane: Any, by: str) -> int:
+    """The held set's ids, matters and counters from the lane's state, one line; no seat is opened."""
+    try:
+        _gate(lane, by)
+        held = view_mod.held_index(view_mod.state_mod.state_dir(getattr(lane, "state_dir", None)))
+    except (Refused, OSError, ValueError) as exc:
+        return _refused(exc)
+    print(json.dumps({"ok": True, "held": held, "max_docs": view_mod.scan_mod.MAX_DOCS}, sort_keys=True))
+    return workspace_plan.DONE
+
+
 def run_given(lane: Any, ids: list[str] | None, by: str) -> int:
     """One read for a hold-and-check run, one line (the exits of ``workspace_plan.run``)."""
     try:
-        if by != workspace_write.WORKRUNNER:
-            raise Refused(f"only the work runner reads this way (--by {workspace_write.WORKRUNNER})")
-        if lane is None:
-            raise Refused(f"this seat runs no {BINDING.noun} lane")
+        _gate(lane, by)
         out = given(lane, ids)
     except Transient as exc:
         print(json.dumps({"ok": False, "retry": True, "reason": str(exc)}))
         return workspace_plan.RETRY
     except (Refused, OSError, ValueError, BrokerError) as exc:
-        print(json.dumps({"ok": False, "refused": str(exc)}))
-        return workspace_plan.REFUSED
+        return _refused(exc)
     print(json.dumps({"ok": True, **out}, sort_keys=True, default=str))
     return workspace_plan.DONE
 
@@ -114,18 +141,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--by", required=True, help=f"'{workspace_write.WORKRUNNER}': the work runner")
     ap.add_argument("--files", default=None, help="a hold-and-check run only: these file ids, comma-joined")
     ap.add_argument("--held", action="store_true", help="a hold-and-check run only: the files the lane holds")
+    ap.add_argument("--ids-only", action="store_true", help="with --held: ids, matters and counters, nothing fetched")
     ap.add_argument("--dry", action="store_true", help="with a job id: a dry sitting's read, any job, never taken")
     a = ap.parse_args(argv)
     if sum(x is not None and x is not False for x in (a.job_id, a.files, a.held or None)) != 1:
         ap.error("give exactly one of: a job id, --files, --held")
+    if a.ids_only and not a.held:
+        ap.error("--ids-only goes with --held")
     workspace_take.daemon_env(BINDING)
+    if a.ids_only:
+        return run_ids(build(), a.by.strip())
     if a.job_id:
         return workspace_plan.run(build(), a.job_id, READER, by=a.by.strip(), dry=a.dry)
     ids = None if a.held else [x.strip() for x in str(a.files).split(",") if x.strip()]
     return run_given(build(), ids, a.by.strip())
 
 
-__all__ = ["READER", "given", "main", "open_seat", "read", "run_given"]
+__all__ = ["READER", "given", "main", "open_seat", "read", "run_given", "run_ids"]
 
 
 if __name__ == "__main__":

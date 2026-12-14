@@ -32,7 +32,7 @@ from workrunner_adapters.seat_take import (
     TakeOps,
     answer_of,
     dry_unknown,
-    refusal,
+    refusal_code,
     take_argv,
     written_answer,
 )
@@ -91,14 +91,15 @@ class RecordsOps(TakeOps):
         return self.lane_end(RECORDS, job, code, cents)
 
     def op_records_plan(self, job: str, dry: bool = False) -> dict[str, Any]:
+        """The plan (``dry``: any job of the lane, read only: a past request replayed)."""
         done = self._root([*plan_argv(self.layout, job), *(["--dry"] if dry else [])])  # type: ignore[attr-defined]
-        got = answer_of(done)
         if dry and (unknown := dry_unknown(done)) is not None:
             return unknown  # a seat on a release before its dry reads: said so, never an unreachable seat
+        got = answer_of(done)
         if done.returncode == RETRY or not got:
             raise SeatUnreachable("the records plan was not read now")  # asked again: a read
         if done.returncode != DONE:
-            return refusal(done, got, "plan")
+            return {"ok": False, "error": f"plan_refused:{refusal_code(got)}"}
         return {**got, "ok": bool(got.get("ok", True))}
 
     def op_records_send(

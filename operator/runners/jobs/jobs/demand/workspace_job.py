@@ -129,14 +129,22 @@ def inputs(d: Any, job_id: str, *, seat_factory: Callable[[], Any] | None = None
 
     from . import facts as facts_mod, firm as firm_mod
 
-    row = wt.row_of(d, job_id, BINDING)
+    # Refused one way, as every seat reader of the workspace's is: a fixed code (workspace_plan ``CODES``).
+    from ..workspace_plan import PlanRefused
+
+    try:
+        row = wt.row_of(d, job_id, BINDING)
+    except Refused as exc:
+        raise PlanRefused("no_job", str(exc)) from None
     ours = row.get("state") == "running" and str(row.get("reason") or "").startswith(PREFIX)
     if row.get("state") != WAITING and not ours and not dry:
-        raise Refused(f"job {job_id} is {row.get('state')}; only a waiting demand or the workspace's take is read")
+        raise PlanRefused(
+            "not_waiting", f"job {job_id} is {row.get('state')}; only a waiting demand or the workspace's take is read"
+        )
     env = wt.envelope(d, job_id)
     matter_id = str((env.get("matter") or {}).get("id") or "")
     if not matter_id:
-        raise Refused(f"job {job_id} has no envelope naming its matter")
+        raise PlanRefused("no_envelope", f"job {job_id} has no envelope naming its matter")
     try:
         firm = firm_mod.load(d.inputs_dir)
     except firm_mod.DemandConfigError as exc:

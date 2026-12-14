@@ -61,6 +61,30 @@ def cents_args(cents: int | None) -> list[str]:
     return [] if cents is None else ["--cents", str(max(int(cents), 0))]
 
 
+#: Why a seat's plan read refused (runners/jobs/jobs/workspace_plan.py ``CODES``), as the ending names it.
+PLAN_REFUSALS = ("bad_by", "no_lane", "no_job", "not_waiting", "no_envelope", "refused")
+#: A seat released before its refusals carried a ``code`` says why in these fixed words of the seat's own
+#: code (workspace_plan ``gate``/``run``, workspace_write ``waiting_or_taken``, workspace_take ``row_of``);
+#: they are matched only to name the code, and never reach an ending.
+_OLD_SEAT_WORDS = (
+    ("only the work runner reads this way", "bad_by"),
+    ("this seat runs no ", "no_lane"),
+    ("there is no ", "no_job"),
+    ("only a waiting job or one the workspace runs", "not_waiting"),
+    ("has no envelope on this seat", "no_envelope"),
+)
+
+
+def refusal_code(got: dict[str, Any]) -> str:
+    """A plan read's refusal as a fixed code (``PLAN_REFUSALS``): the seat's own ``code``, else named from a
+    pre-code seat's fixed words, else ``refused``. The refusal's words never leave this function."""
+    code = got.get("code")
+    if code in PLAN_REFUSALS:
+        return str(code)
+    said = str(got.get("refused") or "")
+    return next((c for words, c in _OLD_SEAT_WORDS if words in said), "refused")
+
+
 def answer_of(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any]:
     """The one JSON line a command printed, or {}."""
     for line in reversed(done.stdout.decode("utf-8", "replace").splitlines()):
@@ -73,32 +97,12 @@ def answer_of(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any]:
     return {}
 
 
-def reason_of(got: dict[str, Any]) -> str:
-    """The seat reader's own words for a refusal (its ``refused``, ``why`` or ``reason``), or ""."""
-    for key in ("refused", "why", "reason"):
-        if isinstance(got.get(key), str) and got[key].strip():
-            return str(got[key]).strip()[:300]
-    return ""
-
-
-#: What a seat whose release predates a reader's ``--dry`` says to it (argparse, on stderr, exit 2).
-NO_DRY_READ = "this seat's release has no dry read of this kind yet (unrecognized --dry)"
-
-
 def dry_unknown(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any] | None:
-    """A dry read the seat's release does not know yet: a refusal that says so, never an unreachable seat."""
+    """A dry read the seat's release does not know yet (its reader's argparse refuses ``--dry`` on stderr, exit
+    2, no JSON): the fixed code ``dry_read_unknown``, never an unreachable seat."""
     if done.returncode == REFUSED and b"unrecognized arguments: --dry" in done.stderr:
-        return {"ok": False, "error": "dry_read_unknown", "why": NO_DRY_READ}
+        return {"ok": False, "error": "dry_read_unknown"}
     return None
-
-
-def refusal(done: subprocess.CompletedProcess[bytes], got: dict[str, Any], prefix: str) -> dict[str, Any]:
-    """A seat read that did not answer ok: its code (the reader's ``error``, else ``refused`` for its REFUSED
-    exit, else the exit) and, beside it, the reader's own reason, never only an exit code (2026-12-13)."""
-    code = str(got.get("error") or ("refused" if done.returncode == REFUSED else done.returncode))
-    out: dict[str, Any] = {"ok": False, "error": f"{prefix}_{code.removeprefix(f'{prefix}_')}"}
-    why = reason_of(got)
-    return {**out, "why": why} if why else out
 
 
 def confirmed_answer(done: subprocess.CompletedProcess[bytes], already: tuple[str, ...]) -> dict[str, Any] | None:

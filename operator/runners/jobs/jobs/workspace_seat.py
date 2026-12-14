@@ -28,6 +28,7 @@ import shlex
 import subprocess
 from typing import Any
 
+from . import seat_bound
 from .seat import SEAT_PYTHON, SENTINEL, SeatError, SshSeat
 
 #: Who the seat-probe stamps on every write (``SMD_DIRECT_WRITE_ACTOR``): the firm's workspace.
@@ -113,9 +114,10 @@ class WorkspaceSeat(SshSeat):
             capture_output=True,
             text=True,
             timeout=TIMEOUT_S,
-            env={**os.environ, "SMD_ACTOR": ACTOR},
+            env={**os.environ, "SMD_ACTOR": ACTOR, **seat_bound.probe_env(TIMEOUT_S)},
             check=False,
         )
+        seat_bound.raise_if_timed_out(done, TIMEOUT_S)
         if SENTINEL not in done.stdout:
             raise SeatError(f"seat call returned no payload: {done.stderr.strip()[-300:]}")
         got = json.loads(done.stdout.split(SENTINEL, 1)[1].strip().splitlines()[0])
@@ -124,7 +126,7 @@ class WorkspaceSeat(SshSeat):
     def _place(self, path: str, data: bytes) -> None:
         """The bytes at ``path`` in the seat's /tmp, the hermes user's, 0600 (root over ``fly ssh``)."""
         script = f"umask 077; cat > {shlex.quote(path)}; chown hermes {shlex.quote(path)}"
-        command = "env -i PATH=/usr/bin:/bin " + shlex.join(["sh", "-c", script])
+        command = seat_bound.seat_command(["sh", "-c", script], TIMEOUT_S)  # stopped on the seat before we stop waiting
         done = subprocess.run(  # noqa: S603 - argv is fly and a fixed, quoted command line; no shell here
             ["fly", "ssh", "console", "-a", APP_PREFIX + self.customer_slug, "--pty=false", "-C", command],
             input=data,
@@ -132,6 +134,7 @@ class WorkspaceSeat(SshSeat):
             timeout=TIMEOUT_S,
             check=False,
         )
+        seat_bound.raise_if_timed_out(done, TIMEOUT_S)
         if done.returncode != 0:
             raise SeatError(f"the file's bytes could not be placed on the seat (exit {done.returncode})")
 

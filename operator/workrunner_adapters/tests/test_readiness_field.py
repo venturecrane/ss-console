@@ -71,18 +71,16 @@ def test_the_default_roots_are_the_work_runners_and_the_firms_hand_runs(monkeypa
     assert [r.label for r in readiness_sweep.roots_of(a) if r.rehearsal] == ["~/dry", "~/fmt-proof-out"]
 
 
-def test_a_refused_seat_read_carries_the_readers_reason_and_the_sweep_shows_its_fixed_text() -> None:
-    said = '{"ok": false, "refused": "job 01JABCDEFGHJKMNPQRSTVWXYZ0 has no envelope on this seat"}\n'
-    done = subprocess.CompletedProcess(["x"], 2, said.encode(), b"")
-    got = seat_take.refusal(done, seat_take.answer_of(done), "plan")
-    assert got == {
-        "ok": False,
-        "error": "plan_refused",
-        "why": "job 01JABCDEFGHJKMNPQRSTVWXYZ0 has no envelope on this seat",
-    }
-    line = {"ending": "could_not:plan_refused", "seat_refusals": [{"op": "negotiation_plan", **got}]}
+def test_a_refused_seat_read_is_named_by_the_readers_fixed_code_never_its_words() -> None:
+    """One refusal helper (seat_take ``refusal_code``, #4612): the seat's code, else named from a pre-code seat's
+    fixed words; the sweep shows the read and its code beside the stop."""
+    said = {"ok": False, "refused": f"job 01JABCDEFGHJKMNPQRSTVWXYZ0 of {PLANTED} has no envelope on this seat"}
+    assert seat_take.refusal_code(said) == "no_envelope"
+    assert seat_take.refusal_code({"ok": False, "refused": "x", "code": "not_waiting"}) == "not_waiting"
+    line = {"ending": "inputs_refused:not_waiting",
+            "seat_refusals": [{"op": "demand_inputs", "error": "inputs_refused:not_waiting"}]}  # fmt: skip
     assert readiness_sweep.outcome(line, Path("/nowhere")) == {
-        "outcome": "stopped", "code": "could_not:plan_refused", "why": "job <id> has no envelope on this seat"
+        "outcome": "stopped", "code": "inputs_refused:not_waiting", "seat_read": "demand_inputs inputs_refused:not_waiting"
     }  # fmt: skip
 
 
@@ -91,13 +89,13 @@ def test_a_past_requests_lane_reads_are_dry_reads(tmp_path: Path) -> None:
 
     def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
         seen.append((op, args))
-        return {"ok": False, "error": "inputs_refused", "why": "job 01JX is delivered"}
+        return {"ok": False, "error": "inputs_refused:not_waiting"}
 
     dry = dry_sitting.DrySeat(seat, tmp_path)
     for op in ("demand_inputs", "records_plan", "negotiation_plan"):
         dry(op, {"job": "01JX"})
     assert [a.get("dry") for _op, a in seen] == [True, True, True]
-    assert dry.refusals[0] == {"op": "demand_inputs", "error": "inputs_refused", "why": "job 01JX is delivered"}
+    assert dry.refusals[0] == {"op": "demand_inputs", "error": "inputs_refused:not_waiting"}
 
 
 def test_a_drafting_envelope_is_read_from_its_job_dirs_copy_when_the_queue_file_is_gone(tmp_path: Path) -> None:
@@ -171,12 +169,20 @@ def test_a_job_kept_only_as_its_job_dirs_copy_is_classed_apart() -> None:
     assert {(s.job_id, s.source) for s in kept} == {("01JQ", "seat_envelope"), ("01JD", "kept_without_envelope")}
 
 
-def test_no_planted_text_reaches_a_reason(tmp_path: Path) -> None:
-    line = {
-        "ending": "inputs_refused",
-        "seat_refusals": [{"op": "demand_inputs", "why": f"job 01JABCDEFGHJKMNPQRSTVWXY is delivered"}],
-    }
-    assert PLANTED not in str(readiness_sweep.outcome(line, tmp_path)) and sys.executable  # reasons are the code's
+def test_a_demand_inputs_refusal_is_its_fixed_code() -> None:
+    """The demand reader refuses as the plan readers do (``code``), read by the one helper."""
+    from workrunner_adapters.seat_demand import DemandOps
+
+    out = '{"ok": false, "error": "refused", "why": "job 01JX is failed", "code": "not_waiting"}\n'
+
+    class Seat(DemandOps):
+        layout = {"JOBS_PYTHON": "/py"}
+
+        def _root(self, argv: list[str]) -> subprocess.CompletedProcess[bytes]:
+            return subprocess.CompletedProcess(argv, 2, out.encode(), b"")
+
+    assert Seat().op_demand_inputs("01JX") == {"ok": False, "error": "inputs_refused:not_waiting"}
+    assert sys.executable
 
 
 def test_the_seats_request_record_read_names_the_envelope_fields_only(tmp_path: Path) -> None:
@@ -215,5 +221,53 @@ def test_the_seats_request_record_read_names_the_envelope_fields_only(tmp_path: 
 def test_a_seat_on_a_release_before_its_dry_reads_says_so_never_unreachable() -> None:
     """Until the seat runs a release with ``--dry``, the reader's argparse refuses it on stderr: named as such."""
     done = subprocess.CompletedProcess(["x"], 2, b"", b"error: unrecognized arguments: --dry\n")
-    assert seat_take.dry_unknown(done) == {"ok": False, "error": "dry_read_unknown", "why": seat_take.NO_DRY_READ}
+    assert seat_take.dry_unknown(done) == {"ok": False, "error": "dry_read_unknown"}
     assert seat_take.dry_unknown(subprocess.CompletedProcess(["x"], 2, b"", b"")) is None
+
+
+def test_a_replay_that_never_returns_is_cut_and_recorded_and_the_next_one_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The field sweep killed by an outer limit with nothing saved (2026-12-13): each replay is bounded, cut at
+    its limit with the step it reached, the next runs, and the kind's counts are handed on after each one."""
+    import time
+
+    from workrunner_adapters import readiness_bound
+
+    def replay_one(s: Any, where: Path, seat: Any, timeout_s: float, lane_data: Path) -> dict[str, Any]:
+        if s.job_id == "01JHANG":
+            time.sleep(3600)  # never returns
+        return {"outcome": "reached_filing"}
+
+    monkeypatch.setattr(readiness_sweep, "replay_one", replay_one)
+    monkeypatch.setattr(readiness_bound, "GRACE_S", 0.0)
+    picks = [readiness_finder.Saved(j, "memo", "workspace_home", False, 0.0) for j in ("01JHANG", "01JNEXT")]
+    seen: list[dict[str, Any]] = []
+    started = time.monotonic()
+    got = readiness_sweep.sweep_kind("memo", picks, tmp_path, None, 1.0, tmp_path / "lane", None, seen.append)
+    assert time.monotonic() - started < 30
+    assert [r["job"] for r in got["replays"]] == ["01JHANG", "01JNEXT"]
+    assert (
+        got["replays"][0]["code"] == "replay_timeout:before_runner" and got["replays"][1]["outcome"] == "reached_filing"
+    )
+    assert len(seen) == 2 and seen[0]["counts"] == {"replayed": 1, "stopped": 1}  # handed on after each replay
+    screen = capsys.readouterr().out
+    assert "REPLAY memo 1/2 source=workspace_home job=01JHANG" in screen and "REPLAY memo 2/2" in screen
+
+
+def test_past_the_sweeps_wall_the_rest_are_recorded_not_run(tmp_path: Path) -> None:
+    import time
+
+    picks = [readiness_finder.Saved("01JLATE", "memo", "workspace_home", False, 0.0)]
+    got = readiness_sweep.sweep_kind("memo", picks, tmp_path, None, 1.0, tmp_path, time.monotonic() - 1)
+    assert got["replays"][0]["code"] == "not_run:sweep_wall" and got["counts"] == {"not_run": 1}
+
+
+def test_the_report_is_replaced_whole(tmp_path: Path) -> None:
+    from workrunner_adapters import readiness_bound
+
+    path = tmp_path / "readiness.json"
+    readiness_bound.write_report(path, {"kinds": {}, "complete": False})
+    readiness_bound.write_report(path, {"kinds": {"memo": {}}, "complete": True})
+    assert __import__("json").loads(path.read_text()) == {"kinds": {"memo": {}}, "complete": True}
+    assert not (tmp_path / ".readiness.json.tmp").exists()

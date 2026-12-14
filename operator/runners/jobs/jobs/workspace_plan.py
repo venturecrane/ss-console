@@ -8,8 +8,12 @@ Root only, on the seat, with the jobs venv's python. It writes nothing anywhere:
 state, no lane state. It answers for a job still waiting (a hold-and-check run reads one before anything
 is taken) or one the work runner holds, never one the seat's own route runs or one already ended.
 
-EXIT: 0 and the plan as one JSON line; 2 refused (``{"ok": false, "refused": ...}``: SMD looks); 3 a read
-of the seat failed for now (``"retry": true``), and the same command again goes on.
+EXIT: 0 and the plan as one JSON line; 2 refused (``{"ok": false, "refused": ..., "code": ...}``: SMD looks);
+3 a read of the seat failed for now (``"retry": true``), and the same command again goes on.
+
+A refusal carries a fixed ``code`` (``CODES``), so the workspace ends the job with the reason and never
+needs the words: ``bad_by``, ``no_lane``, ``no_job``, ``not_waiting`` (ended, or the seat's own route runs
+it), ``no_envelope``, else ``refused`` (the lane's own read said no).
 """
 
 from __future__ import annotations
@@ -25,6 +29,22 @@ from .broker_client import BrokerError
 from .hand_delivery import Refused
 
 DONE, REFUSED, RETRY = 0, 2, 3
+#: Why a plan read is refused, as the workspace's ending names it (``plan_refused:<code>``).
+CODES = ("bad_by", "no_lane", "no_job", "not_waiting", "no_envelope", "refused")
+
+
+class PlanRefused(Refused):
+    """A refusal with its fixed reason ``code`` (one of ``CODES``)."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def code_of(exc: BaseException) -> str:
+    """A refusal's fixed code: its own, else ``refused`` (the lane's read, an OS or broker error)."""
+    code = getattr(exc, "code", None)
+    return code if code in CODES else "refused"
 
 
 @dataclass(frozen=True)
@@ -41,14 +61,19 @@ def gate(lane: Any, job_id: str, r: Reader, by: str, dry: bool = False) -> dict[
     """The job's envelope, when the job is waiting or the work runner holds it; ``dry`` (the workspace's $0 dry
     sitting, which never takes a job and writes nothing): any job of this lane's ledger. Refused otherwise."""
     if by != workspace_write.WORKRUNNER:
-        raise Refused(f"only the work runner reads this way (--by {workspace_write.WORKRUNNER})")
-    if dry:
-        workspace_take.row_of(lane, job_id, r.binding)  # a job this lane holds, in any state: read only
-    else:
-        workspace_write.waiting_or_taken(lane, job_id, r.binding)
+        raise PlanRefused("bad_by", f"only the work runner reads this way (--by {workspace_write.WORKRUNNER})")
+    try:
+        workspace_take.row_of(lane, job_id, r.binding)
+    except Refused as exc:
+        raise PlanRefused("no_job", str(exc)) from None
+    try:
+        if not dry:  # a dry read is of a past request too: any state, read only
+            workspace_write.waiting_or_taken(lane, job_id, r.binding)
+    except Refused as exc:
+        raise PlanRefused("not_waiting", str(exc)) from None
     env = workspace_take.envelope(lane, job_id)
     if not env:
-        raise Refused(f"job {job_id} has no envelope on this seat")
+        raise PlanRefused("no_envelope", f"job {job_id} has no envelope on this seat")
     return env
 
 
@@ -56,14 +81,14 @@ def run(lane: Any, job_id: str, r: Reader, *, by: str, dry: bool = False) -> int
     """One read, one line. See the module's EXIT."""
     try:
         if lane is None:
-            raise Refused(f"this seat runs no {r.binding.noun} lane")
+            raise PlanRefused("no_lane", f"this seat runs no {r.binding.noun} lane")
         env = gate(lane, job_id, r, by, dry)
         out = r.read(lane, job_id, env)
     except workspace_write.Transient as exc:
         print(json.dumps({"ok": False, "retry": True, "reason": str(exc)}))
         return RETRY
     except (Refused, OSError, ValueError, BrokerError) as exc:
-        print(json.dumps({"ok": False, "refused": str(exc)}))
+        print(json.dumps({"ok": False, "refused": str(exc), "code": code_of(exc)}))
         return REFUSED
     print(json.dumps({"ok": True, "job_id": job_id, **out}, sort_keys=True, default=str))
     return DONE
@@ -80,4 +105,4 @@ def main(argv: list[str] | None, r: Reader, build_lane: Callable[[], Any], prog:
     return run(build_lane(), a.job_id, r, by=a.by.strip(), dry=a.dry)
 
 
-__all__ = ["DONE", "REFUSED", "RETRY", "Reader", "gate", "main", "run"]
+__all__ = ["CODES", "DONE", "REFUSED", "RETRY", "PlanRefused", "Reader", "code_of", "gate", "main", "run"]

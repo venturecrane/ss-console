@@ -375,16 +375,24 @@ def held_plan() -> dict[str, Any]:
 
 
 class HeldSeat(Seat):
-    """A seat whose plan answers the held set, and exactly the documents a slot names."""
+    """A seat whose plan answers the held set as ids alone (``--held --ids-only``: no document fetched), and
+    exactly the documents a slot names (``--files``)."""
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-        if op == "negotiation_plan" and ("held" in args or "files" in args):
+        if op == "negotiation_plan" and args.get("held"):
             self.calls.append((op, args))
-            docs = self.plan["documents"]
-            if "files" in args:
-                docs = [d for f in args["files"] for d in docs if d["file_id"] == f]
+            held = [
+                {"file_id": d["file_id"], "matter_id": d["matter_id"], "held": True} for d in self.plan["documents"]
+            ]
+            return {"ok": True, "held": held, "max_docs": 20}
+        if op == "negotiation_plan" and args.get("files") is not None:
+            self.calls.append((op, args))
+            docs = [d for f in args["files"] for d in self.plan["documents"] if d["file_id"] == f]
             return json.loads(json.dumps({**self.plan, "documents": docs}))
         return super().__call__(op, args)
+
+    def plan_reads(self) -> list[dict[str, Any]]:
+        return [a for op, a in self.calls if op == "negotiation_plan"]
 
 
 def test_a_hold_and_check_reads_the_held_set_by_whole_matters_and_writes_nothing(tmp_path: Path) -> None:
@@ -405,6 +413,9 @@ def test_a_hold_and_check_reads_the_held_set_by_whole_matters_and_writes_nothing
     assert outcomes[0]["file_id"] == "f-offer" and {o["file_id"] for o in outcomes[2:]} <= {
         f"g-{n:02d}" for n in range(19)
     }
+    # The held set was read as ids alone, then each slot planned only its own documents: no call read more.
+    reads = seat.plan_reads()
+    assert reads[0].get("held") is True and all(len(a["files"]) <= 20 for a in reads[1:]) and len(reads) == 3
     # The seat was read (the plan, the writer's dry run) and never written: every write logged as its command.
     assert {op for op, _ in seat.calls} == {"negotiation_plan", "negotiation_enter"}
     assert all(a["confirm"] is None for op, a in seat.calls if op == "negotiation_enter") and seat.entered == []
@@ -439,3 +450,133 @@ def test_past_the_firms_cap_the_slot_goes_on_only_under_the_seats_limits_proceed
         assert end == "delivered" and len(readers.keys) == 3
     else:
         assert end != "delivered"
+
+
+def test_a_held_set_past_one_slot_is_paged_from_ids_alone_never_fetched_whole() -> None:
+    """25 held documents on 25 matters: the ids read once, then two slots of at most the seat's max_docs, each
+    planning only its own documents (2026-12-13: the held set fetched whole ran past the 900 s seat call)."""
+    from workrunner_adapters import negotiation_check
+
+    held = [{"file_id": f"h-{n:02d}", "matter_id": f"m-{n:02d}", "held": True} for n in range(25)]
+
+    class Dry:
+        def __init__(self) -> None:
+            self.asked: list[tuple[str, dict[str, Any]]] = []
+
+        def inner(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            self.asked.append((op, args))
+            return {"ok": True, "held": held, "max_docs": 20}
+
+    dry = Dry()
+    slots = negotiation_check.held_slots(dry, None)
+    assert [len(s) for s in slots] == [20, 5] and sum(slots, []) == [h["file_id"] for h in held]
+    assert dry.asked == [("negotiation_plan", {"job": negotiation_check.SYNTHETIC, "held": True})]
+
+
+def test_held_ids_page_by_whole_matters_by_the_seats_own_max_docs_and_unknown_matters_go_together() -> None:
+    from workrunner_adapters.negotiation_check import slots_of
+
+    rows = [{"file_id": f"a{n}", "matter_id": "ma"} for n in range(7)]
+    rows += [{"file_id": f"b{n}", "matter_id": "mb"} for n in range(8)]
+    rows += [{"file_id": f"u{n}", "matter_id": ""} for n in range(4)]
+    rows += [{"file_id": f"c{n}", "matter_id": "mc"} for n in range(10)]
+    got = slots_of(rows, 15)
+    assert [len(s) for s in got] == [15, 14]  # a+b; the four no matter is known for, with c
+    assert got[0] == [f"a{n}" for n in range(7)] + [f"b{n}" for n in range(8)]  # the state's order kept
+    assert slots_of(rows, 10) == [[f"a{n}" for n in range(7)], [f"b{n}" for n in range(8)],
+                                  [f"u{n}" for n in range(4)], [f"c{n}" for n in range(10)]]  # fmt: skip
+
+
+def test_the_capped_rehearsal_plans_exactly_the_files_named_and_runs_the_kind_on_the_stub(tmp_path: Path) -> None:
+    """``--dry --negotiation --files``: no held set read, no job home needed; the slot plans exactly the files
+    named and the real kind runs on the stub worker, with no paid path open."""
+    from workrunner_adapters import dry_sitting
+
+    seat = HeldSeat()
+    out = tmp_path / "out"
+    a = dry_sitting.build_parser().parse_args(
+        ["--dry", "--seat-app", "hermes-example", "--repo", str(tmp_path), "--out", str(out),
+         "--negotiation", "--files", "f-lien,f-offer"]
+    )  # fmt: skip
+    assert a.worker == "stub"
+    line = dry_sitting.run_with_worker(a, seat)
+    assert seat.plan_reads() == [{"job": "dry-sitting-negotiation-1", "files": ["f-lien", "f-offer"]}]
+    (slot,) = line["check"]["slots"]
+    assert slot["files"] == ["f-lien", "f-offer"] and "stub" in line and seat.entered == []
+    assert (out / "home" / "slot-1").is_dir() and (out / "slots.json").is_file()
+
+
+@pytest.mark.parametrize("files", ["", ",".join(f"x{n}" for n in range(21))])
+def test_the_capped_rehearsal_refuses_no_files_and_more_than_one_slot(files: str) -> None:
+    from workrunner_adapters import negotiation_check
+
+    with pytest.raises(SystemExit):
+        negotiation_check.given_slots(files.split(","))
+
+
+# -- a plan read that fails: the slot never stays waiting (it would refuse every later slot) ---------------------
+
+
+class PlanFails(Seat):
+    """A seat whose plan read answers ``error`` (as seat_negotiation ``op_negotiation_plan`` does)."""
+
+    def __init__(self, error: str) -> None:
+        super().__init__()
+        self.error = error
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "negotiation_plan":
+            self.calls.append((op, args))
+            return {"ok": False, "error": self.error}
+        return super().__call__(op, args)
+
+
+def test_a_plan_read_that_timed_out_ends_the_slot_failed_and_the_next_slot_reads_again(tmp_path: Path) -> None:
+    """2026-12-13: the plan read past the 900 s seat-call wait gave the slot back to wait and held its claim
+    for SMD; a waiting slot refuses every later slot ("already underway"), so the watch stopped until a
+    person stepped in. Now the slot's row ends failed with the read's code, nothing read or entered, and the
+    claim ends ``next_slot:`` (done: bin/ops-finisher-claim holds it only on the third slot running)."""
+    seat = PlanFails("timeout_expired")
+    end = _run(tmp_path, seat, Readers({r: {} for r in (1, 2, 3)}))
+    assert end == "next_slot:plan_timeout_expired"
+    assert [(a["job"], a["code"]) for op, a in seat.calls if op == "negotiation_end"] == [(JOB, "plan_timeout_expired")]
+    assert "negotiation_release" not in seat.ops() and "negotiation_enter" not in seat.ops()
+
+
+@pytest.mark.parametrize("code", ["no_envelope", "not_waiting", "no_job", "no_lane", "bad_by", "refused"])
+def test_a_refused_plan_read_ends_the_slot_failed_with_its_fixed_code_and_is_held(tmp_path: Path, code: str) -> None:
+    """A refusal is the seat saying no, not a wait: the claim is held for SMD with the refusal's fixed code
+    (never ``plan_plan_exit_2``), and the slot's row ends failed so the lane's next slot is not refused."""
+    seat = PlanFails(f"refused:{code}")
+    end = _run(tmp_path, seat, Readers({r: {} for r in (1, 2, 3)}))
+    assert end == f"could_not_plan_refused:{code}" and "exit" not in end
+    assert [a["code"] for op, a in seat.calls if op == "negotiation_end"] == [f"plan_refused_{code}"]
+    assert "negotiation_release" not in seat.ops()
+
+
+def test_a_read_that_only_timed_out_is_a_wait_and_any_other_failure_keeps_its_code() -> None:
+    from workrunner_adapters import sitting
+
+    assert sitting.read_ending("envelope", "timeout_expired") == "continue:envelope_timeout_expired"
+    assert sitting.read_ending("facts", "timeout_expired") == "continue:facts_timeout_expired"
+    assert sitting.read_ending("plan", "refused:no_envelope") == "plan_refused:no_envelope"
+    assert sitting.read_ending("listing", "seat_unreachable:no_answer") == "listing_seat_unreachable:no_answer"
+
+
+class PlanAndEndFail(PlanFails):
+    """The plan read times out, and so does the slot's end write (the review's probe, 2026-12-13)."""
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "negotiation_end":
+            self.calls.append((op, args))
+            return {"ok": False, "error": "timeout_expired"}
+        return super().__call__(op, args)
+
+
+def test_a_slot_whose_end_write_failed_after_a_timed_out_plan_is_held_not_next_slot(tmp_path: Path) -> None:
+    """The row the end write did not reach stays running: every later slot is refused and no claim follows to
+    reach the three-in-a-row hold, so a quiet next_slot would stop the watch with nobody told."""
+    seat = PlanAndEndFail("timeout_expired")
+    end = _run(tmp_path, seat, Readers({r: {} for r in (1, 2, 3)}))
+    assert end == "could_not_end:plan_timeout_expired"
+    assert "negotiation_release" not in seat.ops() and "negotiation_enter" not in seat.ops()

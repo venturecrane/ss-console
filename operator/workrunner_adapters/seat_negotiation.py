@@ -9,8 +9,11 @@
 - ``negotiation_plan``: ``python -m jobs.negotiation.plan_by_workspace <job> --by workrunner``, root, read
   only: one JSON line, the slot's new documents (at most 20, oldest first, each with its text as the seat
   extracts it), each matter's Negotiation Details tab as it stands, who the firm is, and the files the seat
-  could not read. Valid for a waiting or a taken job. In place of the job, ``--held`` plans the seat's held
-  documents and ``--files <id,...>`` exactly those (a dry sitting's hold-and-check, negotiation_check.py).
+  could not read. Valid for a waiting or a taken job. In place of the job, ``--held --ids-only`` gives the
+  seat's held documents' ids, matters and counters with nothing fetched, and ``--files <id,...>`` plans
+  exactly those (a dry sitting's hold-and-check pages the held set by them, negotiation_check.py). ``--held``
+  alone (every held document fetched and read in one call) is never asked from here: it ran past the
+  seat call's timeout (2026-12-13).
 - ``negotiation_enter``: ``python -m jobs.negotiation.enter_by_workspace <job> <record> --by workrunner``,
   dry run then ``--confirm <digest>``, root (runners/jobs/jobs/workspace_write.py): every outcome the
   deciding code planned entered on its tab and the firm emailed once per notice, from the confirmed plan;
@@ -32,11 +35,13 @@ from workrunner_adapters.seat_take import (
     TakeOps,
     answer_of,
     dry_unknown,
-    refusal,
+    refusal_code,
     take_argv,
     written_answer,
 )
 
+#: plan_by_workspace's exit when a read of the seat failed for now (runners/jobs/jobs/workspace_plan.py).
+RETRY = 3
 #: The ledger's stage column keeps 40 characters (workspace_broker/negotiation_ledger.py).
 MARKER_MOST = 40
 NEGOTIATION = Lane(
@@ -60,9 +65,10 @@ def negotiation_argv(layout: dict[str, str], verb: str, job: str, *args: str) ->
 def plan_argv(
     layout: dict[str, str], job: str, files: list[str] | None = None, held: bool = False, dry: bool = False
 ) -> list[str]:
-    """A job's plan; or, for a dry sitting's hold-and-check (no job row read), the held set (``held``) or the
-    plan of exactly the documents ``files`` names. ``dry``: a job's plan read whatever its state (read only)."""
-    which = ["--held"] if held else ["--files", ",".join(files)] if files is not None else [job]
+    """A job's plan; or, for a dry sitting's hold-and-check (no job row read), the held set's ids, matters
+    and counters (``held``: ``--held --ids-only``, nothing fetched) or the plan of exactly the documents
+    ``files`` names. ``dry``: a job's plan read whatever its state (read only: a past request replayed)."""
+    which = ["--held", "--ids-only"] if held else ["--files", ",".join(files)] if files is not None else [job]
     dry_flag = ["--dry"] if dry and files is None and not held else []
     return [layout["JOBS_PYTHON"], "-m", "jobs.negotiation.plan_by_workspace", *which, "--by", "workrunner", *dry_flag]
 
@@ -105,14 +111,16 @@ class NegotiationOps(TakeOps):
     def op_negotiation_plan(
         self, job: str, files: list[str] | None = None, held: bool = False, dry: bool = False
     ) -> dict[str, Any]:
+        """The plan; a refusal as ``refused:<code>`` (seat_take ``refusal_code``), never an exit number; a
+        read the seat could not make now (exit 3, ``retry``) asked again like a dropped connection."""
         done = self._root(plan_argv(self.layout, job, files, held, dry))  # type: ignore[attr-defined]
-        got = answer_of(done)
         if dry and (unknown := dry_unknown(done)) is not None:
             return unknown  # a seat on a release before its dry reads: said so, never an unreachable seat
-        if done.returncode != DONE or not got:
-            if not got:
-                raise SeatUnreachable("no negotiation plan from the seat")
-            return refusal(done, got, "plan")
+        got = answer_of(done)
+        if not got or done.returncode == RETRY or got.get("retry"):
+            raise SeatUnreachable("no negotiation plan from the seat now")
+        if done.returncode != DONE or "refused" in got:
+            return {"ok": False, "error": f"refused:{refusal_code(got)}"}
         return {**got, "ok": bool(got.get("ok", True))}
 
     def op_negotiation_enter(

@@ -36,6 +36,8 @@ from typing import Any, Protocol
 
 import httpx
 
+from . import seat_bound
+
 SEAT_ENV = "JOBS_SEAT"
 SEAT_PROBE_ENV = "JOBS_SEAT_PROBE"
 PAGE = 500
@@ -308,8 +310,10 @@ class SshSeat:
             capture_output=True,
             text=True,
             timeout=self.timeout,
+            env={**os.environ, **seat_bound.probe_env(self.timeout)},  # the seat stops it before we stop waiting
             check=False,
         )
+        seat_bound.raise_if_timed_out(proc, self.timeout)
         if SENTINEL not in proc.stdout:
             raise SeatError(f"seat call {argv[0]} returned no payload: {proc.stderr.strip()[-300:]}")
         return json.loads(proc.stdout.split(SENTINEL, 1)[1])

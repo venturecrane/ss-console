@@ -56,6 +56,7 @@ from typing import Any
 from workrunner.core.registry import Registry
 from workrunner_adapters import readiness_gates as gates
 from workrunner_adapters import readiness_replay, seat_job
+from workrunner_adapters.readiness_bound import DEFAULT_TIMEOUT_S, DEFAULT_TOTAL_WALL_S, bounded, say, write_report
 from workrunner_adapters.readiness_finder import Root, Saved, chosen, saved_requests, seat_kept_requests
 
 OPERATOR = Path(__file__).resolve().parents[1]
@@ -65,14 +66,13 @@ STEP_FAILED = re.compile(r"^step (\S+) failed: ([A-Za-z_][\w.]*):", re.M)
 DEFECT = re.compile(r"^\d+ job \S+: ([A-Za-z_][\w.]*):", re.M)
 #: The sources whose replays have saved answers: a kind's verdict comes from these first.
 SAVED_SOURCES = ("workspace_home", "runner_only")
-#: A job id in a seat reader's reason: shown as <id>, so a reason is its fixed text.
-ID_TOKEN = re.compile(r"\b[0-9A-Za-z]{20,}\b")
 
 
-def reason_text(line: dict[str, Any]) -> str:
-    """The last seat read's own reason for refusing (seat_take ``refusal``), as its fixed text: ids out, short."""
-    refusals = [r for r in line.get("seat_refusals") or [] if r.get("why")]
-    return ID_TOKEN.sub("<id>", str(refusals[-1]["why"]))[:160] if refusals else ""
+def seat_read(line: dict[str, Any]) -> str:
+    """The last seat read that refused, as its op and its fixed code (seat_take ``refusal_code``): never the
+    reader's words."""
+    refusals = [r for r in line.get("seat_refusals") or [] if r.get("error")]
+    return f"{refusals[-1]['op']} {refusals[-1]['error']}" if refusals else ""
 
 
 NOT_REPLAYABLE = ("envelope_", "missing_input:", "no_runner_entry:")
@@ -109,7 +109,7 @@ def outcome(line: dict[str, Any], home: Path) -> dict[str, Any]:
     crashes = step_crashes(home)
     if crashes:
         return {"outcome": "crashed", **crashes[0]}
-    why = {"why": reason_text(line)} if reason_text(line) else {}
+    why = {"seat_read": seat_read(line)} if seat_read(line) else {}
     if ending.startswith(NOT_REPLAYABLE):
         return {"outcome": "not_replayable", "code": code, **why}
     return {"outcome": "stopped", "code": code, **why}
@@ -139,30 +139,56 @@ def replay_one(s: Saved, where: Path, seat: Any, timeout_s: float, lane_data: Pa
 
 
 def sweep_kind(
-    kind: str, picks: list[Saved], out: Path, seat: Any, timeout_s: float, lane_data: Path
+    kind: str,
+    picks: list[Saved],
+    out: Path,
+    seat: Any,
+    timeout_s: float,
+    lane_data: Path,
+    deadline: float | None = None,
+    progress: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
+    """Each pick replayed, bounded (readiness_bound ``bounded``): its start line on the screen first, and the
+    kind's counts handed to ``progress`` after every one. Past ``deadline`` (the sweep's total wall) the rest
+    are recorded ``not_run:sweep_wall``, never begun."""
+    import time
+
     counts: Counter[str] = Counter()
     by_source: dict[str, Counter[str]] = {}
     stops: Counter[str] = Counter()
     crashes: Counter[str] = Counter()
     cursors: Counter[str] = Counter()
-    rows = []
+    rows: list[dict[str, Any]] = []
+
+    def tally() -> dict[str, Any]:
+        return {"counts": dict(counts), "by_source": {k: dict(v) for k, v in by_source.items()},
+                "stopped_by_code": dict(stops), "crashed_by": dict(crashes),
+                "saved_cursor_by_state": dict(cursors), "replays": list(rows)}  # fmt: skip
+
     for n, s in enumerate(picks, 1):
-        got = replay_one(s, out / "replays" / kind / f"{n:02d}", seat, timeout_s, lane_data)
+        if deadline is not None and time.monotonic() >= deadline:
+            rows.append({"job": s.job_id, "source": s.source, "hand_work": s.hand_work, "outcome": "not_run",
+                         "code": "not_run:sweep_wall"})  # fmt: skip
+            counts["not_run"] += 1
+            continue
+        say(f"REPLAY {kind} {n}/{len(picks)} source={s.source} job={s.job_id} hand_work={s.hand_work}")
+        where = out / "replays" / kind / f"{n:02d}"
+        got = bounded(replay_one, (s, where, seat, timeout_s, lane_data), where, timeout_s)
+        say(f"REPLAYED {kind} {n}/{len(picks)} job={s.job_id} outcome={got['outcome']} code={got.get('code', '-')}")
         mine = by_source.setdefault(s.source, Counter())
         for c in (counts, mine):
             c["replayed"] += 1
             c[got["outcome"]] += 1
         if got["outcome"] in ("stopped", "not_replayable"):
-            stops[f"{got['code']} ({got['why']})" if got.get("why") else got["code"]] += 1
+            stops[f"{got['code']} ({got['seat_read']})" if got.get("seat_read") else got["code"]] += 1
         if got["outcome"] == "crashed":
             crashes[f"{got['exception']} at {got['first_frame']}"] += 1
         if got["outcome"] == "reached_saved_cursor":
             cursors[got["code"]] += 1
         rows.append({"job": s.job_id, "source": s.source, "hand_work": s.hand_work, **got})
-    return {"counts": dict(counts), "by_source": {k: dict(v) for k, v in by_source.items()},
-            "stopped_by_code": dict(stops), "crashed_by": dict(crashes),
-            "saved_cursor_by_state": dict(cursors), "replays": rows}  # fmt: skip
+        if progress is not None:
+            progress(tally())
+    return tally()
 
 
 def _worst(counts: dict[str, int]) -> str:
@@ -243,8 +269,13 @@ def all_requests(w: Where, seat: Any, out: Path) -> tuple[list[Saved], dict[str,
 
 
 def run(w: Where, seat: Any, out: Path, *, kinds: list[str] | None = None, limit: int = 10,
-        timeout_s: float = 1800.0, pack_roots: list[Path] | None = None) -> dict[str, Any]:  # fmt: skip
-    """The sweep: every kind's replays and gates, written to ``<out>/readiness.json``."""
+        timeout_s: float = DEFAULT_TIMEOUT_S, total_wall_s: float = DEFAULT_TOTAL_WALL_S,
+        pack_roots: list[Path] | None = None) -> dict[str, Any]:  # fmt: skip
+    """The sweep: every kind's replays and gates, ``<out>/readiness.json`` written whole after every replay
+    and every kind (``complete`` false until the end), each kind's line on the screen as it finishes."""
+    import time
+
+    deadline = time.monotonic() + total_wall_s
     out.mkdir(parents=True, exist_ok=True)
     enabled = enabled_kinds(w.workspaces, w.firm)
     registry = Registry(pack_roots or [seat_job.PACK_KINDS])
@@ -254,23 +285,36 @@ def run(w: Where, seat: Any, out: Path, *, kinds: list[str] | None = None, limit
         "model_key_present": gates.model_key_present(w.secrets),
     }
     requests, found = all_requests(w, seat, out)
-    report: dict[str, Any] = {"firm": w.firm, "checkout": common["checkout"], "found": found, "kinds": {}}
+    report: dict[str, Any] = {"firm": w.firm, "checkout": common["checkout"], "found": found, "kinds": {},
+                              "complete": False, "timeout_s": timeout_s, "total_wall_s": total_wall_s}  # fmt: skip
+    path = out / "readiness.json"
+    write_report(path, report)
+    for line in summary(report):
+        say(line)
     lane_data = scratch_lane_data(w.home, out)  # the work runner's own root keeps the lane's data
     for kind in kinds or enabled:
         load = gates.load_state(kind, registry)
         mine = [s for s in requests if s.kind == kind]
         picks = chosen(requests, kind, limit) if load["state"] == "loaded" else []
-        swept = sweep_kind(kind, picks, out, seat, timeout_s, lane_data)
+        head = {"load": load, "requests_found": dict(Counter(s.source for s in mine)),
+                "hand_work_known": sum(s.hand_work for s in mine),
+                "hand_work_included": sum(s.hand_work for s in picks)}  # fmt: skip
+
+        def keep(swept: dict[str, Any], kind: str = kind, head: dict[str, Any] = head) -> None:
+            report["kinds"][kind] = {**head, **swept, "verdict": "in_progress"}
+            write_report(path, report)
+
+        swept = sweep_kind(kind, picks, out, seat, timeout_s, lane_data, deadline, keep)
         report["kinds"][kind] = {
+            **head, **swept,
             "verdict": verdict(load, swept["by_source"], found["seat_listing"] == "read"),
-            "load": load,
-            "requests_found": dict(Counter(s.source for s in mine)),
-            "hand_work_known": sum(s.hand_work for s in mine),
-            "hand_work_included": sum(s.hand_work for s in picks),
-            **swept,
             "gates": kind_gates(kind, seat, common, enabled),
-        }
-    (out / "readiness.json").write_text(json.dumps(report, indent=1, sort_keys=True), encoding="utf-8")
+        }  # fmt: skip
+        write_report(path, report)
+        say(kind_line(kind, report["kinds"][kind]))
+    report["complete"] = time.monotonic() < deadline
+    report["ended"] = "complete" if report["complete"] else "sweep_wall"
+    write_report(path, report)
     return report
 
 
@@ -284,19 +328,23 @@ def summary(report: dict[str, Any]) -> list[str]:
         jobs = ",".join(f"{k}={n}" for k, n in sorted(r["runner_jobs_by_kind"].items())) or "-"
         lines.append(f"ROOT {label}{' (rehearsals)' if r['rehearsal'] else ''} state_files={r['state_files']} "
                      f"runner_jobs={jobs}")  # fmt: skip
-    for kind, k in report["kinds"].items():
-        c = k["counts"]
-        found = ",".join(f"{s}={n}" for s, n in sorted(k["requests_found"].items())) or "-"
-        stops = ",".join(f"{code}={n}" for code, n in sorted(k["stopped_by_code"].items())) or "-"
-        crash = ",".join(f"{what}={n}" for what, n in sorted(k["crashed_by"].items())) or "-"
-        lines.append(
-            f"{kind} verdict={k['verdict']} found={found} replayed={c.get('replayed', 0)} "
-            f"reached_filing={c.get('reached_filing', 0)} reached_saved_cursor={c.get('reached_saved_cursor', 0)} "
-            f"stopped={c.get('stopped', 0)} "
-            f"crashed={c.get('crashed', 0)} not_replayable={c.get('not_replayable', 0)} "
-            f"hand_work={k['hand_work_included']}/{k['hand_work_known']} stops={stops} crashes={crash}"
-        )
+    lines += [kind_line(kind, k) for kind, k in report["kinds"].items()]
     return lines
+
+
+def kind_line(kind: str, k: dict[str, Any]) -> str:
+    """One kind's line: codes and counts only."""
+    c = k["counts"]
+    found = ",".join(f"{s}={n}" for s, n in sorted(k["requests_found"].items())) or "-"
+    stops = ",".join(f"{code}={n}" for code, n in sorted(k["stopped_by_code"].items())) or "-"
+    crash = ",".join(f"{what}={n}" for what, n in sorted(k["crashed_by"].items())) or "-"
+    return (
+        f"{kind} verdict={k['verdict']} found={found} replayed={c.get('replayed', 0)} "
+        f"reached_filing={c.get('reached_filing', 0)} reached_saved_cursor={c.get('reached_saved_cursor', 0)} "
+        f"stopped={c.get('stopped', 0)} crashed={c.get('crashed', 0)} not_replayable={c.get('not_replayable', 0)} "
+        f"not_run={c.get('not_run', 0)} hand_work={k['hand_work_included']}/{k['hand_work_known']} "
+        f"stops={stops} crashes={crash}"
+    )
 
 
 def passed(report: dict[str, Any]) -> bool:
@@ -327,7 +375,14 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--logs", default=str(home / "logs"), help="the work runner's sitting logs")
     ap.add_argument("--repo", default=str(home / "dev" / "ss-console"), help="this workspace's checkout")
     ap.add_argument("--secrets", default=str(home / ".ops-secrets"), help="read for a model key's presence only")
-    ap.add_argument("--timeout-s", type=float, default=1800.0, help="one replay's wall")
+    ap.add_argument(
+        "--timeout-s",
+        type=float,
+        default=DEFAULT_TIMEOUT_S,
+        help="one replay's wall: past it the replay is cut and recorded replay_timeout:<step>",
+    )
+    ap.add_argument("--total-wall-s", type=float, default=DEFAULT_TOTAL_WALL_S,
+                    help="the whole sweep's wall: replays not begun by then are recorded not_run")  # fmt: skip
     return ap
 
 
@@ -363,8 +418,8 @@ def main(argv: list[str] | None = None, seat_of: Callable[[str, Path, Path], Any
     w = Where(a.firm, repo, Path.home() / "workrunner", Path(a.cases), Path(a.logs), Path(a.secrets),
               roots=roots_of(a))  # fmt: skip
     kinds = [k.strip() for k in a.kinds.split(",") if k.strip()] if a.kinds else None
-    report = run(w, seat, out, kinds=kinds, limit=a.limit, timeout_s=a.timeout_s)
-    print("\n".join(summary(report)))
+    report = run(w, seat, out, kinds=kinds, limit=a.limit, timeout_s=a.timeout_s, total_wall_s=a.total_wall_s)
+    say(f"READINESS done ended={report['ended']} report={out / 'readiness.json'}")
     return 0 if passed(report) else 1
 
 

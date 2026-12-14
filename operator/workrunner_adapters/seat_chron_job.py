@@ -82,6 +82,7 @@ from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
 from workrunner_adapters.sitting import as_marker
 from workrunner_adapters.sitting import end_code as end_code
+from workrunner_adapters.sitting_end import read_ending
 
 KIND = "medical_chronology"
 #: The library ledger's kind for a chronology's base and examples, and the rules' reach.
@@ -271,16 +272,16 @@ def run_chron(
          "cap_usd": env.get("cap_usd")},
     )  # fmt: skip
     if not facts.get("ok"):
-        return f"facts_{facts.get('error')}"
+        return read_ending("facts", facts.get("error"))
     if not facts["limits"].get("authored", True):
         return "allowance_not_authored"
     approved = seat("chron_approved", {"job": job_id})
     if not approved.get("ok"):
-        return f"approved_{approved.get('error')}"
+        return read_ending("approved", approved.get("error"))
     facts["approved_pages"] = int(approved["approved_pages"])
     names = seat("client_names", {"matter_id": str(env["matter"]["id"])})
     if not names.get("ok"):
-        return f"client_names_{names.get('error')}"  # whose a page is is decided against them: never guessed
+        return read_ending("client_names", names.get("error"))  # whose a page is is decided against them: never guessed
     facts["clients"] = list(names.get("clients") or [])
     s = Sitting(job_id, home, seat, env, facts)
     if not (home / "inputs" / ".ready").exists():
@@ -301,7 +302,7 @@ def run_chron(
         return sitting.not_laid_out(s, why)
     end = sit(s, make_worker, tools, pause_at)
     report_measures(s)
-    if not end.startswith(("delivered", "could_not_")):
+    if not end.startswith(("delivered", "could_not_")) or end.startswith(sitting.END_NOT_WRITTEN):
         # Held, waiting or continued: the seat row carries the job's cost as it stands (the month budget).
         s.note(s.last_marker or "start")
     return end

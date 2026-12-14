@@ -23,7 +23,14 @@ PYTHONPATH="$PWD:$PWD/runners/jobs" runners/jobs/.venv/bin/python -m workrunner_
 ```
 
 Options: `--kinds k1,k2` (default: every switched-on kind), `--limit N` saved requests per kind (default
-10), `--timeout-s` one replay's wall (default 1800). `--home <folder>`, repeatable, is each folder searched
+10). `--timeout-s` is one replay's wall (default 900). Each replay runs in its own child process, and one
+past its wall is cut with everything it started and recorded `replay_timeout:<step>` (the step its runner job
+reached, else `before_runner`); the sweep goes on with the next. `--total-wall-s` is the whole sweep's wall
+(default 4 hours): replays not begun by then are recorded `not_run:sweep_wall`. The report
+(`readiness.json`) is written whole after every replay and every kind, with `complete` false until the end,
+so a sweep stopped from outside keeps every result it finished. Each replay prints a `REPLAY` line (kind,
+source, job id) as it starts and a `REPLAYED` line as it ends, and each kind prints its line as it finishes.
+`--home <folder>`, repeatable, is each folder searched
 for saved runner state; by default the work runner's own (`~/workrunner`) and the firm's hand-driven runs
 (`~/work/<firm>`). `--include-rehearsals` adds SMD's own rehearsals (`--rehearsal-root`, repeatable, default
 `~/dry` and `~/fmt-proof-out`): labelled `rehearsal`, counted apart, never as the firm's requests. The other
@@ -105,8 +112,11 @@ discovery_response verdict=stopped found=runner_only=3,workspace_home=12 replaye
   record were made (into scratch, logged, not sent).
 - `stopped`: ended on a code: a declared stop or question (`needs_firm:<code>`, `help_<code>`), a hold
   (`needs_smd:<code>`), `could_not:<stage>`, or `replay_no_saved_answer`. Counted per code in `stops=`. A
-  stop that came from a seat read that refused carries that reader's own reason beside its code, as its
-  fixed text with ids shown as `<id>` (for example `plan_refused (job <id> has no envelope on this seat)`).
+  stop that came from a seat read that refused carries that read and its fixed code beside it, never the
+  reader's words: every seat reader refuses one way (`no_job`, `not_waiting`, `no_envelope`, `bad_by`,
+  `no_lane`, else `refused`; `jobs/workspace_plan.py` `CODES`), read by one helper (`seat_take.refusal_code`),
+  for example `inputs_refused:not_waiting (demand_inputs inputs_refused:not_waiting)`. A seat on a release
+  before its dry reads ends `dry_read_unknown`.
 
 A past request is no waiting job, so the dry sitting makes the lanes' reads of it as dry reads (`--dry` on the
 seat: a demand's inputs, a negotiation or records plan, a litigation job's reads), read only. A document

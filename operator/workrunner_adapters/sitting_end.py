@@ -24,6 +24,37 @@ def marker(conn: Any, job_id: int) -> str:
 NO_SUBSCRIPTION = "needs_smd:workrunner_no_subscription"
 
 
+#: The code a seat read ends with when it ran past its wait (seat_errors ``error_code`` of ``TimeoutExpired``).
+READ_TIMED_OUT = "timeout_expired"
+#: The ending of a scheduled lane's slot whose read timed out (lane_sitting ``slot_not_laid_out``): its seat row is
+#: ended failed and the next slot reads again; bin/ops-finisher-claim holds it only on the third in a row.
+NEXT_SLOT = "next_slot:"
+
+
+# THE RULE for an ending that gives a job back to wait or ends its seat row (sitting.py ``not_laid_out`` and
+# ``after``, lane_sitting ``slot_not_laid_out``): a quiet ending (``continue:``, ``next_slot:``: nothing
+# mailed) only when that write answered ok. Otherwise the job is held and mailed (``could_not_release:``,
+# ``could_not_end:``), because a row the seat still shows as running is never offered or ended again.
+
+
+def read_ending(name: str, error: object) -> str:
+    """How a sitting ends when its read ``name`` of the seat failed with ``error``.
+
+    A read that only timed out changed nothing on the seat or the firm's records, so it is a wait, not a
+    fault for SMD: ``continue:<name>_timeout_expired``. The claim offers the job again with nothing mailed,
+    and holds it only when the same read times out three times running (bin/ops-finisher-claim, the
+    ``continue`` marker's STALLS); a scheduled lane's slot is ended failed instead, and the next slot reads
+    again (lane_sitting ``run_lane_job``, ``NEXT_SLOT``). Any other failure is ``<name>_<error>``, as
+    before. WHY: a negotiation plan read past the 900 s seat-call wait ended the slot held for SMD
+    (``workrunner_plan_timeout_expired``) with nothing done, a person in the loop for a wait (2026-12-13)."""
+    code = f"{name}_{error}"
+    return (
+        f"continue:{re.sub(r'[^a-z0-9_]+', '_', code.lower()).strip('_')[:60]}"
+        if str(error) == READ_TIMED_OUT
+        else code
+    )
+
+
 def deferred_ending(conn: Any, job_id: int, now_marker: str, first_marker: str | None) -> str | None:
     """A sitting that ends on a deferred work run (workrunner/core/work.py ``deferral``): ``no_space`` when
     what a step keeps found the volume full; ``continue:<marker>``
