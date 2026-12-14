@@ -79,7 +79,9 @@ on the stub worker: the dry sitting refuses `--fallback-answers` with any other 
 to make one outside a stub sitting.
 
 **The quick pass** (`--quick`, `readiness_quick.py`, `readiness_pick.py`): one TESTED result per kind. Its
-candidates newest first; each checked cheaply before any lay-out by the replay's own code (its envelope read
+candidates ranked by how much of TODAY's kind their saved answers cover (its model or agent steps and declared
+questions answered in the candidate's own runner state, read from the state file alone: a seat ledger row re-laid
+fresh covers none), the newest first among equals, each tried one's coverage recorded as n/m; each checked cheaply before any lay-out by the replay's own code (its envelope read
 from the queue, the job dir's copy, or rebuilt from its ledger row and request words; a runner-only job's kept
 folders or seat record) and skipped when it fails; a replay that still ends on its inputs (`not_replayable`,
 `envelope_*`, `snapshot_*`, before the runner) is followed by the next candidate; the first replay that reaches

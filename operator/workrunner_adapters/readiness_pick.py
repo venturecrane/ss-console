@@ -36,14 +36,77 @@ def replayable(s: Saved) -> bool:
     return s.source != "seat_ledger" or s.lane in rebuilt_lanes()
 
 
-def candidates(requests: list[Saved], kind: str) -> list[Saved]:
-    """A kind's requests a replay could run, newest first (ids sort by time among equals; saved answers first
-    where the times tie)."""
+def candidates(requests: list[Saved], kind: str, registry: Any = None) -> list[Saved]:
+    """A kind's requests a replay could run: with ``registry``, the most of TODAY's kind covered by saved answers
+    first (``coverage``), then the newest (ids sort by time among equals; saved answers first where times tie)."""
     mine = [s for s in requests if s.kind == kind and replayable(s)]
     order = {source: n for n, source in enumerate(SOURCES)}
     mine.sort(key=lambda s: s.job_id, reverse=True)
     mine.sort(key=lambda s: (-s.mtime, order.get(s.source, len(order))))
+    if registry is not None:
+        covered = {s.job_id: coverage(s, registry)[0] for s in mine}
+        mine.sort(key=lambda s: -covered[s.job_id])  # stable: the newest first among equal coverage
     return mine
+
+
+#: A runner state's steps with a settled answer, and its firm questions answered: what a replay can be served.
+ANSWERED_STEPS = "SELECT DISTINCT step FROM calls WHERE job_id = ? AND reply_json IS NOT NULL"
+ANSWERED_QUESTIONS = (
+    "SELECT DISTINCT code FROM waits WHERE job_id = ? AND wait_kind = 'client_answer' AND state = 'answered'"
+)
+
+
+def _rows_of_request(s: Saved) -> list[tuple[Path, Any]]:
+    """(runner state, runner job) of this request's own saved runs: a runner-only job's one row; a home's
+    seat-submitted rows of its job (its submit key), else every row it keeps; nothing for a seat-only request."""
+    from workrunner_adapters.readiness_finder import SEAT_ROUTINE, rows_of
+    from workrunner_adapters.stub_worker import state_dbs
+
+    if s.db is not None and s.runner_job is not None:
+        return [(s.db, r) for r in rows_of(s.db) if r.id == s.runner_job]
+    if s.home is None:
+        return []
+    rows = [(db, r) for db in state_dbs(s.home) for r in rows_of(db)]
+    mine = [
+        (db, r) for db, r in rows if r.routine_id.startswith(SEAT_ROUTINE) and r.submit_key.split(":")[0] == s.job_id
+    ]
+    return mine or rows
+
+
+def _decl_of(s: Saved, rows: list[tuple[Path, Any]], registry: Any) -> Any:
+    """Today's declaration of the kind this request runs: its saved runner job's kind, else its class's."""
+    from workrunner_adapters import seat_job
+
+    names = [r.kind for _db, r in rows] or [seat_job.KIND_OF.get(s.kind.removeprefix("revise_"), s.kind)]
+    found = next((k for k in (registry.get(n) for n in names) if k is not None), None)
+    return found.decl if found is not None else None
+
+
+def coverage(s: Saved, registry: Any) -> tuple[int, int]:
+    """(n, m): of TODAY's kind's model or agent steps and declared questions (m), how many this request's saved
+    runner state holds an answer for (n). Read from its state files alone, nothing laid out; a request with no
+    saved state (a seat ledger row re-laid fresh) covers none."""
+    import sqlite3
+
+    rows = _rows_of_request(s)
+    decl = _decl_of(s, rows, registry)
+    if decl is None:
+        return 0, 0
+    steps = {st.id for st in decl.steps if st.paid or st.mode == "agent"}
+    questions = set(decl.questions)
+    stepped: set[str] = set()
+    answered: set[str] = set()
+    for db, row in rows:
+        try:
+            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+            try:
+                stepped |= {str(r[0]) for r in conn.execute(ANSWERED_STEPS, (row.id,))}
+                answered |= {str(r[0]) for r in conn.execute(ANSWERED_QUESTIONS, (row.id,))}
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            continue
+    return len(steps & stepped) + len(questions & answered), len(steps) + len(questions)
 
 
 def _seat_job_gap(s: Saved, seat: Any) -> str:
@@ -106,4 +169,4 @@ def where_of(out: Path, kind: str, n: int) -> Path:
     return out / "quick-tries" / kind / f"{n:02d}"
 
 
-__all__ = ["INPUT_CODES", "candidates", "input_failure", "rebuildable", "replayable", "where_of"]
+__all__ = ["INPUT_CODES", "candidates", "coverage", "input_failure", "rebuildable", "replayable", "where_of"]
