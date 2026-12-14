@@ -71,10 +71,11 @@ def test_a_kind_the_seat_ran_by_its_own_route_is_found_from_its_ledger_and_repla
 
 
 def test_a_ledger_row_of_a_lane_no_builder_rebuilds_is_named_never_run(tmp_path: Path) -> None:
-    """A litigation list's scope and a chronology's clients are in neither the ledger nor the request index."""
-    s = Saved("01JLITIGATIONLITIGATIONLIT", seat_job.LITIGATION, "seat_ledger", False, 0.0, lane="litigation")
+    """A chronology's clients are in neither the ledger nor the request index (a litigation list's row is rebuilt
+    since 2026-12-14: test_readiness_litigation_rebuild.py)."""
+    s = Saved("01JCHRONOLOGYCHRONOLOGYCHR", seat_job.CHRONOLOGY, "seat_ledger", False, 0.0, lane="medchron")
     got = readiness_sweep.replay_one(s, tmp_path / "r", LedgerSeat(), 60, tmp_path / "none")
-    assert got["outcome"] == "not_replayable" and got["code"] == "envelope_not_rebuilt:litigation"
+    assert got["outcome"] == "not_replayable" and got["code"] == "envelope_not_rebuilt:medchron"
 
 
 def test_a_records_row_is_rebuilt_from_its_ledger_row_and_the_seats_request_index() -> None:
