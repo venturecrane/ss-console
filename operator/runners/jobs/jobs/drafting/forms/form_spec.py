@@ -57,15 +57,17 @@ class Widget:
 
 @dataclass(frozen=True)
 class Layout:
-    """One blank's fields, keyed by its sha256: "court" (the Judicial Council's,
-    whose Print/Save/Reset buttons are ``extras``) or "firm" (a firm's own copy,
-    which may carry no widget that is not a form field)."""
+    """One blank's fields, keyed by its sha256: "court" (the Judicial Council's)
+    or "firm" (a firm's own copy, which may carry no widget that is not a form
+    field). A push button holding no value (the court blank's Print, Save,
+    Reset) is never in a layout, not even as an extra
+    (``blank_layout.is_push_button``)."""
 
     sha256: str
     kind: str
     fields: Mapping[str, Field]  # role -> its text field
     boxes: Mapping[str, Widget]  # box key -> its checkbox
-    extras: tuple[str, ...]  # every other widget's name
+    extras: tuple[str, ...]  # every other widget's name, push buttons aside
 
     def role_of(self, page: int, name: str) -> str | None:
         return next((r for r, f in self.fields.items() if f.page == page and f.name == name), None)

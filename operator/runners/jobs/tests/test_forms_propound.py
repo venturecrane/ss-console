@@ -402,7 +402,9 @@ XMP = (
 )
 
 
-def test_a_filled_set_carries_no_mark_of_ours_and_keeps_the_firms_properties(blank: bytes) -> None:
+def test_a_filled_set_carries_no_mark_of_ours_and_no_properties_at_all(blank: bytes) -> None:
+    """A filled set keeps only the form (``form_keep``): no document property
+    survives, ours or the served copy's, so none can carry a served matter's text."""
     import dataclasses
 
     from records_contract.file_marks import property_marks
@@ -424,7 +426,8 @@ def test_a_filled_set_carries_no_mark_of_ours_and_keeps_the_firms_properties(bla
         assert pf.marks_in_properties(doc) == []
     assert not any(property_marks(str(v or "")) for v in meta.values())
     assert "python-docx" not in xmp and "SMD" not in xmp and "smdurgan" not in str(meta)
-    assert meta["producer"] == "Sample Office Suite 7" and "Sample Office Suite 7" in xmp  # the firm's own, kept
+    assert not any(str(v or "").strip() for k, v in meta.items() if k not in ("format", "encryption"))
+    assert not (xmp or "").strip()  # the served copy's properties go too: none can carry its matter
 
 
 def test_a_set_the_operator_fills_reads_as_unmarked(stocked: list[Stocked]) -> None:

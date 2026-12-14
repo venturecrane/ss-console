@@ -14,8 +14,17 @@ refused, never written.
 again before every fill: a layout for this blank, the page count, each page's
 printed text (widgets removed) against the spec, each layout checkbox and
 field present exactly once where the layout puts it, no widget the layout
-does not name (a court blank's Print and Reset buttons are in its layout; a
-firm's copy may have none), and every field empty. A blank that fails is
+does not name (a push button is accepted only on the court's catalogued
+blank, whose Print and Reset are the court's own; a firm blank carries none),
+and every field empty.
+
+A filled form keeps only the form (``form_keep.keep_only_the_form``): the
+widgets its layout names and the field tree that leads to them; no other
+widget, annotation or link, no action or script at any depth, no attached or
+embedded file, outline, thumbnail, undrawn resource, document property or
+other entry a form does not need, every dictionary rebuilt from the keys it
+needs, and appearances as drawn here (/NeedAppearances false). A derived firm blank has every push button, link
+and action removed already (``firm_blank.clear``). A blank that fails is
 refused with a sentence per problem.
 
 No model call, no network: a pure function of the bytes and the plan.
@@ -29,6 +38,8 @@ from dataclasses import dataclass
 from typing import Any, Iterable, Iterator, Mapping
 
 from ...matter import pdf as matter_pdf
+from . import form_clean, form_keep
+from .blank_layout import is_push_button
 from .catalog import ws
 from .form_spec import FormSpec, Layout, SpecError
 
@@ -104,8 +115,13 @@ def printed_only(data: bytes) -> bytes:
     """A copy with every widget removed: what the page itself prints. A
     widget's appearance is part of a page's text layer (a court blank's Print
     button prints "Print"), and two builds of the form differ there, never in
-    the printed form; the field check reads the widgets on its own."""
+    the printed form; the field check reads the widgets on its own. Optional
+    content is read as if every layer were on (the catalogue's /OCProperties
+    removed): text in a hidden layer is still in the file, so it counts as
+    printed (2026-12-14: an OFF layer could carry a served matter's text past
+    the printed-text check)."""
     with open_pdf(data) as doc:
+        doc.xref_set_key(doc.pdf_catalog(), "OCProperties", "null")
         for page in doc:
             for xref in [w.xref for w in page.widgets()]:
                 page.delete_widget(page.load_widget(xref))
@@ -144,7 +160,8 @@ def _widget_problems(found: list[tuple[int, Any]], lay: Layout) -> list[str]:
             out.append(f"the {role} field ({f.label}) is found {n} times, not once")
     for pi, w in found:
         if (
-            lay.key_of(pi, w.field_name) is None
+            not (lay.kind == "court" and is_push_button(w))
+            and lay.key_of(pi, w.field_name) is None
             and lay.role_of(pi, w.field_name) is None
             and w.field_name not in lay.extras
         ):
@@ -221,9 +238,9 @@ def set_widget(w: Any, value: str | bool) -> None:
 def drop_xfa(doc: Any) -> None:
     """Remove the form's XFA copy, so a viewer shows the AcroForm fields (what
     this code writes and the gate reads) and never an older XFA data set."""
-    kind, ref = doc.xref_get_key(doc.pdf_catalog(), "AcroForm")
-    if kind == "xref":
-        doc.xref_set_key(int(ref.split()[0]), "XFA", "null")
+    acro = form_clean.acroform(doc)
+    if acro is not None:
+        form_clean.drop_keys(doc, acro, ("XFA",))
 
 
 def write(doc: Any, lay: Layout, planned: Planned) -> None:
@@ -234,6 +251,30 @@ def write(doc: Any, lay: Layout, planned: Planned) -> None:
             set_widget(w, key in planned.on)
         elif role is not None and not is_checkbox(w):
             set_widget(w, planned.values.get(role, ""))
+
+
+def remove_push_buttons(doc: Any) -> int:
+    """Delete every push button of an open PDF: the widget, its entry in the
+    form's field tree, and with it its caption, image and actions. Returns
+    how many were deleted."""
+    n = 0
+    for page in doc:
+        for xref in [w.xref for w in page.widgets() if is_push_button(w)]:
+            page.delete_widget(page.load_widget(xref))
+            n += 1
+    if n:
+        form_clean.prune_fields(doc, {w.xref for page in doc for w in page.widgets()})
+    return n
+
+
+def layout_widgets(doc: Any, lay: Layout) -> set[int]:
+    """The xrefs of the widgets ``lay`` names: the form's fields and boxes."""
+    return {
+        w.xref
+        for pi, w in widgets(doc)
+        if (lay.key_of(pi, w.field_name) is not None and is_checkbox(w))
+        or (lay.role_of(pi, w.field_name) is not None and not is_checkbox(w))
+    }
 
 
 def save(doc: Any, *, no_new_id: bool = False) -> bytes:
@@ -282,14 +323,23 @@ def fill(
     *,
     no_new_id: bool = False,
 ) -> bytes:
-    """The filled form's PDF bytes (unflattened), or ``FillError``. The file's
-    properties carry no mark of ours: a firm's document is the firm's
-    (``scrub_properties``); whatever the firm's blank carries is kept."""
+    """The filled form's PDF bytes (unflattened), or ``FillError``. It keeps
+    only the form (``form_keep.keep_only_the_form``), and its properties carry
+    no mark of ours: a firm's document is the firm's (``scrub_properties``).
+    Refused when a page, or a form it draws, names an XObject the output does
+    not carry: read by walking the file (``form_keep.unresolved_draws``) and,
+    independently, by drawing every page with MuPDF (``form_keep.render_misses``)."""
     problems = check_blank(blank, spec)
     if problems:
         raise FillError(problems)
     planned = plan(spec, sha256(blank), values, boxes)
     with open_pdf(blank) as doc:
-        write(doc, spec.layout(planned.blank_sha256), planned)
+        lay = spec.layout(planned.blank_sha256)
+        write(doc, lay, planned)
+        form_keep.keep_only_the_form(doc, layout_widgets(doc, lay))
         scrub_properties(doc)
-        return save(doc, no_new_id=no_new_id)
+        out = save(doc, no_new_id=no_new_id)
+    missing = form_keep.unresolved_draws(out) + form_keep.render_misses(out)
+    if missing:  # the filed form would draw nothing where its content names a picture or form
+        raise FillError(missing)
+    return out
