@@ -342,7 +342,7 @@ _STAMP = re.compile(
 )
 #: The clerk's line of a request for dismissal, counted only when the clerk filled in its date: "Dismissal entered
 #: as requested on (date): 10/01/2026". The printed blank line is never a mark.
-_ENTERED = re.compile(rf"dismissal\s+entered(?:\s+as\s+requested)?\s+on\s*(?:\(date\))?\s*:?\s*{_DATE}")
+_ENTERED = re.compile(rf"(?<![a-z0-9])entered(?:\s+as\s+requested)?(?:\s+on)?\s*(?:\(date\))?\s*:?\s*{_DATE}")
 #: A court's order that the action against a party is dismissed: a dismissal made, filed or not.
 _ORDERED = re.compile(
     r"(?<![a-z0-9])(?:court\s+orders|it\s+is\s+(?:hereby\s+)?ordered|so\s+ordered|ordered\s+that)(?![a-z0-9])"
@@ -544,9 +544,17 @@ def dismissal(cite: Any, pages_by_file: dict[str, list[str]], name: str, email_i
     # of the clause that dismisses show one yet to come; anything else is unknown, never unfiled.
     if _filed_mark(cite, pages) or any(ordered(s) for s in told):
         return DISMISSED
-    if conditional(quote):
+    if conditional(quote) or _says_unfiled_beside(page):
         return UNFILED
     return FILED_UNKNOWN
+
+
+def _says_unfiled_beside(page: str) -> bool:
+    """A letter's own words, in a sentence that dismisses or the one after it, that the dismissal is signed and
+    not filed yet ("Attached is the dismissal, signed by both sides. We will file it once ...")."""
+    sents = [_norm(s) for s in _sentences(page)]
+    near = {i + d for i, s in enumerate(sents) if _DISMISS.search(s) for d in (0, 1) if i + d < len(sents)}
+    return any(_account(sents[i]) == UNFILED for i in sorted(near))
 
 
 def unfiled_planned(name: str, scope_parties: Any, defendants: Iterable[str]) -> bool:
