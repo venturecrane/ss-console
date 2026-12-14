@@ -350,6 +350,8 @@ class Where:
     #: Every folder searched for saved runner state (``--home``, and SMD's rehearsals with
     #: ``--include-rehearsals``); none given: ``home`` alone.
     roots: list[Root] = field(default_factory=list)
+    #: The interpreter the job children run (they are spawned with this process's own): asked where their code is.
+    python: str = sys.executable
 
 
 def enabled_kinds(workspaces: Path, firm: str) -> list[str]:
@@ -424,12 +426,28 @@ def prepare(w: Where, seat: Any, out: Path, timeout_s: float, total_wall_s: floa
     requests, found = all_requests(w, seat, out)
     report: dict[str, Any] = {"firm": w.firm, "checkout": common["checkout"], "found": found, "kinds": {},
                               "complete": False, "timeout_s": timeout_s, "total_wall_s": total_wall_s}  # fmt: skip
+    report |= code_from(w.python)
     path = out / "readiness.json"
     write_report(path, report)
     for line in summary(report):
         say(line)
     lane_data = scratch_lane_data(w.home, out)  # the work runner's own root keeps the lane's data
     return Prepared(report, path, requests, registry, common, enabled, lane_data, deadline)
+
+
+def code_from(python: str) -> dict[str, Any]:
+    """Which checkout the job children's code comes from (readiness_code.py), against the repo this sweep runs
+    from: ``this_checkout``, ``other_checkout`` (loud, and the sweep cannot pass) or ``unknown`` (the probe
+    failed: it cannot pass either)."""
+    from workrunner_adapters.readiness_code import code_roots
+
+    roots = code_roots(OPERATOR.parent, python)
+    failed = any("error" in roots[v] for v in ("runner_child", "isolated_child"))
+    where = "other_checkout" if roots["outside_repo"] else "unknown" if failed else "this_checkout"
+    if where != "this_checkout":
+        say(f"READINESS CODE_FROM={where.upper()}: the job children import {', '.join(roots['outside_repo']) or 'unknown'}"
+            f" from outside {roots['repo']}; this sweep does not measure this checkout's job code")  # fmt: skip
+    return {"code_roots": roots, "code_from": where}
 
 
 def kind_head(kind: str, load: dict[str, Any], requests: list[Saved], picks: list[Saved]) -> dict[str, Any]:
@@ -529,6 +547,8 @@ def kind_line(kind: str, k: dict[str, Any]) -> str:
 def passed(report: dict[str, Any]) -> bool:
     """Every swept kind reached filing, and every request and job asked for was found and replayed."""
     asked_missing = report.get("requests_not_found") or report.get("jobs_not_found")
+    if report.get("code_from", "this_checkout") != "this_checkout":
+        return False  # the job children ran another checkout's code: this one was not measured
     return not asked_missing and all(k["verdict"] == "reached_filing" for k in report["kinds"].values())
 
 
