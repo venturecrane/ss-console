@@ -92,6 +92,42 @@ def record(work: Path, listed: list[dict[str, Any]]) -> None:
                                encoding="utf-8")  # fmt: skip
 
 
+class MintStopped(BaseException):
+    """Raised past the jobs runner's per-batch handling (it catches ``Exception``): the pull stops where it is."""
+
+
+class MintBreaker:
+    """The jobs runner's seat under ONE pull, which stops at the first link-mint that timed out.
+
+    WHY (2026-12-14, the sweep at 0d332fdd8): a matter pull sat 611 s and 1190 s with no file fetched. Each batch of
+    8 files makes one seat call to mint its download links, capped at 300 s and tried twice (jobs/matter/pull.py
+    ``LANES``), and a batch whose mint failed is recorded and the pull goes on to the next batch, then tries every
+    failed batch twice more (``RETRY_PASSES``): a seat that does not answer the mint costs about 600 s a batch, three
+    times over, with nothing fetched (611 s is one batch, 1190 s two). Nothing waits forever, but a 100-file matter
+    would wait hours, live or in a sweep. After the first mint that timed out, the next mint stops the whole pull
+    (``MintStopped``), which the pull's caller ends as a transport failure: a live sitting waits and is asked again
+    (seat_calls ``again``), a snapshot build fails ``snapshot_timeout_expired``, and neither reads a matter with
+    files missing as a whole one. Files already fetched stay where the pull keeps them (a build's cache)."""
+
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+        self.tripped = False
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.inner, name)
+
+    def mint(self, matter_id: str, ids: list[str]) -> Any:
+        import subprocess
+
+        if self.tripped:
+            raise MintStopped()
+        try:
+            return self.inner.mint(matter_id, ids)
+        except subprocess.TimeoutExpired:
+            self.tripped = True
+            raise
+
+
 def lay(src: Path, dest: Path) -> None:
     """A cached file laid out at ``dest``, the cache keeping its own: a hard link, else a copy."""
     try:
@@ -100,4 +136,4 @@ def lay(src: Path, dest: Path) -> None:
         shutil.copy2(src, dest)
 
 
-__all__ = ["LISTED", "cache_dir", "lay", "prune", "record"]
+__all__ = ["LISTED", "MintBreaker", "MintStopped", "cache_dir", "lay", "prune", "record"]

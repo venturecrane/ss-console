@@ -243,7 +243,10 @@ class Door:
             # files it fetched, and the next build fetches only the rest. Its key is the read as the job asked it.
             from workrunner_adapters.pull_cache import cache_dir
 
-            args = {**args, "cache": str(cache_dir(self.snap.parent.parent, str(args["matter_id"])))}
+            cache = cache_dir(self.snap.parent.parent, str(args["matter_id"]))
+            with (self.snap / PULL_CACHES).open("a", encoding="utf-8") as noted:  # where a failed build reads its pull
+                noted.write(f"{cache}\n")
+            args = {**args, "cache": str(cache)}
         try:
             got = self.inner(op, args)
         except BaseException as exc:
@@ -317,27 +320,41 @@ def _build_code(got: dict[str, Any], snap: Path, work: Path) -> str:
 Replay = Callable[..., dict[str, Any]]
 
 
-def pull_facts(work: Path) -> dict[str, int]:
-    """How far a matter pull under ``work`` got, from its own resumable log (jobs/matter/pull.py ``fetch_all``:
-    ``pulled.jsonl`` and ``raw/``): files tried, files fetched, bytes fetched. Counts only; {} when none began."""
-    rows = ok = size = 0
-    for log in work.rglob("pulled.jsonl") if work.is_dir() else []:
-        for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
-            rows += 1
-            ok += '"ok": true' in line
-        raw = log.parent / "raw"
-        size += sum(f.stat().st_size for f in raw.rglob("*") if f.is_file()) if raw.is_dir() else 0
-    return {"files_tried": rows, "files_ok": ok, "bytes": size} if rows or size else {}
+#: The matter pull caches a build handed out (pull_cache.py), one path a line, in the build's snapshot folder: the
+#: pull's own log is there, never under the build's scratch.
+PULL_CACHES = "pull-caches.txt"
 
 
-def build_facts(got: dict[str, Any], work: Path) -> dict[str, Any]:
+def pull_facts(*dirs: Path) -> dict[str, int]:
+    """How far a matter pull got, from its own resumable log (jobs/matter/pull.py ``fetch_all``: ``pulled.jsonl`` and
+    ``raw/``) under any of ``dirs`` (a build's scratch, the matter's cache): files tried, fetched and failed, how many
+    of those failed because their download links were never minted, and bytes fetched. Counts only; {} when none."""
+    rows = ok = mint = size = 0
+    for d in dirs:
+        for log in d.rglob("pulled.jsonl") if d.is_dir() else []:
+            for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+                rows += 1
+                ok += '"ok": true' in line
+                mint += '"ok": false' in line and "mint" in line
+            raw = log.parent / "raw"
+            size += sum(f.stat().st_size for f in raw.rglob("*") if f.is_file()) if raw.is_dir() else 0
+    if not (rows or size):
+        return {}
+    return {"files_tried": rows, "files_ok": ok, "files_failed": rows - ok, "mint_failed": mint, "bytes": size}
+
+
+def build_facts(got: dict[str, Any], work: Path, snap: Path | None = None) -> dict[str, Any]:
     """What a failed build measured, before its scratch goes: each seat op's calls and seconds (an open one with how
-    long it had run, ``open_s``), and how far a matter pull got. Codes and counts only (2026-12-14: builds cut at
-    ``snapshot_timeout:pull_matter`` left nothing to tell a slow pull from a hung one)."""
+    long it had run, ``open_s``), and how far a matter pull got, read where it wrote: its scratch, and the matter's
+    cache the build handed it (``PULL_CACHES``). Codes and counts only (2026-12-14: builds cut at
+    ``snapshot_timeout:pull_matter`` left nothing to tell a slow pull from a hung one, and then read no cache)."""
     from workrunner_adapters.readiness_bound import seat_ops
 
+    caches = []
+    if snap is not None and (snap / PULL_CACHES).is_file():
+        caches = [Path(line) for line in (snap / PULL_CACHES).read_text(encoding="utf-8").split("\n") if line]
     facts: dict[str, Any] = {"seat_ops": got.get("seat_ops") or seat_ops(work)}
-    pulled = pull_facts(work)
+    pulled = pull_facts(work, *caches)
     return {**facts, "pull": pulled} if pulled else facts
 
 
@@ -356,7 +373,7 @@ def build(replay_one: Replay, s: Any, seat: Any, lane_data: Path, cfg: SnapConfi
         code = _build_code(got, snap, work)
         if code:
             if facts is not None:
-                facts.update(build_facts(got, work))
+                facts.update(build_facts(got, work, snap))
             return code
         calls = len((snap / CALLS).read_text(encoding="utf-8").splitlines()) if (snap / CALLS).is_file() else 0
         manifest = {"format": FORMAT, "key": final.name, "calls": calls, "built_at": int(time.time())}
