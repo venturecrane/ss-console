@@ -88,6 +88,7 @@ from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
 from workrunner_adapters import drafting_levers, firm_answer, form_sets, job_measures, seat_answered, seat_order
 from workrunner_adapters.seat_calls import SeatCall
+from workrunner_adapters.seat_errors import set_call_deadline
 from workrunner_adapters.sitting_end import deferred_ending, marker, unreached
 from workrunner_adapters.seat_doorway import SeatDoorway as SeatDoorway
 from workrunner_adapters.seat_home import keep_as_delivered, note_not_read, second_rounds, write_whole
@@ -617,8 +618,10 @@ def main(argv: list[str] | None = None) -> int:
     os.environ[firm_answer.ENV] = "1" if firm_answer.switched_on(Path(args.repo), args.seat_app) else "0"
     scratch = Path(args.home) / args.job_id / "readback"
     seat = RealSeat(args.seat_app, Path(args.repo), log=lambda line: print(line, file=sys.stderr), scratch=scratch)
-    # No agent run outlives the wall: each is held to the time left before the runner's own deadline.
+    # No agent run outlives the wall: each is held to the time left before the runner's own deadline, and no
+    # seat call waits out a release past it (seat_errors.set_call_deadline).
     deadline = STARTED + WALL_S - DELIVER_MARGIN_S
+    set_call_deadline(deadline)
     end = run_job(
         args.job_id,
         home_root=Path(args.home),

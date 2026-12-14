@@ -78,6 +78,10 @@ DRAINING_RC = 75
 #: and its read-back of the seat, after which the marker is cleared.
 DRAIN_PAUSE_S = 30.0
 DRAIN_WAIT_S = 2700.0
+#: The job's own deadline (seconds since the epoch: its wall less its delivery margin), set by the job's driver
+#: (``set_call_deadline``) and inherited by a child it starts. A refused call never waits past it: the job ends
+#: as an out-of-reach seat its claim runs again, never killed at its wall in the middle of a send.
+CALL_DEADLINE_ENV = "SMD_SEAT_CALL_DEADLINE"
 #: The variables seat-probe.sh reads for a marked call: the guard's argument and the guard itself (base64), which
 #: it puts in front of ``timeout`` (it applies them, it never works them out).
 PROBE_CALL_ENV = "SMD_SEAT_CALL"
@@ -170,17 +174,24 @@ def run_call(
     run: Callable[..., subprocess.CompletedProcess[Any]] = subprocess.run,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
+    deadline: float | None = None,
+    wall: Callable[[], float] | None = None,
     **kw: Any,
 ) -> subprocess.CompletedProcess[Any]:
     """One bounded call: ``run(argv, timeout=wait_s, check=False, **kw)``. While the release guard refuses it
     (``drained``: it did nothing on the seat), it is asked again, itself only, DRAIN_PAUSE_S apart, for at most
-    DRAIN_WAIT_S; past that it raises ``SeatDraining``. A file it writes its output to is emptied before each
-    new try. Then ``raise_if_timed_out``. Callers pass their own ``run``, ``sleep`` and ``clock``."""
+    DRAIN_WAIT_S, and never past the job's ``deadline`` (seconds since the epoch; else ``call_deadline()``,
+    else none); past either it raises ``SeatDraining`` at once. A file it writes its output to is emptied before
+    each new try. Then ``raise_if_timed_out``. Callers pass their own ``run``, ``sleep`` and ``clock``."""
     began = clock()
+    until = deadline if deadline is not None else call_deadline()
+    wall = wall or time.time
     while True:
         done = run(argv, timeout=wait_s, check=False, **kw)
         if not drained(done) or clock() - began + DRAIN_PAUSE_S > DRAIN_WAIT_S:
             break
+        if until is not None and wall() + DRAIN_PAUSE_S > until:
+            break  # the job's own time is up: it ends out of reach and runs again, never at its wall
         sleep(DRAIN_PAUSE_S)
         out = kw.get("stdout")
         if hasattr(out, "truncate") and hasattr(out, "seek"):
@@ -188,6 +199,20 @@ def run_call(
             out.truncate()
     raise_if_timed_out(done, wait_s)
     return done
+
+
+def call_deadline() -> float | None:
+    """The job's deadline its driver set (``CALL_DEADLINE_ENV``), or None (no job: the drain wait alone)."""
+    try:
+        return float(os.environ[CALL_DEADLINE_ENV])
+    except (KeyError, ValueError):
+        return None
+
+
+def set_call_deadline(monotonic_deadline: float) -> None:
+    """For a job's driver: its deadline (a ``time.monotonic`` time) as every seat call it and its children
+    make reads it. Once, at the start of the job."""
+    os.environ[CALL_DEADLINE_ENV] = repr(time.time() + monotonic_deadline - time.monotonic())
 
 
 def raise_if_timed_out(done: subprocess.CompletedProcess[Any], wait_s: float) -> None:
@@ -220,6 +245,9 @@ __all__ = [
     "call_mark",
     "drained",
     "run_call",
+    "call_deadline",
+    "set_call_deadline",
+    "CALL_DEADLINE_ENV",
     "DRAIN_PAUSE_S",
     "DRAIN_WAIT_S",
     "guard_words",

@@ -168,6 +168,7 @@ class FakeSeat:
         self.refuse, self.refused, self.ran = refuse, 0, []  # type: list[str]
         self.now, self.slept = 0.0, []  # type: float, list[float]
         monkeypatch.setattr(subprocess, "run", self.run)
+        monkeypatch.delenv(seat_bound.CALL_DEADLINE_ENV, raising=False)  # no job deadline: the drain alone
         monkeypatch.setattr(time, "sleep", self.sleep)
         monkeypatch.setattr(time, "monotonic", lambda: self.now)
 
@@ -260,6 +261,7 @@ def test_a_text_store_stream_refused_is_waited_out_and_its_file_holds_only_the_s
 ) -> None:
     """The litigation store streams to a file, so the refusal is read from the error stream, and the file is
     emptied before the call runs again."""
+    monkeypatch.delenv(seat_bound.CALL_DEADLINE_ENV, raising=False)
     tries: list[int] = []
 
     def run(argv: list[str], **kw: Any) -> subprocess.CompletedProcess[Any]:
@@ -280,6 +282,7 @@ def test_a_text_store_stream_refused_is_waited_out_and_its_file_holds_only_the_s
 
 def test_a_drain_that_never_ends_fails_as_out_of_reach_and_no_later(monkeypatch: pytest.MonkeyPatch) -> None:
     """Bounded: past DRAIN_WAIT_S the call raises SeatDraining, an unreachable code the claim reruns (RERUN)."""
+    monkeypatch.delenv(seat_bound.CALL_DEADLINE_ENV, raising=False)
     now = [0.0]
     monkeypatch.setattr(time, "monotonic", lambda: now[0])
     monkeypatch.setattr(time, "sleep", lambda s: now.__setitem__(0, now[0] + s))
@@ -343,3 +346,54 @@ def test_the_file_script_adds_nothing_the_folder_already_holds(tmp_path: Path, h
 def test_the_version_script_uploads_nothing_the_file_already_holds(tmp_path: Path, held: bytes, adds: int) -> None:
     out, calls = _run_script(tmp_path, seat_calls.VERSION_SCRIPT, held, ["M", "f1", "v1", "F1", "d.docx", "<spool>"])
     assert calls.count("add_file_version") == adds and '"ok": true' in out
+
+
+# ---- a refused call never waits past the job's own deadline ----------------------------------------------------
+
+
+def _refusing(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """A seat that refuses every call, and one clock for both the wait and the wall: returns its seconds."""
+    now = [1_000_000.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(time, "time", lambda: now[0])
+    monkeypatch.setattr(time, "sleep", lambda s: now.__setitem__(0, now[0] + s))
+    monkeypatch.setattr(
+        subprocess, "run", lambda argv, **_kw: subprocess.CompletedProcess(argv, 75, REFUSED.stdout.encode(), b"")
+    )
+    return now
+
+
+def test_a_refusal_late_in_a_job_stops_waiting_at_its_deadline_not_at_its_wall(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review item d: a hold late in a run waited the full 45 minutes and the job was killed at its wall. With
+    95 s left before its deadline it waits what fits (three pauses) and ends out of reach, which the claim runs
+    again (RERUN), long before the wall."""
+    now = _refusing(monkeypatch)
+    start = now[0]
+    with pytest.raises(seat_bound.SeatDraining):
+        seat_bound.run_call(
+            ["x"], 900, run=subprocess.run, sleep=time.sleep, clock=time.monotonic, wall=time.time, deadline=start + 95
+        )
+    assert now[0] - start == 3 * seat_bound.DRAIN_PAUSE_S  # the pauses that fit, the last try at 90 s
+    # The deadline the job's driver set reaches every call it and its children make, a RealSeat op included.
+    now[0] = start
+    monkeypatch.setenv(seat_bound.CALL_DEADLINE_ENV, repr(start + 10))
+    got = _seat()("deliver", {"job": JOB, "record": {}, "confirm": None})
+    assert got == {"ok": False, "error": "seat_draining"} and unreachable(got["error"]) and now[0] == start
+
+
+def test_with_no_deadline_known_a_refused_call_waits_the_whole_drain(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = _refusing(monkeypatch)
+    monkeypatch.delenv(seat_bound.CALL_DEADLINE_ENV, raising=False)
+    start = now[0]
+    with pytest.raises(seat_bound.SeatDraining):
+        seat_bound.run_call(["x"], 900, run=subprocess.run, sleep=time.sleep, clock=time.monotonic, wall=time.time)
+    assert seat_bound.DRAIN_WAIT_S - seat_bound.DRAIN_PAUSE_S <= now[0] - start <= seat_bound.DRAIN_WAIT_S
+
+
+def test_a_drivers_deadline_is_set_once_as_a_wall_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(seat_bound.CALL_DEADLINE_ENV, raising=False)
+    assert seat_bound.call_deadline() is None
+    seat_bound.set_call_deadline(time.monotonic() + 600)
+    assert abs(seat_bound.call_deadline() - (time.time() + 600)) < 5  # type: ignore[operator]
+    monkeypatch.setenv(seat_bound.CALL_DEADLINE_ENV, "not a time")
+    assert seat_bound.call_deadline() is None

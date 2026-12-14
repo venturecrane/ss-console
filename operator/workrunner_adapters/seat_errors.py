@@ -39,6 +39,11 @@ def run_call(argv: list[str], wait_s: float, **kw: Any) -> subprocess.CompletedP
     return _rule().run_call(argv, wait_s, **kw)  # type: ignore[no-any-return]
 
 
+def set_call_deadline(monotonic_deadline: float) -> None:
+    """A job driver's deadline, which a refused seat call never waits past (``seat_bound.set_call_deadline``)."""
+    _rule().set_call_deadline(monotonic_deadline)
+
+
 def workspace_mark() -> str:
     """The mark a client workspace's seat calls carry (``seat_bound.WORKSPACE_MARK``)."""
     return str(_rule().WORKSPACE_MARK)
