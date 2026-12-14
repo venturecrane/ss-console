@@ -74,7 +74,8 @@ def test_an_answered_job_records_the_unchanged_files_without_the_email_and_sends
     home = _home(tmp_path)
     seat = _answering()
     assert seat_job.finish_delivery(seat, home, JOB) == "delivered"
-    assert seat.ops() == ["read_sha", "read_sha", "stop", "deliver", "deliver", "ask", "ask"]
+    # Every check that can refuse (roles, read-back, the line's preview) before anything is written.
+    assert seat.ops() == ["read_sha", "read_sha", "ask", "revise_parts", "stop", "deliver", "deliver", "ask"]
     delivers = [a for op, a in seat.calls if op == "deliver"]
     assert all(a["notify"] is False for a in delivers)  # recorded, no delivery email: the line below is the reply
     assert delivers[1]["confirm"] == "d1"
@@ -128,7 +129,104 @@ def test_a_line_not_sent_ends_for_smd_with_its_outcome(
 def test_a_refused_record_ends_with_the_recorders_code_and_sends_nothing(tmp_path: Path) -> None:
     seat = _answering(deliver=lambda a: {"ok": False, "error": "deliver_exit_2"})
     assert seat_job.finish_delivery(seat, _home(tmp_path), JOB) == "deliver_deliver_exit_2"
-    assert "ask" not in seat.ops()
+    assert [a["confirm"] for op, a in seat.calls if op == "ask"] == [None]  # previewed only, never sent
+
+
+@pytest.mark.parametrize("error", ["note_refused", "no_request_email"])
+def test_a_line_the_broker_would_refuse_leaves_the_job_as_it_was(tmp_path: Path, error: str) -> None:
+    """Review of #4626: the preview ran after the record, so a predictable refusal left the job delivered with
+    nothing said. The preview now runs first, once more on a lost answer; refused, nothing is stopped or recorded
+    and the job ends for SMD."""
+    seat = _answering(ask=lambda a: {"ok": False, "error": error})
+    assert seat_job.finish_delivery(seat, _home(tmp_path), JOB) == f"answer_{error}"
+    assert seat.ops() == ["read_sha", "read_sha", "ask", "ask"]  # no stop, no record
+    assert not (tmp_path / JOB / "delivered.json").exists()
+
+
+def _delivered_as(files: list[dict[str, Any]]) -> Any:
+    report = [{"name": f["name"], "size": f["bytes"], "role": f["role"]} for f in files]
+    proven = [{"file_id": f["file_id"], "size": f["bytes"], "sha256": f["sha256"]} for f in files]
+    return lambda a: {"ok": True, "state": "delivered", "folder_id": "folder-1", "files": report, "proven": proven}
+
+
+RECORDED = [
+    {"file_id": "file-1", "name": "Brief.docx", "bytes": 4100, "sha256": SHA_A, "role": "draft"},
+    {
+        "file_id": "file-2",
+        "name": "Brief - attorney notes.docx",
+        "bytes": 900,
+        "sha256": SHA_B,
+        "role": "attorney_notes",
+    },
+]
+
+
+def test_a_run_cut_short_after_the_record_finishes_with_one_send(tmp_path: Path) -> None:
+    """The first run recorded the delivery and was cut short before the send. The seat now refuses to stop the
+    delivered job, so the rerun reads the delivery: these files, by id, sha256 and role, and goes to the send."""
+    home = _home(tmp_path)
+    sends: list[str] = []
+
+    def ask(a: dict[str, Any]) -> dict[str, Any]:
+        if a["confirm"] is None:
+            return {"ok": True, "digest": "n1"}
+        sends.append(a["confirm"])
+        return {"ok": True, "asked": "sent"}
+
+    seat = _answering(revise_parts=_delivered_as(RECORDED), ask=ask,
+                      stop=lambda a: {"ok": False, "error": "stopped_by_another"})  # fmt: skip
+    assert seat_job.finish_delivery(seat, home, JOB) == "delivered"
+    assert "stop" not in seat.ops() and "deliver" not in seat.ops() and sends == ["n1"]
+
+
+def test_a_job_delivered_with_other_files_is_never_answered(tmp_path: Path) -> None:
+    other = [{**RECORDED[0], "sha256": "d" * 64}, RECORDED[1]]
+    seat = _answering(revise_parts=_delivered_as(other))
+    assert seat_job.finish_delivery(seat, _home(tmp_path), JOB) == "answer_delivered_otherwise"
+    assert [a["confirm"] for op, a in seat.calls if op == "ask"] == [None]
+
+
+def test_a_file_whose_role_is_unknown_is_refused_before_anything(tmp_path: Path) -> None:
+    home = _home(tmp_path)
+    laid = json.loads((home / "inputs" / KEPT).read_text())
+    laid["files"]["file-2"]["role"] = None
+    (home / "inputs" / KEPT).write_text(json.dumps(laid))
+    seat = _answering()
+    assert seat_job.finish_delivery(seat, home, JOB) == "answer_role_unknown"
+    assert seat.calls == []
+
+
+def test_a_set_deliverys_attorney_notes_are_recorded_as_notes_from_the_revise_block_itself(tmp_path: Path) -> None:
+    """Review of #4626, on its probe's shape: a set's revise block names its attorney notes under ``notes``, with
+    no role field. Laid out from the block as the seat lays it out (nothing set by hand), the notes are recorded
+    as attorney notes, the set's response as a draft; never the notes as a response the next revision revises."""
+    from workrunner_adapters import seat_revise
+
+    sha_u, sha_n = "1" * 64, "2" * 64
+    revise = {
+        "prior_job_id": "job-old",
+        "folder_id": "fold-x",
+        "units": [{"file_id": "u-1", "name": "Responses SI 1.docx", "size": 10, "sha256": sha_u,
+                   "set_type": "special_interrogatories", "prior_job_id": "job-old", "folder_id": "fold-x"}],
+        "notes": {"file_id": "n-1", "name": "Attorney notes.docx", "size": 5, "sha256": sha_n, "folder_id": "fold-x"},
+    }  # fmt: skip
+    home = tmp_path / JOB
+    (home / "inputs").mkdir(parents=True)
+
+    def pull(a: dict[str, Any]) -> dict[str, Any]:
+        for name in a["files"].values():
+            (Path(a["dest"]) / name).write_bytes(b"x" * 7)
+        return {"ok": True, "sha256": {"u-1": sha_u, "n-1": sha_n}}
+
+    lay = Seat(pull_files=pull)
+    seat_revise.lay_out_delivered(lay, {"matter_id": "m-9", "revise": revise}, home / "inputs")
+    kept = {"codes": CODES, "matter_id": "m-9", "message_ref": "<r@mail.firm.example>",
+            "kind": "discovery_responses", "version": 1}  # fmt: skip
+    (home / seat_answered.ANSWERED).write_text(json.dumps(kept))
+    seat = _answering(read_sha=_read_sha({"u-1": sha_u, "n-1": sha_n}))
+    assert seat_job.finish_delivery(seat, home, JOB) == "delivered"
+    record = [a for op, a in seat.calls if op == "deliver"][0]["record"]
+    assert {f["file_id"]: f["role"] for f in record["files"]} == {"u-1": "draft", "n-1": "attorney_notes"}
 
 
 def test_a_job_with_filings_delivers_as_before_with_the_email(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
