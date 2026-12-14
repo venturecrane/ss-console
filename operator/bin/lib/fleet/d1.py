@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from . import ids
+from . import ids, signals
 from .runner import Runner, ToolingError, require_ok
 
 DB = "ss-console-db"
@@ -62,11 +62,14 @@ class D1:
         self.repo_root = repo_root
 
     def query(self, sql: str) -> list[dict[str, Any]]:
-        res = self.runner.run(
-            ["npx", "--quiet", "wrangler", "d1", "execute", DB, "--remote", "--json", "--command", sql],
-            timeout=120,
-            cwd=self.repo_root,
-        )
+        # Bookkeeping, never cancellable: a cancelled worker must still delete or
+        # shorten its lease row (signals.unwinding), and no D1 call changes a seat.
+        with signals.unwinding():
+            res = self.runner.run(
+                ["npx", "--quiet", "wrangler", "d1", "execute", DB, "--remote", "--json", "--command", sql],
+                timeout=120,
+                cwd=self.repo_root,
+            )
         require_ok(res, "wrangler d1 execute")
         try:
             payload = json.loads(res.stdout)

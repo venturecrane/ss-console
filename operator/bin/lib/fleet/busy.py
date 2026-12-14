@@ -367,9 +367,15 @@ class BusyGate:
         self._target.pop(seat, None)
         self._drain.pop(seat, None)
         self._drain_at.pop(seat, None)
+        if signals.peek_cut() is not None:
+            return  # a deploy, restart or exec on this seat ended unfinished: the marker stands to its expiry
         try:
-            self.fly.run_python(ids.app_name(seat), quiesce_source("clear", self.holder))
-        except ToolingError:
+            # Cleanup: it runs after a cancel (unwinding). Removing this run's own
+            # marker needs no seat hold, since the seat side removes only a marker
+            # this holder wrote, so it counts as a read for the lease (reading).
+            with signals.unwinding(), signals.reading():
+                self.fly.run_python(ids.app_name(seat), quiesce_source("clear", self.holder))
+        except (ToolingError, signals.Cancelled):
             pass
 
     def clear_any_fleet(self, seat: str) -> str:
@@ -446,7 +452,23 @@ class BusyGate:
             log(f"{seat}: no longer asking a job to pause: the seat is busy with other work too")
         quiesce()
 
-    def _wait(
+    def _wait(self, seat: str, max_wait: float, log: Callable[[str], None],
+              judge: Callable[[dict[str, Any]], Verdict], drains: bool = False) -> Verdict:  # fmt: skip
+        """``_wait_marked``; a cancel during the wait clears the marker it wrote.
+
+        Waiting changes nothing on the seat, so a cancelled wait leaves the seat
+        free to take client work at once instead of for the marker's 30 minutes
+        (clear() keeps it only when a seat-changing call ended unfinished).
+        """
+        try:
+            return self._wait_marked(seat, max_wait, log, judge, drains)
+        except Exception:
+            raise
+        except BaseException:
+            self.clear(seat)
+            raise
+
+    def _wait_marked(
         self,
         seat: str,
         max_wait: float,

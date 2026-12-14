@@ -90,6 +90,35 @@ def reading() -> Iterator[None]:
         _local.reading = before
 
 
+# A cancel stops NEW work only. Bookkeeping (every D1 call, the lease rows among
+# them) and our own cleanup (clearing this run's quiesce marker) always run, in
+# ``unwinding``: the runner neither refuses nor kills them, and after a cancel
+# caps each at UNWIND_TIMEOUT_S, inside the runner's ~10 s to its kill.
+UNWIND_TIMEOUT_S = 8.0
+
+
+@contextmanager
+def unwinding() -> Iterator[None]:
+    """Bookkeeping and cleanup: runs after a cancel, bounded by UNWIND_TIMEOUT_S."""
+    before = getattr(_local, "unwinding", False)
+    _local.unwinding = True
+    try:
+        yield
+    finally:
+        _local.unwinding = before
+
+
+def is_unwinding() -> bool:
+    return bool(getattr(_local, "unwinding", False))
+
+
+def refuse_new_work() -> None:
+    """The runner's check before starting a command in a worker: none after a cancel, unless unwinding."""
+    if CANCELLED.is_set() and not is_unwinding():
+        _local.refused = True  # nothing started: changing() records no cut for it
+        raise Cancelled("the run was cancelled")
+
+
 @contextmanager
 def changing(step: str, timeout: float) -> Iterator[None]:
     """A call that may change the seat, for at most ``timeout`` s here and FLY_SIDE_S at Fly after."""
@@ -97,6 +126,7 @@ def changing(step: str, timeout: float) -> Iterator[None]:
         yield
         return
     ident = threading.get_ident()
+    _local.refused = False
     with _steps_lock:
         _in_step[ident] = (step, time.monotonic() + timeout + FLY_SIDE_S)
     try:
@@ -107,7 +137,8 @@ def changing(step: str, timeout: float) -> Iterator[None]:
     except Exception:
         raise  # an answer the step reports itself: the command ended, nothing is left running
     except BaseException:
-        _note_cut(f"cancelled-mid-{step}")
+        if not getattr(_local, "refused", False):  # a refused start changed nothing
+            _note_cut(f"cancelled-mid-{step}")
         raise
     finally:
         with _steps_lock:
@@ -117,6 +148,11 @@ def changing(step: str, timeout: float) -> Iterator[None]:
 def _note_cut(reason: str) -> None:
     if getattr(_local, "cut", None) is None:  # the first cut names the seat's state
         _local.cut = (reason, FLY_SIDE_S)
+
+
+def peek_cut() -> tuple[str, float] | None:
+    """The cut take_cut would return, left in place."""
+    return getattr(_local, "cut", None)
 
 
 def take_cut() -> tuple[str, float] | None:

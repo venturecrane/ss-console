@@ -77,8 +77,10 @@ class CommandRunner:
     them out: the command running when the cancel lands is killed and reaped
     before the cancel goes on unwinding (Terminated in the main thread,
     Cancelled in a worker), so a step that is reported stopped has no child
-    left changing anything. A worker thread starts no command after the cancel;
-    the main thread still runs its unwinding cleanup.
+    left changing anything. A worker thread starts no NEW command after the
+    cancel. Bookkeeping and cleanup (signals.unwinding: every D1 call, clearing
+    this run's marker) always run, never killed for the cancel, each capped at
+    signals.UNWIND_TIMEOUT_S once the run is cancelled.
     """
 
     def run(
@@ -91,9 +93,12 @@ class CommandRunner:
         env: Mapping[str, str] | None = None,
     ) -> Result:
         worker = threading.current_thread() is not threading.main_thread()
+        cleanup = signals.is_unwinding()
         if worker:
-            signals.check()
-        watch = worker or not signals.CANCELLED.is_set()
+            signals.refuse_new_work()
+        if cleanup and signals.CANCELLED.is_set():
+            timeout = min(timeout, signals.UNWIND_TIMEOUT_S)
+        watch = not cleanup and (worker or not signals.CANCELLED.is_set())
         full_env = {**os.environ, **(env or {})}
         try:
             proc = subprocess.Popen(  # noqa: S603 - argv list, never a shell
