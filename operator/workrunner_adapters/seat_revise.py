@@ -146,6 +146,20 @@ def came_from(delivered: dict[str, Any]) -> dict[str, dict[str, str]]:
 
 
 def roles_of(revise: dict[str, Any]) -> dict[str, str]:
-    """Each delivered file id's role as the delivery recorded it (draft, attorney_notes, exhibit)."""
-    rows = [*(revise.get("units") or []), *(revise.get("files") or [])]
-    return {str(r["file_id"]): str(r.get("role") or "draft") for r in rows if r.get("file_id")}
+    """Each delivered file id's role as the delivery recorded it, every file of the block (notes included):
+
+    - a set's ``units`` are drafts: the broker takes only a delivery's drafts as units
+      (workspace_broker/drafting_revise_units.py ``collect``);
+    - ``files`` carry the role their delivery recorded (draft, attorney_notes, exhibit, exhibit_index, form);
+    - ``notes`` is the attorney notes a set delivery filed.
+
+    A file whose role the block does not say is left out, never given one: what keeps it records it as unknown
+    (a formatting revision formats a draft only: format_pass.py; review of #4626, a notes file read as a draft)."""
+    out = {str(r["file_id"]): "draft" for r in revise.get("units") or [] if r.get("file_id")}
+    out.update(
+        {str(r["file_id"]): str(r["role"]) for r in revise.get("files") or [] if r.get("file_id") and r.get("role")}
+    )
+    notes = revise.get("notes")
+    if isinstance(notes, dict) and notes.get("file_id"):
+        out[str(notes["file_id"])] = "attorney_notes"
+    return out
