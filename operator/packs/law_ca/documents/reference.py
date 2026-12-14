@@ -24,6 +24,7 @@ from typing import Any
 
 from packs.law_ca.documents import format_check as fc
 from packs.law_ca.documents import format_strict as fs
+from packs.law_ca.documents import pleading_grid
 from packs.law_ca.documents import subkinds
 
 Read = Callable[[dict[str, Any]], bytes]
@@ -65,8 +66,8 @@ def _word_files(documents: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def findings(documents: list[dict[str, Any]], read: Read, refs: References) -> list[dict[str, Any]]:
-    """Both checks on every made Word file, each against its own reference: the format check's findings, and
-    for a held kind strict.py's rule's."""
+    """Both checks on every made Word file, each against its own reference: the format check's findings, for a
+    held kind strict.py's rule's, and on pleading paper the grid's (pleading_grid.py)."""
     out: list[dict[str, Any]] = []
     for d in _word_files(documents):
         data, name = read(d), str(d["name"])
@@ -76,6 +77,8 @@ def findings(documents: list[dict[str, Any]], read: Read, refs: References) -> l
         if found is not None and structure_differs(data, ref):
             found = {**found, "say": structure_say(data, ref)}  # what the redraft must change: the structure
         out += [found] if found is not None else []
+        grid = pleading_grid.finding(name, data, ref.examples)  # on pleading paper: every line on its number
+        out += [grid] if grid is not None else []
     return out
 
 

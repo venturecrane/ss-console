@@ -59,6 +59,10 @@ text = "After its revisions a Word file still carries a mark of ours (our name, 
 [stops.format_role_ambiguous]
 text = "The firm's finished examples split evenly on how one kind of paragraph is spaced or whether its headings are underlined, so nothing was drafted or spent: the hold names the kind of paragraph."
 
+[stops.pleading_grid_unknown]
+text = "The document is laid on pleading paper, and none of the firm's finished examples gives that paper's line spacing, margins and numbered lines in a form code can read, so nothing was drafted or filed on a guessed layout."
+owner = "smd"
+
 [stops.format_differs]
 text = "After its revisions a document still spaces its paragraphs or underlines its headings unlike the firm's finished examples, so it was not filed."
 
