@@ -335,106 +335,29 @@ _DATE = (
     r"\s+\d{4}|\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{4})"
 )
 #: A court's mark that a paper was filed, as a stamp or the court prints it: an endorsed or electronically filed
-#: stamp, a conformed copy, "FILED" with the court or a date beside it.
+#: stamp, a conformed copy, "FILED" with the court (its county's name may stand before it: "FILED <county> COUNTY
+#: SUPERIOR COURT"), the clerk or a date beside it.
 _STAMP = re.compile(
     rf"(?<![a-z0-9])(?:endorsed(?:\s*-?\s*filed)?|electronically\s+filed|e-?filed|conformed(?:\s+copy)?|"
-    rf"filed\s*:?\s*(?:superior\s+court|clerk|{_DATE}))(?![a-z0-9])"
+    rf"filed\s*:?\s*(?:(?:[a-z][a-z.'-]*\s+){{0,3}}?county\s+superior\s+court|superior\s+court|clerk|{_DATE}))"
+    rf"(?![a-z0-9])"
 )
 #: The clerk's line of a request for dismissal, counted only when the clerk filled in its date: "Dismissal entered
 #: as requested on (date): 10/01/2026". The printed blank line is never a mark.
 _ENTERED = re.compile(rf"(?<![a-z0-9])entered(?:\s+as\s+requested)?(?:\s+on)?\s*(?:\(date\))?\s*:?\s*{_DATE}")
-#: A court's order that the action against a party is dismissed: a dismissal made, filed or not.
-_ORDERED = re.compile(
-    r"(?<![a-z0-9])(?:court\s+orders|it\s+is\s+(?:hereby\s+)?ordered|so\s+ordered|ordered\s+that)(?![a-z0-9])"
-)
-#: Words that, before a dismissal word in its clause, say no dismissal is made ("we will not dismiss").
-_NEGATOR = re.compile(
-    r"(?<![a-z0-9])(?:not|no|never|neither|nor|without|won't|wont|don't|dont|doesn't|didn't|isn't|aren't|"
-    r"wasn't|cannot|can't|declined?|refuse[sd]?|refusing|rather\s+than|instead\s+of)(?![a-z0-9])"
-)
-#: A dismissal yet to be made, in the clause that dismisses: a modal or future before the dismissal word, or a
-#: condition after it ("will be dismissed if he signs"). Words in another clause ("After hearing, the Court
-#: ORDERS ...") are not its condition.
-_YET = re.compile(
-    r"(?<![a-z0-9])(?:will|would|shall|should|to\s+be|going\s+to|plan|intend|expect|agree[sd]?\s+to)(?![a-z0-9])"
-)
-_IF = re.compile(
-    r"(?<![a-z0-9])(?:if|unless|once|upon|provided|when|after|until|contingent|subject\s+to|in\s+exchange)(?![a-z0-9])"
-)
-#: Words that say a dismissal was filed (a letter or an email's own account): "the conformed dismissal, filed
-#: today", "has been filed", "was entered".
-_SAYS_FILED = re.compile(
-    r"(?<![a-z0-9])(?:conformed|(?:has|have|had|was|were)\s+(?:been\s+)?(?:filed|entered)|filed\s+(?:today|yesterday|on|it|the|this))(?![a-z0-9])"
-)
-#: Words that say a signed dismissal is not filed yet: "will file it", "not yet filed", "to be filed".
-_SAYS_UNFILED = re.compile(
-    r"(?<![a-z0-9])(?:will\s+(?:be\s+)?file[d]?|(?:not|yet\s+to\s+be|to\s+be)\s+(?:yet\s+)?filed|has\s+not\s+been\s+filed|"
-    r"hasn't\s+been\s+filed|once\s+(?:it\s+is\s+)?filed|before\s+(?:we\s+)?fil(?:e|ing)|plan\s+to\s+file|going\s+to\s+file)(?![a-z0-9])"
-)
-_SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Za-z(\"'])|\n{2,}")
-_CLAUSE = re.compile(r";|,\s*(?:but|however|although|though|while)\b|\bbut\b|\bhowever\b")
-_PART = re.compile(r"[,;:]|\bbut\b|\bhowever\b")
+#: A signature or entry as printed: a date filled in, or an electronic signature ("/s/"). A blank line
+#: ("Dated: ________") is never one.
+_SIGNED = re.compile(rf"{_DATE}|/s/")
+#: What a dismissal is, as both reads name it (the second read's ``act``): a clerk's request for dismissal, or a
+#: court's order. ``none``: the cited words dismiss nobody as an act done.
+REQUEST, ORDER, NO_ACT = "request_for_dismissal", "court_order", "none"
+#: What read A says a correspondence's words say of a dismissal's filing (its ``effect``).
+SAID_NOT_FILED = "filed_said_no"
 
 
-def _sentences(text: str) -> list[str]:
-    return [s for s in _SENTENCE.split(" ".join(str(text or "").split())) if s.strip()]
-
-
-def _clause_before(sentence: str, at: int) -> str:
-    """The words of ``sentence`` from the start of the clause holding offset ``at`` up to it."""
-    head = sentence[:at]
-    cuts = [m.end() for m in _CLAUSE.finditer(head)]
-    return head[cuts[-1] :] if cuts else head
-
-
-def _dismissal_sentences(text: str, name: str) -> list[str]:
-    """The sentences of ``text`` holding a dismissal word, nearest the party's name first (the name in the same
-    sentence), all lower case and normalised."""
-    sents = [_norm(s) for s in _sentences(text)]
-    hits = [s for s in sents if _DISMISS.search(s)]
-    spelled = [_norm(n) for n in (name, *_reversed(name))]
-    with_name = [s for s in hits if any(sp and sp in s for sp in spelled) or _word_hit(s, name)]
-    return with_name or hits
-
-
-def _reversed(name: str) -> list[str]:
-    parts = [p.strip() for p in str(name).split(",")]
-    return [f"{parts[1]} {parts[0]}"] if len(parts) == 2 and all(parts) else []
-
-
-def _word_hit(text: str, name: str) -> bool:
-    words = _words(name)
-    return bool(words) and all(re.search(rf"(?<![a-z0-9]){re.escape(w)}(?![a-z0-9])", text) for w in words)
-
-
-def negated(sentence: str) -> bool:
-    """Whether every dismissal word in ``sentence`` is governed by a negator in its own clause ("we will not
-    dismiss PARK"; "no dismissal has been filed")."""
-    s = _norm(sentence)
-    found = list(_DISMISS.finditer(s))
-    return bool(found) and all(_NEGATOR.search(_clause_before(s, m.start())) for m in found)
-
-
-def ordered(sentence: str) -> bool:
-    """Whether a sentence is a court's order that dismisses ("the Court ORDERS that the action against X is
-    dismissed")."""
-    s = _norm(sentence)
-    return bool(_ORDERED.search(s)) and bool(_DISMISS.search(s))
-
-
-def conditional(sentence: str) -> bool:
-    """Whether the clause of a sentence that dismisses speaks of a dismissal yet to be made: a modal or future
-    before the dismissal word ("will be dismissed"), or a condition after it ("dismissed if he signs"). A court's
-    order's own "shall be dismissed" is an order, not a promise."""
-    s = _norm(sentence)
-    for m in _DISMISS.finditer(s):
-        cuts = [p.end() for p in _PART.finditer(s, 0, m.start())]
-        start = cuts[-1] if cuts else 0
-        nxt = _PART.search(s, m.end())
-        before, after = s[start : m.start()], s[m.end() : nxt.start() if nxt else len(s)]
-        if (_YET.search(before) and not ordered(s)) or _IF.search(after):
-            return True
-    return False
+def _stamped(text: str) -> bool:
+    """A court's filed mark in ``text`` (normalised): a stamp's words, or the clerk's dismissal line with its date."""
+    return bool(_STAMP.search(text)) or bool(_ENTERED.search(text))
 
 
 def _in_file(quote: str, pages: list[str]) -> int | None:
@@ -445,51 +368,9 @@ def _in_file(quote: str, pages: list[str]) -> int | None:
     return None
 
 
-def _clean(found: re.Match[str], text: str) -> bool:
-    """A filed mark not negated nor yet to come in its own clause ("not yet filed", "will be filed")."""
-    head = text[: found.start()]
-    cuts = [m.end() for m in re.finditer(r"[.;:()\n]|,\s*(?:but|however)\b", head)]
-    # Only the few words just before the mark, in its own part: a form's printed "(To be completed by clerk)"
-    # elsewhere on the page is not the mark's.
-    before = " ".join(head[cuts[-1] if cuts else 0 :].split()[-5:])
-    return (
-        not _NEGATOR.search(before)
-        and not _YET.search(before)
-        and not re.search(r"(?<![a-z0-9])yet(?![a-z0-9])", before)
-    )
-
-
-def _stamped(text: str) -> bool:
-    """A court's filed mark in ``text`` (normalised): a stamp, or the clerk's dismissal line with its date."""
-    return any(_clean(m, text) for m in _STAMP.finditer(text)) or bool(_ENTERED.search(text))
-
-
-def _filed_mark(cite: dict[str, Any], pages: list[str]) -> bool:
-    """A filed mark on a paper: the read's ``filed_quote`` printed in the file and holding a mark (a clerk's
-    "Dismissal entered ... on" only with the date filled in after it, read from the page), or a mark code finds
-    on any page of the file itself."""
-    quote = cite.get("filed_quote")
-    if isinstance(quote, str) and _norm(quote):
-        n = _in_file(quote, pages)
-        if n is not None:
-            here = _norm(" ".join(pages[n - 1 : n + 1]))
-            q = _norm(quote)
-            at = here.find(q)
-            window = here[at : at + len(q) + 40] if at >= 0 else q
-            if _stamped(q) or _stamped(window):
-                return True
-    return any(_stamped(_norm(p)) for p in pages)
-
-
-def _account(text: str) -> str | None:
-    """What a letter's or an email's own words say of a dismissal's filing: ``DISMISSED`` (it says filed),
-    ``UNFILED`` (it says signed and will be, or has not been, filed), or None (it says neither)."""
-    s = _norm(text)
-    if _SAYS_UNFILED.search(s):
-        return UNFILED
-    if any(_clean(m, s) for m in _SAYS_FILED.finditer(s)):
-        return DISMISSED
-    return None
+def _mark(quote: Any, pages: list[str]) -> bool:
+    """A read's filed mark: printed verbatim in that file, and a stamp's words or the clerk's dated line."""
+    return isinstance(quote, str) and bool(_norm(quote)) and _in_file(quote, pages) is not None and _stamped(_norm(quote))
 
 
 def filed_mark_in(page: Any) -> bool:
@@ -505,56 +386,97 @@ def unstamped_dismissal(page: Any) -> bool:
     return bool(text) and bool(_DISMISS.search(text)) and not _stamped(text)
 
 
-def dismissal(cite: Any, pages_by_file: dict[str, list[str]], name: str, email_ids: Iterable[str] = ()) -> str | None:  # fmt: skip
-    """What a dismissal the read cites for ``name`` shows, in three states (None when it shows no dismissal of
-    that party: the quote is not on its page, holds no dismissal word or not the party's name, or is negated):
+def _names(quote: str, name: str) -> bool:
+    """Whether a quote (normalised) holds the party's name, as printed, given name first, or every word of it."""
+    return any(sp and sp in quote for sp in (_norm(name), *map(_norm, _reversed(name)))) or _word_hit(quote, name)
 
-    * ``DISMISSED`` on positive evidence of a dismissal made: a filed mark on the paper (a stamp's words, a
-      clerk's "Dismissal entered ... on" with its date filled in, an endorsed or conformed copy), a court's order
-      that the action against the party is dismissed, or a letter or email saying it was filed;
-    * ``UNFILED`` only on positive evidence it is not filed yet: a letter or email saying it is signed and will
-      be or has not been filed, or a dismissal the clause itself makes conditional;
-    * ``FILED_UNKNOWN`` otherwise: a request for dismissal in the file whose filing the papers do not show (an
-      e-filed form whose stamp is only an image). Never claimed filed or unfiled.
 
-    ``cite``: ``{"file_id", "page", "quote", "filed_quote"?}``; ``email_ids``: the file ids that are saved emails
-    (correspondence: its own words say what was filed)."""
+def _reversed(name: str) -> list[str]:
+    parts = [p.strip() for p in str(name).split(",")]
+    return [f"{parts[1]} {parts[0]}"] if len(parts) == 2 and all(parts) else []
+
+
+def _word_hit(text: str, name: str) -> bool:
+    words = _words(name)
+    return bool(words) and all(re.search(rf"(?<![a-z0-9]){re.escape(w)}(?![a-z0-9])", text) for w in words)
+
+
+def _span(text: str, quote: str) -> tuple[int, int] | None:
+    at = text.find(quote)
+    return (at, at + len(quote)) if quote and at >= 0 else None
+
+
+def _overlap(page_text: str, a: str, b: str) -> bool:
+    """Whether the two reads' quotes stand on the same words of the page (normalised): one inside the other, or
+    sharing a run of it."""
+    sa, sb = _span(page_text, a), _span(page_text, b)
+    return sa is not None and sb is not None and sa[0] < sb[1] and sb[0] < sa[1]
+
+
+def _second_quote(second: dict[str, Any], pages: list[str], page: int, name: str) -> str | None:
+    """The second read's dismissing sentence, normalised, when it is printed on the cited page or the next one and
+    holds a dismissal word and the party's name; None otherwise."""
+    quote = _norm(second.get("quote"))
+    here = _norm(" ".join(pages[page - 1 : page + 1]))
+    if not quote or quote not in here or not _DISMISS.search(quote) or not _names(quote, name):
+        return None
+    return quote
+
+
+def _signed(cite: dict[str, Any], second: dict[str, Any], pages: list[str]) -> bool:
+    """Both reads say the order is signed, each quoting the signing or entry words verbatim in the file, and each
+    quote holds a filled date or an electronic signature (a blank "Dated: ____" line never does)."""
+    quotes = (cite.get("signed_quote"), second.get("signed_quote"))
+    return all(
+        isinstance(q, str) and _in_file(q, pages) is not None and _SIGNED.search(_norm(q)) is not None for q in quotes
+    )
+
+
+def dismissal(
+    cite: Any, pages_by_file: dict[str, list[str]], name: str, second: Any, email_ids: Iterable[str] = ()
+) -> str | None:
+    """What a dismissal read A cites for ``name`` shows, once a second read, blind to A's quote, has read the cited
+    page and the next one (2026-12-13, the two-read design of #4611). Code checks only what code checks reliably:
+    quotes verbatim, a dismissal word and the party's name in each, the two quotes on the same words, a filed mark
+    verbatim in the file and in the stamp grammar, signing words with a date or "/s/". What the words mean (a
+    motion denied, a promise, an unsigned proposed order) is the reads'.
+
+    * None: no dismissal of that party. A's quote is not on its page, or holds no dismissal word or not the
+      party's name; or the second read finds no sentence that dismisses the party as an act done (``act`` none
+      or no quote: the claim is dropped, the party planned, no note).
+    * ``DISMISSED``: both reads name the same act on the same words, and its filing is verified: a clerk's
+      request for dismissal with a filed mark (the clerk's dated entry, a stamp); a court's order only when both
+      reads also quote it signed, and a filed mark verifies. A stamp alone on an order is not enough.
+    * ``UNFILED``: the same, unverified as filed, and read A says the words say it is not filed (``effect``
+      ``filed_said_no``, a letter or an email's own words).
+    * ``FILED_UNKNOWN``: anything less (no second read, a second read whose quote is not printed there or not on
+      A's words, the reads naming different acts, no verified mark): planned with the "could not be confirmed"
+      note, never claimed filed or unfiled.
+
+    ``cite``: read A's entry ``{"file_id", "page", "quote", "filed_quote"?, "act"?, "effect"?, "signed_quote"?}``;
+    ``second``: the second read ``{"quote", "act", "signed_quote", "filed_quote"}`` or None; ``email_ids``: the file
+    ids that are saved emails (no court mark is ever read from one)."""
     if not cite_spans(pages_by_file, cite):
         return None
     pages = pages_by_file[str(cite["file_id"])]
-    page = pages[int(cite["page"]) - 1]
     quote = _norm(cite.get("quote"))
-    if not _DISMISS.search(quote):
+    if not _DISMISS.search(quote) or not _names(quote, name):
         return None
-    # The party's name must be in the quote, or in the dismissal sentence of the cited page the quote is in.
-    sentences = [s for s in _dismissal_sentences(page, name) if quote in s or s in quote]
-    in_quote = any(sp and sp in quote for sp in (_norm(name), *map(_norm, _reversed(name)))) or _word_hit(quote, name)
-    if not in_quote and not any(_word_hit(s, name) for s in sentences):
+    if not isinstance(second, dict):
+        return FILED_UNKNOWN
+    if second.get("act") == NO_ACT or not _norm(second.get("quote")):
         return None
-    told = sentences or [quote]
-    if all(negated(s) for s in told):
-        return None
-    if str(cite["file_id"]) in {str(e) for e in email_ids}:
-        said = next((a for a in (_account(s) for s in told) if a), None) or _account(page)
-        if said is not None:
-            return said
-        return UNFILED if any(conditional(s) for s in told) else FILED_UNKNOWN
-    # A filed mark first: a paper the court filed shows a dismissal made, whatever its wording ("shall be
-    # dismissed", "after hearing"). A court's order dismissing the party is made too. Only then can the wording
-    # of the clause that dismisses show one yet to come; anything else is unknown, never unfiled.
-    if _filed_mark(cite, pages) or any(ordered(s) for s in told):
+    page = int(cite["page"])
+    other = _second_quote(second, pages, page, name)
+    here = _norm(" ".join(pages[page - 1 : page + 1]))
+    act = second.get("act")
+    if other is None or not _overlap(here, quote, other) or act not in (REQUEST, ORDER) or cite.get("act") != act:
+        return FILED_UNKNOWN
+    email = str(cite["file_id"]) in {str(e) for e in email_ids}
+    marked = not email and any(_mark(q, pages) for q in (cite.get("filed_quote"), second.get("filed_quote")))
+    if marked and (act == REQUEST or _signed(cite, second, pages)):
         return DISMISSED
-    if conditional(quote) or _says_unfiled_beside(page):
-        return UNFILED
-    return FILED_UNKNOWN
-
-
-def _says_unfiled_beside(page: str) -> bool:
-    """A letter's own words, in a sentence that dismisses or the one after it, that the dismissal is signed and
-    not filed yet ("Attached is the dismissal, signed by both sides. We will file it once ...")."""
-    sents = [_norm(s) for s in _sentences(page)]
-    near = {i + d for i, s in enumerate(sents) if _DISMISS.search(s) for d in (0, 1) if i + d < len(sents)}
-    return any(_account(sents[i]) == UNFILED for i in sorted(near))
+    return UNFILED if cite.get("effect") == SAID_NOT_FILED else FILED_UNKNOWN
 
 
 def unfiled_planned(name: str, scope_parties: Any, defendants: Iterable[str]) -> bool:
@@ -597,16 +519,17 @@ __all__ = [
     "layer_thin",
     "layer_words",
     "cite_spans",
-    "conditional",
     "dismissal",
+    "NO_ACT",
+    "ORDER",
+    "REQUEST",
+    "SAID_NOT_FILED",
     "doe",
     "filed_mark_in",
     "does",
     "given_roles",
     "holds",
     "named",
-    "negated",
-    "ordered",
     "role_holds",
     "role_phrase",
     "roles",
