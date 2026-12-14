@@ -35,15 +35,15 @@
 #                                  claim is offered again on a slow beat
 #                                  (ops-finisher-claim, OPS_WORKRUNNER_ASK_BEAT_SECONDS)
 #                                  to read the library for it
-#   asked_firm:<other code>    -> held with that code: the firm was asked in the
-#                                  thread and its reply is carried back by SMD
+#   asked_firm:<other code>    -> handed to the workspace by the one rule (held, below):
+#                                  the firm was asked in the thread; the agents there carry it
 #   awaiting_firm:<code>       -> asked: the firm was asked in the thread on a
 #                                  workspace that reads its reply by code
 #                                  (workspaces.json workrunner.firm_answers,
 #                                  workrunner_adapters/firm_answer.py); offered
 #                                  again on the slow beat to read the thread
-#   needs_firm:<question code>  -> held with that code: the question could not be
-#                                  asked; the tick mails team@ so SMD asks
+#   needs_firm:<question code>  -> handed to the workspace by the one rule: the question could
+#                                  not be asked; the agents there ask the firm or escalate
 #   continue:<progress marker>  -> continue (a chronology's run stopped at a safe
 #                                  point, 40 minutes before its wall or on a usage
 #                                  limit; the marker, a-z0-9_.,- only, says how far
@@ -60,19 +60,20 @@
 #   waiting_usage:<marker>      -> waiting: the Claude accounts' usage limit stopped
 #                                  the sitting; offered again after 30 minutes,
 #                                  mailed once only if the same marker waits 3 hours.
-#   anything else (help, a cost, approval or person's stop, a seat refusal)
-#                               -> one rule (workrunner_adapters/handover_stops.py, 12-14), fail closed:
-#                                  only a stop its kind declares owner = "workspace" (a content failure),
-#                                  with nothing filed or sent, hands over: the seat opens the request's hand-over row and the
-#                                  claim ends done handed_over:<code>, not mailed; the workspace's
-#                                  general kind takes the row next. Otherwise, or when the row
-#                                  cannot open, the claim ends held workrunner_<code>; the tick
+#   anything else, and a run stopped at its wall or with no line at all
+#                               -> THE ONE RULE (held, workrunner_adapters/handover_stops.py, the
+#                                  Captain 12-14): handed to the workspace's general kind unless
+#                                  someone stopped or discarded it or the client declined the spend.
+#                                  The seat opens the request's hand-over row and the claim ends done
+#                                  handed_over:<code>, not mailed; the agents there check what was
+#                                  already filed or sent, and ask the firm or escalate to SMD. An
+#                                  exception, or a row that cannot open, ends held <code>; the tick
 #                                  mails it to team@ once, and the seat job is left waiting
 #   seat_unreachable:<code>     -> held with that code, which ops-finisher-claim's RERUN
 #                                  makes `retry` (attempt 2, not mailed) when nothing was
 #                                  filed and an attempt is left: the seat out of reach
 #                                  through a whole restart wait, the job not given back
-#   no line at all              -> held "crash_rc<N>"
+#   no line at all              -> crash_rc<N>, by the one rule as above
 # Codes only in its log (~/logs/workrunner-<job>-a<attempt>.log).
 set -uo pipefail
 # The bounds on one attempt, each written once. Before the driver: the fetch, the wait for the venv lock and
@@ -88,23 +89,70 @@ if [ "${1:-}" = --bounds ]; then
   echo "fetch=$FETCH_S lock=$LOCK_S refresh=$REFRESH_S wall=$WALL kill_after=$KILL_AFTER"
   exit 0
 fi
+# --handover <job> <reason>: the tick's call for a claim ops-finisher-claim held by itself (expired, stale, no
+# progress, a slot held): the same one rule, the seat asked to open the request's hand-over row, its one HANDOVER
+# line printed. Nothing else runs and the claim is not touched (the tick acknowledges it when it opened).
+handover_only=""
+if [ "${1:-}" = --handover ]; then
+  handover_only="${3:-}"; set -- "${2:-}" 1
+  [[ "$handover_only" =~ ^[a-z0-9_.:,-]{1,200}$ ]] || { echo "usage: ops-workrunner-run --handover <job> <reason>" >&2; exit 2; }
+fi
 job="${1:-}"; attempt="${2:-}"
 [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] && [[ "$attempt" =~ ^[12]$ ]] \
-  || { echo "usage: ops-workrunner-run <job> <attempt 1|2> | --bounds" >&2; exit 2; }
+  || { echo "usage: ops-workrunner-run <job> <attempt 1|2> | --handover <job> <reason> | --bounds" >&2; exit 2; }
 BIN="${OPS_FINISHER_BIN:-/opt/ops/bin}"
 REPO="${OPS_REPO:-$HOME/dev/ss-console}"
 log="$HOME/logs/workrunner-$job-a$attempt.log"
+[ -z "$handover_only" ] || log="$HOME/logs/workrunner-$job-handover.log"
 mkdir -p "$HOME/logs" "$HOME/workrunner"
 chmod 0700 "$HOME/workrunner"
 
 end() { "$BIN/ops-finisher-claim" end "$job" "$attempt" "$1" "$2" | tee -a "$log"; }
 
+# handover_try <code>: ask the seat, by the one rule, to open the request's hand-over row for this held ending
+# (workrunner_adapters/handover_stops.py); prints its one HANDOVER line. The seat calls inside are bounded as
+# every seat call is (seat_calls). OPS_WORKRUNNER_HANDOVER is a test seam standing in for the python.
+handover_try() {
+  if [ -n "${OPS_WORKRUNNER_HANDOVER:-}" ]; then
+    $OPS_WORKRUNNER_HANDOVER "$job" "${kind:-unknown}" "$1" 2>>"$log" | grep '^HANDOVER ' | tail -1
+    return
+  fi
+  (cd "$REPO/operator" && PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" "$PY" -m workrunner_adapters.handover_stops \
+    "$job" "${kind:-unknown}" "$1" --seat-app "$OPS_SEAT_APP" --repo "$REPO" --home "$HOME/workrunner") 2>>"$log" \
+    | grep '^HANDOVER ' | tail -1
+}
+
+# held <reason>: THE ONE RULE (the Captain, 12-14: "If the Operator doesn't know what to do, hand it to the workspace
+# and let the agents there do it"). Every ending that would hold the job asks the seat to hand the request to the
+# workspace's general kind first (workrunner_adapters/handover_stops.py): all but someone's stop or discard and a
+# client's declined spend. Opened: the claim ends done handed_over:<code>, never mailed. Not opened (an exception,
+# the switch off, the seat out of reach): it ends held with the reason, and the tick mails SMD as before.
+held() {
+  local handed
+  handed=$(handover_try "$1")
+  if [[ "$handed" =~ ^HANDOVER\ $job\ opened\ ([a-z][a-z0-9_]{1,60})$ ]]; then
+    end "done" "handed_over:${BASH_REMATCH[1]}"
+  else
+    echo "$(stamp) hand-over not opened: ${handed:-no answer}" >> "$log"
+    end held "$1"
+  fi
+}
+
 # shellcheck disable=SC1091
 [ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
 # The driver never holds the client's key: the walled wrapper reads it itself, as root (2026-12-11).
 unset ANTHROPIC_API_KEY
-if [ -z "${FLY_API_TOKEN:-}" ] || [ -z "${OPS_SEAT_APP:-}" ]; then end held no_seat_token; exit 0; fi
+if [ -z "${FLY_API_TOKEN:-}" ] || [ -z "${OPS_SEAT_APP:-}" ]; then
+  [ -z "$handover_only" ] || { echo "HANDOVER $job kept no_seat_token"; exit 0; }
+  end held no_seat_token; exit 0
+fi
 export FLY_API_TOKEN
+PY="$REPO/operator/runners/jobs/.venv/bin/python"
+kind=$(sed -n 's/.*"kind": *"\([a-z_]*\)".*/\1/p' "$HOME/finisher/claims/$job.json" 2>/dev/null | head -1)
+if [ -n "$handover_only" ]; then
+  handover_try "$handover_only"
+  exit 0
+fi
 
 # The driver and the pack run from this checkout, so it takes main's newest commit first, and runs only on a
 # commit main had, by bin/ops-checkout-lib.sh (the one way a checkout is moved; the tick moves smd-ops's
@@ -168,8 +216,6 @@ fi
 # offered again hourly, and every offer tries the refresh again, so it recovers on its own. These waits and
 # the checkout's are one family to the claim (ops-finisher-claim, workrunner_environment): a cause that
 # changes between offers is not mailed again, and the mail and this log say which cause it is.
-PY="$REPO/operator/runners/jobs/.venv/bin/python"
-kind=$(sed -n 's/.*"kind": *"\([a-z_]*\)".*/\1/p' "$HOME/finisher/claims/$job.json" 2>/dev/null | head -1)
 # The check sees the venv exactly as a step's child does: PYTHONPATH the operator tree alone
 # (workrunner/core/executor.py CHILD_ENV), so the jobs runner it reads is the venv's own install.
 lane_ok() {
@@ -253,7 +299,7 @@ rm -f "$outf"
 if [ -e "$walled" ]; then
   rm -f "$walled"
   printf '%s rc=%s stopped at the wall (%ss)\n' "$(date -u +%FT%TZ)" "$rc" "$WALL" >> "$log"
-  end held workrunner_wall_clock
+  held workrunner_wall_clock
   exit 0
 fi
 # hand_work_task <code>: a hand-over nobody here could finish becomes one waiting task, in the file form
@@ -288,19 +334,6 @@ TASK
   fi
 }
 
-# handover_try <code>: ask the seat, by the one rule, to open the request's hand-over row for this held ending
-# (workrunner_adapters/handover_stops.py); prints its one HANDOVER line. The seat calls inside are bounded as
-# every seat call is (seat_calls). OPS_WORKRUNNER_HANDOVER is a test seam standing in for the python.
-handover_try() {
-  if [ -n "${OPS_WORKRUNNER_HANDOVER:-}" ]; then
-    $OPS_WORKRUNNER_HANDOVER "$job" "${kind:-unknown}" "$1" 2>>"$log" | grep '^HANDOVER ' | tail -1
-    return
-  fi
-  (cd "$REPO/operator" && PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" "$PY" -m workrunner_adapters.handover_stops \
-    "$job" "${kind:-unknown}" "$1" --seat-app "$OPS_SEAT_APP" --repo "$REPO" --home "$HOME/workrunner") 2>>"$log" \
-    | grep '^HANDOVER ' | tail -1
-}
-
 line=$(printf '%s\n' "$out" | grep '^WORKRUNNER_END ' | tail -1)
 printf '%s rc=%s %s\n' "$(date -u +%FT%TZ)" "$rc" "${line:-no driver line}" >> "$log"
 code=$(printf '%s' "$line" | awk '{print $3}' | tr -cd 'a-z0-9_.:,-' | cut -c1-120)
@@ -321,7 +354,7 @@ case "$code" in
   # A question the firm's reply answers by code (workspaces.json workrunner.firm_answers, the driver's own
   # read): it waits on the firm the same way, and each offer reads the thread for the reply.
   awaiting_firm:*) end asked "$code" ;;
-  asked_firm:*|needs_firm:*) end held "$code" ;;
+  asked_firm:*|needs_firm:*) held "$code" ;;
   # A chronology that stopped at a safe point before the wall or on a usage limit, or any job whose read of
   # the seat timed out with nothing changed (workrunner_adapters/sitting.py read_ending): not an attempt, not
   # mailed; the claim offers it again next tick, and holds it once the same marker repeats three times.
@@ -333,20 +366,8 @@ case "$code" in
   # The seat out of reach through a whole restart wait, the job not given back (workrunner_adapters/sitting.py
   # UNREACHABLE): held by its own code, which ops-finisher-claim's RERUN turns into attempt 2 with nothing filed.
   seat_unreachable:*) end held "$code" ;;
-  "") end held "crash_rc$rc" ;;
-  # Any other ending holds the work (a step's help, a cost, approval or person's stop, a seat refusal). ONE
-  # RULE (12-14, workrunner_adapters/handover_stops.py), fail closed: the ending is parsed and read against the
-  # runner's own code tables, and only a stop its kind declares owner = "workspace" (a content failure), with nothing
-  # filed or sent, hands over: the seat opens the request's hand-over row and the claim ends done
-  # handed_over:<code>, never mailed: the workspace's general kind takes the row on the next tick. Otherwise,
-  # and whenever the row cannot be opened, it ends held and the tick mails SMD as before.
-  *)
-    handed=$(handover_try "$code")
-    if [[ "$handed" =~ ^HANDOVER\ $job\ opened\ ([a-z][a-z0-9_]{1,60})$ ]]; then
-      end "done" "handed_over:${BASH_REMATCH[1]}"
-    else
-      echo "$(stamp) hand-over not opened: ${handed:-no answer}" >> "$log"
-      end held "workrunner_$code"
-    fi ;;
+  "") held "crash_rc$rc" ;;
+  # Any other ending holds the work: the one rule above (held) hands it to the workspace first.
+  *) held "workrunner_$code" ;;
 esac
 exit 0

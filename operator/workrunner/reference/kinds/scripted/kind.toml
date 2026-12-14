@@ -54,7 +54,6 @@ text = "one more detail about what you asked for."
 
 [stops.scripted_block]
 text = "the scripted step was told to block"
-owner = "workspace"
 
 [effects.send_message]
 text = "send one message to an outside receiver"

@@ -26,9 +26,17 @@ EMAIL = "When is the deposition? Also please change the answer to number 5 to sa
 
 class FakeSeat:
     def __init__(
-        self, *, row_error: str = "", delivered: bool = False, matter: str = "m-1", mail: bool = True, words: str = ""
+        self,
+        *,
+        row_error: str = "",
+        delivered: bool = False,
+        matter: str = "m-1",
+        mail: bool = True,
+        words: str = "",
+        limits: dict[str, Any] | None = None,
     ) -> None:
         self.ops: list[str] = []
+        self.limits = limits
         self.mail, self.words = mail, words
         self.row_error, self.with_delivered, self.matter = row_error, delivered, matter
         self.record: dict[str, Any] | None = None
@@ -51,6 +59,7 @@ class FakeSeat:
                 "matter_id": self.matter,
                 "envelope": {"request_text": self.words} if self.words else {},
                 "delivered": files,
+                **({"limits": self.limits} if self.limits is not None else {}),
             }
             return {"ok": True, "row": row}
         if op == "handover_mail":
@@ -217,3 +226,25 @@ def test_without_the_mailbox_the_seats_recorded_words_are_used_and_without_eithe
     assert _run(tmp_path / "a", seat, ANSWER) == "delivered"
     bare = FakeSeat(mail=False)
     assert _run(tmp_path / "b", bare, ANSWER) == "could_not:inputs_unreadable"
+
+
+@pytest.mark.parametrize(
+    ("limits", "cap"),
+    [
+        (None, 20.0),  # the seat states no caps: the run's own
+        ({"per_job_cap_usd": 10}, 10.0),  # the firm's per-job cap
+        ({"per_job_cap_usd": 10, "month_left_usd": 3.5}, 3.5),  # what the firm's month has left
+        ({"month_left_usd": None}, 20.0),
+        ({"per_job_cap_usd": "not a number"}, 0.0),  # unreadable: nothing is spent on a guess
+    ],
+)
+def test_the_hand_overs_spend_stays_inside_the_firms_caps(limits, cap) -> None:
+    """The Captain (12-14): the hand-over runs inside the firm's per-job and monthly caps, never past them."""
+    assert handover_job.within_caps(20.0, limits) == cap
+
+
+def test_a_month_already_spent_ends_the_hand_over_before_any_work_and_escalates(tmp_path) -> None:
+    """Nothing is run or spent: the row goes back to SMD, paged, as a could-not on its cost limit."""
+    seat = FakeSeat(limits={"per_job_cap_usd": 10, "month_left_usd": 0})
+    assert _run(tmp_path, seat, ANSWER) == "could_not:cost_limit"
+    assert seat.ops == ["handover_row", "handover_end"]

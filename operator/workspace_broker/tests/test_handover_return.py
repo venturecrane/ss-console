@@ -208,17 +208,13 @@ def test_row_g_opens_for_any_workspace_stop_with_job_stopped_on(db, switched) ->
     [
         {"kind": "as_asked"},  # a hand-over never hands over again
         {"request_ref": ""},  # no request found: nothing to hand over, SMD is mailed
-        {"stop_code": "work_failed"},  # declared smd: machinery
-        {"stop_code": "walled_text"},  # declared smd: a safeguard
-        {"stop_code": "revise_form_by_hand"},  # declared smd: SMD changes a filed court form by hand
-        {"stop_code": "not_an_attorney"},
-        {"stop_code": "held_for_smd"},  # a seat reason no kind declares
-        {"stop_code": "held_for_smd_discarded"},
-        {"stop_code": "gate_held"},
-        {"stop_code": "Not A Code"},
+        {"stop_code": "stop_requested"},  # a person's stop
+        {"stop_code": "stopped_by_smd"},
+        {"stop_code": "held_for_smd_discarded"},  # a person's discard
+        {"stop_code": "cost_declined"},  # a client's declined spend
     ],
 )
-def test_row_g_never_opens_for_the_general_kind_or_any_stop_not_declared_the_workspaces(db, switched, over) -> None:
+def test_row_g_never_opens_for_the_general_kind_or_the_two_exceptions(db, switched, over) -> None:
     """FALSIFIER: drop the GENERAL_KIND check and an as_asked ending opens another hand-over, looping."""
     path, append, _ = db
     switched("job_stopped")
@@ -285,35 +281,44 @@ def test_row_g_finds_the_request_and_matter_by_the_jobs_own_id_in_any_lane(db, s
 
 
 @pytest.mark.parametrize("table", ["negotiation_jobs", "note_jobs"])
-def test_a_negotiation_watch_or_a_note_is_never_handed_over(db, switched, table) -> None:
-    """A negotiation watch enters offers and emails the firm per offer; a note sends SMD's own words. Neither keeps
-    a record that nothing was sent, so both fail closed: SMD's."""
+def test_a_negotiation_watch_or_a_note_hands_over_like_any_job(db, switched, table) -> None:
+    """The one rule has no lane exceptions: the agents there check what was already entered or sent."""
     path, append, _ = db
     switched("job_stopped")
     job = "01JNNNNNNNNNNNNNNNNNNNNNNN"
     _lane_job(path, table, job, "<CAneg@mail.firm.example>")
-    assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="revise_no_such_number") is False
-    assert smd_owed.open_items(path)["owed"] == []
+    assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="work_failed") is True
 
 
-def test_row_g_never_opens_for_a_job_that_already_filed(db, switched) -> None:
+@pytest.mark.parametrize(
+    "code",
+    [
+        "work_failed",
+        "walled_text",
+        "revise_form_by_hand",
+        "held_for_smd",  # the review hold
+        "filing_send_unknown",  # a filing that may be on the matter: the agents check first
+        "per_job_cap",
+        "a_code_never_seen_before",
+        "unknown",
+    ],
+)
+def test_row_g_opens_for_any_job_the_operator_did_not_finish(db, switched, code) -> None:
+    """The Captain (12-14): if the Operator doesn't know what to do, the workspace and its agents do it.
+    FALSIFIER: put a deny-list back and any of these waits for a person."""
+    path, append, _ = db
+    switched("job_stopped")
+    assert _stop(path, append, stop_code=code) is True
+    (row,) = smd_owed.open_items(path)["owed"]
+    assert (row["taker"], row["refusal_code"]) == ("workspace", code)
+
+
+def test_a_job_that_already_filed_still_hands_over_for_the_agents_to_check(db, switched) -> None:
     path, append, _ = db
     switched("job_stopped")
     job = "01JCCCCCCCCCCCCCCCCCCCCCCC"
     _lane_job(path, "drafting_jobs", job, "<CAfiled@mail.firm.example>", json.dumps({"files": [{"name": "x"}]}))
-    assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="rule_unmet") is False
-    assert smd_owed.open_items(path)["owed"] == []
-
-
-@pytest.mark.parametrize(
-    "code", ["filing_send_unknown", "filing_record_predates", "upload", "deliver_no_digest", "readback_mismatch"]
-)
-def test_row_g_never_opens_on_a_filing_stages_code(db, switched, code) -> None:
-    """Fail closed: a filing whose outcome is unknown is filed, whatever the delivery record says."""
-    path, append, _ = db
-    switched("job_stopped")
-    assert _stop(path, append, stop_code=code) is False
-    assert smd_owed.open_items(path)["owed"] == []
+    assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="rule_unmet") is True
 
 
 def test_row_g_hands_one_request_over_once(db, switched) -> None:

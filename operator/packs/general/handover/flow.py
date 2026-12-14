@@ -37,6 +37,12 @@ request/hold.txt (why it was handed over); the matter's files in matter/, the do
 the firm's own base and finished examples in base/ and examples/, and its rules in rules.txt. Work only
 from these.
 
+The Operator stopped on this request and did not finish it; hold.txt says where. Before you redo anything,
+read delivered/ and the matter's files for what was already filed or sent for this request, and never make a
+second copy of what the firm already has. When the request is already answered, or you cannot go on (a fact
+or a choice only the firm can give, a judgment that is the attorney's), end could_not with the code that says
+why (needs_firm_input, legal_judgment_needed): the workspace then asks the firm or escalates to SMD.
+
 Write {out_dir}/result.json with exactly these keys and nothing else:
   outcome: "done" or "could_not"
   form: "revision", "new_document" or "answer"
