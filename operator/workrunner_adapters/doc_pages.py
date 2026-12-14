@@ -108,10 +108,12 @@ def thin_pages(texts: list[str], blank: list[int]) -> list[int]:
     """The pages (from 1) with a layer too thin to be their words, read like a scan, their text the layer and
     the reading: any page whose layer holds fewer than ``order_rules.THIN_LAYER_WORDS`` words (a scan's printed
     court header and footer over an image), and a first page whose layer names neither side (its caption box an
-    image, ``order_rules.caption_thin``). ``blank``: the pages with no layer, never thin."""
+    image, ``order_rules.caption_thin``) or holds a dismissal with no filed mark (an e-filed request whose stamp
+    is only an image, ``order_rules.unstamped_dismissal``). ``blank``: the pages with no layer, never thin."""
     return [
         n for n, t in enumerate(texts, 1)
-        if n not in blank and (order_rules.layer_thin(t) or (n == 1 and order_rules.caption_thin(t)))
+        if n not in blank and (order_rules.layer_thin(t) or (n == 1 and (
+            order_rules.caption_thin(t) or order_rules.unstamped_dismissal(t))))
     ]  # fmt: skip
 
 

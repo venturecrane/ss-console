@@ -153,3 +153,17 @@ def test_a_thin_layer_page_is_read_and_keeps_its_layer(tmp_path: Path) -> None:
 @pytest.mark.parametrize("value", [None, {"pages": "x"}, {"pages": [{"n": 9, "text": "x"}, {"n": 1, "text": " "}]}])
 def test_a_reading_the_run_did_not_give_stays_unread(value: Any) -> None:
     assert page_read._readings(value, [("f", 1)]) == {}
+
+
+def test_a_dismissals_first_page_with_no_filed_mark_is_read_for_its_stamp(tmp_path: Path) -> None:
+    """An e-filed request for dismissal whose stamp is only an image: its first page has a layer and no filed
+    mark, so it is read within the cap (its text the layer and the reading); one whose layer shows the stamp is
+    never paid for."""
+    form = "REQUEST FOR DISMISSAL. Please dismiss this action as to defendant LEE PARK only. " + BODY
+    stamped = "ENDORSED FILED Superior Court 10/02/2026. " + form
+    files = _files(tmp_path, {"dism": [form, BODY], "dism2": [stamped, BODY]})
+    opened = _opened(tmp_path, files, None)
+    ctx = FakeCtx(tmp_path, files, tmp_path / "nostore")
+    page_read.read(ctx, "M-7", opened, {"dism": papers.DISMISSAL, "dism2": papers.DISMISSAL})
+    assert ctx.runs[0]["pieces"] == [{"file": "dism", "pages": [1]}]
+    assert opened.pages["dism"][0].startswith(form) and opened.pages["dism2"][0] == stamped

@@ -75,6 +75,7 @@ NEEDED: dict[str, tuple[str, ...]] = {
         "numpy",
         "records_contract",
         "records_contract.file_marks",
+        "records_contract.file_names",
         "records_contract.relate",
         "records_contract.matters",
         "records_contract.order",
