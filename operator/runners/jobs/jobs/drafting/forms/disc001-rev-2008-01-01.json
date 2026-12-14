@@ -26,7 +26,8 @@
       [38.5, 756.3],
       [37.4, 758.9],
       [38.5, 757.9]
-    ]
+    ],
+    "page_images": [[], [], [], [], [], [], [], []]
   },
   "page_size": [612.0, 792.0],
   "generated_by": "python tools/forms/build_catalog.py",

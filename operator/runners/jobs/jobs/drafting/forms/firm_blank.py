@@ -20,6 +20,9 @@ firm's file goes into git):
 * ``remove_margin_marks(blank, cat)``: text wholly in a page's
   top or bottom margin and clear of every field (a filing system's header or
   footer stamp) removed where it is drawn, before the printed check;
+* ``extra_images(blank, cat)``: the pages that draw a picture the court's own
+  blank does not draw there; ``layout_of`` refuses such a copy
+  (``D_extra_image``): a picture stamp is never removed, and never kept;
 * ``derive(copy, cat)``: both, from a FILLED copy as well as an empty one.
   The layout is always read from the cleared copy, with its labels read from
   pages whose widgets are removed: a filled copy's typed values (and a note
@@ -170,6 +173,33 @@ def printed_boxes(cat: Catalogue) -> dict[str, tuple[int, list[float]]]:
     return out
 
 
+#: Two pictures are the same place within this many points on every edge.
+IMAGE_TOLERANCE_PT = 1.0
+
+
+def extra_images(blank: bytes, cat: Catalogue) -> list[int]:
+    """The pages (1-based) that draw a picture the court's own blank does not
+    draw at that place: a "received" or "filed" stamp or a scanned logo can
+    carry the served matter's details, and a picture is never removed (its
+    removal can reach every other place it is drawn), so the copy is refused.
+    Every page when the catalogue holds no picture record (refused, never assumed)."""
+    found = form_fill.page_images(blank)
+    if len(cat.page_images) != cat.pages:
+        return list(range(1, len(found) + 1))
+    out = []
+    for i, rects in enumerate(found):
+        court = list(cat.page_images[i]) if i < cat.pages else []
+        for r in rects:
+            hit = next(
+                (c for c in court if all(abs(a - b) <= IMAGE_TOLERANCE_PT for a, b in zip(r, c, strict=True))), None
+            )
+            if hit is None:
+                out.append(i + 1)
+                break
+            court.remove(hit)
+    return out
+
+
 def layout_of(blank: bytes, cat: Catalogue) -> dict[str, Any]:
     """A firm blank's layout as catalogue data: its printed pages must be the
     form's, page by page, before any field is mapped. Raises ``ValueError``."""
@@ -177,6 +207,11 @@ def layout_of(blank: bytes, cat: Catalogue) -> dict[str, Any]:
     differ = [i + 1 for i, (a, b) in enumerate(zip(texts, cat.page_text_sha256)) if a != b]
     if len(texts) != cat.pages or differ:
         raise ValueError(f"the blank's printed pages are not the court form's (pages {differ or 'count'}); refused")
+    extra = extra_images(blank, cat)
+    if extra:
+        raise ValueError(
+            f"the blank draws a picture the court form does not draw there (D_extra_image:{extra}); refused"
+        )
     with form_fill.open_pdf(blank) as doc, form_fill.open_pdf(form_fill.printed_only(blank)) as labels:
         return blank_layout.layout(doc, "firm", printed_boxes(cat), labels_doc=labels, boxes_only=not fillable(cat))
 
@@ -236,6 +271,6 @@ def read_copy(copy: bytes, cat: Catalogue) -> FieldRead:
 
 
 __all__ = [
-    "Derived", "FirmBlankError", "clear", "derive", "layout_of", "printed_boxes", "read_copy", "remove_margin_marks",
-    "revision",
+    "Derived", "FirmBlankError", "clear", "derive", "extra_images", "layout_of", "printed_boxes", "read_copy",
+    "remove_margin_marks", "revision",
 ]  # fmt: skip

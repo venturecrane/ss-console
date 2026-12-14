@@ -147,6 +147,13 @@ def printed_text_extent(data: bytes) -> list[tuple[float, float]]:
     return out
 
 
+def page_images(data: bytes) -> list[list[list[float]]]:
+    """Each page's pictures as its own content draws them (widgets removed, every
+    layer on): each one's rectangle, to one decimal, in drawing order."""
+    with open_pdf(printed_only(data)) as doc:
+        return [[[round(float(v), 1) for v in i["bbox"]] for i in page.get_image_info()] for page in doc]
+
+
 def _page_problems(data: bytes, doc: Any, spec: FormSpec) -> list[str]:
     if doc.page_count != spec.pages:
         return [f"the blank has {doc.page_count} pages, not the form's {spec.pages}"]
