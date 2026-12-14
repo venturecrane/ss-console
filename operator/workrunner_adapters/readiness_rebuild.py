@@ -175,13 +175,29 @@ class RebuiltEnvelope:
         #: What a set revision's rebuild read as it stands NOW, having no history (readiness_revise_set ``AS_OF``).
         self.as_of: dict[str, Any] = {}
         self.lane, self.wants, self.rebuilt = lanes()[lane], list(wants or []), ""
+        #: A revision's delivered files as its block names them at submit: file id -> the sha256 then filed
+        #: (``base_as_of_submit``); the workspace's homes searched for those bytes when the matter's are newer.
+        self.base: dict[str, str] = {}
+        self.kept_roots = [Path.home() / "workrunner"]
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self.inner, name)
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "pull_files" and self.base:
+            from workrunner_adapters.readiness_asof import base_as_of_submit
+
+            return base_as_of_submit(self.inner(op, args), args, self.base, self.kept_roots)
         if op != self.lane.op or str(args.get("job")) != self.job_id:
             return self.inner(op, args)
+        got = self._envelope(op, args)
+        if got.get("ok") and isinstance(got.get("job"), dict):
+            from workrunner_adapters.readiness_asof import filed_shas
+
+            self.base = filed_shas(got["job"].get("revise"))
+        return got
+
+    def _envelope(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         got = self.inner(op, args)
         if got.get("ok") or got.get("error") != "not_queued":
             return got
@@ -217,17 +233,21 @@ class RebuiltEnvelope:
             raise NotRebuilt(str(why)) from None
 
     def _seat_words(self, rec: dict[str, Any]) -> str:
-        """The request's words as the seat keeps them: whole from its request index by the request's reference
-        (``request_text``, as seat_chron reads a chronology's), else the broker's copy on the row; a copy cut at
-        its cap with no whole text behind it is refused (``request_words_truncated``), never replayed shortened."""
+        """The request's words as the job was given them: the broker's copy on its row (``request_words``, the
+        envelope's ``request_text`` as submitted, drafting_new_ask ``record``) when it is whole; only when that
+        copy is cut at its cap (or absent) the whole email from the seat's request index by the request's
+        reference (``request_text``), which is the email, not what was submitted. A cut copy with no whole text
+        behind it is refused (``request_words_truncated``), never replayed shortened."""
         from workspace_broker.drafting_new_ask import MAX_WORDS
 
+        words = str(rec.get("request_words") or "")
+        if words.strip() and len(words) < MAX_WORDS:
+            return words
         ref = str(rec.get("request_ref") or "")
         if ref:
             whole = self.inner("request_text", {"ref": ref})
             if whole.get("ok") and str(whole.get("text") or "").strip():
                 return str(whole["text"])
-        words = str(rec.get("request_words") or "")
         if len(words) >= MAX_WORDS:
             raise NotRebuilt("request_words_truncated")
         return words
