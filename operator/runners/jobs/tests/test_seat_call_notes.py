@@ -115,3 +115,34 @@ def test_the_seat_script_flushes_one_line_per_http_call_with_no_url(tmp_path: Pa
     assert "secret-matter" not in text.split(seat_mod.SENTINEL)[0]  # the lines name no url
     payload = json.loads(text.split(seat_mod.SENTINEL, 1)[1])
     assert len(payload["files"]) == 4 and "error" in payload["files"][3]
+
+
+def test_a_seat_call_never_hands_fly_the_callers_terminal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A sweep started from a terminal hands its tty to every child, and the replay children run in sessions of their
+    own: the ssh seat's call spawns seat-probe.sh with stdin closed (DEVNULL), never inheriting it."""
+    seen: list[dict[str, Any]] = []
+
+    def run(argv: list[str], **kw: Any) -> Any:
+        seen.append(kw)
+        return subprocess.CompletedProcess(argv, 0, '@@SEAT@@{"files": []}', "")
+
+    monkeypatch.setattr(seat_mod.subprocess, "run", run)
+    seat = seat_mod.SshSeat("example", probe=str(_probe(tmp_path, "exit 0\n")), timeout=30)
+    assert seat.mint("m-1", ["f1"]) == []
+    assert seat_mod.subprocess.DEVNULL == seen[0]["stdin"]
+
+
+def test_the_probe_never_asks_fly_for_a_terminal_on_the_machine(tmp_path: Path) -> None:
+    """seat-probe.sh's ssh run asks for no pty, as the workspace's own seat calls already run (seat_calls ``_root``):
+    run with a stand-in ``fly`` that records the arguments it was given."""
+    probe = Path(__file__).resolve().parents[3] / "bin" / "seat-probe.sh"
+    stub = tmp_path / "bin" / "fly"
+    stub.parent.mkdir()
+    stub.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > "{tmp_path}/fly-args"\nexit 0\n')
+    stub.chmod(0o755)
+    subprocess.run(  # noqa: S603 - the checkout's probe, a stand-in fly first on PATH
+        [str(probe), "example", "true"], stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=True,
+        env={**os.environ, "PATH": f"{stub.parent}:{os.environ.get('PATH', '')}"},
+    )  # fmt: skip
+    args = (tmp_path / "fly-args").read_text().splitlines()
+    assert args[:2] == ["ssh", "console"] and "--pty=false" in args
