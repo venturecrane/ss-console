@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from packs.law_ca.documents.propounded import FROGS, WORD_SETS, spelled
-from records_contract import order, set_names
+from records_contract import order, set_clauses, set_names
 
 ALL_SETS = (*WORD_SETS, FROGS)
 #: Why a line is on the order: the firm named its set, it asked for discovery with no set named (the usual
@@ -38,42 +38,10 @@ NAMED, GENERAL, DEFAULT, ANSWER = "named", "general", "default", "answer"
 #: An agreed refusal (planner and code both read it) leaves the set out without asking (the lead's call).
 REFUSALS_SETTLE = True
 
-#: Count and limit words, taken out before negation is read ("no more than 35" refuses nothing).
-_COUNTED = re.compile(
-    r"\b(?:no|not)\s+(?:more|fewer|less|greater)\s+than\b|\bnot\s+to\s+exceed\b|\bno\s+(?:limit|cap|maximum)\b"
-    r"|\bwithout\s+(?:a\s+|any\s+)?(?:limit|cap)\b|\bnot\s+(?:over|above|beyond|under)\b",
-    re.I,
-)
-_NEG = re.compile(
-    r"\b(?:no|not|never|without|except|excluding|exclude|skip|omit|minus|instead|rather|already|unless|neither"
-    r"|nor)\b|n't\b|\bhold\s+off\b|\bleave\s+out\b|\bother\s+than\b|\bleft\s+out\b",
-    re.I,
-)
-#: A negator directly governing a set mention (or the list it heads): "no", "without the", "skip the".
-_REFUSE_BEFORE = re.compile(
-    r"(?:\b(?:no|not|without|except(?:\s+for)?|excluding|skip|omit|minus|hold\s+off\s+on|leave\s+out|other\s+than"
-    r"|(?:do\s+not|don't|no)\s+need|already\s+(?:served|sent|propounded|did|have))\s+(?:the\s+|any\s+|our\s+|more\s+)?)$",
-    re.I,
-)
-#: "<set> already served" (only with "already" or "we"), "<set> are not needed".
-_REFUSE_AFTER = re.compile(
-    r"\s*(?:(?:(?:were|was|are|is|have\s+been|has\s+been)\s+)?already\s+(?:been\s+)?(?:served|sent|propounded|done|out)"
-    r"|we\s+(?:already\s+)?(?:served|sent|propounded)|(?:are|is)\s+not\s+needed)\b",
-    re.I,
-)
-#: A negated set that is the subject of a statement, not a refusal: "No FROGs were served", "No FROGs yet?".
-_STATEMENT_AFTER = re.compile(r"\s*(?:were|was|are|is|have|has|had|went|yet|so\s+far)\b", re.I)
-_LIST_JOIN = re.compile(r"(?:,|\bor\b|\band\b|/|&|\+)\s*$", re.I)
 _ALL_WORD = re.compile(r"\b(?:all|both|each|every|everyone|everybody)\b|\bdefendants\b|\bparties\b", re.I)
 _GENERAL = re.compile(
     r"\bdiscovery\b|\beverything\b|\bthe\s+usual\b|\bstandard\s+(?:set|sets|package|written)\b"
     r"|\ball\s+(?:the\s+)?sets\b|\bfull\s+set\b",
-    re.I,
-)
-_SENTENCE = re.compile(r"(?<=[.!?;])\s+|\n+")
-_CLAUSE = re.compile(
-    r"\s*(?:,\s*(?=(?:but|except|no|not|without|excluding|exclude|minus|other|skip|omit|hold\s+off|leave\s+out|we\s+already|already)\b)"
-    r"|\s(?=(?:but|except|excluding|without|however|minus)\b)|\s-\s|[()\[\]])\s*",
     re.I,
 )
 #: "just"/"only" directly before the answer's set list, or "nothing else": the answer replaces the request's sets.
@@ -124,9 +92,7 @@ def _compared(text: str) -> str:
     return out if len(out) == len(text) else text.lower()
 
 
-def negated(clause: str) -> bool:
-    """A clause holds a negation, once count and limit words are taken out."""
-    return bool(_NEG.search(_COUNTED.sub(" ", clause)))
+negated = set_clauses.negated
 
 
 class Words:
@@ -137,13 +103,13 @@ class Words:
         self.compared = _compared(self.text)
         self.names = names
         self.found = [(m.start, m.end, m.set_type) for m in set_names.mentions(self.text, names)]
-        self.sentences = _spans(self.text, _SENTENCE, 0, len(self.text))
+        self.sentences = set_clauses.sentences(self.text)
 
     def sentence(self, i: int) -> tuple[int, int]:
         return next((s for s in self.sentences if s[0] <= i <= s[1]), (0, len(self.text)))
 
     def clauses(self, a: int, b: int) -> list[tuple[int, int]]:
-        return _spans(self.text, _CLAUSE, a, b)
+        return set_clauses.clauses(self.text, a, b)
 
     def clause(self, i: int) -> tuple[int, int]:
         s = self.sentence(i)
@@ -159,17 +125,6 @@ class Words:
 
     def in_sentence(self, a: int, b: int) -> list[tuple[int, int, str]]:
         return [m for m in self.found if a <= m[0] and m[1] <= b]
-
-
-def _spans(text: str, split: re.Pattern[str], a: int, b: int) -> list[tuple[int, int]]:
-    out, start = [], a
-    for m in split.finditer(text, a, b):
-        if text[start : m.start()].strip():
-            out.append((start, m.start()))
-        start = m.end()
-    if text[start:b].strip():
-        out.append((start, b))
-    return out
 
 
 # -- parties -----------------------------------------------------------------------------------------------
@@ -275,20 +230,8 @@ def _segment(
 
 
 def refused(w: Words, m: tuple[int, int, str]) -> bool:
-    """Code's narrow refusal reader for one mention: a negator directly before it or the list it is in, or
-    "already served" after it; never a negated set that is the subject of a statement ("No FROGs were served
-    last time", "No FROGs yet?")."""
-    c = w.clause(m[0])
-    before, after = w.text[c[0] : m[0]], w.text[m[1] : c[1]]
-    while (j := _LIST_JOIN.search(before)) is not None:
-        head = before[: j.start()]
-        earlier = [(m.start, m.end) for m in set_names.mentions(head, w.names)]
-        if not earlier or head[earlier[-1][1] :].strip():
-            break
-        before = head[: earlier[-1][0]]
-    if _REFUSE_AFTER.match(after):
-        return True
-    return bool(_REFUSE_BEFORE.search(before)) and not _STATEMENT_AFTER.match(after)
+    """Whether a negator refuses this mention (records_contract.set_clauses ``refused``)."""
+    return set_clauses.refused(w.text, m[0], m[1], w.names)
 
 
 # -- the decision ------------------------------------------------------------------------------------------

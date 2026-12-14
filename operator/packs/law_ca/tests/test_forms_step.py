@@ -256,6 +256,9 @@ WITH_FORM = {**WORD_ONLY, "Form Interrogatories - DOE.pdf": {"delivery": "j1", "
         # Not built from: a Word set the delivery never filed, by its abbreviation, beside a change to one it did.
         ("Shorten RFA 2 and add RFPs to Doe.", forms_step.REVISE_ASKS_NEW, forms_step.REVISE_ASKS_NEW),
         ("In the SROGs, fix number 4.", None, None),
+        # A set named in a negated clause asks for nothing (records_contract.set_clauses ``asserted``).
+        ("Please fix RFA 3; we already served form interrogatories.", None, forms_step.REVISE_BY_HAND),
+        ("Fix RFA 2. No RFPs this time.", None, None),
     ],
 )
 def test_revise_stop_reads_every_spelling_and_stops_a_mixed_reply(
@@ -264,6 +267,19 @@ def test_revise_stop_reads_every_spelling_and_stops_a_mixed_reply(
     for deliveries, want in ((WORD_ONLY, word_only), (WITH_FORM, with_form)):
         got = forms_step.revise_stop(_Ctx(ask, revise=True), deliveries)  # type: ignore[arg-type]
         assert (got.stop_code if isinstance(got, NeedHelp) else None) == want, (ask, sorted(deliveries))
+
+
+def test_a_filed_sets_kind_comes_from_its_role_and_a_bare_interrogatories_draft_is_special() -> None:
+    """S2: the court's form is known by its role "form", whatever its name; a Word draft named only
+    "Interrogatories" filed special interrogatories (never "either interrogatories set")."""
+    bare = {"Interrogatories - DOE.docx": {"delivery": "j1", "role": "draft"},
+            "Set One - DOE.pdf": {"delivery": "j1", "role": "form"}}  # fmt: skip
+    assert forms_step._filed(bare) == frozenset({propounded.SROGS, propounded.FROGS})
+    got = forms_step.revise_stop(_Ctx("Fix interrogatory 2 and add RFPs.", revise=True), bare)  # type: ignore[arg-type]
+    assert isinstance(got, NeedHelp) and got.stop_code == forms_step.REVISE_ASKS_NEW
+    # A Word draft whose name reads as the form is still a Word draft: it never counts as a filed form.
+    misnamed = {"FROGs to Doe.docx": {"delivery": "j1", "role": "draft"}}
+    assert forms_step._filed(misnamed) is None
 
 
 def test_a_delivery_whose_file_names_name_no_set_is_never_held_as_a_new_set() -> None:

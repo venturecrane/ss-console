@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.documents import planned, propounded, sets_decided
-from records_contract import matters, set_names
+from records_contract import matters, set_clauses, set_names
 from workrunner.api import Ask, Ctx, Done, NeedHelp, Outcome
 
 FORMS = "forms"
@@ -335,10 +335,14 @@ def revise_stop(ctx: Ctx, deliveries: dict[str, dict[str, str]]) -> NeedHelp | N
     if ROLE in roles and "draft" not in roles:
         return NeedHelp(REVISE_BY_HAND, tried="the delivery filed only form interrogatories")
     filed = _filed(deliveries)
-    if filed is not None and named - filed:
+    # Only a set the reply asks for counts as new: one it names in a negated clause ("we already served form
+    # interrogatories", "no FROGs this time") asks for nothing (records_contract.set_clauses ``asserted``).
+    reply = matters.new_text(str(ctx.inputs().get("ask") or ""))
+    asked = {m.set_type for m in set_clauses.asserted(reply)}
+    if filed is not None and asked - filed:
         # "Fix RFA 5 and add FROGs.": a set the delivery never filed is a new request, never a revision; held before
         # any paid run, so neither half is made on a guess.
-        new = ", ".join(propounded.NAMES[k] for k in propounded.SETS if k in named - filed)
+        new = ", ".join(propounded.NAMES[k] for k in propounded.SETS if k in asked - filed)
         return NeedHelp(REVISE_ASKS_NEW, tried=f"the revision also asks for {new}, which the delivery did not file")
     return None
 
@@ -352,7 +356,9 @@ def _filed(deliveries: dict[str, dict[str, str]]) -> frozenset[str] | None:
         if role == ROLE:
             out.add(propounded.FROGS)
         elif role == "draft":
-            kinds = set(set_names.filed(Path(name).stem.replace("_", " ")))
+            # A Word draft's own kind by its name (a bare "Interrogatories" is special interrogatories); the court's
+            # form is known by its role, never by its name.
+            kinds = set(set_names.types(Path(name).stem.replace("_", " "))) - {propounded.FROGS}
             if not kinds:
                 return None
             out |= kinds
