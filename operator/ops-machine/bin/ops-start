@@ -51,6 +51,12 @@ task="${1:-}"
 if [ -z "$task" ]; then
   task=$(ls -tr "$HOME"/inbox/pending*.md 2>/dev/null | head -1)
 fi
+# The hand-work marker (bin/claude, the Captain, 2026-12-13): these two launches,
+# and no others anywhere, run on his plan accounts. Set on the claude line alone,
+# never exported, so the shell left behind and everything else stay on the
+# client's key. Nothing scheduled may run ops-start: a person's `ops <client>`
+# (ops-attach) and ops-handoff do. OPS_CLAUDE_SHIM is a test seam.
+claude="${OPS_CLAUDE_SHIM:-/opt/ops/bin/claude}"
 if [ -n "$task" ] && [ -s "$task" ]; then
   taken="$HOME/inbox/task-$(date -u +%Y%m%dT%H%M%S)-$$.md"
   # mv is the claim: if another window took this file first, there is no task.
@@ -65,8 +71,8 @@ if [ -n "$task" ] && [ -s "$task" ]; then
   id=$(basename "$task" .md | sed -n 's/^pending-[0-9T]*-\([0-9A-Za-z]*\)$/\1/p')
   name="ops-$slug-${id:-$$}"
   contact=" Your session name is $name; the laptop session that handed this over can type messages into this session. When you finish (or stop), the outbox file is how it hears back."
-  /opt/ops/bin/claude --name "$name" --remote-control "$name" "A task was handed to this workspace from a laptop session; it is in $taken. Read it, then do it here. Client documents for this work stay on this workspace (under ~/work); only finished deliverables leave, through the seat. When you finish (or stop), write the outcome to $out for the laptop session that handed it over: what you did, what you found (the verdict, not the documents: no quoted record text, no medical detail), and anything still open. A laptop reads that file.$contact $channel"
+  OPS_HAND_WORK=1 "$claude" --name "$name" --remote-control "$name" "A task was handed to this workspace from a laptop session; it is in $taken. Read it, then do it here. Client documents for this work stay on this workspace (under ~/work); only finished deliverables leave, through the seat. When you finish (or stop), write the outcome to $out for the laptop session that handed it over: what you did, what you found (the verdict, not the documents: no quoted record text, no medical detail), and anything still open. A laptop reads that file.$contact $channel"
 else
-  /opt/ops/bin/claude --name "$name" --remote-control "$name"
+  OPS_HAND_WORK=1 "$claude" --name "$name" --remote-control "$name"
 fi
 exec bash -l

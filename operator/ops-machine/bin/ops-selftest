@@ -22,25 +22,43 @@ if [ "${1:-}" = --boot-id ]; then
   exit "$rc"
 fi
 
-claude --version >/dev/null 2>&1 && ok "claude installed" || bad "claude"
+[ "${1:-}" = --claude ] || { claude --version >/dev/null 2>&1 && ok "claude installed" || bad "claude"; }
 # What the claude shim would run on now (names only; the dry launch prints no value). A client workspace
-# (its ~/.ops-secrets holds the client's own key) runs Claude on that key and holds no subscription token
-# (the Captain, 2026-12-11); smd-ops runs on the Captain's accounts or the stored /login.
-launch=$(TMUX_PANE='' OPS_CLAUDE_SHIM_DRY=1 /opt/ops/bin/claude 2>&1)
+# (its ~/.ops-secrets holds the client's own key) runs everything code starts on that key, and only a marked
+# hand-work session on the Captain's plan accounts (2026-12-13); smd-ops runs on his accounts or the stored
+# /login. Nothing here reaches a model.
+BIN="${OPS_SELFTEST_BIN:-/opt/ops/bin}"   # tests
+launch=$(TMUX_PANE='' OPS_CLAUDE_SHIM_DRY=1 "$BIN/claude" 2>&1)
 acct=$(printf '%s' "$launch" | sed -n 's/^account=\([A-Za-z-]*\).*/\1/p')
 letters=$( { compgen -v CLAUDE_OAUTH_TOKEN_ | sed -n 's/^CLAUDE_OAUTH_TOKEN_\([A-Z]\)$/\1/p'
   [ -f "$HOME/.claude-oauth" ] && sed -n 's/^export CLAUDE_OAUTH_TOKEN_\([A-Z]\)=.*/\1/p' "$HOME/.claude-oauth"; } | sort -u | tr '\n' ' ')
 if [ "$acct" = client-key ]; then
   printf '%s' "$launch" | grep -q 'key_var=ANTHROPIC_API_KEY token_var=none' && ok "claude runs on the client's own key (API billing), no account token" \
     || bad "the claude shim's client launch is not on the key alone: $launch"
-  [ -z "$letters" ] && [ ! -e "$HOME/.claude-oauth" ] && ok "holds no Claude subscription token" \
-    || bad "a Claude subscription token is on this client workspace (${letters:-~/.claude-oauth}); the entrypoint removes ~/.claude-oauth at boot, and the Fly secrets CLAUDE_OAUTH_TOKEN_<letter> should be unset"
+  # The same dry launch in a terminal of its own (python's pty) with the hand-work marker and a tmux pane.
+  marked() {
+    OPS_HAND_WORK=1 TMUX_PANE=%selftest OPS_CLAUDE_SHIM_DRY=1 \
+      python3 -c 'import pty, sys; pty.spawn(sys.argv[1:])' "$@" </dev/null 2>&1 | tr -d '\r' | sed -n 's/^account=\([A-Za-z-]*\).*/\1/p'
+  }
+  [ "$(marked "$BIN/claude" -p probe)" = client-key ] && ok "claude -p runs on the client's key, hand-work marker or not" \
+    || bad "a marked claude -p does not run on the client's key"
+  # shellcheck disable=SC2016 # $1 is the inner bash's own argument, expanded there
+  [ "$(marked bash -c '. "$1/ops-tool-env"; "$1/claude"' _ "$BIN")" = client-key ] && ok "a claude started from inside a hand-work session runs on the client's key" \
+    || bad "a claude started by a tool inside a hand-work session does not run on the client's key"
+  hand=$(marked "$BIN/claude" --name probe)
+  # shellcheck disable=SC2086 # the letters are separate arguments
+  if [[ "$hand" =~ ^[A-Z]$ ]]; then ok "a hand-work session runs on plan account $hand"
+  elif [ -n "$letters" ] && ! "$BIN/ops-claude-accounts" pick $letters >/dev/null; then ok "every plan account is at its limit: a hand-work session runs on the client's key now"
+  else bad "a hand-work session does not reach a plan account (tokens: ${letters:-none}; bin/ops-workspace accounts <slug> from a laptop)"; fi
+  [ ! -e "$HOME/.claude-oauth" ] || [ "$(stat -c %a "$HOME/.claude-oauth" 2>/dev/null || stat -f %Lp "$HOME/.claude-oauth")" = 600 ] && ok "the plan account tokens are readable by ops alone" \
+    || bad "$HOME/.claude-oauth is readable beyond ops"
 elif [ -f /etc/smd-ops-workspace ]; then
-  # A client workspace that has lost its key: Claude is refused here, never run on the subscription.
+  # A client workspace that has lost its key: everything but hand work is refused.
   bad "this client workspace has no client key in ~/.ops-secrets: Claude is refused (set the Fly secret OPS_TOOL_ANTHROPIC_API_KEY and restart)"
 else
   { [ -f "$HOME/.claude/.credentials.json" ] || [ -f "$HOME/.claude.json" ]; } && ok "claude login present" || bad "claude login missing (claude, then /login)"
 fi
+[ "${1:-}" = --claude ] && exit "$rc"   # which credential each kind of launch gets, alone (tests)
 gh auth status >/dev/null 2>&1 && ok "github login" || bad "github login missing (gh auth login)"
 
 # No ~/bin copy of an image script may shadow the image's own (2026-11-09:

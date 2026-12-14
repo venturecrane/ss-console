@@ -167,9 +167,19 @@ key, no subscription token`.
 A client workspace (`/etc/smd-ops-workspace` present) with no key in
 `~/.ops-secrets` fails closed: the wrapper answers every call `NO_CLIENT_KEY`
 (exit 5), its canary fails and no pass counts, and the job waits
-`needs_smd:workrunner_no_client_key`. It never runs on the subscription, whatever
+`needs_smd:workrunner_no_client_key`. The agent never runs on the subscription, whatever
 tokens the Machine holds. Set `OPS_TOOL_ANTHROPIC_API_KEY` on the workspace app
 and restart.
+
+The workspace does hold the Captain's plan account tokens, for hand work only
+(the Captain, 2026-12-13): a session `bin/ops-start` opens for `ops <client>` or
+`ops-handoff` runs on them (docs/handbook/ops-machine.md, "The Claude
+accounts"). None of that reaches a job. The wrapper looks for the client's key
+first and never opens `/home/ops/.claude-oauth` when there is one, so
+`--accounts` still answers `CLIENT_KEY`; the shim lists no account to
+`OPS_CLAUDE_LIST_ACCOUNTS=1`, which is how the runner asks; and the `finisher`
+user cannot read the file (`ops-selftest`: `PASS finisher: cannot read the Max
+login`).
 
 ### On a Machine with no client key: the subscription
 
