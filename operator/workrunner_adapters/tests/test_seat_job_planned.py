@@ -29,7 +29,8 @@ COMPLAINT = (
     "OMEGA EXAMPLE, Plaintiff, v. ALPHA EXAMPLE CORP; BETA EXAMPLE LLC; GAMMA EXAMPLE DISTRICT; and DOES 1 "
     "through 20, Defendants.\f1. Defendant ALPHA EXAMPLE CORP was the driver of the vehicle.\n"
 )
-DISMISSAL = "REQUEST FOR DISMISSAL. Plaintiff dismisses BETA EXAMPLE LLC with prejudice.\n"
+#: A filed dismissal carries the court's mark (records_contract.order_rules ``dismissal``: no mark is unfiled).
+DISMISSAL = "REQUEST FOR DISMISSAL. Plaintiff dismisses BETA EXAMPLE LLC with prejudice. Dismissal entered.\n"
 LISTING = [
     {"id": "c-1", "name": "Complaint.txt", "folder": "Pleadings"},
     {"id": "c-2", "name": "Request for Dismissal.txt", "folder": "Pleadings"},
@@ -65,6 +66,7 @@ def _read(
                 "file_id": "c-2",
                 "page": 1,
                 "quote": "Plaintiff dismisses BETA EXAMPLE LLC",
+                "filed_quote": "Dismissal entered.",
             }
         ],  # fmt: skip
         "dismissals": [{"file_id": "c-2", "page": 1, "quote": "Plaintiff dismisses BETA EXAMPLE LLC"}],
@@ -471,7 +473,6 @@ def _scan_read() -> dict[str, Any]:
     }  # fmt: skip
 
 
-@pytest.mark.xfail(reason="until A wires order_rules, papers and email_hits into the planner (design D)", strict=False)
 def test_a_two_defendant_matter_with_a_scan_does_and_an_unfiled_dismissal_plans_without_a_question(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -491,7 +492,8 @@ def test_a_two_defendant_matter_with_a_scan_does_and_an_unfiled_dismissal_plans_
     assert "page_readings" in seat.ops  # the scan's caption came from the seat's store: nothing paid
     drafts = [n for n in seat.filed if n.startswith("Set ")]
     assert drafts and not any("PARK" in n or "DOES" in n for n in drafts)
-    assert {"DANA ROE", "ROE HAULING, INC."} <= {p for n in drafts for p in SCAN_PARTIES if p in n}
+    # A file name never ends a name in its own period before ".docx" ("ROE HAULING, INC (owner).docx").
+    assert {"DANA ROE", "ROE HAULING, INC."} <= {p for n in drafts for p in SCAN_PARTIES if p.rstrip(".") in n}
     brief = (tmp_path / "drafter-brief.txt").read_text()
     assert "ROE HAULING, INC. (the owner and employer)" in brief and "DOES" not in brief
     coverage = seat.delivered[-1]["coverage"]
