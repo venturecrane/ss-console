@@ -315,10 +315,28 @@ RECORD_READS = frozenset(
         "request_jobs",
     }
 )
-#: The reads whose answer is a request's own words (the request index's copy, and the request email itself): a
-#: readiness snapshot never records or serves them, so each replay reads them fresh and they stay in its memory
-#: (readiness_snapshot ``Door``). Kept, they would outlive the index's own 7 days (review of #4637, 2026-12-14).
-REQUEST_WORD_READS = frozenset({"request_text", "request_mail"})
+#: Every read whose answer carries a request's words, whole or beside other fields: the request index's copy and
+#: the request email itself, every lane's queued envelope and the job dir's kept copy (``request_text``), the
+#: drafting ledger's own copy (``drafting_record`` ``request_words``) and a set revision's ledger rows
+#: (``revise_snapshot``, whole rows). A readiness snapshot never records or serves them: each replay reads them
+#: fresh and they stay in its memory (readiness_snapshot ``Door``). The rule: the readiness check keeps no request
+#: words on disk at all, whatever the seat keeps (review of #4637, 2026-12-14). Every lane's envelope read is here
+#: (test_readiness_snapshot_words holds it against dry_sitting ``ENVELOPE_OPS``).
+REQUEST_WORD_READS = frozenset(
+    {
+        "request_text",
+        "request_mail",
+        "envelope",
+        "chron_envelope",
+        "demand_envelope",
+        "records_envelope",
+        "negotiation_envelope",
+        "litigation_envelope",
+        "kept_envelope",
+        "drafting_record",
+        "revise_snapshot",
+    }
+)
 #: A state or a class as a ledger names one: anything else is dropped from the listing, never shown.
 CODE = re.compile(r"^[a-z0-9_:.-]{0,60}$")
 #: What a drafting job's record answers: the fields an envelope names, and the request's words (``request_words``,
