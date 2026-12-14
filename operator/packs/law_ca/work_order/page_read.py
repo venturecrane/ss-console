@@ -62,6 +62,9 @@ class PageReads:
     cost, and why it read nothing when it did not (``ROOM_SHORT``, or None)."""
 
     read: dict[str, list[int]] = field(default_factory=dict)
+    #: The pages whose text is a reading a page store already held (doc_pages ``file_text``'s ``filled``: this job's
+    #: own reading kept on an earlier pass, or any lane's): machine-read too, whichever pass reads them.
+    stored: dict[str, list[int]] = field(default_factory=dict)
     unread: int = 0
     cost_micros: int = 0
     skipped: str | None = None
@@ -109,8 +112,9 @@ def _merge(opened: papers.Opened, fid: str, n: int, text: str) -> None:
 def read(ctx: Any, matter: str, opened: papers.Opened, classes: dict[str, str]) -> PageReads:
     """Read the pages no source filled (module doc), merge them into ``opened`` and keep them; never a hold."""
     asked, over = wanted(opened, classes)
+    stored = {fid: list(pages) for fid, pages in opened.filled.items() if pages}
     if not asked:
-        return PageReads(unread=over)
+        return PageReads(stored=stored, unread=over)
     manifest = [{"n": i, "file": fid, "page": n} for i, (fid, n) in enumerate(asked, 1)]
     pieces: list[dict[str, Any]] = []
     for fid, n in asked:
@@ -126,7 +130,7 @@ def read(ctx: Any, matter: str, opened: papers.Opened, classes: dict[str, str]) 
         reply = ctx.work(RUN, BRIEF.read_text(encoding="utf-8"), reads=reads, timeout_s=RUN_TIMEOUT_S,
                          max_cost_micros=CEILING_MICROS)  # fmt: skip
     except CostLimitReached:
-        return PageReads(unread=len(asked) + over, skipped=ROOM_SHORT)
+        return PageReads(stored=stored, unread=len(asked) + over, skipped=ROOM_SHORT)
     got = _readings(common.json_out(ctx, reply, OUT), asked)
     done: dict[str, list[int]] = {}
     for (fid, n), text in got.items():
@@ -138,14 +142,17 @@ def read(ctx: Any, matter: str, opened: papers.Opened, classes: dict[str, str]) 
             ctx.read(KEEP, {"matter": matter, "method": METHOD, "readings": keep})
         except KeyError:
             pass  # a doorway with no workspace store: the readings serve this job only
-    return PageReads(read=done, unread=len(asked) - len(got) + over, cost_micros=common.usage(reply))
+    return PageReads(read=done, stored=stored, unread=len(asked) - len(got) + over, cost_micros=common.usage(reply))
 
 
 def machine(cite: Any, reads: PageReads) -> bool:
-    """Whether a cite ``{"file_id", "page"}`` is on a page this job read by machine."""
+    """Whether a cite ``{"file_id", "page"}`` is on a machine-read page: one this pass read, or one whose text is a
+    reading a store held (``stored``). The source is the page's, not the pass's: the order step's second pass
+    after the one question finds its own earlier reading in the store and still carries the spelling note."""
     if not isinstance(cite, dict):
         return False
-    return cite.get("page") in reads.read.get(str(cite.get("file_id")), [])
+    fid, page = str(cite.get("file_id")), cite.get("page")
+    return page in reads.read.get(fid, []) or page in reads.stored.get(fid, [])
 
 
 def summary(reads: PageReads) -> dict[str, Any]:

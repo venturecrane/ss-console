@@ -39,6 +39,13 @@ the firm's words mention, a general ask and an answer's mode; code checks the sh
 carries it as ``order["read"]``; the kind that makes the sets decides the lines from it
 (packs/law_ca/documents/sets_decided.py), so a v4 order leaves ``lines`` empty. ``only`` is the one rule for a
 name; a scope name two defendants share is kept in ``order["ambiguous"]``, and the kind asks.
+
+READ v5 (design of #4611, two reads): the read gives a cell table (``refs``, ``cells``, ``passing``), carried as
+``order["read"]`` for the kind to verify against a second, independent read. For a v4 or v5 read (``whole``) the
+scope trims nobody: every eligible defendant is planned and the kind's decision keeps or drops each; the stated
+count is kept (``order["stated_count"]``) for the kind to check against its lines. A claimed dismissal is
+judged with its second read (``seconds``, the dismissal:b read of the cited page); one the rule does not
+confirm is dropped, the party planned and counted (``order["dismissals_dropped"]``), never asked of the firm.
 """
 
 from __future__ import annotations
@@ -103,6 +110,10 @@ REASONS = {
 #: A reason that must carry a quote from the matter's papers (a filed paper, the correspondence that shows a
 #: dismissal signed and not yet filed, or a request for dismissal whose filing the file does not show).
 QUOTED_REASONS = ("dismissed", "dismissal_unfiled", "dismissal_filing_unknown")
+#: A v5 read's cell table (``table_of``).
+TABLE_KEYS = ("refs", "cells", "passing")
+#: Why a party is left out when the request does not ask for it.
+NOT_REQUESTED = "not_requested"
 ANSWER_KEYS = (
     "complaint", "caption_names", "defendants", "our_client", "scope", "excluded", "dismissals",
     "doe_amendments", "unsure",
@@ -125,8 +136,11 @@ def _shape(answer: Any) -> bool:
         and all(isinstance(e, dict) and isinstance(e.get("name"), str) for e in _not_a_party(answer))
         and isinstance(scope, dict)
         and (scope.get("parties") == "all" or isinstance(scope.get("parties"), list))
-        and (read_of(answer) is not None if is_v4(answer) else isinstance(scope.get("set_types"), list))
-    )
+        and (
+            isinstance(answer.get("cells"), list) if is_v5(answer)
+            else read_of(answer) is not None if is_v4(answer) else isinstance(scope.get("set_types"), list)
+        )
+    )  # fmt: skip
 
 
 def _not_a_party(answer: dict[str, Any]) -> list[Any]:
@@ -135,19 +149,27 @@ def _not_a_party(answer: dict[str, Any]) -> list[Any]:
     return got if isinstance(got, list) else [] if got is None else [got]
 
 
-def _ruled(answer: dict[str, Any], facts: Facts) -> tuple[dict[str, Any], list[str]]:
+def _ruled(
+    answer: dict[str, Any], facts: Facts, seconds: dict[str, Any] | None = None
+) -> tuple[dict[str, Any], list[str]]:
     """The read with the party rules applied (module doc), and the note lines they give: Doe designations out
-    of the defendants and the exclusions; each quoted dismissal as the rule reads it (``dismissed`` only with a
-    filed mark, else ``dismissal_unfiled``; a cite showing no dismissal is kept for ``_quotes`` to fail); a
-    party a signed, unfiled dismissal shows planned with a note when the request names it."""
+    of the defendants and the exclusions; each quoted dismissal as the rule reads it with the second read of it
+    (``seconds``: by party name, the dismissal:b read of the cited page, or absent; order_rules ``dismissal``);
+    a claim the rule does not confirm leaves the party planned (a read whose sets the kind decides) or is kept
+    for ``_quotes`` to fail; a party a signed, unfiled dismissal shows planned with a note when the request
+    names it."""
     defendants = [d for d in answer["defendants"] if not order_rules.doe(d["name"])]
     names = [d["name"] for d in defendants]
-    excluded, notes = [], []
+    excluded, notes, dropped = [], [], []
     for e in answer["excluded"]:
         if order_rules.doe(e["name"]):
             continue
         if e.get("reason") in QUOTED_REASONS:
-            verdict = order_rules.dismissal(e, facts.pages, e["name"], facts.emails)
+            second = (seconds or {}).get(e["name"])
+            verdict = order_rules.dismissal(e, facts.pages, e["name"], second, facts.emails)
+            if verdict is None and seconds is not None:
+                dropped.append(e["name"])  # the second read found no dismissing sentence: the claim is dropped
+                continue
             if verdict in order_rules.NOTES and order_rules.unfiled_planned(
                 e["name"], answer["scope"]["parties"], names
             ):
@@ -155,7 +177,18 @@ def _ruled(answer: dict[str, Any], facts: Facts) -> tuple[dict[str, Any], list[s
                 continue
             e = {**e, "reason": verdict or e["reason"], "shows": verdict}
         excluded.append(e)
-    return {**answer, "defendants": defendants, "excluded": excluded}, notes
+    known = {d["name"] for d in defendants}
+    defendants += [_defendant_of(answer, n) for n in dropped if n not in known]
+    return {**answer, "defendants": defendants, "excluded": excluded, "dismissals_dropped": dropped}, notes
+
+
+def _defendant_of(answer: dict[str, Any], name: str) -> dict[str, Any]:
+    """A party whose dismissal claim was dropped, as a defendant: the read's own entry for it when it listed
+    one, else its caption name on the complaint's caption page."""
+    for d in answer["defendants"]:
+        if same(d["name"], name):
+            return d
+    return {"name": name, **{k: answer["complaint"].get(k) for k in ("file_id", "page")}, "quote": name}
 
 
 def _quotes(answer: dict[str, Any], facts: Facts) -> list[str]:
@@ -185,9 +218,10 @@ def _quotes(answer: dict[str, Any], facts: Facts) -> list[str]:
 
 def ambiguous(answer: dict[str, Any]) -> list[str]:
     """The scope's party names that fit more than one defendant and pick none (``only``): "Smith" of two Smiths.
-    The order keeps them (``order["ambiguous"]``) and the kind asks the firm."""
+    The order keeps them (``order["ambiguous"]``) and the kind asks the firm. None for a read whose sets the
+    kind decides (``whole``): its scope covers every eligible defendant."""
     scope = answer["scope"]["parties"]
-    if scope == "all":
+    if scope == "all" or whole(answer):
         return []
     names = order_rules.named(d["name"] for d in answer["defendants"])
     return [s for s in scope if isinstance(s, str) and only(s, names) is None
@@ -198,17 +232,27 @@ def _accounted(name: str, names: list[str]) -> bool:
     return any(same(name, n) for n in names)
 
 
+def whole(answer: dict[str, Any]) -> bool:
+    """A read whose sets the kind that makes them decides (v4 or v5): the order plans every eligible defendant
+    (not our client, not a Doe, not dismissed) and the kind's decision of which sets each gets keeps or drops
+    them (packs/law_ca/documents/sets_decided.py). The scope's names and a "not requested" exclusion trim
+    nothing: who gets a set is the decision's, made by two reads, never the scope's (design of #4611, section 7)."""
+    return is_v4(answer) or is_v5(answer)
+
+
 def planned(answer: dict[str, Any]) -> list[str]:
     """The parties the order covers: the read's defendants the scope covers ("all", or those it names, each
     name the one party it picks by ``only``; a name two defendants share keeps both, and is ``ambiguous``),
-    less every party it leaves out and every Doe designation."""
-    scope = answer["scope"]["parties"]
+    less every party it leaves out and every Doe designation. A read whose sets the kind decides (``whole``):
+    every defendant not left out for a reason other than "not requested"."""
+    scope = "all" if whole(answer) else answer["scope"]["parties"]
     names = order_rules.named(d["name"] for d in answer["defendants"])
+    left = [e["name"] for e in answer["excluded"] if not (whole(answer) and e.get("reason") == NOT_REQUESTED)]
     out: list[str] = []
     for name in names:
         if scope != "all" and not any(_picks(s, name, names) for s in scope):
             continue
-        if _accounted(name, [e["name"] for e in answer["excluded"]]) or _accounted(name, out):
+        if _accounted(name, left) or _accounted(name, out):
             continue
         out.append(name)
     return out
@@ -237,19 +281,23 @@ def _dropped(answer: dict[str, Any], facts: Facts, plan: list[str]) -> list[str]
     return [PARTY_DROPPED] if bad else []
 
 
-def check(answer: Any, facts: Facts) -> tuple[list[str], list[str]]:
+def check(answer: Any, facts: Facts, seconds: dict[str, Any] | None = None) -> tuple[list[str], list[str]]:
     """The answer's problems (``PROBLEMS``, in that order) and the planned parties."""
     if not _shape(answer):
         return [SHAPE], []
-    answer, _notes = _ruled(answer, facts)
+    answer, _notes = _ruled(answer, facts, seconds)
     plan = planned(answer)
     problems = _quotes(answer, facts) + _dropped(answer, facts, plan)
     if any(_accounted(p, list(facts.clients)) for p in plan):
         problems.append(CLIENT_PLANNED)  # (c)
     stated = answer["scope"].get("stated_count")
-    if isinstance(stated, dict) and stated.get("n") != len(plan):
-        problems.append(COUNT_DIFFERS)  # (d)
-    if is_v4(answer):
+    if isinstance(stated, dict) and stated.get("n") != len(plan) and not whole(answer):
+        problems.append(COUNT_DIFFERS)  # (d); a whole read's count is the kind's to check against its lines
+    if is_v5(answer):
+        sets = [c.get("set") for c in answer["cells"] if isinstance(c, dict)]
+        if any(s not in facts.set_types for s in sets):
+            problems.append(SET_TYPE_UNKNOWN)
+    elif is_v4(answer):
         sets = [e["set_type"] for e in (read_of(answer) or {"sets": []})["sets"]]
         if any(s not in facts.set_types for s in sets) or len(set(sets)) != len(sets):
             problems.append(SET_TYPE_UNKNOWN)
@@ -260,6 +308,17 @@ def check(answer: Any, facts: Facts) -> tuple[list[str], list[str]]:
     if not plan:
         problems.append(NO_PARTY)
     return [p for p in PROBLEMS if p in problems], plan
+
+
+def is_v5(answer: Any) -> bool:
+    """A read of brief v5: it gives the cell table of which sets each party gets (``refs``, ``cells``,
+    ``passing``) in place of the v4 entries."""
+    return isinstance(answer, dict) and "cells" in answer
+
+
+def table_of(answer: dict[str, Any]) -> dict[str, Any]:
+    """A v5 read's cell table as given: the kind verifies it (packs/law_ca/documents/sets_decided.py ``table``)."""
+    return {k: answer.get(k) if isinstance(answer.get(k), list) else [] for k in TABLE_KEYS}
 
 
 # -- the order and its reply ---------------------------------------------------------------------------------
@@ -284,10 +343,11 @@ def _sourced(d: dict[str, Any], facts: Facts, names: list[str]) -> tuple[dict[st
             "kind": kind_of(d, facts)}, dropped  # fmt: skip
 
 
-def build(req: Request, answer: dict[str, Any], facts: Facts) -> dict[str, Any]:
-    """The order: its ending, one line per party and set type (none for a v4 read: the kind decides them), the
-    parties with their sources, and the problems code found (none when planned)."""
-    problems, plan = check(answer, facts)
+def build(req: Request, answer: dict[str, Any], facts: Facts, seconds: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The order: its ending, one line per party and set type (none for a v4 or v5 read: the kind decides them),
+    the parties with their sources, and the problems code found (none when planned). ``seconds``: the second
+    read of each claimed dismissal, by party name (``_ruled``)."""
+    problems, plan = check(answer, facts, seconds)
     order: dict[str, Any] = {"v": SCHEMA, "request": {"ref": req.ref, "text_sha256": req.text_sha256},
                              "problems": problems, "lines": [], "parties": [], "excluded": []}  # fmt: skip
     if problems:
@@ -297,12 +357,13 @@ def build(req: Request, answer: dict[str, Any], facts: Facts) -> dict[str, Any]:
         return {**order, "ending": AGENT_UNSURE}
     raw_names = [d["name"] for d in answer["defendants"]] + [n for n in answer["caption_names"] if isinstance(n, str)]
     raw_names += [e["name"] for e in answer["excluded"]]
-    ruled, notes = _ruled(answer, facts)
-    read = read_of(ruled) if is_v4(ruled) else None
+    ruled, notes = _ruled(answer, facts, seconds)
+    read = read_of(ruled) if is_v4(ruled) and not is_v5(ruled) else None
     # A v4 order's lines are the kind's decision (module doc): the cap is checked on the sets the read names,
     # or every set the kind makes when it names none.
-    sets = list(ruled["scope"]["set_types"]) if read is None else []
-    widest = len(sets) or len({e["set_type"] for e in read["sets"]} if read else ()) or len(facts.set_types)
+    # A v5 order's cap is checked on every set the kind makes: its cells decide.
+    sets = list(ruled["scope"]["set_types"]) if not whole(ruled) else []
+    widest = len(sets) or (len({e["set_type"] for e in read["sets"]}) if read else 0) or len(facts.set_types)
     if len(plan) * widest > facts.max_lines:
         return {**order, "ending": TOO_MANY_LINES}
     cited = {d["name"]: d for d in ruled["defendants"]}
@@ -316,7 +377,11 @@ def build(req: Request, answer: dict[str, Any], facts: Facts) -> dict[str, Any]:
         {"n": i, "kind": req.kind, "matter": req.matter, "to_party": p["id"], "set_type": s}
         for i, (p, s) in enumerate(((p, s) for p in order["parties"] for s in sets), 1)
     ]
-    order["excluded"] = [{"name": e["name"], "reason": e["reason"]} for e in ruled["excluded"]]
+    # A whole read's party with no set is moved here by the kind's decision (sets_decided ``with_lines``).
+    order["excluded"] = [
+        {"name": e["name"], "reason": e["reason"]} for e in ruled["excluded"]
+        if not (whole(ruled) and e["reason"] == NOT_REQUESTED)
+    ]  # fmt: skip
     order["not_a_party"] = [{"name": e["name"], "reason": e["reason"]} for e in _not_a_party(ruled)]
     order["does"] = order_rules.does(raw_names)
     order["notes"] = ([order_rules.DOE_NOTE] if order["does"] else []) + notes
@@ -329,8 +394,11 @@ def build(req: Request, answer: dict[str, Any], facts: Facts) -> dict[str, Any]:
     form_read = ruled.get("form_interrogatories")
     order["form_read"] = dict(form_read) if isinstance(form_read, dict) else None
     # The v4 read as given, each value normalised (``read_of``): the kind decides the lines from it.
-    order["read"] = read
+    order["read"] = table_of(ruled) if is_v5(ruled) else read
     order["ambiguous"] = ambiguous(ruled)
+    stated = ruled["scope"].get("stated_count")
+    order["stated_count"] = stated["n"] if isinstance(stated, dict) and type(stated.get("n")) is int else None
+    order["dismissals_dropped"] = len(ruled.get("dismissals_dropped") or [])
     order["ending"] = NOT_PLANNED if len(plan) == 1 else PLANNED
     return order
 
@@ -399,6 +467,9 @@ __all__ = [
     "check",
     "checked_reply_lines",
     "is_v4",
+    "is_v5",
+    "table_of",
+    "whole",
     "kind_of",
     "on_page",
     "only",

@@ -15,6 +15,9 @@ Steps (kind.toml declares them):
      page as the seat's page store already transcribed it, an email's head and body), with the request and
      the records; it returns the structured answer (records_contract.order ``ANSWER_KEYS``), each planned
      party's role from :data:`ROLES` when the papers state it.
+   Each dismissal the read claims is read a second time on its cited page by a separate run (``set_reads``
+   ``dismissal_reads``), and which sets each party gets is decided from the read's cell table and a second,
+   independent text read that must agree with it (``decide_sets``, work_order/set_reads.py).
    Code checks the answer (``order.build``): a failed check is the stop ``order_check_failed``, which the
    runner's second agent may send back to the read once (kind.toml ``second = true``, ``second_rounds = 1``),
    and then holds; an unsure answer or too many lines holds. A passing answer is the order, kept as
@@ -30,7 +33,7 @@ from typing import Any
 
 from packs.law_ca.chronology import common
 from packs.law_ca.documents import propounded, second_look
-from packs.law_ca.work_order import page_read, papers
+from packs.law_ca.work_order import page_read, papers, set_reads
 from records_contract import matters, order, set_names
 from workrunner.api import CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
@@ -43,7 +46,11 @@ from workrunner.api import CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 #: ask and an answer's mode (records_contract.order ``read_of``) in place of ``scope.set_types`` and
 #: ``form_interrogatories``; the kind decides the lines (packs/law_ca/documents/sets_decided.py). A read of an
 #: older brief is adapted to that shape by code (``v4_of``), so there is one decision.
-BRIEFS = "v4"
+#: v5 (2026-12-13, two reads): the read gives the cell table of which sets each party gets (``refs``, ``cells``,
+#: ``passing``) in place of v4's sets, general ask and answer mode, and each claimed dismissal's effect and signing
+#: words; a second, independent text read (work_order/set_reads.py) must agree with it. A job indexed on v4 or
+#: older keeps its own brief for the papers read; its sets part is ignored and the text stand-in reads for it.
+BRIEFS = "v5"
 BRIEF_DIR = Path(__file__).resolve().parent / "briefs"
 WORK_FAILED = "work_failed"
 PICK, ANSWER = "pleadings.json", "order_read.json"
@@ -87,8 +94,8 @@ def _records(raw: Any) -> dict[str, list[str]]:
     return {side: [str(p["name"]) for p in rows if p.get("side") == side] for side in ("other", "client")}
 
 
-#: How the firm's answer to a kind's question is set beside the request the read is given.
-ANSWER_HEAD = "The firm's answer to the question it was asked:"
+#: How the firm's answer to a kind's question is set beside the request the reads are given.
+ANSWER_HEAD = set_reads.ANSWER_HEAD
 
 
 def index_step(ctx: Ctx, answer: str | None = None) -> Outcome:
@@ -202,10 +209,22 @@ def _emails(listing: list[dict[str, str]]) -> set[str]:
     return {r["id"] for r in listing if Path(str(r.get("name") or "")).suffix.lower() in papers.EMAILS}
 
 
+def decide_sets(ctx: Ctx, kind: str, made: dict[str, Any], index: dict[str, Any], defaults: Any,
+                answer: str | None = None, fresh: bool = False) -> Any:  # fmt: skip
+    """Which sets each planned party gets, from two reads that must agree (work_order/set_reads.py ``decide``):
+    read A is the papers read's own table (``made["read"]``) on brief v5, the text stand-in on an older one."""
+    request = str(index.get("request") or "").split(ANSWER_HEAD)[0].strip()
+    return set_reads.decide(
+        ctx, briefs=str(index.get("briefs") or BRIEFS), read_a=made.get("read"), request=request,
+        parties=list(made.get("parties") or []), set_types=SET_TYPES.get(kind, ()), defaults=tuple(defaults),
+        answer=answer, fresh=fresh,
+    )  # fmt: skip
+
+
 def read_step(ctx: Ctx) -> Outcome:
     """The papers chosen, read, and the answer checked by code; the order when every check holds, with its lines
-    as the one decision of which sets each party gets (packs/law_ca/documents/sets_decided.py) makes them for a
-    kind that makes sets. Dry: an unsettled decision leaves no line and says why (``unsettled``), never asks."""
+    as the one decision of which sets each party gets (``decide_sets``) makes them for a kind that makes sets.
+    Dry: an unsettled decision leaves no line and says why (``unsettled``), never asks."""
     kind = str(ctx.inputs()["kind"])
     got = read(ctx, kind, "index")
     if not isinstance(got, Done) or kind not in SET_TYPES:
@@ -213,9 +232,8 @@ def read_step(ctx: Ctx) -> Outcome:
     from packs.law_ca.documents import sets_decided  # the kind's decision: imported where a dry order uses it
 
     made, index = dict(got.result), ctx.result_of("index")
-    request = str(index.get("request") or "").split(ANSWER_HEAD)[0].strip()
-    ready = propounded.FROGS in (index.get("default_sets") or ())
-    decided = sets_decided.decide(made.get("read"), request, list(made.get("parties") or []), ready)
+    defaults = index.get("default_sets") or DEFAULT_SETS.get(kind, ())
+    decided = decide_sets(ctx, kind, made, index, defaults)
     if decided.settled:
         made = sets_decided.with_lines(made, decided, kind, str(ctx.inputs()["matter"]))
     made = {**made, "unsettled": [g.why for g in decided.gaps], "reply_lines": order.reply_lines(made)}
@@ -224,25 +242,13 @@ def read_step(ctx: Ctx) -> Outcome:
     return Done(made)
 
 
-def with_answer(ctx: Ctx, planned: dict[str, Any], answer: str | None) -> dict[str, Any]:
-    """The index's request with the firm's answer to a question asked after the index set beside it, as the
-    index sets an answer it already had (``ANSWER_HEAD``), kept anew so the read reads both: the firm's words
-    in the answer are read by the same declared, quoted read as its request's."""
-    if not answer or ANSWER_HEAD in str(planned.get("request") or ""):
-        return planned
-    request = f"{planned['request']}\n\n{ANSWER_HEAD}\n{answer.strip()}"
-    return {
-        **planned, "request": request, "request_sha256": hashlib.sha256(request.encode("utf-8")).hexdigest(),
-        "request_ref": dict(ctx.keep("request.txt", request.encode("utf-8"))),
-    }  # fmt: skip
-
-
-def read(ctx: Ctx, kind: str, index: str, answer: str | None = None) -> Outcome:
+def read(ctx: Ctx, kind: str, index: str) -> Outcome:
     """``read_step`` for a job of ``kind`` whose index step is ``index``: this kind's own, or a document kind
-    that plans its request before drafting (packs/law_ca/documents/planned.py). ``answer``: the firm's answer
-    to a question the kind asked after its index, read with the request (``with_answer``)."""
+    that plans its request before drafting (packs/law_ca/documents/planned.py). The firm's answer to a question
+    the kind asked is never read here: the papers read is not paid for again (design of #4611, section 3); the
+    answer's own two text reads read it (``decide_sets``)."""
     given = ctx.inputs()
-    planned = with_answer(ctx, ctx.result_of(index), answer)
+    planned = ctx.result_of(index)
     if ctx.should_pause():
         return Retry()
     base = [common.ref(planned["request_ref"], "request.txt")]
@@ -275,7 +281,9 @@ def read(ctx: Ctx, kind: str, index: str, answer: str | None = None) -> Outcome:
     )  # fmt: skip
     req = order.Request(ref=str(given.get("request_ref") or ""), text_sha256=planned["request_sha256"], kind=kind,
                         matter=str(given["matter"]))  # fmt: skip
-    made = order.build(req, got_read[0], facts)
+    # Each dismissal the read claims, read a second time on its cited page by a separate run (set_reads.py).
+    seconds = set_reads.dismissal_reads(ctx, got_read[0], texts["pages"])
+    made = order.build(req, got_read[0], facts, seconds)
     made.update(texts["counts"], email_hits=len(hits["hits"]), emails_unread=hits["unread"])
     _machine_read(made, texts["pages_read"], list(planned["records"]["other"]))
     made["reply_lines"] = order.reply_lines(made)
@@ -324,11 +332,16 @@ def v4_of(answer: dict[str, Any]) -> dict[str, Any]:
 
 
 def _answer(value: Any, briefs: str = BRIEFS) -> dict[str, Any]:
-    """The read's file as an object in the v4 shape. A read of brief v4 or later whose sets are not in that
-    shape is unusable, so the run goes once more (never a question to the firm)."""
+    """The read's file as an object: a v5 read with its cell table's lists (code verifies the table itself:
+    sets_decided ``table``), a v4 read in its shape, an older one adapted (``v4_of``). A read whose sets are not
+    in its brief's shape is unusable, so the run goes once more (never a question to the firm)."""
     if not isinstance(value, dict):
         raise Unusable("order_read.json is not an object")
-    if int(str(briefs).lstrip("v") or 0) >= 4 and order.read_of(value) is None:
+    if set_reads.number(briefs) >= 5:
+        if not all(isinstance(value.get(k), list) for k in ("refs", "cells")):
+            raise Unusable("order_read.json without its cell table")
+        return {**value, "passing": value.get("passing") if isinstance(value.get("passing"), list) else []}
+    if set_reads.number(briefs) >= 4 and order.read_of(value) is None:
         raise Unusable("order_read.json without its sets in the declared shape")
     return v4_of(value)
 
@@ -360,7 +373,7 @@ __all__ = [
     "ROLES",
     "SET_TYPES",
     "check_step",
-    "with_answer",
+    "decide_sets",
     "index_step",
     "picked",
     "read",

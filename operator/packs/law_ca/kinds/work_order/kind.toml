@@ -30,7 +30,9 @@ type = "str"
 type = "str"
 required = false
 
-# Five dollars a job: one pick of the papers and one read of them, each with one more run at most.
+# Five dollars a job: one pick of the papers and one read of them, each with one more run at most; for a kind that
+# makes sets, the separate text read of which sets each party gets (a third on disagreement), and a second read of
+# each dismissal the read claims (work_order/set_reads.py).
 [cost]
 cap_micros = 5000000
 
@@ -64,7 +66,8 @@ mode = "code"
 reads = ["matter", "ask", "subject", "kind"]
 timeout_s = 600
 
-# Two runs (each with one more if its file is unusable): choose the papers, then read them; code checks the read.
+# Two runs (each with one more if its file is unusable): choose the papers, then read them; code checks the read
+# with the second reads (work_order/set_reads.py). Dry: an unsettled decision of the sets asks nothing.
 [[step]]
 id = "read"
 mode = "agent"

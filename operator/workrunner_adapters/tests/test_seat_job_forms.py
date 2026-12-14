@@ -54,8 +54,10 @@ def _cite(page: int, quote: str, value: str | None = None) -> dict[str, Any]:
     return {**({"value": value} if value is not None else {}), "file_id": "c-1", "page": page, "quote": quote}
 
 
-def _read(set_types: list[str], parties: Any = "all", scope_quote: str = "discovery", **more: Any) -> dict[str, Any]:
-    """The planner's read of the invented complaint: two defendants, each with a role and a kind, and the caption."""
+def _read(set_types: list[str], parties: Any = "all", scope_quote: str = "discovery",
+          usual: tuple[str, ...] = (*WORD, FROGS), **more: Any) -> dict[str, Any]:  # fmt: skip
+    """The planner's read of the invented complaint: two defendants, each with a role and a kind, and the caption.
+    ``usual``: the firm's usual sets the read is told (the form among them where the library is ready for it)."""
     sam = {"name": SAM, **_cite(1, "SAM DRIVER, an individual"), "role": {"value": "driver", **_cite(2, "SAM DRIVER was the driver")},
            "kind": {"value": "person", **_cite(1, "SAM DRIVER, an individual")}}  # fmt: skip
     acme = {"name": ACME, **_cite(1, "ACME HAULING, INC., a California corporation"),
@@ -81,24 +83,48 @@ def _read(set_types: list[str], parties: Any = "all", scope_quote: str = "discov
         },
     }
     got.update(more)
-    return _v4(got, set_types, parties, scope_quote)
+    return _v5(got, set_types, parties, scope_quote, usual)
 
 
-def _v4(got: dict[str, Any], set_types: list[str], parties: Any, quote: str) -> dict[str, Any]:
-    """The read in the v4 shape (records_contract.order ``read_of``), as an honest planner gives it: each set the
-    request's words name, asked for its parties with those words; the usual sets ("send discovery") as
-    ``general``; the form's own per-party read where the test gives one."""
+def _v5(got: dict[str, Any], set_types: list[str], parties: Any, quote: str, usual: tuple[str, ...]) -> dict[str, Any]:
+    """The read in the v5 shape (brief read_v5: the cell table), as an honest planner gives it for every eligible
+    defendant: each set the request's words name, made for the parties they point at with those words; the usual
+    sets ("send discovery") made as usual; a form the words mention and the test leaves undecided, unsure; the
+    form's own per-party read where the test gives one (a refusal quoted); every other cell not asked. The words
+    that point at the parties are the scope's quote."""
     form = got.pop("form_interrogatories", None)
     scope = {k: v for k, v in got["scope"].items() if k != "set_types"}
     named = set(set_names.types(quote))
-    sets = [{"set_type": t, "for": parties, "for_quote": quote, "not_for": None, "not_for_quote": None}
-            for t in set_types if t in named and not (t == FROGS and isinstance(form, dict))]  # fmt: skip
-    if isinstance(form, dict):
-        sets.append(
-            {"set_type": FROGS, **{k: form.get(k) or None for k in ("for", "for_quote", "not_for", "not_for_quote")}}
-        )
-    general = {"for": parties, "quote": quote} if set(set_types) - named - {FROGS} else None
-    return {**got, "scope": scope, "sets": sets, "general": general, "answer_mode": None}
+    asks_usual = bool(set(set_types) - named - {FROGS})
+    eligible = [d["name"] for d in got["defendants"]]
+    covered = eligible if parties == "all" else [n for n in eligible if n in parties]
+    cells = []
+    for name in eligible:
+        for st in (*WORD, FROGS):
+            cell: dict[str, Any] = {"party": name, "set": st, "state": "not_made", "basis": "not_asked", "quotes": [],
+                                    "ref": None}  # fmt: skip
+            if name in covered and st == FROGS and isinstance(form, dict):
+                if form.get("not_for"):
+                    cell = {**cell, "basis": "refused", "quotes": [form["not_for_quote"]], "ref": 0}
+                elif form.get("for"):
+                    cell = {**cell, "state": "made", "basis": "named", "quotes": [form["for_quote"]], "ref": 0}
+            elif name in covered and st in named and st in set_types:
+                cell = {**cell, "state": "made", "basis": "named", "quotes": [quote], "ref": 0}
+            elif name in covered and asks_usual and st in usual:
+                cell = {**cell, "state": "made", "basis": "usual", "quotes": [quote], "ref": 0}
+            elif name in covered and st == FROGS and st in named:
+                cell = {**cell, "state": "unsure", "basis": None, "quotes": [quote]}
+            cells.append(cell)
+    refs = [{"quote": quote, "parties": "all" if parties == "all" else covered}]
+    return {**got, "scope": scope, "excluded": [], "refs": refs, "cells": cells, "passing": []}
+
+
+def _refuse(read: dict[str, Any], set_type: str, quote: str) -> None:
+    """The firm's words refuse ``set_type`` for the covered parties: their cells say so, with the words."""
+    covered = set(read["refs"][0]["parties"]) if read["refs"][0]["parties"] != "all" else None
+    for cell in read["cells"]:
+        if cell["set"] == set_type and (covered is None or cell["party"] in covered):
+            cell.update(state="not_made", basis="refused", quotes=[quote], ref=0)
 
 
 class FormSeat(PlannedSeat):
@@ -263,7 +289,7 @@ def test_form_interrogatories_alone_to_the_owner_file_one_form_and_its_note_with
     seat, filler = FormSeat("Form interrogatories only to the owner, Acme."), Filler()
     read = _read([FROGS], parties=[ACME], scope_quote="Form interrogatories only to the owner")
     assert _run(tmp_path, seat, read, filler, monkeypatch) == "delivered"
-    assert _runs(tmp_path) == 2  # the planner's pick and read: no draft, no check
+    assert _runs(tmp_path) == 3  # the planner's pick and read and read B: no draft, no check
     assert not (tmp_path / "drafter-brief.txt").exists()
     assert seat.filed == ["Form Interrogatories, Set One - ACME HAULING, INC.pdf", "Check before serving.docx"]
     assert [f["role"] for f in seat.delivered[-1]["files"]] == ["form", "attorney_notes"]
@@ -310,7 +336,7 @@ def test_send_discovery_with_no_served_set_stocked_is_the_three_word_sets_and_a_
     """Example 7: a request naming no set, the library holding none of the firm's served form sets: the three
     Word sets as before, the planner told so, and the note says the form was not prepared."""
     seat, filler = FormSeat("Send discovery to the driver.", stocked=False), Filler()
-    read = _read(WORD, parties=[SAM], scope_quote="Send discovery to the driver")
+    read = _read(WORD, parties=[SAM], scope_quote="Send discovery to the driver", usual=tuple(WORD))
     assert _run(tmp_path, seat, read, filler, monkeypatch) == "delivered"
     assert len([n for n in seat.filed if n.startswith("Set ")]) == 3 and filler.queries == []
     assert "Form interrogatories were not prepared" in _note(tmp_path)
@@ -323,7 +349,9 @@ def test_a_named_form_the_doorway_holds_stops_the_job_on_its_declared_stop_befor
     read = _read([WORD[1], FROGS], scope_quote="Form rogs and RFAs to both defendants")
     end = _run(tmp_path, seat, read, filler, monkeypatch)
     assert end == "help_form_pattern_unsettled"
-    assert _runs(tmp_path) == 2 and not (tmp_path / "drafter-brief.txt").exists()  # nothing drafted or spent
+    assert (
+        _runs(tmp_path) == 3 and not (tmp_path / "drafter-brief.txt").exists()
+    )  # the plan's three reads; nothing drafted
     assert not {"file", "deliver:dry", "deliver:confirm", "ask:dry"} & set(seat.ops)
 
 
@@ -349,13 +377,15 @@ def test_another_attorneys_copy_does_not_make_the_library_ready_for_this_matter(
     """forms_ready is the matter attorney's: a current copy of another attorney's leaves "send discovery" as the
     three Word sets with the note line, and a request naming the form asks for one, nothing spent."""
     seat, filler = FormSeat("Send discovery to the driver.", attorney="robin sample"), Filler()
-    read = _read(WORD, parties=[SAM], scope_quote="Send discovery to the driver")
+    read = _read(WORD, parties=[SAM], scope_quote="Send discovery to the driver", usual=tuple(WORD))
     assert _run(tmp_path / "a", seat, read, filler, monkeypatch) == "delivered"
     assert filler.queries == [] and "Form interrogatories were not prepared" in _note(tmp_path / "a")
     seat = FormSeat("FROGs to the driver.", attorney="robin sample")
     read = _read([FROGS], parties=[SAM], scope_quote="FROGs to the driver")
     assert _run(tmp_path / "b", seat, read, filler, monkeypatch) == "asked_firm:form_example_needed"
-    assert _runs(tmp_path / "b") == 2 and not (tmp_path / "b" / "drafter-brief.txt").exists()  # no draft paid
+    assert (
+        _runs(tmp_path / "b") == 3 and not (tmp_path / "b" / "drafter-brief.txt").exists()
+    )  # the plan's three reads; no draft
 
 
 def test_a_planner_that_leaves_the_mentioned_form_undecided_asks_the_firm_before_any_draft(
@@ -412,9 +442,7 @@ def test_told_check_and_note_all_follow_the_orders_lines(
     or "missing", and the note never says a set may not be one the firm asked for."""
     seat, filler = FormSeat(ask), Filler()
     read = _read(WORD, parties=[SAM], scope_quote="Send discovery to the driver")
-    read["sets"].append(
-        {"set_type": refused[0], "for": None, "for_quote": None, "not_for": "all", "not_for_quote": refused[1]}
-    )
+    _refuse(read, refused[0], refused[1])
     assert _run(tmp_path, seat, read, filler, monkeypatch) == "delivered"
     brief = (tmp_path / "drafter-brief.txt").read_text()
     assert f"Make these sets and no other (" in brief and brief.count(said) == 1, brief[:2000]

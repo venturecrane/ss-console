@@ -71,6 +71,8 @@ def _read(
                 "page": 1,
                 "quote": "Plaintiff dismisses BETA EXAMPLE LLC",
                 "filed_quote": "ENDORSED FILED Superior Court 11/02/2026",
+                "effect": "dismisses",
+                "act": "request_for_dismissal",
             }
         ],  # fmt: skip
         "dismissals": [{"file_id": "c-2", "page": 1, "quote": "Plaintiff dismisses BETA EXAMPLE LLC"}],
@@ -78,28 +80,43 @@ def _read(
         "unsure": [],
     }
     got.update(more)
-    return v4(got, sets_quote)
+    return v5(got, sets_quote)
 
 
-def v4(got: dict[str, Any], quote: str) -> dict[str, Any]:
-    """The read in the v4 shape (records_contract.order ``read_of``): each set type the scope plans, asked for its
-    parties with the request's own words that name it (the one decision checks them: documents/sets_decided.py);
-    the form's own per-party read where the read gave one."""
+SET_TYPES = ("special_interrogatories", "requests_for_admission", "requests_for_production", "form_interrogatories")
+
+
+def v5(got: dict[str, Any], quote: str, who: str | None = None) -> dict[str, Any]:
+    """The read in the v5 shape (brief read_v5: the cell table): for every eligible defendant (not excluded) and
+    every set type, each set the scope plans asked by name with ``quote`` for the parties the scope covers (the
+    words ``who`` point at them: the scope's quote by default), every other not asked; the form's own read where
+    the test gave one ("for": None leaves it unsure for every party)."""
     scope = dict(got["scope"])
     form = got.pop("form_interrogatories", None)
-    sets = []
-    for set_type in scope.pop("set_types"):
-        entry = {
-            "set_type": set_type,
-            "for": scope["parties"],
-            "for_quote": quote,
-            "not_for": None,
-            "not_for_quote": None,
-        }
-        if set_type == "form_interrogatories" and isinstance(form, dict):
-            entry.update({k: form.get(k) or None for k in ("for", "for_quote", "not_for", "not_for_quote")})
-        sets.append(entry)
-    return {**got, "scope": scope, "sets": sets, "general": None, "answer_mode": None}
+    asked = scope.pop("set_types")
+    gone = {e["name"] for e in got["excluded"]}
+    eligible = [d["name"] for d in got["defendants"] if d["name"] not in gone]
+    covered = eligible if scope["parties"] == "all" else [n for n in eligible if n in scope["parties"]]
+    cells = []
+    for name in eligible:
+        for st in SET_TYPES:
+            cell = {"party": name, "set": st, "state": "not_made", "basis": "not_asked", "quotes": [], "ref": None}
+            if st == "form_interrogatories" and isinstance(form, dict):
+                if form.get("for") is None:  # unsure, quoting the words that leave it open
+                    cell = {**cell, "state": "unsure", "basis": None, "quotes": [form["unsure_quote"]]}
+                elif form["for"] == "all" or name in form["for"]:
+                    cell = {**cell, "state": "made", "basis": "named", "quotes": [form["for_quote"]], "ref": 0}
+            elif st in asked and name in covered:
+                cell = {**cell, "state": "made", "basis": "named", "quotes": [quote], "ref": 0}
+            cells.append(cell)
+    refs = [{"quote": who or scope["quote"], "parties": "all" if scope["parties"] == "all" else covered}]
+    return {**got, "scope": scope, "refs": refs, "cells": cells, "passing": []}
+
+
+#: The dismissed defendant's filed request, read a second time on its own page (work_order/set_reads.py).
+SECOND = {"file_id": "c-2", "page": 1, "quote": "Plaintiff dismisses BETA EXAMPLE LLC with prejudice.",
+          "act": "request_for_dismissal", "signed_quote": None,
+          "filed_quote": "ENDORSED FILED Superior Court 11/02/2026"}  # fmt: skip
 
 
 #: The agent program: the planner's pick and read, the drafter (one Word file per line of the plan it is told,
@@ -128,6 +145,17 @@ elif "pleadings.json" in task:
     (out / "pleadings.json").write_text(os.environ.get("FAKE_PICK") or json.dumps({"files": ["c-1", "c-2"]}))
 elif "order_read.json" in task:
     (out / "order_read.json").write_text(os.environ["FAKE_ORDER_READ"])
+elif "sets_read.json" in task:  # a text read of the sets: honest (read A's table) unless the test says otherwise
+    answered = "The firm's answer to the question it was asked:" in (inputs / "request.txt").read_text()
+    with (state / "sets.txt").open("a") as runs:
+        frozen = inputs / "settled.json"
+        held = " settled=%d" % len(json.loads(frozen.read_text())) if frozen.exists() else ""
+        runs.write(("answer " if answered else "request ") + " ".join(sorted(p.name for p in inputs.iterdir())) + held + "\\n")
+    told = os.environ.get("FAKE_SETS_ANSWER" if answered else "FAKE_SETS")
+    a = json.loads(os.environ["FAKE_ORDER_READ"])
+    (out / "sets_read.json").write_text(told or json.dumps({k: a.get(k, []) for k in ("refs", "cells", "passing")}))
+elif "dismissal_read.json" in task:
+    (out / "dismissal_read.json").write_text(os.environ.get("FAKE_DISMISSAL") or json.dumps({"quote": None, "act": "none"}))
 elif "You are checking" in task:
     names = sorted(p.name for p in (inputs / "draft").iterdir())
     (state / "checked.json").write_text(json.dumps(names))
@@ -204,10 +232,15 @@ class PlannedSeat:
         return {"ok": False, "error": "no_such_op"}
 
 
-def _run(tmp: Path, seat: PlannedSeat, read: dict[str, Any]) -> str:
+def _run(tmp: Path, seat: PlannedSeat, read: dict[str, Any], **env: Any) -> str:
+    """One sitting of the job on the real runner. ``env``: the fake's other answers (FAKE_SETS, FAKE_SETS_ANSWER,
+    FAKE_DISMISSAL), each a value made JSON; the dismissed defendant's honest second read by default."""
     tmp.mkdir(parents=True, exist_ok=True)
     (tmp / "fake.py").write_text(FAKE)
     os.environ["FAKE_ORDER_READ"] = json.dumps(read)
+    told = {"FAKE_DISMISSAL": SECOND, **env}
+    for key in ("FAKE_SETS", "FAKE_SETS_ANSWER", "FAKE_DISMISSAL"):
+        os.environ[key] = json.dumps(told[key]) if told.get(key) is not None else ""
     try:
         return seat_job.run_job(
             JOB,
@@ -217,7 +250,8 @@ def _run(tmp: Path, seat: PlannedSeat, read: dict[str, Any]) -> str:
             cap_usd=20.0,
         )
     finally:
-        del os.environ["FAKE_ORDER_READ"]
+        for key in ("FAKE_ORDER_READ", "FAKE_SETS", "FAKE_SETS_ANSWER", "FAKE_DISMISSAL"):
+            del os.environ[key]
 
 
 @pytest.fixture(scope="module")
@@ -267,21 +301,28 @@ def test_a_held_order_drafts_nothing_sends_the_firm_nothing_and_waits_on_smd(tmp
     assert not {"file", "stop", "deliver:dry", "deliver:confirm", "ask:dry", "ask:confirm"} & set(seat.ops)
 
 
+GAMMA_ASK = "Please prepare special interrogatories and requests for admission to Gamma Example District."
+
+
 def test_two_kinds_of_set_to_one_defendant_and_a_stated_count_of_two(tmp_path: Path) -> None:
-    """A variation the fix was not built from: one defendant, two kinds of set. A request whose "2" counts the
-    sets, read as a count of parties, is a count that is not the planned one: held for SMD, nothing drafted."""
+    """A variation the fix was not built from: one defendant, two kinds of set; the other planned defendant gets
+    no cell and is not covered (the scope trims nobody: the cells decide). A request whose "2" counts the sets,
+    read as a count of parties, disagrees with the decision: the firm is asked once, nothing drafted."""
     one = {"scope": {"parties": [THREE[2]], "set_types": ["special_interrogatories", "requests_for_admission"],
-                     "quote": "to each defendant still in the action", "stated_count": None}}  # fmt: skip
-    rest = [{"name": n, "reason": "not_requested"} for n in THREE[:2]]
-    seat = PlannedSeat()
-    assert _run(tmp_path / "a", seat, _read(**one, excluded=rest)) == "delivered"
+                     "quote": "Gamma Example District", "stated_count": None}}  # fmt: skip
+    quote = "special interrogatories and requests for admission"
+    seat = PlannedSeat(ask=GAMMA_ASK)
+    assert _run(tmp_path / "a", seat, _read(quote, **one)) == "delivered"
     drafts = sorted(n for n in seat.filed if n.startswith("Set "))
     assert drafts == ["Set 1 - GAMMA EXAMPLE DISTRICT.docx", "Set 2 - GAMMA EXAMPLE DISTRICT.docx"]
     assert seat.delivered[-1]["coverage"][0] == "This covers: 1. GAMMA EXAMPLE DISTRICT."
+    assert (
+        f"Not covered: ALPHA EXAMPLE CORP, because {order.REASONS['not_requested']}." in seat.delivered[-1]["coverage"]
+    )
     counted = {"scope": {**one["scope"], "stated_count": {"n": 2, "quote": "special interrogatories and requests"}}}
-    seat = PlannedSeat()
-    assert _run(tmp_path / "b", seat, _read(**counted, excluded=rest)) == "needs_smd:order_check_failed"
-    assert not {"file", "deliver:dry", "ask:dry"} & set(seat.ops)
+    seat = PlannedSeat(ask=GAMMA_ASK)
+    assert _run(tmp_path / "b", seat, _read(quote, **counted)) == "asked_firm:set_unclear"
+    assert not {"file", "deliver:dry"} & set(seat.ops)
 
 
 def test_the_seats_listing_names_each_live_file_with_its_folder_and_a_page_read_is_bounded(tmp_path: Path) -> None:
@@ -322,13 +363,14 @@ def test_form_interrogatories_with_none_of_the_firms_served_sets_ask_for_one_onc
     ask = "FROGs to each defendant still in the action, please."
     scope = {"parties": "all", "set_types": ["form_interrogatories"], "quote": "to each defendant still in the action",
              "stated_count": None}  # fmt: skip
-    form = {"for": "all", "for_quote": "FROGs to each defendant", "not_for": [], "not_for_quote": None}
-    read = _read(scope=scope, form_interrogatories=form, sets_quote="FROGs to each defendant")
+    form = {"for": "all", "for_quote": "FROGs", "not_for": [], "not_for_quote": None}
+    read = _read(scope=scope, form_interrogatories=form, sets_quote="FROGs")
     seat = PlannedSeat(ask=ask)
     assert _run(tmp_path, seat, read) == "asked_firm:form_example_needed"
     decl = Registry([seat_job.PACK_KINDS]).get("discovery_set").decl  # type: ignore[union-attr]
     assert seat.asked == [responses.NEED_PREFIX + responses.question_text(decl, "form_example_needed")]
-    assert (tmp_path / "runs.txt").read_text().count("run") == 2  # the planner's pick and read; no draft
+    # The planner's pick and read, the dismissal's second read and read B, nothing more (no tiebreak, no draft).
+    assert (tmp_path / "runs.txt").read_text().count("run") == 4
     assert not (tmp_path / "drafter-brief.txt").exists()
     assert not {"file", "stop", "deliver:dry", "deliver:confirm"} & set(seat.ops)
     again = PlannedSeat(ask=seat.ask)
@@ -369,22 +411,155 @@ def test_one_question_then_a_declared_hold(tmp_path: Path, monkeypatch: pytest.M
 
     monkeypatch.setenv(firm_answer.ENV, "1")
     ask = "Please send special interrogatories to each defendant still in the action. Not sure we need the form rogs."
-    scope = {"parties": "all", "set_types": ["special_interrogatories", "form_interrogatories"],
-             "quote": "to each defendant still in the action", "stated_count": None}  # fmt: skip
-    undecided = {"for": None, "for_quote": None, "not_for": None, "not_for_quote": None}  # left out of both lists
-    read = _read("special interrogatories to each defendant still in the action", scope=scope,
-                 form_interrogatories=undecided)  # fmt: skip
+    read = _undecided()
     first = AnsweringPlannedSeat(ask, [])
     assert _run(tmp_path, first, read) == "awaiting_firm:set_unclear"
     assert len(first.asked) == 1 and first.ops.count("ask:confirm") == 1
     assert not (tmp_path / "drafter-brief.txt").exists()
     later = AnsweringPlannedSeat(ask, [reply])
-    end = _run(tmp_path, later, {**read, "answer_mode": "adds"})
+    # The answer's two reads, honest: the form still unsure for every party (round one's cells frozen); unsure is
+    # never agreement, so the tiebreak reads too, and agrees.
+    end = _run(tmp_path, later, read, FAKE_SETS_ANSWER=_tableof(read))
     assert end == f"needs_smd:{planned.STILL_UNCLEAR}" and planned.STILL_UNCLEAR in planned.NEEDS_SMD
+    answer_runs = [ln for ln in (tmp_path / "sets.txt").read_text().splitlines() if ln.startswith("answer ")]
+    assert len(answer_runs) == 3 and all("settled.json" in ln and "file-" not in ln for ln in answer_runs)
     assert later.asked == [] and not {"ask:dry", "ask:confirm", "file", "deliver:dry", "deliver:confirm"} & set(
         later.ops
     )
     assert not (tmp_path / "drafter-brief.txt").exists()  # nothing drafted on a guess
+
+
+def _undecided() -> dict[str, Any]:
+    """Special interrogatories to each defendant still in the action, the form unsure for every party."""
+    scope = {"parties": "all", "set_types": ["special_interrogatories", "form_interrogatories"],
+             "quote": "to each defendant still in the action", "stated_count": None}  # fmt: skip
+    undecided = {
+        "for": None,
+        "for_quote": None,
+        "not_for": None,
+        "not_for_quote": None,
+        "unsure_quote": "Not sure we need the form rogs",
+    }
+    return _read("special interrogatories", scope=scope, form_interrogatories=undecided)
+
+
+def _tableof(read: dict[str, Any], **form: Any) -> dict[str, Any]:
+    """A text read's table: read A's, the form's cells given ``form`` ({party: (state, basis, quote)})."""
+    cells = []
+    for c in read["cells"]:
+        if c["set"] == "form_interrogatories" and c["party"] in form:
+            state, basis, quote = form[c["party"]]
+            c = {**c, "state": state, "basis": basis, "quotes": [quote] if quote else [], "ref": 1 if quote else None}
+        cells.append(c)
+    refs = [*read["refs"], *([{"quote": "Alpha", "parties": [THREE[0]]}] if form else [])]
+    return {"refs": refs, "cells": cells, "passing": read["passing"]}
+
+
+def test_an_answer_settles_the_open_form_cell_and_the_job_drafts_without_reading_the_papers_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Round one leaves the form open for both parties; the firm's answer ("Just for Alpha") is read
+    by two text reads, each told round one's frozen cells: the form goes to Alpha alone, the special
+    interrogatories stand for both. The papers read is never paid a second time. FALSIFIER: re-run the papers
+    read with the answer beside the request and its fake run is counted twice."""
+    from workrunner_adapters import firm_answer
+
+    monkeypatch.setenv(firm_answer.ENV, "1")
+    ask = "Please send special interrogatories to each defendant still in the action. Not sure we need the form rogs."
+    read = _undecided()
+    first = AnsweringPlannedSeat(ask, [])
+    assert _run(tmp_path, first, read) == "awaiting_firm:set_unclear"
+    answer = "Just for Alpha, please."
+    told = _tableof(read, **{THREE[0]: ("made", "named", "form rogs"),
+                             THREE[2]: ("not_made", "not_asked", None)})  # fmt: skip
+    later = AnsweringPlannedSeat(ask, [answer])
+    end = _run(tmp_path, later, read, FAKE_SETS_ANSWER=told)
+    # The plan now wants the form for Alpha, and the library holds none of the firm's served form sets: the forms
+    # step's question, past the job's one question to the firm, goes to SMD (never a set_still_unclear hold).
+    assert end == "needs_smd:form_example_needed"
+    runs = (tmp_path / "runs.txt").read_text().splitlines()
+    text_reads = (tmp_path / "sets.txt").read_text().splitlines()
+    # Round one: read B and, the form being unsure (never agreement), the tiebreak; each ran once, replayed after.
+    assert sum(ln.startswith("request ") for ln in text_reads) == 2
+    answers = [ln for ln in text_reads if ln.startswith("answer ")]
+    assert len(answers) == 2 and all(ln.endswith(" settled=6") for ln in answers)  # round one's six agreed cells
+    assert len(runs) == 2 + 1 + 2 + 2  # pick and read A once, the dismissal's second read, B and C, the answer's two
+
+
+def _as_v6(tmp: Path, *, requeue: bool = False) -> None:
+    """The job as version 6 left it, waiting at ``order``: its kind version 6, its index on brief v4, no reply
+    step (version 7's). ``requeue``: its question withdrawn, so it is picked up at ``order`` with no answer (a
+    v6 job that had indexed and not yet planned when version 7 arrived)."""
+    import sqlite3
+
+    from workrunner.core import hashing
+
+    (db,) = list((tmp / "workrunner").rglob("state.db"))
+    conn = sqlite3.connect(db)
+    with conn:
+        conn.execute("UPDATE jobs SET kind_version = 6")
+        for step, raw in conn.execute("SELECT step, result_json FROM step_results").fetchall():
+            if step == "order_index":
+                index = {**json.loads(raw), "briefs": "v4"}
+                conn.execute("UPDATE step_results SET result_json = ?, result_hash = ? WHERE step = 'order_index'",
+                             (hashing.canonical(index), hashing.sha256_of(index)))  # fmt: skip
+        conn.execute("DELETE FROM step_results WHERE step = 'reply'")
+        if requeue:
+            conn.execute("UPDATE waits SET state = 'cancelled' WHERE state = 'open'")
+            conn.execute("UPDATE jobs SET state = 'queued', run_after = NULL")
+    conn.close()
+
+
+def _as_v4_read(read: dict[str, Any], sets: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """The papers read as brief v4 wrote it: v4's set entries in place of the cell table."""
+    v4 = {k: v for k, v in read.items() if k not in ("refs", "cells", "passing")}
+    return {**v4, "sets": sets or [], "general": None, "answer_mode": None}
+
+
+def test_a_v6_job_waiting_on_its_answer_resumes_with_every_cell_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A job of version 6, indexed on brief v4, that asked set_unclear before version 7 arrived: no round one of
+    two reads stands behind its question, so its answer's two reads decide every cell (``settled.json`` empty),
+    and no text read stands in for round one. FALSIFIER: replay a round one for it and the stand-in and read B
+    are paid for a question they never asked."""
+    from workrunner_adapters import firm_answer
+
+    monkeypatch.setenv(firm_answer.ENV, "1")
+    ask = "Please send special interrogatories to each defendant still in the action. Not sure we need the form rogs."
+    read = _undecided()
+    assert _run(tmp_path, AnsweringPlannedSeat(ask, []), read) == "awaiting_firm:set_unclear"
+    before = (tmp_path / "sets.txt").read_text().splitlines()
+    _as_v6(tmp_path)
+    told = _tableof(read, **{THREE[0]: ("made", "named", "form rogs"), THREE[2]: ("not_made", "not_asked", None)})
+    end = _run(tmp_path, AnsweringPlannedSeat(ask, ["Just for Alpha, please."]), _as_v4_read(read),
+               FAKE_SETS_ANSWER=told)  # fmt: skip
+    assert end == "needs_smd:form_example_needed"  # planned: the form for Alpha, which the library cannot fill
+    after = (tmp_path / "sets.txt").read_text().splitlines()[len(before) :]
+    assert [ln.split()[0] for ln in after] == ["answer", "answer"]  # no stand-in, no read B: the answer's two
+    assert all(ln.endswith(" settled=0") for ln in after)  # every cell open: nothing frozen
+
+
+def test_a_v4_indexed_job_is_decided_by_the_text_reads_and_its_reads_v4_sets_are_ignored(tmp_path: Path) -> None:
+    """A job indexed on brief v4 reaches ``order`` under version 7 with no answer: its papers read is in the v4
+    shape, whose set entries ("all three sets to everyone") are ignored; the text stand-in reads for A beside
+    read B, and the order is theirs: Gamma's two sets. FALSIFIER: take the v4 read's entries and Alpha gets sets."""
+    one = {"scope": {"parties": [THREE[2]], "set_types": ["special_interrogatories", "requests_for_admission"],
+                     "quote": "Gamma Example District", "stated_count": {"n": 2, "quote": "special interrogatories and requests"}}}  # fmt: skip
+    quote = "special interrogatories and requests for admission"
+    read = _read(quote, **one)
+    assert _run(tmp_path, PlannedSeat(ask=GAMMA_ASK), read) == "asked_firm:set_unclear"  # parked at order
+    _as_v6(tmp_path, requeue=True)
+    wide = [{"set_type": st, "for": "all", "for_quote": quote, "not_for": None, "not_for_quote": None}
+            for st in SET_TYPES[:3]]  # fmt: skip
+    plain = {**read, "scope": {**read["scope"], "stated_count": None}}
+    seat = PlannedSeat(ask=GAMMA_ASK)
+    end = _run(tmp_path, seat, _as_v4_read(plain, wide), FAKE_SETS={k: read[k] for k in ("refs", "cells", "passing")})
+    assert end == "delivered", end
+    drafts = sorted(n for n in seat.filed if n.startswith("Set "))
+    assert drafts == ["Set 1 - GAMMA EXAMPLE DISTRICT.docx", "Set 2 - GAMMA EXAMPLE DISTRICT.docx"]
+    text_reads = (tmp_path / "sets.txt").read_text().splitlines()
+    assert sum(ln.startswith("request ") for ln in text_reads) == 1 + 2  # sitting one's B; then the stand-in and B
 
 
 # -- design D: a two-defendant matter whose complaint is a scan, with Does and a dismissal known from an email --
@@ -467,14 +642,24 @@ def _scan_read() -> dict[str, Any]:
         "our_client": [{"name": "Pat Quill"}],
         "scope": {"parties": "all", "quote": "every defendant", "stated_count": None},
         "excluded": [{"name": "LEE PARK", "reason": "dismissal_unfiled", "file_id": "s-2", "page": 1,
-                      "quote": "signed the dismissal of Lee Park"}],
+                      "quote": "signed the dismissal of Lee Park", "effect": "dismisses",
+                      "act": "request_for_dismissal"}],
         "dismissals": [{"file_id": "s-2", "page": 1, "quote": "signed the dismissal of Lee Park"}],
         "doe_amendments": [],
         "unsure": [{"about": "doe", "text": "whether the Doe defendants get sets"}],
-        "sets": [],
-        "general": {"for": "all", "quote": "propound discovery"},
-        "answer_mode": None,
+        "refs": [{"quote": "every defendant", "parties": "all"}],
+        "cells": [
+            {"party": n, "set": st, "state": "made", "basis": "usual", "quotes": ["propound discovery"], "ref": 0}
+            if st != "form_interrogatories" else
+            {"party": n, "set": st, "state": "not_made", "basis": "not_asked", "quotes": [], "ref": None}
+            for n in SCAN_PARTIES[:2] for st in SET_TYPES
+        ],
+        "passing": [],
     }  # fmt: skip
+
+
+SCAN_SECOND = {"file_id": "s-2", "page": 1, "quote": "We have signed the dismissal of Lee Park and will file it next week.",
+               "act": "request_for_dismissal", "signed_quote": None, "filed_quote": None}  # fmt: skip
 
 
 def test_a_two_defendant_matter_with_a_scan_does_and_an_unfiled_dismissal_plans_without_a_question(
@@ -490,7 +675,7 @@ def test_a_two_defendant_matter_with_a_scan_does_and_an_unfiled_dismissal_plans_
     monkeypatch.setattr(doc_pages, "default_tools", FakeTools)
     monkeypatch.setenv("FAKE_PICK", json.dumps({"files": ["s-1"]}))  # the agent ranks the scan; never the email
     seat = ScanSeat("Please propound discovery to every defendant.")
-    end = _run(tmp_path, seat, _scan_read())
+    end = _run(tmp_path, seat, _scan_read(), FAKE_DISMISSAL=SCAN_SECOND)
     assert end == "delivered"
     assert seat.asked == [] and "ask:dry" not in seat.ops  # no question to the firm
     assert "page_readings" in seat.ops  # the scan's caption came from the seat's store: nothing paid

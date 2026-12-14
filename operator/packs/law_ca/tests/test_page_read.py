@@ -167,3 +167,34 @@ def test_a_dismissals_first_page_with_no_filed_mark_is_read_for_its_stamp(tmp_pa
     page_read.read(ctx, "M-7", opened, {"dism": papers.DISMISSAL, "dism2": papers.DISMISSAL})
     assert ctx.runs[0]["pieces"] == [{"file": "dism", "pages": [1]}]
     assert opened.pages["dism"][0].startswith(form) and opened.pages["dism2"][0] == stamped
+
+
+class _NoRun:
+    """A runner that must not be asked to pay: every page is already a store's reading."""
+
+    def work(self, *a: Any, **k: Any) -> Any:
+        raise AssertionError("no page should be read again")
+
+
+@pytest.mark.parametrize("passes", [1, 2])
+def test_a_machine_read_page_is_machine_read_on_every_pass(passes: int) -> None:
+    """Addendum B3: whether a page is machine-read is the page's source, not the pass's. The order step's second
+    pass (after the one question, or a later job) finds its own earlier reading in the store ('filled'): nothing
+    is read again, and the party read only from that page still asks for its spelling. FALSIFIER: judge it by the
+    pages this pass read and the second pass drops the note."""
+    from packs.law_ca.work_order import job as work_order
+
+    opened = papers.Opened()
+    opened.pages["f1"] = ["DEFENDANT JOHM EXAMPLE", "body", "end"]
+    opened.sha256["f1"], opened.data["f1"] = "0" * 64, b""
+    opened.no_layer["f1"] = [1]
+    opened.filled["f1"] = [1]  # the workspace store holds the reading the first pass paid for
+    reads = page_read.read(_NoRun(), "M-1", opened, {"f1": papers.CLASSES[0]})
+    for _ in range(passes):
+        made = {"parties": [{"name_as_printed": "JOHM EXAMPLE", "source": {"file_id": "f1", "page": 1}}]}
+        work_order._machine_read(made, reads, ["JOHN EXAMPLE"])
+        assert made["parties"][0]["source"]["machine"] is True
+        assert made["notes"] == [page_read.MACHINE_NOTE.format(name="JOHM EXAMPLE")]
+    layer = {"parties": [{"name_as_printed": "JOHM EXAMPLE", "source": {"file_id": "f1", "page": 2}}]}
+    work_order._machine_read(layer, reads, ["JOHN EXAMPLE"])
+    assert layer["parties"][0]["source"]["machine"] is False and "notes" not in layer  # a text layer page: no note
