@@ -16,6 +16,8 @@ field; a page that draws a picture the file lacks is still refused."""
 
 from __future__ import annotations
 
+import re
+import struct
 from typing import Any
 
 import pymupdf
@@ -209,3 +211,54 @@ def test_a_catalogue_with_no_picture_record_refuses_every_page() -> None:
 
     cat = dataclasses.replace(catalog.load(), page_images=())
     assert firm_blank.extra_images(firm_blank.clear(COURT), cat) == list(range(1, cat.pages + 1))
+
+
+# -- an xref entry whose object cannot be loaded is null -----------------------------
+
+
+def _incremental(base: bytes, entries: list[tuple[int, int, int, int]], prev: int, root: int, size: int) -> bytes:
+    """``base`` with one incremental update: an xref stream listing ``entries``
+    (object number, type, field 2, field 3; PDF 32000-1 7.5.8.3) and itself."""
+    n, off = size, len(base) + 1
+    rows = b"".join(struct.pack(">BIH", t, a, b) for _x, t, a, b in entries) + struct.pack(">BIH", 1, off, 0)
+    index = " ".join(f"{x} 1" for x, *_ in entries) + f" {n} 1"
+    head = (
+        f"{n} 0 obj\n<</Type/XRef/Size {n + 1}/W[1 4 2]/Index[{index}]/Root {root} 0 R"
+        f"/Prev {prev}/Length {len(rows)}>>\nstream\n"
+    ).encode()
+    return base + b"\n" + head + rows + b"\nendstream\nendobj\nstartxref\n" + str(off).encode() + b"\n%%EOF\n"
+
+
+def _with_unloadable_entries(data: bytes) -> bytes:
+    """An incremental save that deletes one object (a free entry) and lists
+    another as stored where it is not (an entry MuPDF cannot load), as a
+    served copy edited and saved again over time can carry."""
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
+        deleted, lost = doc.get_new_xref(), doc.get_new_xref()
+        doc.update_object(deleted, "<</Old true>>")
+        doc.update_object(lost, "<</Old true>>")
+        base = doc.tobytes(garbage=0, encryption=pymupdf.PDF_ENCRYPT_NONE, use_objstms=1)
+    prev = int(re.findall(rb"startxref\s+(\d+)", base)[-1])
+    with pymupdf.open(stream=base, filetype="pdf") as doc:
+        size, root = doc.xref_length(), doc.pdf_catalog()
+        objstm = next(i for i in range(1, size) if doc.xref_get_key(i, "Type")[1] == "/ObjStm")
+    return _incremental(base, [(deleted, 0, 0, 1), (lost, 2, objstm, 999)], prev, root, size)
+
+
+def test_entries_whose_objects_cannot_be_loaded_read_as_null_and_the_copy_derives_and_fills() -> None:
+    copy = _with_unloadable_entries(COURT)
+    shown = pymupdf.TOOLS.mupdf_display_errors()
+    pymupdf.TOOLS.mupdf_display_errors(False)
+    try:
+        with pymupdf.open(stream=copy, filetype="pdf") as doc:  # the falsifier: an entry MuPDF cannot load
+            unloadable = 0
+            for x in range(1, doc.xref_length()):
+                try:
+                    doc.xref_object(x)
+                except RuntimeError:
+                    unloadable += 1
+            assert unloadable >= 1
+        pdf = _fill(_derive(copy))
+    finally:
+        pymupdf.TOOLS.mupdf_display_errors(shown)
+    assert form_keep.unresolved_draws(pdf) == [] and form_keep.render_misses(pdf) == []
