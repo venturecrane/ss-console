@@ -49,9 +49,9 @@ def quick_pick(requests: list[Saved], kind: str) -> list[Saved]:
 
 
 def quick_kind(kind: str, head: dict[str, Any], picks: list[Saved], p: sweep.Prepared, seat: Any, out: Path,
-               timeout_s: float, snaps: SnapConfig | None) -> dict[str, Any]:  # fmt: skip
+               timeout_s: float, snaps: SnapConfig | None, fallback: bool = False) -> dict[str, Any]:  # fmt: skip
     """One kind of the quick pass, in its own process: its replay and its gates, as the wide run's entry."""
-    swept = sweep.sweep_kind(kind, picks, out, seat, timeout_s, p.lane_data, p.deadline, None, snaps)
+    swept = sweep.sweep_kind(kind, picks, out, seat, timeout_s, p.lane_data, p.deadline, None, snaps, fallback)
     return sweep.kind_entry(kind, head, swept, p, seat, out)
 
 
@@ -85,7 +85,8 @@ def _ended(head: dict[str, Any], result: Path, exitcode: int | None) -> dict[str
 
 def run_quick(w: sweep.Where, seat: Any, out: Path, *, kinds: list[str] | None = None, parallel: int = 4,
               timeout_s: float = DEFAULT_TIMEOUT_S, total_wall_s: float = DEFAULT_TOTAL_WALL_S,
-              pack_roots: list[Path] | None = None, snaps: SnapConfig | None = None) -> dict[str, Any]:  # fmt: skip
+              pack_roots: list[Path] | None = None, snaps: SnapConfig | None = None,
+              fallback: bool = False) -> dict[str, Any]:  # fmt: skip
     """The quick pass: each kind's one replay in its own child, ``parallel`` at once, the report kept whole."""
     p = sweep.prepare(w, seat, out, timeout_s, total_wall_s, pack_roots)
     p.report |= {"mode": "quick", "parallel": parallel}
@@ -104,7 +105,9 @@ def run_quick(w: sweep.Where, seat: Any, out: Path, *, kinds: list[str] | None =
                 write_report(p.path, p.report)
                 continue
             result = out / "quick" / f"{kind}.json"
-            proc = ctx.Process(target=_kind_child, args=((kind, head, picks, p, seat, out, timeout_s, snaps), result))
+            proc = ctx.Process(
+                target=_kind_child, args=((kind, head, picks, p, seat, out, timeout_s, snaps, fallback), result)
+            )
             proc.start()
             TERM.add(int(proc.pid or 0))
             running[proc.sentinel] = (kind, proc, result, head)
