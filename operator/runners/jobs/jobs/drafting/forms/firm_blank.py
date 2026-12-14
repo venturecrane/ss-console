@@ -17,6 +17,12 @@ firm's file goes into git):
   catalogued form's, page by page; then each field's role from the label
   printed beside it and each checkbox's number from the printed box it sits
   in. A revision the filler does not fill takes a box-only layout;
+* ``remove_margin_marks(blank, cat)``: text wholly in a page's
+  top or bottom margin and clear of every field (a filing system's header or
+  footer stamp) removed where it is drawn, before the printed check;
+* ``extra_images(blank, cat)``: the pages that draw a picture the court's own
+  blank does not draw there; ``layout_of`` refuses such a copy
+  (``D_extra_image``): a picture stamp is never removed, and never kept;
 * ``derive(copy, cat)``: both, from a FILLED copy as well as an empty one.
   The layout is always read from the cleared copy, with its labels read from
   pages whose widgets are removed: a filled copy's typed values (and a note
@@ -101,10 +107,96 @@ def clear(copy: bytes) -> bytes:
         return form_fill.save(doc, no_new_id=True)  # the same copy derives the same blank, every run
 
 
+#: A mark in a margin sits at least this far outside the court's own printed text.
+MARGIN_CLEAR_PT = 1.0
+
+
+def _margin_marks(page: Any, extent: tuple[float, float], fields: list[Any]) -> list[Any]:
+    """The rectangles of the page's text lines that lie wholly in its top or
+    bottom margin, outside the court's printed text (``extent``),
+    and clear of every field. ``page`` is the page with its widgets removed
+    (a widget's appearance is not the page's own text)."""
+    import pymupdf
+
+    top, bottom = extent
+    if top == bottom == 0.0:
+        return []
+    rects = [pymupdf.Rect(b) for t, b in matter_pdf.text_lines(page) if t.strip()]
+    return [
+        r
+        for r in rects
+        if (r.y1 <= top - MARGIN_CLEAR_PT or r.y0 >= bottom + MARGIN_CLEAR_PT)
+        and not any(r.intersects(f) for f in fields)
+    ]
+
+
+def remove_margin_marks(blank: bytes, cat: Catalogue) -> bytes:
+    """The blank with every mark in a page's top or bottom margin removed: a
+    filing or document-management header or footer a firm's system stamps on
+    its served copy, which can carry the served matter's name or number
+    (2026-12-14). A mark is text wholly outside the court's own
+    printed text (the catalogue's ``page_text_extent``) and clear of every
+    field; it is removed where it is drawn (a redaction of its own rectangle's
+    text, the court's text, the fields and every picture untouched: a
+    picture's removal can reach every other place the same picture is drawn), so it is gone from the blank
+    and from every set filled on it. The printed check then runs on the
+    cleaned pages and must match the court's form exactly: a mark that is not
+    in a margin, touches a field or the court's text, or cannot be removed
+    cleanly, leaves the copy refused. Unchanged bytes when there is none."""
+    import pymupdf
+
+    if len(cat.page_text_extent) != cat.pages:
+        return blank
+    with form_fill.open_pdf(blank) as doc, form_fill.open_pdf(form_fill.printed_only(blank)) as printed:
+        if doc.page_count != cat.pages:
+            return blank
+        found = False
+        for page, seen, extent in zip(doc, printed, cat.page_text_extent):
+            fields = [w.rect for w in page.widgets()]
+            marks = _margin_marks(seen, extent, fields)
+            for r in marks:
+                page.add_redact_annot(r, fill=False)
+            if marks:
+                found = True
+                page.apply_redactions(
+                    images=pymupdf.PDF_REDACT_IMAGE_NONE,
+                    graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
+                    text=pymupdf.PDF_REDACT_TEXT_REMOVE,
+                )
+        return form_fill.save(doc, no_new_id=True) if found else blank
+
+
 def printed_boxes(cat: Catalogue) -> dict[str, tuple[int, list[float]]]:
     """key -> (page, printed box rectangle): the interrogatories, then Sec. 4(a)."""
     out = {i.number: (i.box.page, list(i.box.rect)) for i in cat.interrogatories}
     out.update({k: (b.page, list(b.rect)) for k, b in cat.definition_boxes.items()})
+    return out
+
+
+#: Two pictures are the same place within this many points on every edge.
+IMAGE_TOLERANCE_PT = 1.0
+
+
+def extra_images(blank: bytes, cat: Catalogue) -> list[int]:
+    """The pages (1-based) that draw a picture the court's own blank does not
+    draw at that place: a "received" or "filed" stamp or a scanned logo can
+    carry the served matter's details, and a picture is never removed (its
+    removal can reach every other place it is drawn), so the copy is refused.
+    Every page when the catalogue holds no picture record (refused, never assumed)."""
+    found = form_fill.page_images(blank)
+    if len(cat.page_images) != cat.pages:
+        return list(range(1, len(found) + 1))
+    out = []
+    for i, rects in enumerate(found):
+        court = list(cat.page_images[i]) if i < cat.pages else []
+        for r in rects:
+            hit = next(
+                (c for c in court if all(abs(a - b) <= IMAGE_TOLERANCE_PT for a, b in zip(r, c, strict=True))), None
+            )
+            if hit is None:
+                out.append(i + 1)
+                break
+            court.remove(hit)
     return out
 
 
@@ -115,6 +207,11 @@ def layout_of(blank: bytes, cat: Catalogue) -> dict[str, Any]:
     differ = [i + 1 for i, (a, b) in enumerate(zip(texts, cat.page_text_sha256)) if a != b]
     if len(texts) != cat.pages or differ:
         raise ValueError(f"the blank's printed pages are not the court form's (pages {differ or 'count'}); refused")
+    extra = extra_images(blank, cat)
+    if extra:
+        raise ValueError(
+            f"the blank draws a picture the court form does not draw there (D_extra_image:{extra}); refused"
+        )
     with form_fill.open_pdf(blank) as doc, form_fill.open_pdf(form_fill.printed_only(blank)) as labels:
         return blank_layout.layout(doc, "firm", printed_boxes(cat), labels_doc=labels, boxes_only=not fillable(cat))
 
@@ -140,7 +237,7 @@ def derive(copy: bytes, cat: Catalogue, *, check: bool = True) -> Derived:
 
 def _derive(copy: bytes, cat: Catalogue, check: bool) -> Derived:
     try:
-        blank = clear(copy)
+        blank = remove_margin_marks(clear(copy), cat)
         raw = layout_of(blank, cat)
         fills = fillable(cat)
         lay = parse_layout(
@@ -173,4 +270,7 @@ def read_copy(copy: bytes, cat: Catalogue) -> FieldRead:
     return read_fields(copy, derive(copy, cat, check=False).layout)
 
 
-__all__ = ["Derived", "FirmBlankError", "clear", "derive", "layout_of", "printed_boxes", "read_copy", "revision"]
+__all__ = [
+    "Derived", "FirmBlankError", "clear", "derive", "extra_images", "layout_of", "printed_boxes", "read_copy",
+    "remove_margin_marks", "revision",
+]  # fmt: skip
