@@ -123,7 +123,11 @@ def run(
         env = gate(lane, job_id, r, by, dry, envelope)
         out = r.read(lane, job_id, env)
     except workspace_write.Transient as exc:
-        print(json.dumps({"ok": False, "retry": True, "reason": str(exc)}))
+        # A read that stopped on its own budget says so (``resume`` and what it kept: negotiation plan_budget).
+        extra = getattr(exc, "answer", None)
+        print(
+            json.dumps({**(extra if isinstance(extra, dict) else {}), "ok": False, "retry": True, "reason": str(exc)})
+        )
         return RETRY
     except (Refused, OSError, ValueError, BrokerError) as exc:
         print(refusal_line(exc))

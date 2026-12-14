@@ -88,7 +88,7 @@ from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
 from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
 from workrunner_adapters.seat_errors import error_code as error_code
 from workrunner_adapters.seat_errors import probe_env, raise_if_timed_out, reached_nothing, seat_command
-from workrunner_adapters.seat_errors import shown_name, why_not_read
+from workrunner_adapters.seat_errors import log_progress, shown_name, why_not_read
 from workrunner_adapters.seat_errors import transient as transient
 from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, NegotiationOps
@@ -268,13 +268,18 @@ class RealSeat(
         """One command as root on the seat, from an empty environment, as the hand-work runbooks run it,
         under the seat's own bound (seat_errors ``seat_command``): a command that runs past it is stopped on
         the seat, never left running there after the workspace gives up."""
-        done = subprocess.run(  # noqa: S603 - argv is fly and a fixed, quoted command line; no shell here
-            ["fly", "ssh", "console", "-a", self.app, "--pty=false", "-C", seat_command(argv, TIMEOUT_S)],
-            input=stdin,
-            capture_output=True,
-            timeout=TIMEOUT_S,
-            check=False,
-        )
+        try:
+            done = subprocess.run(  # noqa: S603 - argv is fly and a fixed, quoted command line; no shell here
+                ["fly", "ssh", "console", "-a", self.app, "--pty=false", "-C", seat_command(argv, TIMEOUT_S)],
+                input=stdin,
+                capture_output=True,
+                timeout=TIMEOUT_S,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            log_progress(self.log, exc.stderr)  # what the command printed before the local wait ran out
+            raise
+        log_progress(self.log, done.stderr)  # an answer, or a command the seat stopped at its bound: either way
         raise_if_timed_out(done, TIMEOUT_S)
         return done
 

@@ -15,7 +15,12 @@ oldest first, no cap (``view.given_view``); the seat's settings come from the br
 A hold-and-check reads it first and then plans ``--files`` a slot of at most ``max_docs`` at a time: the
 whole held set fetched and read in one call ran past the workspace's seat-call timeout (2026-12-13).
 
-It writes nothing: no ledger row, no daemon state, no cursor, no tab. Printed (``view.to_json``):
+It writes nothing of the firm's or the lane's: no ledger row, no daemon state, no cursor, no tab. A run's read
+of a taken job keeps what it read under the job's own dir (``plan_budget``: the listings, tabs, documents and
+other sides, read back by the job's next try, removed when the job ends), prints progress lines on stderr
+(counts and seconds only), and with ``SMD_PLAN_BUDGET_S`` set stops cleanly once that budget is spent: exit 3
+with ``"resume": true`` and the count of reads kept, so the next try goes on from there. Printed
+(``view.to_json``):
 
 * ``documents``: each file to read, oldest first: ``file_id``, ``matter_id``, ``name``, ``ext``, ``saved``,
   ``sha256``, ``text`` (the seat's own reader, no model), ``scan`` and, for a scan, ``transcriptions`` (each
@@ -34,6 +39,7 @@ EXIT: 0 and the plan; 2 refused; 3 a read of the seat failed for now (the same c
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import sys
 import tempfile
@@ -44,7 +50,7 @@ from .. import workspace_plan, workspace_take, workspace_write
 from ..broker_client import BrokerError
 from ..hand_delivery import Refused
 from ..workspace_write import Transient
-from . import view as view_mod
+from . import plan_budget, view as view_mod
 from .workspace_job import BINDING, build
 
 
@@ -66,12 +72,27 @@ def firm_of(env: dict[str, Any], seat: Any) -> Any:
     return firm(env, seat)
 
 
-def read(lane: Any, job_id: str, env: dict[str, Any]) -> dict[str, Any]:
-    """A run's plan (``workspace_plan.Reader``)."""
-    seat = open_seat(lane)
-    firm = firm_of(env, seat)
-    with tempfile.TemporaryDirectory(prefix=f"ws-plan-{job_id}-", dir=lane.run_dir) as tmp:
-        v = view_mod.job_view(lane, env, seat, Path(tmp), firm)
+def read(
+    lane: Any, job_id: str, env: dict[str, Any], *, budget_s: float | None = None, keep: bool = True
+) -> dict[str, Any]:
+    """A run's plan (``workspace_plan.Reader``). ``keep``: the job's reads kept on the seat under its own dir and
+    read back on its next try (``plan_budget.Checkpoint``; a dry read keeps nothing). ``budget_s``: the try
+    stops cleanly once it is spent (``plan_budget.BudgetSpent``, exit 3 with ``resume``), so every try advances
+    and none is killed mid-call. Progress lines on stderr either way."""
+    ck = plan_budget.Checkpoint(plan_budget.root_of(lane, job_id) if keep else None)
+    pace = plan_budget.Pace(budget_s, kept=ck.count)
+    pace.line("start", budget_s=budget_s or 0, kept_before=ck.count())
+    try:
+        with pace.bounding():
+            seat = open_seat(lane)
+            firm = pace.step("open", lambda: firm_of(env, seat))
+            with tempfile.TemporaryDirectory(prefix=f"ws-plan-{job_id}-", dir=lane.run_dir) as tmp:
+                v = view_mod.job_view(lane, env, seat, Path(tmp), firm, ck, pace)
+    except Exception as exc:
+        if plan_budget.spent(exc) and not isinstance(exc, plan_budget.BudgetSpent):
+            raise plan_budget.BudgetSpent("reading", ck.count()) from None
+        raise
+    pace.line("done", planned=len(v.planned), matters=len(v.matters), skipped=len(v.skipped))
     return {
         **view_mod.to_json(v, lane, firm),
         "per_job_cap_usd": env.get("per_job_cap_usd"),
@@ -81,6 +102,11 @@ def read(lane: Any, job_id: str, env: dict[str, Any]) -> dict[str, Any]:
 
 
 READER = workspace_plan.Reader(binding=BINDING, read=read)
+
+
+def reader_for(budget_s: float | None, dry: bool) -> workspace_plan.Reader:
+    """The run's read with its budget (the workspace's ``plan_budget.BUDGET_ENV``); a dry read keeps nothing."""
+    return workspace_plan.Reader(binding=BINDING, read=functools.partial(read, budget_s=budget_s, keep=not dry))
 
 
 def given(lane: Any, ids: list[str] | None) -> dict[str, Any]:
@@ -152,12 +178,13 @@ def main(argv: list[str] | None = None) -> int:
     if a.ids_only:
         return run_ids(build(), a.by.strip())
     if a.job_id:
-        return workspace_plan.run(build(), a.job_id, READER, by=a.by.strip(), dry=a.dry)
+        reader = reader_for(plan_budget.budget_from_env(), a.dry)
+        return workspace_plan.run(build(), a.job_id, reader, by=a.by.strip(), dry=a.dry)
     ids = None if a.held else [x.strip() for x in str(a.files).split(",") if x.strip()]
     return run_given(build(), ids, a.by.strip())
 
 
-__all__ = ["READER", "given", "main", "open_seat", "read", "run_given", "run_ids"]
+__all__ = ["READER", "given", "main", "open_seat", "read", "reader_for", "run_given", "run_ids"]
 
 
 if __name__ == "__main__":

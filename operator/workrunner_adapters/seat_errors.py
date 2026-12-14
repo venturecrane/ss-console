@@ -6,8 +6,11 @@ from __future__ import annotations
 
 import re
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+from records_contract import progress_lines as progress_vocab
 
 # The one rule for a command the workspace sends under a local wait (the Machine stops it first) is the jobs
 # runner's ``seat_bound``. It is imported inside each function, never when this module loads: no module of
@@ -35,6 +38,20 @@ def probe_env(wait_s: float) -> dict[str, str]:
 def raise_if_timed_out(done: subprocess.CompletedProcess[Any], wait_s: float) -> None:
     """A command the Machine stopped or killed at its bound raises ``TimeoutExpired`` (``seat_bound``)."""
     _rule().raise_if_timed_out(done, wait_s)
+
+
+def progress_lines(stderr: bytes | str | None) -> list[str]:
+    """The last lines of ``stderr`` that are exactly progress lines of the listed phases and fields
+    (records_contract/progress_lines.py, the vocabulary the seat prints them in): the only words of a seat
+    command's stderr the workspace logs, so no name, title or word of a document ever is."""
+    return progress_vocab.kept(stderr)
+
+
+def log_progress(log: Callable[[str], None], stderr: bytes | str | None) -> None:
+    """A seat command's progress lines (``progress_lines``) logged, on an answer and on a timeout alike
+    (seat_calls ``_root``): a slow read shows where its time went."""
+    for line in progress_lines(stderr):
+        log(f"seat progress: {line}")
 
 
 class SeatUnreachable(RuntimeError):
