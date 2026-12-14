@@ -29,8 +29,12 @@ COMPLAINT = (
     "OMEGA EXAMPLE, Plaintiff, v. ALPHA EXAMPLE CORP; BETA EXAMPLE LLC; GAMMA EXAMPLE DISTRICT; and DOES 1 "
     "through 20, Defendants.\f1. Defendant ALPHA EXAMPLE CORP was the driver of the vehicle.\n"
 )
-#: A filed dismissal carries the court's mark (records_contract.order_rules ``dismissal``: no mark is unfiled).
-DISMISSAL = "REQUEST FOR DISMISSAL. Plaintiff dismisses BETA EXAMPLE LLC with prejudice. Dismissal entered.\n"
+#: A filed dismissal carries the court's mark (records_contract.order_rules ``dismissal``: with no mark, its filing
+#: is unknown).
+DISMISSAL = (
+    "ENDORSED FILED Superior Court 11/02/2026\nREQUEST FOR DISMISSAL. Plaintiff dismisses BETA EXAMPLE LLC with "
+    "prejudice.\n"
+)
 LISTING = [
     {"id": "c-1", "name": "Complaint.txt", "folder": "Pleadings"},
     {"id": "c-2", "name": "Request for Dismissal.txt", "folder": "Pleadings"},
@@ -66,7 +70,7 @@ def _read(
                 "file_id": "c-2",
                 "page": 1,
                 "quote": "Plaintiff dismisses BETA EXAMPLE LLC",
-                "filed_quote": "Dismissal entered.",
+                "filed_quote": "ENDORSED FILED Superior Court 11/02/2026",
             }
         ],  # fmt: skip
         "dismissals": [{"file_id": "c-2", "page": 1, "quote": "Plaintiff dismisses BETA EXAMPLE LLC"}],
