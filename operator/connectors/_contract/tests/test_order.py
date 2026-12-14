@@ -141,9 +141,10 @@ def test_a_party_left_out_with_its_reason_is_said_in_the_reply():
     )
     unquoted = order.build(REQ, _answer(excluded=[{**dismissed, "quote": "Dismissal of everyone"}]), _facts())
     assert order.QUOTE_NOT_FOUND in unquoted["problems"]  # a dismissal must be on its page
-    # With no court's filed mark the read gives, the dismissal is signed and not filed (design D, (d)).
-    unmarked = order.build(REQ, _answer(excluded=[{**dismissed, "filed_quote": None}]), _facts())
-    assert unmarked["excluded"] == [{"name": "GAMMA EXAMPLE DISTRICT", "reason": "dismissal_unfiled"}]
+    # The page prints the clerk's entry with its date ("entered 11/02/2026"): a filed mark the read need not
+    # quote; the dismissal is filed (design D, (d), the three states).
+    unquoted_mark = order.build(REQ, _answer(excluded=[{**dismissed, "filed_quote": None}]), _facts())
+    assert unquoted_mark["excluded"] == [{"name": "GAMMA EXAMPLE DISTRICT", "reason": "dismissed"}]
 
 
 def test_a_dismissal_known_only_from_an_email_leaves_the_party_out_with_its_quote():

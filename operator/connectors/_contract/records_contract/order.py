@@ -95,13 +95,14 @@ PROBLEMS = (SHAPE, QUOTE_NOT_FOUND, PARTY_DROPPED, CLIENT_PLANNED, COUNT_DIFFERS
 REASONS = {
     "dismissed": "the court file shows a dismissal for them",
     "dismissal_unfiled": "a dismissal of them has been signed and is not yet filed",
+    "dismissal_filing_unknown": "a request for dismissal of them appears in the file",
     "our_client": "they are our client",
     "not_requested": "your request does not ask for them",
     "not_a_defendant": "they are not a defendant in the complaint",
 }
-#: A reason that must carry a quote from the matter's papers (a filed paper, or the correspondence that shows a
-#: dismissal signed and not yet filed).
-QUOTED_REASONS = ("dismissed", "dismissal_unfiled")
+#: A reason that must carry a quote from the matter's papers (a filed paper, the correspondence that shows a
+#: dismissal signed and not yet filed, or a request for dismissal whose filing the file does not show).
+QUOTED_REASONS = ("dismissed", "dismissal_unfiled", "dismissal_filing_unknown")
 ANSWER_KEYS = (
     "complaint", "caption_names", "defendants", "our_client", "scope", "excluded", "dismissals",
     "doe_amendments", "unsure",
@@ -147,10 +148,10 @@ def _ruled(answer: dict[str, Any], facts: Facts) -> tuple[dict[str, Any], list[s
             continue
         if e.get("reason") in QUOTED_REASONS:
             verdict = order_rules.dismissal(e, facts.pages, e["name"], facts.emails)
-            if verdict == order_rules.UNFILED and order_rules.unfiled_planned(
+            if verdict in order_rules.NOTES and order_rules.unfiled_planned(
                 e["name"], answer["scope"]["parties"], names
             ):
-                notes.append(order_rules.UNFILED_NOTE.format(name=e["name"]))
+                notes.append(order_rules.NOTES[verdict].format(name=e["name"]))
                 continue
             e = {**e, "reason": verdict or e["reason"], "shows": verdict}
         excluded.append(e)

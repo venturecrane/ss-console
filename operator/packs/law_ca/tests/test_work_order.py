@@ -339,9 +339,12 @@ def test_the_read_is_told_the_kinds_roles_and_a_role_off_the_list_is_dropped_nev
 def test_three_defendants_one_dismissed_by_a_filed_request_for_dismissal(tmp_path):
     """A variation the fix was not built from: the dismissal is a filed paper, read beside the complaint."""
     dismissal = "Pleadings/Request for Dismissal.txt"
-    filed = "REQUEST FOR DISMISSAL\nPlaintiff dismisses GAMMA EXAMPLE DISTRICT only, with prejudice. Entered."
+    filed = (
+        "ENDORSED FILED Superior Court 11/02/2026\nREQUEST FOR DISMISSAL\n"
+        "Plaintiff dismisses GAMMA EXAMPLE DISTRICT only, with prejudice."
+    )
     left = [{"name": "GAMMA EXAMPLE DISTRICT", "reason": "dismissed", "file_id": dismissal, "page": 1,
-             "quote": "dismisses GAMMA EXAMPLE DISTRICT only", "filed_quote": "Entered."}]  # fmt: skip
+             "quote": "dismisses GAMMA EXAMPLE DISTRICT only", "filed_quote": "ENDORSED FILED Superior Court 11/02/2026"}]  # fmt: skip
     answer = _with(excluded=left, dismissals=[{k: left[0][k] for k in ("file_id", "page", "quote")}])
     line = _run(tmp_path, [answer], files={dismissal: filed.encode()}, pick=[COMPLAINT, dismissal])
     assert line["ending"] == {"state": "finished", "help": None}
