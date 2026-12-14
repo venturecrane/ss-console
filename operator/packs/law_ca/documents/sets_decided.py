@@ -65,6 +65,12 @@ class Decision:
     refused: set[tuple[str, str]] = field(default_factory=set)
     gaps: list[Gap] = field(default_factory=list)
     mentioned: frozenset[str] = frozenset()
+    #: Two-read contract fields (settle): A and B disagreed or one failed a check, so a third read may settle it;
+    #: reads to run again (bad shape); the agreed cells' outcomes (frozen at the question) and the open cells.
+    disagreed: bool = False
+    again: tuple[int, ...] = ()
+    agreed: dict[tuple[str, str], str] = field(default_factory=dict)
+    open: frozenset[tuple[str, str]] = frozenset()
 
     @property
     def settled(self) -> bool:
@@ -613,6 +619,96 @@ def _party_only(
     return Decision(made, set(req.refused))
 
 
+
+# == THE TWO-READ CONTRACT (tworeads design, PR #4611). Signatures fixed for builders 2 and 3; bodies follow. ==
+#
+# A read is the cell table one model writes (briefs/read_v5.txt for read A, briefs/sets_v1.txt for B and C):
+#   {"refs": [{"quote": str, "parties": "all" | [name as printed, ...]}],
+#    "cells": [{"party": name as printed, "set": set type, "state": "made"|"not_made"|"unsure",
+#               "basis": "named"|"usual"|"refused"|"limited"|"not_asked"|None, "quotes": [str], "ref": int|None}],
+#    "passing": [{"party": name as printed, "quote": str}]}
+# Total: one cell per eligible party x each of ALL_SETS. Missing or malformed = Fault("shape") = run that read again.
+
+#: On disagreement, or one read failing a check, a third blind read (sets:c) may settle it, only by matching A's or
+#: B's whole table exactly.
+TIEBREAK = True
+MADE, NOT_MADE, UNSURE = "made", "not_made", "unsure"
+#: A cell's outcome, as tables are compared and as order.json stores frozen cells.
+OUT_NAMED, OUT_USUAL, OUT_NOT, OUT_UNSURE = "made:named", "made:usual", "not_made", "unsure"
+Key = tuple[str, str]  # (party id, set type)
+
+
+@dataclass(frozen=True)
+class Cell:
+    """One verified cell: the party's id (resolved from its printed name), the set type, state, basis, the
+    firm's quotes and the index of the ref naming who."""
+
+    party: str
+    set_type: str
+    state: str
+    basis: str | None
+    quotes: tuple[str, ...] = ()
+    ref: int | None = None
+
+
+@dataclass(frozen=True)
+class Table:
+    """One read that passed every check (a, b, c, d, f): its cells by (party id, set type)."""
+
+    cells: dict[Key, Cell]
+
+    def outcomes(self) -> dict[Key, str]:
+        """Each cell as OUT_NAMED / OUT_USUAL / OUT_NOT / OUT_UNSURE: what two tables must agree on (check e)."""
+        raise NotImplementedError
+
+
+@dataclass(frozen=True)
+class Fault:
+    """Why one read failed: ``check`` is "shape" (malformed or not total: run the read again, never the firm) or
+    the failed check "a" (quote not verbatim), "b" (set not named / usual not default / usual party not whole),
+    "c" (a ref does not resolve), "d" (a named party uncovered), "f" (a set name outside every quote, or unread)."""
+
+    check: str
+    why: str
+
+
+def table(read: Any, words: str | tuple[str, ...], parties: list[dict[str, Any]], defaults: tuple[str, ...]) -> Table | Fault:
+    """One read verified against the firm's words (request, or request and answer: quotes may come from either)
+    and the eligible parties (dicts with id, name_as_printed, role/roles). ``defaults``: the firm's usual sets
+    (propounded.default_sets(ready)). Returns the Table, or the first Fault."""
+    raise NotImplementedError
+
+
+def settle(
+    reads: list[Any],
+    words: str | tuple[str, ...],
+    parties: list[dict[str, Any]],
+    defaults: tuple[str, ...],
+    frozen: dict[Key, str] | None = None,
+    open: frozenset[Key] | None = None,  # noqa: A002 - the design's own word
+) -> Decision:
+    """The decision from ``reads`` = [A, B], or [A, B, C] after the tiebreak (C counts only when its whole table
+    equals A's or B's and both pass every check). Round one: frozen and open are None. The answer round: reads
+    are the two answer reads over request and answer; ``frozen`` (outcomes of round one's agreed cells) never
+    change, only ``open`` cells are taken from the answer; an answer quote speaking to a frozen cell with another
+    outcome holds. The Decision carries: made/refused/gaps (the lines and the question), ``disagreed`` (run
+    sets:c, then call again with three reads), ``again`` (indexes of reads to run again for bad shape),
+    ``agreed`` and ``open`` (store in order.json with ``stored``; pass back with ``restored``)."""
+    raise NotImplementedError
+
+
+def stored(decision: Decision) -> dict[str, Any]:
+    """The decision's agreed and open cells as JSON for order.json:
+    {"frozen": [{"party": id, "set": st, "outcome": OUT_*}], "open": [{"party": id, "set": st}]}."""
+    raise NotImplementedError
+
+
+def restored(saved: Any) -> tuple[dict[Key, str], frozenset[Key]]:
+    """``stored`` read back as settle's (frozen, open). None or {} (a v6 job waiting on set_unclear): ({}, None),
+    every cell open."""
+    raise NotImplementedError
+
+
 def lines_of(decision: Decision, parties: list[dict[str, Any]]) -> list[tuple[str, str, str]]:
     """The decision as (party id, set type, source), each party in the order's order, its Word sets then the form."""
     return [
@@ -625,7 +721,8 @@ def lines_of(decision: Decision, parties: list[dict[str, Any]]) -> list[tuple[st
 
 def with_lines(made: dict[str, Any], decided: Decision, kind: str, matter: str) -> dict[str, Any]:
     """The order (records_contract.order) with the decision as its lines, one per party and set, each with its
-    source; a planned party with no line moved to ``excluded`` as not requested, so the reply never names it."""
+    source; a planned party with no line moved to ``excluded`` as not requested, so the reply never names it.
+    ``decided``: the Decision ``settle`` returns, as is (its made cells are the lines)."""
     parties = list(made.get("parties") or [])
     lines = [
         {"n": i, "kind": kind, "matter": matter, "to_party": pid, "set_type": st, "source": src}
@@ -647,7 +744,15 @@ __all__ = [
     "NAMED",
     "REFUSALS_SETTLE",
     "USUAL",
+    "Cell",
     "Decision",
+    "Fault",
+    "TIEBREAK",
+    "Table",
+    "restored",
+    "settle",
+    "stored",
+    "table",
     "Gap",
     "decide",
     "flat",
