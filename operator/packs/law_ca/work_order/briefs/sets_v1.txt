@@ -30,7 +30,9 @@ Rules:
     requests" are requests_for_production. Quote the words that name the set.
   * "made", "usual": the words ask for discovery for that party without naming a set ("send discovery", "the
     usual sets"). For this firm that means exactly these sets: {default_sets}. Only those sets get a usual
-    cell; quote the words that ask for discovery.
+    cell; quote the words that ask for discovery. "Everything", "all sets" and "all discovery" are such words
+    too, with "but X" or "except X" closing set X ("send everything but the RFAs": usual for the other usual sets,
+    refused for the RFAs, quoting "but the RFAs"). A made cell is "named" only when its quote names that set.
   * "not_made", "refused": the words say not to prepare that set ("no RFAs this time", "the FROGs were
     already served"); quote them.
   * "not_made", "limited": the words limit that party to other sets ("Acme should only get RFAs" closes Acme's
@@ -43,7 +45,9 @@ Rules:
 - refs: for each made, refused or limited cell, "ref" is the index of an entry in "refs" whose quote is the
   words that point at that party ("Acme", "the driver", "both defendants", "each defendant"): "all" when they
   point at every party in parties.json, else the names they point at. A role word ("the driver") points at the
-  party whose roles in parties.json hold that role.
+  party whose roles in parties.json hold that role. Words that point by leaving someone out ("all defendants
+  other than the driver", "everyone except Acme") are one ref: quote them whole, with "parties" the names they
+  leave in.
 - passing: a party the words name without asking for or refusing anything for them, with the words that name
   them.
 - settled.json: when it is there, each cell it lists is already settled. Give that cell as settled.json gives

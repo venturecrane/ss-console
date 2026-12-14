@@ -70,7 +70,9 @@ Rules:
     "document requests" are requests_for_production. Quote the words that name the set.
   * "made", "usual": the words ask for discovery for that party without naming a set ("send discovery", "the
     usual sets"). For this firm that means exactly these sets: {default_sets}. Only those sets get a usual
-    cell; quote the words that ask for discovery.
+    cell; quote the words that ask for discovery. "Everything", "all sets" and "all discovery" are such words
+    too, with "but X" or "except X" closing set X ("send everything but the RFAs": usual for the other usual sets,
+    refused for the RFAs, quoting "but the RFAs"). A made cell is "named" only when its quote names that set.
   * "not_made", "refused": the words say not to prepare that set ("no RFAs this time", "the FROGs were already
     served"); quote them.
   * "not_made", "limited": the words limit that party to other sets ("Acme should only get RFAs" closes Acme's
@@ -82,7 +84,9 @@ Rules:
   never a made cell. Never use another party's words for a party they do not point at.
 - refs: for each made, refused or limited cell, give in "ref" the index of an entry in "refs" whose quote is
   the firm's words that point at that party ("Acme", "the driver", "both defendants", "each defendant"),
-  "all" when they point at every eligible defendant, else the names they point at.
+  "all" when they point at every eligible defendant, else the names they point at. Words that point by leaving
+  someone out ("all defendants other than the driver", "everyone except Acme") are one ref: quote them whole,
+  with "parties" the names they leave in.
 - passing: a defendant the firm's words name without asking for or refusing anything for them ("Acme's
   counsel called"), with the words that name them.
 - effect, for each excluded entry with a dismissal reason: "filed_said_no" when the words themselves say the
