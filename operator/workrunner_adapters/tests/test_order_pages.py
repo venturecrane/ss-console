@@ -104,4 +104,36 @@ def test_a_thin_caption_page_is_read_like_a_scan_and_the_answer_names_scanned_pa
     got = doc_pages.serve("file_text", {"file": "Complaint.pdf"}, folders, tmp_path / "text", FakeTools(), held)
     pages = Path(got["path"]).read_text().split("\f")
     assert pages[0] == f"{thin}\n{caption}" and pages[1] == LAYER and caption in pages[2]
-    assert got["no_layer"] == [3]
+    assert got["no_layer"] == [1, 3]  # page 1 is thin: a scan's, never dropped as a copy of a text file
+
+
+def test_a_page_whose_layer_is_only_a_scans_header_is_read_like_a_scan_on_any_page(tmp_path: Path) -> None:
+    """The blank test's gap (litigation_no_text counts a 4-to-10-word layer as text): a page under the thin
+    line on any page is asked of the store, its text the layer and the reading; a real page is never asked.
+    FALSIFIER: drop ``thin_pages`` and the stored reading of page 2 is never served."""
+    from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
+
+    from workrunner_adapters import doc_pages
+    from workrunner_adapters.tests.chron_fakes import FakeTools, fake_pdf
+    from workrunner_adapters.tests.test_doc_pages import LAYER, stored
+
+    caption = "PAT QUILL, Plaintiff, v. DANA ROE; LEE PARK, Defendants. " + LAYER
+    header = "SUPERIOR COURT OF CALIFORNIA 2 COUNTY OF EXAMPLE 3 FIRST AMENDED COMPLAINT"  # ten words
+    data = fake_pdf(caption, header, LAYER)
+    pdf = tmp_path / "Amended.pdf"
+    pdf.write_bytes(data)
+    root = tmp_path / "store"
+    stored(root, data, 2, "HANDWRITING: no\n6. Defendant LEE PARK was the driver of the second vehicle.")
+    stored(root, data, 3, "HANDWRITING: no\nnever asked: page 3's layer is its words")
+    held = page_store.PageStore(root, lane="drafting", read_only=True, log=lambda _m: None)
+    got = doc_pages.serve(
+        "file_text", {"file": "Amended.pdf"}, {"matter_files": tmp_path}, tmp_path / "t", FakeTools(), held
+    )
+    pages = Path(got["path"]).read_text().split("\f")
+    assert pages[1] == f"{header}\n6. Defendant LEE PARK was the driver of the second vehicle."
+    assert pages[0] == caption and pages[2] == LAYER
+    assert got["no_layer"] == [2]
+    from records_contract import order_rules
+
+    assert order_rules.layer_words(header) == 10 and order_rules.layer_thin(header)
+    assert not order_rules.layer_thin(LAYER) and not order_rules.layer_thin("")

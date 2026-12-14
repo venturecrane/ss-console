@@ -72,6 +72,31 @@ def caption_thin(page: Any) -> bool:
     return bool(text) and not _PARTY_WORD.search(text)
 
 
+#: A page whose text layer holds fewer words than this has no usable layer: it is read like a scan, its text
+#: the layer and the reading. The court lanes' floor (jobs/matter/readable ``litigation_no_text``) is 25
+#: characters, so a layer of 4 to 10 words (a scanned pleading's printed court header and footer over an
+#: image body) passed as text and was never asked of a page store or a reader. The jobs runner's own page
+#: figures set the line: a full typed page carries 2,000 non-space characters or more (readable
+#: ``DRAWN_TEXT_CHARS``), about 330 words; its THIN line is 200 characters, about 33 words. Twenty words is 6% of a
+#: full page, above the header-and-footer band of a scan and under the chronology's thin line. A real short page
+#: (a signature block) caught by it loses nothing: its layer is kept and a reading only added.
+THIN_LAYER_WORDS = 20
+#: A word: two letters or more. Pleading-paper margin numbers and other digits are not words.
+_LAYER_WORD = re.compile(r"[a-z]{2,}")
+
+
+def layer_words(page: Any) -> int:
+    """How many words a page's text layer holds (``_LAYER_WORD``)."""
+    return len(_LAYER_WORD.findall(_norm(page)))
+
+
+def layer_thin(page: Any) -> bool:
+    """Whether a page has a text layer too thin to be its words (fewer than ``THIN_LAYER_WORDS``): read like a
+    scan, on any page. A page with no layer at all is a scan already, not thin."""
+    text = _norm(page)
+    return bool(text) and layer_words(text) < THIN_LAYER_WORDS
+
+
 def cite_spans(pages_by_file: dict[str, list[str]], cite: Any) -> bool:
     """``spans`` for a cite ``{"file_id", "page", "quote"}`` against the files code read itself."""
     if not isinstance(cite, dict):
@@ -417,7 +442,10 @@ __all__ = [
     "ROLE_WORDS",
     "UNFILED",
     "UNFILED_NOTE",
+    "THIN_LAYER_WORDS",
     "caption_thin",
+    "layer_thin",
+    "layer_words",
     "cite_spans",
     "conditional",
     "dismissal",

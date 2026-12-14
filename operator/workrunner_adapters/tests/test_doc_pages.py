@@ -200,7 +200,10 @@ def stored(root: Path, data: bytes, page: int, text: str, method: str = "0123456
     (where / f"{page}.json").write_text(json.dumps({"text": text, "matter_ids": ["m-1"]}))
 
 
-LAYER = "2. The second page has its own layer of text, long enough to be read as it is."
+LAYER = (
+    "2. The second page has its own layer of text, long enough to be read as it is: a typed pleading page"
+    " carries many more words than the court header and footer a scanned page prints over its image."
+)
 
 
 def test_a_scanned_page_is_served_as_the_page_store_already_read_it(tmp_path: Path) -> None:

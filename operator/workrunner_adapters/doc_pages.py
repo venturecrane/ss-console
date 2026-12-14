@@ -68,13 +68,14 @@ def find(folders: dict[str, Path], name: str) -> Path:
     return found[0]
 
 
-def transcribed(path: Path, texts: list[str], store: Any = None) -> list[str]:
+def transcribed(path: Path, texts: list[str], store: Any = None, filled: list[int] | None = None) -> list[str]:
     """Each page with no usable text layer (the court lanes' rule, jobs/matter/readable ``litigation_no_text``)
     as the jobs runner's page store already read it: any lane's finished reading of this page of these bytes
     (jobs/matter/store ``any_reading``), cleaned as the drafting lane's transcription is (the handwriting field
     and a pleading's margin numbers removed, demand/transcribe ``_merge``). Every other page, and a page the
     store holds nothing for, is its layer. ``store``: a page store (jobs/matter/store ``PageStore``), else the
-    seat's own (``JOBS_TEXTCACHE_DIR``); off, or no jobs runner here, the layers as they are. Nothing is paid."""
+    seat's own (``JOBS_TEXTCACHE_DIR``); off, or no jobs runner here, the layers as they are. Nothing is paid.
+    ``filled``: a list the pages a store filled are added to."""
     try:
         from jobs.matter import paid, readable  # pyright: ignore[reportMissingImports] - the jobs runner
         from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
@@ -83,9 +84,7 @@ def transcribed(path: Path, texts: list[str], store: Any = None) -> list[str]:
     except ImportError:
         return texts
     blank = [n for n, t in enumerate(texts, 1) if readable.litigation_no_text(t)]
-    # A first page whose layer names neither side (its caption box an image) is read like a scan too, and its
-    # text is the layer and the reading (records_contract.order_rules ``caption_thin``).
-    thin = [1] if texts and 1 not in blank and order_rules.caption_thin(texts[0]) else []
+    thin = thin_pages(texts, blank)
     held = store if store is not None else page_store.from_env("drafting", read_only=True, log=lambda _m: None)
     if not (blank or thin) or not held.on:
         return texts
@@ -100,17 +99,40 @@ def transcribed(path: Path, texts: list[str], store: Any = None) -> list[str]:
         if hit is not None:
             reading = strip_page(split_handwriting_field(hit)[1])
             out[n - 1] = f"{texts[n - 1].rstrip()}\n{reading}" if n in thin else reading
+            if filled is not None:
+                filled.append(n)
     return out
 
 
+def thin_pages(texts: list[str], blank: list[int]) -> list[int]:
+    """The pages (from 1) with a layer too thin to be their words, read like a scan, their text the layer and
+    the reading: any page whose layer holds fewer than ``order_rules.THIN_LAYER_WORDS`` words (a scan's printed
+    court header and footer over an image), and a first page whose layer names neither side (its caption box an
+    image, ``order_rules.caption_thin``). ``blank``: the pages with no layer, never thin."""
+    return [
+        n for n, t in enumerate(texts, 1)
+        if n not in blank and (order_rules.layer_thin(t) or (n == 1 and order_rules.caption_thin(t)))
+    ]  # fmt: skip
+
+
 def no_layer(texts: list[str]) -> list[int]:
-    """The pages (from 1) with no usable text layer (``transcribed``'s rule; outside the jobs runner, the empty
-    pages)."""
+    """The pages (from 1) with no usable text layer: none (``transcribed``'s rule; outside the jobs runner, the
+    empty pages), or one too thin to be their words (``thin_pages``)."""
     try:
         from jobs.matter import readable  # pyright: ignore[reportMissingImports] - the jobs runner
     except ImportError:
-        return [n for n, t in enumerate(texts, 1) if not t.strip()]
-    return [n for n, t in enumerate(texts, 1) if readable.litigation_no_text(t)]
+        blank = [n for n, t in enumerate(texts, 1) if not t.strip()]
+    else:
+        blank = [n for n, t in enumerate(texts, 1) if readable.litigation_no_text(t)]
+    return sorted(blank + thin_pages(texts, blank))
+
+
+def forget(path: Path, dest: Path) -> None:
+    """Drop a file's text kept under ``dest`` (``file_text``), so its next read takes the page store's newest
+    readings (a page the planner just paid to read, kept: packs/law_ca/work_order/page_read.py)."""
+    out = dest / f"text-{hashlib.sha256(str(path).encode()).hexdigest()[:24]}.txt"
+    for p in (out, layer_record(out)):
+        p.unlink(missing_ok=True)
 
 
 def layer_record(text_file: Path) -> Path:
@@ -119,12 +141,14 @@ def layer_record(text_file: Path) -> Path:
 
 
 def file_answer(text_file: Path) -> dict[str, Any]:
-    """The ``file_text`` answer: the text file, and the pages it read with no text layer (a scan's)."""
+    """The ``file_text`` answer: the text file, the pages it read with no usable text layer (a scan's), and which
+    of those a page store filled."""
     try:
-        pages = json.loads(layer_record(text_file).read_text(encoding="utf-8"))["no_layer"]
+        held = json.loads(layer_record(text_file).read_text(encoding="utf-8"))
+        pages, filled = list(held["no_layer"]), list(held.get("filled") or [])
     except (OSError, ValueError, KeyError, TypeError):
-        pages = []
-    return {"path": str(text_file), "no_layer": [int(p) for p in pages]}
+        pages, filled = [], []
+    return {"path": str(text_file), "no_layer": [int(p) for p in pages], "filled": [int(p) for p in filled]}
 
 
 def email_text(path: Path) -> str:
@@ -162,8 +186,9 @@ def file_text(path: Path, dest: Path, tools: Any, store: Any = None) -> Path:
         return out
     if suffix == ".pdf":
         layers = list(tools.page_texts(path, tools.page_count(path), dest))
-        layer_record(out).write_text(json.dumps({"no_layer": no_layer(layers)}), encoding="utf-8")
-        text = "\f".join(transcribed(path, layers, store))
+        filled: list[int] = []
+        text = "\f".join(transcribed(path, layers, store, filled))
+        layer_record(out).write_text(json.dumps({"no_layer": no_layer(layers), "filled": filled}), encoding="utf-8")
     elif suffix in EMAILS:
         text = email_text(path)
     elif suffix == ".docx":

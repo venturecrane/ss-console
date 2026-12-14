@@ -80,6 +80,15 @@ class OrderDoorway:
             return self.records
         if target == order_pages.TARGET:
             return order_pages.serve(query, [(fid, Path(r["path"])) for fid, r in self.rows.items()])
+        if target == "cut_pages":
+            # The planner's page read: its pages cut by listing id (packs/law_ca/work_order/page_read.py).
+            pieces = [(Path(self.rows[str(p["file"])]["path"]), [int(n) for n in p["pages"]]) for p in query["pieces"]]
+            return {"path": str(doc_pages.cut(pieces, self.out / "cuts", doc_pages.default_tools()))}
+        if target == order_pages.KEEP:
+            # The readings kept in the workspace's store under the matter, as a real job keeps them.
+            files = {fid: Path(r["path"]) for fid, r in self.rows.items()}
+            return order_pages.keep(query, files, self.matter, None,
+                                    lambda path: doc_pages.forget(path, self.out / "text"))  # fmt: skip
         raise KeyError(f"no read {target!r}")
 
     def perform(self, idem_key: str, verb: str, target: str, payload: dict[str, Any]) -> dict[str, Any]:

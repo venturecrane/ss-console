@@ -86,12 +86,22 @@ class SeatDoorway:
         if target == order_pages.TARGET and query.get("matter") == self.matter:
             # The saved emails the job laid out that may show a dismissal, found by their words at $0 (order_pages).
             return order_pages.serve(query, order_pages.laid_files(self.folders))
+        if target == order_pages.KEEP and query.get("matter") == self.matter:
+            # The planner's paid page readings kept in the workspace's store under the matter, and this job's
+            # kept text of those files dropped so the draft reads them (packs/law_ca/work_order/page_read.py).
+            files = dict(order_pages.laid_files(self.folders))
+            cuts = self.home / "cuts"
+            return order_pages.keep(query, files, self.matter_id, getattr(self, "workspace_pages", None),
+                                    lambda path: doc_pages.forget(path, cuts))  # fmt: skip
         if target in doc_pages.TARGETS and query.get("matter") == self.matter:
             # A revision's exhibit pages, cut by code from the matter's or the delivered files (doc_pages.py); a
             # file's text by its listing id too, a scanned page as the seat's page store holds it (seat_order.py),
-            # else as the workspace's own store holds it (order_pages ``chained``): nothing is paid here.
+            # else as the workspace's own store holds it (order_pages ``chained``): nothing is paid here. The
+            # planner's page read cuts its pages by listing id too.
             tools = getattr(self, "tools", None) or doc_pages.default_tools()
             asked = seat_order.translated(query, self.folders) if target == "file_text" else query
+            if target == "cut_pages" and query.get("pieces"):
+                asked = {**query, "pieces": [seat_order.translated(p, self.folders) for p in query["pieces"]]}
             pages = order_pages.chained(seat_order.SeatPageStore(self.seat), getattr(self, "workspace_pages", None))
             return doc_pages.serve(target, asked, self.folders, self.home / "cuts", tools, pages)
         if target == "deliveries" and query.get("matter") == self.matter and self.delivered is not None:
