@@ -56,12 +56,20 @@ from zoneinfo import ZoneInfo
 
 from . import job_measures
 from . import delivery_proof, drafting_additions, drafting_finish, drafting_progress, library_setup_verbs
-from . import drafting_lane_held, drafting_waiting, handover, page_store_meta, smd_owed
+from . import drafting_hand_back, drafting_lane_held, drafting_waiting, handover, page_store_meta, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
 from .drafting_intake import operator_library_number, resolve_request_graph_id
-from .drafting_route import EXHIBITS_BY_SMD, FILED_BY_SMD, SEVERAL_DRAFTS, WHICH_DELIVERY, RouteRefused, route
+from .drafting_route import (
+    EXHIBITS_BY_SMD,
+    FILED_BY_SMD,
+    SEVERAL_DRAFTS,
+    WHICH_DELIVERY,
+    FreshReply,
+    RouteRefused,
+    route,
+)
 from .drafting_threads import ThreadUnknown, graph_thread_of
 from .drafting_ledger import (
     ALLOWANCE_KEY,
@@ -70,6 +78,7 @@ from .drafting_ledger import (
     CLASS_LABEL,
     CLASSES_KEY,
     DOCUMENT_CLASSES,
+    HAND_BACK_KEY,
     REPORT_LISTS,
     SKILL_NAME,
     STATES,
@@ -395,6 +404,11 @@ class DraftingVerbs:
         except EnvelopeError as exc:
             return refused(str(exc), "envelope_invalid")
         revise_of = str(raw.get("revise_of") or "") if isinstance(raw, dict) else ""
+        hand_back = str(raw.get(HAND_BACK_KEY) or "") if isinstance(raw, dict) else ""
+        if hand_back:
+            handed = self._hand_back(envelope, revise_of, hand_back, peer_uid)
+            if handed is not None:
+                return handed if handed.get("ok") else refused(handed["reason"], handed["code"])
         # SMD's per-job cost cap is SMD's act: the overlay's envelope never
         # carries it, and a caller that is not root may not set one (a cap set
         # by the agent could stop a firm's job short).
@@ -451,13 +465,17 @@ class DraftingVerbs:
         revise = self._route(envelope, revise_of, peer_uid)
         if isinstance(revise, RouteRefused):
             return refused(str(revise), revise.code, **(also if revise.code in REFUSAL_HAND_CODES else {}))
-        started_by = drafting_finish.smd_started(request, revise_of, peer_uid, waited)
+        # A reply its own job reads first (``drafting_route.FreshReply``): a fresh job, not a revision.
+        reply, revise = (revise, None) if isinstance(revise, FreshReply) else (None, revise)
+        # A hand-back is the attorney's own change, never SMD's redo (``drafting_hand_back``).
+        started_by = "" if hand_back else drafting_finish.smd_started(request, revise_of, peer_uid, waited)
         asked = envelope  # as he sent it: a change kept waiting is carried again when it runs
         if revise is not None:
             envelope = drafting_additions.with_carried_words(envelope, self._db.read(revise["prior_job_id"]))
         # A revision is the delivered draft finished as asked: no draft is
         # counted, so a spent allowance never blocks it (its spend is capped).
-        if revise is None and state["remaining"] <= 0 and not job_measures.lifted():
+        # A reply's own job may draft nothing (it may only change the filed sets): it counts once it delivers.
+        if revise is None and reply is None and state["remaining"] <= 0 and not job_measures.lifted():
             return refused(
                 f"this cycle's drafting allowance is spent ({state['used']} of {state['allowance']} in "
                 f"{state['cycle']}); nothing was queued",
@@ -465,14 +483,34 @@ class DraftingVerbs:
             )
         try:
             job_id = self._db.submit(
-                envelope, allowance=state["allowance"], anchor_day=anchor, effective_from=effective_from, revise=revise
-            )
+                envelope, allowance=state["allowance"], anchor_day=anchor, effective_from=effective_from,
+                revise=revise, reply=reply, hand_back=hand_back,
+            )  # fmt: skip
         except SubmitRefused as exc:
-            return self._ledger_refused(refused, exc, asked if revise is not None else None)
+            # A hand-back never waits as the email's change: the work runner asks again when the other revision ends.
+            return self._ledger_refused(refused, exc, asked if revise is not None and not hand_back else None)
         # A job for the same email and class answers an owed item recorded for it.
         smd_owed.close_for_job(self._db._db_path, envelope["request_ref"], klass, envelope["matter"]["number"], job_id)
         out = self._accepted(job_id, envelope, state["remaining"], revise, started_by)
         return {**out, **also} if revise is not None else out
+
+    def _hand_back(
+        self, envelope: dict[str, Any], revise_of: str, source: str, peer_uid: int | None
+    ) -> dict[str, Any] | None:
+        """Root's hand-back of a reply's change (``drafting_hand_back``): None to go on and route it as
+        ``revise_of``; the job already handed back (``repeat``); or why it is refused."""
+        if peer_uid != 0:
+            return {"ok": False, "reason": "a hand-back is accepted from root only; nothing was queued",
+                    "code": "revise_of_root_only"}  # fmt: skip
+        conn = self._db._connect()
+        try:
+            done = drafting_hand_back.existing(conn, source)
+        finally:
+            conn.close()
+        if done is not None:
+            return {"ok": True, "accepted": True, "job_id": done, "repeat": True, "mode": "revise"}
+        why = drafting_hand_back.check(self._db.read(source), envelope, revise_of)
+        return {"ok": False, "reason": f"{why}; nothing was queued", "code": "envelope_invalid"} if why else None
 
     def _ledger_refused(
         self, refused: Callable[..., dict[str, Any]], exc: SubmitRefused, revision: dict[str, Any] | None = None
