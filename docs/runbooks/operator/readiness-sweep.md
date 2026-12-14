@@ -30,7 +30,7 @@ reached, else `before_runner:<op>`, the seat call it was in); the sweep goes on 
 a replay makes is timed (`<out>/replays/<kind>/<n>/seat-ops.log`: op, seconds, code), and each replay's row
 carries its calls by op (`seat_ops`: calls, seconds, the slowest, and any still open when it was cut), so where
 a replay's time goes is read from the report, never guessed. `--total-wall-s` is the whole sweep's wall
-(default 4 hours): replays not begun by then are recorded `not_run:sweep_wall`. The report
+(default 4 hours): replays not begun by then are recorded `not_run:sweep_wall`. No replay or snapshot build runs past that wall: each limit is held to the time the sweep has left, and one cut there ends `wall_reached:<what it was in>`. Each replay's row is written before it runs (`in_progress`, `snapshot_building` or `replaying`) and replaced when it ends, so a sweep stopped from outside mid-replay still names the job and what it was doing. The report
 (`readiness.json`) is written whole after every replay and every kind, with `complete` false until the end,
 so a sweep stopped from outside keeps every result it finished. Each replay prints a `REPLAY` line (kind,
 source, job id) as it starts and a `REPLAYED` line as it ends, and each kind prints its line as it finishes.

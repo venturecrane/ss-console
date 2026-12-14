@@ -247,10 +247,14 @@ def sweep_kind(
             continue
         say(f"REPLAY {kind} {n}/{len(picks)} source={s.source} job={s.job_id} hand_work={s.hand_work}")
         where = out / "replays" / kind / f"{n:02d}"
-        if snaps is not None:  # its inputs from its kept snapshot, laid out once (readiness_snapshot.py)
-            got = replayed(one, s, where, seat, timeout_s, lane_data, snaps)
-        else:
-            got = bounded(one, (s, where, seat, timeout_s, lane_data), where, timeout_s)
+        # Written before it runs, so a sweep cut from outside mid-replay still names the job and what it was in.
+        phase = "snapshot_building" if snaps is not None and not snap_ready(s, snaps) else "replaying"
+        rows.append({"job": s.job_id, "source": s.source, "hand_work": s.hand_work, "outcome": "in_progress",
+                     "code": phase})  # fmt: skip
+        if progress is not None:
+            progress(tally())
+        rows.pop()
+        got = _bounded_by_wall(one, s, where, seat, timeout_s, lane_data, snaps, deadline)
         fallbacks.update((got.get("fallback_steps") or {}).get("steps") or {})
         say(f"REPLAYED {kind} {n}/{len(picks)} job={s.job_id} outcome={got['outcome']} code={got.get('code', '-')}")
         mine = by_source.setdefault(s.source, Counter())
@@ -273,6 +277,33 @@ def sweep_kind(
         if progress is not None:
             progress(tally())
     return tally()
+
+
+def snap_ready(s: Saved, snaps: SnapConfig) -> bool:
+    """Whether this request's snapshot is built and fresh: else its replay starts with the snapshot's build."""
+    from workrunner_adapters.readiness_snapshot import key_of, ready
+
+    return not snaps.refresh and ready(snaps.root / key_of(s), snaps.max_age_s)
+
+
+def _bounded_by_wall(one: Any, s: Saved, where: Path, seat: Any, timeout_s: float, lane_data: Path,
+                     snaps: SnapConfig | None, deadline: float | None) -> dict[str, Any]:  # fmt: skip
+    """One replay (and its snapshot's build), never running past the sweep's own wall: each limit is held to
+    the time left, and a replay cut by the wall says so (``wall_reached:<what it was in>``)."""
+    import time
+
+    left = deadline - time.monotonic() if deadline is not None else None
+    walled = left is not None and left < max(timeout_s, snaps.build_timeout_s if snaps is not None else 0.0)
+    limit = min(timeout_s, left) if left is not None else timeout_s
+    if snaps is not None:  # its inputs from its kept snapshot, laid out once (readiness_snapshot.py)
+        cfg = replace(snaps, build_timeout_s=min(snaps.build_timeout_s, left)) if left is not None else snaps
+        got = replayed(one, s, where, seat, limit, lane_data, cfg)
+    else:
+        got = bounded(one, (s, where, seat, limit, lane_data), where, limit)
+    code = str(got.get("code") or "")
+    if walled and code.startswith(("replay_timeout:", "snapshot_timeout:")):
+        got = {**got, "outcome": "stopped", "code": f"wall_reached:{code}"}
+    return got
 
 
 def _worst(counts: dict[str, int]) -> str:
@@ -442,6 +473,7 @@ def run(w: Where, seat: Any, out: Path, *, kinds: list[str] | None = None, limit
     named = [s for s in p.requests if s.job_id in set(jobs or ())]
     if jobs is not None:
         p.report["jobs_not_found"] = [j for j in jobs if j not in {s.job_id for s in named}]
+        write_report(p.path, p.report)  # at once: a job not found is named before any replay runs
         kinds = list(dict.fromkeys(s.kind for s in named))
     for kind in kinds or ([] if jobs is not None else p.enabled):
         load = gates.load_state(kind, p.registry)
