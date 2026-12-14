@@ -328,11 +328,19 @@ def known_numbers(docs: dict[str, Units]) -> frozenset[str]:
     return frozenset(n for u in docs.values() for n in _item_numbers(u))
 
 
-def _scope(request: str, docs: dict[str, Units]) -> dict[str, Units]:
+def _scope(request: str, docs: dict[str, Units], *, strict: bool = True) -> dict[str, Units]:
     """The numbered documents the request is about: those of the set types it names, or all of them. A set it
     names that no delivered document is never falls back to another set's item of the same number (review
     2026-12-07: "Special Interrogatory No. 3" pinned the production responses' No. 3); a document whose set
-    type neither its title nor its name says may still be the one meant."""
+    type neither its title nor its name says may still be the one meant.
+
+    Only a read that resolves a number or an item (a number mention, "every response", an append) calls this,
+    and only once the request makes that mention: a set the request names is then the set the item is in. A set
+    named anywhere else is what the words are about ("remove the interrogatory citations" in a brief), never a
+    reason to hold the request (2026-12-14: a brief's revision was held as ``revise_no_such_number`` though it
+    named no number). ``strict=False`` is for a read with a fallback of its own (an exhibit): with no numbered
+    document delivered it answers {}, since a set named in a brief's revision is what its words are about; with
+    one delivered that is not the named set it still holds, never moving the change to another set."""
     numbered = _numbered(docs)
     named = named_set_types(request)
     if not named:
@@ -340,6 +348,8 @@ def _scope(request: str, docs: dict[str, Units]) -> dict[str, Units]:
     picked = {f: u for f, u in numbered.items() if set_type_of(f, u) in named}
     unsaid = {f: u for f, u in numbered.items() if set_type_of(f, u) is None}
     if not picked and not unsaid:
+        if not strict and not numbered:
+            return {}
         said = ", ".join(sorted(k.replace("_", " ") for k in named))
         raise Unpinned(NO_SUCH_NUMBER, f"the request names {said}, and no delivered document is that set")
     return _for_party(request, picked or unsaid)
@@ -380,9 +390,11 @@ def _series(head: str, pool: dict[str, Units]) -> list[tuple[str, str]]:
 def _numbers_targets(
     text: str, request: str, docs: dict[str, Units], known: frozenset[str]
 ) -> tuple[list[Target], list[tuple[int, int, tuple[str, ...]]]]:
-    pool = _scope(request, docs)
     out: list[Target] = []
     found = _outside_appends(text, mentions(text, known))
+    if not found:  # no number mentioned: a set the request names scopes nothing here
+        return out, found
+    pool = _scope(request, docs)
     for s, e, nums in found:
         # The part a mention names is read from its own clause: from the sentence start up to the mention.
         clause_start = max(text.rfind(c, 0, s) for c in ".;\n") + 1
@@ -481,6 +493,8 @@ def _whole_set_targets(text: str, docs: dict[str, Units]) -> list[Target]:
     if not _CORRECTION.search(text):
         return []
     numbered = _numbered(docs)
+    if not numbered:  # no delivered set: a set named in a brief's or memo's revision is what its words are about
+        return []
     types = named_set_types(text)
     if types:
         pool = {f: u for f, u in numbered.items() if set_type_of(f, u) in types}
@@ -559,7 +573,7 @@ def _exhibit_targets(text: str, request: str, docs: dict[str, Units]) -> list[Ta
     and which pages of which file, the change names; code cuts them (exhibits.py)."""
     if not _EXHIBIT.search(text):
         return []
-    pool = _scope(request, docs) or docs
+    pool = _scope(request, docs, strict=False) or docs
     f = _one_document(pool, "the exhibit")
     return [Target(f, EXHIBIT, "whole")]
 
