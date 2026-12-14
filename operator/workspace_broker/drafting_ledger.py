@@ -341,6 +341,39 @@ def merged_delivery(stored_json: str | None, fields: dict[str, Any]) -> dict[str
     return {**(stored if isinstance(stored, dict) else {}), **incoming}
 
 
+#: The newest read-back by id of a drafting job's filed files (the daemon's ``DELIVERY_PROVEN`` audit row): one
+#: home, read by ``proven_files`` here and by the readiness sweep's rebuild of a revision (seat_kept ``revise_parts``).
+PROVEN_SQL = (
+    "SELECT metadata FROM audit_log WHERE action_type='DELIVERY_PROVEN' "
+    "AND json_extract(metadata,'$.lane')='drafting' AND json_extract(metadata,'$.job_id')=? "
+    "ORDER BY rowid DESC LIMIT 1"
+)
+
+
+def pair_proven(files: Any, proven: Any) -> list[dict[str, Any]] | None:
+    """A delivery report's files (names and roles) paired, in manifest order, with their read-back by id (ids and
+    hashes), each pair agreeing on size: {role, file_id, name, size, sha256} each. None when they cannot be
+    paired (never a guess)."""
+    if not isinstance(files, list) or not isinstance(proven, list) or len(proven) != len(files) or not files:
+        return None
+    out = []
+    for f, p in zip(files, proven):
+        if not (isinstance(f, dict) and isinstance(p, dict)) or int(f.get("size") or -1) != int(p.get("size") or -2):
+            return None
+        if not (p.get("file_id") and re.fullmatch(r"[0-9a-f]{64}", str(p.get("sha256") or ""))):
+            return None
+        out.append(
+            {
+                "role": str(f.get("role") or ""),
+                "file_id": str(p["file_id"]),
+                "name": str(f.get("name") or ""),
+                "size": int(p["size"]),
+                "sha256": str(p["sha256"]),
+            }
+        )
+    return out
+
+
 class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
     """The drafting lane on the shared ledger (``lane_ledger``): its tables,
     its DDL, its cents check and its UPDATE."""
@@ -423,37 +456,12 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         files = (json.loads(row["delivery_json"]) or {}).get("files") or []
         conn = self._connect()
         try:
-            proof = conn.execute(
-                "SELECT metadata FROM audit_log WHERE action_type='DELIVERY_PROVEN' "
-                "AND json_extract(metadata,'$.lane')='drafting' AND json_extract(metadata,'$.job_id')=? "
-                "ORDER BY rowid DESC LIMIT 1",
-                (job_id,),
-            ).fetchone()
+            proof = conn.execute(PROVEN_SQL, (job_id,)).fetchone()
         except sqlite3.OperationalError:
             return None
         finally:
             conn.close()
-        proven = (json.loads(proof["metadata"]) or {}).get("files") if proof else None
-        if not isinstance(proven, list) or len(proven) != len(files) or not files:
-            return None
-        out = []
-        for f, p in zip(files, proven):
-            if not (isinstance(f, dict) and isinstance(p, dict)) or int(f.get("size") or -1) != int(
-                p.get("size") or -2
-            ):
-                return None
-            if not (p.get("file_id") and re.fullmatch(r"[0-9a-f]{64}", str(p.get("sha256") or ""))):
-                return None
-            out.append(
-                {
-                    "role": str(f.get("role") or ""),
-                    "file_id": str(p["file_id"]),
-                    "name": str(f.get("name") or ""),
-                    "size": int(p["size"]),
-                    "sha256": str(p["sha256"]),
-                }
-            )
-        return out
+        return pair_proven(files, (json.loads(proof["metadata"]) or {}).get("files") if proof else None)
 
     # -- intake ------------------------------------------------------------
     def live_for_ref(self, ref: str, document_class: str, exclude: str) -> str | None:

@@ -40,8 +40,8 @@ class Entry:
 def _library(root: Path, scratch: Path) -> dict[str, Path]:
     """The firm's base, examples and rules as the home kept them (a seat's, a rehearsal's or a case's names)."""
     out: dict[str, Path] = {}
-    for key, names in (("firm_base", ("base", "library/base")), ("examples", ("examples", "library/examples",
-                                                                              "no-examples"))):  # fmt: skip
+    for key, names in (("firm_base", BASE_NAMES), ("examples", ("examples", "library/examples",
+                                                         "no-examples"))):  # fmt: skip
         found = next((root / n for n in names if (root / n).is_dir()), None)
         if found is None:
             found = scratch / key
@@ -165,4 +165,55 @@ def seat_cursor(saved: Path, new_home: Path) -> tuple[str, bool] | None:
     return (first, reached) if first else None
 
 
-__all__ = ["DOCUMENTS", "ENTRIES", "OPEN_STATES", "Entry", "entry_of", "laid_out_root", "saved_cursor", "seat_cursor"]
+#: Where a saved home keeps the firm's base, by the names a seat's, a rehearsal's or a case's home uses.
+BASE_NAMES = ("base", "library/base")
+
+
+def base_dir_of(root: Path | None) -> Path | None:
+    """The saved home's base folder, or None when it kept none."""
+    return next((root / n for n in BASE_NAMES if (root / n).is_dir()), None) if root is not None else None
+
+
+def library_kind(kind: str) -> str | None:
+    """The firm's library slot a runner kind is laid out from: a document kind's class, a chronology's own; None
+    for a kind whose library its own lay-out reads (a demand's variant slot) or that has none."""
+    from workrunner_adapters.chron_layout import LIBRARY_KIND
+
+    if kind == seat_job.CHRONOLOGY:
+        return LIBRARY_KIND
+    return next((c for c, k in seat_job.KIND_OF.items() if k == kind), None)
+
+
+def todays_library(seat: Any, kind: str, dest: Path) -> str:
+    """The firm's library as it is today, read by the seat's own ``library`` read into ``dest`` (``firm_base`` and
+    ``examples``), as a real sitting lays it out: ``today``, or why not (``today_unread``, ``no_library``)."""
+    slot = library_kind(kind)
+    if seat is None or slot is None:
+        return "no_library"
+    for key in ("firm_base", "examples"):
+        (dest / key).mkdir(parents=True, exist_ok=True)
+    try:
+        got = seat("library", {"kind": slot, "base_dir": str(dest / "firm_base"),
+                               "examples_dir": str(dest / "examples")})  # fmt: skip
+    except Exception:  # noqa: BLE001 - an unreadable library is named, never the replay's end
+        return "today_unread"
+    return "today" if got.get("ok") else "today_unread"
+
+
+def base_facts(folder: Path | None) -> str:
+    """Whether a base folder is there, how many Word files it holds, and whether the chronology's short-form check
+    picks one (short_form ``choose_base``): codes and counts only, never a file's name."""
+    from packs.law_ca.chronology import short_form
+
+    if folder is None or not folder.is_dir():
+        return "present=no,docx=0,picks=no"
+    docx = sum(1 for f in folder.iterdir() if f.suffix.lower() == ".docx")
+    try:
+        picked = short_form.choose_base(folder)[0] is not None
+    except (OSError, ValueError, KeyError):
+        picked = False
+    return f"present=yes,docx={docx},picks={'yes' if picked else 'no'}"
+
+
+__all__ = ["DOCUMENTS", "ENTRIES", "OPEN_STATES", "Entry", "base_dir_of", "base_facts", "entry_of", "laid_out_root",
+           "library_kind", "saved_cursor", "seat_cursor", "todays_library"]  # fmt: skip

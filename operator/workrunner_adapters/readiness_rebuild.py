@@ -1,0 +1,223 @@
+"""A replayed job's envelope rebuilt from the seat's own record, when the seat no longer keeps it (readiness_replay).
+
+The seat wipes a job's queue file and its job dir's copy once the job is delivered. What lasts is its lane's
+ledger row in the seat's audit db (the broker's ``<lane>_jobs``). A replay of such a job answers the lane's own
+envelope read with the envelope rebuilt in the broker's own queue shape, from:
+
+* the job's ledger row (seat_kept ``ledger_row``, ``drafting_record``: read only), for the matter, the
+  requester, the request's reference and the class;
+* the request's words: those the job's saved runner state holds on this workspace, else the seat's whole copy
+  in its request index (``request_text``), else the broker's copy on a drafting row (``request_words``), refused
+  when that copy is cut at its cap (``request_words_truncated``). They stay in the replay's memory: never a log line or the report;
+* a revision's ``revise`` block, as the broker's route resolves it (workspace_broker/drafting_route.py
+  ``one_draft_block``): the job it revises (``revise_of`` on its submitted audit row), that job's folder, and
+  its filed files paired with their read-back by id (drafting_ledger ``pair_proven``, ``revise_parts``).
+
+A lane whose ledger keeps neither the words nor what a first step reads (a chronology's clients, a litigation
+list's scope words, a negotiation slot) is not rebuilt: ``envelope_not_rebuilt:<lane>``, never a guess. Each
+envelope rebuilt or not says how (``rebuilt``): ``from_record``, ``kept_copy`` (the job dir's copy was still
+there), or the code it was not.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+
+@dataclass(frozen=True)
+class Lane:
+    """A lane whose envelope can be rebuilt: its name (the broker's queue ``kind``), the envelope op of its
+    sitting, its ledger table and id column, the columns a rebuild reads, and the builder."""
+
+    name: str
+    op: str
+    table: str
+    id_col: str
+    cols: tuple[str, ...]
+    build: Callable[[dict[str, Any], str, str, dict[str, Any]], dict[str, Any]]
+    #: Whether its ledger keeps the request's words itself (a drafting row's ``request_words``): only such a lane's
+    #: rows are replayed from the seat alone; another's needs the words a workspace home saved.
+    words_on_seat: bool = False
+
+
+class NotRebuilt(Exception):
+    """The record cannot become the lane's envelope: its code."""
+
+
+def _drafting(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) -> dict[str, Any]:
+    from workspace_broker.drafting_ledger import queue_record
+
+    file_to = str(rec.get("file_to_matter_id") or "")
+    env = {
+        "matter": {"id": str(rec.get("matter_id") or ""), "number": str(rec.get("matter_number") or "")},
+        "file_to": {"id": file_to, "number": ""} if file_to else None,
+        "requested_by": str(rec.get("requester") or ""),
+        "request_ref": str(rec.get("request_ref") or ""),
+        "request_text": ask,
+        "document_class": str(rec.get("document_class") or ""),
+    }
+    return queue_record(env, job, extra.get("revise"))
+
+
+def _demand(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) -> dict[str, Any]:
+    from workspace_broker.demand_ledger import EnvelopeError, validate_envelope
+
+    matter, file_to = str(rec.get("matter_id") or ""), str(rec.get("file_to_matter_id") or "")
+    if file_to and file_to != matter:
+        raise NotRebuilt("envelope_file_to_unrecorded")  # the ledger keeps the id, not the number it needs
+    req = {
+        "matter": {"id": matter, "number": str(rec.get("matter_number") or "")},
+        "file_to": None,
+        "requested_by": str(rec.get("requester") or ""),
+        "request_ref": str(rec.get("request_ref") or ""),
+        "request_text": ask,
+        "deliverables": list(extra.get("wants") or ["gap_audit", "demand"]),
+    }
+    try:
+        return {**validate_envelope(req), "job_id": job, "kind": "demand"}
+    except EnvelopeError:
+        raise NotRebuilt("envelope_invalid") from None
+
+
+def _records(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) -> dict[str, Any]:
+    from workspace_broker.records_ledger import KIND, EnvelopeError, validate_envelope
+
+    req = {"trigger": str(rec.get("trigger") or ""), "requester": str(rec.get("requester") or ""),
+           "message_ref": str(rec.get("message_ref") or ""), "request_text": ask,
+           "matter_id": rec.get("matter_id") or None, "ack": str(rec.get("ack") or "turn")}  # fmt: skip
+    try:
+        return {"kind": KIND, "job_id": job, **validate_envelope(req)}
+    except EnvelopeError:
+        raise NotRebuilt("envelope_invalid") from None
+
+
+def lanes() -> dict[str, Lane]:
+    """The lanes a replay rebuilds, by name; their ops are the sittings' own (sitting_lanes ``LANE_JOBS``)."""
+    from workrunner_adapters import demand_ask, records_sitting
+    from workspace_broker.demand_ledger import DemandLedger
+    from workspace_broker.drafting_ledger import DraftingLedger
+    from workspace_broker.records_store import RecordsLedger
+
+    from workrunner_adapters.seat_kept import DRAFTING_COLS
+
+    return {
+        "drafting": Lane(
+            "drafting", "envelope", DraftingLedger.JOBS, DraftingLedger.ID, DRAFTING_COLS, _drafting, words_on_seat=True
+        ),
+        "demand": Lane(
+            "demand",
+            demand_ask.LANE.envelope_op,
+            DemandLedger.JOBS,
+            DemandLedger.ID,
+            ("matter_id", "matter_number", "file_to_matter_id", "requester", "request_ref", "state"),
+            _demand,
+        ),  # fmt: skip
+        "records": Lane(
+            "records",
+            records_sitting.LANE.envelope_op,
+            RecordsLedger.JOBS,
+            RecordsLedger.ID,
+            ("matter_id", "requester", "request_ref", "message_ref", "trigger", "ack", "state"),
+            _records,
+        ),  # fmt: skip
+    }
+
+
+def record_of(seat: Any, lane: Lane, query: dict[str, str]) -> dict[str, Any]:
+    """A job's ledger row, read only: by ``job``, else its ``request_ref`` (and ``document_class``), else its
+    ``matter_number``. A drafting row carries the job a revision revises (``revise_of``)."""
+    if lane.name == "drafting":
+        return seat("drafting_record", query)
+    return seat("ledger_row", {"table": lane.table, "id_col": lane.id_col, "cols": list(lane.cols), **query})
+
+
+def revise_block(seat: Any, prior: str, klass: str) -> dict[str, Any]:
+    """A drafting revision's ``revise`` block as the broker's route builds it for one filed draft; or
+    ``NotRebuilt``: a set class (its units span the thread's deliveries), a prior job not delivered or unread, its
+    files not paired with their read-back, or not exactly one filed draft."""
+    from workspace_broker import drafting_revise_units
+    from workspace_broker.drafting_ledger import pair_proven
+    from workspace_broker.drafting_route import one_draft_block
+
+    if not prior:
+        raise NotRebuilt("no_revise_block")
+    if klass in drafting_revise_units.SET_CLASSES:
+        raise NotRebuilt("revise_set_not_rebuilt")
+    parts = seat("revise_parts", {"job": prior})
+    if not parts.get("ok") or parts.get("state") != "delivered":
+        raise NotRebuilt("revise_prior_not_delivered")
+    files = pair_proven(parts.get("files"), parts.get("proven"))
+    if not files or not parts.get("folder_id"):
+        raise NotRebuilt("revise_files_unproven")
+    block = one_draft_block(prior, str(parts["folder_id"]), files)
+    if block is None:
+        raise NotRebuilt("revise_not_one_draft")
+    return block
+
+
+class RebuiltEnvelope:
+    """The seat for a replayed job whose envelope the seat no longer keeps: the lane's envelope read for this job
+    answered, when the queue holds none, with the job dir's copy where one is left, else the envelope rebuilt
+    from the job's record (see the module). Every other op goes to the seat as it is."""
+
+    def __init__(
+        self, inner: Any, job_id: str, query: dict[str, str], ask: str, revise: bool, *, lane: str = "drafting",
+        wants: list[str] | None = None,
+    ) -> None:  # fmt: skip
+        self.inner, self.job_id, self.query, self.ask, self.revise = inner, job_id, query, ask, revise
+        self.lane, self.wants, self.rebuilt = lanes()[lane], list(wants or []), ""
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.inner, name)
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op != self.lane.op or str(args.get("job")) != self.job_id:
+            return self.inner(op, args)
+        got = self.inner(op, args)
+        if got.get("ok") or got.get("error") != "not_queued":
+            return got
+        kept = self.inner("kept_envelope", {"job": self.job_id, "envelope_op": op})
+        if kept.get("ok") and isinstance(kept.get("job"), dict):
+            self.rebuilt = "kept_copy"
+            return kept
+        try:
+            env = self._rebuild()
+        except NotRebuilt as why:
+            self.rebuilt = str(why)
+            return got if self.rebuilt in ("no_record", "no_request_words") else {"ok": False, "error": self.rebuilt}
+        self.rebuilt = "from_record"
+        return {"ok": True, "job": env}
+
+    def _seat_words(self, rec: dict[str, Any]) -> str:
+        """The request's words as the seat keeps them: whole from its request index by the request's reference
+        (``request_text``, as seat_chron reads a chronology's), else the broker's copy on the row; a copy cut at
+        its cap with no whole text behind it is refused (``request_words_truncated``), never replayed shortened."""
+        from workspace_broker.drafting_new_ask import MAX_WORDS
+
+        ref = str(rec.get("request_ref") or "")
+        if ref:
+            whole = self.inner("request_text", {"ref": ref})
+            if whole.get("ok") and str(whole.get("text") or "").strip():
+                return str(whole["text"])
+        words = str(rec.get("request_words") or "")
+        if len(words) >= MAX_WORDS:
+            raise NotRebuilt("request_words_truncated")
+        return words
+
+    def _rebuild(self) -> dict[str, Any]:
+        rec = record_of(self.inner, self.lane, self.query)
+        if not rec.get("ok"):
+            raise NotRebuilt("no_record")
+        ask = self.ask or self._seat_words(rec)
+        if not ask.strip():
+            raise NotRebuilt("no_request_words")
+        extra: dict[str, Any] = {"wants": self.wants}
+        prior = str(rec.get("revise_of") or "")
+        if self.lane.name == "drafting" and (self.revise or prior):
+            extra["revise"] = revise_block(self.inner, prior, str(rec.get("document_class") or ""))
+        return self.lane.build(rec, self.job_id, ask, extra)
+
+
+__all__ = ["Lane", "NotRebuilt", "RebuiltEnvelope", "lanes", "record_of", "revise_block"]

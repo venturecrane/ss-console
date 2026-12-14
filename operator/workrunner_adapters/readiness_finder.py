@@ -12,6 +12,11 @@ Three sources, each request counted under the one it came from:
 * ``seat_envelope``: a job the seat still keeps (a queued envelope, or the one its job dir keeps), listed by
   the seat's own read (seat_kept ``kept_jobs``), with no workspace home: replayed through the dry sitting on
   the stub with nothing saved, so every code step runs and each step's own checks judge an empty answer.
+* ``seat_ledger``: every other job the seat's lanes' ledgers hold (seat_kept ``ledger_jobs``: ids and codes
+  only), the one general rule for a kind the seat ran by its own route with no home here and no queue file left
+  (``seat_ledger_requests``). Replayed like a seat envelope, through the envelope rebuilt from its row
+  (readiness_rebuild.py); a lane whose row cannot be rebuilt ends ``envelope_not_rebuilt:<lane>``. A kind is
+  ``never_requested`` only when the ledgers were read and hold no job of it.
 
 A runner job's kind is mapped to the switched-on kind by ``enabled_kind_of`` (seat_job ``KIND_OF``, the one
 home of that mapping): ``discovery_responses`` is the class ``discovery_response``, a revision's
@@ -48,6 +53,8 @@ class Saved:
     home: Path | None = None
     db: Path | None = None
     runner_job: int | None = None
+    #: A ledger row's lane (``lane_of_table``): the lane that rebuilds its envelope, else its table's stem.
+    lane: str = ""
 
 
 @dataclass
@@ -319,13 +326,77 @@ def seat_kept_requests(seat: Any, layout: dict[str, str] | None) -> tuple[list[S
     return out, "read"
 
 
+#: A ledger row's states that say a person had to take it over, or it ended without the firm's document.
+LEDGER_HAND = ("held", "failed")
+
+
+def ledger_specs() -> list[tuple[str, str, str, str, Any]]:
+    """(a lane's ledger table, its id column, its class column or "", the submitted audit type that marks a
+    revision or "", the kind of a row) of every lane the work runner sits: each table named by its broker ledger
+    (``JOBS``, ``ID``), never restated here. The table is the row's tag."""
+    from workspace_broker.demand_ledger import DemandLedger
+    from workspace_broker.drafting_ledger import DraftingLedger
+    from workspace_broker.drafting_verbs import AUDIT_TYPES
+    from workspace_broker.litigation_ledger import LitigationLedger
+    from workspace_broker.medchron_ledger import MedchronLedger
+    from workspace_broker.negotiation_ledger import NegotiationLedger
+    from workspace_broker.records_store import RecordsLedger
+
+    def one(kind: str) -> Any:
+        return lambda _e, k=kind: k
+
+    return [
+        (DraftingLedger.JOBS, DraftingLedger.ID, "document_class", AUDIT_TYPES["submitted"], _drafting_kind),
+        (MedchronLedger.JOBS, MedchronLedger.ID, "", "", one(seat_job.CHRONOLOGY)),
+        (DemandLedger.JOBS, DemandLedger.ID, "", "", one(seat_job.DEMAND)),
+        (RecordsLedger.JOBS, RecordsLedger.ID, "", "", one(seat_job.RECORDS)),
+        (NegotiationLedger.JOBS, NegotiationLedger.ID, "", "", one(seat_job.NEGOTIATION)),
+        (LitigationLedger.JOBS, LitigationLedger.ID, "", "", one(seat_job.LITIGATION)),
+    ]
+
+
+def lane_of_table(table: str) -> str:
+    """The rebuild lane of a ledger table (readiness_rebuild ``lanes``), else the table's own stem: the name its
+    not-rebuilt code carries."""
+    from workrunner_adapters.readiness_rebuild import lanes
+
+    return next((name for name, lane in lanes().items() if lane.table == table), table.removesuffix("_jobs"))
+
+
+def seat_ledger_requests(seat: Any) -> tuple[list[Saved] | None, str]:
+    """Every job the seat's lanes' ledgers hold, as requests to replay (``seat_ledger``); None and why when the
+    ledgers could not be read. Ids and codes only: a row's state and class, never its request."""
+    specs = ledger_specs()
+    try:
+        got = seat("ledger_jobs", {"specs": [[t, t, i, c, sub] for t, i, c, sub, _ in specs]})
+    except Exception as exc:  # noqa: BLE001 - an unreadable ledger is the listing's answer, not the sweep's end
+        return None, f"unreadable:{type(exc).__name__}"
+    if not got.get("ok"):
+        return None, f"unreadable:{str(got.get('error') or '')[:40]}"
+    kinds = {t: of for t, _i, _c, _s, of in specs}
+    out = []
+    for row in got.get("jobs") or []:
+        tag = str(row.get("tag"))
+        of = kinds.get(tag)
+        kind = of(row) if of is not None else None
+        if kind:
+            hand = str(row.get("state") or "") in LEDGER_HAND
+            out.append(Saved(str(row["job"]), kind, "seat_ledger", hand, 0.0, lane=lane_of_table(tag)))
+    return out, "read"
+
+
+#: The order a kind's sources are chosen in: saved answers first, the seat's own record last.
+SOURCES = ("workspace_home", "runner_only", "seat_envelope", "kept_without_envelope", "seat_ledger", "rehearsal")
+
+
 def chosen(saved: list[Saved], kind: str, limit: int) -> list[Saved]:
     """A kind's requests to replay, up to ``limit`` from each source: hand work first, then the newest."""
     out: list[Saved] = []
-    for source in ("workspace_home", "runner_only", "seat_envelope", "kept_without_envelope", "rehearsal"):
+    for source in SOURCES:
         mine = [s for s in saved if s.kind == kind and s.source == source]
         out += sorted(mine, key=lambda s: (not s.hand_work, -s.mtime, s.job_id))[:limit]
     return out
 
 
-__all__ = ["Root", "Saved", "chosen", "enabled_kind_of", "saved_requests", "seat_kept_requests", "state_files"]
+__all__ = ["SOURCES", "Root", "Saved", "chosen", "enabled_kind_of", "lane_of_table", "ledger_specs", "saved_requests",
+           "seat_kept_requests", "seat_ledger_requests", "state_files"]  # fmt: skip
