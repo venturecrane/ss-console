@@ -395,9 +395,7 @@ class RealSeat(
         ``cache`` (a readiness snapshot build's, pull_cache.py) the pull resumes in it, its rows checked first."""
         from jobs.matter import pull  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
 
-        from workrunner_adapters.pull_cache import MintBreaker, MintStopped
-
-        seat = MintBreaker(self._ssh_seat())
+        seat = self._ssh_seat()
         listed = [f for f in seat.list_files(matter_id) if not f.get("deleted")]
         targets = [pull.target(f) for f in listed if ids is None or str(f["id"]) in ids]
         if cache:
@@ -408,10 +406,7 @@ class RealSeat(
             work = Path(cache)
         else:
             work = Path(dest).parent / (".pull" if ids is None else ".pull-delivered")
-        try:
-            return pull.fetch_all(seat, matter_id, targets, work, lambda _line: None)
-        except MintStopped:  # the seat stopped minting links: a transport failure, never a partial matter
-            raise subprocess.TimeoutExpired("mint", 0) from None
+        return pull.fetch_all(seat, matter_id, targets, work, lambda _line: None)
 
     def op_pull_matter(self, matter_id: str, dest: str, cache: str | None = None) -> dict[str, Any]:
         """The matter's files in ``dest``, one copy: each download MOVED from the download folder, which is
