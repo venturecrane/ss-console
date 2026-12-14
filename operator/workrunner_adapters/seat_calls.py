@@ -249,10 +249,17 @@ class RealSeat(
 
     def op_envelope(self, job: str) -> dict[str, Any]:
         data = self._read_file(f"{self.layout['DRAFTING_QUEUE']}/{job}.json")
-        if data is None:  # once run, the copy its job dir keeps (until wiped), as every lane's envelope read
-            data = self._read_file(f"{self.layout['JOBS_RUN']}/drafting-jobs/{job}/envelope.json")
         if data is None:
-            return {"ok": False, "error": "not_queued"}  # proven absent: neither the queue nor the job dir has it
+            return {"ok": False, "error": "not_queued"}  # proven absent: the queue file is not there
+        return {"ok": True, "job": json.loads(data)}
+
+    def op_kept_envelope(self, job: str) -> dict[str, Any]:
+        """A DRY read only (dry_sitting ``DrySeat``, a past request replayed): the copy a drafting job's dir
+        keeps once the seat's daemon claimed it. Never a real sitting's or a finish's read: their envelope is
+        the queue's alone, so a job the seat already drafted is never drafted or filed again (review of #4608)."""
+        data = self._read_file(f"{self.layout['JOBS_RUN']}/drafting-jobs/{job}/envelope.json")
+        if data is None:
+            return {"ok": False, "error": "not_queued"}
         return {"ok": True, "job": json.loads(data)}
 
     def op_matter_attorney(self, matter_id: str, request: str) -> dict[str, Any]:

@@ -77,7 +77,7 @@ def load_state(kind: str, registry: Registry) -> dict[str, Any]:
 def _git(repo: Path, *args: str) -> str | None:
     try:
         argv = ["git", "-C", str(repo), *args]  # fixed git verbs; the repo is this checkout
-        done = subprocess.run(argv, capture_output=True, text=True, timeout=30, check=False)  # noqa: S603
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=30, check=False)  # noqa: S603 - fixed git verbs on this checkout; no shell
     except (OSError, subprocess.TimeoutExpired):
         return None
     out = done.stdout.split()
@@ -117,11 +117,12 @@ def lane_proof(proofs: dict[str, Any] | None, kind: str) -> dict[str, Any]:
     return {"key": key, "state": "absent"}
 
 
-def library_counts(seat: Any, kind: str) -> dict[str, Any]:
-    """The firm's library for a document class, counted by the seat's own read; the files go at once."""
+def library_counts(seat: Any, kind: str, scratch_root: Path | None = None) -> dict[str, Any]:
+    """The firm's library for a document class, counted by the seat's own read; the files go at once. Laid in
+    ``scratch_root`` (the sweep's own out folder), never the system's temp: a kill mid-read leaves them there."""
     if pack_kind(kind) not in seat_job.KIND_OF.values():
         return {"state": "not_applicable"}
-    scratch = Path(tempfile.mkdtemp(prefix="readiness-library-"))
+    scratch = Path(tempfile.mkdtemp(prefix="readiness-library-", dir=scratch_root))
     try:
         (scratch / "base").mkdir()
         (scratch / "examples").mkdir()

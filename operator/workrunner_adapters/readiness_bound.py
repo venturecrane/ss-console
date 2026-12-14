@@ -50,6 +50,8 @@ def write_report(path: Path, report: dict[str, Any]) -> None:
 
 def _child(fn: Callable[..., dict[str, Any]], args: tuple[Any, ...], result: Path) -> None:
     os.setsid()  # its own process group: a kill at its limit reaches everything it started
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, signal.SIG_DFL)  # the sweep's cleanup is the parent's, never a child's
     try:
         got = fn(*args)
     except BaseException as exc:  # noqa: BLE001 - the child's own crash is its result, never lost
@@ -76,6 +78,39 @@ def step_reached(scratch: Path) -> str:
     return best[1] if best else "before_runner"
 
 
+#: The process groups of the replay children running now: killed when the sweep itself is stopped.
+LIVE: set[int] = set()
+
+
+def kill_group(pid: int) -> None:
+    """A replay child's own process group (it called setsid), never the sweep's."""
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        if pid > 1 and pid != os.getpgrp():
+            os.killpg(pid, signal.SIGKILL)
+
+
+def kill_live() -> None:
+    for pid in list(LIVE):
+        kill_group(pid)
+        LIVE.discard(pid)
+
+
+def install_cleanup() -> None:
+    """The sweep stopped from outside (a signal, or its own exit) takes its replay children with it: each runs in
+    its own session, so nothing else would reach them (review of #4608)."""
+    import atexit
+
+    atexit.register(kill_live)
+
+    def on_signal(signum: int, _frame: Any) -> None:
+        kill_live()
+        signal.signal(signum, signal.SIG_DFL)
+        os.kill(os.getpid(), signum)
+
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, on_signal)
+
+
 def bounded(
     fn: Callable[..., dict[str, Any]], args: tuple[Any, ...], scratch: Path, timeout_s: float
 ) -> dict[str, Any]:
@@ -85,14 +120,17 @@ def bounded(
     ctx = multiprocessing.get_context("fork" if sys.platform != "win32" else "spawn")
     proc = ctx.Process(target=_child, args=(fn, args, result), daemon=False)
     proc.start()
-    proc.join(timeout_s + GRACE_S)
-    if proc.is_alive():
-        pid = proc.pid
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            if pid is not None and pid > 1:
-                os.killpg(pid, signal.SIGKILL)  # the child's own group (it called setsid): never ours
-            else:
-                proc.kill()
+    if proc.pid is not None:
+        LIVE.add(proc.pid)
+    try:
+        proc.join(timeout_s + GRACE_S)
+        alive = proc.is_alive()
+        if alive and proc.pid is not None:
+            kill_group(proc.pid)
+    finally:
+        if proc.pid is not None:
+            LIVE.discard(proc.pid)
+    if alive:
         proc.join(10)
         if proc.is_alive():  # killed before its own setsid ran: the child alone, then
             proc.kill()
@@ -103,4 +141,14 @@ def bounded(
     return {"outcome": "crashed", "exception": "ReplayChildExited", "first_frame": f"exit {proc.exitcode}"}
 
 
-__all__ = ["DEFAULT_TIMEOUT_S", "DEFAULT_TOTAL_WALL_S", "bounded", "say", "step_reached", "write_report"]
+__all__ = [
+    "DEFAULT_TIMEOUT_S",
+    "DEFAULT_TOTAL_WALL_S",
+    "LIVE",
+    "bounded",
+    "install_cleanup",
+    "kill_live",
+    "say",
+    "step_reached",
+    "write_report",
+]

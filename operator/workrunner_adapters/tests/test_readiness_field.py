@@ -98,15 +98,48 @@ def test_a_past_requests_lane_reads_are_dry_reads(tmp_path: Path) -> None:
     assert dry.refusals[0] == {"op": "demand_inputs", "error": "inputs_refused:not_waiting"}
 
 
-def test_a_drafting_envelope_is_read_from_its_job_dirs_copy_when_the_queue_file_is_gone(tmp_path: Path) -> None:
+def test_a_real_envelope_read_is_the_queues_alone_and_the_job_dir_copy_is_a_dry_read_only(tmp_path: Path) -> None:
+    """Review of #4608: the copy a drafting job's dir keeps exists only once the seat's daemon claimed the job. A
+    real sitting's or a finish's envelope read is the queue's alone (a claimed job is never drafted or filed
+    again); only the dry sitting, replaying a past request, reads that copy (``kept_envelope``)."""
     from workrunner_adapters.seat_calls import RealSeat
 
     seat = RealSeat.__new__(RealSeat)
     seat.layout = {"DRAFTING_QUEUE": "/q", "JOBS_RUN": "/run"}
+    seat.log = lambda _line: None  # type: ignore[method-assign]
     files = {"/run/drafting-jobs/01JKEPT/envelope.json": b'{"job_id": "01JKEPT", "document_class": "memo"}'}
     seat._read_file = lambda path: files.get(path)  # type: ignore[method-assign]
-    assert seat.op_envelope("01JKEPT") == {"ok": True, "job": {"job_id": "01JKEPT", "document_class": "memo"}}
-    assert seat.op_envelope("01JGONE") == {"ok": False, "error": "not_queued"}
+    assert seat.op_envelope("01JKEPT") == {"ok": False, "error": "not_queued"}  # claimed by the seat: not ours
+    assert seat.op_kept_envelope("01JKEPT") == {"ok": True, "job": {"job_id": "01JKEPT", "document_class": "memo"}}
+    dry = dry_sitting.DrySeat(seat, tmp_path)
+    assert dry("envelope", {"job": "01JKEPT"})["job"]["job_id"] == "01JKEPT"  # the dry sitting's read only
+    assert dry("envelope", {"job": "01JGONE"}) == {"ok": False, "error": "not_queued"}
+
+
+def test_finish_from_refuses_a_replays_manifest_and_a_job_the_seat_no_longer_queues(tmp_path: Path) -> None:
+    """Defense in depth: a readiness replay's manifest is marked and never filed for real; and a finish whose
+    job is not in the drafting queue now (claimed or ended on the seat) files nothing."""
+    import json
+
+    from workrunner_adapters import finish_from
+    from workrunner_adapters.dry_sitting import FINISH
+
+    out = tmp_path / "dry"
+    out.mkdir()
+    (out / "record.json").write_text("{}")
+    manifest = {"lane": "drafting", "job_id": "01JPAST", "matter_id": "m-7", "message_ref": "", "document_class": "memo",
+                "revise_folder_id": "", "filings": [], "record_sha256": finish_from.sha256_of(out / "record.json")}  # fmt: skip
+    (out / FINISH).write_text(json.dumps({**manifest, "replay": True}))
+    assert finish_from.check_outputs("01JPAST", out) == "finish_replay_manifest"
+    (out / FINISH).write_text(json.dumps(manifest))
+    seat_ops: list[str] = []
+
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        seat_ops.append(op)
+        return {"ok": False, "error": "not_queued"}  # the seat claimed it: its queue file is gone
+
+    got = finish_from.finish_document("01JPAST", out=out, home=tmp_path / "home", seat=seat, claims=tmp_path / "none")
+    assert got == "envelope_not_queued" and seat_ops == ["envelope"]  # nothing filed, nothing sent
 
 
 RELAID = "01JRELAIDRELAIDRELAIDRELAI"
@@ -271,3 +304,27 @@ def test_the_report_is_replaced_whole(tmp_path: Path) -> None:
     readiness_bound.write_report(path, {"kinds": {"memo": {}}, "complete": True})
     assert __import__("json").loads(path.read_text()) == {"kinds": {"memo": {}}, "complete": True}
     assert not (tmp_path / ".readiness.json.tmp").exists()
+
+
+def test_a_stopped_sweep_takes_its_replay_children_with_it() -> None:
+    """Each replay child runs in its own session, so an outer kill of the sweep would orphan it: the sweep's
+    own exit or signal kills every live child's group (readiness_bound ``kill_live``)."""
+    from workrunner_adapters import readiness_bound
+
+    child = subprocess.Popen(["sleep", "60"], start_new_session=True)
+    readiness_bound.LIVE.add(child.pid)
+    readiness_bound.kill_live()
+    assert child.wait(timeout=5) != 0 and not readiness_bound.LIVE
+
+
+def test_the_library_count_never_leaves_firm_files_in_the_systems_temp(tmp_path: Path) -> None:
+    from workrunner_adapters import readiness_gates
+
+    seen: list[str] = []
+
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        seen.append(args["base_dir"])
+        return {"ok": True, "base": 1, "examples": 0}
+
+    assert readiness_gates.library_counts(seat, "memo", tmp_path)["state"] == "read"
+    assert Path(seen[0]).is_relative_to(tmp_path) and not Path(seen[0]).exists()

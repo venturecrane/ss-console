@@ -242,11 +242,11 @@ def enabled_kinds(workspaces: Path, firm: str) -> list[str]:
     return [str(k) for k in (ws.get("workrunner") or {}).get("enabled_kinds") or []]
 
 
-def kind_gates(kind: str, seat: Any, common: dict[str, Any], enabled: list[str]) -> dict[str, Any]:
+def kind_gates(kind: str, seat: Any, common: dict[str, Any], enabled: list[str], out: Path) -> dict[str, Any]:
     return {
         "checkout_at_main": common["checkout"]["at_main"],
         "lane_proof": gates.lane_proof(common["proofs"], kind),
-        "firm_files": {"library": gates.library_counts(seat, kind)},
+        "firm_files": {"library": gates.library_counts(seat, kind, out)},
         "model_key_present": common["model_key_present"],
         "lane": gates.lane_state(kind, enabled),
     }
@@ -308,7 +308,7 @@ def run(w: Where, seat: Any, out: Path, *, kinds: list[str] | None = None, limit
         report["kinds"][kind] = {
             **head, **swept,
             "verdict": verdict(load, swept["by_source"], found["seat_listing"] == "read"),
-            "gates": kind_gates(kind, seat, common, enabled),
+            "gates": kind_gates(kind, seat, common, enabled, out),
         }  # fmt: skip
         write_report(path, report)
         say(kind_line(kind, report["kinds"][kind]))
@@ -412,6 +412,9 @@ def real_seat(app: str, checkout: Path, scratch: Path) -> Any:
 
 def main(argv: list[str] | None = None, seat_of: Callable[[str, Path, Path], Any] | None = None) -> int:
     a = build_parser().parse_args(argv)
+    from workrunner_adapters.readiness_bound import install_cleanup
+
+    install_cleanup()  # stopped from outside, the sweep takes its replay children with it
     ws = json.loads(WORKSPACES.read_text(encoding="utf-8"))["workspaces"].get(a.firm) or {}
     out, repo = Path(a.out), Path(a.repo)
     seat = (seat_of or real_seat)(str(ws.get("seat_app") or f"hermes-{a.firm}"), repo, out / "readback")

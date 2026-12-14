@@ -92,7 +92,8 @@ from workrunner_adapters.seat_records import RECORDS_READS, records_argv, send_a
 #: The ops that only read the seat: passed through. Every other op is a write and never sent.
 READ_OPS = frozenset(
     {"envelope", "chron_envelope", "chron_facts", "chron_approved", "chron_approval_file", "client_names",
-     "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha", "matter_attorney", "voice"}
+     "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha", "matter_attorney", "voice",
+     "kept_envelope"}
 ) | NEGOTIATION_READS | DEMAND_READS | RECORDS_READS | ORDER_READS | LITIGATION_READS | KEPT_READS | RECORD_READS  # fmt: skip
 #: The reads of a job this sitting never takes, made as the dry sitting's (``--dry`` on the seat: any job the
 #: lane's ledger holds, whatever its state, read only): a past request replayed is never a waiting one.
@@ -179,6 +180,11 @@ class DrySeat:
             if op in DRY_READS and args.get("files") is None and not args.get("held"):
                 args = {**args, "dry": True}
             got = self.inner(op, args)
+            if op == "envelope" and got.get("error") == "not_queued":
+                # A dry read only: the copy a drafting job's dir keeps once the seat claimed it (a past request
+                # replayed). A real sitting's and a finish's envelope stay the queue's alone (review of #4608).
+                kept = self.inner("kept_envelope", args)
+                got = kept if kept.get("ok") and isinstance(kept.get("job"), dict) else got
             if not got.get("ok") and got.get("error"):
                 # A seat read that refused, by its op and its fixed code (seat_take ``refusal_code``).
                 self.refusals.append({"op": op, "error": str(got["error"])})
@@ -539,6 +545,10 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
             write_finish_manifest(out, job_id, home, dry)
         elif dry.envelope_seen is not None:
             write_document_manifest(out, job_id, dry)
+        if getattr(a, "replay", False) and (out / FINISH).is_file():
+            # A readiness replay of a past request: its manifest is marked, and finish_from refuses it outright.
+            marked = {**json.loads((out / FINISH).read_text(encoding="utf-8")), "replay": True}
+            (out / FINISH).write_text(json.dumps(marked, indent=1, sort_keys=True), encoding="utf-8")
     line = {"ending": ending, "writes": len(dry.writes), "filed": dry.filed, "score": score}
     if dry.litigation_scratch is not None:
         child = line["child_job"] = litigation_line(out, dry)  # the litigation child's own counts

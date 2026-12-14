@@ -120,7 +120,10 @@ discovery_response verdict=stopped found=runner_only=3,workspace_home=12 replaye
 
 A past request is no waiting job, so the dry sitting makes the lanes' reads of it as dry reads (`--dry` on the
 seat: a demand's inputs, a negotiation or records plan, a litigation job's reads), read only. A document
-job whose queue file is gone is read from its job dir's copy. When that copy is gone too, the envelope is
+job whose queue file is gone is read, in the dry sitting only (`kept_envelope`), from its job dir's copy; a
+real sitting's and a finish's envelope stay the queue's alone, so a job the seat already drafted is never
+drafted or filed again, and a replay's manifest is marked so `--finish-from` refuses it. When that copy is
+gone too, the envelope is
 rebuilt from the job's request record on the seat (`drafting_record`, read only) and the request words its
 saved state holds, then laid out again by the sitting's own read-only pulls. A revision cannot be rebuilt
 this way (its delivered-documents block is not in the record), so it ends `envelope_no_revise_block`. A

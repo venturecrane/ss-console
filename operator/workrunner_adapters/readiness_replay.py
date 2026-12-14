@@ -169,6 +169,7 @@ def replay(
     ask, revise, _ref = saved_request(answers.dbs, job_id)
     door = RebuiltEnvelope(seat, job_id, {"job": job_id}, ask, revise)
     args = dry_sitting.build_parser().parse_args(argv)
+    args.replay = True  # its manifest is marked: finish_from never files a replay for real
     line: dict[str, Any] = {}
     try:
         with stub_paths(answers), replay_wall(timeout_s):
