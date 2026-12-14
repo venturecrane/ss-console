@@ -136,10 +136,8 @@ def _plan(monkeypatch: pytest.MonkeyPatch, ctx: _Ctx, made: dict[str, Any], deci
     step made to the two reads (its answer and whether no round one stands behind it)."""
     calls: list[Any] = []
 
-    def decide_sets(
-        c: Any, kind: str, m: Any, index: Any, defaults: Any, answer: Any = None, fresh: bool = False
-    ) -> Any:
-        calls.append({"answer": answer, "fresh": fresh, "defaults": tuple(defaults)})
+    def decide_sets(c: Any, kind: str, m: Any, index: Any, defaults: Any, answer: Any = None) -> Any:
+        calls.append({"answer": answer, "defaults": tuple(defaults)})
         return decided
 
     monkeypatch.setattr(planned.work_order, "read", lambda c, kind, index: Done(made))
@@ -167,7 +165,7 @@ def test_the_lines_are_the_decision_each_with_its_source_and_a_party_with_none_i
         "This covers: 1. SMITH, PAT.",
         "Not covered: ACME EXAMPLE INC, because your request does not ask for them.",
     ]
-    assert calls == [{"answer": None, "fresh": False, "defaults": tuple(propounded.default_sets(False))}]
+    assert calls == [{"answer": None, "defaults": tuple(propounded.default_sets(False))}]
 
 
 def test_the_usual_sets_go_out_and_the_skipped_form_is_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -207,8 +205,7 @@ def test_one_question_with_its_open_cells_kept_then_a_declared_hold(monkeypatch:
     ctx.answered = "Whatever you think is best."
     held, calls = _plan(monkeypatch, ctx, _made(), unsettled)
     assert isinstance(held, NeedHelp) and held.stop_code == planned.STILL_UNCLEAR
-    assert calls == [{"answer": "Whatever you think is best.", "fresh": False,
-                      "defaults": tuple(propounded.default_sets(False))}]  # fmt: skip
+    assert calls == [{"answer": "Whatever you think is best.", "defaults": tuple(propounded.default_sets(False))}]  # fmt: skip
     assert planned.STILL_UNCLEAR in planned.NEEDS_SMD  # the seat ends it needs_smd, the firm is told nothing more
     ctx.answered = "FROGs to Acme too."
     got, _ = _plan(monkeypatch, ctx, _made(), _decided({("p1", RFAS): "named", ("p2", F): "answer"}))

@@ -132,15 +132,14 @@ def _round(sd: Any, reads: Reads, keys: tuple[str, str, str], first: Any, text: 
 
 
 def decide(ctx: Ctx, *, briefs: str, read_a: Any, request: str, parties: list[dict[str, Any]], set_types: Any,
-           defaults: Any, answer: str | None = None, fresh: bool = False, stated: int | None = None) -> Any:  # fmt: skip
+           defaults: Any, answer: str | None = None, stated: int | None = None) -> Any:  # fmt: skip
     """The decision of which sets each party gets (sets_decided ``Decision``), from two reads that must agree.
     ``stated``: the number of parties the request states, checked in round one (sets_decided ``settle``).
 
     Round one (``answer`` None): read A is ``read_a`` (the papers read's table) on brief v5 or later, else the
     text stand-in. With the firm's answer: round one again (every run replays, nothing is paid twice) for its
-    agreed cells, frozen, and its open cells, read from request and answer by two more reads. ``fresh``: no round
-    one stands behind the question (a job of an earlier version that asked it, or a reply's own question): every
-    cell is open."""
+    agreed cells, frozen, and its open cells, read from request and answer by two more reads. A job of an earlier
+    brief that asked the question has no round one behind it: every cell is open."""
     from packs.law_ca.documents import sets_decided as sd  # the kind's decision
 
     reads = Reads(ctx, briefs, parties, set_types, defaults)
@@ -148,7 +147,7 @@ def decide(ctx: Ctx, *, briefs: str, read_a: Any, request: str, parties: list[di
     keys_a = None if first_a is not None else STAND_IN
     if answer is None:
         return _round(sd, reads, (keys_a, B, C), first_a, request, request, defaults, stated=stated)  # type: ignore[arg-type]
-    if fresh or number(briefs) < 5:
+    if number(briefs) < 5:
         frozen, opened = sd.restored(None)
     else:
         one = _round(sd, reads, (keys_a, B, C), first_a, request, request, defaults, stated=stated)  # type: ignore[arg-type]

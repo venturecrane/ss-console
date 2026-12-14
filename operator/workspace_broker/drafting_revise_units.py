@@ -24,9 +24,8 @@ refuses a file whose headings disagree with a hint.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Callable
-
-from records_contract import set_names
 
 from .job_lanes import LANE_REVISE_MAX_UNITS
 
@@ -41,13 +40,19 @@ SET_CLASSES = frozenset({SET_CLASS, "discovery_set"})
 MAX_UNITS = LANE_REVISE_MAX_UNITS["drafting"]
 #: The jobs read back per matter: every delivery of the class a thread can hold.
 MAX_JOBS = 50
+#: A served set's label words -> its type, the runner's ``served.SET_TYPES``. The
+#: short names are the firm's own ("the amended RFA responses", 2026-12-08).
+_NAMES = (
+    (re.compile(r"form\s+interrogator|\bfrogs?\b", re.I), "form_interrogatories"),
+    (re.compile(r"special\s+interrogator|\bsrogs?\b", re.I), "special_interrogatories"),
+    (re.compile(r"production|\brfpd?s?\b", re.I), "requests_for_production"),
+    (re.compile(r"admission|\brfas?\b", re.I), "requests_for_admission"),
+)
 
 
 def set_types_named(text: str) -> set[str]:
-    """Every kind of served set a text names (an email may name several), read by the one grammar of set
-    names (records_contract/set_names.py, installed in the broker's venv by the image). Papers already filed: a bare interrogatories noun ("interrogatory 3") names
-    either interrogatories set when the text names neither by its type (``set_names.filed``)."""
-    return set(set_names.filed(text or ""))
+    """Every kind of served set a text names (an email may name several)."""
+    return {kind for pat, kind in _NAMES if pat.search(text or "")}
 
 
 def set_type_of(name: str, served_rows: list[Any]) -> str:
@@ -55,7 +60,7 @@ def set_type_of(name: str, served_rows: list[Any]) -> str:
     stem = name[:-5] if name.lower().endswith(".docx") else name
     labels = [str(r.get("set") or "") for r in served_rows if isinstance(r, dict) and r.get("document") in (name, stem)]
     for text in [*labels, name]:
-        hits = set_types_named(text)
+        hits = {kind for pat, kind in _NAMES if pat.search(text)}
         if len(hits) == 1:
             return hits.pop()
     return ""
@@ -134,19 +139,12 @@ def exhibit_files(db: Any, delivered: list[dict[str, Any]], job_ids: set[str]) -
     return list(out.values())
 
 
-def filed_kinds(row: dict[str, Any]) -> set[str]:
-    """The kinds of set one delivery filed: each filed file's, from what the job recorded of it
-    (records_contract.set_names ``filed_kind``)."""
+def _filed_kinds(row: dict[str, Any]) -> set[str]:
     try:
         files = (json.loads(row.get("delivery_json") or "{}") or {}).get("files") or []
     except (TypeError, ValueError):
         return set()
-    return {
-        k
-        for f in files
-        if isinstance(f, dict)
-        for k in set_names.filed_kind(str(f.get("name") or ""), str(f.get("role") or set_names.DRAFT_ROLE))
-    }
+    return {k for f in files if isinstance(f, dict) for k in set_types_named(str(f.get("name") or ""))}
 
 
 def every_filed(
@@ -160,7 +158,7 @@ def every_filed(
     prior job, folder and notes are kept. (None, job id) when one cannot be identified."""
 
     def holds(row: dict[str, Any]) -> bool:
-        return kinds is None or bool(filed_kinds(row) & kinds)
+        return kinds is None or bool(_filed_kinds(row) & kinds)
 
     wide, bad = collect(db, delivered, holds)
     if wide is None:
@@ -172,7 +170,6 @@ def every_filed(
 
 __all__ = [
     "EXHIBIT_ROLES",
-    "FORM_ROLE",
     "MAX_JOBS",
     "MAX_UNITS",
     "SET_CLASS",
@@ -180,7 +177,6 @@ __all__ = [
     "collect",
     "every_filed",
     "exhibit_files",
-    "filed_kinds",
     "set_type_of",
     "set_types_named",
 ]
