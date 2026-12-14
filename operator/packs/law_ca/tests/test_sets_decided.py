@@ -1,288 +1,246 @@
-"""Which sets each party gets: the one decision (packs/law_ca/documents/sets_decided.py), with invented parties.
+"""Which sets each party gets: two reads checked by code (packs/law_ca/documents/sets_decided.py), with invented parties.
 
-A set is made only when the planner's declared read and code's own readers agree: the quote in the words, in one
-sentence, naming the set by the one grammar, in no negated clause, for the parties code reads from that set's
-own words. A set is left out only by a refusal both read. Anything else asks the firm once; its answer is
-settled the same way. Every request, name and answer here is invented.
+Each check (a, b, c, d, f) on one read, the agreement of two (e), the tiebreak, the frozen cells of the answer
+round, and the over-ask count on the reviewer's 59 requests and 16 answers (tests/fixtures/sets_phrasings.json):
+code never causes a question on a request a careful reader finds clear. Every request, name and answer is invented.
 """
 
 from __future__ import annotations
 
+import copy
 import importlib
 import inspect
+import json
 import pkgutil
 import types
+from pathlib import Path
 from typing import Any
 
-import pytest
 
-from packs.law_ca.documents import propounded, sets_decided
+from packs.law_ca.documents import propounded, sets_decided as sd
+from packs.law_ca.tests.test_sets_invariant import Read
 from records_contract import set_names
 
 S, A, R, F = propounded.SROGS, propounded.RFAS, propounded.RFPS, propounded.FROGS
-SHORT = {S: "SROG", A: "RFA", R: "RFP", F: "FROG"}
+W3 = propounded.WORD_SETS
 DOE = {"id": "doe", "name_as_printed": "DOE, JANE", "role": {"value": "driver"}}
 ACME = {"id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": {"value": "owner"}}
 JS = {"id": "js", "name_as_printed": "JOHN SMITH", "role": None}
 ST = {"id": "st", "name_as_printed": "SMITH TRUCKING, INC.", "role": None}
+TWO, SMITHS = [DOE, ACME], [JS, ST]
 NOROLE = [{**DOE, "role": None}, {**ACME, "role": None}]
-TWO, ONE, SMITHS = [DOE, ACME], [DOE], [JS, ST]
+CASES = json.loads((Path(__file__).parent / "fixtures" / "sets_phrasings.json").read_text())["cases"]
 
 
-def s(t: str, for_: Any = None, fq: str | None = None, not_for: Any = None, nq: str | None = None) -> dict[str, Any]:
-    return {"set_type": t, "for": for_, "for_quote": fq, "not_for": not_for, "not_for_quote": nq}
+def lines(d: sd.Decision, parties: list[dict[str, Any]]) -> list[list[str]] | str:
+    return [list(x) for x in sd.lines_of(d, parties)] if d.settled else "ASK"
 
 
-def g(quote: str, for_: Any = "all") -> dict[str, Any]:
-    return {"for": for_, "quote": quote}
+def named(parties: list[dict[str, Any]], quote: str, who: list[str], sets: tuple[str, ...], ref: str = "") -> Read:
+    r = Read(parties)
+    i = r.ref(ref or quote, who)
+    for pid in who:
+        for st in sets:
+            r.put(pid, st, "made", "named", quote, i)
+    return r
 
 
-def lines(d: sets_decided.Decision, parties: list[dict[str, Any]]) -> str:
-    """The decision as "SET>party ...", or "ASK" when it is not settled."""
-    if not d.settled:
-        return "ASK"
-    return " ".join(f"{SHORT[st]}>{pid}" for pid, st, _ in sets_decided.lines_of(d, parties))
+def usual(parties: list[dict[str, Any]], quote: str, who: list[str], ref: str = "") -> Read:
+    r = Read(parties)
+    i = r.ref(ref or quote, who)
+    for pid in who:
+        for st in W3:
+            r.put(pid, st, "made", "usual", quote, i)
+    return r
 
 
-def decide(read: dict[str, Any], words: str, parties: list[dict[str, Any]], ready: bool = False) -> str:
-    return lines(sets_decided.decide(read, words, parties, ready), parties)
+def check(read: Read | dict[str, Any], words: Any, parties: list[dict[str, Any]], defaults: Any = W3) -> str:
+    """ "ok", or the letter of the first check the read fails."""
+    got = sd.table(read.read() if isinstance(read, Read) else read, words, parties, tuple(defaults))
+    return "ok" if isinstance(got, sd.Table) else got.check
 
 
-# -- refusals of a Word set (design4611/main_f7.py: each of these got the refused set on main) -------------------
+# -- the over-ask count on the reviewer's phrasings -------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("words", "parties", "read", "want"),
-    [
-        ("Send discovery to Jane Doe, but no RFAs this time.", ONE,
-         {"general": g("Send discovery to Jane Doe"), "sets": [s(A, None, None, "all", "no RFAs this time")]},
-         "SROG>doe RFP>doe"),
-        ("Everything except requests for admission.", ONE,
-         {"general": g("Everything"), "sets": [s(A, None, None, "all", "except requests for admission")]},
-         "SROG>doe RFP>doe"),
-        ("Usual discovery to Acme without the RFPs or RFAs", [ACME],
-         {"general": g("Usual discovery to Acme"),
-          "sets": [s(R, None, None, "all", "without the RFPs or RFAs"), s(A, None, None, "all", "without the RFPs or RFAs")]},
-         "SROG>acme"),
-        ("SROGs and RFPs to Doe, skip the RFAs", ONE,
-         {"sets": [s(S, "all", "SROGs and RFPs to Doe"), s(R, "all", "SROGs and RFPs to Doe"),
-                   s(A, None, None, "all", "skip the RFAs")]},
-         "SROG>doe RFP>doe"),
-        ("Send discovery to Doe. Not sure we need RFAs.", ONE,
-         {"general": g("Send discovery to Doe"), "sets": [s(A, None, None, "all", "Not sure we need RFAs")]}, "ASK"),
-        ("Please send the usual, we already served RFPs.", ONE,
-         {"general": g("Please send the usual"), "sets": [s(R, None, None, "all", "we already served RFPs")]},
-         "SROG>doe RFA>doe"),
-        ("Send SI, RFA, RFP, FI to Smith", [JS],
-         {"sets": [s(x, "all", "Send SI, RFA, RFP, FI to Smith") for x in (S, A, R, F)]},
-         "SROG>js RFA>js RFP>js FROG>js"),
-        ("RFAs to the driver and RFPs to the owner", TWO,
-         {"sets": [s(A, ["DOE, JANE"], "RFAs to the driver"), s(R, ["ACME FREIGHT, LLC"], "RFPs to the owner")]},
-         "RFA>doe RFP>acme"),
-    ],
-)  # fmt: skip
-def test_a_word_set_refused_is_not_made(
-    words: str, parties: list[dict[str, Any]], read: dict[str, Any], want: str
-) -> None:
-    assert decide(read, words, parties) == want
+def _first(case: dict[str, Any]) -> sd.Decision:
+    return sd.settle([case["read"], case["read"]], case["words"], case["parties"], tuple(case["defaults"]))
 
 
-def test_a_refusal_only_one_reader_finds_asks() -> None:
-    """The planner reads a refusal the words do not say, or the words refuse a set the planner wants: asked."""
-    words = "Send discovery to Jane Doe, but no RFAs this time."
+def test_code_never_causes_a_question_on_a_clear_request() -> None:
+    """Honest reads from the key: no question on any clear request (59 requests, 16 answers' requests), the key's
+    lines exactly; the one unclear request (the reviewer's "same as last time") is the one question."""
+    requests = [c for c in CASES if "answer" not in c]
+    assert len(requests) == 59 and len([c for c in CASES if "answer" in c]) == 16
+    asked = [c["id"] for c in requests if c["clear"] and not _first(c).settled]
+    assert asked == [], asked
+    for c in requests:
+        assert lines(_first(c), c["parties"]) == c["key"], c["id"]
+    assert [c["id"] for c in requests if not c["clear"]] == ["e02"]
+
+
+def test_no_clear_answer_holds() -> None:
+    """Every answer to a question that was asked settles to its key: 0 holds. An answer whose request was clear
+    was never asked; one that restates round one settles, and one that would change a settled cell holds."""
+    holds = []
+    for c in (c for c in CASES if "answer" in c):
+        first = _first(c)
+        assert first.settled == c["clear"], c["id"]
+        frozen, opened = sd.restored(sd.stored(first))
+        then = sd.settle([c["answer_read"], c["answer_read"]], (c["words"], c["answer"]), c["parties"],
+                         tuple(c["defaults"]), frozen or first.agreed, opened)  # fmt: skip
+        got = lines(then, c["parties"])
+        if got == "ASK":
+            holds.append(c["id"])
+        assert got == ("ASK" if c["key"] == "HOLD" else c["key"]), c["id"]
+    assert holds == ["A16"]  # its request was clear, so it is never asked; changed anyway, it holds
+    assert all(not c["clear"] for c in CASES if "answer" in c and c["id"] not in ("A1", "A2", "A3", "A4", "A14",
+                                                                                  "A15", "A16"))  # fmt: skip
+
+
+# -- each check ---------------------------------------------------------------------------------------------
+
+
+def test_a_quote_must_be_the_firms_words_after_norm() -> None:
+    r = named(TWO, "Send “RFAs”  to Doe", ["doe"], (A,))
+    assert check(r, 'Send "RFAs" to Doe.', TWO) == "ok"  # curly quotes and spacing are the same words
+    assert check(named(TWO, "Send RFAs to Dough", ["doe"], (A,)), "Send RFAs to Doe.", TWO) == "a"
+    refused = usual([DOE], "Send discovery to Doe", ["doe"])
+    refused.cells[("doe", A)] = {"state": "not_made", "basis": "refused", "quotes": [], "ref": None}
+    assert check(refused, "Send discovery to Doe, but no RFAs.", [DOE]) == "a"  # a refusal with no quote
+
+
+def test_b_a_set_by_name_is_named_and_the_usual_party_is_whole() -> None:
+    assert check(named(TWO, "Send discovery to Doe", ["doe"], (A,)), "Send discovery to Doe.", TWO) == "b"
+    form = usual(TWO, "Send discovery to Doe", ["doe"])
+    form.put("doe", F, "made", "usual", "Send discovery to Doe", 0)
     assert (
-        decide({"general": g("Send discovery to Jane Doe"), "sets": [s(A, "all", "no RFAs this time")]}, words, ONE)
-        == "ASK"
-    )
-    assert decide({"general": g("Send discovery to Jane Doe")}, words, ONE) == "ASK"  # the refusal unaccounted
+        check(form, "Send discovery to Doe.", TWO) == "b"
+    )  # the form is not a usual set when the library is not ready
+    assert check(form, "Send discovery to Doe.", TWO, (*W3, F)) == "ok"
+    gap = usual(TWO, "Send discovery to Doe", ["doe"])
+    gap.cells[("doe", R)] = {"state": "not_made", "basis": "not_asked", "quotes": [], "ref": None}
+    assert check(gap, "Send discovery to Doe.", TWO) == "b"  # a usual party with a default neither made nor closed
+    wrong = usual([DOE], "Send discovery to Doe", ["doe"])
+    wrong.put("doe", A, "not_made", "refused", "no RFPs", None)
+    assert check(wrong, "Send discovery to Doe, no RFPs.", [DOE]) == "b"  # refused by words naming another set
 
 
-# -- the form ------------------------------------------------------------------------------------------------
+def test_c_a_ref_resolves_tells_shared_names_apart_and_a_role_points_at_its_holder() -> None:
+    assert check(named(SMITHS, "Send RFAs to Smith", ["js"], (A,)), "Send RFAs to Smith.", SMITHS) == "c"
+    assert check(named(SMITHS, "Send RFAs to Smith", ["js", "st"], (A,)), "Send RFAs to Smith.", SMITHS) == "ok"
+    told = named(SMITHS, "Send RFAs to Smith", ["js"], (A,))
+    told.put("st", A, "not_made", "refused", "not the company", told.ref("not the company", ["st"]))
+    assert check(told, "Send RFAs to Smith, not the company.", SMITHS) == "ok"
+    assert check(named(TWO, "RFAs to the owner", ["acme"], (A,)), "RFAs to the owner.", TWO) == "ok"
+    assert check(named(TWO, "RFAs to the owner", ["doe"], (A,)), "RFAs to the owner.", TWO) == "c"
+    assert check(named(NOROLE, "RFAs to the owner", ["acme"], (A,)), "RFAs to the owner.", NOROLE) == "c"
+    one = [{**ACME, "role": None}]
+    assert check(named(one, "RFAs to the owner", ["acme"], (A,)), "RFAs to the owner.", one) == "ok"  # one party
+    loose = named(TWO, "RFAs to both", ["doe", "acme"], (A,))
+    loose.cells[("acme", A)]["ref"] = None
+    loose.cells[("acme", A)]["state"] = "not_made"
+    loose.cells[("acme", A)]["basis"] = "not_asked"
+    loose.cells[("acme", A)]["quotes"] = []
+    assert check(loose, "RFAs to both.", TWO) == "c"  # a ref for both, cited by one
+    nowho = named(TWO, "RFAs to Doe", ["doe"], (A,))
+    nowho.cells[("doe", A)]["ref"] = None
+    assert check(nowho, "RFAs to Doe.", TWO) == "c"
 
 
-@pytest.mark.parametrize(
-    ("words", "parties", "read", "want"),
-    [
-        ("FROGs to the owner", TWO, {"sets": [s(F, ["ACME FREIGHT, LLC"], "FROGs to the owner")]}, "FROG>acme"),
-        ("FROGs to the owner; RFAs and RFPs to both defendants.", TWO,
-         {"sets": [s(F, ["Acme Freight"], "FROGs to the owner"), s(A, "all", "RFAs and RFPs to both defendants"),
-                   s(R, "all", "RFAs and RFPs to both defendants")]},
-         "RFA>doe RFP>doe RFA>acme RFP>acme FROG>acme"),
-        ("FROGs to all defendants except Acme.", TWO,
-         {"sets": [s(F, "all", "FROGs to all defendants", ["Acme"], "except Acme")]}, "FROG>doe"),
-        ("RFAs and RFPs to both defendants, no form rogs.", TWO,
-         {"sets": [s(A, "all", "RFAs and RFPs to both defendants"), s(R, "all", "RFAs and RFPs to both defendants"),
-                   s(F, None, None, "all", "no form rogs")]},
-         "RFA>doe RFP>doe RFA>acme RFP>acme"),
-        ("Send discovery to the driver", TWO, {"general": g("Send discovery to the driver", ["DOE, JANE"])},
-         "SROG>doe RFA>doe RFP>doe FROG>doe"),
-        ("Send the usual discovery including FROGs to both defendants.", TWO,
-         {"general": g("the usual discovery"), "sets": [s(F, "all", "including FROGs to both defendants")]},
-         "SROG>doe RFA>doe RFP>doe FROG>doe SROG>acme RFA>acme RFP>acme FROG>acme"),
-        ("Send discovery to Jane Doe. Don't forget the form rogs.", ONE,
-         {"general": g("Send discovery to Jane Doe"), "sets": [s(F, "all", "Don't forget the form rogs")]}, "ASK"),
-        ("SROGs, RFAs and FROGs to the defendants; FROGs only to whoever was driving.", SMITHS,
-         {"sets": [s(S, "all", "SROGs, RFAs and FROGs to the defendants"),
-                   s(A, "all", "SROGs, RFAs and FROGs to the defendants")]}, "ASK"),
-    ],
-)  # fmt: skip
-def test_the_form_is_decided_by_both_readers(
-    words: str, parties: list[dict[str, Any]], read: dict[str, Any], want: str
-) -> None:
-    assert decide(read, words, parties, ready=True) == want
+def test_d_and_f_every_named_party_and_every_set_name_is_accounted_for() -> None:
+    r = named(TWO, "RFAs to Doe", ["doe"], (A,))
+    assert check(r, "RFAs to Doe. Acme was there.", TWO) == "d"
+    r.passing.append({"party": "ACME FREIGHT, LLC", "quote": "Acme was there"})
+    assert check(r, "RFAs to Doe. Acme was there.", TWO) == "ok"
+    assert check(named(TWO, "RFAs to Doe", ["doe"], (A,)), "RFAs to Doe. No FROGs.", TWO) == "f"
+    assert check(named(TWO, "RFAs to Doe", ["doe"], (A,)), "RFAs to Doe and RFIs.", TWO) == "f"
 
 
-def test_a_quote_in_the_wrong_direction_or_for_the_wrong_party_asks() -> None:
-    """probes/p3.py A, B, C: each read on main's per-party form check passed; here each asks."""
-    # A: the refusal's own words declared as asking for the form.
-    a = {"general": g("Send discovery to Jane Doe"), "sets": [s(F, "all", "no form rogs")]}
-    assert decide(a, "Send discovery to Jane Doe, but no form rogs.", ONE, True) == "ASK"
-    # B: parties swapped, the same quote in both lists.
-    b = {"sets": [s(F, ["Acme Freight"], "FROGs to Jane Doe", ["Jane Doe"], "FROGs to Jane Doe")]}
-    assert decide(b, "FROGs to Jane Doe, not to Acme.", TWO, True) == "ASK"
-    # C: "No form rogs." declared as asking for the form.
-    c = {"sets": [s(A, "all", "Send RFAs to Doe"), s(F, "all", "No form rogs")]}
-    assert decide(c, "Send RFAs to Doe. Use the form we used last time. No form rogs.", ONE, True) == "ASK"
-    # Not built from: "for all" declared on words that name one party.
-    assert decide({"sets": [s(F, "all", "FROGs to the owner")]}, "FROGs to the owner", TWO, True) == "ASK"
+def test_a_malformed_or_partial_read_is_read_again_never_the_firm() -> None:
+    good = named(TWO, "RFAs to Doe", ["doe"], (A,)).read()
+    partial = {**good, "cells": good["cells"][1:]}
+    for bad in (None, {}, partial, {**good, "cells": [{**good["cells"][0], "state": "maybe"}, *good["cells"][1:]]}):
+        got = sd.settle([bad, good], "RFAs to Doe.", TWO, W3)
+        assert not got.settled and got.again == (0,) and got.disagreed
+    assert sd.from_cells(partial, "RFAs to Doe.", TWO, W3).again == (0,)
 
 
-def test_a_name_two_parties_share_asks_and_a_full_name_settles() -> None:
-    """probes/p3.py D and L: "Smith" of two Smiths asks; "Smith Trucking" picks the company."""
-    assert (
-        decide({"sets": [s(F, ["Smith"], "Form rogs to Smith only")]}, "Form rogs to Smith only.", SMITHS, True)
-        == "ASK"
-    )
-    read = {"sets": [s(F, ["Smith Trucking"], "FROGs to Smith Trucking only")]}
-    assert decide(read, "FROGs to Smith Trucking only.", SMITHS, True) == "FROG>st"
-    # Not built from: a given name and surname picks the person, though the company shares the surname.
-    assert decide({"sets": [s(A, ["John Smith"], "RFAs to John Smith")]}, "RFAs to John Smith.", SMITHS) == "RFA>js"
+# -- agreement and the tiebreak --------------------------------------------------------------------------------
 
 
-def test_count_and_limit_words_are_not_negation() -> None:
-    """Risk 7: "no more than", "not to exceed", "no limit" state a count or waive a limit; they refuse nothing."""
-    cases = [
-        ("Send no more than 35 RFAs to Doe.", {"sets": [s(A, "all", "Send no more than 35 RFAs to Doe")]}, "RFA>doe"),
-        ("Propound SROGs and RPDs (no more than 35 each) on the defendant",
-         {"sets": [s(S, "all", "Propound SROGs and RPDs"), s(R, "all", "Propound SROGs and RPDs")]}, "SROG>doe RFP>doe"),
-        ("Special interrogatories, not to exceed 50, to Doe.",
-         {"sets": [s(S, "all", "Special interrogatories, not to exceed 50, to Doe")]}, "SROG>doe"),
-        ("RFAs to Doe with no limit on the number.", {"sets": [s(A, "all", "RFAs to Doe with no limit")]}, "RFA>doe"),
-    ]  # fmt: skip
-    for words, read, want in cases:
-        assert decide(read, words, ONE) == want, words
+def test_two_reads_agree_cell_by_cell_and_unsure_never_agrees() -> None:
+    words = "RFAs to Doe."
+    good = named(TWO, "RFAs to Doe", ["doe"], (A,)).read()
+    got = sd.settle([good, copy.deepcopy(good)], words, TWO, W3)
+    assert lines(got, TWO) == [["doe", A, sd.NAMED]] and not got.disagreed
+    unsure = copy.deepcopy(good)
+    unsure["cells"][1]["state"], unsure["cells"][1]["basis"] = "unsure", None
+    both = sd.settle([unsure, copy.deepcopy(unsure)], words, TWO, W3)
+    assert not both.settled and both.open == frozenset({("doe", A)}) and ("doe", S) in both.agreed
 
 
-@pytest.mark.parametrize(
-    ("words", "parties", "read", "want"),
-    [
-        # Risk 3: an unknown compound is never the bare noun.
-        ("Send the P-ROGs to Doe.", ONE, {"sets": [s(S, "all", "Send the P-ROGs to Doe")]}, "ASK"),
-        # Risk 4: the exception read by the refusal reader, the parties only from un-negated words.
-        ("FROGs to Jane Doe, not to Acme.", TWO, {"sets": [s(F, ["Jane Doe"], "FROGs to Jane Doe", ["Acme"], "not to Acme")]},
-         "FROG>doe"),
-        # Risk 5: each set's own words.
-        ("FROGs to John Smith, RFAs to both.", SMITHS,
-         {"sets": [s(F, ["John Smith"], "FROGs to John Smith"), s(A, "all", "RFAs to both")]}, "RFA>js FROG>js RFA>st"),
-        # Risk 6: "already served" is a refusal.
-        ("Send discovery to the defendants. We already served form interrogatories last month.", TWO,
-         {"general": g("Send discovery to the defendants"), "sets": [s(F, None, None, "all", "already served form interrogatories")]},
-         "SROG>doe RFA>doe RFP>doe SROG>acme RFA>acme RFP>acme"),
-        # Risk 8: a party's name is never a set-like word.
-        ("Send discovery to Rogers.", [{"id": "r", "name_as_printed": "ROGERS, DANA", "role": None}],
-         {"general": g("Send discovery to Rogers")}, "SROG>r RFA>r RFP>r FROG>r"),
-        # Risk 9: no set read inside a party's printed name.
-        ("Send RFAs to SI Trucking.", [{"id": "si", "name_as_printed": "SI TRUCKING, INC.", "role": None}],
-         {"sets": [s(A, "all", "Send RFAs to SI Trucking")]}, "RFA>si"),
-        # Risk 11: a role no party is verified to hold asks.
-        ("FROGs to the owner", NOROLE, {"sets": [s(F, ["the owner"], "FROGs to the owner")]}, "ASK"),
-        # Risk 12: a negated set that is the subject of a statement is not a refusal.
-        ("No FROGs were served last time, so include them for Doe.", ONE,
-         {"sets": [s(F, None, None, "all", "No FROGs were served last time")]}, "ASK"),
-        ("No FROGs yet? Please send them to Doe.", ONE, {"sets": [s(F, "all", "No FROGs yet")]}, "ASK"),
-    ],
-)  # fmt: skip
-def test_the_designs_risks(words: str, parties: list[dict[str, Any]], read: dict[str, Any], want: str) -> None:
-    assert decide(read, words, parties, ready=True) == want
+def test_the_tiebreak_settles_only_by_a_whole_table_never_mixed_cells() -> None:
+    words = "RFAs to Doe and RFPs to Acme."
+    ra = named(TWO, "RFAs to Doe", ["doe"], (A,))
+    i = ra.ref("RFPs to Acme", ["acme"])
+    ra.put("acme", R, "made", "named", "RFPs to Acme", i)
+    a = ra.read()
+    b = named(TWO, "RFAs to Doe and RFPs to Acme", ["doe", "acme"], (A, R)).read()  # both sets to both: wrong
+    first = sd.settle([a, b], words, TWO, W3)
+    assert first.disagreed and not first.settled
+    assert lines(sd.settle([a, b, copy.deepcopy(a)], words, TWO, W3), TWO) == [
+        ["doe", A, "named"],
+        ["acme", R, "named"],
+    ]
+    mixed = named(TWO, "RFAs to Doe and RFPs to Acme", ["doe", "acme"], (A,)).read()  # A's RFAs, B's... neither whole
+    assert sd.settle([a, b, mixed], words, TWO, W3).settled is False
+    assert sd.TIEBREAK is True
 
 
-def test_a_request_naming_no_set_gets_the_usual_sets_with_no_read_at_all() -> None:
-    assert decide({}, "Please handle the Doe matter.", ONE) == "SROG>doe RFA>doe RFP>doe"
-    assert decide({}, "Please handle the Doe matter.", ONE, ready=True) == "SROG>doe RFA>doe RFP>doe FROG>doe"
-    # A request that mentions the form is never given or refused it by the usual sets: asked.
-    for words in ("Send discovery to Acme but no form rogs.", "Please get FROGs out to Smith.", "f rogs to the driver"):
-        assert decide({}, words, ONE, ready=True) == "ASK", words
+# -- the answer round -------------------------------------------------------------------------------------------
 
 
-# -- the firm's answer to the one question (design4611/answers.py, corrected) ----------------------------------
-
-Q1 = (
-    "Send discovery to Jane Doe and Acme. Don't forget the form rogs.",
-    {"sets": [s(F, "all", "Don't forget the form rogs")], "general": g("Send discovery to Jane Doe and Acme")},
-)
-Q2 = ("Form rogs to Smith only.", {"sets": [s(F, ["Smith"], "Form rogs to Smith only")]})
-Q3 = (
-    "SROGs, RFAs and FROGs to the defendants; FROGs only to whoever was driving.",
-    {
-        "sets": [
-            s(S, "all", "SROGs, RFAs and FROGs to the defendants"),
-            s(A, "all", "SROGs, RFAs and FROGs to the defendants"),
-        ]
-    },
-)
-WORDS_BOTH = "SROG>doe RFA>doe RFP>doe {d}SROG>acme RFA>acme RFP>acme{a}"
+def test_frozen_cells_never_change_and_an_answer_speaking_to_one_holds() -> None:
+    words, answer = "Send discovery to Smith.", "The individual. And form rogs to the company too."
+    r = Read(SMITHS)
+    for pid in ("js", "st"):
+        for st in W3:
+            r.cells[(pid, st)] = {"state": "unsure", "basis": None, "quotes": ["Send discovery to Smith"], "ref": None}
+    first = sd.settle([r.read(), r.read()], words, SMITHS, W3)
+    frozen, opened = sd.restored(sd.stored(first))
+    assert frozen == {(p, F): sd.OUT_NOT for p in ("js", "st")} and len(opened or ()) == 6
+    ans = usual(SMITHS, "Send discovery to Smith", ["js"], ref="The individual")
+    calm = sd.settle([ans.read(), ans.read()], (words, "The individual."), SMITHS, W3, frozen, opened)
+    assert lines(calm, SMITHS) == [["js", st, sd.ANSWER] for st in W3]
+    ans.put("st", F, "made", "named", "form rogs to the company too", ans.ref("form rogs to the company too", ["st"]))
+    held = sd.settle([ans.read(), ans.read()], (words, answer), SMITHS, W3, frozen, opened)
+    assert not held.settled and "round one settled" in held.gaps[0].why
 
 
-@pytest.mark.parametrize(
-    ("q", "parties", "answer", "said", "want"),
-    [
-        (Q1, TWO, "Yes, send the form rogs too.", {"sets": [s(F, "all", "send the form rogs too")]},
-         WORDS_BOTH.format(d="FROG>doe ", a=" FROG>acme")),
-        (Q1, TWO, "Jane Doe", {"sets": [s(F, ["Jane Doe"], "Jane Doe")]}, WORDS_BOTH.format(d="FROG>doe ", a="")),
-        (Q1, TWO, "Both.", {"sets": [s(F, "all", "Both")]}, WORDS_BOTH.format(d="FROG>doe ", a=" FROG>acme")),
-        (Q1, TWO, "the driver", {}, WORDS_BOTH.format(d="FROG>doe ", a="")),
-        (Q1, TWO, "No FROGs.", {"sets": [s(F, None, None, "all", "No FROGs")]}, WORDS_BOTH.format(d="", a="")),
-        # Risk 1: "only" after the party keeps the Word sets.
-        (Q1, TWO, "FROGs to Acme only.", {"sets": [s(F, ["Acme"], "FROGs to Acme only")]},
-         WORDS_BOTH.format(d="", a=" FROG>acme")),
-        # Risk 2: says nothing usable about sets or parties.
-        (Q1, TWO, "Whatever you think is best.", {}, "ASK"),
-        (Q1, TWO, "Don't skip them.", {"sets": [s(F, "all", "Don't skip them")]}, "ASK"),
-        # Risk 10 (a known limit): a party named only to leave it out settles nothing.
-        (Q1, TWO, "Not for Acme.", {"sets": [s(F, ["Jane Doe"], "Not for Acme", ["Acme"], "Not for Acme")]}, "ASK"),
-        (Q2, SMITHS, "John Smith", {"sets": [s(F, ["John Smith"], "John Smith")]}, "FROG>js"),
-        (Q2, SMITHS, "Smith", {"sets": [s(F, ["Smith"], "Smith")]}, "ASK"),
-        (Q2, SMITHS, "The trucking company.", {}, "FROG>st"),
-        (Q2, SMITHS, "Both of them.", {}, "FROG>js FROG>st"),
-        (Q2, SMITHS, "FROGs to John Smith, RFAs to both.",
-         {"sets": [s(F, ["John Smith"], "FROGs to John Smith"), s(A, "all", "RFAs to both")]}, "RFA>js FROG>js RFA>st"),
-        (Q3, SMITHS, "Just the RFAs and the FROGs, to John Smith only. No SROGs.",
-         {"answer_mode": "replaces", "sets": [s(A, ["John Smith"], "Just the RFAs and the FROGs, to John Smith only"),
-                                               s(F, ["John Smith"], "Just the RFAs and the FROGs, to John Smith only"),
-                                               s(S, None, None, "all", "No SROGs")]}, "RFA>js FROG>js"),
-        # The planner declares the answer replaces, code finds no "just"/"only" before the list: asked no more, held.
-        (Q3, SMITHS, "RFAs and FROGs to John Smith.",
-         {"answer_mode": "replaces", "sets": [s(A, ["John Smith"], "RFAs and FROGs to John Smith"),
-                                               s(F, ["John Smith"], "RFAs and FROGs to John Smith")]}, "ASK"),
-        (Q3, SMITHS, "FROGs to John Smith.", {"sets": [s(F, ["John Smith"], "FROGs to John Smith")]},
-         "SROG>js RFA>js FROG>js SROG>st RFA>st"),
-    ],
-)  # fmt: skip
-def test_answers(
-    q: tuple[str, dict[str, Any]], parties: list[dict[str, Any]], answer: str, said: dict[str, Any], want: str
-) -> None:
-    request, read = q
-    assert lines(sets_decided.decide(read, request, parties, True), parties) == "ASK"  # the question was asked
-    one = {"sets": [*read.get("sets", []), *said.get("sets", [])], "general": read.get("general"),
-           "answer_mode": said.get("answer_mode")}  # fmt: skip
-    assert lines(sets_decided.settle_answer(one, request, answer, parties, True), parties) == want
+def test_a_v6_job_waiting_on_its_answer_has_every_cell_open() -> None:
+    assert sd.restored(None) == ({}, None) and sd.restored({}) == ({}, None)
+    words, answer = "Send discovery to Smith.", "John."
+    ans = usual(SMITHS, "Send discovery to Smith", ["js"], ref="John").read()
+    got = sd.settle([ans, ans], (words, answer), SMITHS, W3, {}, None)
+    assert lines(got, SMITHS) == [["js", st, sd.ANSWER] for st in W3]
 
 
-def test_an_answer_that_changes_who_gets_a_settled_set_with_no_only_holds() -> None:
-    request, read = Q1
-    one = {**read, "sets": [*read["sets"], s(F, "all", "FROGs too"), s(A, ["Acme"], "RFAs to Acme alone")]}
-    got = sets_decided.settle_answer(one, request, "FROGs too, and RFAs to Acme alone.", TWO, True)
-    assert lines(got, TWO) == "ASK"
+def test_from_cells_checks_once_and_needs_no_agreement() -> None:
+    good = usual(TWO, "Send discovery to Doe", ["doe"]).read()
+    got = sd.from_cells(good, "Send discovery to Doe.", TWO, W3)
+    assert lines(got, TWO) == [["doe", st, sd.GENERAL] for st in W3]
+    assert not sd.from_cells(good, "Send discovery to Doe. RFAs to Acme.", TWO, W3).settled  # check f
+
+
+def test_the_meaning_readers_are_gone() -> None:
+    gone = ("_ALL_WORD", "_GENERAL", "_REPLACES", "_NOTHING_ELSE", "_APPOSITIVE_BEFORE", "_APPOSITIVE_AFTER",
+            "_ONLY_AFTER", "REFUSALS_SETTLE", "Words", "_reach", "named_in", "_segment", "refused", "_list_end",
+            "_limits", "_asked_for", "_excepted", "_left_out", "_general_asks", "_usual", "_entries",
+            "_every_party_decided", "decide", "_split", "resolved", "_replaces", "_changed", "settle_answer",
+            "_merged", "_party_only", "negated")  # fmt: skip
+    assert [g for g in gone if hasattr(sd, g)] == []
+    assert not any(v is importlib.import_module("records_contract.set_clauses") for v in vars(sd).values())
 
 
 # -- one home ------------------------------------------------------------------------------------------------
