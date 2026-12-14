@@ -74,6 +74,8 @@ class CaseDoorway(FolderDoorway):
         self.tools = tools
         #: ``model_route`` (chron_doorway.py): None, agent sessions; a replay (chron_replay.py) sets direct calls.
         self.route: dict[str, Any] | None = None
+        #: Pictures this folder could not render (``page_unrenderable``): the job names each page in its notes.
+        self.unrenderable = 0
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
         if target == "model_route" and self.route is not None:
@@ -91,7 +93,12 @@ class CaseDoorway(FolderDoorway):
             return chron_pages.made(lambda: chron_pages.cut_pages(records, cuts, file, pages, self.tools))
         if target == "page_image":
             page = query.get("page")
-            return chron_pages.made(lambda: chron_pages.page_image(records, cuts, file, page, self.tools))
+            try:
+                return chron_pages.made(lambda: chron_pages.page_image(records, cuts, file, page, self.tools))
+            except chron_records.ReadRefused as exc:
+                if chron_records.UNRENDERABLE in str(exc):
+                    self.unrenderable += 1  # counted, so a replay that lost its sources says so (readiness_sweep)
+                raise
         if target == "delivered_unchanged":
             return super().read(target, query)  # the rehearsal's own answer (rehearse_job.FolderDoorway)
         if target not in self.folders:

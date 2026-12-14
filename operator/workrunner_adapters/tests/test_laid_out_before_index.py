@@ -10,11 +10,12 @@ now says where each file is while it is still there. Every name and file here is
 from __future__ import annotations
 
 import json
+from collections import Counter
 from pathlib import Path
 
 import pytest
 
-from workrunner_adapters import case_folder, chron_pages, chron_records
+from workrunner_adapters import case_folder, chron_pages, chron_records, readiness_quick, readiness_sweep
 from workrunner_adapters.chron_records import ToolFailed
 from workrunner_adapters.tests.chron_fakes import FakeTools, fake_eml, fake_pdf
 
@@ -82,3 +83,26 @@ def test_without_the_kept_index_a_pulled_file_is_still_unrenderable(tmp_path: Pa
     case_folder.laid_out_before(case, records)
     with pytest.raises(chron_pages.ReadRefused, match="page_unrenderable"):
         _every_page(records, SourceTools(), tmp_path / "cuts")
+
+
+def test_a_picture_the_replay_cannot_make_is_counted_and_names_the_replay_never_a_changed_step(
+    tmp_path: Path,
+) -> None:
+    """The class, not the lookup: pages a replay cannot render change what a step is shown, so a stale answer
+    after them is the replay's own input and says so; it is never read as a step that changed."""
+    case = _pulled_case(tmp_path)
+    (case / "records" / chron_records.INDEX).unlink()  # the sources lost, as the bare-name lookup lost them
+    records = tmp_path / "replay" / "records"
+    case_folder.laid_out_before(case, records)
+    door = case_folder.CaseDoorway(
+        matter="m1", folders={"records": records}, filed=tmp_path / "filed", state_dir=tmp_path / "state",
+        tools=SourceTools(),
+    )  # fmt: skip
+    with pytest.raises(chron_pages.ReadRefused, match="page_unrenderable"):
+        door.read("page_image", {"matter": "m1", "file": "a7", "page": 1})
+    assert door.unrenderable == 1
+    line = {"ending": "help_attempts_exhausted", "served": {"saved_answer_stale:sort": 1}, "pages_unrenderable": 4}
+    got = readiness_sweep.outcome(line, tmp_path)
+    assert got == {"outcome": "not_replayable", "code": "replay_pages_unrenderable:sort"}
+    assert readiness_quick.changed_since_saved(Counter({got["code"]: 1})) == ""  # never a changed step
+    assert readiness_sweep.outcome({**line, "pages_unrenderable": 0}, tmp_path)["code"] == "saved_answer_stale:sort"
