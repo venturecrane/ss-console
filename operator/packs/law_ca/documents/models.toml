@@ -32,3 +32,8 @@ repropose = "claude-opus-5-5"
 "sets:answer:b" = "claude-sonnet-5-5"
 "sets:answer:c" = "claude-opus-5-5"
 "dismissal:b" = "claude-sonnet-5-5"
+# A reply in the thread of filed sets, read twice blind (documents/reply_read.py): the second read on B's model
+# (sets:b), the first and the tiebreak on Opus; a read run again for bad shape runs on its own read's model.
+"reply:a" = "claude-opus-5-5"
+"reply:b" = "claude-sonnet-5-5"
+"reply:c" = "claude-opus-5-5"

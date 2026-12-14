@@ -168,7 +168,9 @@ def _set_never_filed(text: str, prior_rows: list[dict[str, Any]], names: list[st
     said = {m.set_type for m in set_names.mentions(text, names)}
     if all(r.get("document_class") == REPLY_READ_CLASS for r in filed_rows):
         return bool(said - filed)
-    asked = {m.set_type for st in _SENTENCE.findall(text) if not _CHANGE.search(st) for m in set_names.mentions(st, names)}
+    asked = {
+        m.set_type for st in _SENTENCE.findall(text) if not _CHANGE.search(st) for m in set_names.mentions(st, names)
+    }
     return bool(asked - filed) and not said & filed and not set_names.items(text, names)
 
 
