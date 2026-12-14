@@ -8,7 +8,7 @@
 The runner, the law pack's kind and the agent program (worker_cli.py) run as on the firm's workspace; the
 firm's system is a folder. ``listing`` is --index or every file under --src (records_rehearsal.listing);
 ``file_text`` is a file's text (doc_pages.file_text: a PDF's layer, a page with none as the seat's page store
-holds it, --page-store a saved copy of that store read only; a saved email's head and body; a .txt file as it
+holds it, --page-store a saved copy of that store read only, then the workspace store; a saved email's head and body; a .txt file as it
 is); ``matter_parties`` is --parties, the matter's party records as
 ``{"parties": [{"name", "side": "client"|"other", "roles": [...]}]}``.
 Nothing is sent, filed or asked: the kind declares no effect.
@@ -41,7 +41,7 @@ from workrunner.core.runtime import Runtime
 from workrunner.ports.errors import NotSupported
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
-from workrunner_adapters import doc_pages
+from workrunner_adapters import doc_pages, order_pages
 from workrunner_adapters.records_rehearsal import listing
 from workrunner_adapters.worker_cli import CliWorker
 
@@ -75,9 +75,20 @@ class OrderDoorway:
         if target == "file_text":
             path = Path(self.rows[str(query.get("file"))]["path"])
             tools = doc_pages.default_tools()
-            return {"path": str(doc_pages.file_text(path, self.out / "text", tools, self.store))}
+            return doc_pages.file_answer(doc_pages.file_text(path, self.out / "text", tools, self.store))
         if target == "matter_parties":
             return self.records
+        if target == order_pages.TARGET:
+            return order_pages.serve(query, [(fid, Path(r["path"])) for fid, r in self.rows.items()])
+        if target == "cut_pages":
+            # The planner's page read: its pages cut by listing id (packs/law_ca/work_order/page_read.py).
+            pieces = [(Path(self.rows[str(p["file"])]["path"]), [int(n) for n in p["pages"]]) for p in query["pieces"]]
+            return {"path": str(doc_pages.cut(pieces, self.out / "cuts", doc_pages.default_tools()))}
+        if target == order_pages.KEEP:
+            # The readings kept in the workspace's store under the matter, as a real job keeps them.
+            files = {fid: Path(r["path"]) for fid, r in self.rows.items()}
+            return order_pages.keep(query, files, self.matter, None,
+                                    lambda path: doc_pages.forget(path, self.out / "text"))  # fmt: skip
         raise KeyError(f"no read {target!r}")
 
     def perform(self, idem_key: str, verb: str, target: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -166,6 +177,20 @@ def _drive(runner: Runner, st: store.Store, job_id: int, deadline: float) -> Non
     raise TimeoutError("the job did not end in time")
 
 
+#: The order's design-D records the report counts: the Doe defendants, papers cut for room and dropped as
+#: copies, email hits and unread emails, roles dropped, pages left unread.
+COUNTED = ("does", "not_opened", "aliases", "email_hits", "emails_unread", "roles_dropped", "unread_pages")
+
+
+def _count(value: Any) -> int:
+    """A count from a list, a dict or a number; 0 for anything else."""
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, int):
+        return value
+    return len(value) if isinstance(value, (list, dict)) else 0
+
+
 def report(conn: Any, job_id: int, started: float, key: dict[str, Any] | None, base: Path) -> dict[str, Any]:
     """The run as codes and counts only."""
     row = store.job(conn, job_id)
@@ -186,6 +211,8 @@ def report(conn: Any, job_id: int, started: float, key: dict[str, Any] | None, b
             "ending": made["ending"], "lines": len(made["lines"]), "parties": len(made["parties"]),
             "excluded": sorted(e["reason"] for e in made["excluded"]), "opened": made["opened"],
             "reply_lines": len(made["reply_lines"]),
+            # Design D's counts, where the order carries them (codes and counts only, never a name).
+            **{k: _count(made.get(k)) for k in COUNTED if k in made},
         },
         "usage_micros": spend.spend_of(conn, job_id),
         "wall_s": round(time.monotonic() - started, 1),
@@ -197,12 +224,15 @@ def report(conn: Any, job_id: int, started: float, key: dict[str, Any] | None, b
 
 
 def _store(args: argparse.Namespace) -> Any:
-    """A saved copy of the seat's page store (--page-store), read only; None: the seat's own, if this is one."""
-    if not getattr(args, "page_store", None):
-        return None
-    from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
+    """A saved copy of the seat's page store (--page-store), read only, then the workspace's own store, as a
+    real job reads them (order_pages ``chained``); None with neither: the seat's own, if this is one."""
+    saved = None
+    if getattr(args, "page_store", None):
+        from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
 
-    return page_store.PageStore(args.page_store, lane="drafting", read_only=True, log=lambda _m: None)
+        saved = page_store.PageStore(args.page_store, lane="drafting", read_only=True, log=lambda _m: None)
+    got = order_pages.chained(saved)
+    return got if got.on else None
 
 
 def run(args: argparse.Namespace, pack_kinds: Path) -> dict[str, Any]:
