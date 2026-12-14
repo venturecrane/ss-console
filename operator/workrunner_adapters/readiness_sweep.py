@@ -11,8 +11,8 @@ workspaces.json), or the ``--kinds`` given:
 1. THE REQUESTS, found by the sweep itself, read only (readiness_finder.py), each under its source:
    ``workspace_home`` (a seat job the work runner sat here, with its saved answers: ``--home``, and miss
    cases' job copies under ``--cases``), ``runner_only`` (a runner job no seat job is behind: a rehearsal, a
-   hand-driven run) and ``seat_envelope`` (a job the seat still keeps, listed by the seat's own read, with no
-   home here). A request that needed hand work comes first: a saved miss case, a job whose last sitting
+   hand-driven run), ``seat_envelope`` (a job the seat still keeps, listed by the seat's own read, with no
+   home here) and ``seat_ledger`` (every other job the seat ran, from its lanes' ledgers: ids and codes only). A request that needed hand work comes first: a saved miss case, a job whose last sitting
    (``--logs``, ``WORKRUNNER_END``) ended any way but delivered or still going, or a runner job left waiting
    on help. ``--limit`` per kind and source (default 10), so a kind with a hand-work request always replays at
    least one, and the sweep can fail.
@@ -35,8 +35,9 @@ workspaces.json), or the ``--kinds`` given:
 
 The answer: one line per kind on stdout and ``<out>/readiness.json``, codes, counts and job ids only. A kind's
 verdict comes from its replays with saved answers (``workspace_home``, ``runner_only``), else from the seat's
-envelopes; with none of either it is ``never_requested`` when the seat was read and holds none, or
-``no_saved_requests`` when the seat could not be read: the gap is stated, never hidden. Exit 0 only when every
+envelopes and ledger rows; with none of either it is ``never_requested`` when the seat's ledgers were read and
+hold none, or ``no_saved_requests`` when they could not be read: the gap is stated, never hidden. Every seat
+call a replay makes is timed (``seat_ops`` in its row, readiness_bound ``Timed``). Exit 0 only when every
 swept kind's verdict is ``reached_filing``.
 """
 
@@ -56,8 +57,22 @@ from typing import Any
 from workrunner.core.registry import Registry
 from workrunner_adapters import readiness_gates as gates
 from workrunner_adapters import readiness_replay, seat_job
-from workrunner_adapters.readiness_bound import DEFAULT_TIMEOUT_S, DEFAULT_TOTAL_WALL_S, bounded, say, write_report
-from workrunner_adapters.readiness_finder import Root, Saved, chosen, saved_requests, seat_kept_requests
+from workrunner_adapters.readiness_bound import (
+    DEFAULT_TIMEOUT_S,
+    DEFAULT_TOTAL_WALL_S,
+    bounded,
+    say,
+    seat_ops,
+    write_report,
+)
+from workrunner_adapters.readiness_finder import (
+    Root,
+    Saved,
+    chosen,
+    saved_requests,
+    seat_kept_requests,
+    seat_ledger_requests,
+)
 
 OPERATOR = Path(__file__).resolve().parents[1]
 WORKSPACES = OPERATOR / "ops-machine" / "workspaces.json"
@@ -110,6 +125,8 @@ def outcome(line: dict[str, Any], home: Path) -> dict[str, Any]:
     if crashes:
         return {"outcome": "crashed", **crashes[0]}
     why = {"seat_read": seat_read(line)} if seat_read(line) else {}
+    if isinstance(line.get("base"), dict):  # a stop on the firm's base: the facts that say which base failed
+        why["base"] = f"saved:{line['base'].get('saved')} today:{line['base'].get('today')}"
     if ending.startswith(NOT_REPLAYABLE):
         return {"outcome": "not_replayable", "code": code, **why}
     return {"outcome": "stopped", "code": code, **why}
@@ -127,15 +144,32 @@ def scratch_lane_data(home_root: Path, out: Path) -> Path:
     return dest
 
 
+#: What a replay's line carries into its row beside its outcome: how it was laid out and its envelope found.
+CARRIED = ("relaid", "envelope", "library")
+
+
 def replay_one(s: Saved, where: Path, seat: Any, timeout_s: float, lane_data: Path) -> dict[str, Any]:
     if s.source in ("runner_only", "rehearsal") and s.db is not None and s.runner_job is not None:
         line = readiness_replay.replay_runner(s.db, s.runner_job, where, timeout_s=timeout_s, seat=seat,
                                               lane_data=lane_data)  # fmt: skip
-        extra = {k: line[k] for k in ("relaid", "envelope") if k in line}
-        return outcome(line, where) | {"served": line.get("served", {}), **extra}
-    line = readiness_replay.replay(s.home, s.job_id, where, seat, timeout_s=timeout_s, cap_usd=450.0,
-                                   lane_data=lane_data)  # fmt: skip
-    return outcome(line, where / "home" / s.job_id) | {"served": line.get("served", {})}
+        home = where
+    elif s.source == "seat_ledger" and s.lane not in rebuilt_lanes():
+        # The lane's ledger keeps neither the request's words nor what its first step reads: named, never run.
+        line, home = {"ending": f"envelope_not_rebuilt:{s.lane}"}, where
+    else:
+        line = readiness_replay.replay(s.home, s.job_id, where, seat, timeout_s=timeout_s, cap_usd=450.0,
+                                       lane_data=lane_data, lane=s.lane or "drafting")  # fmt: skip
+        home = where / "home" / s.job_id
+    extra = {k: line[k] for k in CARRIED if k in line}
+    return outcome(line, home) | {"served": line.get("served", {}), "seat_ops": seat_ops(where), **extra}
+
+
+def rebuilt_lanes() -> set[str]:
+    """The lanes whose envelope a replay rebuilds from the seat's record (readiness_rebuild ``lanes``); a seat
+    ledger row of any other lane needs its saved request words, which only a workspace home holds."""
+    from workrunner_adapters.readiness_rebuild import lanes
+
+    return {name for name, lane in lanes().items() if lane.words_on_seat}
 
 
 def sweep_kind(
@@ -180,7 +214,8 @@ def sweep_kind(
             c["replayed"] += 1
             c[got["outcome"]] += 1
         if got["outcome"] in ("stopped", "not_replayable"):
-            stops[f"{got['code']} ({got['seat_read']})" if got.get("seat_read") else got["code"]] += 1
+            said = got.get("seat_read") or got.get("base")
+            stops[f"{got['code']} ({said})" if said else got["code"]] += 1
         if got["outcome"] == "crashed":
             crashes[f"{got['exception']} at {got['first_frame']}"] += 1
         if got["outcome"] == "reached_saved_cursor":
@@ -208,7 +243,7 @@ def verdict(load: dict[str, Any], by_source: dict[str, dict[str, int]], seat_rea
     if saved.get("replayed"):
         return _worst(saved)
     envelopes: Counter[str] = Counter()
-    for source in ("seat_envelope", "kept_without_envelope"):
+    for source in ("seat_envelope", "kept_without_envelope", "seat_ledger"):
         envelopes.update(by_source.get(source) or {})
     if envelopes.get("replayed"):
         return _worst(envelopes)
@@ -256,16 +291,21 @@ def all_requests(w: Where, seat: Any, out: Path) -> tuple[list[Saved], dict[str,
     """The workspace's saved requests and the seat's kept jobs that have no home here; what was found, in counts."""
     saved, census = saved_requests(w.roots or [Root(str(w.home), w.home)], w.cases, w.logs, skip=out)
     kept, listing = seat_kept_requests(seat, getattr(seat, "layout", None))
+    ledger, ledger_read = seat_ledger_requests(seat)
     homes = {s.job_id for s in saved if s.source == "workspace_home"}
     extra = [s for s in kept or [] if s.job_id not in homes]
+    known = homes | {s.job_id for s in extra}
+    rows = [s for s in ledger or [] if s.job_id not in known]  # a job found nearer its saved answers is not twice
     found = {
         "roots": census["roots"],
         "seat_listing": listing,
         "seat_kept": len(kept or []),
         "seat_kept_without_envelope": sum(1 for s in kept or [] if s.source == "kept_without_envelope"),
+        "seat_ledger": ledger_read,
+        "seat_ledger_jobs": dict(Counter(s.kind for s in ledger or [])),
         "runner_jobs_of_no_switched_on_kind": census["runner_jobs_of_no_switched_on_kind"],
     }
-    return saved + extra, found
+    return saved + extra + rows, found
 
 
 def run(w: Where, seat: Any, out: Path, *, kinds: list[str] | None = None, limit: int = 10,
@@ -307,7 +347,8 @@ def run(w: Where, seat: Any, out: Path, *, kinds: list[str] | None = None, limit
         swept = sweep_kind(kind, picks, out, seat, timeout_s, lane_data, deadline, keep)
         report["kinds"][kind] = {
             **head, **swept,
-            "verdict": verdict(load, swept["by_source"], found["seat_listing"] == "read"),
+            # never_requested rests on the seat's own record of every job it ran: its ledgers, read.
+            "verdict": verdict(load, swept["by_source"], found["seat_ledger"] == "read"),
             "gates": kind_gates(kind, seat, common, enabled, out),
         }  # fmt: skip
         write_report(path, report)
@@ -323,7 +364,8 @@ def summary(report: dict[str, Any]) -> list[str]:
     f = report["found"]
     lines = [f"READINESS {report['firm']} checkout_at_main={report['checkout']['at_main']} "
              f"seat_listing={f['seat_listing']} seat_kept={f['seat_kept']} "
-             f"kept_without_envelope={f.get('seat_kept_without_envelope', 0)}"]  # fmt: skip
+             f"kept_without_envelope={f.get('seat_kept_without_envelope', 0)} seat_ledger={f.get('seat_ledger', '-')} "
+             f"ledger_jobs={','.join(f'{k}={n}' for k, n in sorted((f.get('seat_ledger_jobs') or {}).items())) or '-'}"]  # fmt: skip
     for label, r in (f.get("roots") or {}).items():
         jobs = ",".join(f"{k}={n}" for k, n in sorted(r["runner_jobs_by_kind"].items())) or "-"
         lines.append(f"ROOT {label}{' (rehearsals)' if r['rehearsal'] else ''} state_files={r['state_files']} "

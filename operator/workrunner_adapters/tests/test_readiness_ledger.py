@@ -1,0 +1,277 @@
+"""The readiness sweep's second round (2026-12-13 field run, 0 of 23 reaching filing), each cause on invented fixtures.
+
+* The finder read only the seat's queue files and job dirs, which the seat wipes: a kind the seat ran by its own
+  route (no workspace home) read ``never_requested``. Every job is now found from the seat's ledgers
+  (``ledger_jobs``), one rule for every lane.
+* A revision's ``revise`` block was not rebuilt (``envelope_no_revise_block``): it is now, as the broker's route
+  builds it for one filed draft, from the ledger's record of the job it revises.
+* A delivered home keeps no inputs (seat_home ``keep_as_delivered``): a cleaned demand or records home is laid
+  out again through its seat job, its envelope rebuilt from the ledger row and the saved request.
+* The chronology's drain fell at the replay's start (``continue:start_0``): the wall now puts it at the limit.
+* Where a replay's time went was not measured (``replay_timeout:before_runner``): every seat call is timed, and a
+  cut replay names the call it was in.
+* A chronology stopped on its base (``base_not_short_form``) did not say which base: the saved home's and
+  today's library base are each reported, and a home that kept no base is given today's.
+
+Every name, matter and request here is invented; a planted name never reaches a line the sweep prints or writes.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from workrunner_adapters import readiness_bound, readiness_entries, readiness_finder, readiness_rebuild
+from workrunner_adapters import readiness_replay, readiness_sweep, seat_job, sitting
+from workrunner_adapters.readiness_finder import Saved
+from workrunner_adapters.tests.test_readiness_sweep import PLANTED, WorkspaceSeat, _where
+
+BRIEF = "01JBRIEFLEDGERONLYBRIEFLED"
+RECORDS = "01JRECORDSLEDGERONLYRECORD"
+REVISION = "01JREVISIONREVISIONREVISIO"
+PRIOR = "01JPRIORPRIORPRIORPRIORPRI"
+WORDS = f"please draft the mediation brief for {PLANTED}"
+
+
+class LedgerSeat(WorkspaceSeat):
+    """The fake seat whose ledgers hold a mediation brief its own route ran (failed, no home here, no queue file)
+    and a records request; its drafting record keeps the request's words, as the broker's does."""
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "ledger_jobs":
+            return {"ok": True, "jobs": [
+                {"tag": "drafting_jobs", "job": BRIEF, "state": "failed", "document_class": "mediation_brief", "revise": False},
+                {"tag": "records_jobs", "job": RECORDS, "state": "delivered", "document_class": "", "revise": False},
+            ]}  # fmt: skip
+        if op == "drafting_record" and args.get("job") == BRIEF:
+            return {"ok": True, "job_id": BRIEF, "matter_id": "m-7", "matter_number": "M-7",
+                    "document_class": "mediation_brief", "requester": "a@firm.example", "request_ref": "<b@mail>",
+                    "file_to_matter_id": None, "state": "failed", "request_words": WORDS, "revise_of": ""}  # fmt: skip
+        return super().__call__(op, args)
+
+
+def test_a_kind_the_seat_ran_by_its_own_route_is_found_from_its_ledger_and_replayed(tmp_path: Path) -> None:
+    seat = LedgerSeat()
+    report = readiness_sweep.run(_where(tmp_path), seat, tmp_path / "out", kinds=["mediation_brief", "depo_outline"])
+    assert report["found"]["seat_ledger"] == "read"
+    assert report["found"]["seat_ledger_jobs"] == {"mediation_brief": 1, seat_job.RECORDS: 1}
+    brief = report["kinds"]["mediation_brief"]
+    assert brief["requests_found"]["seat_ledger"] == 1 and brief["hand_work_known"] == 1  # a failed row: hand work
+    (row,) = [r for r in brief["replays"] if r["job"] == BRIEF]
+    assert row["source"] == "seat_ledger" and row["envelope"] == "from_record"  # rebuilt from its row and words
+    assert row["outcome"] != "not_replayable" and brief["verdict"] != "never_requested"
+    assert row["seat_ops"]["envelope"]["calls"] >= 1  # every seat call timed
+    assert report["kinds"]["depo_outline"]["verdict"] == "never_requested"  # the ledgers were read and hold none
+    written = (tmp_path / "out" / "readiness.json").read_text()
+    assert PLANTED not in written and "please draft" not in written  # the request's words never leave the replay
+
+
+def test_a_ledger_row_of_a_lane_that_keeps_no_words_is_named_never_run(tmp_path: Path) -> None:
+    s = Saved(RECORDS, seat_job.RECORDS, "seat_ledger", False, 0.0, lane="records")
+    got = readiness_sweep.replay_one(s, tmp_path / "r", LedgerSeat(), 60, tmp_path / "none")
+    assert got["outcome"] == "not_replayable" and got["code"] == "envelope_not_rebuilt:records"
+
+
+def test_the_ledger_listing_reads_every_lane_named_by_its_broker_ledger() -> None:
+    asked: list[Any] = []
+
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        asked.append(args["specs"])
+        return {"ok": True, "jobs": [{"tag": "litigation_jobs", "job": "01JL", "state": "delivered", "document_class": "",
+                                      "revise": False},
+                                     {"tag": "drafting_jobs", "job": "01JV", "state": "held", "document_class": "memo",
+                                      "revise": True}]}  # fmt: skip
+
+    got, how = readiness_finder.seat_ledger_requests(seat)
+    assert how == "read" and got is not None
+    assert {(s.job_id, s.kind, s.hand_work) for s in got} == {("01JL", seat_job.LITIGATION, False),
+                                                              ("01JV", "revise_memo", True)}  # fmt: skip
+    tables = {spec[0] for spec in asked[0]}
+    assert len(tables) == 6 and all(t.endswith("_jobs") for t in tables)  # each as its broker ledger names it
+    assert {s.lane for s in got} == {"litigation", "drafting"}  # the rebuild lane, else the table's stem
+
+
+class ReviseSeat:
+    """A seat whose drafting record names the job a revision revises, and that job's delivered parts."""
+
+    def __init__(self, klass: str = "memo", state: str = "delivered", drafts: int = 1) -> None:
+        self.klass, self.state, self.drafts = klass, state, drafts
+        self.ops: list[str] = []
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        self.ops.append(op)
+        if op == "envelope":
+            return {"ok": False, "error": "not_queued"}
+        if op == "drafting_record":
+            return {"ok": True, "job_id": REVISION, "matter_id": "m-7", "matter_number": "M-7",
+                    "document_class": self.klass, "requester": "a@firm.example", "request_ref": "<r@mail>",
+                    "file_to_matter_id": None, "request_words": "shorten it", "revise_of": PRIOR}  # fmt: skip
+        if op == "revise_parts":
+            files = [{"role": "draft", "name": f"Draft {n}.docx", "size": 10 + n} for n in range(self.drafts)]
+            proven = [{"file_id": f"f{n}", "size": 10 + n, "sha256": "c" * 64} for n in range(self.drafts)]
+            return {"ok": True, "state": self.state, "document_class": self.klass, "folder_id": "fold-9",
+                    "files": files, "proven": proven}  # fmt: skip
+        return {"ok": False, "error": "no_such_op"}
+
+
+def test_a_revision_is_rebuilt_with_the_block_the_brokers_route_builds() -> None:
+    door = readiness_rebuild.RebuiltEnvelope(ReviseSeat(), REVISION, {"job": REVISION}, "", revise=False)
+    got = door("envelope", {"job": REVISION})
+    assert door.rebuilt == "from_record" and got["ok"]
+    env = got["job"]
+    assert env["revise"]["prior_job_id"] == PRIOR and env["revise"]["folder_id"] == "fold-9"
+    assert [f["file_id"] for f in env["revise"]["files"]] == ["f0"]
+    assert env["request_text"] == "shorten it" and env["document_class"] == "memo" and env["job_id"] == REVISION
+
+
+@pytest.mark.parametrize(
+    ("seat", "code"),
+    [
+        (ReviseSeat(klass="discovery_set"), "revise_set_not_rebuilt"),
+        (ReviseSeat(state="failed"), "revise_prior_not_delivered"),
+        (ReviseSeat(drafts=2), "revise_not_one_draft"),
+    ],
+)
+def test_a_revision_the_route_would_not_build_as_one_draft_is_named(seat: ReviseSeat, code: str) -> None:
+    door = readiness_rebuild.RebuiltEnvelope(seat, REVISION, {"job": REVISION}, "", revise=True)
+    assert door("envelope", {"job": REVISION}) == {"ok": False, "error": code}
+    assert door.rebuilt == code  # never a revision run as a fresh draft
+
+
+def test_the_job_dirs_copy_is_used_before_any_rebuild() -> None:
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "kept_envelope":
+            return {"ok": True, "job": {"job_id": REVISION, "document_class": "memo"}}
+        return {"ok": False, "error": "not_queued"}
+
+    door = readiness_rebuild.RebuiltEnvelope(seat, REVISION, {"job": REVISION}, "", revise=False)
+    assert door("envelope", {"job": REVISION})["job"]["job_id"] == REVISION and door.rebuilt == "kept_copy"
+
+
+MATTER = "0a1b2c3d-0000-4000-8000-000000000007"
+
+
+def test_a_cleaned_demand_home_gets_its_envelope_rebuilt_from_its_ledger_row() -> None:
+    asked: list[dict[str, Any]] = []
+
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "ledger_row":
+            asked.append(args)
+            return {"ok": True, "job_id": "01JDEM", "matter_id": MATTER, "matter_number": "2024-0007",
+                    "file_to_matter_id": None, "requester": "A@Firm.example", "request_ref": "<req1@mail.example>"}  # fmt: skip
+        return {"ok": False, "error": "not_queued"}
+
+    lane = readiness_rebuild.lanes()["demand"]
+    door = readiness_rebuild.RebuiltEnvelope(seat, "01JDEM", {"job": "01JDEM"}, "a demand please", revise=False,
+                                             lane="demand", wants=["demand"])  # fmt: skip
+    got = door(lane.op, {"job": "01JDEM"})
+    assert door.rebuilt == "from_record", door.rebuilt
+    assert got["job"]["matter"] == {"id": MATTER, "number": "2024-0007"} and got["job"]["deliverables"] == ["demand"]
+    assert got["job"]["requested_by"] == "a@firm.example" and got["job"]["kind"] == "demand"
+    assert asked[0]["table"] == "demand_jobs" and "request_text" not in asked[0]["cols"]
+
+
+def test_a_cleaned_home_is_relaid_only_for_a_lane_that_rebuilds_it() -> None:
+    assert readiness_replay._relay_lane(seat_job.DEMAND) == "demand"
+    assert readiness_replay._relay_lane(seat_job.RECORDS) == "records"
+    assert readiness_replay._relay_lane("discovery_responses") == "drafting"
+    assert readiness_replay._relay_lane(seat_job.CHRONOLOGY) is None  # its ledger keeps no clients: named, not run
+
+
+def test_the_replay_wall_puts_the_chronologys_drain_and_the_drafting_deadline_at_the_limit() -> None:
+    before = sitting.PAUSE_BEFORE_S
+    with readiness_replay.replay_wall(600):
+        now = time.monotonic()
+        assert abs(sitting.pause_time(None) - (now + 600)) < 5  # not at once (``continue:start_0``)
+        assert abs(seat_job.STARTED + seat_job.WALL_S - seat_job.DELIVER_MARGIN_S - (now + 600)) < 5
+    assert sitting.PAUSE_BEFORE_S == before
+
+
+def test_every_seat_call_is_timed_and_a_cut_replay_names_the_call_it_was_in(tmp_path: Path) -> None:
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        return {"ok": op != "rules", "error": "not_found"}
+
+    timed = readiness_bound.Timed(seat, tmp_path)
+    timed("envelope", {})
+    timed("rules", {})
+    ops = readiness_bound.seat_ops(tmp_path)
+    assert ops["envelope"]["calls"] == 1 and ops["rules"]["calls"] == 1
+    assert "end rules" in (tmp_path / readiness_bound.SEAT_OPS).read_text() and "not_found" in (
+        tmp_path / readiness_bound.SEAT_OPS).read_text()  # fmt: skip
+    with (tmp_path / readiness_bound.SEAT_OPS).open("a") as log:
+        log.write("start pull_matter\n")  # a call that never returned
+    assert readiness_bound.in_flight(tmp_path) == "pull_matter"
+    assert readiness_bound.step_reached(tmp_path) == "before_runner:pull_matter"
+    assert readiness_bound.seat_ops(tmp_path)["pull_matter"]["open"] == 1
+
+
+def test_a_replay_cut_inside_a_seat_read_names_that_read(tmp_path: Path) -> None:
+    def hangs(where: Path) -> dict[str, Any]:
+        def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+            if op == "pull_matter":
+                time.sleep(60)
+            return {"ok": True}
+
+        timed = readiness_bound.Timed(seat, where)
+        timed("envelope", {})
+        timed("pull_matter", {})
+        return {"outcome": "reached_filing"}
+
+    got = readiness_bound.bounded(hangs, (tmp_path / "r",), tmp_path / "r", timeout_s=0.5)
+    assert got["code"] == "replay_timeout:before_runner:pull_matter"
+    assert got["seat_ops"]["pull_matter"]["open"] == 1 and got["seat_ops"]["envelope"]["calls"] == 1
+
+
+def _short_form() -> bytes:
+    from packs.law_ca.tests import chron_support as cs
+
+    return cs.SHORT_FORM_BASE
+
+
+def test_the_base_facts_say_which_base_failed(tmp_path: Path) -> None:
+    assert readiness_entries.base_facts(None) == "present=no,docx=0,picks=no"
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert readiness_entries.base_facts(empty) == "present=yes,docx=0,picks=no"
+    good = tmp_path / "good"
+    good.mkdir()
+    (good / f"{PLANTED} base.docx").write_bytes(_short_form())
+    (good / "broken.docx").write_bytes(b"not a zip")
+    facts = readiness_entries.base_facts(good)
+    assert facts == "present=yes,docx=2,picks=yes" and PLANTED not in facts
+
+
+def test_a_home_that_kept_no_base_gets_todays_library_never_an_empty_one(tmp_path: Path) -> None:
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        assert op == "library" and args["kind"] == "medical_chronology"
+        (Path(args["base_dir"]) / "base.docx").write_bytes(_short_form())
+        return {"ok": True, "base": 1, "examples": 0}
+
+    root, scratch = tmp_path / "home" / "inputs", tmp_path / "scratch"
+    root.mkdir(parents=True)
+    assert readiness_entries.base_dir_of(root) is None
+    assert readiness_entries.todays_library(seat, seat_job.CHRONOLOGY, scratch) == "today"
+    folders = readiness_entries._library(root, scratch)
+    assert folders["firm_base"] == scratch / "firm_base" and readiness_entries.base_facts(folders["firm_base"]) == (
+        "present=yes,docx=1,picks=yes")  # fmt: skip
+    assert readiness_entries.todays_library(None, seat_job.CHRONOLOGY, scratch) == "no_library"
+
+
+def test_a_stop_on_the_base_carries_its_facts_into_the_kinds_stops(tmp_path: Path) -> None:
+    line = {"ending": "help_base_not_short_form", "base": {"saved": "present=no,docx=0,picks=no",
+                                                           "today": "present=yes,docx=1,picks=yes"}}  # fmt: skip
+    got = readiness_sweep.outcome(line, tmp_path)
+    assert got["outcome"] == "stopped" and got["base"] == (
+        "saved:present=no,docx=0,picks=no today:present=yes,docx=1,picks=yes")  # fmt: skip
+
+
+def test_the_report_never_carries_the_rebuilt_envelope(tmp_path: Path) -> None:
+    """A replay's row keeps how its envelope was found, never the envelope."""
+    s = Saved(BRIEF, "mediation_brief", "seat_ledger", True, 0.0, lane="drafting")
+    got = readiness_sweep.replay_one(s, tmp_path / "r", LedgerSeat(), 120, tmp_path / "none")
+    assert got["envelope"] == "from_record"
+    assert PLANTED not in json.dumps(got) and "please draft" not in json.dumps(got)

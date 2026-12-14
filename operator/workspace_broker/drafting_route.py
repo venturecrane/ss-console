@@ -312,11 +312,17 @@ def route(
             "revised in place; nothing was queued",
             "prior_unidentified",
         )
+    return one_draft_block(str(prior["id"]), str(prior["folder_id"]), files)
+
+
+def one_draft_block(prior_id: str, folder_id: str, files: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The runner's ``revise`` block of a delivery whose files hold exactly one filed draft, else None (a fresh
+    draft). Read by ``route`` and by the readiness sweep's rebuild of a revision (readiness_replay)."""
     if sum(1 for f in files if f.get("role") == "draft") != 1:
         # This runner edits ONE filed draft (revise/run.py). Several drafts in one
         # delivery of a set class are revised whole by _route_set, above.
         return None
-    return {"prior_job_id": prior["id"], "folder_id": prior["folder_id"], "files": files}
+    return {"prior_job_id": prior_id, "folder_id": folder_id, "files": files}
 
 
 def _whole_set(

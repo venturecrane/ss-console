@@ -57,6 +57,11 @@ class WorkspaceSeat(FakeSeat):
             jobs = [{"tag": "0", "job": j, "from": "job_dir", "document_class": k} for j, (k, _m) in JOBS.items()]
             jobs.append({"tag": "0", "job": MEMO, "from": "queue", "document_class": "memo"})
             return {"ok": True, "jobs": [*jobs, {"tag": "99", "job": "01JSTRANGER", "document_class": "memo"}]}
+        if op == "ledger_jobs":  # the seat's ledgers: the same jobs, each found once (nearer its saved answers)
+            rows = [{"tag": "drafting_jobs", "job": j, "state": "delivered", "document_class": k, "revise": False}
+                    for j, (k, _m) in JOBS.items()]  # fmt: skip
+            return {"ok": True, "jobs": [*rows, {"tag": "drafting_jobs", "job": MEMO, "state": "submitted",
+                                                 "document_class": "memo", "revise": False}]}  # fmt: skip
         if op == "envelope" and args["job"] not in (*JOBS, MEMO):
             return {"ok": False, "error": "not_queued"}
         if op == "envelope":
@@ -182,11 +187,26 @@ def test_a_kind_nobody_ever_asked_for_says_so(swept: tuple[dict[str, Any], Path]
     assert not readiness_sweep.passed(swept[0])
 
 
-def test_a_seat_that_cannot_be_listed_leaves_the_gap_unknown_not_never(tmp_path: Path) -> None:
+class NoLedgerSeat(WorkspaceSeat):
+    """A seat whose ledgers cannot be read (an audit db that holds none of the lanes' tables)."""
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "ledger_jobs":
+            return {"ok": False, "error": "no_ledger"}
+        return super().__call__(op, args)
+
+
+def test_a_seat_whose_ledgers_cannot_be_read_leaves_the_gap_unknown_not_never(tmp_path: Path) -> None:
+    """never_requested rests on the seat's own record of every job it ran, its ledgers: unread, the gap is unknown,
+    however the queue listing went."""
     w = _where(tmp_path)
-    report = readiness_sweep.run(w, WorkspaceSeat(layout=False), tmp_path / "out", kinds=["depo_outline"])
+    report = readiness_sweep.run(w, NoLedgerSeat(layout=False), tmp_path / "out", kinds=["depo_outline"])
     assert report["found"]["seat_listing"] == "no_layout"
+    assert report["found"]["seat_ledger"] == "unreadable:no_ledger"
     assert report["kinds"]["depo_outline"]["verdict"] == "no_saved_requests"
+    listed = readiness_sweep.run(w, NoLedgerSeat(), tmp_path / "out2", kinds=["depo_outline"])
+    assert listed["found"]["seat_listing"] == "read"
+    assert listed["kinds"]["depo_outline"]["verdict"] == "no_saved_requests"
 
 
 def test_a_runner_kind_is_mapped_to_its_seat_class_in_one_place() -> None:

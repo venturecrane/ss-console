@@ -9,6 +9,11 @@ python on the seat, reading files, writing nothing.
 
 The readiness sweep (readiness_sweep.py) builds the specs from the seat's layout and reads each kind from the
 answer, so the sweep finds the replayable requests itself.
+
+The queue and job dirs are wiped once a job is delivered; the seat's own record of every job it ran is its
+lanes' ledgers in the audit db. ``ledger_jobs`` lists them (ids and codes only), so a kind the seat ran by its
+own route, with no workspace home, is found all the same; ``ledger_row`` reads one job's row and
+``revise_parts`` a delivered drafting job's revise-block parts, both for a replay on the workspace alone.
 """
 
 from __future__ import annotations
@@ -56,68 +61,184 @@ print("@@SEAT@@" + json.dumps({"ok": True, "jobs": out}))
 """
 
 
-#: A drafting job's request record (the broker's ``drafting_jobs`` row in the audit db): the fields an envelope
-#: names, never the request's words (those are the workspace's own saved request). By job id; else by the
-#: request's reference and class; else the newest of the matter's number and class.
-RECORD_SCRIPT = r"""
+#: A lane job's row in the seat's audit db (the broker's ``<lane>_jobs`` ledger, read only), by job id; else by
+#: the request's reference (and class, where the table has one); else the newest of the matter's number (and
+#: class). ``cols``: the columns asked for, each returned only where the table has it. ``submitted``: a drafting
+#: job's submitted audit type, whose row names the job a revision revises (``revise_of``). The answer reaches the
+#: replay on the workspace and nothing else: never a log line or the sweep's report.
+ROW_SCRIPT = r"""
 import json, sqlite3, sys
-paths, job, ref, number, klass = json.loads(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
-cols = "id, matter_id, matter_number, file_to_matter_id, document_class, requester, request_ref, state"
+q = json.loads(sys.argv[1])
+got = None
+for path in q["paths"]:
+    try:
+        conn = sqlite3.connect("file:" + path + "?mode=ro", uri=True)
+        have = [r[1] for r in conn.execute("PRAGMA table_info(" + q["table"] + ")")]
+        if not have:
+            continue
+        cols = [c for c in q["cols"] if c in have]
+        sel = "SELECT " + ", ".join([q["id"]] + cols) + " FROM " + q["table"]
+        by_class = " AND document_class = ?" if q.get("klass") and "document_class" in have else ""
+        kargs = (q["klass"],) if by_class else ()
+        order = " ORDER BY created_at DESC" if "created_at" in have else ""
+        row = None
+        if q.get("job"):
+            row = conn.execute(sel + " WHERE " + q["id"] + " = ?", (q["job"],)).fetchone()
+        else:
+            if q.get("ref") and "request_ref" in have:
+                row = conn.execute(sel + " WHERE request_ref = ?" + by_class + order, (q["ref"],) + kargs).fetchone()
+            if row is None and q.get("number") and "matter_number" in have:
+                row = conn.execute(sel + " WHERE matter_number = ?" + by_class + order,
+                                   (q["number"],) + kargs).fetchone()
+    except sqlite3.Error:
+        continue
+    if row is None:
+        continue
+    got = dict(zip(["job_id"] + cols, row))
+    if q.get("submitted"):
+        try:
+            m = conn.execute("SELECT json_extract(metadata,'$.revise_of') FROM audit_log WHERE action_type = ? "
+                             "AND json_extract(metadata,'$.job_id') = ? ORDER BY rowid DESC LIMIT 1",
+                             (q["submitted"], got["job_id"])).fetchone()
+        except sqlite3.Error:
+            m = None
+        got["revise_of"] = str((m[0] if m else "") or "")
+    break
+print("@@SEAT@@" + json.dumps({"ok": True, **got} if got else {"ok": False, "error": "no_record"}))
+"""
+
+#: Every job each lane's ledger holds (``specs``: a tag, its ``<lane>_jobs`` table, its id column, its class
+#: column or "", and for drafting the submitted audit type that marks a revision): the job id, its state, its
+#: class and whether it revises. Ids and codes only, never a request, a matter or a name. A seat whose audit db
+#: holds none of the tables answers ``no_ledger``.
+LEDGER_SCRIPT = r"""
+import json, sqlite3, sys
+paths, specs = json.loads(sys.argv[1]), json.loads(sys.argv[2])
+out, read, seen = [], False, set()
 for path in paths:
     try:
         conn = sqlite3.connect("file:" + path + "?mode=ro", uri=True)
-        if job:
-            row = conn.execute("SELECT " + cols + " FROM drafting_jobs WHERE id = ?", (job,)).fetchone()
-        elif ref:
-            row = conn.execute("SELECT " + cols + " FROM drafting_jobs WHERE request_ref = ? AND document_class = ? "
-                               "ORDER BY created_at DESC", (ref, klass)).fetchone()
-        else:
-            row = conn.execute("SELECT " + cols + " FROM drafting_jobs WHERE matter_number = ? AND document_class = ? "
-                               "ORDER BY created_at DESC", (number, klass)).fetchone()
     except sqlite3.Error:
         continue
-    if row:
-        keys = ["job_id", "matter_id", "matter_number", "file_to_matter_id", "document_class", "requester",
-                "request_ref", "state"]
-        print("@@SEAT@@" + json.dumps({"ok": True, **dict(zip(keys, row))}))
-        break
-else:
-    print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_record"}))
+    for tag, table, idc, klass, submitted in specs:
+        try:
+            rows = conn.execute("SELECT " + idc + ", state" + (", " + klass if klass else "") + " FROM " + table).fetchall()
+        except sqlite3.Error:
+            continue
+        read = True
+        revising = set()
+        if submitted:
+            try:
+                revising = {r[0] for r in conn.execute(
+                    "SELECT json_extract(metadata,'$.job_id') FROM audit_log WHERE action_type = ? "
+                    "AND json_extract(metadata,'$.mode') = 'revise'", (submitted,))}
+            except sqlite3.Error:
+                pass
+        for r in rows:
+            if (tag, r[0]) in seen:
+                continue
+            seen.add((tag, r[0]))
+            out.append({"tag": tag, "job": str(r[0]), "state": str(r[1] or ""),
+                        "document_class": str(r[2] or "") if klass else "", "revise": r[0] in revising})
+print("@@SEAT@@" + json.dumps({"ok": True, "jobs": out} if read else {"ok": False, "error": "no_ledger"}))
 """
-RECORD_READS = frozenset({"drafting_record"})
+
+#: The parts of a revision's ``revise`` block a delivered drafting job's row keeps: its state, class and folder,
+#: its delivery report's files and their newest read-back by id (``proven``, drafting_ledger ``PROVEN_SQL``). The
+#: workspace pairs them (drafting_ledger ``pair_proven``) as the broker's own route does.
+REVISE_SCRIPT = r"""
+import json, sqlite3, sys
+q = json.loads(sys.argv[1])
+got = None
+for path in q["paths"]:
+    try:
+        conn = sqlite3.connect("file:" + path + "?mode=ro", uri=True)
+        row = conn.execute("SELECT state, document_class, folder_id, delivery_json FROM " + q["table"]
+                           + " WHERE id = ?", (q["job"],)).fetchone()
+        if row is None:
+            continue
+        proof = conn.execute(q["proven_sql"], (q["job"],)).fetchone()
+    except sqlite3.Error:
+        continue
+    try:
+        files = (json.loads(row[3] or "{}") or {}).get("files") or []
+        proven = (json.loads(proof[0]) or {}).get("files") if proof else None
+    except ValueError:
+        files, proven = [], None
+    got = {"state": str(row[0] or ""), "document_class": str(row[1] or ""), "folder_id": str(row[2] or ""),
+           "files": files, "proven": proven}
+    break
+print("@@SEAT@@" + json.dumps({"ok": True, **got} if got else {"ok": False, "error": "no_record"}))
+"""
+RECORD_READS = frozenset({"drafting_record", "ledger_row", "ledger_jobs", "revise_parts"})
+#: A state or a class as a ledger names one: anything else is dropped from the listing, never shown.
+CODE = re.compile(r"^[a-z0-9_:.-]{0,60}$")
+#: What a drafting job's record answers: the fields an envelope names, and the request's words (``request_words``,
+#: the broker's own copy, drafting_new_ask ``record``), which stay in the replay's memory on the workspace.
+DRAFTING_COLS = ("matter_id", "matter_number", "file_to_matter_id", "document_class", "requester", "request_ref",
+                 "state", "request_words")  # fmt: skip
 
 
 class KeptOps:
-    """Mixed into RealSeat: uses its ``_root`` and ``_payload``."""
+    """Mixed into RealSeat: uses its ``_root``, ``_payload`` and ``layout``."""
+
+    def _audit_paths(self) -> list[str]:
+        layout: dict[str, str] = self.layout  # type: ignore[attr-defined]
+        return [layout[k] for k in ("AUDIT_DB", "AUDIT_VOLUME_DB") if layout.get(k)]
+
+    def _script(self, script: str, *args: str, what: str) -> dict[str, Any]:
+        got = self._payload(self._root(["python3", "-I", "-c", script, *args]).stdout)  # type: ignore[attr-defined]
+        if got.get("error") == "no_payload":
+            raise SeatUnreachable(f"no {what} from the seat")
+        return got
 
     def op_kept_jobs(self, specs: list[list[str]]) -> dict[str, Any]:
-        got = self._payload(self._root(["python3", "-I", "-c", KEPT_SCRIPT, json.dumps(specs)]).stdout)  # type: ignore[attr-defined]
-        if got.get("error") == "no_payload":
-            raise SeatUnreachable("no listing from the seat")
+        got = self._script(KEPT_SCRIPT, json.dumps(specs), what="listing")
         jobs = [j for j in got.get("jobs") or [] if isinstance(j, dict) and JOB_ID.match(str(j.get("job") or ""))]
         return {"ok": bool(got.get("ok")), "jobs": jobs}
+
+    def op_ledger_jobs(self, specs: list[list[str]]) -> dict[str, Any]:
+        """Every job each lane's ledger holds: see ``LEDGER_SCRIPT``. Ids and codes only."""
+        got = self._script(LEDGER_SCRIPT, json.dumps(self._audit_paths()), json.dumps(specs), what="ledger")
+        if not got.get("ok"):
+            return {"ok": False, "error": str(got.get("error") or "no_ledger")}
+        jobs = [
+            {"tag": str(j.get("tag")), "job": str(j["job"]), "state": str(j.get("state") or ""),
+             "document_class": str(j.get("document_class") or ""), "revise": bool(j.get("revise"))}
+            for j in got.get("jobs") or []
+            if isinstance(j, dict) and JOB_ID.match(str(j.get("job") or ""))
+            and CODE.match(str(j.get("state") or "")) and CODE.match(str(j.get("document_class") or ""))
+        ]  # fmt: skip
+        return {"ok": True, "jobs": jobs}
+
+    def op_ledger_row(
+        self, table: str, id_col: str, cols: list[str], job: str = "", request_ref: str = "",
+        matter_number: str = "", document_class: str = "", submitted: str = "",
+    ) -> dict[str, Any]:  # fmt: skip
+        """A lane job's ledger row (read only): see ``ROW_SCRIPT``."""
+        q = {"paths": self._audit_paths(), "table": table, "id": id_col, "cols": list(cols), "job": job,
+             "ref": request_ref, "number": matter_number, "klass": document_class, "submitted": submitted}  # fmt: skip
+        return self._script(ROW_SCRIPT, json.dumps(q), what="ledger row")
 
     def op_drafting_record(
         self, job: str = "", request_ref: str = "", matter_number: str = "", document_class: str = ""
     ) -> dict[str, Any]:
-        """A drafting job's request record from the seat's audit db (read only): see ``RECORD_SCRIPT``."""
-        layout: dict[str, str] = self.layout  # type: ignore[attr-defined]
-        paths = [layout[k] for k in ("AUDIT_DB", "AUDIT_VOLUME_DB") if layout.get(k)]
-        argv = [
-            "python3",
-            "-I",
-            "-c",
-            RECORD_SCRIPT,
-            json.dumps(paths),
-            job,
-            request_ref,
-            matter_number,
-            document_class,
-        ]
-        got = self._payload(self._root(argv).stdout)  # type: ignore[attr-defined]
-        if got.get("error") == "no_payload":
-            raise SeatUnreachable("no drafting record from the seat")
-        return got
+        """A drafting job's request record from the seat's audit db (read only), the job a revision revises with it."""
+        from workspace_broker.drafting_ledger import DraftingLedger
+        from workspace_broker.drafting_verbs import AUDIT_TYPES
+
+        return self.op_ledger_row(
+            DraftingLedger.JOBS, DraftingLedger.ID, list(DRAFTING_COLS), job=job, request_ref=request_ref,
+            matter_number=matter_number, document_class=document_class, submitted=AUDIT_TYPES["submitted"],
+        )  # fmt: skip
+
+    def op_revise_parts(self, job: str) -> dict[str, Any]:
+        """A delivered drafting job's revise-block parts (read only): see ``REVISE_SCRIPT``."""
+        from workspace_broker.drafting_ledger import PROVEN_SQL, DraftingLedger
+
+        q = {"paths": self._audit_paths(), "table": DraftingLedger.JOBS, "job": job, "proven_sql": PROVEN_SQL}
+        return self._script(REVISE_SCRIPT, json.dumps(q), what="revise parts")
 
 
-__all__ = ["JOB_ID", "KEPT_READS", "KEPT_SCRIPT", "RECORD_READS", "RECORD_SCRIPT", "KeptOps"]
+__all__ = ["JOB_ID", "KEPT_READS", "KEPT_SCRIPT", "LEDGER_SCRIPT", "RECORD_READS", "REVISE_SCRIPT", "ROW_SCRIPT",
+           "KeptOps"]  # fmt: skip

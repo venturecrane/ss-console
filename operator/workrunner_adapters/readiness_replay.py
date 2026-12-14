@@ -19,6 +19,11 @@ records request's listing), filing into the replay's scratch, and the stub held 
 answers. A home lacking what its kind's first step needs ends ``missing_input:<what>``; a kind with no entry
 (the planner) ``no_runner_entry:<kind>``; never guessed.
 
+A JOB WHOSE ENVELOPE THE SEAT NO LONGER KEEPS (a delivered one: the seat wipes its queue file and job dir) is
+replayed through its envelope rebuilt from its ledger row (readiness_rebuild.py); a home whose folders were
+cleaned (seat_home ``keep_as_delivered``) is laid out again through its seat job (``relay``), and one that kept
+no base is given today's library. Every seat call is timed (readiness_bound ``Timed``).
+
 A SAVED RUN THAT WAS NOT OVER (waiting on help, running, queued) holds answers only up to its
 cursor: either kind of replay is judged by whether today's code reaches that step again (``saved_cursor``),
 with the old job's state beside it (``old_state``).
@@ -32,24 +37,32 @@ import shutil
 import time
 import traceback
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workrunner_adapters.readiness_bound import Timed
+from workrunner_adapters.readiness_rebuild import RebuiltEnvelope, lanes, record_of
 from workrunner_adapters.stub_worker import Answers, StubModel, StubWorker, stub_paths
 
 
 @contextlib.contextmanager
 def replay_wall(timeout_s: float) -> Iterator[None]:
-    """The sitting's wall set to ``timeout_s`` from now, and the firm's thread not read; both restored after."""
-    from workrunner_adapters import firm_answer, seat_job
+    """The sitting's wall set to ``timeout_s`` from now (the document runner's deadline and the chronology's
+    pause both), and the firm's thread not read; all restored after."""
+    from workrunner_adapters import firm_answer, seat_job, sitting
 
-    started, env = seat_job.STARTED, os.environ.get(firm_answer.ENV)
+    started, pause, env = seat_job.STARTED, sitting.PAUSE_BEFORE_S, os.environ.get(firm_answer.ENV)
     seat_job.STARTED = time.monotonic() + timeout_s - seat_job.WALL_S + seat_job.DELIVER_MARGIN_S
+    # The chronology's drain is asked PAUSE_BEFORE_S before the wall (sitting ``pause_at``), the document runner's
+    # deadline DELIVER_MARGIN_S before it: held to the one margin, both fall at the replay's own limit. Left at
+    # 2400 s against a 1800 s margin, a 600 s replay asked its drain at once (``continue:start_0``, 2026-12-13).
+    sitting.PAUSE_BEFORE_S = seat_job.DELIVER_MARGIN_S
     os.environ[firm_answer.ENV] = "0"
     try:
         yield
     finally:
-        seat_job.STARTED = started
+        seat_job.STARTED, sitting.PAUSE_BEFORE_S = started, pause
         if env is None:
             os.environ.pop(firm_answer.ENV, None)
         else:
@@ -74,58 +87,51 @@ def first_frame(exc: BaseException) -> str:
     return f"{Path(f.filename).name}:{f.lineno} {f.name}"
 
 
-class RebuiltEnvelope:
-    """The seat for a replayed document job whose queue file and job-dir copy are both gone (the seat wipes
-    them): its envelope rebuilt in the broker's flat queue shape (workspace_broker/drafting_ledger.py
-    ``queue_record``) from the job's request record on the seat (seat_kept ``drafting_record``, read only) and
-    the request's words the job's saved runner state holds. A revision's ``revise`` block (the broker's own
-    resolution of the delivered documents) is not in the record: such a job ends ``envelope_no_revise_block``,
-    never a revision run as a fresh draft. Every other op goes to the seat as it is."""
+@dataclass
+class Asked:
+    """A request as the job's saved runner state holds it: its words, whether it revises, its reference, and a
+    demand's deliverables. Kept in the replay's memory alone."""
 
-    def __init__(self, inner: Any, job_id: str, query: dict[str, str], ask: str, revise: bool) -> None:
-        self.inner, self.job_id, self.query, self.ask, self.revise = inner, job_id, query, ask, revise
-        self.rebuilt = ""
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self.inner, name)
-
-    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-        if op != "envelope" or str(args.get("job")) != self.job_id:
-            return self.inner(op, args)
-        got = self.inner(op, args)
-        if got.get("ok") or got.get("error") != "not_queued" or not self.ask:
-            return got
-        rec = self.inner("drafting_record", self.query)
-        if not rec.get("ok"):
-            self.rebuilt = "no_record"
-            return got
-        if self.revise:
-            self.rebuilt = "no_revise_block"
-            return {"ok": False, "error": "no_revise_block"}
-        self.rebuilt = "from_record"
-        env = {
-            "kind": "drafting",
-            "job_id": self.job_id,
-            "request_text": self.ask,
-            "message_ref": rec.get("request_ref"),
-        }
-        env |= {k: rec.get(k) for k in ("matter_id", "matter_number", "document_class", "requester")}
-        env |= {"file_to_matter_id": rec.get("file_to_matter_id") or None}
-        return {"ok": True, "job": env}
+    ask: str = ""
+    revise: bool = False
+    ref: str = ""
+    wants: list[str] = field(default_factory=list)
 
 
-def saved_request(dbs: list[Path], job_id: str) -> tuple[str, bool, str]:
-    """(the request's words, whether it revises, its request reference) as the job's saved runner state holds
-    them: the seat-submitted runner job of this seat job, else the first document job."""
+def _asking_kinds() -> set[str]:
+    """The runner kinds whose saved inputs hold the request's words a rebuilt envelope needs."""
     from workrunner_adapters import seat_job
+
+    return {*seat_job.KIND_OF.values(), seat_job.DEMAND, seat_job.RECORDS}
+
+
+def saved_request(dbs: list[Path], job_id: str) -> Asked:
+    """The request as the job's saved runner state holds it: the seat-submitted runner job of this seat job, else
+    the first job of a kind whose inputs hold the request's words."""
     from workrunner_adapters.readiness_finder import rows_of
 
-    rows = [r for db in dbs for r in rows_of(db) if r.kind in seat_job.KIND_OF.values()]
+    rows = [r for db in dbs for r in rows_of(db) if r.kind in _asking_kinds()]
     mine = [r for r in rows if r.submit_key == job_id] or rows
     if not mine:
-        return "", False, ""
-    r = mine[0]
-    return str(r.inputs.get("ask") or ""), bool(r.inputs.get("revise")), str(r.inputs.get("request_ref") or "")
+        return Asked()
+    i = mine[0].inputs
+    return Asked(str(i.get("ask") or ""), bool(i.get("revise")), str(i.get("request_ref") or ""),
+                 [str(w) for w in i.get("wants") or []])  # fmt: skip
+
+
+#: The chronology's stop for a firm base not in the short form (packs/law_ca/chronology/short_form.py ``STOP``).
+BASE_STOP = "base_not_short_form"
+
+
+def base_facts_of(root: Path, out: Path, seat: Any, kind: str, library: str) -> dict[str, str]:
+    """For a replay stopped on the firm's base: the saved home's base and today's library base, each as whether
+    it is there, its Word files, and whether the short-form check picks one. Codes and counts only."""
+    from workrunner_adapters.readiness_entries import base_dir_of, base_facts, todays_library
+
+    today = out / "firm_base" if library == "today" else None
+    if today is None and todays_library(seat, kind, out / "today-library") == "today":
+        today = out / "today-library" / "firm_base"
+    return {"saved": base_facts(base_dir_of(root)), "today": base_facts(today) if today else "unread"}
 
 
 def _finish(line: dict[str, Any], answers: Answers) -> dict[str, Any]:
@@ -144,6 +150,7 @@ def replay(
     cap_usd: float,
     lane_data: Path,
     dbs: list[Path] | None = None,
+    lane: str = "drafting",
 ) -> dict[str, Any]:
     """One seat job through the dry sitting: on its workspace home's saved answers (or ``dbs``, a runner-only
     job's own state, re-laid through this seat job's matter), or (``saved`` None, a job only the seat keeps) on
@@ -166,8 +173,9 @@ def replay(
     answers = Answers(saved, strict=saved is not None or dbs is not None)
     if dbs is not None:
         answers.dbs = list(dbs)
-    ask, revise, _ref = saved_request(answers.dbs, job_id)
-    door = RebuiltEnvelope(seat, job_id, {"job": job_id}, ask, revise)
+    asked = saved_request(answers.dbs, job_id)
+    door = RebuiltEnvelope(Timed(seat, out), job_id, {"job": job_id}, asked.ask, asked.revise, lane=lane,
+                           wants=asked.wants)  # fmt: skip
     args = dry_sitting.build_parser().parse_args(argv)
     args.replay = True  # its manifest is marked: finish_from never files a replay for real
     line: dict[str, Any] = {}
@@ -180,6 +188,11 @@ def replay(
         line |= {"crash": {"exception": type(exc).__name__, "first_frame": first_frame(exc)}}
     if door.rebuilt:
         line["envelope"] = door.rebuilt
+    if BASE_STOP in str(line.get("ending") or ""):
+        from workrunner_adapters.readiness_entries import base_dir_of, base_facts
+
+        line["base"] = {"saved": base_facts(base_dir_of(saved / "inputs") if saved is not None else None),
+                        "today": base_facts(base_dir_of(out / "home" / job_id / "inputs"))}  # fmt: skip
     if saved is not None:  # a saved run that was not over: judged by reaching its cursor again
         from workrunner_adapters.readiness_entries import seat_cursor
 
@@ -189,24 +202,38 @@ def replay(
     return _finish(line, answers)
 
 
-def relay(db: Path, row: Any, out: Path, seat: Any, timeout_s: float, lane_data: Path) -> dict[str, Any] | None:
-    """A runner-only document job whose laid-out folders were cleaned, laid out again the way a real sitting
-    lays it out: the seat job of its request (seat_kept ``drafting_record``: by its request reference, else its
-    matter's number and class) replayed through the dry sitting, its own pulls read-only through the dry seat,
-    on this runner state's saved answers. None when the seat holds no record of it."""
+def _relay_lane(kind: str) -> str | None:
+    """The lane a cleaned home of a runner kind is laid out again through (its seat job's), or None."""
     from workrunner_adapters import seat_job
 
-    klass = next((c for c, k in seat_job.KIND_OF.items() if k == row.kind), "")
+    if kind in seat_job.KIND_OF.values():
+        return "drafting"
+    return {seat_job.DEMAND: "demand", seat_job.RECORDS: "records"}.get(kind)
+
+
+def relay(db: Path, row: Any, out: Path, seat: Any, timeout_s: float, lane_data: Path) -> dict[str, Any] | None:
+    """A runner-only job whose laid-out folders were cleaned (a delivered home keeps none, seat_home
+    ``keep_as_delivered``), laid out again the way a real sitting lays it out: the seat job of its request (its
+    lane's ledger row: by its request reference, else its matter's number and class) replayed through the dry
+    sitting, its envelope rebuilt from that row and this state's saved request (readiness_rebuild.py), its own
+    pulls read-only through the dry seat, on this runner state's saved answers. None when the kind has no lane
+    that rebuilds it or the seat holds no row of it."""
+    from workrunner_adapters import seat_job
+
+    lane = _relay_lane(row.kind)
+    if lane is None:
+        return None
+    klass = next((c for c, k in seat_job.KIND_OF.items() if k == row.kind), "") if lane == "drafting" else ""
     query = {"request_ref": str(row.inputs.get("request_ref") or ""), "matter_number": str(row.inputs["matter"]),
              "document_class": klass}  # fmt: skip
     try:
-        rec = seat("drafting_record", query)
+        rec = record_of(seat, lanes()[lane], query)
     except Exception:  # noqa: BLE001 - an unreadable record is no record: the home's own gap is named instead
         return None
     if not rec.get("ok") or not rec.get("job_id"):
         return None
     line = replay(None, str(rec["job_id"]), out, seat, timeout_s=timeout_s, cap_usd=450.0, lane_data=lane_data,
-                  dbs=[db])  # fmt: skip
+                  dbs=[db], lane=lane)  # fmt: skip
     return {**line, "relaid": "through_seat_record", "old_state": row.state}
 
 
@@ -232,18 +259,21 @@ def replay_runner(
     if row is None or entry is None:
         return {"ending": f"no_runner_entry:{row.kind if row else 'gone'}"}
     root = entries.laid_out_root(db, entry.marker)
-    if root is None and entry is entries.DOCUMENTS and seat is not None and "matter" in row.inputs:
+    if root is None and seat is not None and "matter" in row.inputs:
         relaid = relay(db, row, out, seat, timeout_s, lane_data or out / "no-lane-data")
         if relaid is not None:
             return relaid
     if root is None or "matter" not in row.inputs:
         return {"ending": entry.missing}  # the home lacks what the kind's first step reads: named, never guessed
     out.mkdir(parents=True, exist_ok=True)
+    # A home that kept no base (its folders cleaned, or laid out before the kind read one) is given the firm's
+    # library as it is today, as a real sitting lays it out: never an empty base that stops the job for nothing.
+    library = "saved" if entries.base_dir_of(root) is not None else entries.todays_library(seat, row.kind, out)
     answers = Answers(None, strict=True)
     answers.dbs = [db]
     state = out / "state"
     state.mkdir(parents=True, exist_ok=True)
-    line: dict[str, Any] = {"old_state": row.state}
+    line: dict[str, Any] = {"old_state": row.state, "library": library}
     try:
         with stub_paths(answers):
             ports = standin_ports(state / "standins.db", clock=SystemClock())
@@ -262,6 +292,8 @@ def replay_runner(
             finally:
                 runner.close()
             line["ending"] = seat_job.ending(st.conn, job)
+            if BASE_STOP in line["ending"]:
+                line["base"] = base_facts_of(root, out, seat, row.kind, library)
             if row.state in entries.OPEN_STATES:  # its answers end at its cursor: judged by reaching it again
                 line["saved_cursor"] = entries.saved_cursor(row, st.conn, job)
     except Exception as exc:  # noqa: BLE001 - a crash in today's code is the finding: named, never re-raised
@@ -270,4 +302,5 @@ def replay_runner(
     return _finish(line, answers)
 
 
-__all__ = ["first_frame", "fresh_home", "replay", "replay_runner", "replay_wall"]
+__all__ = ["Asked", "RebuiltEnvelope", "first_frame", "fresh_home", "relay", "replay", "replay_runner",
+           "replay_wall", "saved_request"]  # fmt: skip
