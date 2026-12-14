@@ -17,6 +17,8 @@ import types
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 
 from packs.law_ca.documents import propounded, sets_decided as sd
 from packs.law_ca.tests.test_sets_invariant import Read
@@ -70,14 +72,14 @@ def _first(case: dict[str, Any]) -> sd.Decision:
 
 def test_code_never_causes_a_question_on_a_clear_request() -> None:
     """Honest reads from the key: no question on any clear request (59 requests, 16 answers' requests), the key's
-    lines exactly; the one unclear request (the reviewer's "same as last time") is the one question."""
+    lines exactly. A request keyed unclear is one with more than one fair reading, and is the question."""
     requests = [c for c in CASES if "answer" not in c]
     assert len(requests) == 59 and len([c for c in CASES if "answer" in c]) == 16
     asked = [c["id"] for c in requests if c["clear"] and not _first(c).settled]
     assert asked == [], asked
     for c in requests:
         assert lines(_first(c), c["parties"]) == c["key"], c["id"]
-    assert [c["id"] for c in requests if not c["clear"]] == ["e02"]
+    assert [c["id"] for c in requests if not c["clear"]] == ["e02", "e17", "e25", "e47", "e50", "e51", "e52"]
 
 
 def test_no_clear_answer_holds() -> None:
@@ -136,17 +138,67 @@ def test_c_a_ref_resolves_tells_shared_names_apart_and_a_role_points_at_its_hold
     assert check(named(TWO, "RFAs to the owner", ["acme"], (A,)), "RFAs to the owner.", TWO) == "ok"
     assert check(named(TWO, "RFAs to the owner", ["doe"], (A,)), "RFAs to the owner.", TWO) == "c"
     assert check(named(NOROLE, "RFAs to the owner", ["acme"], (A,)), "RFAs to the owner.", NOROLE) == "c"
+    # One defendant is not the owner by default: the owner may be no party at all.
     one = [{**ACME, "role": None}]
-    assert check(named(one, "RFAs to the owner", ["acme"], (A,)), "RFAs to the owner.", one) == "ok"  # one party
-    loose = named(TWO, "RFAs to both", ["doe", "acme"], (A,))
-    loose.cells[("acme", A)]["ref"] = None
-    loose.cells[("acme", A)]["state"] = "not_made"
-    loose.cells[("acme", A)]["basis"] = "not_asked"
-    loose.cells[("acme", A)]["quotes"] = []
-    assert check(loose, "RFAs to both.", TWO) == "c"  # a ref for both, cited by one
+    assert check(named(one, "RFAs to the owner", ["acme"], (A,)), "RFAs to the owner.", one) == "c"
+    # A ref cited by a party it does not hold fails.
+    outside = named(TWO, "RFAs to Doe", ["doe"], (A,))
+    outside.put("acme", A, "made", "named", "RFAs to Doe", 0)
+    assert check(outside, "RFAs to Doe.", TWO) == "c"
     nowho = named(TWO, "RFAs to Doe", ["doe"], (A,))
     nowho.cells[("doe", A)]["ref"] = None
     assert check(nowho, "RFAs to Doe.", TWO) == "c"
+
+
+@pytest.mark.parametrize(
+    ("words", "quote", "who", "want"),
+    [
+        # The words name one party, the ref holds another: the read has the wrong party (both reads alike).
+        ("RFAs to Doe.", "RFAs to Doe", ["acme"], "c"),
+        ("Send RFAs to Acme Freight.", "Send RFAs to Acme Freight", ["doe"], "c"),
+        # "All" for one: the words name Doe alone and point at no one else.
+        ("RFAs to Doe.", "RFAs to Doe", ["doe", "acme"], "c"),
+        # A group less the parties its words leave out, by name or by verified role.
+        ("RFAs to everyone except Acme.", "RFAs to everyone except Acme", ["doe"], "ok"),
+        (
+            "RFAs to all defendants other than the driver.",
+            "RFAs to all defendants other than the driver",
+            ["acme"],
+            "ok",
+        ),
+        ("RFAs to all defendants other than the owner.", "RFAs to all defendants other than the owner", ["doe"], "ok"),
+        ("RFAs, but not to Acme.", "RFAs, but not to Acme", ["doe"], "ok"),
+        # Words that point at no one reach everyone; a group word reaches whom the read says.
+        ("RFAs to both.", "RFAs to both", ["doe", "acme"], "ok"),
+        ("No RFAs at all.", "No RFAs at all", ["doe", "acme"], "ok"),
+    ],
+)
+def test_c_the_ref_holds_exactly_the_parties_its_words_point_at(
+    words: str, quote: str, who: list[str], want: str
+) -> None:
+    r = named(TWO, quote, who, (A,))
+    for p in TWO:
+        if p["id"] not in who:  # a party the words leave out is refused by those words
+            r.put(str(p["id"]), A, "not_made", "refused", quote, None)
+    assert check(r, words, TWO) == want
+
+
+def test_an_answer_round_whose_reads_fail_a_check_holds_and_frozen_cells_never_settle_it() -> None:
+    """The reviewer's A16 class: round one settled every cell; both answer reads fail a check. Nothing verified the
+    answer, so it holds, whatever the frozen cells say."""
+    words = "Send Doe the RFAs and Acme the RFPs."
+    r = named(TWO, "Send Doe the RFAs", ["doe"], (A,))
+    r.put("acme", R, "made", "named", "Acme the RFPs", r.ref("Acme the RFPs", ["acme"]))
+    first = sd.settle([r.read(), r.read()], words, TWO, W3)
+    assert first.settled
+    frozen, opened = sd.restored(sd.stored(first))
+    bad = copy.deepcopy(r)
+    bad.put("acme", S, "not_made", "limited", "Just SROGs, nothing else", None)  # not the firm's words: check a
+    for answer_reads in ([bad.read(), bad.read()], [bad.read(), r.read()]):
+        held = sd.settle(answer_reads, (words, "Just RFAs to Doe."), TWO, W3, frozen, opened)
+        assert not held.settled and held.gaps
+    calm = sd.settle([r.read(), r.read()], (words, "Yes, as written."), TWO, W3, frozen, opened)
+    assert lines(calm, TWO) == [["doe", A, sd.NAMED], ["acme", R, sd.NAMED]]
 
 
 def test_d_and_f_every_named_party_and_every_set_name_is_accounted_for() -> None:

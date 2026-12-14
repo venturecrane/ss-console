@@ -297,9 +297,36 @@ def _check_b(cells: dict[Key, Cell], names: tuple[str, ...], defaults: tuple[str
     return None
 
 
+#: Words that point at parties without naming them: a group ("all defendants", "both", "the others") or a kind of
+#: party or a pronoun ("the company", "the individual", "her"). Vocabulary of reference, never a party's words.
+_POINTS = re.compile(
+    r"\b(?:all|both|each|every|everyone|everybody|either|neither|any|defendants|defs|others?|rest|remaining|three|two"
+    r"|company|corporation|business|entity|individual|person|man|woman|he|she|him|her|they|them|it)\b",
+    re.I,
+)
+#: Words that leave named parties out of a group ("everyone except Acme", "other than the driver", "not to Doe").
+_LEAVES_OUT = re.compile(r"\b(?:except|excluding|other\s+than|but|not|without|skip|besides|aside\s+from)\b", re.I)
+
+
+def _pointed(quote: str, parties: list[dict[str, Any]]) -> set[str] | Fault:
+    """The parties a ref's own words point at by name or by a role word (its one verified holder). A role word with
+    no verified holder, in words that name nobody, is a Fault: never guessed."""
+    ids, _ = _ids_in(quote, parties)
+    for role, rx in _ROLE_RE.items():
+        if rx.search(quote):
+            holders = {str(p["id"]) for p in parties if role in _roles(p)}
+            if len(holders) == 1:
+                ids |= holders
+            elif not ids:
+                return Fault("c", f"the {role}: no one party is verified in that role")
+    return ids
+
+
 def _check_c(cells: dict[Key, Cell], refs: list[dict[str, Any]], parties: list[dict[str, Any]]) -> Fault | None:
-    """(c) each cited ref resolves, tells shared name words apart, points a bare role word at its one verified
-    holder, and is cited by exactly the parties it resolves to; a made cell cites a ref."""
+    """(c) each cited ref resolves, tells shared name words apart, and holds exactly the parties its words point at
+    (by name or verified role), or the group they leave those out of; a party it holds beyond them needs a word that
+    points without naming, unless the words point at no one and the ref holds every party. Only parties it holds
+    cite it; a made cell cites a ref."""
     resolved = [_resolve(r.get("parties"), parties) for r in refs]
     citing: dict[int, set[str]] = {}
     for c in cells.values():
@@ -312,20 +339,25 @@ def _check_c(cells: dict[Key, Cell], refs: list[dict[str, Any]], parties: list[d
         got, quote = resolved[i], str(refs[i]["quote"])
         if got is None:
             return Fault("c", f"a ref whose parties do not each pick one party: {quote[:80]!r}")
-        if who != got:
+        if not who <= got:
             return Fault("c", f"a ref resolving to {sorted(got)}, cited by {sorted(who)}")
-        ids, shared = _ids_in(quote, parties)
+        shared = _ids_in(quote, parties)[1]
         for word, hit in shared.items():
             rest = hit - got
             if rest and not any(r == rest for j, r in enumerate(resolved) if j != i and j in citing):
                 return Fault("c", f"a name word two parties share, not told apart: {word!r}")
-        if ids or got == everyone and len(parties) == 1:
-            continue
-        for role, rx in _ROLE_RE.items():
-            if rx.search(quote):
-                holders = {str(p["id"]) for p in parties if role in _roles(p)}
-                if len(holders) != 1 or got != holders:
-                    return Fault("c", f"the {role}: no one party verified in that role is the ref's {sorted(got)}")
+        pointed = _pointed(quote, parties)
+        if isinstance(pointed, Fault):
+            return pointed
+        if pointed and _LEAVES_OUT.search(quote) and got == everyone - pointed:
+            continue  # the group less the parties its words leave out
+        if pointed - got:
+            return Fault("c", f"a ref whose words point at {sorted(pointed - got)}, not among its {sorted(got)}")
+        reached = pointed.union(*shared.values())
+        if not reached and got == everyone:
+            continue  # words that point at no one reach every party
+        if got - reached and not _POINTS.search(quote):
+            return Fault("c", f"a ref holding {sorted(got - reached)}, whom its words do not point at")
     return None
 
 
@@ -355,23 +387,41 @@ def _check_f(cells: dict[Key, Cell], names: tuple[str, ...], text: _Text) -> Fau
     return None
 
 
+def _as_usual(c: Cell, names: tuple[str, ...], defaults: tuple[str, ...]) -> Cell:
+    """A usual set marked as named: made "by name" with quotes that name no set at all ("Send everything to Doe") is
+    the usual ask, and is checked as one (its party then gets every usual set made or closed, check b)."""
+    if c.state != MADE or c.basis != "named" or c.set_type not in defaults or not c.quotes:
+        return c
+    if any(c.set_type in set_names.types(q, names) for q in c.quotes):
+        return c
+    return Cell(c.party, c.set_type, c.state, "usual", c.quotes, c.ref)
+
+
 def table(
-    read: Any, words: str | tuple[str, ...], parties: list[dict[str, Any]], defaults: tuple[str, ...]
+    read: Any,
+    words: str | tuple[str, ...],
+    parties: list[dict[str, Any]],
+    defaults: tuple[str, ...],
+    *,
+    answer_only: bool = False,
 ) -> Table | Fault:
     """One read verified against the firm's words (request, or (request, answer): quotes may come from either)
     and the eligible parties (dicts with id, name_as_printed, role/roles). ``defaults``: the firm's usual sets
-    (propounded.default_sets(ready)). The Table, or the first Fault."""
+    (propounded.default_sets(ready)). ``answer_only``: the request was verified in round one, so checks d and f
+    account for the answer's own words. The Table, or the first Fault."""
     got = _shape(read, parties)
     if isinstance(got, Fault):
         return got
     cells, refs, passing = got
     text, names = _Text(words), tuple(str(p.get("name_as_printed") or "") for p in parties)
+    cells = {k: _as_usual(c, names, tuple(defaults)) for k, c in cells.items()}
+    scope = _Text(words[-1]) if answer_only and not isinstance(words, str) and len(words) > 1 else text
     for fault in (
         _check_a(cells, refs, passing, text),
         _check_b(cells, names, tuple(defaults)),
         _check_c(cells, refs, parties),
-        _check_d(cells, passing, parties, text),
-        _check_f(cells, names, text),
+        _check_d(cells, passing, parties, scope),
+        _check_f(cells, names, scope),
     ):
         if fault is not None:
             return fault
@@ -451,7 +501,7 @@ def settle(
     with another outcome holds. A read that is None or malformed is in ``again``."""
     reads = list(reads) + [None] * (2 - len(reads))
     text = _Text(words)
-    tables = [table(r, words, parties, defaults) for r in reads]
+    tables = [table(r, words, parties, defaults, answer_only=bool(frozen)) for r in reads]
     keys = [(str(p["id"]), st) for p in parties for st in ALL_SETS]
     faults, again = _faults_and_again(tables)
     agreed, opened = _compare(tables[0], tables[1], keys)
@@ -469,7 +519,10 @@ def settle(
         return Decision(made, refused, gaps[:20], mentioned, disagreed, again, agreed, frozenset(opened))
     open_keys = frozenset(open) if open is not None else frozenset(set(keys) - set(frozen))
     held = _speaks_to_frozen(tables, frozen, text)
-    unsettled = sorted(open_keys & opened)
+    # An answer round with a read that failed a check, and no third read to stand in, settles nothing: frozen cells
+    # alone never settle an answer the code could not verify.
+    unverified = bool(opened) and any(isinstance(t, Fault) for t in tables[:2])
+    unsettled = sorted(open_keys & opened) or (sorted(opened) if unverified else [])
     if held or unsettled:
         gaps = [held] if held else [*faults, *(Gap(st, f"{st}: the answer does not settle it for {pid}")
                                                 for pid, st in unsettled)]  # fmt: skip

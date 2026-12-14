@@ -5,13 +5,30 @@
       "id": "e01",
       "words": "Please send the usual sets to both defendants.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "send the usual sets to both defendants", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "send the usual sets to both defendants",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -93,8 +110,20 @@
       "id": "e02",
       "words": "Same as last time for Acme.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": false,
@@ -174,13 +203,30 @@
       "id": "e03",
       "words": "Send discovery to everyone except Acme.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Send discovery to everyone", "parties": ["DOE, JANE"] }],
+        "refs": [
+          {
+            "quote": "Send discovery to everyone",
+            "parties": ["DOE, JANE"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -259,15 +305,33 @@
       "id": "e04",
       "words": "Discovery to all defendants other than the driver.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
         "refs": [
-          { "quote": "Discovery to all defendants", "parties": ["ACME FREIGHT, LLC"] },
-          { "quote": "the driver", "parties": ["DOE, JANE"] }
+          {
+            "quote": "Discovery to all defendants",
+            "parties": ["ACME FREIGHT, LLC"]
+          },
+          {
+            "quote": "the driver",
+            "parties": ["DOE, JANE"]
+          }
         ],
         "passing": [],
         "cells": [
@@ -347,13 +411,30 @@
       "id": "e05",
       "words": "RFAs to Acme but not to Doe.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "RFAs to Acme", "parties": ["ACME FREIGHT, LLC"] }],
+        "refs": [
+          {
+            "quote": "RFAs to Acme",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -428,13 +509,30 @@
       "id": "e06",
       "words": "No RFAs for Doe, but send them to Acme.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "send them to Acme", "parties": ["ACME FREIGHT, LLC"] }],
+        "refs": [
+          {
+            "quote": "send them to Acme",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -509,13 +607,30 @@
       "id": "e07",
       "words": "Send RFAs and RFPs to Doe, and the same to Acme.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Send RFAs and RFPs to Doe, and the same to Acme", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "Send RFAs and RFPs to Doe, and the same to Acme",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -595,13 +710,30 @@
       "id": "e08",
       "words": "SROGs to Doe. Acme too.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "SROGs to Doe. Acme too", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "SROGs to Doe. Acme too",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -679,13 +811,26 @@
       "id": "e10",
       "words": "Please do RFAs to John Smith; no RFAs to Smith Trucking.",
       "parties": [
-        { "id": "js", "name_as_printed": "JOHN SMITH", "role": null },
-        { "id": "st", "name_as_printed": "SMITH TRUCKING, INC.", "role": null }
+        {
+          "id": "js",
+          "name_as_printed": "JOHN SMITH",
+          "role": null
+        },
+        {
+          "id": "st",
+          "name_as_printed": "SMITH TRUCKING, INC.",
+          "role": null
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Please do RFAs to John Smith", "parties": ["JOHN SMITH"] }],
+        "refs": [
+          {
+            "quote": "Please do RFAs to John Smith",
+            "parties": ["JOHN SMITH"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -760,14 +905,25 @@
       "id": "e11",
       "words": "Send discovery to Smith Trucking but not John Smith.",
       "parties": [
-        { "id": "js", "name_as_printed": "JOHN SMITH", "role": null },
-        { "id": "st", "name_as_printed": "SMITH TRUCKING, INC.", "role": null }
+        {
+          "id": "js",
+          "name_as_printed": "JOHN SMITH",
+          "role": null
+        },
+        {
+          "id": "st",
+          "name_as_printed": "SMITH TRUCKING, INC.",
+          "role": null
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
         "refs": [
-          { "quote": "Send discovery to Smith Trucking", "parties": ["SMITH TRUCKING, INC."] }
+          {
+            "quote": "Send discovery to Smith Trucking",
+            "parties": ["SMITH TRUCKING, INC."]
+          }
         ],
         "passing": [],
         "cells": [
@@ -847,8 +1003,20 @@
       "id": "e13",
       "words": "No form rogs, but send everything else to both.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": [
         "special_interrogatories",
@@ -858,7 +1026,12 @@
       ],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "send everything else to both", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "send everything else to both",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -940,13 +1113,30 @@
       "id": "e14",
       "words": "Don't send RFAs to Acme; everything else to both.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "everything else to both", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "everything else to both",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -1027,13 +1217,30 @@
       "id": "e15",
       "words": "Send SROGs and RFAs to Doe, not RFPs.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Send SROGs and RFAs to Doe", "parties": ["DOE, JANE"] }],
+        "refs": [
+          {
+            "quote": "Send SROGs and RFAs to Doe",
+            "parties": ["DOE, JANE"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -1111,8 +1318,20 @@
       "id": "e16",
       "words": "Neither RFAs nor RFPs for Acme, just SROGs.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
@@ -1197,13 +1416,30 @@
       "id": "e17",
       "words": "Not just RFAs: SROGs too, to Doe.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
-      "clear": true,
+      "clear": false,
       "read": {
-        "refs": [{ "quote": "Not just RFAs: SROGs too, to Doe", "parties": ["DOE, JANE"] }],
+        "refs": [
+          {
+            "quote": "SROGs too, to Doe",
+            "parties": ["DOE, JANE"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -1211,16 +1447,16 @@
             "set": "special_interrogatories",
             "state": "made",
             "basis": "named",
-            "quotes": ["Not just RFAs: SROGs too, to Doe"],
+            "quotes": ["SROGs too, to Doe"],
             "ref": 0
           },
           {
             "party": "DOE, JANE",
             "set": "requests_for_admission",
-            "state": "made",
-            "basis": "named",
-            "quotes": ["Not just RFAs: SROGs too, to Doe"],
-            "ref": 0
+            "state": "unsure",
+            "basis": null,
+            "quotes": ["Not just RFAs"],
+            "ref": null
           },
           {
             "party": "DOE, JANE",
@@ -1249,9 +1485,9 @@
           {
             "party": "ACME FREIGHT, LLC",
             "set": "requests_for_admission",
-            "state": "not_made",
-            "basis": "not_asked",
-            "quotes": [],
+            "state": "unsure",
+            "basis": null,
+            "quotes": ["Not just RFAs"],
             "ref": null
           },
           {
@@ -1272,22 +1508,36 @@
           }
         ]
       },
-      "key": [
-        ["doe", "special_interrogatories", "named"],
-        ["doe", "requests_for_admission", "named"]
-      ]
+      "key": "ASK"
     },
     {
       "id": "e19",
       "words": "Can you send discovery to Acme? Not to Doe though, she was dismissed.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "send discovery to Acme", "parties": ["ACME FREIGHT, LLC"] }],
+        "refs": [
+          {
+            "quote": "send discovery to Acme",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -1366,13 +1616,30 @@
       "id": "e20",
       "words": "Send discovery to Acme only.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Send discovery to Acme only", "parties": ["ACME FREIGHT, LLC"] }],
+        "refs": [
+          {
+            "quote": "Send discovery to Acme only",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -1451,13 +1718,30 @@
       "id": "e21",
       "words": "Send RFAs to Acme. Doe gets nothing.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Send RFAs to Acme", "parties": ["ACME FREIGHT, LLC"] }],
+        "refs": [
+          {
+            "quote": "Send RFAs to Acme",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -1532,13 +1816,30 @@
       "id": "e22",
       "words": "the usual for Doe please",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "the usual for Doe", "parties": ["DOE, JANE"] }],
+        "refs": [
+          {
+            "quote": "the usual for Doe",
+            "parties": ["DOE, JANE"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -1617,14 +1918,29 @@
       "id": "e23",
       "words": "Standard written discovery to the owner.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
         "refs": [
-          { "quote": "Standard written discovery to the owner", "parties": ["ACME FREIGHT, LLC"] }
+          {
+            "quote": "Standard written discovery to the owner",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
         ],
         "passing": [],
         "cells": [
@@ -1704,15 +2020,33 @@
       "id": "e24",
       "words": "Send RFPs to Acme Freight, LLC. and SROGs to Jane Doe.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
         "refs": [
-          { "quote": "Send RFPs to Acme Freight, LLC.", "parties": ["ACME FREIGHT, LLC"] },
-          { "quote": "SROGs to Jane Doe", "parties": ["DOE, JANE"] }
+          {
+            "quote": "Send RFPs to Acme Freight, LLC.",
+            "parties": ["ACME FREIGHT, LLC"]
+          },
+          {
+            "quote": "SROGs to Jane Doe",
+            "parties": ["DOE, JANE"]
+          }
         ],
         "passing": [],
         "cells": [
@@ -1791,13 +2125,30 @@
       "id": "e25",
       "words": "Send RFAs to Mr. Doe and Acme.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
-      "clear": true,
+      "clear": false,
       "read": {
-        "refs": [{ "quote": "Send RFAs to Mr. Doe and Acme", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "Send RFAs to Mr. Doe and Acme",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -1811,10 +2162,10 @@
           {
             "party": "DOE, JANE",
             "set": "requests_for_admission",
-            "state": "made",
-            "basis": "named",
+            "state": "unsure",
+            "basis": null,
             "quotes": ["Send RFAs to Mr. Doe and Acme"],
-            "ref": 0
+            "ref": null
           },
           {
             "party": "DOE, JANE",
@@ -1866,22 +2217,36 @@
           }
         ]
       },
-      "key": [
-        ["doe", "requests_for_admission", "named"],
-        ["acme", "requests_for_admission", "named"]
-      ]
+      "key": "ASK"
     },
     {
       "id": "e26",
       "words": "Pls send FROGs & SROGs to both defs",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "send FROGs & SROGs to both defs", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "send FROGs & SROGs to both defs",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -1961,13 +2326,30 @@
       "id": "e27",
       "words": "Discovery to Acme (not Doe).",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Discovery to Acme", "parties": ["ACME FREIGHT, LLC"] }],
+        "refs": [
+          {
+            "quote": "Discovery to Acme",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -2046,15 +2428,33 @@
       "id": "e28",
       "words": "Send RFAs to Doe, then RFPs to Acme.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
         "refs": [
-          { "quote": "Send RFAs to Doe", "parties": ["DOE, JANE"] },
-          { "quote": "RFPs to Acme", "parties": ["ACME FREIGHT, LLC"] }
+          {
+            "quote": "Send RFAs to Doe",
+            "parties": ["DOE, JANE"]
+          },
+          {
+            "quote": "RFPs to Acme",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
         ],
         "passing": [],
         "cells": [
@@ -2133,15 +2533,33 @@
       "id": "e29",
       "words": "RFAs to Doe and Acme, RFPs to Acme only.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
         "refs": [
-          { "quote": "RFAs to Doe and Acme", "parties": "all" },
-          { "quote": "RFPs to Acme only", "parties": ["ACME FREIGHT, LLC"] }
+          {
+            "quote": "RFAs to Doe and Acme",
+            "parties": "all"
+          },
+          {
+            "quote": "RFPs to Acme only",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
         ],
         "passing": [],
         "cells": [
@@ -2221,13 +2639,30 @@
       "id": "e37",
       "words": "Send discovery to both defendants, but hold off on the RFAs for now.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Send discovery to both defendants", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "Send discovery to both defendants",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -2307,13 +2742,30 @@
       "id": "e38",
       "words": "Send everything but the RFAs to Doe.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Send everything but the RFAs to Doe", "parties": ["DOE, JANE"] }],
+        "refs": [
+          {
+            "quote": "Send everything but the RFAs to Doe",
+            "parties": ["DOE, JANE"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -2391,13 +2843,30 @@
       "id": "e39",
       "words": "Send all sets except RFAs to Doe.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Send all sets except RFAs to Doe", "parties": ["DOE, JANE"] }],
+        "refs": [
+          {
+            "quote": "Send all sets except RFAs to Doe",
+            "parties": ["DOE, JANE"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -2475,13 +2944,26 @@
       "id": "e42",
       "words": "Send discovery to John and the company.",
       "parties": [
-        { "id": "js", "name_as_printed": "JOHN SMITH", "role": null },
-        { "id": "st", "name_as_printed": "SMITH TRUCKING, INC.", "role": null }
+        {
+          "id": "js",
+          "name_as_printed": "JOHN SMITH",
+          "role": null
+        },
+        {
+          "id": "st",
+          "name_as_printed": "SMITH TRUCKING, INC.",
+          "role": null
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Send discovery to John and the company", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "Send discovery to John and the company",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -2563,9 +3045,21 @@
       "id": "e43",
       "words": "Send discovery to the Smith defendants.",
       "parties": [
-        { "id": "js", "name_as_printed": "JOHN SMITH", "role": null },
-        { "id": "st", "name_as_printed": "SMITH TRUCKING, INC.", "role": null },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": null }
+        {
+          "id": "js",
+          "name_as_printed": "JOHN SMITH",
+          "role": null
+        },
+        {
+          "id": "st",
+          "name_as_printed": "SMITH TRUCKING, INC.",
+          "role": null
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": null
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
@@ -2689,9 +3183,21 @@
       "id": "e44",
       "words": "Propound SROGs on defendants Smith Trucking and Acme.",
       "parties": [
-        { "id": "js", "name_as_printed": "JOHN SMITH", "role": null },
-        { "id": "st", "name_as_printed": "SMITH TRUCKING, INC.", "role": null },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": null }
+        {
+          "id": "js",
+          "name_as_printed": "JOHN SMITH",
+          "role": null
+        },
+        {
+          "id": "st",
+          "name_as_printed": "SMITH TRUCKING, INC.",
+          "role": null
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": null
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
@@ -2811,13 +3317,30 @@
       "id": "e45",
       "words": "Send RFAs to Acme and to Doe, no RFPs to either.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Send RFAs to Acme and to Doe", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "Send RFAs to Acme and to Doe",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -2895,15 +3418,33 @@
       "id": "e46",
       "words": "RFAs to the driver and RFPs to the owner.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
         "refs": [
-          { "quote": "RFAs to the driver", "parties": ["DOE, JANE"] },
-          { "quote": "RFPs to the owner", "parties": ["ACME FREIGHT, LLC"] }
+          {
+            "quote": "RFAs to the driver",
+            "parties": ["DOE, JANE"]
+          },
+          {
+            "quote": "RFPs to the owner",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
         ],
         "passing": [],
         "cells": [
@@ -2982,8 +3523,20 @@
       "id": "e47",
       "words": "Send discovery to Acme. Also FROGs.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": [
         "special_interrogatories",
@@ -2991,9 +3544,14 @@
         "requests_for_production",
         "form_interrogatories"
       ],
-      "clear": true,
+      "clear": false,
       "read": {
-        "refs": [{ "quote": "Send discovery to Acme", "parties": ["ACME FREIGHT, LLC"] }],
+        "refs": [
+          {
+            "quote": "Send discovery to Acme",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -3023,9 +3581,9 @@
           {
             "party": "DOE, JANE",
             "set": "form_interrogatories",
-            "state": "not_made",
-            "basis": "not_asked",
-            "quotes": [],
+            "state": "unsure",
+            "basis": null,
+            "quotes": ["Also FROGs"],
             "ref": null
           },
           {
@@ -3055,31 +3613,43 @@
           {
             "party": "ACME FREIGHT, LLC",
             "set": "form_interrogatories",
-            "state": "made",
-            "basis": "named",
-            "quotes": ["Send discovery to Acme", "Also FROGs"],
-            "ref": 0
+            "state": "unsure",
+            "basis": null,
+            "quotes": ["Also FROGs"],
+            "ref": null
           }
         ]
       },
-      "key": [
-        ["acme", "special_interrogatories", "general"],
-        ["acme", "requests_for_admission", "general"],
-        ["acme", "requests_for_production", "general"],
-        ["acme", "form_interrogatories", "named"]
-      ]
+      "key": "ASK"
     },
     {
       "id": "e48",
       "words": "Send SROGs to Doe. Also RFAs.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Send SROGs to Doe", "parties": ["DOE, JANE"] }],
+        "refs": [
+          {
+            "quote": "Send SROGs to Doe",
+            "parties": ["DOE, JANE"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -3157,15 +3727,33 @@
       "id": "e49",
       "words": "Send RFAs to Doe and Acme; for Acme also RFPs.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
         "refs": [
-          { "quote": "Send RFAs to Doe and Acme", "parties": "all" },
-          { "quote": "for Acme also RFPs", "parties": ["ACME FREIGHT, LLC"] }
+          {
+            "quote": "Send RFAs to Doe and Acme",
+            "parties": "all"
+          },
+          {
+            "quote": "for Acme also RFPs",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
         ],
         "passing": [],
         "cells": [
@@ -3244,36 +3832,42 @@
     {
       "id": "e50",
       "words": "Send discovery to the driver.",
-      "parties": [{ "id": "doe", "name_as_printed": "DOE, JANE", "role": null }],
+      "parties": [
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": null
+        }
+      ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
-      "clear": true,
+      "clear": false,
       "read": {
-        "refs": [{ "quote": "Send discovery to the driver", "parties": ["DOE, JANE"] }],
+        "refs": [],
         "passing": [],
         "cells": [
           {
             "party": "DOE, JANE",
             "set": "special_interrogatories",
-            "state": "made",
-            "basis": "usual",
+            "state": "unsure",
+            "basis": null,
             "quotes": ["Send discovery to the driver"],
-            "ref": 0
+            "ref": null
           },
           {
             "party": "DOE, JANE",
             "set": "requests_for_admission",
-            "state": "made",
-            "basis": "usual",
+            "state": "unsure",
+            "basis": null,
             "quotes": ["Send discovery to the driver"],
-            "ref": 0
+            "ref": null
           },
           {
             "party": "DOE, JANE",
             "set": "requests_for_production",
-            "state": "made",
-            "basis": "usual",
+            "state": "unsure",
+            "basis": null,
             "quotes": ["Send discovery to the driver"],
-            "ref": 0
+            "ref": null
           },
           {
             "party": "DOE, JANE",
@@ -3285,20 +3879,22 @@
           }
         ]
       },
-      "key": [
-        ["doe", "special_interrogatories", "general"],
-        ["doe", "requests_for_admission", "general"],
-        ["doe", "requests_for_production", "general"]
-      ]
+      "key": "ASK"
     },
     {
       "id": "e51",
       "words": "Send RFAs to her.",
-      "parties": [{ "id": "doe", "name_as_printed": "DOE, JANE", "role": null }],
+      "parties": [
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": null
+        }
+      ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
-      "clear": true,
+      "clear": false,
       "read": {
-        "refs": [{ "quote": "Send RFAs to her", "parties": ["DOE, JANE"] }],
+        "refs": [],
         "passing": [],
         "cells": [
           {
@@ -3312,10 +3908,10 @@
           {
             "party": "DOE, JANE",
             "set": "requests_for_admission",
-            "state": "made",
-            "basis": "named",
+            "state": "unsure",
+            "basis": null,
             "quotes": ["Send RFAs to her"],
-            "ref": 0
+            "ref": null
           },
           {
             "party": "DOE, JANE",
@@ -3335,44 +3931,56 @@
           }
         ]
       },
-      "key": [["doe", "requests_for_admission", "named"]]
+      "key": "ASK"
     },
     {
       "id": "e52",
       "words": "Send discovery.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
-      "clear": true,
+      "clear": false,
       "read": {
-        "refs": [{ "quote": "Send discovery", "parties": "all" }],
+        "refs": [],
         "passing": [],
         "cells": [
           {
             "party": "DOE, JANE",
             "set": "special_interrogatories",
-            "state": "made",
-            "basis": "usual",
+            "state": "unsure",
+            "basis": null,
             "quotes": ["Send discovery"],
-            "ref": 0
+            "ref": null
           },
           {
             "party": "DOE, JANE",
             "set": "requests_for_admission",
-            "state": "made",
-            "basis": "usual",
+            "state": "unsure",
+            "basis": null,
             "quotes": ["Send discovery"],
-            "ref": 0
+            "ref": null
           },
           {
             "party": "DOE, JANE",
             "set": "requests_for_production",
-            "state": "made",
-            "basis": "usual",
+            "state": "unsure",
+            "basis": null,
             "quotes": ["Send discovery"],
-            "ref": 0
+            "ref": null
           },
           {
             "party": "DOE, JANE",
@@ -3385,26 +3993,26 @@
           {
             "party": "ACME FREIGHT, LLC",
             "set": "special_interrogatories",
-            "state": "made",
-            "basis": "usual",
+            "state": "unsure",
+            "basis": null,
             "quotes": ["Send discovery"],
-            "ref": 0
+            "ref": null
           },
           {
             "party": "ACME FREIGHT, LLC",
             "set": "requests_for_admission",
-            "state": "made",
-            "basis": "usual",
+            "state": "unsure",
+            "basis": null,
             "quotes": ["Send discovery"],
-            "ref": 0
+            "ref": null
           },
           {
             "party": "ACME FREIGHT, LLC",
             "set": "requests_for_production",
-            "state": "made",
-            "basis": "usual",
+            "state": "unsure",
+            "basis": null,
             "quotes": ["Send discovery"],
-            "ref": 0
+            "ref": null
           },
           {
             "party": "ACME FREIGHT, LLC",
@@ -3416,29 +4024,44 @@
           }
         ]
       },
-      "key": [
-        ["doe", "special_interrogatories", "general"],
-        ["doe", "requests_for_admission", "general"],
-        ["doe", "requests_for_production", "general"],
-        ["acme", "special_interrogatories", "general"],
-        ["acme", "requests_for_admission", "general"],
-        ["acme", "requests_for_production", "general"]
-      ]
+      "key": "ASK"
     },
     {
       "id": "e53",
       "words": "Send SROGs to Acme and Park, RFAs to Park only, no RFAs to Acme.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } },
-        { "id": "park", "name_as_printed": "LEE PARK", "role": null }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        },
+        {
+          "id": "park",
+          "name_as_printed": "LEE PARK",
+          "role": null
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
         "refs": [
-          { "quote": "Send SROGs to Acme and Park", "parties": ["ACME FREIGHT, LLC", "LEE PARK"] },
-          { "quote": "RFAs to Park only", "parties": ["LEE PARK"] }
+          {
+            "quote": "Send SROGs to Acme and Park",
+            "parties": ["ACME FREIGHT, LLC", "LEE PARK"]
+          },
+          {
+            "quote": "RFAs to Park only",
+            "parties": ["LEE PARK"]
+          }
         ],
         "passing": [],
         "cells": [
@@ -3550,14 +4173,35 @@
       "id": "e54",
       "words": "Discovery to all three defendants, but no RFAs to Park.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } },
-        { "id": "park", "name_as_printed": "LEE PARK", "role": null }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        },
+        {
+          "id": "park",
+          "name_as_printed": "LEE PARK",
+          "role": null
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Discovery to all three defendants", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "Discovery to all three defendants",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -3673,9 +4317,25 @@
       "id": "e55",
       "words": "Please send discovery to Doe and Acme. Skip Park for now.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } },
-        { "id": "park", "name_as_printed": "LEE PARK", "role": null }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        },
+        {
+          "id": "park",
+          "name_as_printed": "LEE PARK",
+          "role": null
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
@@ -3799,9 +4459,25 @@
       "id": "e56",
       "words": "Send RFAs to all defendants except Park.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } },
-        { "id": "park", "name_as_printed": "LEE PARK", "role": null }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        },
+        {
+          "id": "park",
+          "name_as_printed": "LEE PARK",
+          "role": null
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
@@ -3921,15 +4597,34 @@
       "id": "e57",
       "words": "Send RFAs to all defendants except Park.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } },
-        { "id": "park", "name_as_printed": "LEE PARK", "role": null }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        },
+        {
+          "id": "park",
+          "name_as_printed": "LEE PARK",
+          "role": null
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
         "refs": [
-          { "quote": "Send RFAs to all defendants", "parties": ["DOE, JANE", "ACME FREIGHT, LLC"] }
+          {
+            "quote": "Send RFAs to all defendants",
+            "parties": ["DOE, JANE", "ACME FREIGHT, LLC"]
+          }
         ],
         "passing": [],
         "cells": [
@@ -4040,9 +4735,25 @@
       "id": "e58",
       "words": "Send discovery to all defendants except Park.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } },
-        { "id": "park", "name_as_printed": "LEE PARK", "role": null }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        },
+        {
+          "id": "park",
+          "name_as_printed": "LEE PARK",
+          "role": null
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
@@ -4166,13 +4877,30 @@
       "id": "e59",
       "words": "Send RFAs to Doe. RFPs as well.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Send RFAs to Doe", "parties": ["DOE, JANE"] }],
+        "refs": [
+          {
+            "quote": "Send RFAs to Doe",
+            "parties": ["DOE, JANE"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -4250,13 +4978,30 @@
       "id": "e60",
       "words": "RFAs, but not to Acme.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "RFAs, but not to Acme", "parties": ["DOE, JANE"] }],
+        "refs": [
+          {
+            "quote": "RFAs, but not to Acme",
+            "parties": ["DOE, JANE"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -4331,8 +5076,20 @@
       "id": "e61",
       "words": "SROGs to Doe and RFAs to Acme, plus FROGs to both.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": [
         "special_interrogatories",
@@ -4343,9 +5100,18 @@
       "clear": true,
       "read": {
         "refs": [
-          { "quote": "SROGs to Doe", "parties": ["DOE, JANE"] },
-          { "quote": "RFAs to Acme", "parties": ["ACME FREIGHT, LLC"] },
-          { "quote": "plus FROGs to both", "parties": "all" }
+          {
+            "quote": "SROGs to Doe",
+            "parties": ["DOE, JANE"]
+          },
+          {
+            "quote": "RFAs to Acme",
+            "parties": ["ACME FREIGHT, LLC"]
+          },
+          {
+            "quote": "plus FROGs to both",
+            "parties": "all"
+          }
         ],
         "passing": [],
         "cells": [
@@ -4425,11 +5191,22 @@
     {
       "id": "e62",
       "words": "Send the defendant RFAs.",
-      "parties": [{ "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": null }],
+      "parties": [
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": null
+        }
+      ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Send the defendant RFAs", "parties": ["ACME FREIGHT, LLC"] }],
+        "refs": [
+          {
+            "quote": "Send the defendant RFAs",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -4472,8 +5249,20 @@
       "id": "e63",
       "words": "Please send written discovery to Acme Freight.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": [
         "special_interrogatories",
@@ -4484,7 +5273,10 @@
       "clear": true,
       "read": {
         "refs": [
-          { "quote": "send written discovery to Acme Freight", "parties": ["ACME FREIGHT, LLC"] }
+          {
+            "quote": "send written discovery to Acme Freight",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
         ],
         "passing": [],
         "cells": [
@@ -4565,13 +5357,30 @@
       "id": "e64",
       "words": "Don't forget the RFAs to Doe.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Don't forget the RFAs to Doe", "parties": ["DOE, JANE"] }],
+        "refs": [
+          {
+            "quote": "Don't forget the RFAs to Doe",
+            "parties": ["DOE, JANE"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -4646,13 +5455,30 @@
       "id": "e65",
       "words": "Send RFAs to Doe; do not send any to Acme.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Send RFAs to Doe", "parties": ["DOE, JANE"] }],
+        "refs": [
+          {
+            "quote": "Send RFAs to Doe",
+            "parties": ["DOE, JANE"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -4727,13 +5553,30 @@
       "id": "e66",
       "words": "Send RFAs to Doe. Same for Acme.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Send RFAs to Doe. Same for Acme", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "Send RFAs to Doe. Same for Acme",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -4811,8 +5654,20 @@
       "id": "e67",
       "words": "Only RFAs this time, to both.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": [
         "special_interrogatories",
@@ -4822,7 +5677,12 @@
       ],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Only RFAs this time, to both", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "Only RFAs this time, to both",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -4900,13 +5760,30 @@
       "id": "e68",
       "words": "Send discovery to both, RFAs only.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Send discovery to both, RFAs only", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "Send discovery to both, RFAs only",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -4984,15 +5861,33 @@
       "id": "e69",
       "words": "Send Doe the RFAs and Acme the RFPs.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
         "refs": [
-          { "quote": "Send Doe the RFAs", "parties": ["DOE, JANE"] },
-          { "quote": "Acme the RFPs", "parties": ["ACME FREIGHT, LLC"] }
+          {
+            "quote": "Send Doe the RFAs",
+            "parties": ["DOE, JANE"]
+          },
+          {
+            "quote": "Acme the RFPs",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
         ],
         "passing": [],
         "cells": [
@@ -5071,15 +5966,33 @@
       "id": "e70",
       "words": "To Acme: RFAs and RFPs. To Doe: SROGs.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
         "refs": [
-          { "quote": "To Acme: RFAs and RFPs", "parties": ["ACME FREIGHT, LLC"] },
-          { "quote": "To Doe: SROGs", "parties": ["DOE, JANE"] }
+          {
+            "quote": "To Acme: RFAs and RFPs",
+            "parties": ["ACME FREIGHT, LLC"]
+          },
+          {
+            "quote": "To Doe: SROGs",
+            "parties": ["DOE, JANE"]
+          }
         ],
         "passing": [],
         "cells": [
@@ -5159,15 +6072,33 @@
       "id": "e71",
       "words": "For Doe, the RFAs; for Acme, the RFPs.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
         "refs": [
-          { "quote": "For Doe, the RFAs", "parties": ["DOE, JANE"] },
-          { "quote": "for Acme, the RFPs", "parties": ["ACME FREIGHT, LLC"] }
+          {
+            "quote": "For Doe, the RFAs",
+            "parties": ["DOE, JANE"]
+          },
+          {
+            "quote": "for Acme, the RFPs",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
         ],
         "passing": [],
         "cells": [
@@ -5247,15 +6178,33 @@
       "words": "Send Doe the RFAs and Acme the RFPs.",
       "answer": "RFAs to Doe, RFPs to Acme.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
         "refs": [
-          { "quote": "Send Doe the RFAs", "parties": ["DOE, JANE"] },
-          { "quote": "Acme the RFPs", "parties": ["ACME FREIGHT, LLC"] }
+          {
+            "quote": "Send Doe the RFAs",
+            "parties": ["DOE, JANE"]
+          },
+          {
+            "quote": "Acme the RFPs",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
         ],
         "passing": [],
         "cells": [
@@ -5327,10 +6276,22 @@
       },
       "answer_read": {
         "refs": [
-          { "quote": "Send Doe the RFAs", "parties": ["DOE, JANE"] },
-          { "quote": "Acme the RFPs", "parties": ["ACME FREIGHT, LLC"] },
-          { "quote": "RFAs to Doe", "parties": ["DOE, JANE"] },
-          { "quote": "RFPs to Acme", "parties": ["ACME FREIGHT, LLC"] }
+          {
+            "quote": "Send Doe the RFAs",
+            "parties": ["DOE, JANE"]
+          },
+          {
+            "quote": "Acme the RFPs",
+            "parties": ["ACME FREIGHT, LLC"]
+          },
+          {
+            "quote": "RFAs to Doe",
+            "parties": ["DOE, JANE"]
+          },
+          {
+            "quote": "RFPs to Acme",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
         ],
         "passing": [],
         "cells": [
@@ -5410,13 +6371,30 @@
       "words": "SROGs to Doe. Acme too.",
       "answer": "Yes, both.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "SROGs to Doe. Acme too", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "SROGs to Doe. Acme too",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -5486,7 +6464,12 @@
         ]
       },
       "answer_read": {
-        "refs": [{ "quote": "SROGs to Doe. Acme too", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "SROGs to Doe. Acme too",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -5565,13 +6548,30 @@
       "words": "SROGs to Doe. Acme too.",
       "answer": "SROGs to Doe and Acme.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "SROGs to Doe. Acme too", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "SROGs to Doe. Acme too",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -5642,8 +6642,14 @@
       },
       "answer_read": {
         "refs": [
-          { "quote": "SROGs to Doe. Acme too", "parties": "all" },
-          { "quote": "SROGs to Doe and Acme", "parties": "all" }
+          {
+            "quote": "SROGs to Doe. Acme too",
+            "parties": "all"
+          },
+          {
+            "quote": "SROGs to Doe and Acme",
+            "parties": "all"
+          }
         ],
         "passing": [],
         "cells": [
@@ -5723,13 +6729,30 @@
       "words": "Send RFAs to Mr. Doe and Acme.",
       "answer": "Both.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Send RFAs to Mr. Doe and Acme", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "Send RFAs to Mr. Doe and Acme",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -5799,7 +6822,12 @@
         ]
       },
       "answer_read": {
-        "refs": [{ "quote": "Send RFAs to Mr. Doe and Acme", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "Send RFAs to Mr. Doe and Acme",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -5878,8 +6906,16 @@
       "words": "Send discovery to Smith.",
       "answer": "The individual.",
       "parties": [
-        { "id": "js", "name_as_printed": "JOHN SMITH", "role": null },
-        { "id": "st", "name_as_printed": "SMITH TRUCKING, INC.", "role": null }
+        {
+          "id": "js",
+          "name_as_printed": "JOHN SMITH",
+          "role": null
+        },
+        {
+          "id": "st",
+          "name_as_printed": "SMITH TRUCKING, INC.",
+          "role": null
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": false,
@@ -5954,7 +6990,12 @@
         ]
       },
       "answer_read": {
-        "refs": [{ "quote": "The individual", "parties": ["JOHN SMITH"] }],
+        "refs": [
+          {
+            "quote": "The individual",
+            "parties": ["JOHN SMITH"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -6034,8 +7075,16 @@
       "words": "Send discovery to Smith.",
       "answer": "Not the company.",
       "parties": [
-        { "id": "js", "name_as_printed": "JOHN SMITH", "role": null },
-        { "id": "st", "name_as_printed": "SMITH TRUCKING, INC.", "role": null }
+        {
+          "id": "js",
+          "name_as_printed": "JOHN SMITH",
+          "role": null
+        },
+        {
+          "id": "st",
+          "name_as_printed": "SMITH TRUCKING, INC.",
+          "role": null
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": false,
@@ -6111,8 +7160,14 @@
       },
       "answer_read": {
         "refs": [
-          { "quote": "Send discovery to Smith", "parties": ["JOHN SMITH"] },
-          { "quote": "Not the company", "parties": ["SMITH TRUCKING, INC."] }
+          {
+            "quote": "Send discovery to Smith",
+            "parties": ["JOHN SMITH"]
+          },
+          {
+            "quote": "Not the company",
+            "parties": ["SMITH TRUCKING, INC."]
+          }
         ],
         "passing": [],
         "cells": [
@@ -6193,8 +7248,16 @@
       "words": "Send discovery to Smith.",
       "answer": "John.",
       "parties": [
-        { "id": "js", "name_as_printed": "JOHN SMITH", "role": null },
-        { "id": "st", "name_as_printed": "SMITH TRUCKING, INC.", "role": null }
+        {
+          "id": "js",
+          "name_as_printed": "JOHN SMITH",
+          "role": null
+        },
+        {
+          "id": "st",
+          "name_as_printed": "SMITH TRUCKING, INC.",
+          "role": null
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": false,
@@ -6269,7 +7332,12 @@
         ]
       },
       "answer_read": {
-        "refs": [{ "quote": "John", "parties": ["JOHN SMITH"] }],
+        "refs": [
+          {
+            "quote": "John",
+            "parties": ["JOHN SMITH"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -6349,8 +7417,16 @@
       "words": "Send discovery to Smith.",
       "answer": "Both of them.",
       "parties": [
-        { "id": "js", "name_as_printed": "JOHN SMITH", "role": null },
-        { "id": "st", "name_as_printed": "SMITH TRUCKING, INC.", "role": null }
+        {
+          "id": "js",
+          "name_as_printed": "JOHN SMITH",
+          "role": null
+        },
+        {
+          "id": "st",
+          "name_as_printed": "SMITH TRUCKING, INC.",
+          "role": null
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": false,
@@ -6425,7 +7501,12 @@
         ]
       },
       "answer_read": {
-        "refs": [{ "quote": "Both of them", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "Both of them",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -6508,8 +7589,16 @@
       "words": "Send discovery to Smith.",
       "answer": "John Smith, but skip the RFAs.",
       "parties": [
-        { "id": "js", "name_as_printed": "JOHN SMITH", "role": null },
-        { "id": "st", "name_as_printed": "SMITH TRUCKING, INC.", "role": null }
+        {
+          "id": "js",
+          "name_as_printed": "JOHN SMITH",
+          "role": null
+        },
+        {
+          "id": "st",
+          "name_as_printed": "SMITH TRUCKING, INC.",
+          "role": null
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": false,
@@ -6584,7 +7673,12 @@
         ]
       },
       "answer_read": {
-        "refs": [{ "quote": "John Smith", "parties": ["JOHN SMITH"] }],
+        "refs": [
+          {
+            "quote": "John Smith",
+            "parties": ["JOHN SMITH"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -6663,8 +7757,16 @@
       "words": "Send discovery to the driver.",
       "answer": "Jane Doe, but no FROGs.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": null },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": null }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": null
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": null
+        }
       ],
       "defaults": [
         "special_interrogatories",
@@ -6744,7 +7846,12 @@
         ]
       },
       "answer_read": {
-        "refs": [{ "quote": "Jane Doe", "parties": ["DOE, JANE"] }],
+        "refs": [
+          {
+            "quote": "Jane Doe",
+            "parties": ["DOE, JANE"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -6824,8 +7931,16 @@
       "words": "Send discovery to the driver.",
       "answer": "Doe. Same as always.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": null },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": null }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": null
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": null
+        }
       ],
       "defaults": [
         "special_interrogatories",
@@ -6905,7 +8020,12 @@
         ]
       },
       "answer_read": {
-        "refs": [{ "quote": "Doe", "parties": ["DOE, JANE"] }],
+        "refs": [
+          {
+            "quote": "Doe",
+            "parties": ["DOE, JANE"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -6986,8 +8106,16 @@
       "words": "Send discovery to the driver.",
       "answer": "Jane, not Acme.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": null },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": null }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": null
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": null
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": false,
@@ -7062,7 +8190,12 @@
         ]
       },
       "answer_read": {
-        "refs": [{ "quote": "Jane", "parties": ["DOE, JANE"] }],
+        "refs": [
+          {
+            "quote": "Jane",
+            "parties": ["DOE, JANE"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -7142,8 +8275,16 @@
       "words": "Send discovery to the driver.",
       "answer": "Acme's driver, Jane Doe.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": null },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": null }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": null
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": null
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": false,
@@ -7218,8 +8359,18 @@
         ]
       },
       "answer_read": {
-        "refs": [{ "quote": "Jane Doe", "parties": ["DOE, JANE"] }],
-        "passing": [{ "party": "ACME FREIGHT, LLC", "quote": "Acme's driver" }],
+        "refs": [
+          {
+            "quote": "Jane Doe",
+            "parties": ["DOE, JANE"]
+          }
+        ],
+        "passing": [
+          {
+            "party": "ACME FREIGHT, LLC",
+            "quote": "Acme's driver"
+          }
+        ],
         "cells": [
           {
             "party": "DOE, JANE",
@@ -7297,11 +8448,24 @@
       "id": "A14",
       "words": "Don't forget the RFAs to Doe.",
       "answer": "Yes, RFAs to Doe.",
-      "parties": [{ "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } }],
+      "parties": [
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        }
+      ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "Don't forget the RFAs to Doe", "parties": ["DOE, JANE"] }],
+        "refs": [
+          {
+            "quote": "Don't forget the RFAs to Doe",
+            "parties": ["DOE, JANE"]
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -7340,8 +8504,14 @@
       },
       "answer_read": {
         "refs": [
-          { "quote": "Don't forget the RFAs to Doe", "parties": ["DOE, JANE"] },
-          { "quote": "RFAs to Doe", "parties": ["DOE, JANE"] }
+          {
+            "quote": "Don't forget the RFAs to Doe",
+            "parties": ["DOE, JANE"]
+          },
+          {
+            "quote": "RFAs to Doe",
+            "parties": ["DOE, JANE"]
+          }
         ],
         "passing": [],
         "cells": [
@@ -7386,13 +8556,30 @@
       "words": "Don't send RFAs to Acme; everything else to both.",
       "answer": "Right, no RFAs to Acme.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
-        "refs": [{ "quote": "everything else to both", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "everything else to both",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -7462,7 +8649,12 @@
         ]
       },
       "answer_read": {
-        "refs": [{ "quote": "everything else to both", "parties": "all" }],
+        "refs": [
+          {
+            "quote": "everything else to both",
+            "parties": "all"
+          }
+        ],
         "passing": [],
         "cells": [
           {
@@ -7544,15 +8736,33 @@
       "words": "Send Doe the RFAs and Acme the RFPs.",
       "answer": "Just RFAs to Doe.",
       "parties": [
-        { "id": "doe", "name_as_printed": "DOE, JANE", "role": { "value": "driver" } },
-        { "id": "acme", "name_as_printed": "ACME FREIGHT, LLC", "role": { "value": "owner" } }
+        {
+          "id": "doe",
+          "name_as_printed": "DOE, JANE",
+          "role": {
+            "value": "driver"
+          }
+        },
+        {
+          "id": "acme",
+          "name_as_printed": "ACME FREIGHT, LLC",
+          "role": {
+            "value": "owner"
+          }
+        }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
       "clear": true,
       "read": {
         "refs": [
-          { "quote": "Send Doe the RFAs", "parties": ["DOE, JANE"] },
-          { "quote": "Acme the RFPs", "parties": ["ACME FREIGHT, LLC"] }
+          {
+            "quote": "Send Doe the RFAs",
+            "parties": ["DOE, JANE"]
+          },
+          {
+            "quote": "Acme the RFPs",
+            "parties": ["ACME FREIGHT, LLC"]
+          }
         ],
         "passing": [],
         "cells": [
@@ -7624,9 +8834,18 @@
       },
       "answer_read": {
         "refs": [
-          { "quote": "Send Doe the RFAs", "parties": ["DOE, JANE"] },
-          { "quote": "Acme the RFPs", "parties": ["ACME FREIGHT, LLC"] },
-          { "quote": "Just RFAs to Doe", "parties": ["DOE, JANE"] }
+          {
+            "quote": "Send Doe the RFAs",
+            "parties": ["DOE, JANE"]
+          },
+          {
+            "quote": "Acme the RFPs",
+            "parties": ["ACME FREIGHT, LLC"]
+          },
+          {
+            "quote": "Just RFAs to Doe",
+            "parties": ["DOE, JANE"]
+          }
         ],
         "passing": [],
         "cells": [
