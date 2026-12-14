@@ -47,6 +47,7 @@ import contextlib
 import json
 import sqlite3
 import sys
+import time
 from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
@@ -110,6 +111,8 @@ class Answers:
         #: A call with no saved answer given the port's generic reply, counted, never refused (see the module).
         self.fallback = fallback
         self.fallbacks: Counter[str] = Counter()
+        #: When each fallback was served (wall clock, the runner's own): a failure after the first is judged by it.
+        self.fallback_at: list[float] = []
         self.counts: Counter[str] = Counter()
         self.missing: Counter[str] = Counter()
         #: The stages whose batch rounds run out of window (``elapsed_for``): None, ``{"all"}`` or firm names.
@@ -160,6 +163,7 @@ class Answers:
         if self.fallback:
             assert_stub()
             self.fallbacks[stage] += 1
+            self.fallback_at.append(time.time())
             self.counts["fallback"] += 1
             return None  # the port's generic reply of the valid shape, marked by its count
         self.missing[stage] += 1
