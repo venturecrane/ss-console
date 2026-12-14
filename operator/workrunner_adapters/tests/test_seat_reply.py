@@ -67,7 +67,9 @@ def _run(tmp: Path, seat: ReplySeat, reply: dict[str, Any]) -> str:
     tmp.mkdir(parents=True, exist_ok=True)
     (tmp / "fake.py").write_text(FAKE)
     os.environ["FAKE_REPLY"] = json.dumps(reply)
-    os.environ["FAKE_ORDER_READ"] = json.dumps(planned._read())
+    # The papers read of a reply job reads the reply as its request: its scope quote is the reply's own words.
+    scope = {"parties": "all", "set_types": [], "quote": seat.ask, "stated_count": None}
+    os.environ["FAKE_ORDER_READ"] = json.dumps(planned._read(scope=scope))
     for key in ("FAKE_SETS", "FAKE_SETS_ANSWER", "FAKE_DISMISSAL"):
         os.environ[key] = ""
     try:
@@ -119,6 +121,25 @@ def test_a_mixed_reply_hands_back_only_the_change_and_makes_only_the_new_set(tmp
     read = {"refs": [{"quote": "for him", "parties": "all"}], "passing": [], "others": [],
             "cells": _cells({"form_interrogatories": "Also prepare FROGs for him."}),
             "changes": [{"quote": "Fix RFA 5.", "target": FILES["requests_for_admission"]}]}  # fmt: skip
-    _run(tmp_path, seat, read)
+    end = _run(tmp_path, seat, read)
+    assert end == "asked_firm:form_example_needed", end
     assert [h["words"] for h in seat.handed] == ["Fix RFA 5."]
     assert not any("Admission" in f for f in seat.filed)
+    # The order's one line: the FROGs, for the party the reply names (its facts id is not the order's: matched by
+    # its printed name), and no other set for anyone. The library holds no served form, so the forms step asks.
+    lines, parties = _order(tmp_path)
+    assert [(ln["set_type"], parties[ln["to_party"]]) for ln in lines] == [
+        ("form_interrogatories", "ALPHA EXAMPLE CORP")
+    ]
+
+
+def _order(tmp: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """The order step's saved result: its lines, and each planned party's printed name by its order id."""
+    import sqlite3
+
+    (db,) = list((tmp / "workrunner").rglob("state.db"))
+    conn = sqlite3.connect(db)
+    (raw,) = conn.execute("SELECT result_json FROM step_results WHERE step = 'order'").fetchone()
+    conn.close()
+    made = json.loads(raw)
+    return made["lines"], {p["id"]: p["name_as_printed"] for p in made["parties"]}
