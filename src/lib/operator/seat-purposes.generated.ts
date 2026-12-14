@@ -36,7 +36,13 @@ export const SEAT_PURPOSES: Readonly<Record<string, SeatPurposeEntry>> = Object.
     paused:
       'Stopped 2026-12-02 by the Captain to cut Fly cost; not supporting revenue. Remove this key and run fleet unhold to bring it back.',
   },
-  'captain-mark': { purpose: 'client', twinOf: null, provisioned: true, paused: null },
+  'captain-mark': {
+    purpose: 'client',
+    twinOf: null,
+    provisioned: true,
+    paused:
+      'Stopped 2026-12-14 by the Captain until further notice. Remove this key and run fleet unhold to bring it back.',
+  },
   'pilot-smokeball': {
     purpose: 'demo',
     twinOf: null,
