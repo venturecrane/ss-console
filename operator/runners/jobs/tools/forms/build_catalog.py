@@ -75,13 +75,12 @@ def printed_text_sha256(data: bytes) -> list[str]:
     return printed(data)
 
 
-def printed_text_extent(data: bytes) -> list[list[float]]:
-    """Each page's printed text, widgets removed: the top of its first line and
-    the bottom of its last (``firm_blank.remove_margin_marks`` reads the margins
-    outside them)."""
-    from jobs.drafting.forms.form_fill import printed_text_extent as extent
+def printed_band_lines(data: bytes) -> list[list[list[float]]]:
+    """Each page's printed lines that reach into its top or bottom band
+    (``firm_blank.remove_margin_marks`` never touches one)."""
+    from jobs.drafting.forms.form_fill import printed_band_lines as lines
 
-    return [list(e) for e in extent(data)]
+    return lines(data)
 
 
 def page_images(data: bytes) -> list[list[list[float]]]:
@@ -467,7 +466,7 @@ def build(pdf: Path = SOURCE, *, boxes_only: bool = False, output: Path = OUTPUT
             "bytes": len(data),
             "pages": doc.page_count,
             "page_text_sha256": printed_text_sha256(data),
-            "page_text_extent": printed_text_extent(data),
+            "page_band_lines": printed_band_lines(data),
             "page_images": page_images(data),
         },
         "page_size": [round(doc[0].rect.width, 1), round(doc[0].rect.height, 1)],

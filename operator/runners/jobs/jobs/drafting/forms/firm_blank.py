@@ -17,13 +17,17 @@ firm's file goes into git):
   catalogued form's, page by page; then each field's role from the label
   printed beside it and each checkbox's number from the printed box it sits
   in. A revision the filler does not fill takes a box-only layout;
-* ``remove_margin_marks(blank, cat)``: text wholly in a page's
-  top or bottom margin and clear of every field (a filing system's header or
-  footer stamp) removed where it is drawn, before the printed check;
+* ``remove_margin_marks(blank, cat)``: a text line wholly in a page's top or
+  bottom band, touching neither the court's own printed lines nor a field (a
+  filing system's header or footer stamp), removed where it is drawn, read
+  with every page upright, before the printed check;
 * ``extra_images(blank, cat)``: the pages that draw a picture the court's own
   blank does not draw there; ``layout_of`` refuses such a copy
   (``D_extra_image``): a picture stamp is never removed, and never kept;
-* ``derive(copy, cat)``: both, from a FILLED copy as well as an empty one.
+* ``derive(copy, cat)``: both, from a FILLED copy as well as an empty one,
+  on the cleared copy made upright (crop box = media box, rotation 0,
+  ``form_fill.upright``): the space the catalogue is built in, so a copy
+  Acrobat saved with a crop box or a rotation reads like any other.
   The layout is always read from the cleared copy, with its labels read from
   pages whose widgets are removed: a filled copy's typed values (and a note
   typed on it) are part of its text layer, and were read as labels or as
@@ -111,49 +115,64 @@ def clear(copy: bytes) -> bytes:
 MARGIN_CLEAR_PT = 1.0
 
 
-def _margin_marks(page: Any, extent: tuple[float, float], fields: list[Any]) -> list[Any]:
+def _margin_marks(page: Any, court: tuple[tuple[float, ...], ...], fields: list[Any]) -> list[Any]:
     """The rectangles of the page's text lines that lie wholly in its top or
-    bottom margin, outside the court's printed text (``extent``),
-    and clear of every field. ``page`` is the page with its widgets removed
-    (a widget's appearance is not the page's own text)."""
+    bottom band (``form_fill.BAND_PT``) and touch neither the court's own
+    printed lines there (``court``, each grown by ``MARGIN_CLEAR_PT``) nor any
+    field. ``page`` is upright (``form_fill.upright``) with its widgets removed
+    (a widget's appearance is not the page's own text); ``fields`` are in the
+    same space."""
     import pymupdf
 
-    top, bottom = extent
-    if top == bottom == 0.0:
-        return []
+    h = page.rect.height
+    keep_off = [pymupdf.Rect(c) + (-MARGIN_CLEAR_PT, -MARGIN_CLEAR_PT, MARGIN_CLEAR_PT, MARGIN_CLEAR_PT) for c in court]
     rects = [pymupdf.Rect(b) for t, b in matter_pdf.text_lines(page) if t.strip()]
     return [
         r
         for r in rects
-        if (r.y1 <= top - MARGIN_CLEAR_PT or r.y0 >= bottom + MARGIN_CLEAR_PT)
+        if (r.y1 <= form_fill.BAND_PT or r.y0 >= h - form_fill.BAND_PT)
+        and not any(r.intersects(c) for c in keep_off)
         and not any(r.intersects(f) for f in fields)
     ]
 
 
 def remove_margin_marks(blank: bytes, cat: Catalogue) -> bytes:
-    """The blank with every mark in a page's top or bottom margin removed: a
+    """The blank with every mark in a page's top or bottom band removed: a
     filing or document-management header or footer a firm's system stamps on
     its served copy, which can carry the served matter's name or number
-    (2026-12-14). A mark is text wholly outside the court's own
-    printed text (the catalogue's ``page_text_extent``) and clear of every
-    field; it is removed where it is drawn (a redaction of its own rectangle's
-    text, the court's text, the fields and every picture untouched: a
-    picture's removal can reach every other place the same picture is drawn), so it is gone from the blank
-    and from every set filled on it. The printed check then runs on the
-    cleaned pages and must match the court's form exactly: a mark that is not
-    in a margin, touches a field or the court's text, or cannot be removed
-    cleanly, leaves the copy refused. Unchanged bytes when there is none."""
+    (2026-12-14). A mark is a text line wholly in the band that touches none
+    of the court's own printed lines there (the catalogue's
+    ``page_band_lines``) and no field. It may share a row with the court's
+    text (the court prints "DISC-001" at the top right; a header runs along
+    the same top edge).
+
+    Every rectangle is read and redacted in one space: the page upright (crop
+    box = media box, rotation 0, ``form_fill.upright``), the space the
+    catalogue is built in. A firm's copy may carry a crop box or a rotation
+    (Acrobat sets both), and read in its own space a mark sat at other
+    coordinates and a redaction landed on the court's text; each page's crop
+    box and rotation are put back after.
+
+    The mark's text is removed where it is drawn (a redaction of its own
+    rectangle: the court's text, the fields and every picture untouched; a
+    picture's removal can reach every other place it is drawn), so it is gone
+    from the blank and from every set filled on it. The printed check then
+    runs on the cleaned pages and must match the court's form exactly: a mark
+    that is not in a band, touches a field or the court's text, or cannot be
+    removed cleanly, leaves the copy refused. Unchanged bytes when there is none."""
     import pymupdf
 
-    if len(cat.page_text_extent) != cat.pages:
+    if len(cat.page_band_lines) != cat.pages:
         return blank
-    with form_fill.open_pdf(blank) as doc, form_fill.open_pdf(form_fill.printed_only(blank)) as printed:
+    with form_fill.open_pdf(blank) as doc:
         if doc.page_count != cat.pages:
             return blank
+        boxes = [(page.cropbox, page.rotation) for page in doc]
+    upright = form_fill.upright(blank)
+    with form_fill.open_pdf(upright) as doc, form_fill.open_pdf(form_fill.printed_only(upright)) as printed:
         found = False
-        for page, seen, extent in zip(doc, printed, cat.page_text_extent):
-            fields = [w.rect for w in page.widgets()]
-            marks = _margin_marks(seen, extent, fields)
+        for page, seen, court in zip(doc, printed, cat.page_band_lines):
+            marks = _margin_marks(seen, court, [w.rect for w in page.widgets()])
             for r in marks:
                 page.add_redact_annot(r, fill=False)
             if marks:
@@ -163,7 +182,12 @@ def remove_margin_marks(blank: bytes, cat: Catalogue) -> bytes:
                     graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
                     text=pymupdf.PDF_REDACT_TEXT_REMOVE,
                 )
-        return form_fill.save(doc, no_new_id=True) if found else blank
+        if not found:
+            return blank
+        for page, (crop, rotation) in zip(doc, boxes):
+            page.set_cropbox(crop)
+            page.set_rotation(rotation)
+        return form_fill.save(doc, no_new_id=True)
 
 
 def printed_boxes(cat: Catalogue) -> dict[str, tuple[int, list[float]]]:
@@ -237,7 +261,7 @@ def derive(copy: bytes, cat: Catalogue, *, check: bool = True) -> Derived:
 
 def _derive(copy: bytes, cat: Catalogue, check: bool) -> Derived:
     try:
-        blank = remove_margin_marks(clear(copy), cat)
+        blank = remove_margin_marks(form_fill.upright(clear(copy)), cat)  # one space: crop box = media box, no rotation
         raw = layout_of(blank, cat)
         fills = fillable(cat)
         lay = parse_layout(
