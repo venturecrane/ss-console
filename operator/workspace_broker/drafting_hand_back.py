@@ -24,6 +24,11 @@ from typing import Any
 
 from records_contract import set_names
 
+from .drafting_route import FreshReply
+
+#: The raw envelope's key for the reply job a revision is handed back from (root only).
+HAND_BACK_KEY = "hand_back_of"
+
 #: The delivered job a reply's own job read the reply against (``drafting_route.FreshReply``).
 REPLY_COLUMN = "reply_of"
 #: The reply job a revision was handed back from.
@@ -85,4 +90,38 @@ def check(source: dict[str, Any] | None, envelope: dict[str, Any], revise_of: st
     return ""
 
 
-__all__ = ["HANDED_COLUMN", "REPLY_COLUMN", "check", "ensure", "existing"]
+def submitted(
+    db: Any, raw: Any, envelope: dict[str, Any], peer_uid: int | None
+) -> tuple[str, str, dict[str, Any] | None]:
+    """``drafting_job_submit``'s ``revise_of`` and ``hand_back_of`` from the raw envelope, and the hand-back's
+    answer: None to go on (no hand-back, or one to route as ``revise_of``), the job already handed back
+    (``repeat``), or ``{"ok": False, "reason", "code"}``, why it is refused."""
+    revise_of = str(raw.get("revise_of") or "") if isinstance(raw, dict) else ""
+    source = str(raw.get(HAND_BACK_KEY) or "") if isinstance(raw, dict) else ""
+    return revise_of, source, (_answer(db, envelope, revise_of, source, peer_uid) if source else None)
+
+
+def split(routed: Any) -> tuple[Any, Any]:
+    """``drafting_route.route``'s answer as (the reply job's facts, the revision): a ``FreshReply`` is a fresh
+    job that reads a reply first, never a revision."""
+    return (routed, None) if isinstance(routed, FreshReply) else (None, routed)
+
+
+def _answer(
+    db: Any, envelope: dict[str, Any], revise_of: str, source: str, peer_uid: int | None
+) -> dict[str, Any] | None:
+    if peer_uid != 0:
+        return {"ok": False, "reason": "a hand-back is accepted from root only; nothing was queued",
+                "code": "revise_of_root_only"}  # fmt: skip
+    conn = db._connect()
+    try:
+        done = existing(conn, source)
+    finally:
+        conn.close()
+    if done is not None:
+        return {"ok": True, "accepted": True, "job_id": done, "repeat": True, "mode": "revise"}
+    why = check(db.read(source), envelope, revise_of)
+    return {"ok": False, "reason": f"{why}; nothing was queued", "code": "envelope_invalid"} if why else None
+
+
+__all__ = ["HAND_BACK_KEY", "HANDED_COLUMN", "REPLY_COLUMN", "check", "ensure", "existing", "split", "submitted"]

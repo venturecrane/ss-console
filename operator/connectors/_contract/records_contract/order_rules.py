@@ -370,7 +370,9 @@ def _in_file(quote: str, pages: list[str]) -> int | None:
 
 def _mark(quote: Any, pages: list[str]) -> bool:
     """A read's filed mark: printed verbatim in that file, and a stamp's words or the clerk's dated line."""
-    return isinstance(quote, str) and bool(_norm(quote)) and _in_file(quote, pages) is not None and _stamped(_norm(quote))
+    return (
+        isinstance(quote, str) and bool(_norm(quote)) and _in_file(quote, pages) is not None and _stamped(_norm(quote))
+    )
 
 
 def filed_mark_in(page: Any) -> bool:

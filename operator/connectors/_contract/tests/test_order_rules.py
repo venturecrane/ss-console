@@ -134,7 +134,12 @@ CIV110 = (
     "Dismissal entered as requested on (date): 6. Dismissal entered on (date): as to only (name):"
 )
 ASKED = "Please dismiss this action as follows: (6) Other (specify): as to defendant LEE PARK only"
-SECOND_REQ = {"quote": "dismiss this action as follows: (6) Other (specify): as to defendant LEE PARK only", "act": r.REQUEST, "signed_quote": None, "filed_quote": None}
+SECOND_REQ = {
+    "quote": "dismiss this action as follows: (6) Other (specify): as to defendant LEE PARK only",
+    "act": r.REQUEST,
+    "signed_quote": None,
+    "filed_quote": None,
+}
 #: The dismissal read A cites and its second read, for a court's order (both quote the signing words).
 ORDER_PAGE = (
     "FILED Superior Court of California, County of Example 11/05/2026\nORDER ON STIPULATION\nIT IS HEREBY ORDERED "
@@ -205,9 +210,12 @@ def test_an_unsigned_proposed_order_dismisses_nobody_and_the_same_order_signed_a
     wrong = {"quote": "defendant LEE PARK is dismissed with prejudice", "act": r.ORDER,
              "signed_quote": "Dated: ____________", "filed_quote": "[PROPOSED] ORDER"}  # fmt: skip
     assert r.dismissal(cite, pages, "LEE PARK", wrong) == r.FILED_UNKNOWN
-    signed = PROPOSED.replace("[PROPOSED] ORDER. Pursuant", "ORDER. Pursuant").replace(
-        "Dated: ____________ ______________________", "Dated: 11/04/2026 /s/"
-    ) + " ENDORSED FILED Superior Court of California 11/05/2026"
+    signed = (
+        PROPOSED.replace("[PROPOSED] ORDER. Pursuant", "ORDER. Pursuant").replace(
+            "Dated: ____________ ______________________", "Dated: 11/04/2026 /s/"
+        )
+        + " ENDORSED FILED Superior Court of California 11/05/2026"
+    )
     both = {"quote": "defendant LEE PARK is dismissed with prejudice", "act": r.ORDER, "signed_quote": "Dated: 11/04/2026",
             "filed_quote": "ENDORSED FILED Superior Court of California 11/05/2026"}  # fmt: skip
     a = {**cite, "signed_quote": "Dated: 11/04/2026 /s/"}
@@ -259,7 +267,10 @@ def test_an_email_is_never_a_court_mark_and_says_unfiled_only_through_read_a() -
     assert r.dismissal(cite, {"e": [page]}, "LEE PARK", second, ["e"]) == r.UNFILED
     filed = "Email: Re: Quill\n\nThe request for dismissal of Lee Park was ELECTRONICALLY FILED 11/02/2026."
     said = {**cite, "effect": "dismisses", "filed_quote": "ELECTRONICALLY FILED 11/02/2026"}
-    assert r.dismissal(said, {"e": [filed]}, "LEE PARK", second | {"quote": "dismissal of Lee Park"}, ["e"]) == r.FILED_UNKNOWN
+    assert (
+        r.dismissal(said, {"e": [filed]}, "LEE PARK", second | {"quote": "dismissal of Lee Park"}, ["e"])
+        == r.FILED_UNKNOWN
+    )
 
 
 def test_unfiled_leaves_out_on_a_general_ask_and_plans_on_a_named_one() -> None:

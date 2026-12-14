@@ -128,7 +128,7 @@ MAX_REQUEST_TEXT = 20_000
 #: The envelope's optional per-job cost cap, in cents (``validate_envelope``).
 CAP_KEY = "cap_cents"
 #: Root's hand-back of a reply's change to its revision: the reply job's id (``drafting_hand_back``).
-HAND_BACK_KEY = "hand_back_of"
+HAND_BACK_KEY = drafting_hand_back.HAND_BACK_KEY
 
 _UUID = re.compile(r"^[0-9a-fA-F-]{32,40}$")
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[A-Za-z]{2,}$")

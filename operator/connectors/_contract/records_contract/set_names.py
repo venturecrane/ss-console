@@ -63,6 +63,11 @@ def _plain(text: str) -> str:
     return str(text or "").translate(_SAME_LENGTH)
 
 
+def plain(text: str) -> str:
+    """The words with quotes, dashes and spaces made plain, one character for one: offsets still index the text."""
+    return _plain(text)
+
+
 def norm(text: str) -> str:
     """Words as compared everywhere a quote is looked for: NFKC, curly quotes and dashes made plain,
     non-breaking and other spaces as one space, whitespace collapsed, lower case. A planner's quote counts when
@@ -299,6 +304,7 @@ __all__ = [
     "items",
     "mentions",
     "norm",
+    "plain",
     "residue",
     "types",
 ]
