@@ -262,8 +262,45 @@ if got is not None:
     got |= {"threads": threads, "lane_files": lane}
 print("@@SEAT@@" + json.dumps({"ok": True, **got} if got else {"ok": False, "error": "no_record"}, default=str))
 """
+#: The jobs of the requests an SMD request card names (readiness_requests.py), read only: each indexed request
+#: whose vendor message id hashes (sha256) to one of ``hashes``, and every ledger row whose request_ref is that
+#: request's internet message id or vendor id. Ids, states and dates only.
+REQUEST_JOBS_SCRIPT = r"""
+import hashlib, json, sqlite3, sys
+q = json.loads(sys.argv[1])
+want = set(q["hashes"])
+refs = {}
+try:
+    c = sqlite3.connect("file:" + q["requests"] + "?mode=ro", uri=True, timeout=5.0)
+    for vendor, imid in c.execute("SELECT vendor_message_id, internet_message_id FROM requests"):
+        h = hashlib.sha256(str(vendor or "").encode("utf-8")).hexdigest()
+        if h in want:
+            refs.setdefault(h, set()).update(r for r in (imid, vendor) if r)
+except sqlite3.Error:
+    print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_request_index"}))
+    raise SystemExit(0)
+out = {h: {"jobs": []} for h in refs}
+for path in q["paths"]:
+    try:
+        conn = sqlite3.connect("file:" + path + "?mode=ro", uri=True)
+    except sqlite3.Error:
+        continue
+    for table, idc in q["specs"]:
+        for h, mine in refs.items():
+            for ref in sorted(mine):
+                try:
+                    rows = conn.execute("SELECT rowid, " + idc + ", state, created_at FROM " + table
+                                        + " WHERE request_ref = ?", (ref,)).fetchall()
+                except sqlite3.Error:
+                    break
+                seen = {j["job"] for j in out[h]["jobs"]}
+                out[h]["jobs"] += [{"tag": table, "job": str(r[1]), "state": str(r[2] or ""),
+                                    "created_at": str(r[3] or ""), "order": int(r[0])}
+                                   for r in rows if str(r[1]) not in seen]
+print("@@SEAT@@" + json.dumps({"ok": True, "requests": out}))
+"""
 RECORD_READS = frozenset(
-    {"drafting_record", "ledger_row", "ledger_jobs", "revise_parts", "request_text", "revise_snapshot"}
+    {"drafting_record", "ledger_row", "ledger_jobs", "revise_parts", "request_text", "revise_snapshot", "request_jobs"}
 )
 #: A state or a class as a ledger names one: anything else is dropped from the listing, never shown.
 CODE = re.compile(r"^[a-z0-9_:.-]{0,60}$")
@@ -345,6 +382,21 @@ class KeptOps:
              "lane_dir": layout["JOBS_RUN"], "lane_names": [lane_takers.AUTHORED_NAME, lane_takers.RUNTIME_NAME]}  # fmt: skip
         return self._script(SNAPSHOT_SCRIPT, json.dumps(q), what="revise snapshot")
 
+    def op_request_jobs(self, hashes: list[str], specs: list[list[str]]) -> dict[str, Any]:
+        """The jobs of the requests the given card hashes name (read only): see ``REQUEST_JOBS_SCRIPT``."""
+        layout: dict[str, str] = self.layout  # type: ignore[attr-defined]
+        q = {"paths": self._audit_paths(), "requests": layout["REQUESTS_DB"], "hashes": list(hashes),
+             "specs": [[str(t), str(i)] for t, i in specs]}  # fmt: skip
+        got = self._script(REQUEST_JOBS_SCRIPT, json.dumps(q), what="request jobs")
+        if not got.get("ok"):
+            return got
+        clean: dict[str, Any] = {}
+        for h, mine in (got.get("requests") or {}).items():
+            rows = [r for r in mine.get("jobs") or [] if JOB_ID.match(str(r.get("job") or ""))
+                    and CODE.match(str(r.get("state") or ""))]  # fmt: skip
+            clean[str(h)] = {"jobs": rows}
+        return {"ok": True, "requests": clean}
+
     def op_revise_parts(self, job: str) -> dict[str, Any]:
         """A delivered drafting job's revise-block parts (read only): see ``REVISE_SCRIPT``."""
         from workspace_broker.drafting_ledger import PROVEN_SQL, DraftingLedger
@@ -353,5 +405,5 @@ class KeptOps:
         return self._script(REVISE_SCRIPT, json.dumps(q), what="revise parts")
 
 
-__all__ = ["JOB_ID", "KEPT_READS", "KEPT_SCRIPT", "LEDGER_SCRIPT", "RECORD_READS", "REQUEST_SCRIPT",
+__all__ = ["JOB_ID", "KEPT_READS", "KEPT_SCRIPT", "LEDGER_SCRIPT", "RECORD_READS", "REQUEST_JOBS_SCRIPT", "REQUEST_SCRIPT",
            "REVISE_SCRIPT", "ROW_SCRIPT", "SNAPSHOT_SCRIPT", "KeptOps"]  # fmt: skip
