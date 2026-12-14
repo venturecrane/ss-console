@@ -225,7 +225,7 @@ def _picture(page_no: int, rect: tuple[float, float, float, float]) -> Any:
     "page_no,rect",
     [
         pytest.param(0, (450.0, 5.0, 590.0, 25.0), id="a received stamp in page 1's margin"),
-        pytest.param(4, (200.0, 300.0, 400.0, 380.0), id="a logo in page 5's body"),
+        pytest.param(4, (100.0, 300.0, 280.0, 380.0), id="a logo in page 5's body"),
     ],
 )
 def test_a_picture_the_court_blank_does_not_draw_is_refused(page_no: int, rect: tuple[float, ...]) -> None:

@@ -98,7 +98,7 @@ def check(copy: bytes, attorney_name: str) -> dict[str, Any]:
     if not fields.on:
         return _refused("form_no_box_checked")
     if fillable(cat):
-        same = caption.same_name(fields.values.get("attorney_name", ""), attorney_name)
+        same = caption.same_attorney(fields.values.get("attorney_name", ""), attorney_name)
     else:
         same = _attorney_on_free_lines(copy, attorney_name)
     if not same:

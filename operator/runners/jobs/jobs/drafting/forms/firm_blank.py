@@ -245,6 +245,20 @@ def printed_boxes(cat: Catalogue) -> dict[str, tuple[int, list[float]]]:
     return out
 
 
+def marked_boxes(blank: bytes, cat: Catalogue) -> list[str]:
+    """The boxes (keys, form order) whose inside shows ink on the blank, every
+    field cleared: a mark drawn in the firm copy's page (a pen or Fill & Sign X,
+    no field behind it) that no clearing removes, and that every set filled on
+    the blank would print on an interrogatory nobody asked. A page that does not
+    register is named by every box on it: never assumed empty. The court's own
+    empty box reads no ink (``checkbox.MARK_MIN``)."""
+    pr = checkbox.pixel_read(checkbox.form_pages(blank), checkbox.geometry(cat), cat)
+    geo = checkbox.geometry(cat)
+    bad = set(pr.unreadable_pages)
+    marked = set(pr.checked(checkbox.MARK_MIN)) | {k for k, b in geo.items() if b.page in bad}
+    return [k for k in cat.box_keys if k in marked]
+
+
 def drawn_in_button_regions(blank: bytes, cat: Catalogue) -> list[int]:
     """The pages (1-based) whose blank, drawn without its widgets, is not blank
     inside a push button the court's page draws nothing under (``page_push_buttons``,
@@ -295,6 +309,9 @@ def layout_of(blank: bytes, cat: Catalogue) -> dict[str, Any]:
     differ = [i + 1 for i, (a, b) in enumerate(zip(texts, cat.page_text_sha256)) if a != b]
     if len(texts) != cat.pages or differ:
         raise ValueError(f"the blank's printed pages are not the court form's (pages {differ or 'count'}); refused")
+    marked = marked_boxes(blank, cat)
+    if marked:
+        raise ValueError(f"the blank shows a mark inside a box (D_box_marked:{marked}); refused")
     drawn = drawn_in_button_regions(blank, cat)
     if drawn:
         raise ValueError(

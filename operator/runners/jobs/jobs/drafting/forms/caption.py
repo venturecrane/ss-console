@@ -55,6 +55,26 @@ class CaptionInputs:
     et_al: bool  # more parties than those two
 
 
+#: A parenthesised aside on a name line (a bar number), and the "Esq." designation.
+_ASIDE = re.compile(r"\([^)]*\)")
+_ESQ = re.compile(r"\besq\b\.?", re.IGNORECASE)
+
+
+def printed_name(value: str) -> str:
+    """The attorney's name as a NAME field prints it: its first non-empty line,
+    without a parenthesised aside or "Esq.". A firm can type the whole attorney
+    block into the one field (name, firm, address on lines under it), and a
+    block never equals a bare name (2026-12-14: copies refused as another
+    attorney's)."""
+    line = next((ln for ln in str(value or "").splitlines() if ln.strip()), "")
+    return " ".join(_ESQ.sub(" ", _ASIDE.sub(" ", line)).split()).strip(" ,")
+
+
+def same_attorney(field_value: str, attorney: str) -> bool:
+    """Whether a copy's NAME field prints ``attorney`` (``printed_name``)."""
+    return same_name(printed_name(field_value), attorney)
+
+
 def same_name(a: str, b: str) -> bool:
     def norm(s: str) -> str:
         return " ".join(_NAME_NOISE.sub(" ", s).split()).casefold()
@@ -68,7 +88,7 @@ def attorney_block(stocked: Sequence[Stocked], attorney: str) -> dict[str, str] 
     blocks = [
         tuple((role, r.values.get(role, "")) for role in ATTORNEY_ROLES)
         for r in reads
-        if same_name(r.values.get("attorney_name", ""), attorney)
+        if same_attorney(r.values.get("attorney_name", ""), attorney)
     ]
     if not blocks:
         return Hold(MISSING_ATTORNEY, roles=("attorney_name",))
