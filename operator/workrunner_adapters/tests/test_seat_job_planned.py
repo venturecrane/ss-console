@@ -330,6 +330,57 @@ def test_form_interrogatories_with_none_of_the_firms_served_sets_ask_for_one_onc
     assert again.asked == [] and "ask:dry" not in again.ops
 
 
+class AnsweringPlannedSeat(PlannedSeat):
+    """The planned seat with the request's thread after the question: the firm's replies, from the requester."""
+
+    def __init__(self, ask: str, replies: list[str]) -> None:
+        super().__init__(ask)
+        self.replies = replies
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "answer_thread":
+            self.ops.append(op)
+            messages = [
+                {"graph_message_id": f"AAMkREPLY{i}=", "sender": "a@firm.example", "text": text, "attachments": [],
+                 "queued": False, "received_at": "2026-01-02T10:00:00Z"}
+                for i, text in enumerate(self.replies)
+            ]  # fmt: skip
+            return {"ok": True, "requester": "a@firm.example", "messages": messages}
+        if op == "measures":
+            return {"ok": True}
+        return super().__call__(op, args)
+
+
+@pytest.mark.parametrize("reply", ["Whatever you think is best.", "Let me check with the client on that."])
+def test_one_question_then_a_declared_hold(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reply: str) -> None:
+    """The firm's words leave whether it wants the form unsettled: the job asks its one question (set_unclear)
+    before any draft. An answer that still settles nothing ends on the declared hold set_still_unclear, SMD's:
+    the firm is asked nothing more and nothing is drafted on a guess. FALSIFIER: drop STILL_UNCLEAR from
+    planned.NEEDS_SMD and the job ends help_set_still_unclear; let the order step ask twice and the second
+    sitting asks again."""
+    from packs.law_ca.documents import planned
+    from workrunner_adapters import firm_answer
+
+    monkeypatch.setenv(firm_answer.ENV, "1")
+    ask = "Please send special interrogatories to each defendant still in the action. Not sure we need the form rogs."
+    scope = {"parties": "all", "set_types": ["special_interrogatories", "form_interrogatories"],
+             "quote": "to each defendant still in the action", "stated_count": None}  # fmt: skip
+    undecided = {"for": None, "for_quote": None, "not_for": None, "not_for_quote": None}  # left out of both lists
+    read = _read("special interrogatories to each defendant still in the action", scope=scope,
+                 form_interrogatories=undecided)  # fmt: skip
+    first = AnsweringPlannedSeat(ask, [])
+    assert _run(tmp_path, first, read) == "awaiting_firm:set_unclear"
+    assert len(first.asked) == 1 and first.ops.count("ask:confirm") == 1
+    assert not (tmp_path / "drafter-brief.txt").exists()
+    later = AnsweringPlannedSeat(ask, [reply])
+    end = _run(tmp_path, later, {**read, "answer_mode": "adds"})
+    assert end == f"needs_smd:{planned.STILL_UNCLEAR}" and planned.STILL_UNCLEAR in planned.NEEDS_SMD
+    assert later.asked == [] and not {"ask:dry", "ask:confirm", "file", "deliver:dry", "deliver:confirm"} & set(
+        later.ops
+    )
+    assert not (tmp_path / "drafter-brief.txt").exists()  # nothing drafted on a guess
+
+
 # -- design D: a two-defendant matter whose complaint is a scan, with Does and a dismissal known from an email --
 
 SCAN_CAPTION = (
