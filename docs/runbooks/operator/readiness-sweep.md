@@ -98,6 +98,8 @@ whose process crashes is recorded `crashed` and the others go on. The wide run (
 Bring the checkout to main first if the gate below says it is behind: the sweep replays the code the
 checkout holds.
 
+**Whose code the job children run** (`code_roots`, `code_from`, `readiness_code.py`). The workspace's jobs venv installs `jobs`, `records_contract` and `operator_connector_sdk` editable from the main checkout, and a job's step runs in a child Python that does not take the sweep's own path. So a sweep run from a clone of a PR branch would exercise main's job code. At the start the sweep asks that interpreter, as the runner's child and as an isolated (`-I`) child, where each package is imported from and records it in `code_roots`. Any one outside the repo the sweep runs from marks the report `code_from: other_checkout`, prints a `READINESS CODE_FROM=OTHER_CHECKOUT` line, and the sweep cannot pass (a failed probe is `unknown` and cannot pass either): run it with a venv installed from the branch's own checkout.
+
 ## What it does
 
 1. **Finds the requests itself, read only** (`readiness_finder.py`), each counted under its source:
