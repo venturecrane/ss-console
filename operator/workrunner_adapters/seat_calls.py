@@ -133,6 +133,8 @@ RESTART_WAIT_S = 330.0
 
 
 TIMEOUT_S = 900
+#: A pull's seat calls, one codes-only line each, beside the matter it lays out (jobs/seat.py ``note_call``).
+SEAT_CALLS = "seat-calls.jsonl"
 SPECS = "/var/lib/smd-config/specs"
 CONNECTOR_PYTHON = "/opt/connectors/smokeball/.venv/bin/python3"
 SENTINEL = "@@SEAT@@"
@@ -396,6 +398,7 @@ class RealSeat(
         from jobs.matter import pull  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
 
         seat = self._ssh_seat()
+        seat.calls_log = Path(dest).parent / SEAT_CALLS  # each seat call's seconds and codes (jobs/seat.py note_call)
         listed = [f for f in seat.list_files(matter_id) if not f.get("deleted")]
         targets = [pull.target(f) for f in listed if ids is None or str(f["id"]) in ids]
         if cache:
