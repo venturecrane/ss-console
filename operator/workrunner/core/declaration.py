@@ -46,9 +46,10 @@ TEXT_KEYS = frozenset({"text"})
 # A kind's stop may say ``second = true``: before it goes to help, the runner consults the second agent
 # (core/second.py), which may send the step back to run again with a note.
 STOP_KEYS = TEXT_KEYS | {"second", "owner"}
-# Who finishes a job that ends on the stop (``owner``): ``workspace``, a content or work failure of the kind that
-# the firm's workspace redoes through its general kind, or ``smd``, a safeguard, an ask only SMD decides, a
-# question for the firm or machinery. Read by the hand-over's one rule (workspace_broker/stop_owners.py); every
+# Who finishes a job that ends on the stop (``owner``): ``workspace`` ONLY when the hand-over's own checks cover
+# what the stop checks, so the firm's workspace may redo it through its general kind; ``smd`` for a stop the
+# hand-over cannot re-check (an accuracy check of the kind's own, a safeguard, an ask only SMD decides, a question
+# for the firm, machinery). Read by the hand-over's one rule (workspace_broker/stop_owners.py); every
 # kind of a pack declares it on every stop (workrunner_adapters/tests/test_stop_owners.py). Absent: ``smd``.
 STOP_OWNERS = ("workspace", "smd")
 # A question may say what its answer is: ``answer`` is one of ANSWER_SHAPES, and a ``choice`` names its

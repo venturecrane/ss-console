@@ -73,6 +73,9 @@ text = "which discovery to prepare: your request names more than one party witho
 # reads of request and answer (work_order/set_reads.py ``decide``), round one's agreed cells frozen.
 answer = "text"
 
+# Each stop's owner (workspace_broker/stop_owners.py): "workspace" only when the hand-over's own checks cover
+# what the stop checks, so the firm's workspace may redo the work through its general kind; "smd" for a stop the
+# hand-over cannot re-check (an accuracy check of this kind's own, a safeguard, a question for the firm, machinery).
 [stops.work_failed]
 text = "The drafting or checking run did not finish: it ran out of time or budget, failed, or left no result."
 second = true
@@ -121,7 +124,7 @@ owner = "smd"
 
 [stops.revise_which_document]
 text = "The revision request could mean more than one of the delivered documents, so nothing was changed or filed: say which document or set it is about."
-owner = "workspace"
+owner = "smd"
 
 [stops.revise_no_such_number]
 text = "The revision request names an item number the delivered document does not have, so none of the changes was made or filed."

@@ -74,6 +74,16 @@ def test_a_misspelt_owner_is_refused_at_load() -> None:
         ("placeholder_in_paper", True),
         ("records_unreadable", True),
         ("revise_form_by_hand", False),
+        # the kind's own accuracy checks, which the hand-over does not re-check
+        ("bar_not_met", False),
+        ("entry_held", False),
+        ("citation_impossible", False),
+        ("citation_missing", False),
+        ("exhibits_missing", False),
+        ("layout_refused", False),
+        ("value_not_on_page", False),
+        ("date_not_cited", False),
+        ("revise_which_document", False),  # a question for the firm
         ("not_an_attorney", False),
         ("walled_text", False),
         ("held_for_smd", False),

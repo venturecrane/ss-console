@@ -39,6 +39,9 @@ step_in_limit_s = 172800
 text = "a finished example of this kind of document: a mediation brief your firm has submitted before on another matter, as a Word file, and the Word file you build it on if it is not already there. Please add them to your Document Library; we follow your own format and voice, and we start once they are there."
 answer = "library"
 
+# Each stop's owner (workspace_broker/stop_owners.py): "workspace" only when the hand-over's own checks cover
+# what the stop checks, so the firm's workspace may redo the work through its general kind; "smd" for a stop the
+# hand-over cannot re-check (an accuracy check of this kind's own, a safeguard, a question for the firm, machinery).
 [stops.work_failed]
 text = "The drafting or checking run did not finish: it ran out of time or budget, failed, or left no result."
 second = true
@@ -83,7 +86,7 @@ owner = "smd"
 
 [stops.revise_which_document]
 text = "The revision request could mean more than one of the delivered documents, so nothing was changed or filed: say which document or set it is about."
-owner = "workspace"
+owner = "smd"
 
 [stops.revise_no_such_number]
 text = "The revision request names an item number the delivered document does not have, so none of the changes was made or filed."

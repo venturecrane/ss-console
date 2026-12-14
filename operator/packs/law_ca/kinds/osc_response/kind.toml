@@ -42,6 +42,9 @@ answer = "library"
 text = "which Order to Show Cause the response answers: we could not find one in the matter's file, or found more than one and your request does not say which. Please tell us its hearing date, or add the order to the matter."
 answer = "attachment_or_text"
 
+# Each stop's owner (workspace_broker/stop_owners.py): "workspace" only when the hand-over's own checks cover
+# what the stop checks, so the firm's workspace may redo the work through its general kind; "smd" for a stop the
+# hand-over cannot re-check (an accuracy check of this kind's own, a safeguard, a question for the firm, machinery).
 [stops.work_failed]
 text = "The drafting or checking run did not finish: it ran out of time or budget, failed, or left no result."
 second = true
@@ -74,11 +77,11 @@ owner = "smd"
 # Code's own check of the values the document states (documents/cited.py): after one revision, held for SMD.
 [stops.value_not_on_page]
 text = "After its revisions a value the document states from the matter's papers still could not be found as quoted on the page it cites, so it was not filed."
-owner = "workspace"
+owner = "smd"
 
 [stops.date_not_cited]
 text = "After its revisions a document still shows a date that no value cited to the matter's papers supports, so it was not filed."
-owner = "workspace"
+owner = "smd"
 
 # The revision path (documents/revise/flow.py): each a hold for SMD, nothing filed, no question to the firm.
 [stops.revise_not_pinned]
@@ -95,7 +98,7 @@ owner = "smd"
 
 [stops.revise_which_document]
 text = "The revision request could mean more than one of the delivered documents, so nothing was changed or filed: say which document or set it is about."
-owner = "workspace"
+owner = "smd"
 
 [stops.revise_no_such_number]
 text = "The revision request names an item number the delivered document does not have, so none of the changes was made or filed."

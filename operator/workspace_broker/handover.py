@@ -191,8 +191,6 @@ def switched_on() -> frozenset[str]:
 FILING_PREFIXES: tuple[str, ...] = (
     "filing_",
     "filed",
-    "filing_stage",
-    "FILING_PREFIXES",
     "upload",
     "deliver_",
     "delivered",
@@ -431,6 +429,8 @@ __all__ = [
     "SWITCH_KEY",
     "end_could_not",
     "filed",
+    "filing_stage",
+    "FILING_PREFIXES",
     "ensure",
     "held_for",
     "on_job_ended",
