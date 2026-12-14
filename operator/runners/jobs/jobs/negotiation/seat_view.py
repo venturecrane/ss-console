@@ -13,7 +13,7 @@ import datetime as dt
 from collections.abc import Callable
 from typing import Any
 
-from . import decide, rows as rows_mod
+from . import decide, plan_budget, rows as rows_mod
 from .select import select
 
 SECTION = "Negotiation Details"
@@ -95,7 +95,9 @@ def uncovered(read_tabs: Callable[[], list[dict[str, Any]]], log: Callable[[str]
     (never a flood)."""
     try:
         got = read_tabs()
-    except Exception as exc:  # noqa: BLE001 - "could not look" must not read as "nothing there"
+    except Exception as exc:
+        if plan_budget.spent(exc):
+            raise  # the plan read's budget ran out: the next try looks again, never "nothing there"
         log(f"negotiation: a seeded matter's tabs could not be read ({type(exc).__name__})")
         return False
     if not got or not any(rows_mod.operator_kept(t) for t in got):

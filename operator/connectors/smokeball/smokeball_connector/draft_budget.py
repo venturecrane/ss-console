@@ -84,6 +84,17 @@ def remaining() -> float | None:
     return None if deadline is None else deadline - time.monotonic()
 
 
+def set_deadline(at: float | None) -> contextvars.Token[float | None]:
+    """Set the deadline (a ``time.monotonic`` value, or None) for what runs next in this context, outside a
+    render: a long seat read bounds its vendor calls by it (jobs/negotiation/plan_budget.py), so a rate limit
+    is never slept out past the read's own bound. Hand the token back to ``reset_deadline``."""
+    return _DEADLINE.set(at)
+
+
+def reset_deadline(token: contextvars.Token[float | None]) -> None:
+    _DEADLINE.reset(token)
+
+
 def would_pass(seconds: float) -> bool:
     """True when waiting ``seconds`` more would cross the current deadline."""
     left = remaining()
@@ -223,5 +234,7 @@ __all__ = [
     "check",
     "remaining",
     "request_timeout",
+    "reset_deadline",
+    "set_deadline",
     "would_pass",
 ]
