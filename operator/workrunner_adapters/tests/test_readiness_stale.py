@@ -101,3 +101,36 @@ def test_a_runner_state_laid_out_by_a_rehearsals_folder_route_is_never_relayed_t
     got = readiness_replay.relay(folder, Row(), tmp_path / "out", seat, 60, tmp_path / "none")
     assert got is not None and got["ending"] == "relay_route_mismatch"
     assert readiness_sweep.outcome(got, tmp_path)["outcome"] == "not_replayable"
+
+
+# -- one rule: reached_filing only when every call was served unchanged ---------------------------------------
+
+
+def _verdict(outcome: str) -> str:
+    return readiness_sweep._worst({outcome: 1})
+
+
+def test_a_seat_only_replay_on_made_up_replies_never_passes(tmp_path: Path) -> None:
+    """With --no-fallback-answers a seat-only row's calls get the stub's minimal reply (``stubbed``)."""
+    got = readiness_sweep.outcome({"ending": "delivered", "served": {"stubbed": 3}}, tmp_path)
+    assert got == {"outcome": "reached_filing_with_unsaved_answers"}
+    assert _verdict(got["outcome"]) != "reached_filing"
+    assert not readiness_sweep.passed({"kinds": {"memo": {"verdict": _verdict(got["outcome"])}}})
+
+
+def test_a_changed_answer_that_reaches_the_old_cursor_never_passes(tmp_path: Path) -> None:
+    line = {"ending": "help_work_failed", "saved_cursor": True, "old_state": "waiting_help",
+            "no_saved_answer_by_stage": {"draft": 1}, "served": {"served_changed": 2, "no_saved_answer": 1}}  # fmt: skip
+    got = readiness_sweep.outcome(line, tmp_path)
+    assert got["outcome"] == "reached_saved_cursor_with_stale_answers"
+    assert _verdict(got["outcome"]) != "reached_filing"
+
+
+def test_a_replay_whose_every_call_was_served_unchanged_still_passes(tmp_path: Path) -> None:
+    assert readiness_sweep.outcome({"ending": "delivered", "served": {"served_exact": 4}}, tmp_path) == {
+        "outcome": "reached_filing"}  # fmt: skip
+    cursor = {"ending": "help_work_failed", "saved_cursor": True, "old_state": "waiting_help",
+              "no_saved_answer_by_stage": {"draft": 1}, "served": {"served_exact": 3, "no_saved_answer": 1}}  # fmt: skip
+    assert readiness_sweep.outcome(cursor, tmp_path)["outcome"] == "reached_saved_cursor"
+    assert readiness_sweep.not_exact({"served": {"served_exact": 2, "a_new_kind_of_serve": 1}}) == {
+        "a_new_kind_of_serve": 1}  # a serve kind added later is never counted as tested  # fmt: skip
