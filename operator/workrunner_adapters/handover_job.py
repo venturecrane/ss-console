@@ -238,6 +238,8 @@ def run_job(
             error, f"handover_row_{error}"
         )
     row = got["row"]
+    # The matter's number, for the hand-work task bin/ops-workrunner-run leaves when this ends could-not.
+    write_whole(home / "matter", str(row.get("matter_number") or row.get("matter_id") or ""))
     if not row.get("matter_id"):
         return could_not(seat, home, owed_id, "matter_not_settled", "the row names no matter")
     laid = lay_out(seat, row, home / "inputs")

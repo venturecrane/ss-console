@@ -20,7 +20,8 @@
 # The ending is the driver's last line, "WORKRUNNER_END <job> <code>":
 #   delivered, already_delivered -> the claim ends done
 #   could_not:<code>            -> done: a hand-over (kind as_asked, workrunner_adapters/handover_job.py)
-#                                  the seat ended could-not and paged SMD; never taken again
+#                                  the seat ended could-not and paged SMD; never taken again.
+#                                  It also leaves one hand-work task in ~/inbox (hand_work_task)
 #   next_slot:<code>           -> done: a scheduled slot whose seat read timed out with nothing
 #                                  done, its seat row ended failed; the next slot reads again.
 #                                  Held (mailed) only on the third slot running
@@ -243,13 +244,46 @@ if [ -e "$walled" ]; then
   end held workrunner_wall_clock
   exit 0
 fi
+# hand_work_task <code>: a hand-over nobody here could finish becomes one waiting task, in the file form
+# ops-start claims (~/inbox/pending-<stamp>-<row id>.md), for a person's next `ops <client>` (the Captain,
+# 2026-12-13). Nothing opens it from here. Ids and the code only, never the request's words. Once per row: a
+# mark in the row's home outlasts the task file, which ops-start renames when it takes it. A failure is
+# logged and changes nothing else: SMD was paged on the seat already.
+hand_work_task() {
+  local home="$HOME/workrunner/$job" inbox="$HOME/inbox" matter
+  local mark="$home/hand-work.task" tmp="$inbox/.pending-$job.tmp"
+  [ ! -e "$mark" ] || return 0
+  matter=$(head -1 "$home/matter" 2>/dev/null | tr -cd 'A-Za-z0-9 ._-' | cut -c1-64)
+  mkdir -p "$inbox" "$home"
+  if compgen -G "$inbox/pending-*-$job.md" >/dev/null || { cat > "$tmp" <<TASK && mv -f "$tmp" "$inbox/pending-$(date -u +%Y%m%dT%H%M%S)-$job.md"; }; then
+The job runner could not finish a request that was handed over to this workspace. Finish it by hand.
+
+- Hand-over row: $job
+- Matter: ${matter:-not settled}
+- Why it stopped: $1
+- The run's work, kept here: $home (inputs/request/ is the request and its thread, could_not.seen what stopped it), its log: $log
+
+First check whether the request is already answered in its thread or the row is already closed on the seat. If it is, change and send nothing: write that to your outbox file and stop.
+
+Otherwise do the work and deliver it as docs/runbooks/operator/finisher.md says (the hand-over section, "Could not"). Nothing in this file was written by the client; read the request itself before you start.
+TASK
+    : > "$mark"
+    echo "$(stamp) left a hand-work task in ~/inbox ($1)" >> "$log"
+  else
+    echo "$(stamp) could not leave the hand-work task in ~/inbox ($1)" >> "$log"
+  fi
+}
+
 line=$(printf '%s\n' "$out" | grep '^WORKRUNNER_END ' | tail -1)
 printf '%s rc=%s %s\n' "$(date -u +%FT%TZ)" "$rc" "${line:-no driver line}" >> "$log"
 code=$(printf '%s' "$line" | awk '{print $3}' | tr -cd 'a-z0-9_.:,-' | cut -c1-120)
 case "$code" in
   delivered|delivered:not_marked|already_delivered) end "done" "$code" ;;
   # A hand-over the seat ended could-not: the row is SMD's now and paged there; this claim is over.
-  could_not:*) end "done" "$code" ;;
+  # It leaves its hand-work task first. The colon matters: could_not_end:* and could_not_release:* are held below.
+  could_not:*)
+    if [ "$kind" = as_asked ]; then hand_work_task "$code"; fi
+    end "done" "$code" ;;
   # A scheduled slot whose seat read timed out with nothing done: its seat row is ended failed and the next
   # slot reads again (workrunner_adapters/lane_sitting.py slot_not_laid_out). Done, not mailed; the claim
   # holds it only on the third slot running (ops-finisher-claim SLOT_HOLD).
