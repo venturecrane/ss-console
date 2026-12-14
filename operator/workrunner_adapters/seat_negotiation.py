@@ -42,6 +42,13 @@ from workrunner_adapters.seat_take import (
 
 #: plan_by_workspace's exit when a read of the seat failed for now (runners/jobs/jobs/workspace_plan.py).
 RETRY = 3
+#: The seat read's budget variable (runners/jobs/jobs/negotiation/plan_budget.py ``BUDGET_ENV``): one name in
+#: two places, pinned equal by tests/test_negotiation_plan_budget.py.
+BUDGET_ENV = "SMD_PLAN_BUDGET_S"
+#: A job's plan read stops cleanly once this share of the seat call's wait is spent (``plan_budget_s``).
+PLAN_SHARE = 0.6
+#: The most tries one plan op makes while each keeps more reads than the last (the read resumes from them).
+PLAN_RESUMES = 8
 #: The ledger's stage column keeps 40 characters (workspace_broker/negotiation_ledger.py).
 MARKER_MOST = 40
 NEGOTIATION = Lane(
@@ -63,14 +70,38 @@ def negotiation_argv(layout: dict[str, str], verb: str, job: str, *args: str) ->
 
 
 def plan_argv(
-    layout: dict[str, str], job: str, files: list[str] | None = None, held: bool = False, dry: bool = False
+    layout: dict[str, str],
+    job: str,
+    files: list[str] | None = None,
+    held: bool = False,
+    dry: bool = False,
+    budget_s: int | None = None,
 ) -> list[str]:
     """A job's plan; or, for a dry sitting's hold-and-check (no job row read), the held set's ids, matters
     and counters (``held``: ``--held --ids-only``, nothing fetched) or the plan of exactly the documents
-    ``files`` names. ``dry``: a job's plan read whatever its state (read only: a past request replayed)."""
+    ``files`` names. ``dry``: a job's plan read whatever its state (read only: a past request replayed).
+    ``budget_s``: the try's budget, in the environment the seat's read takes it from (``BUDGET_ENV``; a seat
+    older than it ignores it and reads as before)."""
     which = ["--held", "--ids-only"] if held else ["--files", ",".join(files)] if files is not None else [job]
     dry_flag = ["--dry"] if dry and files is None and not held else []
-    return [layout["JOBS_PYTHON"], "-m", "jobs.negotiation.plan_by_workspace", *which, "--by", "workrunner", *dry_flag]
+    budget = ["env", f"{BUDGET_ENV}={int(budget_s)}"] if budget_s else []
+    return [
+        *budget,
+        layout["JOBS_PYTHON"],
+        "-m",
+        "jobs.negotiation.plan_by_workspace",
+        *which,
+        "--by",
+        "workrunner",
+        *dry_flag,
+    ]
+
+
+def plan_budget_s(wait_s: float) -> int:
+    """A plan read's budget for one try under a seat call that waits ``wait_s``: ``PLAN_SHARE`` of it, so the
+    step in flight when it is spent, and the answer, land well inside the seat's own bound (``seat_bound``,
+    30 s short of the wait): the seat's connector stops a rate-limit wait a reserve past the budget."""
+    return int(wait_s * PLAN_SHARE)
 
 
 def enter_argv(layout: dict[str, str], job: str, path: str, confirm: str | None, plan: str | None = None) -> list[str]:
@@ -113,10 +144,22 @@ class NegotiationOps(TakeOps):
     ) -> dict[str, Any]:
         """The plan; a refusal as ``refused:<code>`` (seat_take ``refusal_code``), never an exit number; a
         read the seat could not make now (exit 3, ``retry``) asked again like a dropped connection."""
-        done = self._root(plan_argv(self.layout, job, files, held, dry))  # type: ignore[attr-defined]
+        from workrunner_adapters.seat_calls import TIMEOUT_S  # the seat call's wait; seat_calls imports this module
+
+        budget = plan_budget_s(TIMEOUT_S) if files is None and not held and not dry else None
+        kept = -1
+        for _ in range(PLAN_RESUMES):
+            done = self._root(plan_argv(self.layout, job, files, held, dry, budget))  # type: ignore[attr-defined]
+            got = answer_of(done)
+            # The read stopped on its own budget and kept more than its last try: asked again at once, it goes on
+            # from what it kept (runners/jobs/jobs/negotiation/plan_budget.py). One that kept nothing new stops.
+            if budget and done.returncode == RETRY and got.get("resume") and int(got.get("kept") or 0) > kept:
+                kept = int(got.get("kept") or 0)
+                self.log(f"seat negotiation_plan: budget spent, {kept} reads kept, resumed")  # type: ignore[attr-defined]
+                continue
+            break
         if dry and (unknown := dry_unknown(done)) is not None:
             return unknown  # a seat on a release before its dry reads: said so, never an unreachable seat
-        got = answer_of(done)
         if not got or done.returncode == RETRY or got.get("retry"):
             raise SeatUnreachable("no negotiation plan from the seat now")
         if done.returncode != DONE or "refused" in got:
@@ -135,6 +178,7 @@ class NegotiationOps(TakeOps):
 
 
 __all__ = [
+    "BUDGET_ENV",
     "MARKER_MOST",
     "NEGOTIATION",
     "NEGOTIATION_READS",
@@ -143,4 +187,5 @@ __all__ = [
     "entered_answer",
     "negotiation_argv",
     "plan_argv",
+    "plan_budget_s",
 ]
