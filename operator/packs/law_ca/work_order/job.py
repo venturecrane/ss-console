@@ -210,14 +210,14 @@ def _emails(listing: list[dict[str, str]]) -> set[str]:
 
 
 def decide_sets(ctx: Ctx, kind: str, made: dict[str, Any], index: dict[str, Any], defaults: Any,
-                answer: str | None = None, fresh: bool = False) -> Any:  # fmt: skip
+                answer: str | None = None) -> Any:  # fmt: skip
     """Which sets each planned party gets, from two reads that must agree (work_order/set_reads.py ``decide``):
     read A is the papers read's own table (``made["read"]``) on brief v5, the text stand-in on an older one."""
     request = str(index.get("request") or "").split(ANSWER_HEAD)[0].strip()
     return set_reads.decide(
         ctx, briefs=str(index.get("briefs") or BRIEFS), read_a=made.get("read"), request=request,
         parties=list(made.get("parties") or []), set_types=SET_TYPES.get(kind, ()), defaults=tuple(defaults),
-        answer=answer, fresh=fresh, stated=made.get("stated_count"),
+        answer=answer, stated=made.get("stated_count"),
     )  # fmt: skip
 
 

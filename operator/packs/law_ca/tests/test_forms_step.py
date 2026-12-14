@@ -242,7 +242,9 @@ def test_a_version_4_job_past_order_resumes_on_version_5_at_its_cursor(tmp_path:
     assert "never ran" in str(versions._unrun_before_cursor(st.conn, 1, decl, 5))
 
 
-# -- a reply that also names a set the delivery never filed (design of #4611, section 5) ------------------------
+# -- a revision never stops on a set the delivery never filed  ------------------------
+# A reply that names a set the delivery never filed is routed by the broker as it is on main; a revision only ever
+# stops on a filed form.
 
 WORD_ONLY = {"Special Interrogatories - DOE.docx": {"delivery": "j1", "role": "draft"},
              "RFA - DOE.docx": {"delivery": "j1", "role": "draft"}}  # fmt: skip
@@ -252,37 +254,22 @@ WITH_FORM = {**WORD_ONLY, "Form Interrogatories - DOE.pdf": {"delivery": "j1", "
 @pytest.mark.parametrize(
     ("ask", "word_only", "with_form"),
     [
-        ("Fix RFA 5 and add FROGs.", forms_step.REVISE_ASKS_NEW, forms_step.REVISE_BY_HAND),
-        ("Fix RFA 5 and add F-ROGs.", forms_step.REVISE_ASKS_NEW, forms_step.REVISE_BY_HAND),
-        ("Fix RFA 5; also the form interrogs.", forms_step.REVISE_ASKS_NEW, forms_step.REVISE_BY_HAND),
+        ("Fix RFA 5 and add FROGs.", None, forms_step.REVISE_BY_HAND),
+        ("Fix RFA 5 and add F-ROGs.", None, forms_step.REVISE_BY_HAND),
+        ("Fix RFA 5; also the form interrogs.", None, forms_step.REVISE_BY_HAND),
         # Not built from: a Word set the delivery never filed, by its abbreviation, beside a change to one it did.
-        ("Shorten RFA 2 and add RFPs to Doe.", forms_step.REVISE_ASKS_NEW, forms_step.REVISE_ASKS_NEW),
+        ("Shorten RFA 2 and add RFPs to Doe.", None, None),
         ("In the SROGs, fix number 4.", None, None),
-        # A set named in a negated clause asks for nothing (records_contract.set_clauses ``asserted``).
+        # A form named on a delivery that filed one is SMD's by hand, whatever the sentence says of it.
         ("Please fix RFA 3; we already served form interrogatories.", None, forms_step.REVISE_BY_HAND),
         ("Fix RFA 2. No RFPs this time.", None, None),
     ],
 )
-def test_revise_stop_reads_every_spelling_and_stops_a_mixed_reply(
-    ask: str, word_only: str | None, with_form: str | None
-) -> None:
+def test_revise_stop_stops_only_on_a_filed_form(ask: str, word_only: str | None, with_form: str | None) -> None:
     for deliveries, want in ((WORD_ONLY, word_only), (WITH_FORM, with_form)):
         got = forms_step.revise_stop(_Ctx(ask, revise=True), deliveries)  # type: ignore[arg-type]
         assert (got.stop_code if isinstance(got, NeedHelp) else None) == want, (ask, sorted(deliveries))
-
-
-def test_a_filed_sets_kind_comes_from_its_role_and_a_bare_interrogatories_draft_is_special() -> None:
-    """S2: the court's form is known by its role "form", whatever its name; a Word draft named only
-    "Interrogatories" filed special interrogatories (never "either interrogatories set")."""
-    bare = {"Interrogatories - DOE.docx": {"delivery": "j1", "role": "draft"},
-            "Set One - DOE.pdf": {"delivery": "j1", "role": "form"}}  # fmt: skip
-    assert forms_step._filed(bare) == frozenset({propounded.SROGS, propounded.FROGS})
-    got = forms_step.revise_stop(_Ctx("Fix interrogatory 2 and add RFPs.", revise=True), bare)  # type: ignore[arg-type]
-    assert isinstance(got, NeedHelp) and got.stop_code == forms_step.REVISE_ASKS_NEW
-    # Attorney notes name no set, whatever their name says; a draft that names no kind leaves what was filed unknown.
-    notes = {"FROGs checklist.docx": {"delivery": "j1", "role": "attorney_notes"}, "RFA - DOE.docx": {"role": "draft"}}
-    assert forms_step._filed(notes) == frozenset({propounded.RFAS})
-    assert forms_step._filed({"Set 1 - DOE.docx": {"delivery": "j1", "role": "draft"}}) is None
+    assert "revise_asks_new_set" not in forms_step.STOPS
 
 
 @pytest.mark.parametrize(

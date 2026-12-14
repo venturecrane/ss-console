@@ -195,9 +195,6 @@ text = "The filled form interrogatories came back incomplete or not as described
 [stops.revise_form_by_hand]
 text = "The revision would change filed form interrogatories (it names them, or names none of the Word sets in a delivery that filed one); a filed court form is changed by SMD by hand, so nothing was changed or filed."
 
-[stops.revise_asks_new_set]
-text = "The reply asks for a change to a filed set and also for a kind of set the delivery did not file, so nothing was changed or filed: the new set is a new request."
-
 [effects.file_document]
 text = "file the draft discovery and the filled form interrogatories on the matter"
 

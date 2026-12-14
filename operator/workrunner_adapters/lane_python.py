@@ -80,7 +80,6 @@ NEEDED: dict[str, tuple[str, ...]] = {
         "records_contract.matters",
         "records_contract.order",
         "records_contract.order_rules",
-        "records_contract.set_clauses",
         "records_contract.set_names",
         "records_contract.wall",
     ),

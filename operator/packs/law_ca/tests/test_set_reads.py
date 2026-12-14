@@ -163,13 +163,11 @@ def test_the_answer_round_freezes_round_ones_agreed_cells_and_reads_only_request
     assert calls[-1]["frozen"] == {("p1", "requests_for_admission"): "made:named"}
 
 
-@pytest.mark.parametrize("why", [{"briefs": "v4"}, {"fresh": True}])
-def test_with_no_round_one_behind_the_question_every_cell_is_open(monkeypatch, why: dict[str, Any]) -> None:
-    """A v6 job waiting on set_unclear, or a reply's own question: no round one is run or replayed."""
+def test_with_no_round_one_behind_the_question_every_cell_is_open(monkeypatch) -> None:
+    """A v6 job waiting on set_unclear (its index on brief v4): no round one is run or replayed."""
     calls = _settle(monkeypatch, Settled())
-    briefs = why.get("briefs", "v5")
     ctx = Ctx({set_reads.ANSWER_A: {"aa": 1}, set_reads.ANSWER_B: {"ab": 1}})
-    _decide(ctx, briefs=briefs, answer="Both.", fresh=why.get("fresh", False))
+    _decide(ctx, briefs="v4", answer="Both.")
     assert [r["key"] for r in ctx.runs] == [set_reads.ANSWER_A, set_reads.ANSWER_B]
     assert calls[-1]["frozen"] == {} and calls[-1]["open"] is None
 
