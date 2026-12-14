@@ -16,9 +16,7 @@ import base64
 import json
 import shlex
 import subprocess
-import sys
 import time
-import types
 from pathlib import Path
 from typing import Any
 
@@ -103,21 +101,37 @@ def test_every_route_of_a_workspace_call_carries_the_guard(monkeypatch: pytest.M
     assert env["SMD_SEAT_CALL"] == words[6]
     assert base64.b64decode(env["SMD_SEAT_GUARD_B64"]).decode() == seat_bound.GUARD
 
-    # The matter pulls and read-backs: the jobs runner's ssh seat (a stand-in here: its module needs httpx).
-    class StandIn:
-        def __init__(self, slug: str, probe: str | None = None) -> None:
-            self.slug, self.probe, self.mark = slug, probe, None
 
-    monkeypatch.setitem(sys.modules, "jobs.seat", types.SimpleNamespace(SshSeat=StandIn))
-    assert seat._ssh_seat().mark == seat.mark == seat_bound.WORKSPACE_MARK
-    for runner in ("seat.py", "workspace_seat.py"):  # each of its calls names its mark
-        text = (REPO / "operator" / "runners" / "jobs" / "jobs" / runner).read_text()
-        assert "probe_env(" in text and all("self.mark)" in c for c in text.split("probe_env(")[1:])
-    # A child it starts (the litigation lane's jobs runner) inherits the mark through its environment.
-    text = (REPO / "operator" / "workrunner_adapters" / "litigation_sitting.py").read_text()
-    assert "seat_bound.CALL_ENV: seat_bound.WORKSPACE_MARK" in text
-    monkeypatch.setenv(seat_bound.CALL_ENV, seat_bound.WORKSPACE_MARK)
-    assert "SMD_SEAT_CALL" in seat_bound.probe_env(300)  # the child's own seat, from its environment
+def test_the_jobs_runner_seat_and_a_child_carry_the_mark(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The matter pulls and read-backs go through the jobs runner's ssh seat (seat-probe.sh); the litigation
+    lane's jobs runner is a child process with a seat of its own. Both carry the workspace's mark."""
+    from jobs import seat as jobs_seat
+
+    from workrunner_adapters import litigation_sitting
+
+    monkeypatch.delenv(seat_bound.CALL_ENV, raising=False)
+    envs: list[dict[str, str]] = []
+
+    def run(argv: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
+        envs.append(kw["env"])
+        return subprocess.CompletedProcess(argv, 0, '@@SEAT@@{"documents": []}\n', "")
+
+    monkeypatch.setattr(jobs_seat.subprocess, "run", run)
+    probe = tmp_path / "seat-probe.sh"
+    probe.write_text("#!/bin/sh\n")
+    seat = _seat()
+    seat.probe = probe
+    ssh = seat._ssh_seat()
+    assert ssh.mark == seat.mark == seat_bound.WORKSPACE_MARK
+    ssh.list_files("m-1")
+    assert envs[-1]["SMD_SEAT_CALL"].startswith(seat_bound.CALL_TAG + ":workspace:")
+    jobs_seat.SshSeat("example", probe=str(probe)).list_files("m-1")  # a seat no workspace made: unmarked
+    assert "SMD_SEAT_CALL" not in envs[-1]
+    env = litigation_sitting.child_env(tmp_path / "home", tmp_path / "job", JOB, str(probe))
+    assert env[seat_bound.CALL_ENV] == seat_bound.WORKSPACE_MARK
+    monkeypatch.setenv(seat_bound.CALL_ENV, env[seat_bound.CALL_ENV])  # the child's own seat, from that
+    jobs_seat.SshSeat("example", probe=str(probe)).list_files("m-1")
+    assert "SMD_SEAT_CALL" in envs[-1]
 
 
 def test_a_call_with_no_mark_is_as_it_was(monkeypatch: pytest.MonkeyPatch) -> None:
