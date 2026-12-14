@@ -18,7 +18,7 @@ import pytest
 from packs.law_ca.documents.revise import changes as ch
 from packs.law_ca.documents.revise import located, named, units
 from packs.law_ca.tests import revise_support as rs
-from packs.law_ca.tests.test_revise_flow import MEMO_SPEC, Ctx, _all_met, _change, _filed, _same_except, _through
+from packs.law_ca.tests.test_revise_flow import DOC, MEMO_SPEC, Ctx, _all_met, _change, _filed, _same_except, _through
 from workrunner.api import Done, NeedHelp
 
 BRIEF = "Settlement Brief.docx"
@@ -31,12 +31,13 @@ SPECIALS = "Plaintiff's medical specials total $48,200."
 REPORT = 'Officer narrative. "Vehicle 2 struck Vehicle 1 from behind at the light." End of report.'
 
 
-def _brief() -> bytes:
+def _brief(*attorney: str) -> bytes:
+    """The brief as delivered; with ``attorney`` paragraphs, as the attorney saved it on the matter afterwards."""
     p, r, h = rs.para, rs.run, rs._heading
     head = p(r("SUPERIOR COURT OF THE STATE OF CALIFORNIA", rs.BOLD)) + p(r("Case No.: 25CV0311"), p_pr="<w:pPr/>")
     head += p(r("PLAINTIFF'S MEDIATION BRIEF", rs.BOLD))
     body = h("INTRODUCTION") + p(r(INTRO))
-    body += h("STATEMENT OF FACTS") + p(r(FACTS_1)) + p(r(FACTS_2)) + p(r(FACTS_3))
+    body += h("STATEMENT OF FACTS") + p(r(FACTS_1)) + p(r(FACTS_2)) + p(r(FACTS_3)) + "".join(p(r(a)) for a in attorney)
     body += h("LIABILITY") + p(r(FAULT))
     body += h("DAMAGES") + p(r(SPECIALS))
     body += h("CONCLUSION") + p(r("Plaintiff asks for a fair settlement."))
@@ -305,3 +306,167 @@ def test_text_between_two_located_places_stays_identical() -> None:
     assert len(where) == 2
     assert located.outside(before, "Alpha one. Bravo two stays. Charlie three.", where) == ""
     assert located.outside(before, "Alpha one. Bravo two changed. Charlie three.", where) != ""
+
+
+# ---- review of #4644: what a check reads as the request's is code's; every ask made; discovery's part rules ---
+
+
+def test_a_model_written_field_is_never_read_as_the_requests_words(tmp_path: Path) -> None:
+    """A change that carries its own "also" (or any field code writes) gets nothing from it: an invented
+    address is held as on main, and the checker is never shown the field as the request."""
+    ask = "Add the clinic's address to the answer to 5."
+    quote = "Add the clinic's address to the answer to 5"
+    bad = _change(
+        quote, "item:5", "answer", "add_sentence", "Mesa Clinic is at 1400 North Central Avenue.", file=DOC,
+        also=["Mesa Clinic 1400 North Central Avenue"], context="1400 North Central Avenue",
+        exhibit_file={"name": "x", "sha256": "0" * 64, "size": 1},
+    )  # fmt: skip
+    runs = {"propose": {"changes": [bad]}, "check": _all_met, "repropose": {"changes": [bad]}, "recheck": _all_met}
+    ctx = Ctx(tmp_path, ask, runs, {DOC: rs.responses()})
+    held = _through(ctx)
+    assert isinstance(held, NeedHelp) and held.stop_code == ch.CHECK_FAILED and ctx.effects == []
+    assert "1400" not in "".join(ln for ln in ctx.briefs["check"].splitlines() if "quote of the request" in ln)
+    kept = ch.parse({"changes": [bad]})[0].raw
+    assert not {"also", "context", "exhibit_file"} & set(kept)
+
+
+OFFER = "Also add that the defendant offered $250,000 after the specials"
+EX4 = "Please take out the Ex. 4 cites throughout"
+
+
+def _ex4() -> dict[str, Any]:
+    return {"quote": EX4, "everywhere": True, "places": [_place("section:1", "Ex. 4")]}
+
+
+def test_an_ask_put_in_no_change_is_held_when_it_states_a_fact() -> None:
+    raw = _located(_ex4(), no_change=(OFFER, "Thanks"))
+    with pytest.raises(located.Unlocated, match="about the document"):
+        located.parse(raw, f"{EX4}. {OFFER}. Thanks.", _docs())
+
+
+def test_no_change_is_whole_clauses_never_words_cut_from_an_instruction() -> None:
+    raw = _located(_ex4(), no_change=("and soften the fault part",))
+    with pytest.raises(located.Unlocated, match="not a whole clause"):
+        located.parse(raw, f"{EX4} and soften the fault part.", _docs())
+
+
+def test_an_ask_the_check_finds_unmade_holds_the_whole_revision(tmp_path: Path) -> None:
+    """A whole clause with no figure passes code; the request is then judged whole, and one ask no change makes
+    holds the job: a partial revision is never filed as complete."""
+    soften = "Also tone down the part about fault"
+    intro = "This case arises from a rear-end collision on Elm Road. Plaintiff seeks a fair settlement."
+    facts = "\n".join(["The defendant was looking at a phone. Plaintiff was stopped at the light.", FACTS_2, FACTS_3])
+
+    def checker(ctx: Ctx) -> dict[str, Any]:
+        return {**_all_met(ctx), "request": {"verdict": "missing", "say": "Nothing tones down the fault section."}}
+
+    runs = {
+        "locate": _located(_ex4(), no_change=(soften, "Thanks")),
+        "propose": {
+            "changes": [
+                _change(EX4, "section:1", "whole", "shorten", intro, file=BRIEF),
+                _change(EX4, "section:2", "whole", "shorten", facts, file=BRIEF),
+            ]
+        },
+        "check": checker,
+    }
+    ctx = Ctx(tmp_path, f"{EX4}. {soften}. Thanks.", runs, {BRIEF: _brief()})
+    held = _through(ctx, MEMO_SPEC, "mediation_brief")
+    assert isinstance(held, NeedHelp) and held.stop_code == ch.CHECK_FAILED and ctx.effects == []
+    assert "judge the request as a whole" in ctx.briefs["check"]
+
+
+OVERBROAD = "Please drop the overbroad objection wherever it appears"
+
+
+def _overbroad(everywhere: bool = True) -> dict[str, Any]:
+    place = {"file": DOC, "target": "item:1", "words": "and overbroad"}
+    return _located({"quote": OVERBROAD, "everywhere": everywhere, "places": [place]})
+
+
+def test_an_objection_dropped_throughout_a_discovery_set_changes_only_the_objections(tmp_path: Path) -> None:
+    docs = {DOC: units.read(rs.responses())}
+    found = located.targets(located.parse(_overbroad(), OVERBROAD + ".", docs))
+    assert {t.unit for t in found} == {"item:1", "item:2", "item:4", "item:5"}
+    assert {t.part for t in found} == {"objections"}
+    short = "Responding Party objects to this interrogatory as vague."
+    changes = [_change(OVERBROAD, t.unit, "objections", "shorten", short, file=DOC) for t in found]
+    before = rs.responses()
+    runs = {"locate": _overbroad(), "propose": {"changes": changes}, "check": _all_met}
+    ctx = Ctx(tmp_path, OVERBROAD + ".", runs, {DOC: before})
+    got = _through(ctx)
+    assert isinstance(got, Done), got
+    after = units.read(_filed(ctx, DOC))
+    for t in found:
+        assert after.unit(t.unit).parts["objections"] == short
+        assert after.unit(t.unit).parts["answer"] == docs[DOC].unit(t.unit).parts["answer"]
+    _same_except(before, _filed(ctx, DOC), {t.unit for t in found})
+
+
+def test_a_located_objection_is_never_rewritten_as_the_whole_response(tmp_path: Path) -> None:
+    whole = "Responding Party objects to this interrogatory as vague.\nYes."
+    change = _change(OVERBROAD, "item:1", "whole", "replace", whole, file=DOC)
+    runs = {"locate": _overbroad(everywhere=False), "propose": {"changes": [change]}}
+    ctx = Ctx(tmp_path, OVERBROAD + ".", runs, {DOC: rs.responses()})
+    held = _through(ctx)
+    assert isinstance(held, NeedHelp) and held.stop_code == ch.CHANGE_REFUSED and "objections" in held.tried
+
+
+def test_the_notes_for_the_attorney_are_never_located() -> None:
+    docs = {DOC: units.read(rs.responses())}
+    notes = next(u for u in docs[DOC].units if u.kind == "section")
+    assert "NOTES FOR THE ATTORNEY" in notes.label and f"target: {notes.id}" not in located.listing(docs)
+    ask = "remove the note about the doctor"
+    raw = _located({"quote": ask, "places": [{"file": DOC, "target": notes.id, "words": "treating doctor"}]})
+    with pytest.raises(located.Unlocated, match="no section, paragraph or item"):
+        located.parse(raw, ask, docs)
+
+
+# ---- the attorney's own edit after delivery is the base -----------------------------------------------------
+#
+# A revision reads each delivered document by its file id as the firm has it NOW (workrunner_adapters/
+# seat_revise.py ``lay_out_delivered``: the seat's ``pull_files``), and files its new version only if those
+# bytes are still the matter's (``base_sha256``, seat_calls ``file_version``). So what a job revises is the
+# attorney's saved version, never our filed copy; these hold that the revision then keeps every edit of his.
+
+EDIT = "Counsel adds: the parties met at the scene the next day."
+
+
+def test_an_attorney_edit_after_delivery_survives_a_located_revision(tmp_path: Path) -> None:
+    ask = "Can you tone down the part about fault?"
+    quote = ask.rstrip("?")
+    place = _place("section:3", "plainly and entirely at fault and has no defense whatsoever")
+    runs = {
+        "locate": _located({"quote": quote, "places": [place]}),
+        "propose": {
+            "changes": [_change(quote, "section:3", "whole", "shorten", "The defendant is at fault.", file=BRIEF)]
+        },
+        "check": _all_met,
+    }
+    edited = _brief(EDIT)
+    ctx = Ctx(tmp_path, ask, runs, {BRIEF: edited})
+    assert isinstance(_through(ctx, MEMO_SPEC, "mediation_brief"), Done)
+    after = _filed(ctx, BRIEF)
+    _same_except(edited, after, {"section:3"})
+    assert _section(after, "section:2").endswith(EDIT)
+
+
+def test_an_attorney_edit_after_delivery_survives_a_pinned_revision(tmp_path: Path) -> None:
+    from packs.law_ca.tests.test_revise_flow import SHORT
+    from packs.law_ca.wordxml import read_xml, with_xml
+
+    delivered = rs.responses()
+    xml = read_xml(delivered)
+    at = xml.index('<w:p w14:paraId="000050A0">')  # item 5's label: the attorney's line ends item 4's answer
+    edited = with_xml(delivered, xml[:at] + rs.para(rs.run(EDIT)) + xml[at:])
+    assert units.read(edited).unit("item:4").parts["answer"].endswith(EDIT)
+    quote = "shorten the objections to 2"
+    runs = {
+        "propose": {"changes": [_change(quote, "item:2", "objections", "shorten", SHORT, file=DOC)]},
+        "check": _all_met,
+    }
+    ctx = Ctx(tmp_path, "Please shorten the objections to 2.", runs, {DOC: edited})
+    assert isinstance(_through(ctx), Done)
+    after = _filed(ctx, DOC)
+    assert units.read(after).unit("item:4").parts["answer"].endswith(EDIT)
+    _same_except(edited, after, {"item:2"})

@@ -22,7 +22,8 @@ asks: one entry per ask.
 - places: every part the ask is about. file and target exactly as documents.txt names them. words: that part's
   own words, copied exactly and in a row, covering all it changes; for something to add, the words it goes after.
   A part with several separate places gives one entry for each.
-no_change: the request's other words, each copied exactly: greetings, thanks, a sign-off, an explanation that
-asks for nothing. Every word of the request is in one ask's quote or in no_change.
+no_change: the request's other words, each a whole sentence or clause copied exactly: greetings, thanks, a
+sign-off, an explanation that asks for nothing. Anything that asks for a change, however briefly or politely
+put, is an ask, never no_change. Every word of the request is in one ask's quote or in no_change.
 unclear: "" when every ask's place is plain. When an ask could mean more than one place and the request does not
 say which, or it is about something the documents do not contain, say so in one sentence here and give no guess.

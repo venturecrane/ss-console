@@ -288,7 +288,15 @@ def propose(
     )
 
 
-def check_changes(*, ask: str, changes: list[dict[str, object]]) -> str:
+CHECK_WHOLE = """
+Then judge the request as a whole, not change by change. Read every sentence of it, greetings and asides too:
+does it ask for any change to the documents that none of the changes above makes, wholly or in part? Add to
+check.json, beside "changes": "request": {"verdict": "complete" or "missing", "say": "<what is asked and not
+made; empty when complete>"}. "complete" only when every change the request asks for is made above.
+"""
+
+
+def check_changes(*, ask: str, changes: list[dict[str, object]], whole: bool = False) -> str:
     """The checker of a revision: only the changed parts, before and after, one verdict per change."""
     shown = "\n".join(
         f"- id {c['id']}: {c['file']} {c['target']} {c['part']} ({c['kind']}); its quote of the request: "
@@ -297,7 +305,7 @@ def check_changes(*, ask: str, changes: list[dict[str, object]]) -> str:
         + f"\n  BEFORE:\n{_shown(str(c['before']))}\n  AFTER:\n{_shown(str(c['after']))}"
         for c in changes
     )
-    return CHECK_CHANGES.format(ask=ask, reading=READING, changes=shown)
+    return CHECK_CHANGES.format(ask=ask, reading=READING, changes=shown) + (CHECK_WHOLE if whole else "")
 
 
 def check(kind: Kind, *, documents: list[dict[str, object]], examples: list[str] | None = None) -> str:

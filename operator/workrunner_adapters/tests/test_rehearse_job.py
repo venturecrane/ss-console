@@ -48,7 +48,8 @@ elif "You are making a change a law firm asked for" in task:  # a revision: chan
     (out / "changes.json").write_text(json.dumps({"changes": changes}))
 elif "You are checking changes made to documents" in task:  # a revision's check: only the changed parts
     ids = [int(i) for i in re.findall(r"- id (\\d+):", task)]
-    (out / "check.json").write_text(json.dumps({"changes": [{"id": i, "verdict": "met"} for i in ids]}))
+    whole = {"verdict": "complete", "say": ""}  # a located revision's request judged whole
+    (out / "check.json").write_text(json.dumps({"changes": [{"id": i, "verdict": "met"} for i in ids], "request": whole}))
 elif "a first draft of a" in task:  # a kind with no numbered requests (packs/law_ca/documents/briefs.py)
     if "You are checking" in task:
         found = [{"code": "states_something_not_in_file", "say": "The file gives the date."}] if mode == "notes" else []

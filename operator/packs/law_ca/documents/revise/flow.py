@@ -413,20 +413,39 @@ def build(
 
 
 def _failures(
-    ctx: Ctx, call_key: str, ask: str, rows: list[dict[str, Any]], prep: dict[str, Any]
+    ctx: Ctx,
+    call_key: str,
+    ask: str,
+    rows: list[dict[str, Any]],
+    prep: dict[str, Any],
+    asks: list[located.Ask] | None = None,
 ) -> list[dict[str, Any]] | None:
     """Each change that fails, with why (the checker's verdict or code's mode check); None when the check run
-    gave no usable verdict for every change."""
+    gave no usable verdict for every change.
+
+    A located revision (``asks``) is also judged whole: code read where its asks are, but not that every ask is
+    one (located.py), so the check gives the request a verdict too, and a request asking for something no change
+    makes fails it (a row with ``request``), on every full check. The other asks a located change makes are code's
+    (located.quotes_at), shown to the checker and counted by code's facts check as the request's words."""
     if not rows:
         return []
-    brief = briefs.check_changes(ask=ask, changes=rows)
+    also = {
+        (str(r["file"]), str(r["target"])): [
+            q for q in located.quotes_at(asks or [], str(r["file"]), str(r["target"])) if q != r["quote"]
+        ]
+        for r in rows
+    }
+    whole = bool(asks) and call_key in ("check", "check_again")
+    shown = [{**r, "also": also[(str(r["file"]), str(r["target"]))]} for r in rows]
+    brief = briefs.check_changes(ask=ask, changes=shown, whole=whole)
     opened = [r["exhibit_file"] for r in rows if r.get("exhibit_file")]
     # Only the files the changes cite, unless the firm's switch says the whole set (check_scope: full).
     cites = None if levers.full_check(ctx) else {str(c) for r in rows for c in r.get("cites") or []}
     reply = _work(ctx, call_key, brief, _reads(ctx, prep, delivered=False, cites=cites) + opened)
     raw = _json_reply(ctx, reply, "check.json") if reply.get("ok") else None
     verdicts = ch.verdicts(raw, (r["id"] for r in rows))
-    if verdicts is None:
+    request = ch.request_verdict(raw) if whole else {"verdict": "complete", "say": ""}
+    if verdicts is None or request is None:
         return None
     cited = cited_text(ctx)
     docs = read_units(delivered_documents(_delivered_dir(ctx)))
@@ -436,7 +455,9 @@ def _failures(
         p = ch.from_json(r)
         context = str(r.get("context") or "")
         why = (
-            ch.mode_problem(p, str(r["before"]), str(r["after"]), cited, context, ordinary)
+            ch.mode_problem(
+                p, str(r["before"]), str(r["after"]), cited, context, ordinary, also[(str(r["file"]), str(r["target"]))]
+            )
             if p.kind != "exhibit_add"
             else ""
         )
@@ -448,6 +469,8 @@ def _failures(
             why = f"the check found it {got['verdict'].replace('_', ' ')}" + (f": {got['say']}" if got["say"] else "")
         if why:
             failed.append({"id": r["id"], "file": r["file"], "target": r["target"], "part": r["part"], "why": why})
+    if request["verdict"] != "complete":
+        failed.append({"request": True, "why": request["say"] or "the request asks for something no change makes"})
     return failed
 
 
@@ -463,11 +486,15 @@ def check(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
     ask = str(ctx.inputs()["ask"])
     prep = prepared.of_job(ctx, drafted)
     drafted = {**drafted, "prepared": prep}
-    failed = _failures(ctx, "check", ask, drafted["changes"], prep)
+    asks = located.from_json(drafted.get("located"))
+    failed = _failures(ctx, "check", ask, drafted["changes"], prep, asks)
     if failed is None:
-        failed = _failures(ctx, "check_again", ask, drafted["changes"], prep)
+        failed = _failures(ctx, "check_again", ask, drafted["changes"], prep, asks)
         if failed is None:
             return NeedHelp(ch.CHECK_FAILED, tried="the check gave no verdict for every change, twice")
+    missing = [f for f in failed if f.get("request")]
+    if missing:  # an ask no change makes: a partial revision is never filed as the whole
+        return NeedHelp(ch.CHECK_FAILED, tried=f"the request is not all made: {missing[0]['why']}"[:300])
     reasked = False
     if failed:
         again = reask(ctx, kind_dir, exhibits_allowed, drafted, failed)
@@ -522,7 +549,7 @@ def reask(
     if isinstance(built, NeedHelp):
         return built
     renewed = [r for r in built["changes"] if (r["file"], r["target"]) in wanted]
-    still = _failures(ctx, "recheck", ask, renewed, prep)
+    still = _failures(ctx, "recheck", ask, renewed, prep, asks)
     if still is None or still:
         why = "no usable verdict" if still is None else "; ".join(f"{f['target']}: {f['why']}" for f in still)
         return NeedHelp(ch.CHECK_FAILED, tried=f"after its one re-ask: {why}"[:300])
