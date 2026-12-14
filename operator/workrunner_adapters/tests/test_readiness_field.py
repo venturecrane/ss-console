@@ -375,7 +375,9 @@ def test_a_replay_that_never_returns_is_cut_and_recorded_and_the_next_one_runs(
     assert (
         got["replays"][0]["code"] == "replay_timeout:before_runner" and got["replays"][1]["outcome"] == "reached_filing"
     )
-    assert len(seen) == 2 and seen[0]["counts"] == {"replayed": 1, "stopped": 1}  # handed on after each replay
+    done = [t for t in seen if not any(r.get("outcome") == "in_progress" for r in t["replays"])]
+    assert len(seen) == 4 and len(done) == 2  # handed on before each replay (its row in_progress) and after
+    assert done[0]["counts"] == {"replayed": 1, "stopped": 1}
     screen = capsys.readouterr().out
     assert "REPLAY memo 1/2 source=workspace_home job=01JHANG" in screen and "REPLAY memo 2/2" in screen
 
