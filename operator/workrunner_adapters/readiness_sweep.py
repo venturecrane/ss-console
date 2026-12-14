@@ -50,6 +50,10 @@ the replay (readiness_snapshot.py); a snapshot that could not be built ends the 
 ``--quick`` is the short pass: one replay per kind, its newest replayable request, ``--parallel`` kinds at
 once, each in its own process, the report rewritten as each kind ends (readiness_quick.py). The wide run is the
 default.
+
+The sweep cannot fill the workspace's disk (readiness_disk.py, readiness_run_disk.py): each replay's laid-out
+scratch is removed once its row is had, a free-space floor refuses a run at start and stops one mid-way
+(``disk_low``), the snapshots cache is held to its size, and each run ends with what it wrote and the space left.
 """
 
 from __future__ import annotations
@@ -67,7 +71,9 @@ from pathlib import Path
 from typing import Any
 
 from workrunner.core.registry import Registry
+from workrunner_adapters import readiness_disk as disk
 from workrunner_adapters import readiness_gates as gates
+from workrunner_adapters import readiness_run_disk as run_disk
 from workrunner_adapters import readiness_replay, seat_job
 from workrunner_adapters.readiness_bound import (
     DEFAULT_TIMEOUT_S,
@@ -86,7 +92,8 @@ from workrunner_adapters.readiness_finder import (
     seat_kept_requests,
     seat_ledger_requests,
 )
-from workrunner_adapters.readiness_snapshot import DEFAULT_BUILD_TIMEOUT_S, DEFAULT_DIR, SnapConfig, replayed
+from workrunner_adapters.readiness_snapshot import DEFAULT_BUILD_TIMEOUT_S, DEFAULT_DIR, SnapConfig
+from workrunner_adapters.readiness_snapshot import replayed
 
 OPERATOR = Path(__file__).resolve().parents[1]
 WORKSPACES = OPERATOR / "ops-machine" / "workspaces.json"
@@ -261,65 +268,45 @@ def sweep_kind(
     progress: Callable[[dict[str, Any]], None] | None = None,
     snaps: SnapConfig | None = None,
     fallback: bool = False,
+    guard: disk.Guard | None = None,
 ) -> dict[str, Any]:
     """Each pick replayed, bounded (readiness_bound ``bounded``): its start line on the screen first, and the
     kind's counts handed to ``progress`` after every one. Past ``deadline`` (the sweep's total wall) the rest
-    are recorded ``not_run:sweep_wall``, never begun."""
-    import time
-
-    counts: Counter[str] = Counter()
-    by_source: dict[str, Counter[str]] = {}
-    stops: Counter[str] = Counter()
-    crashes: Counter[str] = Counter()
-    cursors: Counter[str] = Counter()
-    fallbacks: Counter[str] = Counter()
-    rows: list[dict[str, Any]] = []
+    are recorded ``not_run:sweep_wall``, never begun. With ``guard``, the disk is read before each replay: below
+    its floor that replay ends ``disk_low`` (an input failure, never counted replayed or in a verdict), the rest
+    ``not_run:disk_low``, and the kind says ``disk_low`` so the run stops. Each replay's laid-out scratch is
+    removed once its row is had, in a ``finally`` (readiness_disk ``prune_replay``)."""
+    t = run_disk.Tally()
     one = functools.partial(replay_one, fallback=True) if fallback else replay_one
-
-    def tally() -> dict[str, Any]:
-        return {"counts": dict(counts), "by_source": {k: dict(v) for k, v in by_source.items()},
-                "stopped_by_code": dict(stops), "crashed_by": dict(crashes),
-                "saved_cursor_by_state": dict(cursors), "replays": list(rows),
-                "fallback_steps": {"n": sum(fallbacks.values()), "steps": dict(fallbacks)}}  # fmt: skip
-
     for n, s in enumerate(picks, 1):
-        if deadline is not None and time.monotonic() >= deadline:
-            rows.append({"job": s.job_id, "source": s.source, "hand_work": s.hand_work, "outcome": "not_run",
-                         "code": "not_run:sweep_wall"})  # fmt: skip
-            counts["not_run"] += 1
+        why, low = ("not_run:disk_low", {}) if t.disk_low else run_disk.not_begun(deadline, guard)
+        if why:
+            t.disk_low = t.disk_low or why == disk.DISK_LOW
+            if why == disk.DISK_LOW:
+                say(disk.low_line(low) + f" kind={kind} job={s.job_id}: the run stops")
+            t.not_run(s, why, **low)
             continue
         say(f"REPLAY {kind} {n}/{len(picks)} source={s.source} job={s.job_id} hand_work={s.hand_work}")
         where = out / "replays" / kind / f"{n:02d}"
         # Written before it runs, so a sweep cut from outside mid-replay still names the job and what it was in.
         phase = "snapshot_building" if snaps is not None and not snap_ready(s, snaps) else "replaying"
-        rows.append({"job": s.job_id, "source": s.source, "hand_work": s.hand_work, "outcome": "in_progress",
-                     "code": phase})  # fmt: skip
+        t.rows.append({"job": s.job_id, "source": s.source, "hand_work": s.hand_work, "outcome": "in_progress",
+                       "code": phase})  # fmt: skip
         if progress is not None:
-            progress(tally())
-        rows.pop()
-        got = _bounded_by_wall(one, s, where, seat, timeout_s, lane_data, snaps, deadline)
-        fallbacks.update((got.get("fallback_steps") or {}).get("steps") or {})
-        say(f"REPLAYED {kind} {n}/{len(picks)} job={s.job_id} outcome={got['outcome']} code={got.get('code', '-')}")
-        mine = by_source.setdefault(s.source, Counter())
-        for c in (counts, mine):
-            c["replayed"] += 1
-            c[got["outcome"]] += 1
-        if got["outcome"] in ("stopped", "not_replayable"):
-            said = got.get("seat_read") or got.get("base")
-            stops[f"{got['code']} ({said})" if said else got["code"]] += 1
-        if got["outcome"] == "reached_fallback_wall":
-            stops[got["code"]] += 1
-        if got["outcome"] == "crashed":
-            crashes[f"{got['exception']} at {got['first_frame']}"] += 1
-        if got["outcome"] == "reached_saved_cursor":
-            cursors[got["code"]] += 1
-        # Where a home's job id was read, and whether the seat's ledgers hold a row of it: a rebuild's no_record
-        # is then read as a mapping fault (an id from a folder's name) or a row the seat does not keep.
-        ids = {"id_from": s.id_from, "in_seat_ledger": bool(s.seat_marker)} if s.source == "workspace_home" else {}
-        rows.append({"job": s.job_id, "source": s.source, "hand_work": s.hand_work, **ids, **got})
-        if progress is not None:
-            progress(tally())
-    return tally()
+            progress(t.as_dict())
+        t.rows.pop()
+        try:
+            got = _bounded_by_wall(one, s, where, seat, timeout_s, lane_data, snaps, deadline)
+            built = int((got.get("snapshot") or {}).get("bytes_built") or 0)
+            got = {**got, "bytes_written": disk.tree_bytes(where) + built}
+            t.bytes_written += got["bytes_written"]
+            say(f"REPLAYED {kind} {n}/{len(picks)} job={s.job_id} outcome={got['outcome']} code={got.get('code', '-')}")
+            t.ended(s, got)
+            if progress is not None:
+                progress(t.as_dict())
+        finally:  # its row had (or the replay raised): what it laid out goes, its small result files stay
+            disk.prune_replay(where)
+    return t.as_dict()
 
 
 def snap_ready(s: Saved, snaps: SnapConfig) -> bool:
@@ -453,10 +440,12 @@ class Prepared:
     enabled: list[str]
     lane_data: Path
     deadline: float
+    #: The free-space floor read before every replay (readiness_disk ``Guard``); None reads none.
+    guard: disk.Guard | None = None
 
 
 def prepare(w: Where, seat: Any, out: Path, timeout_s: float, total_wall_s: float,
-            pack_roots: list[Path] | None) -> Prepared:  # fmt: skip
+            pack_roots: list[Path] | None, guard: disk.Guard | None = None) -> Prepared:  # fmt: skip
     """The sweep's setup: the requests found, the shared gates read, the report's head written."""
     import time
 
@@ -478,7 +467,7 @@ def prepare(w: Where, seat: Any, out: Path, timeout_s: float, total_wall_s: floa
     for line in summary(report):
         say(line)
     lane_data = scratch_lane_data(w.home, out)  # the work runner's own root keeps the lane's data
-    return Prepared(report, path, requests, registry, common, enabled, lane_data, deadline)
+    return Prepared(report, path, requests, registry, common, enabled, lane_data, deadline, guard)
 
 
 def code_from(python: str) -> dict[str, Any]:
@@ -520,10 +509,13 @@ def kind_entry(kind: str, head: dict[str, Any], swept: dict[str, Any], p: Prepar
 
 
 def end_report(p: Prepared) -> dict[str, Any]:
+    """The run's end: complete, cut by its wall or stopped for the disk; what it wrote and the space left."""
     import time
 
-    p.report["complete"] = time.monotonic() < p.deadline
-    p.report["ended"] = "complete" if p.report["complete"] else "sweep_wall"
+    stopped = p.report.get("stopped") == disk.DISK_LOW
+    p.report["complete"] = time.monotonic() < p.deadline and not stopped
+    p.report["ended"] = disk.DISK_LOW if stopped else "complete" if p.report["complete"] else "sweep_wall"
+    run_disk.ended(p)
     write_report(p.path, p.report)
     return p.report
 
@@ -531,19 +523,22 @@ def end_report(p: Prepared) -> dict[str, Any]:
 def run(w: Where, seat: Any, out: Path, *, kinds: list[str] | None = None, limit: int = 10,
         timeout_s: float = DEFAULT_TIMEOUT_S, total_wall_s: float = DEFAULT_TOTAL_WALL_S,
         pack_roots: list[Path] | None = None, snaps: SnapConfig | None = None,
-        fallback: bool = False, jobs: list[str] | None = None) -> dict[str, Any]:  # fmt: skip
+        fallback: bool = False, jobs: list[str] | None = None,
+        guard: disk.Guard | None = None) -> dict[str, Any]:  # fmt: skip
     """The sweep: every kind's replays and gates, ``<out>/readiness.json`` written whole after every replay
     and every kind (``complete`` false until the end), each kind's line on the screen as it finishes. With
     ``snaps``, each replay's seat inputs come from its kept snapshot (readiness_snapshot.py). With ``jobs``
     (``--jobs``), exactly those job ids are replayed, from whatever source found them, and no kind's pick is
     made; an id no source found is named in ``jobs_not_found``."""
-    p = prepare(w, seat, out, timeout_s, total_wall_s, pack_roots)
+    p = prepare(w, seat, out, timeout_s, total_wall_s, pack_roots, guard)
+    run_disk.evict_snapshots(p, snaps, kinds, jobs)
     named = [s for s in p.requests if s.job_id in set(jobs or ())]
     if jobs is not None:
         p.report["jobs_not_found"] = [j for j in jobs if j not in {s.job_id for s in named}]
         write_report(p.path, p.report)  # at once: a job not found is named before any replay runs
         kinds = list(dict.fromkeys(s.kind for s in named))
-    for kind in kinds or ([] if jobs is not None else p.enabled):
+    todo = list(kinds or ([] if jobs is not None else p.enabled))
+    for kind in todo:
         load = gates.load_state(kind, p.registry)
         picks = chosen(p.requests, kind, limit) if load["state"] == "loaded" else []
         if jobs is not None:
@@ -554,10 +549,13 @@ def run(w: Where, seat: Any, out: Path, *, kinds: list[str] | None = None, limit
             p.report["kinds"][kind] = {**head, **swept, "verdict": "in_progress"}
             write_report(p.path, p.report)
 
-        swept = sweep_kind(kind, picks, out, seat, timeout_s, p.lane_data, p.deadline, keep, snaps, fallback)
+        swept = sweep_kind(kind, picks, out, seat, timeout_s, p.lane_data, p.deadline, keep, snaps, fallback, p.guard)
         p.report["kinds"][kind] = kind_entry(kind, head, swept, p, seat, out)
         write_report(p.path, p.report)
         say(kind_line(kind, p.report["kinds"][kind]))
+        if swept.get(disk.DISK_LOW):  # the disk below its floor: no further replay, no further kind
+            run_disk.disk_low_stop(p, todo, kind)
+            break
     return end_report(p)
 
 
@@ -640,6 +638,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="one snapshot build's wall: the seat reads a replay no longer makes")  # fmt: skip
     ap.add_argument("--refresh-snapshots", action="store_true", help="rebuild every replayed job's snapshot now")
     ap.add_argument("--snapshot-max-age-h", type=float, default=24.0, help="a snapshot older than this is rebuilt")
+    run_disk.add_args(ap)  # the snapshots cache's cap and the free-space floor
     ap.add_argument("--quick", action="store_true",
                     help="one replay per kind (its newest replayable request), several kinds at once")  # fmt: skip
     ap.add_argument("--parallel", type=int, default=4, help="with --quick: how many kinds run at once")
@@ -658,7 +657,8 @@ def snap_config(a: argparse.Namespace, repo: Path) -> SnapConfig:
     root = Path(a.snapshots_dir).expanduser()
     if root.resolve().is_relative_to(repo.resolve()) or root.resolve().is_relative_to(OPERATOR.parent.resolve()):
         raise SystemExit("--snapshots-dir is on the workspace, never under the repo")
-    return SnapConfig(root, a.snapshot_timeout_s, a.refresh_snapshots, a.snapshot_max_age_h * 3600.0)
+    return SnapConfig(root, a.snapshot_timeout_s, a.refresh_snapshots, a.snapshot_max_age_h * 3600.0,
+                      int(a.snapshots_cap_gib * disk.GIB))  # fmt: skip
 
 
 def roots_of(a: argparse.Namespace) -> list[Root]:
@@ -692,11 +692,14 @@ def main(argv: list[str] | None = None, seat_of: Callable[[str, Path, Path], Any
     install_cleanup()  # stopped from outside, the sweep takes its replay children with it
     ws = json.loads(WORKSPACES.read_text(encoding="utf-8"))["workspaces"].get(a.firm) or {}
     out, repo = Path(a.out), Path(a.repo)
+    snaps = snap_config(a, repo)
+    guard = disk.Guard((out, snaps.root), a.min_free_gib, a.min_free_pct)
+    if run_disk.refused(a.firm, out, guard):  # before anything is read or written: the firm's work shares this disk
+        return disk.EXIT_DISK_LOW
     seat = (seat_of or real_seat)(str(ws.get("seat_app") or f"hermes-{a.firm}"), repo, out / "readback")
     w = Where(a.firm, repo, Path.home() / "workrunner", Path(a.cases), Path(a.logs), Path(a.secrets),
               roots=roots_of(a))  # fmt: skip
     kinds = [k.strip() for k in a.kinds.split(",") if k.strip()] if a.kinds else None
-    snaps = snap_config(a, repo)
     jobs = [j.strip() for j in a.jobs.split(",") if j.strip()] if a.jobs else None
     if jobs is not None and not all(JOB_ID.match(j) for j in jobs):
         raise SystemExit("--jobs takes job ids only")
@@ -713,14 +716,17 @@ def main(argv: list[str] | None = None, seat_of: Callable[[str, Path, Path], Any
         from workrunner_adapters.readiness_quick import run_quick
 
         report = run_quick(w, seat, out, kinds=kinds, parallel=a.parallel, timeout_s=a.timeout_s,
-                           total_wall_s=a.total_wall_s, snaps=snaps, fallback=a.fallback_answers)  # fmt: skip
+                           total_wall_s=a.total_wall_s, snaps=snaps, fallback=a.fallback_answers,
+                           guard=guard)  # fmt: skip
     else:
         report = run(w, seat, out, kinds=kinds, limit=a.limit, timeout_s=a.timeout_s, total_wall_s=a.total_wall_s,
-                     snaps=snaps, fallback=a.fallback_answers, jobs=jobs)  # fmt: skip
+                     snaps=snaps, fallback=a.fallback_answers, jobs=jobs, guard=guard)  # fmt: skip
     if unmapped is not None:  # a request the seat's records do not tie to a delivered job: named, never a pass
         report["requests_not_found"] = unmapped
         write_report(out / "readiness.json", report)
     say(f"READINESS done ended={report['ended']} report={out / 'readiness.json'}")
+    if report.get("ended") == disk.DISK_LOW:
+        return disk.EXIT_DISK_LOW
     return 0 if passed(report) else 1
 
 

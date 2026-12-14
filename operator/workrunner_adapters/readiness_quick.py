@@ -31,7 +31,9 @@ from workrunner_adapters import readiness_sweep as sweep
 from workrunner_adapters.readiness_bound import DEFAULT_TIMEOUT_S, DEFAULT_TOTAL_WALL_S, LIVE, TERM, install_cleanup
 from workrunner_adapters.readiness_bound import say, write_report
 from workrunner_adapters import readiness_pick as pick
+from workrunner_adapters import readiness_run_disk as run_disk
 from workrunner_adapters.readiness_finder import Saved
+from workrunner_adapters.readiness_disk import DISK_LOW, Guard, low_line
 from workrunner_adapters.readiness_snapshot import SnapConfig
 
 EMPTY: dict[str, Any] = {"counts": {}, "by_source": {}, "stopped_by_code": {}, "crashed_by": {},
@@ -48,7 +50,8 @@ def _try(kind: str, n: int, s: Saved, p: sweep.Prepared, seat: Any, out: Path, t
          snaps: SnapConfig | None, fallback: bool) -> dict[str, Any]:  # fmt: skip
     """One candidate replayed in its own scratch: the kind's sweep of that one request."""
     where = pick.where_of(out, kind, n)
-    return sweep.sweep_kind(kind, [s], where, seat, timeout_s, p.lane_data, p.deadline, None, snaps, fallback)
+    return sweep.sweep_kind(kind, [s], where, seat, timeout_s, p.lane_data, p.deadline, None, snaps, fallback,
+                            p.guard)  # fmt: skip
 
 
 def quick_kind(kind: str, head: dict[str, Any], picks: list[Saved], p: sweep.Prepared, seat: Any, out: Path,
@@ -57,6 +60,7 @@ def quick_kind(kind: str, head: dict[str, Any], picks: list[Saved], p: sweep.Pre
     its gates, as the wide run's entry; with none, ``untested``. ``selection`` says what was tried and skipped."""
     tried: list[dict[str, Any]] = []
     skipped: Counter[str] = Counter()
+    spent = {"bytes_written": 0}  # every candidate tried, its scratch removed once its row was had
     for n, s in enumerate(picks, 1):
         if time.monotonic() >= p.deadline:
             skipped["not_run:sweep_wall"] += len(picks) - n + 1
@@ -66,7 +70,12 @@ def quick_kind(kind: str, head: dict[str, Any], picks: list[Saved], p: sweep.Pre
             skipped[gap] += 1
             continue
         swept = _try(kind, n, s, p, seat, out, timeout_s, snaps, fallback)
+        spent["bytes_written"] += int(swept.get("bytes_written") or 0)
         got = (swept["replays"] or [{}])[0]
+        if swept.get(DISK_LOW):  # the disk below its floor: this kind and the run stop, never a verdict
+            skipped[DISK_LOW] += 1
+            spent[DISK_LOW] = True
+            break
         n_of, m_of = pick.coverage(s, p.registry)
         tried.append({"job": s.job_id, "source": s.source, "coverage": f"{n_of}/{m_of}", "outcome": got.get("outcome"),
                       "code": got.get("code")})  # fmt: skip
@@ -76,7 +85,7 @@ def quick_kind(kind: str, head: dict[str, Any], picks: list[Saved], p: sweep.Pre
             continue
         selection = {"picked": s.job_id, "candidates": len(picks), "tried": tried, "skipped": dict(skipped)}
         entry = sweep.kind_entry(kind, head, swept, p, seat, out)
-        return {**entry, "hand_work_included": int(s.hand_work), "selection": selection}
+        return {**entry, "hand_work_included": int(s.hand_work), "selection": selection, **spent}
     selection = {"picked": None, "candidates": len(picks), "tried": tried, "skipped": dict(skipped)}
     if not picks:  # why there was nothing to try, never a bare untested
         mine = [s for s in p.requests if s.kind == kind]
@@ -92,7 +101,8 @@ def quick_kind(kind: str, head: dict[str, Any], picks: list[Saved], p: sweep.Pre
             p.report["found"]["seat_ledger"] == "read",
             sum((head.get("requests_found") or {}).values()),
         )
-    return {**head, **EMPTY, "hand_work_included": 0, "verdict": verdict, "gates": gates_read, "selection": selection}
+    return {**head, **EMPTY, "hand_work_included": 0, "verdict": verdict, "gates": gates_read, "selection": selection,
+            **spent}  # fmt: skip
 
 
 def _kind_child(args: tuple[Any, ...], result: Path) -> None:
@@ -126,16 +136,25 @@ def _ended(head: dict[str, Any], result: Path, exitcode: int | None) -> dict[str
 def run_quick(w: sweep.Where, seat: Any, out: Path, *, kinds: list[str] | None = None, parallel: int = 4,
               timeout_s: float = DEFAULT_TIMEOUT_S, total_wall_s: float = DEFAULT_TOTAL_WALL_S,
               pack_roots: list[Path] | None = None, snaps: SnapConfig | None = None,
-              fallback: bool = False) -> dict[str, Any]:  # fmt: skip
-    """The quick pass: each kind's one replay in its own child, ``parallel`` at once, the report kept whole."""
-    p = sweep.prepare(w, seat, out, timeout_s, total_wall_s, pack_roots)
+              fallback: bool = False, guard: Guard | None = None) -> dict[str, Any]:  # fmt: skip
+    """The quick pass: each kind's one replay in its own child, ``parallel`` at once, the report kept whole. The
+    disk below its floor (``guard``) before a kind starts, or a kind that stopped for it: no further kind starts."""
+    p = sweep.prepare(w, seat, out, timeout_s, total_wall_s, pack_roots, guard)
     p.report |= {"mode": "quick", "parallel": parallel}
+    run_disk.evict_snapshots(p, snaps, kinds)
     todo = list(kinds or p.enabled)
     ctx = multiprocessing.get_context("fork")
     running: dict[Any, tuple[str, Any, Path, dict[str, Any]]] = {}
     (out / "quick").mkdir(parents=True, exist_ok=True)
     while todo or running:
         while todo and len(running) < max(1, parallel):
+            low = guard.low() if guard is not None and not p.report.get("stopped") else None
+            if low is not None:
+                say(low_line(low) + ": no further kind starts")
+            if low is not None or p.report.get("stopped"):
+                run_disk.disk_low_stop(p, todo)
+                todo = []
+                break
             kind = todo.pop(0)
             load = gates.load_state(kind, p.registry)
             picks = quick_pick(p.requests, kind, p.registry) if load["state"] == "loaded" else []
@@ -159,6 +178,8 @@ def run_quick(w: sweep.Where, seat: Any, out: Path, *, kinds: list[str] | None =
             proc.join()
             TERM.discard(int(proc.pid or 0))
             p.report["kinds"][kind] = _ended(head, result, proc.exitcode)
+            if p.report["kinds"][kind].get(DISK_LOW):
+                p.report["stopped"] = DISK_LOW
             write_report(p.path, p.report)  # rewritten whole as each kind ends: partial results readable
             say(sweep.kind_line(kind, p.report["kinds"][kind]))
     return sweep.end_report(p)
