@@ -442,8 +442,12 @@ def code_from(python: str) -> dict[str, Any]:
     from workrunner_adapters.readiness_code import code_roots
 
     roots = code_roots(OPERATOR.parent, python)
-    failed = any("error" in roots[v] for v in ("runner_child", "isolated_child"))
-    where = "other_checkout" if roots["outside_repo"] else "unknown" if failed else "this_checkout"
+    failed = any("error" in roots[v] for v in ("runner_child", "isolated_child", "litigation_child"))
+    where = (
+        "other_checkout" if roots["outside_repo"]
+        else "unknown" if failed or roots["unknown_root"]
+        else "this_checkout"
+    )  # fmt: skip
     if where != "this_checkout":
         say(f"READINESS CODE_FROM={where.upper()}: the job children import {', '.join(roots['outside_repo']) or 'unknown'}"
             f" from outside {roots['repo']}; this sweep does not measure this checkout's job code")  # fmt: skip
