@@ -111,7 +111,7 @@ def blank_copy(stocked: Sequence[Stocked], attorney: str) -> Stocked | None:
     mine = [
         r.stocked
         for r in (read(s) for s in stocked)
-        if r is not None and fillable(r.cat) and caption.same_name(r.values.get("attorney_name", ""), attorney)
+        if r is not None and fillable(r.cat) and caption.same_attorney(r.values.get("attorney_name", ""), attorney)
     ]
     return min(mine, key=lambda s: hashlib.sha256(s.pdf).hexdigest()) if mine else None
 
