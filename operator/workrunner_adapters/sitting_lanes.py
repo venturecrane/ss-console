@@ -102,7 +102,31 @@ def run_lane(
             # A lane's read that failed is not "no such job": a timeout waits (``read_ending``), and any other
             # failure keeps its code, never read as the job missing from every queue.
             return read_ending("envelope", found.get("error")), {}
-    return None, {"ok": False, "error": NOT_FOUND}  # no queue holds it: seat_job ends envelope_not_found
+    return resume_held(job_id, home=home, seat=seat, make_worker=make_worker, cap_usd=cap_usd)
+
+
+def resume_held(
+    job_id: str, *, home: Path, seat: SeatCall, make_worker: Callable[[], Worker], cap_usd: float
+) -> tuple[str | None, dict[str, Any]]:
+    """No queue holds the job: a lane job the workspace itself already took (a paused ``continue:`` job whose
+    home lost its kept envelope) resumes from the copy its job dir keeps, but only when the lane's take answers
+    that the workspace holds it (the seat's own claim check, never the file's existence). A job the seat's
+    daemon claimed is refused by that take and ends ``envelope_not_queued``; one no dir keeps either,
+    ``envelope_not_found``."""
+    kept_any = False
+    for lane in LANE_JOBS:
+        kept = seat("kept_envelope", {"job": job_id, "envelope_op": lane.envelope_op})
+        if not (kept.get("ok") and isinstance(kept.get("job"), dict)):
+            continue
+        kept_any = True
+        claim = seat(f"{lane.lane}_take", {"job": job_id})
+        if claim.get("ok") and claim.get("already"):
+            return lane.run(
+                job_id, home=home, seat=seat, make_worker=make_worker, cap_usd=cap_usd, envelope=kept["job"]
+            ), {}
+        if claim.get("ok"):
+            seat(f"{lane.lane}_release", {"job": job_id})  # a take this check made, of a job not ours: given back
+    return None, {"ok": False, "error": "not_queued" if kept_any else NOT_FOUND}
 
 
 __all__ = ["LANE_JOBS", "lane_of_home", "run_lane"]

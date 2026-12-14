@@ -253,10 +253,21 @@ class RealSeat(
             return {"ok": False, "error": "not_queued"}  # proven absent: the queue file is not there
         return {"ok": True, "job": json.loads(data)}
 
-    def op_kept_envelope(self, job: str) -> dict[str, Any]:
-        """A DRY read only (dry_sitting ``DrySeat``, a past request replayed): the copy a drafting job's dir
-        keeps once the seat's daemon claimed it. Never a real sitting's or a finish's read: their envelope is
-        the queue's alone, so a job the seat already drafted is never drafted or filed again (review of #4608)."""
+    def op_kept_envelope(self, job: str, envelope_op: str = "envelope") -> dict[str, Any]:
+        """The copy a job's dir keeps once the seat claimed it, for the queue ``envelope_op`` reads (the
+        document queue's, or a lane's). A dry sitting's read (``DrySeat``, a past request replayed), or one a
+        real caller follows with the seat's own claim check (the lane's take: the workspace holds it). Never a
+        plain real read: a job the seat already ran is never run or filed again (review of #4608)."""
+        from workrunner_adapters.seat_chron import CHRON
+        from workrunner_adapters.seat_demand import DEMAND
+        from workrunner_adapters.seat_litigation import LITIGATION
+        from workrunner_adapters.seat_negotiation import NEGOTIATION
+        from workrunner_adapters.seat_records import RECORDS
+
+        lanes = {"chron_envelope": CHRON, "demand_envelope": DEMAND, "records_envelope": RECORDS,
+                 "negotiation_envelope": NEGOTIATION, "litigation_envelope": LITIGATION}  # fmt: skip
+        if envelope_op in lanes:
+            return self.lane_kept_envelope(lanes[envelope_op], job)
         data = self._read_file(f"{self.layout['JOBS_RUN']}/drafting-jobs/{job}/envelope.json")
         if data is None:
             return {"ok": False, "error": "not_queued"}

@@ -95,6 +95,9 @@ READ_OPS = frozenset(
      "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha", "matter_attorney", "voice",
      "kept_envelope"}
 ) | NEGOTIATION_READS | DEMAND_READS | RECORDS_READS | ORDER_READS | LITIGATION_READS | KEPT_READS | RECORD_READS  # fmt: skip
+#: The envelope reads of every queue: a job-dir copy is read in their place only in a dry sitting.
+ENVELOPE_OPS = frozenset({"envelope", "chron_envelope", "demand_envelope", "records_envelope", "negotiation_envelope",
+                          "litigation_envelope"})  # fmt: skip
 #: The reads of a job this sitting never takes, made as the dry sitting's (``--dry`` on the seat: any job the
 #: lane's ledger holds, whatever its state, read only): a past request replayed is never a waiting one.
 DRY_READS = LITIGATION_DRY_READS | frozenset({"demand_inputs", "negotiation_plan", "records_plan"})
@@ -141,6 +144,8 @@ class DrySeat:
         self.answers_from: Path | None = None
         self.litigation_data_from: Path | None = None
         self.litigation_scratch: dict[str, Any] | None = None
+        #: Whether an envelope came from a job dir's copy (a job not waiting when this ran: never finishable).
+        self.read_kept = False
         #: Each seat read that did not answer ok: its op and its fixed code.
         self.refusals: list[dict[str, str]] = []
         out.mkdir(parents=True, exist_ok=True)
@@ -180,11 +185,13 @@ class DrySeat:
             if op in DRY_READS and args.get("files") is None and not args.get("held"):
                 args = {**args, "dry": True}
             got = self.inner(op, args)
-            if op == "envelope" and got.get("error") == "not_queued":
-                # A dry read only: the copy a drafting job's dir keeps once the seat claimed it (a past request
-                # replayed). A real sitting's and a finish's envelope stay the queue's alone (review of #4608).
-                kept = self.inner("kept_envelope", args)
-                got = kept if kept.get("ok") and isinstance(kept.get("job"), dict) else got
+            if op in ENVELOPE_OPS and got.get("error") == "not_queued":
+                # A dry read only: the copy a job's dir keeps once the seat claimed it (a past request replayed).
+                # A real sitting's and a finish's envelope stay the queue's alone (review of #4608), and the
+                # manifest says the job was not waiting when this ran (``waiting_at_dry``): never finished.
+                kept = self.inner("kept_envelope", {"job": args.get("job"), "envelope_op": op})
+                if kept.get("ok") and isinstance(kept.get("job"), dict):
+                    got, self.read_kept = kept, True
             if not got.get("ok") and got.get("error"):
                 # A seat read that refused, by its op and its fixed code (seat_take ``refusal_code``).
                 self.refusals.append({"op": op, "error": str(got["error"])})
@@ -545,9 +552,13 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
             write_finish_manifest(out, job_id, home, dry)
         elif dry.envelope_seen is not None:
             write_document_manifest(out, job_id, dry)
-        if getattr(a, "replay", False) and (out / FINISH).is_file():
-            # A readiness replay of a past request: its manifest is marked, and finish_from refuses it outright.
-            marked = {**json.loads((out / FINISH).read_text(encoding="utf-8")), "replay": True}
+        if (out / FINISH).is_file():
+            # Every dry manifest says it is one, and whether its job was waiting when it ran (its envelope the
+            # queue's); a readiness replay's is marked too. finish_from files only a waiting job's checked dry run.
+            marked = {**json.loads((out / FINISH).read_text(encoding="utf-8")), "dry": True,
+                      "waiting_at_dry": not dry.read_kept}  # fmt: skip
+            if getattr(a, "replay", False):
+                marked["replay"] = True
             (out / FINISH).write_text(json.dumps(marked, indent=1, sort_keys=True), encoding="utf-8")
     line = {"ending": ending, "writes": len(dry.writes), "filed": dry.filed, "score": score}
     if dry.litigation_scratch is not None:
