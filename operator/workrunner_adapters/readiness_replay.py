@@ -380,16 +380,9 @@ def replay_runner(
         # the home lacks what the kind's first step reads: named, never guessed
         return {"ending": entry.missing, **({"relaid": relaid_how} if relaid_how else {})}
     out.mkdir(parents=True, exist_ok=True)
-    # The firm's library as the seat holds it now, as a real sitting lays it out, never the home's saved copy:
-    # a saved base is an input of its own day, like a saved answer (2026-12-14, a rehearsal's replay stopped on
-    # the base its home kept, ``help_base_not_short_form``). Unreadable: the replay's input, never the job's stop.
-    library = entries.todays_library(seat, row.kind, out, whose_of(root))
+    library = _library_of(seat, row.kind, out, root)
     if library == "today_unread":
         return {"ending": entries.LIBRARY_UNREAD, **({"relaid": relaid_how} if relaid_how else {})}
-    if library == "no_library":
-        library = "own_layout"  # a kind whose lay-out reads its own slot (a demand's variant): as the home laid it
-    elif getattr(seat, "mode", "") == "serve":
-        library = "snapshot"  # the seat's library as the snapshot kept it, built no longer ago than its max age
     answers = Answers(None, strict=True, fallback=fallback)
     answers.dbs = [db]
     questions: list[dict[str, Any]] = []
@@ -429,6 +422,22 @@ def replay_runner(
         line["crash"] = {"exception": type(exc).__name__, "first_frame": first_frame(exc)}
     line["filed"] = sum(1 for p in (out / "filed").iterdir() if p.suffix != ".json") if (out / "filed").is_dir() else 0
     return _finish(line, answers, questions)
+
+
+def _library_of(seat: Any, kind: str, out: Path, root: Path) -> str:
+    """The firm's library as the seat holds it now, as a real sitting lays it out, never the home's saved copy:
+    a saved base is an input of its own day, like a saved answer (2026-12-14, a rehearsal's replay stopped on
+    the base its home kept, ``help_base_not_short_form``). ``today_unread``: the replay's input, never the job's
+    stop; ``own_layout``: a kind whose lay-out reads its own slot (a demand's variant), as the home laid it;
+    ``snapshot``: the seat's library as the snapshot kept it, built no longer ago than its max age."""
+    from workrunner_adapters import readiness_entries as entries
+
+    library = entries.todays_library(seat, kind, out, whose_of(root))
+    if library == "no_library":
+        return "own_layout"
+    if library != "today_unread" and getattr(seat, "mode", "") == "serve":
+        return "snapshot"
+    return library
 
 
 def drive_answering(runner: Any, st: Any, job: int, deadline: float, registry: Any, fallback: bool) -> list:
