@@ -1,0 +1,40 @@
+{
+  "refs": [{ "quote": "don't forget the FROGs", "parties": "all" }],
+  "cells": [
+    {
+      "party": "JOHN ROE",
+      "set": "special_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "JOHN ROE",
+      "set": "requests_for_admission",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "JOHN ROE",
+      "set": "requests_for_production",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "JOHN ROE",
+      "set": "form_interrogatories",
+      "state": "made",
+      "basis": "named",
+      "quotes": ["don't forget the FROGs"],
+      "ref": 0
+    }
+  ],
+  "passing": [],
+  "changes": [],
+  "others": []
+}
