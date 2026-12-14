@@ -56,8 +56,10 @@ class Saved:
     #: A ledger row's lane (``lane_of_table``): the lane that rebuilds its envelope, else its table's stem.
     lane: str = ""
     #: The seat's own marker for the job, as its ledger row reads (codes only, hashed): a replay snapshot's key
-    #: changes with it (readiness_snapshot ``key_of``).
+    #: changes with it (readiness_snapshot ``key_of``). Empty: the seat's ledgers hold no row of this id.
     seat_marker: str = ""
+    #: Where a workspace home's seat job id was read (``seat_job_id``): ``envelope``, ``submit_key``, ``home_name``.
+    id_from: str = ""
 
 
 @dataclass
@@ -119,7 +121,29 @@ def lane_kinds() -> dict[str, str]:
     }
 
 
-def seat_home_kind(home: Path, rows: list[Row]) -> str | None:
+def seat_job_id(home: Path, rows: list[Row], fallback: str) -> tuple[str, str]:
+    """(the seat job id, where it was read) of a seat job's home, from its own saved records: its kept lane
+    envelope's ``job_id``; else the submit key of its seat-submitted runner job, which seat_job ``run_runner``
+    writes as the envelope's ``job_id``, the broker's id (drafting_ledger ``_ulid``, the ledger's ``id``); the
+    folder's name (``fallback``) only when neither says. A folder named otherwise (a hand-driven run kept under
+    another name, a case copy) is never looked up on the seat by its folder's name."""
+    from workrunner_adapters.sitting_lanes import lane_of_home
+
+    lane = lane_of_home(home)
+    if lane is not None:
+        try:
+            got = json.loads((home / lane.envelope_file).read_text(encoding="utf-8")).get("job_id")
+        except (OSError, ValueError, AttributeError):
+            got = None
+        if got:
+            return str(got), "envelope"
+    keys = [r.submit_key.split(":")[0] for r in rows if r.routine_id.startswith(SEAT_ROUTINE) and r.submit_key]
+    if fallback in keys or not keys:
+        return fallback, "home_name"
+    return keys[0], "submit_key"
+
+
+def seat_home_kind(home: Path, rows: list[Row], job: str | None = None) -> str | None:
     """A seat job home's kind: its kept lane envelope, else its seat-submitted runner job's."""
     from workrunner_adapters.sitting_lanes import lane_of_home
 
@@ -129,7 +153,7 @@ def seat_home_kind(home: Path, rows: list[Row]) -> str | None:
             env = json.loads((home / lane.envelope_file).read_text(encoding="utf-8"))
             return f"revise_{seat_job.CHRONOLOGY}" if env.get("update") else seat_job.CHRONOLOGY
         return lane_kinds().get(lane.envelope_file)
-    mine = [r for r in rows if r.submit_key.split(":")[0] == home.name] or rows
+    mine = [r for r in rows if r.submit_key.split(":")[0] == (job or home.name)] or rows
     return next((k for r in mine if (k := enabled_kind_of(r.kind, r.inputs))), None)
 
 
@@ -247,13 +271,15 @@ def _saved_of(
         lane_of_home(home) is not None or any(r.routine_id.startswith(SEAT_ROUTINE) for r in rows)
     )
     if seat and home is not None and not root.rehearsal:
-        job = home.parent.name if home.name == "job" and (home.parent / "miss.json").is_file() else home.name
-        kind = seat_home_kind(home, rows)
+        named = home.parent.name if home.name == "job" and (home.parent / "miss.json").is_file() else home.name
+        job, id_from = seat_job_id(home, rows, named)
+        kind = seat_home_kind(home, rows, job)
         if job in seen or kind is None:
             return []
         seen.add(job)
-        hand = job in misses or needed_hand_work(endings.get(job)) or any(r.state in HAND_STATES for r in rows)
-        return [Saved(job, kind, "workspace_home", hand, home.stat().st_mtime, home=home)]
+        hand = named in misses or job in misses or needed_hand_work(endings.get(job) or endings.get(named))
+        hand = hand or any(r.state in HAND_STATES for r in rows)
+        return [Saved(job, kind, "workspace_home", hand, home.stat().st_mtime, home=home, id_from=id_from)]
     out = []
     for r in rows:
         kind = enabled_kind_of(r.kind, r.inputs)
@@ -411,4 +437,4 @@ def chosen(saved: list[Saved], kind: str, limit: int) -> list[Saved]:
 
 
 __all__ = ["SOURCES", "Root", "Saved", "chosen", "enabled_kind_of", "lane_of_table", "ledger_specs", "row_marker",
-           "saved_requests", "seat_kept_requests", "seat_ledger_requests", "state_files"]  # fmt: skip
+           "saved_requests", "seat_job_id", "seat_kept_requests", "seat_ledger_requests", "state_files"]  # fmt: skip
