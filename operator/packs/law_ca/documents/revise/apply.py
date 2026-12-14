@@ -106,25 +106,39 @@ def _write(doc: Units, changes: Sequence[Change]) -> str:
 def _rewrite_part(xml: str, found: list[Piece], text: str) -> str:
     """The region from the part's first paragraph to its last, with the part's paragraphs rewritten.
 
-    What lies between the part's paragraphs (a table, an empty paragraph) is carried over as it was.
+    Each line goes into its own paragraph (units.align): a paragraph that stays keeps its own properties, one
+    whose line was taken out goes, and an added line takes the properties of the paragraph it follows. What lies
+    between the part's paragraphs (a table, an empty paragraph) is carried over as it was.
     """
     lines = text.split("\n") if text.strip() else []
-    if any(p.keep for p in found[len(lines) :]) and len(lines) < len(found):
+    paras = [xml[p.span.start : p.span.end] for p in found]
+    olds = [_said(p, piece.keep) for p, piece in zip(paras, found)]
+    pairs = units_mod.align(olds, lines, frozenset(i for i, p in enumerate(found) if p.keep))
+    if any(j is None and found[i].keep for i, j in pairs if i is not None):
         raise ApplyError("label_would_go", "the new text leaves out a paragraph that opens with a label")
-    out: list[str] = []
+    line_of = {i: j for i, j in pairs if i is not None}
+    kept = [i for i, j in pairs if i is not None and j is not None]
+    added: dict[int, list[int]] = {}  # a kept paragraph -> the lines added after it (-1: before the first)
+    last = -1
+    for i, j in pairs:
+        if i is not None and j is not None:
+            last = i
+        elif j is not None:
+            added.setdefault(last, []).append(j)
+
+    def copy_of(n: int, line: str) -> str:  # a new line in the properties of the kept paragraph beside it
+        return rewrite(_PARA_IDS.sub("", paras[n]), "", line, drop_keep=found[n].keep)
+
+    out = [copy_of(kept[0], lines[j]) for j in added.get(-1, [])]
     for n, piece in enumerate(found):
-        p_xml = xml[piece.span.start : piece.span.end]
-        if n < len(lines) and lines[n] == _said(p_xml, piece.keep):
-            out.append(p_xml)  # its words unchanged: the paragraph byte for byte, whatever it holds
-        elif n < len(lines):
-            out.append(_edit(p_xml, piece.keep, lines[n]))
-        elif n == 0 and piece.keep:
-            out.append(_edit(p_xml, piece.keep, ""))
+        j = line_of[n]
+        if j is not None and lines[j] == olds[n]:
+            out.append(paras[n])  # its words unchanged: the paragraph byte for byte, whatever it holds
+        elif j is not None:
+            out.append(_edit(paras[n], piece.keep, lines[j]))
+        out += [copy_of(n, lines[k]) for k in added.get(n, [])]
         if n + 1 < len(found):
             out.append(xml[piece.span.end : found[n + 1].span.start])
-    last = xml[found[-1].span.start : found[-1].span.end]
-    for line in lines[len(found) :]:
-        out.append(rewrite(_PARA_IDS.sub("", last), "", line, drop_keep=found[-1].keep))
     return "".join(out)
 
 

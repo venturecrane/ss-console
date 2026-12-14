@@ -55,11 +55,41 @@ def prove(before: bytes, after: bytes, changes: Sequence[Change]) -> None:
         raise Unproven("outside_changed", "the document changed outside the paragraphs the changes name")
     for b, a, model in pairs:
         if a.start == a.end and model is None:  # a removed paragraph: nothing of it stays to format
-            _removable(ub.xml[b.start : b.end])
+            _removable(ub.xml[b.start : b.end], ua.xml)
             continue
         _same_formatting(ub.xml, ua.xml, model or b, a)
         if model is None:
+            _own_properties(ub.xml[b.start : b.end], ua.xml[a.start : a.end])
             _nothing_lost(ub.xml[b.start : b.end], ua.xml[a.start : a.end])
+
+
+def _body_paragraphs(xml: str) -> list[str]:
+    """A region's paragraphs with words, outside its tables (a table is proven unchanged on its own)."""
+    tables = spans(xml, "w:tbl")
+    return [
+        xml[p.start : p.end]
+        for p in spans(xml, "w:p")
+        if not any(t.start <= p.start < t.end for t in tables) and text_of(xml[p.start : p.end]).strip()
+    ]
+
+
+def _own_properties(was: str, now: str) -> None:
+    """Each paragraph that stays in a changed part has its OWN properties, paired with its own old paragraph by
+    the one pairing (units.align, not trusting apply.py's); an added one has those of the paragraph it follows
+    (the one after it, at the start). A line shifted into its neighbour's paragraph (an indent, a list number, a
+    style) fails here even when the neighbour's properties are among the part's (review of #4647)."""
+    olds, news = _body_paragraphs(was), _body_paragraphs(now)
+    pairs = units_mod.align([text_of(p) for p in olds], [text_of(p) for p in news])
+    p_pr = [first(p, "w:pPr") for p in olds]
+    stays = [i for i, j in pairs if i is not None and j is not None]
+    last = None
+    for i, j in pairs:
+        if j is None:
+            continue
+        want = p_pr[i] if i is not None else p_pr[last if last is not None else stays[0]] if stays else None
+        if want is not None and first(news[j], "w:pPr") != want:
+            raise Unproven("formatting_changed", "a changed paragraph is not in its own properties")
+        last = i if i is not None else last
 
 
 #: What a removed paragraph may hold beside its words: its bookmarks, tabs and breaks. Anything else (a footnote
@@ -67,10 +97,20 @@ def prove(before: bytes, after: bytes, changes: Sequence[Change]) -> None:
 _REMOVABLE = frozenset(("bookmarkStart", "bookmarkEnd", "tab", "br"))
 
 
-def _removable(xml: str) -> None:
+_BOOKMARK = re.compile(r'<w:bookmarkStart\b[^>]*\bw:name="([^"]+)"')
+
+
+def _removable(xml: str, after: str) -> None:
+    """A removed paragraph holds only words, bookmarks, tabs and breaks, and no bookmark of it that anything
+    left in the document names (a cross-reference to a numbered paragraph, a page reference)."""
     held = sorted(set(_KEPT.findall(xml)) - _REMOVABLE)
     if held:
         raise Unproven("content_lost", f"a removed paragraph held {', '.join(held)}")
+    named = [n for n in _BOOKMARK.findall(xml) if re.search(rf"(?<![\w]){re.escape(n)}(?![\w])", after)]
+    if named:
+        raise Unproven(
+            "content_lost", f"a removed paragraph held the bookmark {named[0]}, which the document refers to"
+        )
 
 
 #: What a changed part may never lose: what is not words (review 2026-12-07: a rewrite flattened italics

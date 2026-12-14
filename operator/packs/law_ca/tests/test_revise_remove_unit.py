@@ -136,3 +136,141 @@ def test_a_paragraph_holding_more_than_words_is_never_removed() -> None:
     data = rs.docx("".join(rs.para(rs.run(line)) if n != 2 else noted for n, line in enumerate(LINES)))
     with pytest.raises(prove.Unproven, match="footnoteReference"):
         flow.write_proven(data, [Change("para:3", "whole", "remove_unit")], [])
+
+
+def test_a_paragraph_whose_bookmark_the_document_refers_to_is_never_removed() -> None:
+    import pytest
+
+    from packs.law_ca.documents.revise import flow, prove
+    from packs.law_ca.documents.revise.apply import Change
+
+    marked = rs.para('<w:bookmarkStart w:id="7" w:name="_Ref4401"/>', rs.run("See Ex. 4."), '<w:bookmarkEnd w:id="7"/>')
+    ref = rs.para(
+        rs.run("As stated in paragraph "),
+        '<w:r><w:instrText xml:space="preserve"> REF _Ref4401 \\h </w:instrText></w:r>',
+    )
+    lines = [rs.para(rs.run(x)) for x in LINES]
+    data = rs.docx("".join(lines[:2]) + marked + "".join(lines[3:]) + ref)
+    with pytest.raises(prove.Unproven, match="_Ref4401"):
+        flow.write_proven(data, [Change("para:3", "whole", "remove_unit")], [])
+    # The same bookmark that nothing refers to goes with its paragraph.
+    alone = rs.docx("".join(lines[:2]) + marked + "".join(lines[3:]))
+    assert "See Ex. 4." not in str(
+        units.read(flow.write_proven(alone, [Change("para:3", "whole", "remove_unit")], [])).xml
+    )
+
+
+# ---- a line taken out keeps every other paragraph in its OWN properties (review of #4647) ------------------
+
+QUOTE_PPR = '<w:pPr><w:ind w:left="1440" w:right="1440"/></w:pPr>'
+LIST_PPR = '<w:pPr><w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="3"/></w:numPr></w:pPr>'
+F1, F2 = "The defendant was looking at a phone.", "See Ex. 4."
+F3, F4 = "Officer narrative: the second vehicle struck the first from behind.", "Plaintiff was stopped at the light."
+ITEMS = ("ER visit the same night.", "MRI two weeks later.", "Physical therapy for six weeks.")
+
+
+def _quoted_facts(*paras: str) -> bytes:
+    h = rs._heading
+    body = h("INTRODUCTION") + rs.para(rs.run("This case arises from a collision.")) + h("STATEMENT OF FACTS")
+    body += "".join(paras) + h("CONCLUSION") + rs.para(rs.run("Plaintiff asks for a fair settlement."))
+    return rs.docx(body + rs.para(rs.run("Respectfully submitted,")) + rs.para(rs.run("/s/ Ana Vale")))
+
+
+def _block_quote() -> bytes:
+    p, r = rs.para, rs.run
+    return _quoted_facts(p(r(F1)), p(r(F2)), p(r(F3), p_pr=QUOTE_PPR), p(r(F4)))
+
+
+def _treatment() -> bytes:
+    p, r = rs.para, rs.run
+    return _quoted_facts(p(r(F1)), *(p(r(x), p_pr=LIST_PPR) for x in ITEMS), p(r(F4)))
+
+
+def _properties(data: bytes) -> dict[str, str]:
+    """Each paragraph's words -> its properties, as the written file holds them."""
+    from packs.law_ca.wordxml import first, read_xml, spans, text_of
+
+    xml = read_xml(data)
+    return {text_of(xml[s.start : s.end]): first(xml[s.start : s.end], "w:pPr") for s in spans(xml, "w:p")}
+
+
+def _located_line(tmp_path: Path, doc: bytes, words: str, after: list[str]) -> bytes:
+    ask = f"Please take out the line {words!r}."
+    quote = ask.rstrip(".")
+    loc = _located({"quote": quote, "places": [{"file": "Brief.docx", "target": "section:2", "words": words}]})
+    change = _change(quote, "section:2", "whole", "shorten", "\n".join(after), file="Brief.docx")
+    ctx = Ctx(tmp_path, ask, {"locate": loc, "propose": {"changes": [change]}, "check": _all_met}, {"Brief.docx": doc})
+    got = _through(ctx, MEMO_SPEC, "mediation_brief")
+    assert isinstance(got, Done), got
+    return _filed(ctx, "Brief.docx")
+
+
+def test_a_line_taken_out_above_a_block_quote_leaves_the_quote_indented(tmp_path: Path) -> None:
+    before = _block_quote()
+    after = _located_line(tmp_path, before, F2, [F1, F3, F4])
+    was, now = _properties(before), _properties(after)
+    assert F2 not in now and all(now[t] == was[t] for t in (F1, F3, F4))
+
+
+def test_a_middle_item_taken_out_of_a_numbered_list_keeps_each_item_numbered(tmp_path: Path) -> None:
+    before = _treatment()
+    after = _located_line(tmp_path, before, ITEMS[1], [F1, ITEMS[0], ITEMS[2], F4])
+    was, now = _properties(before), _properties(after)
+    assert ITEMS[1] not in now and all(now[t] == was[t] for t in (F1, ITEMS[0], ITEMS[2], F4))
+
+
+def _answer_with_list() -> bytes:
+    """Responses whose answer to 1 opens with a lead-in, lists three treatments, and closes with a reservation."""
+    p, r = rs.para, rs.run
+    label = p(r("SPECIAL INTERROGATORY NO. 1:", rs.BOLD), p_pr=rs.LABEL_PPR) + p(r("Describe your treatment."))
+    resp = p(r("RESPONSE TO SPECIAL INTERROGATORY NO. 1:", rs.BOLD), p_pr=rs.LABEL_PPR)
+    answer = p(r("Responding Party was treated as follows:")) + "".join(p(r(x), p_pr=LIST_PPR) for x in ITEMS)
+    answer += p(r("Discovery continues."))
+    two = p(r("SPECIAL INTERROGATORY NO. 2:", rs.BOLD), p_pr=rs.LABEL_PPR) + p(r("State your address."))
+    two += p(r("RESPONSE TO SPECIAL INTERROGATORY NO. 2:", rs.BOLD), p_pr=rs.LABEL_PPR) + p(r("On file."))
+    return rs.docx(label + resp + answer + two + p(r("DATED: December 1, 2026")))
+
+
+def test_a_pinned_shorten_that_drops_a_list_item_keeps_each_paragraph_its_own(tmp_path: Path) -> None:
+    from packs.law_ca.tests.test_revise_flow import DOC, SPEC
+
+    ask = "Please shorten the answer to 1 by dropping the MRI."
+    quote = "shorten the answer to 1 by dropping the MRI"
+    text = "\n".join(["Responding Party was treated as follows:", ITEMS[0], ITEMS[2], "Discovery continues."])
+    runs = {"propose": {"changes": [_change(quote, "item:1", "answer", "shorten", text, file=DOC)]}, "check": _all_met}
+    before = _answer_with_list()
+    ctx = Ctx(tmp_path, ask, runs, {DOC: before})
+    got = _through(ctx, SPEC)
+    assert isinstance(got, Done), got
+    was, now = _properties(before), _properties(_filed(ctx, DOC))
+    assert ITEMS[1] not in now
+    assert all(
+        now[t] == was[t]
+        for t in ("Responding Party was treated as follows:", ITEMS[0], ITEMS[2], "Discovery continues.")
+    )
+
+
+def test_the_proof_fails_a_write_that_shifts_lines_into_their_neighbours(monkeypatch: Any) -> None:
+    """The write before this fix (each later line into the paragraph above, the last paragraph dropped) is
+    refused by the proof on its own, so a regression in apply.py can never file a shifted document."""
+    import pytest
+
+    from packs.law_ca.documents.revise import apply as apply_mod
+    from packs.law_ca.documents.revise import flow, prove
+
+    def shifting(xml: str, found: list[Any], text: str) -> str:
+        lines = text.split("\n") if text.strip() else []
+        out = []
+        for n, piece in enumerate(found):
+            p_xml = xml[piece.span.start : piece.span.end]
+            if n < len(lines):
+                out.append(apply_mod._edit(p_xml, piece.keep, lines[n]))
+            if n + 1 < len(found):
+                out.append(xml[piece.span.end : found[n + 1].span.start])
+        return "".join(out)
+
+    monkeypatch.setattr(apply_mod, "_rewrite_part", shifting)
+    for doc, after in ((_block_quote(), [F1, F3, F4]), (_treatment(), [F1, ITEMS[0], ITEMS[2], F4])):
+        change = apply_mod.Change("section:2", "whole", "shorten", "\n".join(after))
+        with pytest.raises(prove.Unproven, match="own properties"):
+            flow.write_proven(doc, [change], [])
