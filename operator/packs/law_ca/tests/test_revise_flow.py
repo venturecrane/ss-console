@@ -795,6 +795,57 @@ def test_finding_4_a_set_no_delivered_document_is_never_another_sets_same_number
     assert held.value.code == named.NO_SUCH_NUMBER
 
 
+#: 2026-12-14: a brief's revision that names discovery sets only as what its words are about (citations to remove)
+#: was held as "no such number" though it named no number. Invented brief and requests (revise_support.brief).
+_BRIEF_ASKS = [
+    # the shape held live: sets named as citations to remove, a figure inserted, sections named by heading
+    "Please revise the brief: remove the deposition, document production and interrogatory citations, add $12,500"
+    " for future care in the Damages section, and rewrite the Statement of Facts as a narrative.",
+    # variations the fix was not built from: other set names, other verbs, no correction word
+    "Take the requests for admission and the form interrogatories out of the Introduction.",
+    "Drop every cite to the special interrogatory answers from the Conclusion section.",
+]
+
+
+@pytest.mark.parametrize("ask", _BRIEF_ASKS)
+def test_a_set_named_in_a_briefs_revision_without_a_number_pins_its_sections(ask: str) -> None:
+    got = named.pin(ask, {BRIEF: units.read(rs.brief())})
+    assert got and {t.file for t in got} == {BRIEF} and all(t.unit.startswith("section:") for t in got)
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        "Revise the brief to remove the interrogatory and production citations, and rewrite pain and suffering.",
+        "Remove the deposition and document production cites, and add two figures for future care.",
+    ],
+)
+def test_a_set_named_in_a_briefs_revision_that_pins_nothing_is_not_pinned_never_no_such_number(ask: str) -> None:
+    with pytest.raises(named.Unpinned) as held:
+        named.pin(ask, {BRIEF: units.read(rs.brief())})
+    assert held.value.code == named.NOT_PINNED
+
+
+def test_an_exhibit_falls_back_to_the_delivered_documents_when_a_named_set_was_not_delivered() -> None:
+    ask = "Attach the scene photos as an exhibit and drop the special interrogatory cites."
+    got = named.pin(ask, {BRIEF: units.read(rs.brief())})
+    assert got == [named.Target(BRIEF, named.EXHIBIT, "whole")]
+    # Delivered sets that are not the named one still hold: the exhibit never moves to another set's papers.
+    with pytest.raises(named.Unpinned) as held:
+        named.pin("Attach the scene photos as an exhibit to the special interrogatory responses.", _rfps())
+    assert held.value.code == named.NO_SUCH_NUMBER
+
+
+def test_a_brief_revision_naming_sets_reaches_the_agent_and_changes_only_its_section(tmp_path: Path) -> None:
+    ask = "Remove the interrogatory citations and, in the Damages section, say the bills total $51,900 instead."
+    quote = "in the Damages section, say the bills total $51,900 instead"
+    change = _change(quote, "section:3", "whole", "replace", "Plaintiff's medical bills total $51,900.", file=BRIEF)
+    before = rs.brief()
+    ctx = Ctx(tmp_path, ask, {"propose": {"changes": [change]}, "check": _all_met}, {BRIEF: before})
+    assert isinstance(_through(ctx, MEMO_SPEC, "mediation_brief"), Done)
+    _same_except(before, _filed(ctx, BRIEF), {"section:3"})
+
+
 def test_finding_5_an_exhibit_target_has_its_own_row_and_a_kind_without_exhibits_holds(tmp_path: Path) -> None:
     from packs.law_ca.documents.revise import flow
 

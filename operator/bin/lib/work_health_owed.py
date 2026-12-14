@@ -45,7 +45,7 @@ the ledger window stand in for it.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import inspect
 import re
 from typing import Any, Callable, Optional
@@ -144,6 +144,10 @@ _WHAT = {
         "A demand job stopped at {at} ({detail}); the requester was told it is in hand, so the demand is owed. "
         "Request email {ref}."
     ),
+    "workspace_job_stopped": (
+        "A job the firm's workspace ran stopped at {at} ({detail}) with nothing filed; the requester was told it "
+        "is in hand, so the work is owed. Request email {ref}."
+    ),
 }
 #: A hand-over row (``workspace_broker/handover.py``): its ``taker`` says who has it now.
 _WITH_WORKSPACE = "With the firm's workspace (hand-over {reason}) since {at}, due back by {due}: "
@@ -151,6 +155,22 @@ _WORKSPACE_TODO = (
     "Nothing to do while the workspace has it: if it is not delivered by {due} the seat ends it and pages SMD."
 )
 _COULD_NOT = "Handed to the firm's workspace ({reason}), which could not finish it; ours again: "
+#: How long a hand-over row may wait with the workspace before its first read (the claim, ``claimed_at``) and
+#: still be on its way: the tick offers it every 10 minutes, behind at most a live document job. Past this, a row
+#: never started is a MISS, flagged as its own new line so a stuck hand-over never sits under "nothing to do".
+NOT_STARTED_AFTER = timedelta(minutes=60)
+KIND_NOT_STARTED = "handover_not_started"
+RANK_NOT_STARTED = 21
+_NOT_STARTED = (
+    "MISS: handed to the firm's workspace ({reason}) at {at} and not started there {late} minutes later, so "
+    "nothing is working on it: "
+)
+_NOT_STARTED_TODO = (
+    "Read ~/logs/finisher-tick.log on smd-ops for this row's id: is the workspace's Machine up, is the hand-over "
+    "reason listed in its handover.reasons (ops-machine/workspaces.json), and has the seat filled the row's thread "
+    "(conversation_id)? Fix what stopped it; the tick takes the row on its next run. If it will not run before its "
+    "deadline ({due}), the seat ends it and pages."
+)
 _TODO = {
     "drafting_waiting": (
         "Make the change by hand on the draft that job filed (runbook drafting-deliver-by-smd), or resume the job "
@@ -247,7 +267,7 @@ def owed_jobs_kwargs(open_owed: Optional[dict], fn: Optional[Callable[..., Any]]
     return {"owed_jobs": open_owed["owed_jobs"]}
 
 
-def _line(seat: str, owed_id: str, ts: datetime, md: dict) -> Item:
+def _line(seat: str, owed_id: str, ts: datetime, md: dict, now: Optional[datetime] = None) -> Item:
     kind = str(md.get("kind") or "")
     what = _WHAT.get(kind, "SMD owes a firm person an answer, recorded at {at} ({detail}). Request email {ref}.")
     todo = _TODO.get(
@@ -269,6 +289,26 @@ def _line(seat: str, owed_id: str, ts: datetime, md: dict) -> Item:
         "reason": reason,
         "due": hhmm(due) if due is not None else "(no deadline recorded)",
     }
+    late = (now - ts) if now is not None else timedelta(0)
+    if (
+        reason
+        and taker == "workspace"
+        and not md.get("claimed_at")
+        and late >= NOT_STARTED_AFTER
+        and "claimed_at" in md
+    ):
+        fill["late"] = int(late.total_seconds() // 60)
+        miss = item(
+            seat,
+            KIND_NOT_STARTED,
+            f"owed:{owed_id}:not_started",
+            ts,
+            (_NOT_STARTED + what).format(**fill),
+            _NOT_STARTED_TODO.format(**fill),
+            job=owed_id,
+        )
+        miss.rank = RANK_NOT_STARTED  # beside a stuck job, ahead of the owed work it stands for
+        return miss
     if reason and taker == "workspace":
         what, todo = _WITH_WORKSPACE + what, _WORKSPACE_TODO
     elif reason:
@@ -303,7 +343,7 @@ def smd_owed_items(
         if row.get("id") and ts is not None:
             owed.setdefault(str(row["id"]), (ts, row))
     return [
-        _line(seat, owed_id, ts, md)
+        _line(seat, owed_id, ts, md, now)
         for owed_id, (ts, md) in owed.items()
         if not (closed and (seat, owed_id) in closed) and not (owed_id in proven and proven[owed_id] >= ts)
     ]
@@ -313,7 +353,9 @@ __all__ = [
     "CODE",
     "INTERNAL_KINDS",
     "KIND",
+    "KIND_NOT_STARTED",
     "KIND_RULE_TASK",
+    "NOT_STARTED_AFTER",
     "NO_SEND",
     "owed_jobs_kwargs",
     "owed_refs",

@@ -172,6 +172,8 @@ OWED_COLUMNS = (
     "deadline_at",
     # The request's thread, an id (handover_mail.py): the tick queues a later email's row behind it.
     "conversation_id",
+    # When the workspace first read a hand-over row (its claim): the triage flags one never started.
+    "claimed_at",
 )
 
 _OPEN_SQL_NO_JOBS = (

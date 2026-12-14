@@ -60,10 +60,14 @@
 #   waiting_usage:<marker>      -> waiting: the Claude accounts' usage limit stopped
 #                                  the sitting; offered again after 30 minutes,
 #                                  mailed once only if the same marker waits 3 hours.
-#   anything else (a question for the firm, help, could not, a seat refusal)
-#                               -> the claim ends held with that code; the tick
-#                                  mails it to team@ once, and the seat job is
-#                                  left waiting, nothing more filed or sent
+#   anything else (help, a cost, approval or person's stop, a seat refusal)
+#                               -> one rule (workrunner_adapters/handover_stops.py, 12-14), fail closed:
+#                                  only a stop its kind declares owner = "workspace" (a content failure),
+#                                  with nothing filed or sent, hands over: the seat opens the request's hand-over row and the
+#                                  claim ends done handed_over:<code>, not mailed; the workspace's
+#                                  general kind takes the row next. Otherwise, or when the row
+#                                  cannot open, the claim ends held workrunner_<code>; the tick
+#                                  mails it to team@ once, and the seat job is left waiting
 #   seat_unreachable:<code>     -> held with that code, which ops-finisher-claim's RERUN
 #                                  makes `retry` (attempt 2, not mailed) when nothing was
 #                                  filed and an attempt is left: the seat out of reach
@@ -284,6 +288,19 @@ TASK
   fi
 }
 
+# handover_try <code>: ask the seat, by the one rule, to open the request's hand-over row for this held ending
+# (workrunner_adapters/handover_stops.py); prints its one HANDOVER line. The seat calls inside are bounded as
+# every seat call is (seat_calls). OPS_WORKRUNNER_HANDOVER is a test seam standing in for the python.
+handover_try() {
+  if [ -n "${OPS_WORKRUNNER_HANDOVER:-}" ]; then
+    $OPS_WORKRUNNER_HANDOVER "$job" "${kind:-unknown}" "$1" 2>>"$log" | grep '^HANDOVER ' | tail -1
+    return
+  fi
+  (cd "$REPO/operator" && PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" "$PY" -m workrunner_adapters.handover_stops \
+    "$job" "${kind:-unknown}" "$1" --seat-app "$OPS_SEAT_APP" --repo "$REPO" --home "$HOME/workrunner") 2>>"$log" \
+    | grep '^HANDOVER ' | tail -1
+}
+
 line=$(printf '%s\n' "$out" | grep '^WORKRUNNER_END ' | tail -1)
 printf '%s rc=%s %s\n' "$(date -u +%FT%TZ)" "$rc" "${line:-no driver line}" >> "$log"
 code=$(printf '%s' "$line" | awk '{print $3}' | tr -cd 'a-z0-9_.:,-' | cut -c1-120)
@@ -317,6 +334,19 @@ case "$code" in
   # UNREACHABLE): held by its own code, which ops-finisher-claim's RERUN turns into attempt 2 with nothing filed.
   seat_unreachable:*) end held "$code" ;;
   "") end held "crash_rc$rc" ;;
-  *) end held "workrunner_$code" ;;
+  # Any other ending holds the work (a step's help, a cost, approval or person's stop, a seat refusal). ONE
+  # RULE (12-14, workrunner_adapters/handover_stops.py), fail closed: the ending is parsed and read against the
+  # runner's own code tables, and only a stop its kind declares owner = "workspace" (a content failure), with nothing
+  # filed or sent, hands over: the seat opens the request's hand-over row and the claim ends done
+  # handed_over:<code>, never mailed: the workspace's general kind takes the row on the next tick. Otherwise,
+  # and whenever the row cannot be opened, it ends held and the tick mails SMD as before.
+  *)
+    handed=$(handover_try "$code")
+    if [[ "$handed" =~ ^HANDOVER\ $job\ opened\ ([a-z][a-z0-9_]{1,60})$ ]]; then
+      end "done" "handed_over:${BASH_REMATCH[1]}"
+    else
+      echo "$(stamp) hand-over not opened: ${handed:-no answer}" >> "$log"
+      end held "workrunner_$code"
+    fi ;;
 esac
 exit 0
