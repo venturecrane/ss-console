@@ -182,6 +182,58 @@ def widget_lines(data: bytes) -> list[list[list[Any]]]:
     return out
 
 
+#: A region renders blank when fewer than this share of its pixels is not white
+#: (a pixel is not white when a channel is below ``BLANK_LEVEL``): anti-aliasing only.
+BLANK_SHARE = 0.005
+BLANK_LEVEL = 245
+
+
+def non_blank_share(page: Any, rect: Any) -> float:
+    """The share of ``rect``'s pixels (inset 1 point, 72 dpi, widgets not drawn)
+    that are not white on an open page."""
+    import pymupdf
+
+    clip = pymupdf.Rect(rect) + (1, 1, -1, -1)
+    if clip.is_empty:
+        return 0.0
+    pix = page.get_pixmap(clip=clip, dpi=72, annots=False, colorspace=pymupdf.csRGB, alpha=False)
+    data, n = pix.samples, pix.n
+    total = max(1, len(data) // n)
+    dark = sum(1 for k in range(0, len(data), n) if min(data[k : k + 3]) < BLANK_LEVEL)
+    return dark / total
+
+
+def push_buttons(data: bytes) -> list[list[list[Any]]]:
+    """Each page's push buttons (upright): ``[[x0, y0, x1, y1], clear]``, where
+    ``clear`` says the page itself (widgets removed, every layer on) draws
+    nothing inside the button: no text, no line art, no picture, and renders
+    blank there. On the court's blank these are its link and Print, Save and
+    Clear; a flattened copy of one is removed whole only where ``clear``
+    (``firm_blank.remove_margin_marks``)."""
+    import pymupdf
+
+    from .blank_layout import is_push_button
+
+    up = upright(data)
+    out: list[list[list[Any]]] = []
+    with open_pdf(up) as doc, open_pdf(printed_only(up)) as own:
+        for page, bare in zip(doc, own):
+            rows = []
+            for w in page.widgets():
+                if not is_push_button(w):
+                    continue
+                r = pymupdf.Rect(w.rect)
+                clear = (
+                    not any(t.strip() and pymupdf.Rect(b).intersects(r) for t, b in matter_pdf.text_lines(bare))
+                    and not any(d["rect"].intersects(r) for d in bare.get_drawings())
+                    and not any(pymupdf.Rect(i["bbox"]).intersects(r) for i in bare.get_image_info())
+                    and non_blank_share(bare, r) == 0.0
+                )
+                rows.append([[round(float(v), 1) for v in r], clear])
+            out.append(rows)
+    return out
+
+
 def printed_band_lines(data: bytes) -> list[list[list[float]]]:
     """Each page's printed lines (widgets removed, every layer on, upright) that
     reach into its top or bottom band (``BAND_PT``): their rectangles, to one

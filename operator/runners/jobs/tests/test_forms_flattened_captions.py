@@ -94,3 +94,91 @@ def test_other_text_at_a_court_captions_place_is_refused() -> None:
     copy = _edit(_flatten(0, caption_of=lambda c: "zqx.invented.example"))
     with pytest.raises(firm_blank.FirmBlankError, match=r"printed pages are not the court form's \(pages \[1\]\)"):
         _derive(copy)
+
+
+# -- a flattened button's whole appearance --------------------------------------------
+
+
+def _push_buttons(page: pymupdf.Page) -> list[Any]:
+    return [w for w in page.widgets() if w.field_type_string == "Button" and int(w.field_flags or 0) & (1 << 16)]
+
+
+def _flatten_appearance(pages: tuple[int, ...]) -> Any:
+    """Each push button's own normal appearance (background, border and caption)
+    drawn into the page at its place, then the widget deleted: Acrobat's flatten."""
+
+    def flatten(doc: pymupdf.Document) -> None:
+        for i in pages:
+            page = doc[i]
+            for w in _push_buttons(page):
+                kind, ap = doc.xref_get_key(w.xref, "AP/N")
+                if kind != "xref":
+                    page.delete_widget(w)
+                    continue
+                form = int(ap.split()[0])
+                box = pymupdf.Rect([float(v) for v in doc.xref_get_key(form, "BBox")[1].strip("[] ").split()])
+                r, h = w.rect, page.mediabox.height
+                sx, sy = r.width / box.width, r.height / box.height
+                name = f"Flat{form}"
+                kind, res = doc.xref_get_key(page.xref, "Resources")
+                holder, path = (page.xref, "Resources/XObject") if kind == "dict" else (int(res.split()[0]), "XObject")
+                doc.xref_set_key(holder, f"{path}/{name}", f"{form} 0 R")
+                draw = doc.get_new_xref()
+                doc.update_object(draw, "<<>>")
+                doc.update_stream(
+                    draw, f"q {sx} 0 0 {sy} {r.x0 - box.x0 * sx} {h - r.y1 - box.y0 * sy} cm /{name} Do Q".encode()
+                )
+                refs = " ".join(f"{c} 0 R" for c in page.get_contents())
+                doc.xref_set_key(page.xref, "Contents", f"[{refs} {draw} 0 R]")
+                page.delete_widget(w)
+
+    return flatten
+
+
+def test_a_flattened_buttons_whole_appearance_is_removed_and_nothing_prints_there() -> None:
+    copy = _edit(_flatten_appearance((0, 7)))
+    cat = catalog.load()
+    with pymupdf.open(stream=copy, filetype="pdf") as doc:  # the falsifier: the copy draws each clear button
+        assert all(
+            pf.non_blank_share(doc[i], pymupdf.Rect(b)) > pf.BLANK_SHARE
+            for i, page in enumerate(cat.page_push_buttons)
+            for b, clear in page
+            if clear
+        )
+    derived = _derive(copy)
+    assert firm_blank.drawn_in_button_regions(derived.blank, cat) == []
+    with pymupdf.open(stream=derived.blank, filetype="pdf") as doc:
+        for i, page in enumerate(cat.page_push_buttons):
+            for b, clear in page:
+                if clear:
+                    assert pf.non_blank_share(doc[i], pymupdf.Rect(b)) == 0.0
+    spec = disc001.spec(cat).with_blank(derived.layout)
+    pdf = pf.fill(derived.blank, spec, VALUES, BOXES, no_new_id=True)
+    assert form_gate.check(pdf, spec, pf.plan(spec, derived.layout.sha256, VALUES, BOXES)).code == form_gate.OK
+
+
+def test_a_mark_drawn_inside_a_court_button_is_refused() -> None:
+    """Line art in a clear button's place (no text, no picture): only the render check sees it."""
+    b, _clear = next((b, c) for b, c in catalog.load().page_push_buttons[7] if c)
+
+    def draw(doc: pymupdf.Document) -> None:
+        doc[7].draw_rect(pymupdf.Rect(b) + (4, 3, -4, -3), color=(0.8, 0.1, 0.1), fill=(0.8, 0.1, 0.1))
+
+    with pytest.raises(firm_blank.FirmBlankError, match=r"D_button_region:\[8\]"):
+        _derive(_edit(draw))
+
+
+def test_text_drawn_inside_a_court_button_is_removed_and_nothing_prints_there() -> None:
+    """A stamp's text in a clear button's place in the bottom band is a margin
+    mark: removed, and the place then renders blank."""
+    cat = catalog.load()
+    b, _clear = next((b, c) for b, c in cat.page_push_buttons[7] if c)
+
+    def stamp(doc: pymupdf.Document) -> None:
+        doc[7].insert_text((b[0] + 3, b[3] - 4), "ZQX OLD 2025", fontsize=6)
+
+    copy = _edit(stamp)
+    assert "ZQX OLD 2025" in _text(copy, 7)  # the falsifier
+    derived = _derive(copy)
+    assert "ZQX" not in _text(derived.blank, 7)
+    assert firm_blank.drawn_in_button_regions(derived.blank, cat) == []

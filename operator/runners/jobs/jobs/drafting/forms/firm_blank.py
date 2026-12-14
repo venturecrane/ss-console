@@ -119,6 +119,14 @@ CAPTION_PLACE_PT = 2.0
 CAPTION_INSET_PT = 0.5
 
 
+def _button_of(r: Any, buttons: tuple[tuple[tuple[float, ...], bool], ...]) -> Any:
+    """The court's clear push button whose rectangle holds ``r``'s centre, or None."""
+    import pymupdf
+
+    centre = (pymupdf.Rect(r).tl + pymupdf.Rect(r).br) / 2
+    return next((pymupdf.Rect(b) for b, clear in buttons if clear and centre in pymupdf.Rect(b)), None)
+
+
 def _flattened_captions(page: Any, captions: tuple[tuple[str, tuple[float, ...]], ...]) -> list[Any]:
     """The rectangles, inset, of the page's text lines that are the court's own
     widget captions flattened into the page: the same text as a caption the
@@ -199,8 +207,10 @@ def remove_margin_marks(blank: bytes, cat: Catalogue) -> bytes:
     with form_fill.open_pdf(upright) as doc, form_fill.open_pdf(form_fill.printed_only(upright)) as printed:
         found = False
         captions = cat.page_widget_lines if len(cat.page_widget_lines) == cat.pages else ((),) * cat.pages
-        for page, seen, court, own in zip(doc, printed, cat.page_band_lines, captions):
-            marks = _margin_marks(seen, court, [w.rect for w in page.widgets()]) + _flattened_captions(seen, own)
+        buttons = cat.page_push_buttons if len(cat.page_push_buttons) == cat.pages else ((),) * cat.pages
+        for page, seen, court, own, pushes in zip(doc, printed, cat.page_band_lines, captions, buttons):
+            flat = _flattened_captions(seen, own)
+            marks = _margin_marks(seen, court, [w.rect for w in page.widgets()]) + flat
             for r in marks:
                 page.add_redact_annot(r, fill=False)
             if marks:
@@ -208,6 +218,16 @@ def remove_margin_marks(blank: bytes, cat: Catalogue) -> bytes:
                 page.apply_redactions(
                     images=pymupdf.PDF_REDACT_IMAGE_NONE,
                     graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
+                    text=pymupdf.PDF_REDACT_TEXT_REMOVE,
+                )
+            # A flattened caption's whole button (its background and border too), where the court's page is clear.
+            whole = {tuple(b) for b in (_button_of(r, pushes) for r in flat) if b is not None}
+            for b in sorted(whole):
+                page.add_redact_annot(pymupdf.Rect(b), fill=False)
+            if whole:
+                page.apply_redactions(
+                    images=pymupdf.PDF_REDACT_IMAGE_NONE,
+                    graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED,
                     text=pymupdf.PDF_REDACT_TEXT_REMOVE,
                 )
         if not found:
@@ -222,6 +242,22 @@ def printed_boxes(cat: Catalogue) -> dict[str, tuple[int, list[float]]]:
     """key -> (page, printed box rectangle): the interrogatories, then Sec. 4(a)."""
     out = {i.number: (i.box.page, list(i.box.rect)) for i in cat.interrogatories}
     out.update({k: (b.page, list(b.rect)) for k, b in cat.definition_boxes.items()})
+    return out
+
+
+def drawn_in_button_regions(blank: bytes, cat: Catalogue) -> list[int]:
+    """The pages (1-based) whose blank, drawn without its widgets, is not blank
+    inside a push button the court's page draws nothing under (``page_push_buttons``,
+    clear): a flattened button's background or border, or a stamp drawn there,
+    that the printed text check cannot see. Anti-aliasing is allowed
+    (``form_fill.BLANK_SHARE``)."""
+    if len(cat.page_push_buttons) != cat.pages:
+        return []
+    out = []
+    with form_fill.open_pdf(form_fill.upright(blank)) as doc:
+        for i, (page, buttons) in enumerate(zip(doc, cat.page_push_buttons)):
+            if any(clear and form_fill.non_blank_share(page, b) > form_fill.BLANK_SHARE for b, clear in buttons):
+                out.append(i + 1)
     return out
 
 
@@ -259,6 +295,11 @@ def layout_of(blank: bytes, cat: Catalogue) -> dict[str, Any]:
     differ = [i + 1 for i, (a, b) in enumerate(zip(texts, cat.page_text_sha256)) if a != b]
     if len(texts) != cat.pages or differ:
         raise ValueError(f"the blank's printed pages are not the court form's (pages {differ or 'count'}); refused")
+    drawn = drawn_in_button_regions(blank, cat)
+    if drawn:
+        raise ValueError(
+            f"the blank draws something where the court's blank has only a button (D_button_region:{drawn}); refused"
+        )
     extra = extra_images(blank, cat)
     if extra:
         raise ValueError(
