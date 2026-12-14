@@ -57,8 +57,9 @@ class Reader:
     read: Callable[[Any, str, dict[str, Any]], dict[str, Any]]
 
 
-def gate(lane: Any, job_id: str, r: Reader, by: str) -> dict[str, Any]:
-    """The job's envelope, when the job is waiting or the work runner holds it. Refused otherwise."""
+def gate(lane: Any, job_id: str, r: Reader, by: str, dry: bool = False) -> dict[str, Any]:
+    """The job's envelope, when the job is waiting or the work runner holds it; ``dry`` (the workspace's $0 dry
+    sitting, which never takes a job and writes nothing): any job of this lane's ledger. Refused otherwise."""
     if by != workspace_write.WORKRUNNER:
         raise PlanRefused("bad_by", f"only the work runner reads this way (--by {workspace_write.WORKRUNNER})")
     try:
@@ -66,7 +67,8 @@ def gate(lane: Any, job_id: str, r: Reader, by: str) -> dict[str, Any]:
     except Refused as exc:
         raise PlanRefused("no_job", str(exc)) from None
     try:
-        workspace_write.waiting_or_taken(lane, job_id, r.binding)
+        if not dry:  # a dry read is of a past request too: any state, read only
+            workspace_write.waiting_or_taken(lane, job_id, r.binding)
     except Refused as exc:
         raise PlanRefused("not_waiting", str(exc)) from None
     env = workspace_take.envelope(lane, job_id)
@@ -75,12 +77,12 @@ def gate(lane: Any, job_id: str, r: Reader, by: str) -> dict[str, Any]:
     return env
 
 
-def run(lane: Any, job_id: str, r: Reader, *, by: str) -> int:
+def run(lane: Any, job_id: str, r: Reader, *, by: str, dry: bool = False) -> int:
     """One read, one line. See the module's EXIT."""
     try:
         if lane is None:
             raise PlanRefused("no_lane", f"this seat runs no {r.binding.noun} lane")
-        env = gate(lane, job_id, r, by)
+        env = gate(lane, job_id, r, by, dry)
         out = r.read(lane, job_id, env)
     except workspace_write.Transient as exc:
         print(json.dumps({"ok": False, "retry": True, "reason": str(exc)}))
@@ -97,9 +99,10 @@ def main(argv: list[str] | None, r: Reader, build_lane: Callable[[], Any], prog:
     ap = argparse.ArgumentParser(prog=prog, description=description)
     ap.add_argument("job_id")
     ap.add_argument("--by", required=True, help=f"'{workspace_write.WORKRUNNER}': the work runner")
+    ap.add_argument("--dry", action="store_true", help="a dry sitting's read: any job of the lane, never taken")
     a = ap.parse_args(argv)
     workspace_take.daemon_env(r.binding)
-    return run(build_lane(), a.job_id, r, by=a.by.strip())
+    return run(build_lane(), a.job_id, r, by=a.by.strip(), dry=a.dry)
 
 
 __all__ = ["CODES", "DONE", "REFUSED", "RETRY", "PlanRefused", "Reader", "code_of", "gate", "main", "run"]

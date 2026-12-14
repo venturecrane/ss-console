@@ -142,6 +142,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--files", default=None, help="a hold-and-check run only: these file ids, comma-joined")
     ap.add_argument("--held", action="store_true", help="a hold-and-check run only: the files the lane holds")
     ap.add_argument("--ids-only", action="store_true", help="with --held: ids, matters and counters, nothing fetched")
+    ap.add_argument("--dry", action="store_true", help="with a job id: a dry sitting's read, any job, never taken")
     a = ap.parse_args(argv)
     if sum(x is not None and x is not False for x in (a.job_id, a.files, a.held or None)) != 1:
         ap.error("give exactly one of: a job id, --files, --held")
@@ -151,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.ids_only:
         return run_ids(build(), a.by.strip())
     if a.job_id:
-        return workspace_plan.run(build(), a.job_id, READER, by=a.by.strip())
+        return workspace_plan.run(build(), a.job_id, READER, by=a.by.strip(), dry=a.dry)
     ids = None if a.held else [x.strip() for x in str(a.files).split(",") if x.strip()]
     return run_given(build(), ids, a.by.strip())
 

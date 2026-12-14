@@ -34,6 +34,7 @@ from workrunner_adapters.seat_take import (
     Lane,
     TakeOps,
     answer_of,
+    dry_unknown,
     refusal_code,
     take_argv,
     written_answer,
@@ -61,12 +62,15 @@ def negotiation_argv(layout: dict[str, str], verb: str, job: str, *args: str) ->
     return take_argv(layout, NEGOTIATION, verb, job, *args)
 
 
-def plan_argv(layout: dict[str, str], job: str, files: list[str] | None = None, held: bool = False) -> list[str]:
+def plan_argv(
+    layout: dict[str, str], job: str, files: list[str] | None = None, held: bool = False, dry: bool = False
+) -> list[str]:
     """A job's plan; or, for a dry sitting's hold-and-check (no job row read), the held set's ids, matters
     and counters (``held``: ``--held --ids-only``, nothing fetched) or the plan of exactly the documents
-    ``files`` names."""
+    ``files`` names. ``dry``: a job's plan read whatever its state (read only: a past request replayed)."""
     which = ["--held", "--ids-only"] if held else ["--files", ",".join(files)] if files is not None else [job]
-    return [layout["JOBS_PYTHON"], "-m", "jobs.negotiation.plan_by_workspace", *which, "--by", "workrunner"]
+    dry_flag = ["--dry"] if dry and files is None and not held else []
+    return [layout["JOBS_PYTHON"], "-m", "jobs.negotiation.plan_by_workspace", *which, "--by", "workrunner", *dry_flag]
 
 
 def enter_argv(layout: dict[str, str], job: str, path: str, confirm: str | None, plan: str | None = None) -> list[str]:
@@ -104,10 +108,14 @@ class NegotiationOps(TakeOps):
     def op_negotiation_end(self, job: str, code: str, cents: int | None = None) -> dict[str, Any]:
         return self.lane_end(NEGOTIATION, job, code, cents)
 
-    def op_negotiation_plan(self, job: str, files: list[str] | None = None, held: bool = False) -> dict[str, Any]:
+    def op_negotiation_plan(
+        self, job: str, files: list[str] | None = None, held: bool = False, dry: bool = False
+    ) -> dict[str, Any]:
         """The plan; a refusal as ``refused:<code>`` (seat_take ``refusal_code``), never an exit number; a
         read the seat could not make now (exit 3, ``retry``) asked again like a dropped connection."""
-        done = self._root(plan_argv(self.layout, job, files, held))  # type: ignore[attr-defined]
+        done = self._root(plan_argv(self.layout, job, files, held, dry))  # type: ignore[attr-defined]
+        if dry and (unknown := dry_unknown(done)) is not None:
+            return unknown  # a seat on a release before its dry reads: said so, never an unreachable seat
         got = answer_of(done)
         if not got or done.returncode == RETRY or got.get("retry"):
             raise SeatUnreachable("no negotiation plan from the seat now")

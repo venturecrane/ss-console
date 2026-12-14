@@ -83,6 +83,7 @@ from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_chron import chron_argv
 from workrunner_adapters.seat_demand import DEMAND_READS, deliver_argv, demand_argv
+from workrunner_adapters.seat_kept import KEPT_READS, RECORD_READS
 from workrunner_adapters.seat_litigation import LITIGATION_DRY_READS, LITIGATION_OPS, LITIGATION_READS, litigation_argv
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, enter_argv, negotiation_argv
 from workrunner_adapters.seat_order import ORDER_READS
@@ -91,8 +92,15 @@ from workrunner_adapters.seat_records import RECORDS_READS, records_argv, send_a
 #: The ops that only read the seat: passed through. Every other op is a write and never sent.
 READ_OPS = frozenset(
     {"envelope", "chron_envelope", "chron_facts", "chron_approved", "chron_approval_file", "client_names",
-     "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha", "matter_attorney", "voice"}
-) | NEGOTIATION_READS | DEMAND_READS | RECORDS_READS | ORDER_READS | LITIGATION_READS  # fmt: skip
+     "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha", "matter_attorney", "voice",
+     "kept_envelope"}
+) | NEGOTIATION_READS | DEMAND_READS | RECORDS_READS | ORDER_READS | LITIGATION_READS | KEPT_READS | RECORD_READS  # fmt: skip
+#: The envelope reads of every queue: a job-dir copy is read in their place only in a dry sitting.
+ENVELOPE_OPS = frozenset({"envelope", "chron_envelope", "demand_envelope", "records_envelope", "negotiation_envelope",
+                          "litigation_envelope"})  # fmt: skip
+#: The reads of a job this sitting never takes, made as the dry sitting's (``--dry`` on the seat: any job the
+#: lane's ledger holds, whatever its state, read only): a past request replayed is never a waiting one.
+DRY_READS = LITIGATION_DRY_READS | frozenset({"demand_inputs", "negotiation_plan", "records_plan"})
 #: Why a record was not checked by the recorder's code in this process (written to record-check.txt).
 NOT_CHECKED: list[str] = []
 #: A synthetic job (built from --matter): no row on the seat to read an approval of.
@@ -136,6 +144,10 @@ class DrySeat:
         self.answers_from: Path | None = None
         self.litigation_data_from: Path | None = None
         self.litigation_scratch: dict[str, Any] | None = None
+        #: Whether an envelope came from a job dir's copy (a job not waiting when this ran: never finishable).
+        self.read_kept = False
+        #: Each seat read that did not answer ok: its op and its fixed code.
+        self.refusals: list[dict[str, str]] = []
         out.mkdir(parents=True, exist_ok=True)
 
     @property
@@ -169,9 +181,20 @@ class DrySeat:
                 return {"ok": True, "approved_pages": self.standing}
             if op == "chron_approved":
                 return self._approved(args)
-            if op in LITIGATION_DRY_READS:  # a job this sitting never takes: read as the dry sitting's (--dry)
+            # A job this sitting never takes: read as the dry sitting's (--dry). A hold-and-check's plan reads no job.
+            if op in DRY_READS and args.get("files") is None and not args.get("held"):
                 args = {**args, "dry": True}
             got = self.inner(op, args)
+            if op in ENVELOPE_OPS and got.get("error") == "not_queued":
+                # A dry read only: the copy a job's dir keeps once the seat claimed it (a past request replayed).
+                # A real sitting's and a finish's envelope stay the queue's alone (review of #4608), and the
+                # manifest says the job was not waiting when this ran (``waiting_at_dry``): never finished.
+                kept = self.inner("kept_envelope", {"job": args.get("job"), "envelope_op": op})
+                if kept.get("ok") and isinstance(kept.get("job"), dict):
+                    got, self.read_kept = kept, True
+            if not got.get("ok") and got.get("error"):
+                # A seat read that refused, by its op and its fixed code (seat_take ``refusal_code``).
+                self.refusals.append({"op": op, "error": str(got["error"])})
             if op == "matter_listing" and got.get("ok"):
                 self.last_listing = list(got.get("files") or [])
             if op == "pull_matter":
@@ -487,29 +510,13 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
     dry = DrySeat(seat, out, approved_supplied=supplied)
     litigation_doors(a, dry)
     if getattr(a, "negotiation", False):
-        from workrunner_adapters import negotiation_check
-
-        given = getattr(a, "files", None)
-        if bool(a.held) == (given is not None):
-            raise SystemExit("--negotiation needs one of --held (the seat's held documents) or --files <id,...>")
-        files = None if given is None else [x for x in str(given).split(",") if x.strip()]
-        check = negotiation_check.hold_and_check(dry, out, make_worker, a.cap_usd, a.job_id, files)
-        ok = all(s["ending"] == "delivered" for s in check["slots"])
-        line = {"ending": "delivered" if ok else "not_all_delivered", "writes": len(dry.writes), "check": check}
-        (out / "dry-sitting.json").write_text(json.dumps(line, indent=1, sort_keys=True), encoding="utf-8")
-        return line
+        return negotiation_run(a, dry, out, make_worker)
     job_id = str(a.job_id or f"{SYNTHETIC}-{a.matter}")
     home = out / "home" / job_id
     score: dict[str, Any] = {}
     dry.on_record = lambda _record: score.update(write_score(home, out, started))
     if a.ask_file:  # the request's words as given (the seat's index keeps them a limited time)
-        ask, inner = Path(a.ask_file).read_text(encoding="utf-8"), dry.inner
-
-        def with_words(op: str, args: dict[str, Any]) -> dict[str, Any]:
-            got = inner(op, args)
-            return {**got, "request_text": ask} if op == "chron_facts" and got.get("ok") else got
-
-        dry.inner = with_words
+        given_words(dry, Path(a.ask_file).read_text(encoding="utf-8"))
     if a.job_id is None:
         if not all((a.matter, a.matter_number, a.client, a.birth_date, a.ask_file)):
             raise SystemExit("without a job id: --matter, --matter-number, --client, --birth-date and --ask-file")
@@ -525,18 +532,63 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
         (out / "record-check.txt").write_text(NOT_CHECKED[-1] + "\n", encoding="utf-8")
         NOT_CHECKED.clear()
     if a.job_id is not None and str(ending).startswith("delivered"):
-        if (home / "envelope.json").is_file():
-            write_finish_manifest(out, job_id, home, dry)
-        elif dry.envelope_seen is not None:
-            write_document_manifest(out, job_id, dry)
+        write_manifest(out, job_id, home, dry, replay=bool(getattr(a, "replay", False)))
     line = {"ending": ending, "writes": len(dry.writes), "filed": dry.filed, "score": score}
     if dry.litigation_scratch is not None:
         child = line["child_job"] = litigation_line(out, dry)  # the litigation child's own counts
         line["filed"] += int(child["child_filed"])
     if supplied is not None:
         line["approved_pages_supplied"] = supplied
+    if dry.refusals:
+        line["seat_refusals"] = dry.refusals
     (out / "dry-sitting.json").write_text(json.dumps(line, indent=1, sort_keys=True), encoding="utf-8")
     return line
+
+
+def negotiation_run(a: argparse.Namespace, dry: DrySeat, out: Path, make_worker: Callable[[], Any]) -> dict[str, Any]:
+    """The negotiation watch's hold-and-check (negotiation_check.py): the held set, or exactly ``--files``."""
+    from workrunner_adapters import negotiation_check
+
+    given = getattr(a, "files", None)
+    if bool(a.held) == (given is not None):
+        raise SystemExit("--negotiation needs one of --held (the seat's held documents) or --files <id,...>")
+    files = None if given is None else [x for x in str(given).split(",") if x.strip()]
+    check = negotiation_check.hold_and_check(dry, out, make_worker, a.cap_usd, a.job_id, files)
+    ok = all(s["ending"] == "delivered" for s in check["slots"])
+    line = {"ending": "delivered" if ok else "not_all_delivered", "writes": len(dry.writes), "check": check}
+    (out / "dry-sitting.json").write_text(json.dumps(line, indent=1, sort_keys=True), encoding="utf-8")
+    return line
+
+
+def given_words(dry: DrySeat, ask: str) -> None:
+    """The request's words as given, in place of the seat's index (which keeps them a limited time)."""
+    inner = dry.inner
+
+    def with_words(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        got = inner(op, args)
+        return {**got, "request_text": ask} if op == "chron_facts" and got.get("ok") else got
+
+    dry.inner = with_words
+
+
+def write_manifest(out: Path, job_id: str, home: Path, dry: DrySeat, *, replay: bool) -> None:
+    """The finish's manifest of a delivered dry run, marked: every dry manifest says it is one and whether its job
+    was waiting when it ran (its envelope the queue's), a readiness replay's says so too. finish_from files only
+    a waiting job's checked dry run (review of #4608)."""
+    if (home / "envelope.json").is_file():
+        write_finish_manifest(out, job_id, home, dry)
+    elif dry.envelope_seen is not None:
+        write_document_manifest(out, job_id, dry)
+    if not (out / FINISH).is_file():
+        return
+    marked = {
+        **json.loads((out / FINISH).read_text(encoding="utf-8")),
+        "dry": True,
+        "waiting_at_dry": not dry.read_kept,
+    }
+    if replay:
+        marked["replay"] = True
+    (out / FINISH).write_text(json.dumps(marked, indent=1, sort_keys=True), encoding="utf-8")
 
 
 def litigation_doors(a: argparse.Namespace, dry: DrySeat) -> None:

@@ -97,6 +97,14 @@ def answer_of(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any]:
     return {}
 
 
+def dry_unknown(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any] | None:
+    """A dry read the seat's release does not know yet (its reader's argparse refuses ``--dry`` on stderr, exit
+    2, no JSON): the fixed code ``dry_read_unknown``, never an unreachable seat."""
+    if done.returncode == REFUSED and b"unrecognized arguments: --dry" in done.stderr:
+        return {"ok": False, "error": "dry_read_unknown"}
+    return None
+
+
 def confirmed_answer(done: subprocess.CompletedProcess[bytes], already: tuple[str, ...]) -> dict[str, Any] | None:
     """The dry-run-then-confirm half every lane's delivery shares: ``already_delivered`` when the seat says the
     record is already the job's (exit 0 with "Nothing was written" and one of ``already``, or a refusal saying
@@ -162,12 +170,18 @@ class TakeOps:
         return self.lane_call(lane, "end", job, "could-not", code, *cents_args(cents))
 
     def lane_envelope(self, lane: Lane, job: str) -> dict[str, Any]:
-        """The job's waiting envelope, root: its queued copy, else the copy its job dir keeps once it has run
-        (until that is wiped: a dry sitting's case)."""
+        """The job's waiting envelope, root: its queued copy alone. The copy its job dir keeps once the job was
+        claimed is never a real read's (``lane_kept_envelope``): a job the seat's daemon claimed is never run
+        again from it (review of #4608)."""
         data = self._read_file(f"{self.layout[lane.queue]}/{job}.json")  # type: ignore[attr-defined]
         if data is None:
-            path = lane.job_dir.format(job=job, **self.layout)
-            data = self._read_file(path)  # type: ignore[attr-defined]
+            return {"ok": False, "error": "not_queued"}
+        return {"ok": True, "job": json.loads(data)}
+
+    def lane_kept_envelope(self, lane: Lane, job: str) -> dict[str, Any]:
+        """The copy a lane job's dir keeps once it was claimed. A dry sitting's read, or one a caller follows
+        with the seat's own claim check (the lane's take answers the workspace holds the job)."""
+        data = self._read_file(lane.job_dir.format(job=job, **self.layout))  # type: ignore[attr-defined]
         if data is None:
             return {"ok": False, "error": "not_queued"}
         return {"ok": True, "job": json.loads(data)}

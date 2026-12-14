@@ -536,6 +536,7 @@ def _workspace_argv(**kw):
         ({"job": "01HZZZZZZZZZZZZZZZZZZZNEGO"}, ("job", "01HZZZZZZZZZZZZZZZZZZZNEGO")),  # Monday's slot
         ({"job": "x", "files": ["f1", "f2"]}, ("files", ["f1", "f2"])),  # the capped rehearsal's slot
         ({"job": "x", "held": True}, ("ids", None)),  # the hold-and-check's held index
+        ({"job": "01HZZZZZZZZZZZZZZZZZZZNEGO", "dry": True}, ("job", "01HZZZZZZZZZZZZZZZZZZZNEGO")),  # a dry read
     ],
 )
 def test_every_argv_the_workspace_sends_is_accepted_by_the_seats_parser(monkeypatch, kw, want):
@@ -544,7 +545,9 @@ def test_every_argv_the_workspace_sends_is_accepted_by_the_seats_parser(monkeypa
     seen = []
     monkeypatch.setattr(pbw.workspace_take, "daemon_env", lambda b: None)
     monkeypatch.setattr(pbw, "build", lambda: "lane")
-    monkeypatch.setattr(pbw.workspace_plan, "run", lambda lane, job, r, by: seen.append(("job", job, by)) or 0)
+    monkeypatch.setattr(
+        pbw.workspace_plan, "run", lambda lane, job, r, by, dry=False: seen.append(("job", job, by)) or 0
+    )
     monkeypatch.setattr(pbw, "run_given", lambda lane, ids, by: seen.append(("files", ids, by)) or 0)
     monkeypatch.setattr(pbw, "run_ids", lambda lane, by: seen.append(("ids", None, by)) or 0)
     assert pbw.main(_workspace_argv(**kw)) == 0
@@ -724,3 +727,20 @@ def test_letters_are_read_by_the_firms_name_and_its_peoples_full_names(tmp_path,
     ]
     rows = seat.sb.tabs[M1][0]["rows"]
     assert rows[0]["demand_amount"] == "100000" and rows[0]["offer_amount"] == "18000"
+
+
+def test_a_dry_read_plans_an_ended_job_and_a_plain_read_refuses_it_with_its_reason(tmp_path, monkeypatch, capsys):
+    """A past request replayed at $0 (the readiness sweep's dry sitting) is no waiting job: ``--dry`` reads its
+    plan whatever its state, read only; without it the reader refuses and says why, never only an exit code."""
+    seat = _seeded(tmp_path, monkeypatch)
+    _one_offer(seat)
+    job = seat.submit()
+    seat.take(job)
+    wj.end(seat.lane, job, by="workrunner", code="no_capacity", cents=0)
+    code = pbw.workspace_plan.run(seat.lane, job, pbw.READER, by="workrunner")
+    refused = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert code == pbw.workspace_plan.REFUSED and "only a waiting job" in refused["refused"]
+    code = pbw.workspace_plan.run(seat.lane, job, pbw.READER, by="workrunner", dry=True)
+    plan = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert code == 0 and plan["planned"] == ["f1"]
+    assert seat.row(job)["state"] == "failed"  # read only: the row never moved

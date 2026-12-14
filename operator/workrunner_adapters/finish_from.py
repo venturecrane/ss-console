@@ -93,6 +93,10 @@ def check_outputs(job_id: str, out: Path) -> dict[str, Any] | str:
     if not (out / FINISH).is_file():
         return "finish_no_dry_run"  # no dry run of a waiting job reached its delivery in that folder
     m = json.loads((out / FINISH).read_text(encoding="utf-8"))
+    if m.get("replay"):
+        return "finish_replay_manifest"  # a readiness replay of a past request: never filed for real
+    if m.get("dry") and m.get("waiting_at_dry") is not True:
+        return "finish_not_waiting_at_dry"  # its job was not waiting when the dry run read it: a past request
     if m.get("job_id") != job_id:
         return "finish_other_job"
     if not (out / "record.json").is_file() or sha256_of(out / "record.json") != m.get("record_sha256"):
@@ -110,9 +114,14 @@ def check_dry_run(seat: SeatCall, job_id: str, out: Path) -> tuple[dict[str, Any
     if isinstance(m, str):
         return m
     got = seat("chron_envelope", {"job": job_id})
+    if got.get("error") == "not_queued":
+        # Not in the queue: only a job the workspace itself holds may go on (the take's claim check, ``finish``),
+        # from the copy its job dir keeps; a job the seat's daemon claimed is refused there.
+        kept = seat("kept_envelope", {"job": job_id, "envelope_op": "chron_envelope"})
+        got = {**kept, "kept": True} if kept.get("ok") else got
     if not got.get("ok"):
         return f"envelope_{got.get('error')}"
-    env = got["job"]
+    env = {**got["job"], **({"_kept": True} if got.get("kept") else {})}
     if str(env["matter"]["id"]) != m["matter_id"] or str(env.get("request_ref") or "") != m["request_ref"]:
         return "finish_other_matter"
     listed = seat("matter_listing", {"matter_id": m["matter_id"]})
@@ -311,7 +320,9 @@ def finish(job_id: str, *, out: Path, home_root: Path, seat: SeatCall, claims: P
         return before  # read only: nothing taken, the job waits as it was
     taken = seat("chron_take", {"job": job_id})
     if not taken.get("ok"):
-        return f"take_{taken.get('error')}"
+        return f"take_{taken.get('error')}"  # the seat's daemon holds it, or it ended: nothing filed
+    if env.get("_kept") and not taken.get("already"):
+        return _given_back(seat, job_id, taken, home, "finish_not_ours")  # read from its dir, not ours: never filed
     record = json.loads((out / "record.json").read_text(encoding="utf-8"))
     refused = limits_refusal(seat, job_id, env, record)
     if refused:

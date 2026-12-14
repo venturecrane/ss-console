@@ -82,6 +82,7 @@ from workrunner_adapters.drafting_levers import DraftingLeverOps
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_answers import ANSWER_READS, AnswerOps
 from workrunner_adapters.seat_chron import CHRON_READS, ChronOps
+from workrunner_adapters.seat_kept import KeptOps
 from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
 from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
 from workrunner_adapters.seat_errors import error_code as error_code
@@ -172,6 +173,7 @@ class RealSeat(
     DraftingLeverOps,
     AnswerOps,
     OrderOps,
+    KeptOps,
 ):
     """The seat, from a client workspace, as the ops user (its seat token in FLY_API_TOKEN)."""
 
@@ -249,6 +251,26 @@ class RealSeat(
         data = self._read_file(f"{self.layout['DRAFTING_QUEUE']}/{job}.json")
         if data is None:
             return {"ok": False, "error": "not_queued"}  # proven absent: the queue file is not there
+        return {"ok": True, "job": json.loads(data)}
+
+    def op_kept_envelope(self, job: str, envelope_op: str = "envelope") -> dict[str, Any]:
+        """The copy a job's dir keeps once the seat claimed it, for the queue ``envelope_op`` reads (the
+        document queue's, or a lane's). A dry sitting's read (``DrySeat``, a past request replayed), or one a
+        real caller follows with the seat's own claim check (the lane's take: the workspace holds it). Never a
+        plain real read: a job the seat already ran is never run or filed again (review of #4608)."""
+        from workrunner_adapters.seat_chron import CHRON
+        from workrunner_adapters.seat_demand import DEMAND
+        from workrunner_adapters.seat_litigation import LITIGATION
+        from workrunner_adapters.seat_negotiation import NEGOTIATION
+        from workrunner_adapters.seat_records import RECORDS
+
+        lanes = {"chron_envelope": CHRON, "demand_envelope": DEMAND, "records_envelope": RECORDS,
+                 "negotiation_envelope": NEGOTIATION, "litigation_envelope": LITIGATION}  # fmt: skip
+        if envelope_op in lanes:
+            return self.lane_kept_envelope(lanes[envelope_op], job)
+        data = self._read_file(f"{self.layout['JOBS_RUN']}/drafting-jobs/{job}/envelope.json")
+        if data is None:
+            return {"ok": False, "error": "not_queued"}
         return {"ok": True, "job": json.loads(data)}
 
     def op_matter_attorney(self, matter_id: str, request: str) -> dict[str, Any]:
