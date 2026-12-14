@@ -444,7 +444,7 @@ def _planted() -> dict[str, tuple[str, dict[str, Any]]]:
         "6 refusal quotes unchecked": ("P3", {"_check_a": unchecked_refusals}),
         "7 the answer's cells applied to every party": ("P4", {"_merge": answer_to_all}),
         "8 frozen cells dropped": ("P4", {"_merge": frozen_dropped}),
-        "9 every table a fault": ("P1", {"table": lambda *a: sd.Fault("b", "planted")}),
+        "9 every table a fault": ("P1", {"table": lambda *a, **k: sd.Fault("b", "planted")}),
         "10 the usual cells copied to every party": ("P1", {"_made_of": usual_to_all}),
     }
 
