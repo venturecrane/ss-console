@@ -56,7 +56,7 @@ from packs.law_ca.documents.revise import units as units_mod
 #: index have their own rules (named.py, changes.py) and are never located.
 KINDS = ("section", "paragraph", "item")
 #: The changes a located ask may make: rewrites of words, never a caption, an appended item or an exhibit.
-CHANGE_KINDS = ("replace", "shorten", "add_sentence")
+CHANGE_KINDS = ("replace", "shorten", "add_sentence", "remove_unit")
 MAX_PLACES = 120
 OUT = "located.json"
 CALL = "locate"
@@ -310,9 +310,18 @@ def _widen(text: str, s: int, e: int) -> tuple[int, int]:
     return s, e
 
 
+def _whole_line(text: str, s: int, e: int) -> tuple[int, int]:
+    """A span that is a whole paragraph of a part, with the break that joins it to the next one (or the one
+    before, for the last): located, a paragraph may go entirely, the rest of the part kept as it was."""
+    if (s == 0 or text[s - 1] == "\n") and (e == len(text) or text[e] == "\n") and (s, e) != (0, len(text)):
+        return (s, e + 1) if e < len(text) else (s - 1, e)
+    return s, e
+
+
 def spans(text: str, words: list[str]) -> list[tuple[int, int]]:
-    """Where in ``text`` the located words stand, each widened (``_widen``), overlapping ones merged."""
-    got = sorted(_widen(text, s, e) for w in words for s, e in named.spans(w, text))
+    """Where in ``text`` the located words stand, each widened (``_widen``, ``_whole_line``), overlapping ones
+    merged."""
+    got = sorted(_whole_line(text, *_widen(text, s, e)) for w in words for s, e in named.spans(w, text))
     out: list[tuple[int, int]] = []
     for s, e in got:
         if out and s <= out[-1][1]:
@@ -413,6 +422,9 @@ def admit(proposed: list[ch.Proposed], request: str, docs: dict[str, Any], asks:
         if not mine:
             raise ch.Refused(ch.CHANGE_REFUSED, f"change {p.n}: its quote is no ask located in {p.target}")
         before = ch.before_text(p, docs[p.file])
+        if p.kind == "remove_unit" and docs[p.file].unit(p.target).kind != "paragraph":
+            raise ch.Refused(ch.CHANGE_REFUSED, f"change {p.n}: only a paragraph is removed whole, not {p.target}")
+        # A removed paragraph is held to the same rule: every one of its words must be located.
         problem = outside(before, ch.compose(p, docs[p.file]).text, spans(before, words[where]))
         if problem:
             raise ch.Refused(ch.CHANGE_REFUSED, f"change {p.n} to {p.target}: {problem}")

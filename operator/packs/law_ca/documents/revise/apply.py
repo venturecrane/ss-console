@@ -8,7 +8,8 @@ part's last paragraph after it; fewer leave the part's later paragraphs out. Not
 touched: every other byte of ``word/document.xml`` and every other part of the package is carried over.
 
 ``append_item`` adds one item at the end: a copy of the last item, numbered one more, its parts written as
-any other change's are. Anything code cannot do exactly is refused (``ApplyError``), never approximated.
+any other change's are. ``remove_unit`` takes one paragraph unit (``para:N``) out of the body whole: its
+paragraph and nothing else (located.py admits it only when every word of the paragraph is located). Anything code cannot do exactly is refused (``ApplyError``), never approximated.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from packs.law_ca.documents.revise import units as units_mod
 from packs.law_ca.documents.revise.units import Piece, Units
 from packs.law_ca.wordxml import Span, TEXT_RUN, first, read_xml, runs_text, spans, with_xml
 
-KINDS = ("replace", "shorten", "add_sentence", "caption_field", "append_item")
+KINDS = ("replace", "shorten", "add_sentence", "caption_field", "append_item", "remove_unit")
 _PARA_IDS = re.compile(r'\s+w14:(?:paraId|textId)="[^"]*"')
 _NUMBER = re.compile(r"NO\.?\s*(\d+)", re.I)
 
@@ -72,12 +73,23 @@ def targets(doc: Units, change: Change) -> list[Piece]:
     return found
 
 
+def removed_region(doc: Units, unit_id: str) -> Span:
+    """The paragraph a ``remove_unit`` takes out: a paragraph unit's own, refused for any other unit."""
+    unit = doc.unit(unit_id)
+    if unit is None or unit.kind != "paragraph":
+        raise ApplyError("no_such_unit", f"only a paragraph is removed whole, and {unit_id} is none")
+    return doc.region(unit_id)
+
+
 def _write(doc: Units, changes: Sequence[Change]) -> str:
     """Every change written, last in the document first, so each one's offsets still hold."""
     planned: list[tuple[Span, str]] = []
     for change in changes:
         if change.kind == "caption_field" and not change.target.startswith("caption:"):
             raise ApplyError("no_such_unit", "a caption change names a caption field")
+        if change.kind == "remove_unit":
+            planned.append((removed_region(doc, change.target), ""))
+            continue
         found = targets(doc, change)
         region = Span(found[0].span.start, found[-1].span.end)
         planned.append((region, _rewrite_part(doc.xml, found, change.text)))

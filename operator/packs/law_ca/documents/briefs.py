@@ -206,7 +206,8 @@ The request named no part by heading or number, so a separate read located each 
 that every place is the part's own words. Under each part above are the asks located in it and the words each
 is about. Change each part only within those words (you may add words right after them); every other character
 of the part stays exactly as it is, or code refuses the change. Make one change per part, for all the asks
-located in it, and give it one of their quotes. Use kind "replace", "shorten" or "add_sentence"."""
+located in it, and give it one of their quotes. Use kind "replace", "shorten" or "add_sentence"; where an ask
+removes a paragraph target (para:N) entirely and its every word is located, kind "remove_unit" with no text."""
 
 AGAIN = """
 An earlier change to these parts was refused, for the reasons below. Write each of them again, meeting the

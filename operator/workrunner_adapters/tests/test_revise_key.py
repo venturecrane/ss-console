@@ -59,3 +59,24 @@ def test_a_hand_revision_that_reworded_a_heading_is_reported_not_filed(tmp_path:
     d, v, ask = _pair(tmp_path, renamed)
     line = revise_key.key(d, v, ASK)
     assert not line["filed"] and line["held"] == {"code": "changed_heading", "file": BRIEF}
+
+
+def test_a_hand_revision_that_took_a_paragraph_out_whole_would_now_be_filed(tmp_path: Path) -> None:
+    """The 2026-12-14 shape: "remove this throughout" changed one paragraph and took another out entirely
+    (one paragraph fewer), right after the one it changed."""
+    from packs.law_ca.tests.test_revise_remove_unit import LINES, MEMO, OAK
+
+    def memo(lines: tuple[str, ...]) -> bytes:
+        return rs.docx("".join(rs.para(rs.run(x)) for x in lines))
+
+    d, v = tmp_path / "delivered", tmp_path / "revised"
+    d.mkdir()
+    v.mkdir()
+    (d / MEMO).write_bytes(memo(LINES))
+    (v / MEMO).write_bytes(memo((OAK, LINES[1], LINES[3], LINES[4])))
+    line = revise_key.key(d, v, "Please remove the Ex. 4 references throughout.")
+    assert line["filed"] and line["held"] is None and line["units_changed"] == 2
+    # Taken out next to the paragraph it changed: the closest words decide which stayed.
+    (v / MEMO).write_bytes(memo((LINES[0], "Plaintiff was treated that evening.", LINES[3], LINES[4])))
+    line = revise_key.key(d, v, "Please remove the Ex. 4 line and say that evening.")
+    assert line["filed"] and line["units_changed"] == 2
