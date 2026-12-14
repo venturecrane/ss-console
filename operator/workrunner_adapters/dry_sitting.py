@@ -510,29 +510,13 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
     dry = DrySeat(seat, out, approved_supplied=supplied)
     litigation_doors(a, dry)
     if getattr(a, "negotiation", False):
-        from workrunner_adapters import negotiation_check
-
-        given = getattr(a, "files", None)
-        if bool(a.held) == (given is not None):
-            raise SystemExit("--negotiation needs one of --held (the seat's held documents) or --files <id,...>")
-        files = None if given is None else [x for x in str(given).split(",") if x.strip()]
-        check = negotiation_check.hold_and_check(dry, out, make_worker, a.cap_usd, a.job_id, files)
-        ok = all(s["ending"] == "delivered" for s in check["slots"])
-        line = {"ending": "delivered" if ok else "not_all_delivered", "writes": len(dry.writes), "check": check}
-        (out / "dry-sitting.json").write_text(json.dumps(line, indent=1, sort_keys=True), encoding="utf-8")
-        return line
+        return negotiation_run(a, dry, out, make_worker)
     job_id = str(a.job_id or f"{SYNTHETIC}-{a.matter}")
     home = out / "home" / job_id
     score: dict[str, Any] = {}
     dry.on_record = lambda _record: score.update(write_score(home, out, started))
     if a.ask_file:  # the request's words as given (the seat's index keeps them a limited time)
-        ask, inner = Path(a.ask_file).read_text(encoding="utf-8"), dry.inner
-
-        def with_words(op: str, args: dict[str, Any]) -> dict[str, Any]:
-            got = inner(op, args)
-            return {**got, "request_text": ask} if op == "chron_facts" and got.get("ok") else got
-
-        dry.inner = with_words
+        given_words(dry, Path(a.ask_file).read_text(encoding="utf-8"))
     if a.job_id is None:
         if not all((a.matter, a.matter_number, a.client, a.birth_date, a.ask_file)):
             raise SystemExit("without a job id: --matter, --matter-number, --client, --birth-date and --ask-file")
@@ -548,18 +532,7 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
         (out / "record-check.txt").write_text(NOT_CHECKED[-1] + "\n", encoding="utf-8")
         NOT_CHECKED.clear()
     if a.job_id is not None and str(ending).startswith("delivered"):
-        if (home / "envelope.json").is_file():
-            write_finish_manifest(out, job_id, home, dry)
-        elif dry.envelope_seen is not None:
-            write_document_manifest(out, job_id, dry)
-        if (out / FINISH).is_file():
-            # Every dry manifest says it is one, and whether its job was waiting when it ran (its envelope the
-            # queue's); a readiness replay's is marked too. finish_from files only a waiting job's checked dry run.
-            marked = {**json.loads((out / FINISH).read_text(encoding="utf-8")), "dry": True,
-                      "waiting_at_dry": not dry.read_kept}  # fmt: skip
-            if getattr(a, "replay", False):
-                marked["replay"] = True
-            (out / FINISH).write_text(json.dumps(marked, indent=1, sort_keys=True), encoding="utf-8")
+        write_manifest(out, job_id, home, dry, replay=bool(getattr(a, "replay", False)))
     line = {"ending": ending, "writes": len(dry.writes), "filed": dry.filed, "score": score}
     if dry.litigation_scratch is not None:
         child = line["child_job"] = litigation_line(out, dry)  # the litigation child's own counts
@@ -570,6 +543,52 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
         line["seat_refusals"] = dry.refusals
     (out / "dry-sitting.json").write_text(json.dumps(line, indent=1, sort_keys=True), encoding="utf-8")
     return line
+
+
+def negotiation_run(a: argparse.Namespace, dry: DrySeat, out: Path, make_worker: Callable[[], Any]) -> dict[str, Any]:
+    """The negotiation watch's hold-and-check (negotiation_check.py): the held set, or exactly ``--files``."""
+    from workrunner_adapters import negotiation_check
+
+    given = getattr(a, "files", None)
+    if bool(a.held) == (given is not None):
+        raise SystemExit("--negotiation needs one of --held (the seat's held documents) or --files <id,...>")
+    files = None if given is None else [x for x in str(given).split(",") if x.strip()]
+    check = negotiation_check.hold_and_check(dry, out, make_worker, a.cap_usd, a.job_id, files)
+    ok = all(s["ending"] == "delivered" for s in check["slots"])
+    line = {"ending": "delivered" if ok else "not_all_delivered", "writes": len(dry.writes), "check": check}
+    (out / "dry-sitting.json").write_text(json.dumps(line, indent=1, sort_keys=True), encoding="utf-8")
+    return line
+
+
+def given_words(dry: DrySeat, ask: str) -> None:
+    """The request's words as given, in place of the seat's index (which keeps them a limited time)."""
+    inner = dry.inner
+
+    def with_words(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        got = inner(op, args)
+        return {**got, "request_text": ask} if op == "chron_facts" and got.get("ok") else got
+
+    dry.inner = with_words
+
+
+def write_manifest(out: Path, job_id: str, home: Path, dry: DrySeat, *, replay: bool) -> None:
+    """The finish's manifest of a delivered dry run, marked: every dry manifest says it is one and whether its job
+    was waiting when it ran (its envelope the queue's), a readiness replay's says so too. finish_from files only
+    a waiting job's checked dry run (review of #4608)."""
+    if (home / "envelope.json").is_file():
+        write_finish_manifest(out, job_id, home, dry)
+    elif dry.envelope_seen is not None:
+        write_document_manifest(out, job_id, dry)
+    if not (out / FINISH).is_file():
+        return
+    marked = {
+        **json.loads((out / FINISH).read_text(encoding="utf-8")),
+        "dry": True,
+        "waiting_at_dry": not dry.read_kept,
+    }
+    if replay:
+        marked["replay"] = True
+    (out / FINISH).write_text(json.dumps(marked, indent=1, sort_keys=True), encoding="utf-8")
 
 
 def litigation_doors(a: argparse.Namespace, dry: DrySeat) -> None:
