@@ -215,19 +215,6 @@ def test_one_question_with_its_open_cells_kept_then_a_declared_hold(monkeypatch:
     assert isinstance(got, Done) and _types(got) == {"p1": [RFAS], "p2": [F]}
 
 
-def test_a_stated_count_the_decision_does_not_match_asks_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The papers read's quoted "both defendants" against a decision for one party: the firm is asked (the count
-    is the kind's check now that the scope trims nobody); after its answer the count is not checked again."""
-    one = _decided({("p1", RFAS): "named"})
-    got, _ = _plan(monkeypatch, _ctx("RFAs to both defendants."), _made(stated_count=2), one)
-    assert isinstance(got, Ask) and got.question_code == planned.NO_SET
-    two = _decided({("p1", RFAS): "named", ("p2", RFAS): "named"})
-    got, _ = _plan(monkeypatch, _ctx("RFAs to both defendants."), _made(stated_count=2), two)
-    assert isinstance(got, Done)
-    got, _ = _plan(monkeypatch, _ctx("RFAs to both defendants.", answer="Smith only."), _made(stated_count=2), one)
-    assert isinstance(got, Done) and _types(got) == {"p1": [RFAS]}
-
-
 def test_an_answer_an_earlier_version_set_beside_the_indexed_request_is_cut_from_the_request(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

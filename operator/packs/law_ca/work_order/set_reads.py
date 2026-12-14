@@ -112,26 +112,29 @@ class Reads:
 
 
 def _round(sd: Any, reads: Reads, keys: tuple[str, str, str], first: Any, text: str, words: Any, defaults: Any,
-           frozen: Any = None, opened: Any = None, settled: Any = None) -> Any:  # fmt: skip
+           frozen: Any = None, opened: Any = None, settled: Any = None, stated: int | None = None) -> Any:  # fmt: skip
     """One round: two reads (``first`` given, or run under ``keys[0]``), each run once more when its shape is
-    bad (``again``), then the tiebreak (``keys[2]``) on disagreement."""
+    bad (``again``), then the tiebreak (``keys[2]``) on disagreement. ``stated``: round one's number of parties the
+    request states (a count the reads' parties do not match leaves every cell open: sets_decided ``settle``)."""
     run_a, run_b, run_c = keys
     got = [first if run_a is None else reads.run(run_a, text, settled), reads.run(run_b, text, settled)]
-    decided = sd.settle(got, words, reads.parties, defaults, frozen=frozen, open=opened)
+    kw = {"frozen": frozen, "open": opened, **({"stated": stated} if stated is not None else {})}
+    decided = sd.settle(got, words, reads.parties, defaults, **kw)
     redo = [i for i in decided.again if i < 2 and (i == 1 or run_a is not None)]
     if redo:
         for i in redo:
             got[i] = reads.run(f"{(run_a, run_b)[i]}:again", text, settled)
-        decided = sd.settle(got, words, reads.parties, defaults, frozen=frozen, open=opened)
+        decided = sd.settle(got, words, reads.parties, defaults, **kw)
     if decided.disagreed and sd.TIEBREAK:
         third = reads.run(run_c, text, settled)
-        decided = sd.settle([*got, third], words, reads.parties, defaults, frozen=frozen, open=opened)
+        decided = sd.settle([*got, third], words, reads.parties, defaults, **kw)
     return decided
 
 
 def decide(ctx: Ctx, *, briefs: str, read_a: Any, request: str, parties: list[dict[str, Any]], set_types: Any,
-           defaults: Any, answer: str | None = None, fresh: bool = False) -> Any:  # fmt: skip
+           defaults: Any, answer: str | None = None, fresh: bool = False, stated: int | None = None) -> Any:  # fmt: skip
     """The decision of which sets each party gets (sets_decided ``Decision``), from two reads that must agree.
+    ``stated``: the number of parties the request states, checked in round one (sets_decided ``settle``).
 
     Round one (``answer`` None): read A is ``read_a`` (the papers read's table) on brief v5 or later, else the
     text stand-in. With the firm's answer: round one again (every run replays, nothing is paid twice) for its
@@ -144,11 +147,11 @@ def decide(ctx: Ctx, *, briefs: str, read_a: Any, request: str, parties: list[di
     first_a = read_a if number(briefs) >= 5 else None
     keys_a = None if first_a is not None else STAND_IN
     if answer is None:
-        return _round(sd, reads, (keys_a, B, C), first_a, request, request, defaults)  # type: ignore[arg-type]
+        return _round(sd, reads, (keys_a, B, C), first_a, request, request, defaults, stated=stated)  # type: ignore[arg-type]
     if fresh or number(briefs) < 5:
         frozen, opened = sd.restored(None)
     else:
-        one = _round(sd, reads, (keys_a, B, C), first_a, request, request, defaults)  # type: ignore[arg-type]
+        one = _round(sd, reads, (keys_a, B, C), first_a, request, request, defaults, stated=stated)  # type: ignore[arg-type]
         frozen, opened = sd.restored(sd.stored(one))
     settled = reads.settled(frozen or {})
     return _round(sd, reads, (ANSWER_A, ANSWER_B, ANSWER_C), None, with_answer(request, answer), (request, answer),
