@@ -306,14 +306,14 @@ def _library(tmp: Path, ask: str, examples: list[bytes]) -> Any:
 def test_kinds_that_differ_from_each_other_hold_no_job(tmp_path: Path, ask: str) -> None:
     # One interrogatories example underlined, one admissions example not: pooled, an even split.
     examples = [SROG_1, RFA_BOLD_1]
-    assert format_check.firm_uses(examples).unsettled
+    assert format_check.firm_uses(examples).decided  # pooled, an even split, settled by the rule
     assert isinstance(_library(tmp_path, ask, examples), job.Done)
 
 
-def test_a_split_within_the_kind_asked_for_still_holds_before_any_spend(tmp_path: Path) -> None:
+def test_a_split_within_the_kind_asked_for_is_settled_and_recorded_before_any_spend(tmp_path: Path) -> None:
     split = [SROG_1, _typed("SPECIAL INTERROGATORY", 4, rpr="<w:rPr><w:b/></w:rPr>"), RFA_BOLD_1]
     found = _library(tmp_path, "Please draft special interrogatories.", split)
-    assert isinstance(found, job.NeedHelp) and found.stop_code == format_check.UNSETTLED
+    assert isinstance(found, job.Done) and found.result["format_decided"]
 
 
 # -- d01's shape (proof 3 of #4523): body paragraphs no firm paragraph matches run for run --------------------
