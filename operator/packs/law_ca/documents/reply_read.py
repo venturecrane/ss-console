@@ -72,12 +72,20 @@ class Facts:
     def names(self) -> list[str]:
         return [str(p["name_as_printed"]) for p in self.parties]
 
-    def filed(self) -> set[tuple[str, str]]:
+    def filed_cells(self) -> set[tuple[str, str]]:
         return {(str(d["party"]), str(d["set_type"])) for d in self.delivered if d.get("party")}
 
     def unknown(self) -> set[str]:
         """The set types the thread filed to a party code could not tell."""
         return {str(d["set_type"]) for d in self.delivered if not d.get("party")}
+
+
+def _served(raw: Any) -> Any:
+    """The Doorway's answer: the facts laid out beside the job's inputs (``{"path"}``, workrunner_adapters/
+    seat_reply.py), or the facts themselves."""
+    if isinstance(raw, dict) and set(raw) == {"path"}:
+        return json.loads(Path(str(raw["path"])).read_text(encoding="utf-8"))
+    return raw
 
 
 def facts_of(raw: Any) -> Facts:
@@ -191,7 +199,7 @@ def checked(raw: Any, reply: str, facts: Facts, defaults: tuple[str, ...]) -> Re
 def _struck(table: sets_decided.Table, facts: Facts) -> sets_decided.Table:
     """A made cell for a party and set the thread filed is struck (it is a change); one for a set the thread filed
     to a party code cannot tell is unsure (never made on the reads alone)."""
-    filed, unknown = facts.filed(), facts.unknown()
+    filed, unknown = facts.filed_cells(), facts.unknown()
     out = {}
     for key, cell in table.cells.items():
         if cell.state == MADE and key in filed:
@@ -210,14 +218,27 @@ def _raw_made(raw: Any) -> bool:
     return any(isinstance(c, dict) and c.get("state") == MADE for c in cells) or bool(raw.get("others"))
 
 
-def verdict(read: Read) -> dict[str, Any]:
-    """The route of one agreed answer, with its agreed new cells and change quotes."""
+def verdict(read: Read, parties: tuple[dict[str, Any], ...] = ()) -> dict[str, Any]:
+    """The route of one agreed answer, with its agreed new cells (each with the party's name as printed, which the
+    order matches to its own parties) and change quotes."""
     made, changes = read.made(), [dict(c) for c in read.changes]
     new = bool(made or read.others)
     route = (BOTH if changes else NEW) if new else (REVISION if changes else NOTHING)
     outcomes = read.outcomes()
-    cells = None if read.others else [{"party": c.party, "set": c.set_type, "outcome": outcomes[(c.party, c.set_type)]}
-                                      for c in made]  # fmt: skip
+    names = {str(p["id"]): str(p["name_as_printed"]) for p in parties}
+    cells = (
+        None
+        if read.others
+        else [
+            {
+                "party": c.party,
+                "name": names.get(c.party, ""),
+                "set": c.set_type,
+                "outcome": outcomes[(c.party, c.set_type)],
+            }
+            for c in made
+        ]
+    )
     return {"route": route, "cells": cells if new else [], "changes": changes}
 
 
@@ -228,7 +249,7 @@ def decide_reads(raws: list[Any], reply: str, facts: Facts, defaults: tuple[str,
     b, a = got[0], got[1]
     reads = {"b": _code(b), "a": _code(a)}
     if isinstance(a, Read) and isinstance(b, Read) and not a.unsure() and a.answer() == b.answer():
-        return {**verdict(a), "reads": {**reads, "agreed": "ab"}}
+        return {**verdict(a, facts.parties), "reads": {**reads, "agreed": "ab"}}
     if len(got) == 2:
         if sets_decided.TIEBREAK:
             return {"tiebreak": True, "reads": reads}
@@ -237,7 +258,7 @@ def decide_reads(raws: list[Any], reply: str, facts: Facts, defaults: tuple[str,
         reads["c"] = _code(c)
         for name, other in (("a", a), ("b", b)):
             if isinstance(c, Read) and isinstance(other, Read) and not c.unsure() and c.answer() == other.answer():
-                return {**verdict(c), "reads": {**reads, "agreed": f"c{name}"}}
+                return {**verdict(c, facts.parties), "reads": {**reads, "agreed": f"c{name}"}}
     route = UNCLEAR if any(_raw_made(r) for r in raws) else REVISION
     return {"route": route, "cells": [], "changes": [], "reads": {**reads, "agreed": "none"}}
 
@@ -260,7 +281,7 @@ def decide(ctx: Any, run: Callable[..., Any] | None = None) -> dict[str, Any]:
     Reads ``ask`` (the reply) and ``reply_of`` from the job's inputs and code's facts from the Doorway."""
     inputs = ctx.inputs()
     reply = matters.new_text(str(inputs.get("ask") or ""))
-    facts = facts_of(ctx.read(FACTS, {"job": str(inputs.get("reply_of") or ""), "matter": inputs.get("matter")}))
+    facts = facts_of(_served(ctx.read(FACTS, {"matter": inputs.get("matter")})))
     defaults = propounded.default_sets(False)
     text = brief(facts, defaults)
     reads = [

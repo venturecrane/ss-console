@@ -86,7 +86,7 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
-from workrunner_adapters import drafting_levers, firm_answer, form_sets, job_measures, seat_order
+from workrunner_adapters import drafting_levers, firm_answer, form_sets, job_measures, seat_order, seat_reply
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.sitting_end import deferred_ending, marker
 from workrunner_adapters.seat_doorway import SeatDoorway as SeatDoorway
@@ -176,6 +176,7 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
     folders[form_sets.FOLDER] = inputs / form_sets.FOLDER  # the firm's served court forms (form_sets.py)
     folders["rules"] = inputs / "rules.txt"
     folders[drafting_levers.TARGET] = inputs / drafting_levers.NAME  # the firm's switches, as planned
+    seat_reply.lay_out(job, inputs, folders)  # a reply's own job: code's facts about the thread (seat_reply.py)
     delivered = None
     if job.get("revise"):
         folders["delivered"] = inputs / "delivered"
@@ -248,7 +249,8 @@ def run_runner(home: Path, kind: str, job: dict[str, Any], doorway: SeatDoorway,
     ports.level = FixedLevel("handles")
     st = store.Store(state / "state.db")
     registry = Registry([PACK_KINDS])
-    inputs: dict[str, Any] = {"matter": doorway.matter, "ask": str(job["request_text"]), **seat_order.submitted(job)}
+    inputs: dict[str, Any] = {"matter": doorway.matter, "ask": str(job["request_text"])}
+    inputs |= {**seat_order.submitted(job), **seat_reply.inputs(job)}
     if doorway.delivered is not None:
         inputs["revise"] = True
     job_id = intake.submit(
@@ -576,6 +578,9 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
         end = run_runner(home, kind, job, doorway, make_worker(), cap_usd)
     except ValueError:
         return f"kind_refused_inputs:{kind}"  # the kind does not take these inputs (a revision it was not built for)
+    # A reply's own job: its change handed back once decided, and one that drafts nothing ends (seat_reply.py).
+    if replied := seat_reply.after(seat, home, job, end):
+        return replied
     if end.startswith("needs_firm:"):
         return ask_firm(seat, home, job, kind)
     if end != "finished":
