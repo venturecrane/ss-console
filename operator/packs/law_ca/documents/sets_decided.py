@@ -487,6 +487,20 @@ def _speaks_to_frozen(tables: list[Table | Fault], frozen: dict[Key, str], text:
     return None
 
 
+def _whole_question(made: dict[Key, str], opened: set[Key], stated: int | None) -> Gap | None:
+    """Round one agreed, and still the question is who gets sets: no eligible party gets one, or the number given
+    sets is not the number the request states. None when the reads disagree (their open cells are the question) or
+    the decision stands."""
+    if opened:
+        return None
+    if not made:
+        return Gap(None, "the reads agree no eligible party gets a set")
+    given = len({pid for pid, _ in made})
+    if stated is not None and stated != given:
+        return Gap(None, f"the request states {stated} parties; the reads give sets to {given}")
+    return None
+
+
 def settle(
     reads: list[Any],
     words: str | tuple[str, ...],
@@ -494,11 +508,16 @@ def settle(
     defaults: tuple[str, ...],
     frozen: dict[Key, str] | None = None,
     open: frozenset[Key] | None = None,
+    *,
+    stated: int | None = None,
 ) -> Decision:
     """The decision from ``reads`` = [A, B], or [A, B, C] after the tiebreak. Round one: ``frozen`` and ``open``
     None. The answer round: the two answer reads over (request, answer); ``frozen`` cells never change, only
     ``open`` cells (None: every cell not frozen) come from the answer; an answer quote speaking to a frozen cell
-    with another outcome holds. A read that is None or malformed is in ``again``."""
+    with another outcome holds. A read that is None or malformed is in ``again``. ``stated``: the number of parties
+    the request says get sets (the papers read's quoted ``stated_count``). A question leaves open exactly the cells
+    its answer can change: when the reads agree no party gets a set, or the parties given sets are not the number
+    the request states, the question is who, and every cell is open."""
     reads = list(reads) + [None] * (2 - len(reads))
     text = _Text(words)
     tables = [table(r, words, parties, defaults, answer_only=bool(frozen)) for r in reads]
@@ -515,8 +534,12 @@ def settle(
         made = _made_of(agreed) if not opened else {}
         gaps = [] if not opened else [*faults, *(Gap(st, f"{st}: the reads do not agree for {pid}") for pid, st in
                                                  sorted(opened) if not faults)]  # fmt: skip
+        whole = _whole_question(made, opened, stated)
+        if whole is not None:  # the question is about who gets anything: every cell is the answer's to change
+            gaps, opened = [whole], set(keys)
         refused = {k for k, o in agreed.items() if o == OUT_NOT}
-        return Decision(made, refused, gaps[:20], mentioned, disagreed, again, agreed, frozenset(opened))
+        return Decision(made if not whole else {}, refused, gaps[:20], mentioned, disagreed, again, agreed,
+                        frozenset(opened))  # fmt: skip
     open_keys = frozenset(open) if open is not None else frozenset(set(keys) - set(frozen))
     held = _speaks_to_frozen(tables, frozen, text)
     # An answer round with a read that failed a check, and no third read to stand in, settles nothing: frozen cells
@@ -559,8 +582,9 @@ def from_cells(
 def stored(decision: Decision) -> dict[str, Any]:
     """The decision's agreed and open cells as JSON for order.json:
     {"frozen": [{"party": id, "set": st, "outcome": OUT_*}], "open": [{"party": id, "set": st}]}."""
+    frozen = {k: o for k, o in decision.agreed.items() if k not in decision.open}
     return {
-        "frozen": [{"party": p, "set": s, "outcome": o} for (p, s), o in sorted(decision.agreed.items())],
+        "frozen": [{"party": p, "set": s, "outcome": o} for (p, s), o in sorted(frozen.items())],
         "open": [{"party": p, "set": s} for p, s in sorted(decision.open)],
     }
 
