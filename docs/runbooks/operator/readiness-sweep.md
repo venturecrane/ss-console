@@ -25,7 +25,10 @@ PYTHONPATH="$PWD:$PWD/runners/jobs" runners/jobs/.venv/bin/python -m workrunner_
 Options: `--kinds k1,k2` (default: every switched-on kind), `--limit N` saved requests per kind (default
 10). `--timeout-s` is one replay's wall (default 900). Each replay runs in its own child process, and one
 past its wall is cut with everything it started and recorded `replay_timeout:<step>` (the step its runner job
-reached, else `before_runner`); the sweep goes on with the next. `--total-wall-s` is the whole sweep's wall
+reached, else `before_runner:<op>`, the seat call it was in); the sweep goes on with the next. Every seat call
+a replay makes is timed (`<out>/replays/<kind>/<n>/seat-ops.log`: op, seconds, code), and each replay's row
+carries its calls by op (`seat_ops`: calls, seconds, the slowest, and any still open when it was cut), so where
+a replay's time goes is read from the report, never guessed. `--total-wall-s` is the whole sweep's wall
 (default 4 hours): replays not begun by then are recorded `not_run:sweep_wall`. The report
 (`readiness.json`) is written whole after every replay and every kind, with `complete` false until the end,
 so a sweep stopped from outside keeps every result it finished. Each replay prints a `REPLAY` line (kind,
@@ -54,6 +57,12 @@ checkout holds.
    - `seat_envelope`: a job the seat still keeps (a queued envelope) with no home on this workspace, listed
      by the seat's own read (`kept_jobs`, `seat_kept.py`: job ids and kind codes only);
      `kept_without_envelope` when the seat keeps only its job dir's copy.
+   - `seat_ledger`: every other job the seat ran, from its lanes' ledgers in the audit db (`ledger_jobs`:
+     each lane's `<lane>_jobs` table as its broker ledger names it; job id, state, class and whether it
+     revises, nothing else). The seat wipes a job's queue file and job dir once it is delivered; the ledger
+     is its lasting record, so a kind the seat ran by its own route, with no home here, is found all the same.
+     A `held` or `failed` row counts as hand work. The first line says whether the ledgers were read
+     (`seat_ledger=read`) and how many jobs of each kind they hold (`ledger_jobs=`).
 
    The report's first lines name every root searched (`ROOT`), with its state files and its runner jobs by
    kind; the JSON adds them by state (`found.roots`).
@@ -69,7 +78,7 @@ checkout holds.
 2. **Replays each one** in its own scratch under `--out`, with every path to a paid model shut (the walled
    agent, the subscription agent, the root wrapper, the chronology's direct calls and batch rounds), so a
    call that reaches one fails the replay instead of spending:
-   - a seat job (`workspace_home`, `seat_envelope`) through the dry sitting (`seat_job --dry`,
+   - a seat job (`workspace_home`, `seat_envelope`, `seat_ledger`) through the dry sitting (`seat_job --dry`,
      `dry_sitting.py`): seat reads go to the seat, every seat write is logged and answered as done
      (`seat-writes.log`), nothing is filed or sent. With a workspace home the stub worker
      (`stub_worker.py`) serves that home's saved answers only, and a call the old run never made stops the
@@ -80,7 +89,11 @@ checkout holds.
      where a seat home (`inputs/`) or a rehearsal (beside its state) keeps it. That is a document kind's
      matter files, a chronology's laid-out records (`records/manifest.json`) and library, a demand's
      lay-out (`layout/`), or a records request's served listing (`listing.json`) and the files it opened.
-     A home without what its kind's first step reads ends `missing_input:<what>`, one code per home; the
+     A delivered home keeps none of these (`seat_home.keep_as_delivered` removes `inputs/`): a cleaned
+     document, demand or records home is laid out again through its seat job (`relaid`, below). A home that
+     kept no base is given the firm's library as it is today, read by the seat's own `library` read, as a
+     real sitting lays it out (`library=today` in its row; `saved` when the home kept one). A home without
+     what its kind's first step reads, and no seat job to lay it out again, ends `missing_input:<what>`; the
      planner (`work_order`), which has no entry, ends `no_runner_entry:work_order`.
 
    A saved run that was not over (`waiting_help`, `running`, `queued`) holds answers only up to its cursor.
@@ -124,26 +137,40 @@ job whose queue file is gone is read, in the dry sitting only (`kept_envelope`),
 real sitting's and a finish's envelope stay the queue's alone, so a job the seat already drafted is never
 drafted or filed again, and a replay's manifest is marked so `--finish-from` refuses it. When that copy is
 gone too, the envelope is
-rebuilt from the job's request record on the seat (`drafting_record`, read only) and the request words its
-saved state holds, then laid out again by the sitting's own read-only pulls. A revision cannot be rebuilt
-this way (its delivered-documents block is not in the record), so it ends `envelope_no_revise_block`. A
-runner-only document run whose folders were cleaned is laid out again the same way, through the seat job of
-its request (`relaid`), on its own saved answers. The seat-side dry reads take effect once the seat runs a
-release that has them.
+rebuilt in the broker's own queue shape (`readiness_rebuild.py`) from the job's ledger row on the seat
+(`drafting_record`, `ledger_row`, read only) and the request's words: those its saved state holds, else, for a
+document job, the broker's own copy on its row (`request_words`). The words stay in the replay's memory, never
+in a log line or the report. A revision's block is rebuilt as the broker's route builds it for one filed draft
+(`drafting_route.one_draft_block`): the job it revises (`revise_of` on its submitted audit row), that job's
+folder, and its filed files paired with their read-back by id (`revise_parts`, `drafting_ledger.pair_proven`).
+A revision the route would not build that way is named: `revise_set_not_rebuilt` (a discovery set's units span
+the thread's deliveries), `revise_prior_not_delivered`, `revise_files_unproven`, `revise_not_one_draft`. The
+row says how its envelope was found (`envelope`: `from_record`, `kept_copy`, or the code). A runner-only
+document, demand or records run whose folders were cleaned is laid out again the same way, through the seat job
+of its request (`relaid`), on its own saved answers; a demand's dry inputs read takes the matter from the
+ledger row when its envelope was wiped. A chronology, litigation or negotiation ledger row is not rebuilt: its
+ledger keeps neither the request's words nor what its first step reads (a chronology's clients), so it ends
+`envelope_not_rebuilt:<lane>`, counted, never guessed. The seat-side dry reads take effect once the seat runs
+a release that has them.
 
 - `crashed`: an exception escaped, or a step failed with one: its class and where it was raised
   (`<file>:<line> <function>`, or `step:<id>` for a step), never its message. Counted in `crashes=`.
 - `reached_saved_cursor`: a saved run that was not over got back to its cursor (above).
-- `not_replayable`: the seat keeps no envelope of the job (`envelope_not_found`), a runner job's home
-  lacks what its first step reads (`missing_input:<what>`), or its kind has no runner entry
-  (`no_runner_entry:<kind>`).
+- `not_replayable`: the seat keeps no envelope of the job (`envelope_not_found`), its lane's ledger row
+  cannot become its envelope (`envelope_not_rebuilt:<lane>`, a `revise_*` code), a runner job's home lacks what
+  its first step reads (`missing_input:<what>`), or its kind has no runner entry (`no_runner_entry:<kind>`).
+- A chronology stopped on its base (`help_base_not_short_form`) carries the facts that say which base failed,
+  in `stops=` and its row: `saved:present=<yes|no>,docx=<n>,picks=<yes|no> today:...`, the saved home's base
+  and today's library base, each whether it is there, its Word files, and whether the short-form check picks
+  one. `saved:present=no` with `today:...picks=yes` was the replay's own gap (now laid from today's library);
+  `today:...picks=no` is the firm's library itself failing the check, a defect a real request would hit.
 - `hand_work=<included>/<known>`: hand-work requests replayed, of those found.
 
 `verdict` per kind: `refused_at_load` (the runner refuses the kind's declaration, with its code, e.g.
 `paid_step_without_model`) or `kind_not_built` first. Otherwise it comes from the replays with saved answers
-(`workspace_home`, `runner_only`), else from the seat's envelopes, worst first: `crashed`, `stopped`,
-`not_replayable`, `reached_filing`. With nothing to replay at all it is `never_requested` when the seat was
-listed and keeps none of that kind, or `no_saved_requests` when the seat could not be listed: the gap is
+(`workspace_home`, `runner_only`), else from the seat's envelopes and ledger rows, worst first: `crashed`, `stopped`,
+`not_replayable`, `reached_filing`. With nothing to replay at all it is `never_requested` when the seat's
+ledgers were read and hold no job of that kind, or `no_saved_requests` when they could not be read: the gap is
 stated, never hidden, and neither is ever "ok". The command exits 0 only when every swept kind's verdict is
 `reached_filing`. The sweep never builds a request from text outside the workspace and the seat.
 

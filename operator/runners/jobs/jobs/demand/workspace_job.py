@@ -143,6 +143,10 @@ def inputs(d: Any, job_id: str, *, seat_factory: Callable[[], Any] | None = None
         )
     env = wt.envelope(d, job_id)
     matter_id = str((env.get("matter") or {}).get("id") or "")
+    if not matter_id and dry:
+        # A delivered demand's envelope is wiped with its job dir; its ledger row still names the matter. A dry
+        # read only (a past request replayed at $0): a real take still reads the envelope alone.
+        matter_id = str(row.get("matter_id") or "")
     if not matter_id:
         raise PlanRefused("no_envelope", f"job {job_id} has no envelope naming its matter")
     try:
