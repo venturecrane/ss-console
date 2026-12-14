@@ -12,7 +12,9 @@
   waiting_idle (no halt) and moves on; an ``--only`` against a held seat is
   refused. A killed holder frees its leases: cli.install_signal_exits turns
   SIGTERM into an unwinding exit, and release-tick.yml's run_fleet forwards the
-  runner's cancel signal to fleet (2026-10-30). The holder names its Actions
+  runner's cancel signal to fleet (2026-10-30). A lease is held from the
+  moment its row is written: take_lease deletes that row if a signal or an
+  error lands before __enter__ returns. The holder names its Actions
   run (``run-<id>``) so a stale lease can be traced to a finished run.
 * RINGS. operator/fleet/rings.yaml order; a ring finishes before the next
   starts. ``--parallel N`` applies within a ring; the last ring is always 1.
@@ -54,7 +56,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from . import ids, landed
-from .d1 import FleetStore, seat_lease_name
+from .d1 import LEASE_NAME, FleetStore, seat_lease_name
 from .rings import Ring, parallel_for
 from .rollout import SeatOutcome
 from .runner import Refusal
@@ -79,21 +81,52 @@ class WaveResult:
     completed: bool = False
 
 
+def take_lease(
+    store: FleetStore, holder: str, release_id: str, name: str, refusal: Callable[[dict[str, Any]], Refusal]
+) -> None:
+    """Take a lease, raising ``refusal(row)`` when another holder has it.
+
+    The row is ours from the moment D1 writes it, not from the moment
+    ``__enter__`` returns, and ``__exit__`` runs only after that return. A
+    SIGTERM (raised as cli.Terminated) or a failed read-back landing inside the
+    take would otherwise leave the row held for its 2 h TTL, blocking every
+    release to that seat (CI run 49183272573 showed the window on the test
+    holder; the real leases had the same one). So any interruption between the
+    write and the return deletes our row before it propagates. The delete is by
+    holder, so it never frees a lease someone else holds, and a failure of the
+    delete itself is swallowed so the interruption is what gets reported. The
+    caller's ``__enter__`` must do nothing after this returns but return.
+    """
+    try:
+        row = store.acquire_lease(holder, release_id, name)
+        theirs = row or {}
+        if theirs.get("holder") == holder:
+            return
+    except BaseException:
+        try:
+            store.release_lease(holder, name)
+        except Exception:  # noqa: BLE001 - the interruption is the error to report; the TTL is the backstop
+            pass
+        raise
+    raise refusal(theirs)
+
+
 class Lease:
     """The fleet lease: one full rollout walking the rings at a time."""
 
     def __init__(self, store: FleetStore, holder: str, release_id: str) -> None:
         self.store, self.holder, self.release_id = store, holder, release_id
 
+    @staticmethod
+    def _refusal(row: dict[str, Any]) -> Refusal:
+        return Refusal(
+            f"another rollout holds the fleet lease: {row.get('holder', 'unknown')} (release {row.get('release_id')}, "
+            f"expires {row.get('expires_at')}). One full rollout at a time; "
+            "--only <seat> does not need it."
+        )
+
     def __enter__(self) -> "Lease":
-        row = self.store.acquire_lease(self.holder, self.release_id)
-        if not row or row.get("holder") != self.holder:
-            who = (row or {}).get("holder", "unknown")
-            raise Refusal(
-                f"another rollout holds the fleet lease: {who} (release {(row or {}).get('release_id')}, "
-                f"expires {(row or {}).get('expires_at')}). One full rollout at a time; "
-                "--only <seat> does not need it."
-            )
+        take_lease(self.store, self.holder, self.release_id, LEASE_NAME, self._refusal)
         return self
 
     def renew(self) -> None:
@@ -115,13 +148,14 @@ class SeatLease:
         self.store, self.holder, self.release_id = store, holder, release_id
         self.seat, self.name = seat, seat_lease_name(seat)
 
+    def _refusal(self, row: dict[str, Any]) -> Refusal:
+        return SeatHeld(
+            f"{self.seat} is being deployed by {row.get('holder', 'unknown')} "
+            f"(for {row.get('release_id')}, lease expires {row.get('expires_at')})"
+        )
+
     def __enter__(self) -> "SeatLease":
-        row = self.store.acquire_lease(self.holder, self.release_id, self.name)
-        if not row or row.get("holder") != self.holder:
-            raise SeatHeld(
-                f"{self.seat} is being deployed by {(row or {}).get('holder', 'unknown')} "
-                f"(for {(row or {}).get('release_id')}, lease expires {(row or {}).get('expires_at')})"
-            )
+        take_lease(self.store, self.holder, self.release_id, self.name, self._refusal)
         return self
 
     def __exit__(self, *exc: object) -> None:

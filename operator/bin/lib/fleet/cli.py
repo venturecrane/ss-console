@@ -667,7 +667,15 @@ class Terminated(SystemExit):
     """A termination signal, raised where the main thread is so leases unwind."""
 
 
+_EXIT_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
+
+
 def _exit_on_signal(signum: int, _frame: object) -> None:
+    # Once: a second signal (the runner sends INT then TERM, and run_fleet
+    # forwards both) would raise inside the __exit__ that is deleting the lease
+    # row, and the row would stay for its TTL.
+    for sig in _EXIT_SIGNALS:
+        signal.signal(sig, signal.SIG_IGN)
     raise Terminated(128 + signum)
 
 
@@ -683,7 +691,7 @@ def install_signal_exits() -> None:
     """
     if threading.current_thread() is not threading.main_thread():
         return
-    for sig in (signal.SIGTERM, signal.SIGHUP):
+    for sig in _EXIT_SIGNALS:
         signal.signal(sig, _exit_on_signal)
 
 
