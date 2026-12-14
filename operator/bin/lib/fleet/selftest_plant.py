@@ -29,7 +29,7 @@ from typing import Any, Callable
 
 from bin.lib import seat_purpose
 
-from . import ids
+from . import ids, signals
 from .fly import Fly
 from .runner import Refusal, ToolingError
 
@@ -71,7 +71,7 @@ class SelftestPlant:
         fly: Fly,
         seat_status: Callable[[str], dict[str, Any] | None],
         alert_status: Callable[[str], str | None],
-        sleep: Callable[[float], None] = time.sleep,
+        sleep: Callable[[float], None] = signals.pause,
         clock: Callable[[], float] = time.time,
     ) -> None:
         self.fly, self.seat_status, self.alert_status = fly, seat_status, alert_status

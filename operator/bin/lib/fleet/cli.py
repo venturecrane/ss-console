@@ -57,16 +57,15 @@ from __future__ import annotations
 
 import argparse
 import json
-import signal
 import subprocess
 import sys
-import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from . import align_switch, ids, owner, status
+from . import align_switch, ids, owner, signals, status
+from .signals import Terminated, install_signal_exits  # noqa: F401 - re-exported: callers and tests use cli.<name>
 from .artifact_tick import (  # noqa: F401 - re-exported: callers and tests use cli.<name>
     IN_FLIGHT_MAX,
     MAIN_REF,
@@ -122,7 +121,7 @@ class Ctx:
     store: FleetStore
     r2: R2
     fly: Fly
-    sleep: Callable[[float], None] = time.sleep
+    sleep: Callable[[float], None] = signals.pause
     clock: Callable[[], float] = time.time
     log: Callable[[str], None] = log
     ledger: VerifyLedger | None = None
@@ -661,30 +660,6 @@ COMMANDS: dict[str, Callable[[Ctx, argparse.Namespace], int]] = {
 
 def dispatch(ctx: Ctx, a: argparse.Namespace) -> int:
     return COMMANDS[a.cmd](ctx, a)
-
-
-class Terminated(SystemExit):
-    """A termination signal, raised where the main thread is so leases unwind."""
-
-
-def _exit_on_signal(signum: int, _frame: object) -> None:
-    raise Terminated(128 + signum)
-
-
-def install_signal_exits() -> None:
-    """Turn SIGTERM/SIGHUP into an exception so every ``with`` lease is released.
-
-    Python's default SIGTERM kills the process where it stands: no ``__exit__``
-    runs, and a seat or fleet lease stays in D1 for its full 2 h TTL. On
-    2026-10-30 a cancelled release-tick run died that way holding A&P's seat
-    lease, and every tick for the next two hours recorded A&P waiting_idle and
-    shipped nothing to any seat behind it. SIGINT already raises
-    KeyboardInterrupt, which unwinds the same way.
-    """
-    if threading.current_thread() is not threading.main_thread():
-        return
-    for sig in (signal.SIGTERM, signal.SIGHUP):
-        signal.signal(sig, _exit_on_signal)
 
 
 def main(argv: list[str] | None = None, ctx: Ctx | None = None) -> int:

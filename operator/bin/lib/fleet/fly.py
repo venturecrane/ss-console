@@ -27,10 +27,9 @@ import json
 import os
 import re
 import tempfile
-import time
 from typing import Any, Callable, Mapping
 
-from . import ids
+from . import ids, signals
 from .runner import Result, Runner, ToolingError, looks_like_transport_failure, require_ok
 
 SNAPSHOT_ID_RE = re.compile(r"\bvs_[A-Za-z0-9]+\b")
@@ -162,7 +161,7 @@ class Fly:
         runner: Runner,
         repo_root: str,
         tokens: FlyTokens | None = None,
-        sleep: Callable[[float], None] = time.sleep,
+        sleep: Callable[[float], None] = signals.pause,
     ) -> None:
         self.runner = runner
         self.repo_root = repo_root
@@ -295,9 +294,10 @@ class Fly:
 
     # -- deploy ---------------------------------------------------------------------
     def deploy(self, app: str, image: str, config_path: str) -> Result:
-        return self._fly(
-            "deploy", "-a", app, "--config", config_path, "--image", ids.image_ref(image), "--yes", timeout=1200
-        )
+        with signals.changing("deploy"):  # Fly carries the update on: FLY_SIDE_S
+            return self._fly(
+                "deploy", "-a", app, "--config", config_path, "--image", ids.image_ref(image), "--yes", timeout=1200
+            )
 
     # -- ssh --------------------------------------------------------------------------
     def run_python(self, app: str, source: str, timeout: float = 90) -> Result:
@@ -321,10 +321,14 @@ class Fly:
         under it (``EXEC_COMMAND_MAX``, asserted by the tests).
         """
         command = exec_command(source)
-        return self._fly(
-            "machine", "exec", self.machine_id(app), command, "-a", app, "--timeout", str(int(timeout)),
-            timeout=timeout + 30,
-        )  # fmt: skip
+        mid = self.machine_id(app)
+        # Fly ends the command on the Machine at --timeout, counted from when the Machine starts it.
+        # A read when the caller is inside signals.reading().
+        with signals.changing("exec", timeout + signals.EXEC_TRANSIT_S):
+            return self._fly(
+                "machine", "exec", mid, command, "-a", app, "--timeout", str(int(timeout)),
+                timeout=timeout + 30,
+            )  # fmt: skip
 
     def machine_id(self, app: str) -> str:
         """The id of the app's one Machine (a seat runs exactly one)."""
@@ -373,7 +377,9 @@ class Fly:
         ``machine_id`` is the Machine the caller already read, so a failed lookup
         is known to have sent no restart; without it the id is looked up here.
         """
-        return self._fly("machine", "restart", machine_id or self.machine_id(app), "-a", app, timeout=600)
+        mid = machine_id or self.machine_id(app)
+        with signals.changing("restart"):  # Fly carries the restart on: FLY_SIDE_S
+            return self._fly("machine", "restart", mid, "-a", app, timeout=600)
 
     # -- build -------------------------------------------------------------------------
     def build_push(self, config_path: str, label: str, ss_sha: str, floor: tuple[str, int]) -> Result:

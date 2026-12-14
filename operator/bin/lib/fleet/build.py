@@ -35,7 +35,6 @@ import shutil
 import ssl
 import subprocess
 import tarfile
-import time
 import urllib.parse
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -43,7 +42,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .. import job_lanes
-from . import ids, ordering, volume_epoch
+from . import ids, ordering, signals, volume_epoch
 from .d1 import FleetStore
 from .fly import Fly, FlyTokens, deploy_excerpt, digest_from_build_output
 from .r2 import R2, image_key
@@ -136,7 +135,7 @@ class ImageExtractor:
     def __init__(
         self,
         runner: Runner,
-        sleep: Callable[[float], None] = time.sleep,
+        sleep: Callable[[float], None] = signals.pause,
         log: Callable[[str], None] | None = None,
         tokens: FlyTokens | None = None,
     ) -> None:
@@ -292,7 +291,7 @@ class Builder:
         extractor: ImageExtractor,
         log: Callable[[str], None],
         *,
-        sleep: Callable[[float], None] = time.sleep,
+        sleep: Callable[[float], None] = signals.pause,
         floor: Callable[[str], tuple[str, int]] | None = None,
     ) -> None:
         self.repo, self.runner, self.fly, self.store, self.r2, self.extractor, self.log = (
