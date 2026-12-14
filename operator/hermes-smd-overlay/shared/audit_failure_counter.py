@@ -219,7 +219,8 @@ def _record_as_root(agent_tally: Path, key: str, context: str) -> bool:
             return False
         if not _append_at(dfd, _TALLY_RELPATH.name, b"\x01"):
             return False
-        _append_at(dfd, _REASONS_RELPATH.name, key.encode("ascii") + b"\n")
+        if not _append_at(dfd, _REASONS_RELPATH.name, key.encode("ascii") + b"\n"):
+            _reason_unwritten(dpath / _REASONS_RELPATH.name, key, "append failed")
     finally:
         os.close(dfd)
     _WARNER.warn(logger, f"audit row lost [{key}] ({context}); tallied in {dpath}")
@@ -251,17 +252,33 @@ def _append_at(dfd: int, name: str, data: bytes) -> bool:
         os.close(fd)
 
 
+def _reason_unwritten(path: object, key: str, exc: object) -> None:
+    """A counted loss whose reason line could not be written. Pages (ERROR),
+    because the tally then holds a byte nothing explains, and that must never
+    be silent: it is the one way the two files can disagree from now on."""
+    logger.error(
+        "audit_failure_counter: a counted loss has no reason line [%s] (%s): %s", key, path, exc
+    )
+
+
 def _append_reason(path: Path, key: str) -> None:
-    """One line, one O_APPEND write: atomic across writers like the tally byte."""
+    """One line, one O_APPEND write: atomic across writers like the tally byte.
+
+    Every counted loss gets exactly one line: there is no dedupe and no rate
+    limit here (only the log line beside it is rate-limited). A tally ahead of
+    its reasons means bytes written before this file existed (2026-10-20,
+    overlay #527; before it one lost row was also counted twice) or a failure
+    here, which pages.
+    """
     try:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     except OSError as exc:
-        logger.warning("audit_failure_counter: cannot open reasons (%s): %s", path, exc)
+        _reason_unwritten(path, key, exc)
         return
     try:
         os.write(fd, key.encode("ascii") + b"\n")
     except OSError as exc:
-        logger.warning("audit_failure_counter: reason append failed (%s): %s", path, exc)
+        _reason_unwritten(path, key, exc)
     finally:
         os.close(fd)
 

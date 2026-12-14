@@ -8095,12 +8095,12 @@
     },
     {
      "behaviour": {
-      "both": "return value:CostBreaker dc296e1a51fc4f72 reads=1",
+      "both": "return value:CostBreaker ab0959edbfefa5be reads=1",
       "empty": "return none 74234e98afe7498f",
-      "padded": "return value:CostBreaker 6b6e6c437455c326 reads=1",
+      "padded": "return value:CostBreaker ab50c0df0a173536 reads=1",
       "unset": "return none 74234e98afe7498f",
-      "valid": "return value:CostBreaker 87b4e14c0fb1af7a reads=1",
-      "whitespace": "return value:CostBreaker be34f05016b59f04 reads=1"
+      "valid": "return value:CostBreaker 3ee8d2067d35e8f1 reads=1",
+      "whitespace": "return value:CostBreaker 4e7a5bfeb885281b reads=1"
      },
      "calls": [
       "operator/hermes-smd-overlay/plugins/hermes-smd-audit/__init__.py:394 seat_config.slug(on_missing=\"none\", alternate=\"first\")"
@@ -8163,12 +8163,12 @@
     },
     {
      "behaviour": {
-      "both": "return value:CostBreaker dc296e1a51fc4f72 reads=1",
+      "both": "return value:CostBreaker ab0959edbfefa5be reads=1",
       "empty": "return none 74234e98afe7498f",
-      "padded": "return value:CostBreaker 6b6e6c437455c326 reads=1",
+      "padded": "return value:CostBreaker ab50c0df0a173536 reads=1",
       "unset": "return none 74234e98afe7498f",
-      "valid": "return value:CostBreaker 87b4e14c0fb1af7a reads=1",
-      "whitespace": "return value:CostBreaker be34f05016b59f04 reads=1"
+      "valid": "return value:CostBreaker 3ee8d2067d35e8f1 reads=1",
+      "whitespace": "return value:CostBreaker 4e7a5bfeb885281b reads=1"
      },
      "calls": [
       "operator/hermes-smd-overlay/plugins/hermes-smd-research/__init__.py:94 seat_config.slug(on_missing=\"none\", alternate=\"first\")"
@@ -8405,12 +8405,12 @@
     },
     {
      "behaviour": {
-      "both": "return value:CostBreaker dc296e1a51fc4f72 reads=1",
+      "both": "return value:CostBreaker ab0959edbfefa5be reads=1",
       "empty": "return none 74234e98afe7498f",
-      "padded": "return value:CostBreaker 6b6e6c437455c326 reads=1",
+      "padded": "return value:CostBreaker ab50c0df0a173536 reads=1",
       "unset": "return none 74234e98afe7498f",
-      "valid": "return value:CostBreaker 87b4e14c0fb1af7a reads=1",
-      "whitespace": "return value:CostBreaker be34f05016b59f04 reads=1"
+      "valid": "return value:CostBreaker 3ee8d2067d35e8f1 reads=1",
+      "whitespace": "return value:CostBreaker 4e7a5bfeb885281b reads=1"
      },
      "calls": [
       "operator/hermes-smd-overlay/shared/job_worker_runtime.py:511 seat_config.slug(on_missing=\"none\", alternate=\"first\")"
@@ -8898,12 +8898,12 @@
     },
     {
      "behaviour": {
-      "both": "return value:tuple 44d69e8bd9924db8",
+      "both": "return value:tuple 4be676904280c5ad",
       "empty": "return value:tuple 851dd06b78746d1e",
-      "padded": "return value:tuple 4f873bfbce947a65",
+      "padded": "return value:tuple d25376de1512b5aa",
       "unset": "return value:tuple 851dd06b78746d1e",
-      "valid": "return value:tuple 4805a5cb7f694674",
-      "whitespace": "return value:tuple af15c750090871a1"
+      "valid": "return value:tuple 889189347ff38fe2",
+      "whitespace": "return value:tuple 5b871d6e1248d8ad"
      },
      "calls": [
       "operator/skills/mailbox-keeper/pre_run.py:126 seat_config.slug(on_missing=\"none\", alternate=\"first\")"
