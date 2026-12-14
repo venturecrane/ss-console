@@ -18,10 +18,12 @@ does not name (a push button is accepted only on the court's catalogued
 blank, whose Print and Reset are the court's own; a firm blank carries none),
 and every field empty.
 
-``remove_push_buttons`` and ``strip_actions`` run on every derived firm blank
-(``firm_blank.clear``) and again on every filled form: a filed form carries no
-push button (whose caption or image could print the served matter's text over
-the form) and no action or script, at the document, page or field level. A blank that fails is
+A filled form keeps only the form (``form_clean.keep_only_the_form``): the
+widgets its layout names and the field tree that leads to them; no other
+widget, annotation or link, no action or script at any depth, no attached or
+embedded file, no XFA or calculation order, and appearances as drawn here
+(/NeedAppearances false). A derived firm blank has every push button, link
+and action removed already (``firm_blank.clear``). A blank that fails is
 refused with a sentence per problem.
 
 No model call, no network: a pure function of the bytes and the plan.
@@ -35,6 +37,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable, Iterator, Mapping
 
 from ...matter import pdf as matter_pdf
+from . import form_clean
 from .blank_layout import is_push_button
 from .catalog import ws
 from .form_spec import FormSpec, Layout, SpecError
@@ -229,9 +232,9 @@ def set_widget(w: Any, value: str | bool) -> None:
 def drop_xfa(doc: Any) -> None:
     """Remove the form's XFA copy, so a viewer shows the AcroForm fields (what
     this code writes and the gate reads) and never an older XFA data set."""
-    kind, ref = doc.xref_get_key(doc.pdf_catalog(), "AcroForm")
-    if kind == "xref":
-        doc.xref_set_key(int(ref.split()[0]), "XFA", "null")
+    acro = form_clean.acroform(doc)
+    if acro is not None:
+        form_clean.drop_keys(doc, acro, ("XFA",))
 
 
 def write(doc: Any, lay: Layout, planned: Planned) -> None:
@@ -246,66 +249,26 @@ def write(doc: Any, lay: Layout, planned: Planned) -> None:
 
 def remove_push_buttons(doc: Any) -> int:
     """Delete every push button of an open PDF: the widget, its entry in the
-    form's field tree, and with it its caption, image and actions. Field-tree
-    nodes left with no kids go too. Returns how many were deleted."""
+    form's field tree, and with it its caption, image and actions. Returns
+    how many were deleted."""
     n = 0
     for page in doc:
         for xref in [w.xref for w in page.widgets() if is_push_button(w)]:
             page.delete_widget(page.load_widget(xref))
             n += 1
     if n:
-        _prune_fields(doc)
+        form_clean.prune_fields(doc, {w.xref for page in doc for w in page.widgets()})
     return n
 
 
-def _ref(value: str) -> int | None:
-    parts = value.split()
-    return int(parts[0]) if len(parts) == 3 and parts[2] == "R" and parts[0].isdigit() else None
-
-
-def _refs(array: str) -> list[int]:
-    return [int(m) for m in re.findall(r"(\d+)\s+\d+\s+R", array)]
-
-
-def _prune_fields(doc: Any) -> None:
-    """Drop from the AcroForm field tree every node that is no longer a widget
-    on a page and has no kids left (a push button's parents)."""
-    kind, ref = doc.xref_get_key(doc.pdf_catalog(), "AcroForm")
-    if kind != "xref" or (acro := _ref(ref)) is None:
-        return
-    on_pages = {w.xref for page in doc for w in page.widgets()}
-
-    def keep(x: int) -> bool:
-        k, kids = doc.xref_get_key(x, "Kids")
-        if k == "array":
-            left = [c for c in _refs(kids) if keep(c)]
-            doc.xref_set_key(x, "Kids", "[" + " ".join(f"{c} 0 R" for c in left) + "]")
-            return bool(left)
-        return x in on_pages
-
-    k, fields = doc.xref_get_key(acro, "Fields")
-    if k == "array":
-        left = [f for f in _refs(fields) if keep(f)]
-        doc.xref_set_key(acro, "Fields", "[" + " ".join(f"{f} 0 R" for f in left) + "]")
-
-
-def strip_actions(doc: Any) -> None:
-    """Remove every action and script: the document's open action, its
-    additional actions and its JavaScript name tree; each page's additional
-    actions; each widget's action and additional actions."""
-    cat = doc.pdf_catalog()
-    for key in ("OpenAction", "AA"):
-        doc.xref_set_key(cat, key, "null")
-    kind, names = doc.xref_get_key(cat, "Names")
-    if kind == "xref" and (x := _ref(names)) is not None:
-        doc.xref_set_key(x, "JavaScript", "null")
-    elif kind == "dict":
-        doc.xref_set_key(cat, "Names/JavaScript", "null")
-    for page in doc:
-        doc.xref_set_key(page.xref, "AA", "null")
-        for w in page.widgets():
-            for key in ("A", "AA"):
-                doc.xref_set_key(w.xref, key, "null")
+def layout_widgets(doc: Any, lay: Layout) -> set[int]:
+    """The xrefs of the widgets ``lay`` names: the form's fields and boxes."""
+    return {
+        w.xref
+        for pi, w in widgets(doc)
+        if (lay.key_of(pi, w.field_name) is not None and is_checkbox(w))
+        or (lay.role_of(pi, w.field_name) is not None and not is_checkbox(w))
+    }
 
 
 def save(doc: Any, *, no_new_id: bool = False) -> bytes:
@@ -354,16 +317,16 @@ def fill(
     *,
     no_new_id: bool = False,
 ) -> bytes:
-    """The filled form's PDF bytes (unflattened), or ``FillError``. The file's
-    properties carry no mark of ours: a firm's document is the firm's
-    (``scrub_properties``); whatever the firm's blank carries is kept."""
+    """The filled form's PDF bytes (unflattened), or ``FillError``. It keeps
+    only the form (``form_clean.keep_only_the_form``), and its properties carry
+    no mark of ours: a firm's document is the firm's (``scrub_properties``)."""
     problems = check_blank(blank, spec)
     if problems:
         raise FillError(problems)
     planned = plan(spec, sha256(blank), values, boxes)
     with open_pdf(blank) as doc:
-        write(doc, spec.layout(planned.blank_sha256), planned)
-        remove_push_buttons(doc)
-        strip_actions(doc)
+        lay = spec.layout(planned.blank_sha256)
+        write(doc, lay, planned)
+        form_clean.keep_only_the_form(doc, layout_widgets(doc, lay))
         scrub_properties(doc)
         return save(doc, no_new_id=no_new_id)
