@@ -158,12 +158,82 @@ def _shape(text: str, box: tuple[float, ...], height: float, fields: list[Any]) 
     return "other"
 
 
+def _r(v: Any) -> list[float]:
+    return [round(float(x)) for x in v]
+
+
+def _dict_lines(data: bytes, page_no: int) -> list[tuple[str, Any, tuple[float, float]]]:
+    """One page's printed lines (widgets removed, layers on): text, box, direction."""
+    import pymupdf
+
+    from jobs.drafting.forms import form_fill
+
+    with form_fill.open_pdf(form_fill.printed_only(data)) as doc:
+        out = []
+        for block in doc[page_no].get_text("dict")["blocks"]:
+            for ln in block.get("lines", []):
+                text = _ws("".join(sp["text"] for sp in ln["spans"]))
+                if text:
+                    out.append((text, pymupdf.Rect(ln["bbox"]), tuple(ln.get("dir") or (1.0, 0.0))))
+        return out
+
+
+def _added_line_rows(data: bytes, blank: bytes, cleaned: bytes, reference: bytes, cat: Any, i: int) -> list[dict[str, Any]]:
+    """Each added line of page ``i`` (in the cleared copy, not in the court's
+    page): where it is and what remove_margin_marks made of it. Numbers and codes only."""
+    import pymupdf
+
+    from jobs.drafting.forms import firm_blank
+
+    got, want = _dict_lines(blank, i), _dict_lines(reference, i)
+    after = collections.Counter(t for t, _, _ in _dict_lines(cleaned, i))
+    left = collections.Counter(t for t, _, _ in got) - collections.Counter(t for t, _, _ in want)
+    extent = cat.page_text_extent[i] if i < len(cat.page_text_extent) else (0.0, 0.0)
+    top, bottom = extent
+    clear = firm_blank.MARGIN_CLEAR_PT
+    with pymupdf.open(stream=blank, filetype="pdf") as doc:
+        fields = [w.rect for w in doc[i].widgets()]
+    rows = []
+    for t, r, direction in got:
+        if left[t] <= 0:
+            continue
+        left[t] -= 1
+        overlap = max((abs(r & f) for f in fields if r.intersects(f)), default=0.0)
+        in_top, in_bottom = r.y1 <= top - clear, r.y0 >= bottom + clear
+        if top == bottom == 0.0:
+            reason = "no_extent"
+        elif not (in_top or in_bottom):
+            reason = "within_clearance" if (r.y1 <= top or r.y0 >= bottom) else "not_wholly_in_margin"
+        elif overlap:
+            reason = "inside_field"
+        else:
+            reason = "candidate_removed" if after[t] < 1 else "candidate_not_removed"
+        row_court = [c for _, c, _ in want if min(r.y1, c.y1) > max(r.y0, c.y0)]
+        gaps = [max(c.x0 - r.x1, r.x0 - c.x1, 0.0) for c in row_court]
+        rows.append({
+            "bbox": _r(r), "dir": [round(float(d), 2) for d in direction],
+            "extent_top": top, "extent_bottom": bottom,
+            "above_extent_by": round(top - r.y1, 1), "below_extent_by": round(r.y0 - bottom, 1),
+            "intersects_field": overlap > 0, "field_overlap_pt2": round(overlap, 1),
+            "reason": reason,
+            "court_lines_in_same_row": len(row_court), "min_gap_to_court_line_in_row": round(min(gaps), 1) if gaps else None,
+        })  # fmt: skip
+    return rows
+
+
+def _boxes(doc: Any, i: int) -> dict[str, Any]:
+    p = doc[i]
+    return {"mediabox": _r(p.mediabox), "cropbox": _r(p.cropbox), "rotation": p.rotation}
+
+
 def _page_rows(data: bytes, reference: bytes, cat: Any) -> list[dict[str, Any]]:
     import pymupdf
 
     from jobs.drafting.forms import firm_blank, form_fill
 
     blank = firm_blank.clear(data)
+    cleaned = firm_blank.remove_margin_marks(blank, cat)
+    after_hash = form_fill.printed_text_sha256(cleaned)
     got_hash = form_fill.printed_text_sha256(blank)
     got, want = _lines(blank), _lines(reference)
     rows: list[dict[str, Any]] = []
@@ -195,6 +265,12 @@ def _page_rows(data: bytes, reference: bytes, cat: Any) -> list[dict[str, Any]]:
                     "extra_contents": _contents_count(doc, i) > _contents_count(ref, i),
                     "added_inside_field_rect": shapes.get("inside_field_rect", 0) > 0,
                     "printed_order_only": words_same and not sum(added_texts.values()),
+                    "hash_ok_after_margin_removal": i < len(cat.page_text_sha256)
+                    and after_hash[i] == cat.page_text_sha256[i],
+                    "margin_removal_changed_bytes": cleaned != blank,
+                    "page_boxes": _boxes(doc, i),
+                    "court_page_boxes": _boxes(ref, i),
+                    "added_lines": _added_line_rows(data, blank, cleaned, reference, cat, i),
                 }
             )
     return rows
