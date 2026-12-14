@@ -1,0 +1,53 @@
+{
+  "refs": [],
+  "cells": [
+    {
+      "party": "JOHN ROE",
+      "set": "special_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "JOHN ROE",
+      "set": "requests_for_admission",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "JOHN ROE",
+      "set": "requests_for_production",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "JOHN ROE",
+      "set": "form_interrogatories",
+      "state": "not_made",
+      "basis": "refused",
+      "quotes": ["Form interrogatories were already served, so just the definitions need a look"],
+      "ref": null
+    }
+  ],
+  "passing": [],
+  "changes": [
+    {
+      "quote": "just the definitions need a look",
+      "target": "Plaintiff's Special Interrogatories, Set One - JOHN ROE.docx"
+    },
+    {
+      "quote": "just the definitions need a look",
+      "target": "Plaintiff's Requests For Admission, Set One - JOHN ROE.docx"
+    },
+    {
+      "quote": "just the definitions need a look",
+      "target": "Plaintiff's Requests For Production, Set One - JOHN ROE.docx"
+    }
+  ],
+  "others": []
+}

@@ -1,0 +1,73 @@
+{
+  "refs": [
+    { "quote": "send everything else to both", "parties": "all" },
+    { "quote": "No form rogs", "parties": "all" }
+  ],
+  "cells": [
+    {
+      "party": "DOE, JANE",
+      "set": "special_interrogatories",
+      "state": "made",
+      "basis": "usual",
+      "quotes": ["send everything else to both"],
+      "ref": 0
+    },
+    {
+      "party": "DOE, JANE",
+      "set": "requests_for_admission",
+      "state": "made",
+      "basis": "usual",
+      "quotes": ["send everything else to both"],
+      "ref": 0
+    },
+    {
+      "party": "DOE, JANE",
+      "set": "requests_for_production",
+      "state": "made",
+      "basis": "usual",
+      "quotes": ["send everything else to both"],
+      "ref": 0
+    },
+    {
+      "party": "DOE, JANE",
+      "set": "form_interrogatories",
+      "state": "not_made",
+      "basis": "refused",
+      "quotes": ["No form rogs"],
+      "ref": 1
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "special_interrogatories",
+      "state": "made",
+      "basis": "usual",
+      "quotes": ["send everything else to both"],
+      "ref": 0
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "requests_for_admission",
+      "state": "made",
+      "basis": "usual",
+      "quotes": ["send everything else to both"],
+      "ref": 0
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "requests_for_production",
+      "state": "made",
+      "basis": "usual",
+      "quotes": ["send everything else to both"],
+      "ref": 0
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "form_interrogatories",
+      "state": "not_made",
+      "basis": "refused",
+      "quotes": ["No form rogs"],
+      "ref": 1
+    }
+  ],
+  "passing": []
+}

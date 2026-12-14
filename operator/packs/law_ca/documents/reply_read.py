@@ -14,7 +14,9 @@ what code checks reliably, on each read:
 
 * every quote verbatim in the reply (records_contract.set_names ``norm``), every change's target a delivered file;
 * the cell table by the order's own checks a to f (documents/sets_decided.py ``table``), over the reply with the
-  change quotes (and others') blanked, since a set named there is the change's, never a cell's;
+  others' quotes blanked (sets named for someone outside the table) and each change's quote carried on the cells
+  of the sets it names (a set named there is the change's, never a new one); with one party in the table, a made
+  cell whose read gave no ref is that party's;
 * a made cell whose only quote names an item ("RFA 5") is no made cell; a made cell for a party and set the
   thread already filed is struck (it is a change, never a duplicate set); one for a set the thread filed to a
   party code cannot tell is unsure, so it can never be made on the reads alone.
@@ -169,6 +171,34 @@ def _cells_without_items(cells: list[Any], names: list[str]) -> list[Any]:
     return out
 
 
+def _with_changes(cells: list[Any], changes: list[dict[str, str]], facts: Facts) -> list[Any]:
+    """Each change's quote on the cell of every set it names, for the delivery's party (every party when code
+    cannot tell whose the file is), when that cell is not made: what the change says is of filed papers."""
+    names = facts.names()
+    by_file = {set_names.norm(str(d["name"])).strip(): d.get("party") for d in facts.delivered}
+    ids = {str(p["id"]): str(p["name_as_printed"]) for p in facts.parties}
+    out = [dict(c) if isinstance(c, dict) else c for c in cells]
+    for ch in changes:
+        owner = by_file.get(set_names.norm(ch["target"]).strip())
+        who = {ids[str(owner)]} if owner and str(owner) in ids else set(ids.values())
+        sets = set(set_names.types(ch["quote"], names))
+        for c in out:
+            if isinstance(c, dict) and c.get("party") in who and c.get("set") in sets and c.get("state") != MADE:
+                c["quotes"] = [*(c.get("quotes") or []), ch["quote"]]
+    return out
+
+
+def _one_party_refs(cells: list[Any], refs: list[Any]) -> tuple[list[Any], list[Any]]:
+    """With one party in the table, a made cell whose read named no ref is for that party: its own words become its
+    ref, pointing at everyone (that one party). A code fact, never a reading."""
+    out, refs = [dict(c) if isinstance(c, dict) else c for c in cells], list(refs)
+    for c in out:
+        if isinstance(c, dict) and c.get("state") == MADE and c.get("ref") is None and c.get("quotes"):
+            refs.append({"quote": str(c["quotes"][0]), "parties": "all"})
+            c["ref"] = len(refs) - 1
+    return out, refs
+
+
 def checked(raw: Any, reply: str, facts: Facts, defaults: tuple[str, ...]) -> Read | sets_decided.Fault:
     """One read checked by code, or the first fault (``shape``: run it again; any other: that read erred)."""
     if not isinstance(raw, dict) or not all(isinstance(raw.get(k, []), list) for k in ("cells", "changes", "others")):
@@ -187,16 +217,15 @@ def checked(raw: Any, reply: str, facts: Facts, defaults: tuple[str, ...]) -> Re
             return sets_decided.Fault("a", "an other's quote is not in the reply")
         others.append({"quote": str(o["quote"]), "name": str(o["name"])})
     names = facts.names()
-    # Words a cell also quotes stay (a read that lists "Fix RFA 5" as a change and as a set erred on the set, which
-    # the item rule settles, not on its quote).
-    kept = _quote_spans(
-        reply, [str(q) for c in raw.get("cells") or [] if isinstance(c, dict) for q in c.get("quotes") or []]
-    )
-    hidden = [s for s in _quote_spans(reply, [c["quote"] for c in changes] + [o["quote"] for o in others])
-              if not any(a < s[1] and s[0] < b for a, b in kept)]  # fmt: skip
-    words = _blank(reply, hidden)
-    cells = _cells_without_items(list(raw.get("cells") or []), names)
-    got = sets_decided.table({**raw, "cells": cells}, words, list(facts.parties), defaults)
+    # An other's words name sets for someone outside the table: blanked, so no cell must quote them. A change's
+    # words stay (a ref or a party's mention may stand inside them); each set they name is the change's, carried
+    # as a quote on the target party's cell of that set, so the order's check f finds them quoted.
+    words = _blank(reply, _quote_spans(reply, [o["quote"] for o in others]))
+    cells = _with_changes(_cells_without_items(list(raw.get("cells") or []), names), changes, facts)
+    refs = list(raw.get("refs") or [])
+    if len(facts.parties) == 1:
+        cells, refs = _one_party_refs(cells, refs)
+    got = sets_decided.table({**raw, "cells": cells, "refs": refs}, words, list(facts.parties), defaults)
     if isinstance(got, sets_decided.Fault):
         return got
     return Read(_struck(got, facts), tuple(changes), tuple(others))

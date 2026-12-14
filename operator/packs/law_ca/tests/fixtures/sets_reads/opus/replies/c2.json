@@ -1,0 +1,45 @@
+{
+  "refs": [],
+  "cells": [
+    {
+      "party": "JOHN ROE",
+      "set": "special_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "JOHN ROE",
+      "set": "requests_for_admission",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "JOHN ROE",
+      "set": "requests_for_production",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "JOHN ROE",
+      "set": "form_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    }
+  ],
+  "passing": [],
+  "changes": [
+    {
+      "quote": "trim the special interrogatories to 35",
+      "target": "Plaintiff's Special Interrogatories, Set One - JOHN ROE.docx"
+    }
+  ],
+  "others": []
+}

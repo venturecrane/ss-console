@@ -1,0 +1,45 @@
+{
+  "refs": [{ "quote": "him", "parties": ["JOHN ROE"] }],
+  "cells": [
+    {
+      "party": "JOHN ROE",
+      "set": "special_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "JOHN ROE",
+      "set": "requests_for_admission",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "JOHN ROE",
+      "set": "requests_for_production",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "JOHN ROE",
+      "set": "form_interrogatories",
+      "state": "made",
+      "basis": "named",
+      "quotes": ["prepare FROGs for him"],
+      "ref": 0
+    }
+  ],
+  "passing": [],
+  "changes": [
+    {
+      "quote": "Fix RFA 5",
+      "target": "Plaintiff's Requests For Admission, Set One - JOHN ROE.docx"
+    }
+  ],
+  "others": []
+}

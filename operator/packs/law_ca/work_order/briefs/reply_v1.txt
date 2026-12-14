@@ -34,9 +34,14 @@ Rules:
   time", "Hold off on the RFPs for now"); quote the words. "not_made"/"limited": the reply limits a party to
   some sets ("Acme should only get RFAs" closes Acme's other sets); quote the words. "not_made"/"not_asked":
   the reply says nothing of it; no quote, basis "not_asked".
+- Every set the reply names is quoted somewhere: in a change, in an "others" entry, or in a cell of that set.
+  A set it names without asking for it or refusing it ("The RFAs look great", "No need to send FROGs to the
+  employer", a set named for someone not in parties) goes on that set's cell as "not_made"/"not_asked" with the
+  words that name it as its quote.
 - "unsure": you cannot tell. Never guess.
-- A cell that is made, refused or limited carries "ref": the index of the "refs" entry whose quote says who
-  ("him", "both defendants", "the driver", "Acme"); "parties" there is "all" or the names it points at.
+- A cell that is made carries "ref", always: the index of the "refs" entry whose quote says who ("him", "both
+  defendants", "the driver", "Acme"), or, when the words name no one, the words that ask for the set; "parties"
+  there is "all" or the names it points at. A refused or limited cell carries one too when the words say who.
 - A reply that only reports something ("FYI the defense served their FROGs on us"), thanks us, or asks a
   question about the filed sets asks for no new set: every cell "not_made"/"not_asked", no changes.
 - Discovery asked for someone who is not in parties ("also prepare sets to the school district") goes in
