@@ -115,6 +115,10 @@ class Catalogue:
     #: buttons' captions): (text, rectangle). A copy that prints one flattened, in
     #: its place, has it removed (``firm_blank.remove_margin_marks``).
     page_widget_lines: tuple[tuple[tuple[str, tuple[float, ...]], ...], ...] = ()
+    #: Each page's push buttons on the court's blank: (rectangle, clear), clear
+    #: when the court's page draws nothing inside it. A copy must render blank in
+    #: every clear one; a flattened caption there is removed with its whole button.
+    page_push_buttons: tuple[tuple[tuple[tuple[float, ...], bool], ...], ...] = ()
     #: Each page's pictures as the court's own blank draws them (rectangles): a
     #: firm copy that draws any other is refused (``firm_blank.layout_of``).
     page_images: tuple[tuple[tuple[float, ...], ...], ...] = ()
@@ -177,6 +181,9 @@ def from_data(data: Mapping[str, Any]) -> Catalogue:
     pages = tuple(str(h) for h in data["source"]["page_text_sha256"])
     if len(pages) != int(data["source"]["pages"]):
         raise CatalogueError("the catalogue holds a page text hash for some pages only")
+    buttons = data["source"].get("page_push_buttons")
+    if buttons is not None and len(buttons) != len(pages):
+        raise CatalogueError("the catalogue holds push buttons for some pages only")
     captions = data["source"].get("page_widget_lines")
     if captions is not None and len(captions) != len(pages):
         raise CatalogueError("the catalogue holds widget lines for some pages only")
@@ -213,6 +220,10 @@ def from_data(data: Mapping[str, Any]) -> Catalogue:
         page_text_sha256=pages,
         page_images=tuple(
             tuple(tuple(float(v) for v in r) for r in page) for page in data["source"].get("page_images") or ()
+        ),
+        page_push_buttons=tuple(
+            tuple((tuple(float(v) for v in r), bool(c)) for r, c in page)
+            for page in data["source"].get("page_push_buttons") or ()
         ),
         page_widget_lines=tuple(
             tuple((str(t), tuple(float(v) for v in r)) for t, r in page)

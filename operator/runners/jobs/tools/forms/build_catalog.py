@@ -75,6 +75,15 @@ def printed_text_sha256(data: bytes) -> list[str]:
     return printed(data)
 
 
+def push_buttons(data: bytes) -> list[list[list[Any]]]:
+    """Each page's push buttons, and whether the court's page draws nothing
+    inside each (``firm_blank.remove_margin_marks`` removes a flattened one whole
+    only there)."""
+    from jobs.drafting.forms.form_fill import push_buttons as buttons
+
+    return buttons(data)
+
+
 def widget_lines(data: bytes) -> list[list[list[Any]]]:
     """Each page's lines the court's blank draws through its widgets (its
     buttons' captions): a copy that prints one of them flattened, in its place,
@@ -477,6 +486,7 @@ def build(pdf: Path = SOURCE, *, boxes_only: bool = False, output: Path = OUTPUT
             "page_text_sha256": printed_text_sha256(data),
             "page_band_lines": printed_band_lines(data),
             "page_widget_lines": widget_lines(data),
+            "page_push_buttons": push_buttons(data),
             "page_images": page_images(data),
         },
         "page_size": [round(doc[0].rect.width, 1), round(doc[0].rect.height, 1)],
