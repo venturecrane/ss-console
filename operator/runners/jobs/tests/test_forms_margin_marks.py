@@ -74,11 +74,28 @@ def _fill(derived: firm_blank.Derived) -> bytes:
     return pdf
 
 
-def test_the_catalogue_holds_each_pages_printed_extent() -> None:
+def test_the_catalogue_holds_the_courts_own_lines_in_each_band() -> None:
     cat = catalog.load()
-    assert len(cat.page_text_extent) == cat.pages
-    assert list(cat.page_text_extent) == pf.printed_text_extent(COURT)
-    assert all(0 < top < bottom < cat.page_size[1] for top, bottom in cat.page_text_extent)
+    assert len(cat.page_band_lines) == cat.pages
+    assert [[list(r) for r in page] for page in cat.page_band_lines] == pf.printed_band_lines(COURT)
+    assert all(cat.page_band_lines)  # every page prints in its top band: "DISC-001" at the least
+
+
+def _cropped(inset: float) -> Any:
+    def crop(doc: pymupdf.Document) -> None:
+        for page in doc:
+            mb = page.mediabox
+            page.set_cropbox(pymupdf.Rect(mb.x0 + inset, mb.y0 + inset, mb.x1 - inset, mb.y1 - inset))
+
+    return crop
+
+
+def _both(*edits: Any) -> Any:
+    def both(doc: pymupdf.Document) -> None:
+        for e in edits:
+            e(doc)
+
+    return both
 
 
 @pytest.mark.parametrize(
@@ -86,6 +103,9 @@ def test_the_catalogue_holds_each_pages_printed_extent() -> None:
     [
         pytest.param(_stamp_text(0, 20), id="text header, page 1"),
         pytest.param(_stamp_text(5, 785, x=40), id="text footer, page 6"),
+        pytest.param(_stamp_text(0, 38, x=40), id="a header in the same row as the court's DISC-001"),
+        pytest.param(_both(_cropped(18), _stamp_text(0, 14, x=40)), id="a header on a copy with a crop box"),
+        pytest.param(_both(_cropped(18), _stamp_text(0, 20, x=40)), id="a header in the crop box's row of DISC-001"),
     ],
 )
 def test_a_mark_in_the_margin_is_removed_and_the_copy_derives(stamp: Any) -> None:
@@ -109,13 +129,31 @@ def test_a_mark_over_a_field_is_refused() -> None:
         _derive(copy)
 
 
-def test_a_mark_that_reaches_the_courts_own_text_is_refused() -> None:
-    """A header that runs into the band of the court's first printed line is not
-    wholly in the margin: it is not removed, and the copy stays refused."""
-    top, _ = catalog.load().page_text_extent[0]
-    copy = _edit(COURT, _stamp_text(0, top + 4))
+def test_a_mark_that_touches_the_courts_own_text_is_refused() -> None:
+    """A header that runs into the court's "DISC-001" at the top right is not
+    removed (its redaction would reach the court's text): the copy stays refused."""
+    x0, y0, _x1, y1 = catalog.load().page_band_lines[0][0]
+    copy = _edit(COURT, _stamp_text(0, (y0 + y1) / 2 + 2, x=x0 - 60))
     with pytest.raises(firm_blank.FirmBlankError, match=r"printed pages are not the court form's \(pages \[1\]\)"):
         _derive(copy)
+
+
+def test_a_crop_box_alone_derives_and_the_derived_blank_is_upright() -> None:
+    derived = _derive(_edit(COURT, _cropped(18)))
+    with pymupdf.open(stream=derived.blank, filetype="pdf") as doc:
+        assert all(p.cropbox == p.mediabox and p.rotation == 0 for p in doc)
+
+
+def test_a_rotated_copy_with_a_header_derives_upright() -> None:
+    def rotate(doc: pymupdf.Document) -> None:
+        for page in doc:
+            page.set_rotation(90)
+
+    copy = _edit(_edit(COURT, _stamp_text(0, 20, x=40)), rotate)
+    derived = _derive(copy)
+    assert STAMP not in _text(derived.blank)
+    with pymupdf.open(stream=derived.blank, filetype="pdf") as doc:
+        assert all(p.rotation == 0 for p in doc)
 
 
 def test_a_copy_with_no_mark_is_left_byte_for_byte() -> None:
