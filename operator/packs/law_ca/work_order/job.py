@@ -30,7 +30,7 @@ from typing import Any
 
 from packs.law_ca.chronology import common
 from packs.law_ca.documents import propounded, second_look
-from packs.law_ca.work_order import papers
+from packs.law_ca.work_order import page_read, papers
 from records_contract import matters, order, set_names
 from workrunner.api import CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
@@ -148,6 +148,9 @@ def _opened(ctx: Ctx, matter: str, chose: papers.Chosen, record: list[str],
     "Defendant" in the complaints (papers ``seen``), the opened files that are saved emails, and the counts of
     papers cut for room, dropped as copies and unreadable."""
     got = papers.open_distinct(chose.ids, lambda fid: ctx.read("file_text", {"matter": matter, "file": fid}))
+    # The scanned pleading pages no store holds, read by machine within its cap (page_read.py), merged into the
+    # pages, bytes and sha256 before anything is kept, so each pin is of the text the read is given.
+    pages_read = page_read.read(ctx, matter, got, chose.classes)
     pages, sha = dict(got.pages), dict(got.sha256)
     for alias, kept in got.aliases.items():
         pages[alias], sha[alias] = got.pages[kept], got.sha256[kept]
@@ -162,8 +165,22 @@ def _opened(ctx: Ctx, matter: str, chose: papers.Chosen, record: list[str],
     reads.append(common.ref(common.keep_json(ctx, "opened.json", names), "opened.json"))
     emails = tuple(fid for fid in pages if fid in chose.emails or fid in _emails(listing))
     counts = {"opened": len(got.pages), "not_opened": chose.not_opened, "aliases": dict(got.aliases),
-              "unreadable": len(got.unreadable)}  # fmt: skip
-    return {"pages": pages, "sha256": sha, "seen": tuple(seen), "emails": emails, "counts": counts}, reads
+              "unreadable": len(got.unreadable)} | page_read.summary(pages_read)  # fmt: skip
+    return {"pages": pages, "sha256": sha, "seen": tuple(seen), "emails": emails, "counts": counts,
+            "pages_read": pages_read}, reads  # fmt: skip
+
+
+def _machine_read(made: dict[str, Any], pages_read: page_read.PageReads, record: list[str]) -> None:
+    """Each planned party's source marked ``machine`` when it is on a page read by machine; such a party whose
+    name matches no party record gets the note asking the firm to confirm its spelling (page_read.py)."""
+    for party in made.get("parties") or []:
+        source = party.get("source")
+        if not isinstance(source, dict):
+            continue
+        source["machine"] = page_read.machine(source, pages_read)
+        name = str(party.get("name_as_printed") or "")
+        if source["machine"] and not any(order.same(name, r) for r in record):
+            made.setdefault("notes", []).append(page_read.MACHINE_NOTE.format(name=name))
 
 
 def _email_hits(ctx: Ctx, matter: str, records: list[str]) -> dict[str, Any]:
@@ -260,6 +277,7 @@ def read(ctx: Ctx, kind: str, index: str, answer: str | None = None) -> Outcome:
                         matter=str(given["matter"]))  # fmt: skip
     made = order.build(req, got_read[0], facts)
     made.update(texts["counts"], email_hits=len(hits["hits"]), emails_unread=hits["unread"])
+    _machine_read(made, texts["pages_read"], list(planned["records"]["other"]))
     made["reply_lines"] = order.reply_lines(made)
     common.keep_json(ctx, "order.json", made)
     ctx.save(made)

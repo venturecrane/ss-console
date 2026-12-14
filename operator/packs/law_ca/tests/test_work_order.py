@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.work_order import job
+from packs.law_ca.work_order import job, page_read, papers
 from records_contract import order
 from workrunner.core import declaration
 from workrunner_adapters import doc_pages, order_rehearsal, rehearse_job
@@ -174,7 +174,7 @@ def test_a_correct_answer_is_the_order_scored_against_the_hand_finished_sets(tmp
     assert line["ending"] == {"state": "finished", "help": None} and line["sent_back"] == 0
     # A v4 order carries the read; its lines are the one decision (documents/sets_decided.py), made on the dry
     # order too: one set for each of the three parties. Design D's counts are reported, each 0 here.
-    counted = dict.fromkeys((c for c in order_rehearsal.COUNTED if c != "unread_pages"), 0)
+    counted = dict.fromkeys(order_rehearsal.COUNTED, 0)
     assert line["order"] == {"ending": "planned", "lines": 3, "parties": 3, "excluded": [], "opened": 1,
                              "reply_lines": 1, **counted}  # fmt: skip
     assert line["score"] == {"key_parties": 3, "order_parties": 3, "matched": 3, "missing_positions": [], "extra": 0,
@@ -416,3 +416,53 @@ def test_a_v3_scope_quote_naming_no_set_is_a_general_ask_never_a_claim_per_set(q
                              "not_for": None, "not_for_quote": None}]  # fmt: skip
     unnamed = {**with_form, "form_interrogatories": {**with_form["form_interrogatories"], "for_quote": "too"}}
     assert order.read_of(job._answer(unnamed, "v3"))["sets"] == []  # type: ignore[index]
+
+
+# -- design D (a): a scanned page read by machine, before anything is kept (page_read.py) ------------------------
+
+
+class _KeepCtx:
+    """The runner as ``_opened`` sees it: a doorway serving file texts, and keep."""
+
+    def __init__(self, files: dict[str, Path]) -> None:
+        self.files, self.kept_files = files, {}
+
+    def read(self, target: str, query: dict[str, Any]) -> Any:
+        assert target == "file_text"
+        return {"path": str(self.files[query["file"]]), "no_layer": [1]}
+
+    def keep(self, name: str, data: bytes) -> dict[str, Any]:
+        self.kept_files[name] = data
+        return {"name": name, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+
+
+def test_a_page_read_by_machine_is_in_the_text_kept_and_pinned_and_its_party_asks_for_its_spelling(
+    tmp_path, monkeypatch
+):
+    """FALSIFIER: read the scan after the texts are kept and the read sees a blank caption while the order pins
+    a sha256 of text it never had. A party read only from that page, matching no record, gets the note."""
+    scan = tmp_path / "scan.txt"
+    scan.write_text("\f2. Defendant ROE EXAMPLE HAULING, INC. owned the truck.")  # page 1 blank: a scan
+    reading = "PAT EXAMPLE, Plaintiff, v. ROE EXAMPLE HAULING, INC., Defendant."
+
+    def fake_read(ctx: Any, matter: str, opened: Any, classes: dict[str, str]) -> Any:
+        page_read._merge(opened, "c", 1, reading)  # what the paid run's reading does to the page
+        return page_read.PageReads(read={"c": [1]}, cost_micros=50_000)
+
+    monkeypatch.setattr(page_read, "read", fake_read)
+    ctx = _KeepCtx({"c": scan})
+    chose = papers.chosen([{"id": "c", "name": "Complaint.pdf"}], [])
+    texts, _reads = job._opened(ctx, "m-1", chose, [], [{"id": "c", "name": "Complaint.pdf"}])  # type: ignore[arg-type]
+    assert reading in ctx.kept_files["file-1.txt"].decode()  # the read is given the reading
+    assert texts["sha256"]["c"] == hashlib.sha256("\f".join(texts["pages"]["c"]).encode()).hexdigest()
+    summary = {"machine_pages": 1, "unread_pages": 0, "cost_micros": 50_000, "skipped": None}
+    assert {k: texts["counts"][k] for k in summary} == summary
+    made = {"parties": [{"name_as_printed": "ROE EXAMPLE HAULING, INC.", "source": {"file_id": "c", "page": 1}},
+                        {"name_as_printed": "ALPHA EXAMPLE CORP", "source": {"file_id": "c", "page": 2}}]}  # fmt: skip
+    job._machine_read(made, texts["pages_read"], [])
+    assert [p["source"]["machine"] for p in made["parties"]] == [True, False]
+    assert made["notes"] == ["ROE EXAMPLE HAULING, INC.: name read from a scanned page; confirm the spelling."]
+    # A machine-read name that matches a party record needs no note.
+    known = {"parties": [{"name_as_printed": "ROE EXAMPLE HAULING, INC.", "source": {"file_id": "c", "page": 1}}]}
+    job._machine_read(known, texts["pages_read"], ["Roe Example Hauling Inc"])
+    assert known["parties"][0]["source"]["machine"] is True and "notes" not in known
