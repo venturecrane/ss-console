@@ -143,12 +143,13 @@ def upright(data: bytes) -> bytes:
     to 0, so every rectangle read from it is in one space: the media box's,
     from its top-left corner, unrotated. The court's own blank is already so;
     a firm's copy may carry a crop box or a rotation (Acrobat sets both), and
-    the same mark then reads at other coordinates (2026-12-14)."""
+    the same mark then reads at other coordinates (2026-12-14). Deterministic:
+    the file's /ID is kept."""
     with open_pdf(data) as doc:
         for page in doc:
             page.set_rotation(0)
             page.set_cropbox(page.mediabox)
-        return bytes(doc.tobytes())
+        return bytes(doc.tobytes(no_new_id=True))  # the same copy gives the same blank, every run
 
 
 def printed_band_lines(data: bytes) -> list[list[list[float]]]:
