@@ -248,21 +248,25 @@ describe('ops-task-nudge', () => {
     expect(readFileSync(join(home, 'curl.log'), 'utf8')).toBe(curl)
   })
 
-  it('never types into a session on a plan account, or one whose account it cannot read: stalled once', () => {
-    const live = `pid=${process.pid}\npane=%13\n`
-    const unreadable = [live, `${live}account=\n`, 'account=client-key\n', '']
-    for (const shim of [`${live}account=B\nsid=x\n`, `${live}account=login\n`, ...unreadable]) {
-      const home = workspace([{ pid: 4242, win: 3, idleMin: 12, shim }])
-      expect(run(home), shim).toMatch(
-        /task session stalled: ops-ashton-price-4242 .* after 0 nudges \(on a plan account, or its account could not be read/
-      )
-      expect(run(home), shim).toBe('')
-      expect(typed(home, 3), shim).toBe('')
-      expect(existsSync(join(home, 'keys-3')), shim).toBe(false)
-      const stalls = readFileSync(join(home, 'state', 'task-stalls'), 'utf8')
-      expect(stalls.trim().split('\n'), shim).toHaveLength(1)
-      expect(readFileSync(join(home, 'curl.log'), 'utf8').match(/\/fail/g), shim).toHaveLength(1)
-    }
+  const live = `pid=${process.pid}\npane=%13\n`
+  it.each([
+    ['a plan account', `${live}account=B\nsid=x\n`],
+    ['the stored login', `${live}account=login\n`],
+    ['no account line', live],
+    ['an empty account', `${live}account=\n`],
+    ['no pid', 'account=client-key\n'],
+    ['an empty file', ''],
+  ])('never types into a session whose pane file names %s: stalled, once', (_, shim) => {
+    const home = workspace([{ pid: 4242, win: 3, idleMin: 12, shim }])
+    expect(run(home)).toMatch(
+      /task session stalled: ops-ashton-price-4242 .* after 0 nudges \(on a plan account, or its account could not be read/
+    )
+    expect(run(home)).toBe('')
+    expect(typed(home, 3)).toBe('')
+    expect(existsSync(join(home, 'keys-3'))).toBe(false)
+    const stalls = readFileSync(join(home, 'state', 'task-stalls'), 'utf8')
+    expect(stalls.trim().split('\n')).toHaveLength(1)
+    expect(readFileSync(join(home, 'curl.log'), 'utf8').match(/\/fail/g)).toHaveLength(1)
   })
 
   it('a plan session still working, or at its usage limit, is not stalled', () => {
