@@ -14,11 +14,29 @@ jobs runner load this file by its path (bin/lib/seat_bound.py), and a shell runs
     seat_command(argv, wait)     -> the command line for ``-C``, from an empty environment, bounded
     bounded(command, wait)       -> an already-built command line, bounded (no environment change)
     probe_env(wait)              -> ``{"SMD_SEAT_TIMEOUT": "--kill-after=K B"}`` for seat-probe.sh
-    raise_if_timed_out(done, w)  -> a command the Machine stopped ends as a local timeout did
+    raise_if_timed_out(done, w)  -> a command the Machine stopped ends as a local timeout did; one the
+                                    release drain refused raises ``SeatDraining``
+
+A CLIENT WORKSPACE'S CALLS ARE MARKED AND DRAINED (2026-12-14). Every release restarts the seat, and a workspace
+call in flight at that moment was cut off: one scheduled slot failed three times that day (09:20, 10:21, 12:04
+MST) and a revision job was mid-read at the 12:04 restart. The release cannot see the workspace (its tokens reach
+seat apps only, ADR 0054), so the workspace's work shows itself on the seat. A call made with a ``mark``
+(``seat_calls.RealSeat`` passes ``WORKSPACE_MARK``; a child it starts inherits it through ``CALL_ENV``) runs on
+the seat under ``GUARD``, a ``/bin/sh`` whose own argument ``<CALL_TAG>:<mark>:<seconds>`` stays in the process
+table for as long as the call runs. The release's busy probe (bin/lib/fleet/remote_busy_probe.py
+``workspace_calls``) reads that as a call in flight, and the release waits for it, at most the call's own bound
+(the seat's ``timeout`` ends it by then). The guard first reads the release's quiesce marker (the one the seat's
+own lanes honour): while it stands, the call is refused before anything runs (``DRAINING_RC``, ``DRAINING``), so
+no new seat work starts between the release's idle verdict and its restart; the workspace waits the release out
+(``seat_calls.RealSeat``). The process is in the table before it reads the marker, and the release writes the
+marker before it probes, so of the two, one always sees the other.
 """
 
 from __future__ import annotations
 
+import base64
+import os
+import re
 import shlex
 import subprocess
 import sys
@@ -36,6 +54,51 @@ KILLED = 137
 #: The variable seat-probe.sh reads: the words after ``timeout`` (it applies them, it never works them out).
 PROBE_ENV = "SMD_SEAT_TIMEOUT"
 
+#: The environment variable that carries a workspace call's mark into a child process (one the caller starts,
+#: such as the litigation lane's jobs runner), and the mark a client workspace's calls carry.
+CALL_ENV = "SMD_SEAT_CALL_MARK"
+WORKSPACE_MARK = "workspace"
+MARK_RE = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
+#: The first word of the guard's own argument, which the release's busy probe looks for (remote_busy_probe.py).
+CALL_TAG = "smd-workspace-call"
+#: What the guard prints, and its exit, when the release's drain refused the call before it ran.
+DRAINING = "@@SMD-SEAT-DRAINING@@"
+DRAINING_RC = 75
+#: The variables seat-probe.sh reads for a marked call: the guard's argument and the guard itself (base64), which
+#: it puts in front of ``timeout`` (it applies them, it never works them out).
+PROBE_CALL_ENV = "SMD_SEAT_CALL"
+PROBE_GUARD_ENV = "SMD_SEAT_GUARD_B64"
+#: The guard, POSIX sh on the seat, as root (``fly ssh``) or as the agent user (seat-probe.sh): the release's
+#: marker (the run dir's ``quiesce``, or the run dir's name before ADR 0103 R2) with an ``until`` still ahead
+#: refuses the call; otherwise the call runs as this shell's child, so the shell, and its argument, last as long
+#: as the call does. Never ``exec``: the argument is what the release sees.
+GUARD = (
+    'm=/run/smd-jobs/quiesce; [ -e "$m" ] || m=/run/smd-medchron/quiesce; '
+    'u=$(sed -n \'s/.*"until": *\\([0-9][0-9]*\\).*/\\1/p\' "$m" 2>/dev/null | head -n 1); '
+    f'if [ -n "$u" ] && [ "$u" -gt "$(date +%s)" ]; then echo {DRAINING}; exit {DRAINING_RC}; fi; '
+    '"$@"'
+)
+
+
+class SeatDraining(ConnectionRefusedError):
+    """A release is about to restart the seat and refused the call before it ran: nothing of it happened there,
+    so any call, a write too, is safe to ask again once the release is over."""
+
+
+def call_mark(mark: str | None = None) -> str | None:
+    """The call's mark: the one given, else a parent's (``CALL_ENV``), else None (an unmarked call). A mark
+    that is not a short lowercase word is no mark: it is never put on a command line."""
+    got = mark if mark is not None else os.environ.get(CALL_ENV)
+    return got if got and MARK_RE.match(got) else None
+
+
+def guard_words(mark: str, wait_s: float) -> list[str]:
+    """The words before ``timeout`` for a marked call: the guard and its argument, which names the mark and the
+    most the call can run on the seat (its bound and its kill grace), so the release never waits past it."""
+    words = timeout_words(wait_s)
+    most = int(words[2]) + int(words[1].split("=", 1)[1])
+    return ["/bin/sh", "-c", GUARD, f"{CALL_TAG}:{mark}:{most}"]
+
 
 def timeout_words(wait_s: float) -> list[str]:
     """The ``timeout`` words for a caller that waits ``wait_s`` seconds: the command stopped and, if it has to
@@ -48,10 +111,12 @@ def timeout_words(wait_s: float) -> list[str]:
     return ["timeout", f"--kill-after={kill}", str(bound)]
 
 
-def seat_command(argv: list[str], wait_s: float) -> str:
+def seat_command(argv: list[str], wait_s: float, mark: str | None = None) -> str:
     """One root command line for ``fly ssh console -C``: from an empty environment, as the hand-work
-    runbooks run it, under the Machine's own bound."""
-    return "env -i PATH=/usr/bin:/bin " + shlex.join([*timeout_words(wait_s), *argv])
+    runbooks run it, under the Machine's own bound; a marked call (``call_mark``) under the release guard."""
+    got = call_mark(mark)
+    guard = guard_words(got, wait_s) if got else []
+    return "env -i PATH=/usr/bin:/bin " + shlex.join([*guard, *timeout_words(wait_s), *argv])
 
 
 def bounded(command: str, wait_s: float) -> str:
@@ -59,15 +124,33 @@ def bounded(command: str, wait_s: float) -> str:
     return f"{shlex.join(timeout_words(wait_s))} {command}"
 
 
-def probe_env(wait_s: float) -> dict[str, str]:
-    """What a caller of seat-probe.sh adds to the probe's environment so the probe bounds its command."""
-    return {PROBE_ENV: " ".join(timeout_words(wait_s)[1:])}
+def probe_env(wait_s: float, mark: str | None = None) -> dict[str, str]:
+    """What a caller of seat-probe.sh adds to the probe's environment so the probe bounds its command, and,
+    for a marked call (``call_mark``), runs it under the release guard."""
+    env = {PROBE_ENV: " ".join(timeout_words(wait_s)[1:])}
+    got = call_mark(mark)
+    if got:
+        env[PROBE_CALL_ENV] = guard_words(got, wait_s)[3]
+        env[PROBE_GUARD_ENV] = base64.b64encode(GUARD.encode()).decode()
+    return env
+
+
+def drained(done: subprocess.CompletedProcess[Any]) -> bool:
+    """Whether the release guard refused the call before it ran: its exit and its line, both."""
+    if done.returncode != DRAINING_RC:
+        return False
+    out = done.stdout
+    if isinstance(out, bytes):
+        return DRAINING.encode() in out
+    return isinstance(out, str) and DRAINING in out
 
 
 def raise_if_timed_out(done: subprocess.CompletedProcess[Any], wait_s: float) -> None:
     """A command the Machine stopped at its bound (124), or killed when it ignored the stop (137), raises
     ``TimeoutExpired``, exactly as the local wait did before (a read is asked again on it), never read as an
-    answer or as an unreachable seat."""
+    answer or as an unreachable seat. One the release guard refused before it ran raises ``SeatDraining``."""
+    if drained(done):
+        raise SeatDraining("a release is restarting the seat")
     if done.returncode in (TIMED_OUT, KILLED):
         raise subprocess.TimeoutExpired("bounded command", wait_s)
 
@@ -82,6 +165,16 @@ def main(argv: list[str]) -> int:
 
 
 __all__ = [
+    "CALL_ENV",
+    "CALL_TAG",
+    "DRAINING",
+    "DRAINING_RC",
+    "GUARD",
+    "WORKSPACE_MARK",
+    "SeatDraining",
+    "call_mark",
+    "drained",
+    "guard_words",
     "KILL_AFTER_S",
     "MARGIN_S",
     "PROBE_ENV",

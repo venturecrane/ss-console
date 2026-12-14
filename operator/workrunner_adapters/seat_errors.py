@@ -22,14 +22,26 @@ def _rule() -> Any:
     return seat_bound
 
 
-def seat_command(argv: list[str], wait_s: float) -> str:
-    """One root command line for ``fly ssh console -C``, bounded on the Machine (``seat_bound``)."""
-    return str(_rule().seat_command(argv, wait_s))
+def seat_command(argv: list[str], wait_s: float, mark: str | None = None) -> str:
+    """One root command line for ``fly ssh console -C``, bounded on the Machine, and with ``mark`` (a client
+    workspace's call) under the release guard (``seat_bound``)."""
+    return str(_rule().seat_command(argv, wait_s, mark))
 
 
-def probe_env(wait_s: float) -> dict[str, str]:
+def probe_env(wait_s: float, mark: str | None = None) -> dict[str, str]:
     """What a caller of seat-probe.sh adds to the probe's environment (``seat_bound``)."""
-    return {str(k): str(v) for k, v in _rule().probe_env(wait_s).items()}
+    return {str(k): str(v) for k, v in _rule().probe_env(wait_s, mark).items()}
+
+
+def workspace_mark() -> str:
+    """The mark a client workspace's seat calls carry (``seat_bound.WORKSPACE_MARK``)."""
+    return str(_rule().WORKSPACE_MARK)
+
+
+def draining(exc: BaseException) -> bool:
+    """A call the release guard refused before it ran (``seat_bound.SeatDraining``, matched by name: that module
+    is the jobs runner's): a release is about to restart the seat, and nothing of the call happened there."""
+    return any(c.__name__ == "SeatDraining" for c in type(exc).__mro__)
 
 
 def raise_if_timed_out(done: subprocess.CompletedProcess[Any], wait_s: float) -> None:
@@ -63,7 +75,7 @@ def reached_nothing(exc: BaseException) -> bool:
 #: seat out of reach (sitting_end ``read_ending``, sitting ``not_written``), never as the seat or the data saying
 #: no, and never a timeout, which may have run there.
 UNREACHABLE = frozenset(
-    {"seat_unreachable", "seat_error", "connection_error", "broken_pipe_error"}
+    {"seat_unreachable", "seat_error", "seat_draining", "connection_error", "broken_pipe_error"}
     | {f"connection_{how}_error" for how in ("refused", "reset", "aborted")}
 )
 

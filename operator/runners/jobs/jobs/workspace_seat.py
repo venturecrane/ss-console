@@ -114,7 +114,7 @@ class WorkspaceSeat(SshSeat):
             capture_output=True,
             text=True,
             timeout=TIMEOUT_S,
-            env={**os.environ, "SMD_ACTOR": ACTOR, **seat_bound.probe_env(TIMEOUT_S)},
+            env={**os.environ, "SMD_ACTOR": ACTOR, **seat_bound.probe_env(TIMEOUT_S, self.mark)},
             check=False,
         )
         seat_bound.raise_if_timed_out(done, TIMEOUT_S)
@@ -126,7 +126,8 @@ class WorkspaceSeat(SshSeat):
     def _place(self, path: str, data: bytes) -> None:
         """The bytes at ``path`` in the seat's /tmp, the hermes user's, 0600 (root over ``fly ssh``)."""
         script = f"umask 077; cat > {shlex.quote(path)}; chown hermes {shlex.quote(path)}"
-        command = seat_bound.seat_command(["sh", "-c", script], TIMEOUT_S)  # stopped on the seat before we stop waiting
+        # Stopped on the seat before we stop waiting.
+        command = seat_bound.seat_command(["sh", "-c", script], TIMEOUT_S, self.mark)
         done = subprocess.run(  # noqa: S603 - argv is fly and a fixed, quoted command line; no shell here
             ["fly", "ssh", "console", "-a", APP_PREFIX + self.customer_slug, "--pty=false", "-C", command],
             input=data,

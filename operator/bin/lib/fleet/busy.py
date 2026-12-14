@@ -28,6 +28,14 @@ BUSY means any of:
     daemon does not run, left on the volume, and says nothing about now;
   * a managed cron (``op-managed:``) fires within the window, or fired within
     the last few minutes (its turn may still be running in the gateway);
+  * a client workspace's seat call is in flight (2026-12-14: a scheduled slot failed three times in one day,
+    at 09:20, 10:21 and 12:04 MST, and a revision job was mid-read at the 12:04 restart). The workspace is
+    another app this run holds no token for (ADR 0054), so its calls show themselves on the seat: each runs
+    under the release guard's shell, whose argument names the most the call can run (jobs/seat_bound.py).
+    The guard refuses a new call while the quiesce marker stands, so only calls already running hold the
+    release, and each for at most its own bound: one older than that (plus WORKSPACE_CALL_SLACK_S), or than
+    WORKSPACE_CALL_MAX_S whatever it claims, is not waited on. It is said as a note, and the seat's outcome
+    names it (take_pause_note), so a call the seat's ``timeout`` failed to stop never holds releases;
   * a store the probe needed could not be read (cannot evaluate is not idle).
 
 IDLE without a probe: the app has no Machine yet (a successful listing with zero
@@ -87,6 +95,11 @@ GATEWAY_QUIET_S = 1800.0
 # is working renews its lease): the gate stops waiting on it.
 GATEWAY_STARTING_MAX_S = 1800.0
 QUIESCE_TTL_S = 1800.0
+# A workspace call is waited on for its own bound (the seat's ``timeout`` and kill grace, which it names) and
+# this much more; never past WORKSPACE_CALL_MAX_S, the longest bound any workspace call takes (an hour, the
+# litigation store's stream) and its slack, whatever a call claims.
+WORKSPACE_CALL_SLACK_S = 60.0
+WORKSPACE_CALL_MAX_S = 3600.0 + WORKSPACE_CALL_SLACK_S
 POLL_S = 30.0
 # A wait can run for an hour of ssh calls; one of them losing its connection to
 # Fly's API says nothing about the seat (captain-mark, 2026-10-26: one
@@ -116,6 +129,8 @@ class Verdict:
     facts: dict[str, Any] = field(default_factory=dict)
     # What the probe saw that is NOT work (a stale job-child pidfile): said, never busy.
     notes: list[str] = field(default_factory=list)
+    # A workspace call past its own bound: also in notes, and named in the seat's outcome (take_pause_note).
+    overdue: list[str] = field(default_factory=list)
 
 
 def _lane_reasons(lane: dict[str, Any], stale_after: float) -> list[str]:
@@ -218,6 +233,29 @@ def _gateway_reasons(facts: dict[str, Any]) -> list[str]:
     return reasons
 
 
+def _workspace_calls(facts: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """(busy reasons, notes) for the client workspace's seat calls in flight: each within its own bound holds
+    the release; one past it, or with no age or bound read, is named and not waited on."""
+    reasons, notes = [], []
+    for call in facts.get("workspace_calls") or []:
+        age, most = call.get("age_s"), call.get("most_s")
+        what = f"client workspace seat call (pid {call.get('pid')})"
+        if not isinstance(age, (int, float)):
+            reasons.append(f"{what} in flight, its age unread")  # cannot evaluate is not idle
+            continue
+        cap = WORKSPACE_CALL_MAX_S
+        if isinstance(most, (int, float)) and most > 0:
+            cap = min(cap, float(most) + WORKSPACE_CALL_SLACK_S)
+        if float(age) <= cap:
+            reasons.append(f"{what} in flight for {float(age):.0f}s; the release waits for it to end")
+        else:
+            notes.append(
+                f"{what} has run {float(age):.0f}s, past its {cap:.0f}s bound; the release goes ahead without it "
+                "(the seat's timeout did not stop it)"
+            )
+    return reasons, notes
+
+
 def _turn_reasons(facts: dict[str, Any]) -> list[str]:
     reasons = []
     for turn in facts.get("turns") or []:
@@ -243,23 +281,27 @@ def decide(
         reasons.extend(_cron_reasons(cron, ahead, behind))
     reasons += _gateway_reasons(facts) + _starting_reasons(facts) + _turn_reasons(facts)
     reasons += drain.paused_reasons(facts, target)
+    calls, overdue = _workspace_calls(facts)
+    reasons += calls
     for err in facts.get("errors") or []:
         reasons.append(f"cannot evaluate: {err}")
-    return Verdict(bool(reasons), reasons, facts, _stale_notes(facts))
+    return Verdict(bool(reasons), reasons, facts, _stale_notes(facts) + overdue, overdue)
 
 
 def decide_rollback(facts: dict[str, Any]) -> Verdict:
     """Busy for a ROLLBACK: only work a restart would really cut off.
 
-    A live job child, a gateway turn in flight, a DELIVER turn still sending.
+    A live job child, a gateway turn in flight, a DELIVER turn still sending, a client workspace's seat call
+    in flight (within its bound).
     Everything else ``decide`` counts (a gateway still starting, a stale lane
     heartbeat, a store it could not read, a cron window) is what a broken
     release looks like from outside: a crash-looping gateway is "starting" with
     a new pid every time. Waiting on those would leave the seat on the broken
     image for the whole idle wait and then not roll it back at all.
     """
-    reasons = _child_reasons(facts) + _gateway_reasons(facts) + _turn_reasons(facts)
-    return Verdict(bool(reasons), reasons, facts, _stale_notes(facts))
+    calls, overdue = _workspace_calls(facts)
+    reasons = _child_reasons(facts) + _gateway_reasons(facts) + _turn_reasons(facts) + calls
+    return Verdict(bool(reasons), reasons, facts, _stale_notes(facts) + overdue, overdue)
 
 
 def parse_probe(stdout: str) -> dict[str, Any]:
@@ -314,12 +356,20 @@ class BusyGate:
         self._drain_at: dict[str, float] = {}
         # Per seat, until taken: the line saying a job paused for this release (take_pause_note).
         self._pause_note: dict[str, str] = {}
+        # Per seat, until taken: the workspace calls past their bound the release did not wait on.
+        self._overdue: dict[str, str] = {}
 
     def take_pause_note(self, seat: str) -> str:
         """ "" or one line naming each job that paused for this release: its lane, its job id
-        and the seconds from the pause request to the idle read. The release puts it in the
+        and the seconds from the pause request to the idle read, and each client workspace seat
+        call the release went ahead without (past its own bound). The release puts it in the
         seat's outcome, so the tick summary and `fleet status` show every pause and resume."""
-        return self._pause_note.pop(seat, "")
+        return "; ".join(x for x in (self._pause_note.pop(seat, ""), self._overdue.pop(seat, "")) if x)
+
+    def _note_overdue(self, seat: str, verdict: Verdict, log: Callable[[str], None]) -> None:
+        if verdict.overdue:
+            self._overdue[seat] = "; ".join(verdict.overdue)
+            log(f"{seat}: WARNING {self._overdue[seat]}")
 
     def _note_pause(self, seat: str, verdict: Verdict, log: Callable[[str], None]) -> None:
         asked = self._drain.get(seat)
@@ -493,6 +543,7 @@ class BusyGate:
         for note in verdict.notes:
             log(f"{seat}: note: {note}")
         if not verdict.busy:
+            self._note_overdue(seat, verdict, log)
             return verdict
         log(f"{seat}: busy ({'; '.join(verdict.reasons)}); quiesced, waiting up to {max_wait:.0f}s")
         deadline = self.clock() + max_wait
@@ -504,6 +555,7 @@ class BusyGate:
                 log(f"{seat}: idle")
                 if drains:
                     self._note_pause(seat, verdict, log)
+                self._note_overdue(seat, verdict, log)
                 return verdict
         # What the gate can know: it asked, and the probe never showed the job paused.
         # A seat declines (its lane code changes, its jobs bundle cannot pause yet)

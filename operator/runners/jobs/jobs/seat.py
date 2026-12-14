@@ -300,6 +300,8 @@ class SshSeat:
         if not self.probe or not Path(self.probe).is_file():
             raise SeatError(f"{SEAT_PROBE_ENV} must name operator/bin/seat-probe.sh for the ssh seat backend")
         self.timeout = timeout
+        #: A client workspace's mark (seat_bound ``call_mark``; None: the parent's, through its environment).
+        self.mark: str | None = None
 
     def _call(self, *argv: str) -> dict[str, Any]:
         b64 = base64.b64encode(_SEAT_SCRIPT.encode()).decode()
@@ -310,7 +312,8 @@ class SshSeat:
             capture_output=True,
             text=True,
             timeout=self.timeout,
-            env={**os.environ, **seat_bound.probe_env(self.timeout)},  # the seat stops it before we stop waiting
+            # The seat stops it before we stop waiting; a workspace's call carries its mark.
+            env={**os.environ, **seat_bound.probe_env(self.timeout, self.mark)},
             check=False,
         )
         seat_bound.raise_if_timed_out(proc, self.timeout)

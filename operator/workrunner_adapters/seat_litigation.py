@@ -99,7 +99,8 @@ class LitigationOps(TakeOps):
         """The lane's store of paid text, as one gzipped tar, written to ``dest`` here (read only on the seat).
         Streamed to the file, never held in memory: the store can run to hundreds of megabytes."""
         argv = take_argv(self.layout, LITIGATION, "textcache", job, *(["--dry"] if dry else []))
-        command = seat_command(argv, TEXTCACHE_TIMEOUT_S)  # its own bound: the store can take long to stream
+        # Its own bound: the store can take long to stream.
+        command = seat_command(argv, TEXTCACHE_TIMEOUT_S, self.mark)  # type: ignore[attr-defined]
         with open(dest, "wb") as out:
             done = subprocess.run(  # noqa: S603 - argv is fly and a fixed, quoted command line; no shell here
                 ["fly", "ssh", "console", "-a", self.app, "--pty=false", "-C", command],  # type: ignore[attr-defined]
