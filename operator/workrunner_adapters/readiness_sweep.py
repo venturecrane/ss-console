@@ -114,6 +114,7 @@ NOT_REPLAYABLE = (
     "no_runner_entry:",
     "revise_base_changed_since_submit",
     "revise_base_swept",
+    "revise_delivered_file_missing",
 )
 #: A replay that reached filing with any step answered by fallback: its own state, never ``reached_filing``.
 WITH_FALLBACKS = "reached_filing_with_fallbacks"

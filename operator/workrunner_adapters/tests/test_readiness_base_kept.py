@@ -82,6 +82,10 @@ def test_a_file_gone_from_the_matter_is_laid_out_from_its_kept_copy(tmp_path: Pa
 def test_a_file_gone_with_no_copy_stays_the_seats_answer(tmp_path: Path) -> None:
     got, _ = pull(tmp_path, Matter(block((ONE, SET_ONE)), frozenset({ONE})), Where([], [], None), {ONE: "One.docx"})
     assert got == {"ok": False, "error": readiness_asof.MISSING}
+    code = "revise_" + readiness_asof.MISSING  # seat_revise ``lay_out_delivered``: revise_<error>
+    assert code.startswith(readiness_sweep.NOT_REPLAYABLE)  # the replay's inputs, never the job's own stop
+    assert readiness_pick.input_failure({"outcome": "not_replayable", "code": code}) == code
+    assert readiness_sweep.outcome({"ending": code}, tmp_path) == {"outcome": "not_replayable", "code": code}
 
 
 def test_a_hand_filed_copy_under_another_name_in_a_case_folder_is_found_by_its_sha(tmp_path: Path) -> None:
