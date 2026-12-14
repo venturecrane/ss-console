@@ -76,11 +76,11 @@ class Units(Protocol):
 
     def items(self) -> list[Any]: ...
 
-    def sections_named(self, words: Any) -> list[Any]: ...
+    def sections_named(self, words: Any, /) -> list[Any]: ...
 
-    def quoted(self, text: str) -> list[Any]: ...
+    def quoted(self, text: str, /) -> list[Any]: ...
 
-    def caption(self, field: str) -> Any: ...
+    def caption(self, field: str, /) -> Any: ...
 
 
 class Unpinned(Exception):
@@ -407,10 +407,11 @@ def _every_targets(text: str, request: str, docs: dict[str, Units]) -> list[Targ
 _CORRECTION = re.compile(
     r"(?i)\b(?:(?:correct|fix|change|revise|update|amend|edit|reword|conform)(?:s|ed|ing)?|corrections?)\b"
 )
-#: A request about how the document looks: its line spacing, its underlining, its formatting. A revision
-#: changes words in the firm's own formatting and proves the formatting did not move (prove.py), so code
-#: cannot make it: such a request is held before any paid run, never pinned as a change of words and never
-#: dropped beside one (2026-12-09: an attorney returned responses not double spaced and not underlined).
+#: A request about how the document looks: its line spacing, its underlining, its formatting. One that asks
+#: for formatting and nothing else gets each document it is about written again by code in the firm's own
+#: formatting (formatting.py; 2026-12-13: two of the firm's seven workspace revisions were formatting alone, both
+#: held for SMD when this refused them). One that also names a part to change, or quotes words, is still held
+#: for SMD before any paid run, never pinned as a change of words beside formatting nor formatting beside one.
 _FORMATTING = re.compile(
     r"(?i)\b(?:formatting|re-?format\w*|(?:double|single)[- ]?spac\w*|line\s+spacing|underlin\w*)\b"
 )
@@ -607,12 +608,17 @@ def read(text: str, request: str, docs: dict[str, Units]) -> list[Target]:
     return list(dict.fromkeys(out))
 
 
+FORMATTING_REFUSED = "the request asks for a change of formatting, which a revision does not make"
+
+
 def pin(request: str, docs: dict[str, Units]) -> list[Target]:
     """The targets the request names, or Unpinned. Code reads them before any paid work."""
     if not docs:
         raise Unpinned(NOT_PINNED, "no delivered document to revise")
     if _FORMATTING.search(request):
-        raise Unpinned(NOT_PINNED, "the request asks for a change of formatting, which a revision does not make")
+        # A request about formatting is read by two reads before this (format_reads.py, flow.py ``draft``): one
+        # that reaches here is not formatting alone, and is held as it always was.
+        raise Unpinned(NOT_PINNED, FORMATTING_REFUSED)
     got = read(request, request, docs)
     if not got:
         raise Unpinned(NOT_PINNED, "the request names no item, section, quoted words, caption field or append")

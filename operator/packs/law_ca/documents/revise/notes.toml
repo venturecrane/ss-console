@@ -1,0 +1,18 @@
+# What the note beside a formatting revision says it applied as the attorney asked (revise/formatting.py
+# NOTE_CODES): one fixed sentence a code, shared by every document kind (documents/job.py ``notes_of``).
+# Source: the firm's own revision requests asked a line spacing or underlining on a named part (2026-12-14);
+# each sentence says only what code applied as asked (a specific ask changes nothing else; 2026-12-14). Plain
+# words, never a code name, no em dashes.
+
+
+[notes.format_as_asked_caption_spacing]
+text = "The caption's line spacing is as you asked."
+
+[notes.format_as_asked_caption_underline]
+text = "The caption's underlining is as you asked."
+
+[notes.format_as_asked_document_spacing]
+text = "The line spacing is as you asked."
+
+[notes.format_as_asked_document_underline]
+text = "The underlining is as you asked."

@@ -69,6 +69,12 @@ text = "After its revisions a document still shows one of our own internal ids (
 [stops.revise_not_pinned]
 text = "The revision request does not name, in words code can read, which part of the delivered document to change (an item number, a section heading, quoted words, the caption or an item added at the end), so nothing was changed or filed."
 
+[stops.revise_format_no_change]
+text = "The revision request asks for formatting, and every delivered document already is as it asks, so nothing was filed."
+
+[stops.revise_format_no_example]
+text = "The revision request asks for formatting, and there is no finished example of the firm's to take it from, so nothing was changed or filed."
+
 [stops.revise_which_document]
 text = "The revision request could mean more than one of the delivered documents, so nothing was changed or filed: say which document or set it is about."
 

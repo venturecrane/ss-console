@@ -75,6 +75,7 @@ from packs.law_ca.documents import (
 from packs.law_ca.documents.voice_note import with_voice
 from packs.law_ca.documents.revise import exhibits as revise_exhibits
 from packs.law_ca.documents.revise import flow as revise_flow
+from packs.law_ca.documents.revise.formatting import NOTE_CODES as _FORMAT_NOTES
 from workrunner.api import MAX_KEPT_BYTES, Ask, CheckVerdict, Ctx, Done, KeptRef, NeedHelp, Outcome, Retry
 
 # One run's time limit. A matter's whole file is read in one run, so it is generous; the cost cap
@@ -182,13 +183,12 @@ class Spec:
 
     @property
     def note_codes(self) -> tuple[str, ...]:
-        """Every code a filed draft's note can carry; each has its sentence in the kind's notes.toml, but a settled
-        format tie's, which every kind shares (notes_of)."""
+        """Every code a filed draft's note can carry; each has its sentence in the kind's notes.toml, but those every
+        kind shares (notes_of): a settled format tie's, and a formatting revision's (revise/formatting.py)."""
         counted = ("count_short",) if self.counted else ()
         forms = (*(forms_step.NOTE_CODES if self.forms else ()), *((planned.ORDER_NOTE,) if self.planned else ()))
-        return tuple(
-            dict.fromkeys((*self.checker_codes, *counted, *self.code_codes, *forms, UNCLASSIFIED, format_tie.NOTE))
-        )
+        shared = (format_tie.NOTE, *_FORMAT_NOTES.values())
+        return tuple(dict.fromkeys((*self.checker_codes, *counted, *self.code_codes, *forms, UNCLASSIFIED, *shared)))
 
 
 def general(kind: briefs.Kind) -> Spec:
@@ -204,11 +204,20 @@ def general(kind: briefs.Kind) -> Spec:
     )
 
 
+#: The sentences every kind shares for a formatting revision's note (revise/notes.toml, formatting.NOTE_CODES).
+SHARED_NOTES = Path(__file__).resolve().parent / "revise" / "notes.toml"
+
+
 def notes_of(kind_dir: Path) -> dict[str, str]:
-    """The kind's sentence for each note code, as the note says it (notes.toml, beside kind.toml), and the one
-    every kind shares: a format tie code settled (format_tie.NOTE)."""
+    """The kind's sentence for each note code, as the note says it (notes.toml, beside kind.toml), and those every
+    kind shares: a format tie code settled (format_tie.NOTE), and what a formatting revision applied as asked."""
     raw = tomllib.loads((kind_dir / "notes.toml").read_text(encoding="utf-8"))
-    return {format_tie.NOTE: format_tie.NOTE_TEXT, **{code: entry["text"] for code, entry in raw["notes"].items()}}
+    shared = tomllib.loads(SHARED_NOTES.read_text(encoding="utf-8"))
+    return {
+        format_tie.NOTE: format_tie.NOTE_TEXT,
+        **{code: entry["text"] for code, entry in shared["notes"].items()},
+        **{code: entry["text"] for code, entry in raw["notes"].items()},
+    }
 
 
 def _revising(ctx: Ctx) -> bool:
