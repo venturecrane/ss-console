@@ -86,7 +86,7 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
-from workrunner_adapters import drafting_levers, firm_answer, form_sets, job_measures, seat_order
+from workrunner_adapters import drafting_levers, firm_answer, form_sets, job_measures, seat_answered, seat_order
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.sitting_end import deferred_ending, marker
 from workrunner_adapters.seat_doorway import SeatDoorway as SeatDoorway
@@ -272,6 +272,9 @@ def run_runner(home: Path, kind: str, job: dict[str, Any], doorway: SeatDoorway,
     lines = seat_order.coverage(st.conn, job_id)
     if lines:  # the order's fixed reply lines, for the delivery record (finish_delivery)
         write_whole(home / COVERAGE, json.dumps(lines))
+    answered = seat_answered.codes_of(st.conn, job_id)
+    if answered:  # a revision code proved needs nothing: answered in fixed words, nothing filed (seat_answered.py)
+        seat_answered.keep(home, answered, job, kind)
     end = ending(st.conn, job_id, first)
     if end.startswith("could_not:"):  # SMD's hand work: the order, as codes, for the task the workspace leaves
         seat_order.hand_work(st.conn, job_id, home, str(job.get("matter_number") or job.get("matter_id") or ""))
@@ -565,6 +568,8 @@ def finish_delivery(seat: SeatCall, home: Path, job_id: str) -> str:
     """The filed documents recorded as the job's delivery, from what this job's home holds: its receipts
     (filed.json) and, for a revision, its delivered folder."""
     receipts = json.loads((home / "filed.json").read_text()) if (home / "filed.json").exists() else {}
+    if not receipts and (home / seat_answered.ANSWERED).exists():
+        return seat_answered.answer(seat, home, job_id)
     kept = home / "inputs" / KEPT
     folder = str(json.loads(kept.read_text()).get("folder_id") or "") if kept.exists() else ""
     covered = json.loads((home / COVERAGE).read_text()) if (home / COVERAGE).exists() else None

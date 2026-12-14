@@ -575,13 +575,18 @@ class RealSeat(
             return {"ok": True, "written": bool(got.get("written"))}
         return {"ok": False, "error": f"measures_exit_{done.returncode}"}
 
-    def op_deliver(self, job: str, record: dict[str, Any], confirm: str | None) -> dict[str, Any]:
+    def op_deliver(self, job: str, record: dict[str, Any], confirm: str | None, notify: bool = True) -> dict[str, Any]:
+        """The job's delivery recorded (dry run, or confirm with its digest). ``notify`` (the default) arms the
+        delivery email; off, the delivery is recorded and nothing is sent (seat_answered.py sends its own line)."""
         path = f"/tmp/workrunner-record-{job}.json"
         with self._placed(path, json.dumps(record).encode()) as placed:
-            return self._deliver(job, path, confirm) if placed else {"ok": False, "error": "record_not_placed"}
+            if not placed:
+                return {"ok": False, "error": "record_not_placed"}
+            return self._deliver(job, path, confirm, notify)
 
-    def _deliver(self, job: str, path: str, confirm: str | None) -> dict[str, Any]:
-        argv = [self.layout["JOBS_PYTHON"], "-m", "jobs.drafting.deliver_by_smd", job, path, "--by", BY, "--notify"]
+    def _deliver(self, job: str, path: str, confirm: str | None, notify: bool = True) -> dict[str, Any]:
+        argv = [self.layout["JOBS_PYTHON"], "-m", "jobs.drafting.deliver_by_smd", job, path, "--by", BY]
+        argv += ["--notify"] if notify else []
         done = self._root(argv + (["--confirm", confirm] if confirm else ["--dry-run"]))
         if done.returncode != 0:
             already = b"already delivered" in done.stderr
