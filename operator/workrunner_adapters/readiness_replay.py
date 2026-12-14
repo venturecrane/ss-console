@@ -247,6 +247,25 @@ def _relay_lane(kind: str) -> str | None:
     return {seat_job.DEMAND: "demand", seat_job.RECORDS: "records"}.get(kind)
 
 
+def relay_record(row: Any, seat: Any) -> tuple[str, dict[str, Any]] | None:
+    """(the lane, the seat's ledger row) a cleaned runner-only home is laid out again through (``relay``): by its
+    request reference, else its matter's number and class. None when its kind has no lane that rebuilds it, or
+    the seat holds no row of it. Reads only, and lays nothing out: the quick pass checks with it first."""
+    from workrunner_adapters import seat_job
+
+    lane = _relay_lane(row.kind)
+    if lane is None or "matter" not in row.inputs:
+        return None
+    klass = next((c for c, k in seat_job.KIND_OF.items() if k == row.kind), "") if lane == "drafting" else ""
+    query = {"request_ref": str(row.inputs.get("request_ref") or ""), "matter_number": str(row.inputs["matter"]),
+             "document_class": klass}  # fmt: skip
+    try:
+        rec = record_of(seat, lanes()[lane], query)
+    except Exception:  # noqa: BLE001 - an unreadable record is no record: the home's own gap is named instead
+        return None
+    return (lane, rec) if rec.get("ok") and rec.get("job_id") else None
+
+
 def relay(
     db: Path, row: Any, out: Path, seat: Any, timeout_s: float, lane_data: Path, fallback: bool = False
 ) -> dict[str, Any] | None:
@@ -256,20 +275,10 @@ def relay(
     sitting, its envelope rebuilt from that row and this state's saved request (readiness_rebuild.py), its own
     pulls read-only through the dry seat, on this runner state's saved answers. None when the kind has no lane
     that rebuilds it or the seat holds no row of it."""
-    from workrunner_adapters import seat_job
-
-    lane = _relay_lane(row.kind)
-    if lane is None:
+    found = relay_record(row, seat)
+    if found is None:
         return None
-    klass = next((c for c, k in seat_job.KIND_OF.items() if k == row.kind), "") if lane == "drafting" else ""
-    query = {"request_ref": str(row.inputs.get("request_ref") or ""), "matter_number": str(row.inputs["matter"]),
-             "document_class": klass}  # fmt: skip
-    try:
-        rec = record_of(seat, lanes()[lane], query)
-    except Exception:  # noqa: BLE001 - an unreadable record is no record: the home's own gap is named instead
-        return None
-    if not rec.get("ok") or not rec.get("job_id"):
-        return None
+    lane, rec = found
     # The request is this runner row's own, never another job's in the same state (review of #4616).
     line = replay(None, str(rec["job_id"]), out, seat, timeout_s=timeout_s, cap_usd=450.0, lane_data=lane_data,
                   dbs=[db], lane=lane, asked=asked_of(row.inputs), fallback=fallback)  # fmt: skip
@@ -359,5 +368,5 @@ def drive_answering(runner: Any, st: Any, job: int, deadline: float, registry: A
     return questions
 
 
-__all__ = ["Asked", "RebuiltEnvelope", "asked_of", "first_frame", "fresh_home", "relay", "replay", "replay_runner",
-           "replay_wall", "saved_request"]  # fmt: skip
+__all__ = ["Asked", "RebuiltEnvelope", "asked_of", "first_frame", "fresh_home", "relay", "relay_record", "replay",
+           "replay_runner", "replay_wall", "saved_request"]  # fmt: skip

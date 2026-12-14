@@ -2,9 +2,11 @@
 
     python -m workrunner_adapters.readiness_sweep --firm <slug> --out <dir> --quick [--parallel 4]
 
-Each switched-on kind (or each of ``--kinds``) replays one request: its newest replayable one (``quick_pick``:
-a request with saved answers first, then the seat's kept envelopes, then a ledger row of a lane whose envelope
-a replay rebuilds), through the same replay, snapshot and gates as the wide run. Each kind runs in a CHILD
+Each switched-on kind (or each of ``--kinds``) gives one TESTED result (readiness_pick.py): its candidates newest
+first, each checked cheaply before any lay-out and skipped when it cannot be laid out, a replay that still ends
+on its inputs followed by the next, and the first replay that reaches the runner is the kind's result, through
+the same replay, snapshot and gates as the wide run; none left, the kind is ``untested`` with each skip reason
+counted. The entry records the job picked, the candidates tried and the skips (``selection``). Each kind runs in a CHILD
 PROCESS of its own (no module state is shared between kinds: a replay's wall and pause are set in its own
 process, readiness_replay ``replay_wall``), at most ``--parallel`` at once, and ``<out>/readiness.json`` is
 rewritten whole as each kind ends, so what has finished is readable while the rest run. A kind whose child
@@ -19,6 +21,7 @@ import multiprocessing
 import os
 import time
 import traceback
+from collections import Counter
 from multiprocessing.connection import wait
 from pathlib import Path
 from typing import Any
@@ -27,32 +30,56 @@ from workrunner_adapters import readiness_gates as gates
 from workrunner_adapters import readiness_sweep as sweep
 from workrunner_adapters.readiness_bound import DEFAULT_TIMEOUT_S, DEFAULT_TOTAL_WALL_S, LIVE, TERM, install_cleanup
 from workrunner_adapters.readiness_bound import say, write_report
-from workrunner_adapters.readiness_finder import SOURCES, Saved
+from workrunner_adapters import readiness_pick as pick
+from workrunner_adapters.readiness_finder import Saved
 from workrunner_adapters.readiness_snapshot import SnapConfig
 
 EMPTY: dict[str, Any] = {"counts": {}, "by_source": {}, "stopped_by_code": {}, "crashed_by": {},
                          "saved_cursor_by_state": {}, "replays": []}  # fmt: skip
 
 
-def replayable(s: Saved) -> bool:
-    """A request a replay can run: anything but a ledger row of a lane whose envelope is never rebuilt."""
-    return s.source != "seat_ledger" or s.lane in sweep.rebuilt_lanes()
-
-
 def quick_pick(requests: list[Saved], kind: str) -> list[Saved]:
-    """A kind's one request for the quick pass: its newest replayable one, saved answers first (SOURCES)."""
-    mine = [s for s in requests if s.kind == kind and replayable(s)]
-    order = {source: n for n, source in enumerate(SOURCES)}
-    mine.sort(key=lambda s: s.job_id, reverse=True)  # ids sort by time: the newest first among equals
-    mine.sort(key=lambda s: (order.get(s.source, len(order)), -s.mtime))
-    return mine[:1]
+    """A kind's candidates for the quick pass, newest first (readiness_pick ``candidates``)."""
+    return pick.candidates(requests, kind)
+
+
+def _try(kind: str, n: int, s: Saved, p: sweep.Prepared, seat: Any, out: Path, timeout_s: float,
+         snaps: SnapConfig | None, fallback: bool) -> dict[str, Any]:  # fmt: skip
+    """One candidate replayed in its own scratch: the kind's sweep of that one request."""
+    where = pick.where_of(out, kind, n)
+    return sweep.sweep_kind(kind, [s], where, seat, timeout_s, p.lane_data, p.deadline, None, snaps, fallback)
 
 
 def quick_kind(kind: str, head: dict[str, Any], picks: list[Saved], p: sweep.Prepared, seat: Any, out: Path,
                timeout_s: float, snaps: SnapConfig | None, fallback: bool = False) -> dict[str, Any]:  # fmt: skip
-    """One kind of the quick pass, in its own process: its replay and its gates, as the wide run's entry."""
-    swept = sweep.sweep_kind(kind, picks, out, seat, timeout_s, p.lane_data, p.deadline, None, snaps, fallback)
-    return sweep.kind_entry(kind, head, swept, p, seat, out)
+    """One kind of the quick pass, in its own process: its first candidate that reaches the runner, replayed, and
+    its gates, as the wide run's entry; with none, ``untested``. ``selection`` says what was tried and skipped."""
+    tried: list[dict[str, Any]] = []
+    skipped: Counter[str] = Counter()
+    for n, s in enumerate(picks, 1):
+        if time.monotonic() >= p.deadline:
+            skipped["not_run:sweep_wall"] += len(picks) - n + 1
+            break
+        gap = pick.rebuildable(s, seat)
+        if gap:
+            skipped[gap] += 1
+            continue
+        swept = _try(kind, n, s, p, seat, out, timeout_s, snaps, fallback)
+        got = (swept["replays"] or [{}])[0]
+        tried.append({"job": s.job_id, "source": s.source, "outcome": got.get("outcome"), "code": got.get("code")})
+        failed = pick.input_failure(got)
+        if failed:
+            skipped[failed] += 1
+            continue
+        selection = {"picked": s.job_id, "candidates": len(picks), "tried": tried, "skipped": dict(skipped)}
+        entry = sweep.kind_entry(kind, head, swept, p, seat, out)
+        return {**entry, "hand_work_included": int(s.hand_work), "selection": selection}
+    selection = {"picked": None, "candidates": len(picks), "tried": tried, "skipped": dict(skipped)}
+    gates_read = sweep.kind_gates(kind, seat, p.common, p.enabled, out)
+    verdict = "untested" if head["load"]["state"] == "loaded" and picks else None
+    if verdict is None:  # nothing to try: the wide run's own verdict (never_requested, refused at load, ...)
+        verdict = sweep.verdict(head["load"], {}, p.report["found"]["seat_ledger"] == "read")
+    return {**head, **EMPTY, "hand_work_included": 0, "verdict": verdict, "gates": gates_read, "selection": selection}
 
 
 def _kind_child(args: tuple[Any, ...], result: Path) -> None:
@@ -113,7 +140,7 @@ def run_quick(w: sweep.Where, seat: Any, out: Path, *, kinds: list[str] | None =
             running[proc.sentinel] = (kind, proc, result, head)
             p.report["kinds"][kind] = {**head, **EMPTY, "verdict": "in_progress"}
             write_report(p.path, p.report)
-            say(f"QUICK {kind} started picks={len(picks)}")
+            say(f"QUICK {kind} started candidates={len(picks)}")
         for sentinel in wait(list(running)) if running else []:
             kind, proc, result, head = running.pop(sentinel)
             proc.join()
@@ -124,4 +151,4 @@ def run_quick(w: sweep.Where, seat: Any, out: Path, *, kinds: list[str] | None =
     return sweep.end_report(p)
 
 
-__all__ = ["quick_kind", "quick_pick", "replayable", "run_quick"]
+__all__ = ["quick_kind", "quick_pick", "run_quick"]
