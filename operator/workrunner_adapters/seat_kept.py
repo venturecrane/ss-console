@@ -185,7 +185,59 @@ except sqlite3.Error:
     text = None
 print("@@SEAT@@" + json.dumps({"ok": True, "text": text} if text else {"ok": False, "error": "no_request"}))
 """
-RECORD_READS = frozenset({"drafting_record", "ledger_row", "ledger_jobs", "revise_parts", "request_text"})
+#: What a set revision's route read when it was submitted (readiness_revise_set.py), read only: the matter's drafting
+#: rows and their delivery proofs written before the revision's submitted audit row, each request's conversation id
+#: from the request index (``thread_ref``), and the seat's lane files. For the replay on the workspace alone.
+SNAPSHOT_SCRIPT = r"""
+import json, os, sqlite3, sys
+q = json.loads(sys.argv[1])
+got = None
+for path in q["paths"]:
+    try:
+        conn = sqlite3.connect("file:" + path + "?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        rev = conn.execute("SELECT rowid, matter_id FROM " + q["table"] + " WHERE id = ?", (q["job"],)).fetchone()
+        if rev is None:
+            continue
+        sub = conn.execute("SELECT min(rowid) FROM audit_log WHERE action_type = ? AND json_extract(metadata,'$.job_id') = ?",
+                           (q["submitted"], q["job"])).fetchone()
+        cut = sub[0] if sub and sub[0] is not None else 1 << 62
+        rows = [dict(r) for r in conn.execute("SELECT * FROM " + q["table"] + " WHERE matter_id = ? AND rowid < ? "
+                                              "ORDER BY rowid", (rev["matter_id"], rev["rowid"]))]
+        proofs = []
+        for r in rows:
+            proofs += [dict(p) for p in conn.execute(
+                "SELECT rowid AS _order, * FROM audit_log WHERE action_type = ? AND json_extract(metadata,'$.job_id') = ? AND rowid < ? "
+                "ORDER BY rowid", (q["proven"], r["id"], cut))]
+    except sqlite3.Error:
+        continue
+    got = {"rows": rows, "proofs": sorted(proofs, key=lambda p: p["_order"])}
+    break
+if got is not None:
+    refs = sorted({str(r.get("request_ref") or "") for r in got["rows"]} | {q["ref"]} - {""})
+    threads = {}
+    try:
+        c = sqlite3.connect("file:" + q["requests"] + "?mode=ro", uri=True, timeout=5.0)
+        for ref in refs:
+            row = c.execute("SELECT thread_ref FROM requests WHERE internet_message_id = ? AND internet_message_id != '' "
+                            "ORDER BY received_at DESC LIMIT 1", (ref,)).fetchone()
+            if row and row[0]:
+                threads[ref] = str(row[0])
+    except sqlite3.Error:
+        pass
+    lane = {}
+    for name in q["lane_names"]:
+        try:
+            with open(os.path.join(q["lane_dir"], name), encoding="utf-8") as fh:
+                lane[name] = fh.read()
+        except OSError:
+            pass
+    got |= {"threads": threads, "lane_files": lane}
+print("@@SEAT@@" + json.dumps({"ok": True, **got} if got else {"ok": False, "error": "no_record"}, default=str))
+"""
+RECORD_READS = frozenset(
+    {"drafting_record", "ledger_row", "ledger_jobs", "revise_parts", "request_text", "revise_snapshot"}
+)
 #: A state or a class as a ledger names one: anything else is dropped from the listing, never shown.
 CODE = re.compile(r"^[a-z0-9_:.-]{0,60}$")
 #: What a drafting job's record answers: the fields an envelope names, and the request's words (``request_words``,
@@ -252,6 +304,19 @@ class KeptOps:
         layout: dict[str, str] = self.layout  # type: ignore[attr-defined]
         return self._script(REQUEST_SCRIPT, layout["REQUESTS_DB"], ref, what="request")
 
+    def op_revise_snapshot(self, job: str, ref: str = "") -> dict[str, Any]:
+        """What a set revision's route read when it was submitted (read only): see ``SNAPSHOT_SCRIPT``."""
+        from workspace_broker import lane_takers
+        from workspace_broker.delivery_proof import PROVEN_TYPE
+        from workspace_broker.drafting_ledger import DraftingLedger
+        from workspace_broker.drafting_verbs import AUDIT_TYPES
+
+        layout: dict[str, str] = self.layout  # type: ignore[attr-defined]
+        q = {"paths": self._audit_paths(), "table": DraftingLedger.JOBS, "job": job, "ref": ref,
+             "submitted": AUDIT_TYPES["submitted"], "proven": PROVEN_TYPE, "requests": layout["REQUESTS_DB"],
+             "lane_dir": layout["JOBS_RUN"], "lane_names": [lane_takers.AUTHORED_NAME, lane_takers.RUNTIME_NAME]}  # fmt: skip
+        return self._script(SNAPSHOT_SCRIPT, json.dumps(q), what="revise snapshot")
+
     def op_revise_parts(self, job: str) -> dict[str, Any]:
         """A delivered drafting job's revise-block parts (read only): see ``REVISE_SCRIPT``."""
         from workspace_broker.drafting_ledger import PROVEN_SQL, DraftingLedger
@@ -261,4 +326,4 @@ class KeptOps:
 
 
 __all__ = ["JOB_ID", "KEPT_READS", "KEPT_SCRIPT", "LEDGER_SCRIPT", "RECORD_READS", "REQUEST_SCRIPT",
-           "REVISE_SCRIPT", "ROW_SCRIPT", "KeptOps"]  # fmt: skip
+           "REVISE_SCRIPT", "ROW_SCRIPT", "SNAPSHOT_SCRIPT", "KeptOps"]  # fmt: skip

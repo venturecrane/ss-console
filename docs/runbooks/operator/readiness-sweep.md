@@ -185,8 +185,14 @@ replayed shortened. The words stay in the replay's memory, never
 in a log line or the report. A revision's block is rebuilt as the broker's route builds it for one filed draft
 (`drafting_route.one_draft_block`): the job it revises (`revise_of` on its submitted audit row), that job's
 folder, and its filed files paired with their read-back by id (`revise_parts`, `drafting_ledger.pair_proven`).
-A revision the route would not build that way is named: `revise_set_not_rebuilt` (a discovery set's units span
-the thread's deliveries), `revise_prior_not_delivered`, `revise_files_unproven`, `revise_not_one_draft`. The
+A revision the route would not build that way is named: `revise_prior_not_delivered`, `revise_files_unproven`,
+`revise_not_one_draft`. A set revision (a discovery response or a propounded set, whose block spans every document
+the thread's deliveries filed) is rebuilt by the broker's own `drafting_route.route`, run on the workspace over what
+it read when the revision was submitted (`revise_snapshot`, read only: the matter's drafting rows and delivery
+proofs written before the revision's submitted audit row, each request's conversation id from the seat's request
+index, and the seat's lane files), laid into an in-memory ledger and read by the broker's own ledger reads, with the
+job it revises. Its refusal is the rebuild's (`revise_refused:<code>`), and a request the index holds no thread for
+is the route's own "could not tell". The
 row says how its envelope was found (`envelope`: `from_record`, `kept_copy`, or the code). A runner-only
 document, demand or records run whose folders were cleaned is laid out again the same way, through the seat job
 of its request (`relaid`), on its own saved answers; a demand's dry inputs read takes the matter from the

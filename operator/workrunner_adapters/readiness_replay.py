@@ -210,7 +210,7 @@ def replay(
     # A snapshot doorway (readiness_snapshot ``Door``) times its own seat reads: never timed twice.
     timed = seat if getattr(seat, "times_itself", False) else Timed(seat, out)
     door = RebuiltEnvelope(timed, job_id, {"job": job_id}, asked.ask, asked.revise, lane=lane,
-                           wants=asked.wants)  # fmt: skip
+                           wants=asked.wants, scratch=out)  # fmt: skip
     args = dry_sitting.build_parser().parse_args(argv)
     args.replay = True  # its manifest is marked: finish_from never files a replay for real
     line: dict[str, Any] = {}
