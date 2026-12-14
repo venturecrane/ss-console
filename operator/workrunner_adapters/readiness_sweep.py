@@ -252,7 +252,10 @@ def sweep_kind(
             crashes[f"{got['exception']} at {got['first_frame']}"] += 1
         if got["outcome"] == "reached_saved_cursor":
             cursors[got["code"]] += 1
-        rows.append({"job": s.job_id, "source": s.source, "hand_work": s.hand_work, **got})
+        # Where a home's job id was read, and whether the seat's ledgers hold a row of it: a rebuild's no_record
+        # is then read as a mapping fault (an id from a folder's name) or a row the seat does not keep.
+        ids = {"id_from": s.id_from, "in_seat_ledger": bool(s.seat_marker)} if s.source == "workspace_home" else {}
+        rows.append({"job": s.job_id, "source": s.source, "hand_work": s.hand_work, **ids, **got})
         if progress is not None:
             progress(tally())
     return tally()
