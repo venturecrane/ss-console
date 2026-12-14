@@ -111,10 +111,14 @@ def _delivered(ctx: Ctx) -> dict[str, bytes]:
 
 
 def _examples(ctx: Ctx) -> list[bytes]:
+    """The firm's examples as every reader takes them (format_check.references: each marked the attorney's own or
+    not), so a tie in them is settled here as the drafting job settles it (format_tie.py)."""
+    from packs.law_ca.documents import format_check
+
     folder = _path(ctx, "examples")
     if folder is None or not folder.is_dir():
         return []
-    return [p.read_bytes() for p in sorted(folder.iterdir()) if p.suffix.lower() == ".docx" and p.is_file()]
+    return format_check.references(folder)
 
 
 def _request(ctx: Ctx) -> str:

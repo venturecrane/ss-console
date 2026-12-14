@@ -140,3 +140,63 @@ def test_a_request_that_names_its_kind_is_voted_on_that_kind_whatever_was_served
         tmp_path, "Please respond to the special interrogatories.", [*SROG_TIE, RFA_BOLD_1], served
     )
     assert isinstance(done, job.Done) and done.result["format_decided"]
+
+
+# -- review of #4617 -----------------------------------------------------------------------------------------
+
+
+def test_a_split_layout_stays_absent_and_only_spacing_and_underline_take_the_rule(tmp_path: Path) -> None:
+    """The rule settles what used to hold the job (each role's spacing and underline); a paragraph layout the
+    examples split on stays absent, left as drafted and never checked (format_apply), as before."""
+    firm = format_check.firm_uses([EXAMPLE, SINGLE_EXAMPLE])
+    assert SPACING in firm.settled and any(d[:2] == SPACING for d in firm.decided)
+    assert "line" not in firm.layout.get(format_check.REQUEST_TEXT, {})  # split: never written by the rule
+    agreed = format_check.firm_uses([EXAMPLE, EXAMPLE, SINGLE_EXAMPLE])
+    assert "line" in agreed.layout.get(format_check.REQUEST_TEXT, {})  # a majority writes it, as before
+
+
+def test_the_rule_chooses_only_among_the_values_tied_for_the_most_examples() -> None:
+    plain = [format_tie.Example(b"") for _ in range(5)]
+    cast = [(2.0, 0), (2.0, 1), (1.0, 2), (1.0, 3), (1.5, 4)]  # the newest example holds a minority value
+    assert format_tie.decide(cast, plain) == (1.0, format_tie.NEWEST)  # the newest of the tied, never 1.5
+    own = [format_tie.Example(b"", own=i in (2, 4)) for i in range(5)]  # the attorney's own: one tied, one minority
+    assert format_tie.decide(cast, own) == (1.0, format_tie.ATTORNEY_OWN)
+    only_minority = [format_tie.Example(b"", own=i == 4) for i in range(5)]
+    assert format_tie.decide(cast, only_minority)[0] in (2.0, 1.0)
+
+
+def test_the_handover_check_and_the_job_settle_a_split_the_same_way(tmp_path: Path) -> None:
+    from packs.general.handover import flow
+
+    files = {"a.docx": EXAMPLE, "b.docx": EXAMPLE, "c.docx": SINGLE_EXAMPLE, "d.docx": SINGLE_EXAMPLE}
+    folder = _folder(tmp_path, files, own={"c.docx", "d.docx"})
+
+    class _Ctx:
+        def inputs(self) -> dict[str, Any]:
+            return {"matter": "M-1"}
+
+        def read(self, target: str, query: dict[str, Any]) -> dict[str, Any]:
+            return {"path": str(folder)}
+
+    by_handover = format_check.firm_uses(flow._examples(_Ctx()))  # type: ignore[arg-type]
+    by_job = format_check.firm_uses(format_check.references(folder))
+    assert by_handover.settled == by_job.settled and by_handover.decided == by_job.decided
+    assert (*SPACING, format_tie.ATTORNEY_OWN) in by_job.decided and by_job.settled[SPACING] == 1.0
+
+
+def test_the_format_proof_marks_the_attorneys_own_as_the_job_does(tmp_path: Path) -> None:
+    from workrunner_adapters import format_proof
+
+    finals = [
+        format_proof.Final("x", EXAMPLE, None, "rowan example"),
+        format_proof.Final("y", SINGLE_EXAMPLE, None, None),
+    ]
+    _tier, mine = format_proof.tier_of(finals, None, "rowan example")
+    assert [getattr(e, "own", False) for e in mine] == [True]
+    _tier, firms = format_proof.tier_of(finals, None, None)
+    assert [getattr(e, "own", False) for e in firms] == [False]
+
+
+def test_the_notes_sentence_claims_only_what_is_sourced() -> None:
+    text = format_tie.NOTE_TEXT
+    assert "\u2014" not in text and "every document" not in text and "one kind" not in text
