@@ -179,10 +179,12 @@ def slot_not_laid_out(s: LaneSitting, why: str) -> str:
     documents again, held for SMD only on the third slot in a row (bin/ops-finisher-claim). Any other cause
     ends ``could_not_<code>``, held for SMD as before, the lane free for its next slot. Either way a quiet
     ending is given only when the seat took the end write: one it did not take ends
-    ``could_not_end:<code>``, held and mailed, because the row it left running refuses every later slot."""
+    ``could_not_end:<code>``, held and mailed, because the row it left running refuses every later slot, or
+    ``seat_unreachable:<code>`` when that write could not reach the seat: attempt 2 runs the same slot again
+    (bin/ops-finisher-claim RERUN), its take finding the row its own."""
     code = why.removeprefix("continue:")
     end = sitting.after(s, f"could_not_{code}")
-    if end.startswith(sitting.END_NOT_WRITTEN):
+    if end.startswith((sitting.END_NOT_WRITTEN, sitting.UNREACHABLE)):
         return end  # the row is still running: a quiet next_slot would leave the lane stopped with no one told
     return f"{sitting.NEXT_SLOT}{code}" if why.startswith("continue:") else end
 

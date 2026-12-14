@@ -88,7 +88,7 @@ from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
 from workrunner_adapters import drafting_levers, firm_answer, form_sets, job_measures, seat_answered, seat_order
 from workrunner_adapters.seat_calls import SeatCall
-from workrunner_adapters.sitting_end import deferred_ending, marker
+from workrunner_adapters.sitting_end import deferred_ending, marker, unreached
 from workrunner_adapters.seat_doorway import SeatDoorway as SeatDoorway
 from workrunner_adapters.seat_home import keep_as_delivered, note_not_read, second_rounds, write_whole
 from workrunner_adapters.seat_revise import KEPT, lay_out_delivered
@@ -188,7 +188,8 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
     # before anything else is read; an attorney the roster does not list stops the job here, unspent.
     asked = seat("matter_attorney", {"matter_id": job["matter_id"], "request": str(job.get("request_text") or "")})
     if not asked.get("ok"):
-        return {"folders": folders, "ok": False, "delivered": delivered, "error": "inputs_not_pulled"}
+        why = unreached(asked) or "inputs_not_pulled"  # a seat out of reach waits (sitting_end ``unreached``)
+        return {"folders": folders, "ok": False, "delivered": delivered, "error": why}
     whose = dict(asked["whose"])
     if whose.get("hold"):
         return {"folders": folders, "ok": False, "delivered": delivered, "error": str(whose["hold"])}
@@ -220,7 +221,8 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
     ok = all(x.get("ok") for x in (pulled, library, rules, voice, levers)) and planned  # voice: voice_inputs.py
     if ok:
         (inputs / ".ready").write_text("ready\n")
-    return {"folders": folders, "ok": ok, "delivered": delivered}
+    why = None if ok else unreached(pulled, library, rules, voice, levers)  # a seat out of reach waits, never held
+    return {"folders": folders, "ok": ok, "delivered": delivered, **({"error": why} if why else {})}
 
 
 def _drive(runner: Runner, st: store.Store, job_id: int, deadline: float) -> None:

@@ -139,7 +139,7 @@ def test_an_unread_client_record_ends_the_sitting_before_anything_is_taken(tmp_p
             return {"ok": False, "error": "seat_unreachable"}
 
     seat = Unread()
-    assert _run(tmp_path, seat) == "client_names_seat_unreachable"
+    assert _run(tmp_path, seat) == "continue:client_names_seat_unreachable"  # a seat out of reach: a wait
     assert "chron_take" not in seat.ops
 
 
@@ -436,7 +436,7 @@ def test_a_could_not_carries_the_jobs_final_cost() -> None:
 def test_a_take_never_runnable_is_given_back_and_one_with_paid_work_or_an_approval_is_kept(tmp_path: Path) -> None:
     never = ChronSeat()
     never.pull_error = "seat_unreachable"
-    assert _run(tmp_path / "a", never) == "pull_seat_unreachable"
+    assert _run(tmp_path / "a", never) == "continue:pull_seat_unreachable"  # a seat out of reach: a wait
     assert "chron_release" in never.ops  # nothing paid, nothing approved: it waits on the seat again
     approved = ChronSeat(approved=3)
     approved.pull_error = "no_space"

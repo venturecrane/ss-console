@@ -560,7 +560,9 @@ def test_a_read_that_only_timed_out_is_a_wait_and_any_other_failure_keeps_its_co
     assert sitting.read_ending("envelope", "timeout_expired") == "continue:envelope_timeout_expired"
     assert sitting.read_ending("facts", "timeout_expired") == "continue:facts_timeout_expired"
     assert sitting.read_ending("plan", "refused:no_envelope") == "plan_refused:no_envelope"
-    assert sitting.read_ending("listing", "seat_unreachable:no_answer") == "listing_seat_unreachable:no_answer"
+    # a read that never reached the seat is the same wait (seat_errors ``unreachable``, 2026-12-14)
+    assert sitting.read_ending("listing", "seat_unreachable:no_answer") == "continue:listing_seat_unreachable_no_answer"
+    assert sitting.read_ending("listing", "refused:no_job") == "listing_refused:no_job"
 
 
 class PlanAndEndFail(PlanFails):
@@ -580,3 +582,52 @@ def test_a_slot_whose_end_write_failed_after_a_timed_out_plan_is_held_not_next_s
     end = _run(tmp_path, seat, Readers({r: {} for r in (1, 2, 3)}))
     assert end == "could_not_end:plan_timeout_expired"
     assert "negotiation_release" not in seat.ops() and "negotiation_enter" not in seat.ops()
+
+
+class SeatRestarting(PlanFails):
+    """The seat restarting for a release through the slot's whole restart wait (2026-12-14): the plan read and
+    the end write each answer as seat_calls does once its wait is spent, a code ``seat_errors.unreachable``
+    names. ``end_error`` None is the seat back by the end write; a refusal is the seat back and saying no."""
+
+    UNREACHED = "seat_unreachable:no_negotiation_plan_from_the_seat_now"
+
+    def __init__(self, end_error: str | None = "seat_unreachable:no_end_answer_from_the_seat") -> None:
+        super().__init__(self.UNREACHED)
+        self.end_error = end_error
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "negotiation_end" and self.end_error:
+            self.calls.append((op, args))
+            return {"ok": False, "error": self.end_error}
+        return super().__call__(op, args)
+
+
+def test_a_slot_whose_seat_stayed_out_of_reach_ends_seat_unreachable_and_its_attempt_two_delivers(
+    tmp_path: Path,
+) -> None:
+    """Before: ``could_not_end:plan_seat_unreachable_...``, held and mailed, the work to a person. Now the ending
+    names the seat out of reach (bin/ops-finisher-claim's RERUN makes it attempt 2, nothing filed), nothing was
+    entered or released, and attempt 2 on the same home, the seat back, delivers the slot."""
+    down = SeatRestarting()
+    end = _run(tmp_path, down, Readers({r: {} for r in (1, 2, 3)}))
+    assert end.startswith("seat_unreachable:plan_seat_unreachable_no_negotiation_plan")
+    assert "negotiation_enter" not in down.ops() and "negotiation_release" not in down.ops()
+    back = Seat()
+    script = {r: {1: [offer()], 2: [RECITED]} for r in (1, 2, 3)}
+    assert _run(tmp_path, back, Readers(script)) == "delivered"
+    assert [o["status"] for o in _entered(back) if o["file_id"] == "f-offer"] == ["enter"]
+
+
+def test_a_slot_whose_plan_read_missed_the_seat_but_whose_end_landed_goes_to_the_next_slot(tmp_path: Path) -> None:
+    """The seat back by the end write: the row ended failed, the claim done, the next slot reads the same
+    documents again (held only on the third slot running), as a timed-out read already ended."""
+    seat = SeatRestarting(end_error=None)
+    end = _run(tmp_path, seat, Readers({r: {} for r in (1, 2, 3)}))
+    assert end == "next_slot:plan_seat_unreachable_no_negotiation_plan_from_the_seat_now"
+
+
+def test_a_slot_whose_end_write_the_seat_refused_is_held_as_before(tmp_path: Path) -> None:
+    """The seat reached and saying no to the end write is not a restart: ``could_not_end:``, held and mailed."""
+    seat = SeatRestarting(end_error="end_refused")
+    end = _run(tmp_path, seat, Readers({r: {} for r in (1, 2, 3)}))
+    assert end.startswith("could_not_end:plan_seat_unreachable")
