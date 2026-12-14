@@ -20,7 +20,7 @@ import pymupdf
 import pytest
 
 import forms_tool
-from jobs.drafting.forms import catalog, disc001, firm_blank
+from jobs.drafting.forms import caption, catalog, checkbox, disc001, firm_blank
 from jobs.drafting.forms import form_fill as pf
 from jobs.drafting.forms.form_gate import read_fields
 
@@ -110,3 +110,88 @@ def test_our_own_fill_sets_the_appearance_and_reads_back_checked() -> None:
     boxes = ("2.5", "4(a)(2)")
     pdf = pf.fill(BUILD.SOURCE.read_bytes(), spec, values, boxes, no_new_id=True)
     assert _reads(pdf, cat) == (frozenset(boxes), frozenset(boxes))
+
+
+# -- the pixel read measures the ink a mark adds over the blank -------------------------
+
+
+def _faint_true(data: bytes, cat: catalog.Catalogue, keys: tuple[str, ...], size: float = 3.0) -> bytes:
+    """Each box in ``keys`` given an Acrobat-style appearance: on-state /True, a
+    small thin ZapfDingbats check, value and appearance /True."""
+    lay = cat.blanks[cat.sha256]
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
+        for key in keys:
+            box = lay.boxes[key]
+            page = doc[box.page]
+            w = next(w for w in page.widgets() if w.field_name == box.name)
+            r = w.rect
+            form = doc.get_new_xref()
+            doc.update_object(
+                form,
+                f"<</Type/XObject/Subtype/Form/BBox[0 0 {r.width} {r.height}]"
+                "/Resources<</Font<</ZaDb <</Type/Font/Subtype/Type1/BaseFont/ZapfDingbats>>>>>>>>",
+            )
+            x, y = (r.width - size * 0.7) / 2, (r.height - size * 0.7) / 2
+            doc.update_stream(form, f"q 0 g BT /ZaDb {size} Tf {x:.2f} {y:.2f} Td (4) Tj ET Q".encode())
+            doc.xref_set_key(w.xref, "AP", f"<</N<</True {form} 0 R>>>>")
+            doc.xref_set_key(w.xref, "AS", "/True")
+            doc.xref_set_key(w.xref, "V", "/True")
+        return bytes(doc.tobytes())
+
+
+def _heavy_frame(data: bytes, cat: catalog.Catalogue, key: str) -> bytes:
+    """A firm's heavier frame drawn in the page around one empty box: ink inside the read region."""
+    box = checkbox.geometry(cat)[key]
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
+        doc[box.page].draw_rect(pymupdf.Rect(box.rect) + (1, 1, -1, -1), color=(0, 0, 0), width=2.5)
+        return bytes(doc.tobytes())
+
+
+@pytest.mark.parametrize("rev,src", REVISIONS, ids=["2024", "2008"])
+def test_every_box_on_reads_checked_over_its_own_blank(rev: str, src: Any) -> None:
+    cat = _cat(rev)
+    data = src.read_bytes()
+    on = _set(data, cat, {k: ("ON", "ON") for k in cat.box_keys})
+    assert disc001.read_pixels(cat, on, baseline=data).on == frozenset(cat.box_keys)
+    assert disc001.read_pixels(cat, data, baseline=data).on == frozenset()
+
+
+def test_a_faint_acrobat_check_reads_checked_both_ways() -> None:
+    cat = _cat(catalog.CURRENT)
+    data = BUILD.SOURCE.read_bytes()
+    copy = _faint_true(data, cat, ("2.5", "12.1"))
+    ratios = checkbox.pixel_read(checkbox.form_pages(copy), checkbox.geometry(cat), cat).ratios
+    assert checkbox.ADDED_MIN < min(ratios["2.5"], ratios["12.1"]) < checkbox.FILLED_MIN  # the falsifier: faint
+    firm_blank._DERIVED.clear()
+    blank = firm_blank.derive(copy, cat).blank
+    assert read_fields(copy, cat.blanks[cat.sha256]).on == frozenset({"2.5", "12.1"})
+    assert disc001.read_pixels(cat, copy, baseline=blank).on == frozenset({"2.5", "12.1"})
+
+
+def test_an_empty_box_with_a_heavy_frame_reads_empty_over_its_blank() -> None:
+    cat = _cat(catalog.CURRENT)
+    copy = _heavy_frame(BUILD.SOURCE.read_bytes(), cat, "2.5")
+    assert "2.5" in disc001.read_pixels(cat, copy).on  # the falsifier: with no baseline the frame reads as a mark
+    firm_blank._DERIVED.clear()
+    blank = firm_blank.derive(copy, cat).blank
+    assert disc001.read_pixels(cat, copy, baseline=blank).on == frozenset()
+    assert read_fields(copy, cat.blanks[cat.sha256]).on == frozenset()
+
+
+# -- the attorney a NAME field prints ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "value,same",
+    [
+        ("Avery Q. Testperson", True),
+        ("Avery Q. Testperson, Esq.\nExample Firm LLP\n100 Invented Way\nExampleton, CA 90000", True),
+        ("Avery Q. Testperson (SBN 000000)\nExample Firm LLP", True),
+        ("\n  Avery Q Testperson\nExample Firm LLP", True),
+        ("Robin Sample, Esq.\nExample Firm LLP", False),
+        ("Example Firm LLP\nAvery Q. Testperson", False),
+        ("", False),
+    ],
+)
+def test_a_name_field_holding_the_whole_block_prints_its_first_line(value: str, same: bool) -> None:
+    assert caption.same_attorney(value, "Avery Q. Testperson") is same

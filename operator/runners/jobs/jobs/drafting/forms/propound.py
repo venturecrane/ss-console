@@ -111,7 +111,7 @@ def blank_copy(stocked: Sequence[Stocked], attorney: str) -> Stocked | None:
     mine = [
         r.stocked
         for r in (read(s) for s in stocked)
-        if r is not None and fillable(r.cat) and caption.same_name(r.values.get("attorney_name", ""), attorney)
+        if r is not None and fillable(r.cat) and caption.same_attorney(r.values.get("attorney_name", ""), attorney)
     ]
     return min(mine, key=lambda s: hashlib.sha256(s.pdf).hexdigest()) if mine else None
 
@@ -134,7 +134,7 @@ def fill_one(line: PlanLine, stocked: Sequence[Stocked], matter: MatterInputs) -
         return Hold(caption.MISSING_ATTORNEY, roles=("attorney_name",))
     try:
         derived = firm_blank.derive(source.pdf, cur)
-        spec = disc001.spec(cur).with_blank(derived.layout)
+        spec = disc001.spec(cur, baseline=derived.blank).with_blank(derived.layout)
         planned = form_fill.plan(spec, derived.layout.sha256, values, boxes.boxes)
         pdf = form_fill.fill(derived.blank, spec, values, boxes.boxes, no_new_id=True)
     except (firm_blank.FirmBlankError, form_fill.FillError):
