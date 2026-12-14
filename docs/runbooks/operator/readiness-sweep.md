@@ -75,8 +75,13 @@ refused at start (`READINESS disk_low`, exit 3, `ended: disk_low` in the report)
 every replay: one due below it ends `disk_low` (an input failure, never counted replayed or in a kind's
 verdict), the rest `not_run:disk_low`, no further kind starts, and the run ends `disk_low` (exit 3). The
 snapshots cache is held to `--snapshots-cap-gib` (default 15) at run start, least recently used first (a
-snapshot's folder time is set each time a replay is served from it); a snapshot of any request this run may
-replay is never evicted. Each run ends with `READINESS disk bytes_written=<n> free_bytes=<n> floor_bytes=<n>`
+snapshot's folder time is set each time a replay is served from it); only a folder that is provably a
+snapshot (named by a key and holding the manifest the builder wrote for that key) is ever deleted, every
+other entry is skipped and counted `skipped_not_snapshot`, and a snapshot of any request this run may replay
+is never evicted. `--out` and `--snapshots-dir` are refused (exit 2, `READINESS refused <code>`) when either
+is `/`, the home folder or above it, or is or holds `~/workrunner`, `~/work`, `~/archive`, `~/cases`,
+`~/inbox`, `~/outbox`, `~/.venvs` or the live jobs venv, or when one holds the other. One sweep at a time
+holds the snapshots root (`.sweep.lock`); a second exits 4 with `READINESS busy`. Each run ends with `READINESS disk bytes_written=<n> free_bytes=<n> floor_bytes=<n>`
 and the same in the report's `disk`; each replay row carries its own `bytes_written`.
 
 **A saved answer covers a call only when the call is asked the same way today.** In a replay, a work run whose request changed (its reads, model or brief: the request hash) is refused, `saved_answer_stale:<step>`, the replay's input failure and never the job's: its old files would answer another to-do list. A model call whose request changed is still served, counted `served_changed` in the row's `served`, and such a replay reads `reached_filing_with_stale_answers`, never a pass. The one rule behind every such state (`not_exact`, in one place): a replay reads `reached_filing`, or a clean `reached_saved_cursor`, only when every model and work call in it was served unchanged from a saved answer (`served_exact`). Any other serve (a fallback, a changed request, the stub's minimal reply on a seat-only row) reads `reached_filing_with_fallbacks`, `..._with_stale_answers` or `..._with_unsaved_answers` (and the same suffixes on `reached_saved_cursor_`), never a pass. A runner-only state laid out by a rehearsal's folder route (path-hash ids, `doc-…`) is never relayed through the seat's lay-out: `relay_route_mismatch`. The quick pass's coverage ranking counts a step's saved answer only when it was made under today's version of the kind.

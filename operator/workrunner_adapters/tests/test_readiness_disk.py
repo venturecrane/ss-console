@@ -9,6 +9,7 @@ kinds; a snapshots cache over its cap whose oldest snapshot is the one this run 
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import time
@@ -172,10 +173,18 @@ def test_the_quick_pass_starts_no_kind_below_the_floor(tmp_path: Path, monkeypat
     assert report["ended"] == "disk_low"
 
 
-def _snap(root: Path, name: str, size: int, age_s: float) -> Path:
+def _key(tag: str) -> str:
+    return (tag.encode().hex() + "0" * 32)[:32]
+
+
+def _snap(root: Path, name: str, size: int, age_s: float, manifest: bool = True) -> Path:
+    """A snapshot as the builder leaves it (a key-named folder holding its manifest), or, without ``manifest``,
+    any other folder of that size and age."""
     p = root / name
     (p / "files").mkdir(parents=True)
     (p / "files" / "blob").write_bytes(b"x" * size)
+    if manifest:
+        (p / disk.SNAPSHOT_MANIFEST).write_text(json.dumps({"format": 2, "key": name}))
     when = time.time() - age_s
     os.utime(p, (when, when))
     return p
@@ -183,22 +192,102 @@ def _snap(root: Path, name: str, size: int, age_s: float) -> Path:
 
 def test_the_snapshots_cache_evicts_least_recently_used_and_keeps_the_one_in_use(tmp_path: Path) -> None:
     root = tmp_path / "snapshots"
-    _snap(root, "inuse", 4000, 400)  # the oldest, but this run replays it
-    _snap(root, "old", 4000, 300)
-    _snap(root, "mid", 4000, 200)
-    _snap(root, "new", 4000, 100)
-    got = disk.evict(root, 9000, in_use={"inuse"})
-    assert sorted(p.name for p in root.iterdir()) == ["inuse", "new"]
+    inuse, old, mid, new = _key("inuse"), _key("old"), _key("mid"), _key("new")
+    _snap(root, inuse, 4000, 400)  # the oldest, but this run replays it
+    _snap(root, old, 4000, 300)
+    _snap(root, mid, 4000, 200)
+    _snap(root, new, 4000, 100)
+    got = disk.evict(root, 9000, in_use={inuse})
+    assert sorted(p.name for p in root.iterdir()) == sorted([inuse, new])
     assert got["evicted"] == 2 and got["kept_bytes"] <= 9000
 
 
-def test_a_build_under_way_is_never_evicted_and_a_stale_one_is(tmp_path: Path) -> None:
+def test_the_manifest_name_is_the_one_the_builder_writes() -> None:
+    from workrunner_adapters import readiness_snapshot as snapshot
+
+    assert disk.SNAPSHOT_MANIFEST == snapshot.MANIFEST
+
+
+def test_a_folder_that_is_not_provably_a_snapshot_is_skipped_never_deleted(tmp_path: Path) -> None:
     root = tmp_path / "snapshots"
-    _snap(root, ".build-busy", 4000, 60)
-    _snap(root, ".build-stale", 4000, disk.BUSY_BUILD_S + 60)
-    _snap(root, "kept", 100, 10)
-    disk.evict(root, 0, in_use={"kept"})
-    assert sorted(p.name for p in root.iterdir()) == [".build-busy", "kept"]
+    _snap(root, _key("nomanifest"), 4000, 900, manifest=False)  # a key's shape, no manifest
+    _snap(root, "notakey", 4000, 900)  # a manifest, not a key's name
+    wrong = _snap(root, _key("wrongkey"), 4000, 900, manifest=False)
+    (wrong / disk.SNAPSHOT_MANIFEST).write_text(json.dumps({"key": _key("other")}))  # names another key
+    _snap(root, ".build-0123456789ab-x", 4000, 99999, manifest=False)  # a build under way, or left behind
+    real = _snap(root, _key("real"), 4000, 10)
+    got = disk.evict(root, 0, in_use=set())
+    assert got["skipped_not_snapshot"] == 4 and got["evicted"] == 1
+    assert not real.exists() and len(list(root.iterdir())) == 4
+
+
+def _fake_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The reviewer's case: a home folder whose live folders are older than anything, given as the snapshots root."""
+    home = tmp_path / "home"
+    for name in ("workrunner/01JLIVEJOB/inputs", "work/fake-firm", "archive", "cases", "inbox", "outbox"):
+        (home / name).mkdir(parents=True)
+        (home / name / "kept.txt").write_text("live")
+        os.utime(home / name.split("/")[0], (1.0, 1.0))
+    monkeypatch.setenv("HOME", str(home))
+    return home
+
+
+def test_a_home_folder_given_as_the_snapshots_root_loses_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = _fake_home(tmp_path, monkeypatch)
+    before = sorted(str(p.relative_to(home)) for p in home.rglob("*"))
+    got = disk.evict(home, 0, in_use=set())
+    assert got["evicted"] == 0 and got["skipped_not_snapshot"] == 6
+    assert sorted(str(p.relative_to(home)) for p in home.rglob("*")) == before
+
+
+@pytest.mark.parametrize(
+    ("out", "snaps", "code"),
+    [
+        ("{tmp}/out", "{home}", "root_is_home_or_above"),
+        ("{tmp}/out", "{tmp}", "root_is_home_or_above"),  # an ancestor of the home folder
+        ("{tmp}/out", "/", "root_is_home_or_above"),
+        ("{home}", "{tmp}/snaps", "root_is_home_or_above"),
+        ("{tmp}/out", "{home}/workrunner", "root_holds_live_folder:workrunner"),
+        ("{home}/cases", "{tmp}/snaps", "root_holds_live_folder:cases"),
+        ("{tmp}/repo/operator/runners/jobs", "{tmp}/snaps", "root_holds_live_folder:.venv"),  # the live jobs venv
+        ("{tmp}/snaps/out", "{tmp}/snaps", "snapshots_root_holds_out"),
+        ("{tmp}/out", "{tmp}/out/snaps", "out_holds_snapshots_root"),
+    ],
+)
+def test_a_root_on_the_firms_live_work_is_refused_at_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any, out: str, snaps: str, code: str
+) -> None:
+    home = _fake_home(tmp_path, monkeypatch)
+    before = sorted(str(p.relative_to(home)) for p in home.rglob("*"))
+    seats: list[Any] = []
+    fill = {"tmp": str(tmp_path), "home": str(home)}
+    with pytest.raises(SystemExit) as ended:
+        readiness_sweep.main(["--firm", "no-such-firm", "--out", out.format(**fill), "--repo", str(tmp_path / "repo"),
+                              "--snapshots-dir", snaps.format(**fill)], seat_of=lambda *a: seats.append(a))  # fmt: skip
+    assert ended.value.code == disk.EXIT_REFUSED == 2
+    assert code in capsys.readouterr().out
+    assert seats == [] and sorted(str(p.relative_to(home)) for p in home.rglob("*")) == before
+
+
+def test_a_second_concurrent_sweep_exits_busy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any) -> None:
+    monkeypatch.setattr(disk.shutil, "disk_usage", Disk(1000 * GIB, [900 * GIB]))
+    snaps = tmp_path / "snaps"
+    held = disk.run_lock(snaps)  # the first sweep, still running
+    assert held is not None
+    seats: list[Any] = []
+    try:
+        code = readiness_sweep.main(["--firm", "no-such-firm", "--out", str(tmp_path / "out"), "--repo",
+                                     str(tmp_path / "repo"), "--snapshots-dir", str(snaps)],
+                                    seat_of=lambda *a: seats.append(a))  # fmt: skip
+    finally:
+        os.close(held)
+    assert code == disk.EXIT_BUSY and seats == []
+    assert "READINESS busy" in capsys.readouterr().out
+    again = disk.run_lock(snaps)  # released with the first: the next sweep may run
+    assert again is not None
+    os.close(again)
 
 
 def test_a_served_snapshot_becomes_the_most_recently_used(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

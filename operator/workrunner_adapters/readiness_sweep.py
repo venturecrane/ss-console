@@ -61,6 +61,7 @@ from __future__ import annotations
 import argparse
 import functools
 import json
+import os
 import re
 import shutil
 import sys
@@ -74,6 +75,7 @@ from workrunner.core.registry import Registry
 from workrunner_adapters import readiness_disk as disk
 from workrunner_adapters import readiness_gates as gates
 from workrunner_adapters import readiness_run_disk as run_disk
+from workrunner_adapters.readiness_run_disk import snap_config  # noqa: F401 - the sweep's own name for it, as before
 from workrunner_adapters import readiness_replay, seat_job
 from workrunner_adapters.readiness_bound import (
     DEFAULT_TIMEOUT_S,
@@ -652,15 +654,6 @@ def build_parser() -> argparse.ArgumentParser:
     return ap
 
 
-def snap_config(a: argparse.Namespace, repo: Path) -> SnapConfig:
-    """The snapshots' folder and limits; a folder under the repo is refused: client inputs never go there."""
-    root = Path(a.snapshots_dir).expanduser()
-    if root.resolve().is_relative_to(repo.resolve()) or root.resolve().is_relative_to(OPERATOR.parent.resolve()):
-        raise SystemExit("--snapshots-dir is on the workspace, never under the repo")
-    return SnapConfig(root, a.snapshot_timeout_s, a.refresh_snapshots, a.snapshot_max_age_h * 3600.0,
-                      int(a.snapshots_cap_gib * disk.GIB))  # fmt: skip
-
-
 def roots_of(a: argparse.Namespace) -> list[Root]:
     """Every folder searched, labelled as given: ``--home`` (default the work runner's own and the firm's hand
     runs, ``~/work/<firm>``), then SMD's rehearsals with ``--include-rehearsals``."""
@@ -692,10 +685,19 @@ def main(argv: list[str] | None = None, seat_of: Callable[[str, Path, Path], Any
     install_cleanup()  # stopped from outside, the sweep takes its replay children with it
     ws = json.loads(WORKSPACES.read_text(encoding="utf-8"))["workspaces"].get(a.firm) or {}
     out, repo = Path(a.out), Path(a.repo)
-    snaps = snap_config(a, repo)
-    guard = disk.Guard((out, snaps.root), a.min_free_gib, a.min_free_pct)
-    if run_disk.refused(a.firm, out, guard):  # before anything is read or written: the firm's work shares this disk
-        return disk.EXIT_DISK_LOW
+    gate = run_disk.gate(a, out, repo)  # its folders, the disk's floor and the snapshots' lock, before anything else
+    if isinstance(gate, int):
+        return gate
+    snaps, guard, lock = gate
+    try:
+        return _sweep(a, ws, out, repo, snaps, guard, seat_of)
+    finally:
+        os.close(lock)
+
+
+def _sweep(a: argparse.Namespace, ws: dict[str, Any], out: Path, repo: Path, snaps: SnapConfig, guard: disk.Guard,
+           seat_of: Callable[[str, Path, Path], Any] | None) -> int:  # fmt: skip
+    """The run itself, once its folders, its floor and its lock are had (``main``)."""
     seat = (seat_of or real_seat)(str(ws.get("seat_app") or f"hermes-{a.firm}"), repo, out / "readback")
     w = Where(a.firm, repo, Path.home() / "workrunner", Path(a.cases), Path(a.logs), Path(a.secrets),
               roots=roots_of(a))  # fmt: skip

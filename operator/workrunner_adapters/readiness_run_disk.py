@@ -131,6 +131,49 @@ def refused(firm: str, out: Path, guard: disk.Guard) -> bool:
     return True
 
 
+OPERATOR = Path(__file__).resolve().parents[1]
+
+
+def snap_config(a: argparse.Namespace, repo: Path) -> SnapConfig:
+    """The snapshots' folder and limits; a folder under the repo is refused: client inputs never go there. Nor
+    may it, or ``--out``, be the home folder, above it, or the firm's live work (``refuse_roots``)."""
+    root = Path(a.snapshots_dir).expanduser()
+    if root.resolve().is_relative_to(repo.resolve()) or root.resolve().is_relative_to(OPERATOR.parent.resolve()):
+        raise SystemExit("--snapshots-dir is on the workspace, never under the repo")
+    refuse_roots(Path(a.out), root, repo)
+    return SnapConfig(root, a.snapshot_timeout_s, a.refresh_snapshots, a.snapshot_max_age_h * 3600.0,
+                      int(a.snapshots_cap_gib * disk.GIB))  # fmt: skip
+
+
+def gate(a: argparse.Namespace, out: Path, repo: Path) -> tuple[SnapConfig, disk.Guard, int] | int:
+    """Before anything is read or written: the folders checked (exit 2), the disk's floor (``disk_low``, exit 3)
+    and the snapshots root's lock taken for the whole run (``busy``, exit 4: another sweep holds it). Returns the
+    snapshots' config, the floor and the lock's descriptor, or the exit."""
+    snaps = snap_config(a, repo)
+    guard = disk.Guard((out, snaps.root), a.min_free_gib, a.min_free_pct)
+    if refused(a.firm, out, guard):  # the firm's own work shares this disk
+        return disk.EXIT_DISK_LOW
+    lock = disk.run_lock(snaps.root)
+    if lock is None:
+        say(f"READINESS {disk.BUSY}: another sweep holds {snaps.root}")
+        return disk.EXIT_BUSY
+    return snaps, guard, lock
+
+
+def refuse_roots(out: Path, snaps: Path, repo: Path) -> None:
+    """``--out`` and ``--snapshots-dir`` checked before anything is read or written (readiness_disk
+    ``unsafe_root``, ``unsafe_pair``): a refused one is said with its code and the sweep exits 2."""
+    for flag, root in (("--out", out), ("--snapshots-dir", snaps)):
+        code = disk.unsafe_root(root, repo)
+        if code:
+            say(f"READINESS refused {flag} {code}")
+            raise SystemExit(disk.EXIT_REFUSED)
+    code = disk.unsafe_pair(out, snaps)
+    if code:
+        say(f"READINESS refused {code}")
+        raise SystemExit(disk.EXIT_REFUSED)
+
+
 def ended(p: Any) -> None:
     """The run's ``disk`` line, on the screen and in the report: what it wrote (every replay, every snapshot it
     built, the lane's data it copied, which then goes) and the free space left beside its floor."""
@@ -144,4 +187,5 @@ def ended(p: Any) -> None:
     say(f"READINESS disk bytes_written={written} free_bytes={space['free_bytes']} floor_bytes={space['floor_bytes']}")
 
 
-__all__ = ["Tally", "add_args", "disk_low_stop", "ended", "evict_snapshots", "not_begun", "refused"]
+__all__ = ["Tally", "add_args", "disk_low_stop", "ended", "evict_snapshots", "gate", "not_begun", "refuse_roots", "refused",
+           "snap_config"]  # fmt: skip
