@@ -71,9 +71,10 @@ the first declared choice, the library's own answer, or a generic placeholder se
 a question that declares no answer is not answered) and the sitting runs on. Every fallback is counted, per
 replay and per kind (`fallback_steps`: how many, and which), and a replay that used any ends
 `reached_filing_with_fallbacks`, never `reached_filing`, so the sweep never passes on it. A replay that stops on a step
-after a fallback was served (its input or answer came from one) ends `reached_fallback_wall:<step>`: the plumbing is
-proven up to that step, and it is neither the job's own failure nor a pass; a step that stopped before the first
-fallback keeps its own ending. A fallback is never built to pass a step's content checks: content is proven by
+that was itself fed a fallback before it stopped ends `reached_fallback_wall:<step>`: the plumbing is proven up
+to that step, and it is neither the job's own failure nor a pass. A failure that cannot be dated (no open help
+request: the recorder's own refusal, a crash in the sitting or finish code) or one on a step no fallback fed keeps
+its own ending: it would fail live. A fallback is never built to pass a step's content checks: content is proven by
 saved answers or the first real request. Fallbacks exist only
 on the stub worker: the dry sitting refuses `--fallback-answers` with any other worker, and the stub refuses
 to make one outside a stub sitting.

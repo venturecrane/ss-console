@@ -145,10 +145,13 @@ def _finish(line: dict[str, Any], answers: Answers, questions: list[dict[str, An
         from workrunner_adapters.readiness_fallback import counted
 
         line["fallback_steps"] = counted(dict(answers.fallbacks), questions or [])
-        line["fallback_questions"] = [{k: v for k, v in q.items() if k != "at"} for q in questions or []]
-        times = [*answers.fallback_at, *(float(q["at"]) for q in questions or [] if "at" in q)]
-        if times:  # when the first fallback was served: a failure before it was not caused by one
-            line["first_fallback_at"] = min(times)
+        line["fallback_questions"] = [
+            {k: v for k, v in q.items() if k not in ("at", "asked_by")} for q in questions or []
+        ]
+        marks = [[t, step] for t, step in answers.fallback_marks]
+        marks += [[float(q["at"]), str(q.get("asked_by") or "")] for q in questions or [] if "at" in q]
+        if marks:  # each fallback by when and by the step it fed: a failure is a wall only on a step fed before it
+            line["fallback_marks"] = sorted(marks)
     return line
 
 

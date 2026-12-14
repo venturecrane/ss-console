@@ -111,8 +111,9 @@ class Answers:
         #: A call with no saved answer given the port's generic reply, counted, never refused (see the module).
         self.fallback = fallback
         self.fallbacks: Counter[str] = Counter()
-        #: When each fallback was served (wall clock, the runner's own): a failure after the first is judged by it.
-        self.fallback_at: list[float] = []
+        #: Each fallback served: (when, wall clock as the runner's own; the step that asked, from the runner's idem
+        #: key ``<job>:<gen>:<step>:<call key>:<hash>``). A failure is a fallback wall only on a step fed by one.
+        self.fallback_marks: list[tuple[float, str]] = []
         self.counts: Counter[str] = Counter()
         self.missing: Counter[str] = Counter()
         #: The stages whose batch rounds run out of window (``elapsed_for``): None, ``{"all"}`` or firm names.
@@ -163,7 +164,8 @@ class Answers:
         if self.fallback:
             assert_stub()
             self.fallbacks[stage] += 1
-            self.fallback_at.append(time.time())
+            parts = idem_key.split(":")
+            self.fallback_marks.append((time.time(), parts[2] if len(parts) > 4 else ""))
             self.counts["fallback"] += 1
             return None  # the port's generic reply of the valid shape, marked by its count
         self.missing[stage] += 1
