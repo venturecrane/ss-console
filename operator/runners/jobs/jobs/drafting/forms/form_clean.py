@@ -1,4 +1,4 @@
-"""A filled form keeps only the form (2026-12-14): an allowlist, not a blocklist.
+"""Nothing active in a form PDF, and the object syntax to see it (2026-12-14).
 
 A firm's served copy is the blank a new set is filled on, so whatever else that
 copy carries would ride into the new filing: a button or a stamp printing the
@@ -6,19 +6,13 @@ served matter's text, a link, a script that rewrites a field when the file
 opens (on the widget, on its parent field, in the calculation order, on the
 page, on the document), an attached or embedded file, an older XFA data set.
 Two reviews found two rounds of such misses in a list of things to remove, so
-the rule is the other way round. ``keep_only_the_form(doc, keep)`` leaves:
-
-* on each page, only the widgets whose xref is in ``keep`` (the layout's
-  fields and boxes): links (``delete_link``), every other annotation and every
-  other widget are dropped, and the page's /Annots is rewritten to exactly
-  those widgets;
-* in the field tree, only nodes that lead to one of those widgets;
-* nothing active anywhere in the file: every object is walked, and every /AA
-  and /JS key, and every /A whose value is an action, is removed, at any depth
-  (``strip_active``); the catalogue loses /OpenAction, /AA, /AF and the
-  /JavaScript and /EmbeddedFiles name trees; the AcroForm loses /CO and /XFA,
-  and /NeedAppearances is false: a viewer shows the appearances this code
-  drew from the values written, never ones it computes itself.
+the rule is the other way round (``form_keep.keep_only_the_form``). This
+module holds the parts that need no layout: a reader and writer for PDF object
+syntax, and ``strip_active``, which leaves nothing active anywhere in the
+file: every object is walked, and every /AA and /JS key, and every /A whose
+value is an action, is removed, at any depth; the catalogue loses /OpenAction,
+/AA, /AF and the /JavaScript and /EmbeddedFiles name trees; the AcroForm loses
+/CO and /XFA.
 
 ``strip_active`` is also run on the blank derived from a firm's copy
 (``firm_blank.clear``), before any layout exists. Saving with garbage
@@ -249,41 +243,31 @@ def drop_links(doc: Any) -> None:
             page.delete_link(link)
 
 
-def keep_only_the_form(doc: Any, keep: Iterable[int]) -> None:
-    """The open PDF reduced to the widgets ``keep`` (xrefs) and the form they
-    make: no other annotation, link, field-tree node, action, script, attached
-    or embedded file, XFA or calculation order; appearances as drawn."""
-    kept = set(keep)
-    drop_links(doc)
-    for page in doc:
-        own = [x for x in (w.xref for w in page.widgets()) if x in kept]
-        doc.xref_set_key(page.xref, "Annots", "[" + " ".join(f"{x} 0 R" for x in own) + "]")
-    prune_fields(doc, kept)
-    strip_active(doc)
+def prune_fields(doc: Any, kept: set[int]) -> set[int]:
+    """The field tree keeps only nodes that lead to a kept widget. Returns the
+    nodes kept (the kept widgets among them)."""
     acro = acroform(doc)
-    if acro is not None:
-        doc.xref_set_key(acro, "NeedAppearances", "false")
-
-
-def prune_fields(doc: Any, kept: set[int]) -> None:
-    """The field tree keeps only nodes that lead to a kept widget."""
-    acro = acroform(doc)
+    nodes: set[int] = set()
     if acro is None:
-        return
+        return nodes
 
     def leads(x: int) -> bool:
         if x in kept:
+            nodes.add(x)
             return True
         kind, kids = doc.xref_get_key(x, "Kids")
         if kind != "array":
             return False
         left = [r for r in parse(kids) if isinstance(r, Ref) and leads(r[0])]
         doc.xref_set_key(x, "Kids", dump(left))
+        if left:
+            nodes.add(x)
         return bool(left)
 
     kind, fields = doc.xref_get_key(acro, "Fields")
     if kind == "array":
         doc.xref_set_key(acro, "Fields", dump([r for r in parse(fields) if isinstance(r, Ref) and leads(r[0])]))
+    return nodes
 
 
 __all__ = [
@@ -292,7 +276,6 @@ __all__ = [
     "drop_keys",
     "drop_links",
     "dump",
-    "keep_only_the_form",
     "parse",
     "prune_fields",
     "strip_active",

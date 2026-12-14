@@ -18,11 +18,12 @@ does not name (a push button is accepted only on the court's catalogued
 blank, whose Print and Reset are the court's own; a firm blank carries none),
 and every field empty.
 
-A filled form keeps only the form (``form_clean.keep_only_the_form``): the
+A filled form keeps only the form (``form_keep.keep_only_the_form``): the
 widgets its layout names and the field tree that leads to them; no other
 widget, annotation or link, no action or script at any depth, no attached or
-embedded file, no XFA or calculation order, and appearances as drawn here
-(/NeedAppearances false). A derived firm blank has every push button, link
+embedded file, outline, thumbnail, undrawn resource, document property or
+other entry a form does not need, every dictionary rebuilt from the keys it
+needs, and appearances as drawn here (/NeedAppearances false). A derived firm blank has every push button, link
 and action removed already (``firm_blank.clear``). A blank that fails is
 refused with a sentence per problem.
 
@@ -37,7 +38,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable, Iterator, Mapping
 
 from ...matter import pdf as matter_pdf
-from . import form_clean
+from . import form_clean, form_keep
 from .blank_layout import is_push_button
 from .catalog import ws
 from .form_spec import FormSpec, Layout, SpecError
@@ -114,8 +115,13 @@ def printed_only(data: bytes) -> bytes:
     """A copy with every widget removed: what the page itself prints. A
     widget's appearance is part of a page's text layer (a court blank's Print
     button prints "Print"), and two builds of the form differ there, never in
-    the printed form; the field check reads the widgets on its own."""
+    the printed form; the field check reads the widgets on its own. Optional
+    content is read as if every layer were on (the catalogue's /OCProperties
+    removed): text in a hidden layer is still in the file, so it counts as
+    printed (2026-12-14: an OFF layer could carry a served matter's text past
+    the printed-text check)."""
     with open_pdf(data) as doc:
+        doc.xref_set_key(doc.pdf_catalog(), "OCProperties", "null")
         for page in doc:
             for xref in [w.xref for w in page.widgets()]:
                 page.delete_widget(page.load_widget(xref))
@@ -318,7 +324,7 @@ def fill(
     no_new_id: bool = False,
 ) -> bytes:
     """The filled form's PDF bytes (unflattened), or ``FillError``. It keeps
-    only the form (``form_clean.keep_only_the_form``), and its properties carry
+    only the form (``form_keep.keep_only_the_form``), and its properties carry
     no mark of ours: a firm's document is the firm's (``scrub_properties``)."""
     problems = check_blank(blank, spec)
     if problems:
@@ -327,6 +333,6 @@ def fill(
     with open_pdf(blank) as doc:
         lay = spec.layout(planned.blank_sha256)
         write(doc, lay, planned)
-        form_clean.keep_only_the_form(doc, layout_widgets(doc, lay))
+        form_keep.keep_only_the_form(doc, layout_widgets(doc, lay))
         scrub_properties(doc)
         return save(doc, no_new_id=no_new_id)
