@@ -106,9 +106,18 @@ def seat_read(line: dict[str, Any]) -> str:
     return f"{refusals[-1]['op']} {refusals[-1]['error']}" if refusals else ""
 
 
-NOT_REPLAYABLE = ("envelope_", "missing_input:", "no_runner_entry:", "revise_base_changed_since_submit")
+NOT_REPLAYABLE = (
+    "relay_route_mismatch",
+    "saved_answer_stale:",
+    "envelope_",
+    "missing_input:",
+    "no_runner_entry:",
+    "revise_base_changed_since_submit",
+)
 #: A replay that reached filing with any step answered by fallback: its own state, never ``reached_filing``.
 WITH_FALLBACKS = "reached_filing_with_fallbacks"
+#: A replay that reached filing with any model call answered from a request asked another way (served_changed).
+WITH_STALE = "reached_filing_with_stale_answers"
 
 
 # -- one replay's outcome -----------------------------------------------------------------------------
@@ -136,6 +145,10 @@ def outcome(line: dict[str, Any], home: Path) -> dict[str, Any]:
 def _outcome(line: dict[str, Any], home: Path) -> dict[str, Any]:
     if "crash" in line:
         return {"outcome": "crashed", **line["crash"]}
+    served = line.get("served") or {}
+    stale = sorted(k for k in served if k.startswith("saved_answer_stale:"))
+    if stale:  # a work run asked another way today: the replay's input failure, never the job's (stub_worker STALE)
+        return {"outcome": "not_replayable", "code": stale[0]}
     if line.get("saved_cursor") is True and line.get("no_saved_answer_by_stage"):
         # A saved run that was not over has answers only to its cursor: today's code reaching that step again and
         # running out of answers there is its pass. One that stops on its own declared stop is counted stopped.
@@ -145,7 +158,10 @@ def _outcome(line: dict[str, Any], home: Path) -> dict[str, Any]:
     if ending.startswith("delivered") or ending == "finished":
         # A replay any step of which was answered by fallback is never a quality pass (readiness_fallback.py).
         used = int((line.get("fallback_steps") or {}).get("n") or 0)
-        return {"outcome": WITH_FALLBACKS if used else "reached_filing"}
+        if used:
+            return {"outcome": WITH_FALLBACKS}
+        # A model call answered from a request asked another way today: never a quality pass either.
+        return {"outcome": WITH_STALE if served.get("served_changed") else "reached_filing"}
     if line.get("no_saved_answer_by_stage"):
         return {"outcome": "stopped", "code": "replay_no_saved_answer"}
     crashes = step_crashes(home)
@@ -309,7 +325,7 @@ def _bounded_by_wall(one: Any, s: Saved, where: Path, seat: Any, timeout_s: floa
 
 
 def _worst(counts: dict[str, int]) -> str:
-    for bad in ("crashed", "stopped", "not_replayable", "reached_fallback_wall", WITH_FALLBACKS):
+    for bad in ("crashed", "stopped", "not_replayable", "reached_fallback_wall", WITH_FALLBACKS, WITH_STALE):
         if counts.get(bad):
             return bad
     return "reached_filing"

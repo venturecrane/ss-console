@@ -65,6 +65,8 @@ that the snapshot lacks rebuilds it once; a second miss ends `snapshot_miss:<op>
 reads the seat through its own dry backend, not this doorway, so its reads are still made inside the replay.
 Snapshots hold client documents: they stay on the workspace and are removed with it.
 
+**A saved answer covers a call only when the call is asked the same way today.** In a replay, a work run whose request changed (its reads, model or brief: the request hash) is refused, `saved_answer_stale:<step>`, the replay's input failure and never the job's: its old files would answer another to-do list. A model call whose request changed is still served, counted `served_changed` in the row's `served`, and such a replay reads `reached_filing_with_stale_answers`, never a pass. A runner-only state laid out by a rehearsal's folder route (path-hash ids, `doc-…`) is never relayed through the seat's lay-out: `relay_route_mismatch`. The quick pass's coverage ranking counts a step's saved answer only when it was made under today's version of the kind.
+
 **Fallback answers** (on by default; `--no-fallback-answers` restores the old stop). A replay that reaches a
 call with no saved answer (a step new since the request) is given the stub's generic well-formed reply (a
 session that left no file, a model reply with no text: steps declare no other shape) and goes on, its own
