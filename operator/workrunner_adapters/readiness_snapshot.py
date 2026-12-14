@@ -18,8 +18,9 @@ past its limit (readiness_bound ``Timed``, seat-ops.log, 2026-12-13). Now:
   leaves no snapshot and the replay ends ``snapshot_<code>``, never a partial snapshot served as whole.
 * THE REPLAY (``replayed``): through the same doorway in ``serve`` mode, under the same dry seat and the same
   doorway reads the job makes (no special path in the job's code): every read answered from the snapshot and its
-  files laid out where the job asked for them, so a replay makes no seat read at all (its seat-ops.log stays
-  empty). A read the snapshot does not hold (today's code asks something new) is answered ``snapshot_miss``:
+  files laid out where the job asked for them, so a replay makes no seat read but a request's own words
+  (seat_kept ``REQUEST_WORD_READS``): those are read fresh by every replay and never kept in a snapshot, which
+  would hold them past the request index's 7 days. A read the snapshot does not hold (today's code asks something new) is answered ``snapshot_miss``:
   the snapshot is rebuilt once and the replay run again; a second miss ends ``snapshot_miss:<op>``.
 
 Only reads ever reach the doorway (the dry seat logs every write and never sends it, dry_sitting ``DrySeat``),
@@ -221,8 +222,14 @@ class Door:
         return getattr(self.inner, name)
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        from workrunner_adapters.seat_kept import REQUEST_WORD_READS
+
         if not read_only(op, args):
             return {"ok": False, "error": "snapshot_write_refused"}
+        if op in REQUEST_WORD_READS:
+            # A request's own words: read from the seat by every replay, never kept in the snapshot's calls or
+            # files, so they stay in the replay's memory and never outlive the request index's 7 days.
+            return self.inner(op, args)
         norm = json.dumps(_swap(args, self.pairs), sort_keys=True, default=str)
         key = hashlib.sha256(f"{op}\n{norm}".encode()).hexdigest()[:32]
         return self._serve(op, key) if self.mode == "serve" else self._record(op, key, args)

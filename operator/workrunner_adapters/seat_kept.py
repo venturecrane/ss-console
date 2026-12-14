@@ -315,6 +315,10 @@ RECORD_READS = frozenset(
         "request_jobs",
     }
 )
+#: The reads whose answer is a request's own words (the request index's copy, and the request email itself): a
+#: readiness snapshot never records or serves them, so each replay reads them fresh and they stay in its memory
+#: (readiness_snapshot ``Door``). Kept, they would outlive the index's own 7 days (review of #4637, 2026-12-14).
+REQUEST_WORD_READS = frozenset({"request_text", "request_mail"})
 #: A state or a class as a ledger names one: anything else is dropped from the listing, never shown.
 CODE = re.compile(r"^[a-z0-9_:.-]{0,60}$")
 #: What a drafting job's record answers: the fields an envelope names, and the request's words (``request_words``,
@@ -418,5 +422,5 @@ class KeptOps:
         return self._script(REVISE_SCRIPT, json.dumps(q), what="revise parts")
 
 
-__all__ = ["JOB_ID", "KEPT_READS", "KEPT_SCRIPT", "LEDGER_SCRIPT", "RECORD_READS", "REQUEST_JOBS_SCRIPT", "REQUEST_SCRIPT",
+__all__ = ["JOB_ID", "KEPT_READS", "KEPT_SCRIPT", "LEDGER_SCRIPT", "RECORD_READS", "REQUEST_JOBS_SCRIPT", "REQUEST_WORD_READS","REQUEST_SCRIPT",
            "REVISE_SCRIPT", "ROW_SCRIPT", "SNAPSHOT_SCRIPT", "KeptOps"]  # fmt: skip
