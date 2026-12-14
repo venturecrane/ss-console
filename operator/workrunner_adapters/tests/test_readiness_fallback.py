@@ -107,7 +107,7 @@ def test_a_new_step_with_no_saved_answer_is_exercised_and_counted(tmp_path: Path
     ending, questions, answers, db = _run(tmp_path, fallback=True)
     assert ending == "finished"  # the question answered, the new step run on the generic reply, its check judging
     assert [{k: v for k, v in q.items() if k != "at"} for q in questions] == [
-        {"step": "question:which", "shape": "choice", "picked": "first_choice"}
+        {"step": "question:which", "shape": "choice", "picked": "first_choice", "asked_by": "pick"}
     ]
     assert all(isinstance(q["at"], float) for q in questions)  # when it was answered: a later failure is judged by it
     assert sum(answers.fallbacks.values()) == 1 and answers.counts["fallback"] == 1 and not answers.missing

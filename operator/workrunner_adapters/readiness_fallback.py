@@ -38,12 +38,12 @@ MAX_QUESTIONS = 3
 ASKED = ("asked_firm:", "awaiting_firm:", "needs_firm:")
 #: The newest open firm question in a runner state, and the same for one runner job: two whole statements.
 OPEN_WAIT = (
-    "SELECT j.id, w.id, w.code, w.deadline, j.kind FROM waits w JOIN jobs j ON j.id = w.job_id WHERE w.state = "
-    "'open' AND w.wait_kind = 'client_answer' ORDER BY w.id DESC LIMIT 1"
+    "SELECT j.id, w.id, w.code, w.deadline, j.kind, w.step FROM waits w JOIN jobs j ON j.id = w.job_id WHERE "
+    "w.state = 'open' AND w.wait_kind = 'client_answer' ORDER BY w.id DESC LIMIT 1"
 )
 OPEN_WAIT_OF_JOB = (
-    "SELECT j.id, w.id, w.code, w.deadline, j.kind FROM waits w JOIN jobs j ON j.id = w.job_id WHERE w.state = "
-    "'open' AND w.wait_kind = 'client_answer' AND j.id = ? ORDER BY w.id DESC LIMIT 1"
+    "SELECT j.id, w.id, w.code, w.deadline, j.kind, w.step FROM waits w JOIN jobs j ON j.id = w.job_id WHERE "
+    "w.state = 'open' AND w.wait_kind = 'client_answer' AND j.id = ? ORDER BY w.id DESC LIMIT 1"
 )
 
 
@@ -67,10 +67,12 @@ def _spec(registry: Registry, kind: str, code: str) -> AnswerSpec | None:
     return found.decl.answers.get(code) if found is not None else None
 
 
-def _note(code: str, spec: AnswerSpec | None, how: str) -> dict[str, Any]:
+def _note(code: str, spec: AnswerSpec | None, how: str, asked_by: object = "") -> dict[str, Any]:
+    """A question answered by fallback: its code, how its answer was picked, when, and the step that asked it."""
     import time
 
-    return {"step": f"question:{code}", "shape": spec.shape if spec else "", "picked": how, "at": time.time()}
+    return {"step": f"question:{code}", "shape": spec.shape if spec else "", "picked": how, "at": time.time(),
+            "asked_by": str(asked_by or "")}  # fmt: skip
 
 
 #: A replay that stopped on a step whose input or answer came from a fallback: "plumbing proven up to <step>",
@@ -106,19 +108,23 @@ def failure_at(home: Path) -> tuple[float, str] | None:
 
 
 def judged(got: dict[str, Any], line: dict[str, Any], home: Path) -> dict[str, Any]:
-    """A replay's outcome; a failure after any fallback ends ``reached_fallback_wall:<step>`` (the step it stopped
-    on; its own ending kept beside it as ``failed``), unless that step decided to stop before the first fallback
-    was served (``failure_at``): then the failure is the job's own."""
+    """A replay's outcome; a failure ends ``reached_fallback_wall:<step>`` (its own ending kept beside it as
+    ``failed``) ONLY when it can be dated (``failure_at``: the failing step's open help request) and that step was
+    itself fed a fallback before it decided to stop. An undatable failure (a recorder's refusal, a crash in the
+    sitting or finish code, a help request with no step) or one on a step no fallback fed is the job's own: it
+    would fail live."""
     used = int((line.get("fallback_steps") or {}).get("n") or 0)
     code = str(got.get("code") or "")
     failed = got.get("outcome") == "crashed" or (got.get("outcome") == "stopped" and not code.startswith(WAITS))
     if not used or not failed:
         return got
-    first, at = line.get("first_fallback_at"), failure_at(home)
-    if first is not None and at is not None and float(first) >= at[0]:
-        return got  # the step had already failed: the fallbacks after it (a second consult) did not cause it
-    step = at[1] if at is not None else str(got.get("first_frame") or "unknown").removeprefix("step:")
-    return {"outcome": FALLBACK_WALL, "code": f"{FALLBACK_WALL}:{step}", "failed": got}
+    at = failure_at(home)
+    if at is None:
+        return got
+    fed = [t for t, step in line.get("fallback_marks") or [] if step == at[1] and float(t) < at[0]]
+    if not fed:
+        return got  # no fallback fed the failing step before it stopped (a second consult after it does not count)
+    return {"outcome": FALLBACK_WALL, "code": f"{FALLBACK_WALL}:{at[1]}", "failed": got}
 
 
 def answer_open(home: Path, job_id: str, registry: Registry) -> dict[str, Any] | None:
@@ -146,7 +152,7 @@ def answer_open(home: Path, job_id: str, registry: Registry) -> dict[str, Any] |
             kept = json.loads(marks.read_text(encoding="utf-8"))
             kept.pop(f"{code}:{wait_id}", None)
             marks.write_text(json.dumps(kept, indent=1), encoding="utf-8")
-        return _note(code, spec, got[1])
+        return _note(code, spec, got[1], row[5])
     return None
 
 
@@ -164,7 +170,7 @@ def answer_in_store(st: store.Store, job: int, registry: Registry) -> dict[str, 
     signals.receive(st, job_id=job, idem_key=f"replay_fallback:{job}:{wait_id}",
                     payload={"type": "answer", "code": code, "value": got[0], "wait": wait_id},
                     now=SystemClock().now())  # fmt: skip
-    return _note(code, spec, got[1])
+    return _note(code, spec, got[1], row[5])
 
 
 def counted(by_stage: dict[str, int], questions: list[dict[str, Any]]) -> dict[str, Any]:

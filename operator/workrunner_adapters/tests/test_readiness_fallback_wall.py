@@ -125,7 +125,7 @@ def _replayed(tmp: Path, name: str, plugin: str, steps: list[str], second: bool)
             runner.close()
         ending = seat_job.ending(st.conn, job)
     line = {"ending": ending, "fallback_steps": readiness_fallback.counted(dict(answers.fallbacks), [])}
-    line["first_fallback_at"] = min(answers.fallback_at)
+    line["fallback_marks"] = sorted([t, step] for t, step in answers.fallback_marks)
     return {"line": line, "stages": dict(answers.fallbacks), "got": readiness_sweep.outcome(line, home)}
 
 
@@ -151,14 +151,33 @@ def test_a_step_that_failed_before_the_first_fallback_keeps_its_own_failure(tmp_
     assert r["got"] == {"outcome": "stopped", "code": "help_work_failed"}, r["got"]
 
 
-def test_a_wall_is_never_a_pass_and_a_wait_or_an_unfallen_failure_is_left_as_it_is(tmp_path: Path) -> None:
+#: A fallback served to a step other than the one that later failed (the draft's own call, say).
+UNRELATED = {"fallback_steps": {"n": 1, "steps": {"pick": 1}}, "fallback_marks": [[1.0, "draft"]]}
+
+
+def test_an_undatable_failure_after_an_unrelated_fallback_is_the_jobs_own(tmp_path: Path) -> None:
+    """No open help request to date it by: the recorder's own refusal, a crash in the sitting or finish code. Each
+    would fail live, so each keeps the job's own outcome however many fallbacks came before."""
+    refused = {"outcome": "stopped", "code": "deliver_refused_locally"}
+    assert readiness_fallback.judged(refused, UNRELATED, tmp_path) == refused
+    crashed = {"outcome": "crashed", "exception": "KeyError", "first_frame": "finish_from.py:88 write_manifest"}
+    assert readiness_fallback.judged(crashed, UNRELATED, tmp_path) == crashed
+    assert readiness_sweep.outcome({"crash": {"exception": "KeyError", "first_frame": "dry_sitting.py:1 run"},
+                                    **UNRELATED}, tmp_path)["outcome"] == "crashed"  # fmt: skip
+
+
+def test_a_failing_step_no_fallback_fed_is_the_jobs_own(tmp_path: Path) -> None:
+    r = _replayed(tmp_path, "fb_planner2", PLANNER, ["read"], second=True)
+    moved = {**r["line"], "fallback_marks": [[t, "another_step"] for t, _s in r["line"]["fallback_marks"]]}
+    got = readiness_sweep.outcome(moved, tmp_path / "replay")
+    assert got == {"outcome": "stopped", "code": "help_work_failed"}, got
+
+
+def test_a_wall_is_never_a_pass_and_a_wait_is_left_as_it_is(tmp_path: Path) -> None:
     stopped = {"outcome": "stopped", "code": "help_work_failed"}
     assert readiness_fallback.judged(stopped, {"ending": "help_work_failed"}, tmp_path) == stopped
     waiting = {"outcome": "stopped", "code": "asked_firm:example_needed"}
-    line = {"fallback_steps": {"n": 1, "steps": {"pick": 1}}, "first_fallback_at": 1.0}
-    assert readiness_fallback.judged(waiting, line, tmp_path) == waiting
-    crashed = {"outcome": "crashed", "exception": "KeyError", "first_frame": "step:plan"}
-    assert readiness_fallback.judged(crashed, line, tmp_path)["code"] == "reached_fallback_wall:plan"
+    assert readiness_fallback.judged(waiting, UNRELATED, tmp_path) == waiting
     assert readiness_sweep._worst({"reached_fallback_wall": 1, readiness_sweep.WITH_FALLBACKS: 1}) == (
         "reached_fallback_wall"
     )
