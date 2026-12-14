@@ -170,7 +170,22 @@ for path in q["paths"]:
     break
 print("@@SEAT@@" + json.dumps({"ok": True, **got} if got else {"ok": False, "error": "no_record"}))
 """
-RECORD_READS = frozenset({"drafting_record", "ledger_row", "ledger_jobs", "revise_parts"})
+#: A request's whole words from the seat's request index (``REQUESTS_DB``), by its internet message id, read only,
+#: as seat_chron reads a chronology's: they reach the replay's memory on the workspace and nothing else.
+REQUEST_SCRIPT = r"""
+import json, sqlite3, sys
+path, ref = sys.argv[1], sys.argv[2]
+text = None
+try:
+    c = sqlite3.connect("file:" + path + "?mode=ro", uri=True, timeout=5.0)
+    row = c.execute("SELECT request_text FROM requests WHERE internet_message_id = ? AND internet_message_id != '' "
+                    "ORDER BY received_at DESC LIMIT 1", (ref,)).fetchone()
+    text = str(row[0] or "") if row else None
+except sqlite3.Error:
+    text = None
+print("@@SEAT@@" + json.dumps({"ok": True, "text": text} if text else {"ok": False, "error": "no_request"}))
+"""
+RECORD_READS = frozenset({"drafting_record", "ledger_row", "ledger_jobs", "revise_parts", "request_text"})
 #: A state or a class as a ledger names one: anything else is dropped from the listing, never shown.
 CODE = re.compile(r"^[a-z0-9_:.-]{0,60}$")
 #: What a drafting job's record answers: the fields an envelope names, and the request's words (``request_words``,
@@ -232,6 +247,11 @@ class KeptOps:
             matter_number=matter_number, document_class=document_class, submitted=AUDIT_TYPES["submitted"],
         )  # fmt: skip
 
+    def op_request_text(self, ref: str) -> dict[str, Any]:
+        """A request's whole words from the seat's request index (read only): see ``REQUEST_SCRIPT``."""
+        layout: dict[str, str] = self.layout  # type: ignore[attr-defined]
+        return self._script(REQUEST_SCRIPT, layout["REQUESTS_DB"], ref, what="request")
+
     def op_revise_parts(self, job: str) -> dict[str, Any]:
         """A delivered drafting job's revise-block parts (read only): see ``REVISE_SCRIPT``."""
         from workspace_broker.drafting_ledger import PROVEN_SQL, DraftingLedger
@@ -240,5 +260,5 @@ class KeptOps:
         return self._script(REVISE_SCRIPT, json.dumps(q), what="revise parts")
 
 
-__all__ = ["JOB_ID", "KEPT_READS", "KEPT_SCRIPT", "LEDGER_SCRIPT", "RECORD_READS", "REVISE_SCRIPT", "ROW_SCRIPT",
-           "KeptOps"]  # fmt: skip
+__all__ = ["JOB_ID", "KEPT_READS", "KEPT_SCRIPT", "LEDGER_SCRIPT", "RECORD_READS", "REQUEST_SCRIPT",
+           "REVISE_SCRIPT", "ROW_SCRIPT", "KeptOps"]  # fmt: skip

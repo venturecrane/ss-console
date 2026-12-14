@@ -105,18 +105,21 @@ def _asking_kinds() -> set[str]:
     return {*seat_job.KIND_OF.values(), seat_job.DEMAND, seat_job.RECORDS}
 
 
+def asked_of(inputs: dict[str, Any]) -> Asked:
+    """The request as one runner job's saved inputs hold it."""
+    return Asked(str(inputs.get("ask") or ""), bool(inputs.get("revise")), str(inputs.get("request_ref") or ""),
+                 [str(w) for w in inputs.get("wants") or []])  # fmt: skip
+
+
 def saved_request(dbs: list[Path], job_id: str) -> Asked:
-    """The request as the job's saved runner state holds it: the seat-submitted runner job of this seat job, else
-    the first job of a kind whose inputs hold the request's words."""
+    """The request as the job's saved runner state holds it: the runner job the seat driver submitted for THIS
+    seat job (its submit key names the job), never another job's. None of them: nothing saved (``Asked()``), and
+    the rebuild reads the seat's own copy or refuses."""
     from workrunner_adapters.readiness_finder import rows_of
 
     rows = [r for db in dbs for r in rows_of(db) if r.kind in _asking_kinds()]
-    mine = [r for r in rows if r.submit_key == job_id] or rows
-    if not mine:
-        return Asked()
-    i = mine[0].inputs
-    return Asked(str(i.get("ask") or ""), bool(i.get("revise")), str(i.get("request_ref") or ""),
-                 [str(w) for w in i.get("wants") or []])  # fmt: skip
+    mine = [r for r in rows if r.submit_key.split(":")[0] == job_id]
+    return asked_of(mine[0].inputs) if mine else Asked()
 
 
 #: The chronology's stop for a firm base not in the short form (packs/law_ca/chronology/short_form.py ``STOP``).
@@ -151,6 +154,7 @@ def replay(
     lane_data: Path,
     dbs: list[Path] | None = None,
     lane: str = "drafting",
+    asked: Asked | None = None,
 ) -> dict[str, Any]:
     """One seat job through the dry sitting: on its workspace home's saved answers (or ``dbs``, a runner-only
     job's own state, re-laid through this seat job's matter), or (``saved`` None, a job only the seat keeps) on
@@ -173,7 +177,7 @@ def replay(
     answers = Answers(saved, strict=saved is not None or dbs is not None)
     if dbs is not None:
         answers.dbs = list(dbs)
-    asked = saved_request(answers.dbs, job_id)
+    asked = asked if asked is not None else saved_request(answers.dbs, job_id)
     door = RebuiltEnvelope(Timed(seat, out), job_id, {"job": job_id}, asked.ask, asked.revise, lane=lane,
                            wants=asked.wants)  # fmt: skip
     args = dry_sitting.build_parser().parse_args(argv)
@@ -232,8 +236,9 @@ def relay(db: Path, row: Any, out: Path, seat: Any, timeout_s: float, lane_data:
         return None
     if not rec.get("ok") or not rec.get("job_id"):
         return None
+    # The request is this runner row's own, never another job's in the same state (review of #4616).
     line = replay(None, str(rec["job_id"]), out, seat, timeout_s=timeout_s, cap_usd=450.0, lane_data=lane_data,
-                  dbs=[db], lane=lane)  # fmt: skip
+                  dbs=[db], lane=lane, asked=asked_of(row.inputs))  # fmt: skip
     return {**line, "relaid": "through_seat_record", "old_state": row.state}
 
 
@@ -302,5 +307,5 @@ def replay_runner(
     return _finish(line, answers)
 
 
-__all__ = ["Asked", "RebuiltEnvelope", "first_frame", "fresh_home", "relay", "replay", "replay_runner",
+__all__ = ["Asked", "RebuiltEnvelope", "asked_of", "first_frame", "fresh_home", "relay", "replay", "replay_runner",
            "replay_wall", "saved_request"]  # fmt: skip

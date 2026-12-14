@@ -6,8 +6,9 @@ envelope read with the envelope rebuilt in the broker's own queue shape, from:
 
 * the job's ledger row (seat_kept ``ledger_row``, ``drafting_record``: read only), for the matter, the
   requester, the request's reference and the class;
-* the request's words: those the job's saved runner state holds on this workspace, else the broker's own copy
-  on a drafting row (``request_words``). They stay in the replay's memory: never a log line or the report;
+* the request's words: those the job's saved runner state holds on this workspace, else the seat's whole copy
+  in its request index (``request_text``), else the broker's copy on a drafting row (``request_words``), refused
+  when that copy is cut at its cap (``request_words_truncated``). They stay in the replay's memory: never a log line or the report;
 * a revision's ``revise`` block, as the broker's route resolves it (workspace_broker/drafting_route.py
   ``one_draft_block``): the job it revises (``revise_of`` on its submitted audit row), that job's folder, and
   its filed files paired with their read-back by id (drafting_ledger ``pair_proven``, ``revise_parts``).
@@ -189,11 +190,27 @@ class RebuiltEnvelope:
         self.rebuilt = "from_record"
         return {"ok": True, "job": env}
 
+    def _seat_words(self, rec: dict[str, Any]) -> str:
+        """The request's words as the seat keeps them: whole from its request index by the request's reference
+        (``request_text``, as seat_chron reads a chronology's), else the broker's copy on the row; a copy cut at
+        its cap with no whole text behind it is refused (``request_words_truncated``), never replayed shortened."""
+        from workspace_broker.drafting_new_ask import MAX_WORDS
+
+        ref = str(rec.get("request_ref") or "")
+        if ref:
+            whole = self.inner("request_text", {"ref": ref})
+            if whole.get("ok") and str(whole.get("text") or "").strip():
+                return str(whole["text"])
+        words = str(rec.get("request_words") or "")
+        if len(words) >= MAX_WORDS:
+            raise NotRebuilt("request_words_truncated")
+        return words
+
     def _rebuild(self) -> dict[str, Any]:
         rec = record_of(self.inner, self.lane, self.query)
         if not rec.get("ok"):
             raise NotRebuilt("no_record")
-        ask = self.ask or str(rec.get("request_words") or "")
+        ask = self.ask or self._seat_words(rec)
         if not ask.strip():
             raise NotRebuilt("no_request_words")
         extra: dict[str, Any] = {"wants": self.wants}

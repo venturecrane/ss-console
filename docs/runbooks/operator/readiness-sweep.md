@@ -138,8 +138,11 @@ real sitting's and a finish's envelope stay the queue's alone, so a job the seat
 drafted or filed again, and a replay's manifest is marked so `--finish-from` refuses it. When that copy is
 gone too, the envelope is
 rebuilt in the broker's own queue shape (`readiness_rebuild.py`) from the job's ledger row on the seat
-(`drafting_record`, `ledger_row`, read only) and the request's words: those its saved state holds, else, for a
-document job, the broker's own copy on its row (`request_words`). The words stay in the replay's memory, never
+(`drafting_record`, `ledger_row`, read only) and the request's words: those its own saved runner job holds
+(never another job's in the same state), else, for a document job, the seat's whole copy in its request index
+(`request_text`, by the request's reference), else the broker's copy on its row (`request_words`). That copy
+is cut at 4000 characters: cut, with no whole copy behind it, the job ends `request_words_truncated`, never
+replayed shortened. The words stay in the replay's memory, never
 in a log line or the report. A revision's block is rebuilt as the broker's route builds it for one filed draft
 (`drafting_route.one_draft_block`): the job it revises (`revise_of` on its submitted audit row), that job's
 folder, and its filed files paired with their read-back by id (`revise_parts`, `drafting_ledger.pair_proven`).
