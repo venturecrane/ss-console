@@ -40,7 +40,7 @@ import re
 import sqlite3
 from typing import Any
 
-from records_contract import set_names
+from records_contract import set_clauses, set_names
 
 from . import drafting_revise_units as revise_units
 
@@ -148,14 +148,17 @@ def _names_item(text: str) -> bool:
 
 
 def _set_never_filed(text: str, prior_rows: list[dict[str, Any]]) -> bool:
-    """The email names a kind of set no delivery filed, and no set one did nor an item number. Only against
+    """The email asks for a kind of set no delivery filed (named outside any negated clause), and names no set
+    one did nor an item number. Only against
     rows that filed something: an email to a job that has filed nothing yet (its question's answer) names
     no set "never filed"."""
     filed_rows = [r for r in prior_rows if _files(r)]
     if not filed_rows:
         return False
     filed = set().union(*map(revise_units.filed_kinds, filed_rows))
-    said = set(set_names.types(text))
+    # Only a set the email asks for counts: one it names in a negated or refusing clause ("No FROGs this time",
+    # "we already served form interrogatories") asks for nothing (records_contract.set_clauses ``asserted``).
+    said = {m.set_type for m in set_clauses.asserted(text)}
     return bool(said - filed) and not said & filed and not _names_item(text)
 
 
