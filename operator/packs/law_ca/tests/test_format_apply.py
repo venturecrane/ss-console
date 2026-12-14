@@ -105,26 +105,19 @@ def test_every_word_is_the_same_in_the_same_order() -> None:
     assert out != DRAFT and _texts(out) == _texts(DRAFT)
 
 
-def test_a_role_the_examples_split_on_is_left_as_drafted_and_holds_the_job(tmp_path: Path) -> None:
+def test_a_role_the_examples_split_on_is_written_as_the_rule_settles_it_and_the_job_goes_on(tmp_path: Path) -> None:
     firm = format_check.firm_uses([EXAMPLE, SPLIT])
-    assert (format_check.REQUEST_TEXT, format_check.SPACING) in firm.unsettled
+    assert not firm.unsettled and any(d[0] == format_check.REQUEST_TEXT for d in firm.decided)
     out = format_apply.apply(DRAFT, firm)
     before, after = _walk(DRAFT), _walk(out)
     assert [para.role for _p, para in before] == [para.role for _p, para in after]
-    for (p0, para), (p1, _same) in zip(before, after, strict=True):
-        same = ElementTree.tostring(p0) == ElementTree.tostring(p1)
-        if para.role == format_check.REQUEST_TEXT:
-            assert same  # single spaced as drafted, against the firm's split
-        elif para.role != format_check.BODY:
-            assert not same, para.role  # every settled role is written
-    # and the job is held for SMD before any paid run, the role named
+    # the writer and the check take the one settled value: the draft comes out as the check holds it
+    assert format_check.findings("R.docx", out, firm) == []
     ctx = fc._Library(runs={}, tmp=tmp_path)
     (tmp_path / "examples").mkdir()
     (tmp_path / "examples" / "a.docx").write_bytes(EXAMPLE)
     (tmp_path / "examples" / "b.docx").write_bytes(SPLIT)
-    held = fc._job().run_step("library", ctx)
-    assert isinstance(held, job.NeedHelp) and held.stop_code == format_check.UNSETTLED
-    assert "request text" in held.tried
+    assert isinstance(fc._job().run_step("library", ctx), job.Done)  # settled, never held for SMD
 
 
 def test_every_other_part_is_byte_identical_and_the_roots_declarations_are_kept() -> None:

@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.documents import format_check, job, reference
+from packs.law_ca.documents import format_check, format_tie, job, reference
 from packs.law_ca.tests import revise_support as rs
 from packs.law_ca.tests.test_document_job import Ctx
 
@@ -115,13 +115,14 @@ def test_spacing_and_underline_set_by_the_style_chain_count_as_the_firms() -> No
     assert format_check.findings("Responses.docx", COPIED_BASE, format_check.firm_uses([styled])) != []
 
 
-def test_examples_that_disagree_go_by_the_majority_and_an_even_split_is_left_unsettled() -> None:
+def test_examples_that_disagree_go_by_the_majority_and_an_even_split_is_settled_by_the_rule() -> None:
     most = format_check.firm_uses([EXAMPLE, KEPT, SINGLE_EXAMPLE])
     assert most.settled[(format_check.REQUEST_TEXT, format_check.SPACING)] == 2.0 and not most.unsettled
+    assert not most.decided  # a majority needs no rule
     split = format_check.firm_uses([EXAMPLE, SINGLE_EXAMPLE])
-    assert (format_check.REQUEST_TEXT, format_check.SPACING) in split.unsettled
-    assert (format_check.REQUEST_TEXT, format_check.SPACING) not in split.settled
-    assert "disagree" in format_check.unsettled_why(split)
+    assert not split.unsettled  # never a hold (format_tie.py)
+    assert (format_check.REQUEST_TEXT, format_check.SPACING, format_tie.NEWEST) in split.decided
+    assert split.settled[(format_check.REQUEST_TEXT, format_check.SPACING)] == 1.0  # the later given, undated
 
 
 def test_no_example_checks_nothing_and_an_unreadable_draft_finds_nothing() -> None:
@@ -238,12 +239,15 @@ class _Library(Ctx):
         return {"base": 1, "examples": 2} if target == "library" else super().read(target, query)
 
 
-def test_examples_split_evenly_on_a_role_hold_the_job_before_any_paid_run(tmp_path: Path) -> None:
+def test_examples_split_evenly_on_a_role_are_settled_and_recorded_never_held(tmp_path: Path) -> None:
     ctx = _Library(runs={}, tmp=tmp_path)
     (tmp_path / "examples").mkdir()
     (tmp_path / "examples" / "a.docx").write_bytes(EXAMPLE)
     (tmp_path / "examples" / "b.docx").write_bytes(SINGLE_EXAMPLE)
-    held = _job().run_step("library", ctx)
-    assert isinstance(held, job.NeedHelp) and held.stop_code == format_check.UNSETTLED and ctx.brief_of == {}
-    (tmp_path / "examples" / "c.docx").write_bytes(KEPT)  # a third example settles it
-    assert isinstance(_job().run_step("library", ctx), job.Done)
+    done = _job().run_step("library", ctx)
+    assert isinstance(done, job.Done) and ctx.brief_of == {}
+    assert [format_check.REQUEST_TEXT, format_check.SPACING, format_tie.NEWEST] in [
+        list(d) for d in done.result["format_decided"]
+    ]  # the job's facts say which role was settled and by which rule
+    (tmp_path / "examples" / "c.docx").write_bytes(KEPT)  # a third example settles it by majority
+    assert "format_decided" not in _job().run_step("library", ctx).result
