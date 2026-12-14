@@ -216,9 +216,23 @@ def test_cleanup_after_a_cancel_is_capped_at_the_unwind_bound(rec: Recorder) -> 
 
 
 # -- each step's own settle bound (2026-12-13) --------------------------------------------
-# An unfinished step holds the seat only while the seat may still be changing:
-# a deploy or restart for FLY_SIDE_S after flyctl dies (Fly carries on), an exec
-# only until the --timeout Fly itself ends it at. A timed-out exec is past that.
+# One rule for every step: the seat may change until the step's Fly-side bound
+# after our command died: FLY_SIDE_S for a deploy or restart (Fly carries on),
+# an exec's own --timeout plus EXEC_TRANSIT_S (Fly's clock starts only when the
+# Machine begins the command, so a late request can still land).
+
+
+@pytest.fixture
+def later(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """Moves signals' clock forward by the seconds given: time a release spends after a step."""
+    real = time.monotonic
+    offset = [0.0]
+    monkeypatch.setattr(signals, "time", SimpleNamespace(monotonic=lambda: real() + offset[0]))
+
+    def advance(seconds: float) -> None:
+        offset[0] += seconds
+
+    return advance
 
 
 def _exec_action(argv: list[str]) -> str:
@@ -266,43 +280,6 @@ def _one_seat(rec: Recorder, do_seat: Any) -> list[SeatOutcome]:
     return result.outcomes
 
 
-def test_a_renew_that_times_out_mid_release_still_frees_the_lease_and_clears_the_marker(rec: Recorder) -> None:
-    """Uncancelled release: the marker renewal times out, the release succeeds, and the end of it clears."""
-    fly = ScriptedFlyRunner(time_out_sets_after=1)  # the first set (the wait) answers; the renewal times out
-    gate = _Idle(Fly(fly, "."), HOLDER)  # type: ignore[arg-type]
-
-    def do_seat(seat: str, ring: int) -> SeatOutcome:
-        gate.wait_idle(seat, 600, lambda line: None)
-        try:
-            gate.renew(seat, lambda line: None)  # swallows the timeout, as in a real release
-            return SeatOutcome(seat, "done", "")
-        finally:
-            gate.clear(seat)  # the release's end (rollout.py, bundles.py)
-
-    assert [o.state for o in _one_seat(rec, do_seat)] == ["done"]
-    assert fly.marker == ["set", "set", "clear"]
-    assert _deleted(rec, "seat-a") and not any(s.startswith("UPDATE fleet_lease") for s in rec.sql)
-
-
-def test_a_quiesce_that_times_out_in_the_busy_wait_clears_and_frees(rec: Recorder) -> None:
-    """Nothing deployed: the wait's own marker write timing out leaves no hold and no 30-minute pause."""
-    fly = ScriptedFlyRunner(time_out_sets_after=0)
-    gate = _Idle(Fly(fly, "."), HOLDER)  # type: ignore[arg-type]
-
-    def do_seat(seat: str, ring: int) -> SeatOutcome:
-        try:
-            gate.wait_idle(seat, 600, lambda line: None)
-            return SeatOutcome(seat, "done", "")
-        except ToolingError as exc:
-            return SeatOutcome(seat, "tooling_error", str(exc))
-        finally:
-            gate.clear(seat)
-
-    assert [o.state for o in _one_seat(rec, do_seat)] == ["tooling_error"]
-    assert fly.marker == ["set", "clear"]
-    assert _deleted(rec, "seat-a") and not any(s.startswith("UPDATE fleet_lease") for s in rec.sql)
-
-
 def test_a_deploy_cut_short_holds_600s_and_keeps_the_marker(rec: Recorder) -> None:
     """Fly may still be updating the Machine: the lease is kept for FLY_SIDE_S and no job may start."""
     fly = ScriptedFlyRunner(time_out_deploy=True)
@@ -325,23 +302,82 @@ def test_a_deploy_cut_short_holds_600s_and_keeps_the_marker(rec: Recorder) -> No
     assert not _deleted(rec, "seat-a")
 
 
-def test_a_cancelled_exec_holds_no_longer_than_the_rest_of_its_fly_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Cut short just after it began, a 90 s exec holds at most 90 s; once its Fly timeout has passed, nothing."""
+EXEC_BOUND = 90 + signals.EXEC_TRANSIT_S  # run_python's default Fly --timeout, plus transit
+
+
+def test_a_renew_that_times_out_mid_release_clears_once_its_bound_has_passed(rec: Recorder, later: Any) -> None:
+    """Uncancelled release: the renewal times out, the release goes on past the exec's bound, and its end clears."""
+    fly = ScriptedFlyRunner(time_out_sets_after=1)  # the first set (the wait) answers; the renewal times out
+    gate = _Idle(Fly(fly, "."), HOLDER)  # type: ignore[arg-type]
+
+    def do_seat(seat: str, ring: int) -> SeatOutcome:
+        gate.wait_idle(seat, 600, lambda line: None)
+        try:
+            gate.renew(seat, lambda line: None)  # swallows the timeout, as in a real release
+            assert signals.peek_cut() is not None  # its request may still land: held, for now
+            later(EXEC_BOUND + 1)  # the deploy and smoke that follow take longer than that
+            return SeatOutcome(seat, "done", "")
+        finally:
+            gate.clear(seat)  # the release's end (rollout.py, bundles.py)
+
+    assert [o.state for o in _one_seat(rec, do_seat)] == ["done"]
+    assert fly.marker == ["set", "set", "clear"]
+    assert _deleted(rec, "seat-a") and not any(s.startswith("UPDATE fleet_lease") for s in rec.sql)
+
+
+@pytest.mark.parametrize("after", [50.0, EXEC_BOUND + 1])
+def test_a_late_landing_quiesce_cannot_outlive_the_clear(rec: Recorder, later: Any, after: float) -> None:
+    """A slow connect: the marker write times out here but may still land on the Machine afterwards.
+
+    While that can happen, the clear is held back and the lease kept, so a late
+    write can never leave a marker behind a clear that already ran; once the
+    exec's bound from its kill has passed, the clear runs and the lease goes.
+    """
+    fly = ScriptedFlyRunner(time_out_sets_after=0)
+    gate = _Idle(Fly(fly, "."), HOLDER)  # type: ignore[arg-type]
+
+    def do_seat(seat: str, ring: int) -> SeatOutcome:
+        try:
+            gate.wait_idle(seat, 600, lambda line: None)
+            return SeatOutcome(seat, "done", "")
+        except ToolingError as exc:
+            later(after)
+            return SeatOutcome(seat, "tooling_error", str(exc))
+        finally:
+            gate.clear(seat)
+
+    assert [o.state for o in _one_seat(rec, do_seat)] == ["tooling_error"]
+    if after < EXEC_BOUND:
+        assert fly.marker == ["set"]  # no clear yet: the timed-out write could still land after it
+        assert _shortened(rec, "seat-a", f"{RID}:timed-out-mid-exec", int(EXEC_BOUND - after))
+        assert not _deleted(rec, "seat-a")
+    else:
+        assert fly.marker == ["set", "clear"]
+        assert _deleted(rec, "seat-a") and not any(s.startswith("UPDATE fleet_lease") for s in rec.sql)
+
+
+def test_an_exec_holds_its_fly_timeout_plus_transit_from_its_death(later: Any) -> None:
+    """Cancelled or timed out, an exec holds its --timeout plus transit counted from the kill, then nothing."""
     out: dict[str, Any] = {}
 
     def worker() -> None:
+        for how, exc in (("cancelled", signals.Cancelled("cut")), ("timed-out", CommandTimeout("120s"))):
+            try:
+                with signals.changing("exec", EXEC_BOUND):
+                    raise exc
+            except (signals.Cancelled, CommandTimeout):
+                out[how] = signals.take_cut()
         try:
-            with signals.changing("exec", 120, 90, fly_ends_it=True):
+            with signals.changing("exec", EXEC_BOUND):
                 raise signals.Cancelled("cut")
         except signals.Cancelled:
-            out["now"] = signals.peek_cut()
-            later = time.monotonic() + 91
-            monkeypatch.setattr(signals, "time", SimpleNamespace(monotonic=lambda: later))
+            later(EXEC_BOUND + 1)
             out["past"] = signals.take_cut()
 
     t = threading.Thread(target=worker)
     t.start()
     t.join(timeout=30)
-    reason, left = out["now"]
-    assert reason == "cancelled-mid-exec" and 0 < left <= 90
+    for how in ("cancelled", "timed-out"):
+        reason, left = out[how]
+        assert reason == f"{how}-mid-exec" and EXEC_BOUND - 1 < left <= EXEC_BOUND
     assert out["past"] is None

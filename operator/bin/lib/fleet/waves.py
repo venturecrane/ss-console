@@ -286,8 +286,12 @@ class Waves:
         if width == 1:
             return [one(s) for s in seats]
         pool = ThreadPoolExecutor(max_workers=width)
-        futures = [pool.submit(one, s) for s in seats]
+        futures: list[Future[SeatOutcome]] = []
         try:
+            # Inside the try: a worker starts with its submit, so a cancel that
+            # lands while later seats are still being submitted must stop it too.
+            for s in seats:
+                futures.append(pool.submit(one, s))
             outcomes = [f.result() for f in futures]
         except BaseException:
             if signals.CANCELLED.is_set():

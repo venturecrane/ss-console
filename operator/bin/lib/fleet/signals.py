@@ -74,6 +74,9 @@ def install_signal_exits() -> None:
 # is killed: I'm inferring it from flyctl taking its machine leases for
 # minutes; ten covers that and the update behind it.
 FLY_SIDE_S = 600.0
+# An exec's request can still reach the Machine just after flyctl dies: Fly's
+# --timeout clock starts there, so an exec's bound is its timeout plus this.
+EXEC_TRANSIT_S = 10.0
 
 _local = threading.local()
 _steps_lock = threading.Lock()
@@ -121,44 +124,36 @@ def refuse_new_work() -> None:
 
 
 @contextmanager
-def changing(step: str, timeout: float, settle: float = FLY_SIDE_S, *, fly_ends_it: bool = False) -> Iterator[None]:
-    """A call that may change the seat, for at most ``timeout`` s here.
+def changing(step: str, settle: float = FLY_SIDE_S) -> Iterator[None]:
+    """A call that may change the seat; ``settle`` is its Fly-side bound.
 
-    ``settle`` is how long the seat may go on changing once our command is
-    gone, from what the step asked of Fly. A deploy or a restart is carried on
-    by Fly after flyctl dies: ``settle`` (FLY_SIDE_S) from that moment. An exec
-    is ended by Fly itself at the ``--timeout`` it was given (``fly_ends_it``):
-    the seat is settled ``settle`` s after the call began, whatever became of
-    flyctl. A cut records when the seat is settled; one already past records
-    nothing, so a timed-out exec holds no lease and keeps no marker.
+    One rule for every step: the seat may go on changing until ``settle``
+    seconds after our command died (killed or exited), counted from that
+    moment, because a request flyctl delivered arrived before it died. A deploy
+    or restart is carried on by Fly: FLY_SIDE_S. An exec is ended by Fly at the
+    ``--timeout`` it was given, a clock Fly starts only once the Machine begins
+    the command (after flyctl connects), so its bound is that timeout plus
+    EXEC_TRANSIT_S, from our command's death, never from our call's start.
+    The runner reaps the child before the error reaches here, so "now" is
+    that moment.
     """
     if getattr(_local, "reading", False):
         yield
         return
     ident = threading.get_ident()
     _local.refused = False
-    start = time.monotonic()
-    worst = start + settle if fly_ends_it else start + timeout + settle
     with _steps_lock:
-        _in_step[ident] = (step, worst)
-
-    def settled_by() -> float:
-        return start + settle if fly_ends_it else time.monotonic() + settle
-
+        _in_step[ident] = (step, settle)
     try:
         yield
     except TimeoutError:
-        # The command used its whole ``timeout``: an exec Fly ends at ``settle``
-        # is settled ``settle - timeout`` from now (past already, as run_python's
-        # timeout is Fly's plus 30 s); a deploy or restart has ``settle`` to go.
-        left = settle - timeout if fly_ends_it else settle
-        _note_cut(f"timed-out-mid-{step}", time.monotonic() + left)
+        _note_cut(f"timed-out-mid-{step}", time.monotonic() + settle)  # the caller reports it; the seat may change
         raise
     except Exception:
         raise  # an answer the step reports itself: the command ended, nothing is left running
     except BaseException:
         if not getattr(_local, "refused", False):  # a refused start changed nothing
-            _note_cut(f"cancelled-mid-{step}", settled_by())
+            _note_cut(f"cancelled-mid-{step}", time.monotonic() + settle)
         raise
     finally:
         with _steps_lock:
@@ -193,13 +188,17 @@ def take_cut() -> tuple[str, float] | None:
 
 
 def step_of(ident: int) -> tuple[str, float] | None:
-    """A cancel's view of a thread inside a seat-changing step: why, and the most the seat may still change."""
+    """A cancel's view of a thread inside a seat-changing step: why, and its settle bound from now.
+
+    Its command is still alive; the runner's kill ends it about now, so the
+    seat may change for the step's own settle bound from here.
+    """
     with _steps_lock:
         entry = _in_step.get(ident)
     if entry is None:
         return None
-    step, worst = entry
-    return f"cancelled-mid-{step}", max(1.0, worst - time.monotonic())
+    step, settle = entry
+    return f"cancelled-mid-{step}", settle
 
 
 def check() -> None:

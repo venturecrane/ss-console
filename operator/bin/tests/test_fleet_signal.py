@@ -251,7 +251,16 @@ def _wait_until(what: str, cond: Callable[[], bool], timeout: float = 30.0) -> f
     return time.monotonic() - start
 
 
-def test_a_cancelled_parallel_ring_stops_its_workers_and_never_frees_a_seat_mid_deploy(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "during_submit",
+    [
+        False,  # the main thread is waiting on its workers when the cancel lands
+        True,  # it is still submitting the ring's last seat: the workers already running are stopped all the same
+    ],
+)
+def test_a_cancelled_parallel_ring_stops_its_workers_and_never_frees_a_seat_mid_deploy(
+    tmp_path: Path, during_submit: bool
+) -> None:
     """Signals reach only the main thread. The rule: a seat lease means "this seat may be changing".
 
     Three seats run at once: two in a busy-gate wait (``cli.Ctx.sleep``, the wait
@@ -289,6 +298,19 @@ def do_seat(seat, ring):
         cli.Ctx.sleep(600)
     return SeatOutcome(seat, "done", "")
 
+if {during_submit!r}:
+    from bin.lib.fleet import waves
+
+    class HeldPool(waves.ThreadPoolExecutor):
+        def submit(self, fn, *args, **kw):
+            if args and args[0] == "seat-d":
+                (OUT / "submitting-seat-d").write_text("1")
+                while True:
+                    time.sleep(0.01)  # the main thread is still submitting when the cancel lands
+            return super().submit(fn, *args, **kw)
+
+    waves.ThreadPoolExecutor = HeldPool
+
 cli.install_signal_exits()
 store = Watched()
 try:
@@ -318,6 +340,8 @@ out = Waves(store, lambda line: None).run(
         # The cancel must land while seat-c is inside the deploy, not before it: a
         # worker whose step fleet cannot name keeps its row for the TTL instead.
         _wait_for(tmp_path / "in-deploy")
+        if during_submit:
+            _wait_for(tmp_path / "submitting-seat-d")
         assert sorted(_leases(tmp_path)) == ["seat:seat-a", "seat:seat-b", "seat:seat-c"]
         proc.send_signal(signal.SIGTERM)
         freed_in = _wait_until("the waiting seats freed", lambda: sorted(_leases(tmp_path)) == ["seat:seat-c"])
@@ -340,7 +364,7 @@ out = Waves(store, lambda line: None).run(
     ("step", "kept_as"),
     [
         ("probe", None),  # a read whose child is dead: the seat is known not to be changing
-        ("quiesce", "rel-1:cancelled-mid-exec"),  # a write: held only for the rest of its Fly --timeout (90 s)
+        ("quiesce", "rel-1:cancelled-mid-exec"),  # a write: held its Fly --timeout (90 s) plus transit from its death
     ],
 )
 def test_a_cancelled_command_is_killed_and_only_a_read_frees_its_seat(
@@ -406,7 +430,9 @@ finally:
             assert left == {}
         else:
             assert left["seat:seat-a"]["release_id"] == kept_as
-            assert 0 < int(left["seat:seat-a"]["expires_at"][3:-1]) <= 90  # never a flat 600 s for an exec
+            assert (
+                0 < int(left["seat:seat-a"]["expires_at"][3:-1]) <= 100
+            )  # 90 + 10 s transit, never a flat 600 s for an exec
         assert proc.wait(timeout=60) == 128 + signal.SIGTERM
     finally:
         if proc.poll() is None:
@@ -567,7 +593,7 @@ class _TimingOutRunner:
     [
         ("deploy", "rel-1:timed-out-mid-deploy"),  # Fly may still be updating the Machine
         ("restart", "rel-1:timed-out-mid-restart"),
-        ("quiesce", None),  # Fly ended it at its --timeout, before ours: nothing still changing
+        ("quiesce", "rel-1:timed-out-mid-exec"),  # its request may still land: 90 + 10 s from the kill
         ("probe", None),  # a read: its child is killed and gone, the seat is as it was
     ],
 )
@@ -623,7 +649,11 @@ def test_a_timed_out_seat_change_keeps_the_seat_held_and_a_timed_out_read_frees_
         assert deployed == ["seat-a"]
     else:
         row = store.leases["seat:seat-a"]
-        assert (row["holder"], row["release_id"], row["expires_at"]) == ("h-1", kept_as, "in 600s")
+        assert (row["holder"], row["release_id"], row["expires_at"]) == (
+            "h-1",
+            kept_as,
+            "in 100s" if step == "quiesce" else "in 600s",
+        )
         assert deployed == [] and second.outcomes[0].state == "waiting_idle"
         assert kept_as in second.outcomes[0].detail
 

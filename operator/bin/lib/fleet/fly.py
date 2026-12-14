@@ -294,7 +294,7 @@ class Fly:
 
     # -- deploy ---------------------------------------------------------------------
     def deploy(self, app: str, image: str, config_path: str) -> Result:
-        with signals.changing("deploy", 1200):
+        with signals.changing("deploy"):  # Fly carries the update on: FLY_SIDE_S
             return self._fly(
                 "deploy", "-a", app, "--config", config_path, "--image", ids.image_ref(image), "--yes", timeout=1200
             )
@@ -322,9 +322,9 @@ class Fly:
         """
         command = exec_command(source)
         mid = self.machine_id(app)
-        # Fly ends the command on the Machine at --timeout: the seat is settled that long after the start.
+        # Fly ends the command on the Machine at --timeout, counted from when the Machine starts it.
         # A read when the caller is inside signals.reading().
-        with signals.changing("exec", timeout + 30, timeout, fly_ends_it=True):
+        with signals.changing("exec", timeout + signals.EXEC_TRANSIT_S):
             return self._fly(
                 "machine", "exec", mid, command, "-a", app, "--timeout", str(int(timeout)),
                 timeout=timeout + 30,
@@ -378,7 +378,7 @@ class Fly:
         is known to have sent no restart; without it the id is looked up here.
         """
         mid = machine_id or self.machine_id(app)
-        with signals.changing("restart", 600):
+        with signals.changing("restart"):  # Fly carries the restart on: FLY_SIDE_S
             return self._fly("machine", "restart", mid, "-a", app, timeout=600)
 
     # -- build -------------------------------------------------------------------------
