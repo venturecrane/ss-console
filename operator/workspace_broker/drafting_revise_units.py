@@ -134,25 +134,19 @@ def exhibit_files(db: Any, delivered: list[dict[str, Any]], job_ids: set[str]) -
     return list(out.values())
 
 
-def filed_kind(f: dict[str, Any]) -> set[str]:
-    """The kinds of set one filed file is, from what the job recorded of it: a file filed as the court's form
-    (role "form") is form interrogatories; a Word file is what its name names in the firm's words, a bare
-    "Interrogatories" special interrogatories (the Operator never files the court's form as Word). Never the
-    either-set reading of a reply's bare noun (``set_types_named``): that is for what an email asks of."""
-    if f.get("role") == FORM_ROLE:
-        return {set_names.FROGS}
-    if f.get("role", "draft") != "draft":
-        return set()  # attorney notes, an exhibit and its index name no set
-    return set(set_names.types(str(f.get("name") or "")))
-
-
 def filed_kinds(row: dict[str, Any]) -> set[str]:
-    """The kinds of set one delivery filed (``filed_kind`` of each filed file)."""
+    """The kinds of set one delivery filed: each filed file's, from what the job recorded of it
+    (records_contract.set_names ``filed_kind``)."""
     try:
         files = (json.loads(row.get("delivery_json") or "{}") or {}).get("files") or []
     except (TypeError, ValueError):
         return set()
-    return {k for f in files if isinstance(f, dict) for k in filed_kind(f)}
+    return {
+        k
+        for f in files
+        if isinstance(f, dict)
+        for k in set_names.filed_kind(str(f.get("name") or ""), str(f.get("role") or set_names.DRAFT_ROLE))
+    }
 
 
 def every_filed(
@@ -186,7 +180,6 @@ __all__ = [
     "collect",
     "every_filed",
     "exhibit_files",
-    "filed_kind",
     "filed_kinds",
     "set_type_of",
     "set_types_named",

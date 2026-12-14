@@ -13,6 +13,7 @@ import json
 
 import pytest
 
+from records_contract import set_names
 from workspace_broker import drafting_revise_units as revise_units
 from workspace_broker.drafting_new_ask import asks_new
 
@@ -115,11 +116,15 @@ def test_a_word_draft_named_only_interrogatories_never_counts_as_the_form_filed(
 
 
 def test_a_filed_files_kind_comes_from_what_the_job_recorded() -> None:
-    kind = revise_units.filed_kind
-    assert kind({"name": "Plaintiff's Interrogatories, Set One.docx", "role": "draft"}) == {"special_interrogatories"}
-    assert kind({"name": "Interrogatories - ROE.pdf", "role": "form"}) == {"form_interrogatories"}
-    assert kind({"name": "DISC-001 for John Roe.pdf", "role": "form"}) == {"form_interrogatories"}
-    assert kind({"name": "Responses to Form Interrogatories, Set One.docx", "role": "draft"}) == {
-        "form_interrogatories"
-    }  # a response to the form is a Word paper, and its name says so
-    assert kind({"name": "Check the Interrogatories before serving.docx", "role": "attorney_notes"}) == set()
+    """One rule (records_contract.set_names ``filed_kind``), read by the broker's filed kinds and the pack's
+    revision stop alike."""
+    kind = set_names.filed_kind
+    assert kind("Plaintiff's Interrogatories, Set One.docx", "draft") == ("special_interrogatories",)
+    assert kind("Plaintiff_s_Interrogatories_Set_One.docx") == ("special_interrogatories",)  # role defaults to draft
+    assert kind("Interrogatories - ROE.pdf", "form") == ("form_interrogatories",)
+    assert kind("DISC-001 for John Roe.pdf", "form") == ("form_interrogatories",)
+    assert kind("Responses to Form Interrogatories, Set One.docx", "draft") == ("form_interrogatories",)
+    assert kind("Check the Interrogatories before serving.docx", "attorney_notes") == ()
+    assert kind("Exhibit A - Requests for Admission.pdf", "exhibit") == ()
+    row = _delivery([("Plaintiff's Interrogatories - ROE.docx", "draft"), ("Interrogatories - ROE.pdf", "form")])[0]
+    assert revise_units.filed_kinds(row) == {"special_interrogatories", "form_interrogatories"}
