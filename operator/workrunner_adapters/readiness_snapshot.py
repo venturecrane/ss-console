@@ -238,6 +238,12 @@ class Door:
 
     def _record(self, op: str, key: str, args: dict[str, Any]) -> dict[str, Any]:
         before = _listing(self.root)
+        if op == "pull_matter" and args.get("matter_id"):
+            # Its resumable cache, kept per matter across builds (pull_cache.py): a build cut mid-pull leaves the
+            # files it fetched, and the next build fetches only the rest. Its key is the read as the job asked it.
+            from workrunner_adapters.pull_cache import cache_dir
+
+            args = {**args, "cache": str(cache_dir(self.snap.parent.parent, str(args["matter_id"])))}
         try:
             got = self.inner(op, args)
         except BaseException as exc:
@@ -311,10 +317,35 @@ def _build_code(got: dict[str, Any], snap: Path, work: Path) -> str:
 Replay = Callable[..., dict[str, Any]]
 
 
+def pull_facts(work: Path) -> dict[str, int]:
+    """How far a matter pull under ``work`` got, from its own resumable log (jobs/matter/pull.py ``fetch_all``:
+    ``pulled.jsonl`` and ``raw/``): files tried, files fetched, bytes fetched. Counts only; {} when none began."""
+    rows = ok = size = 0
+    for log in work.rglob("pulled.jsonl") if work.is_dir() else []:
+        for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+            rows += 1
+            ok += '"ok": true' in line
+        raw = log.parent / "raw"
+        size += sum(f.stat().st_size for f in raw.rglob("*") if f.is_file()) if raw.is_dir() else 0
+    return {"files_tried": rows, "files_ok": ok, "bytes": size} if rows or size else {}
+
+
+def build_facts(got: dict[str, Any], work: Path) -> dict[str, Any]:
+    """What a failed build measured, before its scratch goes: each seat op's calls and seconds (an open one with how
+    long it had run, ``open_s``), and how far a matter pull got. Codes and counts only (2026-12-14: builds cut at
+    ``snapshot_timeout:pull_matter`` left nothing to tell a slow pull from a hung one)."""
+    from workrunner_adapters.readiness_bound import seat_ops
+
+    facts: dict[str, Any] = {"seat_ops": got.get("seat_ops") or seat_ops(work)}
+    pulled = pull_facts(work)
+    return {**facts, "pull": pulled} if pulled else facts
+
+
 def build(replay_one: Replay, s: Any, seat: Any, lane_data: Path, cfg: SnapConfig, final: Path,
-          spent: list[int] | None = None) -> str:  # fmt: skip
+          spent: list[int] | None = None, facts: dict[str, Any] | None = None) -> str:  # fmt: skip
     """The job's replay run once in record mode into a temporary folder, moved to ``final`` whole on success.
-    Returns "" or the code it failed with (nothing is left behind); what the build wrote is added to ``spent``."""
+    Returns "" or the code it failed with (nothing is left behind but ``facts``, what it measured); what the build
+    wrote is added to ``spent``."""
     cfg.root.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix=f".build-{final.name[:12]}-", dir=cfg.root))
     snap, work = tmp / "snap", tmp / "work"
@@ -324,6 +355,8 @@ def build(replay_one: Replay, s: Any, seat: Any, lane_data: Path, cfg: SnapConfi
                       cfg.build_timeout_s)  # fmt: skip
         code = _build_code(got, snap, work)
         if code:
+            if facts is not None:
+                facts.update(build_facts(got, work))
             return code
         calls = len((snap / CALLS).read_text(encoding="utf-8").splitlines()) if (snap / CALLS).is_file() else 0
         manifest = {"format": FORMAT, "key": final.name, "calls": calls, "built_at": int(time.time())}
@@ -360,10 +393,13 @@ def replayed(replay_one: Replay, s: Any, where: Path, seat: Any, timeout_s: floa
     spent: list[int] = []
     for attempt in (1, 2):
         if (cfg.refresh and attempt == 1) or not ready(final, cfg.max_age_s):
-            code = build(replay_one, s, seat, lane_data, cfg, final, spent)
+            facts: dict[str, Any] = {}
+            code = build(replay_one, s, seat, lane_data, cfg, final, spent, facts)
             if code:
-                return {"outcome": "not_replayable", "code": f"snapshot_{code}", "seat_ops": {},
-                        "snapshot": {"key": key[:12], "state": "build_failed", "bytes_built": sum(spent)}}  # fmt: skip
+                return {"outcome": "not_replayable", "code": f"snapshot_{code}", "seat_ops": facts.get("seat_ops") or {},
+                        "snapshot": {"key": key[:12], "state": "build_failed", "bytes_built": sum(spent),
+                                     "build_timeout_s": cfg.build_timeout_s,
+                                     **({"pull": facts["pull"]} if "pull" in facts else {})}}  # fmt: skip
             built = True
         touch(final)  # the cache's recency: the least recently used is evicted first
         shutil.rmtree(where, ignore_errors=True)
@@ -379,5 +415,5 @@ def replayed(replay_one: Replay, s: Any, where: Path, seat: Any, timeout_s: floa
     return {**got, "snapshot": note}
 
 
-__all__ = ["DEFAULT_BUILD_TIMEOUT_S", "DEFAULT_CAP_GIB", "DEFAULT_DIR", "FORMAT", "Door", "SnapConfig", "build", "failure_of", "key_of",
-           "read_only", "ready", "replayed"]  # fmt: skip
+__all__ = ["DEFAULT_BUILD_TIMEOUT_S", "DEFAULT_CAP_GIB", "DEFAULT_DIR", "FORMAT", "Door", "SnapConfig", "build", "build_facts", "failure_of", "key_of",
+           "pull_facts", "read_only", "ready", "replayed"]  # fmt: skip
