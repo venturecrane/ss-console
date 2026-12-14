@@ -70,10 +70,44 @@ def test_a_kind_the_seat_ran_by_its_own_route_is_found_from_its_ledger_and_repla
     assert PLANTED not in written and "please draft" not in written  # the request's words never leave the replay
 
 
-def test_a_ledger_row_of_a_lane_that_keeps_no_words_is_named_never_run(tmp_path: Path) -> None:
-    s = Saved(RECORDS, seat_job.RECORDS, "seat_ledger", False, 0.0, lane="records")
+def test_a_ledger_row_of_a_lane_no_builder_rebuilds_is_named_never_run(tmp_path: Path) -> None:
+    """A litigation list's scope and a chronology's clients are in neither the ledger nor the request index."""
+    s = Saved("01JLITIGATIONLITIGATIONLIT", seat_job.LITIGATION, "seat_ledger", False, 0.0, lane="litigation")
     got = readiness_sweep.replay_one(s, tmp_path / "r", LedgerSeat(), 60, tmp_path / "none")
-    assert got["outcome"] == "not_replayable" and got["code"] == "envelope_not_rebuilt:records"
+    assert got["outcome"] == "not_replayable" and got["code"] == "envelope_not_rebuilt:litigation"
+
+
+def test_a_records_row_is_rebuilt_from_its_ledger_row_and_the_seats_request_index() -> None:
+    """Every lane whose own builder makes its envelope from its ledger row and the request's words is replayable:
+    a records request's words read from the seat's request index by its message id, its envelope by
+    records_ledger.validate_envelope; the words stay in the replay's memory."""
+    from workrunner_adapters import readiness_finder
+
+    asked: list[dict[str, Any]] = []
+
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op in ("records_envelope", "kept_envelope"):
+            return {"ok": False, "error": "not_queued"}
+        if op == "ledger_row":
+            return {"ok": True, "job_id": RECORDS, "matter_id": None, "requester": "a@firm.example",
+                    "request_ref": "AAMkAGI2invented", "message_ref": "AAMkAGI2invented", "trigger": "request",
+                    "ack": "turn", "state": "delivered"}  # fmt: skip
+        if op == "request_text":
+            asked.append(args)
+            return {"ok": True, "text": f"please send the intake forms for {PLANTED}"}
+        return {"ok": False, "error": "no_such_op"}
+
+    lane = readiness_rebuild.lanes()["records"]
+    door = readiness_rebuild.RebuiltEnvelope(seat, RECORDS, {"job": RECORDS}, "", revise=False, lane="records")
+    got = door(lane.op, {"job": RECORDS})
+    assert door.rebuilt == "from_record", door.rebuilt
+    assert got["job"]["kind"] == "records" and got["job"]["request_text"].startswith("please send")
+    assert asked == [{"ref": "AAMkAGI2invented"}]
+    s = Saved(RECORDS, seat_job.RECORDS, "seat_ledger", False, 0.0, lane="records")
+    assert readiness_finder.SOURCES and readiness_sweep.rebuilt_lanes() >= {"records", "demand", "drafting"}
+    from workrunner_adapters import readiness_pick
+
+    assert readiness_pick.replayable(s)
 
 
 def test_the_ledger_listing_reads_every_lane_named_by_its_broker_ledger() -> None:
@@ -328,8 +362,9 @@ def test_the_seats_request_index_read_returns_the_whole_words_by_reference(tmp_p
 
     db = tmp_path / "requests.db"
     conn = sqlite3.connect(db)
-    conn.execute("CREATE TABLE requests (internet_message_id TEXT, received_at TEXT, request_text TEXT)")
-    conn.execute("INSERT INTO requests VALUES ('<long@mail>', '2026-12-01', ?)", (LONG,))
+    conn.execute("CREATE TABLE requests (vendor_message_id TEXT, internet_message_id TEXT, received_at TEXT, "
+                 "request_text TEXT)")  # fmt: skip
+    conn.execute("INSERT INTO requests VALUES ('AAMk-long', '<long@mail>', '2026-12-01', ?)", (LONG,))
     conn.commit()
     conn.close()
 
@@ -339,6 +374,7 @@ def test_the_seats_request_index_read_returns_the_whole_words_by_reference(tmp_p
         return RealSeat._payload(done.stdout)
 
     assert read("<long@mail>") == {"ok": True, "text": LONG}
+    assert read("AAMk-long") == {"ok": True, "text": LONG}  # a records row names it by its message id
     assert read("<other@mail>") == {"ok": False, "error": "no_request"}
 
 

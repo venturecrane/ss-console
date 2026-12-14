@@ -170,7 +170,8 @@ for path in q["paths"]:
     break
 print("@@SEAT@@" + json.dumps({"ok": True, **got} if got else {"ok": False, "error": "no_record"}))
 """
-#: A request's whole words from the seat's request index (``REQUESTS_DB``), by its internet message id, read only,
+#: A request's whole words from the seat's request index (``REQUESTS_DB``), by its internet message id or its
+#: vendor message id (a records row names the request by either), read only,
 #: as seat_chron reads a chronology's: they reach the replay's memory on the workspace and nothing else.
 REQUEST_SCRIPT = r"""
 import json, sqlite3, sys
@@ -178,8 +179,8 @@ path, ref = sys.argv[1], sys.argv[2]
 text = None
 try:
     c = sqlite3.connect("file:" + path + "?mode=ro", uri=True, timeout=5.0)
-    row = c.execute("SELECT request_text FROM requests WHERE internet_message_id = ? AND internet_message_id != '' "
-                    "ORDER BY received_at DESC LIMIT 1", (ref,)).fetchone()
+    row = c.execute("SELECT request_text FROM requests WHERE ? != '' AND (internet_message_id = ? "
+                    "OR vendor_message_id = ?) ORDER BY received_at DESC LIMIT 1", (ref, ref, ref)).fetchone()
     text = str(row[0] or "") if row else None
 except sqlite3.Error:
     text = None

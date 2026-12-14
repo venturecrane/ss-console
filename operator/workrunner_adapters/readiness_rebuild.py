@@ -39,8 +39,8 @@ class Lane:
     id_col: str
     cols: tuple[str, ...]
     build: Callable[[dict[str, Any], str, str, dict[str, Any]], dict[str, Any]]
-    #: Whether its ledger keeps the request's words itself (a drafting row's ``request_words``): only such a lane's
-    #: rows are replayed from the seat alone; another's needs the words a workspace home saved.
+    #: Whether its ledger keeps a copy of the request's words itself (a drafting row's ``request_words``), the
+    #: fallback when the seat's request index holds none. Every lane here is replayed from the seat's record.
     words_on_seat: bool = False
 
 
@@ -243,8 +243,11 @@ class RebuiltEnvelope:
         words = str(rec.get("request_words") or "")
         if words.strip() and len(words) < MAX_WORDS:
             return words
-        ref = str(rec.get("request_ref") or "")
-        if ref:
+        # The request's reference (its internet message id) or, for a lane that keeps it, its message id: either
+        # names the request in the seat's index. The words stay in the replay's memory on the workspace.
+        for ref in dict.fromkeys(str(rec.get(k) or "") for k in ("request_ref", "message_ref")):
+            if not ref:
+                continue
             whole = self.inner("request_text", {"ref": ref})
             if whole.get("ok") and str(whole.get("text") or "").strip():
                 return str(whole["text"])

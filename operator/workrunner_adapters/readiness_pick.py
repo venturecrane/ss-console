@@ -144,7 +144,13 @@ def _runner_gap(s: Saved, seat: Any) -> str:
         return entry.missing
     if s.db is not None and entries.laid_out_root(s.db, entry.marker) is not None:  # a row is only ever read from a db
         return ""
-    return "" if seat is not None and relay_record(row, seat) is not None else entry.missing
+    if seat is not None and relay_record(row, seat) is not None:
+        return ""
+    from workrunner_adapters import seat_job
+    from workrunner_adapters.readiness_chron import matter_id_of
+
+    # A chronology's records are laid out again by its own code from its matter's id (readiness_chron.py).
+    return "" if row.kind == seat_job.CHRONOLOGY and matter_id_of(row, seat) else entry.missing
 
 
 def rebuildable(s: Saved, seat: Any) -> str:

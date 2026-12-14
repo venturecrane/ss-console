@@ -182,3 +182,66 @@ def test_a_records_home_is_read_through_its_served_listing_and_the_files_it_open
 def test_the_planner_has_no_entry_and_says_so(tmp_path: Path) -> None:
     assert readiness_entries.entry_of("work_order") is None
     assert readiness_entries.entry_of("legal_memo") is readiness_entries.DOCUMENTS
+
+
+class _PullSeat:
+    """The seat a cleaned chronology is laid out again through: its ledger row's matter id, the matter's files, the
+    firm's library and rules. Every read only, as the dry seat sends them."""
+
+    def __init__(self, matter_id: str = "m-0412") -> None:
+        self.matter_id, self.ops = matter_id, []
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        self.ops.append(op)
+        if op == "ledger_row":
+            ok = args.get("matter_number") == "FX-0412" and self.matter_id
+            return (
+                {"ok": True, "job_id": "01JCHRONO", "matter_id": self.matter_id}
+                if ok
+                else {"ok": False, "error": "no_record"}
+            )
+        if op == "pull_matter":
+            dest = Path(args["dest"])
+            for fid, (name, data) in MATTER.items():
+                (dest / f"{fid} {name}").write_bytes(data)
+            return {"ok": True, "files": len(MATTER), "not_read": []}
+        if op == "library":
+            for part in ("base_dir", "examples_dir"):
+                (Path(args[part]) / "firm.docx").write_bytes(b"PK firm")
+            return {"ok": True, "base": 1, "examples": 1}
+        if op == "rules":
+            Path(args["dest"]).write_text("")
+            return {"ok": True}
+        if op == "matter_listing":
+            return {
+                "ok": True,
+                "files": [{"id": fid, "name": name, "folderId": "f"} for fid, (name, _d) in MATTER.items()],
+            }
+        return {"ok": False, "error": "no_such_op"}
+
+
+def test_a_chronology_whose_records_were_cleaned_is_laid_out_again_by_its_own_code(
+    tmp_path: Path, stand_in: None
+) -> None:
+    """The quick run skipped seven chronologies missing_input:records: a delivered home keeps no records. Laid out
+    again from its matter's id (its own ledger row), by the chronology's own lay-out, it replays and reaches filing."""
+    db = _chron_rehearsal(tmp_path)
+    for gone in ("records", "matter", "library"):
+        shutil.rmtree(db.parent.parent / gone, ignore_errors=True)  # cleaned, as a delivered home is
+    (row,) = readiness_finder.rows_of(db)
+    assert readiness_entries.laid_out_root(db, "records/manifest.json") is None
+    seat = _PullSeat()
+    line = readiness_replay.replay_runner(db, row.id, tmp_path / "replay", timeout_s=120, tools=FakeTools(), seat=seat)
+    assert line.get("relaid") == "through_seat_pull", line
+    assert line["ending"] == "finished" and line["served"].get("no_saved_answer", 0) == 0, line
+    assert {"ledger_row", "pull_matter", "library", "rules"} <= set(seat.ops)
+    assert (tmp_path / "replay" / "relaid" / "inputs" / "records" / "manifest.json").is_file()  # on the workspace
+
+
+def test_a_chronology_with_no_matter_record_stays_missing_and_says_why(tmp_path: Path, stand_in: None) -> None:
+    db = _chron_rehearsal(tmp_path)
+    shutil.rmtree(db.parent.parent / "records", ignore_errors=True)
+    (row,) = readiness_finder.rows_of(db)
+    line = readiness_replay.replay_runner(db, row.id, tmp_path / "replay", timeout_s=120, tools=FakeTools(),
+                                          seat=_PullSeat(matter_id=""))  # fmt: skip
+    assert line == {"ending": "missing_input:records", "relaid": "not_relaid:no_matter_record"}

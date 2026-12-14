@@ -320,12 +320,19 @@ def replay_runner(
     if row is None or entry is None:
         return {"ending": f"no_runner_entry:{row.kind if row else 'gone'}"}
     root = entries.laid_out_root(db, entry.marker)
+    relaid_how = ""
     if root is None and seat is not None and "matter" in row.inputs:
         relaid = relay(db, row, out, seat, timeout_s, lane_data or out / "no-lane-data", fallback)
         if relaid is not None:
             return relaid
+        if row.kind == seat_job.CHRONOLOGY:  # its records laid out again by its own code (readiness_chron.py)
+            from workrunner_adapters.readiness_chron import RELAID, relay_chron
+
+            root, why = relay_chron(row, seat, out, tools)
+            relaid_how = RELAID if root is not None else f"not_relaid:{why}"
     if root is None or "matter" not in row.inputs:
-        return {"ending": entry.missing}  # the home lacks what the kind's first step reads: named, never guessed
+        # the home lacks what the kind's first step reads: named, never guessed
+        return {"ending": entry.missing, **({"relaid": relaid_how} if relaid_how else {})}
     out.mkdir(parents=True, exist_ok=True)
     # A home that kept no base (its folders cleaned, or laid out before the kind read one) is given the firm's
     # library as it is today, as a real sitting lays it out: never an empty base that stops the job for nothing.
@@ -337,7 +344,11 @@ def replay_runner(
     questions: list[dict[str, Any]] = []
     state = out / "state"
     state.mkdir(parents=True, exist_ok=True)
-    line: dict[str, Any] = {"old_state": row.state, "library": library}
+    line: dict[str, Any] = {
+        "old_state": row.state,
+        "library": library,
+        **({"relaid": relaid_how} if relaid_how else {}),
+    }
     try:
         with stub_paths(answers):
             ports = standin_ports(state / "standins.db", clock=SystemClock())
