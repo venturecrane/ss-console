@@ -113,13 +113,15 @@ def index_step(ctx: Ctx, answer: str | None = None) -> Outcome:
     )  # fmt: skip
 
 
-def picked(value: Any, listing: list[dict[str, str]]) -> papers.Chosen:
+def picked(value: Any, listing: list[dict[str, str]], email_hits: list[str] | tuple[str, ...] = ()) -> papers.Chosen:
     """The papers to open (packs/law_ca/work_order/papers.py ``chosen``): code chooses the complaints,
     amendments, dismissals and cross-complaints by the law's names for them, and the pick run's list is only a
     ranking for the rest. Thirteen picks are cut to the room, never refused; an id not in the listing is
-    skipped. Unusable only when a pick file has no list and code finds no paper by name either."""
+    skipped. ``email_hits``: the saved emails code found that may show a dismissal (workrunner_adapters/
+    order_pages.py), opened beside the papers, outside the cap. Unusable only when a pick file has no list and
+    code finds no paper by name either."""
     files = value.get("files") if isinstance(value, dict) else None
-    got = papers.chosen(listing, files if isinstance(files, list) else [])
+    got = papers.chosen(listing, files if isinstance(files, list) else [], email_hits)
     if not got.ids:
         raise Unusable("pleadings.json without a usable list of files, and no paper named as a pleading")
     return got
@@ -159,9 +161,23 @@ def _opened(ctx: Ctx, matter: str, chose: papers.Chosen, record: list[str],
             seen += [s for s in papers.seen(got.pages[fid]) if not any(order.same(s, x) for x in seen)]
     reads.append(common.ref(common.keep_json(ctx, "opened.json", names), "opened.json"))
     emails = tuple(fid for fid in pages if fid in chose.emails or fid in _emails(listing))
-    counts = {"opened": len(got.pages), "not_opened": chose.not_opened, "copies": len(got.aliases),
+    counts = {"opened": len(got.pages), "not_opened": chose.not_opened, "aliases": dict(got.aliases),
               "unreadable": len(got.unreadable)}  # fmt: skip
     return {"pages": pages, "sha256": sha, "seen": tuple(seen), "emails": emails, "counts": counts}, reads
+
+
+def _email_hits(ctx: Ctx, matter: str, records: list[str]) -> dict[str, Any]:
+    """The saved emails that may show a dismissal, found by their words at $0 (the doorway's ``email_hits``
+    read, workrunner_adapters/order_pages.py): ``{"hits": [ids newest first], "unread": n}``. A doorway that
+    cannot answer gives none, never a hold: the pick may still choose an email."""
+    try:
+        got = ctx.read("email_hits", {"matter": matter, "records": records})
+    except (KeyError, ValueError, OSError):
+        got = {}
+    got = got if isinstance(got, dict) else {}
+    hits = [str(h) for h in got.get("hits") or [] if isinstance(h, str)]
+    unread = got.get("unread")
+    return {"hits": hits, "unread": unread if type(unread) is int else 0}
 
 
 def _emails(listing: list[dict[str, str]]) -> set[str]:
@@ -214,8 +230,9 @@ def read(ctx: Ctx, kind: str, index: str, answer: str | None = None) -> Outcome:
         return Retry()
     base = [common.ref(planned["request_ref"], "request.txt")]
     pick_brief = common.brief("pick", planned["briefs"], BRIEF_DIR, BRIEFS)
+    hits = _email_hits(ctx, str(given["matter"]), list(planned["records"]["other"]))
     got = _usable(ctx, PICK_RUNS, pick_brief, [*base, common.ref(planned["listing_ref"], "listing.json")],
-                  PICK_CEILING_MICROS, lambda v: picked(v, planned["listing"]))  # fmt: skip
+                  PICK_CEILING_MICROS, lambda v: picked(v, planned["listing"], hits["hits"]))  # fmt: skip
     if isinstance(got, str):
         return NeedHelp(WORK_FAILED, tried=got)
     texts, opened = _opened(ctx, str(given["matter"]), got[0], list(planned["records"]["other"]), planned["listing"])
@@ -242,7 +259,7 @@ def read(ctx: Ctx, kind: str, index: str, answer: str | None = None) -> Outcome:
     req = order.Request(ref=str(given.get("request_ref") or ""), text_sha256=planned["request_sha256"], kind=kind,
                         matter=str(given["matter"]))  # fmt: skip
     made = order.build(req, got_read[0], facts)
-    made.update(texts["counts"])
+    made.update(texts["counts"], email_hits=len(hits["hits"]), emails_unread=hits["unread"])
     made["reply_lines"] = order.reply_lines(made)
     common.keep_json(ctx, "order.json", made)
     ctx.save(made)
