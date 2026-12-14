@@ -374,7 +374,9 @@ def test_the_read_is_told_the_kinds_roles_and_a_role_off_the_list_is_dropped_nev
     # The kind's set types and what a request naming none means, from code (briefs v3 and v4, 2026-12-13).
     read = next(b.read_text() for b in (tmp_path / "fake-state").glob("brief-*") if "order_read.json" in b.read_text())
     assert '"form_interrogatories"' in read and "{set_types}" not in read and "{default_sets}" not in read
-    assert 'exactly these sets: "special_interrogatories" | "requests_for_admission" | "requests_for_production"' in read
+    assert (
+        'exactly these sets: "special_interrogatories" | "requests_for_admission" | "requests_for_production"' in read
+    )
     assert '"cells": [{"party"' in read and '"sets": [' not in read and '"set_types"' not in read
 
 
