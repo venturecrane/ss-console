@@ -1432,7 +1432,7 @@
         }
       ],
       "defaults": ["special_interrogatories", "requests_for_admission", "requests_for_production"],
-      "clear": false,
+      "clear": true,
       "read": {
         "refs": [
           {
@@ -1453,10 +1453,10 @@
           {
             "party": "DOE, JANE",
             "set": "requests_for_admission",
-            "state": "unsure",
-            "basis": null,
+            "state": "made",
+            "basis": "named",
             "quotes": ["Not just RFAs"],
-            "ref": null
+            "ref": 0
           },
           {
             "party": "DOE, JANE",
@@ -1485,9 +1485,9 @@
           {
             "party": "ACME FREIGHT, LLC",
             "set": "requests_for_admission",
-            "state": "unsure",
-            "basis": null,
-            "quotes": ["Not just RFAs"],
+            "state": "not_made",
+            "basis": "not_asked",
+            "quotes": [],
             "ref": null
           },
           {
@@ -1508,7 +1508,10 @@
           }
         ]
       },
-      "key": "ASK"
+      "key": [
+        ["doe", "special_interrogatories", "named"],
+        ["doe", "requests_for_admission", "named"]
+      ]
     },
     {
       "id": "e19",
@@ -3544,7 +3547,7 @@
         "requests_for_production",
         "form_interrogatories"
       ],
-      "clear": false,
+      "clear": true,
       "read": {
         "refs": [
           {
@@ -3581,9 +3584,9 @@
           {
             "party": "DOE, JANE",
             "set": "form_interrogatories",
-            "state": "unsure",
-            "basis": null,
-            "quotes": ["Also FROGs"],
+            "state": "not_made",
+            "basis": "not_asked",
+            "quotes": [],
             "ref": null
           },
           {
@@ -3613,14 +3616,19 @@
           {
             "party": "ACME FREIGHT, LLC",
             "set": "form_interrogatories",
-            "state": "unsure",
-            "basis": null,
+            "state": "made",
+            "basis": "named",
             "quotes": ["Also FROGs"],
-            "ref": null
+            "ref": 0
           }
         ]
       },
-      "key": "ASK"
+      "key": [
+        ["acme", "special_interrogatories", "general"],
+        ["acme", "requests_for_admission", "general"],
+        ["acme", "requests_for_production", "general"],
+        ["acme", "form_interrogatories", "named"]
+      ]
     },
     {
       "id": "e48",

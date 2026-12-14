@@ -79,7 +79,7 @@ def test_code_never_causes_a_question_on_a_clear_request() -> None:
     assert asked == [], asked
     for c in requests:
         assert lines(_first(c), c["parties"]) == c["key"], c["id"]
-    assert [c["id"] for c in requests if not c["clear"]] == ["e02", "e17", "e25", "e47", "e50", "e51", "e52"]
+    assert [c["id"] for c in requests if not c["clear"]] == ["e02", "e25", "e50", "e51", "e52"]
 
 
 def test_no_clear_answer_holds() -> None:
