@@ -2659,13 +2659,7 @@
           "rect": [40.9, 49.7, 49.9, 58.7]
         }
       },
-      "extras": [
-        "DISC-001[0].Page1[0].Footer1[0].CourtLink[0]",
-        "DISC-001[0].Page8[0].Footer8[0].FooterButtons[0].Print[0]",
-        "DISC-001[0].Page8[0].Footer8[0].FooterButtons[0].Reset[0]",
-        "DISC-001[0].Page8[0].Footer8[0].FooterButtons[0].Save[0]",
-        "DISC-001[0].Page8[0].Footer8[0].FooterButtons[0].Warning[0]"
-      ]
+      "extras": []
     }
   },
   "repairs": [

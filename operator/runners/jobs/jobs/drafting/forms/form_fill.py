@@ -14,8 +14,9 @@ refused, never written.
 again before every fill: a layout for this blank, the page count, each page's
 printed text (widgets removed) against the spec, each layout checkbox and
 field present exactly once where the layout puts it, no widget the layout
-does not name (a court blank's Print and Reset buttons are in its layout; a
-firm's copy may have none), and every field empty. A blank that fails is
+does not name (a push button holding no value, such as the court blank's
+Print and Reset, is never a field of the form: ``blank_layout.is_push_button``),
+and every field empty. A blank that fails is
 refused with a sentence per problem.
 
 No model call, no network: a pure function of the bytes and the plan.
@@ -29,6 +30,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable, Iterator, Mapping
 
 from ...matter import pdf as matter_pdf
+from .blank_layout import is_push_button
 from .catalog import ws
 from .form_spec import FormSpec, Layout, SpecError
 
@@ -144,7 +146,8 @@ def _widget_problems(found: list[tuple[int, Any]], lay: Layout) -> list[str]:
             out.append(f"the {role} field ({f.label}) is found {n} times, not once")
     for pi, w in found:
         if (
-            lay.key_of(pi, w.field_name) is None
+            not is_push_button(w)
+            and lay.key_of(pi, w.field_name) is None
             and lay.role_of(pi, w.field_name) is None
             and w.field_name not in lay.extras
         ):
