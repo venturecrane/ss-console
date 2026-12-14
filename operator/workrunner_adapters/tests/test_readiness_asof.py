@@ -50,7 +50,7 @@ class MatterSeat:
 
 def _door(roots: list[Path]) -> RebuiltEnvelope:
     door = RebuiltEnvelope(MatterSeat(), JOB, {"job": JOB}, "fix the answer", True)
-    door.kept_roots = roots
+    door.where = readiness_asof.Where(kept=roots, loose=[], ledger=None)
     assert door("envelope", {"job": JOB})["ok"] and door.base == {FILE: SHA_BEFORE}
     return door
 
@@ -80,7 +80,7 @@ def test_with_no_kept_copy_the_replay_ends_on_its_inputs_never_on_the_jobs_stop(
 
 def test_a_file_the_matter_holds_as_filed_is_left_as_it_is(tmp_path: Path) -> None:
     got = readiness_asof.base_as_of_submit({"ok": True, "sha256": {FILE: SHA_BEFORE}}, {"files": {FILE: "R.docx"}},
-                                           {FILE: SHA_BEFORE}, [tmp_path])  # fmt: skip
+                                           {FILE: SHA_BEFORE}, readiness_asof.Where([tmp_path], [], None))  # fmt: skip
     assert got == {"ok": True, "sha256": {FILE: SHA_BEFORE}}
 
 
