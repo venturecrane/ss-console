@@ -61,6 +61,8 @@ class OrderDoorway:
         self.rows = {str(r["id"]): r for r in rows}
         #: Where a scanned page's reading comes from (doc_pages.transcribed): a saved store, else the seat's own.
         self.store = store
+        #: A reply's rehearsal: code's facts about the thread, laid out as a real reply job's are (seat_reply.py).
+        self.reply_facts: Path | None = None
 
     def _own(self, query: dict[str, Any]) -> None:
         if query.get("matter") != self.matter:
@@ -78,6 +80,8 @@ class OrderDoorway:
             return doc_pages.file_answer(doc_pages.file_text(path, self.out / "text", tools, self.store))
         if target == "matter_parties":
             return self.records
+        if target == "reply_facts" and self.reply_facts is not None:
+            return {"path": str(self.reply_facts)}
         if target == order_pages.TARGET:
             return order_pages.serve(query, [(fid, Path(r["path"])) for fid, r in self.rows.items()])
         if target == "cut_pages":
