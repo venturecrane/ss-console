@@ -148,6 +148,10 @@ class Opened:
     aliases: dict[str, str] = field(default_factory=dict)
     unreadable: list[str] = field(default_factory=list)
     scanned: set[str] = field(default_factory=set)
+    #: Each kept id's pages with no usable text layer, as the doorway named them.
+    no_layer: dict[str, list[int]] = field(default_factory=dict)
+    #: Of those, the pages a page store filled.
+    filled: dict[str, list[int]] = field(default_factory=dict)
 
 
 def _head(pages: list[str]) -> list[str]:
@@ -197,12 +201,14 @@ def open_distinct(ids: list[str], read: Callable[[str], Any], room: int | None =
         got.pages[fid], got.sha256[fid], got.data[fid] = pages, sha, data
         if scan:
             got.scanned.add(fid)
+            got.no_layer[fid] = [int(p) for p in answer["no_layer"]]
+            got.filled[fid] = [int(p) for p in answer.get("filled") or []]
         if twin is not None:
             drop = twin if _better(twin, fid, got) == fid else fid
             kept = fid if drop == twin else twin
             for k in (drop, *[a for a, v in got.aliases.items() if v == drop]):
                 got.aliases[k] = kept
-            for store in (got.pages, got.sha256, got.data):
+            for store in (got.pages, got.sha256, got.data, got.no_layer, got.filled):
                 store.pop(drop, None)
             got.scanned.discard(drop)
     return got

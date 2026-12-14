@@ -16,6 +16,7 @@ dismissal, found at $0, and a scanned page read from every store that already ho
 from __future__ import annotations
 
 import email.utils
+import hashlib
 import json
 import re
 from collections.abc import Callable, Iterable
@@ -133,4 +134,48 @@ def chained(first: Any, root: Path | None = None) -> Chained:
     return Chained(first, workspace_store(root))
 
 
-__all__ = ["TARGET", "Chained", "chained", "laid_files", "scan", "serve", "workspace_store"]
+#: The doorway's read that keeps the planner's paid page readings (packs/law_ca/work_order/page_read.py).
+KEEP = "keep_pages"
+_METHOD = frozenset("0123456789abcdef")
+
+
+def keep(
+    query: dict[str, Any],
+    files: dict[str, Path],
+    matter_id: str,
+    root: Path | None = None,
+    forget: Any = None,
+) -> dict[str, Any]:
+    """Keep each reading ``{"file", "page", "text"}`` of ``query["readings"]`` in the workspace's page store
+    (``workspace_store``'s folder, written), under ``matter_id``, as the store keeps a finished reading, so the
+    draft's own file text and every later job read it for nothing. ``files``: each file id -> its path, whose
+    bytes key the reading. ``forget(path)``: drops the job's kept text of that file (doc_pages ``forget``), so
+    its next read takes the reading. No store folder here, or no matter: nothing kept. ``{"kept": n}``."""
+    from workrunner_adapters import chron_page_store
+
+    where = Path(root or chron_page_store.STORE_DIR)
+    method = str(query.get("method") or "")
+    readings = query.get("readings")
+    if not where.is_dir() or not matter_id or len(method) != 12 or not set(method) <= _METHOD:
+        return {"kept": 0}
+    store = chron_page_store.open_store(where)
+    if store is None or not isinstance(readings, list):
+        return {"kept": 0}
+    kept, touched = 0, set()
+    for r in readings:
+        path = files.get(str(r.get("file"))) if isinstance(r, dict) else None
+        if path is None or not isinstance(r.get("text"), str) or type(r.get("page")) is not int:
+            continue
+        sha = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+        raw = chron_page_store.raw(str(r["text"]))
+        if store.put(sha, int(r["page"]), method, raw, matter_id, stop_reason="end_turn"):
+            kept += 1
+            touched.add(Path(path))
+    store.flush()
+    for path in touched:
+        if forget is not None:
+            forget(path)
+    return {"kept": kept}
+
+
+__all__ = ["KEEP", "TARGET", "Chained", "chained", "keep", "laid_files", "scan", "serve", "workspace_store"]
