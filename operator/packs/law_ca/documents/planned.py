@@ -47,7 +47,7 @@ from typing import Any
 from packs.law_ca.chronology import common
 from packs.law_ca.documents import propounded, role_example, sets_decided
 from packs.law_ca.work_order import job as work_order
-from records_contract import file_names, matters, order, set_names
+from records_contract import file_names, matters, order
 from workrunner.api import Ask, Ctx, Done, NeedHelp, Outcome
 
 INDEX, ORDER, REPLY = "order_index", "order", "reply"
@@ -177,7 +177,7 @@ def reply_ended(ctx: Ctx) -> bool:
     return got is not None and got.get("route") in (REVISION, NOT_A_REQUEST)
 
 
-def reply_decision(cells: list[Any], parties: list[dict[str, Any]], words: str) -> Any:
+def reply_decision(cells: list[Any], parties: list[dict[str, Any]]) -> Any:
     """A reply's agreed new cells (reply_read ``verdict``: each with the party's name as printed on the delivery's
     facts, its set and its agreed outcome) as the order's decision, never read again. Each name is matched to the
     one order party it is (records_contract.order ``same``); a name that is no order party, or two, is a gap, so
@@ -195,8 +195,9 @@ def reply_decision(cells: list[Any], parties: list[dict[str, Any]], words: str) 
         return sets_decided.Decision(gaps=gaps)
     made = sets_decided._made_of(outcomes)  # the one home of a made cell's source
     refused = {k for k, o in outcomes.items() if o == sets_decided.OUT_NOT}
-    names = tuple(str(p["name_as_printed"]) for p in parties)
-    return sets_decided.Decision(made, refused, [], frozenset(set_names.types(words, names)), agreed=outcomes)
+    # The sets the reply named, as its reads agreed them (no word of the reply is read here).
+    named = frozenset(st for (_, st), o in outcomes.items() if o == sets_decided.OUT_NAMED)
+    return sets_decided.Decision(made, refused, [], named, agreed=outcomes)
 
 
 def _decided(ctx: Ctx, kind: str, made: dict[str, Any], index: dict[str, Any], answer: str | None) -> Any:
@@ -205,7 +206,7 @@ def _decided(ctx: Ctx, kind: str, made: dict[str, Any], index: dict[str, Any], a
     defaults = tuple(index.get(DEFAULT_KEY) or propounded.default_sets(False))
     reply = _reply(ctx)
     if reply is not None and reply.get("route") in (NEW, NEW_AND_REVISION) and reply.get("cells") is not None:
-        return reply_decision(reply["cells"], list(made.get("parties") or []), _request(ctx, index))
+        return reply_decision(reply["cells"], list(made.get("parties") or []))
     fresh = reply is not None  # a reply's own question: no round one stands behind its answer
     return work_order.decide_sets(ctx, kind, made, index, defaults, answer=answer, fresh=fresh)
 
