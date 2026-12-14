@@ -38,9 +38,10 @@ EMPTY: dict[str, Any] = {"counts": {}, "by_source": {}, "stopped_by_code": {}, "
                          "saved_cursor_by_state": {}, "replays": []}  # fmt: skip
 
 
-def quick_pick(requests: list[Saved], kind: str) -> list[Saved]:
-    """A kind's candidates for the quick pass, newest first (readiness_pick ``candidates``)."""
-    return pick.candidates(requests, kind)
+def quick_pick(requests: list[Saved], kind: str, registry: Any = None) -> list[Saved]:
+    """A kind's candidates for the quick pass: the most of today's kind covered by saved answers first, then the
+    newest (readiness_pick ``candidates``)."""
+    return pick.candidates(requests, kind, registry)
 
 
 def _try(kind: str, n: int, s: Saved, p: sweep.Prepared, seat: Any, out: Path, timeout_s: float,
@@ -66,7 +67,9 @@ def quick_kind(kind: str, head: dict[str, Any], picks: list[Saved], p: sweep.Pre
             continue
         swept = _try(kind, n, s, p, seat, out, timeout_s, snaps, fallback)
         got = (swept["replays"] or [{}])[0]
-        tried.append({"job": s.job_id, "source": s.source, "outcome": got.get("outcome"), "code": got.get("code")})
+        n_of, m_of = pick.coverage(s, p.registry)
+        tried.append({"job": s.job_id, "source": s.source, "coverage": f"{n_of}/{m_of}", "outcome": got.get("outcome"),
+                      "code": got.get("code")})  # fmt: skip
         failed = pick.input_failure(got)
         if failed:
             skipped[failed] += 1
@@ -130,7 +133,7 @@ def run_quick(w: sweep.Where, seat: Any, out: Path, *, kinds: list[str] | None =
         while todo and len(running) < max(1, parallel):
             kind = todo.pop(0)
             load = gates.load_state(kind, p.registry)
-            picks = quick_pick(p.requests, kind) if load["state"] == "loaded" else []
+            picks = quick_pick(p.requests, kind, p.registry) if load["state"] == "loaded" else []
             head = sweep.kind_head(kind, load, p.requests, picks)
             if time.monotonic() >= p.deadline:
                 p.report["kinds"][kind] = {**head, **EMPTY, "verdict": "not_run:sweep_wall"}
