@@ -336,15 +336,19 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
 (`workrunner.enabled_kinds` empty); the two lists must agree
 (`finisher/tests/test_workrunner_kinds_built.py`).
 
-- A job the workspace ran that ends held (a step's help, a failed job, a revision its kind does not take, a
-  seat refusal) is handed over by one rule (reason `job_stopped`, 2026-12-14,
-  `workrunner_adapters/handover_stops.py`): when it filed nothing and its stop is not an ask only SMD decides
-  (`workspace_broker/handover.py` `hands_over`: a runner or machinery code, a never-list code or word), the
-  seat opens the request's row, found by the job's id in its lane's ledger, and the claim ends
-  `done handed_over:<code>`, never mailed. A job that filed something, a question for the firm, a seat out of
-  reach and a row that could not open end held and are mailed as before; one request is handed over once (a
-  second held job finds its row open; one whose row already ended is SMD's). A seat-run drafting,
-  chronology or demand job that ends held takes the same rule on the seat.
+- A job the workspace ran that ends held on a content failure of its kind is handed over by one rule
+  (reason `job_stopped`, 2026-12-14, `workrunner_adapters/handover_stops.py`), which fails closed. The ending
+  is parsed by its structure and its code read against the runner's own tables
+  (`workrunner/core/states.py`); only a `help_<stop>` whose stop the job's kind declares in its own `[stops]`,
+  with nothing filed, is offered. A cost or allowance ending, an approval ending, a person's stop, a firm
+  question, a row-state repair (`could_not_end:`, `could_not_release:`), machinery, any filing, upload or
+  delivery stage (filing outcome unknown counts as filed), and any code it cannot place stay SMD's. The seat
+  judges the stop once more (`workspace_broker/handover.py` `hands_over`), finds the request by the job's id
+  in its lane's ledger, and opens the row; the claim ends `done handed_over:<code>`, never mailed. Anything
+  else, and a row that could not open, ends held and is mailed as before. A negotiation watch and a note are
+  never handed over. One request is handed over once (a second held job finds its row open; one whose row
+  already ended is SMD's). A seat-run drafting, chronology or demand job that ends held takes the seat's half
+  of the rule.
 - Nothing sits unseen: the hourly triage lists a row the workspace has not started an hour after it opened as
   a MISS (`handover_not_started`), and a hand-work task left in `~/inbox` two hours untaken, or taken and
   eight hours with no outbox file, as a MISS (`hand_work_waiting`, `bin/lib/work_health_workspace_tasks.py`).

@@ -510,3 +510,30 @@ def test_a_hand_over_rows_deadline_is_exact_however_far_the_clock_moves_between_
     due = datetime.strptime(row["deadline_at"], "%Y-%m-%dT%H:%M:%S.%fZ")
     assert reads["n"] >= 1
     assert due - opened == handover.DEADLINE
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "filing_send_unknown: a send failed and whether it reached the matter is unknown",
+        "filing_record_predates: the record is older than the sent flag",
+        "upload: a send failed and its outcome is unknown; a person reads the folder",
+        "upload: delivery.json predates the sent flag; a person reads the folder",
+        "internal_mark_in_file: upload: a Word file carries a mark of ours; nothing was filed",
+    ],
+)
+def test_a_seat_job_held_at_a_filing_stage_stays_smds_with_no_delivery_recorded(seat, proofs, reason) -> None:
+    """Fail closed (review of #4642, finding B): a filing whose outcome is unknown counts as filed, whether or not
+    the job's delivery record names a file. FALSIFIER: judge it by ``delivery_json`` alone and each opens a row."""
+    broker, db, *_ = seat
+    proofs("job_stopped")
+    _job_ends(broker, "held", reason)
+    assert smd_owed.open_items(db)["owed"] == []
+
+
+def test_the_filing_family_has_one_home_read_by_both_sides() -> None:
+    from workrunner_adapters import handover_stops
+
+    assert handover_stops.filing_stage is handover.filing_stage
+    for code in ("filing_send_unknown", "upload", "deliver_x", "readback_mismatch", "effect_unknown"):
+        assert not handover.hands_over(code), code

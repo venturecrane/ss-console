@@ -222,26 +222,54 @@ def test_row_g_never_opens_for_the_general_kind_a_runner_code_or_a_never_code(db
     assert smd_owed.open_items(path)["owed"] == []
 
 
+#: Each lane's ledger table, built from the ledger's own CREATE_SQL (never a hand-written table).
+LEDGERS = {
+    "drafting_jobs": ("drafting_ledger", "CREATE_SQL", "id"),
+    "medchron_jobs": ("medchron_ledger", "CREATE_SQL", "id"),
+    "demand_jobs": ("demand_ledger", "CREATE_SQL", "id"),
+    "records_jobs": ("records_ledger", "CREATE_SQL", "job_id"),
+    "litigation_jobs": ("litigation_ledger", "CREATE_SQL", "id"),
+    "negotiation_jobs": ("negotiation_ledger", "CREATE_JOBS_SQL", "id"),
+    "note_jobs": ("note_ledger", "CREATE_SQL", "id"),
+}
+
+
 def _lane_job(path: str, table: str, job: str, ref: str, delivery: str | None = None) -> None:
-    """A lane's job row as its ledger keeps the columns the hand-over reads (invented values)."""
+    """One job row in the lane's real table: its id, request, matter and delivery as given, every other
+    required column an invented filler (invented values)."""
+    import importlib
+
+    module, attr, key = LEDGERS[table]
+    create = getattr(importlib.import_module(f"workspace_broker.{module}"), attr)
+    given = {key: job, "request_ref": ref, "matter_number": "900302", "matter_id": "M-ID-2", "state": "held"}
+    if delivery is not None:
+        given["delivery_json"] = delivery
     conn = sqlite3.connect(path)
     try:
         with conn:
-            conn.execute(
-                f"CREATE TABLE IF NOT EXISTS {table} (id TEXT PRIMARY KEY, request_ref TEXT, matter_number TEXT, "
-                "matter_id TEXT, delivery_json TEXT, state TEXT)"
-            )
-            row = (job, ref, "900302", "M-ID-2", delivery, "held")
-            conn.execute(f"INSERT INTO {table} VALUES (?,?,?,?,?,?)", row)  # noqa: S608 - the table is one of the test's fixed lane names
+            conn.execute(create)
+            row: dict[str, object] = {}
+            for _cid, name, kind, notnull, default, _pk in conn.execute(f"PRAGMA table_info({table})"):
+                if name in given:
+                    row[name] = given[name]
+                elif notnull and default is None:
+                    row[name] = 0 if "INT" in str(kind).upper() else "x"
+            cols = ", ".join(row)
+            marks = ", ".join("?" for _ in row)
+            conn.execute(f"INSERT INTO {table} ({cols}) VALUES ({marks})", tuple(row.values()))  # noqa: S608 - the table and its columns are the ledger's own
     finally:
         conn.close()
 
 
-@pytest.mark.parametrize("table", ["drafting_jobs", "demand_jobs", "records_jobs"])
-def test_row_g_finds_the_request_and_matter_by_the_jobs_own_id_in_any_lane(db, switched, table) -> None:
-    """The workspace names only the job: the seat reads its request from whichever lane's ledger holds it, and the
-    row's matter comes from the same job. FALSIFIER: require the workspace to name the request and every held
-    lane job without one is mailed to SMD."""
+@pytest.mark.parametrize(
+    ("table", "matter"),
+    [("drafting_jobs", "M-ID-2"), ("medchron_jobs", "M-ID-2"), ("demand_jobs", "M-ID-2"), ("records_jobs", "M-ID-2"),
+     ("litigation_jobs", "")],
+)  # fmt: skip
+def test_row_g_finds_the_request_and_matter_by_the_jobs_own_id_in_any_lane(db, switched, table, matter) -> None:
+    """The workspace names only the job: the seat reads its request from whichever lane's ledger holds it, by
+    that ledger's own key (records keys on ``job_id``), and the row's matter from the same job. FALSIFIER: look a
+    records job up by ``id`` and it is never found (the table has no such column)."""
     path, append, _ = db
     switched("job_stopped")
     job = "01JBBBBBBBBBBBBBBBBBBBBBBB"
@@ -249,7 +277,19 @@ def test_row_g_finds_the_request_and_matter_by_the_jobs_own_id_in_any_lane(db, s
     assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="revise_no_such_number")
     (row,) = smd_owed.open_items(path)["owed"]
     assert (row["request_ref"], row["refusal_code"]) == ("<CAlane@mail.firm.example>", "revise_no_such_number")
-    assert handover_return.read_row(path, row["id"])["matter_id"] == "M-ID-2"
+    assert handover_return.read_row(path, row["id"])["matter_id"] == matter
+
+
+@pytest.mark.parametrize("table", ["negotiation_jobs", "note_jobs"])
+def test_a_negotiation_watch_or_a_note_is_never_handed_over(db, switched, table) -> None:
+    """A negotiation watch enters offers and emails the firm per offer; a note sends SMD's own words. Neither keeps
+    a record that nothing was sent, so both fail closed: SMD's."""
+    path, append, _ = db
+    switched("job_stopped")
+    job = "01JNNNNNNNNNNNNNNNNNNNNNNN"
+    _lane_job(path, table, job, "<CAneg@mail.firm.example>")
+    assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="revise_no_such_number") is False
+    assert smd_owed.open_items(path)["owed"] == []
 
 
 def test_row_g_never_opens_for_a_job_that_already_filed(db, switched) -> None:
@@ -258,6 +298,17 @@ def test_row_g_never_opens_for_a_job_that_already_filed(db, switched) -> None:
     job = "01JCCCCCCCCCCCCCCCCCCCCCCC"
     _lane_job(path, "drafting_jobs", job, "<CAfiled@mail.firm.example>", json.dumps({"files": [{"name": "x"}]}))
     assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="rule_unmet") is False
+    assert smd_owed.open_items(path)["owed"] == []
+
+
+@pytest.mark.parametrize(
+    "code", ["filing_send_unknown", "filing_record_predates", "upload", "deliver_no_digest", "readback_mismatch"]
+)
+def test_row_g_never_opens_on_a_filing_stages_code(db, switched, code) -> None:
+    """Fail closed: a filing whose outcome is unknown is filed, whatever the delivery record says."""
+    path, append, _ = db
+    switched("job_stopped")
+    assert _stop(path, append, stop_code=code) is False
     assert smd_owed.open_items(path)["owed"] == []
 
 

@@ -258,13 +258,50 @@ def switched_on() -> frozenset[str]:
     return frozenset(lane_takers.authored_list(SWITCH_KEY)) & REASONS
 
 
+#: THE FILING FAMILY, one home for the seat and the workspace (``workrunner_adapters/handover_stops.py`` reads it):
+#: an ending or reason of a filing, upload or delivery stage, or of a filing whose outcome is unknown. Whether
+#: anything reached the matter is yes or cannot be told, so it fails closed: SMD's, for a correction or a read of
+#: the matter, never a fresh do. Matched on the code's start (``upload: ...``, ``filing_send_unknown``,
+#: ``deliver_<error>``, ``stop_<error>`` after a filing) and on a stage named anywhere in a reason
+#: (``internal_mark_in_file: upload: ...``).
+FILING_PREFIXES: tuple[str, ...] = (
+    "filing_",
+    "filed",
+    "filing_stage",
+    "FILING_PREFIXES",
+    "upload",
+    "deliver",
+    "already_delivered",
+    "finish_in_progress",
+    "finisher_",
+    "readback",
+    "effect_unknown",
+    "revision_partly_filed",
+    "sent_unanswered",
+    "redo_refused",
+    "stop_",
+)
+_STAGE_IN_REASON = re.compile(r"\b(upload|update_upload|deliver|filing):")
+
+
+def filing_stage(text: str) -> bool:
+    """Whether an ending or a seat reason comes from a filing, upload or delivery stage (see FILING_PREFIXES)."""
+    text = str(text or "").strip().removeprefix("workrunner_")
+    return text.startswith(FILING_PREFIXES) or bool(_STAGE_IN_REASON.search(text))
+
+
 def hands_over(code: str) -> bool:
     """THE ONE RULE for a job that ended held or failed, in any lane, on the seat or on the firm's workspace
     (12-14): its stop goes to the workspace unless it is SMD's alone, by class: a runner or machinery code a
     rerun or SMD fixes (:data:`RUNNER_CODES`), or a never-list code or word (an ask only SMD decides: a
     permission, an allowance or cap, a safeguard, a filing state). Whether anything was already filed or sent
     is the caller's check (``on_job_ended``, ``handover_stops.route``): that stays SMD's, for a correction."""
-    return bool(_STOP_CODE.match(code)) and code not in RUNNER_CODES and not never_admitted({("x", code): ""})
+    return (
+        bool(_STOP_CODE.match(code))
+        and code not in RUNNER_CODES
+        and not filing_stage(code)
+        and not never_admitted({("x", code): ""})
+    )
 
 
 #: The ``smd_owed`` kinds a stopped job is recorded under: each takes :func:`hands_over`, not the allow-list.
@@ -327,6 +364,8 @@ def on_job_ended(db_path: str | None, row: Mapping[str, Any], lane: str = "draft
     kind = JOB_KINDS.get(lane, "")
     if not db_path or not ref or not row.get("id") or not kind or not reason_for(kind, code) or filed(row):
         return False
+    if filing_stage(str(row.get("reason") or "")):
+        return False  # a filing stage's ending: whether anything reached the matter is unknown, so SMD's
     klass, number, job = (
         str(row.get("document_class") or ""),
         str(row.get("matter_number") or ""),
