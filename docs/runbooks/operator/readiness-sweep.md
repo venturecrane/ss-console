@@ -212,7 +212,7 @@ is the route's own "could not tell". Each prior job is taken as it stood at the 
 row says how its envelope was found (`envelope`: `from_record`, `kept_copy`, or the code). A runner-only
 document, demand or records run whose folders were cleaned is laid out again the same way, through the seat job
 of its request (`relaid`), on its own saved answers; a demand's dry inputs read takes the matter from the
-ledger row when its envelope was wiped. A chronology, litigation or negotiation ledger row is not rebuilt: its
+ledger row when its envelope was wiped. A records or demand ledger row is rebuilt the same way, by its lane's own builder, its words read from the seat's request index by the row's request reference or message id. A chronology whose records were cleaned is laid out again by its own lay-out code (`relaid: through_seat_pull`): the matter's id from its own ledger row, the matter pulled into the replay's scratch on the workspace, the records laid out there; nothing new leaves the workspace, and an update stays `missing_input:records`. A chronology, litigation or negotiation ledger row is not rebuilt: its
 ledger keeps neither the request's words nor what its first step reads (a chronology's clients), so it ends
 `envelope_not_rebuilt:<lane>`, counted, never guessed. The seat-side dry reads take effect once the seat runs
 a release that has them.
