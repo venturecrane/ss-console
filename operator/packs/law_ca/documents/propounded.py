@@ -23,10 +23,11 @@ Who the set goes to stays the drafter's to read from the pleadings (code cannot 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from packs.law_ca.documents import parts_order, role_example
 from packs.law_ca.documents.code_checks import paragraphs
 from records_contract import matters, set_names
 
@@ -76,6 +77,8 @@ CODES = (
     "fault_misdirected",
     PLACEHOLDER,
     LEFT_OUT,
+    role_example.ROLE_EXAMPLE_UNCONFIRMED,
+    parts_order.PARTS_OUT_OF_ORDER,
 )
 
 # -- the request's words: the counts it states and a waiver of the limit ----------------------------------
@@ -454,6 +457,28 @@ def _not_asked(file: str, set_: Made, line: Any) -> dict[str, Any]:
     )
 
 
+def _from_example(
+    file: str, entry: dict[str, Any], line: Any, paras: list[str], examples: Mapping[str, str]
+) -> list[dict[str, Any]]:
+    """The firm's example a set says it was made from (result.json ``example``): made from one showing its party in
+    its verified role, or a note says it came from the general example (role_example.py, never a hold); and its
+    parts in that example's order, else held for the one fix round (parts_order.py)."""
+    out = []
+    if line is not None and line.roles:
+        made = [{"party": line.party, "set_type": line.set_type, "example": entry.get("example"),
+                 "example_role_quote": entry.get("example_role_quote")}]  # fmt: skip
+        for got in role_example.check(made, examples, {line.party: line.roles}):
+            out.append({**_finding(file, got["code"], got["line"]), "detail": got["line"]})
+    example = examples.get(str(entry.get("example") or ""))
+    if example is not None and parts_order.check("\n".join(paras), example):
+        say = (
+            "The set's parts (the declaration for additional discovery, the verification, the proof of service) are "
+            "not in the order the firm's example has them: put them in that order."
+        )
+        out.append(_finding(file, parts_order.PARTS_OUT_OF_ORDER, say))
+    return out
+
+
 def findings(
     ask: str,
     answers: dict[str, str],
@@ -461,10 +486,12 @@ def findings(
     listed: list[dict[str, Any]],
     documents: list[dict[str, Any]],
     read_doc: Callable[[dict[str, Any]], bytes],
+    examples: Mapping[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """Code's own findings on the sets made: counts, the set each document holds against its own line of the
-    order, the declaration, fault admissions. ``lines``: the order's lines (planned.Line); a line with no
-    document is planned.py's finding. A job with no order reads its sets from its words (``_legacy_sets``).
+    order, the declaration, fault admissions, and the firm's example each says it was made from (``examples``:
+    each example's file name -> its text; ``_from_example``). ``lines``: the order's lines (planned.Line); a line
+    with no document is planned.py's finding. A job with no order reads its sets from its words (``_legacy_sets``).
 
     A Word file code cannot read is the checker's to read, never a finding here.
     """
@@ -491,6 +518,7 @@ def findings(
         if set_.kind == RFAS:
             out += _fault_findings(file, entry, set_)
         line = plan.get(entry.get("line")) if lines else None
+        out += _from_example(file, entry, line, paras, examples or {})
         if (line is not None and line.set_type != set_.kind) or (not lines and set_.kind not in sets):
             out.append(_not_asked(file, set_, line))
     if every_read and not lines:

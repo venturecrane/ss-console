@@ -16,7 +16,7 @@ from __future__ import annotations
 import dataclasses
 from pathlib import Path
 
-from packs.law_ca.documents import briefs, job, planned, propounded
+from packs.law_ca.documents import briefs, job, parts_order, planned, propounded
 
 KIND = briefs.Kind(
     words="set of written discovery requests",
@@ -57,7 +57,7 @@ JOB = job.Job(
         code_check=propounded.findings,
         code_codes=propounded.CODES,
         planned=True,
-        hold_codes=(planned.NOT_FOLLOWED,),
+        hold_codes=(planned.NOT_FOLLOWED, parts_order.PARTS_OUT_OF_ORDER),
         # Form interrogatories: the court's form, filled by code (documents/forms_step.py).
         forms=True,
     ),

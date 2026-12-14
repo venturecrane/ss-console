@@ -169,3 +169,38 @@ def test_you_names_the_tortfeasor_when_the_tortfeasor_responds(tmp_path: Path) -
     clean = {"documents": [{"file": "RFA.docx", "document_findings": []}]}
     ctx = Asking("Requests for admission to Dana Roe.", runs=_runs(drafted, clean), tmp=tmp_path)
     assert _codes(_through(SPEC, ctx, "discovery_set")) == []
+
+
+# -- the firm's example each set says it was made from (Builder D's call-ins, design of #4611) -----------------
+
+
+def test_a_set_is_checked_against_the_example_it_names_its_role_noted_its_parts_held() -> None:
+    from packs.law_ca.documents import planned
+
+    line = planned.Line(1, propounded.SROGS, "ROE HAULING, INC.", "owner", "named", ("owner", "employer"))
+    made = _set("SPECIAL INTERROGATORY", 3, ("PROOF OF SERVICE", *_declaration(3)))
+    example = "\n".join(["DEFENDANT ROE, the owner of the vehicle", *_declaration(3), "PROOF OF SERVICE"])
+    docs = [{"name": "SROG.docx"}]
+    entry = {
+        "file": "SROG.docx",
+        "line": 1,
+        "example": "Owner SROGs.docx",
+        "example_role_quote": "the owner of the vehicle",
+    }
+
+    def codes(entry: dict[str, Any], body: bytes) -> list[str]:
+        found = propounded.findings(
+            "SROGs to Roe.", {}, [line], [entry], docs, lambda d: body, {"Owner SROGs.docx": example}
+        )
+        return [f["code"] for f in found]
+
+    # The role is confirmed in the named example; the parts are out of its order: held for the fix round.
+    assert codes(entry, made) == ["parts_out_of_order"]
+    in_order = _set("SPECIAL INTERROGATORY", 3, (*_declaration(3), "PROOF OF SERVICE"))
+    assert codes(entry, in_order) == []
+    # A quote the example does not hold, or no example named: a note line, never a hold.
+    assert codes({**entry, "example_role_quote": "the driver"}, in_order) == ["role_example_unconfirmed"]
+    assert codes({"file": "SROG.docx", "line": 1}, in_order) == ["role_example_unconfirmed"]
+    assert "parts_out_of_order" in SPEC.held and "role_example_unconfirmed" not in SPEC.held
+    # The briefs name the party with every verified role.
+    assert "Line 1: special interrogatories to ROE HAULING, INC. (the owner and employer)." in planned.brief([line])
