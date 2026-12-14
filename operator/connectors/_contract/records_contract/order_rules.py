@@ -495,8 +495,11 @@ def unfiled_planned(name: str, scope_parties: Any, defendants: Iterable[str]) ->
 
 #: The note line for a party planned though a dismissal of it appears signed and not filed.
 UNFILED_NOTE = "A dismissal of {name} appears signed and not yet filed; a set was made because your request names them."
-#: The note line for a party planned though a request for dismissal of it is in the file, its filing unknown.
-FILED_UNKNOWN_NOTE = "A request for dismissal of {name} appears in the file; whether it was filed could not be confirmed from the papers."
+#: The note line for a party planned though a read claimed a dismissal of it that was not confirmed: it states only
+#: what holds in every such case (one read's claim, a request or a court order, filed or not), never what was found.
+FILED_UNKNOWN_NOTE = (
+    "A possible dismissal of {name} was found in the file and could not be confirmed, so sets were prepared for {name}."
+)
 #: The note line for each dismissal state that plans a party the request names.
 NOTES = {UNFILED: UNFILED_NOTE, FILED_UNKNOWN: FILED_UNKNOWN_NOTE}
 

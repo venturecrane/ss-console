@@ -156,6 +156,12 @@ def test_a_party_left_out_with_its_reason_is_said_in_the_reply():
     alone = order.build(REQ, _answer(excluded=[dismissed]), _facts())
     assert alone["excluded"] == [] and "GAMMA EXAMPLE DISTRICT" in [p["name_as_printed"] for p in alone["parties"]]
     assert alone["notes"] == [order_rules.FILED_UNKNOWN_NOTE.format(name="GAMMA EXAMPLE DISTRICT")]
+    # The note states only what holds whenever a dismissal is not confirmed (one read's claim, a request or an
+    # order, filed or not): never that a request for dismissal is in the file (re-review of #4611, finding 50).
+    assert alone["notes"] == [
+        "A possible dismissal of GAMMA EXAMPLE DISTRICT was found in the file and could not be confirmed, so sets "
+        "were prepared for GAMMA EXAMPLE DISTRICT."
+    ]
     # The page prints the clerk's entry with its date ("entered 11/02/2026"): when only the second read quotes it,
     # the mark still verifies and the dismissal is filed; when neither read quotes a mark, its filing is unknown.
     gamma = {**SECONDS["GAMMA EXAMPLE DISTRICT"], "filed_quote": "entered 11/02/2026"}
