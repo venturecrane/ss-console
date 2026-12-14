@@ -167,7 +167,7 @@ def _ruled(
         if e.get("reason") in QUOTED_REASONS:
             second = (seconds or {}).get(e["name"])
             verdict = order_rules.dismissal(e, facts.pages, e["name"], second, facts.emails)
-            if verdict is None and seconds is not None:
+            if verdict is None and _found_none(second):
                 dropped.append(e["name"])  # the second read found no dismissing sentence: the claim is dropped
                 continue
             if verdict in order_rules.NOTES and order_rules.unfiled_planned(
@@ -180,6 +180,13 @@ def _ruled(
     known = {d["name"] for d in defendants}
     defendants += [_defendant_of(answer, n) for n in dropped if n not in known]
     return {**answer, "defendants": defendants, "excluded": excluded, "dismissals_dropped": dropped}, notes
+
+
+def _found_none(second: Any) -> bool:
+    """A second read that found no sentence dismissing the party (``act`` none, or no quote): the claim is dropped.
+    A rule verdict of none for any other reason (read A's own quote not on its page) is read A's error, which the
+    quote check fails."""
+    return isinstance(second, dict) and (second.get("act") == "none" or not str(second.get("quote") or "").strip())
 
 
 def _defendant_of(answer: dict[str, Any], name: str) -> dict[str, Any]:

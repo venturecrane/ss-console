@@ -642,7 +642,7 @@ def _scan_read() -> dict[str, Any]:
         "our_client": [{"name": "Pat Quill"}],
         "scope": {"parties": "all", "quote": "every defendant", "stated_count": None},
         "excluded": [{"name": "LEE PARK", "reason": "dismissal_unfiled", "file_id": "s-2", "page": 1,
-                      "quote": "signed the dismissal of Lee Park", "effect": "dismisses",
+                      "quote": "signed the dismissal of Lee Park", "effect": "filed_said_no",
                       "act": "request_for_dismissal"}],
         "dismissals": [{"file_id": "s-2", "page": 1, "quote": "signed the dismissal of Lee Park"}],
         "doe_amendments": [],

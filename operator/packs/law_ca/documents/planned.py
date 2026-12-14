@@ -47,7 +47,7 @@ from typing import Any
 from packs.law_ca.chronology import common
 from packs.law_ca.documents import propounded, role_example, sets_decided
 from packs.law_ca.work_order import job as work_order
-from records_contract import file_names, matters, order
+from records_contract import file_names, matters, order, set_names
 from workrunner.api import Ask, Ctx, Done, NeedHelp, Outcome
 
 INDEX, ORDER, REPLY = "order_index", "order", "reply"
@@ -177,14 +177,35 @@ def reply_ended(ctx: Ctx) -> bool:
     return got is not None and got.get("route") in (REVISION, NOT_A_REQUEST)
 
 
+def reply_decision(cells: list[Any], parties: list[dict[str, Any]], words: str) -> Any:
+    """A reply's agreed new cells (reply_read ``verdict``: each with the party's name as printed on the delivery's
+    facts, its set and its agreed outcome) as the order's decision, never read again. Each name is matched to the
+    one order party it is (records_contract.order ``same``); a name that is no order party, or two, is a gap, so
+    the kind asks its one question: never a guess and never a dropped set. Every other cell is not made."""
+    outcomes = {(str(p["id"]), st): sets_decided.OUT_NOT for p in parties for st in sets_decided.ALL_SETS}
+    gaps = []
+    for cell in cells:
+        name = str(cell.get("name") or "") if isinstance(cell, dict) else ""
+        hits = [str(p["id"]) for p in parties if name and order.same(name, str(p["name_as_printed"]))]
+        if len(hits) != 1 or cell.get("set") not in sets_decided.ALL_SETS:
+            gaps.append(sets_decided.Gap(None, f"the reply's party {name!r} is {len(hits)} parties of the order"))
+            continue
+        outcomes[(hits[0], str(cell["set"]))] = str(cell.get("outcome"))
+    if gaps:
+        return sets_decided.Decision(gaps=gaps)
+    made = sets_decided._made_of(outcomes)  # the one home of a made cell's source
+    refused = {k for k, o in outcomes.items() if o == sets_decided.OUT_NOT}
+    names = tuple(str(p["name_as_printed"]) for p in parties)
+    return sets_decided.Decision(made, refused, [], frozenset(set_names.types(words, names)), agreed=outcomes)
+
+
 def _decided(ctx: Ctx, kind: str, made: dict[str, Any], index: dict[str, Any], answer: str | None) -> Any:
     """Which sets each party gets: a reply's agreed new cells as they are (no second sets read), else the two
     reads (work_order ``decide_sets``)."""
     defaults = tuple(index.get(DEFAULT_KEY) or propounded.default_sets(False))
     reply = _reply(ctx)
     if reply is not None and reply.get("route") in (NEW, NEW_AND_REVISION) and reply.get("cells") is not None:
-        table = {"refs": reply.get("refs") or [], "cells": reply["cells"], "passing": reply.get("passing") or []}
-        return sets_decided.from_cells(table, _request(ctx, index), list(made.get("parties") or []), defaults)
+        return reply_decision(reply["cells"], list(made.get("parties") or []), _request(ctx, index))
     fresh = reply is not None  # a reply's own question: no round one stands behind its answer
     return work_order.decide_sets(ctx, kind, made, index, defaults, answer=answer, fresh=fresh)
 

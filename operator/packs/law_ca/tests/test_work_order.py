@@ -338,7 +338,7 @@ UNFILED_QUOTE = "request for dismissal of BETA EXAMPLE LLC, signed by both sides
 def test_a_dismissal_known_only_from_an_email_leaves_the_party_out_with_its_quote(tmp_path):
     """FALSIFIER: open filed papers only and BETA, whose signed dismissal is unfiled, is served discovery."""
     left = [{"name": "BETA EXAMPLE LLC", "reason": "dismissal_unfiled", "file_id": EMAIL, "page": 1,
-             "quote": UNFILED_QUOTE, "effect": "dismisses", "act": "request_for_dismissal"}]  # fmt: skip
+             "quote": UNFILED_QUOTE, "effect": "filed_said_no", "act": "request_for_dismissal"}]  # fmt: skip
     second = {"file_id": EMAIL, "page": 1, "quote": UNFILED_QUOTE, "act": "request_for_dismissal",
               "signed_quote": None, "filed_quote": None}  # fmt: skip
     two = _with(excluded=left, **table(THREE[::2], {"special_interrogatories": "special interrogatories"}))
@@ -355,7 +355,7 @@ def test_a_dismissal_the_second_read_does_not_find_is_dropped_and_the_party_plan
     dismisses the party (a motion denied). The claim is dropped and counted, the party planned, nobody asked.
     FALSIFIER: trust read A alone and BETA is left out of every set."""
     left = [{"name": "BETA EXAMPLE LLC", "reason": "dismissal_unfiled", "file_id": EMAIL, "page": 1,
-             "quote": UNFILED_QUOTE, "effect": "dismisses", "act": "request_for_dismissal"}]  # fmt: skip
+             "quote": UNFILED_QUOTE, "effect": "filed_said_no", "act": "request_for_dismissal"}]  # fmt: skip
     line = _run(tmp_path, [_with(excluded=left)], files={EMAIL: _email()}, pick=[COMPLAINT, EMAIL],
                 dismissal={"file_id": EMAIL, "page": 1, "quote": None, "act": "none"})  # fmt: skip
     assert line["ending"] == {"state": "finished", "help": None}

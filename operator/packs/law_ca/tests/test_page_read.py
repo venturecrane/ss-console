@@ -108,7 +108,10 @@ def test_store_first_then_pay_never_past_twenty(tmp_path: Path) -> None:
     assert sum(len(p["pages"]) for p in ctx.runs[0]["pieces"]) == page_read.MAX_PAGES
     assert got.unread == over and got.skipped is None and got.cost_micros == 50_000 * page_read.MAX_PAGES
     assert opened.pages["comp"][1].startswith(CAPTION) and page_read.machine({"file_id": "comp", "page": 2}, got)
-    assert not page_read.machine({"file_id": "comp", "page": 1}, got)  # the store's reading, not the machine's
+    # The store's reading is a machine's transcription too (any lane's, or this job's own on an earlier pass), so a
+    # party read only from it still asks for its spelling (addendum B3: the page's source, not this pass's).
+    assert page_read.machine({"file_id": "comp", "page": 1}, got)
+    assert not page_read.machine({"file_id": "letter", "page": 1}, got)  # a page no machine read
     assert opened.sha256["comp"] == hashlib.sha256(opened.data["comp"]).hexdigest()
 
 

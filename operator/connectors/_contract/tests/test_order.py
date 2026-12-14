@@ -130,28 +130,47 @@ def test_a_dropped_defendant_fails_its_check(wrong, record):
     assert made["ending"] == order.CHECK_FAILED and order.PARTY_DROPPED in made["problems"]
 
 
+#: The second read of each dismissal (two reads, design of #4611): the same act on the same words as read A.
+SECONDS = {
+    "GAMMA EXAMPLE DISTRICT": {"quote": "Dismissal of GAMMA EXAMPLE DISTRICT only, with prejudice", "act":
+                               "request_for_dismissal", "signed_quote": None, "filed_quote": None},
+    "BETA EXAMPLE LLC": {"quote": "Attached is the request for dismissal of BETA EXAMPLE LLC, signed by both sides.",
+                         "act": "request_for_dismissal", "signed_quote": None, "filed_quote": None},
+}  # fmt: skip
+
+
 def test_a_party_left_out_with_its_reason_is_said_in_the_reply():
     dismissed = {"name": "GAMMA EXAMPLE DISTRICT", "reason": "dismissed", "file_id": "d1", "page": 1,
-                 "quote": "Dismissal of GAMMA EXAMPLE DISTRICT only", "filed_quote": "entered 11/02/2026"}  # fmt: skip
-    made = order.build(REQ, _answer(excluded=[dismissed]), _facts())
+                 "quote": "Dismissal of GAMMA EXAMPLE DISTRICT only", "filed_quote": "entered 11/02/2026",
+                 "act": "request_for_dismissal", "effect": "dismisses"}  # fmt: skip
+    made = order.build(REQ, _answer(excluded=[dismissed]), _facts(), SECONDS)
     assert made["ending"] == order.PLANNED and len(made["lines"]) == 2
     assert (
         order.reply_lines(made)[-1]
         == "Not covered: GAMMA EXAMPLE DISTRICT, because the court file shows a dismissal for them."
     )
-    unquoted = order.build(REQ, _answer(excluded=[{**dismissed, "quote": "Dismissal of everyone"}]), _facts())
+    unquoted = order.build(REQ, _answer(excluded=[{**dismissed, "quote": "Dismissal of everyone"}]), _facts(), SECONDS)
     assert order.QUOTE_NOT_FOUND in unquoted["problems"]  # a dismissal must be on its page
-    # The page prints the clerk's entry with its date ("entered 11/02/2026"): a filed mark the read need not
-    # quote; the dismissal is filed (design D, (d), the three states).
-    unquoted_mark = order.build(REQ, _answer(excluded=[{**dismissed, "filed_quote": None}]), _facts())
+    # With no second read the dismissal is never believed: its filing could not be confirmed.
+    alone = order.build(REQ, _answer(excluded=[dismissed]), _facts())
+    assert alone["excluded"] == [{"name": "GAMMA EXAMPLE DISTRICT", "reason": "dismissal_filing_unknown"}]
+    # The page prints the clerk's entry with its date ("entered 11/02/2026"): when only the second read quotes it,
+    # the mark still verifies and the dismissal is filed; when neither read quotes a mark, its filing is unknown.
+    gamma = {**SECONDS["GAMMA EXAMPLE DISTRICT"], "filed_quote": "entered 11/02/2026"}
+    unquoted_mark = order.build(
+        REQ, _answer(excluded=[{**dismissed, "filed_quote": None}]), _facts(), {**SECONDS, dismissed["name"]: gamma}
+    )
     assert unquoted_mark["excluded"] == [{"name": "GAMMA EXAMPLE DISTRICT", "reason": "dismissed"}]
+    no_mark = order.build(REQ, _answer(excluded=[{**dismissed, "filed_quote": None}]), _facts(), SECONDS)
+    assert no_mark["excluded"] == [{"name": "GAMMA EXAMPLE DISTRICT", "reason": "dismissal_filing_unknown"}]
 
 
 def test_a_dismissal_known_only_from_an_email_leaves_the_party_out_with_its_quote():
     """FALSIFIER: read filed papers only and a defendant whose signed dismissal is still unfiled is served."""
     unfiled = {"name": "BETA EXAMPLE LLC", "reason": "dismissal_unfiled", "file_id": "e1", "page": 1,
-               "quote": "request for dismissal of BETA EXAMPLE LLC, signed by both sides"}  # fmt: skip
-    made = order.build(REQ, _answer(excluded=[unfiled]), _facts())
+               "quote": "request for dismissal of BETA EXAMPLE LLC, signed by both sides",
+               "act": "request_for_dismissal", "effect": "filed_said_no"}  # fmt: skip
+    made = order.build(REQ, _answer(excluded=[unfiled]), _facts(), SECONDS)
     assert made["ending"] == order.PLANNED and [p["name_as_printed"] for p in made["parties"]] == [
         "ALPHA EXAMPLE CORP",
         "GAMMA EXAMPLE DISTRICT",
@@ -162,8 +181,15 @@ def test_a_dismissal_known_only_from_an_email_leaves_the_party_out_with_its_quot
     )
     for bad in ({**unfiled, "quote": "BETA EXAMPLE LLC was dismissed"}, {k: v for k, v in unfiled.items()
                                                                          if k != "quote"}):  # fmt: skip
-        held = order.build(REQ, _answer(excluded=[bad]), _facts())
+        held = order.build(REQ, _answer(excluded=[bad]), _facts(), SECONDS)
         assert held["ending"] == order.CHECK_FAILED and held["problems"] == [order.QUOTE_NOT_FOUND]
+    # Read A must say the words call it unfiled: without that, its filing is unknown, never unfiled.
+    said = order.build(REQ, _answer(excluded=[{**unfiled, "effect": "dismisses"}]), _facts(), SECONDS)
+    assert said["excluded"] == [{"name": "BETA EXAMPLE LLC", "reason": "dismissal_filing_unknown"}]
+    # The second read finds no dismissing sentence: the claim is dropped and BETA planned, nobody asked.
+    none = {"BETA EXAMPLE LLC": {"quote": None, "act": "none"}}
+    dropped = order.build(REQ, _answer(excluded=[unfiled]), _facts(), none)
+    assert dropped["excluded"] == [] and dropped["dismissals_dropped"] == 1 and len(dropped["parties"]) == 3
 
 
 def _roled(value: str, quote: str = "BETA EXAMPLE LLC was the driver of the van", **cite: Any) -> dict[str, Any]:
@@ -506,14 +532,15 @@ def test_a_name_code_saw_after_defendant_is_placed_or_sent_back():
 
 def test_a_signed_unfiled_dismissal_leaves_out_on_a_general_ask_and_plans_on_a_named_one():
     unfiled = {"name": "BETA EXAMPLE LLC", "reason": "dismissal_unfiled", "file_id": "e1", "page": 1,
-               "quote": "request for dismissal of BETA EXAMPLE LLC, signed by both sides"}  # fmt: skip
-    general = order.build(REQ, _answer(excluded=[unfiled]), _facts(emails=("e1",)))
+               "quote": "request for dismissal of BETA EXAMPLE LLC, signed by both sides",
+               "act": "request_for_dismissal", "effect": "filed_said_no"}  # fmt: skip
+    general = order.build(REQ, _answer(excluded=[unfiled]), _facts(emails=("e1",)), SECONDS)
     assert general["excluded"] == [{"name": "BETA EXAMPLE LLC", "reason": "dismissal_unfiled"}]
     request = "Please prepare special interrogatories to Beta Example and Alpha Example."
     scope = {"parties": ["Beta Example", "Alpha Example"], "set_types": [SROGS], "quote": "to Beta Example and Alpha",
              "stated_count": None}  # fmt: skip
     named = _answer(excluded=[unfiled, {"name": "GAMMA EXAMPLE DISTRICT", "reason": "not_requested"}], scope=scope)
-    made = order.build(REQ, named, _facts(request=request, emails=("e1",)))
+    made = order.build(REQ, named, _facts(request=request, emails=("e1",)), SECONDS)
     assert made["problems"] == [] and [p["name_as_printed"] for p in made["parties"]] == [
         "ALPHA EXAMPLE CORP", "BETA EXAMPLE LLC"]  # fmt: skip
     assert made["notes"] == [
@@ -522,7 +549,7 @@ def test_a_signed_unfiled_dismissal_leaves_out_on_a_general_ask_and_plans_on_a_n
     ]
     # An email can show a dismissal signed, never filed, whatever reason the read gives.
     as_filed = order.build(REQ, _answer(excluded=[{**unfiled, "reason": "dismissed", "filed_quote": "signed"}]),
-                           _facts(emails=("e1",)))  # fmt: skip
+                           _facts(emails=("e1",)), SECONDS)  # fmt: skip
     assert as_filed["excluded"] == [{"name": "BETA EXAMPLE LLC", "reason": "dismissal_unfiled"}]
 
 

@@ -251,21 +251,30 @@ def test_an_order_of_more_lines_than_one_job_carries_is_held(monkeypatch: pytest
 def test_a_reply_new_request_takes_its_agreed_cells_as_the_order_with_no_second_sets_read(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    cells = [{"party": "ACME EXAMPLE INC", "set": F, "state": "made", "basis": "named", "quotes": ["FROGs"], "ref": 0}]
+    """The reply step's agreed cells name each party as the delivery's facts print it, under the facts' own ids
+    (never the order's): each is matched to the one order party of that name, and nothing is read again."""
+    cells = [{"party": "p9", "name": "Acme Example Inc.", "set": F, "outcome": "made:named"}]
     ctx = _ctx("Also prepare FROGs for Acme.")
-    ctx.results[planned.REPLY] = {"route": planned.NEW_AND_REVISION, "cells": cells, "refs": [{"quote": "Acme",
-                                  "parties": ["ACME EXAMPLE INC"]}], "changes": [{"quote": "Fix RFA 5"}]}  # fmt: skip
-    seen: list[Any] = []
-
-    def from_cells(read: Any, words: Any, parties: Any, defaults: Any) -> Any:
-        seen.append((read, words, [p["id"] for p in parties]))
-        return _decided({("p2", F): "named"})
-
-    monkeypatch.setattr(sets_decided, "from_cells", from_cells, raising=False)
+    ctx.results[planned.REPLY] = {"route": planned.NEW_AND_REVISION, "cells": cells, "changes": [{"quote": "Fix"}]}
     got, calls = _plan(monkeypatch, ctx, _made(), _decided({("p1", RFAS): "named"}))
     assert isinstance(got, Done) and _types(got) == {"p2": [F]} and calls == []  # the two reads never ran
-    assert seen == [({"refs": [{"quote": "Acme", "parties": ["ACME EXAMPLE INC"]}], "cells": cells, "passing": []},
-                     "Also prepare FROGs for Acme.", ["p1", "p2"])]  # fmt: skip
+    assert [ln["source"] for ln in got.result["lines"]] == ["named"]
+    assert planned.reply_lines(got.result)[-1].startswith("Not covered: SMITH, PAT,")
+
+
+@pytest.mark.parametrize("name", ["ROE EXAMPLE LLC", "SMITH"])
+def test_a_reply_cell_whose_party_is_no_one_or_two_of_the_order_asks_never_guesses(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """A variation the mapping was not built from: a party the order does not plan, or a name two of its parties
+    share. The kind's one question, never a set dropped in silence or given to a guess."""
+    smiths = [{"id": "p1", "name_as_printed": "SMITH, PAT", "role": None},
+              {"id": "p2", "name_as_printed": "SMITH, LEE", "role": None}]  # fmt: skip
+    ctx = _ctx("RFAs to him too.")
+    ctx.results[planned.REPLY] = {"route": planned.NEW, "cells": [{"party": "p1", "name": name, "set": RFAS,
+                                                                   "outcome": "made:named"}]}  # fmt: skip
+    got, calls = _plan(monkeypatch, ctx, _made(smiths), _decided({("p1", RFAS): "named"}))
+    assert isinstance(got, Ask) and got.question_code == planned.NO_SET and calls == []
 
 
 def test_a_reply_whose_own_question_was_answered_reads_the_answer_with_every_cell_open(
@@ -297,17 +306,9 @@ class _ReplyCtx(_Ctx):
 def test_the_reply_step_routes_and_asks_its_one_question_once(
     monkeypatch: pytest.MonkeyPatch, route: str, answer: str | None, want: str
 ) -> None:
-    import sys
-    import types
+    from packs.law_ca.documents import reply_read
 
-    fake = types.ModuleType("packs.law_ca.documents.reply_read")
-    fake.decide = lambda ctx: {"route": route, "cells": [], "changes": []}  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "packs.law_ca.documents.reply_read", fake)
-    # Once another test imported the real module, ``from packs.law_ca.documents import reply_read`` reads the
-    # package's attribute, not sys.modules: patch both.
-    import packs.law_ca.documents as documents
-
-    monkeypatch.setattr(documents, "reply_read", fake, raising=False)
+    monkeypatch.setattr(reply_read, "decide", lambda ctx: {"route": route, "cells": [], "changes": []})
     got = planned.reply_step(_ReplyCtx("01HDELIVERED", answer))  # type: ignore[arg-type]
     if want == "ask":
         assert isinstance(got, Ask) and got.question_code == planned.NO_SET

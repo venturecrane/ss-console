@@ -85,9 +85,12 @@ Rules:
   "all" when they point at every eligible defendant, else the names they point at.
 - passing: a defendant the firm's words name without asking for or refusing anything for them ("Acme's
   counsel called"), with the words that name them.
-- effect, for each excluded entry with a dismissal reason: "dismisses" when the quoted words dismiss the party
-  as an act done; "filed_said_no" when the paper refuses or denies the dismissal; "none" otherwise. "act": what
-  the paper is, a party's request for dismissal (with the clerk's entry, if any), a court's order, or neither. For a
+- effect, for each excluded entry with a dismissal reason: "filed_said_no" when the words themselves say the
+  dismissal is signed and not yet filed (a letter or an email: "we signed the dismissal and will file it next
+  week"); "dismisses" when the quoted words dismiss the party as an act done and say nothing of it being unfiled;
+  "none" otherwise. "act": what the paper is: "request_for_dismissal" for a party's request for dismissal or a
+  stipulation to dismiss, signed, filed or not yet filed (with the clerk's entry, if any); "court_order" for a
+  court's order; "none" for anything else (a motion denied, a promise, an unsigned proposal, a refusal). For a
   court's order, give in "signed_quote" the words that show it signed or entered (a judge's signature line
   with a name or date filled in, "IT IS SO ORDERED" over a signature, a clerk's entry), as printed; a proposed
   order with a blank signature or date is not signed.
