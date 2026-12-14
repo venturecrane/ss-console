@@ -87,6 +87,9 @@ def test_a_library_served_from_a_snapshot_says_so(tmp_path: Path) -> None:
             if op == "library":
                 (Path(args["base_dir"]) / "base.docx").write_bytes(b"PK base")
                 return {"ok": True, "base": 1, "examples": 0}
+            if op == "rules":
+                Path(args["dest"]).write_text("", encoding="utf-8")
+                return {"ok": True}
             return {"ok": False, "error": "snapshot_miss"}
 
     (row,) = readiness_finder.rows_of(home / "state" / "state.db")

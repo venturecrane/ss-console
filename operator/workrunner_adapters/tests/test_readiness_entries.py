@@ -60,6 +60,18 @@ def _chron_rehearsal(tmp: Path) -> Path:
     return out / "state" / "state.db"
 
 
+def _library_seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+    """The firm's library as the seat holds it now: the same base and example the rehearsal's home kept."""
+    if op == "library":
+        for part, key in (("base", "base_dir"), ("examples", "examples_dir")):
+            (Path(args[key]) / f"{part}.docx").write_bytes(b"PK firm")
+        return {"ok": True, "base": 1, "examples": 1}
+    if op == "rules":
+        Path(args["dest"]).write_text("", encoding="utf-8")
+        return {"ok": True}
+    return {"ok": False, "error": "no_such_op"}
+
+
 def test_a_chronology_runner_only_home_replays_from_its_own_records_and_reaches_filing(
     tmp_path: Path, stand_in: None
 ) -> None:
@@ -68,8 +80,9 @@ def test_a_chronology_runner_only_home_replays_from_its_own_records_and_reaches_
     (chron,) = [s for s in saved if s.kind == "medical_chronology"]
     assert chron.source == "runner_only" and chron.db == db
     line = readiness_replay.replay_runner(db, int(chron.runner_job or 0), tmp_path / "replay", timeout_s=120,
-                                          tools=FakeTools())  # fmt: skip
+                                          tools=FakeTools(), seat=_library_seat)  # fmt: skip
     assert line["ending"] == "finished" and line["filed"] >= 1, line
+    assert line["library"] == "today"  # the seat's library now, never the home's saved copy
     assert line["served"].get("no_saved_answer", 0) == 0 and line["served"].get("served_exact", 0) >= 1
     assert readiness_sweep.outcome(line, tmp_path / "replay") == {"outcome": "reached_filing"}
 
@@ -89,7 +102,8 @@ def test_a_chronology_saved_while_waiting_on_help_is_judged_at_its_cursor_and_co
     conn.commit()
     conn.close()
     (row,) = readiness_finder.rows_of(db)
-    line = readiness_replay.replay_runner(db, row.id, tmp_path / "replay", timeout_s=120, tools=FakeTools())
+    line = readiness_replay.replay_runner(db, row.id, tmp_path / "replay", timeout_s=120, tools=FakeTools(),
+                                          seat=_library_seat)  # fmt: skip
     assert line["old_state"] == "waiting_help" and line["saved_cursor"] is True, line
     assert line["no_saved_answer_by_stage"], line  # its answers ran out exactly where the saved run stopped
     assert readiness_sweep.outcome(line, tmp_path / "replay") == {"outcome": "reached_saved_cursor",

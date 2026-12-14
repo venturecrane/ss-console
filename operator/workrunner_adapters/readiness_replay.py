@@ -7,9 +7,9 @@ paid path is shut. With a workspace home (``saved``) the stub's answers are that
 (``Answers(strict=True)``): a call today's code makes that the old run never made raises ``Unreplayable``, the
 step fails and the sweep counts it ``replay_no_saved_answer``, never an empty reply that might pass. With none
 (a job only the seat keeps) nothing is saved: every call gets the stub's empty reply, and each step's own
-checks judge it. The replay's home is a fresh copy of the saved one holding only what a first sitting reads
-from its home (the laid-out ``inputs/`` a held job keeps, and a lane's kept envelope): never the old runner
-state, the delivered marks or an earlier ask. The sitting's wall is the replay's own (``timeout_s``), and the
+checks judge it. The replay's home is fresh, holding only a lane's kept envelope: the sitting lays its inputs
+out again by the lane's own code through the replay's seat, so the firm's library is the seat's now, never the
+saved home's (``fresh_home``); never the old runner state, the delivered marks or an earlier ask. The sitting's wall is the replay's own (``timeout_s``), and the
 firm's thread is not read.
 
 A RUNNER-ONLY JOB (``replay_runner``: a rehearsal or a hand-driven run, no seat job behind it) goes through the
@@ -21,8 +21,8 @@ answers. A home lacking what its kind's first step needs ends ``missing_input:<w
 
 A JOB WHOSE ENVELOPE THE SEAT NO LONGER KEEPS (a delivered one: the seat wipes its queue file and job dir) is
 replayed through its envelope rebuilt from its ledger row (readiness_rebuild.py); a home whose folders were
-cleaned (seat_home ``keep_as_delivered``) is laid out again through its seat job (``relay``), and one that kept
-no base is given today's library. Every seat call is timed (readiness_bound ``Timed``).
+cleaned (seat_home ``keep_as_delivered``) is laid out again through its seat job (``relay``). Every replay reads
+the firm's library as the seat holds it now (readiness_entries ``todays_library``), never a home's saved copy. Every seat call is timed (readiness_bound ``Timed``).
 
 A SAVED RUN THAT WAS NOT OVER (waiting on help, running, queued) holds answers only up to its
 cursor: either kind of replay is judged by whether today's code reaches that step again (``saved_cursor``),
@@ -32,6 +32,7 @@ with the old job's state beside it (``old_state``).
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import re
 import shutil
@@ -71,12 +72,26 @@ def replay_wall(timeout_s: float) -> Iterator[None]:
 
 
 def fresh_home(saved: Path, home: Path) -> None:
-    """What a first sitting reads from its home, copied: the laid-out inputs and a lane's kept envelope."""
+    """What a first sitting reads from its home, copied: a lane's kept envelope, and never its laid-out inputs.
+
+    A lane lays out its inputs once per home (``.ready``), the firm's library among them (seat_job ``lay_out``,
+    chron_layout, demand_sitting ``library``). A copy of a saved home's inputs would sit on the library of that
+    home's day, never the firm's now (2026-12-14). So the sitting lays its inputs out again by the lane's own
+    code, through the replay's seat, as a seat job re-laid from its record is."""
     home.mkdir(parents=True, exist_ok=True)
-    if (saved / "inputs").is_dir():
-        shutil.copytree(saved / "inputs", home / "inputs", symlinks=True)
     for path in saved.glob("*envelope*.json"):
         shutil.copy2(path, home / path.name)
+
+
+def whose_of(root: Path) -> dict[str, Any] | None:
+    """The attorney a document job's sitting chose (seat_job ``WHOSE``), as its home kept it; None when it kept none."""
+    from workrunner_adapters.seat_job import WHOSE
+
+    try:
+        got = json.loads((root / WHOSE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return got if isinstance(got, dict) else None
 
 
 def first_frame(exc: BaseException) -> str:
@@ -227,6 +242,7 @@ def replay(
         with stub_paths(answers), replay_wall(timeout_s):
             got, questions = sit_answering(args, door, answers, out / "home" / job_id, job_id)
         line |= {"ending": str(got.get("ending")), "filed": int(got.get("filed") or 0)}
+        line["library"] = "snapshot" if getattr(seat, "mode", "") == "serve" else "today"  # laid by the lane's own code
         line |= {"seat_refusals": list(got.get("seat_refusals") or [])}
     except Exception as exc:  # noqa: BLE001 - a crash in today's code is the finding: named, never re-raised
         line |= {"crash": {"exception": type(exc).__name__, "first_frame": first_frame(exc)}}
@@ -364,11 +380,16 @@ def replay_runner(
         # the home lacks what the kind's first step reads: named, never guessed
         return {"ending": entry.missing, **({"relaid": relaid_how} if relaid_how else {})}
     out.mkdir(parents=True, exist_ok=True)
-    # A home that kept no base (its folders cleaned, or laid out before the kind read one) is given the firm's
-    # library as it is today, as a real sitting lays it out: never an empty base that stops the job for nothing.
-    library = "saved" if entries.base_dir_of(root) is not None else entries.todays_library(seat, row.kind, out)
-    if library == "today" and getattr(seat, "mode", "") == "serve":
-        library = "snapshot"  # the seat's library as the snapshot kept it, not as it is today
+    # The firm's library as the seat holds it now, as a real sitting lays it out, never the home's saved copy:
+    # a saved base is an input of its own day, like a saved answer (2026-12-14, a rehearsal's replay stopped on
+    # the base its home kept, ``help_base_not_short_form``). Unreadable: the replay's input, never the job's stop.
+    library = entries.todays_library(seat, row.kind, out, whose_of(root))
+    if library == "today_unread":
+        return {"ending": entries.LIBRARY_UNREAD, **({"relaid": relaid_how} if relaid_how else {})}
+    if library == "no_library":
+        library = "own_layout"  # a kind whose lay-out reads its own slot (a demand's variant): as the home laid it
+    elif getattr(seat, "mode", "") == "serve":
+        library = "snapshot"  # the seat's library as the snapshot kept it, built no longer ago than its max age
     answers = Answers(None, strict=True, fallback=fallback)
     answers.dbs = [db]
     questions: list[dict[str, Any]] = []

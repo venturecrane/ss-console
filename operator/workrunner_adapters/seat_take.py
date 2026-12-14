@@ -100,7 +100,9 @@ def answer_of(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any]:
 def dry_unknown(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any] | None:
     """A dry read the seat's release does not know yet (its reader's argparse refuses ``--dry`` on stderr, exit
     2, no JSON): the fixed code ``dry_read_unknown``, never an unreachable seat."""
-    if done.returncode == REFUSED and b"unrecognized arguments: --dry" in done.stderr:
+    if done.returncode == REFUSED and (
+        b"unrecognized arguments: --dry" in done.stderr or b"unrecognized arguments: --envelope" in done.stderr
+    ):
         return {"ok": False, "error": "dry_read_unknown"}
     return None
 

@@ -176,15 +176,18 @@ print("@@SEAT@@" + json.dumps({"ok": True, **got} if got else {"ok": False, "err
 REQUEST_SCRIPT = r"""
 import json, sqlite3, sys
 path, ref = sys.argv[1], sys.argv[2]
-text = None
+text, subject = None, ""
 try:
     c = sqlite3.connect("file:" + path + "?mode=ro", uri=True, timeout=5.0)
-    row = c.execute("SELECT request_text FROM requests WHERE ? != '' AND (internet_message_id = ? "
+    have = [r[1] for r in c.execute("PRAGMA table_info(requests)")]
+    cols = "request_text" + (", subject" if "subject" in have else "")
+    row = c.execute("SELECT " + cols + " FROM requests WHERE ? != '' AND (internet_message_id = ? "
                     "OR vendor_message_id = ?) ORDER BY received_at DESC LIMIT 1", (ref, ref, ref)).fetchone()
     text = str(row[0] or "") if row else None
+    subject = str(row[1] or "") if row and len(row) > 1 else ""
 except sqlite3.Error:
     text = None
-print("@@SEAT@@" + json.dumps({"ok": True, "text": text} if text else {"ok": False, "error": "no_request"}))
+print("@@SEAT@@" + json.dumps({"ok": True, "text": text, "subject": subject} if text else {"ok": False, "error": "no_request"}))
 """
 #: What a set revision's route read when it was submitted (readiness_revise_set.py), read only: the matter's drafting
 #: rows and their delivery proofs written before the revision's submitted audit row, each request's conversation id

@@ -86,6 +86,8 @@ from workrunner_adapters.readiness_bound import (
     write_report,
 )
 from workrunner_adapters.seat_kept import JOB_ID
+from workrunner_adapters.readiness_entries import BLOCKED_BASE, base_reading, blocked_of
+from workrunner_adapters.readiness_pick import INPUT_CODES
 from workrunner_adapters.readiness_finder import (
     Root,
     Saved,
@@ -115,8 +117,9 @@ def seat_read(line: dict[str, Any]) -> str:
     return f"{refusals[-1]['op']} {refusals[-1]['error']}" if refusals else ""
 
 
-NOT_REPLAYABLE = ("relay_route_mismatch", "saved_answer_stale:", "envelope_", "missing_input:", "no_runner_entry:",
-                  "revise_base_changed_since_submit", "revise_base_swept", "revise_delivered_file_missing")  # fmt: skip
+#: Every ending that is the replay's input, never the job's own: readiness_pick ``INPUT_CODES`` is the one list, so a
+#: replay's outcome and the quick pass's pick cannot read one code two ways (review of #4623).
+NOT_REPLAYABLE = INPUT_CODES
 #: A replay that reached filing with any step answered by fallback: its own state, never ``reached_filing``.
 WITH_FALLBACKS = "reached_filing_with_fallbacks"
 #: A replay that reached filing with any model call answered from a request asked another way (served_changed).
@@ -182,6 +185,8 @@ def _outcome(line: dict[str, Any], home: Path) -> dict[str, Any]:
         return {"outcome": name, "code": str(line.get("old_state") or "")}
     ending = str(line.get("ending") or "")
     code = ending if CODE.match(ending) else "unparsed_ending"
+    if ending.startswith(NOT_REPLAYABLE):
+        return {"outcome": "not_replayable", "code": code}
     if ending.startswith("delivered") or ending == "finished":
         # reached_filing ONLY when every model and work call was served unchanged from a saved answer
         # (``not_exact`` empty); anything else, a fallback, a changed request, a made-up reply, is its own state.
@@ -196,8 +201,9 @@ def _outcome(line: dict[str, Any], home: Path) -> dict[str, Any]:
     why = {"seat_read": seat_read(line)} if seat_read(line) else {}
     if isinstance(line.get("base"), dict):  # a stop on the firm's base: the facts that say which base failed
         why["base"] = f"saved:{line['base'].get('saved')} today:{line['base'].get('today')}"
-    if ending.startswith(NOT_REPLAYABLE):
-        return {"outcome": "not_replayable", "code": code, **why}
+        read = base_reading(line["base"])
+        if read:  # the live defect is a real stop; a base this replay could not judge is its input
+            return {"outcome": "stopped" if read == BLOCKED_BASE else "not_replayable", "code": read, **why}
     return {"outcome": "stopped", "code": code, **why}
 
 
@@ -496,8 +502,8 @@ def kind_entry(kind: str, head: dict[str, Any], swept: dict[str, Any], p: Prepar
     return {
         **head, **swept,
         # never_requested rests on the seat's own record of every job it ran: its ledgers, read.
-        "verdict": verdict(head["load"], swept["by_source"], p.report["found"]["seat_ledger"] == "read",
-                           sum((head.get("requests_found") or {}).values())),
+        "verdict": blocked_of(swept) or verdict(head["load"], swept["by_source"], p.report["found"]["seat_ledger"] ==
+                                                "read", sum((head.get("requests_found") or {}).values())),
         "gates": kind_gates(kind, seat, p.common, p.enabled, out),
     }  # fmt: skip
 

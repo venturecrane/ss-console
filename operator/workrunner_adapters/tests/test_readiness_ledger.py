@@ -281,7 +281,10 @@ def test_the_base_facts_say_which_base_failed(tmp_path: Path) -> None:
 
 def test_a_home_that_kept_no_base_gets_todays_library_never_an_empty_one(tmp_path: Path) -> None:
     def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
-        assert op == "library" and args["kind"] == "medical_chronology"
+        assert op in ("library", "rules") and args["kind"] == "medical_chronology"
+        if op == "rules":
+            Path(args["dest"]).write_text("", encoding="utf-8")
+            return {"ok": True}
         (Path(args["base_dir"]) / "base.docx").write_bytes(_short_form())
         return {"ok": True, "base": 1, "examples": 0}
 
@@ -292,7 +295,8 @@ def test_a_home_that_kept_no_base_gets_todays_library_never_an_empty_one(tmp_pat
     folders = readiness_entries._library(root, scratch)
     assert folders["firm_base"] == scratch / "firm_base" and readiness_entries.base_facts(folders["firm_base"]) == (
         "present=yes,docx=1,picks=yes")  # fmt: skip
-    assert readiness_entries.todays_library(None, seat_job.CHRONOLOGY, scratch) == "no_library"
+    assert readiness_entries.todays_library(None, seat_job.CHRONOLOGY, scratch) == "today_unread"
+    assert readiness_entries.todays_library(seat, seat_job.DEMAND, scratch) == "no_library"  # its own slot
 
 
 def test_a_stop_on_the_base_carries_its_facts_into_the_kinds_stops(tmp_path: Path) -> None:
@@ -373,8 +377,8 @@ def test_the_seats_request_index_read_returns_the_whole_words_by_reference(tmp_p
         done = subprocess.run(argv, capture_output=True, check=True)  # noqa: S603 - this repo's own script
         return RealSeat._payload(done.stdout)
 
-    assert read("<long@mail>") == {"ok": True, "text": LONG}
-    assert read("AAMk-long") == {"ok": True, "text": LONG}  # a records row names it by its message id
+    assert read("<long@mail>") == {"ok": True, "text": LONG, "subject": ""}
+    assert read("AAMk-long") == {"ok": True, "text": LONG, "subject": ""}  # a records row names it by its message id
     assert read("<other@mail>") == {"ok": False, "error": "no_request"}
 
 
