@@ -21,8 +21,10 @@ there), or the code it was not.
 
 from __future__ import annotations
 
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 
@@ -144,7 +146,7 @@ def revise_block(seat: Any, prior: str, klass: str) -> dict[str, Any]:
     if not prior:
         raise NotRebuilt("no_revise_block")
     if klass in drafting_revise_units.SET_CLASSES:
-        raise NotRebuilt("revise_set_not_rebuilt")
+        raise NotRebuilt("revise_set_needs_route")  # built by the broker's own route (readiness_revise_set.py)
     parts = seat("revise_parts", {"job": prior})
     if not parts.get("ok") or parts.get("state") != "delivered":
         raise NotRebuilt("revise_prior_not_delivered")
@@ -164,9 +166,11 @@ class RebuiltEnvelope:
 
     def __init__(
         self, inner: Any, job_id: str, query: dict[str, str], ask: str, revise: bool, *, lane: str = "drafting",
-        wants: list[str] | None = None,
+        wants: list[str] | None = None, scratch: Path | None = None,
     ) -> None:  # fmt: skip
         self.inner, self.job_id, self.query, self.ask, self.revise = inner, job_id, query, ask, revise
+        #: Where a set revision's route lays the ledger it reads (the replay's own scratch).
+        self.scratch = scratch if scratch is not None else Path(tempfile.mkdtemp(prefix="readiness-revise-"))
         self.lane, self.wants, self.rebuilt = lanes()[lane], list(wants or []), ""
 
     def __getattr__(self, name: str) -> Any:
@@ -189,6 +193,22 @@ class RebuiltEnvelope:
             return got if self.rebuilt in ("no_record", "no_request_words") else {"ok": False, "error": self.rebuilt}
         self.rebuilt = "from_record"
         return {"ok": True, "job": env}
+
+    def _revise(self, rec: dict[str, Any], prior: str, ask: str) -> dict[str, Any]:
+        """The revision's block: a set class's by the broker's own route over what it read at submit time
+        (readiness_revise_set.py), any other's from its one filed draft (``revise_block``)."""
+        from workrunner_adapters.readiness_revise_set import SetNotRebuilt, set_block
+        from workspace_broker import drafting_revise_units
+
+        klass = str(rec.get("document_class") or "")
+        if klass not in drafting_revise_units.SET_CLASSES:
+            return revise_block(self.inner, prior, klass)
+        if not prior:
+            raise NotRebuilt("no_revise_block")
+        try:
+            return set_block(self.inner, self.job_id, {**rec, "revise_of": prior}, ask, self.scratch)
+        except SetNotRebuilt as why:
+            raise NotRebuilt(str(why)) from None
 
     def _seat_words(self, rec: dict[str, Any]) -> str:
         """The request's words as the seat keeps them: whole from its request index by the request's reference
@@ -216,7 +236,7 @@ class RebuiltEnvelope:
         extra: dict[str, Any] = {"wants": self.wants}
         prior = str(rec.get("revise_of") or "")
         if self.lane.name == "drafting" and (self.revise or prior):
-            extra["revise"] = revise_block(self.inner, prior, str(rec.get("document_class") or ""))
+            extra["revise"] = self._revise(rec, prior, ask)
         return self.lane.build(rec, self.job_id, ask, extra)
 
 
