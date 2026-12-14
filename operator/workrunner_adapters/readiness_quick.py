@@ -78,7 +78,12 @@ def quick_kind(kind: str, head: dict[str, Any], picks: list[Saved], p: sweep.Pre
     gates_read = sweep.kind_gates(kind, seat, p.common, p.enabled, out)
     verdict = "untested" if head["load"]["state"] == "loaded" and picks else None
     if verdict is None:  # nothing to try: the wide run's own verdict (never_requested, refused at load, ...)
-        verdict = sweep.verdict(head["load"], {}, p.report["found"]["seat_ledger"] == "read")
+        verdict = sweep.verdict(
+            head["load"],
+            {},
+            p.report["found"]["seat_ledger"] == "read",
+            sum((head.get("requests_found") or {}).values()),
+        )
     return {**head, **EMPTY, "hand_work_included": 0, "verdict": verdict, "gates": gates_read, "selection": selection}
 
 

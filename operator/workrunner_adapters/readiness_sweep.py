@@ -36,9 +36,10 @@ workspaces.json), or the ``--kinds`` given:
    origin/main, lane proof, firm files, model key presence, the lane.
 
 The answer: one line per kind on stdout and ``<out>/readiness.json``, codes, counts and job ids only. A kind's
-verdict comes from its replays with saved answers (``workspace_home``, ``runner_only``), else from the seat's
-envelopes and ledger rows; with none of either it is ``never_requested`` when the seat's ledgers were read and
-hold none, or ``no_saved_requests`` when they could not be read: the gap is stated, never hidden. Every seat
+verdict comes from its replays first: those with saved answers (``workspace_home``, ``runner_only``), else the
+seat's envelopes and ledger rows, else any replay it made; with no replay it is ``untested`` when any source found
+a request of the kind, and only with none found ``never_requested`` (the seat's ledgers read) or
+``no_saved_requests`` (they could not be read): the gap is stated, never hidden. Every seat
 call a replay makes is timed (``seat_ops`` in its row, readiness_bound ``Timed``). Exit 0 only when every
 swept kind's verdict is ``reached_filing``.
 
@@ -269,20 +270,21 @@ def _worst(counts: dict[str, int]) -> str:
     return "reached_filing"
 
 
-def verdict(load: dict[str, Any], by_source: dict[str, dict[str, int]], seat_read: bool) -> str:
-    """From the replays with saved answers, else the seat's envelopes; with none, the gap named."""
+def verdict(load: dict[str, Any], by_source: dict[str, dict[str, int]], seat_read: bool, found: int = 0) -> str:
+    """From the kind's replays first: those with saved answers, else the seat's envelopes and ledger rows, else
+    any replay it made (an SMD rehearsal included). With no replay: ``untested`` when any source found a request
+    of the kind (``found``), and only with none at all the gap named (``never_requested`` when the seat's ledgers
+    were read, else ``no_saved_requests``)."""
     if load["state"] != "loaded":
         return str(load["state"])
-    saved: Counter[str] = Counter()
-    for source in SAVED_SOURCES:
-        saved.update(by_source.get(source) or {})
-    if saved.get("replayed"):
-        return _worst(saved)
-    envelopes: Counter[str] = Counter()
-    for source in ("seat_envelope", "kept_without_envelope", "seat_ledger"):
-        envelopes.update(by_source.get(source) or {})
-    if envelopes.get("replayed"):
-        return _worst(envelopes)
+    for sources in (SAVED_SOURCES, ("seat_envelope", "kept_without_envelope", "seat_ledger"), tuple(by_source)):
+        tier: Counter[str] = Counter()
+        for source in sources:
+            tier.update(by_source.get(source) or {})
+        if tier.get("replayed"):
+            return _worst(tier)
+    if found:
+        return "untested"
     return "never_requested" if seat_read else "no_saved_requests"
 
 
@@ -398,7 +400,8 @@ def kind_entry(kind: str, head: dict[str, Any], swept: dict[str, Any], p: Prepar
     return {
         **head, **swept,
         # never_requested rests on the seat's own record of every job it ran: its ledgers, read.
-        "verdict": verdict(head["load"], swept["by_source"], p.report["found"]["seat_ledger"] == "read"),
+        "verdict": verdict(head["load"], swept["by_source"], p.report["found"]["seat_ledger"] == "read",
+                           sum((head.get("requests_found") or {}).values())),
         "gates": kind_gates(kind, seat, p.common, p.enabled, out),
     }  # fmt: skip
 
