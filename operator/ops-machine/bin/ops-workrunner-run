@@ -21,7 +21,11 @@
 #   delivered, already_delivered -> the claim ends done
 #   could_not:<code>            -> done: a hand-over (kind as_asked, workrunner_adapters/handover_job.py)
 #                                  the seat ended could-not and paged SMD; never taken again.
-#                                  It also leaves one hand-work task in ~/inbox (hand_work_task)
+#                                  It also leaves one hand-work task in ~/inbox (hand_work_task).
+#                                  A recipe job whose stop is SMD's hand work (seat_order.py ending,
+#                                  e.g. the form alone with no served copy stocked) ends the same way,
+#                                  its order kept as codes beside it (hand-work.order.json), and
+#                                  leaves the same task; the firm is asked and told nothing
 #   next_slot:<code>           -> done: a scheduled slot whose seat read timed out with nothing
 #                                  done, its seat row ended failed; the next slot reads again.
 #                                  Held (mailed) only on the third slot running
@@ -251,8 +255,9 @@ fi
 # logged and changes nothing else: SMD was paged on the seat already.
 hand_work_task() {
   local home="$HOME/workrunner/$job" inbox="$HOME/inbox" matter
-  local mark="$home/hand-work.task" tmp="$inbox/.pending-$job.tmp"
+  local mark="$home/hand-work.task" tmp="$inbox/.pending-$job.tmp" order="not kept"
   [ ! -e "$mark" ] || return 0
+  [ ! -e "$home/hand-work.order.json" ] || order="$home/hand-work.order.json (its parties and sets, as codes)"
   matter=$(head -1 "$home/matter" 2>/dev/null | tr -cd 'A-Za-z0-9 ._-' | cut -c1-64)
   mkdir -p "$inbox" "$home"
   if compgen -G "$inbox/pending-*-$job.md" >/dev/null || { cat > "$tmp" <<TASK && mv -f "$tmp" "$inbox/pending-$(date -u +%Y%m%dT%H%M%S)-$job.md"; }; then
@@ -261,6 +266,7 @@ The job runner could not finish a request that was handed over to this workspace
 - Hand-over row: $job
 - Matter: ${matter:-not settled}
 - Why it stopped: $1
+- The job's order: $order
 - The run's work, kept here: $home (inputs/request/ is the request and its thread, could_not.seen what stopped it), its log: $log
 
 First check whether the request is already answered in its thread or the row is already closed on the seat. If it is, change and send nothing: write that to your outbox file and stop.
@@ -282,7 +288,7 @@ case "$code" in
   # A hand-over the seat ended could-not: the row is SMD's now and paged there; this claim is over.
   # It leaves its hand-work task first. The colon matters: could_not_end:* and could_not_release:* are held below.
   could_not:*)
-    if [ "$kind" = as_asked ]; then hand_work_task "$code"; fi
+    if [ "$kind" = as_asked ] || [ -e "$HOME/workrunner/$job/hand-work.order.json" ]; then hand_work_task "$code"; fi
     end "done" "$code" ;;
   # A scheduled slot whose seat read timed out with nothing done: its seat row is ended failed and the next
   # slot reads again (workrunner_adapters/lane_sitting.py slot_not_laid_out). Done, not mailed; the claim

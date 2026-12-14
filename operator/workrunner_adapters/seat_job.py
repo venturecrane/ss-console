@@ -86,7 +86,7 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
-from workrunner_adapters import drafting_levers, firm_answer, job_measures, seat_order
+from workrunner_adapters import drafting_levers, firm_answer, form_sets, job_measures, seat_order
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.sitting_end import deferred_ending, marker
 from workrunner_adapters.seat_doorway import SeatDoorway as SeatDoorway
@@ -171,6 +171,7 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
     """The run's inputs, once: the matter's files, the accepted base and examples, the recorded rules,
     and for a revision the documents it revises."""
     folders = {"matter_files": inputs / "matter", "firm_base": inputs / "base", "examples": inputs / "examples"}
+    folders[form_sets.FOLDER] = inputs / form_sets.FOLDER  # the firm's served court forms (form_sets.py)
     folders["rules"] = inputs / "rules.txt"
     folders[drafting_levers.TARGET] = inputs / drafting_levers.NAME  # the firm's switches, as planned
     delivered = None
@@ -200,6 +201,7 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
             "base_dir": str(folders["firm_base"]),
             "examples_dir": str(folders["examples"]),
             "whose": whose,
+            "forms_dir": str(folders[form_sets.FOLDER]),
         },
     )
     if pulled.get("error") == "no_space":
@@ -270,7 +272,10 @@ def run_runner(home: Path, kind: str, job: dict[str, Any], doorway: SeatDoorway,
     lines = seat_order.coverage(st.conn, job_id)
     if lines:  # the order's fixed reply lines, for the delivery record (finish_delivery)
         write_whole(home / COVERAGE, json.dumps(lines))
-    return ending(st.conn, job_id, first)
+    end = ending(st.conn, job_id, first)
+    if end.startswith("could_not:"):  # SMD's hand work: the order, as codes, for the task the workspace leaves
+        seat_order.hand_work(st.conn, job_id, home, str(job.get("matter_number") or job.get("matter_id") or ""))
+    return end
 
 
 #: The worker's error code for a run whose output held a credential (worker_cli): the job is held for SMD.
@@ -399,9 +404,11 @@ def example_arrived(seat: SeatCall, job: dict[str, Any], inputs: Path) -> bool:
     return True
 
 
-def answer_wait(home: Path, job_id: str, runner_job: int, wait_id: int, state_dir: Path | None = None) -> None:
-    """The open example question answered through the runner's own signal; applied at its next tick."""
-    opened = (runner_job, wait_id, LIBRARY_QUESTION, 0.0)
+def answer_wait(
+    home: Path, job_id: str, runner_job: int, wait_id: int, state_dir: Path | None = None, code: str = LIBRARY_QUESTION
+) -> None:
+    """The open library question answered through the runner's own signal; applied at its next tick."""
+    opened = (runner_job, wait_id, code, 0.0)
     firm_answer.signal(home, job_id, opened, "added to the library", source="library", state_dir=state_dir)
 
 
@@ -436,6 +443,10 @@ def picked_up(
     return firm_answer.from_thread(seat, home, job, found.decl if found else None, waiting, state_dir=state_dir)
 
 
+#: The roles a first delivery's document may be filed under: a Word draft, or a court form code filled.
+DOCUMENT_ROLES = ("draft", "form")
+
+
 def record_problem(files: list[dict[str, Any]], *, revision: bool = False) -> str | None:
     """Why the delivery record could not be recorded, before the seat job is stopped for it: every file
     read back (a file id, its sha256), and a draft among them (deliver_by_smd ``parse_record``). A
@@ -443,7 +454,9 @@ def record_problem(files: list[dict[str, Any]], *, revision: bool = False) -> st
     file (``revises``), and the recorder accepts that for a revision alone."""
     if any(not f.get("file_id") or not SHA256.fullmatch(str(f.get("sha256") or "")) for f in files):
         return "deliver_unproven_filing"
-    if any(f["role"] == "draft" for f in files) or (revision and all(f.get("revises") for f in files)):
+    # A filed court form (role ``form``, documents/forms_step.py) is the job's document where nothing else is: a
+    # request for form interrogatories alone files the form and its note, and no Word draft.
+    if any(f["role"] in DOCUMENT_ROLES for f in files) or (revision and all(f.get("revises") for f in files)):
         return None
     return "deliver_no_draft"
 

@@ -135,6 +135,25 @@ def test_a_could_not_hand_over_leaves_one_hand_work_task_however_often_it_ends(t
     assert _tasks(tmp_path) == [taken]
 
 
+def test_a_recipe_job_ended_as_hand_work_leaves_the_same_task_naming_its_order(tmp_path: Path) -> None:
+    """A discovery set whose form alone could not be filled (no served copy stocked) ends could_not with its order
+    kept as codes beside it (seat_order.hand_work): the same one task, naming the matter and the order file. A
+    recipe job's could_not with no order kept (litigation's list allowance) leaves none (below). FALSIFIER: the
+    old guard, as_asked alone, leaves no task and the job waits on nobody."""
+    run_home = tmp_path / "home" / "workrunner" / ROW
+    run_home.mkdir(parents=True)
+    (run_home / "matter").write_text("M-9")
+    (run_home / "hand-work.order.json").write_text(json.dumps({"matter": "M-9", "parties": [], "lines": []}))
+    _, ended = _run(tmp_path, "discovery_set", "could_not:form_not_stocked")
+    assert ended == f"end {ROW} 1 done could_not:form_not_stocked"
+    (task,) = _tasks(tmp_path)
+    text = task.read_text()
+    for said in ("Matter: M-9", "could_not:form_not_stocked", f"{run_home}/hand-work.order.json"):
+        assert said in text, said
+    _run(tmp_path, "discovery_set", "could_not:form_not_stocked")
+    assert _tasks(tmp_path) == [task]
+
+
 def test_a_hand_over_with_no_settled_matter_still_leaves_its_task(tmp_path: Path) -> None:
     _run(tmp_path, "as_asked", "could_not:matter_not_settled")
     (task,) = _tasks(tmp_path)
