@@ -115,16 +115,8 @@ def seat_read(line: dict[str, Any]) -> str:
     return f"{refusals[-1]['op']} {refusals[-1]['error']}" if refusals else ""
 
 
-NOT_REPLAYABLE = (
-    "relay_route_mismatch",
-    "saved_answer_stale:",
-    "envelope_",
-    "missing_input:",
-    "no_runner_entry:",
-    "revise_base_changed_since_submit",
-    "revise_base_swept",
-    "revise_delivered_file_missing",
-)
+NOT_REPLAYABLE = ("relay_route_mismatch", "saved_answer_stale:", "envelope_", "missing_input:", "no_runner_entry:",
+                  "revise_base_changed_since_submit", "revise_base_swept", "revise_delivered_file_missing")  # fmt: skip
 #: A replay that reached filing with any step answered by fallback: its own state, never ``reached_filing``.
 WITH_FALLBACKS = "reached_filing_with_fallbacks"
 #: A replay that reached filing with any model call answered from a request asked another way (served_changed).
