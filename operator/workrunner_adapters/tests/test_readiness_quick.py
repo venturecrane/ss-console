@@ -152,3 +152,33 @@ def test_a_replay_that_ends_on_its_inputs_goes_on_to_the_next_candidate(tmp_path
     assert sel["picked"] == OLDER and sel["skipped"] == {"snapshot_seat_unreachable": 1}
     assert [t["job"] for t in sel["tried"]] == [NEWER, OLDER]
     assert report["kinds"]["memo"]["verdict"] == "stopped"
+
+
+def test_a_kind_with_a_replay_that_reached_filing_reads_passed_never_never_requested(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """The quick run read never_requested for kinds that each had a replay (one reached filing) and seat-ledger
+    requests: the replay's source was outside the tiers the verdict read. A kind's verdict comes from its replays
+    first, any source; never_requested only when no source found any request."""
+    from workrunner_adapters import readiness_pick
+
+    monkeypatch.setattr(readiness_pick, "rebuildable", lambda s, seat: "")
+
+    def fake_try(kind: str, n: int, s: Saved, *_rest: Any) -> dict[str, Any]:
+        row = {"job": s.job_id, "source": "rehearsal", "outcome": "reached_filing"}
+        return {**quick.EMPTY, "counts": {"replayed": 1, "reached_filing": 1}, "replays": [row],
+                "by_source": {"rehearsal": {"replayed": 1, "reached_filing": 1}}}  # fmt: skip
+
+    monkeypatch.setattr(quick, "_try", fake_try)
+    report = quick.run_quick(_where(tmp_path), LedgerOnlySeat(()), tmp_path / "out", kinds=["memo"], timeout_s=60.0)
+    memo = report["kinds"]["memo"]
+    assert memo["requests_found"] == {"seat_ledger": 2} and memo["verdict"] == "reached_filing"
+
+
+def test_a_kind_with_requests_and_no_replay_is_untested_never_never_requested() -> None:
+    from workrunner_adapters import readiness_sweep as sweep
+
+    loaded = {"state": "loaded"}
+    assert sweep.verdict(loaded, {}, seat_read=True, found=30) == "untested"
+    assert sweep.verdict(loaded, {}, seat_read=True, found=0) == "never_requested"
+    assert sweep.verdict(loaded, {"seat_ledger": {"replayed": 1, "reached_filing": 1}}, True, 30) == "reached_filing"
