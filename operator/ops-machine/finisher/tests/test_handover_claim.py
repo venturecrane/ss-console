@@ -298,9 +298,9 @@ def test_a_held_revision_goes_to_the_hand_over_and_is_never_mailed(tmp_path: Pat
 
 def test_a_demand_failure_goes_to_the_hand_over_the_same_way(tmp_path: Path) -> None:
     """The variation: another lane, another ending shape (a demand content failure the kind declares), the same one rule."""
-    seam = _seat_answers(tmp_path, f"HANDOVER {ROW} opened facts_unread")
-    _, ended = _run(tmp_path, "demand_letter", "help_facts_unread", OPS_WORKRUNNER_HANDOVER=seam)
-    assert ended == f"end {ROW} 1 done handed_over:facts_unread"
+    seam = _seat_answers(tmp_path, f"HANDOVER {ROW} opened placeholder_in_paper")
+    _, ended = _run(tmp_path, "demand_letter", "help_placeholder_in_paper", OPS_WORKRUNNER_HANDOVER=seam)
+    assert ended == f"end {ROW} 1 done handed_over:placeholder_in_paper"
 
 
 @pytest.mark.parametrize(

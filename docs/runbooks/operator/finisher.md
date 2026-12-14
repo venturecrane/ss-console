@@ -339,11 +339,17 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
 - A job the workspace ran that ends held on a content failure of its kind is handed over by one rule
   (reason `job_stopped`, 2026-12-14, `workrunner_adapters/handover_stops.py`), which fails closed. The ending
   is parsed by its structure and its code read against the runner's own tables
-  (`workrunner/core/states.py`); only a `help_<stop>` whose stop the job's kind declares in its own `[stops]`,
-  with nothing filed, is offered. A cost or allowance ending, an approval ending, a person's stop, a firm
-  question, a row-state repair (`could_not_end:`, `could_not_release:`), machinery, any filing, upload or
-  delivery stage (filing outcome unknown counts as filed), and any code it cannot place stay SMD's. The seat
-  judges the stop once more (`workspace_broker/handover.py` `hands_over`), finds the request by the job's id
+  (`workrunner/core/states.py`). Who finishes a stop is declared where the stop is defined: every
+  `[stops.<code>]` in every `kind.toml` carries `owner = "workspace"` (a content or work failure of the kind)
+  or `owner = "smd"` (a safeguard, an ask only SMD decides, a question for the firm, machinery), and one
+  function reads it on both sides (`workspace_broker/stop_owners.py`, held to the kinds' files by
+  `workrunner_adapters/tests/test_stop_owners.py`). Only a `help_<stop>` declared `workspace`, with nothing filed, is
+  offered. A cost or allowance ending, an approval ending, a person's stop, a firm question, a row-state repair
+  (`could_not_end:`, `could_not_release:`), machinery, any filing, upload or delivery stage (filing outcome
+  unknown counts as filed), a seat reason no kind declares (`held_for_smd`, `held_for_smd_discarded`) and any
+  code it cannot place stay SMD's. Adding a stop to a kind means choosing its owner and updating
+  `stop_owners.py` (the test prints the tables). The seat judges the stop once more with the same function
+  (`workspace_broker/handover.py` `hands_over`), finds the request by the job's id
   in its lane's ledger, and opens the row; the claim ends `done handed_over:<code>`, never mailed. Anything
   else, and a row that could not open, ends held and is mailed as before. A negotiation watch and a note are
   never handed over. One request is handed over once (a second held job finds its row open; one whose row

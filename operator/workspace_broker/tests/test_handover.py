@@ -68,15 +68,6 @@ def _refuse(db, append, code="prior_filed_by_smd", ref=REQUEST) -> bool:
 # -- the allow-list ---------------------------------------------------------------
 
 
-def test_no_admitted_code_is_a_never_handed_over_stop() -> None:
-    """FALSIFIER: admit ``allowance_spent`` or any code whose words name an entitlement, permission,
-    allowance, leak, parity, gate, cut, read-back or cap, and this fails."""
-    assert handover.never_admitted(handover.ADMITS) == []
-    assert handover.never_admitted({("drafting_refused", "gate_held"): "x"}) == ["gate_held"]
-    assert handover.never_admitted({("drafting_refused", "readback_x"): "x"}) == ["readback_x"]
-    assert handover.never_admitted({("drafting_refused", "allowance_spent"): "x"}) == ["allowance_spent"]
-
-
 def test_every_admitted_reason_is_a_known_reason_and_no_internal_task_is_admitted() -> None:
     assert {reason for reason, _why in handover.ADMITS.values()} <= handover.REASONS
     assert all(why.strip() for _reason, why in handover.ADMITS.values())
@@ -261,22 +252,23 @@ def _job_ends(broker, state: str, reason: str) -> str:
 def test_an_admitted_job_stop_opens_a_hand_over_row(seat, proofs) -> None:
     broker, db, *_ = seat
     proofs("job_stopped")
-    job = _job_ends(broker, "held", "served_prior_draft: the served set is our own earlier draft")
+    job = _job_ends(broker, "held", "revise_no_such_number: the change names an item the document does not have")
     (row,) = smd_owed.open_items(db)["owed"]
     assert (row["kind"], row["taker"], row["reason"], row["refusal_code"]) == (
         smd_owed.KIND_JOB_STOPPED,
         "workspace",
         "job_stopped",
-        "served_prior_draft",
+        "revise_no_such_number",
     )
     assert json.loads(_rows(db)[0]["envelope_json"]) == {"job_id": job}
 
 
 def test_a_job_stop_writes_nothing_with_the_switch_off_or_a_stop_not_admitted(seat, proofs) -> None:
     broker, db, *_ = seat
-    _job_ends(broker, "held", "served_prior_draft: a sentence")
+    _job_ends(broker, "held", "revise_no_such_number: a sentence")
     proofs("job_stopped")
     _job_ends(broker, "failed", "gate_refused: a sentence")
+    _job_ends(broker, "held", "served_prior_draft: a seat reason no kind declares")
     conn = sqlite3.connect(db)
     try:
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -289,7 +281,7 @@ def test_a_job_stop_writes_nothing_with_the_switch_off_or_a_stop_not_admitted(se
 def test_a_job_stop_row_leaves_the_open_read_once_the_job_is_delivered(seat, proofs) -> None:
     broker, db, *_ = seat
     proofs("job_stopped")
-    job = _job_ends(broker, "failed", "rule_unmet: a sentence")
+    job = _job_ends(broker, "failed", "revise_not_pinned: a sentence")
     assert len(smd_owed.open_items(db)["owed"]) == 1
     call(broker, "drafting_job_record", uid=0, job_id=job, state="running", fields={})
     call(broker, "drafting_job_record", uid=0, job_id=job, state="delivered", fields={"reason": "done"})
@@ -334,8 +326,7 @@ def test_the_lane_proof_validator_knows_the_same_reasons() -> None:
     assert lane_proof.HANDOVER_REASONS == handover.REASONS
 
 
-#: The census's keep-out list (12-09) and the design's never-list classes: none of these may ever be
-#: admitted, from any source.
+#: The census's keep-out list (12-09): none of these may ever hand over, from any source.
 KEPT_OUT = (
     "stopped_by_smd",
     "limit",
@@ -365,29 +356,50 @@ KEPT_OUT = (
 
 
 @pytest.mark.parametrize("code", KEPT_OUT)
-def test_every_excluded_safety_code_stays_excluded(code) -> None:
-    """FALSIFIER: admit any of these, from any source, and this fails."""
-    assert code in handover.NEVER_CODES
+def test_no_safety_code_hands_over_as_a_job_stop(code) -> None:
+    """None of these is a stop any kind declares ``owner = "workspace"``, so none hands over from any source."""
+    assert not any(handover.admitted(kind, code) for kind in handover.STOPPED_KINDS)
     assert all(admitted != code for _src, admitted in handover.ADMITS)
 
 
-def test_a_stopped_job_hands_over_by_the_one_rule_never_by_a_listed_code() -> None:
-    """12-14: no job stop is listed one by one; every stop hands over unless it is SMD's alone by class. A code
-    no list has ever named (today's revision miss) hands over in every lane. FALSIFIER: put the job stops back on
-    the allow-list and the unlisted code is not admitted."""
+def test_a_stopped_job_hands_over_only_on_a_stop_declared_the_workspaces() -> None:
+    """12-14: who finishes a job's stop is declared where the stop is defined (``owner`` in its kind.toml), read
+    by one function on both sides. FALSIFIER: judge by a deny-list again and an undeclared seat reason
+    (``held_for_smd``) or a declared safeguard (``walled_text``) hands over."""
     k = handover
     assert not {src for src, _code in k.ADMITS} & k.STOPPED_KINDS
     for kind in k.STOPPED_KINDS:
-        for code in ("revise_no_such_number", "unexpected", "update_held", "no_verdict", "a_code_never_seen"):
+        for code in ("revise_not_pinned", "revise_no_such_number", "placeholder_in_paper", "records_unreadable"):
             assert k.admitted(kind, code), (kind, code)
-        for code in ("work_failed", "credential_in_output", "allowance_spent", "review_held", "gate_held"):
+        for code in (
+            "held_for_smd",
+            "held_for_smd_discarded",
+            "revise_form_by_hand",
+            "not_an_attorney",
+            "walled_text",
+            "work_failed",
+            "unexpected",
+            "a_code_never_seen",
+            "Not A Code",
+        ):
             assert not k.admitted(kind, code), (kind, code)
-        assert not k.admitted(kind, "Not A Code")
 
 
-@pytest.mark.parametrize("code", KEPT_OUT)
-def test_no_safety_code_hands_over_as_a_job_stop(code) -> None:
-    assert not any(handover.admitted(kind, code) for kind in handover.STOPPED_KINDS)
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "held_for_smd: held for a person to read before it is filed",
+        "held_for_smd_discarded: SMD discarded the draft",
+        "revise_form_by_hand: a filed court form is changed by SMD by hand",
+        "not_an_attorney: the signer is not on the roster",
+        "walled_text: words from behind the privilege wall",
+    ],
+)
+def test_a_seat_job_held_on_an_smd_stop_opens_no_row(seat, proofs, reason) -> None:
+    broker, db, *_ = seat
+    proofs("job_stopped")
+    _job_ends(broker, "held", reason)
+    assert smd_owed.open_items(db)["owed"] == []
 
 
 def test_a_held_job_that_already_filed_stays_smds() -> None:
@@ -450,13 +462,13 @@ def test_a_chronology_that_stopped_on_an_admitted_code_is_handed_over(tmp_path, 
         peer_uid=ROOT,
         job_id=job,
         state="held",
-        fields={"reason": "update_held: x"},
+        fields={"reason": "records_unreadable: x"},
     )
     (row,) = smd_owed.open_items(db)["owed"]
     assert (row["kind"], row["taker"], row["refusal_code"]) == (
         handover.KIND_MEDCHRON_STOPPED,
         "workspace",
-        "update_held",
+        "records_unreadable",
     )
 
 
@@ -479,9 +491,13 @@ def test_a_demand_that_stopped_on_an_admitted_code_is_handed_over(tmp_path, proo
     )
     proofs("job_stopped")
     job = d_submit(broker)["job_id"]
-    d_call(broker, "demand_job_record", uid=0, job_id=job, state="failed", fields={"reason": "no_verdict: x"})
+    d_call(broker, "demand_job_record", uid=0, job_id=job, state="failed", fields={"reason": "placeholder_in_paper: x"})
     (row,) = smd_owed.open_items(db)["owed"]
-    assert (row["kind"], row["taker"], row["refusal_code"]) == (handover.KIND_DEMAND_STOPPED, "workspace", "no_verdict")
+    assert (row["kind"], row["taker"], row["refusal_code"]) == (
+        handover.KIND_DEMAND_STOPPED,
+        "workspace",
+        "placeholder_in_paper",
+    )
 
 
 def test_a_hand_over_rows_deadline_is_exact_however_far_the_clock_moves_between_reads(

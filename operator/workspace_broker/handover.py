@@ -9,11 +9,8 @@ nothing here is said to the firm: the person hears what he hears today.
 THE ALLOW-LIST (:data:`ADMITS`). ``(source, stop code) -> reason``, where the
 source is the ``smd_owed`` kind the stop is recorded under and the code is its
 refusal code (the kind itself when it carries none). A stop not listed takes
-today's path exactly. Never listed, by class: entitlement and permission,
-allowance and caps, leak, parity and gate, cut, read-back and filing state, a
-question that is the firm's, SMD's own rule tasks, and machinery faults a rerun
-fixes (:data:`NEVER_CODES`, :data:`NEVER_WORDS`; a test fails the build when an
-admitted code is one of them).
+today's path exactly. A job's stop is never listed here: who finishes it is
+declared where the stop is defined (``stop_owners.py``, below).
 
 THE SWITCH (:func:`switched_on`). ``handover_reasons`` in the seat's
 root-owned ``lane-proofs.yaml``, read beside ``lane_takers``. A reason not
@@ -45,12 +42,13 @@ broker (``transmit_verbs.msgraph`` ``reply_unless_bound``).
 
 A JOB THAT ENDED HELD OR FAILED (:func:`on_job_ended`; the drafting, chronology
 and demand lanes' record verbs, and the firm's workspace through
-``handover_stop_open``). ONE RULE (:func:`hands_over`, 12-14): with
-``job_stopped`` on, every such stop opens a hand-over row of kind
-``<lane>_job_stopped`` (``workspace_job_stopped`` from the workspace) naming the
-job, unless the stop is SMD's alone by class (a runner or machinery code, a
-never-list code or word) or the job already filed something (a correction is
-SMD's, never a fresh do). No stop is listed one by one. Its opening
+``handover_stop_open``). ONE RULE (:func:`hands_over`, 12-14, declared in
+``stop_owners.py``): with ``job_stopped`` on, a stop a kind declares
+``owner = "workspace"`` opens a hand-over row of kind ``<lane>_job_stopped``
+(``workspace_job_stopped`` from the workspace) naming the job, unless the job
+already filed something or the reason comes from a filing stage (a correction
+is SMD's, never a fresh do). Everything else, a seat reason no kind declares
+included, is SMD's. Its opening
 pages nobody (the ended job already reaches SMD through the triage, as
 today); its could-not and its deadline page.
 
@@ -66,7 +64,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Mapping
 
-from . import lane_takers
+from . import lane_takers, stop_owners
 from .broker_context import BrokerContext
 
 logger = logging.getLogger(__name__)
@@ -89,24 +87,6 @@ KIND_DEMAND_STOPPED = "demand_job_stopped"
 #: (``handover_return.py``). Never a job of the general kind itself (:data:`GENERAL_KIND`).
 KIND_WORKSPACE_STOPPED = "workspace_job_stopped"
 GENERAL_KIND = "as_asked"
-#: The runner's and the driver's own endings: a rerun or SMD fixes these, the firm's work does not.
-RUNNER_CODES = frozenset(
-    {
-        "work_failed",
-        "crash",
-        "wall_clock",
-        "memory_ceiling",
-        "claim_stale",
-        "no_progress",
-        "credential_in_output",
-        "kind_not_built",
-        "no_seat_token",
-        "canary_failed",
-        "checkout_stuck",
-        "shorter_than_held",
-    }
-)
-_STOP_CODE = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
 JOB_KINDS: dict[str, str] = {
     "drafting": KIND_JOB_STOPPED,
     "medchron": KIND_MEDCHRON_STOPPED,
@@ -143,57 +123,6 @@ ADMITS: dict[tuple[str, str], tuple[str, str]] = {
     # f and g: a job of any lane that ended held or failed, on the seat or on the firm's workspace, is not
     # listed here: every such stop hands over by the one rule, :func:`hands_over` (12-14).
 }
-
-#: The stops that never hand over, by name: the design's never-list, with ``unexpected`` taken off it
-#: for the drafting stop above (the census, 12-09), and the census's keep-out list added (a person's
-#: own act, a safeguard, firm config, or an answer that is final). ``review_held`` stays on it in every
-#: lane: it is the review-before-delivery safeguard (the firm's ``review_first``), and removing a
-#: safeguard is the Captain's call.
-NEVER_CODES = frozenset(
-    {
-        "not_admin",
-        "class_not_enabled",
-        "lane_not_enabled",
-        "admins_unreadable",
-        "revise_of_root_only",
-        "cap_root_only",
-        "not_permitted",
-        "attorney_not_rostered",
-        "allowance_spent",
-        "allowance_unauthored",
-        "limit",
-        "per_job_cap_usd",
-        "monthly_budget_usd",
-        "list_allowance",
-        "cap_reached",
-        "leak_found",
-        "parity_hold",
-        "gate_refused",
-        "gate_held",
-        "review_held",
-        "matter_files_review",
-        "cut_refused",
-        "readback_mismatch",
-        "readback_unproven",
-        "filing_refused",
-        "revision_partly_filed",
-        "effect_unknown",
-        "envelope_invalid",
-        "mailbox_unanswered",
-        "prior_which_delivery",
-        "stopped_by_smd",
-        "review_rejected",
-        "superseded",
-        "expired",
-        "rule_stated",
-        "rule_install_failed",
-        "cannot_find",
-    }
-)
-#: The words of the never-list's classes: an admitted code holding one as a word is refused.
-NEVER_WORDS = frozenset(
-    {"entitlement", "permission", "permitted", "allowance", "leak", "parity", "gate", "cut", "readback", "cap"}
-)
 
 TAKER_WORKSPACE = "workspace"
 TAKER_SMD = "smd"
@@ -239,11 +168,6 @@ _REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
 VERBS: tuple[str, ...] = ("handover_sweep",)
 
 
-def never_admitted(admits: Mapping[tuple[str, str], str]) -> list[str]:
-    """The admitted codes that are on the never-list or hold one of its words."""
-    return sorted(code for _src, code in admits if code in NEVER_CODES or NEVER_WORDS & set(code.split("_")))
-
-
 def ensure(conn: sqlite3.Connection) -> None:
     """The three columns and the one-row-per-email index, on a table made before them."""
     have = {r[1] for r in conn.execute("PRAGMA table_info(smd_owed)")}
@@ -270,7 +194,8 @@ FILING_PREFIXES: tuple[str, ...] = (
     "filing_stage",
     "FILING_PREFIXES",
     "upload",
-    "deliver",
+    "deliver_",
+    "delivered",
     "already_delivered",
     "finish_in_progress",
     "finisher_",
@@ -292,16 +217,11 @@ def filing_stage(text: str) -> bool:
 
 def hands_over(code: str) -> bool:
     """THE ONE RULE for a job that ended held or failed, in any lane, on the seat or on the firm's workspace
-    (12-14): its stop goes to the workspace unless it is SMD's alone, by class: a runner or machinery code a
-    rerun or SMD fixes (:data:`RUNNER_CODES`), or a never-list code or word (an ask only SMD decides: a
-    permission, an allowance or cap, a safeguard, a filing state). Whether anything was already filed or sent
-    is the caller's check (``on_job_ended``, ``handover_stops.route``): that stays SMD's, for a correction."""
-    return (
-        bool(_STOP_CODE.match(code))
-        and code not in RUNNER_CODES
-        and not filing_stage(code)
-        and not never_admitted({("x", code): ""})
-    )
+    (12-14): only a stop a kind declares ``owner = "workspace"`` goes to the workspace (``stop_owners.py``, the
+    same function the workspace calls). A stop declared ``smd``, a code no kind declares (``held_for_smd``,
+    ``held_for_smd_discarded``, a runner or machinery code), and any filing stage's code are SMD's. Whether the
+    job already filed something is the caller's check (``on_job_ended``, ``handover_stops.route``)."""
+    return stop_owners.hands_over(code) and not filing_stage(code)
 
 
 #: The ``smd_owed`` kinds a stopped job is recorded under: each takes :func:`hands_over`, not the allow-list.
@@ -507,16 +427,12 @@ __all__ = [
     "KIND_NO_REPLY",
     "KIND_WORKSPACE_STOPPED",
     "NO_REPLY",
-    "NEVER_CODES",
-    "RUNNER_CODES",
-    "NEVER_WORDS",
     "REASONS",
     "SWITCH_KEY",
     "end_could_not",
     "filed",
     "ensure",
     "held_for",
-    "never_admitted",
     "on_job_ended",
     "reason_for",
     "row_values",

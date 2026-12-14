@@ -62,7 +62,7 @@
 #                                  mailed once only if the same marker waits 3 hours.
 #   anything else (help, a cost, approval or person's stop, a seat refusal)
 #                               -> one rule (workrunner_adapters/handover_stops.py, 12-14), fail closed:
-#                                  only a stop the job's kind declares itself (a content failure),
+#                                  only a stop its kind declares owner = "workspace" (a content failure),
 #                                  with nothing filed or sent, hands over: the seat opens the request's hand-over row and the
 #                                  claim ends done handed_over:<code>, not mailed; the workspace's
 #                                  general kind takes the row next. Otherwise, or when the row
@@ -336,7 +336,7 @@ case "$code" in
   "") end held "crash_rc$rc" ;;
   # Any other ending holds the work (a step's help, a cost, approval or person's stop, a seat refusal). ONE
   # RULE (12-14, workrunner_adapters/handover_stops.py), fail closed: the ending is parsed and read against the
-  # runner's own code tables, and only a stop the job's kind declares itself (a content failure), with nothing
+  # runner's own code tables, and only a stop its kind declares owner = "workspace" (a content failure), with nothing
   # filed or sent, hands over: the seat opens the request's hand-over row and the claim ends done
   # handed_over:<code>, never mailed: the workspace's general kind takes the row on the next tick. Otherwise,
   # and whenever the row cannot be opened, it ends held and the tick mails SMD as before.

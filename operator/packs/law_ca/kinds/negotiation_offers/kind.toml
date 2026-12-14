@@ -30,12 +30,14 @@ step_in_limit_s = 172800
 
 [stops.work_failed]
 text = "A reading run did not finish: it ran out of time or budget, failed, or left no usable result twice. Nothing was entered; the next slot reads the same documents again."
+owner = "smd"
 
 [effects.stage_record]
 text = "stage the three reads of the slot's documents for the seat's writer, which decides and enters"
 
 [stops.brief_version_unknown]
 text = "The job was planned on instructions from a later release than the one now running (it was taken back). Its instructions are not in this release, so nothing was run."
+owner = "smd"
 
 # Code, unpaid: the slot's new documents as the seat planned them, each split into its numbered messages.
 [[step]]

@@ -11,6 +11,7 @@ import pytest
 
 from workrunner.core import states
 from workrunner_adapters import handover_stops
+from workspace_broker import stop_owners
 
 JOB = "01HJJJJJJJJJJJJJJJJJJJJJJJ"
 
@@ -33,14 +34,16 @@ def test_every_code_the_runner_declares_is_classified_and_none_hands_over() -> N
     declared = set(states.REASON_CODES) | set(states.RUNNER_STOP_CODES)
     assert declared == set(handover_stops.RUNNER_CLASSES)
     assert handover_stops.KIND_STOP not in set(handover_stops.RUNNER_CLASSES.values())
-    assert not declared & handover_stops.kind_stops()
+    assert not declared & (stop_owners.WORKSPACE_STOPS | stop_owners.SMD_STOPS)
 
 
 @pytest.mark.parametrize(
     ("kind", "ending", "code"),
     [
         ("revise_mediation_brief", "help_revise_no_such_number", "revise_no_such_number"),
-        ("demand_letter", "help_facts_unread", "facts_unread"),  # the variation: another lane's content failure
+        ("demand_letter", "help_placeholder_in_paper", "placeholder_in_paper"),  # another lane's content failure
+        ("revise_memo", "help_revise_not_pinned", "revise_not_pinned"),
+        ("medical_chronology", "help_records_unreadable", "records_unreadable"),
     ],
 )
 def test_a_content_failure_of_the_kind_asks_the_seat_with_its_code_and_job(tmp_path, kind, ending, code) -> None:
@@ -78,6 +81,12 @@ def test_a_content_failure_of_the_kind_asks_the_seat_with_its_code_and_job(tmp_p
         ("needs_firm:which_set", "firm_question"),
         ("needs_smd:workrunner_plan", "smd_wait"),
         ("help_a_stop_no_kind_declares", "unknown"),
+        ("help_revise_form_by_hand", "smd_stop"),
+        ("help_not_an_attorney", "smd_stop"),
+        ("help_walled_text", "smd_stop"),
+        ("help_facts_unread", "smd_stop"),
+        ("held_for_smd", "unknown"),
+        ("held_for_smd_discarded", "unknown"),
         ("failed_no_verdict", "unknown"),
         ("inputs_not_pulled", "unknown"),
         ("", "unknown"),

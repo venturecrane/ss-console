@@ -183,7 +183,7 @@ def _stop(path, append, **over) -> bool:
     args = {
         "job_id": "01JAAAAAAAAAAAAAAAAAAAAAAA",
         "kind": "mediation_brief",
-        "stop_code": "section_unclear",
+        "stop_code": "revise_not_pinned",
         "request_ref": "<CArowg@mail.firm.example>",
         **over,
     }
@@ -199,7 +199,7 @@ def test_row_g_opens_for_any_workspace_stop_with_job_stopped_on(db, switched) ->
     assert (row["kind"], row["reason"], row["refusal_code"]) == (
         "workspace_job_stopped",
         "job_stopped",
-        "section_unclear",
+        "revise_not_pinned",
     )
 
 
@@ -208,13 +208,17 @@ def test_row_g_opens_for_any_workspace_stop_with_job_stopped_on(db, switched) ->
     [
         {"kind": "as_asked"},  # a hand-over never hands over again
         {"request_ref": ""},  # no request found: nothing to hand over, SMD is mailed
-        {"stop_code": "work_failed"},  # a runner code
-        {"stop_code": "gate_held"},  # never-list
-        {"stop_code": "allowance_spent"},
+        {"stop_code": "work_failed"},  # declared smd: machinery
+        {"stop_code": "walled_text"},  # declared smd: a safeguard
+        {"stop_code": "revise_form_by_hand"},  # declared smd: SMD changes a filed court form by hand
+        {"stop_code": "not_an_attorney"},
+        {"stop_code": "held_for_smd"},  # a seat reason no kind declares
+        {"stop_code": "held_for_smd_discarded"},
+        {"stop_code": "gate_held"},
         {"stop_code": "Not A Code"},
     ],
 )
-def test_row_g_never_opens_for_the_general_kind_a_runner_code_or_a_never_code(db, switched, over) -> None:
+def test_row_g_never_opens_for_the_general_kind_or_any_stop_not_declared_the_workspaces(db, switched, over) -> None:
     """FALSIFIER: drop the GENERAL_KIND check and an as_asked ending opens another hand-over, looping."""
     path, append, _ = db
     switched("job_stopped")
@@ -410,7 +414,7 @@ def test_each_return_verb_is_root_only_and_answers_through_the_broker(tmp_path, 
     root = {"peer_pid": 1, "peer_uid": 0}
     assert broker.handle({"action": "handover_row", "owed_id": owed}, **root)["row"]["id"] == owed
     stop = {"action": "handover_stop_open", "job_id": "01JAAAAAAAAAAAAAAAAAAAAAAA", "kind": "legal_memo",
-            "stop_code": "x_unclear", "request_ref": "<CAx@mail.firm.example>", "handover": True}  # fmt: skip
+            "stop_code": "revise_not_pinned", "request_ref": "<CAx@mail.firm.example>", "handover": True}  # fmt: skip
     assert broker.handle(stop, **root) == {"ok": True, "opened": True}
     deliver = {"action": "handover_deliver", "owed_id": owed, "form": "revision", "files": FILED, "answer": []}
     assert broker.handle(deliver, **root) == {"ok": True, "delivered": True}

@@ -16,10 +16,11 @@ state the runner declares (``workrunner/core/states.py`` ``STATES``). Its code i
 the runner itself declares: every ``REASON_CODES`` and ``RUNNER_STOP_CODES`` code has its class here
 (:data:`RUNNER_CLASSES`, held to those tables by a test, so a new runner code cannot go unclassified), and each
 class is SMD's: a cost or allowance ending, an approval ending, a person's stop, a firm question, a row-state
-repair, machinery. What hands over is only what is left and named: a ``help_<stop>`` whose stop a kind of the
-pack declares in its own ``[stops]`` (a content or work failure of that kind), with nothing filed. A code this
-module cannot place is ``unknown`` and SMD's. The seat judges the stop once more (``workspace_broker.handover``
-``hands_over``: its never-list and the filing family) before it opens a row.
+repair, machinery. A ``help_<stop>`` is then judged by the ONE RULE both sides call
+(``workspace_broker/stop_owners.py`` ``hands_over``): it hands over only when a kind declares that stop
+``owner = "workspace"`` (a content or work failure of the kind), with nothing filed. A stop declared ``smd`` (a
+safeguard, an ask only SMD decides) and a code this module cannot place are SMD's. The seat judges the stop once
+more with the same function before it opens a row.
 
 The seat job is left as it is: the claim is done, so it is never run again here, and the hand-over's own ending
 (delivered, or could-not paged with a hand-work task) answers the request.
@@ -30,19 +31,19 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from workrunner.core import states
-from workrunner.core.registry import Registry
 from workrunner_adapters.seat_calls import SeatCall
+from workspace_broker import stop_owners
 from workspace_broker.handover import filing_stage
 
 GENERAL = "as_asked"
-PACKS = Path(__file__).resolve().parents[1] / "packs"
-#: The one class that hands over: a stop a kind of the pack declares itself.
+#: The one class that hands over: a stop a kind declares ``owner = "workspace"``.
 KIND_STOP = "kind_stop"
+#: A stop a kind declares ``owner = "smd"``: a safeguard or an ask only SMD decides.
+SMD_STOP = "smd_stop"
 #: Every code the runner's own tables declare, by class. All SMD's.
 RUNNER_CLASSES: dict[str, str] = {
     # states.REASON_CODES
@@ -90,20 +91,6 @@ BARE_CLASSES: dict[str, str] = {"no_space": "machinery", "envelope_mismatch": "m
 _STATES = tuple(sorted(states.STATES, key=len, reverse=True))
 
 
-@lru_cache(maxsize=1)
-def kind_stops() -> frozenset[str]:
-    """Every stop a kind of the packs declares in its own ``[stops]`` (never a runner stop code: the declaration
-    refuses one), the general kind's aside: a hand-over never hands over again."""
-    roots = [p for p in sorted(PACKS.glob("*/kinds")) if p.parent.name != "general"]
-    reg = Registry(roots)
-    found: set[str] = set()
-    for name in reg.names():
-        kind = reg.get(name)
-        if kind is not None and name != GENERAL:
-            found |= set(kind.decl.stops)
-    return frozenset(found)
-
-
 def classify(ending: str) -> tuple[str, str]:
     """(class, code) of an ending, read by its structure. Only :data:`KIND_STOP` hands over."""
     text = str(ending or "").strip().removeprefix("workrunner_")
@@ -118,7 +105,9 @@ def classify(ending: str) -> tuple[str, str]:
         stop = text.removeprefix("help_")
         if stop in RUNNER_CLASSES:
             return RUNNER_CLASSES[stop], stop
-        return (KIND_STOP if stop in kind_stops() else "unknown"), stop
+        if stop_owners.hands_over(stop):
+            return KIND_STOP, stop
+        return (SMD_STOP if stop in stop_owners.SMD_STOPS else "unknown"), stop
     for state in _STATES:
         if text.startswith(f"{state}_"):
             reason = text[len(state) + 1 :]
@@ -184,11 +173,11 @@ if __name__ == "__main__":
 __all__ = [
     "BARE_CLASSES",
     "KIND_STOP",
+    "SMD_STOP",
     "PREFIX_CLASSES",
     "RUNNER_CLASSES",
     "classify",
     "filed",
-    "kind_stops",
     "main",
     "route",
 ]
