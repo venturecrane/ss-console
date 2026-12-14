@@ -43,6 +43,11 @@ folders: `--cases ~/cases`, `--logs ~/logs`, `--repo ~/dev/ss-console`. Every re
 it holds scratch copies of each replayed job and the report, and the workspace's daily sweep does not delete
 it, so remove it when read.
 
+**Exact jobs** (`--jobs id1,id2,...`): replay exactly those job ids, from whatever source found them, with no
+per-kind pick (to prove a fix on the very requests that ended one way in an earlier sweep). Ids only: anything
+else on the line is refused. An id no source found is named in the report's `jobs_not_found`. `--worker stub` is
+accepted and is the only worker there is.
+
 **Seat inputs are laid out once** (`readiness_snapshot.py`). Each replayed job's seat reads (its envelope or
 record, the matter's pull, the library, the voice, the matter's attorney, ...) are made once, by a build of its
 own, into a kept snapshot under `--snapshots-dir` (default `~/readiness/snapshots`, on the workspace, refused
