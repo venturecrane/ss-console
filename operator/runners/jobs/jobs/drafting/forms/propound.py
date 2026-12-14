@@ -30,6 +30,8 @@ import json
 from dataclasses import dataclass
 from typing import Sequence
 
+from records_contract import file_names
+
 from . import caption, disc001, firm_blank, form_fill, form_gate, pattern, set_count
 from .catalog import fillable, load
 from .form_spec import Layout
@@ -99,7 +101,8 @@ def marked_as_ours(pdf: bytes) -> bool:
 
 def file_name(set_number: int, party: str) -> str:
     word = set_count.written(set_number, "title")
-    return f"Form Interrogatories, Set {word} - {' '.join(party.split()).rstrip('. ')}.pdf"
+    # The party as a part of a file name (records_contract.file_names): "d/b/a" never makes the name a path.
+    return f"Form Interrogatories, Set {word} - {file_names.part(party)}.pdf"
 
 
 def blank_copy(stocked: Sequence[Stocked], attorney: str) -> Stocked | None:

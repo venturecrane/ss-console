@@ -1,0 +1,70 @@
+{
+  "refs": [],
+  "cells": [
+    {
+      "party": "DOE, JANE",
+      "set": "special_interrogatories",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Send discovery to the driver."],
+      "ref": null
+    },
+    {
+      "party": "DOE, JANE",
+      "set": "requests_for_admission",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Send discovery to the driver."],
+      "ref": null
+    },
+    {
+      "party": "DOE, JANE",
+      "set": "requests_for_production",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Send discovery to the driver."],
+      "ref": null
+    },
+    {
+      "party": "DOE, JANE",
+      "set": "form_interrogatories",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Send discovery to the driver."],
+      "ref": null
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "special_interrogatories",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Send discovery to the driver."],
+      "ref": null
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "requests_for_admission",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Send discovery to the driver."],
+      "ref": null
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "requests_for_production",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Send discovery to the driver."],
+      "ref": null
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "form_interrogatories",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Send discovery to the driver."],
+      "ref": null
+    }
+  ],
+  "passing": []
+}

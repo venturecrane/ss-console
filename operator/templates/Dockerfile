@@ -535,6 +535,10 @@ RUN uv pip install --no-cache-dir --python /opt/hermes/.venv/bin/python \
 # deliberately has neither, so execute_code and terminal cannot recreate an
 # ambient privileged connector path.
 COPY operator/workspace_broker/ /opt/workspace-broker/workspace_broker/
+# The records contract goes into the broker's venv too (a path install, --no-deps: stdlib only, by rule), so the
+# broker reads the one grammar of discovery set names (records_contract.set_names) from the contract itself, never
+# from a copy of it in its own tree (PR #4611). The import check fails the build if it is not there.
+COPY operator/connectors/_contract/ /app/broker-contract-src/
 # --no-config on every --require-hashes install (2026-09-11). This RUN executes
 # under `WORKDIR /opt/hermes` (set above; /app only becomes the workdir later),
 # so uv discovers Hermes' own pyproject.toml and applies its `[tool.uv]`
@@ -547,6 +551,11 @@ COPY operator/workspace_broker/ /opt/workspace-broker/workspace_broker/
 RUN uv venv /opt/workspace-broker/.venv \
  && uv pip install --python /opt/workspace-broker/.venv/bin/python \
       --no-config --require-hashes -r /app/requirements/broker.txt \
+ && uv pip install --no-cache-dir --python /opt/workspace-broker/.venv/bin/python \
+      --no-config --no-deps /app/broker-contract-src \
+ && /opt/workspace-broker/.venv/bin/python -I -c \
+      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, workspace_broker.drafting_new_ask" \
+ && rm -rf /app/broker-contract-src \
  && chmod -R a+rX /opt/workspace-broker \
  && chown -R root:root /opt/workspace-broker
 
