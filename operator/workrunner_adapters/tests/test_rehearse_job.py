@@ -24,7 +24,19 @@ from pathlib import Path
 task = sys.stdin.read()
 out = Path(re.search(r"Your out folder \\(write only here\\): (.+)", task).group(1).strip())
 mode = os.environ.get("FAKE_MODE", "ok")
-if "You are making a change a law firm asked for" in task:  # a revision: changes as values
+if "say where in them each thing" in task:  # a revision's locate read: the section whose heading it names
+    inp = Path(re.search(r"Your inputs folder: (.+)", task).group(1).strip())
+    ask = (inp / "request.txt").read_text().strip().rstrip(".")
+    lines = (inp / "documents.txt").read_text().splitlines()
+    file = place = None
+    for i, ln in enumerate(lines):
+        if ln.startswith("=== file: "):
+            file = ln[len("=== file: "):]
+        m = re.match(r"--- target: (\\S+) \\((.+)\\)", ln)
+        if m and m.group(2).lower() in ask.lower() and place is None:
+            place = {"file": file, "target": m.group(1), "words": lines[i + 1]}
+    (out / "located.json").write_text(json.dumps({"asks": [{"quote": ask, "places": [place]}], "unclear": ""}))
+elif "You are making a change a law firm asked for" in task:  # a revision: changes as values
     ask = re.search(r"The firm's request, in the requester's own words: (.+)", task).group(1).strip().rstrip(".")
     changes = []
     for block in re.split(r"\\n(?=- file )", task.split("and only these.", 1)[1].split("Your inputs folder")[0]):
