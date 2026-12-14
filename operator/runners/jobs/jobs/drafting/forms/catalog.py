@@ -111,6 +111,9 @@ class Catalogue:
     #: Each page's printed text from the top of its first line to the bottom of
     #: its last: what lies wholly outside is margin (``firm_blank.remove_margin_marks``).
     page_text_extent: tuple[tuple[float, float], ...] = ()
+    #: Each page's pictures as the court's own blank draws them (rectangles): a
+    #: firm copy that draws any other is refused (``firm_blank.layout_of``).
+    page_images: tuple[tuple[tuple[float, ...], ...], ...] = ()
 
     @property
     def pages(self) -> int:
@@ -173,6 +176,9 @@ def from_data(data: Mapping[str, Any]) -> Catalogue:
     extent = data["source"].get("page_text_extent") or ()
     if extent and len(extent) != len(pages):
         raise CatalogueError("the catalogue holds a printed-text extent for some pages only")
+    images = data["source"].get("page_images")
+    if images is not None and len(images) != len(pages):
+        raise CatalogueError("the catalogue holds a picture record for some pages only")
     keys = (*(i.number for i in items), *(str(k) for k in data["definition_boxes"]))
     fills = str(data["revision"]) in FILLABLE
     roles = ROLES if fills else READ_ROLES
@@ -198,6 +204,9 @@ def from_data(data: Mapping[str, Any]) -> Catalogue:
         page_size=(float(data["page_size"][0]), float(data["page_size"][1])),
         blanks=blanks,
         page_text_sha256=pages,
+        page_images=tuple(
+            tuple(tuple(float(v) for v in r) for r in page) for page in data["source"].get("page_images") or ()
+        ),
         page_text_extent=tuple((float(a), float(b)) for a, b in data["source"].get("page_text_extent") or ()),
     )
 
