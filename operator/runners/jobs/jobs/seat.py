@@ -369,6 +369,12 @@ class SshSeat:
         try:
             proc = subprocess.run(  # noqa: S603 - argv is the seat-probe script, the slug, and a base64-wrapped module snippet; no shell
                 [self.probe, self.customer_slug, SEAT_PYTHON, "-c", code],
+                # Never the caller's terminal: a sweep started from one hands its tty to every child, and the replay
+                # children are in sessions of their own (setsid), so fly's ssh client would sit on a tty it does not
+                # own. A matter pull's listing and link-mint went this way and sat silent, 290 to 1180 s, while the
+                # same seat answered them in under 2 s and every op that sends stdin=b"" answered (2026-12-14; a
+                # hypothesis the per-call notes below will confirm or rule out).
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 timeout=self.timeout,

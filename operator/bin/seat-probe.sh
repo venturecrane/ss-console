@@ -204,7 +204,10 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/fly-transport.sh"
 ERR_FILE="$(mktemp)"
 trap 'rm -f "${ERR_FILE}"' EXIT
 set +e
-fly ssh console -a "${APP_NAME}" -C "${REMOTE}" 2>"${ERR_FILE}"
+# --pty=false: never a terminal on the Machine for a probe, as the workspace's own seat calls already run
+# (workrunner_adapters/seat_calls.py ``_root``); a pty there waits on a terminal nobody is at. The callers in code
+# pass no stdin of their own (stdin=DEVNULL).
+fly ssh console -a "${APP_NAME}" --pty=false -C "${REMOTE}" 2>"${ERR_FILE}"
 RC=$?
 set -e
 cat "${ERR_FILE}" >&2

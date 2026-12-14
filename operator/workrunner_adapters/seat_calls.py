@@ -509,6 +509,7 @@ class RealSeat(
         code = f"import sys;sys.argv=['seat',{','.join(json.dumps(a) for a in args)}];exec({script!r})"
         done = subprocess.run(  # noqa: S603 - argv is the checkout's seat-probe.sh, the slug and a fixed script; no shell
             [str(self.probe), self.slug, CONNECTOR_PYTHON, "-c", code],
+            stdin=subprocess.DEVNULL,  # never the caller's terminal (jobs/seat.py ``SshSeat._call``)
             capture_output=True,
             timeout=TIMEOUT_S,
             env={**os.environ, "SMD_ACTOR": BY, **probe_env(TIMEOUT_S)},
