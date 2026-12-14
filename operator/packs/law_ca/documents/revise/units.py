@@ -18,8 +18,9 @@ label words it opens with that a change must keep), for apply.py and prove.py.
 
 from __future__ import annotations
 
+import difflib
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 
 from packs.law_ca.wordxml import Span, WordError, first, read_xml, runs_text, spans
@@ -414,3 +415,39 @@ def _read_paragraphs(r: _Reader) -> None:
             continue
         unit = Unit(f"para:{blk.index}", "paragraph", None, "", {"whole": blk.text})
         r.add(unit, {"whole": [Piece(blk.span)]}, [i])
+
+
+def align(
+    olds: Sequence[str], news: Sequence[str], must: frozenset[int] = frozenset()
+) -> list[tuple[int | None, int | None]]:
+    """A part's paragraphs (their words) against its new lines, in order: (old, new) for a paragraph that stays
+    and the line written into it, (old, None) for one taken out, (None, new) for a line added. As many pairs as
+    the two allow, the closest words among them, so a paragraph that stays keeps its own place and properties
+    and a line taken out takes its own paragraph with it (review of #4647: a removed middle line shifted every
+    later line into the paragraph above it, a block quote's indent with it). ``must``: paragraphs that stay
+    whenever a pairing allows (one opening with a label). apply.py writes by it; prove.py checks by it."""
+    n, m = len(olds), len(news)
+    score = [
+        [
+            1.0 + difflib.SequenceMatcher(None, o, w, autojunk=False).ratio() + (1000.0 if i in must else 0.0)
+            for w in news
+        ]
+        for i, o in enumerate(olds)
+    ]
+    best = [[0.0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n - 1, -1, -1):
+        for j in range(m - 1, -1, -1):
+            best[i][j] = max(best[i + 1][j], best[i][j + 1], score[i][j] + best[i + 1][j + 1])
+    out: list[tuple[int | None, int | None]] = []
+    i = j = 0
+    while i < n and j < m:
+        if best[i][j] == score[i][j] + best[i + 1][j + 1]:
+            out.append((i, j))
+            i, j = i + 1, j + 1
+        elif best[i][j] == best[i + 1][j]:
+            out.append((i, None))
+            i += 1
+        else:
+            out.append((None, j))
+            j += 1
+    return out + [(k, None) for k in range(i, n)] + [(None, k) for k in range(j, m)]
