@@ -64,6 +64,10 @@
 #                               -> the claim ends held with that code; the tick
 #                                  mails it to team@ once, and the seat job is
 #                                  left waiting, nothing more filed or sent
+#   seat_unreachable:<code>     -> held with that code, which ops-finisher-claim's RERUN
+#                                  makes `retry` (attempt 2, not mailed) when nothing was
+#                                  filed and an attempt is left: the seat out of reach
+#                                  through a whole restart wait, the job not given back
 #   no line at all              -> held "crash_rc<N>"
 # Codes only in its log (~/logs/workrunner-<job>-a<attempt>.log).
 set -uo pipefail
@@ -309,6 +313,9 @@ case "$code" in
   # the firm. Not an attempt; mailed once per job and code; offered again at most once an hour.
   # A usage limit's wait: the same ending, offered again after 30 minutes and mailed only after 3 hours.
   waiting_allowance:*|needs_smd:*|waiting_usage:*) end waiting "$code" ;;
+  # The seat out of reach through a whole restart wait, the job not given back (workrunner_adapters/sitting.py
+  # UNREACHABLE): held by its own code, which ops-finisher-claim's RERUN turns into attempt 2 with nothing filed.
+  seat_unreachable:*) end held "$code" ;;
   "") end held "crash_rc$rc" ;;
   *) end held "workrunner_$code" ;;
 esac

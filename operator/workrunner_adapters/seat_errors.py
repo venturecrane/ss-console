@@ -51,6 +51,28 @@ def transient(exc: BaseException) -> bool:
     return any(c.__name__ == "SeatError" and c.__module__ == "jobs.seat" for c in type(exc).__mro__)
 
 
+def reached_nothing(exc: BaseException) -> bool:
+    """A call that never reached the seat: no answer came back at all (``SeatUnreachable``; the jobs runner's
+    ssh seat finding no payload, ``SeatError``) or the connection was refused or dropped (``ConnectionError``),
+    as while a release restarts the Machine. Never a timeout (the command may be running there), a refusal or
+    bad data."""
+    return transient(exc) and not isinstance(exc, subprocess.TimeoutExpired | TimeoutError)
+
+
+#: The codes ``error_code`` gives a call ``reached_nothing`` names, and only those: what a sitting reads as the
+#: seat out of reach (sitting_end ``read_ending``, sitting ``not_written``), never as the seat or the data saying
+#: no, and never a timeout, which may have run there.
+UNREACHABLE = frozenset(
+    {"seat_unreachable", "seat_error", "connection_error", "broken_pipe_error"}
+    | {f"connection_{how}_error" for how in ("refused", "reset", "aborted")}
+)
+
+
+def unreachable(code: object) -> bool:
+    """Whether an op's error code says the call never reached the seat (``UNREACHABLE``, its cause dropped)."""
+    return str(code or "").split(":", 1)[0] in UNREACHABLE
+
+
 def error_code(exc: BaseException) -> str:
     """The failure as a code with its cause: the exception's type and, for the seat's own failures whose
     words this code or the jobs runner wrote (SeatError, SeatUnreachable), the message's leading words up

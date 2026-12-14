@@ -9,6 +9,7 @@ import re
 from typing import Any
 
 from workrunner.core import store, work
+from workrunner_adapters.seat_errors import unreachable
 
 
 def marker(conn: Any, job_id: int) -> str:
@@ -46,13 +47,20 @@ def read_ending(name: str, error: object) -> str:
     ``continue`` marker's STALLS); a scheduled lane's slot is ended failed instead, and the next slot reads
     again (lane_sitting ``run_lane_job``, ``NEXT_SLOT``). Any other failure is ``<name>_<error>``, as
     before. WHY: a negotiation plan read past the 900 s seat-call wait ended the slot held for SMD
-    (``workrunner_plan_timeout_expired``) with nothing done, a person in the loop for a wait (2026-12-13)."""
+    (``workrunner_plan_timeout_expired``) with nothing done, a person in the loop for a wait (2026-12-13).
+    A read that could not reach the seat at all, through the restart the call waited out (seat_calls
+    ``RESTART_PAUSES``), is the same wait (seat_errors ``unreachable``): 2026-12-14, a slot claimed as a
+    release restarted the seat ended held, its plan read unanswered."""
     code = f"{name}_{error}"
-    return (
-        f"continue:{re.sub(r'[^a-z0-9_]+', '_', code.lower()).strip('_')[:60]}"
-        if str(error) == READ_TIMED_OUT
-        else code
-    )
+    waits = str(error) == READ_TIMED_OUT or unreachable(error)
+    return f"continue:{re.sub(r'[^a-z0-9_]+', '_', code.lower()).strip('_')[:60]}" if waits else code
+
+
+def unreached(*answers: dict[str, Any]) -> str | None:
+    """A document job's inputs not laid out because a read could not reach the seat: the first such read's
+    ending (``read_ending``, a wait: ``continue:inputs_<code>``), else None (the cause is the job's own)."""
+    codes = [a.get("error") for a in answers if not a.get("ok")]
+    return next((read_ending("inputs", c) for c in codes if unreachable(c)), None)
 
 
 def deferred_ending(conn: Any, job_id: int, now_marker: str, first_marker: str | None) -> str | None:

@@ -27,6 +27,8 @@ from typing import Any
 
 from records_contract import plan_refusals
 
+from workrunner_adapters.seat_errors import SeatUnreachable
+
 #: Who every line names (``--by``): the work runner, the same on every command.
 BY = "workrunner"
 #: Exit codes: 0 done, 4 already so (nothing written), 2 refused (nothing written), 3 failed partway (the same
@@ -140,6 +142,14 @@ def written_answer(
     return {"ok": True, "digest": got.get("digest"), "plan": got.get("plan"), **{k: got.get(k) for k in extra}}
 
 
+def never_answered(done: subprocess.CompletedProcess[bytes], got: dict[str, Any]) -> bool:
+    """A take command whose answer never came back: no JSON line, an exit the take never gives (0, 2, 3, 4),
+    and no Python traceback (the command crashing on the seat is the seat's own failure): the ssh connection
+    failing, as while a release restarts the Machine (2026-12-14)."""
+    seat_own = done.returncode in (DONE, REFUSED, PARTWAY, ALREADY)
+    return not got and not seat_own and b"Traceback (most recent call last)" not in done.stderr
+
+
 class TakeOps:
     """The take's ops for any lane; mixed into RealSeat, which supplies ``_root``, ``_read_file``,
     ``_ssh_seat`` and ``layout``."""
@@ -152,6 +162,8 @@ class TakeOps:
         if done.returncode == PARTWAY:
             done = self._root(argv)  # type: ignore[attr-defined] - the same command finishes a write cut short
         got = answer_of(done)
+        if never_answered(done, got):
+            raise SeatUnreachable(f"no {verb} answer from the seat")  # asked again through a restart (seat_calls)
         if done.returncode in (DONE, ALREADY):
             return {**got, "ok": True}
         why = "refused" if done.returncode == REFUSED else f"exit_{done.returncode}"
