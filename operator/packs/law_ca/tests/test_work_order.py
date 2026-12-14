@@ -173,9 +173,10 @@ def test_a_correct_answer_is_the_order_scored_against_the_hand_finished_sets(tmp
     line = _run(tmp_path, [GOOD], key=_key(tmp_path))
     assert line["ending"] == {"state": "finished", "help": None} and line["sent_back"] == 0
     # A v4 order carries the read; its lines are the one decision (documents/sets_decided.py), made on the dry
-    # order too: one set for each of the three parties.
+    # order too: one set for each of the three parties. Design D's counts are reported, each 0 here.
+    counted = dict.fromkeys((c for c in order_rehearsal.COUNTED if c != "unread_pages"), 0)
     assert line["order"] == {"ending": "planned", "lines": 3, "parties": 3, "excluded": [], "opened": 1,
-                             "reply_lines": 1}  # fmt: skip
+                             "reply_lines": 1, **counted}  # fmt: skip
     assert line["score"] == {"key_parties": 3, "order_parties": 3, "matched": 3, "missing_positions": [], "extra": 0,
                              "met": True}  # fmt: skip
     assert line["alike"]["special_interrogatories"] == {"sets": 3, "min": 1.0, "mean": 1.0, "near_identical": True}
