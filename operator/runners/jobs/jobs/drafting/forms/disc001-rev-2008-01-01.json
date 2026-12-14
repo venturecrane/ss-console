@@ -124,6 +124,31 @@
         [529.4, 38.5, 573.3, 49.7]
       ]
     ],
+    "page_widget_lines": [
+      [
+        [
+          "To keep other people from seeing what you entered on your form, please press the Clear This Form button at the end of the form when",
+          [40.5, 7.8, 570.1, 19.2]
+        ],
+        ["finished.", [287.2, 17.6, 321.1, 29.0]]
+      ],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [
+        [
+          "For your protection and privacy, please press the Clear This Form",
+          [45.2, 769.8, 264.0, 779.4]
+        ],
+        ["button after you have printed the form.", [90.0, 778.1, 217.2, 787.6]],
+        ["Save This Form", [309.8, 775.9, 384.2, 789.7]],
+        ["Print This Form", [404.3, 775.9, 478.1, 789.7]],
+        ["Clear This Form", [495.1, 775.9, 571.1, 789.7]]
+      ]
+    ],
     "page_images": [[], [], [], [], [], [], [], []]
   },
   "page_size": [612.0, 792.0],

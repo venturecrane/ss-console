@@ -152,6 +152,36 @@ def upright(data: bytes) -> bytes:
         return bytes(doc.tobytes(no_new_id=True))  # the same copy gives the same blank, every run
 
 
+def widget_lines(data: bytes) -> list[list[list[Any]]]:
+    """Each page's lines that the PDF draws through its widgets and not in its
+    own content (upright, every layer on): ``[text, [x0, y0, x1, y1]]``, text
+    whitespace normalised, to one decimal. On the court's blank these are its
+    buttons' captions (the court link, Print, Save, Reset, the warning)."""
+    import pymupdf
+
+    upright_data = upright(data)
+    with open_pdf(upright_data) as doc:
+        doc.bake()
+        baked = bytes(doc.tobytes(no_new_id=True))
+    out: list[list[list[Any]]] = []
+    with open_pdf(baked) as with_widgets, open_pdf(printed_only(upright_data)) as without:
+        for page, own in zip(with_widgets, without):
+            printed: dict[str, int] = {}
+            for t, _b in matter_pdf.text_lines(own):
+                printed[ws(t)] = printed.get(ws(t), 0) + 1
+            lines = []
+            for t, b in matter_pdf.text_lines(page):
+                text = ws(t)
+                if not text:
+                    continue
+                if printed.get(text, 0) > 0:
+                    printed[text] -= 1
+                    continue
+                lines.append([text, [round(float(v), 1) for v in pymupdf.Rect(b)]])
+            out.append(lines)
+    return out
+
+
 def printed_band_lines(data: bytes) -> list[list[list[float]]]:
     """Each page's printed lines (widgets removed, every layer on, upright) that
     reach into its top or bottom band (``BAND_PT``): their rectangles, to one
