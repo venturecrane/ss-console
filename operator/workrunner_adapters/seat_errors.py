@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +45,13 @@ def progress_lines(stderr: bytes | str | None) -> list[str]:
     (records_contract/progress_lines.py, the vocabulary the seat prints them in): the only words of a seat
     command's stderr the workspace logs, so no name, title or word of a document ever is."""
     return progress_vocab.kept(stderr)
+
+
+def log_progress(log: Callable[[str], None], stderr: bytes | str | None) -> None:
+    """A seat command's progress lines (``progress_lines``) logged, on an answer and on a timeout alike
+    (seat_calls ``_root``): a slow read shows where its time went."""
+    for line in progress_lines(stderr):
+        log(f"seat progress: {line}")
 
 
 class SeatUnreachable(RuntimeError):

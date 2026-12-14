@@ -87,7 +87,7 @@ from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
 from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
 from workrunner_adapters.seat_errors import error_code as error_code
 from workrunner_adapters.seat_errors import probe_env, raise_if_timed_out, reached_nothing, seat_command
-from workrunner_adapters.seat_errors import progress_lines, shown_name, why_not_read
+from workrunner_adapters.seat_errors import log_progress, shown_name, why_not_read
 from workrunner_adapters.seat_errors import transient as transient
 from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, NegotiationOps
@@ -257,17 +257,11 @@ class RealSeat(
                 check=False,
             )
         except subprocess.TimeoutExpired as exc:
-            self._progress(exc.stderr)  # what the command printed before the local wait ran out
+            log_progress(self.log, exc.stderr)  # what the command printed before the local wait ran out
             raise
-        self._progress(done.stderr)  # an answer, or a command the seat stopped at its bound: either way, seen
+        log_progress(self.log, done.stderr)  # an answer, or a command the seat stopped at its bound: either way
         raise_if_timed_out(done, TIMEOUT_S)
         return done
-
-    def _progress(self, stderr: bytes | str | None) -> None:
-        """The command's progress lines (seat_errors ``progress_lines``: counts and seconds, never a name or a
-        word of a document), logged on success and on a timeout alike: a slow read shows where its time went."""
-        for line in progress_lines(stderr):
-            self.log(f"seat progress: {line}")
 
     @staticmethod
     def _payload(stdout: bytes) -> dict[str, Any]:
