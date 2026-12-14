@@ -142,7 +142,8 @@ def test_a_thread_bound_to_two_matters_holds_and_never_guesses(tmp_path, monkeyp
     job = seat.submit(QUOTED_OPERATOR, ref=NOW, subject="RE: Records")
     code, out = _plan(seat, job, capsys)
     assert code == REFUSED, out
-    assert NUMBER in out["refused"] and OTHER in out["refused"] and "thread" in out["refused"]
+    # Its own code, and no matter number crosses to the workspace (``workspace_plan.refusal_line``).
+    assert out["code"] == "thread_many_matters" and NUMBER not in json.dumps(out) and OTHER not in json.dumps(out)
 
 
 def test_a_request_in_the_thread_the_operator_never_answered_binds_nothing(tmp_path, monkeypatch, capsys):

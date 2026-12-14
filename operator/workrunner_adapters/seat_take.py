@@ -61,8 +61,10 @@ def cents_args(cents: int | None) -> list[str]:
     return [] if cents is None else ["--cents", str(max(int(cents), 0))]
 
 
-#: Why a seat's plan read refused (runners/jobs/jobs/workspace_plan.py ``CODES``), as the ending names it.
-PLAN_REFUSALS = ("bad_by", "no_lane", "no_job", "not_waiting", "no_envelope", "refused")
+#: Why a seat's plan read refused, as the ending names it: the code the seat gave where it refused
+#: (runners/jobs/jobs/workspace_plan.py ``CODE``: the shared gate's, a lane read's own, ``error_<class>`` or
+#: ``unlabelled``), read by its shape alone, so a lane's new code needs no list here.
+PLAN_CODE = re.compile(r"\A[a-z][a-z0-9_]{0,31}\Z")
 #: A seat released before its refusals carried a ``code`` says why in these fixed words of the seat's own
 #: code (workspace_plan ``gate``/``run``, workspace_write ``waiting_or_taken``, workspace_take ``row_of``);
 #: they are matched only to name the code, and never reach an ending.
@@ -76,11 +78,11 @@ _OLD_SEAT_WORDS = (
 
 
 def refusal_code(got: dict[str, Any]) -> str:
-    """A plan read's refusal as a fixed code (``PLAN_REFUSALS``): the seat's own ``code``, else named from a
+    """A plan read's refusal as a fixed code (``PLAN_CODE``): the seat's own ``code``, else named from a
     pre-code seat's fixed words, else ``refused``. The refusal's words never leave this function."""
     code = got.get("code")
-    if code in PLAN_REFUSALS:
-        return str(code)
+    if isinstance(code, str) and PLAN_CODE.match(code):
+        return code
     said = str(got.get("refused") or "")
     return next((c for words, c in _OLD_SEAT_WORDS if words in said), "refused")
 
