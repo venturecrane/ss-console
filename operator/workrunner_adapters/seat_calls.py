@@ -72,6 +72,7 @@ import tempfile
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -125,8 +126,9 @@ READS = (
 READ_TRIES = 3
 READ_PAUSE_S = 10.0
 #: THE SEAT-RESTART PATIENCE. A call that never reached the seat (``seat_errors.reached_nothing``: no answer at
-#: all, a refused or dropped connection), never one the seat answered or that timed out there, is asked again
-#: on this schedule, in READ_PAUSE_S units, and not past RESTART_WAIT_S after it began: a release restarts the
+#: all, a refused or dropped connection), never one the seat answered, opens a wait asked again on this schedule,
+#: in READ_PAUSE_S units, no try begun past RESTART_WAIT_S after it opened, which a read's later timeout joins
+#: (``again``): a release restarts the
 #: seat, unreachable for a minute or two (2026-12-14: a scheduled slot claimed in that minute read its plan
 #: three times over 80 s and was held for a person). 1+2+3+6+6+6+6 = 30 units: 300 s at 10 s.
 RESTART_PAUSES = (1, 2, 3, 6, 6, 6, 6)
@@ -145,19 +147,36 @@ BY = "workrunner"
 NOT_YET_RECORDED = 3
 
 
-def again(op: str, exc: BaseException, n: int, waited_s: float) -> float | None:
-    """The pause before the ``n``-th failed try of ``op`` is asked again, or None. Any write but the take's is
-    asked once: it may have landed. A read or a take write that never reached the seat waits out a restart
-    (RESTART_PAUSES, never past RESTART_WAIT_S); a read whose connection failed otherwise (a timeout there
-    included) is asked READ_TRIES times, READ_PAUSE_S apart."""
+@dataclass
+class Restart:
+    """One call's wait through a seat restart: when it opened (the start of the first try that reached
+    nothing) and how many of its pauses were taken."""
+
+    since: float | None = None
+    taken: int = 0
+
+
+def again(op: str, exc: BaseException, n: int, restart: Restart, tried_at: float, now: float) -> float | None:
+    """The pause before the ``n``-th failed try of ``op`` (begun at ``tried_at``) is asked again, or None.
+
+    Any write but the take's is asked once: it may have landed. A read or a take write that never reached the
+    seat opens the call's restart wait (``restart``: RESTART_PAUSES, no try begun past RESTART_WAIT_S after it
+    opened). A READ that timed out joins a wait already open: a read in flight when the seat restarted times
+    out, and the next try meets the seat restarting (2026-12-14: two timeouts, then an unreachable try, then
+    given up). A take write that timed out never does: it may have run there. Any other read whose connection
+    failed is asked READ_TRIES times, READ_PAUSE_S apart, as before."""
     if op not in READS and op not in TAKE_WRITES:
         return None
-    pause = RESTART_PAUSES[n - 1] * READ_PAUSE_S if n <= len(RESTART_PAUSES) else None
-    if reached_nothing(exc) and pause is not None and waited_s + pause < RESTART_WAIT_S:
-        return pause  # the next try starts inside the wait, never after it
-    if op in READS and n < READ_TRIES and transient(exc):
-        return READ_PAUSE_S
-    return None
+    floor = READ_PAUSE_S if op in READS and n < READ_TRIES and transient(exc) else None  # never fewer than before
+    if not (reached_nothing(exc) or (op in READS and restart.since is not None and transient(exc))):
+        return floor
+    if restart.since is None:
+        restart.since = tried_at
+    pause = RESTART_PAUSES[restart.taken] * READ_PAUSE_S if restart.taken < len(RESTART_PAUSES) else None
+    if pause is None or now + pause - restart.since >= RESTART_WAIT_S:
+        return floor  # the wait is spent: no try begun after it but the READ_TRIES a read always had
+    restart.taken += 1
+    return pause
 
 
 def layout(repo: Path) -> dict[str, str]:
@@ -233,14 +252,15 @@ class RealSeat(
         handler = getattr(self, f"op_{op}", None)
         if handler is None:
             return {"ok": False, "error": "no_such_op"}
-        began, n = time.monotonic(), 0
+        restart, n = Restart(), 0
         while True:
             n += 1
+            tried_at = time.monotonic()
             try:
                 out = handler(**args)
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
                 out = {"ok": False, "error": error_code(exc)}
-                pause = again(op, exc, n, time.monotonic() - began)
+                pause = again(op, exc, n, restart, tried_at, time.monotonic())
                 if pause is not None:
                     self.log(f"seat {op}: {out['error']}, try {n}, again in {pause:.0f} s")
                     time.sleep(pause)

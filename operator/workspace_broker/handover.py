@@ -9,11 +9,8 @@ nothing here is said to the firm: the person hears what he hears today.
 THE ALLOW-LIST (:data:`ADMITS`). ``(source, stop code) -> reason``, where the
 source is the ``smd_owed`` kind the stop is recorded under and the code is its
 refusal code (the kind itself when it carries none). A stop not listed takes
-today's path exactly. Never listed, by class: entitlement and permission,
-allowance and caps, leak, parity and gate, cut, read-back and filing state, a
-question that is the firm's, SMD's own rule tasks, and machinery faults a rerun
-fixes (:data:`NEVER_CODES`, :data:`NEVER_WORDS`; a test fails the build when an
-admitted code is one of them).
+today's path exactly. A job's stop is never listed here: who finishes it is
+declared where the stop is defined (``stop_owners.py``, below).
 
 THE SWITCH (:func:`switched_on`). ``handover_reasons`` in the seat's
 root-owned ``lane-proofs.yaml``, read beside ``lane_takers``. A reason not
@@ -44,9 +41,14 @@ workspace's bound reply is out, a late plain reply of the seat's to the same ema
 broker (``transmit_verbs.msgraph`` ``reply_unless_bound``).
 
 A JOB THAT ENDED HELD OR FAILED (:func:`on_job_ended`; the drafting, chronology
-and demand lanes' record verbs). Today it writes no owed row; on an admitted
-stop with its reason on, it opens a hand-over row of kind
-``<lane>_job_stopped`` naming the job. Its opening
+and demand lanes' record verbs, and the firm's workspace through
+``handover_stop_open``). ONE RULE (:func:`hands_over`, 12-14, declared in
+``stop_owners.py``): with ``job_stopped`` on, a stop a kind declares
+``owner = "workspace"`` opens a hand-over row of kind ``<lane>_job_stopped``
+(``workspace_job_stopped`` from the workspace) naming the job, unless the job
+already filed something or the reason comes from a filing stage (a correction
+is SMD's, never a fresh do). Everything else, a seat reason no kind declares
+included, is SMD's. Its opening
 pages nobody (the ended job already reaches SMD through the triage, as
 today); its could-not and its deadline page.
 
@@ -55,13 +57,14 @@ Ids and codes only (Law 15).
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Mapping
 
-from . import lane_takers
+from . import lane_takers, stop_owners
 from .broker_context import BrokerContext
 
 logger = logging.getLogger(__name__)
@@ -79,30 +82,11 @@ KIND_NO_REPLY = "request_no_reply"
 KIND_JOB_STOPPED = "drafting_job_stopped"
 KIND_MEDCHRON_STOPPED = "medchron_job_stopped"
 KIND_DEMAND_STOPPED = "demand_job_stopped"
-#: Row g (the design's section 1): a WORKSPACE recipe job that ended on one of its kind's own stops
-#: declared ``handover = true`` in its kind.toml (``workrunner_adapters/handover_stops.py``), opened by
-#: the workspace driver through ``handover_stop_open`` (``handover_return.py``). Never a job of the
-#: general kind itself (:data:`GENERAL_KIND`), and never a runner stop code (:data:`RUNNER_CODES`).
+#: Row g (the design's section 1): a job the firm's WORKSPACE ran that ended held on a stop :func:`hands_over`
+#: admits (``workrunner_adapters/handover_stops.py``), opened by the workspace through ``handover_stop_open``
+#: (``handover_return.py``). Never a job of the general kind itself (:data:`GENERAL_KIND`).
 KIND_WORKSPACE_STOPPED = "workspace_job_stopped"
 GENERAL_KIND = "as_asked"
-#: The runner's and the driver's own endings: a rerun or SMD fixes these, the firm's work does not.
-RUNNER_CODES = frozenset(
-    {
-        "work_failed",
-        "crash",
-        "wall_clock",
-        "memory_ceiling",
-        "claim_stale",
-        "no_progress",
-        "credential_in_output",
-        "kind_not_built",
-        "no_seat_token",
-        "canary_failed",
-        "checkout_stuck",
-        "shorter_than_held",
-    }
-)
-_STOP_CODE = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
 JOB_KINDS: dict[str, str] = {
     "drafting": KIND_JOB_STOPPED,
     "medchron": KIND_MEDCHRON_STOPPED,
@@ -115,10 +99,9 @@ DELIVERED_SQL: dict[str, str] = {
     KIND_DEMAND_STOPPED: "SELECT id FROM demand_jobs WHERE state='delivered'",
 }
 
-#: THE ALLOW-LIST: ``(source, stop code) -> (reason, why it is the workspace's to finish)``. The
-#: design's rows a, b, c, d and f, widened on the census of ashton-price (186 endings since 11-06,
-#: read 12-09; the audit's "hand to workspace" verdicts). Row e (a connector's format refusal) and row
-#: g (a workspace recipe job's declared stop) reach no seat record today, so neither is listed.
+#: THE ALLOW-LIST: ``(source, stop code) -> (reason, why it is the workspace's to finish)``, for the stops
+#: that are not a job's: the design's rows a, b, c, d and h, widened on the census of the client seat (186
+#: endings since 11-06, read 12-09). Row e (a connector's format refusal) reaches no seat record today.
 ADMITS: dict[tuple[str, str], tuple[str, str]] = {
     # a: a change to documents already filed, refused by the broker's routing (drafting_route.py).
     ("drafting_refused", "prior_filed_by_smd"): (CHANGE_TO_FILED, "a change to documents SMD filed by hand"),
@@ -137,81 +120,9 @@ ADMITS: dict[tuple[str, str], tuple[str, str]] = {
     ("help_question", "help_question"): (UNFAMILIAR_REQUEST, "a question the help guide does not answer"),
     # h: a request with no reply and no job at the no-reply alarm (shared/request_cards.py NO_REPLY_AFTER).
     (KIND_NO_REPLY, KIND_NO_REPLY): (NO_REPLY, "nothing answered the request and no job took it"),
-    # f: a drafting job stopped on a step outside what the Operator drafts (work_health_drafting TRIAGE).
-    (KIND_JOB_STOPPED, "served_prior_draft"): (JOB_STOPPED, "the served set is an earlier draft of ours"),
-    (KIND_JOB_STOPPED, "served_amended"): (JOB_STOPPED, "the served set is an amended one"),
-    (KIND_JOB_STOPPED, "rule_uncoded"): (JOB_STOPPED, "a firm rule the code does not apply yet"),
-    (KIND_JOB_STOPPED, "rule_unmet"): (JOB_STOPPED, "a firm rule the draft did not meet"),
-    (KIND_JOB_STOPPED, "revise_scope_unclear"): (JOB_STOPPED, "which part a change touches was unclear"),
-    (KIND_JOB_STOPPED, "revise_set_unsupported"): (JOB_STOPPED, "a change to a set the revision code does not take"),
-    (KIND_JOB_STOPPED, "revise_declaration"): (JOB_STOPPED, "a change to a declaration"),
-    # Widened on the census (12-09): drafting stops a reading of the file resolves.
-    (KIND_JOB_STOPPED, "party_unknown"): (JOB_STOPPED, "the party could not be named from the file"),
-    (KIND_JOB_STOPPED, "served_ambiguous"): (JOB_STOPPED, "which served set was meant was unclear"),
-    (KIND_JOB_STOPPED, "served_other_set"): (JOB_STOPPED, "the served set found is another one"),
-    (KIND_JOB_STOPPED, "served_scan"): (JOB_STOPPED, "the served set is a scan the code cannot read"),
-    (KIND_JOB_STOPPED, "revise_unchecked"): (JOB_STOPPED, "a revision the code could not check"),
-    (KIND_JOB_STOPPED, "revise_base_unproven"): (JOB_STOPPED, "the delivered file to revise was not proven"),
-    (KIND_JOB_STOPPED, "audit_unrepaired"): (JOB_STOPPED, "the draft's own audit found what it could not repair"),
-    (KIND_JOB_STOPPED, "format_check"): (JOB_STOPPED, "the draft failed the firm's format check"),
-    (KIND_JOB_STOPPED, "unexpected"): (JOB_STOPPED, "a drafting job stopped on an unexpected fault"),
-    # Widened on the census (12-09): chronology stops.
-    (KIND_MEDCHRON_STOPPED, "unreadable"): (JOB_STOPPED, "records the chronology could not read"),
-    (KIND_MEDCHRON_STOPPED, "update_held"): (JOB_STOPPED, "an update to a delivered chronology held"),
-    # Widened on the census (12-09): demand stops.
-    (KIND_DEMAND_STOPPED, "no_verdict"): (JOB_STOPPED, "the demand run ended without a verdict"),
+    # f and g: a job of any lane that ended held or failed, on the seat or on the firm's workspace, is not
+    # listed here: every such stop hands over by the one rule, :func:`hands_over` (12-14).
 }
-
-#: The stops that never hand over, by name: the design's never-list, with ``unexpected`` taken off it
-#: for the drafting stop above (the census, 12-09), and the census's keep-out list added (a person's
-#: own act, a safeguard, firm config, or an answer that is final). ``review_held`` stays on it in every
-#: lane: it is the review-before-delivery safeguard (the firm's ``review_first``), and removing a
-#: safeguard is the Captain's call.
-NEVER_CODES = frozenset(
-    {
-        "not_admin",
-        "class_not_enabled",
-        "lane_not_enabled",
-        "admins_unreadable",
-        "revise_of_root_only",
-        "cap_root_only",
-        "not_permitted",
-        "attorney_not_rostered",
-        "allowance_spent",
-        "allowance_unauthored",
-        "limit",
-        "per_job_cap_usd",
-        "monthly_budget_usd",
-        "list_allowance",
-        "cap_reached",
-        "leak_found",
-        "parity_hold",
-        "gate_refused",
-        "gate_held",
-        "review_held",
-        "matter_files_review",
-        "cut_refused",
-        "readback_mismatch",
-        "readback_unproven",
-        "filing_refused",
-        "revision_partly_filed",
-        "effect_unknown",
-        "envelope_invalid",
-        "mailbox_unanswered",
-        "prior_which_delivery",
-        "stopped_by_smd",
-        "review_rejected",
-        "superseded",
-        "expired",
-        "rule_stated",
-        "rule_install_failed",
-        "cannot_find",
-    }
-)
-#: The words of the never-list's classes: an admitted code holding one as a word is refused.
-NEVER_WORDS = frozenset(
-    {"entitlement", "permission", "permitted", "allowance", "leak", "parity", "gate", "cut", "readback", "cap"}
-)
 
 TAKER_WORKSPACE = "workspace"
 TAKER_SMD = "smd"
@@ -257,11 +168,6 @@ _REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
 VERBS: tuple[str, ...] = ("handover_sweep",)
 
 
-def never_admitted(admits: Mapping[tuple[str, str], str]) -> list[str]:
-    """The admitted codes that are on the never-list or hold one of its words."""
-    return sorted(code for _src, code in admits if code in NEVER_CODES or NEVER_WORDS & set(code.split("_")))
-
-
 def ensure(conn: sqlite3.Connection) -> None:
     """The three columns and the one-row-per-email index, on a table made before them."""
     have = {r[1] for r in conn.execute("PRAGMA table_info(smd_owed)")}
@@ -276,17 +182,61 @@ def switched_on() -> frozenset[str]:
     return frozenset(lane_takers.authored_list(SWITCH_KEY)) & REASONS
 
 
-def workspace_stop_admitted(code: str) -> bool:
-    """Row g: a workspace recipe job's own declared stop, never a runner code nor a never-list code."""
-    return bool(_STOP_CODE.match(code)) and code not in RUNNER_CODES and not never_admitted({("x", code): ""})
+#: THE FILING FAMILY, one home for the seat and the workspace (``workrunner_adapters/handover_stops.py`` reads it):
+#: an ending or reason of a filing, upload or delivery stage, or of a filing whose outcome is unknown. Whether
+#: anything reached the matter is yes or cannot be told, so it fails closed: SMD's, for a correction or a read of
+#: the matter, never a fresh do. Matched on the code's start (``upload: ...``, ``filing_send_unknown``,
+#: ``deliver_<error>``, ``stop_<error>`` after a filing) and on a stage named anywhere in a reason
+#: (``internal_mark_in_file: upload: ...``).
+FILING_PREFIXES: tuple[str, ...] = (
+    "filing_",
+    "filed",
+    "upload",
+    "deliver_",
+    "delivered",
+    "already_delivered",
+    "finish_in_progress",
+    "finisher_",
+    "readback",
+    "effect_unknown",
+    "revision_partly_filed",
+    "sent_unanswered",
+    "redo_refused",
+    "stop_",
+)
+_STAGE_IN_REASON = re.compile(r"\b(upload|update_upload|deliver|filing):")
+
+
+def filing_stage(text: str) -> bool:
+    """Whether an ending or a seat reason comes from a filing, upload or delivery stage (see FILING_PREFIXES)."""
+    text = str(text or "").strip().removeprefix("workrunner_")
+    return text.startswith(FILING_PREFIXES) or bool(_STAGE_IN_REASON.search(text))
+
+
+def hands_over(code: str) -> bool:
+    """THE ONE RULE for a job that ended held or failed, in any lane, on the seat or on the firm's workspace
+    (12-14): only a stop a kind declares ``owner = "workspace"`` goes to the workspace (``stop_owners.py``, the
+    same function the workspace calls). A stop declared ``smd``, a code no kind declares (``held_for_smd``,
+    ``held_for_smd_discarded``, a runner or machinery code), and any filing stage's code are SMD's. Whether the
+    job already filed something is the caller's check (``on_job_ended``, ``handover_stops.route``)."""
+    return stop_owners.hands_over(code) and not filing_stage(code)
+
+
+#: The ``smd_owed`` kinds a stopped job is recorded under: each takes :func:`hands_over`, not the allow-list.
+STOPPED_KINDS = frozenset({*JOB_KINDS.values(), KIND_WORKSPACE_STOPPED})
+
+
+def admitted(source: str, code: str) -> bool:
+    """Whether ``(source, code)`` hands over by its kind, whatever the seat's switch says."""
+    return hands_over(code) if source in STOPPED_KINDS else (source, code) in ADMITS
 
 
 def reason_for(source: str, code: str) -> str:
     """The reason ``(source, code)`` is handed over for on this seat, or "" (today's path)."""
-    if source == KIND_WORKSPACE_STOPPED:
-        reason = JOB_STOPPED if workspace_stop_admitted(code) else ""
-        return reason if reason in switched_on() else ""
-    reason = ADMITS.get((source, code), ("", ""))[0]
+    if source in STOPPED_KINDS:
+        reason = JOB_STOPPED if hands_over(code) else ""
+    else:
+        reason = ADMITS.get((source, code), ("", ""))[0]
     return reason if reason and reason in switched_on() else ""
 
 
@@ -308,6 +258,19 @@ def held_for(conn: sqlite3.Connection, request_ref: str, internal: frozenset[str
     return "owed" if any(r[0] not in internal for r in kinds) else ""
 
 
+def filed(row: Mapping[str, Any]) -> bool:
+    """Whether a job's row records a document already filed (its ``delivery_json`` names one): such a stop
+    needs a correction, which is SMD's, never a fresh do by the workspace. Unreadable counts as filed."""
+    raw = row.get("delivery_json")
+    if not raw:
+        return False
+    try:
+        found = json.loads(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        return True
+    return not isinstance(found, dict) or bool(found.get("files"))
+
+
 def on_job_ended(db_path: str | None, row: Mapping[str, Any], lane: str = "drafting") -> bool:
     """A job of ``lane`` (drafting, medchron, demand) ended held or failed: open its hand-over row
     when its stop is admitted and that reason is on. True only when a row was opened. Never raises."""
@@ -317,8 +280,10 @@ def on_job_ended(db_path: str | None, row: Mapping[str, Any], lane: str = "draft
     code = head.group(0) if head else ""
     ref = str(row.get("request_ref") or "")
     kind = JOB_KINDS.get(lane, "")
-    if not db_path or not ref or not row.get("id") or not kind or not reason_for(kind, code):
+    if not db_path or not ref or not row.get("id") or not kind or not reason_for(kind, code) or filed(row):
         return False
+    if filing_stage(str(row.get("reason") or "")):
+        return False  # a filing stage's ending: whether anything reached the matter is unknown, so SMD's
     klass, number, job = (
         str(row.get("document_class") or ""),
         str(row.get("matter_number") or ""),
@@ -460,20 +425,21 @@ __all__ = [
     "KIND_NO_REPLY",
     "KIND_WORKSPACE_STOPPED",
     "NO_REPLY",
-    "NEVER_CODES",
-    "RUNNER_CODES",
-    "NEVER_WORDS",
     "REASONS",
     "SWITCH_KEY",
     "end_could_not",
+    "filed",
+    "filing_stage",
+    "FILING_PREFIXES",
     "ensure",
     "held_for",
-    "never_admitted",
     "on_job_ended",
     "reason_for",
     "row_values",
     "switched_on",
     "sweep",
-    "workspace_stop_admitted",
+    "admitted",
+    "hands_over",
+    "STOPPED_KINDS",
     "sweep_verb",
 ]

@@ -24,7 +24,7 @@ import time
 from typing import Any
 
 from workrunner_adapters.seat_errors import run_call, seat_command
-from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, take_argv
+from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, dry_unknown, take_argv
 
 #: The longest stage note a litigation row carries (jobs/litigation/workspace_job.py ``MARKER_MAX``).
 MARKER_MOST = 40
@@ -71,10 +71,19 @@ class LitigationOps(TakeOps):
     def op_litigation_end(self, job: str, code: str, cents: int | None = None) -> dict[str, Any]:
         return self.lane_end(LITIGATION, job, code, cents)
 
-    def op_litigation_inputs(self, job: str, with_state: bool = False, dry: bool = False) -> dict[str, Any]:
+    def op_litigation_inputs(
+        self, job: str, with_state: bool = False, dry: bool = False, envelope: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """The job file the seat's route would write (``dry``: any job; with ``envelope``, the one a replay rebuilt
+        for a job the seat no longer keeps, on the command's stdin: nothing is written to the seat's disk)."""
         more = [*(["--with-state"] if with_state else []), *(["--dry"] if dry else [])]
+        if dry and envelope is not None:
+            more.append("--envelope-stdin")
         argv = take_argv(self.layout, LITIGATION, "inputs", job, *more)
-        done = self._root(argv)  # type: ignore[attr-defined]
+        stdin = json.dumps(envelope).encode() if dry and envelope is not None else b""
+        done = self._root(argv, stdin=stdin)  # type: ignore[attr-defined]
+        if dry and (unknown := dry_unknown(done)) is not None:
+            return unknown  # a seat on a release before this read: said so, never a refusal of the job
         got = answer_of(done)
         if done.returncode != DONE or not got.get("ok"):
             return {"ok": False, "error": f"inputs_{got.get('error') or done.returncode}"}

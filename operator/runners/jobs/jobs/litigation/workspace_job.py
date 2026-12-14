@@ -155,8 +155,12 @@ def _dry_envelope(d: Any, job_id: str) -> dict[str, Any]:
     raise OSError(f"no envelope of job {job_id} in its job dir or the queue")
 
 
-def inputs(d: Any, job_id: str, *, by: str, with_state: bool = False, dry: bool = False) -> dict[str, Any]:
-    """What the workspace runs a taken job from (``dry``: any job, for a dry sitting). Read only. Raises Refused."""
+def inputs(
+    d: Any, job_id: str, *, by: str, with_state: bool = False, dry: bool = False, envelope: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """What the workspace runs a taken job from (``dry``: any job, for a dry sitting; ``envelope``: with ``dry``
+    only, the one a replay rebuilt from the job's own ledger row, when the seat keeps no copy of a delivered job's).
+    Read only. Raises Refused."""
     from . import firm as firm_mod
 
     _readable(d, job_id, by, dry)
@@ -165,7 +169,8 @@ def inputs(d: Any, job_id: str, *, by: str, with_state: bool = False, dry: bool 
     except firm_mod.LitigationConfigError as exc:
         raise Refused(f"the firm's litigation settings are not usable: {exc}") from exc
     try:
-        given = {"envelope": _dry_envelope(d, job_id)} if dry else {}  # a job never taken: its queue copy
+        handed = envelope if dry and envelope else None
+        given = {"envelope": handed or _dry_envelope(d, job_id)} if dry else {}  # a job never taken: its queue copy
         doc = d.job_doc(job_id, **given)
         allowance = d._allowance_reason(job_id, **given)
     except (OSError, ValueError) as exc:
@@ -262,6 +267,19 @@ def deliver(d: Any, job_id: str, verdict_path: str, *, by: str) -> dict[str, Any
     return {"ok": True, "job_id": job_id, "state": state}
 
 
+def _stdin_envelope(a: Any) -> dict[str, Any] | None:
+    """The envelope on stdin, for ``inputs --dry --envelope-stdin`` only; refused (ValueError) when it is not one
+    JSON object, or asked for outside a dry read."""
+    if not getattr(a, "envelope_stdin", False):
+        return None
+    if not getattr(a, "dry", False):
+        raise ValueError("--envelope-stdin is a dry read's only")
+    got = json.loads(sys.stdin.read())
+    if not isinstance(got, dict):
+        raise ValueError("--envelope-stdin must be one JSON object")
+    return got
+
+
 def run(d: Any, act: Callable[[Any], Any]) -> int:
     return wt.run(d, act, BINDING)
 
@@ -273,6 +291,10 @@ def main(argv: list[str] | None = None) -> int:
         EXTRA_VERBS,
     )
     verbs["inputs"].add_argument("--with-state", action="store_true")
+    verbs["inputs"].add_argument(
+        "--envelope-stdin", action="store_true",
+        help="with --dry: the envelope a replay rebuilt from the job's ledger row, one JSON object on stdin",
+    )  # fmt: skip
     for verb in ("inputs", "state", "textcache"):
         verbs[verb].add_argument("--dry", action="store_true", help="a dry sitting's read: any job, never taken")
     verbs["deliver"].add_argument("verdict")
@@ -295,8 +317,13 @@ def main(argv: list[str] | None = None) -> int:
     acts = {
         **wt.acts(a, BINDING),
         "inputs": lambda d: inputs(
-            d, a.job_id, by=by, with_state=bool(getattr(a, "with_state", False)), dry=bool(getattr(a, "dry", False))
-        ),
+            d,
+            a.job_id,
+            by=by,
+            with_state=bool(getattr(a, "with_state", False)),
+            dry=bool(getattr(a, "dry", False)),
+            envelope=_stdin_envelope(a),
+        ),  # fmt: skip
         "allowance": lambda d: allowance(d, a.job_id, by=by),
         "state": lambda d: state(d, a.job_id, by=by, dry=bool(getattr(a, "dry", False))),
         "deliver": lambda d: deliver(d, a.job_id, getattr(a, "verdict", ""), by=by),

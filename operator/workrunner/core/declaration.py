@@ -45,7 +45,13 @@ HELP_KEYS = frozenset(
 TEXT_KEYS = frozenset({"text"})
 # A kind's stop may say ``second = true``: before it goes to help, the runner consults the second agent
 # (core/second.py), which may send the step back to run again with a note.
-STOP_KEYS = TEXT_KEYS | {"second", "handover"}
+STOP_KEYS = TEXT_KEYS | {"second", "owner"}
+# Who finishes a job that ends on the stop (``owner``): ``workspace`` ONLY when the hand-over's own checks cover
+# what the stop checks, so the firm's workspace may redo it through its general kind; ``smd`` for a stop the
+# hand-over cannot re-check (an accuracy check of the kind's own, a safeguard, an ask only SMD decides, a question
+# for the firm, machinery). Read by the hand-over's one rule (workspace_broker/stop_owners.py); every
+# kind of a pack declares it on every stop (workrunner_adapters/tests/test_stop_owners.py). Absent: ``smd``.
+STOP_OWNERS = ("workspace", "smd")
 # A question may say what its answer is: ``answer`` is one of ANSWER_SHAPES, and a ``choice`` names its
 # ``choices`` and whether one or ``some`` may be picked (``pick``). The firm's workspace reads the firm's
 # reply against it (workrunner_adapters/firm_answer.py); a question that declares none waits for SMD.
@@ -54,8 +60,6 @@ QUESTION_KEYS = TEXT_KEYS | {"answer", "choices", "pick"}
 #: ``choices`` named in the reply; attachment_or_text: a file attached to the reply, or words saying where.
 ANSWER_SHAPES = ("library", "text", "choice", "attachment_or_text")
 PICKS = ("one", "some")
-# ``handover = true``: a job of this kind that ends on this stop on the ops workspace is handed to the
-# workspace's general kind (row g of the hand-over design; workrunner_adapters/handover_stops.py).
 INPUT_KEYS = frozenset({"type", "required"})
 # "list": a JSON array; inputs travel as JSON, so a kind that takes several values says so here.
 INPUT_TYPES = {"str": str, "int": int, "bool": bool, "list": list}
@@ -140,8 +144,8 @@ class KindDecl:
     second_timeout_s: int = DEFAULT_SECOND["second_timeout_s"]
     #: This kind's wall clock in seconds on the workspace; 0: the runner's global figure.
     wall_s: int = 0
-    #: The stops a workspace job of this kind hands over when it ends on one (row g).
-    handover_stops: tuple[str, ...] = ()
+    #: Who finishes a job that ends on each stop (STOP_OWNERS); a stop that declares none is ``smd``.
+    stop_owners: dict[str, str] = field(default_factory=dict)
     #: Each question that declares its answer: what the firm's reply must be to be used.
     answers: dict[str, AnswerSpec] = field(default_factory=dict)
 
@@ -293,9 +297,11 @@ def _build(raw: dict[str, Any]) -> KindDecl:
     help_ = {**DEFAULT_HELP, **DEFAULT_SECOND, **_table(raw, "help")}
     stops = _table(raw, "stops")
     for code, entry in stops.items():
-        for flag in ("second", "handover"):
+        for flag in ("second",):
             if not isinstance(entry.get(flag, False), bool):
                 raise DeclarationError("invalid_value", f"[stops.{code}] {flag} must be true or false")
+        if entry.get("owner", "smd") not in STOP_OWNERS:
+            raise DeclarationError("invalid_value", f"[stops.{code}] owner must be one of {STOP_OWNERS}")
     wall = _table(raw, "limits").get("wall_s", 0)
     if not isinstance(wall, int) or isinstance(wall, bool) or wall < 0:
         raise DeclarationError("invalid_value", "[limits] wall_s must be a whole number of seconds")
@@ -325,11 +331,11 @@ def _build(raw: dict[str, Any]) -> KindDecl:
         steps=steps,
         order=_topo_order(_steps(raw)),
         second_stops=tuple(c for c, e in stops.items() if e.get("second") is True),
+        stop_owners={c: str(e.get("owner", "smd")) for c, e in stops.items()},
         second_rounds=_int(help_["second_rounds"]),
         second_cost_micros=_int(help_["second_cost_micros"]),
         second_timeout_s=_int(help_["second_timeout_s"]),
         wall_s=wall,
-        handover_stops=tuple(c for c, e in stops.items() if e.get("handover") is True),
         answers=_answers(_table(raw, "questions")),
     )
 
