@@ -133,17 +133,37 @@ def printed_text_sha256(data: bytes) -> list[str]:
     return [sha256(ws(t).encode("utf-8")) for t in matter_pdf.page_texts(printed_only(data))]
 
 
-def printed_text_extent(data: bytes) -> list[tuple[float, float]]:
-    """Each page's printed text (widgets removed, every layer on): the top of
-    its first line and the bottom of its last, in points from the top, to one
-    decimal; (0, 0) for a page that prints no text."""
-    out: list[tuple[float, float]] = []
-    with open_pdf(printed_only(data)) as doc:
+#: How deep a page's top and bottom bands are: where a filing system stamps
+#: its header or footer (one inch).
+BAND_PT = 72.0
+
+
+def upright(data: bytes) -> bytes:
+    """The PDF with every page's crop box set to its media box and its rotation
+    to 0, so every rectangle read from it is in one space: the media box's,
+    from its top-left corner, unrotated. The court's own blank is already so;
+    a firm's copy may carry a crop box or a rotation (Acrobat sets both), and
+    the same mark then reads at other coordinates (2026-12-14)."""
+    with open_pdf(data) as doc:
         for page in doc:
-            boxes = [b for t, b in matter_pdf.text_lines(page) if t.strip()]
-            out.append(
-                (round(min(b[1] for b in boxes), 1), round(max(b[3] for b in boxes), 1)) if boxes else (0.0, 0.0)
-            )
+            page.set_rotation(0)
+            page.set_cropbox(page.mediabox)
+        return bytes(doc.tobytes())
+
+
+def printed_band_lines(data: bytes) -> list[list[list[float]]]:
+    """Each page's printed lines (widgets removed, every layer on, upright) that
+    reach into its top or bottom band (``BAND_PT``): their rectangles, to one
+    decimal. ``firm_blank.remove_margin_marks`` never touches one."""
+    out: list[list[list[float]]] = []
+    with open_pdf(printed_only(upright(data))) as doc:
+        for page in doc:
+            h = page.rect.height
+            out.append([
+                [round(float(v), 1) for v in b]
+                for t, b in matter_pdf.text_lines(page)
+                if t.strip() and (b[1] < BAND_PT or b[3] > h - BAND_PT)
+            ])  # fmt: skip
     return out
 
 
