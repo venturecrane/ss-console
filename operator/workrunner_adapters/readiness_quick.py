@@ -63,14 +63,21 @@ def _result(tried: list[tuple[Any, ...]]) -> tuple[Any, ...]:
     """The kind's result among the replays tried, each ``(rank, ..., outcome)``: the first that ended on a real stop
     of the job's own (a stop or crash: a fallback wall or an input failure is never one), else the best ranked. A
     pass is the kind's only when no tried candidate ended on a real stop (review of #4623)."""
-    real = [t for t in tried if str(t[-1].get("outcome") or "") in ("stopped", "crashed")]
+    real = [t for t in tried if _real(t[-1])]
     return real[0] if real else min(tried, key=lambda t: t[0])
+
+
+def _real(got: dict[str, Any]) -> bool:
+    """A replay that ended on the job's own stop or crash: never an input failure, whatever its outcome reads."""
+    return str(got.get("outcome") or "") in ("stopped", "crashed") and not pick.input_failure(got)
 
 
 def _rank(got: dict[str, Any]) -> int:
     """How far a replay got, best first: a pass, a run that reached its end on answers not all exact, the job's own
     stop or crash, a fallback wall, its inputs."""
     outcome = str(got.get("outcome") or "")
+    if pick.input_failure(got):
+        return 4
     if outcome in ("reached_filing", "reached_saved_cursor"):
         return 0
     if outcome.startswith(("reached_filing_", "reached_saved_cursor_")):
@@ -128,8 +135,8 @@ def quick_kind(kind: str, head: dict[str, Any], picks: list[Saved], p: sweep.Pre
         # A stop, a crash or a fallback wall: the next candidate is tried too, up to ``MAX_TRIES``. A real stop stays
         # the kind's verdict whatever comes after (``_result``); the others' codes are each read in ``selection``.
     best = _result(ran) if ran else None
-    if spent.get(DISK_LOW):  # the disk fell below its floor: no ending is a verdict, not even an earlier one
-        best = None
+    if spent.get(DISK_LOW):  # the disk fell below its floor: a completed real stop stands, the cut tail is no verdict
+        best = next((t for t in ran if _real(t[-1])), None)
     if best is not None and best[0] < 4:  # a replay that reached the runner: a real stop, else the best of them
         _rank_of, s, swept, _got = best
         selection = {"picked": s.job_id, "candidates": len(picks), "tried": tried, "skipped": dict(skipped)}

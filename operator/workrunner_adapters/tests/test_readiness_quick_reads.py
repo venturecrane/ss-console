@@ -219,20 +219,51 @@ BASE_REFUSED = {"ending": "help_base_not_short_form",
                 "base": {"saved": "present=yes,docx=1,picks=no", "today": "present=yes,docx=1,picks=no"}}  # fmt: skip
 
 
-def test_a_stop_on_a_base_the_seat_holds_now_is_skipped_never_the_jobs_failure(tmp_path: Path) -> None:
+def _base(saved: str, today: str) -> dict[str, Any]:
+    return {"ending": "help_base_not_short_form", "base": {"saved": saved, "today": today}}
+
+
+def test_a_base_the_seat_holds_now_that_fails_is_the_kinds_blocked_verdict(tmp_path: Path) -> None:
+    """Every chronology would stop there today, live: a real stop with its own code, never a skip (review of #4623)."""
     got = readiness_sweep.outcome(dict(BASE_REFUSED), tmp_path)
-    assert got["outcome"] == "not_replayable" and got["code"] == readiness_sweep.ROUTE_REFUSES_BASE, got
-    assert readiness_pick.input_failure(got) == readiness_sweep.ROUTE_REFUSES_BASE
-    ours = {**BASE_REFUSED, "base": {"saved": "present=yes,docx=1,picks=no", "today": "present=yes,docx=1,picks=yes"}}
-    assert readiness_sweep.outcome(ours, tmp_path)["outcome"] == "stopped"  # today's base passes: the job's own stop
-    unread = {**BASE_REFUSED, "base": {"saved": "present=yes,docx=1,picks=no", "today": "unread"}}
-    assert readiness_sweep.outcome(unread, tmp_path)["outcome"] == "stopped"  # not read today: never assumed
+    assert got["outcome"] == "stopped" and got["code"] == readiness_entries.BLOCKED_BASE, got
+    assert not readiness_pick.input_failure(got) and readiness_quick._real(got)
+    swept = {"replays": [{"outcome": "reached_filing"}, got]}
+    assert readiness_sweep.blocked_of(swept) == "blocked:base_not_short_form"
 
 
-def test_a_rehearsal_pick_that_stops_on_the_route_with_ledger_rows_behind_it(monkeypatch: Any, tmp_path: Path) -> None:
+def test_a_base_stop_the_replay_cannot_judge_is_its_input(tmp_path: Path) -> None:
+    yes, no = "present=yes,docx=1,picks=yes", "present=yes,docx=1,picks=no"
+    unread = readiness_sweep.outcome(_base(no, "unread"), tmp_path)
+    unknown = readiness_sweep.outcome(_base(no, "present=yes,docx=1,picks=unknown"), tmp_path)
+    differs = readiness_sweep.outcome(_base(no, yes), tmp_path)
+    assert [g["code"] for g in (unread, unknown, differs)] == ["base_unread_today", "base_unread_today",
+                                                               "base_saved_differs"]  # fmt: skip
+    assert all(g["outcome"] == "not_replayable" and readiness_pick.input_failure(g) for g in (unread, unknown, differs))
+    own = readiness_sweep.outcome(_base("present=no,docx=0,picks=no", yes), tmp_path)  # today's passes, none saved
+    assert own == {"outcome": "stopped", "code": "help_base_not_short_form", "base": own["base"]}
+
+
+def test_a_base_whose_check_cannot_run_reads_unknown_never_failing(tmp_path: Path, monkeypatch: Any) -> None:
+    from packs.law_ca.chronology import short_form
+
+    folder = tmp_path / "base"
+    folder.mkdir()
+    (folder / "base.docx").write_bytes(b"PK")
+
+    def broken(_folder: Path) -> Any:
+        raise KeyError("word/document.xml")
+
+    monkeypatch.setattr(short_form, "choose_base", broken)
+    assert readiness_entries.base_facts(folder) == "present=yes,docx=1,picks=unknown"
+
+
+def test_the_chronology_shape_a_refused_base_is_the_verdict_with_ledger_rows_behind_it(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
     """The sweep's shape (2026-12-14): one rehearsal-source pick that stops on the firm's base, ledger candidates
-    available. The ledger rows are tried first; a rehearsal reached later that stops on a base the route refuses
-    today is skipped and the next candidate is tried."""
+    available. The ledger rows are tried first; the base the seat holds today failing the kind's check is the kind's
+    verdict, never turned into a pass by a later candidate."""
     requests = [
         Saved("01JRH", "memo", "rehearsal", False, 900.0),
         Saved("01JL1", "memo", "seat_ledger", False, 0.0, lane="drafting"),
@@ -242,8 +273,27 @@ def test_a_rehearsal_pick_that_stops_on_the_route_with_ledger_rows_behind_it(mon
     assert order[-1] == "01JRH" and set(order[:2]) == {"01JL1", "01JL2"}
     refused = readiness_sweep.outcome(dict(BASE_REFUSED), tmp_path)
     got, ran = _quick(monkeypatch, tmp_path, [refused, {"outcome": "reached_filing"}])
-    assert ran == ["01J0", "01J1"] and got["best"] == {"outcome": "reached_filing"}
-    assert got["selection"]["skipped"][readiness_sweep.ROUTE_REFUSES_BASE] == 1
+    assert ran == ["01J0", "01J1"] and got["best"]["code"] == "blocked:base_not_short_form"
+
+
+def test_an_input_failure_that_reads_stopped_never_hides_a_later_pass(monkeypatch: Any, tmp_path: Path) -> None:
+    """Review of #4623: an input code arriving as ``stopped`` was taken for the kind's real stop."""
+    for ending in ("inputs_not_pulled", "kind_not_built:memo", "continue:envelope", "disk_low",
+                   "replay_timeout:before_runner"):  # fmt: skip
+        assert readiness_sweep.outcome({"ending": ending}, tmp_path)["outcome"] == "not_replayable", ending
+    as_stopped = {"outcome": "stopped", "code": "inputs_not_pulled"}  # however it arrives
+    assert readiness_quick._rank(as_stopped) == 4 and not readiness_quick._real(as_stopped)
+    got, _ran = _quick(monkeypatch, tmp_path, [as_stopped, {"outcome": "reached_filing"}])
+    assert got["best"] == {"outcome": "reached_filing"}
+    got, ran = _quick(monkeypatch, tmp_path, [as_stopped, INPUTS, as_stopped])
+    assert ran == ["01J0", "01J1", "01J2"] and got["verdict"] == "untested" and "best" not in got
+
+
+def test_low_disk_keeps_a_completed_real_stop_and_makes_no_verdict_of_the_tail(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    got, ran = _quick(monkeypatch, tmp_path, [STOP, DISK, {"outcome": "reached_filing"}])
+    assert ran == ["01J0", "01J1"] and got["best"] == STOP and got.get(DISK_LOW) is True
 
 
 def test_the_records_shape_a_planners_missing_envelope_is_an_input_that_moves_on(

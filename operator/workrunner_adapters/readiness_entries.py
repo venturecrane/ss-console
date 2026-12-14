@@ -221,16 +221,31 @@ def todays_library(seat: Any, kind: str, dest: Path, whose: dict[str, Any] | Non
     return "today"
 
 
-#: A stop on the firm's base when the base the seat holds NOW fails the kind's own check: every job of the kind would
-#: stop the same way today, so it says nothing of this job. Skipped as the replay's input, never scored a failure of
-#: the job, never a pass; the base facts ride beside it (2026-12-14: a chronology rehearsal picked, stopped there).
-ROUTE_REFUSES_BASE = "route_refuses:base_not_short_form"
+#: The kind's verdict when the firm's base the seat holds NOW was read and fails the kind's own check: every job of
+#: the kind would stop there today, live. A real stop, never a skip (review of #4623).
+BLOCKED_BASE = "blocked:base_not_short_form"
+#: A stop on the base this replay cannot judge: today's base was not read (or its check could not run), or it passes
+#: while the saved home's base, which differs, is what stopped. The replay's input, never the job's verdict.
+BASE_UNREAD = "base_unread_today"
+BASE_DIFFERS = "base_saved_differs"
 
 
-def route_refuses_base(base: dict[str, Any]) -> bool:
-    """Whether the firm's base as the seat holds it now was read and no Word file in it passes the kind's check."""
-    today = str(base.get("today") or "")
-    return today.startswith("present=") and today.endswith("picks=no")
+def base_reading(base: dict[str, Any]) -> str:
+    """What a stop on the firm's base says, from its facts (``base_facts``, saved and today): ``BLOCKED_BASE``, one
+    of the input codes above, or "" (the job's own stop)."""
+    today, saved = str(base.get("today") or ""), str(base.get("saved") or "")
+    if not today.startswith("present=") or today.endswith("picks=unknown"):
+        return BASE_UNREAD
+    if today.endswith("picks=no"):
+        return BLOCKED_BASE
+    return BASE_DIFFERS if saved.startswith("present=yes") and saved != today else ""
+
+
+def blocked_of(swept: dict[str, Any]) -> str:
+    """A replay's ``blocked:`` stop, the kind's verdict whatever else ran: the route refuses the kind today."""
+    return next(
+        (str(r["code"]) for r in swept.get("replays") or [] if str(r.get("code") or "").startswith("blocked:")), ""
+    )
 
 
 def base_facts(folder: Path | None) -> str:
@@ -242,11 +257,11 @@ def base_facts(folder: Path | None) -> str:
         return "present=no,docx=0,picks=no"
     docx = sum(1 for f in folder.iterdir() if f.suffix.lower() == ".docx")
     try:
-        picked = short_form.choose_base(folder)[0] is not None
+        picked = "yes" if short_form.choose_base(folder)[0] is not None else "no"
     except (OSError, ValueError, KeyError):
-        picked = False
-    return f"present=yes,docx={docx},picks={'yes' if picked else 'no'}"
+        picked = "unknown"  # the check could not run: never read as a base that fails it
+    return f"present=yes,docx={docx},picks={picked}"
 
 
-__all__ = ["DOCUMENTS", "ENTRIES", "LIBRARY_UNREAD", "OPEN_STATES", "ROUTE_REFUSES_BASE", "TODAY", "Entry", "base_dir_of", "base_facts", "entry_of", "laid_out_root",
-           "library_kind", "route_refuses_base", "saved_cursor", "seat_cursor", "todays_library"]  # fmt: skip
+__all__ = ["DOCUMENTS", "ENTRIES", "LIBRARY_UNREAD", "OPEN_STATES", "BASE_DIFFERS", "BASE_UNREAD", "BLOCKED_BASE", "TODAY", "Entry", "base_dir_of", "base_facts", "entry_of", "laid_out_root",
+           "base_reading", "blocked_of", "library_kind", "saved_cursor", "seat_cursor", "todays_library"]  # fmt: skip

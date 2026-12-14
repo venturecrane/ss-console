@@ -130,7 +130,7 @@ def first_fallback(line: dict[str, Any]) -> str:
 FIRM_WAITS = tuple(w for w in WAITS if w != "needs_smd:")
 #: Stops a live job ends on too: the job's own verdict even after a fallback, unless a fallback fed the very step
 #: whose dated failure it is (review of #4623: a live stop walled by an unrelated fallback could become a pass).
-LIVE_STOPS = ("deliver_", "needs_smd:", "plan_refused:", "help_")
+LIVE_STOPS = ("deliver_", "needs_smd:", "plan_refused:", "help_", "blocked:")
 
 
 def judged(got: dict[str, Any], line: dict[str, Any], home: Path) -> dict[str, Any]:
