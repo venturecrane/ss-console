@@ -131,7 +131,7 @@ def test_a_revision_is_rebuilt_with_the_block_the_brokers_route_builds() -> None
 @pytest.mark.parametrize(
     ("seat", "code"),
     [
-        (ReviseSeat(klass="discovery_set"), "revise_set_not_rebuilt"),
+        (ReviseSeat(klass="discovery_set"), "revise_snapshot_unread"),
         (ReviseSeat(state="failed"), "revise_prior_not_delivered"),
         (ReviseSeat(drafts=2), "revise_not_one_draft"),
     ],

@@ -21,8 +21,10 @@ there), or the code it was not.
 
 from __future__ import annotations
 
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 
@@ -144,7 +146,7 @@ def revise_block(seat: Any, prior: str, klass: str) -> dict[str, Any]:
     if not prior:
         raise NotRebuilt("no_revise_block")
     if klass in drafting_revise_units.SET_CLASSES:
-        raise NotRebuilt("revise_set_not_rebuilt")
+        raise NotRebuilt("revise_set_needs_route")  # built by the broker's own route (readiness_revise_set.py)
     parts = seat("revise_parts", {"job": prior})
     if not parts.get("ok") or parts.get("state") != "delivered":
         raise NotRebuilt("revise_prior_not_delivered")
@@ -164,17 +166,38 @@ class RebuiltEnvelope:
 
     def __init__(
         self, inner: Any, job_id: str, query: dict[str, str], ask: str, revise: bool, *, lane: str = "drafting",
-        wants: list[str] | None = None,
+        wants: list[str] | None = None, scratch: Path | None = None,
     ) -> None:  # fmt: skip
         self.inner, self.job_id, self.query, self.ask, self.revise = inner, job_id, query, ask, revise
+        #: Where a set revision's route lays the seat's lane files it reads: the replay's own scratch, else a
+        #: temporary folder made and removed around that one call (never one left behind).
+        self.scratch = scratch
+        #: What a set revision's rebuild read as it stands NOW, having no history (readiness_revise_set ``AS_OF``).
+        self.as_of: dict[str, Any] = {}
         self.lane, self.wants, self.rebuilt = lanes()[lane], list(wants or []), ""
+        #: A revision's delivered files as its block names them at submit: file id -> the sha256 then filed
+        #: (``base_as_of_submit``); the workspace's homes searched for those bytes when the matter's are newer.
+        self.base: dict[str, str] = {}
+        self.kept_roots = [Path.home() / "workrunner"]
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self.inner, name)
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "pull_files" and self.base:
+            from workrunner_adapters.readiness_asof import base_as_of_submit
+
+            return base_as_of_submit(self.inner(op, args), args, self.base, self.kept_roots)
         if op != self.lane.op or str(args.get("job")) != self.job_id:
             return self.inner(op, args)
+        got = self._envelope(op, args)
+        if got.get("ok") and isinstance(got.get("job"), dict):
+            from workrunner_adapters.readiness_asof import filed_shas
+
+            self.base = filed_shas(got["job"].get("revise"))
+        return got
+
+    def _envelope(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         got = self.inner(op, args)
         if got.get("ok") or got.get("error") != "not_queued":
             return got
@@ -190,18 +213,41 @@ class RebuiltEnvelope:
         self.rebuilt = "from_record"
         return {"ok": True, "job": env}
 
+    def _revise(self, rec: dict[str, Any], prior: str, ask: str) -> dict[str, Any]:
+        """The revision's block: a set class's by the broker's own route over what it read at submit time
+        (readiness_revise_set.py), any other's from its one filed draft (``revise_block``)."""
+        from workrunner_adapters.readiness_revise_set import SetNotRebuilt, set_block
+        from workspace_broker import drafting_revise_units
+
+        klass = str(rec.get("document_class") or "")
+        if klass not in drafting_revise_units.SET_CLASSES:
+            return revise_block(self.inner, prior, klass)
+        if not prior:
+            raise NotRebuilt("no_revise_block")
+        try:
+            if self.scratch is not None:
+                return set_block(self.inner, self.job_id, {**rec, "revise_of": prior}, ask, self.scratch, self.as_of)
+            with tempfile.TemporaryDirectory(prefix="readiness-revise-") as tmp:
+                return set_block(self.inner, self.job_id, {**rec, "revise_of": prior}, ask, Path(tmp), self.as_of)
+        except SetNotRebuilt as why:
+            raise NotRebuilt(str(why)) from None
+
     def _seat_words(self, rec: dict[str, Any]) -> str:
-        """The request's words as the seat keeps them: whole from its request index by the request's reference
-        (``request_text``, as seat_chron reads a chronology's), else the broker's copy on the row; a copy cut at
-        its cap with no whole text behind it is refused (``request_words_truncated``), never replayed shortened."""
+        """The request's words as the job was given them: the broker's copy on its row (``request_words``, the
+        envelope's ``request_text`` as submitted, drafting_new_ask ``record``) when it is whole; only when that
+        copy is cut at its cap (or absent) the whole email from the seat's request index by the request's
+        reference (``request_text``), which is the email, not what was submitted. A cut copy with no whole text
+        behind it is refused (``request_words_truncated``), never replayed shortened."""
         from workspace_broker.drafting_new_ask import MAX_WORDS
 
+        words = str(rec.get("request_words") or "")
+        if words.strip() and len(words) < MAX_WORDS:
+            return words
         ref = str(rec.get("request_ref") or "")
         if ref:
             whole = self.inner("request_text", {"ref": ref})
             if whole.get("ok") and str(whole.get("text") or "").strip():
                 return str(whole["text"])
-        words = str(rec.get("request_words") or "")
         if len(words) >= MAX_WORDS:
             raise NotRebuilt("request_words_truncated")
         return words
@@ -216,7 +262,7 @@ class RebuiltEnvelope:
         extra: dict[str, Any] = {"wants": self.wants}
         prior = str(rec.get("revise_of") or "")
         if self.lane.name == "drafting" and (self.revise or prior):
-            extra["revise"] = revise_block(self.inner, prior, str(rec.get("document_class") or ""))
+            extra["revise"] = self._revise(rec, prior, ask)
         return self.lane.build(rec, self.job_id, ask, extra)
 
 

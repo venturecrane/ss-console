@@ -7,7 +7,8 @@ workspace, for every kind in the firm's `workrunner.enabled_kinds`
 never leave the workspace.
 
 Code: `operator/workrunner_adapters/readiness_sweep.py` (the command and the report),
-`readiness_replay.py` (one replay, on `stub_worker.py`), `readiness_gates.py` (the gates). Tests at $0:
+`readiness_replay.py` (one replay, on `stub_worker.py`), `readiness_gates.py` (the gates), `readiness_snapshot.py`
+(each job's seat inputs kept once), `readiness_quick.py` (the quick pass). Tests at $0:
 `operator/workrunner_adapters/tests/test_readiness_sweep.py`.
 
 ## Run it
@@ -29,7 +30,7 @@ reached, else `before_runner:<op>`, the seat call it was in); the sweep goes on 
 a replay makes is timed (`<out>/replays/<kind>/<n>/seat-ops.log`: op, seconds, code), and each replay's row
 carries its calls by op (`seat_ops`: calls, seconds, the slowest, and any still open when it was cut), so where
 a replay's time goes is read from the report, never guessed. `--total-wall-s` is the whole sweep's wall
-(default 4 hours): replays not begun by then are recorded `not_run:sweep_wall`. The report
+(default 4 hours): replays not begun by then are recorded `not_run:sweep_wall`. No replay or snapshot build runs past that wall: each limit is held to the time the sweep has left, and one cut there ends `wall_reached:<what it was in>`. Each replay's row is written before it runs (`in_progress`, `snapshot_building` or `replaying`) and replaced when it ends, so a sweep stopped from outside mid-replay still names the job and what it was doing. The report
 (`readiness.json`) is written whole after every replay and every kind, with `complete` false until the end,
 so a sweep stopped from outside keeps every result it finished. Each replay prints a `REPLAY` line (kind,
 source, job id) as it starts and a `REPLAYED` line as it ends, and each kind prints its line as it finishes.
@@ -42,8 +43,62 @@ folders: `--cases ~/cases`, `--logs ~/logs`, `--repo ~/dev/ss-console`. Every re
 it holds scratch copies of each replayed job and the report, and the workspace's daily sweep does not delete
 it, so remove it when read.
 
+**Exact jobs** (`--jobs id1,id2,...`): replay exactly those job ids, from whatever source found them, with no
+per-kind pick (to prove a fix on the very requests that ended one way in an earlier sweep). Ids only: anything
+else on the line is refused. An id no source found is named in the report's `jobs_not_found`. `--worker stub` is
+accepted and is the only worker there is.
+
+**Exact requests** (`--requests hash1,hash2,...`): the first 64 characters of a request card's key (D1 `operator_request_cards.card_key`, sha256 of the request email's vendor message id). The seat's request index ties that id to the internet message id every ledger row names as its request (`request_ref`), read only (`request_jobs`); each hash's latest delivered job, any attempt, is replayed. A hash the records do not tie to a delivered job is named in `requests_not_found` with why (`not_in_request_index`, `no_job_serves_it`, `no_delivered_job`), and the sweep does not pass with one. Hashes only.
+
+**Seat inputs are laid out once** (`readiness_snapshot.py`). Each replayed job's seat reads (its envelope or
+record, the matter's pull, the library, the voice, the matter's attorney, ...) are made once, by a build of its
+own, into a kept snapshot under `--snapshots-dir` (default `~/readiness/snapshots`, on the workspace, refused
+under the repo); every replay then reads them from there through the same doorway reads the job makes, with
+no seat read inside the replay (its `seat-ops.log` stays empty, and its row says `snapshot: kept|built` and how
+many reads it served). A snapshot's key is a hash of the job, its kind, source and lane, its saved home and
+runner state as they stand, and the seat's ledger row for it as the sweep already read it: it is rebuilt only
+when that changes, when the code that answers its reads and lays out its pulls changes (the key carries its version), when it is older than `--snapshot-max-age-h` (default 24, from its `built_at`), or with `--refresh-snapshots`. A library a replay was served from a snapshot is labelled `library=snapshot` in its row, never `today`. `--snapshot-timeout-s` is one build's wall (default 3600):
+the slow seat reads go there, not into a replay's wall. A build is written to a temporary folder and moved into
+place whole; one that fails (a read that could not reach the seat, a pull whose files did not all come down,
+a read that raised, its wall) leaves nothing and the replay ends `snapshot_<code>`. A read today's code makes
+that the snapshot lacks rebuilds it once; a second miss ends `snapshot_miss:<op>`. The litigation job's child
+reads the seat through its own dry backend, not this doorway, so its reads are still made inside the replay.
+Snapshots hold client documents: they stay on the workspace and are removed with it.
+
+**Fallback answers** (on by default; `--no-fallback-answers` restores the old stop). A replay that reaches a
+call with no saved answer (a step new since the request) is given the stub's generic well-formed reply (a
+session that left no file, a model reply with no text: steps declare no other shape) and goes on, its own
+checks judging it; a firm question it stops on is answered from its declared shape (`readiness_fallback.py`:
+the first declared choice, the library's own answer, or a generic placeholder sentence, never a client value;
+a question that declares no answer is not answered) and the sitting runs on. Every fallback is counted, per
+replay and per kind (`fallback_steps`: how many, and which), and a replay that used any ends
+`reached_filing_with_fallbacks`, never `reached_filing`, so the sweep never passes on it. A replay that stops on a step
+that was itself fed a fallback before it stopped ends `reached_fallback_wall:<step>`: the plumbing is proven up
+to that step, and it is neither the job's own failure nor a pass. A failure that cannot be dated (no open help
+request: the recorder's own refusal, a crash in the sitting or finish code) or one on a step no fallback fed keeps
+its own ending: it would fail live. A fallback is never built to pass a step's content checks: content is proven by
+saved answers or the first real request. Fallbacks exist only
+on the stub worker: the dry sitting refuses `--fallback-answers` with any other worker, and the stub refuses
+to make one outside a stub sitting.
+
+**The quick pass** (`--quick`, `readiness_quick.py`, `readiness_pick.py`): one TESTED result per kind. Its
+candidates ranked by how much of TODAY's kind their saved answers cover (its model or agent steps and declared
+questions answered in the candidate's own runner state, read from the state file alone: a seat ledger row re-laid
+fresh covers none), the newest first among equals, each tried one's coverage recorded as n/m; each checked cheaply before any lay-out by the replay's own code (its envelope read
+from the queue, the job dir's copy, or rebuilt from its ledger row and request words; a runner-only job's kept
+folders or seat record) and skipped when it fails; a replay that still ends on its inputs (`not_replayable`,
+`envelope_*`, `snapshot_*`, before the runner) is followed by the next candidate; the first replay that reaches
+the runner is the kind's result. With none left the kind is `untested`. Each kind's `selection` names the job
+picked, the candidates, those tried and each skip reason with its count. `--parallel N` kinds at once
+(default 4), each kind in its own process, and
+`readiness.json` rewritten whole as each kind ends, so what finished can be read while the rest run. A kind
+whose process crashes is recorded `crashed` and the others go on. The wide run (every request up to
+`--limit`) stays the default.
+
 Bring the checkout to main first if the gate below says it is behind: the sweep replays the code the
 checkout holds.
+
+**Whose code the job children run** (`code_roots`, `code_from`, `readiness_code.py`). The workspace's jobs venv installs `jobs`, `records_contract` and `operator_connector_sdk` editable from the main checkout, and a job's step runs in a child Python that does not take the sweep's own path. So a sweep run from a clone of a PR branch would exercise main's job code. At the start the sweep asks that interpreter, as the runner's child and as an isolated (`-I`) child, and as the litigation lane's plain `-m jobs` child (the caller's own environment), where each package is imported from and records it in `code_roots`. Each location is placed by its own git top-level, never by being under a folder: a worktree nested in the checkout (`.claude/worktrees/X`) is another checkout. Any one of another checkout marks the report `code_from: other_checkout`, prints a `READINESS CODE_FROM=OTHER_CHECKOUT` line, and the sweep cannot pass (a failed probe, or a place git cannot say, is `unknown` and cannot pass either): run it with a venv installed from the branch's own checkout.
 
 ## What it does
 
@@ -146,8 +201,14 @@ replayed shortened. The words stay in the replay's memory, never
 in a log line or the report. A revision's block is rebuilt as the broker's route builds it for one filed draft
 (`drafting_route.one_draft_block`): the job it revises (`revise_of` on its submitted audit row), that job's
 folder, and its filed files paired with their read-back by id (`revise_parts`, `drafting_ledger.pair_proven`).
-A revision the route would not build that way is named: `revise_set_not_rebuilt` (a discovery set's units span
-the thread's deliveries), `revise_prior_not_delivered`, `revise_files_unproven`, `revise_not_one_draft`. The
+A revision the route would not build that way is named: `revise_prior_not_delivered`, `revise_files_unproven`,
+`revise_not_one_draft`. A set revision (a discovery response or a propounded set, whose block spans every document
+the thread's deliveries filed) is rebuilt by the broker's own `drafting_route.route`, run on the workspace over what
+it read when the revision was submitted (`revise_snapshot`, read only: the matter's drafting rows and delivery
+proofs written before the revision's submitted audit row, each request's conversation id from the seat's request
+index, and the seat's lane files), laid into an in-memory ledger and read by the broker's own ledger reads, with the
+job it revises. Its refusal is the rebuild's (`revise_refused:<code>`), and a request the index holds no thread for
+is the route's own "could not tell". Each prior job is taken as it stood at the revision's submit (its last state audit row before it; a delivery the one that row recorded), so a job delivered only later is not delivered there. The lane files and the threads have no history: they are read as they stand now, and the row says so (`as_of`: `lanes_as_of: now`, `threads_as_of: now`). The
 row says how its envelope was found (`envelope`: `from_record`, `kept_copy`, or the code). A runner-only
 document, demand or records run whose folders were cleaned is laid out again the same way, through the seat job
 of its request (`relaid`), on its own saved answers; a demand's dry inputs read takes the matter from the
@@ -171,8 +232,8 @@ a release that has them.
 
 `verdict` per kind: `refused_at_load` (the runner refuses the kind's declaration, with its code, e.g.
 `paid_step_without_model`) or `kind_not_built` first. Otherwise it comes from the replays with saved answers
-(`workspace_home`, `runner_only`), else from the seat's envelopes and ledger rows, worst first: `crashed`, `stopped`,
-`not_replayable`, `reached_filing`. With nothing to replay at all it is `never_requested` when the seat's
+(`workspace_home`, `runner_only`), else from the seat's envelopes and ledger rows, else from any other replay it made, worst first; a kind whose only replays are SMD's rehearsals reads `rehearsal_only:<worst>`, counted apart from the firm's requests, never `reached_filing` and never a pass: `crashed`, `stopped`,
+`not_replayable`, `reached_filing`. With no replay but requests found by any source it is `untested`. With no request found by any source it is `never_requested` when the seat's
 ledgers were read and hold no job of that kind, or `no_saved_requests` when they could not be read: the gap is
 stated, never hidden, and neither is ever "ok". The command exits 0 only when every swept kind's verdict is
 `reached_filing`. The sweep never builds a request from text outside the workspace and the seat.

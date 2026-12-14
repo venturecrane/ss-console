@@ -161,6 +161,9 @@ def seat_ops(scratch: Path) -> dict[str, dict[str, float]]:
 
 #: The process groups of the replay children running now: killed when the sweep itself is stopped.
 LIVE: set[int] = set()
+#: The quick pass's kind children running now (readiness_quick.py): each asked to stop (SIGTERM) when the sweep
+#: is, so its own handler takes its replay children (each in a session of its own) with it.
+TERM: set[int] = set()
 
 
 def kill_group(pid: int) -> None:
@@ -171,6 +174,11 @@ def kill_group(pid: int) -> None:
 
 
 def kill_live() -> None:
+    for pid in list(TERM):
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            if pid > 1 and pid != os.getpgrp():
+                os.killpg(pid, signal.SIGTERM)
+        TERM.discard(pid)
     for pid in list(LIVE):
         kill_group(pid)
         LIVE.discard(pid)
@@ -228,6 +236,7 @@ __all__ = [
     "DEFAULT_TOTAL_WALL_S",
     "LIVE",
     "SEAT_OPS",
+    "TERM",
     "Timed",
     "bounded",
     "in_flight",
