@@ -13,8 +13,8 @@ envelope read with the envelope rebuilt in the broker's own queue shape, from:
   ``one_draft_block``): the job it revises (``revise_of`` on its submitted audit row), that job's folder, and
   its filed files paired with their read-back by id (drafting_ledger ``pair_proven``, ``revise_parts``).
 
-A lane whose ledger keeps neither the words nor what a first step reads (a chronology's clients, a litigation
-list's scope words, a negotiation slot) is not rebuilt: ``envelope_not_rebuilt:<lane>``, never a guess. Each
+A lane whose ledger keeps neither the words nor what a first step reads (a chronology's clients, a negotiation
+slot) is not rebuilt; a litigation list is, from the scope the broker resolved and kept on its row (``_litigation``): ``envelope_not_rebuilt:<lane>``, never a guess. Each
 envelope rebuilt or not says how (``rebuilt``): ``from_record``, ``kept_copy`` (the job dir's copy was still
 there), or the code it was not.
 """
@@ -66,7 +66,8 @@ def _drafting(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) ->
 
 
 def _demand(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) -> dict[str, Any]:
-    from workspace_broker.demand_ledger import EnvelopeError, validate_envelope
+    from workrunner_adapters import demand_ask
+    from workspace_broker.demand_ledger import DELIVERABLES, EnvelopeError, validate_envelope
 
     matter, file_to = str(rec.get("matter_id") or ""), str(rec.get("file_to_matter_id") or "")
     if file_to and file_to != matter:
@@ -77,10 +78,10 @@ def _demand(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) -> d
         "requested_by": str(rec.get("requester") or ""),
         "request_ref": str(rec.get("request_ref") or ""),
         "request_text": ask,
-        "deliverables": list(extra.get("wants") or ["gap_audit", "demand"]),
+        "deliverables": list(extra.get("wants") or DELIVERABLES),
     }
     try:
-        return {**validate_envelope(req), "job_id": job, "kind": "demand"}
+        return {**validate_envelope(req), "job_id": job, "kind": demand_ask.LANE.lane}
     except EnvelopeError:
         raise NotRebuilt("envelope_invalid") from None
 
@@ -99,11 +100,51 @@ def _records(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) -> 
         raise NotRebuilt("envelope_invalid") from None
 
 
+def _litigation(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) -> dict[str, Any]:
+    """A litigation job's envelope from its ledger row, as the broker resolved it at submit (litigation_verbs
+    ``_submit``): the trigger, the requester, the request's reference, the resolved scope, where it filed (the
+    library matter's id and folder, its number from the firm's authored config, ``extra["library"]``), the report
+    and a reassignment's names as the row keeps them, and the words: a scheduled list's fixed text, or the
+    request's own. A scheduled run whose report the row says came from words SMD authored (the discovery
+    breakdown) is not rebuilt: those words are kept nowhere (``envelope_scheduled_text_unrecorded``)."""
+    import json
+
+    from workspace_broker.litigation_ledger import EnvelopeError, queue_record, validate_envelope
+    from workspace_broker.litigation_intake import requested_report
+    from workspace_broker.litigation_verbs import SCHEDULED_TEXT
+
+    trigger, report = str(rec.get("trigger") or ""), str(rec.get("report") or "status")
+    if trigger == "scheduled":
+        if report != "status":
+            raise NotRebuilt("envelope_scheduled_text_unrecorded")
+        ask = SCHEDULED_TEXT
+    if not extra.get("library"):
+        raise NotRebuilt("envelope_library_unauthored")
+    try:
+        scope = json.loads(str(rec.get("scope_json") or "{}"))
+        req: dict[str, Any] = {
+            "trigger": trigger, "requester": str(rec.get("requester") or ""),
+            "message_ref": str(rec.get("request_ref") or ""), "request_text": ask, "scope": scope,
+            "file_to_matter_id": str(rec.get("file_to_matter_id") or ""),
+            "file_to_matter_number": str(extra["library"]), "folder_name": str(rec.get("folder_name") or ""),
+        }  # fmt: skip
+        if report != "status":
+            req["report"] = report
+        if report == "deadlines":
+            req["workbooks"] = list(requested_report(ask)[1])
+        if report == "reassign":
+            req["reassign"] = json.loads(str(rec.get("reassign_json") or "null"))
+        return queue_record(validate_envelope(req), job)
+    except (EnvelopeError, ValueError, TypeError):
+        raise NotRebuilt("envelope_invalid") from None
+
+
 def lanes() -> dict[str, Lane]:
     """The lanes a replay rebuilds, by name; their ops are the sittings' own (sitting_lanes ``LANE_JOBS``)."""
     from workrunner_adapters import demand_ask, records_sitting
     from workspace_broker.demand_ledger import DemandLedger
     from workspace_broker.drafting_ledger import DraftingLedger
+    from workspace_broker.litigation_ledger import LitigationLedger
     from workspace_broker.records_store import RecordsLedger
 
     from workrunner_adapters.seat_kept import DRAFTING_COLS
@@ -112,13 +153,31 @@ def lanes() -> dict[str, Lane]:
         "drafting": Lane(
             "drafting", "envelope", DraftingLedger.JOBS, DraftingLedger.ID, DRAFTING_COLS, _drafting, words_on_seat=True
         ),
-        "demand": Lane(
-            "demand",
+        demand_ask.LANE.lane: Lane(
+            demand_ask.LANE.lane,
             demand_ask.LANE.envelope_op,
             DemandLedger.JOBS,
             DemandLedger.ID,
             ("matter_id", "matter_number", "file_to_matter_id", "requester", "request_ref", "state"),
             _demand,
+        ),  # fmt: skip
+        "litigation": Lane(
+            "litigation",
+            "litigation_envelope",
+            LitigationLedger.JOBS,
+            "id",
+            (
+                "trigger",
+                "requester",
+                "request_ref",
+                "scope_json",
+                "file_to_matter_id",
+                "folder_name",
+                "report",
+                "reassign_json",
+                "state",
+            ),
+            _litigation,
         ),  # fmt: skip
         "records": Lane(
             "records",
@@ -165,6 +224,8 @@ def revise_block(seat: Any, prior: str, klass: str) -> dict[str, Any]:
 
 #: A records request's plan read (seat_records ``op_records_plan``).
 PLAN_OP = "records_plan"
+#: A litigation job's inputs read (seat_litigation ``op_litigation_inputs``).
+INPUTS_OP = "litigation_inputs"
 
 
 class RebuiltEnvelope:
@@ -198,6 +259,9 @@ class RebuiltEnvelope:
         return getattr(self.inner, name)
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == INPUTS_OP and self.rebuilt == "from_record" and self.lane.name == "litigation" and self.env:
+            # The seat reads a litigation job's inputs from its own envelope copy, wiped once a job is delivered.
+            return self.inner(op, {**args, "dry": True, "envelope": self.env})
         if op == PLAN_OP and self.rebuilt == "from_record" and self.lane.name == "records" and self.env:
             # The seat plans a request from its own copy of the envelope, which a delivered job no longer has
             # (``plan_refused:no_envelope``): a dry plan read is handed the envelope rebuilt here instead.
@@ -273,6 +337,16 @@ class RebuiltEnvelope:
             raise NotRebuilt("request_words_truncated")
         return words
 
+    def _library_number(self) -> str:
+        """The firm's library matter number, from its authored config in this workspace's checkout (the seat's own
+        copy says the same: config_applier writes it from this file); "" when unauthored or unreadable."""
+        from workspace_broker.drafting_intake import operator_library_number
+
+        repo, slug = getattr(self.inner, "repo", None), getattr(self.inner, "slug", None)
+        if repo is None or not slug:
+            return ""
+        return operator_library_number(Path(repo) / "operator" / "customers" / str(slug) / "customer.yaml") or ""
+
     def _index(self, ref: str) -> dict[str, Any]:
         """The seat's request index read by a request's reference, once per reference."""
         if ref not in self.indexed:
@@ -295,10 +369,15 @@ class RebuiltEnvelope:
         rec = record_of(self.inner, self.lane, self.query)
         if not rec.get("ok"):
             raise NotRebuilt("no_record")
-        ask = self.ask or self._seat_words(rec)
+        scheduled = self.lane.name == "litigation" and rec.get("trigger") == "scheduled"
+        ask = self.ask or (
+            "scheduled" if scheduled else self._seat_words(rec)
+        )  # a scheduled list's: fixed, by _litigation
         if not ask.strip():
             raise NotRebuilt("no_request_words")
         extra: dict[str, Any] = {"wants": self.wants}
+        if self.lane.name == "litigation":
+            extra["library"] = self._library_number()
         if self.lane.name == "records":
             extra["subject"] = self._subject(rec)
         prior = str(rec.get("revise_of") or "")
