@@ -271,6 +271,57 @@ def test_frozen_cells_never_change_and_an_answer_speaking_to_one_holds() -> None
     assert not held.settled and "round one settled" in held.gaps[0].why
 
 
+ALPHA = {"id": "alpha", "name_as_printed": "ALPHA HAULING, INC.", "role": None}
+BETA = {"id": "beta", "name_as_printed": "BETA LOGISTICS LLC", "role": None}
+GAMMA = {"id": "gamma", "name_as_printed": "GAMMA ROE", "role": None}
+
+
+def _answered(words: str, parties: list[dict[str, Any]], first: Read, answer: str, then: Read, **kw: Any) -> Any:
+    """Round one, order.json's round trip, and the answer round: the answer's decision."""
+    one = sd.settle([first.read(), first.read()], words, parties, W3, **kw)
+    assert not one.settled and one.open == frozenset((str(p["id"]), st) for p in parties for st in sd.ALL_SETS)
+    frozen, opened = sd.restored(sd.stored(one))
+    assert frozen == {}  # nothing is frozen: every cell is the answer's to change
+    return sd.settle([then.read(), then.read()], (words, answer), parties, W3, frozen, opened)
+
+
+@pytest.mark.parametrize(
+    ("words", "answer", "who"),
+    [
+        ("RFAs to the City.", "I meant Beta Logistics.", ["beta"]),
+        ("Please send RFAs to the county.", "Sorry, Alpha Hauling and Beta.", ["alpha", "beta"]),
+    ],
+)
+def test_a_question_where_no_party_gets_a_set_leaves_every_cell_open_and_a_correcting_answer_settles(
+    words: str, answer: str, who: list[str]
+) -> None:
+    """The reads agree no eligible party gets a set (the request names no defendant): the question is who, so the
+    answer may give any party a set; it must never meet a table frozen with nothing made."""
+    parties = [ALPHA, BETA]
+    quote = words.rstrip(".")
+    first = Read(parties)
+    for p in parties:  # not asked for any eligible party, quoting the words that name the set
+        first.cells[(str(p["id"]), A)]["quotes"] = [quote]
+    then = Read(parties)
+    i = then.ref(answer.rstrip("."), who)
+    for pid in who:
+        then.put(pid, A, "made", "named", quote, i)
+    got = _answered(words, parties, first, answer, then)
+    assert lines(got, parties) == [[pid, A, sd.ANSWER] for pid in who]
+
+
+def test_a_question_on_the_stated_count_leaves_every_cell_open_and_a_correcting_answer_settles() -> None:
+    """The request states two parties, the reads give sets to one: the question is who, every cell open."""
+    words, parties = "Send RFAs to the two trucking defendants, Alpha among them.", [ALPHA, BETA, GAMMA]
+    first = named(parties, "Send RFAs to the two trucking defendants, Alpha among them", ["alpha"], (A,))
+    assert sd.settle([first.read(), first.read()], words, parties, W3).settled  # with no count stated: settled
+    then = named(parties, "Send RFAs to the two trucking defendants, Alpha among them", ["alpha", "beta"], (A,),
+                 ref="Alpha and Beta")  # fmt: skip
+    got = _answered(words, parties, first, "Alpha and Beta.", then, stated=2)
+    assert lines(got, parties) == [["alpha", A, sd.ANSWER], ["beta", A, sd.ANSWER]]
+    assert sd.settle([first.read(), first.read()], words, parties, W3, stated=1).settled  # the count agrees
+
+
 def test_a_v6_job_waiting_on_its_answer_has_every_cell_open() -> None:
     assert sd.restored(None) == ({}, None) and sd.restored({}) == ({}, None)
     words, answer = "Send discovery to Smith.", "John."
