@@ -118,111 +118,148 @@ def test_only_party_and_other_doubts_hold() -> None:
         {"about": "role", "text": "t"}, {"about": "other", "text": "s"}]  # fmt: skip
 
 
-# -- dismissals ----------------------------------------------------------------------------------------------
+# -- dismissals: read A's claim, a blind second read, and what code verifies (two-read design of #4611, section 6) --
 
-DISMISSAL_PAGES = {
-    "d1": ["REQUEST FOR DISMISSAL\nDismissal of LEE PARK only, with prejudice.\nENDORSED FILED Superior Court"],
-    "d2": ["REQUEST FOR DISMISSAL\nDismissal of LEE PARK only, with prejudice.\nSigned by counsel for plaintiff."],
-    "d3": ["ELECTRONICALLY FILED 03/04/2026\nSTIPULATION\nLEE PARK will be dismissed if he signs the release."],
-    "e1": ["Email: Re: Quill\n\nWe have signed the dismissal of Lee Park and will file it next week."],
-    "e2": ["Email: Re: Quill\n\nTo be clear, we will not dismiss Lee Park at this time."],
-}
-
-
-def test_a_dismissal_without_a_filed_mark_is_unknown_never_unfiled() -> None:
-    filed = {"file_id": "d1", "page": 1, "quote": "Dismissal of LEE PARK only", "filed_quote": "ENDORSED FILED"}
-    assert r.dismissal(filed, DISMISSAL_PAGES, "LEE PARK") == r.DISMISSED
-    # The stamp code finds on the page itself counts though the read quoted none.
-    assert r.dismissal({**filed, "filed_quote": None}, DISMISSAL_PAGES, "LEE PARK") == r.DISMISSED
-    unmarked = {"file_id": "d2", "page": 1, "quote": "Dismissal of LEE PARK only", "filed_quote": "Signed by counsel"}
-    assert r.dismissal(unmarked, DISMISSAL_PAGES, "LEE PARK") == r.FILED_UNKNOWN
-    # A filed mark the file does not hold is no mark.
-    assert r.dismissal({**unmarked, "filed_quote": "ENDORSED FILED"}, DISMISSAL_PAGES, "LEE PARK") == r.FILED_UNKNOWN
-    # An email saying signed and will be filed is unfiled: positive evidence.
-    email = {"file_id": "e1", "page": 1, "quote": "signed the dismissal of Lee Park", "filed_quote": "file it"}
-    assert r.dismissal(email, DISMISSAL_PAGES, "LEE PARK", email_ids=["e1"]) == r.UNFILED
-    # A dismissal of another party shows none of this one.
-    assert r.dismissal(filed, DISMISSAL_PAGES, "DANA ROE") is None
-
-
-#: A request for dismissal the court filed, its stamp and the clerk's date only an image: the form's printed
-#: words alone are in the text layer (the clerk's "Dismissal entered as requested on (date):" line blank).
+STAMPS = [
+    "ELECTRONICALLY FILED Superior Court of California, County of Example 10/01/2026 08:00:00 AM",
+    "FILED\nSuperior Court of California\nCounty of Example\nOCT 01 2026",
+    "FILED\nEXAMPLE COUNTY SUPERIOR COURT\n10/01/2026",
+    "ENDORSED FILED\nEXAMPLE COUNTY\nOCT 1 2026\nClerk of the Superior Court",
+    "Dismissal entered as requested on (date): 10/01/2026",
+]
+#: A request for dismissal (the court's form), its printed clerk's line blank unless a test fills it in.
 CIV110 = (
     "REQUEST FOR DISMISSAL\nPLAINTIFF: OMEGA EXAMPLE DEFENDANT: DANA ROE, et al.\n1. TO THE CLERK: Please dismiss "
     "this action as follows: (6) Other (specify): as to defendant LEE PARK only.\n(To be completed by clerk) 5. "
     "Dismissal entered as requested on (date): 6. Dismissal entered on (date): as to only (name):"
 )
 ASKED = "Please dismiss this action as follows: (6) Other (specify): as to defendant LEE PARK only"
+SECOND_REQ = {"quote": "dismiss this action as follows: (6) Other (specify): as to defendant LEE PARK only", "act": r.REQUEST, "signed_quote": None, "filed_quote": None}
+#: The dismissal read A cites and its second read, for a court's order (both quote the signing words).
+ORDER_PAGE = (
+    "FILED Superior Court of California, County of Example 11/05/2026\nORDER ON STIPULATION\nIT IS HEREBY ORDERED "
+    "that defendant LEE PARK is dismissed with prejudice.\nDated: 11/04/2026 /s/ Judge of the Superior Court"
+)
+ORDER_A = {"file_id": "o", "page": 1, "quote": "IT IS HEREBY ORDERED that defendant LEE PARK is dismissed with prejudice.",
+           "filed_quote": "FILED Superior Court of California, County of Example 11/05/2026", "act": r.ORDER,
+           "signed_quote": "Dated: 11/04/2026 /s/ Judge of the Superior Court"}  # fmt: skip
+ORDER_B = {"quote": "defendant LEE PARK is dismissed with prejudice", "act": r.ORDER,
+           "signed_quote": "Dated: 11/04/2026", "filed_quote": None}  # fmt: skip
 
 
-def test_an_image_stamped_request_for_dismissal_is_unknown_and_the_blank_clerk_line_is_no_mark() -> None:
-    pages = {"d": [CIV110]}
-    cite = {"file_id": "d", "page": 1, "quote": ASKED}
-    assert r.dismissal(cite, pages, "LEE PARK") == r.FILED_UNKNOWN
-    blank_line = {**cite, "filed_quote": "Dismissal entered as requested on"}
-    assert r.dismissal(blank_line, pages, "LEE PARK") == r.FILED_UNKNOWN
-    # The clerk's line with its date filled in is a mark; so is a stamp a page read added (a variation).
-    dated = {"d": [CIV110.replace("as requested on (date):", "as requested on (date): 10/02/2026")]}
-    assert r.dismissal(blank_line, dated, "LEE PARK") == r.DISMISSED
-    read = {"d": [CIV110 + "\nENDORSED FILED Superior Court of California 10/02/2026"]}
-    assert r.dismissal(cite, read, "LEE PARK") == r.DISMISSED
+def _req(page: str, **a: object) -> tuple[dict, dict]:
+    return {"file_id": "d", "page": 1, "quote": ASKED, "act": r.REQUEST, **a}, {"d": [page]}
+
+
+@pytest.mark.parametrize("stamp", STAMPS)
+def test_a_request_for_dismissal_with_each_filed_mark_is_dismissed(stamp: str) -> None:
+    """The five forms a court's filed mark takes, each verbatim in the file and in the stamp grammar."""
+    cite, pages = _req(f"{CIV110}\n{stamp}", filed_quote=stamp)
+    assert r.dismissal(cite, pages, "LEE PARK", SECOND_REQ) == r.DISMISSED
+    # The second read may be the one that quotes the mark.
+    cite, pages = _req(f"{CIV110}\n{stamp}")
+    assert r.dismissal(cite, pages, "LEE PARK", {**SECOND_REQ, "filed_quote": stamp}) == r.DISMISSED
+
+
+def test_no_verified_mark_leaves_a_request_unknown_and_the_blank_clerk_line_is_no_mark() -> None:
+    cite, pages = _req(CIV110)
+    assert r.dismissal(cite, pages, "LEE PARK", SECOND_REQ) == r.FILED_UNKNOWN
+    blank = {**cite, "filed_quote": "Dismissal entered as requested on"}
+    assert r.dismissal(blank, pages, "LEE PARK", SECOND_REQ) == r.FILED_UNKNOWN
+    # A mark the file does not hold is no mark.
+    assert r.dismissal({**cite, "filed_quote": "ENDORSED FILED"}, pages, "LEE PARK", SECOND_REQ) == r.FILED_UNKNOWN
+    # A stamp on the page that neither read quotes verifies nothing: code reads no meaning off a page by itself.
+    _, stamped = _req(f"{CIV110}\nENDORSED FILED Superior Court 10/02/2026")
+    assert r.dismissal(cite, stamped, "LEE PARK", SECOND_REQ) == r.FILED_UNKNOWN
     assert "{name}" in r.FILED_UNKNOWN_NOTE and "could not be confirmed" in r.FILED_UNKNOWN_NOTE
     assert r.NOTES[r.FILED_UNKNOWN] == r.FILED_UNKNOWN_NOTE and r.NOTES[r.UNFILED] == r.UNFILED_NOTE
 
 
-def test_a_filed_mark_or_a_court_order_dismisses_whatever_the_wording() -> None:
-    order_page = ("ORDER\nAfter hearing on defendant's motion, the Court ORDERS that the action against LEE PARK is "
-                  "dismissed with prejudice.")  # fmt: skip
-    quote = "After hearing on defendant's motion, the Court ORDERS that the action against LEE PARK is dismissed"
-    assert r.dismissal({"file_id": "o", "page": 1, "quote": quote}, {"o": [order_page]}, "LEE PARK") == r.DISMISSED
-    shall = ("FILED Superior Court of California, County of Example 11/05/2026. STIPULATION AND ORDER. IT IS HEREBY "
-             "ORDERED that defendant LEE PARK shall be dismissed from this action with prejudice. Each party shall "
-             "bear its own costs.")  # fmt: skip
-    cite = {"file_id": "f", "page": 1, "filed_quote": "FILED Superior Court of California, County of Example",
-            "quote": "IT IS HEREBY ORDERED that defendant LEE PARK shall be dismissed from this action with prejudice."}  # fmt: skip
-    assert r.dismissal(cite, {"f": [shall]}, "LEE PARK") == r.DISMISSED
-    after = "FILED Superior Court 11/05/2026. REQUEST FOR DISMISSAL. Plaintiff dismisses defendant LEE PARK with prejudice after settlement."
-    cite2 = {"file_id": "f", "page": 1, "quote": "Plaintiff dismisses defendant LEE PARK with prejudice after settlement.",
-             "filed_quote": "FILED Superior Court"}  # fmt: skip
-    assert r.dismissal(cite2, {"f": [after]}, "LEE PARK") == r.DISMISSED
-    # A filed stipulation's promise is a dismissal made too: the filed mark comes first.
-    cond = {
-        "file_id": "d3",
-        "page": 1,
-        "quote": "LEE PARK will be dismissed if he signs",
-        "filed_quote": "ELECTRONICALLY FILED",
-    }
-    assert r.dismissal(cond, DISMISSAL_PAGES, "LEE PARK") == r.DISMISSED
-    # With no filed mark, a conditional dismissal is unfiled: positive evidence of an act yet to come.
-    draft = {"x": ["STIPULATION (unsigned draft)\nLEE PARK will be dismissed once the release is signed."]}
-    cite3 = {"file_id": "x", "page": 1, "quote": "LEE PARK will be dismissed once the release is signed"}
-    assert r.dismissal(cite3, draft, "LEE PARK") == r.UNFILED
+def test_a_court_order_is_dismissed_only_signed_by_both_reads_and_filed() -> None:
+    pages = {"o": [ORDER_PAGE]}
+    assert r.dismissal(ORDER_A, pages, "LEE PARK", ORDER_B) == r.DISMISSED
+    # A stamp alone on an order is not enough: one read gives no signing words, or gives words not printed there.
+    assert r.dismissal(ORDER_A, pages, "LEE PARK", {**ORDER_B, "signed_quote": None}) == r.FILED_UNKNOWN
+    assert r.dismissal({**ORDER_A, "signed_quote": "Signed 11/04/2026"}, pages, "LEE PARK", ORDER_B) == r.FILED_UNKNOWN
+    # Signed, with no filed mark verified.
+    assert r.dismissal({**ORDER_A, "filed_quote": None}, pages, "LEE PARK", ORDER_B) == r.FILED_UNKNOWN
 
 
-def test_an_email_is_read_for_what_it_says_was_filed() -> None:
-    pages = {
-        "a": ["Email: Re: Quill\n\nAttached is the conformed dismissal of Lee Park, filed today."],
-        "b": ["Email: Re: Quill\n\nThe dismissal of Lee Park has not been filed yet; we expect to do so Monday."],
-        "c": ["Email: Re: Quill\n\nHere is the dismissal of Lee Park for your records."],
-        "d": ["Email: Re: Quill\n\nThe request for dismissal of LEE PARK was filed on 11/02/2026."],
-    }
-    emails = list(pages)
-    assert (
-        r.dismissal({"file_id": "a", "page": 1, "quote": "conformed dismissal of Lee Park"}, pages, "LEE PARK", emails)
-        == r.DISMISSED
-    )
-    assert (
-        r.dismissal({"file_id": "b", "page": 1, "quote": "The dismissal of Lee Park"}, pages, "LEE PARK", emails)
-        == r.UNFILED
-    )
-    assert (
-        r.dismissal({"file_id": "c", "page": 1, "quote": "the dismissal of Lee Park"}, pages, "LEE PARK", emails)
-        == r.FILED_UNKNOWN
-    )
-    assert (
-        r.dismissal({"file_id": "d", "page": 1, "quote": "dismissal of LEE PARK"}, pages, "LEE PARK", emails)
-        == r.DISMISSED
-    )
+#: An unsigned stipulation with its [PROPOSED] ORDER: no judge's signature, no filed mark.
+PROPOSED = (
+    "STIPULATION FOR DISMISSAL OF DEFENDANT LEE PARK; [PROPOSED] ORDER. The parties stipulate as follows. "
+    "[PROPOSED] ORDER. Pursuant to the stipulation, IT IS HEREBY ORDERED that defendant LEE PARK is dismissed "
+    "with prejudice. Dated: ____________ ______________________ Judge of the Superior Court"
+)
+
+
+def test_an_unsigned_proposed_order_dismisses_nobody_and_the_same_order_signed_and_filed_does() -> None:
+    """Addendum B1 (reviewer's p_proposed.py). The honest second read finds no act done: the claim is dropped.
+    A second read that wrongly calls it a signed order quotes only the blank line, which is no signature: never
+    dismissed. FALSIFIER: accept a blank "Dated: ____" as signing words and the wrong read dismisses him."""
+    pages = {"p": [PROPOSED]}
+    cite = {"file_id": "p", "page": 1, "act": r.ORDER, "quote": "IT IS HEREBY ORDERED that defendant LEE PARK is dismissed",
+            "signed_quote": "Dated: ____________ ______________________ Judge of the Superior Court"}  # fmt: skip
+    honest = {"quote": None, "act": r.NO_ACT, "signed_quote": None, "filed_quote": None}
+    assert r.dismissal(cite, pages, "LEE PARK", honest) is None
+    wrong = {"quote": "defendant LEE PARK is dismissed with prejudice", "act": r.ORDER,
+             "signed_quote": "Dated: ____________", "filed_quote": "[PROPOSED] ORDER"}  # fmt: skip
+    assert r.dismissal(cite, pages, "LEE PARK", wrong) == r.FILED_UNKNOWN
+    signed = PROPOSED.replace("[PROPOSED] ORDER. Pursuant", "ORDER. Pursuant").replace(
+        "Dated: ____________ ______________________", "Dated: 11/04/2026 /s/"
+    ) + " ENDORSED FILED Superior Court of California 11/05/2026"
+    both = {"quote": "defendant LEE PARK is dismissed with prejudice", "act": r.ORDER, "signed_quote": "Dated: 11/04/2026",
+            "filed_quote": "ENDORSED FILED Superior Court of California 11/05/2026"}  # fmt: skip
+    a = {**cite, "signed_quote": "Dated: 11/04/2026 /s/"}
+    assert r.dismissal(a, {"p": [signed]}, "LEE PARK", both) == r.DISMISSED
+
+
+@pytest.mark.parametrize(
+    ("page", "quote", "emails"),
+    [
+        ("FILED Superior Court 10/01/2026\nORDER\nIT IS ORDERED that defendant LEE PARK's motion to dismiss is DENIED.",
+         "IT IS ORDERED that defendant LEE PARK's motion to dismiss is DENIED.", ()),
+        ("FILED Superior Court 10/01/2026\nORDER\nThe Court DENIES defendant LEE PARK's motion to dismiss.",
+         "The Court DENIES defendant LEE PARK's motion to dismiss.", ()),
+        ("Dear counsel, plaintiff refuses to dismiss LEE PARK at this time.",
+         "plaintiff refuses to dismiss LEE PARK at this time.", ("o",)),
+        ("Email: Re: Quill\n\nTo be clear, we will not dismiss Lee Park at this time.", "we will not dismiss Lee Park", ("o",)),
+    ],
+)  # fmt: skip
+def test_words_that_dismiss_nobody_are_dropped_by_the_second_read(page: str, quote: str, emails: tuple) -> None:
+    """A denied motion, a refusal, a negation: the second read, asked which sentence dismisses the party as an act
+    done, quotes none, and the claim is dropped (the party planned, no note). Code reads no negation itself."""
+    cite = {"file_id": "o", "page": 1, "quote": quote, "act": r.ORDER, "filed_quote": "FILED Superior Court 10/01/2026"}
+    for none in ({"quote": None, "act": r.NO_ACT}, {"quote": "", "act": r.ORDER}, {"act": r.NO_ACT}):
+        assert r.dismissal(cite, {"o": [page]}, "LEE PARK", none, emails) is None
+
+
+def test_two_reads_on_different_words_or_acts_do_not_agree_and_no_second_read_confirms_nothing() -> None:
+    page = ("REQUEST FOR DISMISSAL\nPlaintiff dismisses defendant LEE PARK with prejudice. Earlier, the motion to dismiss "
+            "LEE PARK was continued.\nENDORSED FILED Superior Court 10/02/2026")  # fmt: skip
+    cite = {"file_id": "f", "page": 1, "quote": "the motion to dismiss LEE PARK was continued", "act": r.REQUEST,
+            "filed_quote": "ENDORSED FILED Superior Court 10/02/2026"}  # fmt: skip
+    other = {"quote": "Plaintiff dismisses defendant LEE PARK with prejudice.", "act": r.REQUEST}
+    assert r.dismissal(cite, {"f": [page]}, "LEE PARK", other) == r.FILED_UNKNOWN  # two sentences
+    same = {**cite, "quote": "Plaintiff dismisses defendant LEE PARK with prejudice."}
+    assert r.dismissal(same, {"f": [page]}, "LEE PARK", other) == r.DISMISSED
+    assert r.dismissal(same, {"f": [page]}, "LEE PARK", {**other, "act": r.ORDER}) == r.FILED_UNKNOWN  # two acts
+    assert r.dismissal(same, {"f": [page]}, "LEE PARK", None) == r.FILED_UNKNOWN  # no second read
+    # A second quote not printed on the cited page or the next is a read that erred.
+    assert r.dismissal(same, {"f": [page]}, "LEE PARK", {**other, "quote": "LEE PARK is dismissed"}) == r.FILED_UNKNOWN
+    # A dismissal of another party shows none of this one.
+    assert r.dismissal(same, {"f": [page]}, "DANA ROE", other) is None
+
+
+def test_an_email_is_never_a_court_mark_and_says_unfiled_only_through_read_a() -> None:
+    page = "Email: Re: Quill\n\nWe have signed the request for dismissal of Lee Park and will file it next week."
+    cite = {"file_id": "e", "page": 1, "quote": "the request for dismissal of Lee Park", "act": r.REQUEST,
+            "effect": r.SAID_NOT_FILED}  # fmt: skip
+    second = {"quote": "signed the request for dismissal of Lee Park", "act": r.REQUEST}
+    assert r.dismissal(cite, {"e": [page]}, "LEE PARK", second, ["e"]) == r.UNFILED
+    filed = "Email: Re: Quill\n\nThe request for dismissal of Lee Park was ELECTRONICALLY FILED 11/02/2026."
+    said = {**cite, "effect": "dismisses", "filed_quote": "ELECTRONICALLY FILED 11/02/2026"}
+    assert r.dismissal(said, {"e": [filed]}, "LEE PARK", second | {"quote": "dismissal of Lee Park"}, ["e"]) == r.FILED_UNKNOWN
 
 
 def test_unfiled_leaves_out_on_a_general_ask_and_plans_on_a_named_one() -> None:
@@ -234,11 +271,11 @@ def test_unfiled_leaves_out_on_a_general_ask_and_plans_on_a_named_one() -> None:
     assert "{name}" in r.UNFILED_NOTE
 
 
-def test_a_negated_dismissal_dismisses_nobody() -> None:
-    cite = {"file_id": "e2", "page": 1, "quote": "we will not dismiss Lee Park"}
-    assert r.dismissal(cite, DISMISSAL_PAGES, "LEE PARK", email_ids=["e2"]) is None
-    assert r.negated("No dismissal of PARK has been filed.")
-    assert not r.negated("Plaintiff dismisses PARK, not ROE.")
+def test_no_negation_or_promise_reader_is_left_in_the_rules() -> None:
+    """Design section 6: meaning is the reads'. FALSIFIER: bring back a negator or a promise reader."""
+    for gone in ("negated", "conditional", "ordered", "_NEGATOR", "_YET", "_IF", "_ORDERED", "_SAYS_FILED",
+                 "_SAYS_UNFILED", "_CLAUSE", "_PART", "_account", "_says_unfiled_beside"):  # fmt: skip
+        assert not hasattr(r, gone), gone
 
 
 # -- a caption across one page break -------------------------------------------------------------------------
@@ -281,10 +318,11 @@ def test_every_rule_decides_the_same_with_every_party_renamed() -> None:
         before = r.roles(d, PAGES, NAMES)
         after = r.roles(_renamed(d), _renamed(PAGES), names)  # type: ignore[arg-type]
         assert [k["value"] for k in before[0]] == [k["value"] for k in after[0]]
-    for fid, name in (("d1", "LEE PARK"), ("e1", "LEE PARK"), ("e2", "LEE PARK")):
-        cite = {"file_id": fid, "page": 1, "quote": DISMISSAL_PAGES[fid][0].split("\n")[-1].split(", ")[-1][:40]}
-        got = r.dismissal(cite, DISMISSAL_PAGES, name, ["e1", "e2"])
-        assert got == r.dismissal(_renamed(cite), _renamed(DISMISSAL_PAGES), str(_renamed(name)), ["e1", "e2"])  # type: ignore[arg-type]
+    pages = {"o": [ORDER_PAGE]}
+    for a, second in ((ORDER_A, ORDER_B), (ORDER_A, None), ({**ORDER_A, "signed_quote": None}, ORDER_B)):
+        got = r.dismissal(a, pages, "LEE PARK", second)
+        again = r.dismissal(_renamed(a), _renamed(pages), str(_renamed("LEE PARK")), _renamed(second))  # type: ignore[arg-type]
+        assert got == again
 
 
 def test_the_rules_hold_no_proper_name() -> None:
