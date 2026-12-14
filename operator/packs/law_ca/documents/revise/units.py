@@ -455,33 +455,48 @@ def _anchors(olds: Sequence[str], news: Sequence[str]) -> tuple[list[tuple[int, 
 
 
 def _gap(
-    go: list[int], gn: list[int], after: int, news: Sequence[str], removable: set[int]
+    go: list[int], gn: list[int], after: int, news: Sequence[str], removable: set[int], props: Sequence[str] | None
 ) -> list[tuple[str, int, str]]:
     """Between two unchanged paragraphs: as many lines as paragraphs, each the one in its place; fewer lines,
     the paragraphs that may go (``removable``) exactly as many as went; more lines, added after the paragraph
-    before them, or after the one paragraph there. Anything else is no structure: Unplanned."""
+    before them, or after the one paragraph there.
+
+    Every paragraph of the run changed and none tells which line is its own: when the run's paragraphs carry
+    byte-identical properties (``props``), which place a line takes changes nothing a reader sees, so fewer
+    lines keep the first places and remove the rest (each of which may go), and more lines take every place and
+    are added after the last (2026-12-14: a discovery shorten merging two objection paragraphs into one line,
+    the day's most common revision). Paragraphs that differ in properties, anything else: Unplanned."""
     if len(gn) == len(go):
         return [("edit", i, news[j]) for i, j in zip(go, gn)]
+    alike = props is not None and len({props[i] for i in go}) == 1
     if len(gn) < len(go):
         can = [i for i in go if i in removable]
-        if len(can) != len(go) - len(gn):
-            raise Unplanned("which paragraph a taken-out line was cannot be told")
-        return [("edit", i, news[j]) for i, j in zip([i for i in go if i not in can], gn)]
+        if len(can) == len(go) - len(gn):
+            return [("edit", i, news[j]) for i, j in zip([i for i in go if i not in can], gn)]
+        if alike and gn and set(go[len(gn) :]) <= removable:
+            return [("edit", i, news[j]) for i, j in zip(go, gn)]
+        raise Unplanned("which paragraph a taken-out line was cannot be told")
     if not go:
         return [("add", after, news[j]) for j in gn]
-    if len(go) == 1:
-        return [("edit", go[0], news[gn[0]]), *[("add", go[0], news[j]) for j in gn[1:]]]
+    if len(go) == 1 or alike:
+        edits = [("edit", i, news[j]) for i, j in zip(go, gn)]
+        return [*edits, *[("add", go[-1], news[j]) for j in gn[len(go) :]]]
     raise Unplanned("which paragraph an added line follows cannot be told")
 
 
 def plan_lines(
-    olds: Sequence[str], news: Sequence[str], keep: frozenset[int] = frozenset(), removable: set[int] | None = None
+    olds: Sequence[str],
+    news: Sequence[str],
+    keep: frozenset[int] = frozenset(),
+    removable: set[int] | None = None,
+    props: Sequence[str] | None = None,
 ) -> Plan:
     """Where each new line of a part goes, by structure, never by how alike two lines read (review of #4647:
     a guess by likeness deleted the wrong paragraph and its proof agreed). Paragraphs whose words did not change
     anchor the plan (they must be found in one way only); between two anchors, lines go by place (``_gap``).
     ``keep``: paragraphs that open with a label, never removed; ``removable``: those that may be removed (a
-    located change: those whose every word is located; None: any). Raises Unplanned."""
+    located change: those whose every word is located; None: any); ``props``: each paragraph's properties as
+    its file holds them (``_gap``: a run of alike paragraphs). Raises Unplanned."""
     anchors, ways = _anchors(olds, news)
     if ways > 1:
         raise Unplanned("the same words stand in more than one paragraph, so which is which cannot be told")
@@ -490,7 +505,7 @@ def plan_lines(
     out: list[tuple[str, int, str]] = []
     prev_o = prev_n = -1
     for ai, aj in [*anchors, (len(olds), len(news))]:
-        out += _gap(list(range(prev_o + 1, ai)), list(range(prev_n + 1, aj)), prev_o, news, may_go)
+        out += _gap(list(range(prev_o + 1, ai)), list(range(prev_n + 1, aj)), prev_o, news, may_go, props)
         if ai < len(olds):
             out.append(("keep", ai, olds[ai]))
         prev_o, prev_n = ai, aj

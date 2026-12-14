@@ -369,3 +369,22 @@ def test_a_plan_structure_cannot_tell_is_never_guessed(olds: list[str], news: li
 
     with pytest.raises(units.Unplanned):
         units.plan_lines(olds, news, removable=removable)
+
+
+@__import__("pytest").mark.parametrize(
+    "news,props,want",
+    [
+        (["m"], ["P", "P"], (("edit", 0, "m"),)),  # merged into the first place, the alike second goes
+        (["p", "q", "r"], ["P", "P"], (("edit", 0, "p"), ("edit", 1, "q"), ("add", 1, "r"))),
+        (["m"], ["P", "Q"], None),  # unlike properties: which one the line keeps would show
+        (["p", "q", "r"], ["P", "Q"], None),
+    ],
+)
+def test_a_run_of_alike_paragraphs_with_no_anchor_goes_by_place(news: list[str], props: list[str], want: Any) -> None:
+    import pytest
+
+    if want is None:
+        with pytest.raises(units.Unplanned):
+            units.plan_lines(["x", "y"], news, props=props)
+    else:
+        assert units.plan_lines(["x", "y"], news, props=props) == want

@@ -122,8 +122,9 @@ def part_texts(doc: Units, change: Change) -> tuple[list[str], frozenset[int]]:
 def plan_of(doc: Units, change: Change, removable: set[int] | None = None) -> units_mod.Plan:
     """Where each line of a change's text goes (units.plan_lines); ApplyError when structure cannot tell."""
     texts, keep = part_texts(doc, change)
+    props = [first(doc.xml[p.span.start : p.span.end], "w:pPr") for p in targets(doc, change)]
     try:
-        return units_mod.plan_lines(texts, lines_of(change.text), keep, removable)
+        return units_mod.plan_lines(texts, lines_of(change.text), keep, removable, props)
     except units_mod.Unplanned as exc:
         raise ApplyError("paragraphs_unclear", str(exc)) from exc
 

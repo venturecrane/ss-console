@@ -80,7 +80,8 @@ def docx(body: str) -> bytes:
 ANSWERS = {1: "Yes.", 2: "Responding Party saw the light turn red.", 3: "No.", 4: "Yes.", 5: "Dr. Lee at Mesa Clinic."}
 
 
-def _item(n: int) -> str:
+def _item(n: int, more: tuple[tuple[str, str], ...] = ()) -> str:
+    """One item; ``more``: further objection paragraphs after its first, each (words, paragraph properties)."""
     request = para(run(f"State whether fact number {n} is true."))
     label = para(run(f"SPECIAL INTERROGATORY NO. {n}:", BOLD), p_pr=LABEL_PPR, pid=f"0000{n}0A0")
     if n == 3:  # the response's words in the heading's own paragraph, a run of their own
@@ -89,6 +90,7 @@ def _item(n: int) -> str:
         )
     response = para(run(f"RESPONSE TO SPECIAL INTERROGATORY NO. {n}:", BOLD), p_pr=LABEL_PPR)
     objection = para(run("Responding Party objects to this interrogatory as vague and overbroad."))
+    objection += "".join(para(run(words), p_pr=p_pr) for words, p_pr in more)
     answer = para(
         run("Without waiving said objections, Responding Party responds as follows: "),
         run(ANSWERS[n], HIGHLIGHT if n in (1, 4) else PLAIN),
@@ -96,7 +98,12 @@ def _item(n: int) -> str:
     return label + request + response + objection + answer
 
 
-def responses() -> bytes:
+#: A further objection paragraph, in the first one's own properties (a firm's multi-paragraph objections).
+PRIVACY = "Responding Party further objects on the ground that the interrogatory seeks private information."
+
+
+def responses(more: dict[int, tuple[tuple[str, str], ...]] | None = None) -> bytes:
+    """Responses to five interrogatories; ``more``: item number -> its further objection paragraphs."""
     caption = table(
         [
             cell(para(run("JOHN DOE,"), p_pr="<w:pPr/>"), para(run("Plaintiff,"), p_pr="<w:pPr/>")),
@@ -112,7 +119,7 @@ def responses() -> bytes:
         )
         + para(run("Plaintiff responds to the interrogatories as follows."))
     )
-    items = "".join(_item(n) for n in range(1, 6))
+    items = "".join(_item(n, (more or {}).get(n, ())) for n in range(1, 6))
     sign = table(
         [cell(para(run("By: /s/ Jane Roe"), p_pr="<w:pPr/>"), para(run("Attorney for Plaintiff"), p_pr="<w:pPr/>"))]
     )
