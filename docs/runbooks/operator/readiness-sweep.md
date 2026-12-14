@@ -79,7 +79,7 @@ snapshot's folder time is set each time a replay is served from it); only a fold
 snapshot (named by a key and holding the manifest the builder wrote for that key) is ever deleted, every
 other entry is skipped and counted `skipped_not_snapshot`, and a snapshot of any request this run may replay
 is never evicted. `--out` and `--snapshots-dir` are refused (exit 2, `READINESS refused <code>`) when either
-is `/`, the home folder or above it, or is or holds `~/workrunner`, `~/work`, `~/archive`, `~/cases`,
+is `/`, the home folder or above it, or is, holds or sits inside `~/workrunner`, `~/work`, `~/archive`, `~/cases`,
 `~/inbox`, `~/outbox`, `~/.venvs` or the live jobs venv, or when one holds the other. One sweep at a time
 holds the snapshots root (`.sweep.lock`); a second exits 4 with `READINESS busy`. Each run ends with `READINESS disk bytes_written=<n> free_bytes=<n> floor_bytes=<n>`
 and the same in the report's `disk`; each replay row carries its own `bytes_written`.

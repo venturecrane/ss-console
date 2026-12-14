@@ -186,8 +186,8 @@ def _within(a: Path, b: Path) -> bool:
 
 def unsafe_root(root: Path, repo: Path) -> str:
     """Why ``root`` may not be a sweep's ``--out`` or ``--snapshots-dir`` (a code), or "": never ``/``, the home
-    folder or above it, nor any folder that is or holds the firm's live work (``LIVE`` under the home folder, and
-    the live jobs venv in the checkout)."""
+    folder or above it, nor any folder that is, holds or sits inside the firm's live work (``LIVE`` under the home
+    folder, and the live jobs venv in the checkout)."""
     home = Path.home().resolve()
     r = root.expanduser().resolve()
     if r == Path(r.anchor) or _within(home, r):
@@ -196,6 +196,8 @@ def unsafe_root(root: Path, repo: Path) -> str:
     for folder in live:
         if _within(folder, r):
             return f"root_holds_live_folder:{folder.name}"
+        if _within(r, folder):  # under a live folder (~/work/<firm>/...): its eviction or scratch would be there
+            return f"root_inside_live_folder:{folder.name}"
     return ""
 
 

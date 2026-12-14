@@ -251,6 +251,9 @@ def test_a_home_folder_given_as_the_snapshots_root_loses_nothing(
         ("{home}", "{tmp}/snaps", "root_is_home_or_above"),
         ("{tmp}/out", "{home}/workrunner", "root_holds_live_folder:workrunner"),
         ("{home}/cases", "{tmp}/snaps", "root_holds_live_folder:cases"),
+        ("{tmp}/out", "{home}/work/fake-firm/snaps", "root_inside_live_folder:work"),
+        ("{home}/workrunner/01JLIVEJOB/out", "{tmp}/snaps", "root_inside_live_folder:workrunner"),
+        ("{tmp}/out", "{home}/.venvs/tools/x", "root_inside_live_folder:.venvs"),
         ("{tmp}/repo/operator/runners/jobs", "{tmp}/snaps", "root_holds_live_folder:.venv"),  # the live jobs venv
         ("{tmp}/snaps/out", "{tmp}/snaps", "snapshots_root_holds_out"),
         ("{tmp}/out", "{tmp}/out/snaps", "out_holds_snapshots_root"),
@@ -269,6 +272,41 @@ def test_a_root_on_the_firms_live_work_is_refused_at_config(
     assert ended.value.code == disk.EXIT_REFUSED == 2
     assert code in capsys.readouterr().out
     assert seats == [] and sorted(str(p.relative_to(home)) for p in home.rglob("*")) == before
+
+
+def _planted(root: Path) -> Path:
+    """A snapshots root holding a live-looking job home (a fake ``workrunner``) with a planted manifest that
+    names its own folder, the oldest entry there."""
+    live = root / "workrunner"
+    (live / "01JLIVEJOB" / "inputs").mkdir(parents=True)
+    (live / "01JLIVEJOB" / "inputs" / "kept.pdf").write_bytes(b"x" * 4000)
+    (live / disk.SNAPSHOT_MANIFEST).write_text(json.dumps({"format": 2, "key": "workrunner"}))
+    os.utime(live, (1.0, 1.0))
+    return live
+
+
+def test_a_live_looking_folder_with_a_planted_manifest_is_never_deleted(tmp_path: Path) -> None:
+    root = tmp_path / "snaps"
+    live = _planted(root)
+    real = _snap(root, _key("real"), 100, 10)
+    got = disk.evict(root, 0, in_use=set())
+    assert (live / "01JLIVEJOB" / "inputs" / "kept.pdf").exists() and not real.exists()
+    assert got["skipped_not_snapshot"] == 1 and got["evicted"] == 1
+
+
+def test_the_same_folder_inside_a_fake_work_folder_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    home = _fake_home(tmp_path, monkeypatch)
+    root = home / "work" / "fake-firm" / "snaps"
+    live = _planted(root)
+    seats: list[Any] = []
+    with pytest.raises(SystemExit) as ended:
+        readiness_sweep.main(["--firm", "no-such-firm", "--out", str(tmp_path / "out"), "--repo", str(tmp_path / "repo"),
+                              "--snapshots-dir", str(root)], seat_of=lambda *a: seats.append(a))  # fmt: skip
+    assert ended.value.code == disk.EXIT_REFUSED
+    assert "root_inside_live_folder:work" in capsys.readouterr().out
+    assert seats == [] and (live / "01JLIVEJOB" / "inputs" / "kept.pdf").exists()
 
 
 def test_a_second_concurrent_sweep_exits_busy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any) -> None:
