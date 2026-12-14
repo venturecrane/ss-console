@@ -131,3 +131,17 @@ class _FactsSeat:
 
     def matter_facts(self, matter_id: str) -> dict:
         return {"client_name": "Alpha Example", "client_emails": [ADMIN], "errors": []}
+
+
+def test_a_dry_read_of_an_ended_demand_reads_its_inputs_and_a_plain_read_refuses(seat, tmp_path) -> None:
+    """A past demand replayed at $0 (the readiness sweep's dry sitting) is no waiting one: ``dry`` reads its
+    inputs whatever its state, read only; a plain read refuses it, as the take's own reads do."""
+    broker, _client, lane, _db, _queue = seat
+    jid = _waiting(seat)
+    lane.inputs_dir = str(make_inputs(tmp_path / "firm-inputs"))
+    _record(seat, jid, "failed", {"cents": 0, "reason": "stage_unfinished: compose"})
+    with pytest.raises(Refused, match="only a waiting demand"):
+        wj.inputs(lane, jid, seat_factory=lambda: _FactsSeat())
+    got = wj.inputs(lane, jid, seat_factory=lambda: _FactsSeat(), dry=True)
+    assert got["ok"] and got["facts"]["client_name"] == "Alpha Example"
+    assert broker.demand.ledger.read(jid)["state"] == "failed"  # read only

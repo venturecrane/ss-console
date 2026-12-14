@@ -400,6 +400,12 @@ restart, never by a release.
   round answered from the job's saved answers in `~/workrunner/<job_id>` (or `--answers-from <job home>`),
   else with an empty reply the step's own checks judge. `--worker subscription` and `--worker walled` are
   refused on a workspace whose agent runs on the firm's metered key.
+- **Filing a dry run for real** (`--finish-from <dry out>`) is only for a job that was waiting when its dry run
+  read it. Every dry manifest records `waiting_at_dry`, which is false when the envelope came from a job dir's
+  copy (a job the seat already claimed), and finish-from refuses such a manifest (`finish_not_waiting_at_dry`)
+  and any readiness replay's (`finish_replay_manifest`). A real envelope read is the queue's alone; a job the
+  workspace itself took goes on from its dir's copy only when the lane's take answers that the workspace holds
+  it, and one the seat's daemon claimed ends `envelope_not_queued` with nothing filed.
 
 ## The firm's answer to a job's question
 
