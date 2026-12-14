@@ -14,7 +14,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
 
 from workrunner_adapters import sets_rehearsal
 from workrunner_adapters.sets_rehearsal import ReplayWorker
@@ -22,12 +21,6 @@ from workrunner_adapters.sets_rehearsal import ReplayWorker
 A, B = "opus", "sonnet"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="2026-12-13 recordings: wrong 1 (A16, both answer reads fail and settle still settles), needless "
-    "questions 10 of 59 (check c on an excluding role word; 'everything but' in the brief; reads that differ on "
-    "unsure). Held for the decision and the brief, not the scorer: remove this mark when the counts meet the pins.",
-)
 def test_recorded_reads_on_the_reviewers_phrasings() -> None:
     got = sets_rehearsal.score_sets(sets_rehearsal.READS, A, B)
     assert got["missing"] == 0 and got["requests"] == 59 and got["answers"] == 16, got

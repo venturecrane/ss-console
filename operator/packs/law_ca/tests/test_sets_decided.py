@@ -305,6 +305,7 @@ MAY_READ = {
     "packs.law_ca.documents.propounded": "the counts, and _legacy_sets for a job with no order",
     "packs.law_ca.documents.forms_step": "library (a mention, never a decision) and revise_stop (no order)",
     "packs.law_ca.documents.revise.named": "a revision's targets (no order)",
+    "packs.law_ca.documents.reply_read": "the reply step's two reads, each quote and set name checked as here",
 }
 
 
