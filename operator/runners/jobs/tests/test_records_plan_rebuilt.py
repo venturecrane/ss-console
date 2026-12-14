@@ -8,6 +8,7 @@ which it wipes once a job is delivered. Made-up matters, files and words only (`
 
 from __future__ import annotations
 
+import io
 import json
 
 import pytest
@@ -54,8 +55,19 @@ def test_a_handed_envelope_is_never_read_outside_a_dry_read(tmp_path, monkeypatc
     seat, job, env = _delivered(tmp_path, monkeypatch)
     code, out = _plan(seat, job, capsys, dry=False, envelope=env)
     assert code == REFUSED and out["code"] in ("not_waiting", "no_envelope")
-    path = tmp_path / "env.json"
-    path.write_text(json.dumps(env))
     monkeypatch.setattr(pbw.workspace_plan.workspace_take, "daemon_env", lambda _b: None)
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(env)))
     with pytest.raises(SystemExit):
-        pbw.main([job, "--by", "workrunner", "--envelope", str(path)])  # --envelope without --dry: refused
+        pbw.main([job, "--by", "workrunner", "--envelope-stdin"])  # without --dry: refused
+
+
+def test_the_command_reads_the_envelope_from_stdin_and_writes_no_file(tmp_path, monkeypatch, capsys):
+    seat, job, env = _delivered(tmp_path, monkeypatch)
+    monkeypatch.setattr(pbw, "build", lambda: seat.lane)
+    monkeypatch.setattr(pbw.workspace_plan.workspace_take, "daemon_env", lambda _b: None)
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(env)))
+    before = sorted(p for p in tmp_path.rglob("*") if p.is_file())
+    assert pbw.main([job, "--by", "workrunner", "--dry", "--envelope-stdin"]) == DONE
+    plan = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert plan["matter"]["number"] == NUMBER
+    assert sorted(p for p in tmp_path.rglob("*") if p.is_file()) == before  # nothing written

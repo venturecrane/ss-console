@@ -92,14 +92,11 @@ class RecordsOps(TakeOps):
 
     def op_records_plan(self, job: str, dry: bool = False, envelope: dict[str, Any] | None = None) -> dict[str, Any]:
         """The plan (``dry``: any job of the lane, read only: a past request replayed; with ``envelope``, the one a
-        replay rebuilt for a job the seat no longer keeps, placed on the seat for that one read)."""
+        replay rebuilt for a job the seat no longer keeps, handed to that one read on its stdin: the request's
+        words are never written to the seat's disk)."""
         argv = [*plan_argv(self.layout, job), *(["--dry"] if dry else [])]
         if dry and envelope is not None:
-            path = f"/tmp/workrunner-records-envelope-{job}.json"
-            with self._placed(path, json.dumps(envelope).encode()) as placed:  # type: ignore[attr-defined]
-                if not placed:
-                    return {"ok": False, "error": "envelope_not_placed"}
-                done = self._root([*argv, "--envelope", path])  # type: ignore[attr-defined]
+            done = self._root([*argv, "--envelope-stdin"], stdin=json.dumps(envelope).encode())  # type: ignore[attr-defined]
         else:
             done = self._root(argv)  # type: ignore[attr-defined]
         if dry and (unknown := dry_unknown(done)) is not None:

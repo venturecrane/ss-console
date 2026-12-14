@@ -59,6 +59,14 @@ def quick_pick(requests: list[Saved], kind: str, registry: Any = None) -> list[S
     return sorted(ranked, key=lambda s: s.source != FIRST)  # stable: that ranking holds within each
 
 
+def _result(tried: list[tuple[Any, ...]]) -> tuple[Any, ...]:
+    """The kind's result among the replays tried, each ``(rank, ..., outcome)``: the first that ended on a real stop
+    of the job's own (a stop or crash: a fallback wall or an input failure is never one), else the best ranked. A
+    pass is the kind's only when no tried candidate ended on a real stop (review of #4623)."""
+    real = [t for t in tried if str(t[-1].get("outcome") or "") in ("stopped", "crashed")]
+    return real[0] if real else min(tried, key=lambda t: t[0])
+
+
 def _rank(got: dict[str, Any]) -> int:
     """How far a replay got, best first: a pass, a run that reached its end on answers not all exact, the job's own
     stop or crash, a fallback wall, its inputs."""
@@ -89,7 +97,7 @@ def quick_kind(kind: str, head: dict[str, Any], picks: list[Saved], p: sweep.Pre
     tried: list[dict[str, Any]] = []
     skipped: Counter[str] = Counter()
     spent = {"bytes_written": 0}  # every candidate tried, its scratch removed once its row was had
-    best: tuple[int, Saved, dict[str, Any]] | None = None
+    ran: list[tuple[int, Saved, dict[str, Any], dict[str, Any]]] = []
     for n, s in enumerate(picks, 1):
         if len(tried) >= MAX_TRIES:
             skipped["not_tried:max_tries"] += len(picks) - n + 1
@@ -111,17 +119,18 @@ def quick_kind(kind: str, head: dict[str, Any], picks: list[Saved], p: sweep.Pre
         n_of, m_of = pick.coverage(s, p.registry)
         tried.append({"job": s.job_id, "source": s.source, "coverage": f"{n_of}/{m_of}", "outcome": got.get("outcome"),
                       "code": got.get("code")})  # fmt: skip
-        rank = _rank(got)
-        if best is None or rank < best[0]:
-            best = (rank, s, swept)
+        ran.append((_rank(got), s, swept, got))
         if pick.input_failure(got):
             skipped[pick.input_failure(got)] += 1
             continue
         if got.get("outcome") == FALLBACK_WALL:
             continue
         break
-    if best is not None and best[0] < 4:  # a replay that reached the runner: the best of them is the kind's result
-        _rank_of, s, swept = best
+    best = _result(ran) if ran else None
+    if spent.get(DISK_LOW):  # the disk fell below its floor: no candidate's ending is a verdict, not even an earlier one
+        best = None
+    if best is not None and best[0] < 4:  # a replay that reached the runner: a real stop, else the best of them
+        _rank_of, s, swept, _got = best
         selection = {"picked": s.job_id, "candidates": len(picks), "tried": tried, "skipped": dict(skipped)}
         entry = sweep.kind_entry(kind, head, swept, p, seat, out)
         return {**entry, "hand_work_included": int(s.hand_work), "selection": selection, **spent}

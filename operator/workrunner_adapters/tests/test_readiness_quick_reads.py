@@ -151,9 +151,27 @@ def test_a_job_verdict_ends_the_kind_at_once(monkeypatch: Any, tmp_path: Path) -
     assert ran == ["01J0", "01J1"] and got["best"] == STOP and got["selection"]["picked"] == "01J1"
 
 
-@pytest.mark.parametrize("held", ["needs_smd:work_failed", "plan_refused:no_envelope", "help_base_not_short_form"])
-def test_any_stop_after_a_fallback_is_the_wall_never_the_jobs_verdict(held: str, tmp_path: Path) -> None:
+@pytest.mark.parametrize("held", ["needs_smd:work_failed", "plan_refused:no_envelope", "help_base_not_short_form",
+                                  "deliver_refused_locally"])  # fmt: skip
+def test_a_stop_a_live_job_ends_on_too_stays_the_jobs_own_after_an_unrelated_fallback(
+    held: str, tmp_path: Path
+) -> None:
+    """No help request dates the stop to a step a fallback fed: it would happen live, so it is the job's verdict and
+    can never be turned into a pass by a later candidate (review of #4623)."""
     line = {"ending": held, "fallback_steps": {"n": 2, "steps": {"transcribe": 1, "second-1": 1}},
             "fallback_marks": [[2.0, "transcribe"], [5.0, "second-1"]]}  # fmt: skip
-    got = readiness_sweep.outcome(line, tmp_path)
-    assert got["outcome"] == "reached_fallback_wall" and got["code"] == "reached_fallback_wall:transcribe", got
+    assert readiness_sweep.outcome(line, tmp_path) == {"outcome": "stopped", "code": held}
+
+
+def test_a_real_stop_on_any_candidate_is_the_kinds_verdict_never_a_later_pass(monkeypatch: Any, tmp_path: Path) -> None:
+    """Candidate 1 is fed a fallback at "pick" and then ends on its own refusal to deliver; candidate 2 would
+    reach filing. The kind reads the stop."""
+    line = {"ending": "deliver_refused_locally", "fallback_steps": {"n": 1, "steps": {"pick": 1}},
+            "fallback_marks": [[1.0, "pick"]]}  # fmt: skip
+    stop = readiness_sweep.outcome(line, tmp_path)
+    assert stop == {"outcome": "stopped", "code": "deliver_refused_locally"}
+    got, ran = _quick(monkeypatch, tmp_path, [stop, {"outcome": "reached_filing"}])
+    assert got["best"] == stop and got["selection"]["picked"] == "01J0" and ran == ["01J0"]
+    tried = [(0, "pass", {"outcome": "reached_filing"}), (2, "stop", stop), (3, "wall", WALL)]
+    assert readiness_quick._result(tried)[1] == "stop"  # whatever order they were tried in
+    assert readiness_quick._result([(3, "wall", WALL), (0, "pass", {"outcome": "reached_filing"})])[1] == "pass"

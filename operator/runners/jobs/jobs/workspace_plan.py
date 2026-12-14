@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -107,19 +108,22 @@ def main(argv: list[str] | None, r: Reader, build_lane: Callable[[], Any], prog:
     ap.add_argument("--by", required=True, help=f"'{workspace_write.WORKRUNNER}': the work runner")
     ap.add_argument("--dry", action="store_true", help="a dry sitting's read: any job of the lane, never taken")
     ap.add_argument(
-        "--envelope",
-        default=None,
-        help="with --dry: the envelope a replay rebuilt from the job's own ledger row, as a JSON file",
+        "--envelope-stdin",
+        action="store_true",
+        help="with --dry: the envelope a replay rebuilt from the job's own ledger row, one JSON object on stdin "
+        "(never a file: the request's words touch no disk on the seat)",
     )
     a = ap.parse_args(argv)
     envelope = None
-    if a.envelope:
+    if a.envelope_stdin:
         if not a.dry:
-            ap.error("--envelope is a dry read's only")
-        with open(a.envelope, encoding="utf-8") as fh:
-            envelope = json.load(fh)
+            ap.error("--envelope-stdin is a dry read's only")
+        try:
+            envelope = json.loads(sys.stdin.read())
+        except ValueError:
+            envelope = None
         if not isinstance(envelope, dict):
-            ap.error("--envelope must hold one JSON object")
+            ap.error("--envelope-stdin must be one JSON object")
     workspace_take.daemon_env(r.binding)
     return run(build_lane(), a.job_id, r, by=a.by.strip(), dry=a.dry, envelope=envelope)
 
