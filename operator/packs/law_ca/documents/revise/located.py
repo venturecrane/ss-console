@@ -18,9 +18,13 @@ documents as numbered units, and returns located.json::
 CODE CHECKS what it returned (``parse``), and holds the job for SMD under ``revise_not_pinned`` (the firm is
 asked nothing) when any fails: ``unclear`` is not empty (an ambiguous place is never guessed); a quote is not
 the request's own words; together the quotes leave a word of the request in no ask and no ``no_change``; a
-place is no section, paragraph or item of a delivered document; a place's words are not that unit's own
-words, in a row. An ask marked ``everywhere`` ("throughout", "every", "all of them") is completed by code:
-every other unit holding the same located words becomes a place of it too.
+``no_change`` entry is not whole clauses or states a figure, date, number, quotation or citation; a place is
+no section, paragraph or item of a delivered document (the notes for the attorney never are); a place's words
+are not that unit's own words, in a row. On a response, code reads which part the words stand in (its
+objections or its answer), and the change must write that part, as a pinned item's must. An ask marked
+``everywhere`` ("throughout", "every", "all of them") is completed by code: every other unit holding the same
+located words becomes a place of it too. Whether every ask is made is judged on the whole request by the check
+(flow.py ``_failures``): a ``missing`` verdict holds the job, so a partial revision is never filed.
 
 THE CHANGES (``admit``) the propose run then makes are one per located unit, each carrying the quote of an
 ask that located it, of a kind that rewrites words (replace, shorten, add_sentence). Each is checked by code
@@ -46,6 +50,7 @@ from packs.law_ca.chronology import common
 from packs.law_ca.documents import models
 from packs.law_ca.documents.revise import changes as ch
 from packs.law_ca.documents.revise import named
+from packs.law_ca.documents.revise import units as units_mod
 
 #: The units an ask may be located in: prose and items. A caption field, the signature block and the exhibit
 #: index have their own rules (named.py, changes.py) and are never located.
@@ -75,6 +80,9 @@ class Place:
     file: str
     target: str
     words: str
+    #: The part of the unit the words stand in, read by code (``part_of``): a response's objections or its
+    #: answer, or the whole (prose, a propounded item, or words in both of a response's parts).
+    part: str = "whole"
 
 
 @dataclass(frozen=True)
@@ -115,7 +123,7 @@ def listing(docs: dict[str, Any]) -> str:
     for f, u in docs.items():
         out.append(f"=== file: {f}")
         for unit in u.units:
-            if unit.kind not in KINDS:
+            if not locatable(unit):
                 continue
             label = f" ({unit.label})" if unit.label else ""
             out.append(f"--- target: {unit.id}{label}")
@@ -142,12 +150,60 @@ def run(ctx: Any, request: str, docs: dict[str, Any]) -> tuple[list[Ask], int]:
 # ---- code's checks of what it returned ---------------------------------------------------------------------
 
 
-def _text(docs: dict[str, Any], file: str, target: str) -> str | None:
+def locatable(unit: Any) -> bool:
+    """A unit an ask may be located in: a section, paragraph or item, never the notes for the attorney (the
+    firm's own note beside the papers, carried forward, never revised)."""
+    return unit.kind in KINDS and not (unit.kind == "section" and units_mod._NOTES.match(unit.label or ""))
+
+
+#: A response's parts a located change writes, as a pinned item's are (changes._part_allowed): its objections
+#: or its answer, never the propounded request it answers.
+RESPONSE_PARTS = ("objections", "answer")
+
+
+def part_of(unit: Any, words: str) -> str | None:
+    """The part of ``unit`` the located words stand in; None when they are not its own words. A response's
+    words are its objections' or its answer's (both, or across them: its whole); anything else is its whole."""
+    if unit.kind == "item" and any(k in unit.parts for k in RESPONSE_PARTS):
+        found = [k for k in RESPONSE_PARTS if named.spans(words, str(unit.parts.get(k, "")))]
+        if len(found) == 1:
+            return found[0]
+    return "whole" if named.spans(words, str(unit.parts.get("whole", ""))) else None
+
+
+def _unit(docs: dict[str, Any], file: str, target: str) -> Any:
     u = docs.get(file)
     unit = u.unit(target) if u is not None else None
-    if unit is None or unit.kind not in KINDS:
-        return None
-    return str(unit.parts.get("whole", ""))
+    return unit if unit is not None and locatable(unit) else None
+
+
+#: Where a clause of the request ends: a no_change entry is whole clauses, never words cut from an instruction.
+_BOUND = ".!?;:,\n"
+
+
+def _whole_clause(quote: str, request: str) -> bool:
+    for s, e in named.spans(quote, request):
+        left = request[:s].rstrip(" \t\"'“‘(")
+        right = request[e:].lstrip(" \t\"'”’)")
+        if (not left or left[-1] in _BOUND) and (not right or right[0] in _BOUND):
+            return True
+    return False
+
+
+def _no_change(raw: Any, request: str) -> list[str]:
+    """The request's words the read says ask for nothing, checked: each the request's own words, whole
+    clauses (never a word cut from an instruction), stating no figure, date, number, quotation or citation (a
+    clause that states one is about the document). Whether a whole clause asks for something is the check's
+    to judge, on the whole request (flow.py ``_failures``)."""
+    out = [q for q in raw.get("no_change") or [] if isinstance(q, str) and q.strip()]
+    for q in out:
+        if not named.in_request(q, request):
+            raise Unlocated(f"{q!r} is not the request's own words")
+        if not _whole_clause(q, request):
+            raise Unlocated(f"{q!r} is not a whole clause of the request")
+        if ch.tokens(q):
+            raise Unlocated(f"{q!r} states {sorted(ch.tokens(q))[0]!r}, so it is about the document")
+    return out
 
 
 def _covered(request: str, quotes: list[str]) -> list[str]:
@@ -168,10 +224,7 @@ def parse(raw: Any, request: str, docs: dict[str, Any]) -> list[Ask]:
         raise Unlocated('the locate read gave no {"asks": [...]}')
     if _str(raw.get("unclear")).strip():
         raise Unlocated(f"the locate read could not tell where: {_str(raw.get('unclear')).strip()}")
-    no_change = [q for q in raw.get("no_change") or [] if isinstance(q, str) and q.strip()]
-    for q in no_change:
-        if not named.in_request(q, request):
-            raise Unlocated(f"{q!r} is not the request's own words")
+    no_change = _no_change(raw, request)
     asks: list[Ask] = []
     for n, a in enumerate(raw["asks"], 1):
         if not isinstance(a, dict) or not _str(a.get("quote")).strip() or not isinstance(a.get("places"), list):
@@ -181,13 +234,14 @@ def parse(raw: Any, request: str, docs: dict[str, Any]) -> list[Ask]:
             raise Unlocated(f"ask {n}: {quote!r} is not the request's own words")
         places = []
         for p in a["places"]:
-            place = Place(_str((p or {}).get("file")), _str((p or {}).get("target")), _str((p or {}).get("words")))
-            text = _text(docs, place.file, place.target)
-            if text is None:
-                raise Unlocated(f"ask {n}: {place.target} of {place.file} is no section, paragraph or item")
-            if not named._words(place.words) or not named.spans(place.words, text):
-                raise Unlocated(f"ask {n}: the words given for {place.target} are not its own words")
-            places.append(place)
+            file, target, words = (_str((p or {}).get(k)) for k in ("file", "target", "words"))
+            unit = _unit(docs, file, target)
+            if unit is None:
+                raise Unlocated(f"ask {n}: {target} of {file} is no section, paragraph or item to revise")
+            part = part_of(unit, words) if named._words(words) else None
+            if part is None:
+                raise Unlocated(f"ask {n}: the words given for {target} are not its own words")
+            places.append(Place(file, target, words, part))
         if not places:
             raise Unlocated(f"ask {n}: located nowhere")
         everywhere = a.get("everywhere") is True
@@ -208,20 +262,32 @@ def _everywhere(places: list[Place], docs: dict[str, Any]) -> list[Place]:
         key = " ".join(named._words(words))
         for f, u in docs.items():
             for unit in u.units:
-                if (
-                    unit.kind in KINDS
-                    and (f, unit.id, key) not in have
-                    and named.spans(words, unit.parts.get("whole", ""))
-                ):
-                    out.append(Place(f, unit.id, words))
+                part = part_of(unit, words) if locatable(unit) and (f, unit.id, key) not in have else None
+                if part is not None:
+                    out.append(Place(f, unit.id, words, part))
                     have.add((f, unit.id, key))
     return out
 
 
+def _parts(asks: list[Ask]) -> dict[tuple[str, str], str]:
+    """Each located unit's part: the one its places stand in, or its whole when they stand in more than one."""
+    out: dict[tuple[str, str], str] = {}
+    for a in asks:
+        for p in a.places:
+            k = (p.file, p.target)
+            out[k] = p.part if out.get(k, p.part) == p.part else "whole"
+    return out
+
+
 def targets(asks: list[Ask]) -> list[named.Target]:
-    """One target per located unit, in the order located."""
-    seen = dict.fromkeys((p.file, p.target) for a in asks for p in a.places)
-    return [named.Target(f, t, "whole") for f, t in seen]
+    """One target per located unit, in the order located, on the part its places stand in."""
+    return [named.Target(f, t, part) for (f, t), part in _parts(asks).items()]
+
+
+def quotes_at(asks: list[Ask], file: str, target: str) -> list[str]:
+    """The request's quotes of every ask located in one unit: verified request words (``parse``), the only
+    words a check reads as the request's for a change there."""
+    return list(dict.fromkeys(a.quote for a in asks for p in a.places if (p.file, p.target) == (file, target)))
 
 
 def holds_pins(asks: list[Ask], pinned: list[named.Target]) -> None:
@@ -302,7 +368,7 @@ def _quotes_of(asks: list[Ask]) -> dict[tuple[str, str], list[str]]:
 def rows(asks: list[Ask], docs: dict[str, Any]) -> list[dict[str, Any]]:
     """What the propose run is shown for each located unit: its text, the asks located there and the words."""
     out = []
-    quotes = _quotes_of(asks)
+    quotes, parts = _quotes_of(asks), _parts(asks)
     for f, t in quotes:
         unit = docs[f].unit(t)
         words = list(dict.fromkeys(p.words for a in asks for p in a.places if (p.file, p.target) == (f, t)))
@@ -310,9 +376,9 @@ def rows(asks: list[Ask], docs: dict[str, Any]) -> list[dict[str, Any]]:
             {
                 "file": f,
                 "target": t,
-                "part": "whole",
+                "part": parts[(f, t)],
                 "label": unit.label,
-                "text": unit.parts.get("whole", ""),
+                "text": unit.parts.get(parts[(f, t)], ""),
                 "asks": quotes[(f, t)],
                 "located": words,
             }
@@ -321,10 +387,11 @@ def rows(asks: list[Ask], docs: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def admit(proposed: list[ch.Proposed], request: str, docs: dict[str, Any], asks: list[Ask]) -> list[ch.Proposed]:
-    """The proposed changes when each rewrites one located unit, inside its located words, for an ask located
-    there, and every located unit has its change; or changes.Refused. Each admitted change carries, beside
-    its own quote, the other asks located in its unit (``also``), so its check reads them all."""
-    quotes = _quotes_of(asks)
+    """The proposed changes when each rewrites one located unit's located part, inside its located words, for
+    an ask located there, and every located unit has its change; or changes.Refused. A response's objections
+    and its answer are kept apart as a pinned item's are: a change writes the part its words stand in. The
+    other asks located in a unit are the check's to read (``quotes_at``), never carried on the change."""
+    quotes, parts = _quotes_of(asks), _parts(asks)
     words = {k: [p.words for a in asks for p in a.places if (p.file, p.target) == k] for k in quotes}
     seen: set[tuple[str, str]] = set()
     out = []
@@ -332,8 +399,13 @@ def admit(proposed: list[ch.Proposed], request: str, docs: dict[str, Any], asks:
         where = (p.file, p.target)
         if p.kind not in CHANGE_KINDS:
             raise ch.Refused(ch.CHANGE_REFUSED, f"change {p.n}: a located ask is changed in words, not as {p.kind}")
-        if where not in quotes or p.part != "whole":
+        if where not in quotes:
             raise ch.Refused(ch.CHANGE_REFUSED, f"change {p.n}: {p.target} of {p.file} is not where an ask is")
+        if p.part != parts[where]:
+            raise ch.Refused(
+                ch.CHANGE_REFUSED,
+                f"change {p.n}: the ask is located in the {parts[where]} of {p.target}, not the {p.part}",
+            )
         if where in seen:
             raise ch.Refused(ch.CHANGE_REFUSED, f"change {p.n}: a second change to {p.target} of {p.file}")
         seen.add(where)
@@ -344,14 +416,13 @@ def admit(proposed: list[ch.Proposed], request: str, docs: dict[str, Any], asks:
         problem = outside(before, ch.compose(p, docs[p.file]).text, spans(before, words[where]))
         if problem:
             raise ch.Refused(ch.CHANGE_REFUSED, f"change {p.n} to {p.target}: {problem}")
-        also = [q for q in quotes[where] if q not in mine]
-        out.append(ch.Proposed(**{**p.__dict__, "raw": {**p.raw, "also": also}}) if also else p)
+        out.append(p)
     left = [k for k in quotes if k not in seen]
     if left:
         raise ch.Refused(
             ch.CHANGE_REFUSED, f"an ask is located in {left[0][1]} of {left[0][0]}, and no change makes it"
         )
-    missed = named.uncovered(request, (q for p in out for q in [p.quote, *(p.raw.get("also") or [])]), docs)
+    missed = named.uncovered(request, (a.quote for a in asks), docs)
     if missed:
         raise ch.Refused(ch.CHANGE_REFUSED, missed[0])
     return out
@@ -373,7 +444,10 @@ __all__ = [
     "holds_pins",
     "listing",
     "outside",
+    "locatable",
     "parse",
+    "part_of",
+    "quotes_at",
     "run",
     "rows",
     "spans",

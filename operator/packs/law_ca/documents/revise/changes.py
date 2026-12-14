@@ -49,6 +49,15 @@ UNPROVEN = "revise_unproven"
 KINDS = ("replace", "shorten", "add_sentence", "caption_field", "append_item", "exhibit_add")
 ITEM_PARTS = ("request", "objections", "answer", "whole")
 VERDICTS = ("met", "not_met", "more_than_asked", "states_something_not_in_file", "rule_broken")
+#: The fields a change in changes.json may carry, and the only ones kept from it. Every other field a check
+#: reads (the part as it was and as it is now, an appended item's context, a cut exhibit, the other asks of a
+#: located unit) is written by code; one the model wrote under such a name would act as authority, so it is
+#: dropped here (review of the located path, 2026-12-14: a model-written "also" passed an invented address as
+#: the request's own words).
+MODEL_FIELDS = (
+    "quote", "file", "target", "part", "kind", "text", "parts", "cites",
+    "source", "pages", "exhibit", "mode", "thing", "responses", "title",
+)  # fmt: skip
 #: The most changes one reply may carry: past it the reply is no targeted revision.
 MAX_CHANGES = 200
 SAY_MAX = 600
@@ -129,7 +138,7 @@ def parse(raw: Any) -> list[Proposed]:
                 text=text or "",
                 parts={str(k): str(v) for k, v in parts.items()} if isinstance(parts, dict) else None,
                 cites=cited,
-                raw=dict(c),
+                raw={k: c[k] for k in MODEL_FIELDS if k in c},
             )
         )
     return out
@@ -419,8 +428,12 @@ def mode_problem(
     cited_text: Callable[[str], str | None],
     context: str = "",
     ordinary: frozenset[str] = frozenset(),
+    also: Iterable[str] = (),
 ) -> str:
     """Why ``after`` breaks what ``p.kind`` allows of ``before``; "" when it keeps it.
+
+    ``also``: the other quotes of the request a located change makes (located.quotes_at), built by code from
+    the request's verified words, never read from the change itself.
 
     ``cited_text(file)`` is a cited matter file's text, or None when the file is not on the matter or code
     cannot read it. ``context``: for an appended item, the last item it follows, whose words (the firm's own
@@ -429,7 +442,7 @@ def mode_problem(
     cited = [t for t in (cited_text(f) for f in p.cites) if t is not None]
     unknown = [f for f in p.cites if cited_text(f) is None]
     # A located change (revise/located.py) also makes the other asks located in its unit: their words count.
-    quote = " ".join([p.quote, *(str(q) for q in p.raw.get("also") or [])])
+    quote = " ".join([p.quote, *also])
     if p.kind == "shorten":
         if _words_count(after) >= _words_count(before):
             return f"not shorter ({_words_count(after)} words, was {_words_count(before)})"
@@ -467,6 +480,19 @@ def mode_problem(
 
 
 # ---- the checker's verdicts -----------------------------------------------------------------------------
+
+
+REQUEST_VERDICTS = ("complete", "missing")
+
+
+def request_verdict(raw: Any) -> dict[str, str] | None:
+    """The checker's verdict on the request as a whole: whether every change it asks for is made by some
+    change (``complete``) or one is not (``missing``); None when it gave neither."""
+    got = raw.get("request") if isinstance(raw, dict) else None
+    if not isinstance(got, dict) or got.get("verdict") not in REQUEST_VERDICTS:
+        return None
+    say = got.get("say")
+    return {"verdict": str(got["verdict"]), "say": " ".join(say.split())[:SAY_MAX] if isinstance(say, str) else ""}
 
 
 def verdicts(raw: Any, ids: Iterable[int]) -> dict[int, dict[str, str]] | None:
@@ -533,5 +559,6 @@ __all__ = [
     "parse",
     "sentences",
     "tokens",
+    "request_verdict",
     "verdicts",
 ]

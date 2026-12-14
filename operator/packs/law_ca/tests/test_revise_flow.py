@@ -162,7 +162,9 @@ def _all_met(ctx: Ctx) -> dict[str, Any]:
         r["id"] for r in rows
     ]
     # A stand-in for the checker: it says what it saw, as the brief asks of a new exhibit's pages.
-    return {"changes": [{"id": i, "verdict": "met", "say": "The pages are what the request names."} for i in ids]}
+    met = [{"id": i, "verdict": "met", "say": "The pages are what the request names."} for i in ids]
+    # A located revision's check also judges the request whole (revise/flow.py ``_failures``): every ask made.
+    return {"changes": met, "request": {"verdict": "complete", "say": ""}}
 
 
 def _change(
