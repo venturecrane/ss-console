@@ -200,11 +200,13 @@ def replay_one(s: Saved, where: Path, seat: Any, timeout_s: float, lane_data: Pa
 
 
 def rebuilt_lanes() -> set[str]:
-    """The lanes whose envelope a replay rebuilds from the seat's record (readiness_rebuild ``lanes``); a seat
-    ledger row of any other lane needs its saved request words, which only a workspace home holds."""
+    """The lanes whose envelope a replay rebuilds from the seat's record by the lane's own builder
+    (readiness_rebuild ``lanes``), the request's words read from the seat's request index (or the lane's own copy).
+    A ledger row of any other lane needs what neither source holds (a chronology's clients, a litigation list's
+    scope, a negotiation slot's inputs): ``envelope_not_rebuilt:<lane>``."""
     from workrunner_adapters.readiness_rebuild import lanes
 
-    return {name for name, lane in lanes().items() if lane.words_on_seat}
+    return set(lanes())
 
 
 def sweep_kind(

@@ -78,6 +78,11 @@ def quick_kind(kind: str, head: dict[str, Any], picks: list[Saved], p: sweep.Pre
         entry = sweep.kind_entry(kind, head, swept, p, seat, out)
         return {**entry, "hand_work_included": int(s.hand_work), "selection": selection}
     selection = {"picked": None, "candidates": len(picks), "tried": tried, "skipped": dict(skipped)}
+    if not picks:  # why there was nothing to try, never a bare untested
+        mine = [s for s in p.requests if s.kind == kind]
+        held = Counter(f"envelope_not_rebuilt:{s.lane}" for s in mine if not pick.replayable(s))
+        selection["why"] = "no_requests_found" if not mine else "rows_not_rebuildable" if held else "none_replayable"
+        selection["skipped"] = {**dict(held), **selection["skipped"]}
     gates_read = sweep.kind_gates(kind, seat, p.common, p.enabled, out)
     verdict = "untested" if head["load"]["state"] == "loaded" and picks else None
     if verdict is None:  # nothing to try: the wide run's own verdict (never_requested, refused at load, ...)
