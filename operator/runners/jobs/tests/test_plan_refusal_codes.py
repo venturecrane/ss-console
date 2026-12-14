@@ -5,7 +5,9 @@ a correct refusal from our fault. ``workspace_plan.run`` turned every refusal ra
 records read's own: inputs unusable, a listing that did not end, a file in no listed folder, which matter is
 meant) and every OS, value or broker error into the one code ``refused``, and printed the refusal's words.
 Now each refusal carries its code from where it is raised (``PlanRefused``), only the code crosses to the
-workspace, an error no read raises on purpose is ``error_<class>``, and a bare ``Refused`` is ``unlabelled``.
+workspace, an error no read raises on purpose is ``error_broker``/``error_os``/``error_value``, and a bare
+``Refused`` is ``unlabelled``. Every code is in ONE closed registry (records_contract/plan_refusals.py), checked
+at both ends: ``PlanRefused`` rejects a code it lacks, and the workspace reads a code it lacks as ``unlabelled``.
 
 The guard (``test_no_plan_read_module_raises_a_refusal_without_a_code``) reads the plan reads' own modules:
 a new unlabelled raise there fails it. Made-up matters, files and words only (``records_ws_kit``).
@@ -21,6 +23,8 @@ from pathlib import Path
 
 import pytest
 from records_ws_kit import M1, M2, NUMBER, Seat, pdf
+
+from records_contract import plan_refusals
 
 from jobs import workspace_plan
 from jobs.broker_client import BrokerError
@@ -128,15 +132,16 @@ def test_a_thread_bound_to_two_matters_is_its_own_code_unseen(tmp_path, monkeypa
 @pytest.mark.parametrize(
     ("exc", "code"),
     [
-        (OSError("disk"), "error_oserror"),
-        (BrokerError("socket"), "error_brokererror"),
-        (ValueError("bad"), "error_valueerror"),
+        (OSError("disk"), "error_os"),
+        (FileNotFoundError("a path"), "error_os"),
+        (BrokerError("socket"), "error_broker"),
+        (ValueError("bad"), "error_value"),
         (Refused("a raise site left unlabelled"), workspace_plan.UNLABELLED),
         (workspace_plan.PlanRefused("no_job", "words"), "no_job"),
     ],
 )
 def test_the_catch_all_is_only_for_errors_no_read_raises_and_says_which(tmp_path, monkeypatch, capsys, exc, code):
-    """An unexpected error is ``error_<class>``, a bare ``Refused`` is ``unlabelled``: never the old ``refused``,
+    """An unexpected error is its kind's fixed code (never one built from its class name), a bare ``Refused`` is ``unlabelled``: never the old ``refused``,
     which could not be told from a lane's correct "no". Its words never cross."""
     seat = _seat(tmp_path, monkeypatch)
     job = seat.submit(ASK, subject="Records please")
@@ -153,15 +158,34 @@ def test_the_catch_all_is_only_for_errors_no_read_raises_and_says_which(tmp_path
     assert got["error"] == f"plan_refused:{code}" and ending == f"plan_refused:{code}"
 
 
-def test_a_plan_refusal_needs_a_code_of_the_right_shape():
-    with pytest.raises(TypeError):
-        workspace_plan.PlanRefused("Two Matters in one thread", "words")
-    with pytest.raises(TypeError):
-        workspace_plan.PlanRefused("x" * 33, "words")
+def test_an_unregistered_code_at_the_raise_site_fails():
+    """The seat's end of the closed set: a code the registry lacks is refused where it is raised, whatever its
+    shape. FALSIFIER: accept any snake_case code: the first two raise nothing."""
+    for code in ("listing_did_not_end_on_matter_24_0417", "refused", "Two Matters in one thread", "x" * 33):
+        with pytest.raises(TypeError):
+            workspace_plan.PlanRefused(code, "words")
+    for code in plan_refusals.CODES:
+        assert workspace_plan.PlanRefused(code, "words").code == code
+
+
+@pytest.mark.parametrize("sent", ["matter_24_0417_has_two_files", "refused", "Not A Code", 7, None])
+def test_an_unknown_code_from_a_seat_reads_as_unlabelled(tmp_path, sent):
+    """The workspace's end of the closed set: a code the registry lacks (built from data, an older seat's
+    catch-all, not a code at all) is never passed through: it reads as ``unlabelled``."""
+    line = json.dumps({"ok": False, "refused": "words of the refusal", "code": sent})
+    got, ending = _ending(tmp_path, "01HZZZZZZZZZZZZZZZZZZZZZZZ", workspace_plan.REFUSED, line)
+    assert got == {"ok": False, "error": "plan_refused:unlabelled"} and ending == "plan_refused:unlabelled"
+
+
+def test_every_registered_code_fits_the_ledgers_could_not_code():
+    """``plan_refused_<code>`` must fit the ledger's 48-character could-not code (workspace_take ``_CODE``)."""
+    from jobs.workspace_take import _CODE
+
+    assert all(_CODE.match(f"plan_refused_{c}") for c in plan_refusals.CODES)
 
 
 #: The modules a plan read runs on the seat: the shared plan, and each lane's reader. A ``Refused`` raised in
-#: them must be a ``PlanRefused`` with a literal code (or a code read from a coded error, ``exc.code``).
+#: them must be a ``PlanRefused`` with a code (a literal from the registry, a constant, or ``exc.code``).
 PLAN_READ_MODULES = (
     "workspace_plan.py",
     "records/plan_by_workspace.py",
@@ -170,21 +194,28 @@ PLAN_READ_MODULES = (
 )
 
 
+def _name(call: ast.Call) -> str:
+    fn = call.func
+    return fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, "id", "")
+
+
+def _unregistered(path: Path, call: ast.Call) -> list[str]:
+    first = call.args[0] if call.args else None
+    if isinstance(first, ast.Constant) and isinstance(first.value, str) and first.value not in plan_refusals.CODES:
+        return [f"{path.name}:{call.lineno} code {first.value!r} is not in the registry"]
+    return []
+
+
 def _bare_refusals(path: Path) -> list[str]:
-    tree = ast.parse(path.read_text(encoding="utf-8"))
     bad: list[str] = []
-    for node in ast.walk(tree):
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if not isinstance(node, ast.Raise) or not isinstance(node.exc, ast.Call):
             continue
-        fn = node.exc.func
-        name = fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, "id", "")
+        name = _name(node.exc)
         if name in ("Refused", "ValueError", "RuntimeError"):
             bad.append(f"{path.name}:{node.lineno} raises {name} with no code")
         elif name == "PlanRefused":
-            first = node.exc.args[0] if node.exc.args else None
-            literal = isinstance(first, ast.Constant) and isinstance(first.value, str)
-            if literal and not workspace_plan.CODE.match(first.value):  # type: ignore[union-attr]
-                bad.append(f"{path.name}:{node.lineno} code {first.value!r} is not snake_case")  # type: ignore[union-attr]
+            bad += _unregistered(path, node.exc)
     return bad
 
 
@@ -194,8 +225,18 @@ def test_no_plan_read_module_raises_a_refusal_without_a_code():
     assert bad == []
 
 
+def test_every_literal_plan_refusal_code_in_the_jobs_tree_is_registered():
+    """Any lane's ``PlanRefused("<code>", ...)``, wherever it is raised (demand, negotiation's send path too)."""
+    bad: list[str] = []
+    for f in sorted(JOBS.rglob("*.py")):
+        for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and _name(node) == "PlanRefused":
+                bad += _unregistered(f, node)
+    assert bad == []
+
+
 def test_the_guard_sees_a_bare_refusal(tmp_path):
-    """The guard can fail: a module with a bare ``Refused`` and a badly shaped code is caught."""
+    """The guard can fail: a module with a bare ``Refused`` and an unregistered code is caught."""
     f = tmp_path / "mod.py"
-    f.write_text('def a():\n    raise Refused("no")\n\ndef b():\n    raise PlanRefused("Bad Code", "no")\n')
+    f.write_text('def a():\n    raise Refused("no")\n\ndef b():\n    raise PlanRefused("not_registered", "no")\n')
     assert len(_bare_refusals(f)) == 2

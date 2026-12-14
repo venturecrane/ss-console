@@ -12,60 +12,64 @@ EXIT: 0 and the plan as one JSON line; 2 refused (``{"ok": false, "refused": ...
 3 a read of the seat failed for now (``"retry": true``), and the same command again goes on.
 
 A refusal carries a fixed ``code`` and nothing else (no word of the refusal, the request or the matter crosses
-to the workspace), so the workspace ends the job with its reason: the shared gate's ``SHARED`` (``bad_by``,
-``no_lane``, ``no_job``, ``not_waiting`` (ended, or the seat's own route runs it), ``no_envelope``), or the
-lane read's own code, given where it is raised (``PlanRefused``: records ``listing_incomplete``, ...). An
-error no read raises on purpose is ``error_<class>`` (``error_oserror``, ``error_brokererror``), and a bare
-``Refused`` that reached here without a code is ``unlabelled``: our fault to label, never a lane's "no".
-WHY: every lane read's own refusal ended ``refused`` alike, so a replayed records request that ended
-``plan_refused:refused`` could not be told a correct refusal from our fault (2026-12-14).
+to the workspace), so the workspace ends the job with its reason. Every code is in ONE closed registry
+(records_contract/plan_refusals.py ``CODES``), which the workspace reads by too: the shared gate's
+(``bad_by``, ``no_lane``, ``no_job``, ``not_waiting`` (ended, or the seat's own route runs it),
+``no_envelope``), or the lane read's own, given where it is raised (``PlanRefused``: records
+``listing_incomplete``, ...). An error no read raises on purpose is ``error_broker``, ``error_os`` or
+``error_value``, and a bare ``Refused`` that reached here without a code is ``unlabelled``: our fault to label,
+never a lane's "no". WHY: every lane read's own refusal ended ``refused`` alike, so a replayed records request
+that ended ``plan_refused:refused`` could not be told a correct refusal from our fault (2026-12-14).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+
+from records_contract import plan_refusals
 
 from . import workspace_take, workspace_write
 from .broker_client import BrokerError
 from .hand_delivery import Refused
 
 DONE, REFUSED, RETRY = 0, 2, 3
-#: A refusal's code, as the workspace's ending names it (``plan_refused:<code>``): snake_case from a letter,
-#: at most 32 characters, so ``plan_refused_<code>`` fits the ledger's 48-character could-not code
-#: (workspace_take ``_CODE``). The workspace reads it by the same shape (workrunner_adapters/seat_take.py).
-CODE = re.compile(r"\A[a-z][a-z0-9_]{0,31}\Z")
-#: The shared gate's refusals, every lane's alike.
-SHARED = ("bad_by", "no_lane", "no_job", "not_waiting", "no_envelope")
+#: The shared gate's refusals, every lane's alike (in the registry).
+SHARED = plan_refusals.SHARED
 #: A bare ``Refused`` that reached a plan read's answer with no code: a raise site left unlabelled.
-UNLABELLED = "unlabelled"
+UNLABELLED = plan_refusals.UNLABELLED
 
 
 class PlanRefused(Refused):
-    """A plan read's refusal with its fixed reason ``code`` (``CODE``), given where it is raised. The message
-    stays on the seat: only the code is printed."""
+    """A plan read's refusal with its fixed reason ``code``, given where it is raised: one of the registry's
+    (records_contract/plan_refusals.py ``CODES``), never one built from data. The message stays on the seat:
+    only the code is printed."""
 
     def __init__(self, code: str, message: str) -> None:
-        if not CODE.match(code):
-            raise TypeError(f"a plan refusal's code must be snake_case, at most 32 characters: {code!r}")
+        if code not in plan_refusals.CODES:
+            raise TypeError(f"a plan refusal's code must be in records_contract.plan_refusals.CODES: {code!r}")
         super().__init__(message)
         self.code = code
 
 
 def code_of(exc: BaseException) -> str:
-    """A refusal's fixed code: its own; else ``unlabelled`` (a bare ``Refused``); else ``error_<class>`` (an
-    OS, value or broker error no read raises on purpose)."""
-    code = getattr(exc, "code", None)
-    if isinstance(code, str) and CODE.match(code):
-        return code
+    """A refusal's fixed code, from the registry alone: its own; else ``unlabelled`` (a bare ``Refused``); else
+    the kind of an error no read raises on purpose (broker, OS, value)."""
+    if isinstance(exc, PlanRefused):
+        return plan_refusals.known(exc.code)
     if isinstance(exc, Refused):
         return UNLABELLED
-    return ("error_" + re.sub(r"[^a-z0-9]+", "", type(exc).__name__.lower()))[:32]
+    if isinstance(exc, BrokerError):
+        return "error_broker"
+    if isinstance(exc, OSError):
+        return "error_os"
+    if isinstance(exc, ValueError):
+        return "error_value"
+    return UNLABELLED
 
 
 def refusal_line(exc: BaseException) -> str:
@@ -156,7 +160,6 @@ def main(argv: list[str] | None, r: Reader, build_lane: Callable[[], Any], prog:
 
 
 __all__ = [
-    "CODE",
     "DONE",
     "REFUSED",
     "RETRY",

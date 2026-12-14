@@ -605,7 +605,7 @@ def test_a_seat_released_before_refusal_codes_still_gives_the_fixed_code(monkeyp
         "no_job": "there is no negotiation job 01HZZZ",
         "not_waiting": "job 01HZZZ is delivered; only a waiting job or one the workspace runs is checked",
         "no_envelope": "job 01HZZZ has no envelope on this seat",
-        "refused": "the run names no firm mail domain",
+        "unlabelled": "the run names no firm mail domain",  # no fixed words to name: never passed through
     }
     assert {c: refusal_code({"ok": False, "refused": w}) for c, w in old.items()} == {c: c for c in old}
 
