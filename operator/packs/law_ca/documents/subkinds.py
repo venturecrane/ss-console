@@ -85,6 +85,18 @@ def asked(ask: str, examples: list[bytes], served: set[str] | None = None) -> li
     return out + [examples] if any(k not in groups for k in kinds) else out
 
 
+def firms(ctx: Any, ask: str, examples: list[bytes], answers_served: bool) -> list[Any]:
+    """The firm's values per group the request is compared with (format_check.firm_uses over ``asked``). Where a
+    group settled a tie, a kind that answers served papers and a request that names no kind of set is voted
+    again on the kinds its matter served (``served_kinds``), never on every kind the firm keeps an example of."""
+    from packs.law_ca.documents import format_check
+
+    found = [format_check.firm_uses(group) for group in asked(ask, examples)]
+    if answers_served and any(f.decided for f in found) and not named.named_set_types(ask):
+        found = [format_check.firm_uses(g) for g in asked(ask, examples, served_kinds(ctx))]
+    return found
+
+
 def served_kinds(ctx: Any) -> set[str] | None:
     """The kinds of set the matter's served papers hold: each numbered request printed in its files' text
     (prepared.requests_in, the same reading served.txt is made from), named by its label's kind of set

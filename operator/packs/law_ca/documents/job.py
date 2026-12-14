@@ -211,21 +211,6 @@ def notes_of(kind_dir: Path) -> dict[str, str]:
     return {format_tie.NOTE: format_tie.NOTE_TEXT, **{code: entry["text"] for code, entry in raw["notes"].items()}}
 
 
-def _tie_notes(
-    documents: list[dict[str, Any]], read: Callable[[dict[str, Any]], bytes], refs: Any
-) -> list[dict[str, Any]]:
-    """Each format tie code settled for a made Word file (its own reference, reference.py), as a line of the note
-    to the attorney under that file: the property, the role and the rule followed (format_tie.why)."""
-    out: list[dict[str, Any]] = []
-    for d in documents:
-        if not str(d.get("name", "")).lower().endswith(".docx") or companion.is_note(str(d["name"])):
-            continue
-        data = read(d)
-        decided = refs.of(data).firm.decided if data else ()
-        out += [{"code": format_tie.NOTE, "file": d["name"], "detail": line} for line in format_tie.why(decided)]
-    return out
-
-
 def _revising(ctx: Ctx) -> bool:
     return ctx.inputs().get("revise") is True
 
@@ -285,20 +270,7 @@ def _scrubbed(ctx: Ctx, documents: list[dict[str, Any]]) -> list[dict[str, Any]]
     return out
 
 
-def _listed(result: dict[str, Any]) -> list[dict[str, Any]]:
-    """result.json's documents, each with a file name that is a string; any other entry names nothing."""
-    documents = result.get("documents")
-    listed = documents if isinstance(documents, list) else []
-    return [d for d in listed if isinstance(d, dict) and isinstance(d.get("file"), str) and d["file"]]
-
-
-_names = verdicts.names
-
-
-def _exhibits(result: dict[str, Any]) -> list[str]:
-    """Every exhibit the documents name (its letter or number), in result.json's own order."""
-    named = [x for d in _listed(result) for x in _names(d.get("exhibits")) or []]
-    return list(dict.fromkeys(named))
+_listed, _names, _exhibits, _unchecked = verdicts.listed, verdicts.names, verdicts.exhibits, verdicts.unchecked
 
 
 def _missing_exhibits(drafted: dict[str, Any]) -> list[dict[str, Any]]:
@@ -306,13 +278,6 @@ def _missing_exhibits(drafted: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         {"file": name, "request": None, "code": "exhibit_not_made", "rule": None}
         for name in draft_exhibits.missing(drafted, _exhibits(drafted["result"]))
-    ]
-
-
-def _unchecked(drafted: dict[str, Any]) -> list[dict[str, Any]]:
-    """What the note says when the check gave no usable verdict: each document was not checked."""
-    return [
-        {"file": d["file"], "request": None, "code": "could_not_read", "rule": None} for d in _listed(drafted["result"])
     ]
 
 
@@ -477,11 +442,8 @@ class Job:
         # between two kinds, is no split.
         # An even split is settled by one rule (format_tie.py) and recorded, never held. A request that names no
         # kind of set is voted on the kinds its matter served, where the kind answers served papers.
-        refs, ask = format_check.references(_examples_dir(ctx, self.spec)), str(ctx.inputs().get("ask") or "")
-        groups = subkinds.asked(ask, refs)
-        firms = [format_check.firm_uses(group) for group in groups]
-        if self.spec.answers_served and any(f.decided for f in firms) and not subkinds.named.named_set_types(ask):
-            firms = [format_check.firm_uses(g) for g in subkinds.asked(ask, refs, subkinds.served_kinds(ctx))]
+        refs = format_check.references(_examples_dir(ctx, self.spec))
+        firms = subkinds.firms(ctx, str(ctx.inputs().get("ask") or ""), refs, self.spec.answers_served)
         for firm in firms:
             if firm.unsettled:
                 return NeedHelp(format_check.UNSETTLED, tried=format_check.unsettled_why(firm)[:300])
@@ -707,7 +669,7 @@ class Job:
         # What code noted about the exhibits it cut is for the attorney only (discovery/exhibits.py NOTE_ONLY), as
         # is what a kind's own code noted of what it filled in (code_notes: the demand's blank record fields).
         notes_of_code = [*(drafted.get("exhibit_notes") or []), *(drafted.get("code_notes") or [])]
-        notes_of_code += _tie_notes(drafted["documents"], lambda d: _readable(ctx, d), self._references(ctx))
+        notes_of_code += format_tie.notes(drafted["documents"], lambda d: _readable(ctx, d), self._references(ctx))
         noted = [*noted, *(dict(f) for f in notes_of_code)]
         if holds:
             codes = sorted({f["code"] for f in holds})
