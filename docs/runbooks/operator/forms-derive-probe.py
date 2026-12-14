@@ -189,6 +189,7 @@ def _added_line_rows(data: bytes, blank: bytes, cleaned: bytes, reference: bytes
 
     upright = form_fill.upright(blank)
     got, want = _dict_lines(upright, i), _dict_lines(reference, i)
+    refs = [reference, *_other_revisions(reference)]
     after = collections.Counter(t for t, _, _ in _dict_lines(cleaned, i))
     left = collections.Counter(t for t, _, _ in got) - collections.Counter(t for t, _, _ in want)
     clear = firm_blank.MARGIN_CLEAR_PT
@@ -219,8 +220,81 @@ def _added_line_rows(data: bytes, blank: bytes, cleaned: bytes, reference: bytes
             "touches_court_lines": touches, "min_gap_to_court_band_line": round(min(gaps), 1) if gaps else None,
             "intersects_field": overlap > 0, "field_overlap_pt2": round(overlap, 1),
             "reason": reason,
+            **_text_checks(t, r, got, refs, i),
         })  # fmt: skip
     return rows
+
+
+def _other_revisions(reference: bytes) -> list[bytes]:
+    """The other catalogued revisions' court PDFs, beside the reference (tools/forms)."""
+    import jobs
+
+    folder = Path(jobs.__file__).resolve().parents[1] / "tools" / "forms"
+    return [p.read_bytes() for p in sorted(folder.glob("disc001-rev-*.pdf")) if p.read_bytes() != reference]
+
+
+def _court_widget_lines(reference: bytes, i: int) -> list[tuple[str, Any]]:
+    """The lines the court's own blank draws on page ``i`` through its widgets
+    (its buttons' captions): the page baked, less the page with widgets removed."""
+    import pymupdf
+
+    printed = collections.Counter(t for t, _, _ in _dict_lines(reference, i))
+    with pymupdf.open(stream=reference, filetype="pdf") as doc:
+        doc.bake()
+        baked = bytes(doc.tobytes())
+    out = []
+    for t, r, _ in _dict_lines_raw(baked, i):
+        if printed[t] > 0:
+            printed[t] -= 1
+        else:
+            out.append((t, r))
+    return out
+
+
+def _dict_lines_raw(data: bytes, page_no: int) -> list[tuple[str, Any, tuple[float, float]]]:
+    """Like _dict_lines, without removing widgets (for an already-baked page)."""
+    import pymupdf
+
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
+        out = []
+        for block in doc[page_no].get_text("dict")["blocks"]:
+            for ln in block.get("lines", []):
+                text = _ws("".join(sp["text"] for sp in ln["spans"]))
+                if text:
+                    out.append((text, pymupdf.Rect(ln["bbox"]), tuple(ln.get("dir") or (1.0, 0.0))))
+        return out
+
+
+def _text_checks(t: str, r: Any, got: list[Any], refs: list[bytes], i: int) -> dict[str, Any]:
+    """Booleans only: is the added line court text, split court text, or text the
+    court's own blank draws through a widget; and does the page read as the court's words."""
+    import pymupdf
+
+    court_lines = [c for ref in refs for c in _dict_lines(ref, i)]
+    court_texts = {ct for ct, _, _ in court_lines}
+    touching = [gt for gt, gr, _ in got if gt != t and pymupdf.Rect(gr).intersects(r + (-1, -1, 1, 1))]
+    joins = any(f"{a} {b}" in court_texts or f"{b} {a}" in court_texts or f"{a}{b}" in court_texts or f"{b}{a}" in court_texts
+                for a in touching for b in [t])  # fmt: skip
+    widget = [(wt, wr) for ref in refs for wt, wr in _court_widget_lines(ref, i)]
+    return {
+        "matches_court_string": t in court_texts,
+        "joins_neighbor": joins,
+        "matches_court_widget_text": any(wt == t for wt, _ in widget),
+        "matches_court_widget_text_at_place": any(
+            wt == t and all(abs(a - b) <= 2.0 for a, b in zip(r, wr)) for wt, wr in widget
+        ),
+    }
+
+
+def _same_words(blank: bytes, reference: bytes, i: int) -> bool:
+    """Page ``i``'s printed words in reading order equal the court's, line and run splits ignored."""
+    from jobs.drafting.forms import form_fill
+
+    def words(data: bytes) -> list[str]:
+        with form_fill.open_pdf(form_fill.printed_only(form_fill.upright(data))) as doc:
+            return doc[i].get_text(sort=True).split()
+
+    return words(blank) == words(reference)
 
 
 def _boxes(doc: Any, i: int) -> dict[str, Any]:
@@ -273,6 +347,7 @@ def _page_rows(data: bytes, reference: bytes, cat: Any) -> list[dict[str, Any]]:
                     "page_boxes": _boxes(doc, i),
                     "court_page_boxes": _boxes(ref, i),
                     "added_lines": _added_line_rows(data, blank, cleaned, reference, cat, i),
+                    "same_words_as_court_page": _same_words(blank, reference, i),
                 }
             )
     return rows
