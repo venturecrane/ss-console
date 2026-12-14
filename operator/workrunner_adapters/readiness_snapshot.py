@@ -43,6 +43,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner_adapters.readiness_bound import SEAT_OPS, bounded, in_flight
+from workrunner_adapters.readiness_disk import touch, tree_bytes
 
 #: The snapshot's own layout; a snapshot of another format is rebuilt (2: laid-out text names the placeholder).
 FORMAT = 2
@@ -66,6 +67,8 @@ DRY_RUNS = frozenset({"negotiation_enter", "records_send"})
 #: How old a snapshot may be before it is rebuilt when ``--snapshot-max-age-h`` is not given: a seat's library,
 #: its matter files and its records change, and a snapshot older than a day is not "the seat as it is".
 DEFAULT_MAX_AGE_S = 24 * 3600.0
+#: The snapshots cache's total size when ``--snapshots-cap-gib`` is not given (readiness_disk ``evict``).
+DEFAULT_CAP_GIB = 15.0
 #: The code that answers a snapshot's reads and lays out its pulls: the seat's read scripts and every module that
 #: lays a job's inputs out. A change to any is a new key, so a snapshot is never served to code it was not made by.
 CODE = ("seat_*.py", "*_layout.py", "*_sitting.py", "seat_job.py", "library_choice.py", "case_folder.py",
@@ -80,6 +83,8 @@ class SnapConfig:
     build_timeout_s: float = DEFAULT_BUILD_TIMEOUT_S
     refresh: bool = False
     max_age_s: float = DEFAULT_MAX_AGE_S
+    #: The whole cache's size limit: past it the least recently used are evicted at run start (readiness_disk).
+    cap_bytes: int = int(DEFAULT_CAP_GIB * (1 << 30))
 
 
 def code_version(folder: Path = Path(__file__).resolve().parent) -> str:
@@ -306,9 +311,10 @@ def _build_code(got: dict[str, Any], snap: Path, work: Path) -> str:
 Replay = Callable[..., dict[str, Any]]
 
 
-def build(replay_one: Replay, s: Any, seat: Any, lane_data: Path, cfg: SnapConfig, final: Path) -> str:
+def build(replay_one: Replay, s: Any, seat: Any, lane_data: Path, cfg: SnapConfig, final: Path,
+          spent: list[int] | None = None) -> str:  # fmt: skip
     """The job's replay run once in record mode into a temporary folder, moved to ``final`` whole on success.
-    Returns "" or the code it failed with (nothing is left behind)."""
+    Returns "" or the code it failed with (nothing is left behind); what the build wrote is added to ``spent``."""
     cfg.root.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix=f".build-{final.name[:12]}-", dir=cfg.root))
     snap, work = tmp / "snap", tmp / "work"
@@ -329,6 +335,8 @@ def build(replay_one: Replay, s: Any, seat: Any, lane_data: Path, cfg: SnapConfi
             pass
         return ""
     finally:
+        if spent is not None:  # the build's own scratch, and the snapshot it made when it was moved into place
+            spent.append(tree_bytes(tmp) + (0 if (tmp / "snap").exists() else tree_bytes(final)))
         shutil.rmtree(tmp, ignore_errors=True)
 
 
@@ -349,24 +357,27 @@ def replayed(replay_one: Replay, s: Any, where: Path, seat: Any, timeout_s: floa
     key = key_of(s)
     final = cfg.root / key
     built = False
+    spent: list[int] = []
     for attempt in (1, 2):
         if (cfg.refresh and attempt == 1) or not ready(final, cfg.max_age_s):
-            code = build(replay_one, s, seat, lane_data, cfg, final)
+            code = build(replay_one, s, seat, lane_data, cfg, final, spent)
             if code:
                 return {"outcome": "not_replayable", "code": f"snapshot_{code}", "seat_ops": {},
-                        "snapshot": {"key": key[:12], "state": "build_failed"}}  # fmt: skip
+                        "snapshot": {"key": key[:12], "state": "build_failed", "bytes_built": sum(spent)}}  # fmt: skip
             built = True
+        touch(final)  # the cache's recency: the least recently used is evicted first
         shutil.rmtree(where, ignore_errors=True)
         got = bounded(replay_one, (s, where, seat, timeout_s, lane_data, ("serve", str(final))), where, timeout_s)
         misses = _misses(where)
         if not misses or built:
             break
         shutil.rmtree(final, ignore_errors=True)  # today's code asked a read the snapshot lacks: rebuilt once
-    note = {"key": key[:12], "state": "built" if built else "kept", "served": _served(where)}
+    note = {"key": key[:12], "state": "built" if built else "kept", "served": _served(where),
+            **({"bytes_built": sum(spent)} if spent else {})}  # fmt: skip
     if misses:
         return {**got, "outcome": "not_replayable", "code": f"snapshot_miss:{misses[0]}", "snapshot": note}
     return {**got, "snapshot": note}
 
 
-__all__ = ["DEFAULT_BUILD_TIMEOUT_S", "DEFAULT_DIR", "FORMAT", "Door", "SnapConfig", "build", "failure_of", "key_of",
+__all__ = ["DEFAULT_BUILD_TIMEOUT_S", "DEFAULT_CAP_GIB", "DEFAULT_DIR", "FORMAT", "Door", "SnapConfig", "build", "failure_of", "key_of",
            "read_only", "ready", "replayed"]  # fmt: skip
