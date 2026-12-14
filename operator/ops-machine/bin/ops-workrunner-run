@@ -117,9 +117,18 @@ handover_try() {
     $OPS_WORKRUNNER_HANDOVER "$job" "${kind:-unknown}" "$1" 2>>"$log" | grep '^HANDOVER ' | tail -1
     return
   fi
-  (cd "$REPO/operator" && PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" "$PY" -m workrunner_adapters.handover_stops \
-    "$job" "${kind:-unknown}" "$1" --seat-app "$OPS_SEAT_APP" --repo "$REPO" --home "$HOME/workrunner") 2>>"$log" \
-    | grep '^HANDOVER ' | tail -1
+  # Bounded (OPS_WORKRUNNER_HANDOVER_SECONDS, 300): a call that does not answer is "not opened", so the claim
+  # ends held and is mailed, never left running past the claim's grace.
+  local outf="$HOME/workrunner/.handover-$job" pid dog
+  (cd "$REPO/operator" && PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" exec "$PY" -m workrunner_adapters.handover_stops \
+    "$job" "${kind:-unknown}" "$1" --seat-app "$OPS_SEAT_APP" --repo "$REPO" --home "$HOME/workrunner") >"$outf" 2>>"$log" &
+  pid=$!
+  (sleep "${OPS_WORKRUNNER_HANDOVER_SECONDS:-300}"; kill -KILL "$pid" 2>/dev/null) </dev/null >/dev/null 2>&1 &
+  dog=$!
+  wait "$pid" 2>/dev/null
+  kill "$dog" 2>/dev/null
+  grep '^HANDOVER ' "$outf" 2>/dev/null | tail -1
+  rm -f "$outf"
 }
 
 # held <reason>: THE ONE RULE (the Captain, 12-14: "If the Operator doesn't know what to do, hand it to the workspace
