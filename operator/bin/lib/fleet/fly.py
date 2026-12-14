@@ -27,10 +27,9 @@ import json
 import os
 import re
 import tempfile
-import time
 from typing import Any, Callable, Mapping
 
-from . import ids
+from . import ids, signals
 from .runner import Result, Runner, ToolingError, looks_like_transport_failure, require_ok
 
 SNAPSHOT_ID_RE = re.compile(r"\bvs_[A-Za-z0-9]+\b")
@@ -162,7 +161,7 @@ class Fly:
         runner: Runner,
         repo_root: str,
         tokens: FlyTokens | None = None,
-        sleep: Callable[[float], None] = time.sleep,
+        sleep: Callable[[float], None] = signals.pause,
     ) -> None:
         self.runner = runner
         self.repo_root = repo_root

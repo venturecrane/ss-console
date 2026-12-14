@@ -51,11 +51,11 @@ import getpass
 import os
 import socket
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from . import ids, landed
+from . import ids, landed, signals
 from .d1 import LEASE_NAME, FleetStore, seat_lease_name
 from .rings import Ring, parallel_for
 from .rollout import SeatOutcome
@@ -162,11 +162,21 @@ class SeatLease:
         self.store.release_lease(self.holder, self.name)
 
 
+# After a cancel, how long a parallel ring's workers get to stop at their next
+# wait or step before the main thread deletes the seat leases they still hold.
+# Well under the runner's ~10 s between its cancel and its kill.
+CANCEL_GRACE_S = 3.0
+
+
 class Waves:
     def __init__(self, store: FleetStore, log: Callable[[str], None]) -> None:
         self.store = store
         self.log = log
         self.only: str | None = None
+        # Seat leases a worker may hold, registered before the take: the main
+        # thread frees whatever is left here when a cancel outlasts the grace.
+        self._seat_leases: set[tuple[str, str]] = set()
+        self._seat_leases_lock = threading.Lock()
 
     def run(
         self,
@@ -216,19 +226,27 @@ class Waves:
             return do_seat
 
         def run(seat: str, ring: int) -> SeatOutcome:
+            key = (holder, seat_lease_name(seat))
+            with self._seat_leases_lock:
+                self._seat_leases.add(key)
             try:
                 with SeatLease(self.store, holder, seat, release["release_id"]):
+                    signals.check()  # never start a seat's deploy after a cancel
                     return do_seat(seat, ring)
             except SeatHeld as exc:
                 if refuse_held:
                     raise
                 return self._record(release, seat, ring, "waiting_idle", str(exc), dry_run)
+            finally:
+                with self._seat_leases_lock:
+                    self._seat_leases.discard(key)
 
         return run
 
     def _ring(self, ring: Ring, seats: list[str], done: set[str], do_seat: Callable[[str, int], SeatOutcome],
               release: dict[str, Any], parallel: int, dry_run: bool, lease: Lease | None, halt: threading.Event) -> list[SeatOutcome]:  # fmt: skip
         def one(seat: str) -> SeatOutcome:
+            signals.check()  # a seat not begun before a cancel is never begun
             if halt.is_set():
                 return self._mark_halted(release, seat, ring.number, dry_run)
             if seat in done:
@@ -253,8 +271,39 @@ class Waves:
         width = parallel_for(ring, parallel)
         if width == 1:
             return [one(s) for s in seats]
-        with ThreadPoolExecutor(max_workers=width) as pool:
-            return list(pool.map(one, seats))
+        pool = ThreadPoolExecutor(max_workers=width)
+        futures = [pool.submit(one, s) for s in seats]
+        try:
+            outcomes = [f.result() for f in futures]
+        except BaseException:
+            if signals.CANCELLED.is_set():
+                self._stop_workers(pool, futures)
+            else:
+                pool.shutdown(wait=True)
+            raise
+        pool.shutdown(wait=True)
+        return outcomes
+
+    def _stop_workers(self, pool: ThreadPoolExecutor, futures: list[Future[SeatOutcome]]) -> None:
+        """A cancel reached the main thread: stop the ring's workers and free their seat leases.
+
+        Signals are raised only in the main thread, so the workers learn of the
+        cancel from signals.CANCELLED: no queued seat starts, and a worker in a
+        wait (pause) or at a step boundary (check) unwinds through its SeatLease.
+        One inside a long step (a deploy command) cannot be stopped here; after
+        CANCEL_GRACE_S its lease is deleted from this thread, so no seat is left
+        held for the TTL whatever the worker is doing when the runner kills it.
+        """
+        pool.shutdown(wait=False, cancel_futures=True)
+        wait(futures, timeout=CANCEL_GRACE_S)
+        with self._seat_leases_lock:
+            left = sorted(self._seat_leases)
+        for holder, name in left:
+            try:
+                self.store.release_lease(holder, name)
+                self.log(f"cancelled: freed {name} for a worker still inside a step")
+            except Exception as exc:  # noqa: BLE001 - one failed delete must not keep the others held
+                self.log(f"cancelled: could not free {name}: {exc}; it expires with its TTL")
 
     def _twin_waiting(self, ring: Ring, seat: str, release: dict[str, Any]) -> SeatOutcome | None:
         """The twin gate: an outcome when ``seat``'s release twin is not done on ``release``, else None."""

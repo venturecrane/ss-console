@@ -64,7 +64,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from . import align_switch, ids, owner, status
+from . import align_switch, ids, owner, signals, status
 from .signals import Terminated, install_signal_exits  # noqa: F401 - re-exported: callers and tests use cli.<name>
 from .artifact_tick import (  # noqa: F401 - re-exported: callers and tests use cli.<name>
     IN_FLIGHT_MAX,
@@ -121,7 +121,7 @@ class Ctx:
     store: FleetStore
     r2: R2
     fly: Fly
-    sleep: Callable[[float], None] = time.sleep
+    sleep: Callable[[float], None] = signals.pause
     clock: Callable[[], float] = time.time
     log: Callable[[str], None] = log
     ledger: VerifyLedger | None = None

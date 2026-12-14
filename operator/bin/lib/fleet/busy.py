@@ -55,7 +55,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from . import drain, ids
+from . import drain, ids, signals
 from .fly import Fly
 from .runner import ToolingError, looks_like_transport_failure
 
@@ -297,7 +297,7 @@ class BusyGate:
         self,
         fly: Fly,
         holder: str,
-        sleep: Callable[[float], None] = time.sleep,
+        sleep: Callable[[float], None] = signals.pause,
         clock: Callable[[], float] = time.time,
         drain_lanes: frozenset[str] | None = None,
     ) -> None:
