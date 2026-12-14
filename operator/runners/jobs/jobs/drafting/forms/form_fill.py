@@ -14,9 +14,14 @@ refused, never written.
 again before every fill: a layout for this blank, the page count, each page's
 printed text (widgets removed) against the spec, each layout checkbox and
 field present exactly once where the layout puts it, no widget the layout
-does not name (a push button holding no value, such as the court blank's
-Print and Reset, is never a field of the form: ``blank_layout.is_push_button``),
-and every field empty. A blank that fails is
+does not name (a push button is accepted only on the court's catalogued
+blank, whose Print and Reset are the court's own; a firm blank carries none),
+and every field empty.
+
+``remove_push_buttons`` and ``strip_actions`` run on every derived firm blank
+(``firm_blank.clear``) and again on every filled form: a filed form carries no
+push button (whose caption or image could print the served matter's text over
+the form) and no action or script, at the document, page or field level. A blank that fails is
 refused with a sentence per problem.
 
 No model call, no network: a pure function of the bytes and the plan.
@@ -146,7 +151,7 @@ def _widget_problems(found: list[tuple[int, Any]], lay: Layout) -> list[str]:
             out.append(f"the {role} field ({f.label}) is found {n} times, not once")
     for pi, w in found:
         if (
-            not is_push_button(w)
+            not (lay.kind == "court" and is_push_button(w))
             and lay.key_of(pi, w.field_name) is None
             and lay.role_of(pi, w.field_name) is None
             and w.field_name not in lay.extras
@@ -239,6 +244,70 @@ def write(doc: Any, lay: Layout, planned: Planned) -> None:
             set_widget(w, planned.values.get(role, ""))
 
 
+def remove_push_buttons(doc: Any) -> int:
+    """Delete every push button of an open PDF: the widget, its entry in the
+    form's field tree, and with it its caption, image and actions. Field-tree
+    nodes left with no kids go too. Returns how many were deleted."""
+    n = 0
+    for page in doc:
+        for xref in [w.xref for w in page.widgets() if is_push_button(w)]:
+            page.delete_widget(page.load_widget(xref))
+            n += 1
+    if n:
+        _prune_fields(doc)
+    return n
+
+
+def _ref(value: str) -> int | None:
+    parts = value.split()
+    return int(parts[0]) if len(parts) == 3 and parts[2] == "R" and parts[0].isdigit() else None
+
+
+def _refs(array: str) -> list[int]:
+    return [int(m) for m in re.findall(r"(\d+)\s+\d+\s+R", array)]
+
+
+def _prune_fields(doc: Any) -> None:
+    """Drop from the AcroForm field tree every node that is no longer a widget
+    on a page and has no kids left (a push button's parents)."""
+    kind, ref = doc.xref_get_key(doc.pdf_catalog(), "AcroForm")
+    if kind != "xref" or (acro := _ref(ref)) is None:
+        return
+    on_pages = {w.xref for page in doc for w in page.widgets()}
+
+    def keep(x: int) -> bool:
+        k, kids = doc.xref_get_key(x, "Kids")
+        if k == "array":
+            left = [c for c in _refs(kids) if keep(c)]
+            doc.xref_set_key(x, "Kids", "[" + " ".join(f"{c} 0 R" for c in left) + "]")
+            return bool(left)
+        return x in on_pages
+
+    k, fields = doc.xref_get_key(acro, "Fields")
+    if k == "array":
+        left = [f for f in _refs(fields) if keep(f)]
+        doc.xref_set_key(acro, "Fields", "[" + " ".join(f"{f} 0 R" for f in left) + "]")
+
+
+def strip_actions(doc: Any) -> None:
+    """Remove every action and script: the document's open action, its
+    additional actions and its JavaScript name tree; each page's additional
+    actions; each widget's action and additional actions."""
+    cat = doc.pdf_catalog()
+    for key in ("OpenAction", "AA"):
+        doc.xref_set_key(cat, key, "null")
+    kind, names = doc.xref_get_key(cat, "Names")
+    if kind == "xref" and (x := _ref(names)) is not None:
+        doc.xref_set_key(x, "JavaScript", "null")
+    elif kind == "dict":
+        doc.xref_set_key(cat, "Names/JavaScript", "null")
+    for page in doc:
+        doc.xref_set_key(page.xref, "AA", "null")
+        for w in page.widgets():
+            for key in ("A", "AA"):
+                doc.xref_set_key(w.xref, key, "null")
+
+
 def save(doc: Any, *, no_new_id: bool = False) -> bytes:
     """The saved bytes. ``no_new_id`` keeps the file's /ID, so the same plan on
     the same blank saves the same bytes on every run (a re-run changes nothing)."""
@@ -294,5 +363,7 @@ def fill(
     planned = plan(spec, sha256(blank), values, boxes)
     with open_pdf(blank) as doc:
         write(doc, spec.layout(planned.blank_sha256), planned)
+        remove_push_buttons(doc)
+        strip_actions(doc)
         scrub_properties(doc)
         return save(doc, no_new_id=no_new_id)
