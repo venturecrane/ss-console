@@ -47,6 +47,7 @@ import logging
 import os
 import shutil
 import stat
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -147,7 +148,43 @@ def wipe_expired(d: Any, terminal: frozenset[str]) -> list[str]:
             close_wiped_hold(d, path.name)
     close_dead_holds(d)
     _wipe_stale_staging(d)
+    wipe_stale_plan_checkpoints(d)
     return wiped
+
+
+#: A plan read's kept reads in its job's dir (negotiation ``plan_budget``, which takes these names from here so
+#: retention imports no lane): the folder, its begun stamp, and how long it is kept, whatever the job's state.
+PLAN_CHECKPOINT = "plan-checkpoint"
+PLAN_CHECKPOINT_STARTED = "started"
+PLAN_CHECKPOINT_MAX_AGE_S = 2 * 3600
+
+
+def wipe_stale_plan_checkpoints(d: Any, now: float | None = None) -> list[str]:
+    """Remove every job's plan checkpoint begun more than ``PLAN_CHECKPOINT_MAX_AGE_S`` ago, whatever the job's
+    state: it holds document texts and contacts, and a job never ended or given back would otherwise keep them
+    (review of #4645). Wall-clock seconds, as the stamp is written. Never raises; returns the job ids."""
+    removed: list[str] = []
+    jobs = getattr(d, "jobs", None)
+    if jobs is None or not Path(jobs).is_dir():
+        return removed
+    now = time.time() if now is None else now
+    for path in list(Path(jobs).iterdir()):
+        ck = path / PLAN_CHECKPOINT
+        if not ck.is_dir():
+            continue
+        try:
+            began = float((ck / PLAN_CHECKPOINT_STARTED).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            try:
+                began = ck.stat().st_mtime
+            except OSError:
+                continue
+        if now - began > PLAN_CHECKPOINT_MAX_AGE_S:
+            shutil.rmtree(ck, ignore_errors=True)
+            removed.append(path.name)
+    if removed:
+        logger.info("%s lane: removed %d plan checkpoint(s) past %d s", d.LANE, len(removed), PLAN_CHECKPOINT_MAX_AGE_S)
+    return removed
 
 
 #: Where a redo's staged copy of a delivered job's work waits for its seed

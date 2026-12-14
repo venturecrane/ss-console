@@ -53,13 +53,29 @@ def test_only_progress_lines_are_kept_and_never_a_clients_words() -> None:
     assert seat_errors.progress_lines(None) == [] and seat_errors.progress_lines(b"") == []
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "progress smith jones=1",
+        "progress listing smith=1",
+        "progress listing n=1 jones=2",
+        "progress listing n=one",
+        f"progress done n=1 {SENTINEL.lower()}=3",
+    ],
+)
+def test_a_line_with_a_word_not_listed_is_dropped(line: str) -> None:
+    """Review of #4645: "any lowercase word" passed ``progress smith jones=1``. Only the listed phases and
+    fields pass (records_contract/progress_lines.py)."""
+    assert seat_errors.progress_lines(line + "\nprogress done n=1\n") == ["progress done n=1"]
+
+
 def test_the_seats_line_shape_is_the_one_the_workspace_logs() -> None:
     """The seat's ``Pace.line`` and the workspace's filter agree (one shape in two places)."""
     lines: list[str] = []
     pace = plan_budget.Pace(540, kept=lambda: 3, clock=lambda: 12.25, emit=lines.append)
     pace.line("listing", n=25, of=212, skipped=0)
     pace.line("docs", k=3, of=20)
-    assert lines and all(seat_errors.PROGRESS_LINE.match(ln) for ln in lines), lines
+    assert lines and seat_errors.progress_lines("\n".join(lines)) == lines, lines
     assert seat_negotiation.BUDGET_ENV == plan_budget.BUDGET_ENV
 
 

@@ -43,12 +43,16 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+from records_contract import progress_lines as progress_vocab
+
+from .. import retention
 from ..workspace_write import Transient
 
-#: The checkpoint's folder in the job's dir (a release's ``keep_only`` removes it with the rest).
-CHECKPOINT = "plan-checkpoint"
-#: A checkpoint older than this is read fresh: a job released and taken again later must not plan stale reads.
-MAX_AGE_S = 2 * 3600
+#: The checkpoint's folder in the job's dir (a release's ``keep_only`` removes it with the rest), and its age
+#: past which it is read fresh and the lane's hourly wipe removes it whatever the job's state: one home,
+#: ``retention``.
+CHECKPOINT = retention.PLAN_CHECKPOINT
+MAX_AGE_S = retention.PLAN_CHECKPOINT_MAX_AGE_S
 #: The environment variable the workspace sets on the plan read: the try's budget in seconds
 #: (seat_negotiation ``plan_argv``). A seat older than this ignores it and reads as before.
 BUDGET_ENV = "SMD_PLAN_BUDGET_S"
@@ -59,7 +63,7 @@ RESERVE_MAX_S = 240.0
 #: The read's clock (a test drives it).
 CLOCK: Callable[[], float] = time.monotonic
 #: The stamp of when the checkpoint was begun.
-_STARTED = "started"
+_STARTED = retention.PLAN_CHECKPOINT_STARTED
 
 
 class BudgetSpent(Transient):
@@ -153,12 +157,12 @@ class Pace:
         return value
 
     def line(self, phase: str, **counts: float) -> None:
-        """``progress <phase> k=v ...``: counts and seconds only, never a name or a word of a document."""
+        """``progress <phase> k=v ...`` in the one vocabulary the workspace logs by
+        (records_contract/progress_lines.py): listed phases and fields, numbers only."""
         sleeps, slept = _rate_limited()
         fields = {**counts, "kept": self.kept(), "rl_sleeps": sleeps, "rl_s": round(slept, 1)}
         fields["s"] = round(self.clock() - self.start, 1)
-        words = " ".join(f"{k}={_num(v)}" for k, v in fields.items())
-        self.emit(f"progress {phase} {words}")
+        self.emit(progress_vocab.line(phase, **fields))
 
     @contextlib.contextmanager
     def bounding(self) -> Iterator[None]:
@@ -181,10 +185,6 @@ class Pace:
 
 #: The phases, numbered for the ``spent`` line (a number, never a word the workspace has to vet).
 _PHASES = {"open": 1, "listing": 2, "tabs": 3, "docs": 4, "other": 5}
-
-
-def _num(v: float) -> str:
-    return str(int(v)) if float(v).is_integer() else f"{float(v):.1f}"
 
 
 class Checkpoint:

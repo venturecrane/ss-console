@@ -14,13 +14,12 @@ from typing import Any
 
 from negotiation_ws_kit import M1, Seat, carrier_email, read, three
 
-from jobs import arrivals, workspace_plan
+from records_contract import progress_lines as progress_vocab
+
+from jobs import arrivals, retention, workspace_plan
 from jobs.negotiation import plan_budget, plan_by_workspace as pbw, workspace_job as wj
 
 SENTINEL = "ZEBRAQUILL"
-#: The workspace's filter (workrunner_adapters/seat_errors.py ``PROGRESS_LINE``), restated to pin the seat's
-#: lines to it; tests/test_negotiation_plan_budget_pin.py in the workspace's suite holds the two equal.
-PROGRESS_LINE = re.compile(r"\Aprogress [a-z_]{1,24}( [a-z_]{1,24}=[0-9]{1,10}(\.[0-9])?)*\Z")
 OFFER = "We are authorized to offer $15,000 to resolve all claims."
 
 
@@ -180,7 +179,7 @@ def test_progress_lines_carry_counts_and_seconds_and_never_a_clients_words(tmp_p
     progress = [ln for err in errs for ln in err.splitlines() if ln.startswith("progress ")]
     phases = {ln.split()[1] for ln in progress}
     assert {"start", "listing", "spent", "listed", "docs", "done"} <= phases, phases
-    assert all(PROGRESS_LINE.match(ln) for ln in progress), progress
+    assert all(progress_vocab.valid(ln) for ln in progress), progress
     assert all(SENTINEL not in ln and M1 not in ln for ln in progress)
     assert any(re.search(r" rl_s=[0-9]", ln) for ln in progress)
 
@@ -230,3 +229,30 @@ def test_a_budget_spent_on_a_matter_is_never_taken_for_a_matter_that_cannot_be_r
         assert out["resume"], out
     assert codes[0] == workspace_plan.RETRY and codes[-1] == workspace_plan.DONE, codes
     assert out["skipped"] == 0, out
+
+
+def test_a_taken_job_never_ended_loses_its_checkpoint_to_the_hourly_wipe(tmp_path, monkeypatch, capsys):
+    """Review of #4645: the 2 h age was read only when the same job read again, so a job never ended or given
+    back kept its document texts and contacts indefinitely. The lane's wipe removes it whatever the state."""
+    seat = _firm(tmp_path, monkeypatch, matters=1)
+    job = seat.submit()
+    seat.take(job)
+    assert _try(seat, job, None, capsys)[0] == workspace_plan.DONE
+    ck = seat.lane.job_dir(job) / plan_budget.CHECKPOINT
+    began = float((ck / "started").read_text())
+    assert retention.wipe_stale_plan_checkpoints(seat.lane, now=began + 60) == [] and ck.is_dir()
+    seat.lane.wipe_expired()  # the lane's own hourly wipe: a young checkpoint stays, the job is untouched
+    assert ck.is_dir()
+    assert retention.wipe_stale_plan_checkpoints(seat.lane, now=began + plan_budget.MAX_AGE_S + 1) == [job]
+    assert not ck.exists() and seat.lane.job_dir(job).is_dir() and seat.row(job)["state"] == "running"
+
+
+def test_the_lanes_wipe_runs_the_checkpoint_sweep(tmp_path, monkeypatch, capsys):
+    seat = _firm(tmp_path, monkeypatch, matters=1)
+    job = seat.submit()
+    seat.take(job)
+    assert _try(seat, job, None, capsys)[0] == workspace_plan.DONE
+    ck = seat.lane.job_dir(job) / plan_budget.CHECKPOINT
+    (ck / "started").write_text("0")
+    seat.lane.wipe_expired()
+    assert not ck.exists() and seat.row(job)["state"] == "running"

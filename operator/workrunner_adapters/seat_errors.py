@@ -9,6 +9,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from records_contract import progress_lines as progress_vocab
+
 # The one rule for a command the workspace sends under a local wait (the Machine stops it first) is the jobs
 # runner's ``seat_bound``. It is imported inside each function, never when this module loads: no module of
 # this package imports ``jobs`` at load, because the walled worker loads this package with the operator tree
@@ -37,20 +39,11 @@ def raise_if_timed_out(done: subprocess.CompletedProcess[Any], wait_s: float) ->
     _rule().raise_if_timed_out(done, wait_s)
 
 
-#: A seat command's progress line, the only words of its stderr the workspace logs: ``progress``, a phase, then
-#: counts and seconds (``name=number``). Nothing else can match, so no name, title or word of a document is
-#: ever logged (runners/jobs/jobs/negotiation/plan_budget.py ``Pace.line`` prints them).
-PROGRESS_LINE = re.compile(r"\Aprogress [a-z_]{1,24}( [a-z_]{1,24}=[0-9]{1,10}(\.[0-9])?)*\Z")
-#: The most progress lines kept from one command: its last ones.
-PROGRESS_TAIL = 16
-
-
 def progress_lines(stderr: bytes | str | None) -> list[str]:
-    """The last ``PROGRESS_TAIL`` lines of ``stderr`` that are exactly progress lines (``PROGRESS_LINE``)."""
-    if not stderr:
-        return []
-    text = stderr.decode("utf-8", "replace") if isinstance(stderr, bytes) else str(stderr)
-    return [ln.strip() for ln in text.splitlines() if PROGRESS_LINE.match(ln.strip())][-PROGRESS_TAIL:]
+    """The last lines of ``stderr`` that are exactly progress lines of the listed phases and fields
+    (records_contract/progress_lines.py, the vocabulary the seat prints them in): the only words of a seat
+    command's stderr the workspace logs, so no name, title or word of a document ever is."""
+    return progress_vocab.kept(stderr)
 
 
 class SeatUnreachable(RuntimeError):
