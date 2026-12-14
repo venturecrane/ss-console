@@ -98,16 +98,24 @@ def counts(folder: Path | None, attorney: str | None = None) -> dict[str, Any]:
     form for this matter: a copy of DISC-001 on the revision the filler fills that would give the matter
     attorney's block (``attorney``, their printed name; ``attorney_has_copy``). With no responsible attorney
     known, any current copy: the fill then holds as ``form_attorney_block_missing``, as designed, rather than
-    asking the firm for a copy it already gave. One home for op_library, both doorways and form_arrived."""
+    asking the firm for a copy it already gave. One home for op_library, both doorways and form_arrived.
+
+    ``forms_state`` says which of two different facts stands behind "not ready" (second review of #4611): the
+    library holds no copy on the current form (``none_current``), or it holds current copies and none gives this
+    attorney's block (``none_for_attorney``); each has its own fixed note (documents/forms_step.py)."""
     have = rows(folder)
     current = [r for r in have if r.get("form") == FORM and r.get("revision") == CURRENT]
     if not current:
-        ready = False
-    elif not str(attorney or "").strip():
-        ready = True
+        state = NONE_CURRENT
+    elif not str(attorney or "").strip() or attorney_has_copy(folder, str(attorney)):
+        state = READY
     else:
-        ready = attorney_has_copy(folder, str(attorney))
-    return {"forms": len(have), "forms_ready": ready}
+        state = NONE_FOR_ATTORNEY
+    return {"forms": len(have), "forms_ready": state == READY, "forms_state": state}
+
+
+#: What the library holds of the court's form for this matter (``counts``).
+READY, NONE_CURRENT, NONE_FOR_ATTORNEY = "ready", "none_current", "none_for_attorney"
 
 
 class MatterPdfs(Sequence[bytes]):

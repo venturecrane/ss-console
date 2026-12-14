@@ -187,7 +187,13 @@ def checked(raw: Any, reply: str, facts: Facts, defaults: tuple[str, ...]) -> Re
             return sets_decided.Fault("a", "an other's quote is not in the reply")
         others.append({"quote": str(o["quote"]), "name": str(o["name"])})
     names = facts.names()
-    hidden = _quote_spans(reply, [c["quote"] for c in changes] + [o["quote"] for o in others])
+    # Words a cell also quotes stay (a read that lists "Fix RFA 5" as a change and as a set erred on the set, which
+    # the item rule settles, not on its quote).
+    kept = _quote_spans(
+        reply, [str(q) for c in raw.get("cells") or [] if isinstance(c, dict) for q in c.get("quotes") or []]
+    )
+    hidden = [s for s in _quote_spans(reply, [c["quote"] for c in changes] + [o["quote"] for o in others])
+              if not any(a < s[1] and s[0] < b for a, b in kept)]  # fmt: skip
     words = _blank(reply, hidden)
     cells = _cells_without_items(list(raw.get("cells") or []), names)
     got = sets_decided.table({**raw, "cells": cells}, words, list(facts.parties), defaults)
@@ -214,7 +220,8 @@ def _raw_made(raw: Any) -> bool:
     """Whether a read, checked or not, holds a made cell or asks for someone outside the table."""
     if not isinstance(raw, dict):
         return False
-    cells = raw.get("cells") if isinstance(raw.get("cells"), list) else []
+    cells = raw.get("cells")
+    cells = cells if isinstance(cells, list) else []
     return any(isinstance(c, dict) and c.get("state") == MADE for c in cells) or bool(raw.get("others"))
 
 

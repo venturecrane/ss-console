@@ -92,6 +92,9 @@ text = "The short title was composed from the complaint's caption; confirm it be
 [notes.form_not_prepared]
 text = "Form interrogatories were not prepared: your Document Library holds none of your firm's own served sets on the current form. Add one and ask again for them."
 
+[notes.form_not_prepared_attorney]
+text = "Form interrogatories were not prepared: your Document Library holds your firm's served sets on the current form, but none for this matter's attorney. Add one of theirs and ask again for them."
+
 [notes.form_not_prepared_for]
 text = "Form interrogatories were not prepared for this party, so only the other sets were drafted:"
 

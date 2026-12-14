@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import importlib
+import importlib.util
 import inspect
 import json
 import pkgutil
@@ -240,7 +241,7 @@ def test_the_meaning_readers_are_gone() -> None:
             "_every_party_decided", "decide", "_split", "resolved", "_replaces", "_changed", "settle_answer",
             "_merged", "_party_only", "negated")  # fmt: skip
     assert [g for g in gone if hasattr(sd, g)] == []
-    assert not any(v is importlib.import_module("records_contract.set_clauses") for v in vars(sd).values())
+    assert importlib.util.find_spec("records_contract.set_clauses") is None  # the clause reader is deleted
 
 
 # -- one home ------------------------------------------------------------------------------------------------
