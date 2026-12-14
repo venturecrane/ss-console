@@ -67,3 +67,15 @@ def test_the_firms_answer_is_read_by_two_verbs() -> None:
         {"action": "firm_answer_thread", "request_ref": "<req-1@firm.example>", "since": "2026-01-01T00:00:00Z"},
         {"action": "firm_answer_file", "graph_message_id": "AAMkREPLY1=", "attachment_id": "ATT-1"},
     ]
+
+
+def test_request_reads_the_request_emails_own_words_through_the_thread_verb() -> None:
+    sent: list[dict] = []
+
+    def request(payload: dict) -> dict:
+        sent.append(payload)
+        return {"ok": True}
+
+    handover_seat.run(["request", "<req@firm.example>"], request)
+    assert sent == [{"action": "firm_answer_thread", "request_ref": "<req@firm.example>",
+                     "since": handover_seat.NEVER, "with_request": True}]  # fmt: skip

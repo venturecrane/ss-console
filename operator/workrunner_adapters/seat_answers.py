@@ -41,6 +41,18 @@ class AnswerOps:
             return {"ok": False, "error": "bad_ref"}
         return self._answers("answers", request_ref, since)
 
+    def op_request_mail(self, ref: str) -> dict[str, Any]:
+        """The request email's own subject and words from the Operator's mailbox, read only: a replay's envelope
+        rebuild once the request index has let its copy go (readiness_rebuild ``_index``). They stay in the
+        replay's memory on the workspace."""
+        if not ref:
+            return {"ok": False, "error": "bad_ref"}
+        got = self._answers("request", ref)
+        words = got.get("request") if got.get("ok") else None
+        if not isinstance(words, dict) or not str(words.get("text") or "").strip():
+            return {"ok": False, "error": str(got.get("error") or "no_request")}
+        return {"ok": True, "text": str(words["text"]), "subject": str(words.get("subject") or "")}
+
     def op_answer_file(self, graph_message_id: str, attachment_id: str, dest: str) -> dict[str, Any]:
         got = self._answers("answer-file", graph_message_id, attachment_id)
         if not got.get("ok"):
