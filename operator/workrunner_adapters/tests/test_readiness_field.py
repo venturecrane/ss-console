@@ -218,37 +218,129 @@ def test_a_demand_inputs_refusal_is_its_fixed_code() -> None:
     assert sys.executable
 
 
-def test_the_seats_request_record_read_names_the_envelope_fields_only(tmp_path: Path) -> None:
-    """The seat-side script of ``drafting_record`` (seat_kept.py), run here on an invented audit db: by job id,
-    by request reference and class, else the newest of the matter's number and class; never the request's words."""
+def test_the_seats_request_record_read_names_the_envelope_fields_and_the_brokers_words(tmp_path: Path) -> None:
+    """The seat-side script of ``drafting_record`` (seat_kept ``ROW_SCRIPT``), run here on an invented audit db: by
+    job id, by request reference and class, else the newest of the matter's number and class; the broker's own copy
+    of the request's words (``request_words``) and the job a revision revises, and no other column."""
     import json
     import sqlite3
 
     from workrunner_adapters.seat_calls import RealSeat
-    from workrunner_adapters.seat_kept import RECORD_SCRIPT
+    from workrunner_adapters.seat_kept import DRAFTING_COLS, ROW_SCRIPT
 
     db = tmp_path / "audit.db"
     conn = sqlite3.connect(db)
     conn.execute(
         "CREATE TABLE drafting_jobs (id TEXT, created_at TEXT, matter_id TEXT, matter_number TEXT, "
-        "file_to_matter_id TEXT, document_class TEXT, requester TEXT, request_ref TEXT, state TEXT, request_text TEXT)"
+        "file_to_matter_id TEXT, document_class TEXT, requester TEXT, request_ref TEXT, state TEXT, "
+        "request_text TEXT, request_words TEXT)"
     )
+    conn.execute("CREATE TABLE audit_log (rowid_ INTEGER, action_type TEXT, metadata TEXT)")
     for jid, at in (("01JOLD", "2026-12-01"), ("01JNEW", "2026-12-05")):
         conn.execute("INSERT INTO drafting_jobs VALUES (?, ?, 'm-7', 'M-9', '', 'memo', 'a@firm.example', ?, "
-                     "'delivered', ?)", (jid, at, f"<{jid}@mail>", PLANTED))  # fmt: skip
+                     "'delivered', ?, 'shorten the memo')", (jid, at, f"<{jid}@mail>", PLANTED))  # fmt: skip
+    conn.execute("INSERT INTO audit_log VALUES (1, 'SUBMITTED_X', ?)",
+                 (json.dumps({"job_id": "01JNEW", "mode": "revise", "revise_of": "01JOLD"}),))  # fmt: skip
     conn.commit()
     conn.close()
 
-    def read(job: str = "", ref: str = "", number: str = "", klass: str = "") -> dict[str, Any]:
-        argv = [sys.executable, "-I", "-c", RECORD_SCRIPT, json.dumps([str(db)]), job, ref, number, klass]
+    def read(**q: str) -> dict[str, Any]:
+        query = {"paths": [str(db)], "table": "drafting_jobs", "id": "id", "cols": list(DRAFTING_COLS),
+                 "submitted": "SUBMITTED_X", **q}  # fmt: skip
+        argv = [sys.executable, "-I", "-c", ROW_SCRIPT, json.dumps(query)]
+        done = subprocess.run(argv, capture_output=True, check=True)  # noqa: S603 - this repo's own script
+        assert PLANTED.encode() not in done.stdout  # a column not asked for is never read out
+        return RealSeat._payload(done.stdout)
+
+    old = read(job="01JOLD")
+    assert old["job_id"] == "01JOLD" and old["matter_id"] == "m-7" and old["request_words"] == "shorten the memo"
+    assert old["revise_of"] == ""
+    assert read(job="01JNEW")["revise_of"] == "01JOLD"  # from its submitted audit row
+    assert read(ref="<01JOLD@mail>", klass="memo")["job_id"] == "01JOLD"
+    assert read(number="M-9", klass="memo")["job_id"] == "01JNEW"  # the newest of the matter's class
+    assert read(ref="<nobody@mail>", number="M-9", klass="memo")["job_id"] == "01JNEW"  # an unknown ref: by number
+    assert read(job="01JNONE") == {"ok": False, "error": "no_record"}
+
+
+def test_the_seats_ledger_listing_is_ids_and_codes_of_every_lane(tmp_path: Path) -> None:
+    """The seat-side script of ``ledger_jobs`` (seat_kept ``LEDGER_SCRIPT``) on an invented audit db: every row of
+    each lane's table, once across the two audit files, its state and class and whether it revises; a table the
+    db lacks is skipped; never a request or a matter. A db holding none of the tables answers ``no_ledger``."""
+    import json
+    import sqlite3
+
+    from workrunner_adapters.seat_calls import RealSeat
+    from workrunner_adapters.seat_kept import LEDGER_SCRIPT
+
+    db, other = tmp_path / "audit.db", tmp_path / "volume.db"
+    for path in (db, other):
+        conn = sqlite3.connect(path)
+        conn.execute("CREATE TABLE drafting_jobs (id TEXT, state TEXT, document_class TEXT, request_words TEXT)")
+        conn.execute("CREATE TABLE records_jobs (job_id TEXT, state TEXT, request_text TEXT)")
+        conn.execute("CREATE TABLE audit_log (action_type TEXT, metadata TEXT)")
+        conn.execute("INSERT INTO drafting_jobs VALUES ('01JB', 'failed', 'mediation_brief', ?)", (PLANTED,))
+        conn.execute("INSERT INTO drafting_jobs VALUES ('01JR', 'delivered', 'memo', ?)", (PLANTED,))
+        conn.execute("INSERT INTO records_jobs VALUES ('01JD', 'delivered', ?)", (PLANTED,))
+        conn.execute(
+            "INSERT INTO audit_log VALUES ('SUBMITTED_X', ?)", (json.dumps({"job_id": "01JR", "mode": "revise"}),)
+        )
+        conn.commit()
+        conn.close()
+    specs = [["drafting", "drafting_jobs", "id", "document_class", "SUBMITTED_X"],
+             ["records", "records_jobs", "job_id", "", ""], ["litigation", "litigation_jobs", "id", "", ""]]  # fmt: skip
+
+    def listing(*paths: Path) -> dict[str, Any]:
+        argv = [sys.executable, "-I", "-c", LEDGER_SCRIPT, json.dumps([str(p) for p in paths]), json.dumps(specs)]
         done = subprocess.run(argv, capture_output=True, check=True)  # noqa: S603 - this repo's own script
         assert PLANTED.encode() not in done.stdout
         return RealSeat._payload(done.stdout)
 
-    assert read(job="01JOLD")["job_id"] == "01JOLD" and read(job="01JOLD")["matter_id"] == "m-7"
-    assert read(ref="<01JOLD@mail>", klass="memo")["job_id"] == "01JOLD"
-    assert read(number="M-9", klass="memo")["job_id"] == "01JNEW"  # the newest of the matter's class
-    assert read(job="01JNONE") == {"ok": False, "error": "no_record"}
+    got = listing(db, other)
+    assert got["ok"] and sorted(
+        (j["tag"], j["job"], j["state"], j["document_class"], j["revise"]) for j in got["jobs"]
+    ) == [
+        ("drafting", "01JB", "failed", "mediation_brief", False),
+        ("drafting", "01JR", "delivered", "memo", True),
+        ("records", "01JD", "delivered", "", False),
+    ]
+    empty = tmp_path / "empty.db"
+    sqlite3.connect(empty).close()
+    assert listing(empty) == {"ok": False, "error": "no_ledger"}
+
+
+def test_the_seats_revise_parts_read_pairs_as_the_brokers_route_does(tmp_path: Path) -> None:
+    """The seat-side script of ``revise_parts`` on an invented audit db, paired on the workspace by the broker's
+    own ``pair_proven`` and ``one_draft_block``: the same block the route builds for one filed draft."""
+    import json
+    import sqlite3
+
+    from workrunner_adapters.seat_calls import RealSeat
+    from workrunner_adapters.seat_kept import REVISE_SCRIPT
+    from workspace_broker.drafting_ledger import PROVEN_SQL, pair_proven
+    from workspace_broker.drafting_route import one_draft_block
+
+    db = tmp_path / "audit.db"
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE drafting_jobs (id TEXT, state TEXT, document_class TEXT, folder_id TEXT, delivery_json TEXT)"
+    )
+    conn.execute("CREATE TABLE audit_log (action_type TEXT, metadata TEXT)")
+    files = [{"role": "draft", "name": "Memo.docx", "size": 10}, {"role": "attorney_notes", "name": "n.md", "size": 3}]
+    proven = [{"file_id": "f1", "size": 10, "sha256": "a" * 64}, {"file_id": "f2", "size": 3, "sha256": "b" * 64}]
+    conn.execute("INSERT INTO drafting_jobs VALUES ('01JP', 'delivered', 'memo', 'fold-1', ?)",
+                 (json.dumps({"files": files}),))  # fmt: skip
+    conn.execute("INSERT INTO audit_log VALUES ('DELIVERY_PROVEN', ?)",
+                 (json.dumps({"lane": "drafting", "job_id": "01JP", "files": proven}),))  # fmt: skip
+    conn.commit()
+    conn.close()
+    q = {"paths": [str(db)], "table": "drafting_jobs", "job": "01JP", "proven_sql": PROVEN_SQL}
+    argv = [sys.executable, "-I", "-c", REVISE_SCRIPT, json.dumps(q)]
+    done = subprocess.run(argv, capture_output=True, check=True)  # noqa: S603 - this repo's own script
+    got = RealSeat._payload(done.stdout)
+    assert got["state"] == "delivered" and got["folder_id"] == "fold-1"
+    paired = pair_proven(got["files"], got["proven"])
+    assert paired is not None and [f["file_id"] for f in paired] == ["f1", "f2"]
+    assert one_draft_block("01JP", "fold-1", paired) == {"prior_job_id": "01JP", "folder_id": "fold-1", "files": paired}
 
 
 def test_a_seat_on_a_release_before_its_dry_reads_says_so_never_unreachable() -> None:
