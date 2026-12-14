@@ -50,16 +50,6 @@ recorded (``deliver_by_smd``) is a delivery here like any other. "Amended",
 "updated" and "correct" name new work as often as a change ("prepare responses
 to the amended set"), so in a new thread they are a change only when the email
 also names the delivered document (``words.names_delivery``).
-
-A REPLY THAT MAY ASK FOR MORE IS READ BY ITS OWN JOB (2026-12-13, the two-read
-design of #4611). A reply in a delivery's thread that the first cut
-(``drafting_new_ask``) lets through is queued as a fresh discovery job that
-carries the delivery it replied to and code's facts about the thread
-(``FreshReply``: ``reply_of`` and ``reply_facts``). That job's first step reads
-what the reply asks (packs/law_ca/documents/reply_read.py); a change comes back
-to the revision of that delivery by root's hand-back
-(``drafting_hand_back``), which routes it here as ``revise_of`` and so never
-meets the first cut again.
 """
 
 from __future__ import annotations
@@ -68,7 +58,7 @@ import json
 import sqlite3
 from typing import Any, Callable
 
-from . import drafting_ask_words as words, drafting_new_ask, drafting_reply_facts, drafting_revise_units as revise_units
+from . import drafting_ask_words as words, drafting_new_ask, drafting_revise_units as revise_units
 from .drafting_threads import ThreadUnknown
 from .job_lanes import LANE_SKILL
 from .lane_takers import taken_by_workspace
@@ -92,22 +82,6 @@ def _unanswered() -> RouteRefused:
         "nothing was queued",
         "mailbox_unanswered",
     )
-
-
-class FreshReply(dict):
-    """A fresh job for a reply in a delivery's thread that may ask for more (``drafting_new_ask``): its queue
-    record carries ``reply_of`` (the delivered job it replied to) and ``reply_facts`` (``drafting_reply_facts``)."""
-
-    @property
-    def reply_of(self) -> str:
-        return str(self["reply_of"])
-
-
-def _fresh_reply(prior: dict[str, Any], delivered: list[dict[str, Any]]) -> FreshReply:
-    """The reply's job, with the facts of every delivery of the class on the matter (a reply may change a set
-    another request filed, as a revision may: ``_route_set``), the replied-to delivery first."""
-    rows = [prior, *(r for r in delivered if r["id"] != prior["id"])]
-    return FreshReply(reply_of=str(prior["id"]), reply_facts=drafting_reply_facts.facts(rows))
 
 
 #: A reply SMD takes by hand (both are in ``drafting_verbs.REFUSAL_OUR_CODES``).
@@ -313,15 +287,9 @@ def route(
             if isinstance(asked, RouteRefused):
                 return asked
             prior = asked
-        # Every delivery of the class on the matter, whichever thread filed it: a set filed there is never "never
-        # filed" ("correct all RFP, RFA and SROG" in the SROG thread changes them all, ``_route_set``).
-        if drafting_new_ask.asks_new(text, [*(r for r in (prior, hand) if r is not None), *delivered]):
-            # More documents may be asked for in the same thread ("also prepare sets
-            # to the school district"): a new job, never a change to the filed ones.
-            # A filed discovery set's reply carries the delivery, so the job's reply
-            # step reads what it asks (and hands any change back to the revision).
-            if prior is not None and envelope["document_class"] == drafting_new_ask.REPLY_READ_CLASS and here:
-                return _fresh_reply(prior, delivered)
+        if drafting_new_ask.asks_new(text, [r for r in (prior, hand) if r is not None]):
+            # More documents asked for in the same thread ("also prepare sets to
+            # the school district"): a new job, never a change to the filed ones.
             return None
         if prior is None:
             # A failed job's thread with nothing delivered in it: when SMD filed
@@ -478,4 +446,4 @@ def _prior_holders(
     return {job: names for job, names in named.items() if job not in {str(r["id"]) for r in threaded}}
 
 
-__all__ = ["EXHIBITS_BY_SMD", "FILED_BY_SMD", "SEVERAL_DRAFTS", "FreshReply", "RouteRefused", "route"]
+__all__ = ["EXHIBITS_BY_SMD", "FILED_BY_SMD", "SEVERAL_DRAFTS", "RouteRefused", "route"]

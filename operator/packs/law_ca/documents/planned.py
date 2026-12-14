@@ -22,9 +22,6 @@ The steps, declared in the kind's kind.toml before ``draft``:
   is the declared hold ``set_still_unclear``. The papers are never read again for the answer. A planned party
   left with no line is listed as not covered (``not_requested``), so the reply never names a party that got
   nothing.
-- ``reply`` (version 7, before ``library``): a reply in a delivered job's thread (``reply_of``), read by two
-  blind text reads (documents/reply_read.py) before anything else is paid; a change only, or nothing asked, ends
-  the job done with nothing drafted or sent; a new request's agreed cells are the order's cells.
 
 A revision skips both: the delivered documents already name their parties (documents/revise/flow.py).
 
@@ -50,7 +47,7 @@ from packs.law_ca.work_order import job as work_order
 from records_contract import file_names, matters, order
 from workrunner.api import Ask, Ctx, Done, NeedHelp, Outcome
 
-INDEX, ORDER, REPLY = "order_index", "order", "reply"
+INDEX, ORDER = "order_index", "order"
 #: A draft that left a line of the plan without its document, or made one for no line: held after one revision.
 NOT_FOLLOWED = "plan_not_followed"
 #: The kind's one question when the decision cannot settle which sets, or for whom (kind.toml
@@ -135,80 +132,10 @@ def _request(ctx: Ctx, index: dict[str, Any]) -> str:
     return f"{given.get('subject') or ''}\n{matters.new_text(str(given.get('ask') or ''))}".strip()
 
 
-#: The reply step's routes (packs/law_ca/documents/reply_read.py): a new request, a change to a delivered set, both,
-#: or neither. Only a new request (alone or with a change) plans and drafts; the others end the job with nothing
-#: drafted or sent, and the seat's driver hands a change to the revision of that delivery.
-NEW, NEW_AND_REVISION, REVISION, NOT_A_REQUEST = "new", "new_and_revision", "revision", "not_a_request"
-#: What every later step of a reply job that asks for nothing new returns.
-REPLY_ENDED = {"skipped": "reply"}
-
-
-def reply_step(ctx: Ctx) -> Outcome:
-    """A reply in a delivered job's thread (the broker passed ``reply_of``): two blind text reads of the reply say
-    whether it asks for a new set, a change to a delivered one, both or neither (reply_read ``decide``), before
-    any library question, pick or papers read is paid for. Reads that cannot agree on a made cell ask the kind's
-    one question; its answer is read by the order step as a request's answer, every cell open. A job that is no
-    reply skips it."""
-    if not ctx.inputs().get("reply_of"):
-        return Done({"skipped": "no reply"})
-    from packs.law_ca.documents import reply_read  # the reply's reads: imported where a reply job uses them
-
-    got = dict(reply_read.decide(ctx))
-    if got.get("route") == NO_SET:
-        if ctx.answer(NO_SET) is None:
-            return Ask(NO_SET)
-        return Done({**got, "route": NEW, "cells": None})  # the order step reads the answer, every cell open
-    return Done(got)
-
-
-def _reply(ctx: Ctx) -> dict[str, Any] | None:
-    """The reply step's result, or None for a job with none (no reply, or a job of a version before the step)."""
-    try:
-        got = ctx.result_of(REPLY)
-    except Exception:  # noqa: BLE001 - a job saved before version 7 never ran it
-        return None
-    return got if isinstance(got, dict) and "route" in got else None
-
-
-def reply_ended(ctx: Ctx) -> bool:
-    """Whether the job is a reply that asks for nothing new: a change only, or neither. Its later steps plan,
-    draft, check and file nothing (documents/job.py ``run_step``)."""
-    got = _reply(ctx)
-    return got is not None and got.get("route") in (REVISION, NOT_A_REQUEST)
-
-
-def reply_decision(cells: list[Any], parties: list[dict[str, Any]]) -> Any:
-    """A reply's agreed new cells (reply_read ``verdict``: each with the party's name as printed on the delivery's
-    facts, its set and its agreed outcome) as the order's decision, never read again. Each name is matched to the
-    one order party it is (records_contract.order ``same``); a name that is no order party, or two, is a gap, so
-    the kind asks its one question: never a guess and never a dropped set. Every other cell is not made."""
-    outcomes = {(str(p["id"]), st): sets_decided.OUT_NOT for p in parties for st in sets_decided.ALL_SETS}
-    gaps = []
-    for cell in cells:
-        name = str(cell.get("name") or "") if isinstance(cell, dict) else ""
-        hits = [str(p["id"]) for p in parties if name and order.same(name, str(p["name_as_printed"]))]
-        if len(hits) != 1 or cell.get("set") not in sets_decided.ALL_SETS:
-            gaps.append(sets_decided.Gap(None, f"the reply's party {name!r} is {len(hits)} parties of the order"))
-            continue
-        outcomes[(hits[0], str(cell["set"]))] = str(cell.get("outcome"))
-    if gaps:
-        return sets_decided.Decision(gaps=gaps)
-    made = sets_decided._made_of(outcomes)  # the one home of a made cell's source
-    refused = {k for k, o in outcomes.items() if o == sets_decided.OUT_NOT}
-    # The sets the reply named, as its reads agreed them (no word of the reply is read here).
-    named = frozenset(st for (_, st), o in outcomes.items() if o == sets_decided.OUT_NAMED)
-    return sets_decided.Decision(made, refused, [], named, agreed=outcomes)
-
-
 def _decided(ctx: Ctx, kind: str, made: dict[str, Any], index: dict[str, Any], answer: str | None) -> Any:
-    """Which sets each party gets: a reply's agreed new cells as they are (no second sets read), else the two
-    reads (work_order ``decide_sets``)."""
+    """Which sets each party gets: the two reads (work_order ``decide_sets``)."""
     defaults = tuple(index.get(DEFAULT_KEY) or propounded.default_sets(False))
-    reply = _reply(ctx)
-    if reply is not None and reply.get("route") in (NEW, NEW_AND_REVISION) and reply.get("cells") is not None:
-        return reply_decision(reply["cells"], list(made.get("parties") or []))
-    fresh = reply is not None  # a reply's own question: no round one stands behind its answer
-    return work_order.decide_sets(ctx, kind, made, index, defaults, answer=answer, fresh=fresh)
+    return work_order.decide_sets(ctx, kind, made, index, defaults, answer=answer)
 
 
 def _count_differs(made: dict[str, Any], decided: Any) -> bool:
@@ -445,12 +372,6 @@ __all__ = [
     "FORM_SKIPPED_KEY",
     "INDEX",
     "NEEDS_SMD",
-    "NEW",
-    "NEW_AND_REVISION",
-    "NOT_A_REQUEST",
-    "REPLY",
-    "REPLY_ENDED",
-    "REVISION",
     "NOT_FOLLOWED",
     "ORDER_NOTE",
     "NO_SET",
@@ -469,8 +390,6 @@ __all__ = [
     "order_notes",
     "order_step",
     "rename",
-    "reply_ended",
     "reply_lines",
-    "reply_step",
     "word_lines",
 ]

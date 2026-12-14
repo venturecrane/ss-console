@@ -3,10 +3,10 @@
     python -m workrunner_adapters.sets_rehearsal --reads <dir> [--a opus --b sonnet]
 
 The reads are recorded once, not bought per run: an agent on a named model follows the brief (work_order/briefs/
-sets_v1.txt, reply_v1.txt) on each invented case's inputs, blind to the key and to the other model, and its file
-is kept under ``<dir>/<model>/<sets|replies>/<case>.json``. This module replays them through the real decision
-(documents/sets_decided.py ``settle``; documents/reply_read.py ``decide_reads``) and scores the result against the
-keys in packs/law_ca/tests/fixtures (sets_phrasings.json, reply_phrasings.json). Read A is the first model's
+sets_v1.txt) on each invented case's inputs, blind to the key and to the other model, and its file
+is kept under ``<dir>/<model>/sets/<case>.json``. This module replays them through the real decision
+(documents/sets_decided.py ``settle``) and scores the result against the keys in packs/law_ca/tests/fixtures
+(sets_phrasings.json). Read A is the first model's
 recording, read B the second's. Only two recordings exist per case, so a disagreement is counted as the firm's
 question (no third read to settle it): the score is the worst a real job would do.
 
@@ -93,40 +93,6 @@ def _key(case: dict[str, Any]) -> set[tuple[str, str]]:
     return {(str(k[0]), str(k[1])) for k in case.get("key") or []}
 
 
-def score_replies(reads: Path, a: str, b: str) -> dict[str, int]:
-    """Each reply through two recorded reads: wrong routes (a route or new cells not the key's; the question is no
-    wrong route), the firm's questions, recordings missing."""
-    from packs.law_ca.documents import propounded, reply_read as rr
-
-    doc = json.loads((FIXTURES / "reply_phrasings.json").read_text(encoding="utf-8"))
-    out = {"replies": 0, "wrong_routes": 0, "questions": 0, "missing": 0}
-    filed = {"word_only": propounded.WORD_SETS, "with_form": propounded.SETS}
-    party = {"id": "p1", "name_as_printed": doc["party"], "role": "driver", "roles": ["driver"]}
-    for c in doc["cases"]:
-        got = [_load(reads / m / "replies" / f"{c['id']}.json") for m in (a, b)]
-        if any(r is None for r in got):
-            out["missing"] += 1
-            continue
-        out["replies"] += 1
-        delivered = tuple({"name": f"Plaintiff's {propounded.NAMES[st].title()}, Set One - {doc['party']}.docx",
-                           "set_type": st, "party": "p1"} for st in filed[c["delivery"]])  # fmt: skip
-        decided = rr.decide_reads(got[::-1], c["reply"], rr.Facts(delivered, (party,)), propounded.default_sets(False))
-        route = decided.get("route") or rr.UNCLEAR  # two recordings only: a disagreement asks
-        if decided.get("tiebreak"):
-            made = any(isinstance(r, dict) and any(x.get("state") == "made" for x in r.get("cells") or []) for r in got)
-            route = rr.UNCLEAR if made else rr.REVISION
-        if route == rr.UNCLEAR:
-            out["questions"] += 1
-            continue
-        cells = sorted((x["set"], x["outcome"]) for x in decided.get("cells") or [])
-        want = sorted((x["set"], x["outcome"]) for x in c["cells"] or []) if c["cells"] is not None else None
-        if route != c["route"] or (route in (rr.NEW, rr.BOTH) and (decided.get("cells") is None) != (want is None)):
-            out["wrong_routes"] += 1
-        elif want is not None and route in (rr.NEW, rr.BOTH) and cells != want:
-            out["wrong_routes"] += 1
-    return out
-
-
 class ReplayWorker:
     """The Worker port of a $0 rehearsal on recorded reads: each agent run's call key (the runner's idem key holds
     it: workrunner/core/spend.py ``call_idem_key``) picks ``<dir>/<call key, ':' as '_'>/``, whose files are
@@ -162,8 +128,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--a", default="opus")
     ap.add_argument("--b", default="sonnet")
     args = ap.parse_args(argv)
-    print(json.dumps({"sets": score_sets(args.reads, args.a, args.b), "replies": score_replies(args.reads, args.a, args.b)},
-                     sort_keys=True))  # fmt: skip
+    print(json.dumps({"sets": score_sets(args.reads, args.a, args.b)}, sort_keys=True))
     return 0
 
 

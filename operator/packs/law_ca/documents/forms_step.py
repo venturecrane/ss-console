@@ -35,9 +35,8 @@ The steps, as kind.toml declares them:
 A revision never changes a filed form: a reply that names form interrogatories, or any reply to a delivery
 that filed only forms, stops as ``revise_form_by_hand`` (``revise_stop``). Any other reply to a delivery that
 filed forms beside Word sets revises the Word sets as before, and the note keeps every form's section. A reply
-that also asks for a set the thread never filed ("Fix RFA 5. Also prepare FROGs for him.") never reaches a revision
-whole: the broker sends it to a new job whose first step reads it (documents/reply_read.py), and that job makes the
-new set and hands only the change's own words back to the revision (workspace_broker/drafting_hand_back.py).
+that also names a set the delivery never filed ("Fix RFA 5 and add FROGs.") stops as ``revise_asks_new_set``
+before any paid run: that set is a new request, never half of a revision.
 """
 
 from __future__ import annotations
@@ -49,7 +48,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.documents import planned, propounded, sets_decided
-from records_contract import file_names, matters, set_names
+from records_contract import file_names, matters, set_clauses, set_names
 from workrunner.api import Ask, Ctx, Done, NeedHelp, Outcome
 
 FORMS = "forms"
@@ -61,6 +60,8 @@ TARGET = "form_sets"
 NEEDED = "form_example_needed"
 #: A revision that would change a filed form: SMD makes it by hand (kind.toml [stops]).
 REVISE_BY_HAND = "revise_form_by_hand"
+#: A reply that changes a filed set and also names a set the delivery did not file (kind.toml [stops]).
+REVISE_ASKS_NEW = "revise_asks_new_set"
 #: The Doorway's answer could not be used (a line missing, a file not where it said, bytes that differ).
 UNUSABLE = "form_sets_unusable"
 #: The forms package's holds (jobs/drafting/forms: propound, pattern, caption, set_count, form_gate), each a
@@ -74,7 +75,7 @@ HOLDS = (
     "form_set_number_unsure",
     "form_fill_mismatch",
 )
-STOPS = (*HOLDS, UNUSABLE, REVISE_BY_HAND)
+STOPS = (*HOLDS, UNUSABLE, REVISE_BY_HAND, REVISE_ASKS_NEW)
 #: The key the filed form's fill fingerprint travels under, to the filing record (workrunner_adapters/form_sets.py
 #: ``FINGERPRINT``): what the form says, the attorney's date and signature aside.
 FINGERPRINT = "form_fingerprint"
@@ -348,7 +349,31 @@ def revise_stop(ctx: Ctx, deliveries: dict[str, dict[str, str]]) -> NeedHelp | N
         return NeedHelp(REVISE_BY_HAND, tried="the revision mentions form interrogatories")
     if ROLE in roles and "draft" not in roles:
         return NeedHelp(REVISE_BY_HAND, tried="the delivery filed only form interrogatories")
+    filed = _filed(deliveries)
+    # Only a set the reply asks for counts as new: one it names in a negated clause ("we already served form
+    # interrogatories", "no FROGs this time") asks for nothing (records_contract.set_clauses ``asserted``).
+    reply = matters.new_text(str(ctx.inputs().get("ask") or ""))
+    asked = {m.set_type for m in set_clauses.asserted(reply)}
+    if filed is not None and asked - filed:
+        # "Fix RFA 5 and add FROGs.": a set the delivery never filed is a new request, never a revision; held before
+        # any paid run, so neither half is made on a guess.
+        new = ", ".join(propounded.NAMES[k] for k in propounded.SETS if k in asked - filed)
+        return NeedHelp(REVISE_ASKS_NEW, tried=f"the revision also asks for {new}, which the delivery did not file")
     return None
+
+
+def _filed(deliveries: dict[str, dict[str, str]]) -> frozenset[str] | None:
+    """The kinds of set a delivery filed, each file's from what the job recorded of it (records_contract.set_names
+    ``filed_kind``: the court's form by its role, a Word draft by its name); None when a draft's name names no kind
+    (what it filed is then not known, and nothing is held on it)."""
+    out: set[str] = set()
+    for name, v in deliveries.items():
+        role = str(v.get("role") or "")
+        kinds = set(set_names.filed_kind(name, role))
+        if role == set_names.DRAFT_ROLE and not kinds:
+            return None
+        out |= kinds
+    return frozenset(out) if out else None
 
 
 __all__ = [
@@ -357,6 +382,7 @@ __all__ = [
     "HOLDS",
     "NEEDED",
     "NOTE_CODES",
+    "REVISE_ASKS_NEW",
     "REVISE_BY_HAND",
     "ROLE",
     "STOPS",

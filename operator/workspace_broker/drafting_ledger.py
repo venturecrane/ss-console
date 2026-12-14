@@ -81,7 +81,7 @@ from typing import Any
 
 from .audit_ledger import _iso_utc, _ulid
 from . import job_measures
-from . import drafting_attachments, drafting_hand_back, drafting_new_ask, drafting_progress, drafting_waiting
+from . import drafting_attachments, drafting_new_ask, drafting_progress, drafting_waiting
 from .cycle_window import cycle_window
 from .lane_ledger import RecentJobs, ReplyOnce, SpendMeter, StateRecord, require_cents
 
@@ -127,8 +127,6 @@ SKILL_NAME = "document-drafter"
 MAX_REQUEST_TEXT = 20_000
 #: The envelope's optional per-job cost cap, in cents (``validate_envelope``).
 CAP_KEY = "cap_cents"
-#: Root's hand-back of a reply's change to its revision: the reply job's id (``drafting_hand_back``).
-HAND_BACK_KEY = drafting_hand_back.HAND_BACK_KEY
 
 _UUID = re.compile(r"^[0-9a-fA-F-]{32,40}$")
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[A-Za-z]{2,}$")
@@ -169,8 +167,10 @@ CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_drafting_jobs_created ON draf
 #: same email asked again is a legitimate fresh request. The pre-2026-10-13
 #: full index is dropped on upgrade.
 DROP_OLD_UNIQUE_REF_SQL = "DROP INDEX IF EXISTS uq_drafting_jobs_request_ref_class"
-#: A reply's change handed back to its revision is that email's second row (``drafting_hand_back``).
-CREATE_UNIQUE_REF_SQL = drafting_hand_back.UNIQUE_REF_SQL
+CREATE_UNIQUE_REF_SQL = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_drafting_jobs_request_ref_class_live "
+    "ON drafting_jobs(request_ref, document_class) WHERE state != 'failed'"
+)
 CREATE_SPEND_SQL = (
     "CREATE TABLE IF NOT EXISTS drafting_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
 )
@@ -243,7 +243,7 @@ def validate_envelope(req: Any) -> dict[str, Any]:
     keys = {"matter", "file_to", "requested_by", "request_ref", "request_text", "document_class"}
     # The sentence is the model's to correct its call by; cap_cents, root's own,
     # is left out of it (the frozen verb goldens hold its wording).
-    if not isinstance(req, dict) or not keys <= set(req) <= keys | {"attachments", "revise_of", HAND_BACK_KEY, CAP_KEY}:
+    if not isinstance(req, dict) or not keys <= set(req) <= keys | {"attachments", "revise_of", CAP_KEY}:
         raise EnvelopeError(
             f"a drafting envelope carries exactly {sorted(keys)}, and optionally attachments (and, from root, revise_of)"
         )
@@ -252,8 +252,6 @@ def validate_envelope(req: Any) -> dict[str, Any]:
         raise EnvelopeError(f"{CAP_KEY} must be a whole number of cents above zero when present")
     if "revise_of" in req and not (isinstance(req["revise_of"], str) and _ULID.match(req["revise_of"])):
         raise EnvelopeError("revise_of must be the delivered drafting job's id")
-    if HAND_BACK_KEY in req and not (isinstance(req[HAND_BACK_KEY], str) and _ULID.match(req[HAND_BACK_KEY])):
-        raise EnvelopeError(f"{HAND_BACK_KEY} must be the reply job's id")
     try:
         attachments = drafting_attachments.validate(req["attachments"]) if req.get("attachments") else []
     except drafting_attachments.AttachmentError as exc:
@@ -287,21 +285,16 @@ def validate_envelope(req: Any) -> dict[str, Any]:
     return out
 
 
-def queue_record(
-    env: dict[str, Any], job_id: str, revise: dict[str, Any] | None = None, reply: dict[str, Any] | None = None
-) -> dict[str, Any]:
+def queue_record(env: dict[str, Any], job_id: str, revise: dict[str, Any] | None = None) -> dict[str, Any]:
     """The runner's job file, from a validated envelope. Exactly these keys,
     plus ``revise`` (the broker's resolution of the brief to revise) when the
-    job revises a delivered brief, and ``reply_of`` and ``reply_facts`` when it
-    reads a reply to a delivery (``drafting_route.FreshReply``)."""
+    job revises a delivered brief."""
     file_to = env["file_to"]
     extra: dict[str, Any] = {"attachments": env["attachments"]} if env.get("attachments") else {}
     if CAP_KEY in env:
         extra[CAP_KEY] = env[CAP_KEY]
     if revise is not None:
         extra["revise"] = revise
-    if reply is not None:
-        extra.update({"reply_of": str(reply["reply_of"]), "reply_facts": reply["reply_facts"]})
     return {
         **extra,
         "kind": "drafting",
@@ -359,12 +352,12 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         conn.execute(CREATE_SQL)
         conn.execute(CREATE_INDEX_SQL)
         conn.execute(DROP_OLD_UNIQUE_REF_SQL)
+        conn.execute(CREATE_UNIQUE_REF_SQL)
         conn.execute(CREATE_SPEND_SQL)
         conn.execute(CREATE_SPEND_INDEX_SQL)
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(drafting_jobs)")}
         if REVISE_COLUMN not in cols:
             conn.execute(ADD_REVISE_SQL)
-        drafting_hand_back.ensure(conn)  # reply_of, handed_back_from, and the email's index (CREATE_UNIQUE_REF_SQL)
         drafting_progress.ensure(conn)  # the progress note's columns (2026-11-24)
         drafting_new_ask.ensure(conn)  # the request's words, to tell a new ask from a change
         drafting_waiting.ensure(conn)  # a change kept waiting for a draft still running (2026-12-02)
@@ -398,8 +391,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         stays inside the job cap and the month's budget (2026-11-04)."""
         return conn.execute(
             "SELECT COUNT(*) AS n FROM drafting_jobs WHERE created_at >= ? AND created_at < ? AND id != ? "
-            "AND revise_of IS NULL AND (state IN ('submitted','running') OR cents > 0) "
-            "AND (reply_of IS NULL OR state = 'delivered')",
+            "AND revise_of IS NULL AND (state IN ('submitted','running') OR cents > 0)",
             (start, end, exclude),
         ).fetchone()["n"]
 
@@ -492,20 +484,16 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
             conn.close()
 
     @staticmethod
-    def _collisions(
-        conn: sqlite3.Connection, env: dict[str, Any], klass: str, revise: dict[str, Any] | None, hand_back: str = ""
-    ) -> None:
+    def _collisions(conn: sqlite3.Connection, env: dict[str, Any], klass: str, revise: dict[str, Any] | None) -> None:
         """Refuse (rolled back) what this email may not start now: its own job
         again, its revision that failed after filing, or a revision of the same
-        documents still in flight. ``hand_back``: the reply job this email's
-        revision is handed back from (``drafting_hand_back``), which does not
-        hold the email against it."""
+        documents still in flight."""
         dup = conn.execute(
             "SELECT id FROM drafting_jobs WHERE request_ref=? AND document_class=? AND state != 'failed' "
-            "AND handed_back_from IS NULL ORDER BY created_at DESC LIMIT 1",
+            "ORDER BY created_at DESC LIMIT 1",
             (env["request_ref"], klass),
         ).fetchone()
-        if dup is not None and not (hand_back and dup["id"] == hand_back):
+        if dup is not None:
             conn.rollback()
             raise SubmitRefused(f"that request email already queued drafting job {dup['id']}", dup["id"])
         # A revision of this email that failed after filing some new versions:
@@ -549,15 +537,10 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         anchor_day: int | None = None,
         effective_from: str | None = None,
         revise: dict[str, Any] | None = None,
-        reply: dict[str, Any] | None = None,
-        hand_back: str = "",
     ) -> str:
         """Row, then queue file, so a job file on disk always has its row.
         ``revise``: the broker's resolution of a delivered brief this job
-        revises in place (no draft is counted against the allowance).
-        ``reply``: a reply's own job (``drafting_route.FreshReply``), counted as
-        a draft only once it delivers; ``hand_back``: the reply job whose change
-        this revision is (``drafting_hand_back``)."""
+        revises in place (no draft is counted against the allowance)."""
         env = validate_envelope(envelope)
         klass = env["document_class"]
         job_id = _ulid()
@@ -565,9 +548,9 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
-            self._collisions(conn, env, klass, revise, hand_back)
+            self._collisions(conn, env, klass, revise)
             counted: dict[str, int] | None = None
-            if allowance is not None and revise is None and reply is None:
+            if allowance is not None and revise is None:
                 window = cycle_window(now, anchor_day, effective_from)
                 used = self._used(conn, window.start, window.end)
                 # The count as it stood goes on the job's row (job_measures.py); under the
@@ -580,8 +563,8 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                     )
             conn.execute(
                 "INSERT INTO drafting_jobs (id, created_at, updated_at, state, matter_id, matter_number, "
-                "file_to_matter_id, document_class, requester, request_ref, envelope_digest, revise_of, reply_of, "
-                "handed_back_from) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "file_to_matter_id, document_class, requester, request_ref, envelope_digest, revise_of) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     job_id,
                     now,
@@ -595,8 +578,6 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                     env["request_ref"],
                     digest(env),
                     revise["prior_job_id"] if revise else None,
-                    str(reply["reply_of"]) if reply else None,
-                    hand_back or None,
                 ),
             )
             drafting_new_ask.record(conn, job_id, env["request_text"])
@@ -605,7 +586,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
             conn.commit()
         finally:
             conn.close()
-        self._write_queue(job_id, queue_record(env, job_id, revise, reply))
+        self._write_queue(job_id, queue_record(env, job_id, revise))
         return job_id
 
     # -- reads -------------------------------------------------------------

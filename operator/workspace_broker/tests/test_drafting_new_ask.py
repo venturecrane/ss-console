@@ -20,7 +20,6 @@ from workspace_broker.drafting_new_ask import asks_new
 FILED = [
     {
         "request_words": "Please prepare the usual discovery to Dana Roe and Roe Hauling.",
-        "document_class": "discovery_set",
         "delivery_json": json.dumps(
             {
                 "files": [
@@ -66,7 +65,7 @@ def test_a_set_made_for_a_new_party_is_still_a_new_job(reply: str) -> None:
 
 def _delivery(names_roles: list[tuple[str, str]]) -> list[dict]:
     files = [{"name": n, "role": r} for n, r in names_roles]
-    return [{"id": "j1", "request_words": "Please propound discovery to John Roe.", "document_class": "discovery_set",
+    return [{"id": "j1", "request_words": "Please propound discovery to John Roe.",
              "delivery_json": json.dumps({"files": files})}]  # fmt: skip
 
 
@@ -91,12 +90,10 @@ THREE_WORD = _delivery(
         "Form interrogatories were already served, so just the definitions need a look.",  # "already served" after
     ],
 )
-def test_a_set_never_filed_but_refused_still_goes_through_the_first_cut(reply: str) -> None:
-    """The routing amendment of #4611: the first cut reads no negation. A refused set goes through to its own job,
-    whose reply step reads that it asks for nothing (route not_a_request: done, nothing sent, nothing held) or a
-    change (handed back to the revision); a duplicate set is never made on the reads alone (reply_read
-    ``_struck``). Second review F1's duplicate Word sets are now stopped there, not here."""
-    assert asks_new(reply, THREE_WORD) is True
+def test_a_set_never_filed_but_refused_is_no_new_request(reply: str) -> None:
+    """Second review F1: a set named only in a negated or refusing clause is never a reason for a new job (it
+    filed duplicate Word sets and lost the revision). FALSIFIER: read never-filed sets from mentions alone."""
+    assert asks_new(reply, THREE_WORD) is False
 
 
 @pytest.mark.parametrize(
@@ -131,40 +128,3 @@ def test_a_filed_files_kind_comes_from_what_the_job_recorded() -> None:
     assert kind("Exhibit A - Requests for Admission.pdf", "exhibit") == ()
     row = _delivery([("Plaintiff's Interrogatories - ROE.docx", "draft"), ("Interrogatories - ROE.pdf", "form")])[0]
     assert revise_units.filed_kinds(row) == {"special_interrogatories", "form_interrogatories"}
-
-
-#: A delivery to two companies whose names hold set-like letters: the thread's own party names (its reply lines).
-LETTERED = [
-    {
-        "id": "j9",
-        "document_class": "discovery_set",
-        "request_words": "Please prepare the RFAs to both defendants.",
-        "delivery_json": json.dumps(
-            {
-                "files": [
-                    {"name": "Requests for Admission to SI Haulage Group, Set One.docx", "role": "draft"},
-                    {"name": "Requests for Admission to FI Carriers, Set One.docx", "role": "draft"},
-                ],
-                "coverage": ["This covers: 1. SI HAULAGE GROUP; 2. FI CARRIERS."],
-            }
-        ),
-    }
-]
-
-
-@pytest.mark.parametrize(
-    ("reply", "through"),
-    [
-        ("Please send the RFAs to SI Haulage Group again.", False),  # a filed set to a filed party, sent again
-        ("The RFAs to FI Carriers need a new definition of INCIDENT.", False),
-        ("Can you resend the SI Haulage Group RFAs?", False),
-        # Not built from: a set the thread never filed, spelled out beside the name that holds its letters.
-        ("Please also do special interrogatories to SI Haulage Group.", True),
-        ("Thanks. Now the form interrogatories for FI Carriers, please.", True),
-    ],
-)
-def test_the_threads_party_names_are_never_read_as_a_set(reply: str, through: bool) -> None:
-    """The routing amendment, fix 1: every set name is read with the delivery's party names skipped
-    (drafting_reply_facts ``names``, from its fixed reply lines), and "again" ends a party's name.
-    FALSIFIER: drop the skip and "SI Haulage Group" names special interrogatories, never filed here."""
-    assert asks_new(reply, LETTERED) is through
