@@ -75,6 +75,22 @@ def printed_text_sha256(data: bytes) -> list[str]:
     return printed(data)
 
 
+def printed_band_lines(data: bytes) -> list[list[list[float]]]:
+    """Each page's printed lines that reach into its top or bottom band
+    (``firm_blank.remove_margin_marks`` never touches one)."""
+    from jobs.drafting.forms.form_fill import printed_band_lines as lines
+
+    return lines(data)
+
+
+def page_images(data: bytes) -> list[list[list[float]]]:
+    """Each page's pictures, widgets removed: what a firm copy may draw and no more
+    (``firm_blank.layout_of``)."""
+    from jobs.drafting.forms.form_fill import page_images as images
+
+    return images(data)
+
+
 COLUMN_X = 300.0  # the form is two columns on a 612-point page
 HEADER_Y = 45.0  # the "DISC-001" running head sits above this
 FOOTER_Y = 725.0  # page footers, the form id and the print buttons sit below this
@@ -450,6 +466,8 @@ def build(pdf: Path = SOURCE, *, boxes_only: bool = False, output: Path = OUTPUT
             "bytes": len(data),
             "pages": doc.page_count,
             "page_text_sha256": printed_text_sha256(data),
+            "page_band_lines": printed_band_lines(data),
+            "page_images": page_images(data),
         },
         "page_size": [round(doc[0].rect.width, 1), round(doc[0].rect.height, 1)],
         "generated_by": "python tools/forms/build_catalog.py",
