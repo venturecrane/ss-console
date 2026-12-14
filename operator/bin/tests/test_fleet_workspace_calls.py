@@ -161,3 +161,66 @@ def test_the_probe_finds_the_guard_shell_of_each_call_and_not_its_wrapper(tmp_pa
     assert 110 <= calls[0]["age_s"] <= 130
     assert "guard text" not in run.stdout  # never the command line itself
     assert busy.decide(facts).busy
+
+
+# ---- the workspace is held back only when nothing else holds the release ---------------------------------------
+
+
+class _MarkerFly(FakeFly):
+    """A FakeFly recording, in order, each marker write (whether it holds the workspace back) and each probe."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.events: list[str] = []
+
+    def run_python(self, app: str, source: str, timeout: float = 90):  # type: ignore[no-untyped-def]
+        if "SMD_QUIESCE" in source and "ARGS = json.loads" in source:
+            if '\\"action\\": \\"set\\"' in source:
+                self.events.append("hold" if '\\"workspace\\": true' in source else "mark")
+        elif "SMD_SELFTEST_PLANT" not in source:
+            self.events.append("probe")
+        return super().run_python(app, source, timeout)
+
+
+CHILD = {"file": "demand-child.pid", "pid": "77", "alive": True}
+
+
+def test_a_seat_busy_with_its_own_work_does_not_hold_the_workspace_back() -> None:
+    """The review's case: a seat-side job kept the release waiting, and the marker held the workspace's calls
+    back the whole time, then nothing restarted. Now the first probe that shows other work frees them, and
+    the hold returns only when nothing else stands, with one more probe after it before the answer."""
+    fly = _MarkerFly()
+    fly.probe_facts["captain-mark"] = [_facts(children=[CHILD]), _facts(children=[CHILD]), _facts(), _facts()]
+    gate, _clock = _gate(fly)
+    verdict = gate.wait_idle("captain-mark", 1800, lambda _l: None)
+    assert not verdict.busy
+    assert fly.events[:3] == ["hold", "probe", "mark"]  # freed seconds after the first probe
+    assert fly.events[-2:] == ["hold", "probe"]  # the idle answer comes from a probe after the hold
+
+
+def test_a_seat_that_stays_busy_never_holds_the_workspace_during_the_wait() -> None:
+    fly = _MarkerFly()
+    fly.probe_facts["captain-mark"] = [_facts(children=[CHILD])]
+    gate, _clock = _gate(fly)
+    assert gate.wait_idle("captain-mark", 300, lambda _l: None).busy
+    assert fly.events[0] == "hold" and "hold" not in fly.events[1:]
+    gate.clear("captain-mark")  # the release decided not to restart: its marker goes, nothing held
+    assert "captain-mark" not in gate._ws
+
+
+def _write_marker(tmp_path: Path, run: Path, **kw: bool) -> str:
+    src = busy.quiesce_source("set", "fleet:t", time.time() + 60, "r", **kw)
+    src = src.replace('"/run/smd-jobs"', json.dumps(str(run))).replace("os.chown(tmp, 0, 0)", "pass")
+    src = src.replace('"/run/smd-medchron"', json.dumps(str(tmp_path / "run" / "smd-medchron")))
+    done = subprocess.run(
+        [sys.executable, "-I", "-"], input=src, capture_output=True, text=True, timeout=30, check=False
+    )
+    assert done.returncode == 0, done.stderr
+    return (run / "quiesce").read_text()
+
+
+def test_the_marker_says_workspace_true_as_the_guard_reads_it(tmp_path: Path) -> None:
+    run = tmp_path / "run" / "smd-jobs"
+    run.mkdir(parents=True)
+    assert '"workspace": true' in _write_marker(tmp_path, run, workspace=True)  # the guard's own grep
+    assert "workspace" not in _write_marker(tmp_path, run)

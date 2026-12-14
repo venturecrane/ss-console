@@ -16,6 +16,7 @@ import base64
 import json
 import shlex
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -25,7 +26,7 @@ import pytest
 from jobs import seat_bound
 
 from workrunner_adapters import seat_calls
-from workrunner_adapters.seat_errors import SeatUnreachable, unreachable
+from workrunner_adapters.seat_errors import unreachable
 
 REPO = Path(__file__).resolve().parents[3]
 JOB = "01HZZZZZZZZZZZZZZZZZZGUARD0"
@@ -43,9 +44,13 @@ def _on_seat(run: Path, *argv: str) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run(words + list(argv), capture_output=True, timeout=30, check=False)  # noqa: S603 - sh with the repo's own guard
 
 
-def _marker(run: Path, until: float) -> None:
+def _marker(run: Path, until: float, workspace: bool = True) -> None:
+    """The marker as bin/lib/fleet/remote_quiesce.py writes it (json.dump, its default separators)."""
     run.mkdir(parents=True, exist_ok=True)
-    (run / "quiesce").write_text(json.dumps({"until": until, "by": "fleet:test", "reason": "r", "set_at": 0}))
+    body: dict[str, Any] = {"until": until, "by": "fleet:test", "reason": "r", "set_at": 0}
+    if workspace:
+        body["workspace"] = True
+    (run / "quiesce").write_text(json.dumps(body))
 
 
 # ---- the guard, run for real ------------------------------------------------------------------------------------
@@ -64,8 +69,12 @@ def test_while_a_release_marker_stands_nothing_starts_on_the_seat(tmp_path: Path
     done = _on_seat(run, "sh", "-c", f"touch {shlex.quote(str(made))}")
     assert not made.exists()
     assert done.returncode == seat_bound.DRAINING_RC and seat_bound.DRAINING.encode() in done.stdout
+    assert seat_bound.DRAINING.encode() in done.stderr  # read there when the output goes to a file
     with pytest.raises(seat_bound.SeatDraining):
         seat_bound.raise_if_timed_out(done, 900)
+    # A release waiting on the seat's own work (its marker not holding the workspace) holds nothing back here.
+    _marker(run, time.time() + 600, workspace=False)
+    assert _on_seat(run, "sh", "-c", "echo ran").stdout == b"ran\n"
     # A marker past its expiry stops nothing (a release that died never starves the workspace).
     _marker(run, time.time() - 5)
     assert _on_seat(run, "sh", "-c", f"touch {shlex.quote(str(made))}").returncode == 0 and made.exists()
@@ -146,75 +155,191 @@ def test_a_call_with_no_mark_is_as_it_was(monkeypatch: pytest.MonkeyPatch) -> No
 # ---- the workspace waits the release out ------------------------------------------------------------------------
 
 
-class Clock:
-    def __init__(self) -> None:
-        self.now = 0.0
-        self.slept: list[float] = []
+# ---- a refused call is waited out where it is made, and only it runs again -------------------------------------
 
-    def monotonic(self) -> float:
-        return self.now
+REFUSED = subprocess.CompletedProcess([], seat_bound.DRAINING_RC, seat_bound.DRAINING + "\n", seat_bound.DRAINING)
+
+
+class FakeSeat:
+    """``subprocess.run`` for every seat call, a stood-in clock, and a release that refuses one kind of call
+    (``refuse``: its first two tries) before letting it through. Counts the calls that ran on the seat."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, refuse: str) -> None:
+        self.refuse, self.refused, self.ran = refuse, 0, []  # type: list[str]
+        self.now, self.slept = 0.0, []  # type: float, list[float]
+        monkeypatch.setattr(subprocess, "run", self.run)
+        monkeypatch.setattr(time, "sleep", self.sleep)
+        monkeypatch.setattr(time, "monotonic", lambda: self.now)
 
     def sleep(self, s: float) -> None:
         self.slept.append(s)
         self.now += s
 
+    @staticmethod
+    def kind(argv: list[str]) -> str:
+        text = " ".join(map(str, argv))
+        if "-C" in argv:
+            return "rm" if " rm -f " in f" {text} " else "root"
+        if "add_file(" in text:
+            return "add"
+        if "b64decode" in text:
+            return "list"  # the jobs runner's ssh seat (a read-back)
+        return "connector"
 
-def _timed_seat(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[seat_calls.RealSeat, Clock]:
-    clock = Clock()
-    monkeypatch.setattr(seat_calls, "time", clock)
-    return seat_calls.RealSeat("hermes-example", REPO, log=lambda _line: None, scratch=tmp_path / "rb"), clock
+    def run(self, argv: list[str], **kw: Any) -> subprocess.CompletedProcess[Any]:
+        kind, text = self.kind(argv), kw.get("text")
+        if kind == self.refuse and self.refused < 2:
+            self.refused += 1
+            out = REFUSED.stdout if text else REFUSED.stdout.encode()
+            return subprocess.CompletedProcess(argv, REFUSED.returncode, out, out)
+        self.ran.append(kind)
+        if kind == "add":
+            out = '@@SEAT@@{"ok": true, "folder_id": "F1", "value": {"fileId": "f1"}}\n'
+        elif kind == "list":
+            out = '@@SEAT@@{"documents": []}\n'
+        else:
+            out = ""
+        return subprocess.CompletedProcess(argv, 0, out if text else out.encode(), "" if text else b"")
 
 
-def _drained_then(clock: Clock, drain_until: float, down_until: float, answer: dict[str, Any]) -> Any:
-    tries: list[float] = []
-
-    def op(**_: Any) -> dict[str, Any]:
-        tries.append(clock.now)
-        if clock.now < drain_until:
-            raise seat_bound.SeatDraining("a release is restarting the seat")
-        if clock.now < down_until:
-            raise SeatUnreachable("no answer from the seat")
-        return answer
-
-    op.tries = tries  # type: ignore[attr-defined]
-    return op
-
-
-@pytest.mark.parametrize("op", ["deliver", "file", "stop"])
-def test_a_refused_write_waits_the_release_out_and_is_sent_once_it_is_over(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, op: str
+@pytest.mark.parametrize("refuse", ["add", "rm", "list"])
+def test_a_filing_refused_at_any_of_its_calls_uploads_the_draft_exactly_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, refuse: str
 ) -> None:
-    """A refused call did nothing on the seat, so even a write (asked once on any other failure) is asked again
-    while the release's marker stands: 20 minutes here, the release's wait for its other work."""
-    seat, clock = _timed_seat(monkeypatch, tmp_path)
-    fn = _drained_then(clock, 1200, 0, {"ok": True})
-    monkeypatch.setattr(seat, f"op_{op}", fn)
-    assert seat(op, {}) == {"ok": True}
-    assert 1200 <= clock.now <= 1200 + seat_calls.DRAIN_PAUSE_S and len(fn.tries) > 2
+    """The review's case: the release's marker went up during the upload, the spool's removal or the read-back.
+    Each refused call waits and runs again alone; the upload (the add_file connector call) runs exactly once."""
+    from jobs import filing
+
+    fake = FakeSeat(monkeypatch, refuse)
+    seat = seat_calls.RealSeat("hermes-example", REPO, log=lambda _line: None, scratch=tmp_path / "rb")
+    seat.probe = tmp_path / "seat-probe.sh"
+    seat.probe.write_text("#!/bin/sh\n")
+
+    def prove_one(ssh: Any, *_a: Any, **_k: Any) -> dict[str, Any]:
+        ssh.list_files("M")  # the read-back's own seat call
+        return {"id": "f1"}
+
+    monkeypatch.setattr(filing, "prove_one", prove_one)
+    draft = tmp_path / "draft.docx"
+    draft.write_bytes(b"a made-up draft")
+    got = seat("file", {"matter_id": "M", "folder_id": "F1", "folder_name": "x", "name": "d.docx", "path": str(draft)})
+    assert got["ok"] and got["file_id"] == "f1"
+    assert fake.ran.count("add") == 1 and fake.refused == 2
+    assert fake.slept == [seat_bound.DRAIN_PAUSE_S] * 2  # waited at the refused call, nowhere else
 
 
-@pytest.mark.parametrize("op", ["negotiation_plan", "envelope", "chron_release"])
-def test_a_refused_read_waits_out_the_drain_and_then_the_restart_from_its_own_start(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, op: str
-) -> None:
-    """After the drain the seat restarts for two minutes: the restart patience (RESTART_WAIT_S) counts from the
-    restart, not from the call, so a 20-minute drain does not use it up. chron_release (a take write) and
-    envelope are kinds the 12-14 slot was not."""
-    seat, clock = _timed_seat(monkeypatch, tmp_path)
-    fn = _drained_then(clock, 1200, 1200 + 120, {"ok": True})
-    monkeypatch.setattr(seat, f"op_{op}", fn)
-    assert seat(op, {}) == {"ok": True}
-    assert clock.now < 1200 + seat_calls.DRAIN_PAUSE_S + seat_calls.RESTART_WAIT_S
-
-
-def test_a_drain_that_never_ends_fails_as_out_of_reach_and_no_later(
+def test_the_litigation_childs_filing_refused_mid_send_waits_and_files_once(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Bounded: past DRAIN_WAIT_S the call fails with an unreachable code, which the claim reruns (RERUN)."""
-    seat, clock = _timed_seat(monkeypatch, tmp_path)
-    fn = _drained_then(clock, 10**9, 0, {"ok": True})
-    monkeypatch.setattr(seat, "op_deliver", fn)
-    got = seat("deliver", {})
+    """The litigation lane's jobs runner, a child of the workspace, files through its own seat
+    (jobs/workspace_seat.py): a refusal during send_missing is waited out at that call, the file sent once and
+    the send not held for a person."""
+    from jobs import filing
+    from jobs.workspace_seat import WorkspaceSeat
+
+    fake = FakeSeat(monkeypatch, "add")
+    monkeypatch.setenv(seat_bound.CALL_ENV, seat_bound.WORKSPACE_MARK)
+    probe = tmp_path / "seat-probe.sh"
+    probe.write_text("#!/bin/sh\n")
+    local = tmp_path / "list.xlsx"
+    local.write_bytes(b"a made-up list")
+    import hashlib
+
+    row = {"name": "list.xlsx", "local_path": str(local), "sha256": hashlib.sha256(local.read_bytes()).hexdigest()}
+    row["bytes"] = local.stat().st_size
+    sent, how = filing.send_missing(
+        WorkspaceSeat("example", probe=str(probe)), "M", "F1", [row], {}, filing.SendRecord(tmp_path / "d.json"),
+        lambda _line: None, scratch=tmp_path / "s", tries=1, pause=0.0,
+    )  # fmt: skip
+    assert how == "ok" and sent is not None and sent.sent == 1
+    assert fake.ran.count("add") == 1 and fake.refused == 2
+
+
+def test_a_text_store_stream_refused_is_waited_out_and_its_file_holds_only_the_store(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The litigation store streams to a file, so the refusal is read from the error stream, and the file is
+    emptied before the call runs again."""
+    tries: list[int] = []
+
+    def run(argv: list[str], **kw: Any) -> subprocess.CompletedProcess[Any]:
+        tries.append(1)
+        out = kw["stdout"]
+        if len(tries) == 1:
+            out.write(seat_bound.DRAINING.encode() + b"\n")
+            return subprocess.CompletedProcess(argv, seat_bound.DRAINING_RC, None, seat_bound.DRAINING.encode())
+        out.write(b"STORE")
+        return subprocess.CompletedProcess(argv, 0, None, b"")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
+    dest = tmp_path / "store.tgz"
+    got = _seat().op_litigation_textcache("01HZZZZZZZZZZZZZZZZZZZLITI", str(dest))
+    assert got == {"ok": True, "bytes": 5} and dest.read_bytes() == b"STORE" and len(tries) == 2
+
+
+def test_a_drain_that_never_ends_fails_as_out_of_reach_and_no_later(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Bounded: past DRAIN_WAIT_S the call raises SeatDraining, an unreachable code the claim reruns (RERUN)."""
+    now = [0.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(time, "sleep", lambda s: now.__setitem__(0, now[0] + s))
+    monkeypatch.setattr(
+        subprocess, "run", lambda argv, **_kw: subprocess.CompletedProcess(argv, 75, REFUSED.stdout.encode(), b"")
+    )
+    got = _seat()("deliver", {"job": JOB, "record": {}, "confirm": None})
     assert got == {"ok": False, "error": "seat_draining"} and unreachable(got["error"])
-    assert clock.now <= seat_calls.DRAIN_WAIT_S
-    assert seat_calls.DRAIN_WAIT_S > 1800  # longer than the release's own wait for a quiet seat
+    assert now[0] <= seat_bound.DRAIN_WAIT_S
+    assert seat_bound.DRAIN_WAIT_S > 1800  # longer than the release's own wait for a quiet seat
+
+
+# ---- defence: the upload scripts never add bytes the file already holds ----------------------------------------
+
+_FAKE_CLIENT = """
+import json, os
+LOG = os.environ["FAKE_LOG"]
+HELD = os.environ["FAKE_HELD"].encode()
+def note(what):
+    open(LOG, "a").write(what + "\\n")
+class C:
+    def get(self, path, **params):
+        return {"value": [{"id": "f1", "name": "d", "fileExtension": ".docx", "folder": {"id": "F1"}}]}
+    def download_file(self, mid, fid):
+        return {}, HELD
+    def add_file(self, mid, name, data, folder_id=None):
+        note("add_file")
+    def add_file_version(self, mid, fid, data, **kw):
+        note("add_file_version")
+    def create_folder(self, mid, name):
+        return {"id": "F2"}
+def build_client_from_env():
+    return C()
+"""
+
+
+def _run_script(tmp_path: Path, script: str, held: bytes, args: list[str]) -> tuple[str, str]:
+    pkg = tmp_path / "lib" / "smokeball_connector"
+    pkg.mkdir(parents=True, exist_ok=True)
+    (pkg / "__init__.py").write_text("")
+    (pkg / "client.py").write_text(_FAKE_CLIENT)
+    log = tmp_path / "calls.log"
+    log.write_text("")
+    spool = tmp_path / "spool"
+    spool.write_bytes(b"our bytes")
+    done = subprocess.run(  # noqa: S603 - this interpreter on the repo's own seat script, a stand-in client
+        [sys.executable, "-c", script, *[str(spool) if a == "<spool>" else a for a in args]],
+        capture_output=True, text=True, timeout=30, check=True,
+        env={"PYTHONPATH": str(tmp_path / "lib"), "FAKE_LOG": str(log), "FAKE_HELD": held.decode()},
+    )  # fmt: skip
+    return done.stdout, log.read_text()
+
+
+@pytest.mark.parametrize(("held", "adds"), [(b"our bytes", 0), (b"other bytes", 1)])
+def test_the_file_script_adds_nothing_the_folder_already_holds(tmp_path: Path, held: bytes, adds: int) -> None:
+    out, calls = _run_script(tmp_path, seat_calls.FILE_SCRIPT, held, ["M", "F1", "x", "<spool>", "d.docx"])
+    assert calls.count("add_file") == adds and '"ok": true' in out
+
+
+@pytest.mark.parametrize(("held", "adds"), [(b"our bytes", 0), (b"other bytes", 1)])
+def test_the_version_script_uploads_nothing_the_file_already_holds(tmp_path: Path, held: bytes, adds: int) -> None:
+    out, calls = _run_script(tmp_path, seat_calls.VERSION_SCRIPT, held, ["M", "f1", "v1", "F1", "d.docx", "<spool>"])
+    assert calls.count("add_file_version") == adds and '"ok": true' in out

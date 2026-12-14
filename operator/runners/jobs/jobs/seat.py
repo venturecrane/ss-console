@@ -307,16 +307,18 @@ class SshSeat:
         b64 = base64.b64encode(_SEAT_SCRIPT.encode()).decode()
         argv_json = ",".join(json.dumps(a) for a in argv)
         code = f'import base64,sys;sys.argv=["seat",{argv_json}];exec(base64.b64decode("{b64}").decode())'
-        proc = subprocess.run(  # noqa: S603 - argv is the seat-probe script, the slug, and a base64-wrapped module snippet; no shell
+        # The seat stops it before we stop waiting; a workspace's call carries its mark, and one the release
+        # drain refused is waited out and run again here (seat_bound.run_call).
+        proc = seat_bound.run_call(
             [self.probe, self.customer_slug, SEAT_PYTHON, "-c", code],
+            self.timeout,
+            run=subprocess.run,
+            sleep=time.sleep,
+            clock=time.monotonic,
             capture_output=True,
             text=True,
-            timeout=self.timeout,
-            # The seat stops it before we stop waiting; a workspace's call carries its mark.
             env={**os.environ, **seat_bound.probe_env(self.timeout, self.mark)},
-            check=False,
         )
-        seat_bound.raise_if_timed_out(proc, self.timeout)
         if SENTINEL not in proc.stdout:
             raise SeatError(f"seat call {argv[0]} returned no payload: {proc.stderr.strip()[-300:]}")
         return json.loads(proc.stdout.split(SENTINEL, 1)[1])

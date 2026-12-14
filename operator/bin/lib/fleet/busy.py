@@ -32,8 +32,10 @@ BUSY means any of:
     at 09:20, 10:21 and 12:04 MST, and a revision job was mid-read at the 12:04 restart). The workspace is
     another app this run holds no token for (ADR 0054), so its calls show themselves on the seat: each runs
     under the release guard's shell, whose argument names the most the call can run (jobs/seat_bound.py).
-    The guard refuses a new call while the quiesce marker stands, so only calls already running hold the
-    release, and each for at most its own bound: one older than that (plus WORKSPACE_CALL_SLACK_S), or than
+    The marker says ``"workspace": true`` only while nothing else holds the release (BusyGate
+    ``_hold_workspace``), and only then does the guard refuse a new call, so a release waiting on the seat's
+    own work never holds the workspace back, and the idle verdict always comes from a probe taken after the
+    workspace was held. Only calls already running hold the release, and each for at most its own bound: one older than that (plus WORKSPACE_CALL_SLACK_S), or than
     WORKSPACE_CALL_MAX_S whatever it claims, is not waited on. It is said as a note, and the seat's outcome
     names it (take_pause_note), so a call the seat's ``timeout`` failed to stop never holds releases;
   * a store the probe needed could not be read (cannot evaluate is not idle).
@@ -131,6 +133,8 @@ class Verdict:
     notes: list[str] = field(default_factory=list)
     # A workspace call past its own bound: also in notes, and named in the seat's outcome (take_pause_note).
     overdue: list[str] = field(default_factory=list)
+    # The reasons that are client workspace calls in flight (also in reasons).
+    workspace: list[str] = field(default_factory=list)
 
 
 def _lane_reasons(lane: dict[str, Any], stale_after: float) -> list[str]:
@@ -285,7 +289,7 @@ def decide(
     reasons += calls
     for err in facts.get("errors") or []:
         reasons.append(f"cannot evaluate: {err}")
-    return Verdict(bool(reasons), reasons, facts, _stale_notes(facts) + overdue, overdue)
+    return Verdict(bool(reasons), reasons, facts, _stale_notes(facts) + overdue, overdue, calls)
 
 
 def decide_rollback(facts: dict[str, Any]) -> Verdict:
@@ -301,7 +305,7 @@ def decide_rollback(facts: dict[str, Any]) -> Verdict:
     """
     calls, overdue = _workspace_calls(facts)
     reasons = _child_reasons(facts) + _gateway_reasons(facts) + _turn_reasons(facts) + calls
-    return Verdict(bool(reasons), reasons, facts, _stale_notes(facts) + overdue, overdue)
+    return Verdict(bool(reasons), reasons, facts, _stale_notes(facts) + overdue, overdue, calls)
 
 
 def parse_probe(stdout: str) -> dict[str, Any]:
@@ -321,12 +325,16 @@ def quiesce_source(
     reason: str = "",
     prefix: str | None = None,
     drain_lanes: dict[str, str] | None = None,
+    workspace: bool = False,
 ) -> str:
     """The seat-side marker writer with its ARGS. ``drain_lanes`` non-empty adds the marker's
-    ``drain`` key, ``{"<lane>": "<target fingerprint>"}`` (drain.py)."""
+    ``drain`` key, ``{"<lane>": "<target fingerprint>"}`` (drain.py); ``workspace`` its
+    ``"workspace": true``, which holds the client workspace's new seat calls back (jobs/seat_bound.py)."""
     args: dict[str, Any] = {"action": action, "by": by, "until": until, "reason": reason, "prefix": prefix}
     if drain_lanes:
         args["drain"] = dict(drain_lanes)
+    if workspace:
+        args["workspace"] = True
     body = (HERE / "remote_quiesce.py").read_text(encoding="utf-8")
     # A JSON string literal is also a valid Python string literal.
     return "import json\nARGS = json.loads(" + json.dumps(json.dumps(args)) + ")\n" + body
@@ -358,6 +366,8 @@ class BusyGate:
         self._pause_note: dict[str, str] = {}
         # Per seat, until taken: the workspace calls past their bound the release did not wait on.
         self._overdue: dict[str, str] = {}
+        # The seats whose marker holds the client workspace's new seat calls back (_hold_workspace).
+        self._ws: set[str] = set()
 
     def take_pause_note(self, seat: str) -> str:
         """ "" or one line naming each job that paused for this release: its lane, its job id
@@ -404,7 +414,14 @@ class BusyGate:
         return judge(parse_probe(res.stdout))
 
     def quiesce(self, seat: str, reason: str, ttl: float = QUIESCE_TTL_S) -> None:
-        src = quiesce_source("set", self.holder, self.clock() + ttl, reason, drain_lanes=self._drain.get(seat))
+        src = quiesce_source(
+            "set",
+            self.holder,
+            self.clock() + ttl,
+            reason,
+            drain_lanes=self._drain.get(seat),
+            workspace=seat in self._ws,
+        )
         res = self.fly.run_python(ids.app_name(seat), src)
         if "SMD_QUIESCE set" not in res.stdout and "SMD_QUIESCE no-run-dir" not in res.stdout:
             if not res.ok and looks_like_transport_failure(res):
@@ -415,6 +432,7 @@ class BusyGate:
         """Best effort: a new boot ignores an expired marker anyway. Ends the seat's drain too:
         a job asked to pause carries on once the marker is gone."""
         self._target.pop(seat, None)
+        self._ws.discard(seat)
         self._drain.pop(seat, None)
         self._drain_at.pop(seat, None)
         if not signals.wait_out_cut():
@@ -502,6 +520,26 @@ class BusyGate:
             log(f"{seat}: no longer asking a job to pause: the seat is busy with other work too")
         quiesce()
 
+    def _hold_workspace(
+        self, seat: str, verdict: Verdict, log: Callable[[str], None], quiesce: Callable[[], None]
+    ) -> bool:
+        """Hold the client workspace's new seat calls back only while nothing but its calls in flight stands
+        between this release and its restart; withdraw the hold the moment something else does. True when the
+        hold was just written: the verdict in hand came before it, so the caller probes again, and an idle
+        answer always comes from a probe taken after new calls were held back."""
+        other = [r for r in verdict.reasons if r not in verdict.workspace]
+        want = not other
+        if want == (seat in self._ws):
+            return False
+        if want:
+            self._ws.add(seat)
+            log(f"{seat}: holding the client workspace's new seat calls back for the restart")
+        else:
+            self._ws.discard(seat)
+            log(f"{seat}: the seat is busy with its own work; the client workspace's calls are not held back")
+        quiesce()
+        return want
+
     def _wait(self, seat: str, max_wait: float, log: Callable[[str], None],
               judge: Callable[[dict[str, Any]], Verdict], drains: bool = False) -> Verdict:  # fmt: skip
         """``_wait_marked``; a cancel during the wait clears the marker it wrote.
@@ -527,10 +565,12 @@ class BusyGate:
         drains: bool = False,
     ) -> Verdict:
         def probe() -> Verdict:
-            verdict = self._riding_transport(seat, "busy probe", lambda: self.probe(seat, judge), log)
-            if drains and verdict.busy:
-                self._redrain(seat, verdict, log, quiesce)
-            return verdict
+            while True:
+                verdict = self._riding_transport(seat, "busy probe", lambda: self.probe(seat, judge), log)
+                if drains and verdict.busy:
+                    self._redrain(seat, verdict, log, quiesce)
+                if not self._hold_workspace(seat, verdict, log, quiesce):
+                    return verdict
 
         def quiesce() -> None:
             reason = f"fleet release by {self.holder}"
@@ -538,6 +578,9 @@ class BusyGate:
 
         if not self.fly.machines(ids.app_name(seat)):
             return Verdict(False, [NO_MACHINE_REASON], {"machines": 0})
+        # The first marker holds the workspace too, so a seat that is idle answers from one probe; the first
+        # probe that shows other work withdraws the hold, seconds later (_hold_workspace).
+        self._ws.add(seat)
         quiesce()
         verdict = probe()
         for note in verdict.notes:

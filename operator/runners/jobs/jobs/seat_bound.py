@@ -16,6 +16,8 @@ jobs runner load this file by its path (bin/lib/seat_bound.py), and a shell runs
     probe_env(wait)              -> ``{"SMD_SEAT_TIMEOUT": "--kill-after=K B"}`` for seat-probe.sh
     raise_if_timed_out(done, w)  -> a command the Machine stopped ends as a local timeout did; one the
                                     release drain refused raises ``SeatDraining``
+    run_call(argv, wait, ...)    -> ``subprocess.run`` of one call, a call the drain refused waited out and
+                                    run again, itself only, then ``raise_if_timed_out``
 
 A CLIENT WORKSPACE'S CALLS ARE MARKED AND DRAINED (2026-12-14). Every release restarts the seat, and a workspace
 call in flight at that moment was cut off: one scheduled slot failed three times that day (09:20, 10:21, 12:04
@@ -26,10 +28,14 @@ the seat under ``GUARD``, a ``/bin/sh`` whose own argument ``<CALL_TAG>:<mark>:<
 table for as long as the call runs. The release's busy probe (bin/lib/fleet/remote_busy_probe.py
 ``workspace_calls``) reads that as a call in flight, and the release waits for it, at most the call's own bound
 (the seat's ``timeout`` ends it by then). The guard first reads the release's quiesce marker (the one the seat's
-own lanes honour): while it stands, the call is refused before anything runs (``DRAINING_RC``, ``DRAINING``), so
-no new seat work starts between the release's idle verdict and its restart; the workspace waits the release out
-(``seat_calls.RealSeat``). The process is in the table before it reads the marker, and the release writes the
-marker before it probes, so of the two, one always sees the other.
+own lanes honour), and refuses the call before anything runs (``DRAINING_RC``, ``DRAINING``) only while that marker
+also says ``"workspace": true``, which the release adds only once nothing but workspace calls stands between it
+and its restart (bin/lib/fleet/busy.py): no new seat work starts between the release's idle verdict and its
+restart, and a release waiting on the seat's own work never holds the workspace back. The refused call is waited
+out and run again where it was made (``run_call``), never the job's step around it: a later call of a filing
+step refused after its upload went through runs again alone, and the upload is never sent twice. The process is
+in the table before it reads the marker, and the release writes the marker before its last probe, so of the two,
+one always sees the other.
 """
 
 from __future__ import annotations
@@ -40,6 +46,8 @@ import re
 import shlex
 import subprocess
 import sys
+import time
+from collections.abc import Callable
 from typing import Any
 
 #: The most the Machine stops the command before the caller gives up (a tenth of the wait, never less than the
@@ -61,9 +69,15 @@ WORKSPACE_MARK = "workspace"
 MARK_RE = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
 #: The first word of the guard's own argument, which the release's busy probe looks for (remote_busy_probe.py).
 CALL_TAG = "smd-workspace-call"
-#: What the guard prints, and its exit, when the release's drain refused the call before it ran.
+#: What the guard prints (on both streams: a caller may send the output to a file), and its exit, when the
+#: release's drain refused the call before it ran.
 DRAINING = "@@SMD-SEAT-DRAINING@@"
 DRAINING_RC = 75
+#: A refused call is asked again DRAIN_PAUSE_S apart for at most DRAIN_WAIT_S: longer than the release's own wait
+#: for its workspace calls (its busy gate, at most 1800 s, bin/lib/fleet/rollout.py ``max_idle_wait``), its deploy
+#: and its read-back of the seat, after which the marker is cleared.
+DRAIN_PAUSE_S = 30.0
+DRAIN_WAIT_S = 2700.0
 #: The variables seat-probe.sh reads for a marked call: the guard's argument and the guard itself (base64), which
 #: it puts in front of ``timeout`` (it applies them, it never works them out).
 PROBE_CALL_ENV = "SMD_SEAT_CALL"
@@ -75,7 +89,8 @@ PROBE_GUARD_ENV = "SMD_SEAT_GUARD_B64"
 GUARD = (
     'm=/run/smd-jobs/quiesce; [ -e "$m" ] || m=/run/smd-medchron/quiesce; '
     'u=$(sed -n \'s/.*"until": *\\([0-9][0-9]*\\).*/\\1/p\' "$m" 2>/dev/null | head -n 1); '
-    f'if [ -n "$u" ] && [ "$u" -gt "$(date +%s)" ]; then echo {DRAINING}; exit {DRAINING_RC}; fi; '
+    'if [ -n "$u" ] && [ "$u" -gt "$(date +%s)" ] && grep -q \'"workspace": true\' "$m" 2>/dev/null; '
+    f"then echo {DRAINING}; echo {DRAINING} >&2; exit {DRAINING_RC}; fi; "
     '"$@"'
 )
 
@@ -136,13 +151,43 @@ def probe_env(wait_s: float, mark: str | None = None) -> dict[str, str]:
 
 
 def drained(done: subprocess.CompletedProcess[Any]) -> bool:
-    """Whether the release guard refused the call before it ran: its exit and its line, both."""
+    """Whether the release guard refused the call before it ran: its exit and its line, both, on either stream
+    (a call whose output goes to a file still has its errors in hand)."""
     if done.returncode != DRAINING_RC:
         return False
-    out = done.stdout
-    if isinstance(out, bytes):
-        return DRAINING.encode() in out
-    return isinstance(out, str) and DRAINING in out
+    for out in (done.stdout, done.stderr):
+        if isinstance(out, bytes) and DRAINING.encode() in out:
+            return True
+        if isinstance(out, str) and DRAINING in out:
+            return True
+    return False
+
+
+def run_call(
+    argv: list[str],
+    wait_s: float,
+    *,
+    run: Callable[..., subprocess.CompletedProcess[Any]] = subprocess.run,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+    **kw: Any,
+) -> subprocess.CompletedProcess[Any]:
+    """One bounded call: ``run(argv, timeout=wait_s, check=False, **kw)``. While the release guard refuses it
+    (``drained``: it did nothing on the seat), it is asked again, itself only, DRAIN_PAUSE_S apart, for at most
+    DRAIN_WAIT_S; past that it raises ``SeatDraining``. A file it writes its output to is emptied before each
+    new try. Then ``raise_if_timed_out``. Callers pass their own ``run``, ``sleep`` and ``clock``."""
+    began = clock()
+    while True:
+        done = run(argv, timeout=wait_s, check=False, **kw)
+        if not drained(done) or clock() - began + DRAIN_PAUSE_S > DRAIN_WAIT_S:
+            break
+        sleep(DRAIN_PAUSE_S)
+        out = kw.get("stdout")
+        if hasattr(out, "truncate") and hasattr(out, "seek"):
+            out.seek(0)
+            out.truncate()
+    raise_if_timed_out(done, wait_s)
+    return done
 
 
 def raise_if_timed_out(done: subprocess.CompletedProcess[Any], wait_s: float) -> None:
@@ -174,6 +219,9 @@ __all__ = [
     "SeatDraining",
     "call_mark",
     "drained",
+    "run_call",
+    "DRAIN_PAUSE_S",
+    "DRAIN_WAIT_S",
     "guard_words",
     "KILL_AFTER_S",
     "MARGIN_S",

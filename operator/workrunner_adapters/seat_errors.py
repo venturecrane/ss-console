@@ -33,15 +33,15 @@ def probe_env(wait_s: float, mark: str | None = None) -> dict[str, str]:
     return {str(k): str(v) for k, v in _rule().probe_env(wait_s, mark).items()}
 
 
+def run_call(argv: list[str], wait_s: float, **kw: Any) -> subprocess.CompletedProcess[Any]:
+    """One bounded seat call, a call the release drain refused waited out and run again, itself only
+    (``seat_bound.run_call``)."""
+    return _rule().run_call(argv, wait_s, **kw)  # type: ignore[no-any-return]
+
+
 def workspace_mark() -> str:
     """The mark a client workspace's seat calls carry (``seat_bound.WORKSPACE_MARK``)."""
     return str(_rule().WORKSPACE_MARK)
-
-
-def draining(exc: BaseException) -> bool:
-    """A call the release guard refused before it ran (``seat_bound.SeatDraining``, matched by name: that module
-    is the jobs runner's): a release is about to restart the seat, and nothing of the call happened there."""
-    return any(c.__name__ == "SeatDraining" for c in type(exc).__mro__)
 
 
 def raise_if_timed_out(done: subprocess.CompletedProcess[Any], wait_s: float) -> None:

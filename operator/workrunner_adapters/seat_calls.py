@@ -86,7 +86,7 @@ from workrunner_adapters.seat_kept import KeptOps
 from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
 from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
 from workrunner_adapters.seat_errors import error_code as error_code
-from workrunner_adapters.seat_errors import draining, probe_env, raise_if_timed_out, reached_nothing, seat_command
+from workrunner_adapters.seat_errors import probe_env, reached_nothing, run_call, seat_command
 from workrunner_adapters.seat_errors import workspace_mark
 from workrunner_adapters.seat_errors import shown_name, why_not_read
 from workrunner_adapters.seat_errors import transient as transient
@@ -131,13 +131,9 @@ READ_PAUSE_S = 10.0
 #: three times over 80 s and was held for a person). 1+2+3+6+6+6+6 = 30 units: 300 s at 10 s.
 RESTART_PAUSES = (1, 2, 3, 6, 6, 6, 6)
 RESTART_WAIT_S = 330.0
-#: THE RELEASE DRAIN. A call the release guard refused before it ran (``seat_errors.draining``: a release is
-#: waiting to restart the seat, jobs.seat_bound) did nothing there, so any op, a write too, is asked again,
-#: DRAIN_PAUSE_S apart, for at most DRAIN_WAIT_S: the release's own wait for the seat to go quiet (its busy gate,
-#: 1800 s, bin/lib/fleet/rollout.py ``max_idle_wait``) and its deploy. The restart that follows is then waited out
-#: from its own start (RESTART_PAUSES), never from the call's.
-DRAIN_PAUSE_S = 30.0
-DRAIN_WAIT_S = 2700.0
+#: A call the release guard refused (a release about to restart the seat) is waited out where it is made, in
+#: ``_root`` and ``_connector`` (seat_errors ``run_call``), never by asking the whole op again: an op's later
+#: call refused after its write went through re-runs alone, so nothing is ever filed twice.
 
 
 TIMEOUT_S = 900
@@ -237,19 +233,13 @@ class RealSeat(
         handler = getattr(self, f"op_{op}", None)
         if handler is None:
             return {"ok": False, "error": "no_such_op"}
-        began, n, drained_s = time.monotonic(), 0, 0.0
+        began, n = time.monotonic(), 0
         while True:
             n += 1
             try:
                 out = handler(**args)
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
                 out = {"ok": False, "error": error_code(exc)}
-                if draining(exc) and drained_s + DRAIN_PAUSE_S <= DRAIN_WAIT_S:
-                    self.log(f"seat {op}: a release is restarting the seat, again in {DRAIN_PAUSE_S:.0f} s")
-                    time.sleep(DRAIN_PAUSE_S)
-                    drained_s += DRAIN_PAUSE_S
-                    began, n = time.monotonic(), 0  # the restart after the drain is waited out from now
-                    continue
                 pause = again(op, exc, n, time.monotonic() - began)
                 if pause is not None:
                     self.log(f"seat {op}: {out['error']}, try {n}, again in {pause:.0f} s")
@@ -265,15 +255,15 @@ class RealSeat(
         """One command as root on the seat, from an empty environment, as the hand-work runbooks run it,
         under the seat's own bound (seat_errors ``seat_command``): a command that runs past it is stopped on
         the seat, never left running there after the workspace gives up."""
-        done = subprocess.run(  # noqa: S603 - argv is fly and a fixed, quoted command line; no shell here
+        return run_call(
             ["fly", "ssh", "console", "-a", self.app, "--pty=false", "-C", seat_command(argv, TIMEOUT_S, self.mark)],
+            TIMEOUT_S,
+            run=subprocess.run,
+            sleep=time.sleep,
+            clock=time.monotonic,
             input=stdin,
             capture_output=True,
-            timeout=TIMEOUT_S,
-            check=False,
         )
-        raise_if_timed_out(done, TIMEOUT_S)
-        return done
 
     @staticmethod
     def _payload(stdout: bytes) -> dict[str, Any]:
@@ -522,14 +512,15 @@ class RealSeat(
         """One connector script on the seat as the hermes user, through seat-probe.sh (it names the writer),
         bounded on the seat (``probe_env``: the probe runs it under ``timeout``)."""
         code = f"import sys;sys.argv=['seat',{','.join(json.dumps(a) for a in args)}];exec({script!r})"
-        done = subprocess.run(  # noqa: S603 - argv is the checkout's seat-probe.sh, the slug and a fixed script; no shell
+        done = run_call(
             [str(self.probe), self.slug, CONNECTOR_PYTHON, "-c", code],
+            TIMEOUT_S,
+            run=subprocess.run,
+            sleep=time.sleep,
+            clock=time.monotonic,
             capture_output=True,
-            timeout=TIMEOUT_S,
             env={**os.environ, "SMD_ACTOR": BY, **probe_env(TIMEOUT_S, self.mark)},
-            check=False,
         )
-        raise_if_timed_out(done, TIMEOUT_S)
         return self._payload(done.stdout)
 
     def _remote_sha(self, matter_id: str, file_id: str) -> str | None:
