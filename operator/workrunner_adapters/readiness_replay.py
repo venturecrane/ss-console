@@ -229,7 +229,11 @@ def replay(
         line |= {"seat_refusals": list(got.get("seat_refusals") or [])}
     except Exception as exc:  # noqa: BLE001 - a crash in today's code is the finding: named, never re-raised
         line |= {"crash": {"exception": type(exc).__name__, "first_frame": first_frame(exc)}}
-    if door.rebuilt:
+    # How the envelope was had, kept when the job ran on it or ended on its envelope. A document-queue probe that
+    # found no record for a job another lane's queue or kept copy then ran (a negotiation slot) is not its envelope.
+    if door.rebuilt in ("from_record", "kept_copy") or (
+        door.rebuilt and str(line.get("ending") or "").startswith("envelope_")
+    ):
         line["envelope"] = door.rebuilt
     if door.as_of:
         line["as_of"] = dict(door.as_of)  # read as it stands now, having no history (readiness_revise_set AS_OF)

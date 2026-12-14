@@ -151,6 +151,35 @@ def test_a_step_that_failed_before_the_first_fallback_keeps_its_own_failure(tmp_
     assert r["got"] == {"outcome": "stopped", "code": "help_work_failed"}, r["got"]
 
 
+#: The negotiation watch's shape (packs/law_ca/negotiation/job.py ``read_step``): three reads of each batch, each run
+#: once more when it left no usable events.json; one that never does is the declared stop ``work_failed``, which the
+#: lane ends failed (lane_sitting ``after``: ``could_not_work_failed``), its help request left open in the state.
+NEGOTIATION = (
+    """from workrunner.api import CheckVerdict, Done, NeedHelp
+
+
+def run_step(step_id, ctx):
+    for key in ("read:1:1", "read:1:1:again"):
+        reply = ctx.work(key, "read the documents", reads=[], timeout_s=60)
+        if any(f.get("name") == "events.json" for f in reply.get("files") or []):
+            return Done({"reads": 1})
+    return NeedHelp("work_failed", tried="read 1 of batch 1: no usable events.json after one more run")
+"""
+    + OK
+)
+
+
+def test_the_negotiation_slots_failed_reads_reach_the_fallback_wall(tmp_path: Path) -> None:
+    """A kept slot with no saved answers: its reads on the stub's empty sessions end could_not_work_failed, the
+    slot's own reading runs (never the seat's plan read, which ends on its own code before any run)."""
+    r = _replayed(tmp_path, "fb_negotiation", NEGOTIATION, ["read"], second=False)
+    assert r["stages"] == {"read": 2}
+    line = {**r["line"], "ending": "could_not_work_failed"}  # as the lane ends it
+    got = readiness_sweep.outcome(line, tmp_path / "replay")
+    assert (got["outcome"], got["code"]) == ("reached_fallback_wall", "reached_fallback_wall:read"), got
+    assert got["failed"] == {"outcome": "stopped", "code": "could_not_work_failed"}
+
+
 #: A fallback served to a step other than the one that later failed (the draft's own call, say).
 UNRELATED = {"fallback_steps": {"n": 1, "steps": {"pick": 1}}, "fallback_marks": [[1.0, "draft"]]}
 
