@@ -8,6 +8,8 @@ workrunner_adapters/tests/test_seat_job_forms.py.
 
 from __future__ import annotations
 
+import json
+
 import importlib.util
 import tomllib
 from pathlib import Path
@@ -273,15 +275,20 @@ def test_revise_stop_stops_only_on_a_filed_form(ask: str, word_only: str | None,
 @pytest.mark.parametrize(
     ("library", "noted"),
     [
-        ({"base": 1, "forms_ready": False}, True),  # looked at now: none of the firm's served sets
-        ({"base": 1}, False),  # a library read that says nothing of the form: not known, so nothing claimed
-        ({"base": 1, "forms_ready": True}, False),  # the library holds one now: never "holds none"
-        (None, False),  # the library could not be read at all
+        ({"base": 1, "forms_ready": False, "forms_state": "none_current"}, forms_step.NOT_PREPARED),
+        # Current copies, none for this attorney: its own note, never "holds none" (second review of #4611).
+        ({"base": 1, "forms_ready": False, "forms_state": "none_for_attorney"}, forms_step.NOT_PREPARED_ATTORNEY),
+        ({"base": 1, "forms_ready": False}, None),  # a read that names no state: nothing claimed
+        ({"base": 1}, None),  # a library read that says nothing of the form: not known, so nothing claimed
+        ({"base": 1, "forms_ready": True, "forms_state": "ready"}, None),  # the library holds one now
+        (None, None),  # the library could not be read at all
     ],
 )
-def test_the_form_not_prepared_note_is_written_only_after_looking(library: dict[str, Any] | None, noted: bool) -> None:
-    """S4: a job resumed from version 4 recorded nothing of the form at its library step; the note that the library
-    holds none of the firm's served sets is written only when the library, read now, says so."""
+def test_the_form_not_prepared_note_is_written_only_after_looking(
+    library: dict[str, Any] | None, noted: str | None
+) -> None:
+    """S4: a job resumed from version 4 recorded nothing of the form at its library step; a note about what the
+    library holds is written only when the library, read now, says so, and says which of the two facts it is."""
     made = {"ending": "not_planned", "parties": [{"id": "p1", "name_as_printed": "SAM DRIVER", "role": None}],
             "lines": [{"n": 1, "to_party": "p1", "set_type": propounded.RFAS, "source": "general"}],
             planned.FORM_SKIPPED_KEY: True}  # fmt: skip
@@ -289,7 +296,25 @@ def test_the_form_not_prepared_note_is_written_only_after_looking(library: dict[
                reads={"library": library} if library is not None else {})  # fmt: skip
     got = forms_step.step(ctx)  # type: ignore[arg-type]
     assert isinstance(got, Done)
-    assert [n["code"] for n in got.result["notes"]] == ([forms_step.NOT_PREPARED] if noted else [])
+    assert [n["code"] for n in got.result["notes"]] == ([noted] if noted else [])
+
+
+def test_current_copies_for_another_attorney_are_their_own_fact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reviewer's p_not_prepared.py: three current-form copies, all another attorney's. The library read says
+    none_for_attorney (never none_current), and the note says so. FALSIFIER: fold the two facts into one bool and
+    the note claims the library holds none of the firm's served sets."""
+    from workrunner_adapters import form_sets
+
+    rows = [{"file": f"{c}.pdf", "form": form_sets.FORM, "revision": form_sets.CURRENT, "attorney": "Other Partner"}
+            for c in "abc"]  # fmt: skip
+    (tmp_path / form_sets.INDEX).write_text(json.dumps(rows))
+    monkeypatch.setattr(form_sets, "attorney_has_copy", lambda folder, attorney: False)
+    held = form_sets.counts(tmp_path, "Jane Associate")
+    assert held["forms_state"] == form_sets.NONE_FOR_ATTORNEY and held["forms_ready"] is False
+    assert form_sets.counts(tmp_path / "empty", "Jane Associate")["forms_state"] == form_sets.NONE_CURRENT
+    assert form_sets.counts(tmp_path, None)["forms_state"] == form_sets.READY
 
 
 def test_a_filled_forms_name_keeps_a_dba_whole(tmp_path: Path) -> None:

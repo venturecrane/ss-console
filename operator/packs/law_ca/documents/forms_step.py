@@ -94,8 +94,10 @@ SHORT_TITLE = "form_short_title"
 NOT_PREPARED = "form_not_prepared"
 #: A form the default sets brought in and code could not fill: dropped, the line names its party and why.
 NOT_PREPARED_FOR = "form_not_prepared_for"
+#: The note when the library holds current-form copies, none of them for this matter's attorney.
+NOT_PREPARED_ATTORNEY = "form_not_prepared_attorney"
 NOTE_CODES = (BOXES, SEVENTEEN_ON, SEVENTEEN_NO_RFA, SEVENTEEN_OFF, FOR_ATTORNEY, SET_ONE, SET_NEXT, SHORT_TITLE,
-              NOT_PREPARED, NOT_PREPARED_FOR)  # fmt: skip
+              NOT_PREPARED, NOT_PREPARED_FOR, NOT_PREPARED_ATTORNEY)  # fmt: skip
 SEVENTEEN = "17.1"
 
 #: An unambiguous legal-entity designator closing a printed name after a comma ("ACME HAULING, INC.",
@@ -177,13 +179,16 @@ def _not_prepared(ctx: Ctx) -> list[dict[str, Any]]:
     made = _order(ctx)
     if made is None or made.get(planned.FORM_SKIPPED_KEY) is not True:
         return []
-    # The note says the library holds none of the firm's served form sets: said only after looking now (a job
-    # resumed from a version whose library step recorded nothing of the form never read it).
+    # Each note says what the library holds, so it is said only after looking now (a job resumed from a version
+    # whose library step recorded nothing of the form never read it), and only the fact the library read gave:
+    # no copy on the current form, or current copies and none for this matter's attorney (never "holds none"
+    # when it holds another attorney's). A read that gives no state claims nothing.
     try:
-        holds_none = _library_now(ctx).get("forms_ready") is False
+        state = _library_now(ctx).get("forms_state")
     except Exception:  # noqa: BLE001 - the library could not be read: not looked at, so nothing is claimed
-        holds_none = False
-    return [_note(None, NOT_PREPARED)] if holds_none else []
+        state = None
+    code = {"none_current": NOT_PREPARED, "none_for_attorney": NOT_PREPARED_ATTORNEY}.get(str(state))
+    return [_note(None, code)] if code else []
 
 
 def _query(ctx: Ctx, made: dict[str, Any], lines: list[planned.Line]) -> dict[str, Any]:
