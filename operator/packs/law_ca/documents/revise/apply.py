@@ -36,6 +36,9 @@ class Change:
     kind: str
     text: str = ""
     parts: dict[str, str] | None = None
+    #: Where each line goes, by the delivered paragraph's place in the part (units.plan_lines): set by code
+    #: (located.admit, with which paragraphs may go), or read by plan_of when no one set it.
+    plan: units_mod.Plan | None = None
 
 
 class ApplyError(ValueError):
@@ -92,7 +95,7 @@ def _write(doc: Units, changes: Sequence[Change]) -> str:
             continue
         found = targets(doc, change)
         region = Span(found[0].span.start, found[-1].span.end)
-        planned.append((region, _rewrite_part(doc.xml, found, change.text)))
+        planned.append((region, _rewrite_part(doc.xml, found, change.plan or plan_of(doc, change))))
     planned.sort(key=lambda p: p[0].start)
     for (a, _), (b, _) in zip(planned, planned[1:]):
         if b.start < a.end:
@@ -103,40 +106,52 @@ def _write(doc: Units, changes: Sequence[Change]) -> str:
     return xml
 
 
-def _rewrite_part(xml: str, found: list[Piece], text: str) -> str:
-    """The region from the part's first paragraph to its last, with the part's paragraphs rewritten.
+def lines_of(text: str) -> list[str]:
+    """A part's new text as its paragraphs' words: one per line, blank lines none."""
+    return [line for line in text.split("\n") if line.strip()]
 
-    Each line goes into its own paragraph (units.align): a paragraph that stays keeps its own properties, one
-    whose line was taken out goes, and an added line takes the properties of the paragraph it follows. What lies
-    between the part's paragraphs (a table, an empty paragraph) is carried over as it was.
-    """
-    lines = text.split("\n") if text.strip() else []
+
+def part_texts(doc: Units, change: Change) -> tuple[list[str], frozenset[int]]:
+    """The words of each paragraph of the part a change writes, in order, and the places of those that open
+    with a label (never removed)."""
+    found = targets(doc, change)
+    texts = [_said(doc.xml[p.span.start : p.span.end], p.keep) for p in found]
+    return texts, frozenset(i for i, p in enumerate(found) if p.keep)
+
+
+def plan_of(doc: Units, change: Change, removable: set[int] | None = None) -> units_mod.Plan:
+    """Where each line of a change's text goes (units.plan_lines); ApplyError when structure cannot tell."""
+    texts, keep = part_texts(doc, change)
+    try:
+        return units_mod.plan_lines(texts, lines_of(change.text), keep, removable)
+    except units_mod.Unplanned as exc:
+        raise ApplyError("paragraphs_unclear", str(exc)) from exc
+
+
+def _rewrite_part(xml: str, found: list[Piece], plan: units_mod.Plan) -> str:
+    """The region from the part's first paragraph to its last, rewritten by the plan, paragraph by paragraph:
+    a kept one byte for byte, an edited one in its own properties, a removed one gone, an added one in the
+    properties of the paragraph it follows (the first, before it). What lies between the part's paragraphs (a
+    table, an empty paragraph) is carried over as it was."""
     paras = [xml[p.span.start : p.span.end] for p in found]
-    olds = [_said(p, piece.keep) for p, piece in zip(paras, found)]
-    pairs = units_mod.align(olds, lines, frozenset(i for i, p in enumerate(found) if p.keep))
-    if any(j is None and found[i].keep for i, j in pairs if i is not None):
+    own = {i: (kind, words) for kind, i, words in plan if kind != "add"}
+    added: dict[int, list[str]] = {}
+    for kind, i, words in plan:
+        if kind == "add":
+            added.setdefault(i, []).append(words)
+    if any(p.keep and i not in own for i, p in enumerate(found)):
         raise ApplyError("label_would_go", "the new text leaves out a paragraph that opens with a label")
-    line_of = {i: j for i, j in pairs if i is not None}
-    kept = [i for i, j in pairs if i is not None and j is not None]
-    added: dict[int, list[int]] = {}  # a kept paragraph -> the lines added after it (-1: before the first)
-    last = -1
-    for i, j in pairs:
-        if i is not None and j is not None:
-            last = i
-        elif j is not None:
-            added.setdefault(last, []).append(j)
 
-    def copy_of(n: int, line: str) -> str:  # a new line in the properties of the kept paragraph beside it
+    def copy_of(n: int, line: str) -> str:
         return rewrite(_PARA_IDS.sub("", paras[n]), "", line, drop_keep=found[n].keep)
 
-    out = [copy_of(kept[0], lines[j]) for j in added.get(-1, [])]
+    out = [copy_of(0, line) for line in added.get(-1, [])]
     for n, piece in enumerate(found):
-        j = line_of[n]
-        if j is not None and lines[j] == olds[n]:
-            out.append(paras[n])  # its words unchanged: the paragraph byte for byte, whatever it holds
-        elif j is not None:
-            out.append(_edit(paras[n], piece.keep, lines[j]))
-        out += [copy_of(n, lines[k]) for k in added.get(n, [])]
+        if n in own:
+            kind, words = own[n]
+            same = kind == "keep" or words == _said(paras[n], piece.keep)
+            out.append(paras[n] if same else _edit(paras[n], piece.keep, words))
+        out += [copy_of(n, line) for line in added.get(n, [])]
         if n + 1 < len(found):
             out.append(xml[piece.span.end : found[n + 1].span.start])
     return "".join(out)

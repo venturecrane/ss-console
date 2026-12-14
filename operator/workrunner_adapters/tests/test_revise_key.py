@@ -76,7 +76,8 @@ def test_a_hand_revision_that_took_a_paragraph_out_whole_would_now_be_filed(tmp_
     (v / MEMO).write_bytes(memo((OAK, LINES[1], LINES[3], LINES[4])))
     line = revise_key.key(d, v, "Please remove the Ex. 4 references throughout.")
     assert line["filed"] and line["held"] is None and line["units_changed"] == 2
-    # Taken out next to the paragraph it changed: the closest words decide which stayed.
+    # Taken out right beside the paragraph it changed: structure cannot tell which of the two stayed, and
+    # likeness is never used to guess (review of #4647), so the replay says the units differ.
     (v / MEMO).write_bytes(memo((LINES[0], "Plaintiff was treated that evening.", LINES[3], LINES[4])))
     line = revise_key.key(d, v, "Please remove the Ex. 4 line and say that evening.")
-    assert line["filed"] and line["units_changed"] == 2
+    assert not line["filed"] and line["held"] == {"code": "units_differ", "file": MEMO}

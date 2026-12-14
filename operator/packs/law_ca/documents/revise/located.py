@@ -48,6 +48,7 @@ from typing import Any
 
 from packs.law_ca.chronology import common
 from packs.law_ca.documents import models
+from packs.law_ca.documents.revise import apply as apply_mod
 from packs.law_ca.documents.revise import changes as ch
 from packs.law_ca.documents.revise import named
 from packs.law_ca.documents.revise import units as units_mod
@@ -310,18 +311,9 @@ def _widen(text: str, s: int, e: int) -> tuple[int, int]:
     return s, e
 
 
-def _whole_line(text: str, s: int, e: int) -> tuple[int, int]:
-    """A span that is a whole paragraph of a part, with the break that joins it to the next one (or the one
-    before, for the last): located, a paragraph may go entirely, the rest of the part kept as it was."""
-    if (s == 0 or text[s - 1] == "\n") and (e == len(text) or text[e] == "\n") and (s, e) != (0, len(text)):
-        return (s, e + 1) if e < len(text) else (s - 1, e)
-    return s, e
-
-
 def spans(text: str, words: list[str]) -> list[tuple[int, int]]:
-    """Where in ``text`` the located words stand, each widened (``_widen``, ``_whole_line``), overlapping ones
-    merged."""
-    got = sorted(_whole_line(text, *_widen(text, s, e)) for w in words for s, e in named.spans(w, text))
+    """Where in ``text`` the located words stand, each widened (``_widen``), overlapping ones merged."""
+    got = sorted(_widen(text, s, e) for w in words for s, e in named.spans(w, text))
     out: list[tuple[int, int]] = []
     for s, e in got:
         if out and s <= out[-1][1]:
@@ -395,6 +387,31 @@ def rows(asks: list[Ask], docs: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+def planned(p: ch.Proposed, doc: Any, words: list[str]) -> ch.Proposed:
+    """A located change with its plan (units.plan_lines), checked paragraph by paragraph: a paragraph is removed
+    only when every one of its words is located, an edited one changes only inside its own located words, and
+    a line is added only after a paragraph an ask is located in. A line code cannot give exactly one paragraph
+    holds the job (``revise_unproven``), never a guess."""
+    change = ch.compose(p, doc)
+    texts, _keep = apply_mod.part_texts(doc, change)
+    where = [spans(t, words) for t in texts]
+    removable = {i for i, t in enumerate(texts) if not outside(t, "", where[i])}
+    try:
+        plan = apply_mod.plan_of(doc, change, removable)
+    except apply_mod.ApplyError as exc:
+        raise ch.Refused(ch.UNPROVEN, f"change {p.n} to {p.target}: {exc.why}") from exc
+    for kind, i, line in plan:
+        if kind == "edit":
+            problem = outside(texts[i], line, where[i]) if where[i] else "it changes a paragraph no ask is located in"
+        elif kind == "add":
+            problem = "" if where[max(i, 0)] else "it adds a paragraph after one no ask is located in"
+        else:
+            problem = ""
+        if problem:
+            raise ch.Refused(ch.CHANGE_REFUSED, f"change {p.n} to {p.target}: {problem}")
+    return ch.Proposed(**{**p.__dict__, "plan": plan})
+
+
 def admit(proposed: list[ch.Proposed], request: str, docs: dict[str, Any], asks: list[Ask]) -> list[ch.Proposed]:
     """The proposed changes when each rewrites one located unit's located part, inside its located words, for
     an ask located there, and every located unit has its change; or changes.Refused. A response's objections
@@ -421,14 +438,16 @@ def admit(proposed: list[ch.Proposed], request: str, docs: dict[str, Any], asks:
         mine = [q for q in quotes[where] if named._words(q) == named._words(p.quote)]
         if not mine:
             raise ch.Refused(ch.CHANGE_REFUSED, f"change {p.n}: its quote is no ask located in {p.target}")
-        before = ch.before_text(p, docs[p.file])
-        if p.kind == "remove_unit" and docs[p.file].unit(p.target).kind != "paragraph":
-            raise ch.Refused(ch.CHANGE_REFUSED, f"change {p.n}: only a paragraph is removed whole, not {p.target}")
-        # A removed paragraph is held to the same rule: every one of its words must be located.
-        problem = outside(before, ch.compose(p, docs[p.file]).text, spans(before, words[where]))
-        if problem:
-            raise ch.Refused(ch.CHANGE_REFUSED, f"change {p.n} to {p.target}: {problem}")
-        out.append(p)
+        if p.kind == "remove_unit":
+            before = ch.before_text(p, docs[p.file])
+            if docs[p.file].unit(p.target).kind != "paragraph":
+                raise ch.Refused(ch.CHANGE_REFUSED, f"change {p.n}: only a paragraph is removed whole, not {p.target}")
+            problem = outside(before, "", spans(before, words[where]))  # every one of its words located
+            if problem:
+                raise ch.Refused(ch.CHANGE_REFUSED, f"change {p.n} to {p.target}: {problem}")
+            out.append(p)
+            continue
+        out.append(planned(p, docs[p.file], words[where]))
     left = [k for k in quotes if k not in seen]
     if left:
         raise ch.Refused(

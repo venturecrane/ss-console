@@ -85,6 +85,8 @@ class Proposed:
     parts: dict[str, str] | None = None
     cites: tuple[str, ...] = ()
     raw: dict[str, Any] = field(default_factory=dict, compare=False)
+    #: Where each line goes, set by code when it admits a located change (located.admit); never the model's.
+    plan: Any = field(default=None, compare=False)
 
     @property
     def key(self) -> tuple[str, str, str]:
@@ -295,8 +297,8 @@ def compose(p: Proposed, units: Any) -> Change:
     if p.kind == "add_sentence":
         old = before_text(p, units).rstrip()
         added = p.text.strip()
-        return Change(p.target, p.part, "add_sentence", f"{old} {added}" if old else added)
-    return Change(p.target, p.part, p.kind, p.text)
+        return Change(p.target, p.part, "add_sentence", f"{old} {added}" if old else added, plan=p.plan)
+    return Change(p.target, p.part, p.kind, p.text, plan=p.plan)
 
 
 def after_text(p: Proposed, change: Change) -> str:
