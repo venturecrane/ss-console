@@ -1,6 +1,6 @@
 """A medical chronology taken by the firm's workspace (2026-12-07): which seat rows make one the work runner's,
 one chronology claim per workspace, a run that stops at a safe point goes on without counting an attempt, and
-a Machine restart before any filing resumes it rather than ending it stale."""
+a Machine restart before any filing resumes it (any kind) rather than ending it stale."""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 FINISHER = Path(__file__).resolve().parents[1]
 BIN = FINISHER.parent / "bin"
@@ -303,12 +305,76 @@ def test_a_restart_after_a_filing_began_is_not_resumed(tmp_path: Path) -> None:
     assert _claim(tmp_path, "report", now=late, boot="boot-b").split()[-1] == "workrunner_claim_stale"
 
 
-def test_a_document_job_is_not_resumed_on_a_restart(tmp_path: Path) -> None:
+def test_a_document_job_a_restart_cut_short_resumes_at_once_and_is_never_stale(tmp_path: Path) -> None:
+    """The 12-09 miss: a discovery response whose run a restart killed sat "running" to its wall, was ended
+    workrunner_claim_stale and finished by hand. Every kind resumes now, as a chronology does."""
     t = 1_000_000
     _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t, boot="boot-a")
+    # Past the wall and grace on the new boot, report leaves it for start.
+    late = t + 25200 + 2190 + 1
+    assert _claim(tmp_path, "report", now=late, boot="boot-b") == ""
+    out = _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=late + 1, boot="boot-b")
+    assert out.split() == ["STARTED", DRAFT, "attempt", "1", "(resume)"]
+    assert _record(tmp_path, DRAFT)["resumes"] == 1
+
+
+def test_a_document_job_resumes_on_the_first_tick_after_a_restart_not_at_its_wall(tmp_path: Path) -> None:
+    t = 1_000_000
+    _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t, boot="boot-a")
+    out = _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t + 60, boot="boot-b")
+    assert out.split() == ["STARTED", DRAFT, "attempt", "1", "(resume)"]
+
+
+def test_a_document_job_with_a_filing_begun_is_not_resumed(tmp_path: Path) -> None:
+    t = 1_000_000
+    _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t, boot="boot-a")
+    filed = tmp_path / "workrunner" / DRAFT / "finish-filed.json"
+    filed.parent.mkdir(parents=True)
+    filed.write_text("{}")
     assert (
         _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t + 60, boot="boot-b").split()[0]
         == "BUSY"
+    )
+    late = t + 25200 + 2190 + 1
+    assert _claim(tmp_path, "report", now=late, boot="boot-b").split()[-1] == "workrunner_claim_stale"
+
+
+@pytest.mark.parametrize("kind", ["revise_mediation_brief", "records", "litigation_status", "as_asked"])
+def test_kinds_the_fix_was_not_built_from_resume_the_same_way(tmp_path: Path, kind: str) -> None:
+    t = 1_000_000
+    _claim(tmp_path, "start", DRAFT, kind, "workrunner", now=t, boot="boot-a")
+    out = _claim(tmp_path, "start", DRAFT, kind, "workrunner", now=t + 60, boot="boot-b")
+    assert out.split() == ["STARTED", DRAFT, "attempt", "1", "(resume)"]
+
+
+def test_resumes_are_capped_then_the_attempt_cap_ends_it(tmp_path: Path) -> None:
+    """A run that keeps taking the Machine down cannot resume forever: three resumes per attempt, then it is a
+    lost run (the next attempt at its wall), and after the last attempt it is held."""
+    wall = 25200 + 2190
+    t = 1_000_000
+    _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t, boot="boot-0")
+    for n in (1, 2, 3):
+        t += 60
+        out = _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t, boot=f"boot-{n}")
+        assert out.split() == ["STARTED", DRAFT, "attempt", "1", "(resume)"]
+    # The fourth restart: no resume left. Inside the wall it is busy, and report does not spare it.
+    t += 60
+    assert (
+        _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t, boot="boot-4").split()[0] == "BUSY"
+    )
+    out = _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t + wall + 1, boot="boot-4")
+    assert out.split() == ["STARTED", DRAFT, "attempt", "2"]
+    assert _record(tmp_path, DRAFT).get("resumes") is None  # a new attempt starts its own count
+    t += wall + 1
+    for n in (5, 6, 7):
+        t += 60
+        out = _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t, boot=f"boot-{n}")
+        assert out.split() == ["STARTED", DRAFT, "attempt", "2", "(resume)"]
+    late = t + wall + 1
+    assert _claim(tmp_path, "report", now=late, boot="boot-8").split()[-1] == "workrunner_claim_stale"
+    assert (
+        _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=late + 1, boot="boot-8").split()[0]
+        == "HELD"
     )
 
 
