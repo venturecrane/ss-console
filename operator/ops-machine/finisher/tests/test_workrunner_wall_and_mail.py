@@ -47,6 +47,7 @@ def test_an_attempt_is_stopped_at_the_wall_with_everything_it_started(tmp_path: 
         "OPS_FINISHER_BIN": str(fake),
         "OPS_WORKRUNNER_WALL_SECONDS": "1",
         "OPS_WORKRUNNER_KILL_AFTER_SECONDS": "1",
+        "OPS_WORKRUNNER_HANDOVER": "true",  # the one rule's seat call, standing in: it opens nothing
     }
     began = time.monotonic()
     subprocess.run([str(BIN / "ops-workrunner-run"), JOB, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed job id
