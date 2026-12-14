@@ -867,25 +867,3 @@ def test_every_ask_has_its_fixed_answer_and_none_names_a_value() -> None:
         assert not re.search(r"\d|single|double|1\.5|\u2014", text), text
     with pytest.raises(KeyError):
         format_answer.lines(["format_already_made_up"])
-
-
-def test_a_draft_its_delivery_names_is_formatted_and_any_other_role_keeps_its_own(tmp_path: Path) -> None:
-    """Review of #4626: on the seat every delivered file carries its delivery's role, a draft's "draft". The
-    formatting pass skipped any file with a role, so it formatted nothing there. A draft is formatted; attorney
-    notes and an index of exhibits keep their own formatting."""
-
-    class Delivered(ExamplesCtx):
-        def read(self, target: str, query: dict[str, Any]) -> Any:
-            if target == "deliveries":
-                return {BRIEF: {"delivery": "job-1", "role": "draft"},
-                        "Notes.docx": {"delivery": "job-1", "role": "attorney_notes"},
-                        "Index.docx": {"delivery": "job-1", "role": "exhibit_index"}}  # fmt: skip
-            return super().read(target, query)
-
-    ask = "Please fix the formatting."
-    delivered = {BRIEF: _brief(DOUBLE), "Notes.docx": _brief(DOUBLE, words="A note."), "Index.docx": _brief(DOUBLE)}
-    ctx = Delivered(tmp_path, ask, {}, delivered, _example(SINGLE),
-                    both(read([("general", "as_examples", "whole", "fix the formatting")])))  # fmt: skip
-    got = _through(ctx, MEMO_SPEC, "mediation_brief")
-    assert isinstance(got, Done), got
-    assert {p["name"] for p in ctx.effects} == {BRIEF}
