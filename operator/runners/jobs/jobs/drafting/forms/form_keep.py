@@ -120,42 +120,71 @@ def _drawn(content: bytes) -> set[str]:
 Where = tuple[Any, ...]
 
 
-def _xobject_dict(doc: Any, user: int) -> tuple[Where, dict[str, Any]] | None:
-    """Where ``user``'s (a page's or a form XObject's) resources keep their
-    XObject dictionary, and that dictionary; None when it has none."""
-    kind, raw = doc.xref_get_key(user, "Resources")
-    if kind in ("null", ""):
-        return None
-    holder, prefix = (int(raw.split()[0]), "") if kind == "xref" else (user, "Resources/")
-    kind, raw = doc.xref_get_key(holder, f"{prefix}XObject")
-    if kind == "xref":
-        x = int(raw.split()[0])
-        found = _obj(doc, x)
-        return (("x", x), found) if isinstance(found, dict) else None
-    if kind == "dict":
-        return ("in", holder, f"{prefix}XObject"), parse(raw)
+def _has_resources(doc: Any, x: int) -> bool:
+    return doc.xref_get_key(x, "Resources")[0] not in ("null", "")
+
+
+def _resources_of(doc: Any, user: int, page: bool) -> int | None:
+    """The object whose /Resources ``user`` uses: itself, or for a page the
+    nearest page-tree ancestor that has them; None when there are none."""
+    x: int | None = user
+    for _ in range(64 if page else 1):
+        if x is None:
+            return None
+        if _has_resources(doc, x):
+            return x
+        kind, parent = doc.xref_get_key(x, "Parent")
+        x = int(parent.split()[0]) if page and kind == "xref" else None
     return None
 
 
-def _users(doc: Any) -> list[tuple[int, bytes, Where | None, dict[str, Any] | None]]:
+def _xobject_dict(doc: Any, holder: int) -> tuple[Where | None, dict[str, Any] | None]:
+    """Where ``holder``'s resources keep their XObject dictionary, and that
+    dictionary; (None, None) when they have none."""
+    kind, raw = doc.xref_get_key(holder, "Resources")
+    res_holder, prefix = (int(raw.split()[0]), "") if kind == "xref" else (holder, "Resources/")
+    kind, raw = doc.xref_get_key(res_holder, f"{prefix}XObject")
+    if kind == "xref":
+        x = int(raw.split()[0])
+        found = _obj(doc, x)
+        return (("x", x), found) if isinstance(found, dict) else (None, None)
+    if kind == "dict":
+        return ("in", res_holder, f"{prefix}XObject"), parse(raw)
+    return None, None
+
+
+User = tuple[int, bytes, "Where | None", "dict[str, Any] | None"]
+
+
+def _users(doc: Any) -> list[User]:
     """Every content stream the pages draw, down through form XObjects: (its
     xref, its content, where its XObject names resolve, that dictionary). A
-    form XObject with no resources of its own resolves in its drawer's."""
-    out: list[tuple[int, bytes, Where | None, dict[str, Any] | None]] = []
-    queue: list[tuple[int, bytes, Any]] = [(page.xref, page.read_contents(), None) for page in doc]
-    seen: set[int] = set()
+    page without resources of its own uses its page-tree ancestor's; a form
+    XObject without resources of its own uses its drawer's, so it is walked
+    once for each dictionary it is drawn under (2026-12-14: a resource-less
+    form drawn from two pages was walked from the first only)."""
+    out: list[User] = []
+    queue: list[tuple[int, bytes, tuple[Where | None, dict[str, Any] | None]]] = []
+    for page in doc:
+        holder = _resources_of(doc, page.xref, page=True)
+        queue.append((page.xref, page.read_contents(), _xobject_dict(doc, holder) if holder else (None, None)))
+    seen: set[tuple[int, Any]] = set()
     while queue:
-        x, content, inherited = queue.pop(0)
-        own = _xobject_dict(doc, x)
-        where, xobjects = own if own is not None else (inherited or (None, None))
+        x, content, (where, xobjects) = queue.pop(0)
         out.append((x, content, where, xobjects))
         for name in sorted(_drawn(content)):
             ref = (xobjects or {}).get(name)
-            if isinstance(ref, Ref) and ref[0] not in seen and doc.xref_is_stream(ref[0]):
-                sub = _obj(doc, ref[0])
-                if isinstance(sub, dict) and sub.get("Subtype") == "Form":
-                    seen.add(ref[0])
-                    queue.append((ref[0], doc.xref_stream(ref[0]) or b"", (where, xobjects)))
+            if not (isinstance(ref, Ref) and 0 < ref[0] < doc.xref_length() and doc.xref_is_stream(ref[0])):
+                continue
+            sub = _obj(doc, ref[0])
+            if not (isinstance(sub, dict) and sub.get("Subtype") == "Form"):
+                continue
+            own = _has_resources(doc, ref[0])
+            key = (ref[0], None if own else where)
+            if key not in seen:
+                seen.add(key)
+                under = _xobject_dict(doc, ref[0]) if own else (where, xobjects)
+                queue.append((ref[0], doc.xref_stream(ref[0]) or b"", under))
     return out
 
 
@@ -179,6 +208,28 @@ def _prune_xobjects(doc: Any) -> None:
             _put(doc, where[1], xobjects, kept)
         else:
             doc.xref_set_key(where[1], where[2], dump(kept))
+
+
+def render_misses(pdf: bytes) -> list[str]:
+    """Every page of ``pdf`` drawn by MuPDF itself, independent of the walk
+    above: one sentence per page on which MuPDF cannot find a resource the
+    page draws (so a fault in the walk cannot hide itself)."""
+    import pymupdf
+
+    tools = pymupdf.TOOLS
+    shown = tools.mupdf_display_errors()
+    tools.mupdf_display_errors(False)
+    out: list[str] = []
+    try:
+        tools.mupdf_warnings(reset=True)
+        with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+            for page in doc:
+                page.get_pixmap(dpi=24, annots=True)
+                said = tools.mupdf_warnings(reset=True) or ""
+                out += [f"page {page.number + 1}: {ln.strip()}" for ln in said.splitlines() if "cannot find" in ln]
+    finally:
+        tools.mupdf_display_errors(shown)
+    return out
 
 
 def unresolved_draws(pdf: bytes) -> list[str]:
@@ -310,4 +361,4 @@ def keep_only_the_form(doc: Any, keep: Iterable[int]) -> None:
     _cut_dropped_annotations(doc, kept)
 
 
-__all__ = ["CATALOGUE_KEYS", "FIELD_KEYS", "PAGE_KEYS", "keep_only_the_form", "unresolved_draws"]
+__all__ = ["CATALOGUE_KEYS", "FIELD_KEYS", "PAGE_KEYS", "keep_only_the_form", "render_misses", "unresolved_draws"]

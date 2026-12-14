@@ -327,7 +327,8 @@ def fill(
     only the form (``form_keep.keep_only_the_form``), and its properties carry
     no mark of ours: a firm's document is the firm's (``scrub_properties``).
     Refused when a page, or a form it draws, names an XObject the output does
-    not carry (``form_keep.unresolved_draws``)."""
+    not carry: read by walking the file (``form_keep.unresolved_draws``) and,
+    independently, by drawing every page with MuPDF (``form_keep.render_misses``)."""
     problems = check_blank(blank, spec)
     if problems:
         raise FillError(problems)
@@ -338,7 +339,7 @@ def fill(
         form_keep.keep_only_the_form(doc, layout_widgets(doc, lay))
         scrub_properties(doc)
         out = save(doc, no_new_id=no_new_id)
-    missing = form_keep.unresolved_draws(out)
+    missing = form_keep.unresolved_draws(out) + form_keep.render_misses(out)
     if missing:  # the filed form would draw nothing where its content names a picture or form
         raise FillError(missing)
     return out
