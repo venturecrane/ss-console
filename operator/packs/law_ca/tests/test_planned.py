@@ -303,6 +303,11 @@ def test_the_reply_step_routes_and_asks_its_one_question_once(
     fake = types.ModuleType("packs.law_ca.documents.reply_read")
     fake.decide = lambda ctx: {"route": route, "cells": [], "changes": []}  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "packs.law_ca.documents.reply_read", fake)
+    # Once another test imported the real module, ``from packs.law_ca.documents import reply_read`` reads the
+    # package's attribute, not sys.modules: patch both.
+    import packs.law_ca.documents as documents
+
+    monkeypatch.setattr(documents, "reply_read", fake, raising=False)
     got = planned.reply_step(_ReplyCtx("01HDELIVERED", answer))  # type: ignore[arg-type]
     if want == "ask":
         assert isinstance(got, Ask) and got.question_code == planned.NO_SET
