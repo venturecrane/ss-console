@@ -554,7 +554,7 @@ RUN uv venv /opt/workspace-broker/.venv \
  && uv pip install --no-cache-dir --python /opt/workspace-broker/.venv/bin/python \
       --no-config --no-deps /app/broker-contract-src \
  && /opt/workspace-broker/.venv/bin/python -I -c \
-      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, workspace_broker.drafting_new_ask" \
+      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, records_contract.set_clauses, workspace_broker.drafting_new_ask" \
  && rm -rf /app/broker-contract-src \
  && chmod -R a+rX /opt/workspace-broker \
  && chown -R root:root /opt/workspace-broker
