@@ -1,7 +1,7 @@
 """Why a firm's served DISC-001 (Rev. January 1, 2024) is refused by
 ``firm_blank.derive``: one read-only pass that prints CODES AND NUMBERS ONLY.
 Scratch: lives on the never-merged branch scratch/forms-derive-probe, built on
-#4621's code.
+#4625's code (which carries #4621's).
 
 Run on the client's ops workspace, from a clone of that branch, with the live
 jobs venv::
@@ -114,6 +114,17 @@ def _lines(data: bytes) -> list[list[tuple[str, tuple[float, float, float, float
 
     with form_fill.open_pdf(form_fill.printed_only(data)) as doc:
         return [[(_ws(t), b) for t, b in matter_pdf.text_lines(p) if _ws(t)] for p in doc]
+
+
+def _unloadable(doc: Any) -> int:
+    """How many xref entries the file lists whose object MuPDF cannot load."""
+    n = 0
+    for x in range(1, doc.xref_length()):
+        try:
+            doc.xref_object(x, compressed=True)
+        except Exception:  # noqa: BLE001 - counted, never printed
+            n += 1
+    return n
 
 
 def _dangling(doc: Any) -> int:
@@ -272,6 +283,7 @@ def probe(label: str, data: bytes, cat: Any, reference: bytes | None) -> dict[st
             if w.field_type_string in ("Button", "PushButton") and int(w.field_flags or 0) & (1 << 16)
         )  # fmt: skip
         row["dangling_refs"] = _dangling(doc)
+        row["unloadable_entries"] = _unloadable(doc)
     firm_blank._DERIVED.clear()
     try:
         firm_blank.derive(data, cat, check=True)
@@ -298,6 +310,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     jobs_from = _import_jobs(args.runner)
     import pymupdf
+
+    pymupdf.TOOLS.mupdf_display_errors(False)  # MuPDF's own messages are never printed
 
     from jobs.drafting.forms import catalog
 
