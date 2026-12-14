@@ -82,7 +82,7 @@ def test_a_quick_pass_replays_through_the_real_replay_from_a_snapshot(tmp_path: 
     assert memo["counts"]["replayed"] == 1 and memo["replays"][0]["snapshot"]["state"] == "built", memo
     assert memo["replays"][0]["seat_ops"] == {}  # every seat read came from the snapshot
     assert report["kinds"]["depo_outline"]["verdict"] == "never_requested"
-    assert "gates" in memo and len(list(snaps.root.iterdir())) == 1
+    assert "gates" in memo and len([p for p in snaps.root.iterdir() if p.name != "pulls"]) == 1
 
 
 #: Two memos only the seat's ledger holds: the newer has no ledger record (nothing kept), the older one does.

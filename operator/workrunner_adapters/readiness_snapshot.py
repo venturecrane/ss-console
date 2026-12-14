@@ -238,6 +238,12 @@ class Door:
 
     def _record(self, op: str, key: str, args: dict[str, Any]) -> dict[str, Any]:
         before = _listing(self.root)
+        if op == "pull_matter" and args.get("matter_id"):
+            # Its resumable cache, kept per matter across builds (pull_cache.py): a build cut mid-pull leaves the
+            # files it fetched, and the next build fetches only the rest. Its key is the read as the job asked it.
+            from workrunner_adapters.pull_cache import cache_dir
+
+            args = {**args, "cache": str(cache_dir(self.snap.parent.parent, str(args["matter_id"])))}
         try:
             got = self.inner(op, args)
         except BaseException as exc:
