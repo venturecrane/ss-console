@@ -839,11 +839,33 @@ def test_an_exhibit_falls_back_to_the_delivered_documents_when_a_named_set_was_n
 def test_a_brief_revision_naming_sets_reaches_the_agent_and_changes_only_its_section(tmp_path: Path) -> None:
     ask = "Remove the interrogatory citations and, in the Damages section, say the bills total $51,900 instead."
     quote = "in the Damages section, say the bills total $51,900 instead"
-    change = _change(quote, "section:3", "whole", "replace", "Plaintiff's medical bills total $51,900.", file=BRIEF)
-    before = rs.brief()
-    ctx = Ctx(tmp_path, ask, {"propose": {"changes": [change]}, "check": _all_met}, {BRIEF: before})
+    from packs.law_ca.wordxml import read_xml, with_xml
+
+    # The brief cites an interrogatory answer in its facts, so the first ask has something to remove. A brief's
+    # heading is located (revise/located.py), so BOTH asks reach the agent: before, the first was dropped.
+    plain = rs.brief()
+    said, cited = "Two witnesses saw the collision.", "Two witnesses saw the collision (Resp. to Spec. Interrog. 4)."
+    before = with_xml(plain, read_xml(plain).replace(said, cited))
+    remove = "Remove the interrogatory citations and"  # a word joining two asks sits in one of their quotes
+    located = {
+        "asks": [
+            {
+                "quote": remove,
+                "places": [{"file": BRIEF, "target": "section:2", "words": "Resp. to Spec. Interrog. 4"}],
+            },
+            {"quote": quote, "places": [{"file": BRIEF, "target": "section:3", "words": "$48,200"}]},
+        ],
+        "unclear": "",
+    }
+    facts = "The defendant ran the red light. Plaintiff was stopped.\n" + said
+    changes = [
+        _change(remove, "section:2", "whole", "shorten", facts, file=BRIEF),
+        _change(quote, "section:3", "whole", "replace", "Plaintiff's medical bills total $51,900.", file=BRIEF),
+    ]
+    runs = {"locate": located, "propose": {"changes": changes}, "check": _all_met}
+    ctx = Ctx(tmp_path, ask, runs, {BRIEF: before})
     assert isinstance(_through(ctx, MEMO_SPEC, "mediation_brief"), Done)
-    _same_except(before, _filed(ctx, BRIEF), {"section:3"})
+    _same_except(before, _filed(ctx, BRIEF), {"section:2", "section:3"})
 
 
 def test_finding_5_an_exhibit_target_has_its_own_row_and_a_kind_without_exhibits_holds(tmp_path: Path) -> None:

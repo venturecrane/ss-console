@@ -24,6 +24,6 @@ asks: one entry per ask.
   A part with several separate places gives one entry for each.
 no_change: the request's other words, each a whole sentence or clause copied exactly: greetings, thanks, a
 sign-off, an explanation that asks for nothing. Anything that asks for a change, however briefly or politely
-put, is an ask, never no_change. Every word of the request is in one ask's quote or in no_change.
+put, is an ask, never no_change. Every word of the request is in one ask's quote or in no_change; a word that only joins two asks ("and", "then") goes in the quote of either.
 unclear: "" when every ask's place is plain. When an ask could mean more than one place and the request does not
 say which, or it is about something the documents do not contain, say so in one sentence here and give no guess.
