@@ -43,16 +43,17 @@ def _registry(tmp: Path) -> Registry:
     return Registry([tmp / "packs"])
 
 
-def _home(root: Path, job: str, answered_steps: list[str], answered_questions: list[str]) -> Path:
+def _home(root: Path, job: str, answered_steps: list[str], answered_questions: list[str], version: int = 1) -> Path:
     """A seat job's home: its runner state with one seat-submitted job and the answers it settled."""
     home = root / job
     (home / "state").mkdir(parents=True)
     conn = sqlite3.connect(home / "state" / "state.db")
     conn.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, kind TEXT, inputs_json TEXT, routine_id TEXT, "
-                 "submit_key TEXT, state TEXT, cursor_step TEXT)")  # fmt: skip
+                 "submit_key TEXT, state TEXT, cursor_step TEXT, kind_version INTEGER)")  # fmt: skip
     conn.execute("CREATE TABLE calls (id INTEGER PRIMARY KEY, job_id INTEGER, step TEXT, reply_json TEXT)")
     conn.execute("CREATE TABLE waits (id INTEGER PRIMARY KEY, job_id INTEGER, wait_kind TEXT, code TEXT, state TEXT)")
-    conn.execute("INSERT INTO jobs VALUES (1, 'fb_cov', ?, 'seat:fb_cov', ?, 'finished', '')", (json.dumps({}), job))
+    conn.execute("INSERT INTO jobs VALUES (1, 'fb_cov', ?, 'seat:fb_cov', ?, 'finished', '', ?)",
+                 (json.dumps({}), job, version))  # fmt: skip
     for step in answered_steps:
         conn.execute("INSERT INTO calls (job_id, step, reply_json) VALUES (1, ?, '{}')", (step,))
     conn.execute("INSERT INTO calls (job_id, step, reply_json) VALUES (1, 'draft', NULL)")  # asked, never settled
@@ -93,3 +94,12 @@ def test_equal_coverage_keeps_the_newest_first(tmp_path: Path) -> None:
     requests = [Saved(OLDER, "memo", "workspace_home", False, 100.0, home=a),
                 Saved(NEWER, "memo", "workspace_home", False, 200.0, home=b)]  # fmt: skip
     assert [s.job_id for s in readiness_pick.candidates(requests, "memo", registry)] == [NEWER, OLDER]
+
+
+def test_answers_from_an_earlier_declaration_of_the_kind_cover_no_step(tmp_path: Path) -> None:
+    """Only answers that would be served unchanged count: a step answered under an earlier version of the kind
+    (its briefs, reads or models may have changed) covers nothing, as a replay refuses a changed work run; a
+    client's answer to a declared question still counts."""
+    registry = _registry(tmp_path)
+    old = _home(tmp_path / "ws", OLDER, ["pick", "read", "check"], ["which"], version=0)
+    assert readiness_pick.coverage(Saved(OLDER, "memo", "workspace_home", False, 100.0, home=old), registry) == (1, 5)

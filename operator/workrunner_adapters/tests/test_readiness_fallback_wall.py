@@ -138,6 +138,23 @@ def test_the_planners_shape_reaches_the_fallback_wall_at_its_step(tmp_path: Path
     assert got["failed"] == {"outcome": "stopped", "code": "help_work_failed"}  # its own ending, kept beside
 
 
+def test_a_rehearsal_laid_out_again_through_its_seat_job_still_walls(tmp_path: Path) -> None:
+    """runner-7b5133e8f3d5's shape (discovery_set from a rehearsal, pick 2, second-1 1, help_work_failed): a
+    runner-only job whose folders were cleaned is replayed through its seat job (readiness_replay ``relay``), so its
+    runner state is under ``<scratch>/home/<job>/state``, not the scratch's own ``state``, and the sweep judges it
+    with the scratch as its home. The failure was not dated there and read as the job's own."""
+    import shutil
+
+    r = _replayed(tmp_path, "fb_planner_relaid", PLANNER, ["read"], second=True)
+    scratch = tmp_path / "replay"
+    relaid = scratch / "home" / "01JQ7Z8K3M4N5P6R7S8T9V0W1X"
+    relaid.mkdir(parents=True)
+    shutil.move(str(scratch / "state"), str(relaid / "state"))
+    assert r["stages"] == {"pick": 2, "second-1": 1}
+    got = readiness_sweep.outcome(r["line"], scratch)
+    assert (got["outcome"], got["code"]) == ("reached_fallback_wall", "reached_fallback_wall:read"), got
+
+
 def test_the_chronologys_shape_reaches_the_fallback_wall_at_its_step(tmp_path: Path) -> None:
     r = _replayed(tmp_path, "fb_chron", CHRONOLOGY, ["facts", "sort"], second=False)
     assert r["line"]["ending"] == "help_work_failed"

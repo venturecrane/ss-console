@@ -65,6 +65,8 @@ that the snapshot lacks rebuilds it once; a second miss ends `snapshot_miss:<op>
 reads the seat through its own dry backend, not this doorway, so its reads are still made inside the replay.
 Snapshots hold client documents: they stay on the workspace and are removed with it.
 
+**A saved answer covers a call only when the call is asked the same way today.** In a replay, a work run whose request changed (its reads, model or brief: the request hash) is refused, `saved_answer_stale:<step>`, the replay's input failure and never the job's: its old files would answer another to-do list. A model call whose request changed is still served, counted `served_changed` in the row's `served`, and such a replay reads `reached_filing_with_stale_answers`, never a pass. The one rule behind every such state (`not_exact`, in one place): a replay reads `reached_filing`, or a clean `reached_saved_cursor`, only when every model and work call in it was served unchanged from a saved answer (`served_exact`). Any other serve (a fallback, a changed request, the stub's minimal reply on a seat-only row) reads `reached_filing_with_fallbacks`, `..._with_stale_answers` or `..._with_unsaved_answers` (and the same suffixes on `reached_saved_cursor_`), never a pass. A runner-only state laid out by a rehearsal's folder route (path-hash ids, `doc-…`) is never relayed through the seat's lay-out: `relay_route_mismatch`. The quick pass's coverage ranking counts a step's saved answer only when it was made under today's version of the kind.
+
 **Fallback answers** (on by default; `--no-fallback-answers` restores the old stop). A replay that reaches a
 call with no saved answer (a step new since the request) is given the stub's generic well-formed reply (a
 session that left no file, a model reply with no text: steps declare no other shape) and goes on, its own
@@ -212,7 +214,7 @@ is the route's own "could not tell". Each prior job is taken as it stood at the 
 row says how its envelope was found (`envelope`: `from_record`, `kept_copy`, or the code). A runner-only
 document, demand or records run whose folders were cleaned is laid out again the same way, through the seat job
 of its request (`relaid`), on its own saved answers; a demand's dry inputs read takes the matter from the
-ledger row when its envelope was wiped. A chronology, litigation or negotiation ledger row is not rebuilt: its
+ledger row when its envelope was wiped. A records or demand ledger row is rebuilt the same way, by its lane's own builder, its words read from the seat's request index by the row's request reference or message id. A chronology whose records were cleaned is laid out again by its own lay-out code (`relaid: through_seat_pull`): the matter's id from its own ledger row, the matter pulled into the replay's scratch on the workspace, the records laid out there; nothing new leaves the workspace, and an update stays `missing_input:records`. A chronology, litigation or negotiation ledger row is not rebuilt: its
 ledger keeps neither the request's words nor what its first step reads (a chronology's clients), so it ends
 `envelope_not_rebuilt:<lane>`, counted, never guessed. The seat-side dry reads take effect once the seat runs
 a release that has them.
