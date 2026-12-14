@@ -131,6 +131,22 @@ SNAPSHOT_NAME = re.compile(r"^[0-9a-f]{32}$")
 SNAPSHOT_MANIFEST = "manifest.json"
 
 
+#: The matter pulls' resumable caches under the snapshots root (pull_cache.py), and each one's manifest.
+PULLS = "pulls"
+PULL_MANIFEST = "pull.json"
+
+
+def is_pull_cache(p: Path) -> bool:
+    """Provably a matter pull's cache: a real folder named by a key, holding the manifest naming that same key."""
+    if p.is_symlink() or not p.is_dir() or not SNAPSHOT_NAME.match(p.name):
+        return False
+    try:
+        manifest = json.loads((p / PULL_MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(manifest, dict) and manifest.get("pull_cache") == p.name
+
+
 def is_snapshot(p: Path) -> bool:
     """Provably a snapshot: a real folder named by a key, holding the builder's manifest naming that same key.
     Anything else under the snapshots root (a home folder given by mistake, a build under way) is never one."""
@@ -155,10 +171,12 @@ def evict(root: Path, cap_bytes: int, in_use: Iterable[str]) -> dict[str, int]:
     if not root.is_dir() or root.is_symlink():
         return got
     entries = []
-    for p in root.iterdir():
-        if is_snapshot(p):
+    pulls = root / PULLS
+    caches = list(pulls.iterdir()) if pulls.is_dir() and not pulls.is_symlink() else []
+    for p in [*root.iterdir(), *caches]:  # the matter pulls' caches share the cap, least recently used first too
+        if is_snapshot(p) or (p.parent == pulls and is_pull_cache(p)):
             entries.append((p.stat().st_mtime, p, tree_bytes(p)))
-        elif not p.name.startswith(".sweep"):  # the run lock is the sweep's own
+        elif not p.name.startswith(".sweep") and p != pulls:  # the run lock is the sweep's own
             got["skipped_not_snapshot"] += 1
     total = sum(e[2] for e in entries)
     for _mtime, p, size in sorted(entries, key=lambda e: e[0]):
@@ -231,4 +249,4 @@ def touch(snap: Path) -> None:
 
 
 __all__ = ["BUSY", "DISK_LOW", "EXIT_BUSY", "EXIT_DISK_LOW", "EXIT_REFUSED", "GIB", "Guard", "evict", "is_snapshot",
-           "low_line", "prune_replay", "run_lock", "touch", "tree_bytes", "unsafe_pair", "unsafe_root"]  # fmt: skip
+           "PULLS", "PULL_MANIFEST", "is_pull_cache", "low_line", "prune_replay", "run_lock", "touch", "tree_bytes", "unsafe_pair", "unsafe_root"]  # fmt: skip

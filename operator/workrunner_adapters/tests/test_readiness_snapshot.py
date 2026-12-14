@@ -19,6 +19,7 @@ import pytest
 from workrunner_adapters import readiness_snapshot as snapshot
 from workrunner_adapters import readiness_sweep
 from workrunner_adapters.readiness_bound import SEAT_OPS, Timed
+from workrunner_adapters.readiness_disk import PULLS
 from workrunner_adapters.readiness_finder import Saved
 from workrunner_adapters.tests.test_readiness_sweep import MEMO, WorkspaceSeat
 
@@ -59,7 +60,8 @@ def _replay(s: Saved, where: Path, seat: Any, cfg: snapshot.SnapConfig) -> dict[
 
 
 def _snapshots(cfg: snapshot.SnapConfig) -> list[str]:
-    return sorted(p.name for p in cfg.root.iterdir()) if cfg.root.is_dir() else []
+    """The snapshots root's entries but the matter pulls' caches (pull_cache.py), which a build keeps on purpose."""
+    return sorted(p.name for p in cfg.root.iterdir() if p.name != PULLS) if cfg.root.is_dir() else []
 
 
 def test_a_second_replay_reads_the_snapshot_and_makes_no_seat_read(tmp_path: Path) -> None:

@@ -161,6 +161,16 @@ def library_name(key: str, n: int, entry: dict[str, Any]) -> str:
     return f"example - {word(entry.get('set_type'), 'any set')} - {whose} - {n}.docx"
 
 
+def _lay(src: str, target: Path, *, keep: bool) -> None:
+    """A pulled file laid out: moved out of its download folder, or, from a cache that keeps it, linked or copied."""
+    if keep:
+        from workrunner_adapters.pull_cache import lay
+
+        lay(Path(src), target)
+    else:
+        os.replace(src, target)
+
+
 class RealSeat(
     ChronOps,
     NegotiationOps,
@@ -353,23 +363,33 @@ class RealSeat(
 
         return SshSeat(self.slug, probe=str(self.probe))
 
-    def _pull(self, matter_id: str, dest: str, ids: frozenset[str] | None) -> list[dict[str, Any]]:
-        """The matter's files (or only ``ids``) fetched over https; each row carries its local ``path``."""
+    def _pull(
+        self, matter_id: str, dest: str, ids: frozenset[str] | None, cache: str | None = None
+    ) -> list[dict[str, Any]]:
+        """The matter's files (or only ``ids``) fetched over https; each row carries its local ``path``. With
+        ``cache`` (a readiness snapshot build's, pull_cache.py) the pull resumes in it, its rows checked first."""
         from jobs.matter import pull  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
 
         seat = self._ssh_seat()
         listed = [f for f in seat.list_files(matter_id) if not f.get("deleted")]
         targets = [pull.target(f) for f in listed if ids is None or str(f["id"]) in ids]
+        if cache:
+            from workrunner_adapters import pull_cache
+
+            pull_cache.prune(Path(cache), listed)
+            pull_cache.record(Path(cache), listed)
+            return pull.fetch_all(seat, matter_id, targets, Path(cache), lambda _line: None)
         work = Path(dest).parent / (".pull" if ids is None else ".pull-delivered")
         return pull.fetch_all(seat, matter_id, targets, work, lambda _line: None)
 
-    def op_pull_matter(self, matter_id: str, dest: str) -> dict[str, Any]:
+    def op_pull_matter(self, matter_id: str, dest: str, cache: str | None = None) -> dict[str, Any]:
         """The matter's files in ``dest``, one copy: each download MOVED from the download folder, which is
         removed after and before (a killed attempt's cache names files already moved). Each exact name laid
         out is recorded beside ``dest`` (``file_marks.write_layout``). A file not fetched
         is answered by name and reason (``not_read``), never silent; a full disk ends ``no_space``."""
-        shutil.rmtree(Path(dest).parent / ".pull", ignore_errors=True)
-        rows = self._pull(matter_id, dest, None)
+        if not cache:  # a cache handed in is kept, and resumed (pull_cache.py)
+            shutil.rmtree(Path(dest).parent / ".pull", ignore_errors=True)
+        rows = self._pull(matter_id, dest, None, cache)
         folder = Path(dest)
         for old in folder.iterdir():  # a pull run again lays out afresh, never beside an earlier one
             shutil.rmtree(old) if old.is_dir() else old.unlink()
@@ -377,12 +397,13 @@ class RealSeat(
         for row in rows:
             if row.get("ok") and row.get("path"):
                 target = fit_name(folder, file_marks.laid_name(str(row["id"]), shown_name(row)))
-                os.replace(row["path"], target)
+                _lay(row["path"], target, keep=bool(cache))
                 written.append((str(row["id"]), target.name))
                 laid += 1
             elif not row.get("ok"):
                 not_read.append({"name": shown_name(row), "why": why_not_read(row)})
-        shutil.rmtree(folder.parent / ".pull", ignore_errors=True)
+        if not cache:
+            shutil.rmtree(folder.parent / ".pull", ignore_errors=True)
         # Every exact name laid out, beside the folder: the no-marks check holds these strings, and only these,
         # in a document the job makes (records_contract.file_marks.read_layout).
         file_marks.write_layout(folder, written)
