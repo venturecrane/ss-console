@@ -179,44 +179,46 @@ def _dict_lines(data: bytes, page_no: int) -> list[tuple[str, Any, tuple[float, 
 
 
 def _added_line_rows(data: bytes, blank: bytes, cleaned: bytes, reference: bytes, cat: Any, i: int) -> list[dict[str, Any]]:
-    """Each added line of page ``i`` (in the cleared copy, not in the court's
-    page): where it is and what remove_margin_marks made of it. Numbers and codes only."""
+    """Each added line of page ``i`` (in the cleared copy made upright, not in
+    the court's page): where it is and what remove_margin_marks made of it, by
+    the rule the code applies (a line wholly in the top or bottom band that
+    touches none of the court's band lines and no field). Numbers and codes only."""
     import pymupdf
 
-    from jobs.drafting.forms import firm_blank
+    from jobs.drafting.forms import firm_blank, form_fill
 
-    got, want = _dict_lines(blank, i), _dict_lines(reference, i)
+    upright = form_fill.upright(blank)
+    got, want = _dict_lines(upright, i), _dict_lines(reference, i)
     after = collections.Counter(t for t, _, _ in _dict_lines(cleaned, i))
     left = collections.Counter(t for t, _, _ in got) - collections.Counter(t for t, _, _ in want)
-    extent = cat.page_text_extent[i] if i < len(cat.page_text_extent) else (0.0, 0.0)
-    top, bottom = extent
     clear = firm_blank.MARGIN_CLEAR_PT
-    with pymupdf.open(stream=blank, filetype="pdf") as doc:
+    court = [pymupdf.Rect(c) + (-clear, -clear, clear, clear) for c in (cat.page_band_lines[i] if i < len(cat.page_band_lines) else ())]
+    band = form_fill.BAND_PT
+    with pymupdf.open(stream=upright, filetype="pdf") as doc:
         fields = [w.rect for w in doc[i].widgets()]
+        h = doc[i].rect.height
     rows = []
     for t, r, direction in got:
         if left[t] <= 0:
             continue
         left[t] -= 1
         overlap = max((abs(r & f) for f in fields if r.intersects(f)), default=0.0)
-        in_top, in_bottom = r.y1 <= top - clear, r.y0 >= bottom + clear
-        if top == bottom == 0.0:
-            reason = "no_extent"
-        elif not (in_top or in_bottom):
-            reason = "within_clearance" if (r.y1 <= top or r.y0 >= bottom) else "not_wholly_in_margin"
+        touches = sum(1 for c in court if r.intersects(c))
+        if not (r.y1 <= band or r.y0 >= h - band):
+            reason = "not_in_band"
+        elif touches:
+            reason = "touches_court_line"
         elif overlap:
             reason = "inside_field"
         else:
             reason = "candidate_removed" if after[t] < 1 else "candidate_not_removed"
-        row_court = [c for _, c, _ in want if min(r.y1, c.y1) > max(r.y0, c.y0)]
-        gaps = [max(c.x0 - r.x1, r.x0 - c.x1, 0.0) for c in row_court]
+        gaps = [max(c.x0 - r.x1, r.x0 - c.x1, c.y0 - r.y1, r.y0 - c.y1, 0.0) for c in court]
         rows.append({
-            "bbox": _r(r), "dir": [round(float(d), 2) for d in direction],
-            "extent_top": top, "extent_bottom": bottom,
-            "above_extent_by": round(top - r.y1, 1), "below_extent_by": round(r.y0 - bottom, 1),
+            "bbox_upright": _r(r), "dir": [round(float(d), 2) for d in direction],
+            "in_top_band_by": round(band - r.y1, 1), "in_bottom_band_by": round(r.y0 - (h - band), 1),
+            "touches_court_lines": touches, "min_gap_to_court_band_line": round(min(gaps), 1) if gaps else None,
             "intersects_field": overlap > 0, "field_overlap_pt2": round(overlap, 1),
             "reason": reason,
-            "court_lines_in_same_row": len(row_court), "min_gap_to_court_line_in_row": round(min(gaps), 1) if gaps else None,
         })  # fmt: skip
     return rows
 
@@ -232,7 +234,7 @@ def _page_rows(data: bytes, reference: bytes, cat: Any) -> list[dict[str, Any]]:
     from jobs.drafting.forms import firm_blank, form_fill
 
     blank = firm_blank.clear(data)
-    cleaned = firm_blank.remove_margin_marks(blank, cat)
+    cleaned = firm_blank.remove_margin_marks(form_fill.upright(blank), cat)
     after_hash = form_fill.printed_text_sha256(cleaned)
     got_hash = form_fill.printed_text_sha256(blank)
     got, want = _lines(blank), _lines(reference)
