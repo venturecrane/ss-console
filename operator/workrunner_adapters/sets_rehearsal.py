@@ -123,7 +123,7 @@ class ReplayWorker:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     ap.add_argument("--reads", type=Path, default=READS)
     ap.add_argument("--a", default="opus")
     ap.add_argument("--b", default="sonnet")
