@@ -199,7 +199,9 @@ def test_every_stop_the_kind_can_give_is_declared() -> None:
 
 
 def test_every_note_code_has_its_sentence() -> None:
-    notes = set(tomllib.loads((ds.KIND_DIR / "notes.toml").read_text())["notes"])
+    from packs.law_ca.documents import job as documents
+
+    notes = set(documents.notes_of(ds.KIND_DIR))  # its notes.toml, and the sentence every kind shares
     assert set(job.spec().note_codes) <= notes, sorted(set(job.spec().note_codes) - notes)
 
 
