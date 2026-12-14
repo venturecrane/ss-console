@@ -9,8 +9,8 @@ derived here, beside the stocked copy, never committed (nothing keyed to a
 firm's file goes into git):
 
 * ``clear(copy)``: every field emptied, every checkbox off, every push button
-  (its caption and image could carry the served matter's text) and every
-  action or script deleted, the XFA copy, every annotation that is not a form
+  (its caption and image could carry the served matter's text), every link,
+  and every action or script at any depth deleted (``form_clean``), the XFA copy, every annotation that is not a form
   field, every embedded file and the document metadata removed, unreferenced
   objects collected: no value of the served matter survives;
 * ``layout_of(blank, cat)``: the cleared copy's printed pages must be the
@@ -40,7 +40,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ...matter import pdf as matter_pdf
-from . import blank_layout, checkbox, form_fill
+from . import blank_layout, checkbox, form_clean, form_fill
 from .catalog import OPTIONAL_ROLES, READ_ROLES, ROLES, Catalogue, fillable
 from .form_gate import FieldRead, read_fields
 from .form_spec import Layout, SpecError, parse_layout
@@ -90,7 +90,8 @@ def clear(copy: bytes) -> bytes:
     (push buttons, actions, XFA data, annotations, attachments, metadata) removed."""
     with form_fill.open_pdf(copy) as doc:
         form_fill.remove_push_buttons(doc)
-        form_fill.strip_actions(doc)
+        form_clean.drop_links(doc)
+        form_clean.strip_active(doc)
         for page in doc:
             _clear_page(page)
         for name in list(doc.embfile_names()):
