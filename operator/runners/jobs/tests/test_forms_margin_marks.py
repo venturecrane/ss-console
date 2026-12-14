@@ -1,0 +1,169 @@
+"""A filing header in a served copy's margin is removed; a dangling reference
+reads as null (2026-12-14). Every copy here is the court's own blank with an
+invented mark; nothing comes from a firm's file.
+
+A firm's system can stamp a header or footer (a filing or document-management
+line, which can carry the served matter's name or number) on the copies it
+serves. Text wholly in a page's top or bottom margin, outside the
+court's printed text and clear of every field, is removed where it is drawn
+before the printed check, which must then match the court's form exactly. A
+mark anywhere else, or one that cannot be removed cleanly, leaves the copy
+refused.
+
+A reference to an object number the file does not have is null (PDF 32000-1
+7.3.10): a dangling action is no action, a dangling field-tree entry is no
+field; a page that draws a picture the file lacks is still refused."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pymupdf
+import pytest
+
+import forms_tool
+from jobs.drafting.forms import catalog, disc001, firm_blank, form_gate, form_keep
+from jobs.drafting.forms import form_fill as pf
+
+COURT = forms_tool.build_catalog().SOURCE.read_bytes()
+STAMP = "FILED ZQXOLDMATTER 2025-0001 REC 12/01/2025"
+VALUES = {"attorney_name": "Avery Q. Testperson", "case_number": "XX-0000000", "set_number": "ONE"}
+BOXES = ("1.1", "4(a)(1)")
+
+
+def _edit(data: bytes, fn: Any) -> bytes:
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
+        fn(doc)
+        return bytes(doc.tobytes())
+
+
+def _stamp_text(page_no: int, y: float, x: float = 300) -> Any:
+    def stamp(doc: pymupdf.Document) -> None:
+        doc[page_no].insert_text((x, y), STAMP, fontsize=7)
+
+    return stamp
+
+
+def _refused_without_removal(copy: bytes) -> bool:
+    """The falsifier: the cleared copy, margins untouched, fails the printed check."""
+    try:
+        firm_blank.layout_of(firm_blank.clear(copy), catalog.load())
+    except ValueError:
+        return True
+    return False
+
+
+def _derive(copy: bytes) -> firm_blank.Derived:
+    firm_blank._DERIVED.clear()
+    return firm_blank.derive(copy, catalog.load(), check=True)
+
+
+def _text(data: bytes) -> str:
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
+        return " ".join(p.get_text() for p in doc)
+
+
+def _fill(derived: firm_blank.Derived) -> bytes:
+    cat = catalog.load()
+    spec = disc001.spec(cat).with_blank(derived.layout)
+    planned = pf.plan(spec, derived.layout.sha256, VALUES, BOXES)
+    pdf = pf.fill(derived.blank, spec, VALUES, BOXES, no_new_id=True)
+    assert form_gate.check(pdf, spec, planned).code == form_gate.OK
+    return pdf
+
+
+def test_the_catalogue_holds_each_pages_printed_extent() -> None:
+    cat = catalog.load()
+    assert len(cat.page_text_extent) == cat.pages
+    assert list(cat.page_text_extent) == pf.printed_text_extent(COURT)
+    assert all(0 < top < bottom < cat.page_size[1] for top, bottom in cat.page_text_extent)
+
+
+@pytest.mark.parametrize(
+    "stamp",
+    [
+        pytest.param(_stamp_text(0, 20), id="text header, page 1"),
+        pytest.param(_stamp_text(5, 785, x=40), id="text footer, page 6"),
+    ],
+)
+def test_a_mark_in_the_margin_is_removed_and_the_copy_derives(stamp: Any) -> None:
+    copy = _edit(COURT, stamp)
+    assert STAMP in _text(copy)  # the falsifier: the copy carries the mark
+    derived = _derive(copy)
+    assert STAMP not in _text(derived.blank)
+    pdf = _fill(derived)
+    assert STAMP not in _text(pdf) and "ZQXOLDMATTER" not in _text(pdf)
+
+
+def test_a_text_header_fails_the_printed_check_unless_removed() -> None:
+    assert _refused_without_removal(_edit(COURT, _stamp_text(0, 20)))
+
+
+def test_a_mark_over_a_field_is_refused() -> None:
+    with pymupdf.open(stream=COURT, filetype="pdf") as doc:
+        field = next(w.rect for w in doc[0].widgets() if w.field_type_string == "Text")
+    copy = _edit(COURT, _stamp_text(0, field.y1 - 2, x=field.x0 + 2))
+    with pytest.raises(firm_blank.FirmBlankError, match=r"printed pages are not the court form's \(pages \[1\]\)"):
+        _derive(copy)
+
+
+def test_a_mark_that_reaches_the_courts_own_text_is_refused() -> None:
+    """A header that runs into the band of the court's first printed line is not
+    wholly in the margin: it is not removed, and the copy stays refused."""
+    top, _ = catalog.load().page_text_extent[0]
+    copy = _edit(COURT, _stamp_text(0, top + 4))
+    with pytest.raises(firm_blank.FirmBlankError, match=r"printed pages are not the court form's \(pages \[1\]\)"):
+        _derive(copy)
+
+
+def test_a_copy_with_no_mark_is_left_byte_for_byte() -> None:
+    blank = firm_blank.clear(COURT)
+    assert firm_blank.remove_margin_marks(blank, catalog.load()) == blank
+
+
+# -- a dangling reference is null ----------------------------------------------------
+
+
+def _dangling_action(doc: pymupdf.Document) -> None:
+    w = next(w for w in doc[0].widgets() if w.field_type_string == "Text")
+    doc.xref_set_key(w.xref, "A", f"{doc.xref_length() + 500} 0 R")
+
+
+def _dangling_fields(doc: pymupdf.Document) -> None:
+    gone = doc.xref_length() + 700
+    kind, ref = doc.xref_get_key(doc.pdf_catalog(), "AcroForm")
+    acro = int(ref.split()[0])
+    _, fields = doc.xref_get_key(acro, "Fields")
+    doc.xref_set_key(acro, "Fields", fields[:-1] + f" {gone} 0 R]")
+    w = next(w for w in doc[0].widgets() if w.field_type_string == "Text")
+    kind, parent = doc.xref_get_key(w.xref, "Parent")
+    p = int(parent.split()[0])
+    _, kids = doc.xref_get_key(p, "Kids")
+    doc.xref_set_key(p, "Kids", kids[:-1] + f" {gone + 1} 0 R]")
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [pytest.param(_dangling_action, id="a widget's action"), pytest.param(_dangling_fields, id="Fields and Kids")],
+)
+def test_a_dangling_reference_reads_as_null_and_the_copy_derives_and_fills(edit: Any) -> None:
+    pdf = _fill(_derive(_edit(COURT, edit)))
+    assert form_keep.unresolved_draws(pdf) == [] and form_keep.render_misses(pdf) == []
+
+
+def test_a_drawn_picture_the_file_does_not_have_is_refused() -> None:
+    def draw_gone(doc: pymupdf.Document) -> None:
+        page = doc[3]
+        gone = doc.xref_length() + 900
+        kind, res = doc.xref_get_key(page.xref, "Resources")
+        holder, path = (page.xref, "Resources/XObject") if kind == "dict" else (int(res.split()[0]), "XObject")
+        doc.xref_set_key(holder, f"{path}/Gone", f"{gone} 0 R")
+        content = doc.get_new_xref()
+        doc.update_object(content, "<<>>")
+        doc.update_stream(content, b"q /Gone Do Q")
+        refs = " ".join(f"{c} 0 R" for c in page.get_contents())
+        doc.xref_set_key(page.xref, "Contents", f"[{refs} {content} 0 R]")
+
+    derived = _derive(_edit(COURT, draw_gone))
+    with pytest.raises(pf.FillError, match="page 4"):
+        _fill(derived)
