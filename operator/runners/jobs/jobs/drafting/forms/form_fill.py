@@ -94,8 +94,30 @@ def is_value_field(w: Any) -> bool:
     return str(w.field_type_string) not in ("Button", "PushButton")
 
 
+def _name(raw: str) -> str:
+    return raw[1:] if raw.startswith("/") else raw
+
+
 def is_on(w: Any) -> bool:
-    return str(w.field_value or OFF) not in (OFF, "", "False", "false", "0")
+    """Whether a checkbox is checked as its page prints it: its appearance state
+    (/AS) is its own on-state. The field's value (/V) is not the box: a field can
+    hold the value of another state than this widget's (the court's 4(a)(1) and
+    4(a)(2) are one XFA choice saved into two AcroForm fields, so a firm's copy
+    with 4(a)(1) chosen can carry /V /1 on 4(a)(2), whose on-state is /2), or
+    keep /V on while its appearance is Off (a box the served copy shows
+    unchecked). The page is what the court received, and what the pixel read
+    sees (2026-12-14: 11 of the firm's 20 copies refused as their two reads
+    disagreeing). With no /AS, the value names the state only when it is this
+    widget's own on-state. A text field (not a checkbox) is on when it holds a
+    value."""
+    if not is_checkbox(w):
+        return str(w.field_value or OFF) not in (OFF, "", "False", "false", "0")
+    on = str(w.on_state() or "")
+    doc = w.parent.parent
+    kind, state = doc.xref_get_key(w.xref, "AS")
+    if kind == "name":
+        return bool(on) and _name(state) == on and on != OFF
+    return bool(on) and on != OFF and _name(str(w.field_value or "")) == on
 
 
 def has_value(w: Any) -> bool:
@@ -309,7 +331,8 @@ def check_blank(blank: bytes, spec: FormSpec) -> tuple[str, ...]:
         pages = _page_problems(blank, doc, spec)
         if doc.page_count != spec.pages:
             return tuple(pages)
-        return tuple(pages + _widget_problems(list(widgets(doc)), lay))
+        held = list(doc)  # each widget's page stays open while it is read (a checkbox reads its state through it)
+        return tuple(pages + _widget_problems([(i, w) for i, page in enumerate(held) for w in page.widgets()], lay))
 
 
 def _value_problems(values: Mapping[str, str], spec: FormSpec, lay: Layout) -> list[str]:

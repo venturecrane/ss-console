@@ -179,11 +179,12 @@ def test_a_box_turned_off_and_one_turned_on_is_named_by_both_reads(
     }
 
 
-def test_a_box_whose_field_and_picture_disagree_is_named_by_the_pixel_read(
+def test_a_box_whose_value_is_on_and_picture_off_is_named_by_both_reads(
     spec: FormSpec, lay: Layout, filled: bytes, planned: pf.Planned
 ) -> None:
-    """The field says on while no check is drawn (a viewer shows the box
-    empty): only the pixel read can see it."""
+    """The field's value says on while its appearance is Off (a viewer shows the
+    box empty): the box is its appearance (``form_fill.is_on``), so the field
+    read sees it empty too, as the pixel read does."""
     box = lay.boxes["12.1"]
 
     def field_on_picture_off(doc: pymupdf.Document) -> None:
@@ -192,10 +193,11 @@ def test_a_box_whose_field_and_picture_disagree_is_named_by_the_pixel_read(
                 doc.xref_set_key(w.xref, "AS", "/Off")
 
     result = gate.check(_edit(filled, field_on_picture_off), spec, planned)
-    assert (result.code, result.differences) == (
-        gate.MISMATCH,
-        ("the page images show box 12.1 empty, but the plan checks it",),
-    )
+    assert result.code == gate.MISMATCH
+    assert set(result.differences) == {
+        "the fields show box 12.1 empty, but the plan checks it",
+        "the page images show box 12.1 empty, but the plan checks it",
+    }
 
 
 def test_wrong_text_unplanned_text_a_stray_field_xfa_and_an_extra_page_are_each_named(
