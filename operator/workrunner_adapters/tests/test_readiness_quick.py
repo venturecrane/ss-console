@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner_adapters import readiness_quick as quick
+from workrunner_adapters import readiness_sweep
 from workrunner_adapters.readiness_finder import Saved
 from workrunner_adapters.tests.test_readiness_sweep import WorkspaceSeat, _where
 
@@ -154,12 +155,12 @@ def test_a_replay_that_ends_on_its_inputs_goes_on_to_the_next_candidate(tmp_path
     assert report["kinds"]["memo"]["verdict"] == "stopped"
 
 
-def test_a_kind_with_a_replay_that_reached_filing_reads_passed_never_never_requested(
+def test_a_kind_whose_only_replay_is_a_rehearsal_reads_rehearsal_only_never_passed_never_never_requested(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
     """The quick run read never_requested for kinds that each had a replay (one reached filing) and seat-ledger
-    requests: the replay's source was outside the tiers the verdict read. A kind's verdict comes from its replays
-    first, any source; never_requested only when no source found any request."""
+    requests: the replay's source was outside the tiers the verdict read. A rehearsal-only kind now reads its own
+    verdict, counted apart from the firm's requests: never reached_filing, never a pass, never never_requested."""
     from workrunner_adapters import readiness_pick
 
     monkeypatch.setattr(readiness_pick, "rebuildable", lambda s, seat: "")
@@ -172,7 +173,8 @@ def test_a_kind_with_a_replay_that_reached_filing_reads_passed_never_never_reque
     monkeypatch.setattr(quick, "_try", fake_try)
     report = quick.run_quick(_where(tmp_path), LedgerOnlySeat(()), tmp_path / "out", kinds=["memo"], timeout_s=60.0)
     memo = report["kinds"]["memo"]
-    assert memo["requests_found"] == {"seat_ledger": 2} and memo["verdict"] == "reached_filing"
+    assert memo["requests_found"] == {"seat_ledger": 2} and memo["verdict"] == "rehearsal_only:reached_filing"
+    assert not readiness_sweep.passed(report)  # an SMD rehearsal never passes a kind
 
 
 def test_a_kind_with_requests_and_no_replay_is_untested_never_never_requested() -> None:
@@ -182,3 +184,13 @@ def test_a_kind_with_requests_and_no_replay_is_untested_never_never_requested() 
     assert sweep.verdict(loaded, {}, seat_read=True, found=30) == "untested"
     assert sweep.verdict(loaded, {}, seat_read=True, found=0) == "never_requested"
     assert sweep.verdict(loaded, {"seat_ledger": {"replayed": 1, "reached_filing": 1}}, True, 30) == "reached_filing"
+
+
+def test_a_rehearsal_only_kind_reads_its_own_verdict_and_a_firm_replay_beside_it_wins() -> None:
+    from workrunner_adapters import readiness_sweep as sweep
+
+    loaded = {"state": "loaded"}
+    only = {"rehearsal": {"replayed": 1, "reached_filing": 1}}
+    assert sweep.verdict(loaded, only, True, 3) == "rehearsal_only:reached_filing"
+    both = {**only, "seat_ledger": {"replayed": 1, "stopped": 1}}
+    assert sweep.verdict(loaded, both, True, 3) == "stopped"  # the firm's replay decides

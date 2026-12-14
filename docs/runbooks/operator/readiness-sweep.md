@@ -225,7 +225,7 @@ a release that has them.
 
 `verdict` per kind: `refused_at_load` (the runner refuses the kind's declaration, with its code, e.g.
 `paid_step_without_model`) or `kind_not_built` first. Otherwise it comes from the replays with saved answers
-(`workspace_home`, `runner_only`), else from the seat's envelopes and ledger rows, else from any replay it made (an SMD rehearsal included), worst first: `crashed`, `stopped`,
+(`workspace_home`, `runner_only`), else from the seat's envelopes and ledger rows, else from any other replay it made, worst first; a kind whose only replays are SMD's rehearsals reads `rehearsal_only:<worst>`, counted apart from the firm's requests, never `reached_filing` and never a pass: `crashed`, `stopped`,
 `not_replayable`, `reached_filing`. With no replay but requests found by any source it is `untested`. With no request found by any source it is `never_requested` when the seat's
 ledgers were read and hold no job of that kind, or `no_saved_requests` when they could not be read: the gap is
 stated, never hidden, and neither is ever "ok". The command exits 0 only when every swept kind's verdict is
