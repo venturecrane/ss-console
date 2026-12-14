@@ -350,6 +350,10 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
 - Could not: the row goes back to SMD on the seat and SMD is paged there (`proof:smd_owed`); the claim ends
   `done could_not:<code>` and is never taken again. What the agent saw is kept in
   `~/workrunner/<row id>/could_not.seen` on the workspace; finish the request by hand from there.
+  The run also leaves one waiting task for it, `~/inbox/pending-<stamp>-<row id>.md` (ids and the code, never
+  the request's words), which opens as a hand-work session on the next `ops <client>`; nothing scheduled opens
+  it, and `ops-sweep` never deletes it unopened. One task per row: `~/workrunner/<row id>/hand-work.task`
+  marks it left.
 - Any other ending (a usage limit, the seat unreachable) waits for the next offer; the seat's own deadline
   (three hours from opening) ends the row and pages if it never finishes.
 

@@ -6,8 +6,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
+
+import pytest
 
 BIN = Path(__file__).resolve().parents[2] / "bin"
 RECIPE = "01HRRRRRRRRRRRRRRRRRRRRRRR"
@@ -67,7 +70,7 @@ def _exe(path: Path, text: str) -> None:
 def _run(tmp: Path, kind: str, end: str) -> tuple[str, str]:
     """ops-workrunner-run on one claim of ``kind`` whose driver prints ``end``: (the driver's argv, the claim's end)."""
     home, repo, fake = tmp / "home", tmp / "repo", tmp / "bin"
-    (home / "finisher" / "claims").mkdir(parents=True)
+    (home / "finisher" / "claims").mkdir(parents=True, exist_ok=True)
     (home / "finisher" / "claims" / f"{ROW}.json").write_text(json.dumps({"job": ROW, "kind": kind}))
     (home / ".ops-secrets").write_text("FLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
     _exe(
@@ -98,6 +101,62 @@ def test_a_hand_over_runs_its_own_driver_and_a_could_not_ending_is_over(tmp_path
     driver, ended = _run(tmp_path, "as_asked", "could_not:check_blocked")
     assert driver.startswith("-m workrunner_adapters.handover_job " + ROW)
     assert ended == f"end {ROW} 1 done could_not:check_blocked"
+
+
+def _tasks(tmp: Path) -> list[Path]:
+    return sorted((tmp / "home" / "inbox").glob("*")) if (tmp / "home" / "inbox").exists() else []
+
+
+def test_a_could_not_hand_over_leaves_one_hand_work_task_however_often_it_ends(tmp_path: Path) -> None:
+    """The task is in the form ops-start claims, names ids and the code, and is left once: not again on a
+    repeat, nor after a session took it (ops-start renames the file)."""
+    run_home = tmp_path / "home" / "workrunner" / ROW
+    (run_home / "inputs" / "request").mkdir(parents=True)
+    (run_home / "inputs" / "request" / "request.txt").write_text("Please send the invented sentence.\n")
+    (run_home / "matter").write_text("M-7; $(touch /tmp/x)\nsecond line")
+    _run(tmp_path, "as_asked", "could_not:work_not_finished")
+    (task,) = _tasks(tmp_path)
+    assert re.fullmatch(rf"pending-[0-9]{{8}}T[0-9]{{6}}-{ROW}\.md", task.name)
+    text = task.read_text()
+    for said in (
+        f"Hand-over row: {ROW}",
+        "Matter: M-7 touch tmpx",
+        "could_not:work_not_finished",
+        str(run_home),
+        "First check whether the request is already answered",
+    ):
+        assert said in text, said
+    assert "invented sentence" not in text and "second line" not in text
+    _, ended = _run(tmp_path, "as_asked", "could_not:work_not_finished")
+    assert _tasks(tmp_path) == [task]
+    assert ended.splitlines() == [f"end {ROW} 1 done could_not:work_not_finished"] * 2
+    taken = task.rename(task.with_name("task-20310304T100000-42.md"))
+    _run(tmp_path, "as_asked", "could_not:check_blocked")
+    assert _tasks(tmp_path) == [taken]
+
+
+def test_a_hand_over_with_no_settled_matter_still_leaves_its_task(tmp_path: Path) -> None:
+    _run(tmp_path, "as_asked", "could_not:matter_not_settled")
+    (task,) = _tasks(tmp_path)
+    assert "Matter: not settled" in task.read_text()
+
+
+@pytest.mark.parametrize(
+    ("kind", "end", "claim"),
+    [
+        ("as_asked", "could_not_end:read_timed_out", "held workrunner_could_not_end:read_timed_out"),
+        ("as_asked", "could_not_release:read_timed_out", "held workrunner_could_not_release:read_timed_out"),
+        ("as_asked", "handover_end_refused", "held workrunner_handover_end_refused"),
+        ("as_asked", "delivered", "done delivered"),
+        ("as_asked", "continue:read", "continue continue:read"),
+        ("litigation_status", "could_not:list_allowance", "done could_not:list_allowance"),
+    ],
+)
+def test_no_other_ending_leaves_a_task(tmp_path: Path, kind: str, end: str, claim: str) -> None:
+    """FALSIFIER: match could_not without its colon and the two held endings leave a task for a row the seat
+    still shows as running."""
+    _, ended = _run(tmp_path, kind, end)
+    assert ended == f"end {ROW} 1 {claim}" and _tasks(tmp_path) == []
 
 
 def test_a_recipe_kind_still_runs_the_seat_job_driver(tmp_path: Path) -> None:
