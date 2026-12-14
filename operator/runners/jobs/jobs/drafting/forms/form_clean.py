@@ -165,8 +165,31 @@ def exists(doc: Any, x: int) -> bool:
     """Whether ``x`` is an object number the file has. A reference to one it
     does not have reads as null (PDF 32000-1 7.3.10), never as an error
     (2026-12-14: PyMuPDF raises "bad xref" for one, and a served copy carrying
-    a dangling /A was refused as a file that does not open)."""
+    a dangling /A was refused as a file that does not open). So does an entry
+    the file lists but whose object cannot be loaded (an incremental save's
+    deleted or lost object: MuPDF raises "cannot find object in xref" or
+    "cannot load object stream"): every read below answers null for it."""
     return 0 < x < doc.xref_length()
+
+
+def is_stream(doc: Any, x: int) -> bool:
+    """Whether object ``x`` is a stream; False for one the file does not have or cannot load."""
+    if not exists(doc, x):
+        return False
+    try:
+        return bool(doc.xref_is_stream(x))
+    except RuntimeError:
+        return False
+
+
+def stream_of(doc: Any, x: int) -> bytes:
+    """Object ``x``'s stream, or empty when it has none the file can load."""
+    if not is_stream(doc, x):
+        return b""
+    try:
+        return bytes(doc.xref_stream(x) or b"")
+    except RuntimeError:
+        return b""
 
 
 def read_object(doc: Any, x: int) -> Any:
@@ -222,7 +245,7 @@ def strip_active(doc: Any) -> int:
 def _write(doc: Any, x: int, obj: Any, clean: Any) -> None:
     """Object ``x`` rewritten as ``clean``: whole, or key by key for a stream
     (whose dictionary alone is rewritten, so it keeps its stream)."""
-    if not doc.xref_is_stream(x):
+    if not is_stream(doc, x):
         doc.update_object(x, dump(clean))
         return
     for k in obj:
@@ -306,6 +329,8 @@ __all__ = [
     "drop_links",
     "exists",
     "get_key",
+    "is_stream",
+    "stream_of",
     "read_object",
     "dump",
     "parse",

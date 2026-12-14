@@ -46,9 +46,11 @@ from .form_clean import (
     dump,
     exists,
     get_key,
+    is_stream,
     parse,
     prune_fields,
     read_object,
+    stream_of,
     strip_active,
 )
 
@@ -82,7 +84,7 @@ def _put(doc: Any, x: int, old: Any, new: dict[str, Any]) -> None:
     """Dictionary object ``x`` (or a stream's dictionary) set to ``new``."""
     if new == old:
         return
-    if not doc.xref_is_stream(x):
+    if not is_stream(doc, x):
         doc.update_object(x, dump(new))
         return
     for k in old:
@@ -183,7 +185,7 @@ def _users(doc: Any) -> list[User]:
         out.append((x, content, where, xobjects))
         for name in sorted(_drawn(content)):
             ref = (xobjects or {}).get(name)
-            if not (isinstance(ref, Ref) and exists(doc, ref[0]) and doc.xref_is_stream(ref[0])):
+            if not (isinstance(ref, Ref) and is_stream(doc, ref[0])):
                 continue
             sub = _obj(doc, ref[0])
             if not (isinstance(sub, dict) and sub.get("Subtype") == "Form"):
@@ -193,7 +195,7 @@ def _users(doc: Any) -> list[User]:
             if key not in seen:
                 seen.add(key)
                 under = _xobject_dict(doc, ref[0]) if own else (where, xobjects)
-                queue.append((ref[0], doc.xref_stream(ref[0]) or b"", under))
+                queue.append((ref[0], stream_of(doc, ref[0]), under))
     return out
 
 
@@ -252,7 +254,7 @@ def unresolved_draws(pdf: bytes) -> list[str]:
         for x, content, _where, xobjects in _users(doc):
             for name in sorted(_drawn(content)):
                 ref = (xobjects or {}).get(name)
-                ok = isinstance(ref, Ref) and exists(doc, ref[0]) and doc.xref_is_stream(ref[0])
+                ok = isinstance(ref, Ref) and is_stream(doc, ref[0])
                 if not ok:
                     at = f"page {pages[x]}" if x in pages else f"the form object {x}"
                     out.append(f"{at} draws /{name}, which the file does not carry")
@@ -341,7 +343,7 @@ def _cut_dropped_annotations(doc: Any, kept: set[int]) -> None:
         if new != o:
             if isinstance(o, dict):
                 _put(doc, x, o, new)
-            elif not doc.xref_is_stream(x):
+            elif not is_stream(doc, x):
                 doc.update_object(x, dump(new))
 
 
