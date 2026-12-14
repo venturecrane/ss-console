@@ -56,6 +56,10 @@ text = "This set may have been made from the firm's general example rather than 
 [notes.parts_out_of_order]
 text = "The set's parts may not follow the order of the firm's example; check where the declaration, the verification and the proof of service sit."
 
+# A line the plan of who the sets go to wrote itself (documents/planned.py ``order_notes``); the line follows.
+[notes.order_note]
+text = "From the plan of who the sets go to:"
+
 [notes.request_left_out]
 text = "A request was left out because the matter's file does not hold what it needs; add it by hand if it is wanted."
 

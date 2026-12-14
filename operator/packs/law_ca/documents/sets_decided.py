@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from packs.law_ca.documents.propounded import FROGS, WORD_SETS, spelled
-from records_contract import order, set_clauses, set_names
+from records_contract import order, order_rules, set_clauses, set_names
 
 ALL_SETS = (*WORD_SETS, FROGS)
 #: Why a line is on the order: the firm named its set, it asked for discovery with no set named (the usual
@@ -136,6 +136,12 @@ def _role(p: dict[str, Any]) -> str | None:
     return str(value) if value else None
 
 
+def _roles(p: dict[str, Any]) -> set[str]:
+    """Every verified role of a planned party (records_contract.order_rules ``roles``), its first role among them."""
+    out = {str(r["value"]) for r in p.get("roles") or [] if isinstance(r, dict) and r.get("value")}
+    return out | ({str(_role(p))} if _role(p) else set())
+
+
 def _distinct(p: dict[str, Any]) -> frozenset[str]:
     """A party's distinctive words: those of its printed name that alone name it (records_contract.order ``same``)."""
     name = str(p["name_as_printed"])
@@ -157,14 +163,21 @@ def _ids_in(words: str, parties: list[dict[str, Any]]) -> tuple[set[str], bool, 
             ids |= hit
         elif hit:
             shared[w] = hit
-    for p in parties:
-        role = _role(p)
-        holders = [q for q in parties if _role(q) == role]
-        if role and len(holders) == 1 and re.search(rf"\b{re.escape(role)}\b", words, re.I):
-            ids.add(str(p["id"]))
-    if len(parties) == 1 and re.search(r"\bdefendant\b", words, re.I):
-        ids.add(str(parties[0]["id"]))
-    return ids, bool(_ALL_WORD.search(words)), {w for w, hit in shared.items() if not hit & ids}
+    unsettled = {w for w, hit in shared.items() if not hit & ids}
+    for role in order_rules.ROLES:
+        if not re.search(rf"\b{re.escape(role)}\b", words, re.I):
+            continue
+        holders = [str(p["id"]) for p in parties if role in _roles(p)]
+        if len(holders) == 1:
+            ids.add(holders[0])
+        elif not ids:
+            unsettled.add(f"the {role}")  # a role no party, or more than one, is verified to hold: never guessed
+    if re.search(r"\bdefendant\b", words, re.I) and not ids:
+        if len(parties) == 1:
+            ids.add(str(parties[0]["id"]))
+        else:
+            unsettled.add("the defendant")  # one defendant of several, not said which
+    return ids, bool(_ALL_WORD.search(words)), unsettled
 
 
 def _reach(w: Words, span: tuple[int, int], parties: list[dict[str, Any]]) -> set[str] | str:
@@ -189,9 +202,7 @@ def _named_ids(value: Any, parties: list[dict[str, Any]]) -> set[str] | None:
     out: set[str] = set()
     for name in (str(v).strip() for v in value if str(v).strip()):
         one = order.only(name, list(printed))
-        roles = [
-            str(p["id"]) for p in parties if _role(p) and re.search(rf"\b{re.escape(str(_role(p)))}\b", name, re.I)
-        ]
+        roles = [str(p["id"]) for p in parties for r in _roles(p) if re.search(rf"\b{re.escape(r)}\b", name, re.I)]
         out.add(printed[one] if one else roles[0] if len(roles) == 1 else "?")
     return out
 
@@ -239,9 +250,21 @@ def refused(w: Words, m: tuple[int, int, str]) -> bool:
 Mention = tuple[int, int, str]
 
 
+#: A gap about the usual sets: a general ask, or a request naming no set at all, whose parties are not settled. A
+#: party-only answer settles it (``settle_answer``).
+USUAL = "usual_sets"
+#: The words of a general ask that only introduce the sets named next: "the following discovery", "discovery:".
+_APPOSITIVE_BEFORE = re.compile(r"\bfollowing\s+$", re.I)
+_APPOSITIVE_AFTER = re.compile(r"^\s*(?:[:(\-]|namely\b|i\.e\.)", re.I)
+_ONLY_AFTER = re.compile(r"^\s+only\b", re.I)
+
+
 @dataclass
 class _Run:
-    """One decision in the making: the words, the planned parties, and what has been read so far."""
+    """One decision in the making: the words, the planned parties, and every cell read so far. A cell is one
+    (party id, set type); ``marks`` holds what the words back it with ("for": an accepted claim; "not": an agreed
+    refusal reaching every party; "not!": an agreed refusal or exception naming the party), ``usual`` the cells a
+    general ask backs, ``limited`` the parties a "just"/"only" claim limits to the sets it names."""
 
     w: Words
     parties: list[dict[str, Any]]
@@ -249,6 +272,8 @@ class _Run:
     open_sets: frozenset[str]
     marks: dict[tuple[str, str], set[str]] = field(default_factory=dict)
     sources: dict[tuple[str, str], str] = field(default_factory=dict)
+    usual: dict[tuple[str, str], str] = field(default_factory=dict)
+    limited: set[str] = field(default_factory=set)
     covered: set[Mention] = field(default_factory=set)
     gaps: list[Gap] = field(default_factory=list)
 
@@ -270,6 +295,23 @@ class _Run:
                 self.sources[(pid, set_type)] = ANSWER if self.answer else source
 
 
+def _list_end(w: Words, m: Mention, sent: tuple[int, int]) -> int:
+    """Where the list a set mention heads ends ("RFAs and RFPs": after "RFPs")."""
+    last = m[1]
+    for x in (x for x in w.in_sentence(*sent) if x[0] >= m[1]):
+        if w.text[last : x[0]].strip(" ,/&+").lower() not in ("", "and", "or", "the", "and the", "or the"):
+            break
+        last = max(last, x[1])
+    return last
+
+
+def _limits(w: Words, m: Mention, sent: tuple[int, int]) -> bool:
+    """A claim's set list governed by "just"/"only" ("just RFAs to the owner", "RFAs only to Acme"): the parties it
+    reaches get those sets and none of the usual ones. "FROGs to Acme only" limits who gets FROGs, not Acme's sets."""
+    clause = w.clause(m[0])
+    return bool(_REPLACES.search(w.text[clause[0] : m[0]])) or bool(_ONLY_AFTER.match(w.text[_list_end(w, m, sent) :]))
+
+
 def _asked_for(run: _Run, st: str, entry: dict[str, Any]) -> None:
     """One declared claim that a set is wanted, accepted only when code's own readers agree (module doc)."""
     w = run.w
@@ -279,7 +321,7 @@ def _asked_for(run: _Run, st: str, entry: dict[str, Any]) -> None:
         return run.gap(st, f"{st}: the words asking for it are not the firm's words")
     sent = w.sentence(at[0])
     inside = [m for m in w.in_sentence(*at) if m[2] == st]
-    if at[1] > sent[1] or (not inside and not (run.party_only and st in run.open_sets)):
+    if at[1] > sent[1] or (not inside and not run.party_only):
         return run.gap(st, f"{st}: the words quoted for it do not name it in one sentence")
     if any(negated(w.at(c)) for c in w.clauses(*sent) if c[0] < at[1] and at[0] < c[1]):
         return run.gap(st, f"{st}: asked for in words with a negation ({w.at(sent)!r})")
@@ -289,8 +331,19 @@ def _asked_for(run: _Run, st: str, entry: dict[str, Any]) -> None:
     if declared is None or declared != want:
         return run.gap(st, f"{st}: declared for {sorted(declared or [])}, the words reach {sorted(want)}")
     run.mark(want, st, "for")
+    if inside and _limits(w, inside[0], sent):
+        run.limited |= want
     run.covered |= {m for m in w.in_sentence(*sent) if m[2] == st and not negated(w.at(w.clause(m[0])))}
     return None
+
+
+def _excepted(w: Words, sent: tuple[int, int], parties: list[dict[str, Any]], skip: tuple[int, int] | None) -> set[str]:
+    """The parties a negated clause of the sentence names with no set ("except Acme", "but not on Park")."""
+    out: set[str] = set()
+    for c in w.clauses(*sent):
+        if c != skip and negated(w.at(c)) and not set_names.types(w.at(c), w.names):
+            out |= _ids_in(w.at(c), parties)[0]
+    return out
 
 
 def _left_out(run: _Run, st: str, entry: dict[str, Any]) -> None:
@@ -307,17 +360,15 @@ def _left_out(run: _Run, st: str, entry: dict[str, Any]) -> None:
         return run.gap(st, f"{st}: left out by words that do not name it")
     gone = [m for m in hits if refused(w, m)]
     if gone and REFUSALS_SETTLE:
-        ids, every, _ = _ids_in(w.at(w.clause(gone[0][0])), run.parties)
+        clause = w.clause(gone[0][0])
+        ids, every, _ = _ids_in(w.at(clause), run.parties)
         want = ids if ids and not every else run.everyone
-        if declared != want:
+        if declared != want or want & _excepted(w, sent, run.parties, clause):
             return run.gap(st, f"{st}: declared left out for {sorted(declared)}, the words for {sorted(want)}")
         run.mark(want, st, "not!" if ids and not every else "not")
         run.covered |= set(gone)
         return None
-    excepted: set[str] = set()
-    for c in w.clauses(*sent):
-        if negated(w.at(c)) and not set_names.types(w.at(c), w.names):
-            excepted |= _ids_in(w.at(c), run.parties)[0]
+    excepted = _excepted(w, sent, run.parties, None)
     if REFUSALS_SETTLE and excepted and declared == excepted:
         return run.mark(excepted, st, "not!")
     return run.gap(st, f"{st}: left out by words code does not read as leaving it out ({w.at(sent)!r})")
@@ -335,43 +386,82 @@ def _unaccounted(run: _Run) -> None:
             run.gap(m[2], f"{m[2]}: named by the firm {how} ({said!r})")
 
 
-def _affirmed(w: Words, set_types: tuple[str, ...]) -> bool:
-    return any(m[2] in set_types and not negated(w.at(w.clause(m[0]))) for m in w.found)
+def _general_asks(w: Words) -> list[re.Match[str]]:
+    """The general asks in the words ("the usual discovery", "send discovery to both", "standard/full set"): in a
+    clause with no negation, and not words that only introduce the sets named next ("the following discovery:")."""
+    out = []
+    for g in _GENERAL.finditer(w.text):
+        nxt = next((m[0] for m in w.found if m[0] >= g.end()), None)
+        intro = nxt is not None and bool(_APPOSITIVE_AFTER.match(w.text[g.end() : nxt]))
+        if not negated(w.at(w.clause(g.start()))) and not intro and not _APPOSITIVE_BEFORE.search(w.text[: g.start()]):
+            out.append(g)
+    return out
 
 
 def _usual(run: _Run, general: Any, ready: bool) -> None:
-    """A request that names no Word set outside a negated clause gets the usual sets (the form with them only when
-    the library is ready and the form is never mentioned). Named with the form alone, the usual sets come too
-    only when the planner declares ``general`` and code finds a general word; the two differing is a gap."""
+    """The standing default: a general ask backs the default Word sets (the form with them only when the library
+    is ready and the form is never mentioned) for every party it reaches, beside any set named; a request that
+    names no set and asks nothing in general backs them for the parties it reaches. Where sets are named, a general
+    ask counts only when the planner declares it and code finds it; the two differing is a gap, never a guess."""
     w = run.w
-    if run.answer or _affirmed(w, WORD_SETS):
+    if run.answer:
         return None
-    found = [g for g in _GENERAL.finditer(w.text) if not negated(w.at(w.clause(g.start())))]
+    found = _general_asks(w)
     general = general if isinstance(general, dict) else None
     at = w.find(general.get("quote")) if general else None
-    if _affirmed(w, (FROGS,)):
-        said = at is not None and bool(_GENERAL.search(w.at(at))) and not negated(w.at(w.clause(at[0])))
-        if bool(found) != said:
-            return run.gap(None, "the form is named with no Word set, and the reads differ on the usual sets")
-        if not said:
-            return None
-    want: set[str] | str = run.everyone
-    if general is not None and general.get("for") not in (None, "", []):
-        span = w.sentence(at[0]) if at else (w.sentence(found[0].start()) if found else (0, len(w.text)))
-        want = _reach(w, span, run.parties)
-        declared = _named_ids(general.get("for"), run.parties)
-        if isinstance(want, str) or declared != want:
-            return run.gap(None, f"the usual sets: declared for {sorted(declared or [])}, the words reach {want}")
+    said = at is not None and bool(_GENERAL.search(w.at(at))) and not negated(w.at(w.clause(at[0])))
+    if w.found and bool(found) != said:
+        return run.gap(USUAL, "the reads differ on whether the firm asks for discovery in general")
+    if w.found and not found:
+        return None  # sets are named and nothing is asked in general
+    spans = [_segment(w, (g.start(), g.end(), ""), w.sentence(g.start()), run.parties) for g in found]
+    reach: set[str] = set()
+    for span in spans or ([w.sentence(at[0])] if at else [(0, len(w.text))]):
+        got = _reach(w, span, run.parties)
+        if isinstance(got, str):
+            return run.gap(USUAL, f"the usual sets: {got}")
+        reach |= got
+    declared = _named_ids(general.get("for"), run.parties) if general else None
+    if declared is not None and declared != reach:
+        return run.gap(USUAL, f"the usual sets: declared for {sorted(declared)}, the words reach {sorted(reach)}")
     mentioned = {m[2] for m in w.found}
-    for st in (*WORD_SETS, *((FROGS,) if ready else ())):
-        if st not in mentioned:
-            run.mark(set(want), st, "for", DEFAULT if st == FROGS else GENERAL)
+    for pid in reach:
+        for st in (*WORD_SETS, *((FROGS,) if ready and FROGS not in mentioned else ())):
+            run.usual[(pid, st)] = DEFAULT if st == FROGS else GENERAL
     return None
 
 
 def _entries(read: Any) -> list[tuple[str, dict[str, Any]]]:
     sets = read.get("sets") if isinstance(read, dict) else None
     return [(str(e["set_type"]), e) for e in sets or [] if isinstance(e, dict) and e.get("set_type") in ALL_SETS]
+
+
+def _cells(run: _Run) -> tuple[dict[tuple[str, str], str], set[tuple[str, str]]]:
+    """Each cell's one decision: made by an accepted claim, refused by an agreed refusal (a party named in an
+    exception beats "all"), else made by the standing default unless a "just"/"only" claim limits its party."""
+    made: dict[tuple[str, str], str] = {}
+    gone: set[tuple[str, str]] = set()
+    for key in {*run.marks, *run.usual}:
+        how = run.marks.get(key, set())
+        if "for" in how and "not" in how and "not!" not in how:
+            run.gap(key[1], f"{key[1]}: asked for and left out for the same party")
+        elif "for" in how and "not!" not in how:
+            made[key] = run.sources[key]
+        elif how & {"not", "not!"}:
+            gone.add(key)
+        elif key[0] not in run.limited:
+            made[key] = run.usual[key]
+    return made, gone
+
+
+def _every_party_decided(run: _Run, made: dict[tuple[str, str], str], gone: set[tuple[str, str]]) -> None:
+    """The invariant: every party the request names (by name, or by a role it is verified to hold) ends with a set
+    made or an agreed refusal; one with neither is a gap, never "not covered"."""
+    named, _, _ = _ids_in(run.w.text, run.parties)
+    decided = {pid for pid, _ in (*made, *gone)}
+    for p in run.parties:
+        if str(p["id"]) in named and str(p["id"]) not in decided:
+            run.gap(None if run.w.found else USUAL, f"{p['name_as_printed']}: named, and no set is made or refused")
 
 
 def decide(
@@ -396,15 +486,9 @@ def decide(
             _left_out(run, st, entry)
     _unaccounted(run)
     _usual(run, read.get("general") if isinstance(read, dict) else None, ready)
-    made: dict[tuple[str, str], str] = {}
-    gone: set[tuple[str, str]] = set()
-    for key, how in run.marks.items():
-        if how == {"for"}:
-            made[key] = run.sources[key]
-        elif "for" not in how or "not!" in how:
-            gone.add(key)  # a refusal, or the party named in an exception beats "all"
-        else:
-            run.gap(key[1], f"{key[1]}: asked for and left out for the same party")
+    made, gone = _cells(run)
+    if not answer:
+        _every_party_decided(run, made, gone)
     return Decision(made, gone, run.gaps, frozenset(m[2] for m in run.w.found))
 
 
@@ -430,6 +514,18 @@ def _split(read: Any, answer: str) -> tuple[dict[str, Any], dict[str, Any]]:
     return req, ans
 
 
+def resolved(request: str, answer: str, parties: list[dict[str, Any]], names: Any = ()) -> list[dict[str, Any]]:
+    """The parties after the firm's answer to which one a name means: of the parties a name two of them share fits
+    (in the request, or ``names``: records_contract.order ``ambiguous``), only those the answer names stay; every
+    other party stays as it was. Unchanged when the answer names none of them."""
+    shared = set(_ids_in(flat(request), parties)[2]) | {str(n) for n in names or ()}
+    sharers = {str(p["id"]) for p in parties for n in shared if order.same(n, str(p["name_as_printed"]))}
+    picked = {str(p["id"]) for p in named_in(answer, parties)}
+    if not sharers & picked:
+        return parties
+    return [p for p in parties if str(p["id"]) not in sharers or str(p["id"]) in picked]
+
+
 def _replaces(raw: str) -> bool:
     """Code's own read that an answer replaces the request's sets: "just"/"only" directly before its set list,
     or "nothing else"."""
@@ -452,11 +548,19 @@ def settle_answer(read: Any, request: str, answer: str, parties: list[dict[str, 
     answer naming no set speaks to the open sets (named parties get them, unnamed do not; naming nobody settles
     nothing); one naming sets overrides only what it speaks to, and replaces the request's sets only when the
     planner declares it and code finds "just"/"only" before the list or "nothing else"."""
+    if not Words(answer, ()).found:  # it answers who: a name two parties share resolves that name, nothing else
+        narrowed = resolved(request, answer, parties)
+        if len(narrowed) < len(parties):
+            return settle_answer(read, request, answer, narrowed, ready)
     req_read, ans_read = _split(read, answer)
     req = decide(req_read, request, parties, ready)
     opened = frozenset(req.opened())
     ans = decide(ans_read, answer, parties, ready, answer=True, open_sets=opened)
-    out = _merged(req, ans, ans_read, answer, parties, opened)
+    out = _merged(req, ans, ans_read, answer, parties, opened, ready)
+    if not out.gaps and not _replaces(answer):  # the invariant holds after an answer too
+        named, decided = _ids_in(flat(request), parties)[0], {pid for pid, _ in (*out.made, *out.refused)}
+        out.gaps = [Gap(None, f"{p['name_as_printed']}: named, and no set is made or refused") for p in parties
+                    if str(p["id"]) in named - decided]  # fmt: skip
     out.mentioned = req.mentioned | ans.mentioned
     return out
 
@@ -468,11 +572,12 @@ def _merged(
     answer: str,
     parties: list[dict[str, Any]],
     opened: frozenset[str],
+    ready: bool,
 ) -> Decision:
     if ans.gaps:
         return Decision(gaps=ans.gaps)
     if not ans.mentioned:
-        return _party_only(req, ans, answer, parties, opened)
+        return _party_only(req, ans, answer, parties, opened, ready)
     if _replaces(answer) != (ans_read.get("answer_mode") == "replaces"):
         return Decision(gaps=[Gap(None, "the reads differ on whether the answer replaces the request's sets")])
     if _replaces(answer):
@@ -481,7 +586,7 @@ def _merged(
         return Decision(gaps=[Gap(None, "the answer changes who gets a set the request settled, with no 'only'")])
     made = {k: v for k, v in req.made.items() if k[1] not in opened and k not in ans.refused}
     made.update(ans.made)
-    left = opened - {s for _, s in (*ans.made, *ans.refused)}
+    left = opened - {s for _, s in (*ans.made, *ans.refused)} - ({USUAL} if ans.made else set())
     gaps = [Gap(st, f"{st}: the answer does not settle it") for st in sorted(left)]
     if any(g.set_type is None for g in req.gaps):
         gaps.append(Gap(None, "the request left a word unread or a party unsettled that the answer does not name"))
@@ -489,16 +594,21 @@ def _merged(
 
 
 def _party_only(
-    req: Decision, ans: Decision, answer: str, parties: list[dict[str, Any]], opened: frozenset[str]
+    req: Decision, ans: Decision, answer: str, parties: list[dict[str, Any]], opened: frozenset[str], ready: bool
 ) -> Decision:
-    """An answer that names no set ("Jane Doe", "the driver", "both"): the open sets for the parties it names."""
+    """An answer that names no set ("Jane Doe", "the driver", "both"): the open sets for the parties it names, the
+    usual sets where the question was about them (``USUAL``); every other cell keeps the request's decision."""
     reach = {str(p["id"]) for p in named_in(answer, parties)}
     if reach and not req.gaps and req.made:
-        return req  # it named who, and the request settles the rest (a scope name two parties shared: planned.py)
+        return req  # it named who, and the request settles the rest (a name two parties shared: ``resolved``)
     if any(g.set_type is None for g in req.gaps) or not opened or not reach:
         return Decision(gaps=[Gap(None, "the answer names no set and settles no party")])
     made = {k: v for k, v in req.made.items() if k[1] not in opened}
-    made.update({(pid, st): ANSWER for st in opened for pid in reach})
+    made.update({(pid, st): ANSWER for st in opened - {USUAL} for pid in reach})
+    if USUAL in opened:
+        form = (FROGS,) if ready and FROGS not in req.mentioned else ()
+        made.update({(pid, st): ANSWER for st in WORD_SETS for pid in reach if (pid, st) not in req.refused})
+        made.update({(pid, st): DEFAULT for st in form for pid in reach})
     made.update({k: v for k, v in ans.made.items() if k[1] in opened})
     return Decision(made, set(req.refused))
 
@@ -536,12 +646,14 @@ __all__ = [
     "GENERAL",
     "NAMED",
     "REFUSALS_SETTLE",
+    "USUAL",
     "Decision",
     "Gap",
     "decide",
     "flat",
     "lines_of",
     "named_in",
+    "resolved",
     "negated",
     "refused",
     "settle_answer",

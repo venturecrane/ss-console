@@ -180,7 +180,7 @@ class Spec:
     def note_codes(self) -> tuple[str, ...]:
         """Every code a filed draft's note can carry; each has its sentence in the kind's notes.toml."""
         counted = ("count_short",) if self.counted else ()
-        forms = forms_step.NOTE_CODES if self.forms else ()
+        forms = (*(forms_step.NOTE_CODES if self.forms else ()), *((planned.ORDER_NOTE,) if self.planned else ()))
         return tuple(dict.fromkeys((*self.checker_codes, *counted, *self.code_codes, *forms, UNCLASSIFIED)))
 
 
@@ -687,6 +687,7 @@ class Job:
         forms = forms_step.of(ctx) if self.spec.forms else {"documents": [], "notes": []}
         form_docs = [dict(d) for d in forms.get("documents") or []]
         noted = [*noted, *(dict(f) for f in forms.get("notes") or [])]
+        noted += planned.order_notes(ctx) if self.spec.planned else []  # the plan's own lines (Does, dismissals)
         made = {d["name"] for d in [*drafted["documents"], *form_docs]}
         noted = [{**f, "file": f["file"] if f.get("file") in made else None} for f in noted]
         filed = [*_scrubbed(ctx, drafted["documents"]), *form_docs]
