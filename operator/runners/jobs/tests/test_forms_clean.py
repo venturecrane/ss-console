@@ -362,3 +362,67 @@ def test_a_page_that_draws_what_the_file_does_not_carry_is_refused() -> None:
     derived = firm_blank.derive(dangling, cat, check=True)
     with pytest.raises(pf.FillError, match="page 4 draws /Missing"):
         pf.fill(derived.blank, disc001.spec(cat).with_blank(derived.layout), VALUES, BOXES, no_new_id=True)
+
+
+def _colour(pdf: bytes, i: int) -> tuple[int, ...]:
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        pm = doc[i].get_pixmap(clip=pymupdf.Rect(505, 745, 525, 765), dpi=72, annots=False)
+        return tuple(pm.pixel(pm.width // 2, pm.height // 2))
+
+
+def _one_form_two_pages(data: bytes) -> bytes:
+    """One form XObject with no resources of its own, drawn from pages 1 and 8,
+    each page mapping the name it draws (/ImA) to a picture of its own colour."""
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
+        form = doc.get_new_xref()
+        doc.update_object(form, "<</Type/XObject/Subtype/Form/BBox[0 0 30 30]>>")
+        doc.update_stream(form, b"q 30 0 0 30 0 0 cm /ImA Do Q")
+        for i, colour in ((0, BLUE), (7, RED)):
+            page = doc[i]
+            pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 8, 8), False)
+            pix.set_rect(pix.irect, colour)
+            image = page.insert_image(pymupdf.Rect(0, 0, 1, 1), stream=pix.tobytes("png"))
+            kind, res = doc.xref_get_key(page.xref, "Resources")
+            holder, path = (page.xref, "Resources/XObject") if kind == "dict" else (int(res.split()[0]), "XObject")
+            doc.xref_set_key(holder, f"{path}/ImA", f"{image} 0 R")
+            doc.xref_set_key(holder, f"{path}/F", f"{form} 0 R")
+            draw = doc.get_new_xref()
+            doc.update_object(draw, "<<>>")
+            doc.update_stream(draw, b"q 1 0 0 1 500 20 cm /F Do Q")
+            refs = " ".join(f"{c} 0 R" for c in page.get_contents())
+            doc.xref_set_key(page.xref, "Contents", f"[{refs} {draw} 0 R]")
+        return bytes(doc.tobytes())
+
+
+BLUE, RED = (20, 40, 160), (160, 40, 20)
+
+
+def test_a_form_without_resources_drawn_from_two_pages_keeps_each_pages_picture() -> None:
+    copy = _one_form_two_pages(COURT)
+    assert (_colour(copy, 0), _colour(copy, 7)) == (BLUE, RED)  # the falsifier: each page shows its own
+    pdf, spec, planned = _fill(copy)
+    assert form_gate.check(pdf, spec, planned).code == form_gate.OK
+    assert (_colour(pdf, 0), _colour(pdf, 7)) == (BLUE, RED)
+    assert form_keep.unresolved_draws(pdf) == [] and form_keep.render_misses(pdf) == []
+
+
+def test_the_render_check_refuses_what_the_walk_misses(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A fault in the walk cannot hide itself: with the walk's own check blind,
+    MuPDF drawing the pages still finds the missing picture."""
+    with pymupdf.open(stream=COURT, filetype="pdf") as doc:
+        page = doc[3]
+        content = doc.get_new_xref()
+        doc.update_object(content, "<<>>")
+        doc.update_stream(content, b"q /Missing Do Q")
+        kind, contents = doc.xref_get_key(page.xref, "Contents")
+        refs = contents if kind == "array" else f"[{contents}]"
+        doc.xref_set_key(page.xref, "Contents", refs[:-1] + f" {content} 0 R]")
+        dangling = bytes(doc.tobytes())
+    assert form_keep.render_misses(dangling) == ["page 4: syntax error: cannot find XObject resource 'Missing'"]
+    assert form_keep.render_misses(COURT) == []
+    monkeypatch.setattr(form_keep, "unresolved_draws", lambda _pdf: [])
+    cat = catalog.load()
+    firm_blank._DERIVED.clear()
+    derived = firm_blank.derive(dangling, cat, check=True)
+    with pytest.raises(pf.FillError, match="page 4: .*cannot find XObject resource 'Missing'"):
+        pf.fill(derived.blank, disc001.spec(cat).with_blank(derived.layout), VALUES, BOXES, no_new_id=True)
