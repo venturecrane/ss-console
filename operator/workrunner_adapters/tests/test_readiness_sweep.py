@@ -49,6 +49,8 @@ class WorkspaceSeat(FakeSeat):
     def __init__(self, crash: str | None = None, layout: bool = True) -> None:
         super().__init__()
         self.crash, self.job = crash, ""
+        #: The firm's base as the seat holds it now: the rehearsal's own, unless a test changes it.
+        self.base_bytes = b"PK base"
         if layout:
             self.layout = seat_calls.layout(REPO)
 
@@ -75,6 +77,12 @@ class WorkspaceSeat(FakeSeat):
         if op == "pull_matter":
             (Path(args["dest"]) / f"{PLANTED} intake.pdf").write_bytes(b"%PDF fake")
             return {"ok": True, "files": 1}
+        if op == "library" and "whose" not in args:  # a rehearsal's replay: the base it was rehearsed on, unchanged
+            (Path(args["base_dir"]) / "rehearsal-base.docx").write_bytes(self.base_bytes)
+            return {"ok": True, "base": 1, "examples": 0}
+        if op == "rules" and "whose" not in args:  # a rehearsal's replay: the firm-wide rules, as the seat holds them
+            Path(args["dest"]).write_text("Use the firm's caption.")
+            return {"ok": True, "rules": True}
         return super().__call__(op, args)
 
 
@@ -231,7 +239,7 @@ def test_the_gates_are_read_and_a_key_is_present_without_its_value(swept: tuple[
     }
     assert swept[0]["kinds"]["memo"]["gates"]["lane_proof"]["state"] == "proven"
     assert swept[0]["kinds"]["mediation_brief"]["gates"]["lane_proof"]["state"] == "absent"
-    assert g["firm_files"] == {"library": {"state": "read", "base": 1, "examples": 1}}
+    assert g["firm_files"] == {"library": {"state": "read", "base": 1, "examples": 0}}  # the firm-wide read
     assert g["model_key_present"] is True and g["lane"]["enabled"] is True
     assert swept[0]["checkout"]["at_main"] is None  # not a git checkout: unknown, never "at main"
 

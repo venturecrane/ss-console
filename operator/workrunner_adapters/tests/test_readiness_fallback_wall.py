@@ -201,7 +201,7 @@ def test_the_negotiation_slots_failed_reads_reach_the_fallback_wall(tmp_path: Pa
 UNRELATED = {"fallback_steps": {"n": 1, "steps": {"pick": 1}}, "fallback_marks": [[1.0, "draft"]]}
 
 
-def test_an_undatable_failure_after_an_unrelated_fallback_is_the_jobs_own(tmp_path: Path) -> None:
+def test_an_undatable_live_stop_after_an_unrelated_fallback_is_the_jobs_own(tmp_path: Path) -> None:
     """No open help request to date it by: the recorder's own refusal, a crash in the sitting or finish code. Each
     would fail live, so each keeps the job's own outcome however many fallbacks came before."""
     refused = {"outcome": "stopped", "code": "deliver_refused_locally"}
@@ -224,6 +224,12 @@ def test_a_wall_is_never_a_pass_and_a_wait_is_left_as_it_is(tmp_path: Path) -> N
     assert readiness_fallback.judged(stopped, {"ending": "help_work_failed"}, tmp_path) == stopped
     waiting = {"outcome": "stopped", "code": "asked_firm:example_needed"}
     assert readiness_fallback.judged(waiting, UNRELATED, tmp_path) == waiting
+    for held in ("needs_smd:work_failed", "plan_refused:no_envelope", "help_base_not_short_form"):  # live stops
+        stop = {"outcome": "stopped", "code": held}
+        assert readiness_fallback.judged(stop, UNRELATED, tmp_path) == stop  # no fallback fed its failing step
+    made_up = {"outcome": "stopped", "code": "replay_no_saved_answer"}  # no live job ends here: the wall
+    got = readiness_fallback.judged(made_up, UNRELATED, tmp_path)
+    assert got["outcome"] == "reached_fallback_wall" and got["code"] == "reached_fallback_wall:draft", got
     assert readiness_sweep._worst({"reached_fallback_wall": 1, readiness_sweep.WITH_FALLBACKS: 1}) == (
         "reached_fallback_wall"
     )

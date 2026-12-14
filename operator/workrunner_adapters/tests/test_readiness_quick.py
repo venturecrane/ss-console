@@ -15,7 +15,7 @@ from workrunner_adapters.readiness_finder import Saved
 from workrunner_adapters.tests.test_readiness_sweep import WorkspaceSeat, _where
 
 
-def test_the_quick_pass_orders_a_kinds_candidates_newest_first() -> None:
+def test_the_quick_pass_orders_seat_ledger_rows_first_then_the_newest() -> None:
     requests = [
         Saved("01JA", "memo", "workspace_home", False, 100.0),
         Saved("01JB", "memo", "workspace_home", True, 200.0),  # the newest saved one
@@ -24,7 +24,8 @@ def test_the_quick_pass_orders_a_kinds_candidates_newest_first() -> None:
         Saved("01JE", "depo_outline", "seat_ledger", False, 0.0, lane="drafting"),
         Saved("01JF", "depo_outline", "seat_ledger", False, 0.0, lane="drafting"),
     ]
-    assert [s.job_id for s in quick.quick_pick(requests, "memo")] == ["01JB", "01JA", "01JC"]  # newest first
+    # the seat's own row first, laid out again through the seat; then the newest (hand work never outranks it)
+    assert [s.job_id for s in quick.quick_pick(requests, "memo")] == ["01JC", "01JB", "01JA"]
     assert quick.quick_pick(requests, "chronology") == []
     assert [s.job_id for s in quick.quick_pick(requests, "depo_outline")] == ["01JF", "01JE"]
 

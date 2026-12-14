@@ -90,9 +90,15 @@ class RecordsOps(TakeOps):
     def op_records_end(self, job: str, code: str, cents: int | None = None) -> dict[str, Any]:
         return self.lane_end(RECORDS, job, code, cents)
 
-    def op_records_plan(self, job: str, dry: bool = False) -> dict[str, Any]:
-        """The plan (``dry``: any job of the lane, read only: a past request replayed)."""
-        done = self._root([*plan_argv(self.layout, job), *(["--dry"] if dry else [])])  # type: ignore[attr-defined]
+    def op_records_plan(self, job: str, dry: bool = False, envelope: dict[str, Any] | None = None) -> dict[str, Any]:
+        """The plan (``dry``: any job of the lane, read only: a past request replayed; with ``envelope``, the one a
+        replay rebuilt for a job the seat no longer keeps, handed to that one read on its stdin: the request's
+        words are never written to the seat's disk)."""
+        argv = [*plan_argv(self.layout, job), *(["--dry"] if dry else [])]
+        if dry and envelope is not None:
+            done = self._root([*argv, "--envelope-stdin"], stdin=json.dumps(envelope).encode())  # type: ignore[attr-defined]
+        else:
+            done = self._root(argv)  # type: ignore[attr-defined]
         if dry and (unknown := dry_unknown(done)) is not None:
             return unknown  # a seat on a release before its dry reads: said so, never an unreachable seat
         got = answer_of(done)
