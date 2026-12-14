@@ -109,7 +109,10 @@ fresh covers none), the newest first among equals, each tried one's coverage rec
 from the queue, the job dir's copy, or rebuilt from its ledger row and request words; a runner-only job's kept
 folders or seat record) and skipped when it fails; a replay that still ends on its inputs (`not_replayable`,
 `envelope_*`, `snapshot_*`, before the runner) is followed by the next candidate; the first replay that reaches
-the runner is the kind's result. With none left the kind is `untested`. Each kind's `selection` names the job
+the runner is the kind's result. With none left the kind is `untested`, or `step_changed_since_saved:<step>`
+when a candidate stopped on a step that today asks what no saved answer covers (`saved_answer_stale:<step>`):
+that step changed since its answers were saved, so the next real request is its test. A work run saved before
+its step's model was named (2026-12-13) still replays when naming that model is its only difference. Each kind's `selection` names the job
 picked, the candidates, those tried and each skip reason with its count. `--parallel N` kinds at once
 (default 4), each kind in its own process, and
 `readiness.json` rewritten whole as each kind ends, so what finished can be read while the rest run. A kind

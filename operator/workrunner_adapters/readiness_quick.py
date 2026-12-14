@@ -7,7 +7,7 @@ Each switched-on kind (or each of ``--kinds``) gives one TESTED result (readines
 and skipped when it cannot be laid out, a replay that ends on its inputs or at a fallback wall followed by the
 next, up to ``MAX_TRIES`` replays, and the best ending of those is the kind's result, through
 the same replay, snapshot and gates as the wide run; none left, the kind is ``untested`` with each skip reason
-counted. The entry records the job picked, the candidates tried and the skips (``selection``). Each kind runs in a CHILD
+counted, or ``step_changed_since_saved:<step>`` when one stopped on a step no saved answer covers today. The entry records the job picked, the candidates tried and the skips (``selection``). Each kind runs in a CHILD
 PROCESS of its own (no module state is shared between kinds: a replay's wall and pause are set in its own
 process, readiness_replay ``replay_wall``), at most ``--parallel`` at once, and ``<out>/readiness.json`` is
 rewritten whole as each kind ends, so what has finished is readable while the rest run. A kind whose child
@@ -45,6 +45,19 @@ EMPTY: dict[str, Any] = {"counts": {}, "by_source": {}, "stopped_by_code": {}, "
 #: How many candidates a kind's quick pass replays at most: each one that ends on its inputs or at a fallback wall
 #: is followed by the next, up to this many, and the best ending of those tried is the kind's result.
 MAX_TRIES = 3
+#: A kind whose candidates that reached the runner stopped on a step today's code asks in words no saved answer
+#: has (``saved_answer_stale:<step>``): that step changed since its answers were saved, so they cannot test it at
+#: $0 and the next real request is its test. Named, never a bare ``untested`` and never a pass.
+STEP_CHANGED = "step_changed_since_saved"
+
+
+def changed_since_saved(skipped: Counter[str]) -> str:
+    """``step_changed_since_saved:<step>`` when a tried candidate stopped on a stale saved answer (the step most
+    of them stopped on), else ""."""
+    stale = Counter({k.split(":", 1)[1]: n for k, n in skipped.items() if k.startswith("saved_answer_stale:")})
+    return f"{STEP_CHANGED}:{stale.most_common(1)[0][0]}" if stale else ""
+
+
 #: The source ranked first: a request from the seat's own ledger, laid out again through the seat by the lane's own
 #: code, as a real sitting lays it out now (2026-12-14: the one replay a kind got was a rehearsal's or a runner-only
 #: hand-work job's, over its own day's folders, while 11 seat ledger rows waited).
@@ -100,7 +113,8 @@ def quick_kind(kind: str, head: dict[str, Any], picks: list[Saved], p: sweep.Pre
     """One kind of the quick pass, in its own process: its candidates in order (``quick_pick``), each checked
     cheaply first; each that does not reach its end (its inputs, a fallback wall, the job's own stop) is followed by
     the next, up to ``MAX_TRIES`` replays; the kind's result is the first real stop among them, else the best, through its gates, as the wide run's entry.
-    With none replayed, ``untested``. ``selection`` says what was tried (each with its code) and skipped."""
+    With none replayed, ``untested``, or ``step_changed_since_saved:<step>`` when a candidate stopped on a step asked
+    in words no saved answer has (``changed_since_saved``). ``selection`` says what was tried and skipped."""
     tried: list[dict[str, Any]] = []
     skipped: Counter[str] = Counter()
     spent = {"bytes_written": 0}  # every candidate tried, its scratch removed once its row was had
@@ -149,7 +163,7 @@ def quick_kind(kind: str, head: dict[str, Any], picks: list[Saved], p: sweep.Pre
         selection["why"] = "no_requests_found" if not mine else "rows_not_rebuildable" if held else "none_replayable"
         selection["skipped"] = {**dict(held), **selection["skipped"]}
     gates_read = sweep.kind_gates(kind, seat, p.common, p.enabled, out)
-    verdict = "untested" if head["load"]["state"] == "loaded" and picks else None
+    verdict = (changed_since_saved(skipped) or "untested") if head["load"]["state"] == "loaded" and picks else None
     if verdict is None:  # nothing to try: the wide run's own verdict (never_requested, refused at load, ...)
         verdict = sweep.verdict(
             head["load"],
