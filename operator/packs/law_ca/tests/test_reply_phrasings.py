@@ -223,16 +223,24 @@ def _wrong_made(read: dict[str, Any], reply: str, filed: set[tuple[str, str]]) -
         quote = ch["quote"]
         st = next(s for s in (SROG, RFA, RFP) if LABEL[s].title() in ch["target"])
         owner = next(pid for pid, n in name.items() if n in ch["target"])
-        for pid in ("p1", "p2"):
-            if (pid, st) in filed and pid != owner or pid != owner and not set_names.items(quote):
-                continue  # the other party: only an item's words (a plain change to them is the order's check c)
-            wrong = json.loads(json.dumps(read))
-            wrong["refs"].append({"quote": quote, "parties": [name[pid]]} if pid == owner else
-                                 {"quote": quote.split(" for ")[0], "parties": [name[pid]]})  # fmt: skip
-            cell = next(c for c in wrong["cells"] if c["party"] == name[pid] and c["set"] == st)
-            if cell["state"] != "not_made" or cell["basis"] != "not_asked":
-                continue
+        # A filed set's change read as a made set again, for the party it was filed to.
+        wrong = json.loads(json.dumps(read))
+        wrong["refs"].append({"quote": quote, "parties": [name[owner]]})
+        cell = next(c for c in wrong["cells"] if c["party"] == name[owner] and c["set"] == st)
+        if cell["state"] == "not_made" and cell["basis"] == "not_asked":
             cell.update({"state": "made", "basis": "named", "quotes": [quote], "ref": len(wrong["refs"]) - 1})
+            out.append(wrong)
+        # An item's words ("Fix RFA 3") read as that set made for everyone: the party the thread never filed it to
+        # would get a new set but for the item rule.
+        if not set_names.items(quote) or all((pid, st) in filed for pid in name):
+            continue
+        short = quote.split(" for ")[0]
+        wrong = json.loads(json.dumps(read))
+        wrong["refs"].append({"quote": short, "parties": "all"})
+        cells = [c for c in wrong["cells"] if c["set"] == st]
+        if all(c["state"] == "not_made" and c["basis"] == "not_asked" for c in cells):
+            for c in cells:
+                c.update({"state": "made", "basis": "named", "quotes": [short], "ref": len(wrong["refs"]) - 1})
             out.append(wrong)
     return out
 
