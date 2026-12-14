@@ -7,9 +7,10 @@ work runner's 900 s wait three times could leave three plan processes on the sea
 coreutils ``timeout`` (in /usr/bin on every Debian image we run) puts the command in its own process group
 and signals the whole group, so a child the command started goes too.
 
-STDLIB ONLY and importing nothing of this package, so the rule has this one home: Python tools outside the
-jobs runner load this file by its path (bin/lib/seat_bound.py), and a shell runs it
-(``python3 -I seat_bound.py prefix <wait>`` prints the ``timeout`` words).
+STDLIB ONLY, and of this package only the generated seat layout, and only when it is there, so the rule has
+this one home: Python tools outside the jobs runner load this file by its path (bin/lib/seat_bound.py), and a
+shell runs it (``python3 -I seat_bound.py prefix <wait>`` prints the ``timeout`` words); loaded that way it
+bounds commands and marks none.
 
     seat_command(argv, wait)     -> the command line for ``-C``, from an empty environment, bounded
     bounded(command, wait)       -> an already-built command line, bounded (no environment change)
@@ -88,29 +89,25 @@ PROBE_CALL_ENV = "SMD_SEAT_CALL"
 PROBE_GUARD_ENV = "SMD_SEAT_GUARD_B64"
 
 
-#: The guard, POSIX sh on the seat, as root (``fly ssh``) or as the agent user (seat-probe.sh): the release's
-#: marker (``QUIESCE_MARKER``) with an ``until`` still ahead
-#: refuses the call; otherwise the call runs as this shell's child, so the shell, and its argument, last as long
-#: as the call does. Never ``exec``: the argument is what the release sees.
-def _jobs_run() -> str:
-    """The seat's jobs run dir (``JOBS_RUN``), from the generated seat layout beside this file
-    (operator/contracts/seat-layout.yaml): loaded by its path, so this module still imports nothing of its
-    package when a tool outside the jobs runner loads it by path (bin/lib/seat_bound.py)."""
-    import importlib.util
-    from pathlib import Path
+try:
+    # The seat's jobs run dir, from the generated seat layout (operator/contracts/seat-layout.yaml).
+    from . import seat_layout as _layout
 
-    spec = importlib.util.spec_from_file_location("smd_seat_layout", Path(__file__).with_name("seat_layout.py"))
-    if spec is None or spec.loader is None:  # pragma: no cover - the generated file ships beside this one
-        raise ImportError("the generated seat layout is missing beside seat_bound.py")
-    layout = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(layout)
-    return str(layout.JOBS_RUN)
+    _JOBS_RUN: str | None = _layout.JOBS_RUN
+except ImportError:
+    # Loaded by its path outside its package (bin/lib/seat_bound.py): those tools only bound commands and never
+    # mark a call, so they have no guard (``guard_words`` refuses there).
+    _JOBS_RUN = None
 
 
 #: Where the guard reads the release's marker: the run dir's ``quiesce``, as the seat's lanes do. A seat on an
 #: image before ADR 0103 R2 has no such file: there the guard refuses nothing (the release still waits for every
 #: call in flight).
-QUIESCE_MARKER = _jobs_run() + "/quiesce"
+QUIESCE_MARKER = f"{_JOBS_RUN}/quiesce" if _JOBS_RUN else ""
+#: The guard, POSIX sh on the seat, as root (``fly ssh``) or as the agent user (seat-probe.sh): the release's
+#: marker (``QUIESCE_MARKER``) with an ``until`` still ahead
+#: refuses the call; otherwise the call runs as this shell's child, so the shell, and its argument, last as long
+#: as the call does. Never ``exec``: the argument is what the release sees.
 GUARD = (
     f"m={QUIESCE_MARKER}; "
     'u=$(sed -n \'s/.*"until": *\\([0-9][0-9]*\\).*/\\1/p\' "$m" 2>/dev/null | head -n 1); '
@@ -135,6 +132,8 @@ def call_mark(mark: str | None = None) -> str | None:
 def guard_words(mark: str, wait_s: float) -> list[str]:
     """The words before ``timeout`` for a marked call: the guard and its argument, which names the mark and the
     most the call can run on the seat (its bound and its kill grace), so the release never waits past it."""
+    if not QUIESCE_MARKER:
+        raise RuntimeError("the release guard needs the seat layout (the jobs runner's package)")
     words = timeout_words(wait_s)
     most = int(words[2]) + int(words[1].split("=", 1)[1])
     return ["/bin/sh", "-c", GUARD, f"{CALL_TAG}:{mark}:{most}"]
