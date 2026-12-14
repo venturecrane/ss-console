@@ -16,7 +16,18 @@
       "d033d259eacbdc2d49c52ba0d27d59af1fce92f607d301ffbd08d62007dce8e8",
       "6556d71d83f51c2be98cc3d13322d797959b9053b522dd232d931d315ad7b7e9",
       "f4847488cb58e8eb827c0205a8df90ed6994c591ff88c7683f5174909fc852e5"
-    ]
+    ],
+    "page_text_extent": [
+      [34.5, 762.7],
+      [33.3, 755.7],
+      [33.6, 746.3],
+      [35.2, 749.9],
+      [35.2, 755.7],
+      [35.2, 763.9],
+      [34.1, 755.4],
+      [35.8, 754.9]
+    ],
+    "page_images": [[], [], [], [], [], [], [], []]
   },
   "page_size": [612.0, 792.0],
   "generated_by": "python tools/forms/build_catalog.py",

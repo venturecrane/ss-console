@@ -39,6 +39,7 @@ from .form_fill import (
     set_widget,
     widgets,
 )
+from .form_clean import acroform, get_key
 from .form_spec import FormSpec, Layout, PixelReader, PixelSeen, SpecError
 
 OK = "ok"
@@ -67,10 +68,8 @@ class GateResult:
 
 
 def _has_xfa(doc: Any) -> bool:
-    kind, ref = doc.xref_get_key(doc.pdf_catalog(), "AcroForm")
-    if kind != "xref":
-        return False
-    return doc.xref_get_key(int(ref.split()[0]), "XFA")[0] not in ("null", "")
+    acro = acroform(doc)  # None for none, or a dangling one (read as null)
+    return acro is not None and get_key(doc, acro, "XFA")[0] not in ("null", "")
 
 
 def read_fields(pdf: bytes, lay: Layout) -> FieldRead:

@@ -133,6 +133,27 @@ def printed_text_sha256(data: bytes) -> list[str]:
     return [sha256(ws(t).encode("utf-8")) for t in matter_pdf.page_texts(printed_only(data))]
 
 
+def printed_text_extent(data: bytes) -> list[tuple[float, float]]:
+    """Each page's printed text (widgets removed, every layer on): the top of
+    its first line and the bottom of its last, in points from the top, to one
+    decimal; (0, 0) for a page that prints no text."""
+    out: list[tuple[float, float]] = []
+    with open_pdf(printed_only(data)) as doc:
+        for page in doc:
+            boxes = [b for t, b in matter_pdf.text_lines(page) if t.strip()]
+            out.append(
+                (round(min(b[1] for b in boxes), 1), round(max(b[3] for b in boxes), 1)) if boxes else (0.0, 0.0)
+            )
+    return out
+
+
+def page_images(data: bytes) -> list[list[list[float]]]:
+    """Each page's pictures as its own content draws them (widgets removed, every
+    layer on): each one's rectangle, to one decimal, in drawing order."""
+    with open_pdf(printed_only(data)) as doc:
+        return [[[round(float(v), 1) for v in i["bbox"]] for i in page.get_image_info()] for page in doc]
+
+
 def _page_problems(data: bytes, doc: Any, spec: FormSpec) -> list[str]:
     if doc.page_count != spec.pages:
         return [f"the blank has {doc.page_count} pages, not the form's {spec.pages}"]

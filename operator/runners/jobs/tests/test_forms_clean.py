@@ -14,6 +14,7 @@ none. Text in a hidden layer is refused at derive. Every value is invented."""
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from typing import Any
 
@@ -195,6 +196,22 @@ def _fill(copy: bytes) -> tuple[bytes, Any, Any]:
     return pf.fill(derived.blank, spec, VALUES, BOXES, no_new_id=True), spec, planned
 
 
+def _fill_past_derive(copy: bytes) -> tuple[bytes, Any, Any]:
+    """Fill a copy that derive refuses for its pictures (``D_extra_image``), to
+    test what the fill keeps of pictures on its own: the copy cleared as derive
+    clears it, on the layout derived from the court's own blank (the same field
+    names), so only the pictures differ."""
+    cat = catalog.load()
+    firm_blank._DERIVED.clear()
+    with pytest.raises(firm_blank.FirmBlankError, match="D_extra_image"):
+        firm_blank.derive(copy, cat, check=True)
+    blank = firm_blank.clear(copy)
+    lay = dataclasses.replace(firm_blank.derive(COURT, cat, check=True).layout, sha256=pf.sha256(blank))
+    spec = disc001.spec(cat).with_blank(lay)
+    planned = pf.plan(spec, lay.sha256, VALUES, BOXES)
+    return pf.fill(blank, spec, VALUES, BOXES, no_new_id=True), spec, planned
+
+
 @pytest.fixture(scope="module")
 def loaded() -> bytes:
     return _every_extra(COURT)
@@ -267,7 +284,8 @@ def test_text_in_a_hidden_layer_is_refused_at_derive() -> None:
     """Text in an optional-content layer that is off is still in the file: it
     counts as printed, so a copy carrying it is not the court's printed form."""
     with pymupdf.open(stream=COURT, filetype="pdf") as doc:
-        doc[0].insert_text((50, 790), f"{MARK} hidden", fontsize=6, oc=doc.add_ocg("Old", on=False))
+        # In the page's body: hidden text in a margin is removed like any margin mark (firm_blank.remove_margin_marks).
+        doc[0].insert_text((50, 400), f"{MARK} hidden", fontsize=6, oc=doc.add_ocg("Old", on=False))
         hidden = bytes(doc.tobytes())
     firm_blank._DERIVED.clear()
     with pytest.raises(firm_blank.FirmBlankError, match=r"printed pages are not the court form's \(pages \[1\]\)"):
@@ -329,7 +347,7 @@ def test_a_dictionary_two_pages_share_keeps_what_both_draw() -> None:
     copy = _shared_images(COURT)
     with pymupdf.open(stream=copy, filetype="pdf") as doc:
         assert all(doc[i].get_image_info() for i in (0, 7))  # the falsifier: both pages draw a picture
-    pdf, spec, planned = _fill(copy)
+    pdf, spec, planned = _fill_past_derive(copy)
     assert form_gate.check(pdf, spec, planned).code == form_gate.OK
     with pymupdf.open(stream=pdf, filetype="pdf") as doc:
         assert all(doc[i].get_image_info() for i in (0, 7))
@@ -400,7 +418,7 @@ BLUE, RED = (20, 40, 160), (160, 40, 20)
 def test_a_form_without_resources_drawn_from_two_pages_keeps_each_pages_picture() -> None:
     copy = _one_form_two_pages(COURT)
     assert (_colour(copy, 0), _colour(copy, 7)) == (BLUE, RED)  # the falsifier: each page shows its own
-    pdf, spec, planned = _fill(copy)
+    pdf, spec, planned = _fill_past_derive(copy)
     assert form_gate.check(pdf, spec, planned).code == form_gate.OK
     assert (_colour(pdf, 0), _colour(pdf, 7)) == (BLUE, RED)
     assert form_keep.unresolved_draws(pdf) == [] and form_keep.render_misses(pdf) == []
