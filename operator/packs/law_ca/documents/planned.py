@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.chronology import common
-from packs.law_ca.documents import propounded, sets_decided
+from packs.law_ca.documents import propounded, role_example, sets_decided
 from packs.law_ca.work_order import job as work_order
 from records_contract import matters, order
 from workrunner.api import Ask, Ctx, Done, NeedHelp, Outcome
@@ -76,6 +76,8 @@ class Line:
     party: str
     role: str | None
     source: str | None = None
+    #: Every verified role of the party (records_contract.order_rules ``roles``); its first is ``role``.
+    roles: tuple[str, ...] = ()
 
 
 def _revising(ctx: Ctx) -> bool:
@@ -170,10 +172,10 @@ def lines(made: Any) -> list[Line]:
         p = parties[ln["to_party"]]
         role = p.get("role")
         source = ln.get("source")
-        out.append(
-            Line(int(ln["n"]), str(ln["set_type"]), str(p["name_as_printed"]), role and str(role["value"]),
-                 str(source) if source else None)
-        )  # fmt: skip
+        roles = tuple(str(r["value"]) for r in p.get("roles") or [] if isinstance(r, dict) and r.get("value"))
+        line = Line(int(ln["n"]), str(ln["set_type"]), str(p["name_as_printed"]), role and str(role["value"]),
+                    str(source) if source else None, roles or ((str(role["value"]),) if role else ()))  # fmt: skip
+        out.append(line)
     return out
 
 
@@ -192,7 +194,8 @@ def reply_lines(made: Any) -> list[str]:
 
 
 def _who(line: Line) -> str:
-    return f"{line.party} (the {line.role})" if line.role else line.party
+    """The party as the briefs name it: as printed, then every verified role (role_example ``brief_name``)."""
+    return role_example.brief_name(line.party, line.roles or ((line.role,) if line.role else ()))
 
 
 def word_lines(plan: list[Line]) -> list[Line]:
@@ -232,7 +235,9 @@ def brief(plan: list[Line]) -> str:
         'yourself, and do not stop with "set_unclear" over which party a set goes to. Make one document for '
         "each line below, and no other, each addressed to that line's party as printed:\n"
         f"{rows}\n"
-        'In result.json give each document "line": <its line number>. Name each Word file as the firm names '
+        'In result.json give each document "line": <its line number>, "example": <the file name of the firm\'s '
+        'example it started from>, and, for a party named above with a role, "example_role_quote": <words of that '
+        "example that show its party in that role>. Name each Word file as the firm names "
         "its own sets in the matter's file, with the party's name in it. Write each set from the firm's base and "
         "its example of that kind of set. A later party's set may start from an earlier party's set of the same "
         "kind only where nothing turns on who responds: change the party's name, the definition of YOU and "

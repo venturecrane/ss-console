@@ -338,6 +338,13 @@ def _example_names(ctx: Ctx, spec: Spec | None = None) -> list[str]:
     return [f"chosen for {whose}, their own where they have them and the firm's where not", *names] if whose else names
 
 
+def _example_texts(ctx: Ctx, spec: Spec | None = None) -> dict[str, str]:
+    """Each of the firm's examples by file name, as its paragraphs' text (one per line); {} when none is readable."""
+    folder = _examples_dir(ctx, spec)
+    paths = sorted(folder.glob("*.docx")) if folder and folder.is_dir() else []
+    return {p.name: "\n".join(code_checks.paragraphs(p.read_bytes()) or []) for p in paths}
+
+
 def filed_documents(names: Iterable[str]) -> list[str]:
     """The files a drafted job files as its documents: its Word files, never a note to the attorney under any
     name a job has filed one (companion.is_note), which code makes. The format proof scores the same files
@@ -637,8 +644,10 @@ class Job:
             )
         if self.spec.code_check is not None:
             said = (ctx.inputs()["ask"], self._answers(ctx), *self._decided(ctx).values())
+            # A planned kind also checks each set against the firm's example it says it was made from.
+            examples = {"examples": _example_texts(ctx, self.spec)} if self.spec.planned else {}
             found += self.spec.code_check(
-                *said, _listed(drafted["result"]), drafted["documents"], lambda d: _readable(ctx, d)
+                *said, _listed(drafted["result"]), drafted["documents"], lambda d: _readable(ctx, d), **examples
             )
         return found
 

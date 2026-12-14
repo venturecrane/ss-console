@@ -153,6 +153,9 @@ text = "The firm's answer to the question of which discovery to prepare still di
 [stops.brief_version_unknown]
 text = "The job was planned on instructions from a later release than the one now running. Nothing was run."
 
+[stops.parts_out_of_order]
+text = "After its revisions a set still puts its parts (the declaration for additional discovery, the verification, the proof of service) in another order than the firm's example it was made from, so it was not filed."
+
 [stops.plan_not_followed]
 text = "After its revisions the draft still left a planned party's set unmade, or made a set for no party of the plan, so nothing was filed."
 

@@ -50,6 +50,12 @@ text = "This admission about fault may not ask about the conduct of the tortfeas
 [notes.placeholder_in_paper]
 text = "The set may carry a placeholder where a fact belongs; fill it from the matter's file before it is served."
 
+[notes.role_example_unconfirmed]
+text = "This set may have been made from the firm's general example rather than one for a party in its role; check the requests that turn on the party's role."
+
+[notes.parts_out_of_order]
+text = "The set's parts may not follow the order of the firm's example; check where the declaration, the verification and the proof of service sit."
+
 [notes.request_left_out]
 text = "A request was left out because the matter's file does not hold what it needs; add it by hand if it is wanted."
 
