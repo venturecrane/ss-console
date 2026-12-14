@@ -165,12 +165,15 @@ class SeatLease:
         # deploy, restart or exec leaves the seat possibly still changing at Fly,
         # so the row is kept until that bound, naming why, instead of deleted. A short
         # settle (an exec's) is waited out first, so the row is then deleted as usual.
-        signals.wait_out_cut()
-        cut = signals.take_cut()
-        if cut is None:
-            self.store.release_lease(self.holder, self.name)
-        else:
-            self.keep_for(*cut)
+        # In a finally: a Terminated during that wait must still delete or keep the row.
+        try:
+            signals.wait_out_cut()
+        finally:
+            cut = signals.take_cut()
+            if cut is None:
+                self.store.release_lease(self.holder, self.name)
+            else:
+                self.keep_for(*cut)
 
     def keep_for(self, why: str, seconds: float) -> None:
         """Keep the row for ``seconds`` at most, as ``<release>:<why>`` (cancelled-/timed-out-mid-<step>)."""

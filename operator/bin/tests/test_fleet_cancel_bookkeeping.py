@@ -395,3 +395,44 @@ def test_an_exec_holds_its_fly_timeout_plus_transit_from_its_death(later: Any) -
         reason, left = out[how]
         assert reason == f"{how}-mid-exec" and EXEC_BOUND - 1 < left <= EXEC_BOUND
     assert out["past"] is None
+
+
+def _cut_exec_lease(rec: Recorder) -> tuple[SeatLease, Any]:
+    """A seat lease taken on the real D1, with an exec on its seat just cut short (100 s to settle)."""
+    store = FleetStore(D1(CommandRunner(), "."))
+    lease = SeatLease(store, HOLDER, "seat-a", RID)
+    lease.__enter__()
+    try:
+        with signals.changing("exec", EXEC_BOUND):
+            raise CommandTimeout("120s")
+    except CommandTimeout:
+        pass
+    return lease, store
+
+
+def test_after_a_cancel_the_lease_never_waits_and_keeps_the_row_for_the_seconds_left(
+    rec: Recorder, settle_clock: SettleClock
+) -> None:
+    """A cancel 7 s before the seat settles: no wait (it would stack past the runner's kill); the row is kept 7 s."""
+    lease, _ = _cut_exec_lease(rec)
+    settle_clock.advance(EXEC_BOUND - 7)
+    signals.CANCELLED.set()
+    lease.__exit__(None, None, None)
+    assert settle_clock.waits == []
+    assert _shortened(rec, "seat-a", f"{RID}:timed-out-mid-exec", 7)
+    assert not _deleted(rec, "seat-a")
+
+
+def test_a_terminated_during_the_settle_wait_still_keeps_the_row(
+    rec: Recorder, settle_clock: SettleClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The runner's signal landing inside an uncancelled wait: the row is still kept (or deleted), never left as was."""
+
+    def terminated(seconds: float, interruptible: bool) -> bool:
+        raise signals.Terminated(143)
+
+    monkeypatch.setattr(signals, "_pause_for", terminated)
+    lease, _ = _cut_exec_lease(rec)
+    with pytest.raises(signals.Terminated):
+        lease.__exit__(None, None, None)
+    assert _shortened(rec, "seat-a", f"{RID}:timed-out-mid-exec", int(EXEC_BOUND))

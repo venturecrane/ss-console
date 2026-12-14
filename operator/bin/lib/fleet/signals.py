@@ -196,21 +196,19 @@ def wait_out_cut() -> bool:
     The rule releases a hold once the seat is settled, so a short remaining
     settle (an exec's) is waited out and the caller then clears and frees as
     usual; skipping it would leave the marker to its own expiry. A long one (a
-    deploy's or restart's) returns False at once. Once the run is cancelled, it
-    waits only if the rest fits inside UNWIND_TIMEOUT_S, and a cancel arriving
-    during the wait stops it: the caller leaves the hold to its own bounds.
+    deploy's or restart's) returns False at once. Once the run is cancelled it
+    never waits, and a cancel arriving during the wait stops it: the caller
+    keeps the row for the seconds left, which expire on their own. Waiting
+    there would stack with the clear and the delete past the runner's kill
+    (~10 s), and a row the kill cut off sits for its 2 h TTL.
     """
     cut = peek_cut()
     if cut is None:
         return True
     left = cut[1]
-    if left > SETTLE_WAIT_MAX_S:
+    if left > SETTLE_WAIT_MAX_S or CANCELLED.is_set():
         return False
-    if CANCELLED.is_set():
-        if left > UNWIND_TIMEOUT_S:
-            return False
-        _pause_for(left + 0.05, interruptible=False)
-    elif _pause_for(left + 0.05, interruptible=True):
+    if _pause_for(left + 0.05, interruptible=True):
         return False  # a cancel arrived while waiting: the hold stands to its own bounds
     return peek_cut() is None
 
