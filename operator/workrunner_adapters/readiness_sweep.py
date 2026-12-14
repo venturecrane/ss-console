@@ -106,9 +106,18 @@ def seat_read(line: dict[str, Any]) -> str:
     return f"{refusals[-1]['op']} {refusals[-1]['error']}" if refusals else ""
 
 
-NOT_REPLAYABLE = ("envelope_", "missing_input:", "no_runner_entry:", "revise_base_changed_since_submit")
+NOT_REPLAYABLE = (
+    "relay_route_mismatch",
+    "saved_answer_stale:",
+    "envelope_",
+    "missing_input:",
+    "no_runner_entry:",
+    "revise_base_changed_since_submit",
+)
 #: A replay that reached filing with any step answered by fallback: its own state, never ``reached_filing``.
 WITH_FALLBACKS = "reached_filing_with_fallbacks"
+#: A replay that reached filing with any model call answered from a request asked another way (served_changed).
+WITH_STALE = "reached_filing_with_stale_answers"
 
 
 # -- one replay's outcome -----------------------------------------------------------------------------
@@ -133,19 +142,49 @@ def outcome(line: dict[str, Any], home: Path) -> dict[str, Any]:
     return judged(_outcome(line, home), line, home)
 
 
+#: The one way a replay's call counts as tested: served unchanged from the old run's saved answer.
+EXACT = "served_exact"
+
+
+def not_exact(line: dict[str, Any]) -> dict[str, int]:
+    """Every call of a replay NOT served unchanged from a saved answer, by how it was served (stub_worker
+    ``Answers.counts``: ``stubbed``, ``fallback``, ``served_changed``, ``saved_answer_stale:<step>``,
+    ``no_saved_answer``, and any kind a later change adds): empty only when every call was ``served_exact``."""
+    return {k: int(v) for k, v in (line.get("served") or {}).items() if k != EXACT and int(v or 0)}
+
+
+def _unclean_state(unclean: dict[str, int]) -> str:
+    """The state a replay that reached its end with calls not served unchanged reads, worst first."""
+    if unclean.get("fallback"):
+        return "with_fallbacks"
+    if unclean.get("served_changed"):
+        return "with_stale_answers"
+    return "with_unsaved_answers"
+
+
 def _outcome(line: dict[str, Any], home: Path) -> dict[str, Any]:
     if "crash" in line:
         return {"outcome": "crashed", **line["crash"]}
+    served = line.get("served") or {}
+    stale = sorted(k for k in served if k.startswith("saved_answer_stale:"))
+    if stale:  # a work run asked another way today: the replay's input failure, never the job's (stub_worker STALE)
+        return {"outcome": "not_replayable", "code": stale[0]}
+    unclean = not_exact(line)
     if line.get("saved_cursor") is True and line.get("no_saved_answer_by_stage"):
         # A saved run that was not over has answers only to its cursor: today's code reaching that step again and
-        # running out of answers there is its pass. One that stops on its own declared stop is counted stopped.
-        return {"outcome": "reached_saved_cursor", "code": str(line.get("old_state") or "")}
+        # running out of answers there is its pass, only when every call before it was served unchanged. One that
+        # stops on its own declared stop is counted stopped.
+        cursor = {k: v for k, v in unclean.items() if k != "no_saved_answer"}  # the cursor's own stop
+        name = "reached_saved_cursor" if not cursor else f"reached_saved_cursor_{_unclean_state(cursor)}"
+        return {"outcome": name, "code": str(line.get("old_state") or "")}
     ending = str(line.get("ending") or "")
     code = ending if CODE.match(ending) else "unparsed_ending"
     if ending.startswith("delivered") or ending == "finished":
-        # A replay any step of which was answered by fallback is never a quality pass (readiness_fallback.py).
-        used = int((line.get("fallback_steps") or {}).get("n") or 0)
-        return {"outcome": WITH_FALLBACKS if used else "reached_filing"}
+        # reached_filing ONLY when every model and work call was served unchanged from a saved answer
+        # (``not_exact`` empty); anything else, a fallback, a changed request, a made-up reply, is its own state.
+        if unclean or int((line.get("fallback_steps") or {}).get("n") or 0):
+            return {"outcome": f"reached_filing_{_unclean_state(unclean or {'fallback': 1})}"}
+        return {"outcome": "reached_filing"}
     if line.get("no_saved_answer_by_stage"):
         return {"outcome": "stopped", "code": "replay_no_saved_answer"}
     crashes = step_crashes(home)
@@ -200,11 +239,13 @@ def replay_one(s: Saved, where: Path, seat: Any, timeout_s: float, lane_data: Pa
 
 
 def rebuilt_lanes() -> set[str]:
-    """The lanes whose envelope a replay rebuilds from the seat's record (readiness_rebuild ``lanes``); a seat
-    ledger row of any other lane needs its saved request words, which only a workspace home holds."""
+    """The lanes whose envelope a replay rebuilds from the seat's record by the lane's own builder
+    (readiness_rebuild ``lanes``), the request's words read from the seat's request index (or the lane's own copy).
+    A ledger row of any other lane needs what neither source holds (a chronology's clients, a litigation list's
+    scope, a negotiation slot's inputs): ``envelope_not_rebuilt:<lane>``."""
     from workrunner_adapters.readiness_rebuild import lanes
 
-    return {name for name, lane in lanes().items() if lane.words_on_seat}
+    return set(lanes())
 
 
 def sweep_kind(
@@ -307,10 +348,13 @@ def _bounded_by_wall(one: Any, s: Saved, where: Path, seat: Any, timeout_s: floa
 
 
 def _worst(counts: dict[str, int]) -> str:
-    for bad in ("crashed", "stopped", "not_replayable", "reached_fallback_wall", WITH_FALLBACKS):
+    for bad in ("crashed", "stopped", "not_replayable", "reached_fallback_wall", WITH_FALLBACKS, WITH_STALE):
         if counts.get(bad):
             return bad
-    return "reached_filing"
+    # Any other state that is not a clean pass (reached_filing_with_unsaved_answers, a cursor reached on calls
+    # not served unchanged): never reached_filing.
+    others = sorted(k for k, n in counts.items() if n and k.startswith(("reached_filing_", "reached_saved_cursor_")))
+    return others[0] if others else "reached_filing"
 
 
 def verdict(load: dict[str, Any], by_source: dict[str, dict[str, int]], seat_read: bool, found: int = 0) -> str:

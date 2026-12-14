@@ -178,9 +178,13 @@ def test_a_rehearsal_whose_folders_were_cleaned_is_laid_out_again_through_its_se
         {"job": RELAID},
     ]  # found by its request, then its envelope rebuilt from that record
     assert line["relaid"] == "through_seat_record" and line["envelope"] == "from_record"
-    assert line["ending"] == "delivered", line  # laid out again by the sitting's own pulls, on its saved answers
-    assert line["served"].get("no_saved_answer", 0) == 0
-    assert readiness_sweep.outcome(line, tmp_path / "replay") == {"outcome": "reached_filing"}
+    # Laid out again by the sitting's own pulls, its draft is asked with TODAY's reads (the seat's lay-out, not
+    # the rehearsal's folders): the rehearsal's saved run answered another request, so it is never served
+    # (it once was, as served_changed, and paired old files with today's to-do list). The replay's input
+    # failure, never the job's.
+    assert line["served"] == {"saved_answer_stale:draft": line["served"]["saved_answer_stale:draft"]}
+    assert readiness_sweep.outcome(line, tmp_path / "replay") == {"outcome": "not_replayable",
+                                                                  "code": "saved_answer_stale:draft"}  # fmt: skip
 
 
 def test_a_revision_with_no_envelope_left_is_named_never_run_as_a_fresh_draft(tmp_path: Path) -> None:

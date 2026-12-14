@@ -27,7 +27,7 @@ from workrunner_adapters.readiness_finder import SOURCES, Saved
 #: A replay ending that says its inputs could not be laid out: the job itself was never run.
 INPUT_CODES = ("envelope_", "snapshot_", "missing_input:", "no_runner_entry:", "kind_not_built:",
                "inputs_not_pulled", "replay_timeout:before_runner", "continue:envelope",
-               "revise_base_changed_since_submit")  # fmt: skip
+               "revise_base_changed_since_submit", "saved_answer_stale:", "relay_route_mismatch")  # fmt: skip
 
 
 def replayable(s: Saved) -> bool:
@@ -101,7 +101,12 @@ def coverage(s: Saved, registry: Any) -> tuple[int, int]:
         try:
             conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
             try:
-                stepped |= {str(r[0]) for r in conn.execute(ANSWERED_STEPS, (row.id,))}
+                # Only answers that would be served unchanged count: a step's saved answer from an earlier
+                # declaration of the kind (its steps' briefs, reads or models may differ) covers nothing, as a
+                # replay refuses a changed work run and never passes on a changed model call (stub_worker).
+                version = conn.execute("SELECT kind_version FROM jobs WHERE id = ?", (row.id,)).fetchone()
+                if version is not None and int(version[0]) == int(decl.version):
+                    stepped |= {str(r[0]) for r in conn.execute(ANSWERED_STEPS, (row.id,))}
                 answered |= {str(r[0]) for r in conn.execute(ANSWERED_QUESTIONS, (row.id,))}
             finally:
                 conn.close()
@@ -144,7 +149,15 @@ def _runner_gap(s: Saved, seat: Any) -> str:
         return entry.missing
     if s.db is not None and entries.laid_out_root(s.db, entry.marker) is not None:  # a row is only ever read from a db
         return ""
-    return "" if seat is not None and relay_record(row, seat) is not None else entry.missing
+    if seat is not None and relay_record(row, seat) is not None:
+        from workrunner_adapters.readiness_replay import ROUTE_MISMATCH, laid_by_folder
+
+        return ROUTE_MISMATCH if s.db is not None and laid_by_folder(s.db, row.id) else ""
+    from workrunner_adapters import seat_job
+    from workrunner_adapters.readiness_chron import matter_id_of
+
+    # A chronology's records are laid out again by its own code from its matter's id (readiness_chron.py).
+    return "" if row.kind == seat_job.CHRONOLOGY and matter_id_of(row, seat) else entry.missing
 
 
 def rebuildable(s: Saved, seat: Any) -> str:

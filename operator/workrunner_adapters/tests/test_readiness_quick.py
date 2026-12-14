@@ -194,3 +194,27 @@ def test_a_rehearsal_only_kind_reads_its_own_verdict_and_a_firm_replay_beside_it
     assert sweep.verdict(loaded, only, True, 3) == "rehearsal_only:reached_filing"
     both = {**only, "seat_ledger": {"replayed": 1, "stopped": 1}}
     assert sweep.verdict(loaded, both, True, 3) == "stopped"  # the firm's replay decides
+
+
+class LitigationLedgerSeat(LedgerOnlySeat):
+    """A seat whose ledgers hold only litigation lists: rows no builder rebuilds."""
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "ledger_jobs":
+            return {"ok": True, "jobs": [{"tag": "litigation_jobs", "job": "01JLITIGATIONLITIGATIONLIT", "state": "delivered",
+                                          "document_class": "", "revise": False}]}  # fmt: skip
+        return super().__call__(op, args)
+
+
+def test_a_kind_with_no_candidate_says_why_never_a_bare_untested(tmp_path: Path) -> None:
+    report = quick.run_quick(_where(tmp_path), LitigationLedgerSeat(()), tmp_path / "out",
+                             kinds=["litigation_status", "depo_outline"], timeout_s=60.0)  # fmt: skip
+    for kind, entry in report["kinds"].items():
+        sel = entry.get("selection") or {}
+        if entry.get("requests_found"):
+            assert sel["why"] == "rows_not_rebuildable", (kind, sel)
+            assert sel["skipped"] == {"envelope_not_rebuilt:litigation": 1}
+    lit = report["kinds"]["litigation_status"]
+    assert lit["requests_found"] == {"seat_ledger": 1} and lit["selection"]["why"] == "rows_not_rebuildable"
+    depo = report["kinds"]["depo_outline"]
+    assert depo["verdict"] == "never_requested" and depo["selection"]["why"] == "no_requests_found"

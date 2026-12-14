@@ -27,7 +27,10 @@ nothing for them and each step then asks them directly, so a $0 rehearsal shows 
 counted ``window_elapsed_by_stage``.
 
 ``strict`` (the readiness sweep's replay) refuses a call with no saved answer instead (``Unreplayable``,
-chron_replay.py): the step fails and no reply is made up.
+chron_replay.py): the step fails and no reply is made up. It also refuses a WORK RUN whose saved answer was to a
+request asked another way today (its reads, model or brief): ``saved_answer_stale:<step>``, an input failure of
+the replay, never the job's. A changed model call is still served, counted ``served_changed``, and a replay
+with any reads ``reached_filing_with_stale_answers``, never a pass.
 
 ``fallback`` (the readiness sweep's replay, ``--fallback-answers``, stub only): a call with no saved answer is
 given the port's generic well-formed reply instead (a session that left no file, a model reply with no text:
@@ -156,6 +159,12 @@ class Answers:
         key, prefix = _parts(idem_key)
         found = self.runs(key, work=work)
         exact = [r for r in found if r[2].startswith(prefix)]
+        if found and not exact and work and self.strict:
+            # A work run asked another way today (its reads, model or brief): the old run's files answer another
+            # to-do list (a demand's 16 old files against today's 16 ids, 4 matching, 2026-12-13). Never served.
+            step = idem_key.split(":")[2] if len(idem_key.split(":")) > 4 else "?"
+            self.counts[f"{STALE}:{step}"] += 1
+            raise Unreplayable(f"{STALE}:{step}")
         if exact or found:
             self.counts["served_exact" if exact else "served_changed"] += 1
             state, job_id, _hash, wire = (exact or found)[0]
@@ -191,6 +200,10 @@ class Answers:
         out = {"answers_held": len(self.dbs), **dict(self.counts), "unanswered_by_stage": dict(self.missing)}
         out |= {"fallback_by_stage": dict(self.fallbacks)} if self.fallback else {}
         return out | ({"window_elapsed_by_stage": dict(self.elapsed)} if self.window_out is not None else {})
+
+
+#: A replay's work run whose saved answer was to a request asked another way: refused (``Answers.pick``).
+STALE = "saved_answer_stale"
 
 
 class StubWorker:
