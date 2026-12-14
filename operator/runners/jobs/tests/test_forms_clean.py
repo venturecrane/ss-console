@@ -197,13 +197,14 @@ def _fill(copy: bytes) -> tuple[bytes, Any, Any]:
 
 
 def _fill_past_derive(copy: bytes) -> tuple[bytes, Any, Any]:
-    """Fill a copy that derive refuses for its pictures (``D_extra_image``), to
+    """Fill a copy that derive refuses for its pictures (``D_extra_image``, or
+    ``D_button_region`` where one sits in a court button's place), to
     test what the fill keeps of pictures on its own: the copy cleared as derive
     clears it, on the layout derived from the court's own blank (the same field
     names), so only the pictures differ."""
     cat = catalog.load()
     firm_blank._DERIVED.clear()
-    with pytest.raises(firm_blank.FirmBlankError, match="D_extra_image"):
+    with pytest.raises(firm_blank.FirmBlankError, match="D_extra_image|D_button_region"):
         firm_blank.derive(copy, cat, check=True)
     blank = firm_blank.clear(copy)
     lay = dataclasses.replace(firm_blank.derive(COURT, cat, check=True).layout, sha256=pf.sha256(blank))
