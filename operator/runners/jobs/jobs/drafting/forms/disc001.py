@@ -38,19 +38,16 @@ def rules(cat: Catalogue, values: Mapping[str, str], boxes: tuple[str, ...]) -> 
     return out
 
 
-def read_pixels(cat: Catalogue, pdf: bytes, baseline: bytes | None = None) -> PixelSeen:
-    """The boxes a filled DISC-001's rendered pages show checked: the ink a mark
-    adds inside each box over the same box on ``baseline`` (the blank the copy
-    derives to; else none, the court's own blank prints nothing inside a box),
-    at ``checkbox.ADDED_MIN``. A faint mark (Acrobat's own /True check) reads
-    checked; a firm's heavier frame, on its blank too, does not."""
-    base = checkbox.form_pages(baseline) if baseline is not None else None
-    pr = checkbox.pixel_read(checkbox.form_pages(pdf), checkbox.geometry(cat), cat, baseline=base)
-    return PixelSeen(pr.checked(checkbox.ADDED_MIN), tuple(pr.unreadable_pages))
+def read_pixels(cat: Catalogue, pdf: bytes) -> PixelSeen:
+    """The boxes a DISC-001's rendered pages show marked: any ink inside a box
+    (its outline excluded) at ``checkbox.MARK_MIN``, so a faint mark (Acrobat's
+    own /True check) reads checked. The court's empty box reads no ink, and a
+    blank with ink in a box is refused at derive (``firm_blank.marked_boxes``)."""
+    pr = checkbox.pixel_read(checkbox.form_pages(pdf), checkbox.geometry(cat), cat)
+    return PixelSeen(pr.checked(checkbox.MARK_MIN), tuple(pr.unreadable_pages))
 
 
-def spec(cat: Catalogue | None = None, baseline: bytes | None = None) -> FormSpec:
-    """The form's spec; ``baseline``: the blank its pixel read measures marks over (``read_pixels``)."""
+def spec(cat: Catalogue | None = None) -> FormSpec:
     cat = cat or load()
     return FormSpec(
         form=f"{cat.form} [{cat.revision}]",
@@ -61,5 +58,5 @@ def spec(cat: Catalogue | None = None, baseline: bytes | None = None) -> FormSpe
         never_typed=NEVER_TYPED,
         multiline=MULTILINE,
         rules=lambda values, boxes: rules(cat, values, boxes),
-        read_pixels=lambda pdf: read_pixels(cat, pdf, baseline),
+        read_pixels=lambda pdf: read_pixels(cat, pdf),
     )

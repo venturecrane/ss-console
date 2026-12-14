@@ -36,14 +36,17 @@ SCALES = (0.985, 0.99, 0.995, 1.0, 1.005, 1.01, 1.015)
 ASPECT_TOLERANCE = 0.02
 INSET_PT = 1.5  # the inside of a box excludes its outline by this much
 FILLED_MIN = 0.05  # share of ink inside a box that reads as checked (a served paper, no baseline)
-#: Share of ink a mark ADDS inside a box over the same box on its baseline page
-#: (``pixel_read(baseline=...)``: the blank the copy derives to, so a firm's own
-#: frame or shading there is not a mark). Measured 2026-12-14 on all 90 boxes of
-#: both revisions at 150 dpi: an empty box adds 0.0 on every box; the court's
-#: own check adds 0.084 at the least; a small, thin ZapfDingbats check (3 pt,
-#: fainter than Acrobat's /True mark on the firm's copies) adds 0.0128 at the
-#: least. Set under half the faintest mark measured, far above an empty box.
-ADDED_MIN = 0.006
+#: Share of ink inside a box (its outline excluded, ``INSET_PT``) that reads as a
+#: mark on a DISC-001 the Operator stocks or fills. Measured 2026-12-14 on all 90
+#: boxes of both revisions at 150 dpi: an empty box reads 0.0 on every box (its
+#: printed outline sits outside the region); the court's own check at least
+#: 0.084; a small, thin ZapfDingbats check (3 pt, fainter than Acrobat's /True
+#: mark on the firm's copies) at least 0.0128. Set under half the faintest mark
+#: measured, far above an empty box. No baseline is subtracted: a mark drawn in
+#: a firm copy's page would be subtracted with its blank and read as empty, so a
+#: blank whose box shows any ink is refused at derive instead
+#: (``firm_blank.marked_boxes``).
+MARK_MIN = 0.006
 _PAGE_OF = re.compile(r"Page\s+(\d+)\s+of\s+(\d+)")
 
 
@@ -160,17 +163,10 @@ def _inside(ink: np.ndarray, rect: tuple[float, float, float, float], t: tuple[f
 
 
 def pixel_read(
-    page_images: Mapping[int, Any],
-    geo: Mapping[str, Box] | None = None,
-    cat: Catalogue | None = None,
-    baseline: Mapping[int, Any] | None = None,
+    page_images: Mapping[int, Any], geo: Mapping[str, Box] | None = None, cat: Catalogue | None = None
 ) -> PixelRead:
     """The ink share inside every box, per registered page. ``page_images``
-    maps a 0-based form page to its rendered image. With ``baseline`` (the same
-    pages of the blank the copy is or derives to), each box's share is the ink
-    ADDED over that box on its baseline page, never below 0: a firm's heavier
-    frame or shading in a box is the blank's, not a mark; a page whose baseline
-    does not register is unreadable."""
+    maps a 0-based form page to its rendered image."""
     cat = cat or load()
     geo = geo or geometry(cat)
     by_page: dict[int, dict[str, Box]] = {}
@@ -190,19 +186,7 @@ def pixel_read(
             continue
         offsets[page] = t
         ink = img < DARK
-        shares = {k: _inside(ink, b.rect, t) for k, b in boxes.items()}
-        if baseline is not None:
-            if page not in baseline:
-                bad.append(page)
-                continue
-            base_img = gray(baseline[page])
-            bt = register(base_img, list(boxes.values()), cat.page_size)
-            if bt is None:
-                bad.append(page)
-                continue
-            base_ink = base_img < DARK
-            shares = {k: max(0.0, v - _inside(base_ink, boxes[k].rect, bt)) for k, v in shares.items()}
-        ratios.update(shares)
+        ratios.update({k: _inside(ink, b.rect, t) for k, b in boxes.items()})
     return PixelRead(ratios, tuple(bad), offsets)
 
 

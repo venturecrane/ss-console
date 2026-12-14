@@ -14,6 +14,7 @@ received, so the appearance state is the box."""
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import pymupdf
@@ -112,7 +113,7 @@ def test_our_own_fill_sets_the_appearance_and_reads_back_checked() -> None:
     assert _reads(pdf, cat) == (frozenset(boxes), frozenset(boxes))
 
 
-# -- the pixel read measures the ink a mark adds over the blank -------------------------
+# -- the pixel read: any ink inside a box, at a threshold a faint mark clears ---------------
 
 
 def _faint_true(data: bytes, cat: catalog.Catalogue, keys: tuple[str, ...], size: float = 3.0) -> bytes:
@@ -139,43 +140,70 @@ def _faint_true(data: bytes, cat: catalog.Catalogue, keys: tuple[str, ...], size
         return bytes(doc.tobytes())
 
 
-def _heavy_frame(data: bytes, cat: catalog.Catalogue, key: str) -> bytes:
-    """A firm's heavier frame drawn in the page around one empty box: ink inside the read region."""
-    box = checkbox.geometry(cat)[key]
+def _edit_page(data: bytes, page_no: int, fn: Any) -> bytes:
     with pymupdf.open(stream=data, filetype="pdf") as doc:
-        doc[box.page].draw_rect(pymupdf.Rect(box.rect) + (1, 1, -1, -1), color=(0, 0, 0), width=2.5)
+        fn(doc[page_no])
         return bytes(doc.tobytes())
 
 
+def _derive(copy: bytes, cat: catalog.Catalogue) -> firm_blank.Derived:
+    firm_blank._DERIVED.clear()
+    return firm_blank.derive(copy, cat, check=True)
+
+
 @pytest.mark.parametrize("rev,src", REVISIONS, ids=["2024", "2008"])
-def test_every_box_on_reads_checked_over_its_own_blank(rev: str, src: Any) -> None:
+def test_every_box_reads_no_ink_empty_and_a_mark_on(rev: str, src: Any) -> None:
     cat = _cat(rev)
     data = src.read_bytes()
+    ratios = checkbox.pixel_read(checkbox.form_pages(data), checkbox.geometry(cat), cat).ratios
+    assert len(ratios) == len(cat.box_keys) and max(ratios.values()) == 0.0  # the court's empty box: no ink inside
     on = _set(data, cat, {k: ("ON", "ON") for k in cat.box_keys})
-    assert disc001.read_pixels(cat, on, baseline=data).on == frozenset(cat.box_keys)
-    assert disc001.read_pixels(cat, data, baseline=data).on == frozenset()
+    assert disc001.read_pixels(cat, on).on == frozenset(cat.box_keys)
+    assert firm_blank.marked_boxes(firm_blank.clear(data), cat) == []
 
 
-def test_a_faint_acrobat_check_reads_checked_both_ways() -> None:
+def test_a_faint_acrobat_check_reads_checked_both_ways_and_its_copy_derives() -> None:
     cat = _cat(catalog.CURRENT)
-    data = BUILD.SOURCE.read_bytes()
-    copy = _faint_true(data, cat, ("2.5", "12.1"))
+    copy = _faint_true(BUILD.SOURCE.read_bytes(), cat, ("2.5", "12.1"))
     ratios = checkbox.pixel_read(checkbox.form_pages(copy), checkbox.geometry(cat), cat).ratios
-    assert checkbox.ADDED_MIN < min(ratios["2.5"], ratios["12.1"]) < checkbox.FILLED_MIN  # the falsifier: faint
-    firm_blank._DERIVED.clear()
-    blank = firm_blank.derive(copy, cat).blank
+    assert checkbox.MARK_MIN < min(ratios["2.5"], ratios["12.1"]) < checkbox.FILLED_MIN  # the falsifier: faint
     assert read_fields(copy, cat.blanks[cat.sha256]).on == frozenset({"2.5", "12.1"})
-    assert disc001.read_pixels(cat, copy, baseline=blank).on == frozenset({"2.5", "12.1"})
+    assert disc001.read_pixels(cat, copy).on == frozenset({"2.5", "12.1"})
+    derived = _derive(copy, cat)  # the field's mark is cleared with its value: the blank shows none
+    assert firm_blank.marked_boxes(derived.blank, cat) == []
 
 
-def test_an_empty_box_with_a_heavy_frame_reads_empty_over_its_blank() -> None:
+def test_a_heavier_frame_on_the_outline_reads_empty_and_derives() -> None:
+    """A firm's frame drawn heavier on the box's printed outline: its ink stays outside the read region."""
     cat = _cat(catalog.CURRENT)
-    copy = _heavy_frame(BUILD.SOURCE.read_bytes(), cat, "2.5")
-    assert "2.5" in disc001.read_pixels(cat, copy).on  # the falsifier: with no baseline the frame reads as a mark
-    firm_blank._DERIVED.clear()
-    blank = firm_blank.derive(copy, cat).blank
-    assert disc001.read_pixels(cat, copy, baseline=blank).on == frozenset()
-    assert read_fields(copy, cat.blanks[cat.sha256]).on == frozenset()
+    box = checkbox.geometry(cat)["2.5"]
+    copy = _edit_page(
+        BUILD.SOURCE.read_bytes(),
+        box.page,
+        lambda page: page.draw_rect(pymupdf.Rect(box.rect), color=(0, 0, 0), width=2.0),
+    )
+    assert disc001.read_pixels(cat, copy).on == frozenset()
+    assert firm_blank.marked_boxes(_derive(copy, cat).blank, cat) == []
+
+
+@pytest.mark.parametrize("key", ["2.1", "4(a)(1)", "50.6"])
+def test_a_mark_drawn_in_a_box_on_the_page_is_refused_at_derive(key: str) -> None:
+    """A pen or Fill & Sign X drawn in the page (no field behind it): no clearing removes it, so the copy is refused."""
+    cat = _cat(catalog.CURRENT)
+    box = checkbox.geometry(cat)[key]
+
+    def x(page: pymupdf.Page) -> None:
+        r = pymupdf.Rect(box.widget)
+        shape = page.new_shape()
+        shape.draw_line(r.tl + (1.5, 1.5), r.br - (1.5, 1.5))
+        shape.draw_line(r.tr + (-1.5, 1.5), r.bl + (1.5, -1.5))
+        shape.finish(color=(0, 0, 0), width=1.0)
+        shape.commit()
+
+    copy = _edit_page(BUILD.SOURCE.read_bytes(), box.page, x)
+    assert read_fields(copy, cat.blanks[cat.sha256]).on == frozenset()  # the falsifier: no field says it
+    with pytest.raises(firm_blank.FirmBlankError, match=rf"D_box_marked:\['{re.escape(key)}'\]"):
+        _derive(copy, cat)
 
 
 # -- the attorney a NAME field prints ----------------------------------------------------

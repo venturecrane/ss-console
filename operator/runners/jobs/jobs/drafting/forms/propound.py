@@ -134,7 +134,7 @@ def fill_one(line: PlanLine, stocked: Sequence[Stocked], matter: MatterInputs) -
         return Hold(caption.MISSING_ATTORNEY, roles=("attorney_name",))
     try:
         derived = firm_blank.derive(source.pdf, cur)
-        spec = disc001.spec(cur, baseline=derived.blank).with_blank(derived.layout)
+        spec = disc001.spec(cur).with_blank(derived.layout)
         planned = form_fill.plan(spec, derived.layout.sha256, values, boxes.boxes)
         pdf = form_fill.fill(derived.blank, spec, values, boxes.boxes, no_new_id=True)
     except (firm_blank.FirmBlankError, form_fill.FillError):

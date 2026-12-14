@@ -90,7 +90,7 @@ def check(copy: bytes, attorney_name: str) -> dict[str, Any]:
     except firm_blank.FirmBlankError:
         return _refused("form_not_fillable")
     fields = read_fields(copy, derived.layout)
-    seen = disc001.read_pixels(cat, copy, baseline=derived.blank)
+    seen = disc001.read_pixels(cat, copy)
     if seen.unreadable:
         return _refused("form_pages_unread", pages=len(seen.unreadable))
     if fields.on != seen.on:
