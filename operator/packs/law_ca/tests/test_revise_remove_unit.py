@@ -258,8 +258,8 @@ def test_the_proof_fails_a_write_that_shifts_lines_into_their_neighbours(monkeyp
     from packs.law_ca.documents.revise import apply as apply_mod
     from packs.law_ca.documents.revise import flow, prove
 
-    def shifting(xml: str, found: list[Any], text: str) -> str:
-        lines = text.split("\n") if text.strip() else []
+    def shifting(xml: str, found: list[Any], plan: Any) -> str:
+        lines = [words for _kind, _i, words in plan]  # every written line, poured in from the top
         out = []
         for n, piece in enumerate(found):
             p_xml = xml[piece.span.start : piece.span.end]
@@ -274,3 +274,98 @@ def test_the_proof_fails_a_write_that_shifts_lines_into_their_neighbours(monkeyp
         change = apply_mod.Change("section:2", "whole", "shorten", "\n".join(after))
         with pytest.raises(prove.Unproven, match="own properties"):
             flow.write_proven(doc, [change], [])
+
+
+# ---- which paragraph is which comes from structure, never from how alike two lines read ----------------------
+
+X4, X5 = "See Ex. 4.", "See Ex. 5."
+
+
+def _two_cites() -> bytes:
+    p, r = rs.para, rs.run
+    return _quoted_facts(p(r(F1)), p(r(X4)), p(r(X5), p_pr=QUOTE_PPR), p(r(F4)))
+
+
+def test_a_removed_cite_and_an_edited_cite_beside_it_are_each_their_own_paragraph(tmp_path: Path) -> None:
+    """The reviewer's case: "See Ex. 4." taken out, "See Ex. 5." (a block quote) changed to "See Ex. 6.". The
+    edited line reads as close to the removed one as to its own; code knows which is which because "See Ex. 4."
+    is located whole and "See Ex. 5." only in part, so only the first may go."""
+    ask = "Take out the See Ex. 4 line and change Ex. 5 to Ex. 6."
+    q1, q2 = "Take out the See Ex. 4 line and", "change Ex. 5 to Ex. 6"
+    loc = _located(
+        {"quote": q1, "places": [{"file": "Brief.docx", "target": "section:2", "words": X4}]},
+        {"quote": q2, "places": [{"file": "Brief.docx", "target": "section:2", "words": "5"}]},
+    )
+    change = _change(q1, "section:2", "whole", "replace", "\n".join([F1, "See Ex. 6.", F4]), file="Brief.docx")
+    before = _two_cites()
+    ctx = Ctx(
+        tmp_path, ask, {"locate": loc, "propose": {"changes": [change]}, "check": _all_met}, {"Brief.docx": before}
+    )
+    got = _through(ctx, MEMO_SPEC, "mediation_brief")
+    assert isinstance(got, Done), got
+    was, now = _properties(before), _properties(_filed(ctx, "Brief.docx"))
+    assert X4 not in now and now["See Ex. 6."] == was[X5] == QUOTE_PPR  # the quote kept its indent
+    assert now[F1] == was[F1] and now[F4] == was[F4]
+
+
+def test_two_identical_lines_one_taken_out_is_held_never_guessed(tmp_path: Path) -> None:
+    from packs.law_ca.documents.revise import changes as changes_mod
+
+    p, r = rs.para, rs.run
+    before = _quoted_facts(p(r(F1)), p(r(X4)), p(r(X4), p_pr=QUOTE_PPR), p(r(F4)))
+    ask = "Please take out the duplicate See Ex. 4 line."
+    quote = ask.rstrip(".")
+    loc = _located({"quote": quote, "places": [{"file": "Brief.docx", "target": "section:2", "words": X4}]})
+    change = _change(quote, "section:2", "whole", "shorten", "\n".join([F1, X4, F4]), file="Brief.docx")
+    ctx = Ctx(tmp_path, ask, {"locate": loc, "propose": {"changes": [change]}}, {"Brief.docx": before})
+    held = _through(ctx, MEMO_SPEC, "mediation_brief")
+    assert isinstance(held, NeedHelp) and held.stop_code == changes_mod.UNPROVEN and ctx.effects == []
+
+
+def test_a_pinned_shorten_of_two_identical_lines_is_held_never_guessed(tmp_path: Path) -> None:
+    """The pinned path writes by the same plan: an identical pair, one gone, holds the job (revise_unproven)."""
+    from packs.law_ca.documents.revise import changes as changes_mod
+    from packs.law_ca.tests.test_revise_flow import DOC, SPEC
+
+    p, r = rs.para, rs.run
+    label = p(r("SPECIAL INTERROGATORY NO. 1:", rs.BOLD), p_pr=rs.LABEL_PPR) + p(r("Describe your treatment."))
+    resp = p(r("RESPONSE TO SPECIAL INTERROGATORY NO. 1:", rs.BOLD), p_pr=rs.LABEL_PPR)
+    answer = (
+        p(r("Treated as follows:")) + p(r(X4), p_pr=LIST_PPR) + p(r(X4), p_pr=LIST_PPR) + p(r("Discovery continues."))
+    )
+    doc = rs.docx(label + resp + answer + p(r("DATED: December 1, 2026")))
+    quote = "shorten the answer to 1"
+    text = "\n".join(["Treated as follows:", X4, "Discovery continues."])
+    runs = {"propose": {"changes": [_change(quote, "item:1", "answer", "shorten", text, file=DOC)]}, "check": _all_met}
+    ctx = Ctx(tmp_path, "Please shorten the answer to 1.", runs, {DOC: doc})
+    held = _through(ctx, SPEC)
+    assert isinstance(held, NeedHelp) and held.stop_code == changes_mod.UNPROVEN and ctx.effects == []
+
+
+@__import__("pytest").mark.parametrize(
+    "olds,news,removable,want",
+    [
+        (["a", "b", "c"], ["a", "c"], None, (("keep", 0, "a"), ("keep", 2, "c"))),
+        (["a", "b", "c"], ["a", "B", "c"], None, (("keep", 0, "a"), ("edit", 1, "B"), ("keep", 2, "c"))),
+        (["a", "b"], ["a", "n", "b"], None, (("keep", 0, "a"), ("add", 0, "n"), ("keep", 1, "b"))),
+        (["a", "x", "y", "d"], ["a", "z", "d"], {1}, (("keep", 0, "a"), ("edit", 2, "z"), ("keep", 3, "d"))),
+        (["a", "x", "y", "d"], ["a", "z", "d"], {2}, (("keep", 0, "a"), ("edit", 1, "z"), ("keep", 3, "d"))),
+    ],
+)
+def test_the_plan_is_read_from_structure(olds: list[str], news: list[str], removable: Any, want: Any) -> None:
+    assert units.plan_lines(olds, news, removable=removable) == want
+
+
+@__import__("pytest").mark.parametrize(
+    "olds,news,removable",
+    [
+        (["a", "x", "y", "d"], ["a", "z", "d"], None),  # either middle paragraph could have gone
+        (["a", "x", "x", "d"], ["a", "x", "d"], None),  # two identical lines, one gone
+        (["x", "y"], ["p", "q", "r"], None),  # three lines over two paragraphs, none unchanged
+    ],
+)
+def test_a_plan_structure_cannot_tell_is_never_guessed(olds: list[str], news: list[str], removable: Any) -> None:
+    import pytest
+
+    with pytest.raises(units.Unplanned):
+        units.plan_lines(olds, news, removable=removable)

@@ -18,7 +18,6 @@ label words it opens with that a change must keep), for apply.py and prove.py.
 
 from __future__ import annotations
 
-import difflib
 import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
@@ -417,37 +416,82 @@ def _read_paragraphs(r: _Reader) -> None:
         r.add(unit, {"whole": [Piece(blk.span)]}, [i])
 
 
-def align(
-    olds: Sequence[str], news: Sequence[str], must: frozenset[int] = frozenset()
-) -> list[tuple[int | None, int | None]]:
-    """A part's paragraphs (their words) against its new lines, in order: (old, new) for a paragraph that stays
-    and the line written into it, (old, None) for one taken out, (None, new) for a line added. As many pairs as
-    the two allow, the closest words among them, so a paragraph that stays keeps its own place and properties
-    and a line taken out takes its own paragraph with it (review of #4647: a removed middle line shifted every
-    later line into the paragraph above it, a block quote's indent with it). ``must``: paragraphs that stay
-    whenever a pairing allows (one opening with a label). apply.py writes by it; prove.py checks by it."""
+#: One written paragraph of a rewritten part, in order: ("keep", i, words) delivered paragraph i as it was;
+#: ("edit", i, words) paragraph i with new words; ("add", i, words) a new paragraph after paragraph i (-1: before
+#: the first). A delivered paragraph no step names is removed. i is the paragraph's place in the part.
+Plan = tuple[tuple[str, int, str], ...]
+
+
+class Unplanned(ValueError):
+    """Which delivered paragraph a new line is cannot be told by structure: the job is held, never guessed."""
+
+
+def _anchors(olds: Sequence[str], news: Sequence[str]) -> tuple[list[tuple[int, int]], int]:
+    """The paragraphs whose words did not change, as the longest run of identical lines in order, and how many
+    different such runs there are (more than one: two paragraphs say the same words)."""
     n, m = len(olds), len(news)
-    score = [
-        [
-            1.0 + difflib.SequenceMatcher(None, o, w, autojunk=False).ratio() + (1000.0 if i in must else 0.0)
-            for w in news
-        ]
-        for i, o in enumerate(olds)
-    ]
-    best = [[0.0] * (m + 1) for _ in range(n + 1)]
+    lcs = [[0] * (m + 1) for _ in range(n + 1)]
+    ways = [[1] * (m + 1) for _ in range(n + 1)]
     for i in range(n - 1, -1, -1):
         for j in range(m - 1, -1, -1):
-            best[i][j] = max(best[i + 1][j], best[i][j + 1], score[i][j] + best[i + 1][j + 1])
-    out: list[tuple[int | None, int | None]] = []
-    i = j = 0
+            match = 1 + lcs[i + 1][j + 1] if olds[i] == news[j] else -1
+            best = max(match, lcs[i + 1][j], lcs[i][j + 1])
+            count = ways[i + 1][j + 1] if match == best else 0
+            count += ways[i + 1][j] if lcs[i + 1][j] == best else 0
+            count += ways[i][j + 1] if lcs[i][j + 1] == best else 0
+            if lcs[i + 1][j] == best and lcs[i][j + 1] == best and lcs[i + 1][j + 1] == best:
+                count -= ways[i + 1][j + 1]  # a run that skips both i and j was counted twice
+            lcs[i][j], ways[i][j] = best, count
+    out, i, j = [], 0, 0
     while i < n and j < m:
-        if best[i][j] == score[i][j] + best[i + 1][j + 1]:
+        if olds[i] == news[j] and 1 + lcs[i + 1][j + 1] == lcs[i][j]:
             out.append((i, j))
             i, j = i + 1, j + 1
-        elif best[i][j] == best[i + 1][j]:
-            out.append((i, None))
+        elif lcs[i + 1][j] == lcs[i][j]:
             i += 1
         else:
-            out.append((None, j))
             j += 1
-    return out + [(k, None) for k in range(i, n)] + [(None, k) for k in range(j, m)]
+    return out, ways[0][0]
+
+
+def _gap(
+    go: list[int], gn: list[int], after: int, news: Sequence[str], removable: set[int]
+) -> list[tuple[str, int, str]]:
+    """Between two unchanged paragraphs: as many lines as paragraphs, each the one in its place; fewer lines,
+    the paragraphs that may go (``removable``) exactly as many as went; more lines, added after the paragraph
+    before them, or after the one paragraph there. Anything else is no structure: Unplanned."""
+    if len(gn) == len(go):
+        return [("edit", i, news[j]) for i, j in zip(go, gn)]
+    if len(gn) < len(go):
+        can = [i for i in go if i in removable]
+        if len(can) != len(go) - len(gn):
+            raise Unplanned("which paragraph a taken-out line was cannot be told")
+        return [("edit", i, news[j]) for i, j in zip([i for i in go if i not in can], gn)]
+    if not go:
+        return [("add", after, news[j]) for j in gn]
+    if len(go) == 1:
+        return [("edit", go[0], news[gn[0]]), *[("add", go[0], news[j]) for j in gn[1:]]]
+    raise Unplanned("which paragraph an added line follows cannot be told")
+
+
+def plan_lines(
+    olds: Sequence[str], news: Sequence[str], keep: frozenset[int] = frozenset(), removable: set[int] | None = None
+) -> Plan:
+    """Where each new line of a part goes, by structure, never by how alike two lines read (review of #4647:
+    a guess by likeness deleted the wrong paragraph and its proof agreed). Paragraphs whose words did not change
+    anchor the plan (they must be found in one way only); between two anchors, lines go by place (``_gap``).
+    ``keep``: paragraphs that open with a label, never removed; ``removable``: those that may be removed (a
+    located change: those whose every word is located; None: any). Raises Unplanned."""
+    anchors, ways = _anchors(olds, news)
+    if ways > 1:
+        raise Unplanned("the same words stand in more than one paragraph, so which is which cannot be told")
+    may_go = set(range(len(olds))) if removable is None else set(removable)
+    may_go -= set(keep)
+    out: list[tuple[str, int, str]] = []
+    prev_o = prev_n = -1
+    for ai, aj in [*anchors, (len(olds), len(news))]:
+        out += _gap(list(range(prev_o + 1, ai)), list(range(prev_n + 1, aj)), prev_o, news, may_go)
+        if ai < len(olds):
+            out.append(("keep", ai, olds[ai]))
+        prev_o, prev_n = ai, aj
+    return tuple(out)

@@ -27,7 +27,17 @@ from packs.law_ca.documents.revise import runs
 from packs.law_ca.documents.revise import units as units_mod
 from packs.law_ca.documents.revise.apply import Change
 from packs.law_ca.documents.revise.units import Unit, Units
-from packs.law_ca.wordxml import DOCUMENT, Span, WordError, first, outside_unchanged, parts_of, spans, text_of
+from packs.law_ca.wordxml import (
+    DOCUMENT,
+    Span,
+    WordError,
+    first,
+    outside_unchanged,
+    parts_of,
+    runs_text,
+    spans,
+    text_of,
+)
 
 _RPR = re.compile(r"<w:rPr>.*?</w:rPr>|<w:rPr/>", re.S)
 
@@ -51,6 +61,11 @@ def prove(before: bytes, after: bytes, changes: Sequence[Change]) -> None:
     removed = {c.target for c in changes if c.kind == "remove_unit"}
     now_of = _same_units(ub, ua, changed, appended, removed)
     pairs = _regions(ub, ua, changes, appended, now_of)
+    by_region = {}  # each changed region before -> its change, as _regions finds the region
+    for c in changes:
+        if c.kind not in ("append_item", "remove_unit"):
+            emptied = c.part in ("objections", "answer", "request") and not ua.pieces(now_of[c.target].id, c.part)
+            by_region[_region(ub, c.target, "whole" if emptied else c.part)] = c
     if not outside_unchanged(ub.xml, ua.xml, [(b, a) for b, a, _ in pairs]):
         raise Unproven("outside_changed", "the document changed outside the paragraphs the changes name")
     for b, a, model in pairs:
@@ -59,37 +74,42 @@ def prove(before: bytes, after: bytes, changes: Sequence[Change]) -> None:
             continue
         _same_formatting(ub.xml, ua.xml, model or b, a)
         if model is None:
-            _own_properties(ub.xml[b.start : b.end], ua.xml[a.start : a.end])
-            _nothing_lost(ub.xml[b.start : b.end], ua.xml[a.start : a.end])
+            c = by_region[b]
+            own = _by_plan(ub, ua, c, now_of[c.target].id)
+            _nothing_lost(ub.xml[b.start : b.end], ua.xml[a.start : a.end], own)
 
 
-def _body_paragraphs(xml: str) -> list[str]:
-    """A region's paragraphs with words, outside its tables (a table is proven unchanged on its own)."""
-    tables = spans(xml, "w:tbl")
-    return [
-        xml[p.start : p.end]
-        for p in spans(xml, "w:p")
-        if not any(t.start <= p.start < t.end for t in tables) and text_of(xml[p.start : p.end]).strip()
-    ]
+def _piece_words(xml: str, piece: units_mod.Piece) -> str:
+    words = runs_text(xml[piece.span.start : piece.span.end])
+    return words[len(piece.keep) :].strip() if piece.keep else words
 
 
-def _own_properties(was: str, now: str) -> None:
-    """Each paragraph that stays in a changed part has its OWN properties, paired with its own old paragraph by
-    the one pairing (units.align, not trusting apply.py's); an added one has those of the paragraph it follows
-    (the one after it, at the start). A line shifted into its neighbour's paragraph (an indent, a list number, a
-    style) fails here even when the neighbour's properties are among the part's (review of #4647)."""
-    olds, news = _body_paragraphs(was), _body_paragraphs(now)
-    pairs = units_mod.align([text_of(p) for p in olds], [text_of(p) for p in news])
-    p_pr = [first(p, "w:pPr") for p in olds]
-    stays = [i for i, j in pairs if i is not None and j is not None]
-    last = None
-    for i, j in pairs:
-        if j is None:
-            continue
-        want = p_pr[i] if i is not None else p_pr[last if last is not None else stays[0]] if stays else None
-        if want is not None and first(news[j], "w:pPr") != want:
-            raise Unproven("formatting_changed", "a changed paragraph is not in its own properties")
-        last = i if i is not None else last
+def _by_plan(ub: Units, ua: Units, c: Change, now_id: str) -> list[tuple[str, str]]:
+    """The changed part, paragraph by paragraph, against its plan (the change's, or read from the delivered
+    part as apply.py reads it): each written paragraph is the one the plan names, its words the plan's, its
+    properties byte for byte those of its own delivered paragraph (an added one, of the one it follows); the
+    delivered paragraphs no step names, and only those, are gone. Returns (delivered, written) paragraph pairs
+    for the formatting of their words."""
+    from packs.law_ca.documents.revise import apply as apply_mod
+
+    try:
+        plan = c.plan or apply_mod.plan_of(ub, c)
+    except apply_mod.ApplyError as exc:
+        raise Unproven("paragraphs_unclear", exc.why) from exc
+    olds, news = ub.pieces(c.target, c.part), ua.pieces(now_id, c.part)
+    if len(news) != len(plan):
+        raise Unproven("paragraphs_changed", f"{c.target} has {len(news)} paragraphs, and its plan {len(plan)}")
+    pairs = []
+    for (kind, i, words), new in zip(plan, news):
+        old = olds[max(i, 0)]
+        was_xml, now_xml = ub.xml[old.span.start : old.span.end], ua.xml[new.span.start : new.span.end]
+        if first(now_xml, "w:pPr") != first(was_xml, "w:pPr"):
+            raise Unproven("formatting_changed", f"a paragraph of {c.target} is not in its own properties")
+        if _piece_words(ua.xml, new) != words:
+            raise Unproven("unasked_change", f"a paragraph of {c.target} does not say what its plan says")
+        if kind != "add":
+            pairs.append((was_xml, now_xml))
+    return pairs
 
 
 #: What a removed paragraph may hold beside its words: its bookmarks, tabs and breaks. Anything else (a footnote
@@ -122,7 +142,7 @@ _KEPT = re.compile(
 )
 
 
-def _nothing_lost(was: str, now: str) -> None:
+def _nothing_lost(was: str, now: str, own: list[tuple[str, str]] | None = None) -> None:
     """Every element of ``was`` that is not plain words is still in ``now``, as many times; and each changed
     paragraph kept its words' formatting (``_paragraph_kept``). Paragraphs are paired by their words (a
     withdrawn objection removes one, a multi-line answer adds some), and only a pair is compared."""
@@ -130,7 +150,7 @@ def _nothing_lost(was: str, now: str) -> None:
     lost = sorted(k for k, n in before.items() if after[k] < n)
     if lost:
         raise Unproven("content_lost", f"a changed part lost {', '.join(lost)} it had")
-    for old, new in _paired(was, now):
+    for old, new in own if own is not None else _paired(was, now):
         if old != new:
             _paragraph_kept(old, new)
 

@@ -54,51 +54,26 @@ def changed_words(before: str, after: str) -> list[str]:
 
 def pair_units(before: list[Any], after: list[Any]) -> list[tuple[Any, Any | None]] | None:
     """Each delivered unit with its unit in the hand revision, or None for a paragraph it took out whole; None
-    when the two do not line up so (a unit added, a heading or item gone). Paragraphs are matched by their
-    words (their ids move when one above goes), every other unit by its id."""
+    when structure cannot pair them (a unit added, a heading or item gone, two paragraphs alike). By the
+    revision's own plan (units.plan_lines): every unit but a paragraph is itself by its id; a paragraph by its
+    words, or by its place between unchanged ones; never by how alike two read."""
 
-    def sig(u: Any) -> tuple[str, str]:
-        return (u.kind, str(u.parts.get("whole", "")) if u.kind == "paragraph" else u.id)
+    def sig(u: Any) -> str:
+        return f"{u.kind}|" + (str(u.parts.get("whole", "")) if u.kind == "paragraph" else u.id)
 
-    out: list[tuple[Any, Any | None]] = []
-    ops = difflib.SequenceMatcher(None, [sig(u) for u in before], [sig(u) for u in after], autojunk=False)
-    for op, i1, i2, j1, j2 in ops.get_opcodes():
-        if op == "equal" or (op == "replace" and i2 - i1 == j2 - j1):
-            if any(b.kind != a.kind for b, a in zip(before[i1:i2], after[j1:j2])):
-                return None
-            out += list(zip(before[i1:i2], after[j1:j2]))
-        elif all(u.kind == "paragraph" for u in before[i1:i2] + after[j1:j2]) and i2 - i1 > j2 - j1:
-            out += _keep_closest(before[i1:i2], after[j1:j2])  # some changed, some taken out (or only taken out)
-        else:
+    olds, news = [sig(u) for u in before], [sig(u) for u in after]
+    try:
+        plan = units_mod.plan_lines(olds, news, removable={i for i, u in enumerate(before) if u.kind == "paragraph"})
+    except units_mod.Unplanned:
+        return None
+    if any(kind == "add" for kind, _i, _w in plan):
+        return None
+    new_of = {}
+    for j, (kind, i, words) in enumerate(plan):
+        if kind == "edit" and (before[i].kind != "paragraph" or after[j].kind != "paragraph"):
             return None
-    return out
-
-
-def _keep_closest(before: list[Any], after: list[Any]) -> list[tuple[Any, Any | None]]:
-    """Paragraphs ``before`` against fewer ``after``, in order: the ones kept are those whose words come closest
-    to the paragraphs that stayed (the best order-keeping match), the rest taken out."""
-
-    def near(b: Any, a: Any) -> float:
-        return difflib.SequenceMatcher(None, str(b.parts.get("whole", "")), str(a.parts.get("whole", ""))).ratio()
-
-    n, m = len(before), len(after)
-    best = [[0.0] * (m + 1) for _ in range(n + 1)]  # best[i][j]: before[i:] matched to after[j:]
-    best[n] = [float("-inf")] * m + [0.0]  # every paragraph that stayed is matched to one
-    for i in range(n - 1, -1, -1):
-        for j in range(m, -1, -1):
-            drop = best[i + 1][j] if n - i - 1 >= m - j else float("-inf")
-            keep = near(before[i], after[j]) + best[i + 1][j + 1] if j < m else float("-inf")
-            best[i][j] = max(drop, keep)
-    out: list[tuple[Any, Any | None]] = []
-    j = 0
-    for i in range(n):
-        drop = best[i + 1][j] if n - i - 1 >= m - j else float("-inf")
-        if j < m and near(before[i], after[j]) + best[i + 1][j + 1] >= drop:
-            out.append((before[i], after[j]))
-            j += 1
-        else:
-            out.append((before[i], None))
-    return out
+        new_of[i] = after[j]
+    return [(u, new_of.get(i)) for i, u in enumerate(before)]
 
 
 def key(delivered: Path, revised: Path, ask: str) -> dict[str, Any]:
