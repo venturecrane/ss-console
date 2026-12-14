@@ -697,6 +697,15 @@ def settle(
     raise NotImplementedError
 
 
+def from_cells(
+    read: Any, words: str | tuple[str, ...], parties: list[dict[str, Any]], defaults: tuple[str, ...]
+) -> Decision:
+    """A Decision from one table already agreed elsewhere (the reply step's agreed table becoming the order's
+    cells, never re-read): checks a, b, c, d, f applied once, no agreement step. ``words`` are needed because
+    checks a, d and f read them. A failed check is a gap (the question); bad shape sets ``again`` = (0,)."""
+    raise NotImplementedError
+
+
 def stored(decision: Decision) -> dict[str, Any]:
     """The decision's agreed and open cells as JSON for order.json:
     {"frozen": [{"party": id, "set": st, "outcome": OUT_*}], "open": [{"party": id, "set": st}]}."""
@@ -747,6 +756,7 @@ __all__ = [
     "Cell",
     "Decision",
     "Fault",
+    "from_cells",
     "TIEBREAK",
     "Table",
     "restored",
