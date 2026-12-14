@@ -1,0 +1,70 @@
+{
+  "refs": [],
+  "cells": [
+    {
+      "party": "JOHN SMITH",
+      "set": "special_interrogatories",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Send discovery to Smith"],
+      "ref": null
+    },
+    {
+      "party": "JOHN SMITH",
+      "set": "requests_for_admission",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Send discovery to Smith"],
+      "ref": null
+    },
+    {
+      "party": "JOHN SMITH",
+      "set": "requests_for_production",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Send discovery to Smith"],
+      "ref": null
+    },
+    {
+      "party": "JOHN SMITH",
+      "set": "form_interrogatories",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Send discovery to Smith"],
+      "ref": null
+    },
+    {
+      "party": "SMITH TRUCKING, INC.",
+      "set": "special_interrogatories",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Send discovery to Smith"],
+      "ref": null
+    },
+    {
+      "party": "SMITH TRUCKING, INC.",
+      "set": "requests_for_admission",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Send discovery to Smith"],
+      "ref": null
+    },
+    {
+      "party": "SMITH TRUCKING, INC.",
+      "set": "requests_for_production",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Send discovery to Smith"],
+      "ref": null
+    },
+    {
+      "party": "SMITH TRUCKING, INC.",
+      "set": "form_interrogatories",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Send discovery to Smith"],
+      "ref": null
+    }
+  ],
+  "passing": []
+}

@@ -78,6 +78,7 @@ def collect(
     only holds a draft of the same set); None names none."""
     jobs = [r for r in delivered if in_thread(r)]
     units: dict[str, dict[str, Any]] = {}
+    forms: dict[str, dict[str, Any]] = {}
     notes: dict[str, Any] | None = None
     for row in jobs:
         files = db.proven_files(row["id"])
@@ -87,6 +88,11 @@ def collect(
         for f in files:
             if notes is None and notes_from is not None and notes_from(row) and f.get("role") == "attorney_notes":
                 notes = {k: f[k] for k in ("file_id", "name", "size", "sha256")} | {"folder_id": str(row["folder_id"])}
+            if f.get("role") == FORM_ROLE and f["file_id"] not in forms:
+                # A court form code filled: named to the runner, never a unit it revises (a revision that would
+                # change it stops for SMD: packs/law_ca/documents/forms_step.py ``revise_stop``).
+                keep = {k: f[k] for k in ("file_id", "name", "size", "sha256")}
+                forms[f["file_id"]] = keep | {"role": FORM_ROLE, "prior_job_id": str(row["id"])}
             if f.get("role") != "draft" or f["file_id"] in units:
                 continue  # an older job's copy of a file a newer job re-filed
             units[f["file_id"]] = {
@@ -107,11 +113,15 @@ def collect(
     }
     if notes is not None and notes["file_id"] not in units:
         block["notes"] = notes  # the newest delivery's attorney notes: the runner files their new version
+    if forms:
+        block["forms"] = list(forms.values())  # the court forms the deliveries filed: never revised here
     return block, ""
 
 
 #: A filed file that is not a set's document: an exhibit PDF and the old lane's index of them.
 EXHIBIT_ROLES = ("exhibit", "exhibit_index")
+#: A court's form code filled on the firm's own copy (form interrogatories): never a unit of a revision.
+FORM_ROLE = "form"
 
 
 def exhibit_files(db: Any, delivered: list[dict[str, Any]], job_ids: set[str]) -> list[dict[str, Any]]:

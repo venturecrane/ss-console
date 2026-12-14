@@ -16,6 +16,7 @@ import pytest
 
 from packs.law_ca.documents.revise import changes as ch
 from packs.law_ca.documents.revise import named, units
+from packs.law_ca.tests import revise_support as rs
 from packs.law_ca.tests.test_revise_flow import SPEC, Ctx, _all_met, _change, _filed, _same_except, _set_doc, _through
 from workrunner.api import Done, NeedHelp
 
@@ -142,3 +143,84 @@ def test_a_request_about_spacing_or_underlining_is_held_before_any_paid_run(ask:
     with pytest.raises(named.Unpinned) as held:
         named.pin(ask, docs)
     assert held.value.code == named.NOT_PINNED and "formatting" in held.value.why
+
+
+# ---- a party named with the set, every paper, and the paragraphs before item 1 (second design pass, (E)) ----
+
+_DEFS = "DEFINITIONS: YOU and YOUR mean the responding party."
+_PARTIES = ("DANA ROE", "ROE HAULING INC")
+_KINDS = (
+    ("SPECIAL INTERROGATORIES", "SPECIAL INTERROGATORY"),
+    ("REQUESTS FOR PRODUCTION", "REQUEST FOR PRODUCTION"),
+    ("REQUESTS FOR ADMISSION", "REQUEST FOR ADMISSION"),
+)
+
+
+def _six(*, party_in_name: bool = True) -> dict[str, Any]:
+    """Three sets to each of two defendants. The party is in the caption title, and in the file name unless
+    ``party_in_name`` is False (the title alone then tells the papers apart)."""
+    out: dict[str, Any] = {}
+    for i, party in enumerate(_PARTIES):
+        for title, label in _KINDS:
+            name = f"{title.title()} to {party.title()}, Set One.docx" if party_in_name else f"{title.title()} {i}.docx"
+            extra = rs.para(rs.run(_DEFS))
+            out[name] = units.read(
+                _set_doc(f"PLAINTIFF'S {title} TO DEFENDANT {party}, SET ONE", label, 2, extra=extra)
+            )
+    return out
+
+
+def _files(targets: list[Any]) -> set[str]:
+    return {t.file for t in targets}
+
+
+@pytest.mark.parametrize("party_in_name", [True, False])
+@pytest.mark.parametrize(
+    "ask,party",
+    [
+        ("Correct the special interrogatories to Dana Roe: he was the owner.", "DANA ROE"),
+        ("Please fix the SROGs directed to Roe Hauling so they say it was the employer.", "ROE HAULING INC"),
+        ("Revise the special rogs for Dana Roe to reflect that he owned the truck.", "DANA ROE"),
+    ],
+)
+def test_a_party_named_with_the_set_narrows_it_to_that_partys_papers(ask: str, party: str, party_in_name: bool) -> None:
+    """Before: both defendants' special interrogatories were pinned. FALSIFIER: drop _for_party."""
+    docs = _six(party_in_name=party_in_name)
+    (only,) = _files(named.pin(ask, docs))
+    title = named._text_of_parts(docs[only].caption("title"))
+    assert party in title and "SPECIAL INTERROGATORIES" in title
+
+
+def test_words_after_the_set_that_name_no_party_narrow_nothing() -> None:
+    got = named.pin("Correct the special interrogatories to reflect who was actually driving.", _six())
+    assert len(_files(got)) == 2  # both defendants' special interrogatories
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        "Roe Hauling was the employer, not the owner. Please correct all six papers.",
+        "Please correct all of the documents to say Dana Roe owned the truck.",
+        "Fix every paper: Lee Park was the driver.",
+        "Correct all of the discovery to reflect that.",
+    ],
+)
+def test_every_paper_named_by_what_it_is_pins_every_set(ask: str) -> None:
+    """Before: "all six papers" named nothing and was held revise_not_pinned."""
+    docs = _six()
+    got = named.pin(ask, docs)
+    assert _files(got) == set(docs) and all(t.may_keep for t in got)
+
+
+def test_a_whole_set_correction_also_targets_the_paragraphs_before_item_1() -> None:
+    """ "Change the definition of YOU in each set": the definitions sit before item 1. FALSIFIER: drop
+    _before_items and no definitions paragraph is a target, so the change is refused."""
+    docs = _six()
+    got = {
+        (t.file, t.unit) for t in named.pin("Change the definition of YOU in each set to the owner of the truck.", docs)
+    }
+    assert {f for f, _ in got} == set(docs)
+    for f, u in docs.items():
+        defs = [x.id for x in u.units if x.kind == "paragraph" and _DEFS in x.parts["whole"]]
+        assert defs and (f, defs[0]) in got
+        assert {(f, "item:1"), (f, "item:2")} <= got

@@ -66,7 +66,7 @@ def incompatibility(conn: sqlite3.Connection, job_id: int, generation: int, save
     gone = [str(r[0]) for r in rows if str(r[0]) not in declared]
     if gone:
         return f"version {decl.version} no longer has steps {gone} that hold saved results"
-    unrun = _unrun_before_cursor(conn, job_id, decl)
+    unrun = _unrun_before_cursor(conn, job_id, decl, saved)
     if unrun is not None:
         return unrun
     try:
@@ -76,12 +76,15 @@ def incompatibility(conn: sqlite3.Connection, job_id: int, generation: int, save
     return None
 
 
-def _unrun_before_cursor(conn: sqlite3.Connection, job_id: int, decl: KindDecl) -> str | None:
+def _unrun_before_cursor(conn: sqlite3.Connection, job_id: int, decl: KindDecl, saved: int = NEVER_BOUND) -> str | None:
     """Resuming at the cursor skips every step ordered before it, so each must already hold a result.
 
     A new version that adds a step before the job's cursor would otherwise
     never run that step for this job, and the steps after it would read
-    nothing where the declaration promises its result.
+    nothing where the declaration promises its result. A step the declaration
+    says was added after the job's saved version (``since``) is the exception:
+    the kind declares that a job saved before it goes on without it, and its
+    later steps read no result of it (2026-12-13).
     """
     cursor = store.job(conn, job_id)["cursor_step"]
     if cursor is None:
@@ -90,7 +93,9 @@ def _unrun_before_cursor(conn: sqlite3.Connection, job_id: int, decl: KindDecl) 
         return f"version {decl.version} no longer has the step {cursor!r} the job stands at"
     before = decl.order if not cursor else decl.order[: decl.order.index(cursor)]
     held = {str(r[0]) for r in conn.execute("SELECT DISTINCT step FROM step_results WHERE job_id = ?", (job_id,))}
-    missing = [s for s in before if s not in held]
+    since = {s.id: s.since for s in decl.steps}
+    added = {s for s in before if saved != NEVER_BOUND and since.get(s, 1) > saved}
+    missing = [s for s in before if s not in held and s not in added]
     if missing:
         return f"version {decl.version} has steps {missing} before the job's place that it never ran"
     return None

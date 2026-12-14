@@ -1,0 +1,38 @@
+{
+  "refs": [],
+  "cells": [
+    {
+      "party": "DOE, JANE",
+      "set": "special_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "DOE, JANE",
+      "set": "requests_for_admission",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Send RFAs to her."],
+      "ref": null
+    },
+    {
+      "party": "DOE, JANE",
+      "set": "requests_for_production",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "DOE, JANE",
+      "set": "form_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    }
+  ],
+  "passing": []
+}

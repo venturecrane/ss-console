@@ -1,0 +1,107 @@
+{
+  "refs": [
+    {
+      "quote": "defendants Smith Trucking and Acme",
+      "parties": ["SMITH TRUCKING, INC.", "ACME FREIGHT, LLC"]
+    }
+  ],
+  "cells": [
+    {
+      "party": "JOHN SMITH",
+      "set": "special_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "JOHN SMITH",
+      "set": "requests_for_admission",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "JOHN SMITH",
+      "set": "requests_for_production",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "JOHN SMITH",
+      "set": "form_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "SMITH TRUCKING, INC.",
+      "set": "special_interrogatories",
+      "state": "made",
+      "basis": "named",
+      "quotes": ["Propound SROGs"],
+      "ref": 0
+    },
+    {
+      "party": "SMITH TRUCKING, INC.",
+      "set": "requests_for_admission",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "SMITH TRUCKING, INC.",
+      "set": "requests_for_production",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "SMITH TRUCKING, INC.",
+      "set": "form_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "special_interrogatories",
+      "state": "made",
+      "basis": "named",
+      "quotes": ["Propound SROGs"],
+      "ref": 0
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "requests_for_admission",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "requests_for_production",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "form_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    }
+  ],
+  "passing": []
+}

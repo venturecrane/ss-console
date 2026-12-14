@@ -10,9 +10,24 @@
 # (order_index, order: documents/planned.py), and the draft makes one set per line of its order. A job of an
 # earlier version that has not drafted yet plans first; one already past the draft is refused by the runner's
 # own rule (a step added before its cursor), held for SMD, never drafted again unplanned.
+# Version 5 (2026-12-13): form interrogatories, the court's own form (DISC-001), filled by code on the firm's own
+# served copy (documents/forms_step.py): a code step ``forms`` after ``order``, before ``draft``, files one per
+# form line; a request for the form alone skips the draft and the check. A job of version 4 has no form line and
+# its ``forms`` step does nothing; a version 4 answer to set_unclear reads as before.
+# Version 6 (design of #4611): which sets each party gets is decided once, on ``order``
+# (documents/sets_decided.py), and the order's lines, each with its source, are the only home of it. The index
+# asks nothing; ``order`` asks set_unclear at most once, its answer taken as the firm's own words, and an answer
+# that still does not settle it is the hold set_still_unclear. A job of version 5 goes on: its order lines carry
+# no source and are read as before.
+# Version 7 (two reads, design of #4611 with its addendum): which sets each party gets comes from
+# two independent reads that must agree (the papers read's cell table and a separate text read; a third settles a
+# disagreement: work_order/set_reads.py), every eligible defendant planned and the cells deciding; the firm's answer
+# to set_unclear is read by two text reads of request and answer, round one's agreed cells frozen. A job of version 6
+# past ``order`` goes on unchanged; one waiting on set_unclear resumes with every cell open; one indexed on brief v4
+# is decided by the text reads.
 kind = "discovery_set"
-version = 4
-resumes_from = [1, 2, 3]
+version = 7
+resumes_from = [1, 2, 3, 4, 5, 6]
 plugin = "plugin.py"
 max_attempts = 2
 retry_backoff_s = 0
@@ -53,10 +68,16 @@ text = "a finished example of this kind of document: a set of discovery requests
 answer = "library"
 
 [questions.set_unclear]
-text = "which discovery to prepare: your request names more than one party without saying which one the set is for, or asks only for form interrogatories, which this work does not prepare. Please name the party, and the special interrogatories, requests for admission or requests for production you want."
-answer = "choice"
-pick = "some"
-choices = ["special_interrogatories", "requests_for_admission", "requests_for_production"]
+text = "which discovery to prepare: your request names more than one party without saying which one the set is for, or does not make clear whether you want form interrogatories, or for which party. Please name the party, and the form interrogatories, special interrogatories, requests for admission or requests for production you want."
+# The firm's reply in its own words ("Jane Doe", "the driver", "both", "yes, the form rogs too"): read by two text
+# reads of request and answer (work_order/set_reads.py ``decide``), round one's agreed cells frozen.
+answer = "text"
+
+# Asked by the forms step, after the plan and before any draft, when the firm asked for form interrogatories and its Document Library
+# holds none of its own served sets on the current form (documents/forms_step.py): nothing is spent.
+[questions.form_example_needed]
+text = "one of your firm's own served sets of form interrogatories (the court's form DISC-001, the January 1, 2024 revision), as the fillable PDF your office served. Please add it to your Document Library; we fill each new set on your own copy, with the boxes your own sets check, and we start once it is there."
+answer = "library"
 
 [stops.work_failed]
 text = "The drafting or checking run did not finish: it ran out of time or budget, failed, or left no result."
@@ -132,17 +153,50 @@ text = "The read of the request and the matter's papers was not sure of somethin
 [stops.too_many_lines]
 text = "The request would make more sets than one job may carry. Nothing was drafted."
 
-[stops.order_sets_differ]
-text = "The read of who the sets go to planned other kinds of set than code reads from the request. Nothing was drafted."
+[stops.set_still_unclear]
+text = "The firm's answer to the question of which discovery to prepare still did not make clear which sets it wants, or for which party. Nothing was drafted on a guess."
 
 [stops.brief_version_unknown]
 text = "The job was planned on instructions from a later release than the one now running. Nothing was run."
 
+[stops.parts_out_of_order]
+text = "After its revisions a set still puts its parts (the declaration for additional discovery, the verification, the proof of service) in another order than the firm's example it was made from, so it was not filed."
+
 [stops.plan_not_followed]
 text = "After its revisions the draft still left a planned party's set unmade, or made a set for no party of the plan, so nothing was filed."
 
+# Form interrogatories (documents/forms_step.py, jobs/drafting/forms): each a hold for SMD before anything is
+# drafted, nothing filed, no question to the firm. Code names the boxes or the caption lines in doubt, never a
+# value from the matter.
+[stops.form_current_copy_missing]
+text = "The firm's Document Library holds its served form interrogatories only on an earlier revision of the court's form, so no new set was filled on it. Nothing was drafted."
+
+[stops.form_pattern_unsettled]
+text = "The firm's own served form interrogatory sets do not settle which boxes a new set checks for this kind of case and party (fewer than three sets, or a tie): the hold names the boxes. Nothing was drafted."
+
+[stops.form_definition_custom]
+text = "Most of the firm's own served form interrogatory sets give their own definition of INCIDENT, which is the firm's to write. Nothing was drafted."
+
+[stops.form_attorney_block_missing]
+text = "None of the firm's served form interrogatory sets in its Document Library prints the matter attorney's own name and block, or they disagree, so no caption was filled. Nothing was drafted."
+
+[stops.form_caption_unverified]
+text = "The county, the case number or a party on the caption could not be checked on the matter's own papers, so no form was filled with a guess: the hold names the line. Nothing was drafted."
+
+[stops.form_set_number_unsure]
+text = "The matter's files hold an earlier set of form interrogatories code could not read, or numbers with a gap, so the new set's number is not sure. Nothing was drafted."
+
+[stops.form_fill_mismatch]
+text = "The filled form, read back in two ways, did not show exactly the boxes and lines that were planned, so it was not filed. Nothing was drafted."
+
+[stops.form_sets_unusable]
+text = "The filled form interrogatories came back incomplete or not as described, so none was filed. Nothing was drafted."
+
+[stops.revise_form_by_hand]
+text = "The revision would change filed form interrogatories (it names them, or names none of the Word sets in a delivery that filed one); a filed court form is changed by SMD by hand, so nothing was changed or filed."
+
 [effects.file_document]
-text = "file the draft discovery on the matter"
+text = "file the draft discovery and the filled form interrogatories on the matter"
 
 # Code, unpaid, before any paid work: no accepted base or no accepted finished example of this kind in
 # the firm's Document Library asks the firm for one (the firm's own format and voice come from them).
@@ -161,8 +215,7 @@ id = "order_index"
 mode = "code"
 reads = ["matter", "ask", "subject", "revise"]
 after = ["library"]
-# A request for form interrogatories only names no set this kind makes: the kind's own fixed question, as before.
-asks = ["set_unclear"]
+# Decides nothing about sets and asks nothing (version 6).
 timeout_s = 600
 
 [[step]]
@@ -174,8 +227,25 @@ paid = true
 model = "claude-opus-5-5"
 reads = ["matter", "ask", "request_ref", "revise"]
 after = ["order_index"]
+# A request the two reads of which sets each party gets cannot settle asks the kind's question, once, before any
+# draft is paid for (documents/sets_decided.py, work_order/set_reads.py).
+asks = ["set_unclear"]
 check = true
 timeout_s = 7200
+
+# Code, unpaid: form interrogatories, one per form line of the order, filled on the firm's own served copy of the
+# court's form through the Doorway's form_sets read (documents/forms_step.py). Nothing for an order with no form line.
+[[step]]
+id = "forms"
+mode = "code"
+reads = ["matter", "ask", "revise"]
+after = ["library", "order_index", "order"]
+# The firm asked for the form and its library holds no copy that fits, or the plan wants Word sets the library
+# step left unchecked: asked here, unpaid, before the draft.
+asks = ["form_example_needed", "example_needed"]
+# Added in version 5: a version 4 job past `order` goes on without it (it has no form line to fill).
+since = 5
+timeout_s = 900
 
 [[step]]
 id = "draft"
@@ -183,7 +253,7 @@ mode = "agent"
 paid = true
 model = "claude-opus-5-5"
 reads = ["matter", "ask", "revise"]
-after = ["order"]
+after = ["order", "forms"]
 check = true
 asks = ["example_needed", "set_unclear"]
 timeout_s = 9000
@@ -195,7 +265,7 @@ mode = "agent"
 paid = true
 model = "claude-opus-5-5"
 reads = ["matter", "ask", "revise"]
-after = ["draft", "order"]
+after = ["draft", "order", "forms"]
 check = true
 asks = ["example_needed", "set_unclear"]
 timeout_s = 23400

@@ -86,7 +86,7 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
-from workrunner_adapters import drafting_levers, firm_answer, job_measures, seat_order
+from workrunner_adapters import drafting_levers, firm_answer, form_sets, job_measures, seat_order
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.sitting_end import deferred_ending, marker
 from workrunner_adapters.seat_doorway import SeatDoorway as SeatDoorway
@@ -132,6 +132,9 @@ DELIVER_MARGIN_S = 1800
 STARTED = time.monotonic()
 #: The one question a later run can see answered without the firm's reply: the library holds it.
 LIBRARY_QUESTION = "example_needed"
+#: The discovery set's question for one of the firm's own served form interrogatory sets, answered the same
+#: way: once the library holds one on the current form (documents/forms_step.py, form_sets.py).
+FORM_QUESTION = "form_example_needed"
 
 
 def unbuilt(enabled: list[str]) -> list[str]:
@@ -171,6 +174,7 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
     """The run's inputs, once: the matter's files, the accepted base and examples, the recorded rules,
     and for a revision the documents it revises."""
     folders = {"matter_files": inputs / "matter", "firm_base": inputs / "base", "examples": inputs / "examples"}
+    folders[form_sets.FOLDER] = inputs / form_sets.FOLDER  # the firm's served court forms (form_sets.py)
     folders["rules"] = inputs / "rules.txt"
     folders[drafting_levers.TARGET] = inputs / drafting_levers.NAME  # the firm's switches, as planned
     delivered = None
@@ -200,6 +204,7 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
             "base_dir": str(folders["firm_base"]),
             "examples_dir": str(folders["examples"]),
             "whose": whose,
+            "forms_dir": str(folders[form_sets.FOLDER]),
         },
     )
     if pulled.get("error") == "no_space":
@@ -399,9 +404,35 @@ def example_arrived(seat: SeatCall, job: dict[str, Any], inputs: Path) -> bool:
     return True
 
 
-def answer_wait(home: Path, job_id: str, runner_job: int, wait_id: int, state_dir: Path | None = None) -> None:
-    """The open example question answered through the runner's own signal; applied at its next tick."""
-    opened = (runner_job, wait_id, LIBRARY_QUESTION, 0.0)
+def form_arrived(seat: SeatCall, job: dict[str, Any], inputs: Path) -> bool:
+    """The firm's library read again for its served court forms: True, with the run's forms refreshed, once
+    one is on the revision the filler fills (form_sets.py ``counts``)."""
+    fresh = inputs.parent / "recheck-forms"
+    shutil.rmtree(fresh, ignore_errors=True)
+    for name in ("base", "examples"):
+        (fresh / name).mkdir(parents=True)
+    args: dict[str, Any] = {"kind": job["document_class"], "base_dir": str(fresh / "base"),
+                            "examples_dir": str(fresh / "examples"), "forms_dir": str(fresh / form_sets.FOLDER)}  # fmt: skip
+    try:  # the attorney the job was laid out for: ready means a current copy of that attorney's
+        args["whose"] = json.loads((inputs / WHOSE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    got = seat("library", args)
+    if not got.get("ok") or got.get("forms_ready") is not True:
+        shutil.rmtree(fresh, ignore_errors=True)
+        return False
+    shutil.rmtree(inputs / form_sets.FOLDER, ignore_errors=True)
+    if (inputs / ".ready").exists():
+        shutil.move(str(fresh / form_sets.FOLDER), str(inputs / form_sets.FOLDER))
+    shutil.rmtree(fresh, ignore_errors=True)
+    return True
+
+
+def answer_wait(
+    home: Path, job_id: str, runner_job: int, wait_id: int, state_dir: Path | None = None, code: str = LIBRARY_QUESTION
+) -> None:
+    """The open library question answered through the runner's own signal; applied at its next tick."""
+    opened = (runner_job, wait_id, code, 0.0)
     firm_answer.signal(home, job_id, opened, "added to the library", source="library", state_dir=state_dir)
 
 
@@ -430,10 +461,17 @@ def picked_up(
     if code == LIBRARY_QUESTION and (arrived() if arrived is not None else example_arrived(seat, job, home / "inputs")):
         answer_wait(home, job_id, runner_job, wait_id, state_dir=state_dir)
         return None
+    if code == FORM_QUESTION and form_arrived(seat, job, home / "inputs"):
+        answer_wait(home, job_id, runner_job, wait_id, state_dir=state_dir, code=FORM_QUESTION)
+        return None
     if not firm_answer.on():
         return f"asked_firm:{code}"
     found = Registry([PACK_KINDS]).get(kind) if kind else None
     return firm_answer.from_thread(seat, home, job, found.decl if found else None, waiting, state_dir=state_dir)
+
+
+#: The roles a first delivery's document may be filed under: a Word draft, or a court form code filled.
+DOCUMENT_ROLES = ("draft", "form")
 
 
 def record_problem(files: list[dict[str, Any]], *, revision: bool = False) -> str | None:
@@ -443,7 +481,9 @@ def record_problem(files: list[dict[str, Any]], *, revision: bool = False) -> st
     file (``revises``), and the recorder accepts that for a revision alone."""
     if any(not f.get("file_id") or not SHA256.fullmatch(str(f.get("sha256") or "")) for f in files):
         return "deliver_unproven_filing"
-    if any(f["role"] == "draft" for f in files) or (revision and all(f.get("revises") for f in files)):
+    # A filed court form (role ``form``, documents/forms_step.py) is the job's document where nothing else is: a
+    # request for form interrogatories alone files the form and its note, and no Word draft.
+    if any(f["role"] in DOCUMENT_ROLES for f in files) or (revision and all(f.get("revises") for f in files)):
         return None
     return "deliver_no_draft"
 
