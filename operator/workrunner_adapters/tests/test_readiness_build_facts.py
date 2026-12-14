@@ -44,7 +44,13 @@ def test_a_build_cut_mid_pull_keeps_its_seconds_and_how_far_the_pull_got(tmp_pat
     ops = got["seat_ops"]
     assert ops["library"]["calls"] == 1 and ops["pull_matter"]["open"] == 1
     assert 1.0 <= ops["pull_matter"]["open_s"] <= 30.0  # how long the cut call had run
-    assert got["snapshot"]["pull"] == {"files_tried": 3, "files_ok": 2, "bytes": 17}
+    assert got["snapshot"]["pull"] == {
+        "files_tried": 3,
+        "files_ok": 2,
+        "files_failed": 1,
+        "mint_failed": 0,
+        "bytes": 17,
+    }
     assert got["snapshot"]["build_timeout_s"] == 1.5 and got["snapshot"]["state"] == "build_failed"
     assert not list((tmp_path / "snaps").iterdir())  # still nothing partial kept
 
