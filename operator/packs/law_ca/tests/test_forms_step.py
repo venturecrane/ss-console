@@ -60,10 +60,10 @@ class _Ctx:
         return False
 
 
-def test_every_stop_the_forms_can_end_on_is_declared_and_the_kind_is_version_6() -> None:
+def test_every_stop_the_forms_can_end_on_is_declared_and_the_kind_is_version_7() -> None:
     raw = tomllib.loads((KIND / "kind.toml").read_text(encoding="utf-8"))
     assert set(forms_step.STOPS) <= set(raw["stops"]), sorted(set(forms_step.STOPS) - set(raw["stops"]))
-    assert raw["version"] == 6 and raw["resumes_from"] == [1, 2, 3, 4, 5]
+    assert raw["version"] == 7 and raw["resumes_from"] == [1, 2, 3, 4, 5, 6]
     assert raw["questions"][forms_step.NEEDED]["answer"] == "library"
     # The one question takes the firm's reply in its own words ("Jane Doe", "both"), never a pick from a list.
     assert raw["questions"]["set_unclear"]["answer"] == "text" and "choices" not in raw["questions"]["set_unclear"]

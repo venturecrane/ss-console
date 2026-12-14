@@ -13,12 +13,18 @@ The steps, declared in the kind's kind.toml before ``draft``:
 - ``order`` (agent): the planner's read (work_order ``read``), checked by code (records_contract.order). An
   order code holds (``order.HELD``) drafts nothing and asks the firm nothing: the seat driver ends it
   ``needs_smd:<code>`` (workrunner_adapters/seat_order.py). Who the parties are is never a question to the
-  firm. Which sets each party gets is decided here, once, by documents/sets_decided.py from the planner's
-  declared read and code's own readers; the order's lines, each with its ``source``, are then the only home
+  firm. Which sets each party gets is decided here, once, from two independent reads that must agree (the
+  papers read's cell table and a separate text read, a third on disagreement: work_order/set_reads.py), each
+  verified by documents/sets_decided.py; the order's lines, each with its ``source``, are then the only home
   of that decision: the drafter's brief, code's checks, the forms step and the note all read them. A request
-  the decision cannot settle asks the kind's one question, ``set_unclear``, once; an answer that still does not
-  settle it is the declared hold ``set_still_unclear``. A planned party left with no line is listed as not
-  covered (``not_requested``), so the reply never names a party that got nothing.
+  the decision cannot settle asks the kind's one question, ``set_unclear``, once, round one's agreed cells kept
+  frozen; the answer's own two text reads decide the open cells, and an answer that still does not settle them
+  is the declared hold ``set_still_unclear``. The papers are never read again for the answer. A planned party
+  left with no line is listed as not covered (``not_requested``), so the reply never names a party that got
+  nothing.
+- ``reply`` (version 7, before ``library``): a reply in a delivered job's thread (``reply_of``), read by two
+  blind text reads (documents/reply_read.py) before anything else is paid; a change only, or nothing asked, ends
+  the job done with nothing drafted or sent; a new request's agreed cells are the order's cells.
 
 A revision skips both: the delivered documents already name their parties (documents/revise/flow.py).
 
@@ -44,7 +50,7 @@ from packs.law_ca.work_order import job as work_order
 from records_contract import file_names, matters, order
 from workrunner.api import Ask, Ctx, Done, NeedHelp, Outcome
 
-INDEX, ORDER = "order_index", "order"
+INDEX, ORDER, REPLY = "order_index", "order", "reply"
 #: A draft that left a line of the plan without its document, or made one for no line: held after one revision.
 NOT_FOLLOWED = "plan_not_followed"
 #: The kind's one question when the decision cannot settle which sets, or for whom (kind.toml
@@ -129,15 +135,76 @@ def _request(ctx: Ctx, index: dict[str, Any]) -> str:
     return f"{given.get('subject') or ''}\n{matters.new_text(str(given.get('ask') or ''))}".strip()
 
 
+#: The reply step's routes (packs/law_ca/documents/reply_read.py): a new request, a change to a delivered set, both,
+#: or neither. Only a new request (alone or with a change) plans and drafts; the others end the job with nothing
+#: drafted or sent, and the seat's driver hands a change to the revision of that delivery.
+NEW, NEW_AND_REVISION, REVISION, NOT_A_REQUEST = "new", "new_and_revision", "revision", "not_a_request"
+#: What every later step of a reply job that asks for nothing new returns.
+REPLY_ENDED = {"skipped": "reply"}
+
+
+def reply_step(ctx: Ctx) -> Outcome:
+    """A reply in a delivered job's thread (the broker passed ``reply_of``): two blind text reads of the reply say
+    whether it asks for a new set, a change to a delivered one, both or neither (reply_read ``decide``), before
+    any library question, pick or papers read is paid for. Reads that cannot agree on a made cell ask the kind's
+    one question; its answer is read by the order step as a request's answer, every cell open. A job that is no
+    reply skips it."""
+    if not ctx.inputs().get("reply_of"):
+        return Done({"skipped": "no reply"})
+    from packs.law_ca.documents import reply_read  # the reply's reads: imported where a reply job uses them
+
+    got = dict(reply_read.decide(ctx))
+    if got.get("route") == NO_SET:
+        if ctx.answer(NO_SET) is None:
+            return Ask(NO_SET)
+        return Done({**got, "route": NEW, "cells": None})  # the order step reads the answer, every cell open
+    return Done(got)
+
+
+def _reply(ctx: Ctx) -> dict[str, Any] | None:
+    """The reply step's result, or None for a job with none (no reply, or a job of a version before the step)."""
+    try:
+        got = ctx.result_of(REPLY)
+    except Exception:  # noqa: BLE001 - a job saved before version 7 never ran it
+        return None
+    return got if isinstance(got, dict) and "route" in got else None
+
+
+def reply_ended(ctx: Ctx) -> bool:
+    """Whether the job is a reply that asks for nothing new: a change only, or neither. Its later steps plan,
+    draft, check and file nothing (documents/job.py ``run_step``)."""
+    got = _reply(ctx)
+    return got is not None and got.get("route") in (REVISION, NOT_A_REQUEST)
+
+
+def _decided(ctx: Ctx, kind: str, made: dict[str, Any], index: dict[str, Any], answer: str | None) -> Any:
+    """Which sets each party gets: a reply's agreed new cells as they are (no second sets read), else the two
+    reads (work_order ``decide_sets``)."""
+    defaults = tuple(index.get(DEFAULT_KEY) or propounded.default_sets(False))
+    reply = _reply(ctx)
+    if reply is not None and reply.get("route") in (NEW, NEW_AND_REVISION) and reply.get("cells") is not None:
+        table = {"refs": reply.get("refs") or [], "cells": reply["cells"], "passing": reply.get("passing") or []}
+        return sets_decided.from_cells(table, _request(ctx, index), list(made.get("parties") or []), defaults)
+    fresh = reply is not None  # a reply's own question: no round one stands behind its answer
+    return work_order.decide_sets(ctx, kind, made, index, defaults, answer=answer, fresh=fresh)
+
+
+def _count_differs(made: dict[str, Any], decided: Any) -> bool:
+    """A number of parties the request states (the papers read's quoted ``stated_count``) that is not the number
+    of parties the decision gives a set: the firm's words and the decision disagree, so the firm is asked."""
+    stated = made.get("stated_count")
+    return type(stated) is int and stated != len({pid for pid, _ in decided.made})
+
+
 def order_step(ctx: Ctx, kind: str) -> Outcome:
     """The planner's read, code's checks and the one decision of which sets each party gets; a held order drafts
-    nothing; a revision plans nothing. Not settled: the one question, or, once the firm has answered it, the
-    declared hold ``set_still_unclear``."""
+    nothing; a revision plans nothing. Not settled: the one question, with round one's agreed and open cells kept
+    in order.json, or, once the firm has answered it, the declared hold ``set_still_unclear``."""
     if _revising(ctx):
         return Done(dict(SKIPPED))
     answer = ctx.answer(NO_SET)
     try:
-        got = work_order.read(ctx, kind, INDEX, answer=answer)
+        got = work_order.read(ctx, kind, INDEX)
     except common.BriefTooNew as exc:
         return NeedHelp(common.BRIEF_TOO_NEW, tried=str(exc))
     if not isinstance(got, Done):
@@ -145,22 +212,15 @@ def order_step(ctx: Ctx, kind: str) -> Outcome:
     made = dict(got.result)
     index = _index(ctx)
     ready = propounded.FROGS in (index.get(DEFAULT_KEY) or [])
-    request, parties = _request(ctx, index), list(made.get("parties") or [])
-    planned_parties = parties
-    if made.get("ambiguous") and answer:  # a scope name two parties share: the answer resolves that name only
-        parties = sets_decided.resolved(request, answer, parties, made["ambiguous"])
-    if made.get("ambiguous") and parties is planned_parties:
-        decided = sets_decided.Decision(gaps=[sets_decided.Gap(None, f"names two parties share: {made['ambiguous']}")])
-    elif answer:
-        decided = sets_decided.settle_answer(made.get("read"), request, answer, parties, ready)
-    else:
-        decided = sets_decided.decide(made.get("read"), request, parties, ready)
-    if not decided.settled:
+    decided = _decided(ctx, kind, made, index, answer)
+    unsettled = not decided.settled or (answer is None and _count_differs(made, decided))
+    if unsettled:
         if answer:
             return NeedHelp(STILL_UNCLEAR, tried="; ".join(g.why for g in decided.gaps)[:300] or "no set")
+        common.keep_json(ctx, "order.json", {**made, "sets": sets_decided.stored(decided)})
         return Ask(NO_SET)
-    general = any(src == sets_decided.GENERAL for src in decided.made.values())
-    skipped = general and not ready and propounded.FROGS not in decided.mentioned
+    usual = sets_decided.OUT_USUAL in decided.agreed.values()
+    skipped = usual and not ready and propounded.FROGS not in decided.mentioned
     made = {**sets_decided.with_lines(made, decided, kind, str(ctx.inputs()["matter"])), FORM_SKIPPED_KEY: skipped}
     if len(made["lines"]) > work_order.MAX_LINES:
         return NeedHelp(order.TOO_MANY_LINES, tried=f"{len(made['lines'])} lines")
@@ -363,6 +423,12 @@ __all__ = [
     "FORM_SKIPPED_KEY",
     "INDEX",
     "NEEDS_SMD",
+    "NEW",
+    "NEW_AND_REVISION",
+    "NOT_A_REQUEST",
+    "REPLY",
+    "REPLY_ENDED",
+    "REVISION",
     "NOT_FOLLOWED",
     "ORDER_NOTE",
     "NO_SET",
@@ -381,6 +447,8 @@ __all__ = [
     "order_notes",
     "order_step",
     "rename",
+    "reply_ended",
     "reply_lines",
+    "reply_step",
     "word_lines",
 ]

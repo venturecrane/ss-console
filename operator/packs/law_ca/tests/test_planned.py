@@ -8,12 +8,13 @@ and a kind with no plan is untouched.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from packs.law_ca.documents import planned, propounded
+from packs.law_ca.documents import planned, propounded, sets_decided
 from workrunner.api import Ask, Done, NeedHelp
 
 SROGS, RFAS = propounded.SROGS, propounded.RFAS
@@ -107,24 +108,43 @@ TWO = [{"id": "p1", "name_as_printed": "SMITH, PAT", "role": None},
        {"id": "p2", "name_as_printed": "ACME EXAMPLE INC", "role": None}]  # fmt: skip
 F = propounded.FROGS
 W = list(propounded.WORD_SETS)
+Decision = sets_decided.Decision
 
 
-def _made(read: dict[str, Any] | None, parties: list[dict[str, Any]] = TWO, **more: Any) -> dict[str, Any]:
-    """An order as records_contract.order builds it on a v4 read: its parties, no lines (the kind decides them)."""
+def _made(parties: list[dict[str, Any]] = TWO, **more: Any) -> dict[str, Any]:
+    """An order as records_contract.order builds it on a v5 read: every eligible party, no lines (the kind
+    decides them), the read's table carried."""
     return {"ending": "planned" if len(parties) > 1 else "not_planned", "parties": [dict(p) for p in parties],
-            "lines": [], "excluded": [], "read": read, **more}  # fmt: skip
+            "lines": [], "excluded": [], "read": {"refs": [], "cells": [], "passing": []}, **more}  # fmt: skip
 
 
 def _ctx(ask: str, answer: str | None = None, ready: bool = False) -> _Ctx:
     ctx = _Ctx(ask, answer=answer)
-    ctx.results[planned.INDEX] = {"request": ask, planned.DEFAULT_KEY: list(propounded.default_sets(ready))}
-    ctx.keep = lambda name, data: {"name": name, "sha256": "0" * 64}  # type: ignore[method-assign]
+    ctx.results[planned.INDEX] = {"request": ask, "briefs": "v5",
+                                  planned.DEFAULT_KEY: list(propounded.default_sets(ready))}  # fmt: skip
     return ctx
 
 
-def _plan(monkeypatch: pytest.MonkeyPatch, ctx: _Ctx, made: dict[str, Any]) -> Any:
-    monkeypatch.setattr(planned.work_order, "read", lambda c, kind, index, answer=None: Done(made))
-    return planned.order_step(ctx, "discovery_set")  # type: ignore[arg-type]
+def _decided(made: dict[tuple[str, str], str], **more: Any) -> Any:
+    """A decision as sets_decided ``settle`` gives it: the made cells with their sources and the agreed outcomes."""
+    agreed = {k: f"made:{v}" for k, v in made.items()}
+    return Decision(made=dict(made), agreed=agreed, **more)
+
+
+def _plan(monkeypatch: pytest.MonkeyPatch, ctx: _Ctx, made: dict[str, Any], decided: Any) -> tuple[Any, list[Any]]:
+    """The order step with the papers read and the two reads stood in: the step's outcome, and each call the
+    step made to the two reads (its answer and whether no round one stands behind it)."""
+    calls: list[Any] = []
+
+    def decide_sets(
+        c: Any, kind: str, m: Any, index: Any, defaults: Any, answer: Any = None, fresh: bool = False
+    ) -> Any:
+        calls.append({"answer": answer, "fresh": fresh, "defaults": tuple(defaults)})
+        return decided
+
+    monkeypatch.setattr(planned.work_order, "read", lambda c, kind, index: Done(made))
+    monkeypatch.setattr(planned.work_order, "decide_sets", decide_sets)
+    return planned.order_step(ctx, "discovery_set"), calls  # type: ignore[arg-type]
 
 
 def _types(got: Any) -> dict[str, list[str]]:
@@ -134,17 +154,10 @@ def _types(got: Any) -> dict[str, list[str]]:
     return out
 
 
-def _s(
-    set_type: str, for_: Any = None, quote: str | None = None, not_for: Any = None, nq: str | None = None
-) -> dict[str, Any]:
-    return {"set_type": set_type, "for": for_, "for_quote": quote, "not_for": not_for, "not_for_quote": nq}
-
-
 def test_the_lines_are_the_decision_each_with_its_source_and_a_party_with_none_is_not_covered(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    ask = "RFAs to Smith only."
-    got = _plan(monkeypatch, _ctx(ask), _made({"sets": [_s(RFAS, ["Smith"], "RFAs to Smith only")]}))
+    got, calls = _plan(monkeypatch, _ctx("RFAs to Smith only."), _made(), _decided({("p1", RFAS): "named"}))
     assert isinstance(got, Done), got
     assert got.result["lines"] == [{"n": 1, "kind": "discovery_set", "matter": "M-7", "to_party": "p1",
                                     "set_type": RFAS, "source": "named"}]  # fmt: skip
@@ -154,21 +167,20 @@ def test_the_lines_are_the_decision_each_with_its_source_and_a_party_with_none_i
         "This covers: 1. SMITH, PAT.",
         "Not covered: ACME EXAMPLE INC, because your request does not ask for them.",
     ]
-    assert [ln.source for ln in planned.lines(got.result)] == ["named"]
+    assert calls == [{"answer": None, "fresh": False, "defaults": tuple(propounded.default_sets(False))}]
 
 
-def test_the_usual_sets_go_out_with_their_source_and_the_skipped_form_is_recorded(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    ask = "Please propound discovery to both defendants."
-    general = {"for": "all", "quote": "propound discovery to both defendants"}
-    got = _plan(monkeypatch, _ctx(ask), _made({"sets": [], "general": general}))
+def test_the_usual_sets_go_out_and_the_skipped_form_is_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
+    usual = _decided({(p, st): "usual" for p in ("p1", "p2") for st in W})
+    got, _ = _plan(monkeypatch, _ctx("Please propound discovery to both defendants."), _made(), usual)
     assert isinstance(got, Done) and _types(got) == {"p1": W, "p2": W}
-    assert {ln["source"] for ln in got.result["lines"]} == {"general"}
     assert got.result[planned.FORM_SKIPPED_KEY] is True  # the library was not ready: the note says so
-    ready = _plan(monkeypatch, _ctx(ask, ready=True), _made({"sets": [], "general": general}))
-    assert _types(ready) == {"p1": [*W, F], "p2": [*W, F]} and ready.result[planned.FORM_SKIPPED_KEY] is False
-    assert [ln["source"] for ln in ready.result["lines"] if ln["set_type"] == F] == ["default", "default"]
+    ready = _decided({(p, st): "usual" for p in ("p1", "p2") for st in (*W, F)})
+    got, _ = _plan(monkeypatch, _ctx("Please propound discovery to both.", ready=True), _made(), ready)
+    assert _types(got) == {"p1": [*W, F], "p2": [*W, F]} and got.result[planned.FORM_SKIPPED_KEY] is False
+    named = _decided({("p1", RFAS): "named"})
+    got, _ = _plan(monkeypatch, _ctx("RFAs to Smith."), _made(), named)
+    assert got.result[planned.FORM_SKIPPED_KEY] is False  # nothing usual was asked: no form was skipped
 
 
 def test_the_index_asks_nothing_and_records_what_no_set_named_means(tmp_path: Path) -> None:
@@ -178,37 +190,42 @@ def test_the_index_asks_nothing_and_records_what_no_set_named_means(tmp_path: Pa
         ctx.tmp = tmp_path
         got = planned.index_step(ctx)  # type: ignore[arg-type]
         assert isinstance(got, Done) and got.result[planned.DEFAULT_KEY] == list(propounded.DEFAULT_SETS)
-        assert "sets" not in got.result and planned.FORM_SKIPPED_KEY not in got.result
+        assert got.result["briefs"] == "v5" and planned.FORM_SKIPPED_KEY not in got.result
 
 
-def test_one_question_then_a_declared_hold(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Asked once; an answer that still settles nothing is the hold set_still_unclear, never a second question."""
-    ask = "Send discovery to Smith and Acme. Don't forget the form rogs."
-    read = {"sets": [_s(F, "all", "Don't forget the form rogs")], "general": {"for": "all", "quote": "Send discovery"}}
-    ctx = _ctx(ask, ready=True)
-    first = _plan(monkeypatch, ctx, _made(read))
+def test_one_question_with_its_open_cells_kept_then_a_declared_hold(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Asked once, round one's agreed and open cells kept in order.json; the answer goes to the two answer reads
+    (never the papers read again); an answer that still settles nothing is the hold set_still_unclear."""
+    open_cell = frozenset({("p2", F)})
+    unsettled = _decided({("p1", RFAS): "named"}, gaps=[sets_decided.Gap(F, "the reads disagree")], open=open_cell)
+    monkeypatch.setattr(sets_decided, "stored", lambda d: {"frozen": ["p1"], "open": sorted(map(list, d.open))})
+    ctx = _ctx("RFAs to Smith; FROGs maybe.")
+    first, calls = _plan(monkeypatch, ctx, _made(), unsettled)
     assert isinstance(first, Ask) and first.question_code == planned.NO_SET
+    kept = json.loads(ctx.kept["order.json"])
+    assert kept["sets"] == {"frozen": ["p1"], "open": [["p2", F]]} and calls[-1]["answer"] is None
     ctx.answered = "Whatever you think is best."
-    held = _plan(monkeypatch, ctx, _made(read))
+    held, calls = _plan(monkeypatch, ctx, _made(), unsettled)
     assert isinstance(held, NeedHelp) and held.stop_code == planned.STILL_UNCLEAR
+    assert calls == [{"answer": "Whatever you think is best.", "fresh": False,
+                      "defaults": tuple(propounded.default_sets(False))}]  # fmt: skip
     assert planned.STILL_UNCLEAR in planned.NEEDS_SMD  # the seat ends it needs_smd, the firm is told nothing more
-    ctx.answered = "Acme"  # a party-only answer settles the open set
-    got = _plan(monkeypatch, ctx, _made(read))
-    assert isinstance(got, Done) and _types(got) == {"p1": W, "p2": [*W, F]}
-    assert [ln["source"] for ln in got.result["lines"] if ln["set_type"] == F] == ["answer"]
+    ctx.answered = "FROGs to Acme too."
+    got, _ = _plan(monkeypatch, ctx, _made(), _decided({("p1", RFAS): "named", ("p2", F): "answer"}))
+    assert isinstance(got, Done) and _types(got) == {"p1": [RFAS], "p2": [F]}
 
 
-def test_a_scope_name_two_parties_share_asks_and_the_answer_says_which(monkeypatch: pytest.MonkeyPatch) -> None:
-    smiths = [{"id": "p1", "name_as_printed": "JOHN SMITH", "role": None},
-              {"id": "p2", "name_as_printed": "JOHN SMITH TRUCKING, INC.", "role": None}]  # fmt: skip
-    ask = "RFAs to Smith."
-    made = _made({"sets": [_s(RFAS, "all", "RFAs to Smith")]}, smiths, ambiguous=["Smith"])
-    ctx = _ctx(ask)
-    assert isinstance(_plan(monkeypatch, ctx, made), Ask)
-    ctx.answered = "John Smith Trucking"
-    got = _plan(monkeypatch, ctx, made)
-    assert isinstance(got, Done) and _types(got) == {"p2": [RFAS]}
-    assert planned.reply_lines(got.result)[-1].startswith("Not covered: JOHN SMITH,")
+def test_a_stated_count_the_decision_does_not_match_asks_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The papers read's quoted "both defendants" against a decision for one party: the firm is asked (the count
+    is the kind's check now that the scope trims nobody); after its answer the count is not checked again."""
+    one = _decided({("p1", RFAS): "named"})
+    got, _ = _plan(monkeypatch, _ctx("RFAs to both defendants."), _made(stated_count=2), one)
+    assert isinstance(got, Ask) and got.question_code == planned.NO_SET
+    two = _decided({("p1", RFAS): "named", ("p2", RFAS): "named"})
+    got, _ = _plan(monkeypatch, _ctx("RFAs to both defendants."), _made(stated_count=2), two)
+    assert isinstance(got, Done)
+    got, _ = _plan(monkeypatch, _ctx("RFAs to both defendants.", answer="Smith only."), _made(stated_count=2), one)
+    assert isinstance(got, Done) and _types(got) == {"p1": [RFAS]}
 
 
 def test_an_answer_an_earlier_version_set_beside_the_indexed_request_is_cut_from_the_request(
@@ -218,25 +235,106 @@ def test_an_answer_an_earlier_version_set_beside_the_indexed_request_is_cut_from
 
     ctx = _ctx("RFAs to Smith.", answer="Smith only")
     ctx.results[planned.INDEX]["request"] = f"RFAs to Smith.\n\n{work_order.ANSWER_HEAD}\nSmith only"
-    got = _plan(monkeypatch, ctx, _made({"sets": [_s(RFAS, ["Smith"], "RFAs to Smith")]}))
-    assert isinstance(got, Done) and _types(got) == {"p1": [RFAS]}
+    assert planned._request(ctx, ctx.results[planned.INDEX]) == "RFAs to Smith."  # type: ignore[arg-type]
 
 
 def test_an_order_of_more_lines_than_one_job_carries_is_held(monkeypatch: pytest.MonkeyPatch) -> None:
     many = [{"id": f"p{i}", "name_as_printed": f"PARTY{i} EXAMPLE", "role": None} for i in range(1, 12)]
-    got = _plan(monkeypatch, _ctx("Discovery to all defendants."), _made({"sets": []}, many))
+    every = _decided({(p["id"], st): "usual" for p in many for st in W})
+    got, _ = _plan(monkeypatch, _ctx("Discovery to all defendants."), _made(many), every)
     assert isinstance(got, NeedHelp) and got.stop_code == planned.order.TOO_MANY_LINES
 
 
-def test_the_answer_is_set_beside_the_request_the_planner_reads() -> None:
-    from packs.law_ca.work_order import job as work_order
+# -- the reply step (version 7): a reply in a delivered job's thread, read before anything else is paid ----------
 
-    ctx = _Ctx("Discovery to Smith and Acme, and FROGs.")
-    planned_index = {"request": "Discovery to Smith and Acme, and FROGs.", "request_sha256": "x"}
-    kept = work_order.with_answer(ctx, planned_index, "Just RFAs, no FROGs.")  # type: ignore[arg-type]
-    assert kept["request"].endswith(f"{work_order.ANSWER_HEAD}\nJust RFAs, no FROGs.")
-    assert ctx.kept["request.txt"] == kept["request"].encode()
-    assert work_order.with_answer(ctx, kept, "again") is kept  # an answer already beside it: not added twice
+
+def test_a_reply_new_request_takes_its_agreed_cells_as_the_order_with_no_second_sets_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cells = [{"party": "ACME EXAMPLE INC", "set": F, "state": "made", "basis": "named", "quotes": ["FROGs"], "ref": 0}]
+    ctx = _ctx("Also prepare FROGs for Acme.")
+    ctx.results[planned.REPLY] = {"route": planned.NEW_AND_REVISION, "cells": cells, "refs": [{"quote": "Acme",
+                                  "parties": ["ACME EXAMPLE INC"]}], "changes": [{"quote": "Fix RFA 5"}]}  # fmt: skip
+    seen: list[Any] = []
+
+    def from_cells(read: Any, words: Any, parties: Any, defaults: Any) -> Any:
+        seen.append((read, words, [p["id"] for p in parties]))
+        return _decided({("p2", F): "named"})
+
+    monkeypatch.setattr(sets_decided, "from_cells", from_cells, raising=False)
+    got, calls = _plan(monkeypatch, ctx, _made(), _decided({("p1", RFAS): "named"}))
+    assert isinstance(got, Done) and _types(got) == {"p2": [F]} and calls == []  # the two reads never ran
+    assert seen == [({"refs": [{"quote": "Acme", "parties": ["ACME EXAMPLE INC"]}], "cells": cells, "passing": []},
+                     "Also prepare FROGs for Acme.", ["p1", "p2"])]  # fmt: skip
+
+
+def test_a_reply_whose_own_question_was_answered_reads_the_answer_with_every_cell_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx = _ctx("Prepare the other sets for him.", answer="RFAs to Acme.")
+    ctx.results[planned.REPLY] = {"route": planned.NEW, "cells": None}
+    got, calls = _plan(monkeypatch, ctx, _made(), _decided({("p2", RFAS): "answer"}))
+    assert isinstance(got, Done) and calls[0]["fresh"] is True and calls[0]["answer"] == "RFAs to Acme."
+
+
+class _ReplyCtx(_Ctx):
+    def __init__(self, reply_of: str | None, answer: str | None = None) -> None:
+        super().__init__("Fix RFA 5 please.", answer=answer)
+        if reply_of:
+            self.given["reply_of"] = reply_of
+
+
+@pytest.mark.parametrize(
+    ("route", "answer", "want"),
+    [
+        (planned.REVISION, None, "done"),
+        (planned.NOT_A_REQUEST, None, "done"),
+        (planned.NEW, None, "done"),
+        (planned.NO_SET, None, "ask"),
+        (planned.NO_SET, "RFAs to Acme.", "new"),
+    ],
+)
+def test_the_reply_step_routes_and_asks_its_one_question_once(
+    monkeypatch: pytest.MonkeyPatch, route: str, answer: str | None, want: str
+) -> None:
+    import sys
+    import types
+
+    fake = types.ModuleType("packs.law_ca.documents.reply_read")
+    fake.decide = lambda ctx: {"route": route, "cells": [], "changes": []}  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "packs.law_ca.documents.reply_read", fake)
+    got = planned.reply_step(_ReplyCtx("01HDELIVERED", answer))  # type: ignore[arg-type]
+    if want == "ask":
+        assert isinstance(got, Ask) and got.question_code == planned.NO_SET
+    elif want == "new":
+        assert isinstance(got, Done) and got.result["route"] == planned.NEW and got.result["cells"] is None
+    else:
+        assert isinstance(got, Done) and got.result["route"] == route
+    no_reply = planned.reply_step(_ReplyCtx(None))  # type: ignore[arg-type]
+    assert isinstance(no_reply, Done) and "route" not in no_reply.result
+
+
+@pytest.mark.parametrize(("route", "ended"), [(planned.REVISION, True), (planned.NOT_A_REQUEST, True),
+                                             (planned.NEW, False), (planned.NEW_AND_REVISION, False)])  # fmt: skip
+def test_a_reply_that_asks_for_nothing_new_plans_drafts_and_files_nothing(route: str, ended: bool) -> None:
+    """Every step after ``reply`` returns the skip for a change only or nothing asked: no library question, no
+    pick, no papers read, nothing filed. FALSIFIER: drop the check in documents/job.py ``run_step`` and the
+    library step reads the firm's library (this stand-in has none, so it raises)."""
+    import importlib.util
+
+    kind = Path(planned.__file__).resolve().parents[1] / "kinds" / "discovery_set" / "plugin.py"
+    spec = importlib.util.spec_from_file_location("reply_discovery_set", kind)
+    assert spec is not None and spec.loader is not None
+    plugin = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(plugin)
+    ctx = _ReplyCtx("01HDELIVERED")
+    ctx.results[planned.REPLY] = {"route": route, "cells": None}
+    ctx.should_pause = lambda: False  # type: ignore[attr-defined]
+    assert planned.reply_ended(ctx) is ended  # type: ignore[arg-type]
+    if ended:
+        for step in ("library", "order_index", "order", "forms", "draft", "check", "file"):
+            assert plugin.JOB.run_step(step, ctx).result == planned.REPLY_ENDED
+    assert planned.reply_ended(_ReplyCtx(None)) is False  # type: ignore[arg-type]  # no reply step ran: not ended
 
 
 def test_the_orders_own_lines_reach_the_filed_note() -> None:
