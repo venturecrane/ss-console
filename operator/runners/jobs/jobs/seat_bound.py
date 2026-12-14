@@ -86,12 +86,33 @@ CALL_DEADLINE_ENV = "SMD_SEAT_CALL_DEADLINE"
 #: it puts in front of ``timeout`` (it applies them, it never works them out).
 PROBE_CALL_ENV = "SMD_SEAT_CALL"
 PROBE_GUARD_ENV = "SMD_SEAT_GUARD_B64"
+
+
 #: The guard, POSIX sh on the seat, as root (``fly ssh``) or as the agent user (seat-probe.sh): the release's
-#: marker (the run dir's ``quiesce``, or the run dir's name before ADR 0103 R2) with an ``until`` still ahead
+#: marker (``QUIESCE_MARKER``) with an ``until`` still ahead
 #: refuses the call; otherwise the call runs as this shell's child, so the shell, and its argument, last as long
 #: as the call does. Never ``exec``: the argument is what the release sees.
+def _jobs_run() -> str:
+    """The seat's jobs run dir (``JOBS_RUN``), from the generated seat layout beside this file
+    (operator/contracts/seat-layout.yaml): loaded by its path, so this module still imports nothing of its
+    package when a tool outside the jobs runner loads it by path (bin/lib/seat_bound.py)."""
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("smd_seat_layout", Path(__file__).with_name("seat_layout.py"))
+    if spec is None or spec.loader is None:  # pragma: no cover - the generated file ships beside this one
+        raise ImportError("the generated seat layout is missing beside seat_bound.py")
+    layout = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(layout)
+    return str(layout.JOBS_RUN)
+
+
+#: Where the guard reads the release's marker: the run dir's ``quiesce``, as the seat's lanes do. A seat on an
+#: image before ADR 0103 R2 has no such file: there the guard refuses nothing (the release still waits for every
+#: call in flight).
+QUIESCE_MARKER = _jobs_run() + "/quiesce"
 GUARD = (
-    'm=/run/smd-jobs/quiesce; [ -e "$m" ] || m=/run/smd-medchron/quiesce; '
+    f"m={QUIESCE_MARKER}; "
     'u=$(sed -n \'s/.*"until": *\\([0-9][0-9]*\\).*/\\1/p\' "$m" 2>/dev/null | head -n 1); '
     'if [ -n "$u" ] && [ "$u" -gt "$(date +%s)" ] && grep -q \'"workspace": true\' "$m" 2>/dev/null; '
     f"then echo {DRAINING}; echo {DRAINING} >&2; exit {DRAINING_RC}; fi; "
@@ -193,8 +214,8 @@ def run_call(
         if until is not None and wall() + DRAIN_PAUSE_S > until:
             break  # the job's own time is up: it ends out of reach and runs again, never at its wall
         sleep(DRAIN_PAUSE_S)
-        out = kw.get("stdout")
-        if hasattr(out, "truncate") and hasattr(out, "seek"):
+        out: Any = kw.get("stdout")
+        if out is not None and hasattr(out, "truncate") and hasattr(out, "seek"):
             out.seek(0)
             out.truncate()
     raise_if_timed_out(done, wait_s)

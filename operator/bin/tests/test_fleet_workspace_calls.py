@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -113,6 +114,14 @@ def test_the_release_proceeds_at_the_bound_and_says_so_in_the_seats_outcome() ->
 # ---- the probe, run for real on a made-up /proc ----------------------------------------------------------------
 
 
+def _at(src: str, run: Path) -> str:
+    """A seat-side script with its run dir (``RUN``, and ``RUN_BEFORE_R2`` beside it) pointed into ``run``'s parent."""
+    src = re.sub(r'^RUN = "[^"]*"$', f"RUN = {json.dumps(str(run))}", src, count=1, flags=re.M)
+    return re.sub(
+        r'^RUN_BEFORE_R2 = "[^"]*"$', f"RUN_BEFORE_R2 = {json.dumps(str(run) + '-before')}", src, count=1, flags=re.M
+    )
+
+
 def _fake_proc(tmp: Path, procs: dict[int, tuple[int, list[str], float]], now: float) -> Path:
     proc = tmp / "proc"
     proc.mkdir()
@@ -129,7 +138,8 @@ def _fake_proc(tmp: Path, procs: dict[int, tuple[int, list[str], float]], now: f
 
 
 def test_the_probe_finds_the_guard_shell_of_each_call_and_not_its_wrapper(tmp_path: Path) -> None:
-    (tmp_path / "run" / "smd-jobs").mkdir(parents=True)
+    run_dir = tmp_path / "run" / "jobs"
+    run_dir.mkdir(parents=True)
     (tmp_path / "opt" / "data" / "profiles" / "operator" / "cron").mkdir(parents=True)
     now = time.time()
     tag = f"{TAG}:workspace:880"
@@ -146,8 +156,7 @@ def test_the_probe_finds_the_guard_shell_of_each_call_and_not_its_wrapper(tmp_pa
         now,
     )
     src = (HERE / "remote_busy_probe.py").read_text(encoding="utf-8")
-    src = src.replace('"/run/smd-jobs"', json.dumps(str(tmp_path / "run" / "smd-jobs")))
-    src = src.replace('"/run/smd-medchron"', json.dumps(str(tmp_path / "run" / "smd-medchron")))
+    src = _at(src, run_dir)
     src = src.replace('"/opt/data/', '"' + str(tmp_path / "opt" / "data") + "/")
     src = src.replace('PROC = "/proc"', f"PROC = {json.dumps(str(proc))}")
     src = src.replace('PROC_STAT = "/proc/stat"', f"PROC_STAT = {json.dumps(str(proc / 'stat'))}")
@@ -210,8 +219,7 @@ def test_a_seat_that_stays_busy_never_holds_the_workspace_during_the_wait() -> N
 
 def _write_marker(tmp_path: Path, run: Path, **kw: bool) -> str:
     src = busy.quiesce_source("set", "fleet:t", time.time() + 60, "r", **kw)
-    src = src.replace('"/run/smd-jobs"', json.dumps(str(run))).replace("os.chown(tmp, 0, 0)", "pass")
-    src = src.replace('"/run/smd-medchron"', json.dumps(str(tmp_path / "run" / "smd-medchron")))
+    src = _at(src, run).replace("os.chown(tmp, 0, 0)", "pass")
     done = subprocess.run(
         [sys.executable, "-I", "-"], input=src, capture_output=True, text=True, timeout=30, check=False
     )
@@ -220,7 +228,7 @@ def _write_marker(tmp_path: Path, run: Path, **kw: bool) -> str:
 
 
 def test_the_marker_says_workspace_true_as_the_guard_reads_it(tmp_path: Path) -> None:
-    run = tmp_path / "run" / "smd-jobs"
+    run = tmp_path / "run" / "jobs"
     run.mkdir(parents=True)
     assert '"workspace": true' in _write_marker(tmp_path, run, workspace=True)  # the guard's own grep
     assert "workspace" not in _write_marker(tmp_path, run)
