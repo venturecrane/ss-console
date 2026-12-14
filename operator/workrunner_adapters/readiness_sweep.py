@@ -37,7 +37,8 @@ workspaces.json), or the ``--kinds`` given:
 
 The answer: one line per kind on stdout and ``<out>/readiness.json``, codes, counts and job ids only. A kind's
 verdict comes from its replays first: those with saved answers (``workspace_home``, ``runner_only``), else the
-seat's envelopes and ledger rows, else any replay it made; with no replay it is ``untested`` when any source found
+seat's envelopes and ledger rows, else any other replay (SMD's rehearsals alone read
+``rehearsal_only:<worst>``, never a pass); with no replay it is ``untested`` when any source found
 a request of the kind, and only with none found ``never_requested`` (the seat's ledgers read) or
 ``no_saved_requests`` (they could not be read): the gap is stated, never hidden. Every seat
 call a replay makes is timed (``seat_ops`` in its row, readiness_bound ``Timed``). Exit 0 only when every
@@ -92,6 +93,8 @@ WORKSPACES = OPERATOR / "ops-machine" / "workspaces.json"
 CODE = re.compile(r"^[a-z0-9_][a-z0-9_:.,+-]{0,95}$")
 STEP_FAILED = re.compile(r"^step (\S+) failed: ([A-Za-z_][\w.]*):", re.M)
 DEFECT = re.compile(r"^\d+ job \S+: ([A-Za-z_][\w.]*):", re.M)
+#: SMD's own rehearsals (``--include-rehearsals``): counted apart, never as the firm's requests.
+REHEARSAL = "rehearsal"
 #: The sources whose replays have saved answers: a kind's verdict comes from these first.
 SAVED_SOURCES = ("workspace_home", "runner_only")
 
@@ -280,18 +283,20 @@ def _worst(counts: dict[str, int]) -> str:
 
 
 def verdict(load: dict[str, Any], by_source: dict[str, dict[str, int]], seat_read: bool, found: int = 0) -> str:
-    """From the kind's replays first: those with saved answers, else the seat's envelopes and ledger rows, else
-    any replay it made (an SMD rehearsal included). With no replay: ``untested`` when any source found a request
-    of the kind (``found``), and only with none at all the gap named (``never_requested`` when the seat's ledgers
-    were read, else ``no_saved_requests``)."""
+    """From the kind's replays first: those with saved answers, else the seat's envelopes and ledger rows. A kind
+    whose only replays are SMD's rehearsals reads ``rehearsal_only:<worst>``: counted apart, never the firm's
+    request, so never ``reached_filing`` and never a pass. With no replay: ``untested`` when any source found a
+    request of the kind (``found``), and only with none at all the gap named (``never_requested`` when the seat's
+    ledgers were read, else ``no_saved_requests``)."""
     if load["state"] != "loaded":
         return str(load["state"])
-    for sources in (SAVED_SOURCES, ("seat_envelope", "kept_without_envelope", "seat_ledger"), tuple(by_source)):
+    others = tuple(s for s in by_source if s != REHEARSAL)
+    for sources in (SAVED_SOURCES, ("seat_envelope", "kept_without_envelope", "seat_ledger"), others, (REHEARSAL,)):
         tier: Counter[str] = Counter()
         for source in sources:
             tier.update(by_source.get(source) or {})
         if tier.get("replayed"):
-            return _worst(tier)
+            return f"{REHEARSAL}_only:{_worst(tier)}" if sources == (REHEARSAL,) else _worst(tier)
     if found:
         return "untested"
     return "never_requested" if seat_read else "no_saved_requests"

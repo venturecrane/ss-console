@@ -149,12 +149,13 @@ def _kept_text(path: Path, pairs: list[tuple[str, str]]) -> None:
     the demand's lay-out crashed copying it (FileNotFoundError at shutil copyfile). A file that is not UTF-8
     text (a PDF, a Word file) is kept byte for byte."""
     try:
-        text = path.read_text(encoding="utf-8")
+        data = path.read_bytes()
+        text = data.decode("utf-8")
     except (UnicodeDecodeError, OSError):
         return
     swapped = _swap(text, pairs)
     if swapped != text:
-        path.write_text(swapped, encoding="utf-8")
+        path.write_bytes(swapped.encode("utf-8"))  # bytes: its line endings and everything else exactly as they were
 
 
 def _listing(root: Path) -> dict[str, tuple[str, int, int]]:

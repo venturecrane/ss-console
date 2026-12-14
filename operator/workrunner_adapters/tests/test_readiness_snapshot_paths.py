@@ -60,3 +60,10 @@ def test_a_served_index_names_the_replays_own_files_and_a_binary_file_is_kept_as
 def test_a_snapshot_of_the_old_format_is_rebuilt(tmp_path: Path) -> None:
     (tmp_path / "manifest.json").write_text(json.dumps({"format": 1, "built_at": 0}))
     assert not snapshot.ready(tmp_path)  # its files may name the build's folder: never served again
+
+
+def test_a_rewritten_file_keeps_its_line_endings(tmp_path: Path) -> None:
+    path = tmp_path / "extracted.jsonl"
+    path.write_bytes(b'{"source_path": "/build/work/a.pdf"}\r\n{"source_path": "/build/work/b.pdf"}\r\n')
+    snapshot._kept_text(path, [("/build/work", "<replay-root>")])
+    assert path.read_bytes() == b'{"source_path": "<replay-root>/a.pdf"}\r\n{"source_path": "<replay-root>/b.pdf"}\r\n'
