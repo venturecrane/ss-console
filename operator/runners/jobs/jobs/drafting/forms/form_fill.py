@@ -325,7 +325,9 @@ def fill(
 ) -> bytes:
     """The filled form's PDF bytes (unflattened), or ``FillError``. It keeps
     only the form (``form_keep.keep_only_the_form``), and its properties carry
-    no mark of ours: a firm's document is the firm's (``scrub_properties``)."""
+    no mark of ours: a firm's document is the firm's (``scrub_properties``).
+    Refused when a page, or a form it draws, names an XObject the output does
+    not carry (``form_keep.unresolved_draws``)."""
     problems = check_blank(blank, spec)
     if problems:
         raise FillError(problems)
@@ -335,4 +337,8 @@ def fill(
         write(doc, lay, planned)
         form_keep.keep_only_the_form(doc, layout_widgets(doc, lay))
         scrub_properties(doc)
-        return save(doc, no_new_id=no_new_id)
+        out = save(doc, no_new_id=no_new_id)
+    missing = form_keep.unresolved_draws(out)
+    if missing:  # the filed form would draw nothing where its content names a picture or form
+        raise FillError(missing)
+    return out

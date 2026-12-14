@@ -21,7 +21,7 @@ import pymupdf
 import pytest
 
 import forms_tool
-from jobs.drafting.forms import catalog, disc001, firm_blank, form_clean, form_gate
+from jobs.drafting.forms import catalog, disc001, firm_blank, form_clean, form_gate, form_keep
 from jobs.drafting.forms import form_fill as pf
 
 COURT = forms_tool.build_catalog().SOURCE.read_bytes()
@@ -272,3 +272,93 @@ def test_text_in_a_hidden_layer_is_refused_at_derive() -> None:
     firm_blank._DERIVED.clear()
     with pytest.raises(firm_blank.FirmBlankError, match=r"printed pages are not the court form's \(pages \[1\]\)"):
         firm_blank.derive(hidden, catalog.load(), check=True)
+
+
+# -- shared resources and what the pages draw ----------------------------------------
+
+
+def _png() -> bytes:
+    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 8, 8), False)
+    pix.set_rect(pix.irect, (20, 40, 160))
+    return pix.tobytes("png")
+
+
+def _shared_images(data: bytes) -> bytes:
+    """Pages 1 and 8 each draw their own picture through ONE shared XObject dictionary."""
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
+        shared = doc.get_new_xref()
+        doc.update_object(shared, "<<>>")
+        for i in (0, 7):
+            page = doc[i]
+            xref = page.insert_image(pymupdf.Rect(500, 20, 530, 50), stream=_png())
+            name = next(im[7] for im in page.get_images(full=True) if im[0] == xref)
+            doc.xref_set_key(shared, f"{name}p{i}", f"{xref} 0 R")
+            for cx in page.get_contents():
+                body = doc.xref_stream(cx) or b""
+                if f"/{name} Do".encode() in body:
+                    doc.update_stream(cx, body.replace(f"/{name} Do".encode(), f"/{name}p{i} Do".encode()))
+            doc.xref_set_key(page.xref, "Resources/XObject", f"{shared} 0 R")
+        return bytes(doc.tobytes())
+
+
+def _drawn_through_forms(data: bytes) -> bytes:
+    """Pages 2 and 3 drawn through form XObjects listed in one shared dictionary."""
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
+        shared = doc.get_new_xref()
+        doc.update_object(shared, "<<>>")
+        for i in (1, 2):
+            page = doc[i]
+            _kind, res = doc.xref_get_key(page.xref, "Resources")
+            form = doc.get_new_xref()
+            doc.update_object(form, "<<>>")
+            doc.update_stream(form, page.read_contents())
+            r = page.rect
+            for key, value in (("Type", "/XObject"), ("Subtype", "/Form"), ("BBox", f"[{r.x0} {r.y0} {r.x1} {r.y1}]")):
+                doc.xref_set_key(form, key, value)
+            doc.xref_set_key(form, "Resources", res)
+            doc.xref_set_key(shared, f"Fm{i}", f"{form} 0 R")
+            doc.xref_set_key(page.xref, "Resources/XObject", f"{shared} 0 R")
+            content = doc.get_new_xref()
+            doc.update_object(content, "<<>>")
+            doc.update_stream(content, f"q /Fm{i} Do Q".encode())
+            doc.xref_set_key(page.xref, "Contents", f"{content} 0 R")
+        return bytes(doc.tobytes())
+
+
+def test_a_dictionary_two_pages_share_keeps_what_both_draw() -> None:
+    copy = _shared_images(COURT)
+    with pymupdf.open(stream=copy, filetype="pdf") as doc:
+        assert all(doc[i].get_image_info() for i in (0, 7))  # the falsifier: both pages draw a picture
+    pdf, spec, planned = _fill(copy)
+    assert form_gate.check(pdf, spec, planned).code == form_gate.OK
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        assert all(doc[i].get_image_info() for i in (0, 7))
+    assert form_keep.unresolved_draws(pdf) == []
+
+
+def test_pages_drawn_through_shared_form_objects_fill_and_print_the_same() -> None:
+    plain, _, _ = _fill(COURT)
+    pdf, spec, planned = _fill(_drawn_through_forms(COURT))
+    assert form_gate.check(pdf, spec, planned).code == form_gate.OK
+    assert form_keep.unresolved_draws(pdf) == []
+    with pymupdf.open(stream=plain, filetype="pdf") as a, pymupdf.open(stream=pdf, filetype="pdf") as b:
+        for i in (1, 2):
+            assert sorted(a[i].get_text().split()) == sorted(b[i].get_text().split())
+
+
+def test_a_page_that_draws_what_the_file_does_not_carry_is_refused() -> None:
+    with pymupdf.open(stream=COURT, filetype="pdf") as doc:
+        page = doc[3]
+        content = doc.get_new_xref()
+        doc.update_object(content, "<<>>")
+        doc.update_stream(content, b"q /Missing Do Q")
+        kind, contents = doc.xref_get_key(page.xref, "Contents")
+        refs = contents if kind == "array" else f"[{contents}]"
+        doc.xref_set_key(page.xref, "Contents", refs[:-1] + f" {content} 0 R]")
+        dangling = bytes(doc.tobytes())
+    assert form_keep.unresolved_draws(dangling) == ["page 4 draws /Missing, which the file does not carry"]
+    cat = catalog.load()
+    firm_blank._DERIVED.clear()
+    derived = firm_blank.derive(dangling, cat, check=True)
+    with pytest.raises(pf.FillError, match="page 4 draws /Missing"):
+        pf.fill(derived.blank, disc001.spec(cat).with_blank(derived.layout), VALUES, BOXES, no_new_id=True)
