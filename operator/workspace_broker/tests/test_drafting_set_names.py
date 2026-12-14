@@ -55,7 +55,7 @@ def _of_filed(words: str, want: tuple[str, ...]) -> set[str]:
 def _row(names: list[str], *, roles: list[str] | None = None, words: str = "") -> dict:
     roles = roles or ["draft"] * len(names)
     files = [{"name": n, "role": r} for n, r in zip(names, roles, strict=True)]
-    return {"request_words": words, "delivery_json": json.dumps({"files": files})}
+    return {"request_words": words, "document_class": "discovery_set", "delivery_json": json.dumps({"files": files})}
 
 
 #: A delivery that filed the three Word sets and no form (the usual discovery to one party).
@@ -77,13 +77,14 @@ ONE_OF = {
 def test_every_spelling_reads_as_its_set(spelling: str, want: tuple[str, ...]) -> None:
     """Each spelling of the grammar's table is its set to every broker reader: the kinds an email names, the
     delivery it names (2 for a delivery of a set it names, 0 for one of another), the kinds a change covers,
-    and a new ask on a delivery that filed only the Word sets (new exactly when it names the form alone)."""
+    and the first cut's new ask on a delivery that filed only the Word sets (through exactly when it names the
+    form, which that delivery never filed)."""
     ask, kinds = f"Please revise the {spelling}.", _of_filed(spelling, want)
     assert revise_units.set_types_named(ask) == kinds
     assert kinds_asked(ask) == frozenset(kinds)
     for other, row in ONE_OF.items():
         assert how_named(ask, row) == (2 if other in kinds else 0), other
-    assert asks_new(f"Can you add the {spelling} to these?", [WORD_ONLY]) is (kinds == {FROGS})
+    assert asks_new(f"Can you add the {spelling} to these?", [WORD_ONLY]) is (FROGS in set_names.types(spelling))
 
 
 @pytest.mark.parametrize("bare", BARE)
@@ -129,21 +130,24 @@ def test_a_reply_asking_for_a_set_never_filed_is_a_new_request(reply: str) -> No
 
 
 @pytest.mark.parametrize(
-    "reply",
+    ("reply", "through"),
     [
-        "Fix RFA 5 and add FROGs.",  # changes a filed set: the revision stops on it (forms_step.revise_stop)
-        "Please fix the RFAs; the FROGs can wait.",  # names a filed set
-        "Change No. 3 and do the form interrogatories.",  # names an item number
-        "Thanks!",
+        # A set never filed beside a change goes through: its own job's reply step reads both halves and hands the
+        # change back to the revision (packs/law_ca/documents/reply_read.py, workspace_broker/drafting_hand_back.py).
+        ("Fix RFA 5 and add FROGs.", True),
+        ("Please fix the RFAs; the FROGs can wait.", True),
+        ("Change No. 3 and do the form interrogatories.", True),
+        ("Fix RFA 5.", False),  # a filed set and an item only: the revision, as before
+        ("Thanks!", False),
     ],
 )
-def test_a_reply_that_also_names_a_filed_set_or_an_item_is_not_a_new_request(reply: str) -> None:
-    assert asks_new(reply, [WORD_ONLY]) is False
+def test_the_first_cut_lets_a_set_never_filed_through_whatever_else_the_reply_says(reply: str, through: bool) -> None:
+    assert asks_new(reply, [WORD_ONLY]) is through
 
 
 def test_an_answer_to_a_job_that_has_filed_nothing_names_no_set_never_filed() -> None:
-    """The firm's answer to a waiting job's question (firm_answer.is_new_request: the request, no delivery)
-    names the sets it wants: the never-filed rule reads only deliveries that filed something."""
+    """An email to a job that has filed nothing names the sets it wants: the never-filed rule reads only
+    deliveries that filed something (a waiting job's answer never meets this cut at all: firm_answer ``take``)."""
     asked = [{"request_words": "Send discovery to Lena Ostrova. Don't forget the form rogs."}]
     for answer in ("Lena Ostrova", "Yes, send the form rogs too", "Just the RFAs and the FROGs, to Lena Ostrova only."):
         assert asks_new(answer, asked) is False, answer

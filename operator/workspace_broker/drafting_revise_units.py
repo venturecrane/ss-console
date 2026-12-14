@@ -24,7 +24,7 @@ refuses a file whose headings disagree with a hint.
 from __future__ import annotations
 
 import json
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 from records_contract import set_names
 
@@ -134,9 +134,9 @@ def exhibit_files(db: Any, delivered: list[dict[str, Any]], job_ids: set[str]) -
     return list(out.values())
 
 
-def filed_kinds(row: dict[str, Any]) -> set[str]:
+def filed_kinds(row: dict[str, Any], names: Iterable[str] = ()) -> set[str]:
     """The kinds of set one delivery filed: each filed file's, from what the job recorded of it
-    (records_contract.set_names ``filed_kind``)."""
+    (records_contract.set_names ``filed_kind``), the thread's party names (``names``) never read as a set."""
     try:
         files = (json.loads(row.get("delivery_json") or "{}") or {}).get("files") or []
     except (TypeError, ValueError):
@@ -145,7 +145,7 @@ def filed_kinds(row: dict[str, Any]) -> set[str]:
         k
         for f in files
         if isinstance(f, dict)
-        for k in set_names.filed_kind(str(f.get("name") or ""), str(f.get("role") or set_names.DRAFT_ROLE))
+        for k in set_names.filed_kind(str(f.get("name") or ""), str(f.get("role") or set_names.DRAFT_ROLE), names)
     }
 
 

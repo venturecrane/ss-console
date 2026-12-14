@@ -130,11 +130,10 @@ def test_two_sets_named_for_a_one_set_question_is_not_usable(tmp_path: Path) -> 
     assert _run(tmp_path, later, "which") == "needs_smd:which_set"
 
 
-def test_a_new_request_in_the_thread_is_not_taken_as_the_answer(tmp_path: Path) -> None:
-    """FALSIFIER: drop the new-request rule in take and the new ask is judged, and ends needs_smd."""
+def test_a_queued_email_or_another_senders_is_not_the_answer_and_the_requesters_next_is(tmp_path: Path) -> None:
+    """FALSIFIER: drop the queued rule in take and the email the seat queued as a job of its own is judged."""
     _asked(tmp_path, "which")
     new = [
-        _reply("Also please prepare requests for admission to the school district.", gid="AAMkNEW1="),
         _reply("Requests for production to the city, please.", gid="AAMkQUEUED2=", queued=True),
         _reply("The requests for admission.", gid="AAMkOTHER3=", sender="someone@firm.example"),
     ]
@@ -143,6 +142,26 @@ def test_a_new_request_in_the_thread_is_not_taken_as_the_answer(tmp_path: Path) 
     assert later.ops == ["envelope", "answer_thread"] and _answers(tmp_path) == []
     answered = AnsweringSeat([*new, _reply("Respond to the requests for admission.", gid="AAMkANSWER4=")])
     assert _run(tmp_path, answered, "which") == "delivered"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "Form rogs for Alpha only, please.",  # names a set the job never filed: never a new request
+        "Form rogs for Alpha, and also RFAs to Delta Freight.",  # a set and a party the question did not name
+        "Never mind.",
+        "Also please prepare requests for admission to the school district.",
+    ],
+)
+def test_the_requesters_next_message_is_the_waiting_jobs_answer_whatever_it_names(answer: str) -> None:
+    """While a job waits on its question, the requester's next message in the thread is its answer, read by the
+    job's own answer reads (2026-12-13). FALSIFIER: put the broker's new-request cut back in take and the first
+    two are skipped as new requests, the job left waiting while a second job starts."""
+    thread = {"requester": REQUESTER, "messages": [_reply(answer)]}
+    got = firm_answer.take(thread)
+    assert got is not None and got.words == answer
+    other = {"requester": REQUESTER, "messages": [_reply(answer, sender="paralegal@firm.example")]}
+    assert firm_answer.take(other) is None  # someone else's message: today's rule, never the answer
 
 
 def test_no_reply_yet_keeps_waiting_and_reads_nothing_else(tmp_path: Path) -> None:
@@ -208,8 +227,7 @@ def test_a_party_only_answer_is_taken(answer: str) -> None:
     decl = Registry([seat_job.PACK_KINDS]).get("discovery_set").decl  # type: ignore[union-attr]
     spec = decl.answers["set_unclear"]
     assert spec.shape == "text"
-    request = "Send discovery to Lena Ostrova and Quillmark Hauling. Don't forget the form rogs."
-    reply = firm_answer.take({"requester": REQUESTER, "messages": [_reply(answer)]}, request)
+    reply = firm_answer.take({"requester": REQUESTER, "messages": [_reply(answer)]})
     assert reply is not None and reply.words == answer
     job = {"job_id": JOB, "matter_id": "m-1"}
     assert firm_answer.judge(AnsweringSeat(), spec, reply, job, Path("/nonexistent")).value == answer
