@@ -1446,3 +1446,61 @@ def test_a_part_that_writes_the_word_in_lower_case_does_not_name_the_person() ->
     p = ch.parse({"changes": [_change("q", "item:1", "whole", "replace", "Mason treated Plaintiff.")]})[0]
     got = ch.mode_problem(p, "The mason was paid.", "Mason treated Plaintiff.", lambda f: None)
     assert "Mason" in got and "name" in got, got
+
+
+# ---- multi-paragraph objections: shortened into fewer lines, or written out into more ------------------------
+
+MERGED = "Responding Party objects to this interrogatory as vague and as seeking private information."
+INDENTED = '<w:pPr><w:spacing w:line="480" w:lineRule="auto"/><w:ind w:left="720"/></w:pPr>'
+
+
+def _objection_props(data: bytes, number: int) -> list[str]:
+    from packs.law_ca.wordxml import first
+
+    doc = units.read(data)
+    return [first(doc.xml[p.span.start : p.span.end], "w:pPr") for p in doc.pieces(f"item:{number}", "objections")]
+
+
+def test_two_objection_paragraphs_shortened_into_one_keep_their_own_properties(tmp_path: Path) -> None:
+    """The day's most common revision: every objection paragraph changes, none anchors the plan, and the two
+    carry the same properties, so the line takes the first one's place and the second goes (2026-12-14)."""
+    before = rs.responses({2: ((rs.PRIVACY, rs.DOUBLE),)})
+    assert units.read(before).unit("item:2").parts["objections"].count("\n") == 1
+    quote = "shorten the objections to 2"
+    runs = {"propose": {"changes": [_change(quote, "item:2", "objections", "shorten", MERGED)]}, "check": _all_met}
+    ctx = Ctx(tmp_path, "Please shorten the objections to 2.", runs, {DOC: before})
+    got = _through(ctx)
+    assert isinstance(got, Done), got
+    after = _filed(ctx, DOC)
+    assert units.read(after).unit("item:2").parts["objections"] == MERGED
+    assert _objection_props(after, 2) == [rs.DOUBLE]
+    _same_except(before, after, {"item:2"})
+
+
+def test_objection_paragraphs_in_different_formats_merged_into_one_are_held(tmp_path: Path) -> None:
+    """Which paragraph's properties the merged line keeps would change what a reader sees: held, never picked."""
+    before = rs.responses({2: ((rs.PRIVACY, INDENTED),)})
+    quote = "shorten the objections to 2"
+    runs = {"propose": {"changes": [_change(quote, "item:2", "objections", "shorten", MERGED)]}, "check": _all_met}
+    ctx = Ctx(tmp_path, "Please shorten the objections to 2.", runs, {DOC: before})
+    held = _through(ctx)
+    assert isinstance(held, NeedHelp) and held.stop_code == ch.UNPROVEN and ctx.effects == []
+
+
+def test_two_objection_paragraphs_written_out_into_three_add_the_third_alike(tmp_path: Path) -> None:
+    before = rs.responses({2: ((rs.PRIVACY, rs.DOUBLE),)})
+    three = "\n".join(
+        [
+            "Responding Party objects to this interrogatory as vague.",
+            "Responding Party objects to this interrogatory as overbroad.",
+            "Responding Party objects on the ground that the interrogatory seeks private information.",
+        ]
+    )
+    quote = "rewrite the objections to 2"
+    runs = {"propose": {"changes": [_change(quote, "item:2", "objections", "replace", three)]}, "check": _all_met}
+    ctx = Ctx(tmp_path, "Please rewrite the objections to 2.", runs, {DOC: before})
+    got = _through(ctx)
+    assert isinstance(got, Done), got
+    after = _filed(ctx, DOC)
+    assert units.read(after).unit("item:2").parts["objections"] == three
+    assert _objection_props(after, 2) == [rs.DOUBLE] * 3
