@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -106,3 +107,21 @@ def test_a_state_that_kept_no_requests_is_read_as_before(tmp_path: Path) -> None
     with pytest.raises(Unreplayable, match="saved_answer_stale:respond"):
         answers.pick(_today({**SAVED, "model": UNNAMED_RAN_ON}), work=True, model=UNNAMED_RAN_ON)
     assert answers.pick(_today(SAVED), work=True) is not None and answers.counts["served_exact"] == 1
+
+
+def test_a_kind_whose_candidates_stop_on_a_changed_step_says_so_never_a_bare_untested(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A step that asks today what no saved answer covers cannot be tested at $0: the kind names the step that
+    changed (the next real request is its test), never ``untested`` and never a pass."""
+    from workrunner_adapters import readiness_quick
+    from workrunner_adapters.tests.test_readiness_quick_reads import INPUTS, _quick
+
+    stale = {"outcome": "not_replayable", "code": "saved_answer_stale:respond"}
+    got, ran = _quick(monkeypatch, tmp_path, [stale, INPUTS, stale])
+    assert ran == ["01J0", "01J1", "01J2"] and got["verdict"] == "step_changed_since_saved:respond"
+    assert not readiness_sweep.passed({"kinds": {"memo": got}})
+    got, _ran = _quick(monkeypatch, tmp_path, [INPUTS, INPUTS, INPUTS])  # no step changed: as before
+    assert got["verdict"] == "untested"
+    both = Counter({"saved_answer_stale:a": 1, "saved_answer_stale:b": 2})
+    assert readiness_quick.changed_since_saved(both) == "step_changed_since_saved:b"
