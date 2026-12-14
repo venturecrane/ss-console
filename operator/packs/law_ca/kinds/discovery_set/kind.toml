@@ -73,13 +73,6 @@ text = "which discovery to prepare: your request names more than one party witho
 # reads of request and answer (work_order/set_reads.py ``decide``), round one's agreed cells frozen.
 answer = "text"
 
-# Asked by the forms step, after the plan and before any draft, when the firm asked for form interrogatories alone and its Document
-# Library holds none of its own served sets on the current form (documents/forms_step.py): nothing is spent. Asked with Word sets,
-# the Word sets go on and the note says the form was not prepared; nothing is asked.
-[questions.form_example_needed]
-text = "one of your firm's own served sets of form interrogatories (the court's form DISC-001, the January 1, 2024 revision), as the fillable PDF your office served. Please add it to your Document Library; we fill each new set on your own copy, with the boxes your own sets check, and we start once it is there."
-answer = "library"
-
 [stops.work_failed]
 text = "The drafting or checking run did not finish: it ran out of time or budget, failed, or left no result."
 second = true
@@ -193,6 +186,9 @@ text = "The filled form, read back in two ways, did not show exactly the boxes a
 [stops.form_sets_unusable]
 text = "The filled form interrogatories came back incomplete or not as described, so none was filed. Nothing was drafted."
 
+[stops.form_not_stocked]
+text = "The request was for form interrogatories alone, and the firm's Document Library holds none of its own served sets that fit this matter's attorney, so none was filled and the firm was asked nothing. SMD fills and files it by hand from the hand-work task the workspace left. Nothing was drafted."
+
 [stops.revise_form_by_hand]
 text = "The revision would change filed form interrogatories (it names them, or names none of the Word sets in a delivery that filed one); a filed court form is changed by SMD by hand, so nothing was changed or filed."
 
@@ -241,9 +237,9 @@ id = "forms"
 mode = "code"
 reads = ["matter", "ask", "revise"]
 after = ["library", "order_index", "order"]
-# The firm asked for the form alone and its library holds no copy that fits, or the plan wants Word sets the
-# library step left unchecked: asked here, unpaid, before the draft.
-asks = ["form_example_needed", "example_needed"]
+# The plan wants Word sets the library step left unchecked: asked here, unpaid, before the draft. The form
+# alone with no copy that fits asks nothing: it stops form_not_stocked, SMD's hand work.
+asks = ["example_needed"]
 # Added in version 5: a version 4 job past `order` goes on without it (it has no form line to fill).
 since = 5
 timeout_s = 900

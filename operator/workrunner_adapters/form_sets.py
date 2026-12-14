@@ -98,11 +98,12 @@ def counts(folder: Path | None, attorney: str | None = None) -> dict[str, Any]:
     form for this matter: a copy of DISC-001 on the revision the filler fills that would give the matter
     attorney's block (``attorney``, their printed name; ``attorney_has_copy``). With no responsible attorney
     known, any current copy: the fill then holds as ``form_attorney_block_missing``, as designed, rather than
-    asking the firm for a copy it already gave. One home for op_library, both doorways and form_arrived.
+    asking the firm for a copy it already gave. One home for op_library and both doorways.
 
     ``forms_state`` says which of two different facts stands behind "not ready" (second review of #4611): the
     library holds no copy on the current form (``none_current``), or it holds current copies and none gives this
-    attorney's block (``none_for_attorney``); each has its own fixed note (documents/forms_step.py)."""
+    attorney's block (``none_for_attorney``). Neither is said to the firm: the forms step reads ``forms_ready``
+    alone (documents/forms_step.py)."""
     have = rows(folder)
     current = [r for r in have if r.get("form") == FORM and r.get("revision") == CURRENT]
     if not current:

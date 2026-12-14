@@ -19,8 +19,11 @@ The steps, as kind.toml declares them:
   grammar, records_contract/set_names.py) leaves the Word base check to the plan (it may want Word sets, or none).
 * ``order``: the one decision (documents/sets_decided.py); not settled, the firm is asked ``set_unclear``, once.
 * ``forms`` (code, after ``order``, before ``draft``): when the firm asked for the form alone and the library
-  holds no copy that fits, asks ``form_example_needed``; asked together with Word sets, the Word sets go on
-  and the note says, in one fixed line, that form interrogatories were not prepared (never a held Word set).
+  holds no copy that fits, the job ends ``form_not_stocked`` (``NOT_STOCKED``) with nothing asked and nothing
+  more spent, and the workspace leaves it as hand work for SMD (seat_order.py ``hand_work``,
+  bin/ops-workrunner-run): we never ask the firm to send us files, and the firm's own served copies are in its
+  case files. Asked together with Word sets, the Word sets go on and the note says, in one fixed line, that
+  form interrogatories were not prepared (never a held Word set).
   When the plan wants Word sets the library step left unchecked and the library holds none,
   ``example_needed``; both before any draft. Then one filled PDF per form line, kept with role ``form``.
   A request that names no set while the library holds no copy that fits gets the usual Word sets and no line
@@ -57,8 +60,10 @@ FORMS = "forms"
 ROLE = "form"
 #: The Doorway's read that fills the forms (workrunner_adapters/form_sets.py).
 TARGET = "form_sets"
-#: The kind's fixed question when the request names the form and the library holds no served set of it.
-NEEDED = "form_example_needed"
+#: The form alone was asked for and the library holds no copy that fits: no question, hand work for SMD
+#: (``HAND_WORK``: the job ends ``could_not:form_not_stocked``, workrunner_adapters/seat_order.py).
+NOT_STOCKED = "form_not_stocked"
+HAND_WORK = (NOT_STOCKED,)
 #: A revision that would change a filed form: SMD makes it by hand (kind.toml [stops]).
 REVISE_BY_HAND = "revise_form_by_hand"
 #: The Doorway's answer could not be used (a line missing, a file not where it said, bytes that differ).
@@ -74,7 +79,7 @@ HOLDS = (
     "form_set_number_unsure",
     "form_fill_mismatch",
 )
-STOPS = (*HOLDS, UNUSABLE, REVISE_BY_HAND)
+STOPS = (*HOLDS, UNUSABLE, REVISE_BY_HAND, NOT_STOCKED)
 #: The key the filed form's fill fingerprint travels under, to the filing record (workrunner_adapters/form_sets.py
 #: ``FINGERPRINT``): what the form says, the attorney's date and signature aside.
 FINGERPRINT = "form_fingerprint"
@@ -271,7 +276,8 @@ def step(ctx: Ctx, kind_dir: Path | None = None) -> Outcome:
     if any(_named(ctx, ln) for ln in lines) and _library_now(ctx).get("forms_ready") is not True:
         if planned.word_lines(plan):  # asked with Word sets: never hold them; one fixed line says so
             return Done({"documents": [], "notes": [_note(None, NOT_PREPARED)]})
-        return Ask(NEEDED)  # the form alone, and the library holds no copy that fits: asked, nothing spent
+        # The form alone, and the library holds no copy that fits: nothing asked, nothing more spent; SMD's hand work.
+        return NeedHelp(NOT_STOCKED, tried="lines " + ",".join(str(ln.n) for ln in lines))
     made = ctx.result_of(planned.ORDER)
     query = _query(ctx, made, lines)
     answer = ctx.read(TARGET, query)
@@ -338,7 +344,8 @@ __all__ = [
     "FORMS",
     "FORM_ONLY",
     "HOLDS",
-    "NEEDED",
+    "HAND_WORK",
+    "NOT_STOCKED",
     "NOTE_CODES",
     "REVISE_BY_HAND",
     "ROLE",

@@ -20,7 +20,7 @@ from typing import Any
 import pytest
 
 from records_contract import file_marks, order
-from workrunner_adapters import seat_job
+from workrunner_adapters import seat_job, seat_order
 from workrunner_adapters.worker_cli import CliWorker
 
 JOB = "01HYYYYYYYYYYYYYYYYYYYYYYY"
@@ -376,32 +376,32 @@ def test_the_seats_listing_names_each_live_file_with_its_folder_and_a_page_read_
     assert Ops().op_page_readings("a" * 64, []) == {"ok": False, "error": "bad_query"}
 
 
-def test_form_interrogatories_with_none_of_the_firms_served_sets_ask_for_one_once_and_spend_nothing(
+def test_form_interrogatories_alone_with_none_of_the_firms_served_sets_are_smds_hand_work_and_ask_nothing(
     tmp_path: Path,
 ) -> None:
-    """The Captain's call (2026-12-05, restored in #4546): a job may ask the firm one fixed question from its
-    list. A request whose planner's checked read wants form interrogatories, when the firm's library holds none
-    of its own served sets, asks form_example_needed once per job, after the plan and before any draft is paid
-    for (whether a mentioned form is wanted is the planner's read: second review of #4611)."""
-    from workrunner.core.registry import Registry
-    from workrunner.core import responses
-
+    """A request whose planner's checked read wants form interrogatories alone, when the firm's library holds none
+    of its own served sets: the job ends could_not:form_not_stocked after the plan, asks the firm nothing (we never
+    ask the firm to send us files) and pays for no draft or check. Its matter and its order, as codes, are kept
+    beside it for the hand-work task the workspace leaves (seat_order.hand_work, bin/ops-workrunner-run).
+    FALSIFIER: the old step asked form_example_needed in the attorney's thread."""
     ask = "FROGs to each defendant still in the action, please."
     scope = {"parties": "all", "set_types": ["form_interrogatories"], "quote": "to each defendant still in the action",
              "stated_count": None}  # fmt: skip
     form = {"for": "all", "for_quote": "FROGs", "not_for": [], "not_for_quote": None}
     read = _read(scope=scope, form_interrogatories=form, sets_quote="FROGs")
     seat = PlannedSeat(ask=ask)
-    assert _run(tmp_path, seat, read) == "asked_firm:form_example_needed"
-    decl = Registry([seat_job.PACK_KINDS]).get("discovery_set").decl  # type: ignore[union-attr]
-    assert seat.asked == [responses.NEED_PREFIX + responses.question_text(decl, "form_example_needed")]
+    assert _run(tmp_path, seat, read) == "could_not:form_not_stocked"
+    assert seat.asked == [] and not {"ask", "ask:dry", "file", "stop", "deliver:dry", "deliver:confirm"} & set(seat.ops)
     # The planner's pick and read, the dismissal's second read and read B, nothing more (no tiebreak, no draft).
     assert (tmp_path / "runs.txt").read_text().count("run") == 4
     assert not (tmp_path / "drafter-brief.txt").exists()
-    assert not {"file", "stop", "deliver:dry", "deliver:confirm"} & set(seat.ops)
-    again = PlannedSeat(ask=seat.ask)
-    assert _run(tmp_path, again, read) == "asked_firm:form_example_needed"  # the next offer asks nothing more
-    assert again.asked == [] and "ask:dry" not in again.ops
+    home = tmp_path / "workrunner" / JOB
+    order = json.loads((home / seat_order.HAND_WORK_ORDER).read_text())
+    assert (home / "matter").read_text() == order["matter"] != ""
+    assert {ln["set_type"] for ln in order["lines"]} == {"form_interrogatories"} and order["lines"]
+    assert {ln["to_party"] for ln in order["lines"]} == {p["id"] for p in order["parties"]}
+    assert all(set(p) == {"id", "name_as_printed", "kind"} for p in order["parties"])
+    assert ask not in (home / seat_order.HAND_WORK_ORDER).read_text()  # codes and the complaint's names only
 
 
 class AnsweringPlannedSeat(PlannedSeat):

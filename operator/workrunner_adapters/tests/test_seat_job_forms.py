@@ -392,15 +392,16 @@ def test_another_attorneys_copy_does_not_make_the_library_ready_for_this_matter(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """forms_ready is the matter attorney's: a current copy of another attorney's leaves "send discovery" as the
-    three Word sets with nothing said of the form, and a request naming the form alone asks for one, nothing
-    spent."""
+    three Word sets with nothing said of the form, and a request naming the form alone is SMD's hand work,
+    nothing asked and nothing drafted."""
     seat, filler = FormSeat("Send discovery to the driver.", attorney="robin sample"), Filler()
     read = _read(WORD, parties=[SAM], scope_quote="Send discovery to the driver", usual=tuple(WORD))
     assert _run(tmp_path / "a", seat, read, filler, monkeypatch) == "delivered"
     assert filler.queries == [] and "orm interrogatories" not in _note(tmp_path / "a")
     seat = FormSeat("FROGs to the driver.", attorney="robin sample")
     read = _read([FROGS], parties=[SAM], scope_quote="FROGs to the driver")
-    assert _run(tmp_path / "b", seat, read, filler, monkeypatch) == "asked_firm:form_example_needed"
+    assert _run(tmp_path / "b", seat, read, filler, monkeypatch) == "could_not:form_not_stocked"
+    assert seat.asked == [] and "ask:dry" not in seat.ops
     assert (
         _runs(tmp_path / "b") == 3 and not (tmp_path / "b" / "drafter-brief.txt").exists()
     )  # the plan's three reads; no draft

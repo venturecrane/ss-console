@@ -132,9 +132,6 @@ DELIVER_MARGIN_S = 1800
 STARTED = time.monotonic()
 #: The one question a later run can see answered without the firm's reply: the library holds it.
 LIBRARY_QUESTION = "example_needed"
-#: The discovery set's question for one of the firm's own served form interrogatory sets, answered the same
-#: way: once the library holds one on the current form (documents/forms_step.py, form_sets.py).
-FORM_QUESTION = "form_example_needed"
 
 
 def unbuilt(enabled: list[str]) -> list[str]:
@@ -275,7 +272,10 @@ def run_runner(home: Path, kind: str, job: dict[str, Any], doorway: SeatDoorway,
     lines = seat_order.coverage(st.conn, job_id)
     if lines:  # the order's fixed reply lines, for the delivery record (finish_delivery)
         write_whole(home / COVERAGE, json.dumps(lines))
-    return ending(st.conn, job_id, first)
+    end = ending(st.conn, job_id, first)
+    if end.startswith("could_not:"):  # SMD's hand work: the order, as codes, for the task the workspace leaves
+        seat_order.hand_work(st.conn, job_id, home, str(job.get("matter_number") or job.get("matter_id") or ""))
+    return end
 
 
 #: The worker's error code for a run whose output held a credential (worker_cli): the job is held for SMD.
@@ -404,30 +404,6 @@ def example_arrived(seat: SeatCall, job: dict[str, Any], inputs: Path) -> bool:
     return True
 
 
-def form_arrived(seat: SeatCall, job: dict[str, Any], inputs: Path) -> bool:
-    """The firm's library read again for its served court forms: True, with the run's forms refreshed, once
-    one is on the revision the filler fills (form_sets.py ``counts``)."""
-    fresh = inputs.parent / "recheck-forms"
-    shutil.rmtree(fresh, ignore_errors=True)
-    for name in ("base", "examples"):
-        (fresh / name).mkdir(parents=True)
-    args: dict[str, Any] = {"kind": job["document_class"], "base_dir": str(fresh / "base"),
-                            "examples_dir": str(fresh / "examples"), "forms_dir": str(fresh / form_sets.FOLDER)}  # fmt: skip
-    try:  # the attorney the job was laid out for: ready means a current copy of that attorney's
-        args["whose"] = json.loads((inputs / WHOSE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        pass
-    got = seat("library", args)
-    if not got.get("ok") or got.get("forms_ready") is not True:
-        shutil.rmtree(fresh, ignore_errors=True)
-        return False
-    shutil.rmtree(inputs / form_sets.FOLDER, ignore_errors=True)
-    if (inputs / ".ready").exists():
-        shutil.move(str(fresh / form_sets.FOLDER), str(inputs / form_sets.FOLDER))
-    shutil.rmtree(fresh, ignore_errors=True)
-    return True
-
-
 def answer_wait(
     home: Path, job_id: str, runner_job: int, wait_id: int, state_dir: Path | None = None, code: str = LIBRARY_QUESTION
 ) -> None:
@@ -460,9 +436,6 @@ def picked_up(
         return None  # not asked yet; or past its deadline, which only the runner's own tick ends
     if code == LIBRARY_QUESTION and (arrived() if arrived is not None else example_arrived(seat, job, home / "inputs")):
         answer_wait(home, job_id, runner_job, wait_id, state_dir=state_dir)
-        return None
-    if code == FORM_QUESTION and form_arrived(seat, job, home / "inputs"):
-        answer_wait(home, job_id, runner_job, wait_id, state_dir=state_dir, code=FORM_QUESTION)
         return None
     if not firm_answer.on():
         return f"asked_firm:{code}"

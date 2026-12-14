@@ -354,6 +354,11 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   the request's words), which opens as a hand-work session on the next `ops <client>`; nothing scheduled opens
   it, and `ops-sweep` never deletes it unopened. One task per row: `~/workrunner/<row id>/hand-work.task`
   marks it left.
+  A recipe job whose stop is SMD's hand work ends the same way (`workrunner_adapters/seat_order.py`
+  `ending`; today the discovery set's form alone with no served copy stocked, `could_not:form_not_stocked`):
+  the firm is asked and told nothing, the seat job stays open, and the run leaves the same task, which also
+  names `~/workrunner/<job id>/hand-work.order.json`, the job's matter and order (parties and sets) as codes.
+  Fill the form and file and deliver it from there.
 - Any other ending (a usage limit, the seat unreachable) waits for the next offer; the seat's own deadline
   (three hours from opening) ends the row and pages if it never finishes.
 

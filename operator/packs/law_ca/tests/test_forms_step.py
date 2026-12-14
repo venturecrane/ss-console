@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 
 from packs.law_ca.documents import forms_step, planned, propounded
-from workrunner.api import Ask, Done, NeedHelp
+from workrunner.api import Done, NeedHelp
 
 KIND = Path(__file__).resolve().parents[1] / "kinds" / "discovery_set"
 
@@ -66,7 +66,8 @@ def test_every_stop_the_forms_can_end_on_is_declared_and_the_kind_is_version_7()
     raw = tomllib.loads((KIND / "kind.toml").read_text(encoding="utf-8"))
     assert set(forms_step.STOPS) <= set(raw["stops"]), sorted(set(forms_step.STOPS) - set(raw["stops"]))
     assert raw["version"] == 7 and raw["resumes_from"] == [1, 2, 3, 4, 5, 6]
-    assert raw["questions"][forms_step.NEEDED]["answer"] == "library"
+    # We never ask the firm to send us files: no question for a served form copy (form_not_stocked is SMD's).
+    assert "form_example_needed" not in raw["questions"] and forms_step.NOT_STOCKED in raw["stops"]
     # The one question takes the firm's reply in its own words ("Jane Doe", "both"), never a pick from a list.
     assert raw["questions"]["set_unclear"]["answer"] == "text" and "choices" not in raw["questions"]["set_unclear"]
     assert "does not prepare" not in raw["questions"]["set_unclear"]["text"]
@@ -74,7 +75,7 @@ def test_every_stop_the_forms_can_end_on_is_declared_and_the_kind_is_version_7()
     assert not next(s for s in raw["step"] if s["id"] == "order_index").get("asks")  # the index asks nothing
     steps = [s["id"] for s in raw["step"]]
     assert steps.index("order") < steps.index("forms") < steps.index("draft")
-    assert forms_step.NEEDED in next(s for s in raw["step"] if s["id"] == "forms")["asks"]
+    assert next(s for s in raw["step"] if s["id"] == "forms")["asks"] == ["example_needed"]
     assert "set_unclear" in next(s for s in raw["step"] if s["id"] == "order")["asks"]
     # Every sentence a form's note can carry is the kind's own (notes.toml), and none is a code name.
     job = _plugin().JOB
@@ -301,7 +302,8 @@ def test_a_request_naming_no_set_says_nothing_of_the_form_while_the_library_is_u
 @pytest.mark.parametrize("state", ["none_current", "none_for_attorney", None])
 def test_a_named_form_with_word_sets_never_holds_them_while_the_library_is_unstocked(state: str | None) -> None:
     """Form rogs asked together with Word sets, the library holding no copy that fits: the Word sets go on and the
-    note carries one fixed line, no question. The form alone asks form_example_needed. FALSIFIER: the old step
+    note carries one fixed line, no question. The form alone stops form_not_stocked, asking nothing (SMD's
+    hand work). FALSIFIER: the old step
     asked the firm for both and the Word sets waited on it."""
     parties = [{"id": "p1", "name_as_printed": "SAM DRIVER", "role": None}]
     lines = [{"n": 1, "to_party": "p1", "set_type": propounded.RFAS, "source": "named"},
@@ -315,7 +317,7 @@ def test_a_named_form_with_word_sets_never_holds_them_while_the_library_is_unsto
     assert got.result["notes"] == [{"file": None, "request": None, "code": forms_step.NOT_PREPARED, "rule": None}]
     made["lines"] = lines[1:]
     got = forms_step.step(ctx)  # type: ignore[arg-type]
-    assert isinstance(got, Ask) and got.question_code == forms_step.NEEDED
+    assert isinstance(got, NeedHelp) and got.stop_code == forms_step.NOT_STOCKED and got.tried == "lines 2"
 
 
 def test_current_copies_for_another_attorney_are_their_own_fact(
