@@ -116,6 +116,18 @@ def _lines(data: bytes) -> list[list[tuple[str, tuple[float, float, float, float
         return [[(_ws(t), b) for t, b in matter_pdf.text_lines(p) if _ws(t)] for p in doc]
 
 
+def _dangling(doc: Any) -> int:
+    """How many references in the file name an object number the file does not have."""
+    n, top = 0, doc.xref_length()
+    for x in range(1, top):
+        try:
+            text = doc.xref_object(x, compressed=True)
+        except Exception:  # noqa: BLE001 - an unreadable object is not counted here
+            continue
+        n += sum(1 for m in re.finditer(r"(\d+)\s+\d+\s+R(?![A-Za-z])", text) if int(m.group(1)) >= top)
+    return n
+
+
 def _contents_count(doc: Any, i: int) -> int:
     return len(doc[i].get_contents())
 
@@ -177,6 +189,67 @@ def _page_rows(data: bytes, reference: bytes, cat: Any) -> list[dict[str, Any]]:
     return rows
 
 
+#: Words a MuPDF or PyMuPDF error may say that carry nothing of a document; every
+#: other word of an error is masked (letters to "a", digits to "9").
+ERROR_WORDS = frozenset(
+    "bad xref object objects stream syntax error cannot find not a an the is no in of to for on invalid key "
+    "value dict array name string number password encrypted document closed orphaned page widget annot "
+    "annotation field parent kids type unknown expected missing repair repairing broken trailer root "
+    "catalog acroform resource resources font image xobject out range code format damaged empty null".split()
+)  # fmt: skip
+
+
+def _masked(msg: str) -> str:
+    def word(m: re.Match[str]) -> str:
+        w = m.group(0)
+        return w if w.lower() in ERROR_WORDS else re.sub(r"[A-Za-z]", "a", re.sub(r"\d", "9", w))
+
+    return re.sub(r"[A-Za-z0-9_]+", word, " ".join(msg.split()))[:60]
+
+
+def _trace(data: bytes, cat: Any) -> dict[str, Any]:
+    """derive's own steps, one at a time, as firm_blank._derive and clear run
+    them: the first step that raises, its exception class and a masked message."""
+    from jobs.drafting.forms import catalog as cat_mod
+    from jobs.drafting.forms import disc001, firm_blank, form_clean, form_fill
+    from jobs.drafting.forms.form_spec import parse_layout
+
+    state: dict[str, Any] = {}
+
+    def clear_steps() -> None:
+        with form_fill.open_pdf(data) as doc:
+            for name, fn in (
+                ("clear.remove_push_buttons", lambda: form_fill.remove_push_buttons(doc)),
+                ("clear.drop_links", lambda: form_clean.drop_links(doc)),
+                ("clear.strip_active", lambda: form_clean.strip_active(doc)),
+                ("clear.clear_pages", lambda: [firm_blank._clear_page(p) for p in doc]),
+                ("clear.embedded_files", lambda: [doc.embfile_del(n) for n in list(doc.embfile_names())]),
+                ("clear.metadata", lambda: (doc.set_metadata({}), doc.del_xml_metadata())),
+                ("clear.save", lambda: state.__setitem__("blank", form_fill.save(doc, no_new_id=True))),
+            ):
+                state["step"] = name
+                fn()
+
+    steps = (
+        ("open", lambda: form_fill.open_pdf(data).close()),
+        ("clear", clear_steps),
+        ("printed_text", lambda: form_fill.printed_text_sha256(state["blank"])),
+        ("layout", lambda: state.__setitem__("raw", firm_blank.layout_of(state["blank"], cat))),
+        ("parse_layout", lambda: state.__setitem__("lay", parse_layout(
+            form_fill.sha256(state["blank"]), state["raw"], roles=cat_mod.ROLES, optional=cat_mod.OPTIONAL_ROLES,
+            keys=cat.box_keys))),  # fmt: skip
+        ("check_blank", lambda: state.__setitem__("problems", form_fill.check_blank(
+            state["blank"], disc001.spec(cat).with_blank(state["lay"])))),  # fmt: skip
+    )
+    for name, fn in steps:
+        state["step"] = name
+        try:
+            fn()
+        except Exception as exc:  # noqa: BLE001 - the probe names the step and the class, never the content
+            return {"failed_step": state["step"], "error": type(exc).__name__, "message": _masked(str(exc))}
+    return {"failed_step": None, "blank_check_problems": len(state.get("problems") or ())}
+
+
 def probe(label: str, data: bytes, cat: Any, reference: bytes | None) -> dict[str, Any]:
     import pymupdf
 
@@ -193,17 +266,25 @@ def probe(label: str, data: bytes, cat: Any, reference: bytes | None) -> dict[st
         row["revision"] = {"Rev. January 1, 2024": "2024", "Rev. January 1, 2008": "2008"}.get(rev or "", "none_or_multi")
         row["producer"] = _producer(doc)
         row["widgets_by_type"] = dict(collections.Counter(w.field_type_string for p in doc for w in p.widgets()))
+        row["encrypted"] = bool(doc.metadata.get("encryption"))
+        row["push_buttons"] = sum(
+            1 for p in doc for w in p.widgets()
+            if w.field_type_string in ("Button", "PushButton") and int(w.field_flags or 0) & (1 << 16)
+        )  # fmt: skip
+        row["dangling_refs"] = _dangling(doc)
     firm_blank._DERIVED.clear()
     try:
         firm_blank.derive(data, cat, check=True)
         row["derive"] = "derives"
     except firm_blank.FirmBlankError as exc:
         row["derive"] = _code(str(exc))
-    if reference is not None and row["derive"] != "derives":
+    if row["derive"] in ("open_failed", "other"):
+        row["trace"] = _trace(data, cat)
+    if reference is not None and row["derive"] not in ("derives", "open_failed"):
         try:
             row["differing_pages"] = _page_rows(data, reference, cat)
         except Exception as exc:  # noqa: BLE001
-            row["differing_pages"] = f"failed:{type(exc).__name__}"
+            row["differing_pages"] = {"failed": type(exc).__name__, "message": _masked(str(exc))}
     return row
 
 
