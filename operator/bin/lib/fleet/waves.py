@@ -155,16 +155,28 @@ class SeatLease:
         )
 
     def __enter__(self) -> "SeatLease":
+        signals.take_cut()  # a cut belongs to the seat it happened on, never to the next one
         take_lease(self.store, self.holder, self.release_id, self.name, self._refusal)
         return self
 
     def __exit__(self, *exc: object) -> None:
-        self.store.release_lease(self.holder, self.name)
+        # The lease means "this seat may be changing". A cancel that cut short a
+        # deploy, restart or exec leaves the seat possibly still changing at Fly,
+        # so the row is kept until that bound, naming why, instead of deleted.
+        cut = signals.take_cut()
+        if cut is None:
+            self.store.release_lease(self.holder, self.name)
+        else:
+            self.keep_for(*cut)
+
+    def keep_for(self, step: str, seconds: float) -> None:
+        """Keep the row for ``seconds`` at most, as ``<release>:cancelled-mid-<step>``."""
+        self.store.shorten_lease(self.holder, self.name, seconds, f"{self.release_id}:cancelled-mid-{step}")
 
 
 # After a cancel, how long a parallel ring's workers get to stop at their next
-# wait or step before the main thread deletes the seat leases they still hold.
-# Well under the runner's ~10 s between its cancel and its kill.
+# wait or step before the main thread steps in. Well under the runner's ~10 s
+# between its cancel and its kill.
 CANCEL_GRACE_S = 3.0
 
 
@@ -173,9 +185,10 @@ class Waves:
         self.store = store
         self.log = log
         self.only: str | None = None
-        # Seat leases a worker may hold, registered before the take: the main
-        # thread frees whatever is left here when a cancel outlasts the grace.
-        self._seat_leases: set[tuple[str, str]] = set()
+        # Seat leases a worker may hold, with the worker's thread, registered
+        # before the take: what the main thread acts on when a cancel outlasts
+        # the grace.
+        self._seat_leases: dict[str, tuple[SeatLease, int]] = {}
         self._seat_leases_lock = threading.Lock()
 
     def run(
@@ -226,11 +239,11 @@ class Waves:
             return do_seat
 
         def run(seat: str, ring: int) -> SeatOutcome:
-            key = (holder, seat_lease_name(seat))
+            lease = SeatLease(self.store, holder, seat, release["release_id"])
             with self._seat_leases_lock:
-                self._seat_leases.add(key)
+                self._seat_leases[seat] = (lease, threading.get_ident())
             try:
-                with SeatLease(self.store, holder, seat, release["release_id"]):
+                with lease:
                     signals.check()  # never start a seat's deploy after a cancel
                     return do_seat(seat, ring)
             except SeatHeld as exc:
@@ -239,7 +252,7 @@ class Waves:
                 return self._record(release, seat, ring, "waiting_idle", str(exc), dry_run)
             finally:
                 with self._seat_leases_lock:
-                    self._seat_leases.discard(key)
+                    self._seat_leases.pop(seat, None)
 
         return run
 
@@ -285,25 +298,34 @@ class Waves:
         return outcomes
 
     def _stop_workers(self, pool: ThreadPoolExecutor, futures: list[Future[SeatOutcome]]) -> None:
-        """A cancel reached the main thread: stop the ring's workers and free their seat leases.
+        """A cancel reached the main thread: stop the ring's workers; never free a seat still changing.
 
         Signals are raised only in the main thread, so the workers learn of the
-        cancel from signals.CANCELLED: no queued seat starts, and a worker in a
-        wait (pause) or at a step boundary (check) unwinds through its SeatLease.
-        One inside a long step (a deploy command) cannot be stopped here; after
-        CANCEL_GRACE_S its lease is deleted from this thread, so no seat is left
-        held for the TTL whatever the worker is doing when the runner kills it.
+        cancel from signals.CANCELLED: no queued seat starts, a worker in a wait
+        (pause) or at a step boundary (check) unwinds, and CommandRunner kills a
+        running command and waits for it. Each worker's SeatLease then deletes
+        its row, or, when the cancel cut short a call that changes the seat,
+        keeps it for Fly's bound. A worker still inside a step after
+        CANCEL_GRACE_S may still be changing its seat, so its row is never
+        deleted from here (two deploys on one seat are worse than a held seat):
+        it is shortened to what that step may still take, named
+        ``cancelled-mid-<step>``, or left for its TTL when the step is not one
+        fleet can name.
         """
         pool.shutdown(wait=False, cancel_futures=True)
         wait(futures, timeout=CANCEL_GRACE_S)
         with self._seat_leases_lock:
-            left = sorted(self._seat_leases)
-        for holder, name in left:
+            left = sorted(self._seat_leases.items())
+        for seat, (lease, ident) in left:
+            step = signals.step_of(ident)
+            if step is None:
+                self.log(f"cancelled: {seat}'s worker is still inside a step; its lease stays until its TTL")
+                continue
             try:
-                self.store.release_lease(holder, name)
-                self.log(f"cancelled: freed {name} for a worker still inside a step")
-            except Exception as exc:  # noqa: BLE001 - one failed delete must not keep the others held
-                self.log(f"cancelled: could not free {name}: {exc}; it expires with its TTL")
+                lease.keep_for(*step)
+                self.log(f"cancelled: {seat} is still mid-{step[0]}; its lease now expires within {step[1]:.0f}s")
+            except Exception as exc:  # noqa: BLE001 - one failed update must not stop the others
+                self.log(f"cancelled: could not shorten {seat}'s lease: {exc}; it expires with its TTL")
 
     def _twin_waiting(self, ring: Ring, seat: str, release: dict[str, Any]) -> SeatOutcome | None:
         """The twin gate: an outcome when ``seat``'s release twin is not done on ``release``, else None."""

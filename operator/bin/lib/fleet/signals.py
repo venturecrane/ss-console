@@ -15,6 +15,9 @@ from __future__ import annotations
 
 import signal
 import threading
+import time
+from contextlib import contextmanager
+from typing import Iterator
 
 _EXIT_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
 
@@ -58,6 +61,71 @@ def install_signal_exits() -> None:
         return
     for sig in _EXIT_SIGNALS:
         signal.signal(sig, _exit_on_signal)
+
+
+# A seat lease means "this seat may be changing", so it is deleted only when the
+# seat is known not to be. A call that may change a seat (a deploy, a restart, an
+# exec that writes on the Machine) runs inside ``changing``; one a cancel cuts
+# short leaves a "cut" for the thread's SeatLease, which then keeps its row for
+# FLY_SIDE_S instead of deleting it, because Fly may carry on with an update
+# after flyctl is killed. I'm inferring the figure from flyctl taking its
+# machine leases for minutes: ten covers that and the update behind it.
+FLY_SIDE_S = 600.0
+
+_local = threading.local()
+_steps_lock = threading.Lock()
+_in_step: dict[int, tuple[str, float]] = {}  # thread ident -> (step, monotonic deadline)
+
+
+@contextmanager
+def reading() -> Iterator[None]:
+    """Calls inside this only read the seat: a cut one leaves nothing held (the busy probe)."""
+    before = getattr(_local, "reading", False)
+    _local.reading = True
+    try:
+        yield
+    finally:
+        _local.reading = before
+
+
+@contextmanager
+def changing(step: str, timeout: float) -> Iterator[None]:
+    """A call that may change the seat, for at most ``timeout`` s here and FLY_SIDE_S at Fly after."""
+    if getattr(_local, "reading", False):
+        yield
+        return
+    ident = threading.get_ident()
+    with _steps_lock:
+        _in_step[ident] = (step, time.monotonic() + timeout + FLY_SIDE_S)
+    try:
+        yield
+    except Exception:
+        raise  # an error the step reports itself; the caller decides what it means
+    except BaseException:
+        cut = getattr(_local, "cut", None)
+        if cut is None:
+            _local.cut = (step, FLY_SIDE_S)
+        raise
+    finally:
+        with _steps_lock:
+            _in_step.pop(ident, None)
+
+
+def take_cut() -> tuple[str, float] | None:
+    """The seat-changing step a cancel cut short on this thread, and how long Fly may still change the seat."""
+    cut = getattr(_local, "cut", None)
+    _local.cut = None
+    return cut
+
+
+def step_of(ident: int) -> tuple[str, float] | None:
+    """The seat-changing step a thread is inside now, and the most it may still take (with Fly's after)."""
+    with _steps_lock:
+        entry = _in_step.get(ident)
+    if entry is None:
+        return None
+    step, deadline = entry
+    return step, max(FLY_SIDE_S, deadline - time.monotonic())
 
 
 def check() -> None:

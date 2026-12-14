@@ -345,7 +345,8 @@ class BusyGate:
         judge = judge or self._judge(seat)
         if not self.fly.machines(ids.app_name(seat)):
             return Verdict(False, [NO_MACHINE_REASON], {"machines": 0})
-        res = self.fly.run_python(ids.app_name(seat), self.probe_source)
+        with signals.reading():  # the probe only reads: cut short, it leaves the seat as it was
+            res = self.fly.run_python(ids.app_name(seat), self.probe_source)
         if not res.ok and PROBE_MARK not in res.stdout:
             if looks_like_transport_failure(res):
                 raise TransportFailure(f"busy probe on {seat} failed (transport): {res.text.strip()[-300:]}")

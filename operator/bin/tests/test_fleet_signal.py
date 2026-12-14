@@ -17,8 +17,10 @@ import signal
 import subprocess
 import sys
 import textwrap
+import threading
 import time
 from pathlib import Path
+from typing import Callable
 
 import pytest
 
@@ -208,79 +210,234 @@ def _run_script(tmp_path: Path, name: str, body: str) -> subprocess.Popen[bytes]
     return subprocess.Popen([sys.executable, str(script)], cwd=OPERATOR, env=env, stderr=subprocess.DEVNULL)  # noqa: S603 - a tmp_path script under sys.executable
 
 
-def test_a_cancelled_parallel_ring_frees_every_seat_lease_within_the_bound(tmp_path: Path) -> None:
-    """Signals reach only the main thread; workers holding seat leases must not run on past the runner's kill.
+_WATCHED_STORE = """
+import json, threading
+from pathlib import Path
+from bin.tests.fleet_fakes import FakeStore
 
-    Three seats run at once: two in a busy-gate wait (signals.pause, the default
-    sleep of every fleet poller) and one stuck inside a step no wait can cut
-    short. A fourth is queued. After one SIGTERM every seat lease is gone within
-    the bound (well under the runner's ~10 s to its kill), and the queued seat
-    never starts. The store writes its lease table to a file on every change.
+OUT = Path({out!r})
+LOCK = threading.Lock()
+
+class Watched(FakeStore):
+    def _dump(self):
+        with LOCK:  # workers take their leases at the same moment
+            tmp = OUT / "leases.tmp"
+            tmp.write_text(json.dumps(self.leases))
+            tmp.replace(OUT / "leases.json")
+    def acquire_lease(self, *a, **k):
+        row = super().acquire_lease(*a, **k)
+        self._dump()
+        return row
+    def shorten_lease(self, *a, **k):
+        super().shorten_lease(*a, **k)
+        self._dump()
+    def release_lease(self, *a, **k):
+        super().release_lease(*a, **k)
+        self._dump()
+"""
+
+
+def _leases(tmp_path: Path) -> dict[str, dict[str, str]]:
+    return json.loads((tmp_path / "leases.json").read_text())
+
+
+def _wait_until(what: str, cond: Callable[[], bool], timeout: float = 30.0) -> float:
+    """Seconds until ``cond()`` held; fails after ``timeout``."""
+    start = time.monotonic()
+    while not cond():
+        if time.monotonic() - start > timeout:
+            raise AssertionError(f"{what}: not within {timeout:.0f}s")
+        time.sleep(0.05)
+    return time.monotonic() - start
+
+
+def test_a_cancelled_parallel_ring_stops_its_workers_and_never_frees_a_seat_mid_deploy(tmp_path: Path) -> None:
+    """Signals reach only the main thread. The rule: a seat lease means "this seat may be changing".
+
+    Three seats run at once: two in a busy-gate wait (``cli.Ctx.sleep``, the wait
+    every fleet poller gets) and one inside ``Fly.deploy`` whose command ignores
+    the cancel. A fourth is queued. After one SIGTERM the two waiting seats'
+    leases are gone within the bound (well under the runner's ~10 s to its kill)
+    and the queued seat never starts. The deploying seat's lease is NOT freed:
+    it is shortened to the deploy's own bound and named cancelled-mid-deploy, so
+    a second run by another holder finds the seat held and deploys nothing.
     """
-    leases = tmp_path / "leases.json"
     proc = _run_script(
         tmp_path,
         "ring.py",
-        f"""
-        import json, threading, time
-        from pathlib import Path
-        from bin.lib.fleet import cli
-        from bin.lib.fleet.rings import Ring
-        from bin.lib.fleet.rollout import SeatOutcome
-        from bin.lib.fleet.waves import Waves
-        from bin.tests.fleet_fakes import FakeStore
+        _WATCHED_STORE.format(out=str(tmp_path))
+        + f"""
+import time
+from bin.lib.fleet import cli, signals
+from bin.lib.fleet.fly import Fly
+from bin.lib.fleet.rings import Ring
+from bin.lib.fleet.rollout import SeatOutcome
+from bin.lib.fleet.runner import Result
+from bin.lib.fleet.waves import Waves
 
-        OUT = Path({str(tmp_path)!r})
+class DeafRunner:
+    def run(self, argv, **kw):
+        time.sleep(120)  # a deploy command that hears no cancel
+        return Result(0, "", "")
 
-        LOCK = threading.Lock()
+def do_seat(seat, ring):
+    (OUT / f"started-{{seat}}").write_text("1")
+    if seat == "seat-c":
+        Fly(DeafRunner(), ".").deploy("hermes-seat-c", "registry.fly.io/hermes-fleet:v1", "fly.toml")
+    else:
+        cli.Ctx.sleep(600)
+    return SeatOutcome(seat, "done", "")
 
-        class Watched(FakeStore):
-            def _dump(self):
-                with LOCK:  # workers take their leases at the same moment
-                    tmp = OUT / "leases.tmp"
-                    tmp.write_text(json.dumps(sorted(self.leases)))
-                    tmp.replace(OUT / "leases.json")
-            def acquire_lease(self, *a, **k):
-                row = super().acquire_lease(*a, **k)
-                self._dump()
-                return row
-            def release_lease(self, *a, **k):
-                super().release_lease(*a, **k)
-                self._dump()
+cli.install_signal_exits()
+store = Watched()
+try:
+    Waves(store, lambda line: None).run(
+        [Ring(1, ["seat-a", "seat-b", "seat-c", "seat-d"], 3)], do_seat, release={{"release_id": "rel-1"}},
+        only=None, parallel=3, dry_run=False, lease=None, holder="h-1",
+    )
+except cli.Terminated:
+    (OUT / "first-done").write_text("1")
+# The next run (another process in life; here the cancel is cleared to stand for it).
+signals.CANCELLED.clear()
 
-        def do_seat(seat, ring):
-            (OUT / f"started-{{seat}}").write_text("1")
-            if seat == "seat-c":
-                time.sleep(120)  # a long deploy command: nothing can stop it from here
-            else:
-                cli.Ctx.sleep(600)  # the busy-gate wait, through the sleep every fleet poller gets
-            return SeatOutcome(seat, "done", "")
+def deploy_again(seat, ring):
+    (OUT / "second-deployed").write_text("1")
+    return SeatOutcome(seat, "done", "")
 
-        cli.install_signal_exits()
-        store = Watched()
-        ring = Ring(1, ["seat-a", "seat-b", "seat-c", "seat-d"], 3)
-        Waves(store, lambda line: None).run(
-            [ring], do_seat, release={{"release_id": "rel-1"}}, only=None, parallel=3, dry_run=False,
-            lease=None, holder="h-1",
-        )
-        """,
+out = Waves(store, lambda line: None).run(
+    [Ring(1, ["seat-c"], 1)], deploy_again, release={{"release_id": "rel-2"}},
+    only=None, parallel=1, dry_run=False, lease=None, holder="h-2",
+)
+(OUT / "second.json").write_text(json.dumps([[o.seat, o.state, o.detail] for o in out.outcomes]))
+""",
     )
     try:
         for seat in ("seat-a", "seat-b", "seat-c"):
             _wait_for(tmp_path / f"started-{seat}")
-        assert json.loads(leases.read_text()) == ["seat:seat-a", "seat:seat-b", "seat:seat-c"]
-        sent = time.monotonic()
+        assert sorted(_leases(tmp_path)) == ["seat:seat-a", "seat:seat-b", "seat:seat-c"]
         proc.send_signal(signal.SIGTERM)
-        while json.loads(leases.read_text()) and time.monotonic() - sent < 30:
-            time.sleep(0.05)
-        freed_in = time.monotonic() - sent
-        assert json.loads(leases.read_text()) == []
-        assert freed_in < 6.0, f"seat leases freed only after {freed_in:.1f}s"
-        time.sleep(0.5)  # a queued seat that was going to start would have by now
+        freed_in = _wait_until("the waiting seats freed", lambda: sorted(_leases(tmp_path)) == ["seat:seat-c"])
+        assert freed_in < 6.0, f"waiting seats' leases freed only after {freed_in:.1f}s"
+        _wait_for(tmp_path / "second.json")
+        row = _leases(tmp_path)["seat:seat-c"]
+        assert row["holder"] == "h-1" and row["release_id"] == "rel-1:cancelled-mid-deploy"
+        assert row["expires_at"].startswith("in ") and int(row["expires_at"][3:-1]) <= 1200 + 600
+        [[seat, state, detail]] = json.loads((tmp_path / "second.json").read_text())
+        assert (seat, state) == ("seat-c", "waiting_idle") and "cancelled-mid-deploy" in detail
+        assert not (tmp_path / "second-deployed").exists()
         assert not (tmp_path / "started-seat-d").exists()
     finally:
-        proc.kill()  # the stuck step keeps the process alive until the runner's kill; this is that kill
+        proc.kill()  # the deaf deploy keeps the process alive until the runner's kill; this is that kill
         proc.wait(timeout=30)
+
+
+@pytest.mark.parametrize("width", [1, 2])  # 1: the seat runs in the main thread; 2: in a worker
+@pytest.mark.parametrize(
+    ("step", "kept_as"),
+    [
+        ("probe", None),  # a read whose child is dead: the seat is known not to be changing
+        ("quiesce", "rel-1:cancelled-mid-exec"),  # a write: Fly-side bound, not freed
+    ],
+)
+def test_a_cancelled_command_is_killed_and_only_a_read_frees_its_seat(
+    tmp_path: Path, step: str, kept_as: str | None, width: int
+) -> None:
+    """CommandRunner kills the running child on a cancel; the lease follows what that child was doing."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake_fly = bin_dir / "fly"
+    fake_fly.write_text(
+        "#!/bin/sh\n"
+        'case "$*" in\n'
+        f'  *\'machines list\'*) echo \'[{{"id": "m1", "state": "started"}}]\' ;;\n'
+        f"  *'machine exec'*) echo $$ > {tmp_path}/child.pid; exec sleep 60 ;;\n"
+        "esac\n"
+    )
+    fake_fly.chmod(0o755)
+    proc = _run_script(
+        tmp_path,
+        "cut.py",
+        _WATCHED_STORE.format(out=str(tmp_path))
+        + f"""
+import os
+os.environ["PATH"] = {str(bin_dir)!r} + os.pathsep + os.environ["PATH"]
+from bin.lib.fleet import cli
+from bin.lib.fleet.busy import BusyGate
+from bin.lib.fleet.fly import Fly
+from bin.lib.fleet.rings import Ring
+from bin.lib.fleet.rollout import SeatOutcome
+from bin.lib.fleet.runner import CommandRunner
+from bin.lib.fleet.waves import Waves
+
+gate = BusyGate(Fly(CommandRunner(), "."), "h-1")
+
+def do_seat(seat, ring):
+    if {step!r} == "probe":
+        gate.probe(seat)
+    else:
+        gate.quiesce(seat, "rollout")
+    return SeatOutcome(seat, "done", "")
+
+cli.install_signal_exits()
+store = Watched()
+try:
+    Waves(store, lambda line: None).run(
+        [Ring(1, ["seat-a"], {width})], do_seat, release={{"release_id": "rel-1"}},
+        only=None, parallel={width}, dry_run=False, lease=None, holder="h-1",
+    )
+finally:
+    (OUT / "unwound").write_text("1")
+""",
+    )
+    try:
+        _wait_for(tmp_path / "child.pid")
+        child = int((tmp_path / "child.pid").read_text())
+        proc.send_signal(signal.SIGTERM)
+        took = _wait_until("the seat's lease settled", lambda: (tmp_path / "unwound").exists())
+        assert took < 6.0
+        with pytest.raises(ProcessLookupError):
+            os.kill(child, 0)  # killed and reaped before the cancel unwound
+        left = _leases(tmp_path)
+        if kept_as is None:
+            assert left == {}
+        else:
+            assert left["seat:seat-a"]["release_id"] == kept_as
+            assert left["seat:seat-a"]["expires_at"] == "in 600s"
+        assert proc.wait(timeout=60) == 128 + signal.SIGTERM
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=30)
+
+
+def test_a_worker_starts_no_command_after_the_cancel(tmp_path: Path) -> None:
+    """A late worker's cleanup (gate.clear in a finally) runs nothing once the run is cancelled.
+
+    The seat-side clear already removes only this run's own marker
+    (test_fleet_busy.py::test_quiesce_set_and_clear_only_its_own_marker); this
+    keeps a cancelled worker from reaching the seat at all.
+    """
+    from bin.lib.fleet import signals
+    from bin.lib.fleet.runner import CommandRunner
+
+    marker = tmp_path / "ran"
+    seen: list[BaseException] = []
+
+    def worker() -> None:
+        try:
+            CommandRunner().run(["sh", "-c", f"echo 1 > {marker}"])
+        except BaseException as exc:  # noqa: BLE001 - recorded for the assertion
+            seen.append(exc)
+
+    signals.CANCELLED.set()
+    try:
+        t = threading.Thread(target=worker)
+        t.start()
+        t.join(timeout=30)
+    finally:
+        signals.CANCELLED.clear()
+    assert len(seen) == 1 and isinstance(seen[0], signals.Cancelled)
+    assert not marker.exists()
 
 
 def test_a_signal_right_after_the_tick_takes_the_fleet_lease_frees_it(tmp_path: Path) -> None:

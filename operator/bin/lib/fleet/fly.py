@@ -294,9 +294,10 @@ class Fly:
 
     # -- deploy ---------------------------------------------------------------------
     def deploy(self, app: str, image: str, config_path: str) -> Result:
-        return self._fly(
-            "deploy", "-a", app, "--config", config_path, "--image", ids.image_ref(image), "--yes", timeout=1200
-        )
+        with signals.changing("deploy", 1200):
+            return self._fly(
+                "deploy", "-a", app, "--config", config_path, "--image", ids.image_ref(image), "--yes", timeout=1200
+            )
 
     # -- ssh --------------------------------------------------------------------------
     def run_python(self, app: str, source: str, timeout: float = 90) -> Result:
@@ -320,10 +321,12 @@ class Fly:
         under it (``EXEC_COMMAND_MAX``, asserted by the tests).
         """
         command = exec_command(source)
-        return self._fly(
-            "machine", "exec", self.machine_id(app), command, "-a", app, "--timeout", str(int(timeout)),
-            timeout=timeout + 30,
-        )  # fmt: skip
+        mid = self.machine_id(app)
+        with signals.changing("exec", timeout + 30):  # a read when the caller is inside signals.reading()
+            return self._fly(
+                "machine", "exec", mid, command, "-a", app, "--timeout", str(int(timeout)),
+                timeout=timeout + 30,
+            )  # fmt: skip
 
     def machine_id(self, app: str) -> str:
         """The id of the app's one Machine (a seat runs exactly one)."""
@@ -372,7 +375,9 @@ class Fly:
         ``machine_id`` is the Machine the caller already read, so a failed lookup
         is known to have sent no restart; without it the id is looked up here.
         """
-        return self._fly("machine", "restart", machine_id or self.machine_id(app), "-a", app, timeout=600)
+        mid = machine_id or self.machine_id(app)
+        with signals.changing("restart", 600):
+            return self._fly("machine", "restart", mid, "-a", app, timeout=600)
 
     # -- build -------------------------------------------------------------------------
     def build_push(self, config_path: str, label: str, ss_sha: str, floor: tuple[str, int]) -> Result:

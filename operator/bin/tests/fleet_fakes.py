@@ -186,6 +186,11 @@ class FakeStore:
         row = self.leases.get(name)
         return bool(row and row["holder"] == holder)
 
+    def shorten_lease(self, holder: str, name: str, seconds: float, release_id: str) -> None:
+        row = self.leases.get(name)
+        if row and row["holder"] == holder:
+            row.update(release_id=release_id, expires_at=f"in {int(seconds)}s")
+
     def release_lease(self, holder: str, name: str = "rollout") -> None:
         row = self.leases.get(name)
         if row and row["holder"] == holder:

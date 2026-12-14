@@ -283,6 +283,17 @@ class FleetStore:
         row = self.lease(name)
         return bool(row and row.get("holder") == holder)
 
+    def shorten_lease(self, holder: str, name: str, seconds: float, release_id: str) -> None:
+        """Keep our row, expiring within ``seconds``, its release_id saying why (a cancel mid-step).
+
+        Never lengthens it, and never touches a row another holder has.
+        """
+        until = f"strftime('%Y-%m-%dT%H:%M:%SZ','now','+{int(seconds)} seconds')"
+        self.d1.query(
+            f"UPDATE fleet_lease SET release_id = {ids.sql_str(release_id)}, expires_at = MIN(expires_at, {until}) "  # noqa: S608 - values are ids.sql_str hex literals, ids-validated identifiers or constants
+            f"WHERE lease_name = {ids.sql_str(name)} AND holder = {ids.sql_str(holder)}"
+        )
+
     def release_lease(self, holder: str, name: str = LEASE_NAME) -> None:
         self.d1.query(
             f"DELETE FROM fleet_lease WHERE lease_name = {ids.sql_str(name)} AND holder = {ids.sql_str(holder)}"  # noqa: S608 - values are ids.sql_str hex literals, ids-validated identifiers or constants
