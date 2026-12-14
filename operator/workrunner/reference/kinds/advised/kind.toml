@@ -33,9 +33,11 @@ second_timeout_s = 60
 [stops.work_failed]
 text = "the draft run failed"
 second = true
+owner = "smd"
 
 [stops.blocked]
 text = "the draft run was blocked on something only a person can settle"
+owner = "smd"
 
 [effects.file_note]
 text = "file one note in the client's system"

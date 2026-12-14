@@ -2,8 +2,8 @@
 
 The real replay (readiness_sweep ``replay_one``, the dry sitting on the stub) of a memo only the seat keeps
 (test_readiness_sweep ``WorkspaceSeat``) is snapshotted once and replayed from it: the second replay makes no
-seat read at all (its timing log, readiness_bound ``Timed``, holds none, and the seat's own call log does not
-move). A changed key rebuilds; a build whose seat read could not reach the seat, or raised, leaves no snapshot
+seat read but the fresh reads of the request's words (its timing log, readiness_bound ``Timed``, holds no other,
+and the seat's own call log moves by no other). A changed key rebuilds; a build whose seat read could not reach the seat, or raised, leaves no snapshot
 and ends ``snapshot_<code>``. A doorway's unit tests use a small invented replay: a read today's code adds is
 answered by one rebuild, and a write never passes.
 """
@@ -21,6 +21,7 @@ from workrunner_adapters import readiness_sweep
 from workrunner_adapters.readiness_bound import SEAT_OPS, Timed
 from workrunner_adapters.readiness_disk import PULLS
 from workrunner_adapters.readiness_finder import Saved
+from workrunner_adapters.seat_kept import REQUEST_WORD_READS
 from workrunner_adapters.tests.test_readiness_sweep import MEMO, WorkspaceSeat
 
 MEMO_REQUEST = Saved(MEMO, "memo", "seat_envelope", False, 0.0)
@@ -65,6 +66,8 @@ def _snapshots(cfg: snapshot.SnapConfig) -> list[str]:
 
 
 def test_a_second_replay_reads_the_snapshot_and_makes_no_seat_read(tmp_path: Path) -> None:
+    """No seat read but those whose answer carries the request's words (seat_kept ``REQUEST_WORD_READS``: here the
+    queued envelope), which every replay reads fresh and no snapshot keeps (test_readiness_snapshot_words.py)."""
     cfg = snapshot.SnapConfig(tmp_path / "snapshots", 300.0)
     log = tmp_path / "seat-calls.log"
     seat = CountingSeat(log)
@@ -73,14 +76,19 @@ def test_a_second_replay_reads_the_snapshot_and_makes_no_seat_read(tmp_path: Pat
     built_calls = _calls(log)
     assert "envelope" in built_calls and "pull_matter" in built_calls  # the build read the seat, once
     assert _snapshots(cfg) == [snapshot.key_of(MEMO_REQUEST)]
-    assert _seat_reads(tmp_path / "out" / "01") == []  # even the first replay served from the snapshot
+    assert _kept_reads(tmp_path / "out" / "01") == []  # even the first replay served from the snapshot
 
     second = _replay(MEMO_REQUEST, tmp_path / "out" / "02", seat, cfg)
     assert second["snapshot"]["state"] == "kept" and second["snapshot"]["served"] >= 2, second
-    assert _calls(log) == built_calls  # no seat call of any kind
-    assert _seat_reads(tmp_path / "out" / "02") == [] and second["seat_ops"] == {}
+    assert [c for c in _calls(log)[len(built_calls) :] if c not in REQUEST_WORD_READS] == []  # nothing else read
+    assert _kept_reads(tmp_path / "out" / "02") == [] and second["seat_ops"].keys() <= REQUEST_WORD_READS
     assert (second["outcome"], second.get("code")) == (first["outcome"], first.get("code"))
     assert list((tmp_path / "out" / "02").rglob("* intake.pdf")), "the pull's file laid out from the snapshot"
+
+
+def _kept_reads(where: Path) -> list[str]:
+    """The replay's seat reads but the fresh reads of a request's words."""
+    return [line for line in _seat_reads(where) if line.split()[1] not in REQUEST_WORD_READS]
 
 
 def test_a_changed_key_rebuilds(tmp_path: Path) -> None:

@@ -57,6 +57,7 @@ from bin.lib import work_health_runs as runs_wh
 from bin.lib import work_health_sources as src
 from bin.lib import work_health_waiting as waiting
 from bin.lib import work_health_workspace_disk as disk_wh
+from bin.lib import work_health_workspace_tasks as tasks_wh
 from bin.lib import seat_config, seat_dirs
 
 EXIT_OK = 0
@@ -578,6 +579,7 @@ def _evaluate_all(
             _machine_check(slug, now, items, gaps)
     if machines:
         disk_wh.check(CUSTOMERS.parents[1], now, items, gaps)
+        tasks_wh.check(CUSTOMERS.parents[1], now, items, gaps)
     return items, gaps, resolved
 
 

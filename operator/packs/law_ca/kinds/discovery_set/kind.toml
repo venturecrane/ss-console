@@ -73,130 +73,172 @@ text = "which discovery to prepare: your request names more than one party witho
 # reads of request and answer (work_order/set_reads.py ``decide``), round one's agreed cells frozen.
 answer = "text"
 
+# Each stop's owner (workspace_broker/stop_owners.py): "workspace" only when the hand-over's own checks cover
+# what the stop checks, so the firm's workspace may redo the work through its general kind; "smd" for a stop the
+# hand-over cannot re-check (an accuracy check of this kind's own, a safeguard, a question for the firm, machinery).
 [stops.work_failed]
 text = "The drafting or checking run did not finish: it ran out of time or budget, failed, or left no result."
 second = true
+owner = "smd"
 
 [stops.placeholder_in_paper]
 text = "After its revisions a set to be served still carries a placeholder where a fact belongs, so it was not filed."
+owner = "workspace"
 
 [stops.shorter_than_held]
 text = "After a second look sent the run back with a note, the new run named fewer documents, requests or exhibits than the run it replaced, so it was not filed."
+owner = "smd"
 
 [stops.markup_in_text]
 text = "After its revisions a document still shows Word markup as visible text, so it was not filed."
+owner = "workspace"
 
 [stops.internal_mark_in_file]
 text = "After its revisions a Word file still carries a mark of ours (our name, our domain, our tools or an internal id) in its text, a header, a field or the name of a style, shape or bookmark, so it was not filed."
+owner = "smd"
 
 [stops.format_role_ambiguous]
 text = "The firm's finished examples split evenly on how one kind of paragraph is spaced or whether its headings are underlined, so nothing was drafted or spent: the hold names the kind of paragraph."
+owner = "smd"
 
 [stops.format_differs]
 text = "After its revisions a document still spaces its paragraphs or underlines its headings unlike the firm's finished examples, so it was not filed."
+owner = "workspace"
 
 [stops.internal_id_in_text]
 text = "After its revisions a document still shows one of our own internal ids (a file id, a checksum or a job id) in its text, so it was not filed."
+owner = "smd"
 
 # The revision path (documents/revise/flow.py): each a hold for SMD, nothing filed, no question to the firm.
 [stops.revise_not_pinned]
 text = "Where the revision request asks for its changes could not be settled: code reads an item number, a section heading, quoted words, the caption or an item added at the end, and a request in plain words is located by a read whose places code checks; that read could not tell where, or gave places code refused. Nothing was changed or filed."
+owner = "workspace"
 
 [stops.revise_format_no_change]
 text = "The revision request asks for formatting, and every delivered document already is as it asks, so nothing was filed."
+owner = "workspace"
 
 [stops.revise_format_no_example]
 text = "The revision request asks for formatting, and there is no finished example of the firm's to take it from, so nothing was changed or filed."
+owner = "smd"
 
 [stops.revise_which_document]
 text = "The revision request could mean more than one of the delivered documents, so nothing was changed or filed: say which document or set it is about."
+owner = "smd"
 
 [stops.revise_no_such_number]
 text = "The revision request names an item number the delivered document does not have, so none of the changes was made or filed."
+owner = "workspace"
 
 [stops.revise_renumbers]
 text = "The revision request asks for an item placed among the others, which renumbers them; only an item added at the end is made by code, so nothing was filed."
+owner = "workspace"
 
 [stops.revise_not_a_revision]
 text = "The request asks for the document again rather than a change to it, so the delivered document was left as it is and nothing was filed."
+owner = "workspace"
 
 [stops.revise_change_refused]
 text = "The proposed changes touched something the revision request did not name, or left a part it named unchanged, so nothing was filed."
+owner = "workspace"
 
 [stops.revise_check_failed]
 text = "A change did not pass the check, and did not pass it when asked for again, so none of the changes was filed."
+owner = "workspace"
 
 [stops.revise_unproven]
 text = "Code could not write the changes into the firm's document, or could not prove that nothing else in it moved, so nothing was filed."
+owner = "workspace"
 
 [stops.revise_exhibit_too_large]
 text = "The exhibit the revision asks for would be larger than can be filed in one piece, so nothing was cut or filed."
+owner = "smd"
 
 [stops.revise_exhibit_no_source]
 text = "The exhibit change names no matter file and pages to cut it from, or an exhibit the firm does not have, so nothing was filed."
+owner = "workspace"
 
 [stops.revise_exhibit_label_taken]
 text = "The new exhibit's next letter or number in its own document's set of exhibits is already an exhibit's elsewhere on the matter, so nothing was cut or filed; say which label it takes."
+owner = "smd"
 
 [stops.revise_delivered_changed]
 text = "A delivered document the revision replaces was changed by the firm after the revision read it, so nothing was filed: the revision must be made again on the document as it is now."
+owner = "workspace"
 
 # The request planner (documents/planned.py, work_order): each a hold for SMD, nothing drafted, no question to
 # the firm (who the parties are is never asked of the firm).
 [stops.order_check_failed]
 text = "Code's checks of the read of the request and the matter's papers did not hold (a quote not on its page, a party left out without a reason, our own client covered, a stated number of parties that is not the count, an unknown kind of set, or a party's role not on the list). Nothing was drafted."
 second = true
+owner = "workspace"
 
 [stops.agent_unsure]
 text = "The read of the request and the matter's papers was not sure of something that changes who the sets go to. Nothing was drafted on a guess."
+owner = "smd"
 
 [stops.too_many_lines]
 text = "The request would make more sets than one job may carry. Nothing was drafted."
+owner = "smd"
 
 [stops.set_still_unclear]
 text = "The firm's answer to the question of which discovery to prepare still did not make clear which sets it wants, or for which party. Nothing was drafted on a guess."
+owner = "smd"
 
 [stops.brief_version_unknown]
 text = "The job was planned on instructions from a later release than the one now running. Nothing was run."
+owner = "smd"
 
 [stops.parts_out_of_order]
 text = "After its revisions a set still puts its parts (the declaration for additional discovery, the verification, the proof of service) in another order than the firm's example it was made from, so it was not filed."
+owner = "workspace"
 
 [stops.plan_not_followed]
 text = "After its revisions the draft still left a planned party's set unmade, or made a set for no party of the plan, so nothing was filed."
+owner = "workspace"
 
 # Form interrogatories (documents/forms_step.py, jobs/drafting/forms): each a hold for SMD before anything is
 # drafted, nothing filed, no question to the firm. Code names the boxes or the caption lines in doubt, never a
 # value from the matter.
 [stops.form_current_copy_missing]
 text = "The firm's Document Library holds its served form interrogatories only on an earlier revision of the court's form, so no new set was filled on it. Nothing was drafted."
+owner = "smd"
 
 [stops.form_pattern_unsettled]
 text = "The firm's own served form interrogatory sets do not settle which boxes a new set checks for this kind of case and party (fewer than three sets, or a tie): the hold names the boxes. Nothing was drafted."
+owner = "smd"
 
 [stops.form_definition_custom]
 text = "Most of the firm's own served form interrogatory sets give their own definition of INCIDENT, which is the firm's to write. Nothing was drafted."
+owner = "smd"
 
 [stops.form_attorney_block_missing]
 text = "None of the firm's served form interrogatory sets in its Document Library prints the matter attorney's own name and block, or they disagree, so no caption was filled. Nothing was drafted."
+owner = "smd"
 
 [stops.form_caption_unverified]
 text = "The county, the case number or a party on the caption could not be checked on the matter's own papers, so no form was filled with a guess: the hold names the line. Nothing was drafted."
+owner = "smd"
 
 [stops.form_set_number_unsure]
 text = "The matter's files hold an earlier set of form interrogatories code could not read, or numbers with a gap, so the new set's number is not sure. Nothing was drafted."
+owner = "smd"
 
 [stops.form_fill_mismatch]
 text = "The filled form, read back in two ways, did not show exactly the boxes and lines that were planned, so it was not filed. Nothing was drafted."
+owner = "smd"
 
 [stops.form_sets_unusable]
 text = "The filled form interrogatories came back incomplete or not as described, so none was filed. Nothing was drafted."
+owner = "smd"
 
 [stops.form_not_stocked]
 text = "The request was for form interrogatories alone, and the firm's Document Library holds none of its own served sets that fit this matter's attorney, so none was filled and the firm was asked nothing. SMD fills and files it by hand from the hand-work task the workspace left. Nothing was drafted."
+owner = "smd"
 
 [stops.revise_form_by_hand]
 text = "The revision would change filed form interrogatories (it names them, or names none of the Word sets in a delivery that filed one); a filed court form is changed by SMD by hand, so nothing was changed or filed."
+owner = "smd"
 
 [effects.file_document]
 text = "file the draft discovery and the filled form interrogatories on the matter"

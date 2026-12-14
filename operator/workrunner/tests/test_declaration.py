@@ -118,15 +118,16 @@ def test_retry_backoff_defaults_to_thirty_seconds() -> None:
     assert declaration.parse(raw).retry_backoff_s == 30
 
 
-def test_a_kind_may_declare_its_own_wall_and_its_handed_over_stops() -> None:
-    """The hand-over design: a wall per kind ([limits] wall_s) and a stop marked handover (row g)."""
+def test_a_kind_may_declare_its_own_wall_and_no_stop_declares_a_hand_over() -> None:
+    """The hand-over design: a wall per kind ([limits] wall_s). A stop marked handover is refused: every held
+    ending hands over by one rule (workrunner_adapters/handover_stops.py), never one declared stop at a time."""
     raw = copy.deepcopy(_raw("scripted"))
-    plain = declaration.parse(copy.deepcopy(raw))
-    assert (plain.wall_s, plain.handover_stops) == (0, ())
+    assert declaration.parse(copy.deepcopy(raw)).wall_s == 0
     raw["limits"] = {"wall_s": 3600}
+    assert declaration.parse(copy.deepcopy(raw)).wall_s == 3600
     raw["stops"]["scripted_block"]["handover"] = True
-    decl = declaration.parse(raw)
-    assert (decl.wall_s, decl.handover_stops) == (3600, ("scripted_block",))
+    with pytest.raises(declaration.DeclarationError):
+        declaration.parse(raw)
 
 
 @pytest.mark.parametrize("limits", [{"wall_s": -1}, {"wall_s": "3600"}, {"wall_s": True}, {"cap": 1}])

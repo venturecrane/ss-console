@@ -304,7 +304,38 @@ for path in q["paths"]:
 print("@@SEAT@@" + json.dumps({"ok": True, "requests": out}))
 """
 RECORD_READS = frozenset(
-    {"drafting_record", "ledger_row", "ledger_jobs", "revise_parts", "request_text", "revise_snapshot", "request_jobs"}
+    {
+        "drafting_record",
+        "ledger_row",
+        "ledger_jobs",
+        "revise_parts",
+        "request_text",
+        "request_mail",
+        "revise_snapshot",
+        "request_jobs",
+    }
+)
+#: Every read whose answer carries a request's words, whole or beside other fields: the request index's copy and
+#: the request email itself, every lane's queued envelope and the job dir's kept copy (``request_text``), the
+#: drafting ledger's own copy (``drafting_record`` ``request_words``) and a set revision's ledger rows
+#: (``revise_snapshot``, whole rows). A readiness snapshot never records or serves them: each replay reads them
+#: fresh and they stay in its memory (readiness_snapshot ``Door``). The rule: the readiness check keeps no request
+#: words on disk at all, whatever the seat keeps (review of #4637, 2026-12-14). Every lane's envelope read is here
+#: (test_readiness_snapshot_words holds it against dry_sitting ``ENVELOPE_OPS``).
+REQUEST_WORD_READS = frozenset(
+    {
+        "request_text",
+        "request_mail",
+        "envelope",
+        "chron_envelope",
+        "demand_envelope",
+        "records_envelope",
+        "negotiation_envelope",
+        "litigation_envelope",
+        "kept_envelope",
+        "drafting_record",
+        "revise_snapshot",
+    }
 )
 #: A state or a class as a ledger names one: anything else is dropped from the listing, never shown.
 CODE = re.compile(r"^[a-z0-9_:.-]{0,60}$")
@@ -409,5 +440,5 @@ class KeptOps:
         return self._script(REVISE_SCRIPT, json.dumps(q), what="revise parts")
 
 
-__all__ = ["JOB_ID", "KEPT_READS", "KEPT_SCRIPT", "LEDGER_SCRIPT", "RECORD_READS", "REQUEST_JOBS_SCRIPT", "REQUEST_SCRIPT",
+__all__ = ["JOB_ID", "KEPT_READS", "KEPT_SCRIPT", "LEDGER_SCRIPT", "RECORD_READS", "REQUEST_JOBS_SCRIPT", "REQUEST_WORD_READS","REQUEST_SCRIPT",
            "REVISE_SCRIPT", "ROW_SCRIPT", "SNAPSHOT_SCRIPT", "KeptOps"]  # fmt: skip

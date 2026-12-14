@@ -160,6 +160,74 @@ def test_a_timed_out_read_keeps_its_three_tries_and_is_not_a_restart(
     assert len(tries) == seat_calls.READ_TRIES and not unreachable("timeout_expired")
 
 
+TIMEOUT = subprocess.TimeoutExpired("fly", 900)
+UNREACHED = SeatUnreachable("no answer from the seat")
+
+
+def _scripted(clock: Clock, steps: list[tuple[float, BaseException | None]]) -> Any:
+    """An op whose tries go as ``steps`` say, in turn: each takes its seconds, then raises its failure or
+    answers ok (None). Past the script it answers ok."""
+    tries: list[float] = []
+
+    def op(**_: Any) -> dict[str, Any]:
+        tries.append(clock.now)
+        took, failure = steps[len(tries) - 1] if len(tries) <= len(steps) else (0.0, None)
+        clock.now += took
+        if failure is not None:
+            raise failure
+        return {"ok": True}
+
+    op.tries = tries  # type: ignore[attr-defined]
+    return op
+
+
+@pytest.mark.parametrize(("op", "method"), [("negotiation_plan", "op_negotiation_plan"),
+                                            ("records_plan", "op_records_plan"),
+                                            ("pull_matter", "op_pull_matter")])  # fmt: skip
+def test_a_read_in_flight_when_the_seat_restarts_times_out_and_is_read_again_once_the_seat_is_back(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, op: str, method: str
+) -> None:
+    """2026-12-14, live: a plan read in flight when the seat restarted for a release timed out, the next try met
+    the seat restarting, and a timeout then (the seat coming up) ended the call: the slot was lost. A timeout
+    that follows a try that reached nothing joins the restart wait; the read answers once the seat is back.
+    The records plan and a drafting job's matter pull are the variations."""
+    seat, _clock = _seat(monkeypatch, tmp_path)
+    script = _scripted(_clock, [(900, TIMEOUT), (5, UNREACHED), (40, TIMEOUT), (5, UNREACHED)])
+    monkeypatch.setattr(seat, method, script)
+    assert seat(op, {"job": JOB}) == {"ok": True} and len(script.tries) == 5
+
+
+def test_the_live_sequence_two_timeouts_then_the_seat_restarting_is_waited_out(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The exact order seen: timed out, timed out, unreachable. Before: given up on the third try."""
+    seat, clock = _seat(monkeypatch, tmp_path)
+    script = _scripted(clock, [(900, TIMEOUT), (900, TIMEOUT), (5, UNREACHED), (5, UNREACHED), (5, UNREACHED)])
+    monkeypatch.setattr(seat, "op_negotiation_plan", script)
+    assert seat("negotiation_plan", {"job": JOB}) == {"ok": True} and len(script.tries) == 6
+
+
+def test_a_timeout_joining_the_restart_wait_is_still_bounded_by_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    seat, clock = _seat(monkeypatch, tmp_path)
+    script = _scripted(clock, [(5, UNREACHED)] + [(900, TIMEOUT)] * 9)
+    monkeypatch.setattr(seat, "op_negotiation_plan", script)
+    assert seat("negotiation_plan", {"job": JOB}) == {"ok": False, "error": "timeout_expired"}
+    assert len(script.tries) == seat_calls.READ_TRIES  # the wait spent: only the tries a read always had
+
+
+def test_a_take_write_that_timed_out_after_the_seat_restarted_is_never_sent_again(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Reads only: a write that timed out may have run on the seat, restart or not."""
+    seat, clock = _seat(monkeypatch, tmp_path)
+    script = _scripted(clock, [(5, UNREACHED), (40, TIMEOUT)])
+    monkeypatch.setattr(seat, "op_negotiation_end", script)
+    assert seat("negotiation_end", {"job": JOB}) == {"ok": False, "error": "timeout_expired"}
+    assert len(script.tries) == 2
+
+
 class DraftingSeat:
     """A drafting job's seat, stood in: the attorney read answers ``attorney``; every op kept."""
 

@@ -558,10 +558,8 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
     if end.startswith("needs_firm:"):
         return ask_firm(seat, home, job, kind)
     if end != "finished":
-        # Row g: a stop the kind declares ``handover = true`` opens a hand-over row (handover_stops.py).
-        from workrunner_adapters.handover_stops import open_if_declared
-
-        open_if_declared(seat, PACK_KINDS, kind, job, end)
+        # A held ending goes to the workspace's hand-over by the one rule, in bin/ops-workrunner-run
+        # (handover_stops.py), for every lane's ending alike.
         return end
     return finish_delivery(seat, home, job_id)
 
