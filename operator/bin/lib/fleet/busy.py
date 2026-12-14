@@ -367,8 +367,8 @@ class BusyGate:
         self._target.pop(seat, None)
         self._drain.pop(seat, None)
         self._drain_at.pop(seat, None)
-        if signals.peek_cut() is not None:
-            return  # a deploy, restart or exec on this seat ended unfinished: the marker stands to its expiry
+        if not signals.wait_out_cut():
+            return  # a deploy or restart may still be changing the seat (or a cancel cut the wait): the marker stands
         try:
             # Cleanup: it runs after a cancel (unwinding). Removing this run's own
             # marker needs no seat hold, since the seat side removes only a marker

@@ -18,7 +18,6 @@ import subprocess
 import threading
 import time
 import zlib
-from types import SimpleNamespace
 from typing import Any, Iterator
 
 import pytest
@@ -31,6 +30,7 @@ from bin.lib.fleet.rings import Ring
 from bin.lib.fleet.rollout import SeatOutcome
 from bin.lib.fleet.runner import CommandRunner, CommandTimeout, Result, ToolingError
 from bin.lib.fleet.waves import SeatLease, Waves
+from bin.tests.fleet_fakes import SettleClock, settle_clock  # noqa: F401 - settle_clock is a fixture used by name
 
 HOLDER = "h-1"
 RID = "img-cancel01"
@@ -223,16 +223,9 @@ def test_cleanup_after_a_cancel_is_capped_at_the_unwind_bound(rec: Recorder) -> 
 
 
 @pytest.fixture
-def later(monkeypatch: pytest.MonkeyPatch) -> Any:
+def later(settle_clock: SettleClock) -> Any:
     """Moves signals' clock forward by the seconds given: time a release spends after a step."""
-    real = time.monotonic
-    offset = [0.0]
-    monkeypatch.setattr(signals, "time", SimpleNamespace(monotonic=lambda: real() + offset[0]))
-
-    def advance(seconds: float) -> None:
-        offset[0] += seconds
-
-    return advance
+    return settle_clock.advance
 
 
 def _exec_action(argv: list[str]) -> str:
@@ -325,14 +318,8 @@ def test_a_renew_that_times_out_mid_release_clears_once_its_bound_has_passed(rec
     assert _deleted(rec, "seat-a") and not any(s.startswith("UPDATE fleet_lease") for s in rec.sql)
 
 
-@pytest.mark.parametrize("after", [50.0, EXEC_BOUND + 1])
-def test_a_late_landing_quiesce_cannot_outlive_the_clear(rec: Recorder, later: Any, after: float) -> None:
-    """A slow connect: the marker write times out here but may still land on the Machine afterwards.
-
-    While that can happen, the clear is held back and the lease kept, so a late
-    write can never leave a marker behind a clear that already ran; once the
-    exec's bound from its kill has passed, the clear runs and the lease goes.
-    """
+def _timed_out_quiesce_seat(after: float, settle_clock: SettleClock) -> tuple[ScriptedFlyRunner, Any]:
+    """A seat whose busy-wait marker write times out (slow connect: it may still land), its release ending ``after`` s later."""
     fly = ScriptedFlyRunner(time_out_sets_after=0)
     gate = _Idle(Fly(fly, "."), HOLDER)  # type: ignore[arg-type]
 
@@ -341,19 +328,46 @@ def test_a_late_landing_quiesce_cannot_outlive_the_clear(rec: Recorder, later: A
             gate.wait_idle(seat, 600, lambda line: None)
             return SeatOutcome(seat, "done", "")
         except ToolingError as exc:
-            later(after)
+            settle_clock.advance(after)
             return SeatOutcome(seat, "tooling_error", str(exc))
         finally:
             gate.clear(seat)
 
+    return fly, do_seat
+
+
+@pytest.mark.parametrize("after", [30.0, EXEC_BOUND + 1])
+def test_a_release_ending_soon_after_a_timed_out_exec_waits_it_out_then_clears(
+    rec: Recorder, settle_clock: SettleClock, after: float
+) -> None:
+    """The hold is released once the seat is settled, never left to the marker's own expiry.
+
+    A release ending 30 s after a timed-out marker write waits out the other
+    70 s (the write may still land until then, so clearing sooner could leave a
+    marker behind the clear), then clears the marker and frees the lease. One
+    ending after the bound has passed waits for nothing.
+    """
+    fly, do_seat = _timed_out_quiesce_seat(after, settle_clock)
     assert [o.state for o in _one_seat(rec, do_seat)] == ["tooling_error"]
+    waited = sum(settle_clock.waits)
     if after < EXEC_BOUND:
-        assert fly.marker == ["set"]  # no clear yet: the timed-out write could still land after it
-        assert _shortened(rec, "seat-a", f"{RID}:timed-out-mid-exec", int(EXEC_BOUND - after))
-        assert not _deleted(rec, "seat-a")
+        assert EXEC_BOUND - after - 1 < waited <= EXEC_BOUND - after + 1
     else:
-        assert fly.marker == ["set", "clear"]
-        assert _deleted(rec, "seat-a") and not any(s.startswith("UPDATE fleet_lease") for s in rec.sql)
+        assert waited == 0
+    assert fly.marker == ["set", "clear"]
+    assert _deleted(rec, "seat-a") and not any(s.startswith("UPDATE fleet_lease") for s in rec.sql)
+
+
+def test_a_cancel_during_the_settle_wait_leaves_the_hold_to_its_bounds(
+    rec: Recorder, settle_clock: SettleClock
+) -> None:
+    """A cancel arriving while the settle is waited out stops the wait: no clear that the late write could beat."""
+    settle_clock.cancel_during_wait = True
+    fly, do_seat = _timed_out_quiesce_seat(30.0, settle_clock)
+    assert [o.state for o in _one_seat(rec, do_seat)] == ["tooling_error"]
+    assert fly.marker == ["set"]  # the marker stands to its TTL
+    assert _shortened(rec, "seat-a", f"{RID}:timed-out-mid-exec", int(EXEC_BOUND - 30))
+    assert not _deleted(rec, "seat-a")
 
 
 def test_an_exec_holds_its_fly_timeout_plus_transit_from_its_death(later: Any) -> None:

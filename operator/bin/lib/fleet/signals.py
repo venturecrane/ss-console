@@ -175,6 +175,46 @@ def _remaining(cut: tuple[str, float] | None) -> tuple[str, float] | None:
     return (cut[0], left) if left > 0 else None
 
 
+# The longest settle worth waiting out rather than leaving held: past every
+# exec's bound here (run_python's 90 s --timeout plus transit), far short of a
+# deploy's or restart's FLY_SIDE_S, which the lease row's own expiry and the
+# marker's TTL bound instead of blocking the ring for ten minutes.
+SETTLE_WAIT_MAX_S = 120.0
+
+
+def _pause_for(seconds: float, interruptible: bool) -> bool:
+    """Sleep ``seconds``; True when a cancel cut an interruptible sleep short. Tests move the clock here."""
+    if interruptible:
+        return CANCELLED.wait(max(0.0, seconds))
+    time.sleep(max(0.0, seconds))
+    return False
+
+
+def wait_out_cut() -> bool:
+    """Wait for this thread's unfinished step to settle, when that is short; True once nothing remains.
+
+    The rule releases a hold once the seat is settled, so a short remaining
+    settle (an exec's) is waited out and the caller then clears and frees as
+    usual; skipping it would leave the marker to its own expiry. A long one (a
+    deploy's or restart's) returns False at once. Once the run is cancelled, it
+    waits only if the rest fits inside UNWIND_TIMEOUT_S, and a cancel arriving
+    during the wait stops it: the caller leaves the hold to its own bounds.
+    """
+    cut = peek_cut()
+    if cut is None:
+        return True
+    left = cut[1]
+    if left > SETTLE_WAIT_MAX_S:
+        return False
+    if CANCELLED.is_set():
+        if left > UNWIND_TIMEOUT_S:
+            return False
+        _pause_for(left + 0.05, interruptible=False)
+    elif _pause_for(left + 0.05, interruptible=True):
+        return False  # a cancel arrived while waiting: the hold stands to its own bounds
+    return peek_cut() is None
+
+
 def peek_cut() -> tuple[str, float] | None:
     """The cut take_cut would return, left in place."""
     return _remaining(getattr(_local, "cut", None))

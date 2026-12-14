@@ -20,9 +20,11 @@ import textwrap
 import threading
 import time
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 import pytest
+
+from bin.tests.fleet_fakes import settle_clock  # noqa: F401 - a fixture, used by name
 
 OPERATOR = Path(__file__).resolve().parents[2]
 REPO = OPERATOR.parent
@@ -593,17 +595,20 @@ class _TimingOutRunner:
     [
         ("deploy", "rel-1:timed-out-mid-deploy"),  # Fly may still be updating the Machine
         ("restart", "rel-1:timed-out-mid-restart"),
-        ("quiesce", "rel-1:timed-out-mid-exec"),  # its request may still land: 90 + 10 s from the kill
+        # Its request may still land for 90 + 10 s from the kill: the lease waits that out, then frees.
+        ("quiesce", None),
         ("probe", None),  # a read: its child is killed and gone, the seat is as it was
     ],
 )
 def test_a_timed_out_seat_change_keeps_the_seat_held_and_a_timed_out_read_frees_it(
-    step: str, kept_as: str | None
+    step: str, kept_as: str | None, settle_clock: Any
 ) -> None:
     """A seat-changing command that times out may still be changing the seat at Fly, as one a cancel cut short.
 
     The seat's own error path (here, as the rollout's: catch ToolingError, report
-    tooling_error) runs as before; the lease follows what the command was doing.
+    tooling_error) runs as before; the lease follows what the command was doing:
+    a deploy or restart keeps it for Fly's 600 s, a timed-out exec's 100 s are
+    waited out and the lease is then freed, and a read frees at once.
     """
     from bin.lib.fleet.busy import BusyGate
     from bin.lib.fleet.fly import Fly
@@ -645,17 +650,16 @@ def test_a_timed_out_seat_change_keeps_the_seat_held_and_a_timed_out_read_frees_
         [Ring(1, ["seat-a"], 1)], deploy_again, release={"release_id": "rel-2"},
         only=None, parallel=1, dry_run=False, lease=None, holder="h-2",
     )  # fmt: skip
+    waited = sum(settle_clock.waits)
     if kept_as is None:
         assert deployed == ["seat-a"]
+        assert (99 < waited <= 101) if step == "quiesce" else waited == 0
     else:
         row = store.leases["seat:seat-a"]
-        assert (row["holder"], row["release_id"], row["expires_at"]) == (
-            "h-1",
-            kept_as,
-            "in 100s" if step == "quiesce" else "in 600s",
-        )
+        assert (row["holder"], row["release_id"], row["expires_at"]) == ("h-1", kept_as, "in 600s")
         assert deployed == [] and second.outcomes[0].state == "waiting_idle"
         assert kept_as in second.outcomes[0].detail
+        assert waited == 0  # far too long to block the ring on: the row's own expiry bounds it
 
 
 def test_command_runner_kills_an_overrunning_child_and_reports_a_timeout(tmp_path: Path) -> None:

@@ -9,7 +9,11 @@ from __future__ import annotations
 
 import copy
 import json
+import time
+from types import SimpleNamespace
 from typing import Any
+
+import pytest
 
 from bin.lib.fleet import ids
 from bin.lib.fleet.runner import Result, ToolingError
@@ -359,3 +363,34 @@ def selftest_json(**over: Any) -> str:
     }
     doc.update(over)
     return json.dumps(doc)
+
+
+class SettleClock:
+    """signals' clock, moved by hand: what a release spends after a step, and each settle wait taken."""
+
+    def __init__(self) -> None:
+        self.offset = 0.0
+        self.waits: list[float] = []
+        self.cancel_during_wait = False  # a cancel arriving while a settle is being waited out
+
+    def advance(self, seconds: float) -> None:
+        self.offset += seconds
+
+
+@pytest.fixture
+def settle_clock(monkeypatch: pytest.MonkeyPatch) -> SettleClock:
+    from bin.lib.fleet import signals
+
+    clock = SettleClock()
+    real = time.monotonic
+    monkeypatch.setattr(signals, "time", SimpleNamespace(monotonic=lambda: real() + clock.offset, sleep=clock.advance))
+
+    def pause(seconds: float, interruptible: bool) -> bool:
+        clock.waits.append(seconds)
+        if interruptible and clock.cancel_during_wait:
+            return True
+        clock.advance(seconds)
+        return False
+
+    monkeypatch.setattr(signals, "_pause_for", pause)
+    return clock
