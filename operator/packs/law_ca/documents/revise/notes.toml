@@ -16,3 +16,24 @@ text = "The line spacing is as you asked."
 
 [notes.format_as_asked_document_underline]
 text = "The underlining is as you asked."
+
+# What the firm is told when every delivered document already is as its formatting request asks (format_answer.py):
+# one fixed sentence a code, sent once in the request's thread, nothing filed. No value, name or number in any.
+
+[answers.format_already_caption_spacing]
+text = "The caption's line spacing is already as you asked."
+
+[answers.format_already_caption_underline]
+text = "The caption's underlining is already as you asked."
+
+[answers.format_already_document_spacing]
+text = "The line spacing is already as you asked."
+
+[answers.format_already_document_underline]
+text = "The underlining is already as you asked."
+
+[answers.format_already_examples]
+text = "The formatting already follows your firm's examples."
+
+[answers.format_already_unchanged]
+text = "The documents are unchanged, so nothing new was filed."

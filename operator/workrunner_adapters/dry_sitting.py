@@ -321,10 +321,15 @@ class DrySeat:
         return {"ok": True, "folder_id": "dry-delivered-folder", "file_id": file_id, "name": Path(path).name,
                 "bytes": size, "sha256": sha}  # fmt: skip
 
-    def dry_deliver(self, job: str, record: dict[str, Any], confirm: str | None) -> dict[str, Any]:
-        """A document job's delivery (jobs.drafting.deliver_by_smd): its record kept, answered as recorded."""
+    def dry_deliver(self, job: str, record: dict[str, Any], confirm: str | None, notify: bool = True) -> dict[str, Any]:
+        """A document job's delivery (jobs.drafting.deliver_by_smd): its record kept, answered as recorded. Whether
+        it would arm the delivery email (``notify``) is in the logged write (``would_send``)."""
         (self.out / "record.json").write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
         return {"ok": True, "digest": "dry"} if confirm is None else {"ok": True}
+
+    def dry_ask(self, job: str, request_ref: str, text: str, approved_by: str, confirm: str | None) -> dict[str, Any]:
+        """A note in the request's thread (seat_calls ``op_ask``): logged as it would go, answered as sent."""
+        return {"ok": True, "digest": "dry"} if confirm is None else {"ok": True, "asked": "sent", "dry": True}
 
     def dry_demand_deliver(self, job: str, filed: list[list[str]], confirm: str | None) -> dict[str, Any]:
         """A demand's delivery (jobs.demand.deliver_by_smd --by workrunner): each filing by id and role kept as

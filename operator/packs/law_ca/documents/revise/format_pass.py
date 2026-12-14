@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.documents import format_check, format_strict, reference
-from packs.law_ca.documents.revise import exhibits, format_reads, formatting, named, units
+from packs.law_ca.documents.revise import exhibits, format_answer, format_reads, formatting, named, units
 from packs.law_ca.documents.revise.format_decided import Asked
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
@@ -125,15 +125,14 @@ def formatted_only(
     asks: list[Asked],
 ) -> Outcome:
     """A revision that asks for formatting and nothing else: each document written again by code, no paid run,
-    nothing for the check to judge (no change of words). One already in the firm's formatting is never filed
-    again: with none to file, held ``revise_format_no_change``."""
+    nothing for the check to judge (no change of words). One already as asked is never filed again: with none
+    to file, the job answers the firm in fixed words and files nothing (format_answer.py)."""
     got = formatted(ctx, kind_dir, documents, formats, asks)
     if isinstance(got, NeedHelp):
         return got
     out, applied = got
-    if not out:
-        said = ", ".join(sorted(formats))
-        return NeedHelp(formatting.NO_CHANGE, tried=f"already in the firm's formatting: {said}"[:300])
+    if not out:  # every document already as asked, proven: the firm is told so, nothing filed (format_answer.py)
+        return Done(format_answer.done(every, asks))
     told = note(ctx, kind_dir, applied)
     out = [*out, told] if told is not None else out
     return Done(

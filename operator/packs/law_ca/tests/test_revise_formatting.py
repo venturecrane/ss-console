@@ -19,7 +19,15 @@ from typing import Any
 import pytest
 
 from packs.law_ca.documents import format_check
-from packs.law_ca.documents.revise import format_decided, format_pass, format_reads, formatting, named, units
+from packs.law_ca.documents.revise import (
+    format_answer,
+    format_decided,
+    format_pass,
+    format_reads,
+    formatting,
+    named,
+    units,
+)
 from packs.law_ca.tests import revise_support as rs
 from packs.law_ca.tests.test_revise_flow import BRIEF, MEMO_SPEC, Ctx, _filed, _through
 from workrunner.api import Done, NeedHelp
@@ -259,12 +267,13 @@ def test_double_space_the_caption_writes_the_caption_as_asked_and_nothing_else(t
     assert "The caption's line spacing is as you asked." in note
 
 
-def test_a_document_already_in_the_firms_formatting_holds_and_is_never_filed_again(tmp_path: Path) -> None:
+def test_a_document_already_in_the_firms_formatting_is_answered_and_never_filed_again(tmp_path: Path) -> None:
     ask = "Please fix the formatting."
     ctx = ExamplesCtx(tmp_path, ask, {}, {BRIEF: _brief(SINGLE)}, _example(SINGLE),
                       both(read([("general", "as_examples", "whole", "fix the formatting")])))  # fmt: skip
     got = _through(ctx, MEMO_SPEC, "mediation_brief")
-    assert isinstance(got, NeedHelp) and got.stop_code == formatting.NO_CHANGE, got
+    assert isinstance(got, Done) and got.result["documents"] == [], got
+    assert got.result["answered"] == [format_answer.EXAMPLES, format_answer.END]
     assert ctx.effects == []
 
 
@@ -560,7 +569,7 @@ def test_each_set_keeps_its_own_value_and_an_ask_of_no_set_reaches_every_file(
         ("spacing", "double", rfp, "Double space the requests for production"),
         ("spacing", "single", rfa, "single space the requests for admission")])))  # fmt: skip
     got = format_pass.by_reads(ctx, Path("."), sets, docs, ask)
-    assert isinstance(got, NeedHelp) and got.stop_code == formatting.NO_CHANGE, got
+    assert isinstance(got, Done) and got.result["documents"] == [], got  # nothing re-rendered here: answered
     assert given == {RFP: [(2.0, rfp)], RFA: [(1.0, rfa)]}
     given.clear()
     ask = "Underline the headings in the requests for production and double space all of the documents."
@@ -796,12 +805,9 @@ def test_some_documents_with_the_part_are_filed_and_the_job_finishes_as_any_revi
         # (b) no delivered document has the asked part
         ("Please double space the caption.", ("spacing", "double", "caption", "double space the caption"),
          format_check.CODE),
-        # (c) every delivered document is already as asked
-        ("Please double space the brief.", ("spacing", "double", "whole", "double space the brief"),
-         formatting.NO_CHANGE),
     ],
 )  # fmt: skip
-def test_nothing_to_file_is_held_for_smd_never_a_silent_end_or_a_question(
+def test_no_document_with_the_part_is_held_for_smd_never_a_silent_end_or_a_question(
     tmp_path: Path, ask: str, row: tuple[str, str, str, str], code: str
 ) -> None:
     ctx = ExamplesCtx(tmp_path, ask, {}, {BRIEF: _brief(DOUBLE), "Proof of Service.docx": _brief(DOUBLE, words="Served.")},
@@ -834,3 +840,30 @@ def test_a_draft_its_delivery_names_is_formatted_and_any_other_role_keeps_its_ow
     got = _through(ctx, MEMO_SPEC, "mediation_brief")
     assert isinstance(got, Done), got
     assert {p["name"] for p in ctx.effects} == {BRIEF}
+
+
+def test_every_document_already_as_asked_is_answered_in_fixed_words_and_nothing_is_filed(tmp_path: Path) -> None:
+    """(c), 2026-12-14: what code proved needs nothing is answered, never held for a person. The job ends Done
+    with no document and the answer's codes; each code has its fixed sentence, with no value typed in."""
+    ask = "Please double space the brief."
+    ctx = ExamplesCtx(tmp_path, ask, {}, {BRIEF: _brief(DOUBLE), "Proof of Service.docx": _brief(DOUBLE, words="Served.")},
+                      _example(SINGLE), both(read([("spacing", "double", "whole", "double space the brief")])))  # fmt: skip
+    got = _through(ctx, MEMO_SPEC, "mediation_brief")
+    assert isinstance(got, Done) and got.result["documents"] == [], got
+    codes = got.result["answered"]
+    assert codes == ["format_already_document_spacing", format_answer.END]
+    assert format_answer.lines(codes) == [
+        "The line spacing is already as you asked.",
+        "The documents are unchanged, so nothing new was filed.",
+    ]
+    assert ctx.effects == []  # nothing filed
+    assert not [c for c in ctx.calls if not c.startswith("format:")]  # no paid run, no question run
+
+
+def test_every_ask_has_its_fixed_answer_and_none_names_a_value() -> None:
+    said = format_answer.sentences()
+    assert set(said) == {*format_answer.CODES.values(), format_answer.EXAMPLES, format_answer.END}
+    for text in said.values():
+        assert not re.search(r"\d|single|double|1\.5|\u2014", text), text
+    with pytest.raises(KeyError):
+        format_answer.lines(["format_already_made_up"])
