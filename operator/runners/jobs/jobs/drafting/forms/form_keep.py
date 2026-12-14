@@ -13,8 +13,9 @@ filled form is rebuilt from the keys this form needs, and nothing else:
   OCProperties only when a kept page's content marks optional content;
 * each page: Type, Parent, Resources, Contents, MediaBox, CropBox, Rotate,
   Annots, Group, StructParents, Tabs; its /Annots exactly the kept widgets
-  (links removed with ``delete_link``); its resources' XObjects only those its
-  content draws (and theirs, down);
+  (links removed with ``delete_link``); each XObject dictionary only the
+  names some content that uses it draws (the union over the whole document,
+  so a dictionary two pages share keeps what both draw);
 * each kept widget and each field-tree node that leads to one: the keys of a
   field and its look (``FIELD_KEYS``), its appearance the normal one only
   (/AP /N; a checkbox keeps its /N state dictionary), its /MK colours and
@@ -114,29 +115,88 @@ def _drawn(content: bytes) -> set[str]:
     return set(_DO.findall(content.decode("latin-1")))
 
 
-def _prune_xobjects(doc: Any, holder: int, content: bytes, seen: set[int]) -> None:
-    """``holder``'s resources keep only the XObjects ``content`` draws; each
-    kept form XObject's own resources the same, down."""
-    kind, _ = doc.xref_get_key(holder, "Resources")
-    if kind == "null":
-        return
-    res = _value(doc, parse(doc.xref_get_key(holder, "Resources")[1]))
-    if not isinstance(res, dict) or "XObject" not in res:
-        return
-    xobjects = _value(doc, res["XObject"])
-    if not isinstance(xobjects, dict):
-        return
-    drawn = _drawn(content)
-    kept = {k: v for k, v in xobjects.items() if k in drawn}
-    res_holder = int(doc.xref_get_key(holder, "Resources")[1].split()[0]) if kind == "xref" else holder
-    path = "XObject" if kind == "xref" else "Resources/XObject"
-    _set_entry(doc, res_holder, path, kept)
-    for v in kept.values():
-        if isinstance(v, Ref) and v[0] not in seen and doc.xref_is_stream(v[0]):
-            seen.add(v[0])
-            sub = _obj(doc, v[0])
-            if isinstance(sub, dict) and sub.get("Subtype") == "Form":
-                _prune_xobjects(doc, v[0], doc.xref_stream(v[0]) or b"", seen)
+#: Where an XObject dictionary lives: ("x", xref) when it is its own object,
+#: ("in", holder xref, path) when it sits inside another object.
+Where = tuple[Any, ...]
+
+
+def _xobject_dict(doc: Any, user: int) -> tuple[Where, dict[str, Any]] | None:
+    """Where ``user``'s (a page's or a form XObject's) resources keep their
+    XObject dictionary, and that dictionary; None when it has none."""
+    kind, raw = doc.xref_get_key(user, "Resources")
+    if kind in ("null", ""):
+        return None
+    holder, prefix = (int(raw.split()[0]), "") if kind == "xref" else (user, "Resources/")
+    kind, raw = doc.xref_get_key(holder, f"{prefix}XObject")
+    if kind == "xref":
+        x = int(raw.split()[0])
+        found = _obj(doc, x)
+        return (("x", x), found) if isinstance(found, dict) else None
+    if kind == "dict":
+        return ("in", holder, f"{prefix}XObject"), parse(raw)
+    return None
+
+
+def _users(doc: Any) -> list[tuple[int, bytes, Where | None, dict[str, Any] | None]]:
+    """Every content stream the pages draw, down through form XObjects: (its
+    xref, its content, where its XObject names resolve, that dictionary). A
+    form XObject with no resources of its own resolves in its drawer's."""
+    out: list[tuple[int, bytes, Where | None, dict[str, Any] | None]] = []
+    queue: list[tuple[int, bytes, Any]] = [(page.xref, page.read_contents(), None) for page in doc]
+    seen: set[int] = set()
+    while queue:
+        x, content, inherited = queue.pop(0)
+        own = _xobject_dict(doc, x)
+        where, xobjects = own if own is not None else (inherited or (None, None))
+        out.append((x, content, where, xobjects))
+        for name in sorted(_drawn(content)):
+            ref = (xobjects or {}).get(name)
+            if isinstance(ref, Ref) and ref[0] not in seen and doc.xref_is_stream(ref[0]):
+                sub = _obj(doc, ref[0])
+                if isinstance(sub, dict) and sub.get("Subtype") == "Form":
+                    seen.add(ref[0])
+                    queue.append((ref[0], doc.xref_stream(ref[0]) or b"", (where, xobjects)))
+    return out
+
+
+def _prune_xobjects(doc: Any) -> None:
+    """Every XObject dictionary keeps the names that any content using it
+    draws: the union over the whole document, computed first, written once
+    (2026-12-14: one dictionary shared by two pages lost the image the other
+    page draws when each page trimmed it in turn)."""
+    union: dict[Where, set[str]] = {}
+    dicts: dict[Where, dict[str, Any]] = {}
+    for _x, content, where, xobjects in _users(doc):
+        if where is None or xobjects is None:
+            continue
+        union.setdefault(where, set()).update(_drawn(content))
+        dicts[where] = xobjects
+    for where, xobjects in dicts.items():
+        kept = {k: v for k, v in xobjects.items() if k in union[where]}
+        if kept == xobjects:
+            continue
+        if where[0] == "x":
+            _put(doc, where[1], xobjects, kept)
+        else:
+            doc.xref_set_key(where[1], where[2], dump(kept))
+
+
+def unresolved_draws(pdf: bytes) -> list[str]:
+    """Every XObject a page or a form it draws names with ``Do`` that does not
+    resolve to an object in ``pdf``: one sentence each, by page and name."""
+    import pymupdf
+
+    out: list[str] = []
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        pages = {page.xref: page.number + 1 for page in doc}
+        for x, content, _where, xobjects in _users(doc):
+            for name in sorted(_drawn(content)):
+                ref = (xobjects or {}).get(name)
+                ok = isinstance(ref, Ref) and 0 < ref[0] < doc.xref_length() and doc.xref_is_stream(ref[0])
+                if not ok:
+                    at = f"page {pages[x]}" if x in pages else f"the form object {x}"
+                    out.append(f"{at} draws /{name}, which the file does not carry")
+    return out
 
 
 def _marks_optional_content(doc: Any, page: Any) -> bool:
@@ -151,7 +211,6 @@ def _pages(doc: Any, kept: set[int]) -> bool:
         own = [w.xref for w in page.widgets() if w.xref in kept]
         doc.xref_set_key(page.xref, "Annots", dump([Ref((x, 0)) for x in own]))
         _keep(doc, page.xref, PAGE_KEYS)
-        _prune_xobjects(doc, page.xref, page.read_contents(), set())
         optional = optional or _marks_optional_content(doc, page)
     return optional
 
@@ -235,6 +294,7 @@ def keep_only_the_form(doc: Any, keep: Iterable[int]) -> None:
     kept = set(keep)
     drop_links(doc)
     optional = _pages(doc, kept)
+    _prune_xobjects(doc)
     nodes = prune_fields(doc, kept)
     for x in sorted(nodes | kept):
         _field(doc, x)
@@ -250,4 +310,4 @@ def keep_only_the_form(doc: Any, keep: Iterable[int]) -> None:
     _cut_dropped_annotations(doc, kept)
 
 
-__all__ = ["CATALOGUE_KEYS", "FIELD_KEYS", "PAGE_KEYS", "keep_only_the_form"]
+__all__ = ["CATALOGUE_KEYS", "FIELD_KEYS", "PAGE_KEYS", "keep_only_the_form", "unresolved_draws"]
