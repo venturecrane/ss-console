@@ -267,7 +267,8 @@ def test_text_in_a_hidden_layer_is_refused_at_derive() -> None:
     """Text in an optional-content layer that is off is still in the file: it
     counts as printed, so a copy carrying it is not the court's printed form."""
     with pymupdf.open(stream=COURT, filetype="pdf") as doc:
-        doc[0].insert_text((50, 790), f"{MARK} hidden", fontsize=6, oc=doc.add_ocg("Old", on=False))
+        # In the page's body: hidden text in a margin is removed like any margin mark (firm_blank.remove_margin_marks).
+        doc[0].insert_text((50, 400), f"{MARK} hidden", fontsize=6, oc=doc.add_ocg("Old", on=False))
         hidden = bytes(doc.tobytes())
     firm_blank._DERIVED.clear()
     with pytest.raises(firm_blank.FirmBlankError, match=r"printed pages are not the court form's \(pages \[1\]\)"):
