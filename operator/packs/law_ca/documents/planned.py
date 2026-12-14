@@ -138,13 +138,6 @@ def _decided(ctx: Ctx, kind: str, made: dict[str, Any], index: dict[str, Any], a
     return work_order.decide_sets(ctx, kind, made, index, defaults, answer=answer)
 
 
-def _count_differs(made: dict[str, Any], decided: Any) -> bool:
-    """A number of parties the request states (the papers read's quoted ``stated_count``) that is not the number
-    of parties the decision gives a set: the firm's words and the decision disagree, so the firm is asked."""
-    stated = made.get("stated_count")
-    return type(stated) is int and stated != len({pid for pid, _ in decided.made})
-
-
 def order_step(ctx: Ctx, kind: str) -> Outcome:
     """The planner's read, code's checks and the one decision of which sets each party gets; a held order drafts
     nothing; a revision plans nothing. Not settled: the one question, with round one's agreed and open cells kept
@@ -162,8 +155,7 @@ def order_step(ctx: Ctx, kind: str) -> Outcome:
     index = _index(ctx)
     ready = propounded.FROGS in (index.get(DEFAULT_KEY) or [])
     decided = _decided(ctx, kind, made, index, answer)
-    unsettled = not decided.settled or (answer is None and _count_differs(made, decided))
-    if unsettled:
+    if not decided.settled:
         if answer:
             return NeedHelp(STILL_UNCLEAR, tried="; ".join(g.why for g in decided.gaps)[:300] or "no set")
         common.keep_json(ctx, "order.json", {**made, "sets": sets_decided.stored(decided)})

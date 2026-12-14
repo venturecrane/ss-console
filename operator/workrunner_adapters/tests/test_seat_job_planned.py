@@ -304,6 +304,32 @@ def test_a_held_order_drafts_nothing_sends_the_firm_nothing_and_waits_on_smd(tmp
 GAMMA_ASK = "Please prepare special interrogatories and requests for admission to Gamma Example District."
 
 
+def test_a_stated_count_the_reads_do_not_match_asks_with_every_cell_open_and_the_answer_settles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The request says two defendants; both reads give sets to one. Round one leaves every cell open (sets_decided
+    ``settle``'s stated count), so the firm's answer naming both decides them all: nothing of round one is frozen
+    against it. FALSIFIER: drop the stated count from round one and the reads' one-party table is planned, or
+    frozen against the answer."""
+    from workrunner_adapters import firm_answer
+
+    monkeypatch.setenv(firm_answer.ENV, "1")
+    ask = "Please prepare special interrogatories to Alpha Example Corp. Both defendants should get them."
+    scope = {"parties": [THREE[0]], "set_types": ["special_interrogatories"], "quote": "Alpha Example Corp",
+             "stated_count": {"n": 2, "quote": "Both defendants"}}  # fmt: skip
+    read = _read("special interrogatories", scope=scope)
+    assert _run(tmp_path, AnsweringPlannedSeat(ask, []), read) == "awaiting_firm:set_unclear"
+    both = _read("special interrogatories", scope={**scope, "parties": "all"})
+    told = {"refs": [{"quote": "Alpha and Gamma", "parties": [THREE[0], THREE[2]]}], "cells": both["cells"],
+            "passing": []}  # fmt: skip
+    seat = AnsweringPlannedSeat(ask, ["Alpha and Gamma."])
+    assert _run(tmp_path, seat, read, FAKE_SETS_ANSWER=told) == "delivered"
+    drafts = sorted(n for n in seat.filed if n.startswith("Set "))
+    assert len(drafts) == 2 and any("ALPHA" in n for n in drafts) and any("GAMMA" in n for n in drafts)
+    answers = [ln for ln in (tmp_path / "sets.txt").read_text().splitlines() if ln.startswith("answer ")]
+    assert answers and all(ln.endswith(" settled=0") for ln in answers)  # every cell was open
+
+
 def test_two_kinds_of_set_to_one_defendant_and_a_stated_count_of_two(tmp_path: Path) -> None:
     """A variation the fix was not built from: one defendant, two kinds of set; the other planned defendant gets
     no cell and is not covered (the scope trims nobody: the cells decide). A request whose "2" counts the sets,

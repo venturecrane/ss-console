@@ -73,8 +73,9 @@ def _settle(monkeypatch: pytest.MonkeyPatch, *outcomes: Settled) -> list[dict[st
     """settle stubbed to give ``outcomes`` in turn (the last one after them); each call recorded."""
     calls: list[dict[str, Any]] = []
 
-    def settle(reads: list[Any], words: Any, parties: Any, defaults: Any, frozen: Any = None, open: Any = None) -> Any:
-        calls.append({"reads": list(reads), "words": words, "frozen": frozen, "open": open})
+    def settle(reads: list[Any], words: Any, parties: Any, defaults: Any, frozen: Any = None, open: Any = None,
+               stated: Any = None) -> Any:  # fmt: skip
+        calls.append({"reads": list(reads), "words": words, "frozen": frozen, "open": open, "stated": stated})
         return outcomes[min(len(calls), len(outcomes)) - 1]
 
     monkeypatch.setattr(sets_decided, "settle", settle)
@@ -198,3 +199,15 @@ def test_no_claim_no_second_read_and_past_the_cap_none() -> None:
     ctx = Ctx()
     got = set_reads.dismissal_reads(ctx, {"excluded": many}, {"d": ["page"]})  # type: ignore[arg-type]
     assert len(ctx.runs) == set_reads.MAX_DISMISSALS and set(got) == {f"PARTY {i}" for i in range(6)}
+
+
+def test_the_stated_count_goes_to_round_one_only_rebuilt_or_not(monkeypatch) -> None:
+    """The request's stated number of parties is round one's check (sets_decided ``settle``: a count the reads do
+    not match leaves every cell open); the answer round, which decides the open cells, is not held to it."""
+    calls = _settle(monkeypatch, Settled())
+    _decide(Ctx({set_reads.B: {"b": 1}}), stated=2)
+    assert [c["stated"] for c in calls] == [2]
+    calls.clear()
+    _decide(Ctx({set_reads.B: {"b": 1}, set_reads.ANSWER_A: {"a": 1}, set_reads.ANSWER_B: {"b": 1}}), stated=2,
+            answer="Alpha and Gamma.")  # fmt: skip
+    assert [c["stated"] for c in calls] == [2, None]  # round one rebuilt with it; the answer round without

@@ -217,7 +217,7 @@ def decide_sets(ctx: Ctx, kind: str, made: dict[str, Any], index: dict[str, Any]
     return set_reads.decide(
         ctx, briefs=str(index.get("briefs") or BRIEFS), read_a=made.get("read"), request=request,
         parties=list(made.get("parties") or []), set_types=SET_TYPES.get(kind, ()), defaults=tuple(defaults),
-        answer=answer, fresh=fresh,
+        answer=answer, fresh=fresh, stated=made.get("stated_count"),
     )  # fmt: skip
 
 
