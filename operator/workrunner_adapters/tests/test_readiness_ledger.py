@@ -275,3 +275,116 @@ def test_the_report_never_carries_the_rebuilt_envelope(tmp_path: Path) -> None:
     got = readiness_sweep.replay_one(s, tmp_path / "r", LedgerSeat(), 120, tmp_path / "none")
     assert got["envelope"] == "from_record"
     assert PLANTED not in json.dumps(got) and "please draft" not in json.dumps(got)
+
+
+LONG = ("draft the brief; " * 400)[:6000]  # 6000 characters, past the broker's 4000-character copy
+
+
+class WordsSeat:
+    """A seat whose drafting row keeps the broker's copy of the words cut at its cap, and whose request index keeps
+    the whole request, or none (``indexed``)."""
+
+    def __init__(self, indexed: bool) -> None:
+        from workspace_broker.drafting_new_ask import MAX_WORDS
+
+        self.indexed, self.cut = indexed, LONG[:MAX_WORDS]
+        self.asked: list[dict[str, Any]] = []
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "envelope":
+            return {"ok": False, "error": "not_queued"}
+        if op == "drafting_record":
+            return {"ok": True, "job_id": BRIEF, "matter_id": "m-7", "matter_number": "M-7",
+                    "document_class": "mediation_brief", "requester": "a@firm.example", "request_ref": "<long@mail>",
+                    "file_to_matter_id": None, "request_words": self.cut, "revise_of": ""}  # fmt: skip
+        if op == "request_text":
+            self.asked.append(args)
+            return {"ok": True, "text": LONG} if self.indexed else {"ok": False, "error": "no_request"}
+        return {"ok": False, "error": "no_such_op"}
+
+
+def test_a_long_request_is_rebuilt_whole_from_the_seats_request_index() -> None:
+    seat = WordsSeat(indexed=True)
+    door = readiness_rebuild.RebuiltEnvelope(seat, BRIEF, {"job": BRIEF}, "", revise=False)
+    got = door("envelope", {"job": BRIEF})
+    assert door.rebuilt == "from_record" and len(got["job"]["request_text"]) == len(LONG) == 6000
+    assert seat.asked == [{"ref": "<long@mail>"}]  # by the request's own reference
+
+
+def test_a_request_cut_at_the_cap_with_no_whole_copy_is_refused_never_replayed_short() -> None:
+    door = readiness_rebuild.RebuiltEnvelope(WordsSeat(indexed=False), BRIEF, {"job": BRIEF}, "", revise=False)
+    assert door("envelope", {"job": BRIEF}) == {"ok": False, "error": "request_words_truncated"}
+    assert door.rebuilt == "request_words_truncated"
+
+
+def test_the_seats_request_index_read_returns_the_whole_words_by_reference(tmp_path: Path) -> None:
+    """The seat-side script of ``request_text`` (seat_kept ``REQUEST_SCRIPT``) on an invented request index."""
+    import sqlite3
+    import subprocess
+    import sys
+
+    from workrunner_adapters.seat_calls import RealSeat
+    from workrunner_adapters.seat_kept import REQUEST_SCRIPT
+
+    db = tmp_path / "requests.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE requests (internet_message_id TEXT, received_at TEXT, request_text TEXT)")
+    conn.execute("INSERT INTO requests VALUES ('<long@mail>', '2026-12-01', ?)", (LONG,))
+    conn.commit()
+    conn.close()
+
+    def read(ref: str) -> dict[str, Any]:
+        argv = [sys.executable, "-I", "-c", REQUEST_SCRIPT, str(db), ref]
+        done = subprocess.run(argv, capture_output=True, check=True)  # noqa: S603 - this repo's own script
+        return RealSeat._payload(done.stdout)
+
+    assert read("<long@mail>") == {"ok": True, "text": LONG}
+    assert read("<other@mail>") == {"ok": False, "error": "no_request"}
+
+
+def _state_with(db: Path, jobs: list[tuple[str, str, dict[str, Any]]]) -> None:
+    """A runner state holding these jobs: (kind, submit key, inputs)."""
+    import sqlite3
+
+    db.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, kind TEXT, inputs_json TEXT, routine_id TEXT, "
+                 "submit_key TEXT, state TEXT, cursor_step TEXT)")  # fmt: skip
+    for kind, key, inputs in jobs:
+        conn.execute("INSERT INTO jobs (kind, inputs_json, routine_id, submit_key, state, cursor_step) "
+                     "VALUES (?, ?, 'seat:x', ?, 'finished', '')", (kind, json.dumps(inputs), key))  # fmt: skip
+    conn.commit()
+    conn.close()
+
+
+def test_a_mixed_state_never_hands_one_job_another_jobs_words(tmp_path: Path) -> None:
+    db = tmp_path / "home" / "state" / "state.db"
+    _state_with(db, [
+        (seat_job.DEMAND, "01JOTHER:1", {"matter": "M-1", "ask": "the other demand's words", "wants": ["demand"]}),
+        (seat_job.RECORDS, "01JMINE:1", {"matter": "M-2", "ask": "my records request"}),
+    ])  # fmt: skip
+    assert readiness_replay.saved_request([db], "01JMINE").ask == "my records request"
+    assert readiness_replay.saved_request([db], "01JOTHER").wants == ["demand"]
+    assert readiness_replay.saved_request([db], "01JNOBODY") == readiness_replay.Asked()  # none: never another's
+
+
+def test_a_relayed_home_replays_its_own_rows_request(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    db = tmp_path / "home" / "state" / "state.db"
+    _state_with(db, [
+        (seat_job.DEMAND, "", {"matter": "M-1", "ask": "the first job's words", "request_ref": "<a1@mail.example>"}),
+        (seat_job.DEMAND, "", {"matter": "M-2", "ask": "the second job's words", "request_ref": "<a2@mail.example>"}),
+    ])  # fmt: skip
+    seen: dict[str, Any] = {}
+
+    def fake_replay(saved: Any, job: str, out: Path, seat: Any, **kw: Any) -> dict[str, Any]:
+        seen["asked"] = kw["asked"]
+        return {"ending": "delivered"}
+
+    monkeypatch.setattr(readiness_replay, "replay", fake_replay)
+
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        return {"ok": True, "job_id": "01JSEATDEMAND"}
+
+    second = readiness_finder.rows_of(db)[1]
+    readiness_replay.relay(db, second, tmp_path / "out", seat, 60, tmp_path / "none")
+    assert seen["asked"].ask == "the second job's words"  # its own row, never the state's first job
