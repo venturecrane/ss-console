@@ -304,7 +304,16 @@ for path in q["paths"]:
 print("@@SEAT@@" + json.dumps({"ok": True, "requests": out}))
 """
 RECORD_READS = frozenset(
-    {"drafting_record", "ledger_row", "ledger_jobs", "revise_parts", "request_text", "revise_snapshot", "request_jobs"}
+    {
+        "drafting_record",
+        "ledger_row",
+        "ledger_jobs",
+        "revise_parts",
+        "request_text",
+        "request_mail",
+        "revise_snapshot",
+        "request_jobs",
+    }
 )
 #: A state or a class as a ledger names one: anything else is dropped from the listing, never shown.
 CODE = re.compile(r"^[a-z0-9_:.-]{0,60}$")
