@@ -141,7 +141,7 @@ def _runner_gap(s: Saved, seat: Any) -> str:
         return f"no_runner_entry:{row.kind if row else 'gone'}"
     if "matter" not in row.inputs:
         return entry.missing
-    if entries.laid_out_root(s.db, entry.marker) is not None:
+    if s.db is not None and entries.laid_out_root(s.db, entry.marker) is not None:  # a row is only ever read from a db
         return ""
     return "" if seat is not None and relay_record(row, seat) is not None else entry.missing
 
