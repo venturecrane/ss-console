@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from records_contract import order
+from records_contract import order, order_rules
 
 CAPTION = (
     "OMEGA EXAMPLE, an individual, Plaintiff, v. ALPHA EXAMPLE CORP, a corporation; BETA EXAMPLE LLC; "
@@ -151,9 +151,11 @@ def test_a_party_left_out_with_its_reason_is_said_in_the_reply():
     )
     unquoted = order.build(REQ, _answer(excluded=[{**dismissed, "quote": "Dismissal of everyone"}]), _facts(), SECONDS)
     assert order.QUOTE_NOT_FOUND in unquoted["problems"]  # a dismissal must be on its page
-    # With no second read the dismissal is never believed: its filing could not be confirmed.
+    # With no second read the dismissal is never believed: its filing could not be confirmed, so the party is
+    # planned with that note, never left out (addendum B1), on a general ask too.
     alone = order.build(REQ, _answer(excluded=[dismissed]), _facts())
-    assert alone["excluded"] == [{"name": "GAMMA EXAMPLE DISTRICT", "reason": "dismissal_filing_unknown"}]
+    assert alone["excluded"] == [] and "GAMMA EXAMPLE DISTRICT" in [p["name_as_printed"] for p in alone["parties"]]
+    assert alone["notes"] == [order_rules.FILED_UNKNOWN_NOTE.format(name="GAMMA EXAMPLE DISTRICT")]
     # The page prints the clerk's entry with its date ("entered 11/02/2026"): when only the second read quotes it,
     # the mark still verifies and the dismissal is filed; when neither read quotes a mark, its filing is unknown.
     gamma = {**SECONDS["GAMMA EXAMPLE DISTRICT"], "filed_quote": "entered 11/02/2026"}
@@ -162,7 +164,11 @@ def test_a_party_left_out_with_its_reason_is_said_in_the_reply():
     )
     assert unquoted_mark["excluded"] == [{"name": "GAMMA EXAMPLE DISTRICT", "reason": "dismissed"}]
     no_mark = order.build(REQ, _answer(excluded=[{**dismissed, "filed_quote": None}]), _facts(), SECONDS)
-    assert no_mark["excluded"] == [{"name": "GAMMA EXAMPLE DISTRICT", "reason": "dismissal_filing_unknown"}]
+    assert no_mark["excluded"] == [] and len(no_mark["parties"]) == 3  # not confirmed: planned, with the note
+    # The reads naming different acts confirm nothing either.
+    other = {**SECONDS, dismissed["name"]: {**gamma, "act": "court_order"}}
+    differ = order.build(REQ, _answer(excluded=[dismissed]), _facts(), other)
+    assert differ["excluded"] == [] and differ["notes"] == alone["notes"]
 
 
 def test_a_dismissal_known_only_from_an_email_leaves_the_party_out_with_its_quote():
@@ -183,9 +189,10 @@ def test_a_dismissal_known_only_from_an_email_leaves_the_party_out_with_its_quot
                                                                          if k != "quote"}):  # fmt: skip
         held = order.build(REQ, _answer(excluded=[bad]), _facts(), SECONDS)
         assert held["ending"] == order.CHECK_FAILED and held["problems"] == [order.QUOTE_NOT_FOUND]
-    # Read A must say the words call it unfiled: without that, its filing is unknown, never unfiled.
+    # Read A must say the words call it unfiled: without that, its filing is unknown, never unfiled, and the
+    # party is planned with the "could not be confirmed" note.
     said = order.build(REQ, _answer(excluded=[{**unfiled, "effect": "dismisses"}]), _facts(), SECONDS)
-    assert said["excluded"] == [{"name": "BETA EXAMPLE LLC", "reason": "dismissal_filing_unknown"}]
+    assert said["excluded"] == [] and said["notes"] == [order_rules.FILED_UNKNOWN_NOTE.format(name="BETA EXAMPLE LLC")]
     # The second read finds no dismissing sentence: the claim is dropped and BETA planned, nobody asked.
     none = {"BETA EXAMPLE LLC": {"quote": None, "act": "none"}}
     dropped = order.build(REQ, _answer(excluded=[unfiled]), _facts(), none)
@@ -539,7 +546,11 @@ def test_a_signed_unfiled_dismissal_leaves_out_on_a_general_ask_and_plans_on_a_n
     request = "Please prepare special interrogatories to Beta Example and Alpha Example."
     scope = {"parties": ["Beta Example", "Alpha Example"], "set_types": [SROGS], "quote": "to Beta Example and Alpha",
              "stated_count": None}  # fmt: skip
-    named = _answer(excluded=[unfiled, {"name": "GAMMA EXAMPLE DISTRICT", "reason": "not_requested"}], scope=scope)
+    # Read A lists BETA only as left out (the brief: a party is in "defendants" or in "excluded"): the request's
+    # "Beta Example" still picks it, so it is planned with its note (reviewer 1 on #4611, finding 70).
+    two = [_cite("ALPHA EXAMPLE CORP"), _cite("GAMMA EXAMPLE DISTRICT")]
+    named = _answer(defendants=two, excluded=[unfiled, {"name": "GAMMA EXAMPLE DISTRICT", "reason": "not_requested"}],
+                    scope=scope)  # fmt: skip
     made = order.build(REQ, named, _facts(request=request, emails=("e1",)), SECONDS)
     assert made["problems"] == [] and [p["name_as_printed"] for p in made["parties"]] == [
         "ALPHA EXAMPLE CORP", "BETA EXAMPLE LLC"]  # fmt: skip

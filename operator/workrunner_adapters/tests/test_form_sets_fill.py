@@ -87,8 +87,11 @@ def test_each_line_is_a_filled_set_on_the_firms_copy_numbered_after_the_matters_
     folders: dict[str, Path], tmp_path: Path
 ) -> None:
     # Ready means a current copy that gives this attorney's block, by the fill's own test (caption.attorney_block).
-    assert form_sets.counts(folders[form_sets.FOLDER], "Robin Q  SAMPLE") == {"forms": 6, "forms_ready": True}
-    assert form_sets.counts(folders[form_sets.FOLDER], "Lee Park")["forms_ready"] is False  # no copy prints him
+    assert form_sets.counts(folders[form_sets.FOLDER], "Robin Q  SAMPLE") == {
+        "forms": 6, "forms_ready": True, "forms_state": form_sets.READY}  # fmt: skip
+    # Current copies, none giving his block: its own state, never "holds none" (second review of #4611).
+    other = form_sets.counts(folders[form_sets.FOLDER], "Lee Park")
+    assert other["forms_ready"] is False and other["forms_state"] == form_sets.NONE_FOR_ATTORNEY
     # No responsible attorney known: any current copy is ready, and the fill holds on the attorney block.
     assert form_sets.counts(folders[form_sets.FOLDER])["forms_ready"] is True
     nobody = form_sets.serve(_query(), folders, tmp_path / "x", None)["lines"]
@@ -143,7 +146,7 @@ def test_an_unchecked_case_number_or_no_attorney_holds_naming_no_value_of_the_ma
 def test_no_stocked_copy_on_the_current_form_holds_and_counts_say_not_ready(tmp_path: Path) -> None:
     empty = tmp_path / form_sets.FOLDER
     form_sets.write_stocked(empty, [])
-    assert form_sets.counts(empty) == {"forms": 0, "forms_ready": False}
+    assert form_sets.counts(empty) == {"forms": 0, "forms_ready": False, "forms_state": form_sets.NONE_CURRENT}
     got = form_sets.serve(_query(), {form_sets.FOLDER: empty, "matter_files": tmp_path}, tmp_path / "o", ATTORNEY)
     assert {h["hold"] for h in got["lines"]} == {"form_current_copy_missing"}
 
@@ -160,4 +163,4 @@ def test_a_firm_level_copy_kept_under_no_attorney_makes_the_library_ready_for_th
     stocked = tmp_path / form_sets.FOLDER
     form_sets.write_stocked(stocked, entries)
     assert form_sets.counts(stocked, ATTORNEY)["forms_ready"] is True
-    assert form_sets.counts(stocked, "Dana Other")["forms_ready"] is False
+    assert form_sets.counts(stocked, "Dana Other")["forms_state"] == form_sets.NONE_FOR_ATTORNEY

@@ -159,8 +159,13 @@ def _ruled(
     for ``_quotes`` to fail; a party a signed, unfiled dismissal shows planned with a note when the request
     names it."""
     defendants = [d for d in answer["defendants"] if not order_rules.doe(d["name"])]
-    names = [d["name"] for d in defendants]
-    excluded, notes, dropped = [], [], []
+    # Every party the read names, a defendant or a party it left out: a name the request gives is resolved among
+    # all of them, so a party read A lists only as left out is still the one the request picks.
+    names: list[str] = []
+    for n in [d["name"] for d in defendants] + [e["name"] for e in answer["excluded"]]:
+        if not order_rules.doe(n) and n not in names:
+            names.append(n)
+    excluded, notes, dropped, kept = [], [], [], []
     for e in answer["excluded"]:
         if order_rules.doe(e["name"]):
             continue
@@ -170,15 +175,20 @@ def _ruled(
             if verdict is None and _found_none(second):
                 dropped.append(e["name"])  # the second read found no dismissing sentence: the claim is dropped
                 continue
-            if verdict in order_rules.NOTES and order_rules.unfiled_planned(
-                e["name"], answer["scope"]["parties"], names
+            # A dismissal not confirmed (FILED_UNKNOWN: no second read, the reads naming different acts, no mark)
+            # never leaves a party out (addendum B1): planned, with the "could not be confirmed" note. One shown
+            # signed and not filed is planned with its note only when the request names that party.
+            if verdict == order_rules.FILED_UNKNOWN or (
+                verdict in order_rules.NOTES
+                and order_rules.unfiled_planned(e["name"], answer["scope"]["parties"], names)
             ):
                 notes.append(order_rules.NOTES[verdict].format(name=e["name"]))
+                kept.append(e["name"])
                 continue
             e = {**e, "reason": verdict or e["reason"], "shows": verdict}
         excluded.append(e)
     known = {d["name"] for d in defendants}
-    defendants += [_defendant_of(answer, n) for n in dropped if n not in known]
+    defendants += [_defendant_of(answer, n) for n in dropped + kept if n not in known]
     return {**answer, "defendants": defendants, "excluded": excluded, "dismissals_dropped": dropped}, notes
 
 
