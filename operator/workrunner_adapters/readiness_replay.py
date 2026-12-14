@@ -418,8 +418,9 @@ def replay_runner(
             finally:
                 runner.close()
             line["ending"] = seat_job.ending(st.conn, job)
-            if getattr(ports.doorway, "unrenderable", 0):  # pictures it could not make: never left unsaid
-                line["pages_unrenderable"] = int(ports.doorway.unrenderable)
+            unrendered = int(getattr(ports.doorway, "unrenderable", 0) or 0)
+            if unrendered:  # pictures it could not make: never left unsaid
+                line["pages_unrenderable"] = unrendered
             if BASE_STOP in line["ending"]:
                 line["base"] = base_facts_of(root, out, seat, row.kind, library)
             if row.state in entries.OPEN_STATES:  # its answers end at its cursor: judged by reaching it again
