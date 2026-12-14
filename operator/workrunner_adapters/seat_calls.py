@@ -86,7 +86,7 @@ from workrunner_adapters.seat_kept import KeptOps
 from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
 from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
 from workrunner_adapters.seat_errors import error_code as error_code
-from workrunner_adapters.seat_errors import probe_env, raise_if_timed_out, seat_command
+from workrunner_adapters.seat_errors import probe_env, raise_if_timed_out, reached_nothing, seat_command
 from workrunner_adapters.seat_errors import shown_name, why_not_read
 from workrunner_adapters.seat_errors import transient as transient
 from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
@@ -96,6 +96,7 @@ from workrunner_adapters.seat_order import ORDER_READS, OrderOps
 from workrunner_adapters.seat_litigation import LITIGATION_READS, LitigationOps
 from workrunner_adapters.seat_records import RECORDS_READS, RecordsOps
 from workrunner_adapters.voice_inputs import VoiceOps
+from workrunner_adapters.seat_take import TAKE_VERBS
 from workrunner_adapters.seat_scripts import (
     ATTORNEY_SCRIPT,
     LIBRARY_SCRIPT,
@@ -122,6 +123,13 @@ READS = (
 )
 READ_TRIES = 3
 READ_PAUSE_S = 10.0
+#: THE SEAT-RESTART PATIENCE. A call that never reached the seat (``seat_errors.reached_nothing``: no answer at
+#: all, a refused or dropped connection), never one the seat answered or that timed out there, is asked again
+#: on this schedule, in READ_PAUSE_S units, and not past RESTART_WAIT_S after it began: a release restarts the
+#: seat, unreachable for a minute or two (2026-12-14: a scheduled slot claimed in that minute read its plan
+#: three times over 80 s and was held for a person). 1+2+3+6+6+6+6 = 30 units: 300 s at 10 s.
+RESTART_PAUSES = (1, 2, 3, 6, 6, 6, 6)
+RESTART_WAIT_S = 330.0
 
 
 TIMEOUT_S = 900
@@ -131,6 +139,21 @@ SENTINEL = "@@SEAT@@"
 BY = "workrunner"
 #: jobs.stop's exit when its stop is requested and not yet recorded by the lane.
 NOT_YET_RECORDED = 3
+
+
+def again(op: str, exc: BaseException, n: int, waited_s: float) -> float | None:
+    """The pause before the ``n``-th failed try of ``op`` is asked again, or None. Any write but the take's is
+    asked once: it may have landed. A read or a take write that never reached the seat waits out a restart
+    (RESTART_PAUSES, never past RESTART_WAIT_S); a read whose connection failed otherwise (a timeout there
+    included) is asked READ_TRIES times, READ_PAUSE_S apart."""
+    if op not in READS and op not in TAKE_WRITES:
+        return None
+    pause = RESTART_PAUSES[n - 1] * READ_PAUSE_S if n <= len(RESTART_PAUSES) else None
+    if reached_nothing(exc) and pause is not None and waited_s + pause < RESTART_WAIT_S:
+        return pause  # the next try starts inside the wait, never after it
+    if op in READS and n < READ_TRIES and transient(exc):
+        return READ_PAUSE_S
+    return None
 
 
 def layout(repo: Path) -> dict[str, str]:
@@ -193,15 +216,17 @@ class RealSeat(
         handler = getattr(self, f"op_{op}", None)
         if handler is None:
             return {"ok": False, "error": "no_such_op"}
-        tries = READ_TRIES if op in READS else 1  # a write is never repeated here
-        for n in range(1, tries + 1):
+        began, n = time.monotonic(), 0
+        while True:
+            n += 1
             try:
                 out = handler(**args)
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
                 out = {"ok": False, "error": error_code(exc)}
-                if n < tries and transient(exc):
-                    self.log(f"seat {op}: {out['error']}, try {n} of {tries}")
-                    time.sleep(READ_PAUSE_S)
+                pause = again(op, exc, n, time.monotonic() - began)
+                if pause is not None:
+                    self.log(f"seat {op}: {out['error']}, try {n}, again in {pause:.0f} s")
+                    time.sleep(pause)
                     continue
             break
         self.log(f"seat {op}: {'ok' if out.get('ok') else out.get('error')}")
@@ -635,3 +660,15 @@ class RealSeat(
         if outcome in ("sent", "already_sent", "unknown"):
             return {"ok": True, "asked": outcome}
         return {"ok": False, "error": f"note_{outcome or 'no_outcome'}"}
+
+
+#: The take's own writes, for every lane whose take RealSeat answers (seat_take ``TakeOps``): a repeat of one
+#: already made answers "already so" (workspace_take.py, exit 4) and writes nothing, so asking one again when it
+#: never reached the seat is safe, like a read (``again``).
+TAKE_WRITES = frozenset(
+    f"{name.removeprefix('op_').removesuffix('_take')}_{verb}"
+    for name in dir(RealSeat)
+    if name.startswith("op_") and name.endswith("_take")
+    for verb in TAKE_VERBS
+    if verb != "progress"  # a stage note never blocks the sitting (sitting.py ``note``)
+)

@@ -39,6 +39,7 @@ from workrunner_adapters import seat_job, sitting_end
 from workrunner_adapters.sitting_end import NEXT_SLOT as NEXT_SLOT
 from workrunner_adapters.sitting_end import read_ending as read_ending
 from workrunner_adapters.seat_calls import SeatCall
+from workrunner_adapters.seat_errors import unreachable
 
 #: The drain is asked this long before the claim's wall (seat_job WALL_S, counted from this process's start).
 PAUSE_BEFORE_S = 2400
@@ -211,6 +212,17 @@ def ending(s: Sitting, st: store.Store, job_id: int) -> str:
 
 #: The ending of a could-not whose seat write did not land (``after``): held for SMD, never a quiet ending.
 END_NOT_WRITTEN = "could_not_end:"
+#: The ending of a sitting whose give-back write (the release, or the could-not's end) could not reach the seat,
+#: through the restart the call waited out (seat_calls ``RESTART_PAUSES``): the row is still the workspace's.
+#: bin/ops-finisher-claim ends it ``retry`` (the next tick runs attempt 2, whose take finds the row already its
+#: own) when nothing was filed and an attempt is left, else held: the ONE place that is decided is its RERUN.
+UNREACHABLE = "seat_unreachable:"
+
+
+def not_written(prefix: str, write: dict[str, Any], code: str) -> str:
+    """The ending of a give-back write the seat did not take: ``seat_unreachable:<code>`` when it could not
+    reach the seat (seat_errors ``unreachable``), else ``prefix`` and the code, held and mailed as before."""
+    return f"{UNREACHABLE if unreachable(write.get('error')) else prefix}{code}"
 
 
 def not_laid_out(s: Sitting, why: str) -> str:
@@ -222,7 +234,7 @@ def not_laid_out(s: Sitting, why: str) -> str:
         released = s.seat(f"{s.lane}_release", {"job": s.job_id})
         if why.startswith("continue:") and not released.get("ok"):
             # A quiet ending only when the seat took the release (the rule in sitting_end.py, above ``read_ending``).
-            return f"could_not_release:{why.removeprefix('continue:')}"
+            return not_written("could_not_release:", released, why.removeprefix("continue:"))
         return why
     if why == "no_space" or why.startswith("continue:"):  # a timed-out read is already a continue (read_ending)
         return why
@@ -246,5 +258,5 @@ def after(s: Sitting, end: str) -> str:
         # ending says so (held and mailed, ``could_not_end:<code>``), so no caller turns it into a quiet one.
         ended = s.seat(f"{s.lane}_end", {"job": s.job_id, "code": end_code(end), "cents": s.cents()})
         if not ended.get("ok"):
-            return f"{END_NOT_WRITTEN}{end_code(end)}"
+            return not_written(END_NOT_WRITTEN, ended, end_code(end))
     return end
