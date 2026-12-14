@@ -28,9 +28,9 @@ never show is not checked. A firm whose examples are single spaced passes single
 THE EXAMPLES ARE THE REFERENCE, NOT THE BASE (measured on the firm's workspace, 2026-12-09): the base for
 responses is a frame (caption and frame, no request or response items, its headings not underlined), and
 the firm's finished examples are double spaced where required with underlined headings. So each role's
-value is the one most of the examples use; examples split evenly on any role hold the job before any paid
-run (documents/job.py, the library step, ``format_role_ambiguous`` with the role named), never a guess and
-never a role left unchecked: no misformatted document reaches the firm.
+value is the one most of the examples use; examples split evenly on a role are settled by one rule
+(format_tie.py: the requesting attorney's own examples, else the newest), recorded with the rule used, never a
+hold and never a role left unchecked: no misformatted document reaches the firm.
 
 The standard library only: the pack may not import python-docx (code_checks.py).
 """
@@ -50,12 +50,12 @@ from typing import Any
 # each part's size before parsing, and expat resolves no external entity (as hermes-smd-overlay safe_package.py).
 from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 
-from packs.law_ca.documents import rendered
+from packs.law_ca.documents import format_tie, rendered
 from packs.law_ca.documents.word_parts import MAX_PART_BYTES as MAX_PART_BYTES
 from packs.law_ca.documents.word_parts import parse, part
 
 CODE = "format_differs"
-#: The examples split evenly on a role, any role: held before any paid run (the library step), the role named.
+#: A role code could not settle: held before any paid run (the library step). format_tie settles every even split.
 UNSETTLED = "format_role_ambiguous"
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 W = _W
@@ -388,30 +388,33 @@ class Firm:
     """What the firm's examples settle for each role and property, and what they leave unsettled."""
 
     settled: dict[tuple[str, str], Any]
-    unsettled: tuple[tuple[str, str], ...]  # every role the examples split evenly on: the job is held
+    unsettled: tuple[tuple[str, str], ...]  # a role code could not settle (none since format_tie): held
     #: Each role's paragraph layout by LAYOUT's names, and a heading role's underline as "u", each the value
     #: most examples use; a name they split on is absent. Code writes it (format_apply.py), never checks it.
     layout: dict[str, dict[str, str]] = field(default_factory=dict)
+    #: Each role the examples split evenly on, settled by format_tie's rule: (role, property, rule used).
+    decided: tuple[tuple[str, str, str], ...] = ()
 
 
 def firm_uses(examples: Iterable[bytes]) -> Firm:
     """Each role's value as the firm's examples give it: the value most of them use (each example's own most
-    common one). Examples split evenly on a role leave it unsettled: never a guess."""
-    votes: dict[tuple[str, str], Counter[Any]] = {}
-    shapes: dict[tuple[str, str], Counter[str]] = {}
-    for data in examples:
+    common one). A role they split evenly on is settled by one rule, never held (format_tie.py): the requesting
+    attorney's own examples, else the newest; each such role is in ``decided`` with the rule used."""
+    given = list(examples)
+    votes: dict[tuple[str, str], list[tuple[Any, int]]] = {}
+    shapes: dict[tuple[str, str], list[tuple[Any, int]]] = {}
+    for i, data in enumerate(given):
         read = _read(data)
         walked = roles(*read) if read is not None else []
         for key, value in _uses([para for _p, para in walked]).items():
-            votes.setdefault(key, Counter())[value] += 1
+            votes.setdefault(key, []).append((value, i))
         for key, value in _layouts(walked, read[1] if read is not None else Styles()).items():
-            shapes.setdefault(key, Counter())[value] += 1
-    settled = {key: top for key, counter in votes.items() if (top := majority(counter)) is not None}
+            shapes.setdefault(key, []).append((value, i))
+    settled, decided = format_tie.settle(votes, given)
     layout: dict[str, dict[str, str]] = {}
-    for (role, name), counter in shapes.items():
-        if (top := majority(counter)) is not None:
-            layout.setdefault(role, {})[name] = top
-    return Firm(settled, tuple(sorted(k for k in votes if k not in settled)), layout)
+    for (role, name), value in format_tie.settle(shapes, given)[0].items():
+        layout.setdefault(role, {})[name] = value
+    return Firm(settled, tuple(sorted(k for k in votes if k not in settled)), layout, decided)
 
 
 def _layouts(walked: list[tuple[ElementTree.Element, Para]], styles: Styles) -> dict[tuple[str, str], str]:
@@ -481,12 +484,15 @@ def findings(file: str, data: bytes, firm: Firm) -> list[dict[str, Any]]:
 
 
 def references(*folders: Path | None) -> list[bytes]:
-    """The Word files in the given folders (the firm's examples); a folder that cannot be read gives none."""
-    out = []
+    """The Word files in the given folders (the firm's examples), each marked whether it is the requesting
+    attorney's own (format_tie.Example); a folder that cannot be read gives none."""
+    out: list[bytes] = []
     for folder in folders:
         try:
             files = sorted(folder.iterdir()) if folder is not None else []
         except OSError:
             continue
-        out += [p.read_bytes() for p in files if p.suffix.lower() == ".docx" and p.is_file()]
+        own = format_tie.own_names(folder) if folder is not None else set()
+        out += [format_tie.Example(p.read_bytes(), p.name in own) for p in files
+                if p.suffix.lower() == ".docx" and p.is_file()]  # fmt: skip
     return out
