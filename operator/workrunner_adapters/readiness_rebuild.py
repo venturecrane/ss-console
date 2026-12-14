@@ -27,6 +27,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from workrunner_adapters.readiness_asof import Where
+
 
 @dataclass(frozen=True)
 class Lane:
@@ -178,7 +180,10 @@ class RebuiltEnvelope:
         #: A revision's delivered files as its block names them at submit: file id -> the sha256 then filed
         #: (``base_as_of_submit``); the workspace's homes searched for those bytes when the matter's are newer.
         self.base: dict[str, str] = {}
-        self.kept_roots = [Path.home() / "workrunner"]
+        #: Each of those files' size as filed (sha256 -> bytes): what a hand-work file must weigh to be read.
+        self.sizes: dict[str, int] = {}
+        #: Where this workspace may keep those bytes (readiness_asof ``Where``).
+        self.where = Where()
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self.inner, name)
@@ -187,14 +192,14 @@ class RebuiltEnvelope:
         if op == "pull_files" and self.base:
             from workrunner_adapters.readiness_asof import base_as_of_submit
 
-            return base_as_of_submit(self.inner(op, args), args, self.base, self.kept_roots)
+            return base_as_of_submit(self.inner(op, args), args, self.base, self.where, self.sizes)
         if op != self.lane.op or str(args.get("job")) != self.job_id:
             return self.inner(op, args)
         got = self._envelope(op, args)
         if got.get("ok") and isinstance(got.get("job"), dict):
-            from workrunner_adapters.readiness_asof import filed_shas
+            from workrunner_adapters.readiness_asof import filed_shas, filed_sizes
 
-            self.base = filed_shas(got["job"].get("revise"))
+            self.base, self.sizes = filed_shas(got["job"].get("revise")), filed_sizes(got["job"].get("revise"))
         return got
 
     def _envelope(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
