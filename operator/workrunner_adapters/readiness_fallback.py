@@ -88,10 +88,19 @@ CONSULT = ("SELECT MIN(created_at) FROM calls WHERE job_id = ? AND step = ? AND 
            "AND created_at >= ?")  # fmt: skip
 
 
+def replay_states(root: Path) -> list[Path]:
+    """Every runner state under a replay's scratch, at any depth (a run's own working copies left out)."""
+    if not root.is_dir():
+        return []
+    return sorted(p for p in root.rglob("state.db") if "work" not in p.relative_to(root).parts[:-1])
+
+
 def failure_at(home: Path) -> tuple[float, str] | None:
     """(when the failing step decided to stop, the step), from the replay's own runner state: its second consult's
-    call, else its help request's opening; None when no help request is open (a crash, a stop with no help row)."""
-    for db in state_dbs(home):
+    call, else its help request's opening; None when no help request is open (a crash, a stop with no help row).
+    Every runner state under the replay's scratch is read (``replay_states``): a runner-only job laid out again
+    through its seat job keeps its state under ``home/<job>/state``, not the scratch's own ``state``."""
+    for db in replay_states(home):
         conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
         try:
             row = conn.execute(OPEN_HELP).fetchone()
