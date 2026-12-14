@@ -69,6 +69,7 @@ text = "a file your request names could not be opened."
 
 [stops.work_failed]
 text = "A run did not finish."
+owner = "smd"
 
 [effects.file_document]
 text = "file the medical chronology on the matter"
