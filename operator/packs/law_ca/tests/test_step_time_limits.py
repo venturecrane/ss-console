@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from packs.law_ca.documents import job
-from packs.law_ca.documents.revise import flow
+from packs.law_ca.documents.revise import flow, located
 from packs.law_ca.tests import revise_support as rs
 from packs.law_ca.tests.test_revise_flow import DOC, SHORT, SPEC, Ctx, _change
 
@@ -40,7 +40,9 @@ def test_each_steps_limit_covers_its_most_runs_and_codes_own_work(kind: str) -> 
     steps = {s["id"]: s for s in tomllib.loads((KINDS / kind / "kind.toml").read_text())["step"]}
     for step, runs in WORST.items():
         assert job.RUN_TIMEOUT_S == flow.RUN_TIMEOUT_S
-        assert steps[step]["timeout_s"] >= runs * job.RUN_TIMEOUT_S + job.STEP_MARGIN_S, (kind, step)
+        # A revision request in plain words is located first, by a run of its own limit (revise/located.py).
+        least = runs * job.RUN_TIMEOUT_S + located.TIMEOUT_S + job.STEP_MARGIN_S
+        assert steps[step]["timeout_s"] >= least, (kind, step)
 
 
 def _keys(path: Path) -> set[str]:

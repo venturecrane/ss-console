@@ -67,7 +67,7 @@ text = "After its revisions a document still shows one of our own internal ids (
 
 # The revision path (documents/revise/flow.py): each a hold for SMD, nothing filed, no question to the firm.
 [stops.revise_not_pinned]
-text = "The revision request does not name, in words code can read, which part of the delivered document to change (an item number, a section heading, quoted words, the caption or an item added at the end), so nothing was changed or filed."
+text = "Where the revision request asks for its changes could not be settled: code reads an item number, a section heading, quoted words, the caption or an item added at the end, and a request in plain words is located by a read whose places code checks; that read could not tell where, or gave places code refused. Nothing was changed or filed."
 
 [stops.revise_format_no_change]
 text = "The revision request asks for formatting, and every delivered document already is as it asks, so nothing was filed."
@@ -130,7 +130,7 @@ reads = ["matter", "ask", "revise"]
 after = ["library"]
 check = true
 asks = ["example_needed", "witness_needed"]
-timeout_s = 9000
+timeout_s = 9600
 
 [[step]]
 id = "check"
@@ -141,7 +141,7 @@ reads = ["matter", "ask", "revise"]
 after = ["draft"]
 check = true
 asks = ["example_needed", "witness_needed"]
-timeout_s = 23400
+timeout_s = 24000
 
 [[step]]
 id = "file"

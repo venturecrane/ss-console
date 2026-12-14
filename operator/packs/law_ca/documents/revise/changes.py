@@ -428,6 +428,8 @@ def mode_problem(
     begin sentences with (``openers``), which a sentence may open with without naming anyone."""
     cited = [t for t in (cited_text(f) for f in p.cites) if t is not None]
     unknown = [f for f in p.cites if cited_text(f) is None]
+    # A located change (revise/located.py) also makes the other asks located in its unit: their words count.
+    quote = " ".join([p.quote, *(str(q) for q in p.raw.get("also") or [])])
     if p.kind == "shorten":
         if _words_count(after) >= _words_count(before):
             return f"not shorter ({_words_count(after)} words, was {_words_count(before)})"
@@ -445,7 +447,7 @@ def mode_problem(
                 return "an added sentence would lose a sentence the part had"
         if unknown:
             return f"it cites {unknown[0]!r}, which is no matter file code can read"
-        return facts_problem(p.text, p.quote, before, cited, ordinary)
+        return facts_problem(p.text, quote, before, cited, ordinary)
     if p.kind == "caption_field":
         if not p.cites:
             return "a caption value names no pleading it was copied from"
@@ -460,7 +462,7 @@ def mode_problem(
             return f"it cites {unknown[0]!r}, which is no matter file code can read"
         # What a replace adds is held to the same rule as an added sentence: its figures, dates and names
         # are the request's, the part's own, or a cited matter file's (review 2026-12-07).
-        return facts_problem(after, p.quote, before or context, cited, ordinary)
+        return facts_problem(after, quote, before or context, cited, ordinary)
     return ""
 
 
