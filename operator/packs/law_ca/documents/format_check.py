@@ -411,9 +411,10 @@ def firm_uses(examples: Iterable[bytes]) -> Firm:
         for key, value in _layouts(walked, read[1] if read is not None else Styles()).items():
             shapes.setdefault(key, []).append((value, i))
     settled, decided = format_tie.settle(votes, given)
-    layout: dict[str, dict[str, str]] = {}
-    for (role, name), value in format_tie.settle(shapes, given)[0].items():
-        layout.setdefault(role, {})[name] = value
+    layout: dict[str, dict[str, str]] = {}  # a name the examples split on stays absent: never settled by rule
+    for (role, name), cast in shapes.items():
+        if (top := majority(Counter(v for v, _i in cast))) is not None:
+            layout.setdefault(role, {})[name] = top
     return Firm(settled, tuple(sorted(k for k in votes if k not in settled)), layout, decided)
 
 
