@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import copy
 import importlib
-import importlib.util
 import inspect
 import json
 import pkgutil
@@ -344,7 +343,7 @@ def test_the_meaning_readers_are_gone() -> None:
             "_every_party_decided", "decide", "_split", "resolved", "_replaces", "_changed", "settle_answer",
             "_merged", "_party_only", "negated")  # fmt: skip
     assert [g for g in gone if hasattr(sd, g)] == []
-    assert importlib.util.find_spec("records_contract.set_clauses") is None  # the clause reader is deleted
+    assert not any(v is importlib.import_module("records_contract.set_clauses") for v in vars(sd).values())
 
 
 # -- one home ------------------------------------------------------------------------------------------------
@@ -356,7 +355,6 @@ MAY_READ = {
     "packs.law_ca.documents.propounded": "the counts, and _legacy_sets for a job with no order",
     "packs.law_ca.documents.forms_step": "library (a mention, never a decision) and revise_stop (no order)",
     "packs.law_ca.documents.revise.named": "a revision's targets (no order)",
-    "packs.law_ca.documents.reply_read": "the reply step's two reads, each quote and set name checked as here",
 }
 
 

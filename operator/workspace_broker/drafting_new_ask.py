@@ -1,24 +1,11 @@
-"""May an email in a filed draft's thread ask for NEW documents? The broker's first cut (2026-11-24; 2026-12-13)
+"""Does an email in a filed draft's thread ask for NEW documents? (2026-11-24)
 
 An attorney's thread holds both kinds of email: a change to what was filed
 ("the interrogatories need follow-up questions") and a request for more ("Please
 also prepare sets of discovery to the middle school and school district"). The
 first revises the filed documents (or is SMD's, ``drafting_route``); the second
 is a new job, and must never be held for SMD or carried into a draft already
-running.
-
-A FIRST CUT, NOT A DECISION (2026-12-13, the two-read design of #4611). What a
-reply means is no longer decided here. A reply this cut lets through becomes a
-discovery job of its own that carries the delivery it replied to (``reply_of``),
-and that job's first step, two blind reads (packs/law_ca/documents/reply_read.py),
-decides whether it asks for new sets, changes filed ones, both or neither; a
-change comes back to the revision of that delivery (``drafting_hand_back``),
-and a reply that asks nothing ends quietly. So this cut errs toward letting a
-reply through: letting one through by mistake costs the reply step's reads only.
-It never reads a negation ("No FROGs this time" goes through, and the reads say
-it asks for nothing), and every set name is read with the thread's own party
-names skipped ("SI Trucking" names no special interrogatories). Read by code
-from the request's own words, never by the model:
+running. Read by code from the request's own words, never by the model:
 
 * a CUE: also / additional / new / another / more, a few words before a kind of
   document (sets, discovery, interrogatories, RFAs, RFPs, requests), in a
@@ -34,9 +21,11 @@ from the request's own words, never by the model:
   sentence that also asks for a change is still new.
 
 * or a SET NEVER FILED (2026-12-13): an email in the thread of a delivery that
-  names a kind of set no delivery there filed, whatever else it says ("Thanks.
-  Please also do FROGs to both", "Can you add form rogs to these?", "Fix RFA 5.
-  Also prepare FROGs for him.", "No FROGs this time").
+  names a kind of set no delivery there filed, and names neither a set it did file
+  nor an item number ("Thanks. Please also do FROGs to both", "Can you add form
+  rogs to these?"), whatever verb it uses. One that also changes a filed set
+  ("Fix RFA 5 and add FROGs.") is a revision, and the revision stops on it
+  (packs/law_ca/documents/forms_step.py ``revise_stop``).
 
 Every kind of document is read by the one grammar of set names
 (records_contract/set_names.py), beside the plain words
@@ -51,9 +40,9 @@ import re
 import sqlite3
 from typing import Any
 
-from records_contract import set_names
+from records_contract import set_clauses, set_names
 
-from . import drafting_reply_facts as reply_facts, drafting_revise_units as revise_units
+from . import drafting_revise_units as revise_units
 
 #: Discovery named as a whole; every kind of set is a ``set_names`` mention.
 _GENERAL = re.compile(r"\b(?:sets?|discovery|requests?)\b", re.I)
@@ -75,10 +64,13 @@ _VERB = re.compile(rf"\b(?:(?P<make>{_MAKE})|(?P<change>{_CHANGE_VERB}))\b", re.
 _PARTY_AFTER = re.compile(
     r"\W+(?:directed\s+to|to|for)\s+(?!production\b|admission\b|inspection\b)([^.;:!?\n]{1,160})", re.I
 )
+#: An item number: a lead word or a kind of set with a number after it ("RFA 5", "No. 3", "#7").
+_ITEM_NO = re.compile(r"(?i)\b(?:nos?\.?|number|item|#)\s*\d")
+_AFTER_SET = re.compile(r"(?i)\s*(?:nos?\.?\s*|number\s+|#\s*)?\d")
 #: Where a party's name ends: the clause after it says what to do, not who.
 _PARTY_END = re.compile(
     r",|\b(?:so|that|because|with|which|who|whom|to|for|per|by|about|regarding|including|asking|on|in|is|are|was|"
-    r"were|should|need|needs|must|please|again)\b",
+    r"were|should|need|needs|must|please)\b",
     re.I,
 )
 #: A "to" that names how many, not whom (2026-11-24, "cut the special
@@ -104,8 +96,6 @@ _STOP = frozenset(
 )
 #: Where the earlier request's words are kept (``record``), so a new party is told
 #: from a known one. A row written before it has none: its files' names are read.
-#: The class whose replies are read by their own job's reply step (packs/law_ca/documents/reply_read.py).
-REPLY_READ_CLASS = "discovery_set"
 COLUMN_SQL = "ALTER TABLE drafting_jobs ADD COLUMN request_words TEXT"
 MAX_WORDS = 4000
 
@@ -134,9 +124,9 @@ def known_words(row: dict[str, Any]) -> set[str]:
     return out
 
 
-def _documents(sentence: str, names: list[str]) -> list[tuple[int, int]]:
+def _documents(sentence: str) -> list[tuple[int, int]]:
     """Where the sentence names a document: each set mention, and discovery named as a whole outside one."""
-    named = [(m.start, m.end) for m in set_names.mentions(sentence, names)]
+    named = [(m.start, m.end) for m in set_names.mentions(sentence)]
     general = [m.span() for m in _GENERAL.finditer(sentence) if not any(a <= m.start() < b for a, b in named)]
     return sorted({*named, *general})
 
@@ -151,27 +141,25 @@ def _cued(sentence: str, docs: list[tuple[int, int]]) -> bool:
     return False
 
 
-def _set_never_filed(text: str, prior_rows: list[dict[str, Any]], names: list[str]) -> bool:
-    """The email names a kind of set no delivery filed. Only against rows that filed something: an email to a
-    job that has filed nothing yet (its question's answer) names no set "never filed".
+def _names_item(text: str) -> bool:
+    if _ITEM_NO.search(text):
+        return True
+    return any(_AFTER_SET.match(text, m.end) for m in set_names.mentions(text))
 
-    A reply to filed PROPOUNDED sets goes through on that alone, whatever else it says ("Fix RFA 5. Also prepare
-    FROGs for him.", "No FROGs this time"): its own job's reply step reads what it asks (drafting_route
-    ``FreshReply``). A reply to any other class, which has no reply step, counts only a set named in a sentence
-    that asks for no change (``_CHANGE``: "Please correct the SROG based on the RFA we served" changes papers),
-    and also names neither a set it filed nor an item ("Please revise the form interrogatory responses, based on
-    the amended RFA responses" changes the form responses). Neither reads a negation."""
+
+def _set_never_filed(text: str, prior_rows: list[dict[str, Any]]) -> bool:
+    """The email asks for a kind of set no delivery filed (named outside any negated clause), and names no set
+    one did nor an item number. Only against
+    rows that filed something: an email to a job that has filed nothing yet (its question's answer) names
+    no set "never filed"."""
     filed_rows = [r for r in prior_rows if _files(r)]
     if not filed_rows:
         return False
-    filed = set().union(*(revise_units.filed_kinds(r, names) for r in filed_rows))
-    said = {m.set_type for m in set_names.mentions(text, names)}
-    if all(r.get("document_class") == REPLY_READ_CLASS for r in filed_rows):
-        return bool(said - filed)
-    asked = {
-        m.set_type for st in _SENTENCE.findall(text) if not _CHANGE.search(st) for m in set_names.mentions(st, names)
-    }
-    return bool(asked - filed) and not said & filed and not set_names.items(text, names)
+    filed = set().union(*map(revise_units.filed_kinds, filed_rows))
+    # Only a set the email asks for counts: one it names in a negated or refusing clause ("No FROGs this time",
+    # "we already served form interrogatories") asks for nothing (records_contract.set_clauses ``asserted``).
+    said = {m.set_type for m in set_clauses.asserted(text)}
+    return bool(said - filed) and not said & filed and not _names_item(text)
 
 
 def _files(row: dict[str, Any]) -> list[Any]:
@@ -189,16 +177,14 @@ def _made(before: str) -> bool:
 
 
 def asks_new(text: str, prior_rows: list[dict[str, Any]]) -> bool:
-    """True when ``text`` may ask for documents the earlier jobs did not cover (the first cut: the reply step
-    decides)."""
-    names = reply_facts.names(prior_rows)  # a party's name is never a set ("SI Trucking")
-    if _set_never_filed(str(text), prior_rows, names):
+    """True when ``text`` asks for documents the earlier jobs did not cover."""
+    if _set_never_filed(str(text), prior_rows):
         return True
     known: set[str] = set()
     for row in prior_rows:
         known |= known_words(row)
     for sentence in _SENTENCE.findall(str(text)):
-        docs = _documents(sentence, names)
+        docs = _documents(sentence)
         if _cued(sentence, docs) and not _CHANGE.search(sentence):
             return True
         for start, end in docs:

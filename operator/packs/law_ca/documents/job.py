@@ -372,7 +372,7 @@ class Job:
             "file": self._file,
         }
         if spec.planned:
-            self.steps.update({planned.REPLY: planned.reply_step, planned.INDEX: planned.index_step})
+            self.steps[planned.INDEX] = planned.index_step
             self.steps[planned.ORDER] = partial(planned.order_step, kind=kind_dir.name)
         if spec.forms:
             self.steps[forms_step.FORMS] = partial(forms_step.step, kind_dir=kind_dir)
@@ -380,8 +380,6 @@ class Job:
     def run_step(self, step_id: str, ctx: Ctx) -> Outcome:
         if ctx.should_pause():
             return Retry()
-        if self.spec.planned and step_id != planned.REPLY and planned.reply_ended(ctx):
-            return Done(dict(planned.REPLY_ENDED))  # a reply asking nothing new: nothing planned or filed here
         if self.spec.forms and _revising(ctx) and step_id in ("draft", "check"):
             # A filed form is never changed by a revision: SMD makes that change by hand (forms_step.py).
             matter = str(ctx.inputs()["matter"])

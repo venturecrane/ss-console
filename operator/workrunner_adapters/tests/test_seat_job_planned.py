@@ -487,8 +487,7 @@ def test_an_answer_settles_the_open_form_cell_and_the_job_drafts_without_reading
 
 
 def _as_v6(tmp: Path, *, requeue: bool = False) -> None:
-    """The job as version 6 left it, waiting at ``order``: its kind version 6, its index on brief v4, no reply
-    step (version 7's). ``requeue``: its question withdrawn, so it is picked up at ``order`` with no answer (a
+    """The job as version 6 left it, waiting at ``order``: its kind version 6, its index on brief v4. ``requeue``: its question withdrawn, so it is picked up at ``order`` with no answer (a
     v6 job that had indexed and not yet planned when version 7 arrived)."""
     import sqlite3
 
@@ -503,7 +502,6 @@ def _as_v6(tmp: Path, *, requeue: bool = False) -> None:
                 index = {**json.loads(raw), "briefs": "v4"}
                 conn.execute("UPDATE step_results SET result_json = ?, result_hash = ? WHERE step = 'order_index'",
                              (hashing.canonical(index), hashing.sha256_of(index)))  # fmt: skip
-        conn.execute("DELETE FROM step_results WHERE step = 'reply'")
         if requeue:
             conn.execute("UPDATE waits SET state = 'cancelled' WHERE state = 'open'")
             conn.execute("UPDATE jobs SET state = 'queued', run_after = NULL")

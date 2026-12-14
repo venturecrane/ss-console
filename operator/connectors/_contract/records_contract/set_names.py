@@ -63,11 +63,6 @@ def _plain(text: str) -> str:
     return str(text or "").translate(_SAME_LENGTH)
 
 
-def plain(text: str) -> str:
-    """The words with quotes, dashes and spaces made plain, one character for one: offsets still index the text."""
-    return _plain(text)
-
-
 def norm(text: str) -> str:
     """Words as compared everywhere a quote is looked for: NFKC, curly quotes and dashes made plain,
     non-breaking and other spaces as one space, whitespace collapsed, lower case. A planner's quote counts when
@@ -239,34 +234,19 @@ def filed(text: str, skip: Iterable[str] = ()) -> tuple[str, ...]:
 FORM_ROLE, DRAFT_ROLE = "form", "draft"
 
 
-def filed_kind(name: str, role: str = DRAFT_ROLE, skip: Iterable[str] = ()) -> tuple[str, ...]:
+def filed_kind(name: str, role: str = DRAFT_ROLE) -> tuple[str, ...]:
     """The set types one filed file is, from what the job recorded of it: a file filed on the court's form
     (role "form") is form interrogatories; a Word draft is what its name names in the firm's words, a bare
     "Interrogatories" special interrogatories (the Operator never files the court's form as Word; a Word paper
     that answers the form says "Form Interrogatories" in its name); attorney notes, an exhibit and any other
     role name no set. Never the either-set reading of a reply's bare noun (``filed``), which is for what an
-    email asks of. ``skip``: the parties' printed names, which a file's name often carries ("RFA to SI Trucking"
-    filed requests for admission only)."""
+    email asks of."""
     if role == FORM_ROLE:
         return (FROGS,)
     if role != DRAFT_ROLE:
         return ()
     stem = re.sub(r"\.(?:docx?|pdf)$", "", str(name or ""), flags=re.I).replace("_", " ")
-    return types(stem, skip)
-
-
-#: An item of a filed set: a number right after a set's name ("RFA 5", "SROG No. 3", "RFP #7"), or a number
-#: after an item's own lead word ("No. 3", "number 4", "item 2", "#7").
-_AFTER_SET = re.compile(r"(?i)\s*(?:nos?\.?\s*|number\s+|#\s*)?\d+")
-_ITEM_LEAD = re.compile(r"(?i)\b(?:nos?\.?|number|item)\s*\d+|(?<!\w)#\s*\d+")
-
-
-def items(text: str, skip: Iterable[str] = ()) -> list[tuple[int, int]]:
-    """Where the words name an item of a set (offsets in ``text`` as given). An item is always of a set already
-    filed: a reply's words that name one can only ask to change it, never for a new set."""
-    plain = _plain(text)
-    spans = [(m.start, n.end()) for m in mentions(text, skip) if (n := _AFTER_SET.match(plain, m.end))]
-    return sorted(spans + [m.span() for m in _ITEM_LEAD.finditer(plain)])
+    return types(stem)
 
 
 def residue(text: str, skip: Iterable[str] = ()) -> list[str]:
@@ -301,10 +281,8 @@ __all__ = [
     "Mention",
     "filed",
     "filed_kind",
-    "items",
     "mentions",
     "norm",
-    "plain",
     "residue",
     "types",
 ]

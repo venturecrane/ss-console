@@ -88,7 +88,6 @@ from workrunner_adapters.seat_errors import error_code as error_code
 from workrunner_adapters.seat_errors import shown_name, why_not_read
 from workrunner_adapters.seat_errors import transient as transient
 from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
-from workrunner_adapters.seat_hand_back import HandBackOps
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, NegotiationOps
 from workrunner_adapters.seat_notes import NOTE_READS, NoteOps
 from workrunner_adapters.seat_order import ORDER_READS, OrderOps
@@ -172,7 +171,6 @@ class RealSeat(
     DraftingLeverOps,
     AnswerOps,
     OrderOps,
-    HandBackOps,
 ):
     """The seat, from a client workspace, as the ops user (its seat token in FLY_API_TOKEN)."""
 
