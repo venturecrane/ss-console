@@ -126,14 +126,18 @@ def lay_out_case(case: Path, out: Path, tools: Any) -> tuple[dict[str, Path], di
 def laid_out_before(case: Path, records: Path) -> dict[str, Any]:
     """A case whose records were laid out before (``records/manifest.json`` beside its page files, as a job's
     inputs/records are kept, or as the fictional fixture is): the manifest is used as it is, its folders
-    linked in, and a page's picture is made from ``matter/<file>``, or from the fixture's ``<stem>/`` folder."""
+    linked in, and a page's picture is made from where the lay-out put its file (its kept ``.index.json``: a
+    pulled ``<file id> <name>``, an email's attachment) while it is there, else ``matter/<file>``, or the
+    fixture's ``<stem>/`` folder."""
     records.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(case / "records" / chron_records.MANIFEST, records / chron_records.MANIFEST)
     for entry in (case / "records").iterdir():
         if entry.name not in (chron_records.MANIFEST, chron_records.INDEX):
             (records / entry.name).symlink_to(entry.resolve())
     sources = case / "matter" if (case / "matter").is_dir() else records / "records"
-    chron_pages.index_laid_out(records, sources)
+    kept = case / "records" / chron_records.INDEX  # where the lay-out put each file, kept beside its manifest
+    saved = json.loads(kept.read_text(encoding="utf-8")) if kept.is_file() else None
+    chron_pages.index_laid_out(records, sources, saved if isinstance(saved, dict) else None)
     return chron_records.counts_of(json.loads((records / chron_records.MANIFEST).read_text(encoding="utf-8")))
 
 
