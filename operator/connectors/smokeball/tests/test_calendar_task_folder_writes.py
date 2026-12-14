@@ -116,6 +116,17 @@ def test_update_task_keeps_the_tasks_categories(rec: _Recorder) -> None:
     assert put["json"]["categories"] == ["Liens"]
 
 
+def test_update_task_keeps_the_tasks_duration(rec: _Recorder) -> None:
+    """The full replace also clears a task's logged duration when the PUT omits
+    it (proven live on A&P 2026-12-14); a reassignment re-sends it as read."""
+    rec.responses["/tasks/t-8"] = {"id": "t-8", "matter": {"id": "m-3"}, "duration": "PT2H15M",
+                                   "assignees": [{"id": "s-5"}, {"id": "s-6"}]}  # fmt: skip
+    server.update_task(task_id="t-8", assignee_ids=["s-6", "s-9"], staff_id="s-1")
+    put = next(c for c in rec.calls if c["method"] == "PUT")
+    assert put["json"]["duration"] == "PT2H15M"
+    assert put["json"]["assigneeIds"] == ["s-6", "s-9"]
+
+
 def test_update_task_without_staff_id_refuses_before_the_wire(rec: _Recorder) -> None:
     """The task read never echoes staffId (proven live 2026-08-31), so a
     completion with no staff_id cannot form a valid PUT; refuse loudly instead
