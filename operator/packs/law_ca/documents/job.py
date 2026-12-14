@@ -61,6 +61,7 @@ from packs.law_ca.documents import (
     format_apply,
     format_check,
     format_strict,
+    format_tie,
     levers,
     models,
     planned,
@@ -142,6 +143,9 @@ class Spec:
     # The kind plans its request before drafting (documents/planned.py): its kind.toml declares the order steps,
     # the drafter is told the plan, each document is named for its party and every line must have its document.
     planned: bool = False
+    # Its documents answer papers served on the client (discovery responses): a request that names no kind of set
+    # is held to the format of the kinds the matter served, never of every kind the firm keeps an example of.
+    answers_served: bool = False
 
     @property
     def held(self) -> tuple[str, ...]:
@@ -172,9 +176,10 @@ class Spec:
 
     @property
     def note_codes(self) -> tuple[str, ...]:
-        """Every code a filed draft's note can carry; each has its sentence in the kind's notes.toml."""
+        """Every code a filed draft's note can carry; each has its sentence in the kind's notes.toml, but a settled
+        format tie's, which every kind shares (notes_of)."""
         counted = ("count_short",) if self.counted else ()
-        return tuple(dict.fromkeys((*self.checker_codes, *counted, *self.code_codes, UNCLASSIFIED)))
+        return tuple(dict.fromkeys((*self.checker_codes, *counted, *self.code_codes, UNCLASSIFIED, format_tie.NOTE)))
 
 
 def general(kind: briefs.Kind) -> Spec:
@@ -191,9 +196,25 @@ def general(kind: briefs.Kind) -> Spec:
 
 
 def notes_of(kind_dir: Path) -> dict[str, str]:
-    """The kind's sentence for each note code, as the note says it (notes.toml, beside kind.toml)."""
+    """The kind's sentence for each note code, as the note says it (notes.toml, beside kind.toml), and the one
+    every kind shares: a format tie code settled (format_tie.NOTE)."""
     raw = tomllib.loads((kind_dir / "notes.toml").read_text(encoding="utf-8"))
-    return {code: entry["text"] for code, entry in raw["notes"].items()}
+    return {format_tie.NOTE: format_tie.NOTE_TEXT, **{code: entry["text"] for code, entry in raw["notes"].items()}}
+
+
+def _tie_notes(
+    documents: list[dict[str, Any]], read: Callable[[dict[str, Any]], bytes], refs: Any
+) -> list[dict[str, Any]]:
+    """Each format tie code settled for a made Word file (its own reference, reference.py), as a line of the note
+    to the attorney under that file: the property, the role and the rule followed (format_tie.why)."""
+    out: list[dict[str, Any]] = []
+    for d in documents:
+        if not str(d.get("name", "")).lower().endswith(".docx") or companion.is_note(str(d["name"])):
+            continue
+        data = read(d)
+        decided = refs.of(data).firm.decided if data else ()
+        out += [{"code": format_tie.NOTE, "file": d["name"], "detail": line} for line in format_tie.why(decided)]
+    return out
 
 
 def _revising(ctx: Ctx) -> bool:
@@ -416,12 +437,18 @@ class Job:
         # Every kind: the examples are the formatting's reference; split evenly on a role, it is SMD's call, unpaid.
         # Read per kind of set the request names (subkinds.asked): a split in a kind it does not ask for, or
         # between two kinds, is no split.
-        refs = format_check.references(_examples_dir(ctx, self.spec))
-        for group in subkinds.asked(str(ctx.inputs().get("ask") or ""), refs):
-            firm = format_check.firm_uses(group)
+        # An even split is settled by one rule (format_tie.py) and recorded, never held. A request that names no
+        # kind of set is voted on the kinds its matter served, where the kind answers served papers.
+        refs, ask = format_check.references(_examples_dir(ctx, self.spec)), str(ctx.inputs().get("ask") or "")
+        groups = subkinds.asked(ask, refs)
+        firms = [format_check.firm_uses(group) for group in groups]
+        if self.spec.answers_served and any(f.decided for f in firms) and not subkinds.named.named_set_types(ask):
+            firms = [format_check.firm_uses(g) for g in subkinds.asked(ask, refs, subkinds.served_kinds(ctx))]
+        for firm in firms:
             if firm.unsettled:
                 return NeedHelp(format_check.UNSETTLED, tried=format_check.unsettled_why(firm)[:300])
-        return Done({"base": base, "examples": examples})
+        decided = sorted({d for f in firms for d in f.decided})
+        return Done({"base": base, "examples": examples, **({"format_decided": decided} if decided else {})})
 
     def _references(self, ctx: Ctx) -> reference.References:
         """The firm's examples as laid out for the job, answered per document (reference.py)."""
@@ -635,6 +662,7 @@ class Job:
         # What code noted about the exhibits it cut is for the attorney only (discovery/exhibits.py NOTE_ONLY), as
         # is what a kind's own code noted of what it filled in (code_notes: the demand's blank record fields).
         notes_of_code = [*(drafted.get("exhibit_notes") or []), *(drafted.get("code_notes") or [])]
+        notes_of_code += _tie_notes(drafted["documents"], lambda d: _readable(ctx, d), self._references(ctx))
         noted = [*noted, *(dict(f) for f in notes_of_code)]
         if holds:
             codes = sorted({f["code"] for f in holds})
