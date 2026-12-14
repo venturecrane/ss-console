@@ -9,7 +9,9 @@
 - inside a changed part, every paragraph's properties and every run's formatting is one the part already
   had, and any table between its paragraphs is unchanged;
 - the revised file's units are the delivered file's, in order, with the same ids, kinds, numbers and
-  labels, and the same text in every part no change names; plus, for an appended item, that one item, last.
+  labels, and the same text in every part no change names; plus, for an appended item, that one item, last;
+  less, for a removed paragraph, that one paragraph, which held nothing but words (a later paragraph's number
+  moves up by one, as it moves when a change adds lines above it).
 
 A change to an item's objections or answer changes its whole; a change to its whole changes both.
 """
@@ -46,14 +48,29 @@ def prove(before: bytes, after: bytes, changes: Sequence[Change]) -> None:
     ua = units_mod.read_document_xml(now[DOCUMENT].decode("utf-8"))
     appended = _appended(ub, changes)
     changed = _changed(changes)
-    _same_units(ub, ua, changed, appended)
-    pairs = _regions(ub, ua, changes, appended)
+    removed = {c.target for c in changes if c.kind == "remove_unit"}
+    now_of = _same_units(ub, ua, changed, appended, removed)
+    pairs = _regions(ub, ua, changes, appended, now_of)
     if not outside_unchanged(ub.xml, ua.xml, [(b, a) for b, a, _ in pairs]):
         raise Unproven("outside_changed", "the document changed outside the paragraphs the changes name")
     for b, a, model in pairs:
+        if a.start == a.end and model is None:  # a removed paragraph: nothing of it stays to format
+            _removable(ub.xml[b.start : b.end])
+            continue
         _same_formatting(ub.xml, ua.xml, model or b, a)
         if model is None:
             _nothing_lost(ub.xml[b.start : b.end], ua.xml[a.start : a.end])
+
+
+#: What a removed paragraph may hold beside its words: its bookmarks, tabs and breaks. Anything else (a footnote
+#: reference, a comment, a tracked change, a field, a link, a picture) would leave something dangling or lost.
+_REMOVABLE = frozenset(("bookmarkStart", "bookmarkEnd", "tab", "br"))
+
+
+def _removable(xml: str) -> None:
+    held = sorted(set(_KEPT.findall(xml)) - _REMOVABLE)
+    if held:
+        raise Unproven("content_lost", f"a removed paragraph held {', '.join(held)}")
 
 
 #: What a changed part may never lose: what is not words (review 2026-12-07: a rewrite flattened italics
@@ -188,7 +205,16 @@ def _key(u: Unit) -> tuple[str, str, str | None]:
     return ("paragraph" if u.kind == "paragraph" else u.id, u.kind, u.number)
 
 
-def _same_units(ub: Units, ua: Units, changed: set[tuple[str, str]], appended: str | None) -> None:
+def _same_units(
+    ub: Units,
+    ua: Units,
+    changed: set[tuple[str, str]],
+    appended: str | None,
+    removed: frozenset[str] | set[str] = frozenset(),
+) -> dict[str, Unit]:
+    """Each delivered unit's unit in the revised file, by the delivered id; or Unproven (module docstring)."""
+    if any((u := ub.unit(r)) is None or u.kind != "paragraph" for r in removed):
+        raise Unproven("units_changed", "only a paragraph is removed whole")
     after = list(ua.units)
     if appended is not None:
         at = [i for i, u in enumerate(after) if u.id == appended]
@@ -196,9 +222,10 @@ def _same_units(ub: Units, ua: Units, changed: set[tuple[str, str]], appended: s
         if len(at) != 1 or at[0] != last_item:
             raise Unproven("renumbered", f"{appended} is not the one new item at the end of the items")
         del after[at[0]]
-    if [_key(u) for u in ub.units] != [_key(u) for u in after]:
+    kept = [u for u in ub.units if u.id not in removed]
+    if [_key(u) for u in kept] != [_key(u) for u in after]:
         raise Unproven("units_changed", "the document's items, sections or paragraphs are not the ones it had")
-    for b, a in zip(ub.units, after, strict=True):
+    for b, a in zip(kept, after, strict=True):
         if b.label != a.label and (b.id, "heading") not in changed:
             raise Unproven("units_changed", f"{b.id}'s heading changed")
         if set(b.parts) != set(a.parts):
@@ -206,6 +233,7 @@ def _same_units(ub: Units, ua: Units, changed: set[tuple[str, str]], appended: s
         for part, text in b.parts.items():
             if a.parts[part] != text and (b.id, part) not in changed:
                 raise Unproven("unasked_change", f"{b.id}'s {part} changed and no change names it")
+    return {b.id: a for b, a in zip(kept, after, strict=True)}
 
 
 def _region(doc: Units, unit_id: str, part: str) -> Span:
@@ -215,18 +243,39 @@ def _region(doc: Units, unit_id: str, part: str) -> Span:
     return Span(found[0].span.start, found[-1].span.end)
 
 
+def _where_removed(ub: Units, ua: Units, unit_id: str, now_of: dict[str, Unit]) -> Span:
+    """Where a removed paragraph stood in the revised file: an empty span, as far before the next kept unit
+    (or after the one before it) as the paragraph's end was before it in the delivered file."""
+    was = ub.region(unit_id)
+    order = [u.id for u in ub.units]
+    at = order.index(unit_id)
+    nxt = next((i for i in order[at + 1 :] if i in now_of), None)
+    if nxt is not None:
+        x = ua.region(now_of[nxt].id).start - (ub.region(nxt).start - was.end)
+        return Span(x, x)
+    prev = next((i for i in reversed(order[:at]) if i in now_of), None)
+    if prev is None:
+        raise Unproven("units_changed", "a removed paragraph was the document's only unit")
+    x = ua.region(now_of[prev].id).end + (was.start - ub.region(prev).end)
+    return Span(x, x)
+
+
 def _regions(
-    ub: Units, ua: Units, changes: Sequence[Change], appended: str | None
+    ub: Units, ua: Units, changes: Sequence[Change], appended: str | None, now_of: dict[str, Unit] | None = None
 ) -> list[tuple[Span, Span, Span | None]]:
     """(the changed region before, after, the region whose formatting the after one must keep), in order."""
     pairs: list[tuple[Span, Span, Span | None]] = []
+    now_of = now_of or {u.id: u for u in ub.units if ua.unit(u.id) is not None}
     for c in changes:
         if c.kind == "append_item":
             continue
-        part = c.part
-        if part in ("objections", "answer", "request") and not ua.pieces(c.target, part):
+        if c.kind == "remove_unit":
+            pairs.append((ub.region(c.target), _where_removed(ub, ua, c.target, now_of), None))
+            continue
+        part, now_id = c.part, now_of[c.target].id
+        if part in ("objections", "answer", "request") and not ua.pieces(now_id, part):
             part = "whole"  # a part the change emptied (objections withdrawn): proven over the item's whole
-        pairs.append((_region(ub, c.target, part), _region(ua, c.target, part), None))
+        pairs.append((_region(ub, c.target, part), _region(ua, now_id, part), None))
     if appended is not None:
         last = ub.items()[-1]
         end = ub.region(last.id).end

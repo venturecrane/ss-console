@@ -46,7 +46,7 @@ CHANGE_REFUSED = "revise_change_refused"
 CHECK_FAILED = "revise_check_failed"
 UNPROVEN = "revise_unproven"
 
-KINDS = ("replace", "shorten", "add_sentence", "caption_field", "append_item", "exhibit_add")
+KINDS = ("replace", "shorten", "add_sentence", "caption_field", "append_item", "exhibit_add", "remove_unit")
 ITEM_PARTS = ("request", "objections", "answer", "whole")
 VERDICTS = ("met", "not_met", "more_than_asked", "states_something_not_in_file", "rule_broken")
 #: The fields a change in changes.json may carry, and the only ones kept from it. Every other field a check
@@ -161,6 +161,9 @@ def _closed(n: int, c: dict[str, Any], kind: str, part: str, text: str | None) -
                 f"change {n}: a new exhibit names the request's words for it and the responses it is attached to",
                 reask=True,
             )
+    elif kind == "remove_unit":
+        if (text or "").strip():
+            raise Refused(CHANGE_REFUSED, f"change {n}: a removed paragraph carries no text")
     elif text is None or (not text.strip() and not (kind in ("replace", "shorten") and part == "objections")):
         # Only the objections may be left empty: "withdraw the objections to No. 7" (review 2026-12-07).
         raise Refused(CHANGE_REFUSED, f"change {n}: no text")
@@ -197,6 +200,8 @@ def _admit_one(p: Proposed, request: str, docs: dict[str, Any]) -> None:
     exhibit change's quote asks for an exhibit of that document)."""
     if not named.in_request(p.quote, request):
         raise Refused(CHANGE_REFUSED, f"change {p.n}: its quote is not the request's own words")
+    if p.kind == "remove_unit":  # only where every word of the paragraph is located (located.py ``admit``)
+        raise Refused(CHANGE_REFUSED, f"change {p.n}: a paragraph is removed whole only for a located ask")
     if p.kind == "exhibit_add":
         if named.Target(p.file, named.EXHIBIT, "whole") not in _read(p, request, docs):
             raise Refused(CHANGE_REFUSED, f"change {p.n}: its quote asks for no exhibit of {p.file}")
@@ -277,7 +282,7 @@ def before_text(p: Proposed, units: Any) -> str:
     """The part's text as delivered ("" for an appended item)."""
     if p.kind in ("append_item", "exhibit_add"):
         return ""
-    unit = units.unit(p.target)
+    unit = units.unit(p.target)  # a removed paragraph: its text as it was
     return str((unit.parts if unit is not None else {}).get(p.part, ""))
 
 
@@ -285,6 +290,8 @@ def compose(p: Proposed, units: Any) -> Change:
     """The change as apply.py writes it: the part's complete new text."""
     if p.kind == "append_item":
         return Change(p.target, "whole", "append_item", parts=dict(p.parts or {}))
+    if p.kind == "remove_unit":
+        return Change(p.target, "whole", "remove_unit")
     if p.kind == "add_sentence":
         old = before_text(p, units).rstrip()
         added = p.text.strip()
@@ -421,6 +428,21 @@ def facts_problem(
     return ""
 
 
+def _shorter_problem(kind: str, before: str, after: str, ordinary: frozenset[str]) -> str:
+    """A shortened part is shorter and states nothing it did not; a removed paragraph leaves no words."""
+    if kind == "remove_unit":
+        return "" if not after.strip() else "a removed paragraph still has words"
+    if _words_count(after) >= _words_count(before):
+        return f"not shorter ({_words_count(after)} words, was {_words_count(before)})"
+    new = tokens(after) - tokens(before)
+    if new:
+        return f"a shortened text states {sorted(new)[0]!r}, which the part did not"
+    fresh = {n for n in names(after, ordinary | openers(before)) if not _named(n, before)}
+    if fresh:
+        return f"a shortened text names {sorted(fresh)[0]!r}, which the part did not"
+    return ""
+
+
 def mode_problem(
     p: Proposed,
     before: str,
@@ -443,16 +465,8 @@ def mode_problem(
     unknown = [f for f in p.cites if cited_text(f) is None]
     # A located change (revise/located.py) also makes the other asks located in its unit: their words count.
     quote = " ".join([p.quote, *also])
-    if p.kind == "shorten":
-        if _words_count(after) >= _words_count(before):
-            return f"not shorter ({_words_count(after)} words, was {_words_count(before)})"
-        new = tokens(after) - tokens(before)
-        if new:
-            return f"a shortened text states {sorted(new)[0]!r}, which the part did not"
-        fresh = {n for n in names(after, ordinary | openers(before)) if not _named(n, before)}
-        if fresh:
-            return f"a shortened text names {sorted(fresh)[0]!r}, which the part did not"
-        return ""
+    if p.kind in ("shorten", "remove_unit"):
+        return _shorter_problem(p.kind, before, after, ordinary)
     if p.kind == "add_sentence":
         kept = {_bare(s) for s in sentences(after)}
         for s in sentences(before):

@@ -303,13 +303,24 @@ def write_proven(data: bytes, edits: list[apply_mod.Change], appends: list[apply
     return now
 
 
+def _now_of(units: Any, written: Any, removed: set[str]) -> dict[str, Any]:
+    """Each delivered unit's unit in the written file, by its delivered id: after a removed paragraph, a later
+    paragraph's id moves up by one (prove.py proved the two line up)."""
+    if not removed:  # no id moved (an appended item is matched by its own id)
+        return {u.id: written.unit(u.id) for u in units.units}
+    kept = [u for u in units.units if u.id not in removed]
+    return {b.id: a for b, a in zip(kept, written.units)}
+
+
 def _rows(mine: list[ch.Proposed], changes: list[apply_mod.Change], units: Any, after: bytes) -> list[dict[str, Any]]:
     """Each change as the check reads it: its part before, and as the written document now says it."""
     written = units_mod.read(after)
+    now_of = _now_of(units, written, {c.target for c in changes if c.kind == "remove_unit"})
     rows = []
     for p, c in zip(mine, changes):
-        now = written.unit(p.target)
-        text = str(now.parts.get(c.part, "")) if now is not None and c.kind != "append_item" else ch.after_text(p, c)
+        now = now_of.get(p.target)
+        whole = c.kind in ("append_item", "remove_unit")
+        text = str(now.parts.get(c.part, "")) if now is not None and not whole else ch.after_text(p, c)
         row = {**ch.as_json(p), "id": p.n, "before": ch.before_text(p, units), "after": text}
         if p.kind == "append_item":  # the item it follows: words a new item may take from it
             row["context"] = "\n".join(str(v) for v in units.items()[-1].parts.values())
