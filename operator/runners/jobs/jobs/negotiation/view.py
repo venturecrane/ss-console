@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import arrivals, hand_delivery
+from ..workspace_plan import PlanRefused
 from ..workspace_write import Transient
 from . import decide, doc_text, scan as scan_mod, seat_view, state as state_mod
 from .job import NegotiationJobError, _seed
@@ -105,8 +106,8 @@ def job_view(lane: Any, env: dict[str, Any], seat: Any, scratch: Path, firm: dec
     """A run: the slot's new files by each matter's cursor."""
     try:
         cutoff = _seed(env.get("seed_saved_before"))
-    except NegotiationJobError as exc:
-        raise ValueError(str(exc)) from None
+    except NegotiationJobError as exc:  # the slot's seed date cannot be read: a fixed code, never a guess
+        raise PlanRefused("seed_unusable", str(exc)) from None
     tabs, read_tabs = reader(seat, env)
     state = state_mod.state_dir(getattr(lane, "state_dir", None))
     try:

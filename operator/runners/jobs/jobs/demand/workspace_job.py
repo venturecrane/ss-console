@@ -152,7 +152,7 @@ def inputs(d: Any, job_id: str, *, seat_factory: Callable[[], Any] | None = None
     try:
         firm = firm_mod.load(d.inputs_dir)
     except firm_mod.DemandConfigError as exc:
-        raise Refused(f"the firm's demand settings are not usable: {exc}") from exc
+        raise PlanRefused("demand_inputs_unusable", f"the firm's demand settings are not usable: {exc}") from exc
     root = firm_mod.resolve_dir(d.inputs_dir)
     if seat_factory is None:
         from ..seat import open_seat

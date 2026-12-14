@@ -9,7 +9,7 @@
   is a whole-request answer the reply gives in words (``records_contract.replies.WHOLE``).
 * :func:`from_thread` (2026-12-10): when the email's own words name no matter, the matter its THREAD is bound
   to (``thread.matters``: what the Operator already sent in that thread, read from the seat's stores, never
-  from quoted or forwarded text), recorded as from the thread. Two or more is ambiguous: ``ValueError``, the
+  from quoted or forwarded text), recorded as from the thread. Two or more is ambiguous: ``Unclear``, the
   job holds for SMD, never a guess.
 * :func:`client_of`: the matter's client by name, read from the firm's system, for the line every reply
   starts with ("Matter 24-0417, client Dana Example."), so a reader sees at once whose file it is.
@@ -27,6 +27,17 @@ from .outcome import RecordsFailed, RecordsHold
 MATTER_STATUSES = ("Open", "Pending")
 #: The whole-request answers this module decides (``records_contract.replies.WHOLE``).
 NO_MATTER, NOT_OPEN, ONE_MATTER = "no_matter", "not_open", "one_matter"
+#: Why which matter is meant cannot be told (``Unclear.code``): one number names two or more open matters;
+#: the request's thread is bound to two or more matters.
+NUMBER_AMBIGUOUS, THREAD_MANY_MATTERS = "matter_number_ambiguous", "thread_many_matters"
+
+
+class Unclear(ValueError):
+    """Which matter is meant cannot be told, with its fixed reason ``code``: nothing is guessed, SMD looks."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 def _key(number: Any) -> str:
@@ -75,7 +86,7 @@ THREAD = "thread"
 def from_email(subject: str, text: str, rows: list[dict[str, Any]]) -> Named:
     """The one matter the email's own words name, among the firm's open ``rows``, by code.
 
-    Two open matters carrying one number cannot be told apart: ``ValueError`` (nothing is sent, SMD looks)."""
+    Two open matters carrying one number cannot be told apart: ``Unclear`` (nothing is sent, SMD looks)."""
     from records_contract import matters
 
     named = matters.named(subject, text, [str(r.get("number") or "") for r in rows])
@@ -87,30 +98,36 @@ def from_email(subject: str, text: str, rows: list[dict[str, Any]]) -> Named:
     if not ids:
         return Named(code=NOT_OPEN, number=named[0])
     if len(ids) > 1:
-        raise ValueError(f"matter number {named[0]} names {len(ids)} open matters; which one cannot be told")
+        raise Unclear(
+            NUMBER_AMBIGUOUS, f"matter number {named[0]} names {len(ids)} open matters; which one cannot be told"
+        )
     return Named(id=ids[0], number=named[0])
 
 
 def from_thread(bound: list[str], rows: list[dict[str, Any]]) -> Named:
     """The one matter a request's thread is bound to (``bound``: numbers or matter ids, as the lane ledgers
-    hold them), among the firm's open ``rows``. ``ValueError`` when the thread is bound to two or more matters
-    (or one number names two open matters): which one is meant cannot be told, so nothing is guessed."""
+    hold them), among the firm's open ``rows``. ``Unclear`` (a ``ValueError``) when the thread is bound to two
+    or more matters (or one number names two open matters): which one is meant cannot be told, so nothing is
+    guessed."""
     by_id = {str(r["id"]).lower(): str(r.get("number") or "") for r in rows}
     found: dict[str, str] = {}  # open matter id -> its number
     closed: dict[str, str] = {}  # a bound matter no open matter is -> how the ledger wrote it
     for ref in bound:
         ids = [ref.lower()] if ref.lower() in by_id else sorted(i for i, n in by_id.items() if _key(n) == _key(ref))
         if len(ids) > 1:
-            raise ValueError(f"matter number {ref} names {len(ids)} open matters; which one cannot be told")
+            raise Unclear(
+                NUMBER_AMBIGUOUS, f"matter number {ref} names {len(ids)} open matters; which one cannot be told"
+            )
         if ids:
             found[ids[0]] = by_id[ids[0]]
         else:
             closed[_key(ref)] = ref
     if len(found) + len(closed) > 1:
         names = sorted({*found.values(), *closed.values()})
-        raise ValueError(
+        raise Unclear(
+            THREAD_MANY_MATTERS,
             "this request's thread is bound to more than one matter (" + ", ".join(names) + "); which one the "
-            "reply is about cannot be told"
+            "reply is about cannot be told",
         )
     if found:
         mid, number = next(iter(found.items()))
@@ -138,5 +155,6 @@ def client_of(client: Any, matter_id: str) -> str:
     return " and ".join(dict.fromkeys(names))
 
 
-__all__ = ["MATTER_STATUSES", "NOT_OPEN", "NO_MATTER", "ONE_MATTER", "THREAD", "Named", "client_of", "from_email", "from_thread",
-           "open_rows", "resolve_number"]  # fmt: skip
+__all__ = ["MATTER_STATUSES", "NOT_OPEN", "NO_MATTER", "NUMBER_AMBIGUOUS", "ONE_MATTER", "THREAD",
+           "THREAD_MANY_MATTERS", "Named", "Unclear", "client_of", "from_email", "from_thread", "open_rows",
+           "resolve_number"]  # fmt: skip

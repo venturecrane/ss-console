@@ -24,6 +24,7 @@ from typing import Any
 
 from .. import arrivals
 from ..hand_delivery import Refused
+from ..workspace_plan import PlanRefused
 from ..workspace_write import Changed, Transient
 from . import decide, enter_outcomes, plan_by_workspace, scan as scan_mod, state as state_mod, view as view_mod
 
@@ -60,9 +61,10 @@ def firm_of(env: dict[str, Any], seat: Any = None) -> decide.Firm:
     firm word matched inside a sender ("smith") would make another side's person the firm."""
     domains = frozenset(str(d).strip().lower() for d in env.get("firm_domains") or [] if str(d).strip())
     if not domains:
-        raise Refused(
+        raise PlanRefused(
+            "no_firm_domain",
             "the run names no firm mail domain (the seat's organization roster grants no @domain, or the run "
-            "was queued before the broker carried it), so whose a message is cannot be decided"
+            "was queued before the broker carried it), so whose a message is cannot be decided",
         )
     names = [str(n) for n in env.get("firm_names") or [] if len(str(n).split()) >= 2]
     names += [n for n in (staff_names(seat) if seat is not None else []) if n not in names]

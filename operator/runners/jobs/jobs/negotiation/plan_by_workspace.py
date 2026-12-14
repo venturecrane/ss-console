@@ -94,7 +94,7 @@ def given(lane: Any, ids: list[str] | None) -> dict[str, Any]:
 
 
 def _gate(lane: Any, by: str) -> None:
-    """A read with no job: by the work runner, on a seat that runs the lane (``workspace_plan.CODES``)."""
+    """A read with no job: by the work runner, on a seat that runs the lane (``workspace_plan.SHARED``)."""
     if by != workspace_write.WORKRUNNER:
         raise workspace_plan.PlanRefused(
             "bad_by", f"only the work runner reads this way (--by {workspace_write.WORKRUNNER})"
@@ -104,7 +104,7 @@ def _gate(lane: Any, by: str) -> None:
 
 
 def _refused(exc: BaseException) -> int:
-    print(json.dumps({"ok": False, "refused": str(exc), "code": workspace_plan.code_of(exc)}))
+    print(workspace_plan.refusal_line(exc))
     return workspace_plan.REFUSED
 
 
