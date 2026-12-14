@@ -277,9 +277,52 @@ def test_a_filed_sets_kind_comes_from_its_role_and_a_bare_interrogatories_draft_
     assert forms_step._filed(bare) == frozenset({propounded.SROGS, propounded.FROGS})
     got = forms_step.revise_stop(_Ctx("Fix interrogatory 2 and add RFPs.", revise=True), bare)  # type: ignore[arg-type]
     assert isinstance(got, NeedHelp) and got.stop_code == forms_step.REVISE_ASKS_NEW
-    # A Word draft whose name reads as the form is still a Word draft: it never counts as a filed form.
-    misnamed = {"FROGs to Doe.docx": {"delivery": "j1", "role": "draft"}}
-    assert forms_step._filed(misnamed) is None
+    # Attorney notes name no set, whatever their name says; a draft that names no kind leaves what was filed unknown.
+    notes = {"FROGs checklist.docx": {"delivery": "j1", "role": "attorney_notes"}, "RFA - DOE.docx": {"role": "draft"}}
+    assert forms_step._filed(notes) == frozenset({propounded.RFAS})
+    assert forms_step._filed({"Set 1 - DOE.docx": {"delivery": "j1", "role": "draft"}}) is None
+
+
+@pytest.mark.parametrize(
+    ("library", "noted"),
+    [
+        ({"base": 1, "forms_ready": False}, True),  # looked at now: none of the firm's served sets
+        ({"base": 1}, False),  # a library read that says nothing of the form: not known, so nothing claimed
+        ({"base": 1, "forms_ready": True}, False),  # the library holds one now: never "holds none"
+        (None, False),  # the library could not be read at all
+    ],
+)
+def test_the_form_not_prepared_note_is_written_only_after_looking(library: dict[str, Any] | None, noted: bool) -> None:
+    """S4: a job resumed from version 4 recorded nothing of the form at its library step; the note that the library
+    holds none of the firm's served sets is written only when the library, read now, says so."""
+    made = {"ending": "not_planned", "parties": [{"id": "p1", "name_as_printed": "SAM DRIVER", "role": None}],
+            "lines": [{"n": 1, "to_party": "p1", "set_type": propounded.RFAS, "source": "general"}],
+            planned.FORM_SKIPPED_KEY: True}  # fmt: skip
+    ctx = _Ctx("Send discovery to the driver.", {planned.ORDER: made, "library": {}},
+               reads={"library": library} if library is not None else {})  # fmt: skip
+    got = forms_step.step(ctx)  # type: ignore[arg-type]
+    assert isinstance(got, Done)
+    assert [n["code"] for n in got.result["notes"]] == ([forms_step.NOT_PREPARED] if noted else [])
+
+
+def test_a_filled_forms_name_keeps_a_dba_whole(tmp_path: Path) -> None:
+    """A party "ROE d/b/a ROE HAULING": the filled form's file name keeps the whole name, never folders."""
+    import hashlib
+
+    pdf = b"%PDF-1.7 a filled form"
+    path = tmp_path / "line-1.pdf"
+    path.write_bytes(pdf)
+    got = {"path": str(path), "sha256": hashlib.sha256(pdf).hexdigest(), "boxes": ["1.1"],
+           "name": "Form Interrogatories, Set One - ROE d/b/a ROE HAULING.pdf"}  # fmt: skip
+
+    class Keeping(_Ctx):
+        def keep(self, name: str, data: bytes) -> dict[str, Any]:
+            return {"name": name, "sha256": hashlib.sha256(data).hexdigest()}
+
+    line = planned.Line(1, propounded.FROGS, "ROE d/b/a ROE HAULING", None, "named")
+    doc, _ = forms_step._filled(Keeping("x"), line, got, False)  # type: ignore[arg-type,misc]
+    assert doc["name"] == "Form Interrogatories, Set One - ROE d-b-a ROE HAULING.pdf"
+    assert isinstance(forms_step._filled(Keeping("x"), line, {**got, "name": "form.docx"}, False), NeedHelp)  # type: ignore[arg-type]
 
 
 def test_a_delivery_whose_file_names_name_no_set_is_never_held_as_a_new_set() -> None:

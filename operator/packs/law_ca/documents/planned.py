@@ -41,7 +41,7 @@ from typing import Any
 from packs.law_ca.chronology import common
 from packs.law_ca.documents import propounded, role_example, sets_decided
 from packs.law_ca.work_order import job as work_order
-from records_contract import matters, order
+from records_contract import file_names, matters, order
 from workrunner.api import Ask, Ctx, Done, NeedHelp, Outcome
 
 INDEX, ORDER = "order_index", "order"
@@ -54,8 +54,6 @@ NO_SET = "set_unclear"
 STILL_UNCLEAR = "set_still_unclear"
 #: Every stop of the plan that waits on SMD and never on the firm.
 NEEDS_SMD = (*order.HELD, STILL_UNCLEAR)
-#: Characters a file name in the firm's system never carries.
-_UNSAFE = re.compile(r'[\\/:*?"<>|\x00-\x1f]+')
 MAX_NAME = 180
 SKIPPED = {"skipped": "revision"}
 #: The index result's record of what a request that names no set means for this job.
@@ -85,13 +83,20 @@ def _revising(ctx: Ctx) -> bool:
 
 
 def forms_ready(ctx: Ctx) -> bool:
-    """Whether the job's library step found the firm's own served form sets on the current form; a library
-    step run before it recorded this (an in-flight job of version 4) says no."""
+    """Whether the job's library step found the firm's own served form sets on the current form. A library step
+    run before it recorded this (an in-flight job of version 4) did not look: the library is read now, never
+    taken to hold none (S4 of #4611's review)."""
     try:
         held = ctx.result_of("library")
     except Exception:  # noqa: BLE001 - no library result (a stand-in, or a step that never ran): not ready
         return False
-    return isinstance(held, dict) and held.get("forms_ready") is True
+    if isinstance(held, dict) and isinstance(held.get("forms_ready"), bool):
+        return held["forms_ready"]
+    try:
+        now = ctx.read("library", {"matter": ctx.inputs()["matter"]})
+    except Exception:  # noqa: BLE001 - the library could not be read now: not known to be ready
+        return False
+    return isinstance(now, dict) and now.get("forms_ready") is True
 
 
 def index_step(ctx: Ctx) -> Outcome:
@@ -141,9 +146,10 @@ def order_step(ctx: Ctx, kind: str) -> Outcome:
     index = _index(ctx)
     ready = propounded.FROGS in (index.get(DEFAULT_KEY) or [])
     request, parties = _request(ctx, index), list(made.get("parties") or [])
-    if made.get("ambiguous") and answer:  # a scope name two parties share: the answer says which (order.py)
-        parties = sets_decided.named_in(answer, parties)
-    if made.get("ambiguous") and not (answer and parties):
+    planned_parties = parties
+    if made.get("ambiguous") and answer:  # a scope name two parties share: the answer resolves that name only
+        parties = sets_decided.resolved(request, answer, parties, made["ambiguous"])
+    if made.get("ambiguous") and parties is planned_parties:
         decided = sets_decided.Decision(gaps=[sets_decided.Gap(None, f"names two parties share: {made['ambiguous']}")])
     elif answer:
         decided = sets_decided.settle_answer(made.get("read"), request, answer, parties, ready)
@@ -160,6 +166,22 @@ def order_step(ctx: Ctx, kind: str) -> Outcome:
         return NeedHelp(order.TOO_MANY_LINES, tried=f"{len(made['lines'])} lines")
     common.keep_json(ctx, "order.json", made)
     return Done(made)
+
+
+#: The note's code for a line the plan itself wrote (records_contract.order ``notes``: the Doe defendants left out, a
+#: dismissal signed and not filed, a name read from a scanned page): the line itself is its detail.
+ORDER_NOTE = "order_note"
+
+
+def order_notes(ctx: Ctx) -> list[dict[str, Any]]:
+    """The order's own note lines, each as a line of the filed note; none for a job with no order."""
+    try:
+        made = ctx.result_of(ORDER)
+    except KeyError:
+        return []
+    said = made.get("notes") if isinstance(made, dict) else None
+    lines = [str(x) for x in said or [] if isinstance(x, str) and x.strip()]
+    return [{"file": None, "request": None, "code": ORDER_NOTE, "rule": None, "detail": x} for x in lines]
 
 
 def lines(made: Any) -> list[Line]:
@@ -247,17 +269,13 @@ def brief(plan: list[Line]) -> str:
     )
 
 
-def _clean(text: str) -> str:
-    return " ".join(_UNSAFE.sub(" ", text).split()).strip(" .")
-
-
 def file_name(current: str, line: Line, taken: set[str]) -> str:
     """The file's name with its party (and role) in it, as the drafter named it where it already names them;
     never one ``taken`` holds (case aside)."""
     path = Path(current)
     stem = path.stem
     if not order.same(line.party, stem):
-        stem = f"{stem} - {_clean(line.party)}"
+        stem = f"{stem} - {file_names.part(line.party)}"
     if line.role and line.role not in re.findall(r"[a-z]+", stem.lower()):
         stem = f"{stem} ({line.role})"
     stem = stem[: MAX_NAME - len(path.suffix)].rstrip(" .")
@@ -346,6 +364,7 @@ __all__ = [
     "INDEX",
     "NEEDS_SMD",
     "NOT_FOLLOWED",
+    "ORDER_NOTE",
     "NO_SET",
     "ORDER",
     "STILL_UNCLEAR",
@@ -359,6 +378,7 @@ __all__ = [
     "index_step",
     "lines",
     "of",
+    "order_notes",
     "order_step",
     "rename",
     "reply_lines",

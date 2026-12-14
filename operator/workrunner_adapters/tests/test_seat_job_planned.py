@@ -504,3 +504,22 @@ def test_a_two_defendant_matter_with_a_scan_does_and_an_unfiled_dismissal_plans_
     assert coverage[0] == "This covers: 1. DANA ROE; 2. ROE HAULING, INC."
     assert f"Not covered: LEE PARK, because {order.REASONS['dismissal_unfiled']}." in coverage
     assert not any("DOES" in line for line in coverage)
+    # S3: the plan's own lines reach the filed note ("Check before serving"), the Doe line among them.
+    from records_contract import order_rules
+
+    assert order_rules.DOE_NOTE in _filed_note(tmp_path)
+
+
+def _filed_note(tmp: Path) -> str:
+    """The filed note's text, as code wrote it into its Word file."""
+    import io
+    import zipfile
+
+    for path in (tmp / "workrunner").rglob("*"):
+        data = path.read_bytes() if path.is_file() else b""
+        if data.startswith(b"PK"):
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                xml = z.read("word/document.xml").decode() if "word/document.xml" in z.namelist() else ""
+            if "Check before serving" in xml:
+                return xml
+    raise AssertionError("no note kept")

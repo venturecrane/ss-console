@@ -33,7 +33,13 @@ def test_a_name_gets_its_party_and_role_and_keeps_the_drafters_own_where_it_name
     assert planned.file_name("Special Interrogatories Set One.docx", again, taken).endswith(" - line 3.docx")
     # A character no file name may carry is never written into one.
     odd = planned.Line(4, SROGS, 'BETA "EXAMPLE" / LLC', None)
-    assert planned.file_name("Set.docx", odd, set()) == "Set - BETA EXAMPLE LLC.docx"
+    assert planned.file_name("Set.docx", odd, set()) == "Set - BETA EXAMPLE - LLC.docx"
+    # A trade name's "d/b/a" is never read as folders: one home for a file name's parts (records_contract.file_names).
+    dba = planned.Line(5, RFAS, "ROE d/b/a ROE HAULING", None)
+    assert (
+        planned.file_name("Requests for Admission.docx", dba, set())
+        == "Requests for Admission - ROE d-b-a ROE HAULING.docx"
+    )
 
 
 def test_every_line_has_one_document_and_every_document_one_line() -> None:
@@ -231,3 +237,29 @@ def test_the_answer_is_set_beside_the_request_the_planner_reads() -> None:
     assert kept["request"].endswith(f"{work_order.ANSWER_HEAD}\nJust RFAs, no FROGs.")
     assert ctx.kept["request.txt"] == kept["request"].encode()
     assert work_order.with_answer(ctx, kept, "again") is kept  # an answer already beside it: not added twice
+
+
+def test_the_orders_own_lines_reach_the_filed_note() -> None:
+    """S3: the Doe line, an unfiled dismissal's line and a machine-read name's line, each in the filed note."""
+    import importlib.util
+
+    from packs.law_ca.discovery import companion
+    from packs.law_ca.work_order import page_read
+    from records_contract import order_rules
+    from packs.law_ca.wordxml import read_xml, text_of
+
+    said = [order_rules.DOE_NOTE, order_rules.UNFILED_NOTE.format(name="LEE EXAMPLE"),
+            page_read.MACHINE_NOTE.format(name="DANA EXAMPLE")]  # fmt: skip
+    ctx = _Ctx("Discovery to every defendant.")
+    ctx.results[planned.ORDER] = {"ending": "planned", "parties": [], "lines": [], "notes": said}
+    noted = planned.order_notes(ctx)  # type: ignore[arg-type]
+    assert [n["detail"] for n in noted] == said and {n["code"] for n in noted} == {planned.ORDER_NOTE}
+    kind = Path(planned.__file__).resolve().parents[1] / "kinds" / "discovery_set" / "plugin.py"
+    spec = importlib.util.spec_from_file_location("order_notes_discovery_set", kind)
+    assert spec is not None and spec.loader is not None
+    plugin = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(plugin)
+    text = text_of(read_xml(companion.docx(noted, plugin.JOB.notes, {})))
+    assert all(line in text for line in said)
+    ctx.results[planned.ORDER] = {"skipped": "revision"}
+    assert planned.order_notes(ctx) == []  # type: ignore[arg-type]  # a revision has no plan of its own

@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.documents import planned, propounded, sets_decided
-from records_contract import matters, set_clauses, set_names
+from records_contract import file_names, matters, set_clauses, set_names
 from workrunner.api import Ask, Ctx, Done, NeedHelp, Outcome
 
 FORMS = "forms"
@@ -176,7 +176,15 @@ def _not_prepared(ctx: Ctx) -> list[dict[str, Any]]:
     served form set, and the firm never mentioned it, as the order recorded it (planned.py ``FORM_SKIPPED_KEY``;
     an order made before it recorded nothing: no line)."""
     made = _order(ctx)
-    return [_note(None, NOT_PREPARED)] if made is not None and made.get(planned.FORM_SKIPPED_KEY) is True else []
+    if made is None or made.get(planned.FORM_SKIPPED_KEY) is not True:
+        return []
+    # The note says the library holds none of the firm's served form sets: said only after looking now (a job
+    # resumed from a version whose library step recorded nothing of the form never read it).
+    try:
+        holds_none = _library_now(ctx).get("forms_ready") is False
+    except Exception:  # noqa: BLE001 - the library could not be read: not looked at, so nothing is claimed
+        holds_none = False
+    return [_note(None, NOT_PREPARED)] if holds_none else []
 
 
 def _query(ctx: Ctx, made: dict[str, Any], lines: list[planned.Line]) -> dict[str, Any]:
@@ -228,8 +236,10 @@ def _filled(ctx: Ctx, line: planned.Line, got: Any, admissions: bool) -> tuple[d
         data = Path(str(got["path"])).read_bytes()
     except (KeyError, OSError):
         return NeedHelp(UNUSABLE, tried=f"line {line.n}: the filled form is not where the answer says")
-    name = Path(str(got.get("name") or "")).name
-    if hashlib.sha256(data).hexdigest() != got.get("sha256") or not name.lower().endswith(".pdf"):
+    given = str(got.get("name") or "")
+    # One home for a file name's parts (records_contract.file_names): a "d/b/a" in a party's name is never folders.
+    name = file_names.part(given[:-4] if given.lower().endswith(".pdf") else given) + ".pdf"
+    if hashlib.sha256(data).hexdigest() != got.get("sha256") or not given.lower().endswith(".pdf"):
         return NeedHelp(UNUSABLE, tried=f"line {line.n}: the filled form is not the one the answer names")
     kept = dict(ctx.keep(name, data))
     doc = {**kept, "role": ROLE, "line": line.n, "set_number": got.get("set_number")}
@@ -348,20 +358,16 @@ def revise_stop(ctx: Ctx, deliveries: dict[str, dict[str, str]]) -> NeedHelp | N
 
 
 def _filed(deliveries: dict[str, dict[str, str]]) -> frozenset[str] | None:
-    """The kinds of set a delivery filed: each Word draft's by its file name, the court's form by its role; None
-    when a draft's name names no kind (what it filed is then not known, and nothing is held on it)."""
+    """The kinds of set a delivery filed, each file's from what the job recorded of it (records_contract.set_names
+    ``filed_kind``: the court's form by its role, a Word draft by its name); None when a draft's name names no kind
+    (what it filed is then not known, and nothing is held on it)."""
     out: set[str] = set()
     for name, v in deliveries.items():
         role = str(v.get("role") or "")
-        if role == ROLE:
-            out.add(propounded.FROGS)
-        elif role == "draft":
-            # A Word draft's own kind by its name (a bare "Interrogatories" is special interrogatories); the court's
-            # form is known by its role, never by its name.
-            kinds = set(set_names.types(Path(name).stem.replace("_", " "))) - {propounded.FROGS}
-            if not kinds:
-                return None
-            out |= kinds
+        kinds = set(set_names.filed_kind(name, role))
+        if role == set_names.DRAFT_ROLE and not kinds:
+            return None
+        out |= kinds
     return frozenset(out) if out else None
 
 
