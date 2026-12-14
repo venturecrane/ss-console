@@ -36,3 +36,6 @@ repropose = "claude-opus-5-5"
 # tier of the planner's second set read (#4611), text only.
 "format:a" = "claude-sonnet-5-5"
 "format:b" = "claude-sonnet-5-5"
+# A revision request that names no heading, item or quote: where each of its asks is, read once before the
+# propose run (revise/located.py). On the propose run's model: a wrong place costs a whole propose and check.
+locate = "claude-opus-5-5"

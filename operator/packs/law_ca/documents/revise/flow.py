@@ -4,7 +4,9 @@ No redraft exists on this path. In order:
 
 ``draft`` (one paid run): READ each delivered Word file as units (units.py; code, unpaid); PIN the targets
 the request names (named.py; one it cannot pin holds the job for SMD under its declared stop, before any
-paid work); PROPOSE: one agent run on the request, the pinned parts' current text, the matter and the rules,
+paid work), or, for a request in plain words or about headed prose, LOCATE its asks by one declared read whose
+places code checks against the documents' own words (located.py; each change then rewrites only those words);
+PROPOSE: one agent run on the request, the pinned parts' current text, the matter and the rules,
 which returns changes.json; ADMIT each change against the request (changes.py); APPLY them into the firm's
 own files (apply.py) and PROVE nothing else moved (prove.py). An exhibit change is cut by code from the pages
 named (exhibits.py) and gets its index line. A request with a FORMATTING word is read by two reads that must
@@ -35,7 +37,7 @@ from packs.law_ca.documents import briefs, format_apply, format_check, format_st
 from packs.law_ca.documents import reference, second_look
 from packs.law_ca.documents.revise import apply as apply_mod
 from packs.law_ca.documents.revise import changes as ch
-from packs.law_ca.documents.revise import exhibits, format_pass, formatting, implied, named, pairing, prove
+from packs.law_ca.documents.revise import exhibits, format_pass, formatting, implied, located, named, pairing, prove
 from packs.law_ca.documents.revise import units as units_mod
 from packs.law_ca.wordxml import WordError, read_xml, spans, text_of, with_xml
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
@@ -205,34 +207,34 @@ def draft(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
         return NeedHelp(named.NOT_PINNED, tried=f"a delivered document cannot be read as parts: {exc}"[:300])
     if named._FORMATTING.search(ask):  # read by two reads that must agree (format_reads.py), never by patterns
         return format_pass.by_reads(ctx, kind_dir, documents, docs, ask)
-    try:
-        every = named.pin(ask, docs)
-    except named.Unpinned as exc:
-        return NeedHelp(exc.code, tried=exc.why[:300])
+    found = _pinned(ctx, ask, docs)
+    if isinstance(found, NeedHelp):
+        return found
+    every, asks, spent = found
     pinned, _formats = format_pass.split(every)
-    note = exhibit_note(pinned, folder, exhibits_allowed, exhibits.deliveries(ctx, _matter(ctx)))
+    note = "" if asks else exhibit_note(pinned, folder, exhibits_allowed, exhibits.deliveries(ctx, _matter(ctx)))
     if isinstance(note, NeedHelp):
         return note
     whole = any(t.may_keep for t in pinned)
-    brief = briefs.propose(ask=ask, targets=_target_rows(pinned, docs, note), exhibits=exhibits_allowed, whole=whole)
+    rows = located.rows(asks, docs) if asks else _target_rows(pinned, docs, note)
+    exhibits_allowed = exhibits_allowed and not asks  # a located ask rewrites words; an exhibit is named
+    brief = briefs.propose(ask=ask, targets=rows, exhibits=exhibits_allowed, whole=whole)
     brief = second_look.with_note(brief, ctx.second_note())  # a second agent's note, if any
     prep = prepared.build(ctx)  # the matter read once for this revision: every run of it reads this set
     reply = _work(ctx, "propose", brief, _reads(ctx, prep, delivered=True))
     if not reply.get("ok"):
         return NeedHelp("work_failed", tried=str(reply.get("error_code") or "failed"))
     raw = _json_reply(ctx, reply, "changes.json")
-    admitted = _admitted(ctx, raw, docs, pinned, exhibits_allowed)
+    admitted = _admitted(ctx, raw, docs, pinned, exhibits_allowed, asks)
     if isinstance(admitted, ch.Refused) and admitted.reask:
         # One re-ask, the whole reply, for what the run can correct (an exhibit's pairing with its responses).
         again: list[dict[str, object]] = [{"file": "", "target": "exhibit", "part": "whole", "why": admitted.why}]
-        brief = briefs.propose(
-            ask=ask, targets=_target_rows(pinned, docs, note), exhibits=exhibits_allowed, again=again, whole=whole
-        )
+        brief = briefs.propose(ask=ask, targets=rows, exhibits=exhibits_allowed, again=again, whole=whole)
         brief = second_look.with_note(brief, ctx.second_note())  # a second agent's note, if any
         reply = _work(ctx, "propose_again", brief, _reads(ctx, prep, delivered=True))
         if not reply.get("ok"):
             return NeedHelp("work_failed", tried=str(reply.get("error_code") or "failed"))
-        admitted = _admitted(ctx, _json_reply(ctx, reply, "changes.json"), docs, pinned, exhibits_allowed)
+        admitted = _admitted(ctx, _json_reply(ctx, reply, "changes.json"), docs, pinned, exhibits_allowed, asks)
     if isinstance(admitted, ch.Refused):
         ctx.save({"refused": admitted.why})
         return NeedHelp(admitted.code, tried=admitted.why[:300])
@@ -240,17 +242,39 @@ def draft(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
     if isinstance(built, NeedHelp):
         return built
     built["pinned"] = [{"file": t.file, "unit": t.unit, "part": t.part, "may_keep": t.may_keep} for t in every]
-    built["usage_micros"] = reply.get("usage_micros", 0)
+    if asks:
+        built["located"] = located.as_json(asks)
+    built["usage_micros"] = reply.get("usage_micros", 0) + spent
     built["prepared"] = prep
     return Done(built)
 
 
+def _pinned(ctx: Ctx, ask: str, docs: dict[str, Any]) -> tuple[list[named.Target], list[located.Ask], int] | NeedHelp:
+    """(the targets, the located asks or [], what locating spent): code's pin (named.py), or, for a request in
+    plain words or on headed prose, the asks a declared read located and code checked (located.py)."""
+    locate, every, stop = located.wanted(ask, docs)
+    if not locate:
+        return NeedHelp(stop.code, tried=stop.why[:300]) if stop is not None else (every, [], 0)
+    try:
+        asks, spent = located.run(ctx, ask, docs)
+        located.holds_pins(asks, every)
+    except located.Unlocated as exc:
+        return NeedHelp(named.NOT_PINNED, tried=exc.why[:300])
+    return located.targets(asks), asks, spent
+
+
 def _admitted(
-    ctx: Ctx, raw: Any, docs: dict[str, Any], pinned: list[named.Target], exhibits_allowed: bool
+    ctx: Ctx,
+    raw: Any,
+    docs: dict[str, Any],
+    pinned: list[named.Target],
+    exhibits_allowed: bool,
+    asks: list[located.Ask] | None = None,
 ) -> list[ch.Proposed] | ch.Refused:
     ask = str(ctx.inputs()["ask"])
     try:
-        admitted = ch.admit(ch.parse(raw), ask, docs, pinned)
+        proposed = ch.parse(raw)
+        admitted = located.admit(proposed, ask, docs, asks) if asks else ch.admit(proposed, ask, docs, pinned)
         if not exhibits_allowed and any(p.kind == "exhibit_add" for p in admitted):
             raise ch.Refused(ch.CHANGE_REFUSED, "this kind of document carries no exhibits")
     except ch.Refused as exc:
@@ -471,12 +495,14 @@ def reask(
         ]
     )
     wanted = {(f["file"], f["target"]) for f in failed}
-    note = exhibit_note(pinned, folder, exhibits_allowed, exhibits.deliveries(ctx, _matter(ctx)))
+    asks = located.from_json(drafted.get("located"))
+    note = "" if asks else exhibit_note(pinned, folder, exhibits_allowed, exhibits.deliveries(ctx, _matter(ctx)))
     if isinstance(note, NeedHelp):
         return note
-    targets = [r for r in _target_rows(pinned, docs, note) if (r["file"], r["target"]) in wanted]
+    every = located.rows(asks, docs) if asks else _target_rows(pinned, docs, note)
+    targets = [r for r in every if (r["file"], r["target"]) in wanted]
     whole = any(t.may_keep for t in pinned)
-    brief = briefs.propose(ask=ask, targets=targets, exhibits=exhibits_allowed, again=failed, whole=whole)
+    brief = briefs.propose(ask=ask, targets=targets, exhibits=exhibits_allowed and not asks, again=failed, whole=whole)
     brief = second_look.with_note(brief, ctx.second_note())  # a second agent's note, if any
     prep = prepared.of_job(ctx, drafted)
     reply = _work(ctx, "repropose", brief, _reads(ctx, prep, delivered=True))
@@ -489,7 +515,7 @@ def reask(
             raise ch.Refused(ch.CHANGE_REFUSED, "the re-asked reply changes other parts than the ones refused")
         top = max((p.n for p in kept), default=0)
         new = [ch.Proposed(**{**p.__dict__, "n": top + i}) for i, p in enumerate(new, 1)]
-        admitted = ch.admit(kept + new, ask, docs, pinned)
+        admitted = located.admit(kept + new, ask, docs, asks) if asks else ch.admit(kept + new, ask, docs, pinned)
     except ch.Refused as exc:
         return NeedHelp(exc.code, tried=exc.why[:300])
     built = build(ctx, kind_dir, admitted, documents, folder)
@@ -500,7 +526,13 @@ def reask(
     if still is None or still:
         why = "no usable verdict" if still is None else "; ".join(f"{f['target']}: {f['why']}" for f in still)
         return NeedHelp(ch.CHECK_FAILED, tried=f"after its one re-ask: {why}"[:300])
-    return {**built, "pinned": drafted.get("pinned"), "usage_micros": drafted.get("usage_micros", 0), "prepared": prep}
+    return {
+        **built,
+        "pinned": drafted.get("pinned"),
+        **({"located": drafted["located"]} if asks else {}),
+        "usage_micros": drafted.get("usage_micros", 0),
+        "prepared": prep,
+    }
 
 
 # ---- the note, carried forward ---------------------------------------------------------------------------------

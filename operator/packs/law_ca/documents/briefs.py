@@ -201,6 +201,13 @@ file name in delivered/>" and "mode": "append" or "replace". Code gives a new ex
 in the index; each response you change names exactly the new exhibits paired with it. Never build an exhibit
 yourself."""
 
+PROPOSE_LOCATED = """
+The request named no part by heading or number, so a separate read located each of its asks, and code checked
+that every place is the part's own words. Under each part above are the asks located in it and the words each
+is about. Change each part only within those words (you may add words right after them); every other character
+of the part stays exactly as it is, or code refuses the change. Make one change per part, for all the asks
+located in it, and give it one of their quotes. Use kind "replace", "shorten" or "add_sentence"."""
+
 AGAIN = """
 An earlier change to these parts was refused, for the reasons below. Write each of them again, meeting the
 request exactly:
@@ -244,6 +251,15 @@ def _shown(text: str) -> str:
     return "\n".join(f"    | {line}" for line in (text or "(empty)").splitlines() or ["(empty)"])
 
 
+def _located(t: dict[str, object]) -> str:
+    """The asks a separate read located in a part, and the words each is about (revise/located.py)."""
+    if "located" not in t:
+        return ""
+    asks = "; ".join(f'"{q}"' for q in t.get("asks") or [])  # type: ignore[union-attr]
+    words = "\n".join(f"    > {w}" for w in t.get("located") or [])  # type: ignore[union-attr]
+    return f"\n  asks located here: {asks}\n  the words they are about:\n{words}"
+
+
 def propose(
     *,
     ask: str,
@@ -256,7 +272,7 @@ def propose(
     ``targets``: {file, target, part, label, text} each; ``again``: {target, file, part, why} each, a re-ask."""
     shown = "\n".join(
         f"- file {t['file']}, target {t['target']}, part {t['part']} ({t.get('label') or t['target']}):\n"
-        f"{_shown(str(t.get('text') or ''))}"
+        f"{_shown(str(t.get('text') or ''))}" + _located(t)
         for t in targets
     )
     lines = "\n".join(f"- {a['file']} {a['target']} {a['part']}: {a['why']}" for a in again or [])
@@ -266,7 +282,7 @@ def propose(
         not_read=NOT_READ,
         reading=READING,
         exhibits=PROPOSE_EXHIBITS if exhibits else "",
-        whole=PROPOSE_WHOLE if whole else "",
+        whole=(PROPOSE_WHOLE if whole else "") + (PROPOSE_LOCATED if any("located" in t for t in targets) else ""),
         again=AGAIN.format(lines=lines) if again else "",
         matter=DRAFT_INPUTS,
     )
@@ -276,7 +292,9 @@ def check_changes(*, ask: str, changes: list[dict[str, object]]) -> str:
     """The checker of a revision: only the changed parts, before and after, one verdict per change."""
     shown = "\n".join(
         f"- id {c['id']}: {c['file']} {c['target']} {c['part']} ({c['kind']}); its quote of the request: "
-        f'"{c["quote"]}"\n  BEFORE:\n{_shown(str(c["before"]))}\n  AFTER:\n{_shown(str(c["after"]))}'
+        f'"{c["quote"]}"'
+        + "".join(f' and "{q}"' for q in c.get("also") or [])  # type: ignore[union-attr]
+        + f"\n  BEFORE:\n{_shown(str(c['before']))}\n  AFTER:\n{_shown(str(c['after']))}"
         for c in changes
     )
     return CHECK_CHANGES.format(ask=ask, reading=READING, changes=shown)

@@ -118,6 +118,7 @@ class Ctx:
         self.briefs[call_key] = brief
         self.work_reads[call_key] = reads
         name = "check.json" if call_key in ("check", "check_again", "recheck") else "changes.json"
+        name = "located.json" if call_key == "locate" else name
         reply = self.runs[call_key]
         reply = reply(self) if callable(reply) else reply
         return {"ok": True, "files": [self.keep(name, json.dumps(reply).encode())], "usage_micros": 0}
@@ -545,7 +546,10 @@ def test_a_note_with_no_line_about_a_changed_part_is_not_filed_again(tmp_path: P
 def test_a_section_named_by_its_heading_is_the_one_changed_in_a_brief(tmp_path: Path) -> None:
     ask = "In the Damages section, say the bills total $51,900 instead."
     quote = "In the Damages section, say the bills total $51,900 instead"
+    # A heading on a brief is located too (revise/located.py), so any other ask in the request is found.
+    place = {"file": BRIEF, "target": "section:3", "words": "Plaintiff's medical bills total $48,200."}
     runs = {
+        "locate": {"asks": [{"quote": quote, "places": [place]}], "no_change": [], "unclear": ""},
         "propose": {
             "changes": [
                 _change(quote, "section:3", "whole", "replace", "Plaintiff's medical bills total $51,900.", file=BRIEF)
