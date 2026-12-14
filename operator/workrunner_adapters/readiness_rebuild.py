@@ -91,6 +91,8 @@ def _records(rec: dict[str, Any], job: str, ask: str, extra: dict[str, Any]) -> 
     req = {"trigger": str(rec.get("trigger") or ""), "requester": str(rec.get("requester") or ""),
            "message_ref": str(rec.get("message_ref") or ""), "request_text": ask,
            "matter_id": rec.get("matter_id") or None, "ack": str(rec.get("ack") or "turn")}  # fmt: skip
+    if extra.get("subject"):  # the email's subject, which names the matter as often as its words do
+        req["subject"] = str(extra["subject"])
     try:
         return {"kind": KIND, "job_id": job, **validate_envelope(req)}
     except EnvelopeError:
@@ -161,6 +163,10 @@ def revise_block(seat: Any, prior: str, klass: str) -> dict[str, Any]:
     return block
 
 
+#: A records request's plan read (seat_records ``op_records_plan``).
+PLAN_OP = "records_plan"
+
+
 class RebuiltEnvelope:
     """The seat for a replayed job whose envelope the seat no longer keeps: the lane's envelope read for this job
     answered, when the queue holds none, with the job dir's copy where one is left, else the envelope rebuilt
@@ -177,6 +183,9 @@ class RebuiltEnvelope:
         #: What a set revision's rebuild read as it stands NOW, having no history (readiness_revise_set ``AS_OF``).
         self.as_of: dict[str, Any] = {}
         self.lane, self.wants, self.rebuilt = lanes()[lane], list(wants or []), ""
+        #: The envelope rebuilt from the job's record, kept for the reads the seat would answer from its own copy.
+        self.env: dict[str, Any] = {}
+        self.indexed: dict[str, dict[str, Any]] = {}
         #: A revision's delivered files as its block names them at submit: file id -> the sha256 then filed
         #: (``base_as_of_submit``); the workspace's homes searched for those bytes when the matter's are newer.
         self.base: dict[str, str] = {}
@@ -189,6 +198,10 @@ class RebuiltEnvelope:
         return getattr(self.inner, name)
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == PLAN_OP and self.rebuilt == "from_record" and self.lane.name == "records" and self.env:
+            # The seat plans a request from its own copy of the envelope, which a delivered job no longer has
+            # (``plan_refused:no_envelope``): a dry plan read is handed the envelope rebuilt here instead.
+            return self.inner(op, {**args, "dry": True, "envelope": self.env})
         if op == "pull_files" and self.base:
             from workrunner_adapters.readiness_asof import base_as_of_submit
 
@@ -215,7 +228,7 @@ class RebuiltEnvelope:
         except NotRebuilt as why:
             self.rebuilt = str(why)
             return got if self.rebuilt in ("no_record", "no_request_words") else {"ok": False, "error": self.rebuilt}
-        self.rebuilt = "from_record"
+        self.rebuilt, self.env = "from_record", env
         return {"ok": True, "job": env}
 
     def _revise(self, rec: dict[str, Any], prior: str, ask: str) -> dict[str, Any]:
@@ -253,12 +266,30 @@ class RebuiltEnvelope:
         for ref in dict.fromkeys(str(rec.get(k) or "") for k in ("request_ref", "message_ref")):
             if not ref:
                 continue
-            whole = self.inner("request_text", {"ref": ref})
+            whole = self._index(ref)
             if whole.get("ok") and str(whole.get("text") or "").strip():
                 return str(whole["text"])
         if len(words) >= MAX_WORDS:
             raise NotRebuilt("request_words_truncated")
         return words
+
+    def _index(self, ref: str) -> dict[str, Any]:
+        """The seat's request index read by a request's reference, once per reference."""
+        if ref not in self.indexed:
+            self.indexed[ref] = self.inner("request_text", {"ref": ref})
+        return self.indexed[ref]
+
+    def _subject(self, rec: dict[str, Any]) -> str:
+        """The request email's subject from the seat's request index, by its reference; "" when it keeps none (or
+        one longer than an envelope may carry). It stays in the replay's memory on the workspace."""
+        from workspace_broker.records_ledger import MAX_SUBJECT
+
+        for ref in dict.fromkeys(str(rec.get(k) or "") for k in ("request_ref", "message_ref")):
+            got = self._index(ref) if ref else {}
+            subject = str(got.get("subject") or "") if got.get("ok") else ""
+            if subject and len(subject) <= MAX_SUBJECT:
+                return subject
+        return ""
 
     def _rebuild(self) -> dict[str, Any]:
         rec = record_of(self.inner, self.lane, self.query)
@@ -268,6 +299,8 @@ class RebuiltEnvelope:
         if not ask.strip():
             raise NotRebuilt("no_request_words")
         extra: dict[str, Any] = {"wants": self.wants}
+        if self.lane.name == "records":
+            extra["subject"] = self._subject(rec)
         prior = str(rec.get("revise_of") or "")
         if self.lane.name == "drafting" and (self.revise or prior):
             extra["revise"] = self._revise(rec, prior, ask)

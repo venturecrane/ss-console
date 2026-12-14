@@ -57,9 +57,13 @@ class Reader:
     read: Callable[[Any, str, dict[str, Any]], dict[str, Any]]
 
 
-def gate(lane: Any, job_id: str, r: Reader, by: str, dry: bool = False) -> dict[str, Any]:
+def gate(
+    lane: Any, job_id: str, r: Reader, by: str, dry: bool = False, envelope: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """The job's envelope, when the job is waiting or the work runner holds it; ``dry`` (the workspace's $0 dry
-    sitting, which never takes a job and writes nothing): any job of this lane's ledger. Refused otherwise."""
+    sitting, which never takes a job and writes nothing): any job of this lane's ledger, and ``envelope`` the one
+    the workspace rebuilt from that job's own ledger row when the seat keeps none (a delivered job's is wiped).
+    Refused otherwise."""
     if by != workspace_write.WORKRUNNER:
         raise PlanRefused("bad_by", f"only the work runner reads this way (--by {workspace_write.WORKRUNNER})")
     try:
@@ -71,18 +75,20 @@ def gate(lane: Any, job_id: str, r: Reader, by: str, dry: bool = False) -> dict[
             workspace_write.waiting_or_taken(lane, job_id, r.binding)
     except Refused as exc:
         raise PlanRefused("not_waiting", str(exc)) from None
-    env = workspace_take.envelope(lane, job_id)
+    env = envelope if dry and envelope else workspace_take.envelope(lane, job_id)
     if not env:
         raise PlanRefused("no_envelope", f"job {job_id} has no envelope on this seat")
     return env
 
 
-def run(lane: Any, job_id: str, r: Reader, *, by: str, dry: bool = False) -> int:
+def run(
+    lane: Any, job_id: str, r: Reader, *, by: str, dry: bool = False, envelope: dict[str, Any] | None = None
+) -> int:
     """One read, one line. See the module's EXIT."""
     try:
         if lane is None:
             raise PlanRefused("no_lane", f"this seat runs no {r.binding.noun} lane")
-        env = gate(lane, job_id, r, by, dry)
+        env = gate(lane, job_id, r, by, dry, envelope)
         out = r.read(lane, job_id, env)
     except workspace_write.Transient as exc:
         print(json.dumps({"ok": False, "retry": True, "reason": str(exc)}))
@@ -100,9 +106,22 @@ def main(argv: list[str] | None, r: Reader, build_lane: Callable[[], Any], prog:
     ap.add_argument("job_id")
     ap.add_argument("--by", required=True, help=f"'{workspace_write.WORKRUNNER}': the work runner")
     ap.add_argument("--dry", action="store_true", help="a dry sitting's read: any job of the lane, never taken")
+    ap.add_argument(
+        "--envelope",
+        default=None,
+        help="with --dry: the envelope a replay rebuilt from the job's own ledger row, as a JSON file",
+    )
     a = ap.parse_args(argv)
+    envelope = None
+    if a.envelope:
+        if not a.dry:
+            ap.error("--envelope is a dry read's only")
+        with open(a.envelope, encoding="utf-8") as fh:
+            envelope = json.load(fh)
+        if not isinstance(envelope, dict):
+            ap.error("--envelope must hold one JSON object")
     workspace_take.daemon_env(r.binding)
-    return run(build_lane(), a.job_id, r, by=a.by.strip(), dry=a.dry)
+    return run(build_lane(), a.job_id, r, by=a.by.strip(), dry=a.dry, envelope=envelope)
 
 
 __all__ = ["CODES", "DONE", "REFUSED", "RETRY", "PlanRefused", "Reader", "code_of", "gate", "main", "run"]

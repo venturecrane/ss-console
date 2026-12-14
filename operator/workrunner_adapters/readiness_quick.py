@@ -2,9 +2,10 @@
 
     python -m workrunner_adapters.readiness_sweep --firm <slug> --out <dir> --quick [--parallel 4]
 
-Each switched-on kind (or each of ``--kinds``) gives one TESTED result (readiness_pick.py): its candidates newest
-first, each checked cheaply before any lay-out and skipped when it cannot be laid out, a replay that still ends
-on its inputs followed by the next, and the first replay that reaches the runner is the kind's result, through
+Each switched-on kind (or each of ``--kinds``) gives one TESTED result (readiness_pick.py): its candidates in order
+(``quick_pick``: seat ledger rows first, then coverage, then the newest), each checked cheaply before any lay-out
+and skipped when it cannot be laid out, a replay that ends on its inputs or at a fallback wall followed by the
+next, up to ``MAX_TRIES`` replays, and the best ending of those is the kind's result, through
 the same replay, snapshot and gates as the wide run; none left, the kind is ``untested`` with each skip reason
 counted. The entry records the job picked, the candidates tried and the skips (``selection``). Each kind runs in a CHILD
 PROCESS of its own (no module state is shared between kinds: a replay's wall and pause are set in its own
@@ -32,6 +33,7 @@ from workrunner_adapters.readiness_bound import DEFAULT_TIMEOUT_S, DEFAULT_TOTAL
 from workrunner_adapters.readiness_bound import say, write_report
 from workrunner_adapters import readiness_pick as pick
 from workrunner_adapters import readiness_run_disk as run_disk
+from workrunner_adapters.readiness_fallback import FALLBACK_WALL
 from workrunner_adapters.readiness_finder import Saved
 from workrunner_adapters.readiness_disk import DISK_LOW, Guard, low_line
 from workrunner_adapters.readiness_snapshot import SnapConfig
@@ -40,10 +42,34 @@ EMPTY: dict[str, Any] = {"counts": {}, "by_source": {}, "stopped_by_code": {}, "
                          "saved_cursor_by_state": {}, "replays": []}  # fmt: skip
 
 
+#: How many candidates a kind's quick pass replays at most: each one that ends on its inputs or at a fallback wall
+#: is followed by the next, up to this many, and the best ending of those tried is the kind's result.
+MAX_TRIES = 3
+#: The source ranked first: a request from the seat's own ledger, laid out again through the seat by the lane's own
+#: code, as a real sitting lays it out now (2026-12-14: the one replay a kind got was a rehearsal's or a runner-only
+#: hand-work job's, over its own day's folders, while 11 seat ledger rows waited).
+FIRST = "seat_ledger"
+
+
 def quick_pick(requests: list[Saved], kind: str, registry: Any = None) -> list[Saved]:
-    """A kind's candidates for the quick pass: the most of today's kind covered by saved answers first, then the
-    newest (readiness_pick ``candidates``)."""
-    return pick.candidates(requests, kind, registry)
+    """A kind's candidates for the quick pass: seat ledger rows first, then the most of today's kind covered by
+    saved answers (under today's kind version, readiness_pick ``coverage``), then the newest. Hand work is a real
+    request and is never skipped, and it never outranks a seat ledger row."""
+    ranked = pick.candidates(requests, kind, registry)  # coverage, then newest
+    return sorted(ranked, key=lambda s: s.source != FIRST)  # stable: that ranking holds within each
+
+
+def _rank(got: dict[str, Any]) -> int:
+    """How far a replay got, best first: a pass, a run that reached its end on answers not all exact, the job's own
+    stop or crash, a fallback wall, its inputs."""
+    outcome = str(got.get("outcome") or "")
+    if outcome in ("reached_filing", "reached_saved_cursor"):
+        return 0
+    if outcome.startswith(("reached_filing_", "reached_saved_cursor_")):
+        return 1
+    if outcome in ("stopped", "crashed"):
+        return 2
+    return 3 if outcome == FALLBACK_WALL else 4
 
 
 def _try(kind: str, n: int, s: Saved, p: sweep.Prepared, seat: Any, out: Path, timeout_s: float,
@@ -56,12 +82,18 @@ def _try(kind: str, n: int, s: Saved, p: sweep.Prepared, seat: Any, out: Path, t
 
 def quick_kind(kind: str, head: dict[str, Any], picks: list[Saved], p: sweep.Prepared, seat: Any, out: Path,
                timeout_s: float, snaps: SnapConfig | None, fallback: bool = False) -> dict[str, Any]:  # fmt: skip
-    """One kind of the quick pass, in its own process: its first candidate that reaches the runner, replayed, and
-    its gates, as the wide run's entry; with none, ``untested``. ``selection`` says what was tried and skipped."""
+    """One kind of the quick pass, in its own process: its candidates in order (``quick_pick``), each checked
+    cheaply first; one that ends on its inputs or at a fallback wall is followed by the next, up to ``MAX_TRIES``
+    replays, and the best ending of those tried is the kind's result, through its gates, as the wide run's entry.
+    With none replayed, ``untested``. ``selection`` says what was tried (each with its code) and skipped."""
     tried: list[dict[str, Any]] = []
     skipped: Counter[str] = Counter()
     spent = {"bytes_written": 0}  # every candidate tried, its scratch removed once its row was had
+    best: tuple[int, Saved, dict[str, Any]] | None = None
     for n, s in enumerate(picks, 1):
+        if len(tried) >= MAX_TRIES:
+            skipped["not_tried:max_tries"] += len(picks) - n + 1
+            break
         if time.monotonic() >= p.deadline:
             skipped["not_run:sweep_wall"] += len(picks) - n + 1
             break
@@ -79,10 +111,17 @@ def quick_kind(kind: str, head: dict[str, Any], picks: list[Saved], p: sweep.Pre
         n_of, m_of = pick.coverage(s, p.registry)
         tried.append({"job": s.job_id, "source": s.source, "coverage": f"{n_of}/{m_of}", "outcome": got.get("outcome"),
                       "code": got.get("code")})  # fmt: skip
-        failed = pick.input_failure(got)
-        if failed:
-            skipped[failed] += 1
+        rank = _rank(got)
+        if best is None or rank < best[0]:
+            best = (rank, s, swept)
+        if pick.input_failure(got):
+            skipped[pick.input_failure(got)] += 1
             continue
+        if got.get("outcome") == FALLBACK_WALL:
+            continue
+        break
+    if best is not None and best[0] < 4:  # a replay that reached the runner: the best of them is the kind's result
+        _rank_of, s, swept = best
         selection = {"picked": s.job_id, "candidates": len(picks), "tried": tried, "skipped": dict(skipped)}
         entry = sweep.kind_entry(kind, head, swept, p, seat, out)
         return {**entry, "hand_work_included": int(s.hand_work), "selection": selection, **spent}

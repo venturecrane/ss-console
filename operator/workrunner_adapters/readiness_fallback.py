@@ -116,24 +116,40 @@ def failure_at(home: Path) -> tuple[float, str] | None:
     return None
 
 
+def first_fallback(line: dict[str, Any]) -> str:
+    """The step the replay's first fallback answer fed (``fallback_marks``, by time), else the first step its
+    fallbacks counted; "" when none was used."""
+    marks = sorted((float(t), str(step)) for t, step in line.get("fallback_marks") or [] if step)
+    if marks:
+        return marks[0][1]
+    steps = (line.get("fallback_steps") or {}).get("steps") or {}
+    return next((str(k) for k, v in steps.items() if int(v or 0)), "")
+
+
+#: Endings that wait on the firm or a later sitting: left as they are under fallbacks (a wait is not a stop). SMD's
+#: own hold (``needs_smd:``) is a stop, and is walled like any other.
+FIRM_WAITS = tuple(w for w in WAITS if w != "needs_smd:")
+
+
 def judged(got: dict[str, Any], line: dict[str, Any], home: Path) -> dict[str, Any]:
-    """A replay's outcome; a failure ends ``reached_fallback_wall:<step>`` (its own ending kept beside it as
-    ``failed``) ONLY when it can be dated (``failure_at``: the failing step's open help request) and that step was
-    itself fed a fallback before it decided to stop. An undatable failure (a recorder's refusal, a crash in the
-    sitting or finish code, a help request with no step) or one on a step no fallback fed is the job's own: it
-    would fail live."""
+    """A replay's outcome. Every STOP that came after any fallback answer, whatever its kind (``needs_smd:``,
+    ``help_``, ``plan_refused:``, a refusal no help request dates), ends ``reached_fallback_wall:<step>``, its own
+    ending kept beside it as ``failed``: a run that went on from a made-up answer is never the job's verdict
+    (2026-12-14, a demand stopped ``needs_smd:work_failed`` after two fallback steps). The step is the failing one
+    when a fallback fed it before it stopped (``failure_at``), else the step the first fallback fed. Kept as the
+    job's own: a stop dated before the first fallback (it would fail live), a wait on the firm, and a crash no
+    fallback fed (a crash in today's code is its own finding)."""
     used = int((line.get("fallback_steps") or {}).get("n") or 0)
     code = str(got.get("code") or "")
-    failed = got.get("outcome") == "crashed" or (got.get("outcome") == "stopped" and not code.startswith(WAITS))
-    if not used or not failed:
+    if not used or got.get("outcome") not in ("stopped", "crashed") or code.startswith(FIRM_WAITS):
         return got
     at = failure_at(home)
-    if at is None:
-        return got
-    fed = [t for t, step in line.get("fallback_marks") or [] if step == at[1] and float(t) < at[0]]
-    if not fed:
-        return got  # no fallback fed the failing step before it stopped (a second consult after it does not count)
-    return {"outcome": FALLBACK_WALL, "code": f"{FALLBACK_WALL}:{at[1]}", "failed": got}
+    marks = [(float(t), str(step)) for t, step in line.get("fallback_marks") or []]
+    if at is not None and any(step == at[1] and t < at[0] for t, step in marks):
+        return {"outcome": FALLBACK_WALL, "code": f"{FALLBACK_WALL}:{at[1]}", "failed": got}
+    if got.get("outcome") == "crashed" or (at is not None and marks and min(t for t, _s in marks) >= at[0]):
+        return got  # a crash no fallback fed, or a stop decided before any fallback was served
+    return {"outcome": FALLBACK_WALL, "code": f"{FALLBACK_WALL}:{first_fallback(line) or 'unknown'}", "failed": got}
 
 
 def answer_open(home: Path, job_id: str, registry: Registry) -> dict[str, Any] | None:
@@ -190,5 +206,5 @@ def counted(by_stage: dict[str, int], questions: list[dict[str, Any]]) -> dict[s
     return {"n": sum(steps.values()), "steps": steps}
 
 
-__all__ = ["FALLBACK_WALL", "LIBRARY_ANSWER", "failure_at", "judged", "MAX_QUESTIONS", "PLACEHOLDER", "answer_in_store", "answer_open", "asked", "counted",
+__all__ = ["FALLBACK_WALL", "LIBRARY_ANSWER", "failure_at", "first_fallback", "judged", "MAX_QUESTIONS", "PLACEHOLDER", "answer_in_store", "answer_open", "asked", "counted",
            "value_of"]  # fmt: skip

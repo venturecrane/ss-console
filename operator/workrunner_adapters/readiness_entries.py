@@ -5,7 +5,8 @@ rehearsal or sitting laid it out, and nothing else: a document kind's matter fil
 ``FolderDoorway``), a chronology's laid-out records and case files (case_folder ``CaseDoorway``), a demand's
 lay-out (demand_rehearsal ``DemandDoorway``), a records request's listing and the files it opened
 (records_rehearsal ``RecordsDoorway``). A seat home keeps them under ``inputs/``, a rehearsal beside its state;
-the firm's base, examples and rules are read where the home kept them, else empty. A home that lacks what its
+the firm's base, examples and rules are the seat's as it holds them now (``todays_library``), never the
+home's saved copy, for every kind with a library slot of its own. A home that lacks what its
 kind's first step needs ends ``missing_input:<what>``, one code per home: never guessed, never fetched.
 
 A job whose saved run was not over (waiting on help, running, queued) has saved answers only up
@@ -16,6 +17,7 @@ counted by the old job's state.
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -38,16 +40,19 @@ class Entry:
 
 
 def _library(root: Path, scratch: Path) -> dict[str, Path]:
-    """The firm's base, examples and rules as the home kept them (a seat's, a rehearsal's or a case's names)."""
+    """The firm's base, examples and rules: as the seat holds them now when the replay read them into ``scratch``
+    (``todays_library``), else as the home kept them (a seat's, a rehearsal's or a case's names), for a kind whose
+    library its own lay-out reads."""
+    today = (scratch / TODAY).is_file()
     out: dict[str, Path] = {}
     for key, names in (("firm_base", BASE_NAMES), ("examples", ("examples", "library/examples",
                                                          "no-examples"))):  # fmt: skip
-        found = next((root / n for n in names if (root / n).is_dir()), None)
+        found = None if today else next((root / n for n in names if (root / n).is_dir()), None)
         if found is None:
             found = scratch / key
             found.mkdir(parents=True, exist_ok=True)
         out[key] = found
-    rules = root / "rules.txt"
+    rules = scratch / "rules.txt" if today else root / "rules.txt"
     if not rules.is_file():
         rules = scratch / "rules.txt"
         rules.write_text("", encoding="utf-8")
@@ -165,6 +170,11 @@ def seat_cursor(saved: Path, new_home: Path) -> tuple[str, bool] | None:
     return (first, reached) if first else None
 
 
+#: Marks a replay's scratch whose base, examples and rules are the firm's as the seat holds them now.
+TODAY = ".library-today"
+#: The ending of a replay whose kind reads the firm's library when the seat's could not be read: an input failure.
+LIBRARY_UNREAD = "missing_input:library_today"
+
 #: Where a saved home keeps the firm's base, by the names a seat's, a rehearsal's or a case's home uses.
 BASE_NAMES = ("base", "library/base")
 
@@ -184,20 +194,31 @@ def library_kind(kind: str) -> str | None:
     return next((c for c, k in seat_job.KIND_OF.items() if k == kind), None)
 
 
-def todays_library(seat: Any, kind: str, dest: Path) -> str:
-    """The firm's library as it is today, read by the seat's own ``library`` read into ``dest`` (``firm_base`` and
-    ``examples``), as a real sitting lays it out: ``today``, or why not (``today_unread``, ``no_library``)."""
+def todays_library(seat: Any, kind: str, dest: Path, whose: dict[str, Any] | None = None) -> str:
+    """The firm's library as the seat holds it now, read by the seat's own ``library`` and ``rules`` reads into
+    ``dest`` (``firm_base``, ``examples``, ``rules.txt``; ``whose``: the job's attorney, as its sitting chose), as a
+    real sitting lays it out: ``today``, or why not (``today_unread``; ``no_library`` for a kind with no slot of its
+    own). A home's saved library is never read in its place: it is an input of its own day, like a saved answer."""
     slot = library_kind(kind)
-    if seat is None or slot is None:
+    if slot is None:
         return "no_library"
+    if seat is None:
+        return "today_unread"
     for key in ("firm_base", "examples"):
-        (dest / key).mkdir(parents=True, exist_ok=True)
+        shutil.rmtree(dest / key, ignore_errors=True)
+        (dest / key).mkdir(parents=True)
+    (dest / TODAY).unlink(missing_ok=True)
+    who = {"whose": whose} if whose else {}
     try:
         got = seat("library", {"kind": slot, "base_dir": str(dest / "firm_base"),
-                               "examples_dir": str(dest / "examples")})  # fmt: skip
+                               "examples_dir": str(dest / "examples"), **who})  # fmt: skip
+        rules = seat("rules", {"kind": slot, "dest": str(dest / "rules.txt"), **who}) if got.get("ok") else {}
     except Exception:  # noqa: BLE001 - an unreadable library is named, never the replay's end
         return "today_unread"
-    return "today" if got.get("ok") else "today_unread"
+    if not (got.get("ok") and rules.get("ok")):
+        return "today_unread"
+    (dest / TODAY).write_text("today\n", encoding="utf-8")
+    return "today"
 
 
 def base_facts(folder: Path | None) -> str:
@@ -215,5 +236,5 @@ def base_facts(folder: Path | None) -> str:
     return f"present=yes,docx={docx},picks={'yes' if picked else 'no'}"
 
 
-__all__ = ["DOCUMENTS", "ENTRIES", "OPEN_STATES", "Entry", "base_dir_of", "base_facts", "entry_of", "laid_out_root",
+__all__ = ["DOCUMENTS", "ENTRIES", "LIBRARY_UNREAD", "OPEN_STATES", "TODAY", "Entry", "base_dir_of", "base_facts", "entry_of", "laid_out_root",
            "library_kind", "saved_cursor", "seat_cursor", "todays_library"]  # fmt: skip
