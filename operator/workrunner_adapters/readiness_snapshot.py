@@ -44,8 +44,8 @@ from typing import Any
 
 from workrunner_adapters.readiness_bound import SEAT_OPS, bounded, in_flight
 
-#: The snapshot's own layout; a snapshot of another format is rebuilt.
-FORMAT = 1
+#: The snapshot's own layout; a snapshot of another format is rebuilt (2: laid-out text names the placeholder).
+FORMAT = 2
 DEFAULT_DIR = Path.home() / "readiness" / "snapshots"
 #: How long one snapshot build may run when ``--snapshot-timeout-s`` is not given: the slow seat reads go here.
 DEFAULT_BUILD_TIMEOUT_S = 3600.0
@@ -140,6 +140,23 @@ def _swap(value: Any, pairs: list[tuple[str, str]]) -> Any:
     return value
 
 
+def _kept_text(path: Path, pairs: list[tuple[str, str]]) -> None:
+    """A laid-out text file with every path prefix in ``pairs`` replaced in place, as a read's answer is.
+
+    WHY (2026-12-13, the quick run): a demand's lay-out writes the absolute path of each pulled file into its own
+    index (jobs/demand preflight ``source_path``, ``text_path`` in extracted.jsonl), and the snapshot kept that
+    file as the build wrote it: served into another replay's folder it named the build's folder, gone by then, and
+    the demand's lay-out crashed copying it (FileNotFoundError at shutil copyfile). A file that is not UTF-8
+    text (a PDF, a Word file) is kept byte for byte."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (UnicodeDecodeError, OSError):
+        return
+    swapped = _swap(text, pairs)
+    if swapped != text:
+        path.write_text(swapped, encoding="utf-8")
+
+
 def _listing(root: Path) -> dict[str, tuple[str, int, int]]:
     """Every file and folder under the replay's scratch: (kind, size, time) by its path there."""
     out: dict[str, tuple[str, int, int]] = {}
@@ -232,6 +249,7 @@ class Door:
                 dest = self.snap / "files" / str(n) / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(self.root / rel, dest)
+                _kept_text(dest, self.pairs)  # a laid-out file naming the build's own folder names the placeholder
         entry = {"n": n, "key": key, "op": op, "response": _swap(got, self.pairs),
                  "changed": [[rel, after[rel][0]] for rel in changed], "removed": removed}  # fmt: skip
         with (self.snap / CALLS).open("a", encoding="utf-8") as calls:
@@ -255,6 +273,7 @@ class Door:
             else:
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(self.snap / "files" / str(entry["n"]) / rel, dest)
+                _kept_text(dest, [(ROOT, str(self.root))])  # and, served, names this replay's folder
         self._log(SERVED, op)
         return dict(_swap(entry["response"], [(ROOT, str(self.root))]))
 
