@@ -8,10 +8,11 @@ its Document Library and, each time a set is made, its blank and layout are
 derived here, beside the stocked copy, never committed (nothing keyed to a
 firm's file goes into git):
 
-* ``clear(copy)``: every field emptied, every checkbox off, the XFA copy,
-  every annotation that is not a form field, every embedded file and the
-  document metadata removed, unreferenced objects collected: no value of the
-  served matter survives;
+* ``clear(copy)``: every field emptied, every checkbox off, every push button
+  (its caption and image could carry the served matter's text) and every
+  action or script deleted, the XFA copy, every annotation that is not a form
+  field, every embedded file and the document metadata removed, unreferenced
+  objects collected: no value of the served matter survives;
 * ``layout_of(blank, cat)``: the cleared copy's printed pages must be the
   catalogued form's, page by page; then each field's role from the label
   printed beside it and each checkbox's number from the printed box it sits
@@ -86,8 +87,10 @@ def _clear_page(page: Any) -> None:
 
 def clear(copy: bytes) -> bytes:
     """The copy with every field cleared and every trace of the served matter
-    (XFA data, annotations, attachments, metadata) removed."""
+    (push buttons, actions, XFA data, annotations, attachments, metadata) removed."""
     with form_fill.open_pdf(copy) as doc:
+        form_fill.remove_push_buttons(doc)
+        form_fill.strip_actions(doc)
         for page in doc:
             _clear_page(page)
         for name in list(doc.embfile_names()):

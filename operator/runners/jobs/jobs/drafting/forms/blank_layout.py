@@ -13,12 +13,13 @@ the blank's sha256, and every layout is found the same way, never typed:
   above or below it that it overlaps; a tie stops the build;
 * each checkbox's KEY (an interrogatory number, or "4(a)(1)") is the
   catalogue's printed box its centre sits inside, on the same page;
-* a push button (a /Btn field with the push-button flag and no value: the
-  court blank's Print, Save, Reset, Warning and court-link widgets) is never
-  part of the layout, at any revision: it holds no value, so nothing is read
-  from it or written to it, and a firm copy that kept the court's buttons is
-  the court's printed form all the same (2026-12-13: every fillable 2024 copy
-  that kept them was refused as carrying widgets that are not form fields);
+* a push button (a /Btn field with the push-button flag: the court blank's
+  Print, Save, Reset, Warning and court-link widgets) is never part of the
+  layout, at any revision: it holds no value, and a firm copy that kept the
+  court's buttons is the court's printed form all the same (2026-12-13: every
+  fillable 2024 copy that kept them was refused as carrying widgets that are
+  not form fields). A firm blank carries none: ``firm_blank.clear`` deletes
+  them, with every action;
 * every other widget is an extra; a firm's copy may have none.
 
 A layout is refused unless every required role, and every box, takes exactly
@@ -72,13 +73,12 @@ PUSH_BUTTON_FLAG = 1 << 16
 
 
 def is_push_button(w: Any) -> bool:
-    """A push button carrying no value: a /Btn field with the push-button flag
-    and an empty value. It is never a field of the form's data, never an extra."""
-    return (
-        str(w.field_type_string) in ("Button", "PushButton")
-        and bool(int(w.field_flags or 0) & PUSH_BUTTON_FLAG)
-        and not w.field_value
-    )
+    """A push button: a /Btn field with the push-button flag. It holds no value
+    of the form's data, so it is never a field of a layout and never an extra;
+    a firm copy's are deleted from the blank derived from it
+    (``form_fill.remove_push_buttons``), so no caption, image or action of the
+    served matter reaches a new filing."""
+    return str(w.field_type_string) in ("Button", "PushButton") and bool(int(w.field_flags or 0) & PUSH_BUTTON_FLAG)
 
 
 def ws(text: str) -> str:
