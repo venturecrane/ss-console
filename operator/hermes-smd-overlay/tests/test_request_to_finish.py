@@ -17,7 +17,7 @@ import pytest
 from tests.test_job_intake_envelopes import GATEWAY, IMID, _envelope
 
 OPERATOR = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(OPERATOR), str(OPERATOR / "runners" / "jobs")]
+sys.path.insert(0, str(OPERATOR))
 
 from workrunner_adapters import finish_from, handover_from_worker, handover_job  # noqa: E402
 from workspace_broker import handover, handover_return, job_intake  # noqa: E402
