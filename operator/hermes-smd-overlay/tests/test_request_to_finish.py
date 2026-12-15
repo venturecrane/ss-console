@@ -162,12 +162,22 @@ def _prepared(home: Path, live_sha: str) -> None:
     (p / "text" / "records.txt").write_text(f"=== {RECORDS} | page 1 ===\n{PAGE}\n")
     files = [
         {"name": RECORDS, "pages": 1, "read": [1], "text": "text/records.txt"},
-        {"name": f"{LIVE_ID} Draft.docx", "sha256": live_sha, "kind": "docx"},
+        {"name": "Draft.docx", "file_id": LIVE_ID, "sha256": live_sha, "kind": "docx"},
     ]
     (p / "index.json").write_text(json.dumps({"matter": MATTER_ID, "files": files}))
     (p / "READY").touch()
     (home / "inputs" / "examples").mkdir(parents=True, exist_ok=True)
     (home / "inputs" / "examples" / "Example.docx").write_bytes(EXAMPLE)
+    (home / "inputs" / "request").mkdir(parents=True, exist_ok=True)
+    (home / "inputs" / "request" / "request.txt").write_text(
+        "Please revise Draft.docx."
+    )  # names the live file
+    runs = (
+        home / "worker-runs"
+    )  # the worker's run and its transcript, as ops-monitor-worker keeps them
+    runs.mkdir(exist_ok=True)
+    (runs / "20261215T120000.json").write_text(json.dumps({"session_id": "sess-1"}))
+    (runs / "transcript-20261215T120000.jsonl").write_text(json.dumps({"type": "assistant"}) + "\n")
 
 
 def NEW(p: Path) -> dict:
