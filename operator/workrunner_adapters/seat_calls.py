@@ -95,6 +95,7 @@ from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, NegotiationOps
 from workrunner_adapters.seat_notes import NOTE_READS, NoteOps
 from workrunner_adapters.seat_order import ORDER_READS, OrderOps
+from workrunner_adapters.seat_matter_record import MATTER_RECORD_READS, MatterRecordOps
 from workrunner_adapters.seat_litigation import LITIGATION_READS, LitigationOps
 from workrunner_adapters.seat_records import RECORDS_READS, RecordsOps
 from workrunner_adapters.voice_inputs import VoiceOps
@@ -122,6 +123,7 @@ READS = (
     | HANDOVER_READS
     | ANSWER_READS
     | ORDER_READS
+    | MATTER_RECORD_READS
 )
 READ_TRIES = 3
 READ_PAUSE_S = 10.0
@@ -230,6 +232,7 @@ class RealSeat(
     AnswerOps,
     OrderOps,
     KeptOps,
+    MatterRecordOps,
 ):
     """The seat, from a client workspace, as the ops user (its seat token in FLY_API_TOKEN)."""
 
