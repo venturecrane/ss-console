@@ -244,12 +244,48 @@ def test_the_hermes_lock_fetch_retries_a_rate_limited_response(tmp_path: Path, m
         seen.append(list(argv))
         return subprocess.CompletedProcess(argv, 1, "", "stop here")
 
+    monkeypatch.setattr(gate, "_over_git", lambda sha, work: False)
     monkeypatch.setattr(gate.subprocess, "run", fake_run)
     monkeypatch.setattr(gate.shutil, "which", lambda name: f"/usr/bin/{name}")
     with pytest.raises(SystemExit):
         gate.fetch_hermes_export("0" * 40, ["all"], tmp_path)
     assert seen and seen[0][0] == "/usr/bin/curl"
     assert "--retry" in seen[0], seen[0]
+
+
+def _hermes_repo(root: Path) -> str:
+    """A git repo whose FIRST commit holds the two files; HEAD has moved on since."""
+    git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    subprocess.run(["git", "init", "-q", str(root)], check=True)  # noqa: S603 - fixed git argv in a temp dir
+    subprocess.run([*git, "config", "uploadpack.allowAnySHA1InWant", "true"], check=True)  # noqa: S603 - as above
+    for body in ("pinned", "moved"):
+        (root / "pyproject.toml").write_text(body, encoding="utf-8")
+        (root / "uv.lock").write_text(body, encoding="utf-8")
+        subprocess.run([*git, "add", "."], check=True)  # noqa: S603 - as above
+        subprocess.run([*git, "commit", "-q", "--no-verify", "-m", body], check=True)  # noqa: S603 - as above
+    head = subprocess.run([*git, "rev-parse", "HEAD~1"], check=True, capture_output=True, text=True)  # noqa: S603 - as above
+    return head.stdout.strip()
+
+
+def test_hermes_is_read_over_git_at_the_pin_without_a_download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The pinned commit's files, never the upstream's newest."""
+    src, work = tmp_path / "src", tmp_path / "work"
+    src.mkdir()
+    work.mkdir()
+    sha = _hermes_repo(src)
+    monkeypatch.setattr(gate, "HERMES_GIT", str(src))
+    assert gate._over_git(sha, work)
+    assert (work / "uv.lock").read_text() == (work / "pyproject.toml").read_text() == "pinned"
+
+
+def test_a_pin_git_cannot_supply_falls_back_to_the_download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    src, work = tmp_path / "src", tmp_path / "work"
+    src.mkdir()
+    work.mkdir()
+    _hermes_repo(src)
+    monkeypatch.setattr(gate, "HERMES_GIT", str(src))
+    assert not gate._over_git("0" * 40, work)
+    assert not (work / "uv.lock").exists() and not (work / "pyproject.toml").exists()
 
 
 def test_compile_sh_retries_both_hermes_fetches() -> None:
