@@ -4,6 +4,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 
@@ -273,3 +274,35 @@ def test_residual_artifacts_can_actually_fire(tmp_path: Path) -> None:
 
     mod.enforce_profile(profile, {"google-calendar"}, check=False)
     assert mod.residual_artifacts(profile, aliases) == []
+
+
+# --------------------------------------------------------------------------
+# --settle: the check must not fail on a skill the boot cleanup is removing
+# --------------------------------------------------------------------------
+
+
+def test_settling_check_passes_once_the_cleanup_lands(tmp_path: Path) -> None:
+    customer_yaml = tmp_path / "customer.yaml"
+    write_customer_yaml(customer_yaml)
+    home = tmp_path / "hermes"
+    seed_profile(home)
+    cleanup = threading.Timer(1.5, run_script, args=(customer_yaml, home))
+    cleanup.start()
+    try:
+        result = run_script(customer_yaml, home, "--check", "--settle", "30")
+    finally:
+        cleanup.join()
+
+    assert "CHECK FAILED" in result.stderr, "the first look must have seen the skill"
+    assert result.returncode == 0, result.stderr
+
+
+def test_settling_check_still_fails_on_a_skill_that_stays(tmp_path: Path) -> None:
+    customer_yaml = tmp_path / "customer.yaml"
+    write_customer_yaml(customer_yaml)
+    seed_profile(tmp_path / "hermes")
+
+    result = run_script(customer_yaml, tmp_path / "hermes", "--check", "--settle", "2")
+
+    assert result.returncode == 1
+    assert result.stderr.count("CHECK FAILED") >= 2

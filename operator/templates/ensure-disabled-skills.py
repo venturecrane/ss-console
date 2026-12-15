@@ -34,7 +34,7 @@ pass re-scans every surface afterwards and FAILS if anything survives. Partial
 is therefore impossible; a surface this script cannot converge is loud.
 
 Usage:
-  ensure-disabled-skills.py [--check] CUSTOMER_YAML [HERMES_HOME]
+  ensure-disabled-skills.py [--check [--settle SECONDS]] CUSTOMER_YAML [HERMES_HOME]
   (HERMES_HOME defaults to $HERMES_HOME or /opt/data.)
 """
 
@@ -45,6 +45,7 @@ import json
 import os
 import shutil
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -319,6 +320,13 @@ def enforce_profile(profile_dir: Path, disabled: set[str], check: bool) -> int:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Remove customer-disabled bundled skills from Hermes profiles.")
     parser.add_argument("--check", action="store_true", help="verify only")
+    parser.add_argument(
+        "--settle",
+        type=float,
+        default=0.0,
+        metavar="SECONDS",
+        help="with --check: look again for up to SECONDS before failing",
+    )
     parser.add_argument("customer_yaml", help="path to customer.yaml")
     parser.add_argument(
         "hermes_home",
@@ -328,6 +336,19 @@ def main(argv: list[str]) -> int:
     )
     args = parser.parse_args(argv[1:])
 
+    # At boot Hermes restores every bundled skill and bootstrap.sh's converge loop
+    # prunes them again a moment later. A check that looks in between reports a
+    # state that is already being fixed (2026-12-13), so it looks again until the
+    # deadline. Residue that outlives the deadline still fails.
+    deadline = time.monotonic() + (args.settle if args.check else 0.0)
+    rc = _run(args)
+    while rc and time.monotonic() < deadline:
+        time.sleep(1)
+        rc = _run(args)
+    return rc
+
+
+def _run(args: argparse.Namespace) -> int:
     tag = "ensure-disabled-skills"
     home = Path(args.hermes_home)
     disabled_map = disabled_by_profile(Path(args.customer_yaml))
