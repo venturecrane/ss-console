@@ -19,6 +19,7 @@ folder, and a revision's file id and base sha256, are code's, never the worker's
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import shutil
 import sys
@@ -30,12 +31,39 @@ from workrunner_adapters.seat_calls import SeatCall
 
 
 CHECK_FAILED = "check_failed"
+try:  # the finish's own name for the lock (handover_finish.py), one home
+    from workrunner_adapters.handover_finish import STAGE_LOCK  # pyright: ignore[reportAttributeAccessIssue] - #4713
+except ImportError:  # pragma: no cover - until the finish lands beside this
+    STAGE_LOCK = ".stage.lock"
 
 
 def stage_result(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any], pack: str = "law_ca") -> str:
     """Check the result (result_check), then hold each checked file through a staged seat and ``stage`` it: the
     record and manifest the finish reads. A result staged again (the worker sent back) replaces the last one,
-    until the finish has begun. A result that fails the check holds nothing and ends ``check_failed``."""
+    until the finish has begun. A result that fails the check holds nothing and ends ``check_failed``.
+
+    All of it under the row's stage lock (``<home>/.stage.lock``, handover_finish ``STAGE_LOCK``), which the finish
+    takes too, with the finish re-tested once the lock is held: a stage and a finish never interleave. Any error
+    leaves check.json failed (``check_crashed``) and nothing staged."""
+    home.mkdir(parents=True, exist_ok=True)
+    with open(home / STAGE_LOCK, "a+") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return "stage_busy"
+        done = False
+        try:
+            end = _stage_locked(seat, home, owed_id, result, pack)
+            done = True
+            return end
+        finally:
+            if not done:
+                shutil.rmtree(home / handover_staged.OUT, ignore_errors=True)
+                result_check.crashed(home)
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def _stage_locked(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any], pack: str) -> str:
     if (home / handover_staged.FINISH_HOME).exists():
         return "finish_begun"
     shutil.rmtree(home / handover_staged.OUT, ignore_errors=True)
