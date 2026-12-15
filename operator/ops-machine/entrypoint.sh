@@ -142,11 +142,17 @@ EOF
 EOF
   else
     # smd-ops only: the tick (bin/ops-finisher-tick) wakes client workspaces
-    # from here; a client workspace never runs it.
-    grep -q ops-finisher-tick "$HOME_DIR/.crontab" || cat >> "$HOME_DIR/.crontab" <<'EOF'
-# Start the work runner for a job waiting on a seat (docs/runbooks/operator/finisher.md).
-*/10 * * * * /opt/ops/bin/ops-finisher-tick
-EOF
+    # from here; a client workspace never runs it. Its line is the image's copy
+    # of operator/ops-machine/crontab's, the one home of its schedule: a volume
+    # crontab that lacks it gets it, and one with another line for it (the
+    # every-10-minutes line before 2026-12-15) has that line replaced.
+    tick_line=$(grep -E '^[^#]*ops-finisher-tick' /opt/ops/crontab 2>/dev/null | head -1)
+    if [ -n "$tick_line" ] && ! grep -qxF "$tick_line" "$HOME_DIR/.crontab"; then
+      awk -v l="$tick_line" '/^[^#]*ops-finisher-tick/ { if (!d) print l; d = 1; next } { print }
+        END { if (!d) { print "# Start the work runner for a job waiting on a seat (docs/runbooks/operator/finisher.md)."; print l } }' \
+        "$HOME_DIR/.crontab" > "$HOME_DIR/.crontab.new" && mv -f "$HOME_DIR/.crontab.new" "$HOME_DIR/.crontab"
+      chown ops:ops "$HOME_DIR/.crontab"
+    fi
   fi
   crontab -u ops "$HOME_DIR/.crontab"
 fi

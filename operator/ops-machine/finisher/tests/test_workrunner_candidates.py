@@ -84,7 +84,17 @@ def _handover(
     (tmp / "rows" / "acme-law.owed.json").write_text(json.dumps(OWED if owed is None else owed))
     argv = [sys.executable, str(CANDIDATES), "--workspaces", str(tmp / "ws.json"), "--rows-dir", str(tmp / "rows")]
     out = subprocess.run([*argv, "--now", NOW], capture_output=True, text=True, check=True).stdout  # noqa: S603 - this interpreter and temp paths
-    return [line for line in out.splitlines() if line.endswith("\thandover")]
+    # The first six columns: the seventh, the row's keys, is tested by itself below.
+    return ["\t".join(line.split("\t")[:6]) for line in out.splitlines() if "\tas_asked\thandover" in line]
+
+
+def _handover_keys(tmp: Path, owed: list) -> dict[str, str]:
+    """Row id -> the keys column of its candidate line ("" when none)."""
+    _handover(tmp, ["memo"], ["change_to_filed"], owed=owed)
+    argv = [sys.executable, str(CANDIDATES), "--workspaces", str(tmp / "ws.json"), "--rows-dir", str(tmp / "rows")]
+    out = subprocess.run([*argv, "--now", NOW], capture_output=True, text=True, check=True).stdout  # noqa: S603 - this interpreter and temp paths
+    cols = [line.split("\t") for line in out.splitlines() if "\tas_asked\thandover" in line]
+    return {c[3]: (c[6] if len(c) > 6 else "") for c in cols}
 
 
 def test_an_open_hand_over_row_of_a_listed_reason_is_the_workspaces_oldest_first(tmp_path: Path) -> None:
@@ -127,3 +137,24 @@ def test_a_later_emails_row_in_the_same_thread_waits_behind_the_open_row(tmp_pat
 def test_a_row_whose_thread_is_not_resolved_yet_is_not_offered(tmp_path: Path) -> None:
     bare = {"id": ROW_C, "created_at": "2031-03-04T11:45:00.000Z", "taker": "workspace", "reason": "change_to_filed"}
     assert _handover(tmp_path, ["memo"], ["change_to_filed"], owed=[bare]) == []
+
+
+def test_a_hand_over_line_carries_its_matter_and_thread_as_hashes_never_the_number(tmp_path: Path) -> None:
+    """FALSIFIER: print no keys and the claim cannot tell two rows' matters apart, so every request queues
+    behind the one before (2026-12-15); print the number and a matter number reaches the tick's log."""
+    import hashlib
+
+    def h(tag: str, value: str) -> str:
+        return tag + hashlib.sha256(f"{tag}:{value}".encode()).hexdigest()[:16]
+
+    one = {"id": ROW_A, "created_at": "2031-03-04T11:00:00.000Z", "taker": "workspace", "reason": "change_to_filed",
+           "conversation_id": "CONV-Q", "matter_number": "INV-0042"}  # fmt: skip
+    two = {"id": ROW_B, "created_at": "2031-03-04T11:05:00.000Z", "taker": "workspace", "reason": "change_to_filed",
+           "conversation_id": "CONV-R", "matter_number": " INV-0042 "}  # fmt: skip
+    bare = {"id": ROW_C, "created_at": "2031-03-04T11:10:00.000Z", "taker": "workspace", "reason": "change_to_filed",
+            "conversation_id": "CONV-S", "matter_number": ""}  # fmt: skip
+    got = _handover_keys(tmp_path, [one, two, bare])
+    assert got[ROW_A] == f"{h('m', 'INV-0042')},{h('t', 'CONV-Q')}"
+    assert got[ROW_B].split(",")[0] == got[ROW_A].split(",")[0]  # the same matter, written with spaces round it
+    assert got[ROW_C] == h("t", "CONV-S")  # no matter named yet: its thread alone
+    assert all("INV" not in v for v in got.values())
