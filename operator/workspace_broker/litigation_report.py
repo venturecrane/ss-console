@@ -46,6 +46,12 @@ REASSIGN_COUNTS = (
     "tasks_swept",
     "tasks_not_moved",
     "cases_outside_scope",
+    "events_naming_from",
+    "events_to_move",
+    "events_moved",
+    "events_skipped",
+    "events_not_moved",
+    "events_outside_scope",
 )
 #: The discovery breakdown's named counts (``discovery12/run.py``): chunk
 #: results kept per pass, and cases the reading service declined. Missing
@@ -60,9 +66,11 @@ DISCOVERY12_COUNTS = (
     "d12_read",
 )
 ALL_COUNTS = tuple(dict.fromkeys((*DEADLINES_COUNTS, *REASSIGN_COUNTS, *DISCOVERY12_COUNTS)))
-#: A reassignment's writes: at most this many ride one audit row.
-MAX_WRITES = 2000
-_WRITE_PATH = re.compile(r"^/(matters|tasks)/[0-9a-fA-F-]{32,40}$")
+#: A reassignment's writes: at most this many ride one audit row. One person's
+#: upcoming calendar alone was 1,827 events on 2026-12-14, beside their cases
+#: and tasks, each write possibly sent up to three times.
+MAX_WRITES = 20000
+_WRITE_PATH = re.compile(r"^/(matters|tasks|events)/[0-9a-fA-F-]{32,40}$")
 
 
 class EnvelopeError(ValueError):
@@ -111,7 +119,9 @@ def writes(raw: Any) -> list[dict[str, Any]]:
     for w in raw:
         shaped = isinstance(w, dict) and set(w) <= {"method", "path", "status", "ok"}
         if not shaped or w.get("method") not in ("PATCH", "PUT") or not _WRITE_PATH.match(str(w.get("path") or "")):
-            raise ValueError("each write is {method: PATCH|PUT, path: /matters/<id>|/tasks/<id>, status, ok}")
+            raise ValueError(
+                "each write is {method: PATCH|PUT, path: /matters/<id>|/tasks/<id>|/events/<id>, status, ok}"
+            )
         status = w.get("status")
         ok = w.get("ok") is True
         out.append(
