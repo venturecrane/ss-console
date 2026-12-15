@@ -64,8 +64,11 @@ def test_a_job_email_opens_the_row_and_starts_no_lane_job(ledger, proofs, action
     (row,) = _rows(db)
     assert (row["kind"], row["taker"], row["reason"]) == (handover.KIND_JOB_REQUEST, "workspace", "request")
     assert row["request_ref"] == EMAIL and row["deadline_at"]
-    # The workspace reads the lane back with the row (its kind and cap there); a matter with no id is not kept.
-    assert json.loads(row["envelope_json"]) == {"lane": job_intake.LANES[action]}
+    # The workspace reads the lane back with the row (its kind and cap there), and the matter the turn named, a
+    # number alone included (the records tool names no id). Each lane's real envelope: test_job_intake_envelopes.py
+    # in the overlay's tests.
+    assert json.loads(row["envelope_json"]) == {"lane": job_intake.LANES[action],
+                                                "matter": {"id": "", "number": "9999-INV"}}  # fmt: skip
     assert pages == []
     # The same email again (a redelivery): still the workspace's, one row, still no lane job.
     assert _submit(calls, _broker(db), action, GATEWAY, _envelope())["handed_to_workspace"] is True
