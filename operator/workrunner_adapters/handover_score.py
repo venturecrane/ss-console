@@ -6,17 +6,19 @@ delivered original (docs/plans/job-runner/workspace-handoff.md, section 7). $0: 
 Run on the firm's ops workspace, where the kept cases are (ops-case-save's folder, ``~/cases``, read as it
 is). A case is any folder under the cases dir that holds a ``miss.json`` (ops-case-save's
 ``<lane>/<job>/``), a ``request.txt``, a ``final.docx`` or a ``wrong*.docx``; its own folders (``job/``,
-``examples/``) are not cases. Its ``miss.json`` gives the document kind (``kind``: the seat's document class,
-``discovery_response``, or a revision's, ``discovery_response.revise``), read as the pack's kind that does it
-by the seat job's own table (seat_job.KIND_OF). A case whose kind does not read as one of the pack's kinds
-(no ``miss.json``, or the lane's name in place of a class) is ``unreplayable: no_kind``, never checked
-against every example of every kind. A case with none of the documents below
+``examples/``) are not cases. Its ``miss.json`` gives the document class (``kind``: the seat's class,
+``discovery_response``, or a revision's, ``discovery_response.revise``). The shared check is given that class
+as the live hand-over gives it (flow.checks_for, the one function both run). A case whose class no pack kind
+does (seat_job.KIND_OF and the pack's kind folders: no ``miss.json``, or the lane's name in place of a class)
+is ``unreplayable: no_kind``, never checked with no class at all. A case with none of the documents below
 (ops-triage saves a miss with its codes alone, ``ops-triage`` ``save``) is counted ``no_documents``: never
 dropped, and the piece fails until its documents are kept beside it. Each case holds:
 
     miss.json          its document kind, as ops-case-save writes it
-    request.txt        the firm's request, as it came (or request/, as the live read lays it out)
-    prior.docx         the document the request asked to change, as delivered before it (or delivered/)
+    request.txt        the firm's request, as it came, with thread.txt and hold.txt (flow.REQUEST_FILES),
+                       beside it or in request/ as the live read lays them out
+    prior.docx         a revision's document, as delivered before it (or delivered/); a case that is not a
+                       revision gives the reader none, as the live hand-over gives none
     matter/, rules.txt the matter's files and the firm's rules, which the second read judges against
     base/, examples/   the firm's base and examples (examples/ also feeds the shared check's format part)
     final.docx         the document finally delivered (the original the check must ACCEPT)
@@ -32,8 +34,8 @@ pack's parts, the filing scrub first, as filing runs them). Each verdict is coun
 (``<role>_code_*``, ``<role>_reader_*``), and a candidate is refused when either blocks: code's verdict is
 never held back for want of a reader's. The second read is given exactly what the live one gets: every read
 of the hand-over's flow (flow.READS) the case keeps, laid out under the live name (flow.AS), and the
-candidate under flow.MADE. A case missing a read the brief judges against (flow.CHECK_JUDGES), or a
-revision's delivered document, is ``unreplayable: no_<read>`` for the reader, and a verdict saved for it is
+candidate under flow.MADE. A case missing a read the brief judges against (flow.CHECK_JUDGES), a file of
+the request read, or a revision's delivered document, is ``unreplayable: no_<read>`` for the reader, and a verdict saved for it is
 not counted: a reader never runs on a partial folder. A candidate with no
 saved verdict is ``unread``, a miss: with ``--read`` the second read is run for it first, on the workspace's
 subscription accounts (the walled agent, $0), and its verdict saved beside it. The read's folders are made
@@ -80,8 +82,8 @@ Reader = Callable[[Path, str], Any]
 WORK_ROOT = Path.home() / "workrunner" / "score"
 #: What makes a folder a case (ops-case-save's miss.json, or the scorer's own files).
 MARKERS = ("miss.json", "request.txt", "final.docx")
-#: The two reads a case keeps as one file, named as the live read lays that file out inside its folder.
-KEPT_FILE = {"request": "request.txt", "delivered": "prior.docx"}
+#: A revision's delivered document, as a case keeps it in place of a delivered/ folder.
+PRIOR = "prior.docx"
 
 
 def _saved(case: Path, stem: str) -> Any:
@@ -90,11 +92,6 @@ def _saved(case: Path, stem: str) -> Any:
         return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
     except (OSError, ValueError):
         return {}
-
-
-def _examples(case: Path) -> list[bytes]:
-    folder = case / "examples"
-    return [p.read_bytes() for p in sorted(folder.glob("*.docx"))] if folder.is_dir() else []
 
 
 def _label(case: Path, stem: str) -> str:
@@ -118,30 +115,53 @@ def is_revision(case: Path) -> bool:
     return kind.endswith(".revise") or kind.startswith("revise_")
 
 
+def library_class(case: Path) -> str:
+    """The seat's document class, as the live hand-over row names it (handover_job ``library_class``): the
+    miss.json kind without a revision's mark."""
+    return _named_kind(case).removesuffix(".revise").removeprefix("revise_")
+
+
 def kind_of(case: Path) -> str:
-    """The pack's kind for the case's document, from its miss.json (the seat's document class, a revision's
-    "<class>.revise" or "revise_<class>"), read by the seat job's own table, or "" when it names none the
-    pack holds (no miss.json, or the lane's own name in place of a class)."""
-    kind = _named_kind(case).removesuffix(".revise").removeprefix("revise_")
-    kind = KIND_OF.get(kind, kind)
-    return kind if kind and (PACK_KINDS / kind).is_dir() else ""
+    """The pack's kind that does the case's document class (the seat job's own table, seat_job.KIND_OF), or ""
+    when it names none the pack holds: no miss.json, the lane's own name in place of a class. Read only to
+    tell whether a case can be replayed; the check itself is given the class as live gives it."""
+    kind = KIND_OF.get(library_class(case), library_class(case))
+    held = {p.name for p in PACK_KINDS.iterdir() if p.is_dir()} if PACK_KINDS.is_dir() else set()
+    return kind if kind in held else ""
+
+
+def _request_files(case: Path) -> dict[str, Path]:
+    """The request read's files (flow.REQUEST_FILES) the case keeps: in its request/ folder, or beside it."""
+    folder = case / flow.AS["request"]
+    at = folder if folder.is_dir() else case
+    return {n: at / n for n in flow.REQUEST_FILES if (at / n).is_file()}
 
 
 def _kept(case: Path, source: str) -> Path | None:
-    """Where the case keeps one of the live read's inputs: under the live name (flow.AS), or, for the two a
-    case keeps as a single file (``request.txt``, ``prior.docx``), that file."""
+    """Where the case keeps one of the live read's inputs, under the live name (flow.AS). The request is kept
+    as its files (``_request_files``); a revision's delivered document may be kept as ``prior.docx``, and a
+    case that is not a revision has none: the live hand-over lays out delivered/ only for a revision."""
+    if source == "request":
+        files = _request_files(case)
+        return files[flow.REQUEST_FILES[0]].parent if flow.REQUEST_FILES[0] in files else None
+    if source == "delivered" and not is_revision(case):
+        return None
     at = case / flow.AS[source]
     if at.exists():
         return at
-    single = case / KEPT_FILE[source] if source in KEPT_FILE else None
-    return single if single is not None and single.is_file() else None
+    prior = case / PRIOR
+    return prior if source == "delivered" and prior.is_file() else None
 
 
 def read_gaps(case: Path) -> list[str]:
     """Why the second read cannot be replayed on the case as the live one runs: each read the brief judges
-    against that the case does not keep, and a revision's delivered document."""
+    against that the case does not keep, each file of the request read, and a revision's delivered document."""
     need = [*flow.CHECK_JUDGES, *(["delivered"] if is_revision(case) else [])]
-    return [f"no_{s}" for s in need if _kept(case, s) is None]
+    gaps = [f"no_{s}" for s in need if _kept(case, s) is None]
+    if "no_request" not in gaps:
+        have = _request_files(case)
+        gaps += [f"no_request_{Path(n).stem}" for n in flow.REQUEST_FILES if n not in have]
+    return gaps
 
 
 def _is_case(folder: Path) -> bool:
@@ -160,7 +180,7 @@ def cases_in(root: Path) -> Iterator[Path]:
 
 def code_verdict(case: Path, candidate: Path, pack: str) -> str:
     """The one shared check's verdict, as filing runs it for the case's kind: ``refused`` or ``accepted``."""
-    checks = checks_mod.pack_checks(pack, _examples(case), kind=kind_of(case))
+    checks = flow.checks_for(pack, _kept(case, "examples"), library_class(case))
     doc = filing_check.Document(name=candidate.name, data=candidate.read_bytes(), matter="case")
     blocked = filing_check.check([doc], matter="case", handed_files=None, checks=checks)
     return "refused" if blocked else "accepted"
@@ -267,8 +287,7 @@ def _has_text(path: Path) -> bool:
 def _unreadable(case: Path, stem: str) -> str:
     """The input the second read could not read, or "" when every one reads. Checked by code before any
     agent runs, so a missing input is ``cannot_read``, never judged ``left_undone``."""
-    request = _kept(case, "request")
-    request = request / "request.txt" if request is not None and request.is_dir() else request
+    request = _request_files(case).get(flow.REQUEST_FILES[0])
     try:
         if request is None or not request.read_text(encoding="utf-8").strip():
             return "request.txt"
@@ -290,9 +309,13 @@ def lay_out(case: Path, stem: str, inputs: Path) -> None:
         if kept is None:
             continue
         to = inputs / flow.AS[source]
-        if kept.is_dir():
+        if source == "request":  # its files only: a case may keep them beside its own
+            to.mkdir(parents=True)
+            for name, path in _request_files(case).items():
+                shutil.copy(path, to / name)
+        elif kept.is_dir():
             shutil.copytree(kept, to)
-        elif source in KEPT_FILE and kept == case / KEPT_FILE[source]:
+        elif source == "delivered":  # a revision's prior.docx, laid out in its folder
             to.mkdir(parents=True)
             shutil.copy(kept, to / kept.name)
         else:

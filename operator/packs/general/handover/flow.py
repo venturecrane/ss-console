@@ -78,6 +78,8 @@ MADE = "made"
 #: The reads CHECK_BRIEF judges the work against: a second read given less cannot find a fact not in the
 #: file or a firm rule broken, so a replay of it (workrunner_adapters/handover_score.py) is not run without them.
 CHECK_JUDGES = ("request", "matter_files", "rules")
+#: What the request read holds (workrunner_adapters/handover_job.py writes them): the email, its thread, the hold.
+REQUEST_FILES = ("request.txt", "thread.txt", "hold.txt")
 
 
 def _reads(ctx: Ctx) -> list[dict[str, Any]]:
@@ -115,15 +117,18 @@ def _delivered(ctx: Ctx) -> dict[str, bytes]:
     return {p.name: p.read_bytes() for p in sorted(folder.iterdir()) if p.is_file()}
 
 
-def _examples(ctx: Ctx) -> list[bytes]:
+def examples_in(folder: Path | None) -> list[bytes]:
     """The firm's examples as every reader takes them (format_check.references: each marked the attorney's own or
     not), so a tie in them is settled here as the drafting job settles it (format_tie.py)."""
     from packs.law_ca.documents import format_check
 
-    folder = _path(ctx, "examples")
     if folder is None or not folder.is_dir():
         return []
     return format_check.references(folder)
+
+
+def _examples(ctx: Ctx) -> list[bytes]:
+    return examples_in(_path(ctx, "examples"))
 
 
 def _request(ctx: Ctx) -> str:
@@ -181,10 +186,17 @@ def _made(ctx: Ctx, result: Result, reply: dict[str, Any]) -> list[dict[str, Any
     return [{**dict(ctx.keep(name, data)), "revises": name} for name, data in written.items()]
 
 
+def checks_for(pack: str, examples: Path | None, library_class: str) -> filing_check.Checks:
+    """The shared check's parts for a hand-over: its pack, the firm's examples folder, and the seat's document
+    class as the hand-over row names it (handover_job ``library_class``), passed as it is. The one definition
+    the live flow and its $0 replay (workrunner_adapters/handover_score.py) both run."""
+    return checks_mod.pack_checks(pack, examples_in(examples), kind=library_class)
+
+
 def _pack_checks(ctx: Ctx) -> filing_check.Checks:
     """The shared check's parts for this hand-over: its pack, the firm's examples, its document class."""
     kind = str(ctx.inputs().get("library_class") or "")
-    return checks_mod.pack_checks(str(ctx.inputs()["pack"]), _examples(ctx), kind=kind)
+    return checks_for(str(ctx.inputs()["pack"]), _path(ctx, "examples"), kind)
 
 
 def _format_of(fmt: filing_check.FormatCheck, name: str, examples: Any) -> Any:
@@ -323,4 +335,4 @@ def file(ctx: Ctx) -> Outcome:
 
 STEPS = {"gather": gather, "work": work, "check": check, "code_check": code_check, "file": file}
 
-__all__ = ["AS", "CHECK_BRIEF", "CHECK_JUDGES", "MADE", "READS", "STEPS", "WORK_BRIEF"]
+__all__ = ["AS", "CHECK_BRIEF", "CHECK_JUDGES", "MADE", "READS", "REQUEST_FILES", "STEPS", "WORK_BRIEF", "checks_for"]

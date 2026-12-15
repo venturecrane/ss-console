@@ -17,6 +17,7 @@ import pytest
 from packs.general.handover import checks as checks_mod
 from packs.general.handover import flow
 from packs.law_ca.tests import revise_support as docs
+from records_contract import filing_check
 from records_contract.filing_check import Checks
 from workrunner_adapters import handover_score
 
@@ -30,6 +31,8 @@ def _case(root: Path, name: str, *, wrong_check: dict | None = LEFT, final_check
     case.mkdir(parents=True)
     (case / "miss.json").write_text(json.dumps({"lane": "drafting", "job": name, "kind": "discovery_response.revise"}))
     (case / "request.txt").write_text("Please change the answer to number 5 to Yes.")
+    (case / "thread.txt").write_text("From: an invented colleague\n\nThe earlier message.")
+    (case / "hold.txt").write_text("reason: invented\nstop: invented_code\nkind: drafting\n")
     (case / "matter").mkdir()
     (case / "matter" / "intake-notes.txt").write_text("Invented: the client was seen on an invented day.")
     (case / "rules.txt").write_text("Invented rule: every answer is verified.")
@@ -367,15 +370,18 @@ def _kept_by_case_save(root: Path, job: str, kind: str, final: Path) -> Path:
 
 
 @pytest.mark.parametrize(
-    ("kind", "pack_kind"),
-    [("discovery_response.revise", "discovery_responses"), ("memo", "legal_memo"),
-     ("revise_discovery_set", "discovery_set"), ("mediation_brief.revise", "mediation_brief")],
+    ("kind", "pack_kind", "klass"),
+    [("discovery_response.revise", "discovery_responses", "discovery_response"),
+     ("memo", "legal_memo", "memo"), ("revise_discovery_set", "discovery_set", "discovery_set"),
+     ("mediation_brief.revise", "mediation_brief", "mediation_brief")],
 )  # fmt: skip
-def test_a_case_kept_by_ops_case_save_is_checked_as_the_pack_kind_its_class_names(
-    tmp_path, monkeypatch, kind, pack_kind
+def test_a_case_kept_by_ops_case_save_is_checked_with_its_class_as_the_live_hand_over_passes_it(
+    tmp_path, monkeypatch, kind, pack_kind, klass
 ) -> None:
-    """FALSIFIER: read miss.json's kind as it is (the seat's class, ``discovery_response``) and the pack holds
-    no such kind, so every final is compared with examples of every kind."""
+    """FALSIFIER: map the seat's class to the pack's kind before the shared check, and the replay is held to a
+    rule the live check is not (``discovery_responses`` is held to strict.py's rule, the class the live
+    hand-over passes, ``discovery_response``, is not), so a wrong result live would file counts as caught.
+    The pack kind is read only to tell the case can be replayed."""
     kinds: list[str] = []
 
     def parts(pack, ex, *, kind=""):
@@ -389,10 +395,14 @@ def test_a_case_kept_by_ops_case_save_is_checked_as_the_pack_kind_its_class_name
     _copy_into(_case(tmp_path / "src", "J1"), kept)
     assert handover_score.kind_of(kept) == pack_kind
     handover_score.score(tmp_path / "cases", "law_ca")
-    assert set(kinds) == {pack_kind}
+    assert set(kinds) == {klass}
 
 
-@pytest.mark.parametrize("miss", [None, {"kind": "drafting"}, {"kind": ""}, {"kind": "no_such_class"}])
+@pytest.mark.parametrize(
+    "miss",
+    [None, {"kind": "drafting"}, {"kind": ""}, {"kind": "no_such_class"}, {"kind": "."}, {"kind": ".."},
+     {"kind": "./discovery_set"}],
+)  # fmt: skip
 def test_a_case_whose_kind_does_not_read_is_unreplayable_never_checked_with_no_kind(
     tmp_path, monkeypatch, miss
 ) -> None:
@@ -417,6 +427,94 @@ def test_a_case_whose_kind_does_not_read_is_unreplayable_never_checked_with_no_k
     assert counts["originals_unreplayable"] == 1 and counts["wrong_unreplayable"] == 1
     assert counts["originals_code_unreplayable"] == 1 and counts["originals_refused"] == 0
     assert not handover_score.passed(counts)
+    worker = _Worker()
+    assert handover_score.run_read(case, "final", work_root=tmp_path / "w", worker=worker) is None
+    assert worker.tasks == []
+
+
+# -- the replay's code check is the live one: the same function, given what live gives it -------------------
+
+
+class _LiveCtx:
+    """The Doorway as flow._pack_checks asks it, for a hand-over row that names ``klass``."""
+
+    def __init__(self, examples: Path, klass: str) -> None:
+        self.examples, self.klass = examples, klass
+
+    def inputs(self) -> dict:
+        return {"matter": "M-invented", "pack": "law_ca", "library_class": self.klass}
+
+    def read(self, target: str, query: dict) -> dict:
+        if target != "examples":
+            raise LookupError(target)
+        return {"path": str(self.examples)}
+
+
+def test_the_replay_passes_the_shared_check_exactly_what_the_live_hand_over_passes(tmp_path, monkeypatch) -> None:
+    """FALSIFIER: build the replay's check parts its own way (its own reading of examples, a mapped kind) and
+    it judges by a different check than the one that files."""
+    calls: list[tuple] = []
+
+    def parts(pack, ex, *, kind=""):
+        calls.append((pack, [bytes(e) for e in ex], [getattr(e, "own", None) for e in ex], kind))
+        return Checks(format=lambda n, d, e: [], marks=lambda d: [])
+
+    monkeypatch.setattr(checks_mod, "pack_checks", parts)
+    case = _full(_case(tmp_path / "cases", "c1"))
+    (case / "examples" / "notes.txt").write_text("not a Word file")
+    handover_score.code_verdict(case, case / "final.docx", "law_ca")
+    flow._pack_checks(_LiveCtx(case / "examples", "discovery_response"))
+    replay, live = calls
+    assert replay == live
+
+
+def test_a_wrong_result_live_would_file_is_not_counted_caught_by_a_stricter_replay(tmp_path) -> None:
+    """An invented discovery response with one italic heading run: the live check, given the class
+    ``discovery_response``, files it, and the replay's code verdict says the same (the real pack check)."""
+    italic = docs.docx(
+        docs.para(docs.run("RESPONSE TO INTERROGATORY NO. 1:", "<w:rPr><w:i/></w:rPr>")) + docs.para(docs.run("Yes."))
+    )
+    case = _full(_case(tmp_path / "cases", "c1"))
+    (case / "wrong-1.docx").write_bytes(italic)
+    live = filing_check.check(
+        [filing_check.Document(name="wrong-1.docx", data=italic, matter="case")],
+        matter="case", handed_files=None, checks=flow._pack_checks(_LiveCtx(case / "examples", "discovery_response")),
+    )  # fmt: skip
+    mapped = filing_check.check(
+        [filing_check.Document(name="wrong-1.docx", data=italic, matter="case")],
+        matter="case", handed_files=None, checks=flow.checks_for("law_ca", case / "examples", "discovery_responses"),
+    )  # fmt: skip
+    assert "check_failed" not in {f.get("code") for f in [*live, *mapped]}  # the real check ran, both times
+    assert mapped  # the pack kind's strict rule refuses it: a replay that mapped the class would count it caught
+    expected = "refused" if live else "accepted"
+    assert handover_score.code_verdict(case, case / "wrong-1.docx", "law_ca") == expected
+
+
+def test_a_prior_document_on_a_case_that_is_not_a_revision_is_never_laid_out_as_delivered(tmp_path) -> None:
+    """FALSIFIER: lay out prior.docx for every case and the reader of a new document is shown a delivered
+    document the live hand-over never gives it."""
+    case = _case(tmp_path / "cases", "c1", final_check=None)
+    (case / "miss.json").write_text(json.dumps({"kind": "memo"}))
+    worker = _Worker()
+    handover_score.run_read(case, "final", work_root=tmp_path / "w", worker=worker)
+    assert worker.tasks and not any(name.startswith("delivered/") for name in worker.seen)
+    assert handover_score.read_gaps(case) == []
+
+
+def test_the_request_read_holds_its_thread_and_hold_as_live(tmp_path) -> None:
+    case = _case(tmp_path / "cases", "c1", final_check=None)
+    worker = _Worker()
+    handover_score.run_read(case, "final", work_root=tmp_path / "w", worker=worker)
+    assert {n for n in worker.seen if n.startswith("request/")} == {f"request/{n}" for n in flow.REQUEST_FILES}
+
+
+@pytest.mark.parametrize("gone", ["thread.txt", "hold.txt"])
+def test_a_case_missing_a_file_of_the_request_read_is_unreplayable(tmp_path, merged, gone) -> None:
+    case = _case(tmp_path / "cases", "c1")
+    (case / gone).unlink()
+    notes: list[str] = []
+    handover_score.score(tmp_path / "cases", "law_ca", notes=notes)
+    assert notes == [f"HANDOVER_CASE c1 unreplayable:no_request_{Path(gone).stem}"]
     worker = _Worker()
     assert handover_score.run_read(case, "final", work_root=tmp_path / "w", worker=worker) is None
     assert worker.tasks == []
