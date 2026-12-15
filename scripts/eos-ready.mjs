@@ -3,11 +3,10 @@
  * /eos check J: what this session shipped to a client surface, and whether it
  * is READY.
  *
- * Why this exists (wave 2, 2026-11-09). The merge gate's touch rule
- * (scripts/runtime-ac-proof.mjs, checkTouchRule) REPORTS a client-surface PR
- * that carries no `(runtime)` row and never blocks on it: blocking at merge
- * time bought boilerplate deferrals in the replay. Enforcement of that half
- * moves to session close, where the question is whole: of the PRs this session
+ * Why this exists (wave 2, 2026-11-09). The merge gate passes a client-surface
+ * PR that carries no `(runtime)` row: blocking at merge time bought boilerplate
+ * deferrals in the replay, and a warning there moved nothing in a month
+ * (removed 2026-12-15). That half is enforced at session close, where the question is whole: of the PRs this session
  * merged, which reach a client, and is each one READY? The document-library
  * session merged a client-lane build with no runtime row and closed green; the
  * next session could not tell the feature had never been switched on.

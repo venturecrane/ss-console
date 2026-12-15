@@ -187,7 +187,7 @@ Do it for every row the letter hands over, not just the first. A consolidated as
 
 **J. What this session shipped to a client surface, and whether it is READY. (SMD, added 2026-11-09, wave 2.)**
 
-The merge gate's touch rule only REPORTS a client-surface PR that carries no `(runtime)` row (`scripts/runtime-ac-proof.mjs`, `checkTouchRule`); it does not block, because at merge time a block bought boilerplate deferrals. This check is where that half is enforced: at close, with the whole session in view.
+The merge gate lets a client-surface PR with no `(runtime)` row through, because at merge time a block bought boilerplate deferrals and a warning moved nothing. This check is where that half is enforced: at close, with the whole session in view.
 
 **Detection.** Run it with this session's id, the `session_...` part of the `Claude-Session:` trailer this session puts on its commits:
 
