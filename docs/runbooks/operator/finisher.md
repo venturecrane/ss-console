@@ -390,10 +390,30 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   (three hours from opening) ends the row and pages if it never finishes.
 
 Piece 0, the $0 test that can kill it, runs on the workspace over the kept cases:
-`cd ~/dev/ss-console/operator && PYTHONPATH=.:runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.handover_score ~/cases --read`.
-It reads `~/cases` as ops-case-save keeps it (`<lane>/<job>/miss.json`, the document kind from `miss.json`);
+`cd ~/dev/ss-console/operator && PYTHONPATH=.:runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.handover_score ~/cases`.
+The second reader's verdict on each candidate is done by hand on the subscription (a hand-work session) and
+saved beside it as `check-<name>.json`. `--read` runs that read on the walled agent, which on the firm's
+workspace bills the firm's own key, so there it is refused (`workrunner_adapters/paid_guard.py`).
+It reads `~/cases` as ops-case-save keeps it (`<lane>/<job>/miss.json`, the document kind from `miss.json`,
+the seat's class read as the pack's kind by `seat_job.KIND_OF`);
 each case scores from `request.txt`, `prior.docx`, `final.docx`, `wrong*.docx` and `label-<wrong>.json`
-(read first) kept beside its `miss.json`. A case kept with its codes alone is counted `no_documents`. The
+(read first) kept beside its `miss.json`, with the matter's files in `matter/`, the firm's rules in
+`rules.txt` and its base and examples in `base/` and `examples/`: the second read is given exactly what the
+live one gets (the hand-over flow's `READS` under its `AS` names). A case keeps its document class in
+one place, whatever made it: `miss.json`'s `kind` (`workrunner_adapters/case_class.py`). A failed job's
+case gets it from ops-case-save `save` as ops-triage calls it; a case laid by hand is made with
+`ops-case-save lay <lane> <case> --class <class>` (the class is required), and a folder already laid is
+stamped with `ops-case-save class <lane> <case> <class>`. Both refuse a class no pack kind does (the seat
+job's own table, `seat_job.KIND_OF`, and the pack's kind folders; a revision is `<class>.revise`). A case
+whose kind does not read (no `miss.json`, or the lane's name in place of a class) is
+`unreplayable:no_kind`: stamp it with its class, then run `handover_score ~/cases` with no `--read`
+(on the firm's workspace `--read` is a paid run on the firm's key) for the code verdicts and which cases
+are now replayable. The reader's verdict on the workspace is done by hand, on the subscription, and saved
+beside the case as `check-<name>.json`. One without its matter
+files or rules, or a revision without its delivered document, is `unreplayable` for the reader, and a
+`HANDOVER_CASE <lane>/<job> unreplayable:<reasons>` line names each. Code's verdict and the reader's are
+counted apart, and a wrong result is caught when either refuses it. A case kept with its codes alone is
+counted `no_documents`. The
 second read runs in folders under `~/workrunner/score` (`--work-dir`), the only root the walled wrapper
 takes. A read that could not read an input is counted `cannot_read`, never a refusal. It must print
 `HANDOVER_SCORE PASS`. The shared check is filing's own (the scrub, the marks and the law pack's format
@@ -431,7 +451,8 @@ restart, never by a release.
   `workrunner_adapters/stub_worker.py`): no paid call of any kind, each agent session, model call and batch
   round answered from the job's saved answers in `~/workrunner/<job_id>` (or `--answers-from <job home>`),
   else with an empty reply the step's own checks judge. `--worker subscription` and `--worker walled` are
-  refused on a workspace whose agent runs on the firm's metered key.
+  refused wherever a model run bills the firm's own key, as on every client workspace
+  (`workrunner_adapters/paid_guard.py`); the $0 ways are the stub worker or hand work on the subscription.
 - **Filing a dry run for real** (`--finish-from <dry out>`) is only for a job that was waiting when its dry run
   read it. Every dry manifest records `waiting_at_dry`, which is false when the envelope came from a job dir's
   copy (a job the seat already claimed), and finish-from refuses such a manifest (`finish_not_waiting_at_dry`)

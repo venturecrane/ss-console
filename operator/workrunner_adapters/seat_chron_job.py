@@ -84,6 +84,11 @@ from workrunner_adapters.sitting import as_marker
 from workrunner_adapters.sitting import end_code as end_code
 from workrunner_adapters.sitting_end import read_ending
 
+#: The paid route (the real chronology job a firm's request starts):
+#: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
+#: (paid_guard.py, tests/test_paid_guard.py).
+PAID_ROUTE = True
+
 KIND = "medical_chronology"
 #: The library ledger's kind for a chronology's base and examples, and the rules' reach.
 LIBRARY_KIND = "medical_chronology"

@@ -366,15 +366,6 @@ def stub_paths(answers: Answers) -> Iterator[None]:
             setattr(module, attr, old)
 
 
-def wall_answers_metered(agent: tuple[str, ...] | None = None) -> bool:
-    """Whether this workspace's walled wrapper runs the agent on a metered key (accounts ``probe_wall``): on a
-    client workspace every agent run, walled or not, is on the firm's key (#4548)."""
-    from workrunner_adapters.accounts import METERED, WallAccounts
-    from workrunner_adapters.worker_cli import WALLED_AGENT
-
-    return WallAccounts.probe_wall(agent or WALLED_AGENT)[0] == METERED
-
-
 __all__ = [
     "Answers",
     "FallbackRefused",
@@ -383,5 +374,4 @@ __all__ = [
     "StubModel",
     "StubWorker",
     "stub_paths",
-    "wall_answers_metered",
 ]

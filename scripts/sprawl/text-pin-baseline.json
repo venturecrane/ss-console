@@ -62,6 +62,7 @@
   "operator/templates/tests/test_selftest.py": 1,
   "operator/tests/test_marketing_skill_examples.py": 6,
   "operator/tests/test_skill_helpers_sync.py": 2,
+  "operator/workrunner_adapters/tests/test_paid_guard.py": 2,
   "operator/workspace_broker/tests/test_delivery_proof.py": 1,
   "operator/workspace_broker/tests/test_held_wording_parity.py": 9,
   "src/lib/db/engagement-contacts.test.ts": 2,

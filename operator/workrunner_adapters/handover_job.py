@@ -39,6 +39,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from packs.general.handover import flow
 from workrunner.core import intake, store
 from workrunner.core.registry import Registry
 from workrunner.core.runner import Runner
@@ -53,6 +54,11 @@ from workrunner_adapters.seat_doorway import SeatDoorway
 from workrunner_adapters.seat_home import write_whole
 from workrunner_adapters.seat_job import _drive, ending
 from workrunner_adapters.seat_revise import lay_out_delivered
+
+#: The paid route (the real hand-over a firm's request starts):
+#: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
+#: (paid_guard.py, tests/test_paid_guard.py).
+PAID_ROUTE = True
 
 GENERAL_KINDS = Path(__file__).resolve().parents[1] / "packs" / "general" / "kinds"
 KIND = "as_asked"
@@ -112,10 +118,11 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
     for key in ("request", "matter_files", "firm_base", "examples"):
         folders[key].mkdir(parents=True, exist_ok=True)
     request, thread = read_request(seat, row)
-    write_whole(folders["request"] / "request.txt", request + "\n")
-    write_whole(folders["request"] / "thread.txt", thread + "\n")
+    asked, threaded, held = flow.REQUEST_FILES
+    write_whole(folders["request"] / asked, request + "\n")
+    write_whole(folders["request"] / threaded, thread + "\n")
     hold = f"reason: {row.get('reason')}\nstop: {row.get('refusal_code')}\nkind: {row.get('kind')}\n"
-    write_whole(folders["request"] / "hold.txt", hold)
+    write_whole(folders["request"] / held, hold)
     pulled = seat("pull_matter", {"matter_id": row["matter_id"], "dest": str(folders["matter_files"])})
     klass = str(row.get("document_class") or "")
     library = {"ok": True}

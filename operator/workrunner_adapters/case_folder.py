@@ -23,6 +23,10 @@ The Doorway is the seat driver's in shape (chron_doorway.py): ``library``,
 ``rules``; filing copies each document into ``<out>/filed/`` and reads it back.
 Nothing reaches a seat, a matter or a mailbox.
 
+ITS AGENT RUN IS A MODEL RUN: on a client workspace the default agent runs on the firm's own metered key
+(the claude shim), and a command given may bill anything, so there the rehearsal is refused before its agent
+runs (paid_guard.py); it is $0 only on a Machine with no client key.
+
 The score (``<out>/score.json``, also printed): counts and codes only, never
 record text:
 
@@ -58,6 +62,7 @@ from workrunner.standins.kit import standin_ports
 from workrunner_adapters import chron_pages, chron_records
 from workrunner_adapters.rehearse_job import PACK_KINDS, FolderDoorway, library_counts
 from workrunner_adapters.worker_cli import CliWorker
+from workrunner_adapters.paid_guard import refuse_on_client_key
 
 KIND = "medical_chronology"
 
@@ -262,7 +267,10 @@ def run_case(args: argparse.Namespace, tools: Any = None, worker: Worker | None 
     ports.doorway = CaseDoorway(
         matter=client["matter"], folders=folders, filed=out / "filed", state_dir=state, tools=tools
     )
-    ports.worker = worker or CliWorker(args.worker_cmd)
+    if worker is None:  # the real agent: a model run, refused where it bills the firm's key
+        refuse_on_client_key("rehearse_job --kind medical_chronology --case")
+        worker = CliWorker(args.worker_cmd)
+    ports.worker = worker
     st = store.Store(state / "state.db")
     registry = Registry([PACK_KINDS])
     if registry.get(KIND) is None:
