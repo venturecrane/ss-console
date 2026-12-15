@@ -16,6 +16,8 @@ related-issue: https://github.com/venturecrane/ss-console/issues/1133 (migration
 
 **Amended 2026-10-22 by [ADR 0095](./0095-one-repository-for-the-seat-runtime.md):** the overlay is built from `operator/hermes-smd-overlay/` in this repo, so a release is one repo at one sha; see [the amendment](#amendment-2026-10-22-one-repo-one-sha).
 
+**Superseded in part:** the 2026-10-19 amendment's "CI holds no Fly token" clause by [ADR 0096](./0096-release-controller-and-fleet-credentials.md), and its ring order (item 3) by [ADR 0107](./0107-seat-purpose-and-the-twin-gate.md).
+
 **Source:** A first-principles audit on 2026-05-28 of two coupled questions: (1) why `venturecrane/hermes-agent` exists, and (2) whether we have a real strategy for keeping current with Hermes given upstream's weekly release train. The audit found the fork to be a retrofitted relic of the pre-2026-05-24 "code-in-fork" posture, with a supply-chain-mirror justification that does not survive scrutiny, and found the update strategy to be a quarterly-clock posture bolted onto a weekly-shipping dependency. This ADR replaces the fork posture of ADR 0015 and adds the update-cadence strategy ADR 0015 never contained.
 
 ---
