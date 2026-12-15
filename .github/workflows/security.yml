@@ -258,8 +258,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       # Pinned container tag. Dependabot watches returntocorp/semgrep in
-      # .github/dependabot.yml so pin bumps land as PRs (auto-merged by
-      # .github/workflows/dependabot-auto-merge.yml when safe).
+      # .github/dependabot.yml so pin bumps land as PRs.
       image: returntocorp/semgrep:1.157.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
