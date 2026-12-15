@@ -4,7 +4,7 @@ section: running
 order: 5
 owner: captain
 review_every: 30
-last_reviewed: "2026-10-21"
+last_reviewed: "2026-12-15"
 summary: Every position at SMD, human and AI, with what it owns, what it may do alone, what it must escalate and how to stop it; then every point where a person must approve.
 sources:
   - label: Agent operating doctrine
@@ -44,7 +44,7 @@ SMD runs on a small number of people and a larger number of AI agents, and each 
 |---|---|---|
 | A new price, discount, credit, refund or payment term | The Captain | Before anything is sent |
 | An invoice or billing email at an already-set price | You | Send or present in the console ([Money](/admin/playbook/money)) |
-| Words SMD has the Operator send for us (a staged send or an SMD note) | The Captain approves the exact words, recipient and files | [Staged send runbook](https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/staged-send.md) |
+| Words SMD has the Operator send for us (a staged send or an SMD note) | The Captain approves the exact words, recipient and files. A plain, sourced note to an attorney about their own request needs no ask | [Staged send runbook](https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/staged-send.md) |
 | An email sent in a client staff member's name | That staff member, by replying to the draft | An administrator may cancel such a draft, never send it as someone else (ADR 0089) |
 | An outside email on a routine set to `confirm` | A person at the client, saying yes in the same conversation | ADR 0071 |
 | An outside email on a routine set to draft-for-review | A person at the client, who sends it themselves | ADR 0071 |

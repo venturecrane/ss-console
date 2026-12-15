@@ -41,6 +41,10 @@ exact words on the seat, and the broker sends them itself, verbatim, once
    for nothing. Today's and yesterday's dates are exempt.
 4. **The Captain approves the exact printed text** (the dry run's output below),
    and names who approved it for `--approved-by`.
+   One kind needs no ask (Captain, 2026-12-14): a plain, sourced statement to the
+   attorney about their own request, such as why a point was left out of a filed
+   document. It asks nothing, and it goes the same turn the document is filed.
+   Anything about the engagement itself still needs his approval.
 
 ## Run it, from the firm's ops workspace
 

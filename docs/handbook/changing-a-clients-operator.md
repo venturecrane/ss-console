@@ -4,7 +4,7 @@ section: running
 order: 6
 owner: captain
 review_every: 30
-last_reviewed: "2026-10-21"
+last_reviewed: "2026-12-15"
 summary: How a client asks for a change, who approves it, how it is made, how you confirm it landed, and how to pause or stop a seat.
 sources:
   - label: Portal change requests
@@ -80,7 +80,7 @@ A firm's own working settings (the spend caps and models for its chronology, dem
 
 - **To change one**, ask an agent to edit the file there and open a pull request in that repository. Merging it is the act: within a few minutes of the merge, the repository's "Publish firm inputs" workflow checks the new settings against the exact version of the Operator that firm's seat is running, and only then puts them where the seat reads them. Nobody runs a rebuild and no laptop is involved.
 - **The seat picks the change up within about a minute** of the publish, without a restart, once the seat's live applier is running on it. A seat without it picks the change up at its next restart, and nothing else changes for that seat in the meantime.
-- **To see that it landed**, ask the agent for `fleet status`: each seat's `firm_inputs` field names the version it holds. The workflow's own run also says, for each changed firm and area, `published` (with a short version tag), `refused`, or `unreachable`.
+- **To see that it landed**, ask the agent for `fleet status`: each seat's `firm_inputs` field names the version it holds. The workflow's own run also says, for each changed firm and area, `published` (with a short version tag), `refused`, `unreachable`, or `could-not-validate` (the check itself could not run, so nothing was published and the seat keeps the settings it had).
 - **A refusal** means the new settings do not pass the checks for the version of the Operator the seat runs, so nothing was published and the seat keeps the settings it had. The run shows the check's first line. The usual causes are a typo or a missing required value (fix the file and merge again), or a setting the seat's version does not understand yet (the seat needs a release first). One firm's refusal never holds up another firm.
 - A first-time setup still happens when a seat is first built, from the same files the same way.
 
