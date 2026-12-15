@@ -110,17 +110,16 @@ def test_only_the_four_email_submits_are_passed_on() -> None:
         assert getattr(verbs.TABLE[name].handler, "__wrapped__", None) is None
 
 
-def test_the_firm_seat_ships_with_the_switch_off() -> None:
-    """The seat's switch reaches it live by Deploy at merge, but the workspace's scripts (the monitor, its task
-    names) only at ``ops-workspace update``: the code ships dark and a one-line follow-up turns ``request`` on
-    once the workspace runs the new image, so no request is held with nothing done in between."""
+def test_the_firm_seat_has_the_switch_on() -> None:
+    """Turned on once the firm's workspace runs the image with bin/ops-monitor (the seat's switch reaches it by
+    Deploy at merge, the workspace's scripts only at ``ops-workspace update``)."""
     from pathlib import Path
 
     import yaml
 
     seat = Path(__file__).resolve().parents[2] / "customers" / "ashton-price" / "lane-proofs.yaml"
     assert handover.REQUEST in handover.REASONS
-    assert handover.REQUEST not in yaml.safe_load(seat.read_text())[handover.SWITCH_KEY]
+    assert handover.REQUEST in yaml.safe_load(seat.read_text())[handover.SWITCH_KEY]
 
 
 def test_the_row_keeps_the_matter_the_turn_named_and_the_request_words(ledger, proofs) -> None:
