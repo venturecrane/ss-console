@@ -39,6 +39,10 @@ def set_marker():
         # next safe point, if the seat's own fingerprint for the lane is equal
         # (fleet drain.py). A seat before this ignores the key and keeps working.
         body["drain"] = {str(k): str(v) for k, v in drain.items()}
+    if ARGS.get("workspace") is True:
+        # The client workspace's new seat calls are refused while this stands (jobs/seat_bound.py GUARD);
+        # the seat's lanes ignore the key.
+        body["workspace"] = True
     tmp = RUN + "/.quiesce.tmp"
     with open(tmp, "w") as fh:
         json.dump(body, fh)

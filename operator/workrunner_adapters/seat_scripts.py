@@ -69,15 +69,43 @@ print("@@SEAT@@" + json.dumps({"ok": True, "base": [blob(e) for e in base], "exa
 )
 
 FILE_SCRIPT = """
-import json, os, sys
+import hashlib, json, os, sys
 from smokeball_connector.client import build_client_from_env
 mid, folder_id, folder_name, path, name = sys.argv[1:6]
 data = open(path, "rb").read()
 os.remove(path)  # first: whatever fails below, the draft's bytes do not stay in /tmp
 c = build_client_from_env()
+def items(r):
+    if isinstance(r, dict):
+        for k in ("value", "items", "data", "results"):
+            if isinstance(r.get(k), list):
+                return r[k]
+        return []
+    return r if isinstance(r, list) else []
+def already(sha):
+    # The same name with the same bytes already in this folder is this filing, done (a repeat after a lost
+    # answer): never a second copy. Any failure to tell is no answer, and the file is added as before.
+    try:
+        off = 0
+        while True:
+            batch = items(c.get("/matters/" + mid + "/documents/files", Limit=500, Offset=off))
+            for f in batch:
+                same = str(f.get("name") or "") + str(f.get("fileExtension") or "") == name
+                here = str((f.get("folder") or {}).get("id") or f.get("folderId") or "") == folder_id
+                if same and here and f.get("isDeleted") is not True:
+                    if hashlib.sha256(c.download_file(mid, str(f.get("id")))[1]).hexdigest() == sha:
+                        return True
+            if len(batch) < 500:
+                return False
+            off += 500
+    except Exception:
+        return False
 if not folder_id:
     made = c.create_folder(mid, folder_name) or {}
     folder_id = str(made.get("id") or made.get("folderId") or "")
+elif already(hashlib.sha256(data).hexdigest()):
+    print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": folder_id, "already": True}))
+    raise SystemExit
 if not folder_id:
     print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_folder"}))
     raise SystemExit
@@ -108,13 +136,20 @@ print("@@SEAT@@" + json.dumps({"ok": True, "version": str(m.get("versionId") or 
 
 #: A new version of one file, in place, handed the version, folder and name just read (compare and stop).
 VERSION_SCRIPT = """
-import json, os, sys
+import hashlib, json, os, sys
 from smokeball_connector.client import build_client_from_env
 mid, fid, version, folder, name, path = sys.argv[1:7]
 data = open(path, "rb").read()
 os.remove(path)
-build_client_from_env().add_file_version(
-    mid, fid, data, expected_version=version, expected_folder=folder, expected_name=name)
+c = build_client_from_env()
+try:  # the file already at these bytes is this version, done: never a second upload of it
+    same = hashlib.sha256(c.download_file(mid, fid)[1]).hexdigest() == hashlib.sha256(data).hexdigest()
+except Exception:
+    same = False
+if same:
+    print("@@SEAT@@" + json.dumps({"ok": True, "already": True}))
+    raise SystemExit
+c.add_file_version(mid, fid, data, expected_version=version, expected_folder=folder, expected_name=name)
 print("@@SEAT@@" + json.dumps({"ok": True}))
 """
 
