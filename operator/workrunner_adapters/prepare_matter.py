@@ -132,7 +132,10 @@ def prepare(row_home: Path, matter_dir: Path, seat: Any, row: dict[str, Any], ca
     row_home = Path(row_home)
     out, matter = row_home / PREPARED, str(row.get("matter_id") or "")
     if not matter:
-        return _outcome("ready", "no_matter", code="no_matter")  # nothing to prepare: the task says so
+        out.mkdir(parents=True, exist_ok=True)  # nothing to prepare: an empty index, and the worker starts
+        write_index(out, "", [], {"matter": None, "read": False})
+        (out / READY).write_text("", encoding="utf-8")
+        return _outcome("ready", "no_matter", code="no_matter")
     if (out / READY).exists():
         return _outcome("ready", "prepare.ready")
     client = _client(client)
@@ -145,6 +148,7 @@ def prepare(row_home: Path, matter_dir: Path, seat: Any, row: dict[str, Any], ca
         side = matter_side(row_home)
         reader = Reader(side / WORK, matter, client, purse, row_home.parent / PAGE_STORE, render)
         try:
+            Path(matter_dir).mkdir(parents=True, exist_ok=True)  # a matter with no files: an empty index
             ended = _prepare(reader, Path(matter_dir), out, side / RECORDS, seat, row, tools or CR.Poppler(), deadline, cap_usd)  # fmt: skip
         except CR.NoSpace:
             ended = _outcome("failed", "needs_smd:no_space", code="no_space")
@@ -280,8 +284,12 @@ def again(row_home: Path, seat_app: str, repo: Path) -> str:
         cap = float((row_home / "cap_usd").read_text().strip())
     except (OSError, ValueError):
         return "failed:no_cap"
-    end = prepare(row_home, row_home / "inputs" / "matter", seat, got["row"], cap,
-                  deadline=time.monotonic() + SITTING_S)  # fmt: skip
+    try:
+        end = prepare(row_home, row_home / "inputs" / "matter", seat, got["row"], cap,
+                      deadline=time.monotonic() + SITTING_S)  # fmt: skip
+    except Exception as exc:  # noqa: BLE001 - one line, always: ops-monitor reads only the last
+        _log(f"prepare: {type(exc).__name__}")
+        return "failed:prepare_error"
     if end["state"] == "failed":
         return f"failed:{end['code']}"
     return "ready" if end["state"] == "ready" else f"continue:{end['marker']}"

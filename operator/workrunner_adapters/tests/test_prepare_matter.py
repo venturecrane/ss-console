@@ -410,3 +410,14 @@ def test_the_ceiling_counts_every_spend_on_the_row_and_a_worker_that_left_no_res
     assert PR.prepare_ceiling(tmp_path, 10.0) == pytest.approx(2.0)
     (runs / "worker-3.given").write_text("4.00\n")
     assert PR.prepare_ceiling(tmp_path, 10.0) == 0.0
+
+
+def test_a_row_with_no_matter_or_no_files_is_ready_with_an_empty_index(tmp_path: Path) -> None:
+    empty = _row(tmp_path, {})
+    assert _go(empty, FakeClient())["state"] == "ready"
+    assert (empty / "prepared" / "READY").exists() and _index(empty)["files"] == []
+    none = tmp_path / "workrunner" / "row2"
+    end = PM.prepare(
+        none, none / "inputs" / "matter", Seat(RECORD, PRIVILEGE), {"id": "row2"}, 10.0, client=FakeClient()
+    )
+    assert end["state"] == "ready" and (none / "prepared" / "READY").exists() and _index(none)["files"] == []
