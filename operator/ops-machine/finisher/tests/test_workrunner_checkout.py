@@ -244,8 +244,14 @@ def _ticked(root: Path) -> str:
     """One tick, as cron runs it; the workspaces.json it read (empty: candidates.py never ran)."""
     read = root / "read.json"
     read.unlink(missing_ok=True)
-    env = {**GIT_ENV, "PATH": f"{root / 'path'}:{os.environ['PATH']}", "HOME": str(root / "home"),
-           "OPS_REPO": str(root / "repo"), "OPS_FINISHER_SLEEP": "0"}  # fmt: skip
+    env = {
+        **GIT_ENV,
+        "PATH": f"{root / 'path'}:{os.environ['PATH']}",
+        "HOME": str(root / "home"),
+        "OPS_REPO": str(root / "repo"),
+        "OPS_FINISHER_SLEEP": "0",
+        "OPS_FINISHER_TICK_FULL_SECONDS": "0",  # every run a full pass: these test its fetch
+    }
     subprocess.run([str(BIN / "ops-finisher-tick")], env=env, check=True, timeout=120)  # noqa: S603 - the script under test
     return read.read_text() if read.exists() else ""
 

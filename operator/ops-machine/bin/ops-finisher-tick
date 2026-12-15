@@ -1,5 +1,5 @@
 #!/bin/bash
-# ops-finisher-tick (cron on smd-ops, every 10 minutes; no model): start the
+# ops-finisher-tick (cron on smd-ops, every minute; no model): start the
 # work runner for each job waiting on a seat, on the workspaces that switched
 # the job's kind on, and mail SMD once for each attempt that ended held
 # (docs/runbooks/operator/finisher.md). (The name is the drafting finisher's,
@@ -54,6 +54,18 @@
 #    (with "(waiting N days)" on a reminder) with what clears it, then acked. Its
 #    `start` answers WAITING with when it is next due (an hour after it ended),
 #    kept in ~/state/workrunner-due-<job> like an asked claim's.
+#
+# 7. TWO PASSES. Cron runs it every minute (operator/ops-machine/crontab, the one home of that line; the
+#    entrypoint installs it from the image). A FULL pass, everything above, runs once FULL_EVERY (600 s,
+#    OPS_FINISHER_TICK_FULL_SECONDS) has passed since the last one began. In between, a SOON pass runs only
+#    when the last full pass left a candidate that answered WAIT (another claim on its matter or in its group
+#    was live), kept in ~/state/finisher-tick.waits: it hands each of those to `ops-finisher-claim start`
+#    again, on a workspace that is already running (a WAIT means a live claim there), and nothing else: no
+#    fetch, no seat read, no Machine started or listed, no report. One that no longer answers WAIT is dropped
+#    from the file. So a request held behind another on its matter starts within a minute of that one ending,
+#    not at the next full pass (2026-12-15: three of a firm's requests started 10 minutes apart, each a tick
+#    after the one before). With nothing waiting and no full pass due it exits at once: it reads two state
+#    files, writes no log line and takes no lock.
 #
 # Every line it logs is ids and codes; it never reads request or document text.
 # Log: ~/logs/finisher-tick.log. Test seams: OPS_WORKSPACES_JSON, OPS_REPO,
@@ -142,6 +154,21 @@ if [ "${1:-}" = --probe ]; then
 fi
 
 mkdir -p "$HOME/logs" "$HOME/state"
+# Which pass (step 7): full once FULL_EVERY has passed since the last full pass began, else soon, and soon only
+# with something waiting. Decided before the log or the lock, so an idle minute costs nothing.
+FULL_EVERY="${OPS_FINISHER_TICK_FULL_SECONDS:-600}"
+FULL_MARK="$HOME/state/finisher-tick.full"
+WAITS="$HOME/state/finisher-tick.waits"
+if [ -z "${OPS_FINISHER_TICK_PASS:-}" ]; then
+  last=$(cat "$FULL_MARK" 2>/dev/null | tr -cd '0-9')
+  if [ $(( $(date +%s) - ${last:-0} )) -ge "$FULL_EVERY" ]; then
+    export OPS_FINISHER_TICK_PASS=full
+  elif [ -s "$WAITS" ]; then
+    export OPS_FINISHER_TICK_PASS=soon
+  else
+    exit 0
+  fi
+fi
 exec >>"$HOME/logs/finisher-tick.log" 2>&1
 
 # One tick at a time: a slow wake must not overlap the next run. The lock is
@@ -154,9 +181,41 @@ if [ "${OPS_FINISHER_TICK_LOCKED:-}" != 1 ]; then
   OPS_FINISHER_TICK_LOCKED=1 "$here/ops-lock-run" "$HOME/state/finisher-tick.lock" "$0" "$@"
   rc=$?
   [ "$rc" -eq 75 ] || exit "$rc"
+  # A soon pass that meets a running tick has nothing to say: that tick re-offers what waits itself.
+  [ "$OPS_FINISHER_TICK_PASS" = full ] || exit 0
   echo "$(stamp) previous tick still running: lock $("$here/ops-lock-run" --held "$HOME/state/finisher-tick.lock" 10800)"
   exit 0
 fi
+
+# offer <ws> <app> <job> <kind> <reason> <keys>: hand one candidate to the workspace's claim, log its answer,
+# keep a work-runner job's due time, and remember one that answered WAIT for the soon pass (step 7).
+offer() {
+  local ws="$1" app="$2" job="$3" kind="$4" reason="$5" keys="$6" out wr="" due="$HOME/state/workrunner-due-$3"
+  case "$reason" in workrunner_queued|handover) wr=1 ;; esac
+  out=$(wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim start $job $kind workrunner${keys:+ $keys}" | grep -E '^(STARTED|SKIP|BUSY|DONE|HELD|ENDED|ASKED|WAITING|WAIT) ' | tail -1)
+  if [ -n "$wr" ]; then
+    case "$out" in
+      ASKED\ *|WAITING\ *) printf '%s' "$out" | awk '{print $4}' | tr -cd '0-9' > "$due" ;;
+      HELD\ *) echo $(($(date +%s) + 86400)) > "$due" ;;
+      *) rm -f "$due" ;;
+    esac
+  fi
+  case "$out" in WAIT\ *) printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$ws" "$app" "$job" "$kind" "$reason" "$keys" >> "$WAITS.new" ;; esac
+  echo "$(stamp) $ws $job $kind ($reason): ${out:-no answer from ops-finisher-claim}"
+}
+
+# The soon pass (step 7): only what the last full pass left waiting, on workspaces already up.
+if [ "$OPS_FINISHER_TICK_PASS" = soon ]; then
+  : > "$WAITS.new"
+  while IFS=$'\t' read -r ws app job kind reason keys; do
+    [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ && "$kind" =~ ^[a-z][a-z0-9_]{0,63}$ && "$app" =~ ^ops-[a-z0-9-]+$ ]] || continue
+    [[ -z "$keys" || "$keys" =~ ^[mt][0-9a-f]{16}(,[mt][0-9a-f]{16}){0,3}$ ]] || continue
+    offer "$ws" "$app" "$job" "$kind" "$reason" "$keys"
+  done < "$WAITS"
+  mv -f "$WAITS.new" "$WAITS"
+  exit 0
+fi
+date +%s > "$FULL_MARK"
 
 # smd-ops's checkout to origin's main first (step 0). Only a checkout of its own: a directory that is not one
 # is never searched upward for a repository to move.
@@ -185,31 +244,28 @@ printf '%s\n' "$cands" | grep '^UNREAD' | sed "s/^/$(stamp) /"
 # Which workspaces this tick woke: " <ws>=up <ws>=down" (bash 3 has no maps).
 woke=" "
 woke_of() { local w="${woke##* $1=}"; [ "$w" = "$woke" ] && return 0; printf '%s' "${w%% *}"; }
-while IFS=$'\t' read -r tag ws app job kind reason; do
+# What waits after this pass (step 7): rebuilt from the answers below, so nothing stays past a full pass.
+: > "$WAITS.new"
+while IFS=$'\t' read -r tag ws app job kind reason keys; do
   [ "$tag" = CAND ] || continue
-  if ! [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ && "$kind" =~ ^[a-z][a-z0-9_]{0,63}$ && "$app" =~ ^ops-[a-z0-9-]+$ ]]; then
+  if ! [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ && "$kind" =~ ^[a-z][a-z0-9_]{0,63}$ && "$app" =~ ^ops-[a-z0-9-]+$ \
+    && ( -z "$keys" || "$keys" =~ ^[mt][0-9a-f]{16}(,[mt][0-9a-f]{16}){0,3}$ ) ]]; then
     echo "$(stamp) $ws: refused a malformed candidate line"; continue
   fi
   due="$HOME/state/workrunner-due-$job"
-  wr=""
-  case "$reason" in workrunner_queued|handover) wr=1 ;; esac
-  if [ -n "$wr" ] && [ -f "$due" ] && [ "$(date +%s)" -lt "$(cat "$due" 2>/dev/null || echo 0)" ]; then
-    continue  # waiting on the firm, or held: nothing to wake the workspace for until then
-  fi
+  case "$reason" in
+    workrunner_queued|handover)
+      if [ -f "$due" ] && [ "$(date +%s)" -lt "$(cat "$due" 2>/dev/null || echo 0)" ]; then
+        continue  # waiting on the firm, or held: nothing to wake the workspace for until then
+      fi ;;
+  esac
   if [ -z "$(woke_of "$ws")" ]; then
     if wake "$ws" "$app"; then woke="$woke$ws=up "; else woke="$woke$ws=down "; fi
   fi
   [ "$(woke_of "$ws")" = up ] || continue
-  out=$(wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim start $job $kind workrunner" | grep -E '^(STARTED|SKIP|BUSY|DONE|HELD|ENDED|ASKED|WAITING|WAIT) ' | tail -1)
-  if [ -n "$wr" ]; then
-    case "$out" in
-      ASKED\ *|WAITING\ *) printf '%s' "$out" | awk '{print $4}' | tr -cd '0-9' > "$due" ;;
-      HELD\ *) echo $(($(date +%s) + 86400)) > "$due" ;;
-      *) rm -f "$due" ;;
-    esac
-  fi
-  echo "$(stamp) $ws $job $kind ($reason): ${out:-no answer from ops-finisher-claim}"
+  offer "$ws" "$app" "$job" "$kind" "$reason" "$keys"
 done <<<"$cands"
+mv -f "$WAITS.new" "$WAITS"
 
 # waiting_mail <ws> <app> <job> <kind> <what> <reason> <body file> <age in days>: the email for a job
 # waiting on SMD (ops-finisher-claim end ... waiting): ids, codes and counts only, and what clears it.

@@ -55,6 +55,8 @@ RUN chmod 0755 /usr/local/bin/ops-entrypoint
 # (a file in ~/bin still wins, for smd-ops's hand-installed ones).
 COPY bin/ /opt/ops/bin/
 COPY crontab-workspace /opt/ops/crontab-workspace
+# smd-ops's schedule: the entrypoint takes the finisher tick's line from it.
+COPY crontab /opt/ops/crontab
 # A client workspace's Claude auto-mode rules; the entrypoint fills and installs
 # them every boot (bin/ops-workspace-automode).
 COPY workspace-automode.json /opt/ops/workspace-automode.json
