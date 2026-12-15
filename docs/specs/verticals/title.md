@@ -8,7 +8,7 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 # Vertical Spec: Title & Escrow
 
-> **Archived 2026-12-15.** Market research for a pack with no client and no build: 2 of the 14 skills its manifest declares exist in `operator/skills/`, and no seat authors `vertical: title`; it stays at this path because `operator/verticals/title/vertical.yaml` cites it, and the public page `src/pages/packs/title.astro` was written from it. Current: nothing; this pack was never built.
+**Status:** brief, not built. The public pack page is published from this, and the pack is built with its first client ([vertical packs](../../handbook/vertical-packs.md), the Captain's decision of 2026-10-21). Read it for what the industry needs, never for what the product does today.
 
 The brief that drives the title pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the closing coordinator and escrow assistant), not with software; the title production system is a **connection target, not a competitor**.
 
