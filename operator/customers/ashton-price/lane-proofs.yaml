@@ -301,11 +301,11 @@ revoked:
 
 # The seat hands the request to the firm's workspace for these stops (docs/plans/job-runner/workspace-handoff.md); switched on 2026-12-11.
 # no_reply added 2026-12-12 on the Captain's order ("Complete these and completely remove the old code"): a request nothing answered goes to the workspace, not to SMD.
-# request OFF again 2026-12-15 ~11:25 AM MST on the Captain's order ("build it so the recipes run first"): until the job runner's agent starts each job from its kind's recipe, a request takes the recipe route, which carries the cost savings. Turned back on by that change.
-# request added 2026-12-15 on the Captain's order: a firm person's job request goes straight to the workspace where its lane would write the job (workspace_broker/job_intake.py); on only once the workspace runs the image with bin/ops-monitor.
+# request ON again 2026-12-15 on the Captain's order ("Let's reshape this the correct way ... and get it on the seat"): a firm person's job request goes straight to the workspace, where the four-step job runner prepares the matter once at half price, its agent does the work from that, code checks it, and the finish files it (workspace_broker/job_intake.py, workrunner_adapters/prepare_matter.py, result_check.py, bin/ops-monitor). On only once the seat and the workspace both run that code.
 handover_reasons:
   - change_to_filed
   - could_not_reply
   - unfamiliar_request
   - job_stopped
   - no_reply
+  - request
