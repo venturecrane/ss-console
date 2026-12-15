@@ -1423,9 +1423,11 @@ def _skill_settings_block(raw: Any) -> dict[str, Any]:
 
 
 #: Hermes toolsets whose tools classify as CODE_EXECUTION (execute_code,
-#: terminal/process, delegate_task). Disabled on a persona that cannot run them;
-#: see the disabled_toolsets block in _persona_config.
-_REFUSED_CODE_EXECUTION_TOOLSETS = ("terminal", "code_execution", "delegation")
+#: terminal/process, delegate_task), and our own ``jobs`` (start_background_job;
+#: its status and cancel tools act only on a job that one started). Disabled on a
+#: persona that cannot run them; see the disabled_toolsets block in _persona_config.
+#: tests/test_refused_toolsets.py derives the plugin half from the tool classes.
+_REFUSED_CODE_EXECUTION_TOOLSETS = ("terminal", "code_execution", "delegation", "jobs")
 
 
 #: The role whose persona drops every tool a private fact could leave by
