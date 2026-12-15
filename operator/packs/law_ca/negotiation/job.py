@@ -6,10 +6,15 @@ Steps (kind.toml declares them):
 
 1. ``documents`` (code, unpaid): the slot's new documents as the seat planned them (at most 20, oldest
    first), each split into its numbered messages by the seat's code (the doorway's ``documents`` read,
-   laid out by workrunner_adapters/negotiation_sitting.py), kept for the readers in batches with an index.
-2. ``read`` (agent): three runs on the same documents and the same brief, keys ``read:<r>:<batch>``,
-   each under its own ceiling and none seeing another's answer. A run that left no usable events.json is
-   run once more (``read:<r>:<batch>:again``); a second one, or a run that failed, is the declared stop
+   laid out by workrunner_adapters/negotiation_sitting.py), kept for the readers in batches with an index,
+   and the job's route recorded (``calls``, chronology/direct.py ``planned``).
+2. ``read`` (paid): three runs on the same documents and the same brief, keys ``read:<r>:<batch>``,
+   none seeing another's answer. On a job planned on direct calls each run is ONE direct model call
+   (chronology/direct.py ``work``): the brief the cached system prompt, the index and the documents' text
+   in the message and cached too, so the second and third reads pay the cache rate for them; the answer is
+   the reply. A job planned before this, or on a workspace that cannot make direct calls, runs each read as
+   an agent session under its own ceiling, as before. A run that left no usable events.json is run once
+   more (``read:<r>:<batch>:again``); a second one, or a run that failed, is the declared stop
    ``work_failed``: the job ends failed and the next slot reads the same documents again.
 3. ``stage`` (code, unpaid): the kind's one effect, the staged record: per document its file id, the
    sha256 of the bytes that were read, and the three reads' namings. The lane's delivery sends it through
@@ -25,7 +30,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import common
+from packs.law_ca.chronology import common, direct
 from packs.law_ca.negotiation import reads
 from workrunner.api import CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
@@ -73,7 +78,7 @@ def documents_step(ctx: Ctx) -> Outcome:
             )  # fmt: skip
         ref = common.keep_json(ctx, f"index-{len(batches) + 1}.json", index)
         batches.append({"index": index, "index_ref": ref, "texts": texts})
-    return Done({"briefs": BRIEFS, "batches": batches, "documents": len(planned)})
+    return Done({"briefs": BRIEFS, "batches": batches, "documents": len(planned), "calls": direct.planned(ctx)})
 
 
 def _usable(ctx: Ctx, reply: dict[str, Any], index: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]] | None:
@@ -83,15 +88,16 @@ def _usable(ctx: Ctx, reply: dict[str, Any], index: list[dict[str, Any]]) -> dic
         return None
 
 
-def read_batch(ctx: Ctx, r: int, b: int, brief: str, batch: dict[str, Any]) -> tuple[Any, int]:
+def read_batch(ctx: Ctx, r: int, b: int, brief: str, batch: dict[str, Any], calls: bool = False) -> tuple[Any, int]:
     """Read ``r`` of batch ``b``: its events (file_id -> namings), or the stop's ``tried`` text; and what its
-    runs cost. A run that left no usable events.json is run once more under a key of its own."""
+    runs cost. ``calls``: each run is one direct model call (else an agent session). A run that left no usable
+    events.json is run once more under a key of its own."""
     spent = 0
     work_reads = [common.ref(batch["index_ref"], "index.json"), *(common.ref(t) for t in batch["texts"])]
     for key in READ_KEYS:
-        reply = ctx.work(
-            key.format(r=r, b=b), brief, reads=work_reads, timeout_s=READ_TIMEOUT_S,
-            max_cost_micros=READ_CEILING_MICROS,
+        reply = direct.work(
+            ctx, key.format(r=r, b=b), brief, reads=work_reads, answer=EVENTS, timeout_s=READ_TIMEOUT_S,
+            max_cost_micros=READ_CEILING_MICROS, direct=calls, cache_inputs=True,
         )  # fmt: skip
         spent += common.usage(reply)
         if not reply.get("ok") and reply.get("error_code") != "no_output":
@@ -109,12 +115,12 @@ def read_step(ctx: Ctx) -> Outcome:
     by_doc: dict[str, list[list[dict[str, Any]]]] = {
         str(d["file_id"]): [] for batch in planned["batches"] for d in batch["index"]
     }
-    spent = 0
+    spent, calls = 0, direct.on(ctx, planned)
     for r in range(1, READS + 1):
         for b, batch in enumerate(planned["batches"], start=1):
             if ctx.should_pause():
                 return Retry()
-            got, cost = read_batch(ctx, r, b, brief, batch)
+            got, cost = read_batch(ctx, r, b, brief, batch, calls)
             spent += cost
             if isinstance(got, str):
                 return NeedHelp(WORK_FAILED, tried=got)

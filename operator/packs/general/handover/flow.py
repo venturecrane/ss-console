@@ -50,6 +50,11 @@ Write {out_dir}/result.json with exactly these keys and nothing else:
     of the file it rests on, the file's name and the page.
   could_not: {code} with one of not_clear_what_is_asked, matter_not_settled, needs_firm_input,
     no_library_example, outside_the_file, legal_judgment_needed, inputs_unreadable.
+  legal_judgment_needed is only for a request that asks you to decide a legal question no one has decided
+    (whether to object, which claim to bring, what a case is worth) and gives no instruction. When the
+    colleague's email says what to change, add, remove, cite or quote, the attorney has made that judgment:
+    carry it out, even where it touches objections, arguments or legal wording. Never use it for a revision
+    the email instructs.
 Never write to anyone, never ask a question in an answer, never name a recipient, a matter or a cost.
 """
 
