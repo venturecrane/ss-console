@@ -77,7 +77,13 @@ exit; it is a fault of our setup, and code pages SMD.
 `OUTCOME: COULD NOT needs_firm_input` is a firm question, and a person's (below). Any other `COULD NOT`, or a
 worker that ended with no `OUTCOME:` line under its cap, is sent back with its code, to finish the work.
 
-A `READY TO FILE` result whose stagecode is `staged_for_check` is yours to judge:
+A `READY TO FILE` result whose stagecode is `staged_for_check` is yours to judge. First, the check's notes: code
+puts them in the task under a `Check notes:` heading (they are `notes` in `~/workrunner/<row>/check.json`). A note
+is a name or number the check could not tie to the matter. It is for your judgment, not a refusal: most are fine.
+Check the ones marked `only_in_example` first, before anything else: a name or number found only in the firm's
+example is the likeliest real error, another client's name or figures left over. Look each one up in the
+prepared matter (`~/workrunner/<row>/prepared/`). If it belongs to a different client or matter, send the worker
+back with that paragraph. Then the rest of the notes, then:
 
 - Why it came over, and that the request is met, and only that: the request itself, read from
   `~/workrunner/<row>/inputs/request/`; every change asked for was made, and nothing else; a new document starts
