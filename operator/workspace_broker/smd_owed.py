@@ -225,6 +225,23 @@ def _text(value: Any, limit: int = 200) -> str:
     return str(value or "").strip()[:limit] if isinstance(value, (str, int)) else ""
 
 
+_OPEN_REQUEST_SQL = (
+    "SELECT id FROM smd_owed WHERE closed_at IS NULL AND reason=? AND kind=? AND matter_number=? "
+    "AND document_class=? AND json_extract(envelope_json, '$.lane')=? ORDER BY created_at LIMIT 1"
+)
+
+
+def _open_request(conn: sqlite3.Connection, reason: str, kind: str, fields: dict[str, Any]) -> str | None:
+    """The open request row this one would repeat: the same lane, kind, matter and class (``record``)."""
+    matter = _text(fields.get("matter_number"))
+    envelope = fields.get("envelope")
+    lane = str(envelope.get("lane") or "") if isinstance(envelope, dict) else ""
+    if reason != handover.REQUEST or not matter or not lane:
+        return None
+    row = conn.execute(_OPEN_REQUEST_SQL, (reason, kind, matter, _text(fields.get("document_class")), lane)).fetchone()
+    return str(row["id"]) if row is not None else None
+
+
 def record(
     db_path: str | None,
     append: Callable[[dict[str, Any]], Any] | None,
@@ -234,6 +251,7 @@ def record(
     *,
     page: bool = True,
     alert_detail: str | None = None,
+    underway: list[str] | None = None,
     **fields: Any,
 ) -> bool:
     """Write the owed row and its audit row. True only when both landed; never raises.
@@ -245,7 +263,13 @@ def record(
     A stop the hand-over admits, with its reason on (``handover.reason_for``), is written as a
     hand-over row; when the email already has one, nothing is written and True is answered (one row
     per email, a could-not final). ``page=False`` (a job's stop, ``handover.on_job_ended``) writes
-    the row alone, and only as a hand-over row."""
+    the row alone, and only as a hand-over row.
+
+    ``underway``: for a job request passed on at intake (reason ``request``), the list the open row's id is
+    appended to when the same lane's request is already open on the same matter and class (a firm follow-up in
+    a held request's thread, with no seat job to collide with). Then nothing is written and False answered;
+    the caller answers the lane's underway. Looked up in the write's own transaction, so two emails at once
+    cannot both open one. An empty matter number is never matched."""
     if not db_path or (page and append is None):
         logger.warning("smd_owed: no database or ledger, %s for %s not recorded", kind, request_ref[-16:])
         return False
@@ -262,6 +286,10 @@ def record(
                 if held == "owed":
                     reason = ""  # SMD already has this email by hand
                 if not page and not reason:
+                    return False
+                twin = _open_request(conn, reason, kind, fields) if underway is not None else None
+                if twin is not None:
+                    underway.append(twin)
                     return False
                 # One clock read: the row's opening and its hand-over deadline are the same instant.
                 opened = datetime.now(timezone.utc)

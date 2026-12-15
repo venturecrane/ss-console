@@ -211,8 +211,8 @@ def test_a_request_rows_deadline_has_room_for_the_whole_job(ledger, proofs) -> N
     proofs(handover.REQUEST)
     _submit([], _broker(db), "medchron_job_submit", GATEWAY, _envelope())
     (row,) = _rows(db)
-    parse = lambda t: datetime.fromisoformat(t.replace("Z", "+00:00"))  # noqa: E731
-    assert parse(row["deadline_at"]) - parse(row["created_at"]) == handover.REQUEST_DEADLINE
+    opened, due = (datetime.fromisoformat(row[k].replace("Z", "+00:00")) for k in ("created_at", "deadline_at"))
+    assert due - opened == handover.REQUEST_DEADLINE
     assert handover.REQUEST_DEADLINE > handover.DEADLINE
 
 
@@ -225,10 +225,16 @@ def test_each_lanes_ledger_hands_over_at_its_write_and_writes_nothing(tmp_path) 
     from workspace_broker.medchron_ledger import MedchronLedger
     from workspace_broker.tests import test_demand_ledger, test_drafting_ledger, test_medchron_verbs
 
+    # The count of each lane's job rows, a fixed statement per table.
+    counts = {
+        "drafting": "SELECT COUNT(*) FROM drafting_jobs",
+        "demand": "SELECT COUNT(*) FROM demand_jobs",
+        "medchron": "SELECT COUNT(*) FROM medchron_jobs",
+    }
     cases = [
-        (DraftingLedger, "drafting_jobs", test_drafting_ledger._env(), {}),
-        (DemandLedger, "demand_jobs", test_demand_ledger._env(), {}),
-        (MedchronLedger, "medchron_jobs", {**test_medchron_verbs.envelope(), "request_ref": EMAIL}, {"remaining": 9}),
+        (DraftingLedger, "drafting", test_drafting_ledger._env(), {}),
+        (DemandLedger, "demand", test_demand_ledger._env(), {}),
+        (MedchronLedger, "medchron", {**test_medchron_verbs.envelope(), "request_ref": EMAIL}, {"remaining": 9}),
     ]
     for n, (cls, table, env, kw) in enumerate(cases):
         db, queue = str(tmp_path / f"{n}.db"), tmp_path / f"q{n}"
@@ -241,7 +247,47 @@ def test_each_lanes_ledger_hands_over_at_its_write_and_writes_nothing(tmp_path) 
             job_intake._HANDING.reset(token)
         conn = sqlite3.connect(db)
         try:
-            assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0, table  # noqa: S608 - fixed names
+            assert conn.execute(counts[table]).fetchone()[0] == 0, table
         finally:
             conn.close()
         assert not queue.exists() or not list(queue.glob("*.json")), table
+
+
+def test_a_follow_up_on_a_held_request_opens_no_second_row(ledger, proofs) -> None:
+    """A firm follow-up email in a request the workspace already holds, with no seat job for the lane to
+    collide with: the lane's underway answer and no second row, so the job is done, filed and answered once.
+    FALSIFIER: drop the open-request lookup from smd_owed.record and the follow-up opens a second row (a second
+    filing, a second reply)."""
+    db, _append, _pages = ledger
+    proofs(handover.REQUEST)
+    lane_calls: list = []
+    first = _submit(lane_calls, _broker(db), "drafting_job_submit", GATEWAY, _envelope())
+    assert first["handed_to_workspace"] is True
+    follow = _submit(lane_calls, _broker(db), "drafting_job_submit", GATEWAY,
+                     _envelope(request_ref="<CAfollowup2@mail.firm.example>"))  # fmt: skip
+    assert follow == {"ok": True, "accepted": False, "code": "underway", "underway": True,
+                      "reason": "drafting on this matter is already underway"}  # fmt: skip
+    assert len(_rows(db)) == 1
+    # Another class, another lane, another matter, or no matter number: a separate request, its own row.
+    others = [
+        ("drafting_job_submit", {"document_class": "mediation_brief"}),
+        ("demand_job_submit", {}),
+        ("drafting_job_submit", {"matter": {"number": "8888-INV"}}),
+        ("drafting_job_submit", {"matter": {"number": ""}}),
+        ("drafting_job_submit", {"matter": {"number": ""}}),
+    ]
+    for n, (action, extra) in enumerate(others):
+        got = _submit(
+            lane_calls, _broker(db), action, GATEWAY, _envelope(request_ref=f"<CAother{n}@mail.firm.example>", **extra)
+        )
+        assert got["handed_to_workspace"] is True, (action, extra)
+    assert len(_rows(db)) == 1 + len(others)
+    # Once the held row is closed, the next request on that matter opens its own.
+    conn = sqlite3.connect(db)
+    with conn:
+        conn.execute("UPDATE smd_owed SET closed_at='2026-12-15T00:00:00Z' WHERE request_ref=?", (EMAIL,))
+    conn.close()
+    again = _submit(lane_calls, _broker(db), "drafting_job_submit", GATEWAY,
+                    _envelope(request_ref="<CAafter3@mail.firm.example>"))  # fmt: skip
+    assert again["handed_to_workspace"] is True
+    assert lane_calls == []
