@@ -266,6 +266,11 @@ def run_job(
     row = got["row"]
     # The matter's number, for the hand-work task bin/ops-workrunner-run leaves when this ends could-not.
     write_whole(home / "matter", str(row.get("matter_number") or row.get("matter_id") or ""))
+    from workrunner_adapters import handover_worker
+
+    if row.get("reason") == handover_worker.REASON:
+        # A job request passed on at intake: straight to the monitor agent's worker, never the walled run.
+        return handover_worker.prepare(seat, home, row)
     if not row.get("matter_id"):
         return could_not(seat, home, owed_id, "matter_not_settled", "the row names no matter")
     laid = lay_out(seat, row, home / "inputs")
@@ -329,7 +334,12 @@ def main(argv: list[str] | None = None) -> int:
         file_mode=mode,
     )
     print(f"WORKRUNNER_END {args.owed_id} {end}")
-    return 0 if end in ("delivered", "already_delivered", handover_staged.ENDING) or end.startswith("could_not:") else 1
+    return (
+        0
+        if end in ("delivered", "already_delivered", handover_staged.ENDING, "to_monitor")
+        or end.startswith("could_not:")
+        else 1
+    )
 
 
 if __name__ == "__main__":

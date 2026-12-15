@@ -1,0 +1,155 @@
+"""A job request passed to the workspace at intake goes STRAIGHT to the monitor agent's worker (2026-12-15).
+
+The Captain's model: the firm asks, and the workspace's agents do it. A row of reason ``request``
+(``workspace_broker/job_intake.py``) is never run through the walled general kind: a $0 proof on 2026-12-15
+showed that route passing 8 of 9 flawed results. The work runner claims the row as it claims every hand-over
+row (``ops-finisher-claim``, the same one claim per row), and ``handover_job.run_job`` hands a ``request`` row
+here before any model runs:
+
+- :func:`prepare` lays out the row's inputs in its home, as the walled run would (``handover_job.lay_out``:
+  the request and its thread, the matter, the library, the rules; reads only, no model), writes the row's cap
+  (``cap_usd``: the cap of the kind the request is, read from that kind's own ``kind.toml``, else the general
+  kind's ``handover_job.DEFAULT_CAP_USD``) and answers ``to_monitor``. ``bin/ops-workrunner-run`` then leaves
+  the row's hand-work task in ``~/inbox``, which the monitor agent opens a worker on (finisher/monitor-brief.md),
+  and ``bin/ops-monitor`` holds that worker to ``cap_usd``.
+- ``stage`` (the CLI below), run by the monitor agent once its worker ends READY TO FILE, stages the worker's
+  result through the same held seat a staged run uses (``handover_staged.StagedSeat``): each document held on
+  disk by its stable id, the record the seat's delivery would be given captured and never sent, and
+  ``handover_staged.stage`` writing the staged result the checked finish files from
+  (``workrunner_adapters.seat_job <row> --finish-from <home>/staged``). It files and sends nothing.
+
+The worker's result, a JSON file the worker writes in its work folder::
+
+    {"form": "new_document" | "revision" | "answer",
+     "files": [{"path": "<absolute path>", "name": "<name as filed>"}            # a new document
+               | {"path": "...", "revises": "<file id>", "base_sha256": "<the delivered file's sha256>"}],
+     "answer": [{"sentence": "...", "page": 3, "file_name": "<matter file name>"}]}
+
+What the reply may say is ``workspace_broker/handover_reply.compose``'s, as for every hand-over; a result it
+cannot word is not staged. Ids and codes only on stdout.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+from workrunner_adapters import handover_job, handover_staged
+from workrunner_adapters.seat_calls import SeatCall
+from workrunner_adapters.seat_home import write_whole
+
+#: The row's reason this route takes (workspace_broker/handover.py ``REQUEST``).
+REASON = "request"
+ENDING = "to_monitor"
+CAP_FILE = "cap_usd"
+PACK_KINDS = Path(__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
+
+
+def kind_of(row: dict[str, Any]) -> str:
+    """The pack's kind a request is, from its lane and document class; "" for a request of no known kind."""
+    from workrunner_adapters import seat_job
+
+    klass = str(row.get("document_class") or "")
+    if klass in seat_job.KIND_OF:
+        return seat_job.KIND_OF[klass]
+    lane = str((row.get("envelope") or {}).get("lane") or "")
+    return {"demand": seat_job.DEMAND, "records": seat_job.RECORDS, "medchron": seat_job.CHRONOLOGY}.get(lane, "")
+
+
+def cap_usd(row: dict[str, Any], kinds: Path = PACK_KINDS) -> float:
+    """The kind's own approved per-job cap (its kind.toml ``[cost] cap_micros``), else the general kind's."""
+    from workrunner.core.declaration import load
+
+    kind = kind_of(row)
+    declared = kinds / kind / "kind.toml"
+    if kind and declared.is_file():
+        return load(declared).cap_micros / 1_000_000
+    return handover_job.DEFAULT_CAP_USD
+
+
+def prepare(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
+    """The row's inputs laid out and its cap written for the monitor agent's worker; no model runs."""
+    write_whole(home / CAP_FILE, f"{cap_usd(row):.2f}\n")
+    inputs = home / "inputs"
+    if row.get("matter_id"):
+        laid = handover_job.lay_out(seat, row, inputs)
+        if not laid["ok"]:
+            return handover_job.could_not(seat, home, str(row["id"]), "inputs_unreadable", str(laid.get("error")))
+    else:
+        # No matter settled at intake: the worker settles it from the request; the request alone is laid out.
+        request, thread = handover_job.read_request(seat, row)
+        asked, threaded, _held = handover_job.flow.REQUEST_FILES
+        write_whole(inputs / "request" / asked, request + "\n")
+        write_whole(inputs / "request" / threaded, thread + "\n")
+    return ENDING
+
+
+def _record(owed_id: str, result: dict[str, Any], held: handover_staged.StagedSeat, matter_id: str, home: Path):
+    """The record the seat's delivery would be given, every document held first."""
+    folder = f"Requested {time.strftime('%Y-%m-%d', time.localtime())} {owed_id[-6:]}"
+    files = []
+    for f in result.get("files") or []:
+        if f.get("revises"):
+            got = held.dry_file_version(matter_id, str(f["revises"]), str(f.get("base_sha256") or ""), str(f["path"]))
+            files.append({**{k: got[k] for k in ("file_id", "name", "bytes", "sha256")}, "revises": str(f["revises"])})
+        else:
+            got = held.dry_file(matter_id, "", folder, str(f["name"]), str(f["path"]))
+            files.append({k: got[k] for k in ("file_id", "name", "bytes", "sha256")})
+    return {"owed_id": owed_id, "form": str(result.get("form") or ""), "files": files,
+            "answer": list(result.get("answer") or [])}  # fmt: skip
+
+
+def stage_result(owed_id: str, *, home_root: Path, seat: SeatCall, result: dict[str, Any]) -> str:
+    """The worker's checked result staged for the checked finish, once; the ending code. Files nothing."""
+    from workspace_broker.handover_reply import Unworded, compose
+
+    home = home_root / owed_id
+    if (home / "delivered.json").exists():
+        return "already_delivered"
+    if (home / handover_staged.OUT / handover_staged.STAGED_JSON).exists():
+        return handover_staged.ENDING
+    held = handover_staged.hold(seat, home)
+    got = held("handover_row", {"owed_id": owed_id})
+    if not got.get("ok"):
+        return f"handover_row_{got.get('error') or 'unread'}"
+    matter_id = str(got["row"].get("matter_id") or "")
+    if result.get("files") and not matter_id:
+        return "not_staged:no_matter"  # a row with no settled matter may be answered, never filed to
+    record = _record(owed_id, result, held, matter_id, home)
+    try:
+        compose(record["form"], record["files"], record["answer"])  # the one reply's words, or not staged
+    except Unworded:
+        return "not_staged:unworded"
+
+    def deliver(seat_: SeatCall, _home: Path, _owed: str) -> str:
+        sent = seat_("handover_deliver", {"record": record})
+        return "delivered" if sent.get("ok") else f"deliver_{sent.get('error') or 'refused'}"
+
+    return handover_staged.stage(held, home, owed_id, matter_id, deliver, handover_job.could_not)
+
+
+def main(argv: list[str] | None = None) -> int:
+    from workrunner_adapters.seat_calls import RealSeat
+
+    ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.handover_worker")
+    ap.add_argument("action", choices=["stage"])
+    ap.add_argument("owed_id")
+    ap.add_argument("--result", required=True, help="the worker's result.json")
+    ap.add_argument("--seat-app", required=True)
+    ap.add_argument("--repo", required=True)
+    ap.add_argument("--home", required=True, help="the work runner's homes (~/workrunner)")
+    a = ap.parse_args(argv)
+    scratch = Path(a.home) / a.owed_id / "readback"
+    seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=scratch)
+    result = json.loads(Path(a.result).read_text(encoding="utf-8"))
+    end = stage_result(a.owed_id, home_root=Path(a.home), seat=seat, result=result)
+    print(f"WORKRUNNER_END {a.owed_id} {end}")
+    return 0 if end == handover_staged.ENDING else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -26,6 +26,9 @@
 #                                  e.g. the form alone with no served copy stocked) ends the same way,
 #                                  its order kept as codes beside it (hand-work.order.json), and
 #                                  leaves the same task; the firm is asked and told nothing
+#   to_monitor                 -> done: a job request passed on at intake (handover_worker.py), its
+#                                  inputs laid out and nothing run; it leaves its hand-work task for the
+#                                  monitor agent's worker (bin/ops-monitor)
 #   staged_for_check           -> done: a hand-over done in full and held, nothing filed or sent
 #                                  (workspaces.json handover.file staged); its task in ~/inbox names
 #                                  the finish command (workrunner_adapters/handover_staged.py)
@@ -271,8 +274,10 @@ hand_work_task() {
   [ ! -e "$home/hand-work.order.json" ] || order="$home/hand-work.order.json (its parties and sets, as codes)"
   matter=$(head -1 "$home/matter" 2>/dev/null | tr -cd 'A-Za-z0-9 ._-' | cut -c1-64)
   mkdir -p "$inbox" "$home"
+  local head="The job runner could not finish a request that was handed over to this workspace. Finish it by hand."
+  [ "$1" = to_monitor ] && head="A firm person's job request was passed to this workspace at intake (reason request); no job and no model has run on it. Do the work start to finish (the hand-work brief); the row's cap is in $home/cap_usd."
   if compgen -G "$inbox/pending-*-$job.md" >/dev/null || { cat > "$tmp" <<TASK && mv -f "$tmp" "$inbox/pending-$(date -u +%Y%m%dT%H%M%S)-$job.md"; }; then
-The job runner could not finish a request that was handed over to this workspace. Finish it by hand.
+$head
 
 - Hand-over row: $job
 - Matter: ${matter:-not settled}
@@ -318,6 +323,9 @@ case "$code" in
   # left the result and one hand-work task naming its finish command (workrunner_adapters/handover_staged.py);
   # the claim is over and the hand process files it.
   staged_for_check) end "done" "$code" ;;
+  # A job request passed on at intake (reason request, workrunner_adapters/handover_worker.py): its inputs laid
+  # out and no model run; it goes straight to the monitor agent's worker as one hand-work task.
+  to_monitor) hand_work_task "$code"; end "done" "$code" ;;
   # A scheduled slot whose seat read timed out with nothing done: its seat row is ended failed and the next
   # slot reads again (workrunner_adapters/lane_sitting.py slot_not_laid_out). Done, not mailed; the claim
   # holds it only on the third slot running (ops-finisher-claim SLOT_HOLD).

@@ -169,6 +169,19 @@ def test_a_worker_under_the_cap_runs_on(tmp_path: Path) -> None:
     assert not (tmp_path / "stopped.log").exists() and not out.exists()
 
 
+def test_a_job_request_worker_is_held_to_its_kinds_cap_not_the_general_one(tmp_path: Path) -> None:
+    """The row's own cap_usd (handover_worker.prepare) governs: past the general cap, under its own, it runs on."""
+    home, env = _monitor_env(tmp_path, up=True, cost="25.00")
+    out = _worker(home, "0f0f0f0f-1111-4222-8333-44445555666a")
+    (home / "workrunner" / ROW).mkdir(parents=True)
+    (home / "workrunner" / ROW / "cap_usd").write_text("60.00\n")
+    _monitor(env)
+    assert not (tmp_path / "stopped.log").exists() and not out.exists()
+    _exe(tmp_path / "fake" / "cost", '#!/bin/sh\necho "COST 60.00 messages=9"\n')
+    _monitor(env)
+    assert "OUTCOME: COULD NOT cost_limit" in out.read_text() and "USD 60.00" in out.read_text()
+
+
 def test_a_spend_that_cannot_be_read_stops_the_worker(tmp_path: Path) -> None:
     home, env = _monitor_env(tmp_path, up=True)
     _exe(tmp_path / "fake" / "cost", "#!/bin/sh\necho 'COST_UNKNOWN model_not_priced'\n")

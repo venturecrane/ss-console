@@ -15,9 +15,11 @@
 #      seat_app is this workspace's OPS_SEAT_APP). Otherwise nothing runs: OFF.
 #   1. THE ROW'S CAP. Every live worker (~/state/code-sessions/<id>, role=worker, its Claude running) is
 #      priced from its own usage records (finisher/session_cost.py, the jobs runner's own pricing). At the
-#      row's cap, the general kind's per-job cap the Captain approved (workrunner_adapters/handover_job.py
-#      DEFAULT_CAP_USD, read from there, never a number here), or when its spend cannot be read, it is
-#      stopped, its outcome file gets "OUTCOME: COULD NOT cost_limit" (or cost_unread), and SMD is paged.
+#      row's cap, or when its spend cannot be read, it is stopped. The row's cap is the one the work runner
+#      wrote in ~/workrunner/<row>/cap_usd for a job request (its kind's own approved per-job cap, from the
+#      kind's kind.toml, workrunner_adapters/handover_worker.py), else the general kind's
+#      (workrunner_adapters/handover_job.py DEFAULT_CAP_USD); both read from their homes, no number here. Then
+#      its outcome file gets "OUTCOME: COULD NOT cost_limit" (or cost_unread), and SMD is paged.
 #      Never raised, never a second budget of its own.
 #   2. THE AGENT. While any task waits (~/inbox/pending-*.md, a taken task-*.md with no outcome: a worker
 #      still on it), the monitor agent must be running: started in a tmux window of "main" when it is not, at most
@@ -91,10 +93,14 @@ for f in "$SESS"/*; do
   [ -f "$f" ] && [ "$(field "$f" role)" = worker ] && [ -z "$(field "$f" stopped)" ] || continue
   sid=$(basename "$f")
   alive "$sid" || continue
+  # The row's own cap when the work runner wrote one (a job request: its kind's approved per-job cap,
+  # workrunner_adapters/handover_worker.py), else the general kind's.
+  rowcap=$(head -1 "${OPS_WORKRUNNER_HOME:-$HOME/workrunner}/$(field "$f" row)/cap_usd" 2>/dev/null | tr -cd '0-9.')
+  [[ "$rowcap" =~ ^[0-9]+(\.[0-9]+)?$ ]] || rowcap="$cap"
   c=$(priced "$sid")
   why=''
   if [[ "$c" =~ ^COST\ ([0-9]+(\.[0-9]+)?)\  ]]; then
-    awk -v c="${BASH_REMATCH[1]}" -v m="$cap" 'BEGIN { exit !(c + 0 >= m + 0) }' && why=cost_limit
+    awk -v c="${BASH_REMATCH[1]}" -v m="$rowcap" 'BEGIN { exit !(c + 0 >= m + 0) }' && why=cost_limit
   else
     why=cost_unread
   fi
@@ -102,8 +108,8 @@ for f in "$SESS"/*; do
   stop "$sid"
   echo "stopped=$why" >> "$f"
   out=$(field "$f" out)
-  [ -n "$out" ] && echo "OUTCOME: COULD NOT $why (stopped by bin/ops-monitor at the row cap of USD $cap)" >> "$out"
-  page "worker $(field "$f" name) for row $(field "$f" row) stopped: $why (cap USD $cap)"
+  [ -n "$out" ] && echo "OUTCOME: COULD NOT $why (stopped by bin/ops-monitor at the row cap of USD $rowcap)" >> "$out"
+  page "worker $(field "$f" name) for row $(field "$f" row) stopped: $why (cap USD $rowcap)"
 done
 
 # 2. Is there work, and is the agent up?

@@ -49,7 +49,13 @@ The finish files only the staged result the runner left in the row's home, `stag
 `record.json`, `dry-manifest.json`), and only while those are the exact bytes the runner left.
 
 - If that staged result is there and passes every check above unchanged, it is READY TO FILE.
-- If it needs any change, or there is no staged result, make the corrected work in `~/work/<slug>/handover-<row>/`,
+- A job request passed to the workspace at intake (your task says so) has no staged result: nothing ran on it
+  before you. Do the work in `~/work/<slug>/handover-<row>/`, and when every check above passes, write the
+  result there as `result.json` (the shape in `workrunner_adapters/handover_worker.py`: the form, each
+  document's path and name or the delivered file it revises, or the answer's sentences with their file and
+  page) and end READY TO FILE, naming that file in your outcome. The monitor agent stages it and runs the
+  handback; you file and send nothing.
+- Any other row whose staged result needs a change, or that has none: make the corrected work in `~/work/<slug>/handover-<row>/`,
   check it the same way, and prepare (never run) the filing a person would run: compare-and-stop, a sha256
   read-back and `deliver_by_smd --notify`. Then end STAGED with a code saying why.
 
