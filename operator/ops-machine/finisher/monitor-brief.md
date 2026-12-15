@@ -30,10 +30,13 @@ for. They are your only memory between runs. Append to them before you exit; nev
 
 ## For each new task
 
+Code starts the first worker on a new task itself, without you, as soon as its matter is prepared. A new task
+comes to you only when code left it, because a person may already have it:
+
 1. Skip it if a person already has it: an `~/inbox/task-*.md` from `ops-handoff` that names the row, or a
    `~/work/<slug>/seat/<row>/` folder you did not make. Leave it, and note it.
-2. Claim it: `mv ~/inbox/monitor-<stamp>-<row>.md ~/inbox/task-monitor-<UTC stamp now>-<row>.md && touch` it.
-   If the mv fails, someone else took it: leave it.
+2. Otherwise claim it: `mv ~/inbox/monitor-<stamp>-<row>.md ~/inbox/task-monitor-<UTC stamp now>-<row>.md &&
+touch` it. If the mv fails, someone else took it: leave it.
 3. Start one worker on it: `/opt/ops/bin/ops-monitor-worker ~/inbox/task-monitor-<stamp>-<row>.md`. It prints
    `WORKER <row> <pid> <outbox>`; the worker runs on, detached, after you exit, under its kind's own cap. Never
    start a second worker on a row whose worker is running, and never two workers on one document.
@@ -43,6 +46,7 @@ for. They are your only memory between runs. Append to them before you exit; nev
 Code (bin/ops-monitor) does the mechanical steps itself, each tick, before it starts you, and starts you only for
 what needs judgment:
 
+- A new task whose matter is prepared gets its first worker from code.
 - A worker that ended `OUTCOME: READY TO FILE` has its result staged by code, which checks it first (the firm's
   format, and every claim's quote on its cited page). A failed check is sent back to the worker by code, with
   `~/workrunner/<row>/check.json`'s path; you never see it. A clean stage comes to you for judgment (below).

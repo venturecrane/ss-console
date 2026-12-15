@@ -1,6 +1,6 @@
 #!/bin/bash
 # ops-monitor-worker <claimed task file>: the one way to start a worker on a claimed task
-# (~/inbox/task-monitor-<stamp>-<row>.md), used by the monitor agent and by bin/ops-monitor's own send-back. The
+# (~/inbox/task-monitor-<stamp>-<row>.md), used by bin/ops-monitor for a request's first worker and its send-backs, and by the monitor agent. The
 # worker is `claude -p --max-budget-usd <its share of what is left of the request's cap>` (the row's
 # ~/workrunner/<row>/cap_usd, which the work runner writes for every request row, from the kind's kind.toml or else
 # handover_job.DEFAULT_CAP_USD; with none it starts nothing), under ops-job, on the firm's key (no OPS_HAND_WORK),
@@ -16,9 +16,11 @@
 # prepare's own prepare-<n>.json, the monitor agent's share, monitor-<n>.json), and all of it comes off the cap, so
 # sending work back never adds to the limit. A worker's limit is kept as it starts (worker-<n>.given): a run that
 # left no JSON line (killed, or the Machine stopped under it) counts as having spent all it was given, since no
-# live worker is on the row by now (the pid check). Of what is left, a read allowance is set aside first for the
-# pages the worker asks for on demand (~/workrunner/<row>/read_allowance_usd, JSON: a fifth, at least $1; the read
-# command refuses past it), and the worker gets the rest. Every spend file is made exclusively, at the next free
+# live worker is on the row by now (the pid check). Of what is left, two things are held back first: a judging
+# reserve, the smaller of $2 and what is left, so the monitor agent can always judge what the worker leaves (its
+# limit is made from the same reserve, bin/ops-monitor); then a read allowance for the pages the worker asks for on
+# demand (~/workrunner/<row>/read_allowance_usd, JSON: a fifth of the rest, at least $1; the read command refuses
+# past it). The worker gets what remains. Every spend file is made exclusively, at the next free
 # number, so two writers never share one. A running monitor agent's share is counted the same way, from its
 # monitor-<n>.given.
 #
@@ -67,8 +69,11 @@ row="$HOME/workrunner/$id"
 runs="$row/worker-runs"
 [ -e "$row/prepared/READY" ] || { echo "WORKER $id not_prepared"; exit 1; }
 left=$(left_of "$id") || { echo "WORKER $id $left"; exit 1; }
-allowance=$(awk -v l="$left" 'BEGIN { a = l / 5; if (a < 1) a = 1; printf "%.2f", a }')
-budget=$(awk -v l="$left" -v a="$allowance" 'BEGIN { printf "%.2f", l - a }')
+# Held back first: the judging reserve (the smaller of $2 and what is left), so the monitor agent can always judge
+# what this worker leaves; then the read allowance, a fifth of the rest (at least $1). The worker gets what remains.
+reserve=$(awk -v l="$left" 'BEGIN { printf "%.2f", (l < 2 ? l : 2) }')
+allowance=$(awk -v l="$left" -v r="$reserve" 'BEGIN { a = (l - r) / 5; if (a < 1) a = 1; printf "%.2f", a }')
+budget=$(awk -v l="$left" -v r="$reserve" -v a="$allowance" 'BEGIN { printf "%.2f", l - r - a }')
 awk -v b="$budget" 'BEGIN { exit !(b >= 0.5) }' || { echo "WORKER $id cap_spent"; exit 1; }
 # The row's delivered documents are brought up to date first (a firm's edit since the last pull), exactly as the
 # work runner calls adapters: the client's key never in this environment. Any answer but REFRESHED is a seat out

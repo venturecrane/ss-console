@@ -15,8 +15,6 @@
       "Bash(*job_note_send*)",
       "Bash(*handover_end*)",
       "Bash(*file_version*)",
-      "Bash(*'file'*)",
-      "Bash(*\"file\"*)",
       "Bash(fly *)",
       "Bash(flyctl *)",
       "Bash(*/fly *)",
