@@ -778,3 +778,34 @@ def test_a_worker_leaves_a_read_only_copy_of_its_transcript_it_may_not_touch(tmp
     bash = [r[len("Bash(") : -1] for r in deny if r.startswith("Bash(")]
     for cmd in (f"rm -f ~/workrunner/{ROW}/worker-runs/transcript-1.jsonl", "rm ~/.claude/projects/-home-ops/s.jsonl"):
         assert any(fnmatch.fnmatchcase(cmd, b) for b in bash), cmd
+
+
+def test_a_finish_held_by_a_running_stage_waits_and_keeps_its_judgment(tmp_path: Path) -> None:
+    """FALSIFIER: let finish_stage_running fall through and it uses a try and throws the judgment away."""
+    agent = f"touch {tmp_path}/home/state/monitor/judged-{ROW}"
+    env = dict(_monitor(tmp_path, agent=agent), FAKE_FINISH="finish_stage_running")
+    task = _ended(env)
+    for _ in range(5):
+        _run(env)
+    st = Path(env["HOME"]) / "state" / "monitor"
+    assert task.exists() and (st / f"judged-{ROW}").exists() and not (st / f"tries-{ROW}").exists()
+    assert len(_lines(tmp_path / "agents")) == 1 and _lines(tmp_path / "pages") == []
+    assert len([c for c in _lines(tmp_path / "jobs") if "seat_job" in c]) == 4
+
+
+def test_a_clean_checks_notes_reach_the_agent_example_only_first(tmp_path: Path) -> None:
+    """FALSIFIER: leave the notes in check.json and the agent judges a result carrying another client's name
+    without being shown it."""
+    notes = [
+        {"kind": "name", "text": "Pat Example"},
+        {"kind": "number", "text": "$12,345", "only_in_example": True},
+    ]
+    env = _monitor(tmp_path, agent="true")
+    task = _ended(env, {"ok": True, "findings": [], "notes": notes})
+    _run(env)
+    _run(env)
+    text = task.read_text()
+    assert text.count("Check notes") == 1
+    body = text.split("Check notes", 1)[1]
+    assert body.index("$12,345") < body.index("Pat Example") and "- only_in_example: " in body
+    assert len(_lines(tmp_path / "agents")) == 1
