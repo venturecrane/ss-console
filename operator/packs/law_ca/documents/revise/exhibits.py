@@ -28,7 +28,9 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca import exhibits as cutting
+from packs.law_ca.discovery import companion
 from packs.law_ca.discovery import exhibits as labelling
+from packs.law_ca.documents.revise import units as units_mod
 from packs.law_ca.exhibits import estimate
 from workrunner.api import MAX_KEPT_BYTES
 
@@ -53,22 +55,148 @@ def touches(change: dict[str, Any]) -> bool:
 
 
 def delivered_exhibits(delivered: Path) -> dict[str, int]:
-    """The delivered exhibits by file name, with their sizes, as the revision's ``delivered`` read lays them."""
+    """The delivered exhibits by file name, with their sizes, as the revision's ``delivered`` read lays them:
+    every delivered PDF whose name carries an exhibit label anywhere ("Exhibit C - Records.pdf", "Responses
+    SI 1 - Exhibit C.pdf"), and, when the delivery filed an index of exhibits, every delivered PDF beside it
+    (``roles``: decided from the files, never from the role a delivery recorded)."""
     if not delivered.is_dir():
         return {}
-    return {p.name: p.stat().st_size for p in delivered.iterdir() if p.is_file() and _EXHIBIT.match(p.name)}
+    pdfs = {p.name: p.stat().st_size for p in delivered.iterdir() if p.is_file() and p.suffix.lower() == ".pdf"}
+    labelled = {n: s for n, s in pdfs.items() if _EXHIBIT.match(n) or file_label(n)}
+    return pdfs if pdfs and index_files(delivered) else labelled
+
+
+# ---- a delivered file's role, decided from the file itself -----------------------------------------------
+#
+# The role a delivery recorded for each file (the broker's revise block) was wrong on the oldest deliveries:
+# three of the seven that filed exhibits recorded the exhibit PDFs and the index of exhibits as "draft"
+# (2026-12-14, a revision naming an exhibit that exists was refused as naming one no exhibit is). So every
+# reader of a delivered file's role reads it from here, decided by one rule from the files themselves; the
+# recorded role is kept only where the file does not contradict it.
+
+EXHIBIT_ROLE = "exhibit"
+INDEX_ROLE = "exhibit_index"
+#: An exhibit label anywhere in a file's name: "... - Exhibit C.pdf", "Exhibit 3 (part 1 of 2).pdf".
+_NAMED = re.compile(r"(?i:\bexhibit)[\s_-]+([A-Z]{1,2}|[a-z]|\d{1,3})(?=$|[\s._()-])")
+#: An index of exhibits named in its own words, its heading in any form ("PLAINTIFF'S INDEX OF EXHIBITS").
+_INDEX_WORDS = re.compile(r"(?i)\bindex\s+of\s+exhibits\b")
+#: A numbered line of an index's listing: "1. Mesa records.pdf (3 pages)".
+_LISTING = re.compile(r"^\d{1,3}[.)]\s+\S")
+#: Roles a file's own content never overrides: the firm's note and a court form are what they say they are.
+_KEPT_ROLES = ("attorney_notes", "form")
+
+
+def file_label(name: str) -> str:
+    """The exhibit label a delivered file's name carries anywhere in it, upper-cased; "" when none."""
+    stem = Path(name).stem
+    m = _NAMED.search(stem)
+    return m.group(1).upper() if m else ""
+
+
+def _units_of(path: Path) -> Any:
+    try:
+        return units_mod.read(path.read_bytes())
+    except (units_mod.UnitsError, OSError):
+        return None
+
+
+def index_listing(units: Any) -> list[str] | None:
+    """The labels a Word document lists when the document IS an index of exhibits; None when it is any other
+    document. Read from the document's structure alone, never its name or its recorded role: it has no
+    numbered items, names itself an index of exhibits (its heading, in any words) or holds an index unit, and
+    most of its lines past the caption are the listing itself (a line naming an exhibit, a numbered line of
+    the files in one, or the heading). A brief or a set with an index at its end is not one: its own text is
+    the bulk of it."""
+    if units is None or units.items():
+        return None
+    index = units.unit("exhibit_index")
+    body = [u for u in units.units if u.kind not in ("caption", "signature")]
+    lines = [ln.strip() for u in body for v in u.parts.values() for ln in str(v).splitlines() if ln.strip()]
+    text = "\n".join(lines)
+    if index is None and not _INDEX_WORDS.search(text):
+        return None
+    listing = [ln for ln in lines if _LISTING.match(ln) or labelling.referenced([ln]) or _INDEX_WORDS.search(ln)]
+    if not lines or len(listing) * 2 < len(lines):
+        return None
+    found = labelling.referenced(listing)
+    return found or None
+
+
+def index_files(folder: Path) -> dict[str, list[str]]:
+    """Each delivered Word file that is an index of exhibits, with the labels it lists."""
+    if not folder.is_dir():
+        return {}
+    out: dict[str, list[str]] = {}
+    for p in sorted(folder.iterdir()):
+        if p.is_file() and p.suffix.lower() == ".docx":
+            listed = index_listing(_units_of(p))
+            if listed is not None:
+                out[p.name] = listed
+    return out
+
+
+def listed_labels(folder: Path) -> list[tuple[str, str]]:
+    """(file, label) for every exhibit label the delivery's own files say it filed: each index of exhibits's
+    listing (an index file's, or the index at the end of a delivered document) and each delivered exhibit
+    PDF's name. The index is the primary record; a PDF's name corroborates it."""
+    if not folder.is_dir():
+        return []
+    out: list[tuple[str, str]] = []
+    for p in sorted(folder.iterdir()):
+        if not p.is_file():
+            continue
+        if p.suffix.lower() == ".docx":
+            units = _units_of(p)
+            listed = index_listing(units)
+            if listed is None and units is not None and units.unit("exhibit_index") is not None:
+                listed = labelling.referenced([str(units.unit("exhibit_index").parts.get("whole", ""))])
+            out += [(p.name, x) for x in listed or []]
+        elif p.suffix.lower() == ".pdf" and file_label(p.name):
+            out.append((p.name, file_label(p.name)))
+    return out
+
+
+def decided_roles(came: dict[str, dict[str, str]], folder: Path) -> dict[str, dict[str, str]]:
+    """``came`` with each laid-out file's role decided from the file: an index of exhibits (``index_listing``)
+    is ``exhibit_index``; a delivered PDF is an ``exhibit`` when its name carries a label or its delivery filed
+    an index of exhibits; a Word file with numbered items or headed sections recorded as an exhibit or an
+    index is a ``draft``. Every other file keeps the role its delivery recorded."""
+    out = {k: dict(v) for k, v in came.items()}
+    indexes = index_files(folder)
+    with_index = {delivery_of(came, n) for n in indexes}
+    for p in sorted(folder.iterdir()) if folder.is_dir() else []:
+        if not p.is_file():
+            continue
+        row = out.setdefault(p.name, {"delivery": "", "role": ""})
+        if row.get("role") in _KEPT_ROLES or p.name == companion.NAME:
+            continue
+        if p.name in indexes:
+            row["role"] = INDEX_ROLE
+        elif p.suffix.lower() == ".pdf" and (file_label(p.name) or row.get("delivery", "") in with_index):
+            row["role"] = EXHIBIT_ROLE
+        elif p.suffix.lower() == ".docx" and row.get("role") in (EXHIBIT_ROLE, INDEX_ROLE):
+            units = _units_of(p)
+            if units is not None and (units.items() or units.sections()):
+                row["role"] = "draft"
+    return out
 
 
 def deliveries(ctx: Any, matter: str) -> dict[str, dict[str, str]]:
-    """Each delivered file's delivery and role, by its laid-out name ({} when the Doorway does not say)."""
+    """Each delivered file's delivery and role, by its laid-out name ({} when the Doorway does not say); each
+    role decided from the file itself where the recorded one is missing or contradicts it (``decided_roles``)."""
     try:
         raw = ctx.read(DELIVERIES, {"matter": matter})
     except Exception:  # noqa: BLE001 - a Doorway with no such read: every delivered file is of one delivery
         return {}
     if not isinstance(raw, dict):
         return {}
-    return {str(k): {"delivery": str(v.get("delivery") or ""), "role": str(v.get("role") or "")}
+    came = {str(k): {"delivery": str(v.get("delivery") or ""), "role": str(v.get("role") or "")}
             for k, v in raw.items() if isinstance(v, dict)}  # fmt: skip
+    try:
+        folder = Path(str(ctx.read("delivered", {"matter": matter})["path"]))
+    except Exception:  # noqa: BLE001 - no delivered folder to read: the recorded roles are all there is
+        return came
+    return decided_roles(came, folder)
 
 
 def delivery_of(came: dict[str, dict[str, str]], name: str) -> str:

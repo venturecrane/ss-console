@@ -35,7 +35,7 @@ from packs.law_ca.documents import briefs, format_apply, format_check, format_st
 from packs.law_ca.documents import reference, second_look
 from packs.law_ca.documents.revise import apply as apply_mod
 from packs.law_ca.documents.revise import changes as ch
-from packs.law_ca.documents.revise import exhibits, format_pass, formatting, implied, named, pairing, prove
+from packs.law_ca.documents.revise import coverage, exhibits, format_pass, formatting, implied, named, pairing, prove
 from packs.law_ca.documents.revise import units as units_mod
 from packs.law_ca.wordxml import WordError, read_xml, spans, text_of, with_xml
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
@@ -51,6 +51,7 @@ REVISE_CHECK_RUNS = ("propose", "propose_again", "check", "check_again", "reprop
 STOPS = (
     *named.STOPS,
     *formatting.STOPS,
+    *coverage.STOPS,
     ch.CHANGE_REFUSED,
     ch.CHECK_FAILED,
     ch.UNPROVEN,
@@ -339,9 +340,15 @@ def build(
     documents: dict[str, bytes],
     folder: Path,
 ) -> dict[str, Any] | NeedHelp:
-    """Every admitted change written into the firm's files and proven, each file kept; or the hold."""
+    """Every admitted change written into the firm's files and proven, each file kept; or the hold. Before
+    anything is written, every delivered set the request names must have an admitted change (coverage.py):
+    a revision that changed one of three named sets is held, never filed as finished."""
     docs = read_units(documents)
     ask = str(ctx.inputs()["ask"])
+    missing = coverage.unchanged(ask, docs, (p.file for p in admitted))
+    if missing:
+        why = coverage.why(missing, len(coverage.named_sets(ask, docs)))
+        return NeedHelp(coverage.SET_UNCHANGED, tried=why[:300])
     exhibit_changes = [p for p in admitted if p.kind == "exhibit_add" and not pairing.is_new(p.raw)]
     exhibit_changes += pairing.ordered([p for p in admitted if p.kind == "exhibit_add" and pairing.is_new(p.raw)], ask)
     came = exhibits.deliveries(ctx, _matter(ctx))

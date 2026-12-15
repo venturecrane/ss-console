@@ -93,7 +93,7 @@ def collect(
                 # change it stops for SMD: packs/law_ca/documents/forms_step.py ``revise_stop``).
                 keep = {k: f[k] for k in ("file_id", "name", "size", "sha256")}
                 forms[f["file_id"]] = keep | {"role": FORM_ROLE, "prior_job_id": str(row["id"])}
-            if f.get("role") != "draft" or f["file_id"] in units:
+            if role_of(f) != "draft" or f["file_id"] in units:
                 continue  # an older job's copy of a file a newer job re-filed
             units[f["file_id"]] = {
                 "file_id": f["file_id"],
@@ -124,6 +124,18 @@ EXHIBIT_ROLES = ("exhibit", "exhibit_index")
 FORM_ROLE = "form"
 
 
+def role_of(f: dict[str, Any]) -> str:
+    """A filed file's role, decided from the file where its delivery's record contradicts it: a set is a Word
+    document, so a PDF recorded as a ``draft`` is one of the delivery's exhibits (2026-12-14: the three oldest
+    deliveries that filed exhibits recorded every exhibit PDF as a draft, and a revision of them never laid the
+    exhibits out). The runner decides the rest from the files' content (packs/law_ca/documents/revise/
+    exhibits.py ``decided_roles``): an index of exhibits recorded as a draft is laid out and read as an index."""
+    role = str(f.get("role") or "")
+    if role == "draft" and str(f.get("name") or "").lower().endswith(".pdf"):
+        return "exhibit"
+    return role
+
+
 def exhibit_files(db: Any, delivered: list[dict[str, Any]], job_ids: set[str]) -> list[dict[str, Any]]:
     """Every exhibit file the named deliveries filed, by file id, the newest proof of each
     kept (``delivered`` is newest first), for a revision the firm's workspace makes: it lays
@@ -133,8 +145,8 @@ def exhibit_files(db: Any, delivered: list[dict[str, Any]], job_ids: set[str]) -
         if str(row["id"]) not in job_ids:
             continue
         for f in db.proven_files(row["id"]) or []:
-            if f.get("role") in EXHIBIT_ROLES and f["file_id"] not in out:
-                keep = {k: f[k] for k in ("file_id", "name", "size", "sha256", "role")}
+            if role_of(f) in EXHIBIT_ROLES and f["file_id"] not in out:
+                keep = {k: f[k] for k in ("file_id", "name", "size", "sha256")} | {"role": role_of(f)}
                 out[f["file_id"]] = keep | {"prior_job_id": str(row["id"]), "folder_id": str(row["folder_id"])}
     return list(out.values())
 
@@ -177,6 +189,7 @@ __all__ = [
     "collect",
     "every_filed",
     "exhibit_files",
+    "role_of",
     "set_type_of",
     "set_types_named",
 ]

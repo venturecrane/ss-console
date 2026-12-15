@@ -192,7 +192,7 @@ def _exhibits_by_smd(db: Any, prior: dict[str, Any], got: Any) -> RouteRefused |
     if not isinstance(got, dict):
         return None
     jobs = sorted({str(prior["id"]), *(str(u.get("prior_job_id") or "") for u in got["units"])} - {""})
-    with_exhibits = [j for j in jobs if any(f.get("role") == "exhibit" for f in db.proven_files(j) or [])]
+    with_exhibits = [j for j in jobs if any(revise_units.role_of(f) == "exhibit" for f in db.proven_files(j) or [])]
     if not with_exhibits:
         return None
     return RouteRefused(
@@ -318,11 +318,13 @@ def route(
 def one_draft_block(prior_id: str, folder_id: str, files: list[dict[str, Any]]) -> dict[str, Any] | None:
     """The runner's ``revise`` block of a delivery whose files hold exactly one filed draft, else None (a fresh
     draft). Read by ``route`` and by the readiness sweep's rebuild of a revision (readiness_replay)."""
-    if sum(1 for f in files if f.get("role") == "draft") != 1:
+    if sum(1 for f in files if revise_units.role_of(f) == "draft") != 1:
         # This runner edits ONE filed draft (revise/run.py). Several drafts in one
         # delivery of a set class are revised whole by _route_set, above.
         return None
-    return {"prior_job_id": prior_id, "folder_id": folder_id, "files": files}
+    # Each file with its role decided where the delivery's record contradicts the file (a PDF is no draft).
+    decided = [{**f, "role": revise_units.role_of(f)} if f.get("role") else f for f in files]
+    return {"prior_job_id": prior_id, "folder_id": folder_id, "files": decided}
 
 
 def _whole_set(
@@ -441,7 +443,9 @@ def _prior_holders(
     ids = {str(r["id"]) for r in delivered}
     for job, names in named.items():
         mine = (
-            {_stem(f["name"]) for f in db.proven_files(job) or [] if f.get("role") == "draft"} if job in ids else set()
+            {_stem(f["name"]) for f in db.proven_files(job) or [] if revise_units.role_of(f) == "draft"}
+            if job in ids
+            else set()
         )
         if not names <= mine:
             return RouteRefused(
