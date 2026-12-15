@@ -4,7 +4,7 @@ section: running
 order: 7
 owner: captain
 review_every: 30
-last_reviewed: "2026-10-21"
+last_reviewed: "2026-12-15"
 summary: From the alert to the fix to what the client hears, for each kind of problem, with who acts at each step.
 sources:
   - label: Incident response ladder (ADR 0064)
@@ -33,14 +33,14 @@ SMD's service commitment is a severity ladder, not an uptime percentage (ADR 006
 
 | What you see | What it means | First action | Who |
 |---|---|---|---|
-| `<seat>: the Operator may be down` | The seat is not reporting in; treat it as down (SEV1) | Ask an agent to find out why and restore it | You direct; an agent fixes |
+| `<seat>: the Operator may be down`, `<seat>: the Operator is not answering` | The seat is not reporting in, or is not answering requests; treat it as down (SEV1) | Ask an agent to find out why and restore it | You direct; an agent fixes |
 | `<seat>: the Operator stopped itself` | A cost or safety limit stopped the seat on purpose | An agent investigates the cause before anything is cleared; nothing restarts it on its own | Cost stop: the Captain clears it. Otherwise you, after the investigation |
 | `scheduled work is not running`, an issue about routines with no ending | The Operator is not doing its scheduled work | Ask an agent to check the seat's scheduler and the last runs | You direct; an agent fixes |
-| `the <name> connection is failing`, `the <name> sign-in is dead`, `the <name> sign-in is about to expire` | A connection to the client's systems is broken or about to break | If the client must sign in again, email them; otherwise an agent fixes our side | You |
-| `a reply did not go out`, `a limit stopped the work`, `NO REPLY`, a `failed` or `held` job | A client asked for something and did not get it | Make sure it is answered or redone; an agent finds out why | You |
+| `the <name> connection is failing`, `a tool the Operator uses is failing`, `the <name> sign-in is dead`, `the <name> sign-in is about to expire` | A connection to the client's systems, or a tool the Operator uses, is broken or about to break | If the client must sign in again, email them; otherwise an agent fixes our side | You |
+| `a reply did not go out`, `a limit stopped the work`, `NO REPLY`, `Client waiting`, a `failed` or `held` job | A client asked for something and did not get it | Make sure it is answered or redone; an agent finds out why | You |
 | A client says the Operator did something it should not have | Possibly acting outside authorization (SEV1) | Pause the seat (the hard stop), then lower the routines involved to flag-only; an agent investigates | You decide and tell the Captain; an agent pauses |
 | `Audit chain head missing`, `Unaudited send detected`, `the audit record may be incomplete` | The record of what the Operator did may be incomplete | An agent investigates the same day | You direct; the Captain decides what the client is told |
-| `Seat went back to an older image`, `matches no fleet release`, `customer.yaml other than the published one`, `skills version other than its pointer` | The seat is not running what was authored for it, so the client may be getting different behavior from what was set up | An agent finds out why the seat diverged and brings it back; the alert says what differs | You direct; an agent fixes |
+| No email: the hourly triage agent sees that a seat went back to an older image, runs an image that matches no release, or runs a configuration or skills version other than the published one | The seat is not running what was authored for it, so the client may be getting different behavior from what was set up | The triage agent lists the fix for the next agent session, which finds out why the seat diverged and brings it back | An agent; it reaches you only if it is a decision that is yours |
 | `the website is down` | The website and portal are down from outside | An agent investigates at once | You direct; an agent fixes |
 | A healthchecks.io failure notice | A watcher went silent, so other alerts may be missing | An agent restores the watcher first | You direct; an agent fixes |
 

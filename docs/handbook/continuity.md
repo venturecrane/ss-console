@@ -4,7 +4,7 @@ section: running
 order: 8
 owner: captain
 review_every: 30
-last_reviewed: "2026-10-21"
+last_reviewed: "2026-12-15"
 summary: What happens when the Captain cannot be reached, what keeps running on its own, what waits, and which parts of SMD still depend on one person.
 sources:
   - label: The ops machine (logins it runs on)
@@ -32,7 +32,7 @@ Decided by the Captain on 2026-10-21, until a successor is named:
 | Each client's Operator and its scheduled work | It acts within the client's own authorization, which needs no SMD approval day to day |
 | Monitoring: the 2-minute alerter, the hourly triage report, the nightly checks | They run on schedules and email team@; healthchecks.io pages if one of them stops |
 | Monthly retainer billing | Stripe charges each client's chosen method on schedule |
-| Deploys of website and console fixes already merged | Merging needs every check to pass, not a person's approval, and a merge deploys the website and consoles by itself (a change to a seat still needs an agent to rebuild it) |
+| Deploys of fixes already merged | Merging needs every check to pass, not a person's approval. A merge deploys the website and consoles by itself, and merged Operator code and skills go out to the seats by themselves, ring by ring (only a seat setting that needs a rebuild still needs an agent) |
 
 ## What waits for the Captain
 
@@ -60,7 +60,7 @@ Pausing or rebuilding a seat, rotating a key and clearing a stop all need an age
 |---|---|---|
 | The GitHub organization has one member | Only the Captain can grant anyone access to SMD's code and settings | When an administrator is named, they get their own membership |
 | All of SMD's Fly.io apps (every client seat and the ops machines) are in the Captain's personal Fly account | No one else can see or act on a seat directly | Move the apps to an SMD-owned Fly organization when an administrator is named |
-| AI agents, the ops machine and every client ops workspace run Claude on the Captain's personal logins (two accounts; the ops machines switch to the other one at a usage limit) | No agent session can start without those logins, and the account tokens expire after a year unless he renews them | The administrator gets their own seat on every vendor, Claude included |
+| AI agents, the ops machine and the hand work on every client ops workspace run Claude on the Captain's personal plans (three accounts; the ops machines move to the next one at a usage limit). Work a client workspace starts by itself runs on that client's own Anthropic key | No agent session can start without those logins, and the account tokens expire after a year unless he renews them | The administrator gets their own seat on every vendor, Claude included |
 | The GitHub organization, the Cloudflare account and the secrets vault are shared with Venture Crane, another venture, and a required merge check calls a Venture Crane service | A change on that side can stop SMD from merging or deploying | A written agreement that SMD keeps that access |
 
 Who holds each account, its recovery method and how it transfers is in the private companion's `admin/accounts.md` and `admin/recovery-contacts.md` ([Handoff Companion](/admin/playbook/handoff-companion)); `admin/crane-dependency.md` lists every point where SMD depends on Venture Crane.
