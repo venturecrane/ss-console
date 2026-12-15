@@ -8,9 +8,13 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 # Vertical Spec: Law Firm
 
+**Status:** current, checked against the code 2026-12-15. The one pack with a client behind it: every law seat authors `vertical: law-firm` (`operator/customers/*/customer.yaml`).
+
 The brief that drives the Law pack's manifest, N=0 proof, marketing surface, and delivery SOP, and the worked reference the other packs are skinned from. Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire**, not with software; the firm's practice-management suite is a **connection target, not a competitor**.
 
-The substance of the pack is here: the domain read, the personas, the nine specified skills (twelve until three were removed unused on 2026-11-10), and the connector map. The manifest (`operator/verticals/law-firm/vertical.yaml`) declares the identifiers; the runtime skill bodies are built from this spec in `hermes-smd-overlay`.
+The substance of the base pack is here: the domain read, the personas, and the coordination skills. The manifest (`operator/verticals/law-firm/vertical.yaml`) is the list of record for the pack's skills, connectors and templates; the skill bodies live in `operator/skills/<name>/`. The PI add-on is `operator/verticals/law-firm/addons/pi/addon.yaml`.
+
+Most of what the law client asks for today is not this coordination work. It is document work run as job lanes (medical chronologies, demand letters, litigation drafts, the litigation list, negotiation entries, records and notes): see `operator/contracts/job-lanes.yaml`. The California law code those lanes use is `operator/packs/law_ca/`.
 
 ## The law-firm coordinator's world
 
@@ -26,7 +30,7 @@ It is the same chain whether the firm does immigration, estate, family, or small
 
 ## Skill catalog
 
-Nine law-specific skills plus two spine skills reused as-is. Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` ceiling (fail-closed when unauthored).
+The nine coordination skills below, plus the law spine and the other law skills listed under "Other skills in the manifest". Format per skill: **what** | trigger | reads -> writes | connectors | trust posture | guardrail. Trust posture follows [ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md); external send follows the engagement's authored `external_send` ceiling (fail-closed when unauthored).
 
 ### Intake
 
@@ -54,29 +58,25 @@ Nine law-specific skills plus two spine skills reused as-is. Format per skill: *
 
 The three proactive skills specified here (`client-matter-digest`, `referral-source-acknowledgment`, `intake-to-system-sync`) were built as catalog entries, enabled on no seat, and removed 2026-11-10.
 
-### Spine (reused as-is)
+### Spine
 
-**`inbox-triage`** routes inbound to the right skill. **`status-report-assembler`** compiles the digests.
+The law pack has its own spine, not the generic one: **`matter-inbox-router`** routes inbound mail to the right skill, and **`matter-status-digest`** assembles the internal matter digest.
 
-## Connector map (the real small-firm stack)
+### Other skills in the manifest
 
-| Capability         | Common tools                             | Backend                                                 | Used by                                   |
-| ------------------ | ---------------------------------------- | ------------------------------------------------------- | ----------------------------------------- |
-| PracticeManagement | Clio, MyCase                             | `mcp:clio-oktopeak` / `build:mycase`                    | every skill (system of record)            |
-| Email              | M365, Google                             | `mcp:m365-mail` / `build:google-gmail`                  | intake, scheduling, status, digests       |
-| Calendar           | M365, Google                             | `mcp:m365-calendar` / `build:google-calendar`           | scheduling, deadlines                     |
-| DocumentStorage    | SharePoint, Drive, NetDocuments, Dropbox | `mcp:softeria/ms-365-mcp-server` / `build:google-drive` | document logging                          |
-| ESign              | DocuSign, Clio e-sign                    | `build:docusign`                                        | engagement-letter chase                   |
-| Payments / Trust   | LawPay                                   | `build:lawpay`                                          | trust-balance nudges (read-only on funds) |
-| IntakeCRM          | Clio Grow, Lawmatics                     | `build:clio-grow`                                       | intake, system sync                       |
+**`matter-memo-on-update`** logs a supervision memo when a matter changes (internal only). **`matter-document-review`** reads a matter's documents and surfaces highlights, timelines and gaps for an attorney; it never drafts work product. **`deadline-miss-escalator`** escalates an approaching or missed authored date (internal only). **`statute-watch`** sends a monthly list of open cases with a statute date in the next three months and nothing filed (internal only).
 
-The pilot rides Clio's MCP, so the system of record needs no BUILD adapter. Payments and IntakeCRM are BUILD adapters in the overlay hand-off.
+## Connector map
+
+The manifest's `connectors:` block lists the default stack the pack was designed around (Clio, M365, DocuSign, LawPay, Clio Grow). None of those is built in this repo.
+
+What law seats run today is set per seat in `customer.yaml` `connectors:`. The law seats run Smokeball as the system of record through SMD's own connector (`mcp:smokeball`, `operator/connectors/smokeball/`, ADR 0053) and the firm's Microsoft 365 mail through `mcp:msgraph-mail` (`operator/connectors/msgraph-mail/`). A firm on another practice-management system needs its connector built first (ADR 0020).
 
 ## Compliance floor (authored, not assumed)
 
 Per [ADR 0037](../../adr/0037-operator-thesis.md) Tenet 3, no imposed defaults; floors are fail-closed until raised.
 
-- **UPL boundary** — connective work only. Never legal advice, never a recommended course, never legal substance. The twelve skills are intake, scheduling, chasing, status, logging, tracking. This scope discipline is what keeps the pack clear of unauthorized practice.
+- **UPL boundary** — connective work only. Never legal advice, never a recommended course, never legal substance. The coordination skills are intake, scheduling, chasing, status, logging, tracking; the document lanes produce drafts only, for an attorney to review. This scope discipline is what keeps the pack clear of unauthorized practice.
 - **Authored send posture** — outside sends follow the firm's authored `external_send` ceiling ([ADR 0025](../../adr/0025-autonomy-ceilings-configurable-exposure-vs-initiation.md), ADR 0035 — fail-closed when unauthored). The former non-raisable draft floor was removed 2026-07 (ADR 0073); `draft_for_review` is the recommended starting posture for a new engagement.
 - **Privilege and conflicts** — privileged content stays inside the firm's surfaces; conflict capture routes to a human and never auto-clears.
 - **Trust funds read-only** — the Operator reports trust balances; it never moves money.
@@ -95,7 +95,7 @@ Per the corrected lens: **system-features are connection targets, not rivals; on
 
 ## The wedge
 
-> The intake-and-matter coordinator seat at solo and small firms: answer the new-client inquiry, book the consult, chase the signed engagement, keep the system of record current, watch the trust balance, nudge the stalled matter. Connects to Clio or MyCase over their open APIs, runs the connective layer only, stays clear of legal substance. It wins because the system of record is open and its vendor is an ally, the buyer is the most reachable of any vertical, and the seat is a real coordination job a firm pays for one way or another.
+> The intake-and-matter coordinator seat at solo and small firms: answer the new-client inquiry, book the consult, chase the signed engagement, keep the system of record current, watch the trust balance, nudge the stalled matter. Connects to the firm's practice-management system (Smokeball today, through SMD's own connector), runs the connective layer only, stays clear of legal substance. It wins because the system of record is open and its vendor is an ally, the buyer is the most reachable of any vertical, and the seat is a real coordination job a firm pays for one way or another.
 
 ## Base vs. add-on
 

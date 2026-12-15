@@ -8,6 +8,8 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 # Vertical Spec: Dental Practice
 
+> **Archived 2026-12-15.** Market research for a pack with no client and no build: 2 of the 14 skills its manifest declares exist in `operator/skills/`, and no seat authors `vertical: dental`; it stays at this path because `operator/verticals/dental/vertical.yaml` cites it, and the public page `src/pages/packs/dental.astro` was written from it. Current: nothing; this pack was never built.
+
 The brief that drives the dental pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the front-desk and treatment coordinator), not with software; the practice-management system is a **connection target, not a competitor**.
 
 > **Read this first, dental is the most contested vertical in the dozen.** The seat is open by the labor test (42% of practices carry a front-desk vacancy, 45-60 days to fill, structural shortage). But unlike the others, dental has a real, funded, multi-function competitor: Arini (YC-backed, deployed across hundreds of DSOs) answers calls and handles scheduling, insurance verification, and recall with bidirectional integration into Dentrix, Eaglesoft, and Open Dental. That is not a slice, it is a genuine front-desk product. Our honest wedge is the **async connective whole Arini's phone-first product does not run**, treatment-plan follow-up, claims and billing follow-up, reactivation, records, and the cross-system glue, plus a configurable substrate rather than a fixed receptionist. We enter against a real incumbent here, not an open field. See "Competitive read."

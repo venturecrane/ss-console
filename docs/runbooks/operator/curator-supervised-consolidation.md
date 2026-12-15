@@ -1,17 +1,19 @@
 # Supervised skill consolidation (Hermes curator)
 
+**Status:** current, checked against the code 2026-12-15. The repo side (curator off on every profile, re-checked by the seat checks) was checked; the `hermes curator` commands are Hermes' own and were not checked here.
+
 How Captain runs a one-off, supervised consolidation of a customer's agent-authored skills, given that the autonomous curator is disabled per [ADR 0017](../../adr/0017-skill-curator-disposition.md).
 
 ## Background — why the curator is off
 
 Hermes' curator runs an autonomous LLM pass (`agent/curator.py:_run_llm_review()`, default aux model `google/gemini-3-flash-preview`) on a 7-day cron. That pass does not merely archive stale skills — it **consolidates and rewrites agent-authored skill content** via `skill_manage`, collapsing many specific skills into broader "umbrella" skills. For the SMD Operator that is undesirable by default:
 
-- It mutates skills we mirror to per-customer D1 with content hashes and a `source_turn_id`, attributing the rewrite to a background "CURATOR" turn with no customer conversation to anchor provenance — corrupting the audit trail.
+- It mutates skills we mirror to the seat's local `agent_skills_inventory` table with content hashes and a `source_turn_id`, attributing the rewrite to a background "CURATOR" turn with no customer conversation to anchor provenance — corrupting the audit trail.
 - It changes which skills exist and how they are invoked between conversations, without the customer triggering it. The draft-for-review gate ([ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md)) does not see this structural drift.
 
 So the autonomous curator is disabled per-customer. **In-conversation skill auto-creation (`skill_manage`) stays on** — skills still evolve with the customer's workflow. Only the unsupervised background consolidation is off.
 
-How it is enforced: `operator/templates/bootstrap.sh` step 7b runs `ensure-curator-disabled.py` after profile materialization and before Hermes starts, writing `curator.enabled: false` into each `/opt/data/profiles/<slug>/config.yaml`. The boot smoke test (`operator/bin/boot-smoke-test.sh`) re-verifies it with `--check`. (Real-world motivation: NousResearch/hermes-agent#18373, where the curator autonomously consolidated 54 user skills into 12 umbrellas on a fresh install.)
+How it is enforced: `operator/templates/bootstrap.sh` step 7b runs `ensure-curator-disabled.py` after profile materialization and before Hermes starts, writing `curator.enabled: false` into each `/opt/data/profiles/<slug>/config.yaml`. The seat checks (`operator/templates/seat-checks.sh`, check `curator-disabled`) re-verify it with `--check`. (Real-world motivation: NousResearch/hermes-agent#18373, where the curator autonomously consolidated 54 user skills into 12 umbrellas on a fresh install.)
 
 ## When to consider a consolidation pass
 
@@ -75,7 +77,7 @@ hermes curator run            # one explicit, supervised pass
 
 ### 5. Verify and reconcile the audit mirror
 
-- Confirm the customer's D1 `agent_skills_inventory` reflects the consolidation (archived rows for folded skills, new rows for umbrellas). If the overlay's audit plugin did not capture the curator-driven `skill_manage` calls with provenance, note the gap on the engagement record — curator-initiated changes have no customer `source_turn_id`.
+- Confirm the seat's local `agent_skills_inventory` table reflects the consolidation (archived rows for folded skills, new rows for umbrellas). If the overlay's audit plugin did not capture the curator-driven `skill_manage` calls with provenance, note the gap on the engagement record — curator-initiated changes have no customer `source_turn_id`.
 - Spot-check that the agent still selects the right (now consolidated) skills on a representative task.
 
 ### 6. Roll back if needed

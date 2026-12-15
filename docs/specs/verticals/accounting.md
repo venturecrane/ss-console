@@ -8,6 +8,8 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 # Vertical Spec: Accounting Firm
 
+> **Archived 2026-12-15.** Market research for a pack with no client and no build: 3 of the 14 skills its manifest declares exist in `operator/skills/`, and no seat authors `vertical: accounting`; it stays at this path because `operator/verticals/accounting/vertical.yaml` cites it, and the public page `src/pages/packs/accounting.astro` was written from it. Current: nothing; this pack was never built.
+
 The brief that drives the accounting pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the firm administrator and client coordinator), not with software; the practice-management platform is a **connection target, not a competitor**.
 
 > **Where accounting sits, the cleanest open seat in the dozen.** The labor shortage is the most severe of any vertical: the profession has lost 300,000+ accountants since 2020, roughly three-quarters of CPAs are at or near retirement, the pipeline is shrinking, unemployment sits near 1-2%, and firms are turning away clients for lack of capacity. The funded AI here, Basis, Truewind, Zeni, targets the **work** (the AI staff accountant doing close, entries, audit-prep), not the connective admin seat. The connective coordinator seat, onboarding, document chasing, deadlines, e-sign, billing, is open and the firm cannot hire for it either. Research even names the opening: every firm runs four to six disconnected tools, and the glue is a person.

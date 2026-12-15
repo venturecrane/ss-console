@@ -8,6 +8,8 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 # Vertical Spec: RIA / Wealth Management
 
+> **Archived 2026-12-15.** Market research for a pack with no client and no build: 2 of the 14 skills its manifest declares exist in `operator/skills/`, and no seat authors `vertical: ria`; it stays at this path because `operator/verticals/ria/vertical.yaml` cites it, and the public page `src/pages/packs/ria.astro` was written from it. Current: nothing; this pack was never built.
+
 The brief that drives the RIA pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the client service associate), not with software; the advisor CRM and custodian are **connection targets, not competitors**.
 
 > **Read this first, two warnings.** (1) **This is the most contested vertical in our own lane.** Jump and Zocks have raised $170M+ and are explicitly building "agentic operating systems that orchestrate work across the advisor stack", the same connective layer this pack is. They are notetaker-origin advisor copilots expanding outward; the seat we target is the **client service associate (CSA)**, which the research names directly ("CSAs spend hours chasing signatures, re-entering intake data into the CRM, and tracking document status"). We compete here, eyes open, like dental. (2) **This is the heaviest compliance floor in the dozen**, SEC/state RIA rules, the fiduciary advice line, Reg S-P privacy, SEC books-and-records, the Marketing Rule, and no money movement. The pack is connective-only and fail-closed on advice and on money.

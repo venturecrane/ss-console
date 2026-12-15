@@ -1,5 +1,7 @@
 # Memory retention policy
 
+> **Archived 2026-12-15.** The retention runner it describes (`adapter/memory/retention.py`, `bin/cron-retention.py`) was never scheduled and was removed in #1362. Current: [audit-retention.md](../../specs/operator/audit-retention.md).
+
 > **SUPERSEDED (2026-06-12, #1355).** This spec described the ADR-0008
 > control-plane retention runner (`adapter/memory/retention.py` +
 > `bin/cron-retention.py`), which was removed: nothing ever scheduled it, and

@@ -1,5 +1,7 @@
 # Voice sample ingestion pipeline
 
+> **Archived 2026-12-15.** The sample-driven voice pipeline was removed 2026-11-07 (ADR 0083 decision 6); it stays at this path because `operator/migrations/0005_voice_ingestion.sql` cites it. Current: [voice-distillation.md](../../runbooks/operator/voice-distillation.md).
+
 **Status:** RETIRED 2026-11-07 (ss ADR 0083 decision 6). The pipeline, its code (`operator/adapter/voice/`, the overlay `hermes-smd-voice` plugin, the ingest tools) and its seat config were removed; this page is the record of what it was.
 **Code:** none (removed)
 **Migration:** `operator/migrations/0005_voice_ingestion.sql`
