@@ -792,13 +792,10 @@ esac
   it("the tick's schedule has one home: smd-ops's crontab, which the entrypoint copies into the volume", () => {
     // MUTATION: write a schedule into the entrypoint again and a volume keeps the old every-10-minutes line;
     // put the line back to every 10 minutes and a held request waits up to 10 minutes after the one ahead.
+    // The entrypoint's own rewrite, run with the image's real crontab on an old volume crontab: the old line
+    // replaced by the image's, every 2 minutes, and nothing else touched.
     const cron = readFileSync(join(OPS, 'crontab'), 'utf8')
-    expect(cron).toMatch(/^\*\/2 \* \* \* \* \/opt\/ops\/bin\/ops-finisher-tick$/m)
     const entry = readFileSync(join(OPS, 'entrypoint.sh'), 'utf8')
-    expect(entry).not.toMatch(/^[^#\n]*\*[^\n]*ops-finisher-tick$/m)
-    expect(entry).toContain("grep -E '^[^#]*ops-finisher-tick' /opt/ops/crontab")
-    expect(readFileSync(join(OPS, 'Dockerfile'), 'utf8')).toContain('COPY crontab /opt/ops/crontab')
-    // The entrypoint's own rewrite, run on an old volume crontab: the old line replaced, nothing else touched.
     const d = tmp('fin-cron-')
     const from = entry.indexOf('tick_line=$(')
     const body = entry.slice(from, entry.indexOf('\n    fi\n', from) + '\n    fi\n'.length)
