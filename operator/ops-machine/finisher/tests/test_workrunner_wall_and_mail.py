@@ -220,15 +220,25 @@ def test_a_hold_that_is_not_a_machine_kill_is_held_as_before(tmp_path: Path, rea
     assert _claim_run(tmp_path, "end", JOB, "1", "held", reason).split()[2] == "held"
 
 
-def test_the_run_script_and_the_real_claim_carry_a_killed_driver_into_attempt_two(tmp_path: Path) -> None:
+UNREACHED = "seat_unreachable:plan_seat_unreachable_no_negotiation_plan_from_the"
+
+
+@pytest.mark.parametrize(
+    ("driver", "reason"),
+    [("kill -KILL $$", "crash_rc137"), (f'echo "WORKRUNNER_END {JOB} {UNREACHED}"', UNREACHED)],
+)
+def test_the_run_script_and_the_real_claim_carry_a_killed_driver_into_attempt_two(
+    tmp_path: Path, driver: str, reason: str
+) -> None:
     """The whole path at $0: ops-workrunner-run with the real ops-finisher-claim, a driver killed with no
-    ending (rc 137, as on 12-09), then the next tick's start: attempt 2 of the same job is launched."""
+    ending (rc 137, as on 12-09), or one whose seat stayed out of reach through its restart wait (12-14), then
+    the next tick's start: attempt 2 of the same job is launched."""
     home, repo, fake = tmp_path / "home", tmp_path / "repo", tmp_path / "bin"
     home.mkdir()
     (home / ".ops-secrets").write_text("FLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
     _exe(
         repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python",
-        '#!/bin/sh\ncase "$*" in *--check-kind*) exit 0 ;; esac\nkill -KILL $$\n',
+        f'#!/bin/sh\ncase "$*" in *--check-kind*) exit 0 ;; esac\n{driver}\n',
     )
     fake.mkdir(exist_ok=True)
     shutil.copy(BIN / "ops-finisher-claim", fake / "ops-finisher-claim")
@@ -248,10 +258,38 @@ def test_the_run_script_and_the_real_claim_carry_a_killed_driver_into_attempt_tw
     }
     subprocess.run([str(BIN / "ops-workrunner-run"), JOB, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed job id
     record = json.loads((home / "finisher" / "claims" / f"{JOB}.json").read_text())
-    assert (record["state"], record["reason"]) == ("retry", "crash_rc137")
+    assert (record["state"], record["reason"]) == ("retry", reason)
     assert _claim_run(home, "start", JOB, "discovery_response", "workrunner").split()[:4] == [
         "STARTED",
         JOB,
         "attempt",
         "2",
     ]
+
+
+@pytest.mark.parametrize("kind", ["negotiation_offers", "discovery_response"])
+def test_a_run_whose_seat_stayed_out_of_reach_runs_again_as_attempt_two_unmailed(tmp_path: Path, kind: str) -> None:
+    """2026-12-14: a slot claimed as a release restarted the seat could not read its plan or end its row and was
+    held for a person, nothing filed. A seat out of reach (``seat_unreachable:``) is RERUN's like a machine
+    kill: attempt 2 of the same job, not mailed. A drafting kind is the variation."""
+    _running_claim(tmp_path, kind=kind)
+    assert _claim_run(tmp_path, "end", JOB, "1", "held", UNREACHED).split() == ["ENDED", JOB, "retry", UNREACHED]
+    assert _claim_run(tmp_path, "report") == ""
+    assert _claim_run(tmp_path, "start", JOB, kind, "workrunner").split()[:4] == ["STARTED", JOB, "attempt", "2"]
+
+
+def test_a_seat_out_of_reach_after_a_filing_or_on_the_last_attempt_is_held_and_mailed(tmp_path: Path) -> None:
+    _running_claim(tmp_path)
+    (tmp_path / "workrunner" / JOB).mkdir(parents=True)
+    (tmp_path / "workrunner" / JOB / "filed.json").write_text("{}")
+    assert _claim_run(tmp_path, "end", JOB, "1", "held", UNREACHED).split()[2] == "held"
+    assert _claim_run(tmp_path, "report").split() == ["HELD", JOB, "discovery_response", "1", UNREACHED]
+    other = tmp_path / "second"
+    _running_claim(other, attempt=2)
+    assert _claim_run(other, "end", JOB, "2", "held", UNREACHED).split()[2] == "held"
+
+
+@pytest.mark.parametrize("reason", ["workrunner_could_not_end:plan_refused_no_envelope", "workrunner_end_refused"])
+def test_a_seat_that_answered_no_is_held_as_before(tmp_path: Path, reason: str) -> None:
+    _running_claim(tmp_path)
+    assert _claim_run(tmp_path, "end", JOB, "1", "held", reason).split()[2] == "held"

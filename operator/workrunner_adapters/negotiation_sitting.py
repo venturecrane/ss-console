@@ -34,6 +34,7 @@ from workrunner.ports.errors import ReceiverError
 from workrunner_adapters import sitting
 from workrunner_adapters.lane_sitting import LaneSitting
 from workrunner_adapters.seat_home import write_whole
+from workrunner_adapters.sitting_end import read_ending
 
 KIND = "negotiation_offers"
 ENVELOPE = "negotiation-envelope.json"
@@ -91,7 +92,7 @@ def lay_out(s: LaneSitting) -> str | None:
     if not kept.is_file():
         got = s.seat("negotiation_plan", {"job": s.job_id})
         if not got.get("ok"):
-            return f"plan_{got.get('error') or 'refused'}"
+            return read_ending("plan", got.get("error") or "refused")
         write_whole(kept, json.dumps(got))
     plan = json.loads(kept.read_text(encoding="utf-8"))
     folder = s.home / DOCUMENTS

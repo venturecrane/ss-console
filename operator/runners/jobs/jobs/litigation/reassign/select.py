@@ -35,12 +35,29 @@ FILED = "Matter/CaseDetails/PleadingsDetails/FiledDate"
 
 def task_ids(row: dict[str, Any]) -> list[str]:
     """The assignee ids on a task row, lowercased, in order, once each."""
+    return staff_ids(row.get("assignees"))
+
+
+def staff_ids(people: Any) -> list[str]:
+    """Staff ids from a task's assignees or an event's attendees (``{"id": ...}``
+    links or bare strings), lowercased, in order, once each."""
     out = []
-    for a in row.get("assignees") or []:
+    for a in people if isinstance(people, list) else []:
         sid = a.get("id") if isinstance(a, dict) else a
         if isinstance(sid, str) and sid.strip():
             out.append(sid.strip().lower())
     return list(dict.fromkeys(out))
+
+
+def swapped(ids: list[str], from_ids: set[str], to: str) -> list[str]:
+    """A task's assignees or an event's attendees with every FROM person
+    replaced by TO, the other people kept in order, once each."""
+    out: list[str] = []
+    for i in ids:
+        j = to if i in from_ids else i
+        if j not in out:
+            out.append(j)
+    return out
 
 
 def open_tasks(get: Callable[..., Any], mid: str) -> list[dict[str, Any]]:
@@ -138,4 +155,4 @@ def plan(recs: list[dict[str, Any]], resolved: dict[str, Any], spec: dict[str, A
     }
 
 
-__all__ = ["candidates", "open_tasks", "plan", "read_candidate", "run", "task_ids"]
+__all__ = ["candidates", "open_tasks", "plan", "read_candidate", "run", "staff_ids", "swapped", "task_ids"]

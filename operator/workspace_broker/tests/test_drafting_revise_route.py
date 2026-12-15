@@ -401,3 +401,28 @@ def test_an_old_ledger_gains_the_revise_column(tmp_path) -> None:
     conn.close()
     assert "revise_of" in cols
     assert ADMIN and MATTER  # the shared fixtures this file builds on
+
+
+def test_after_an_answered_revision_the_next_reply_revises_the_same_files(tmp_path) -> None:
+    """2026-12-14 (workrunner_adapters/seat_answered.py): a formatting revision code proved needs nothing is
+    recorded as delivered with the delivered files themselves, by the same ids and sha256s. The next reply in the
+    thread revises those same files, never a delivery of nothing. FALSIFIER: record the answered job with no
+    files and the next reply has nothing to revise."""
+    later = "<later@mail.firm.example>"
+    broker, _db, queue, writer = _seat(tmp_path, {**THREADS, later: "conv-1"}.__getitem__)
+    _deliver(broker, writer)
+    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=REPLY, request_text="Double space it."))
+    answered = out["job_id"]
+    before = _queued(queue, answered)["revise"]["files"]
+    call(broker, "drafting_job_record", pid=1, uid=0, job_id=answered, state="running", fields={})
+    files = [{"name": f["name"], "size": f["size"], "role": f["role"]} for f in before]
+    fields = {"cents": 0, "folder_id": "folder-0001", "delivery": {"files": files, "cents": 0}}
+    call(broker, "drafting_job_record", pid=1, uid=0, job_id=answered, state="delivered", fields=fields)
+    proven = [{"file_id": f["file_id"], "size": f["size"], "sha256": f["sha256"]} for f in before]
+    meta = {"lane": "drafting", "job_id": answered, "files": proven}
+    writer.append({"action_type": "DELIVERY_PROVEN", "actor": "workspace-broker", "actor_role": "broker",
+                   "metadata": json.dumps(meta)})  # fmt: skip
+    nxt = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=later, request_text="Take out the cites."))
+    assert nxt["accepted"] and nxt["mode"] == "revise" and nxt["revise_of"] == answered
+    again = _queued(queue, nxt["job_id"])["revise"]["files"]
+    assert [(f["file_id"], f["sha256"]) for f in again] == [(f["file_id"], f["sha256"]) for f in before]

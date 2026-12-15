@@ -404,7 +404,8 @@ def test_a_dropped_connection_while_waiting_is_retried() -> None:
     verdict = _gate(fly).wait_idle("captain-mark", 3600, log.append)
     assert not verdict.busy
     assert any("lost its connection" in line for line in log)
-    assert fly.probe_calls == 3
+    # Busy frees the workspace; the idle answer holds it again and is probed once more after the hold.
+    assert fly.probe_calls == 4
 
 
 def test_a_dropped_connection_on_the_first_probe_is_retried() -> None:

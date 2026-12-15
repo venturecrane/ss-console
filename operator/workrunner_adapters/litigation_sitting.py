@@ -50,6 +50,7 @@ from workrunner.ports.worker import Worker
 from workrunner_adapters.lane_sitting import LaneJob
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
+from workrunner_adapters.sitting_end import read_ending
 
 ENVELOPE = "litigation-envelope.json"
 #: The job dir the child runs in, under the job's home (``job.json``, ``envelope.json``, ``data/``).
@@ -175,10 +176,11 @@ def lay_out(home: Path, env: dict[str, Any], got: dict[str, Any]) -> Path:
     return jd
 
 
-def child_env(home: Path, jd: Path, job_id: str, probe: str) -> dict[str, str]:
+def child_env(home: Path, jd: Path, job_id: str, probe: str, doors: dict[str, str] | None = None) -> dict[str, str]:
     """The child's environment: the doors above, the lane's data dir, and the job's limits as the seat's
-    route gave them (job_measures.child_env)."""
-    from jobs import budget, job_measures, seat  # pyright: ignore[reportMissingImports] - the jobs runner
+    route gave them (job_measures.child_env). ``doors``: a dry sitting's seat and model doors in their place
+    (the seat's ``child_doors``, litigation_dry.py), so the child writes nothing and calls no model."""
+    from jobs import budget, job_measures, seat, seat_bound  # pyright: ignore[reportMissingImports] - the jobs runner
     from jobs.litigation import manifest  # pyright: ignore[reportMissingImports] - the jobs runner
     from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
     from jobs.paid import session  # pyright: ignore[reportMissingImports] - the jobs runner
@@ -187,12 +189,14 @@ def child_env(home: Path, jd: Path, job_id: str, probe: str) -> dict[str, str]:
     return {
         **os.environ,
         seat.SEAT_ENV: "workspace",
+        seat_bound.CALL_ENV: seat_bound.WORKSPACE_MARK,  # the child's seat calls are this workspace's too
         seat.SEAT_PROBE_ENV: probe,
         session.CLIENT_ENV: "wrapper",
         budget.PRICING_ENV: str(PRICING),
         manifest.DATA_ENV: str(data_root(home)),
         page_store.ENV: str(textcache_dir(home)),  # the store of paid text, on as on every lane seat
         **job_measures.child_env(jd),
+        **(doors or {}),
     }
 
 
@@ -207,7 +211,9 @@ def stages_done(jd: Path) -> int:
     return sum(1 for v in st.values() if isinstance(v, dict) and v.get("status") == "done")
 
 
-def run_child(home: Path, jd: Path, job_id: str, probe: str, timeout_s: float, run: Run) -> dict[str, Any] | None:
+def run_child(
+    home: Path, jd: Path, job_id: str, probe: str, timeout_s: float, run: Run, doors: dict[str, str] | None = None
+) -> dict[str, Any] | None:
     """The job, to its verdict; None when the wall stopped it first (it goes on at the next sitting)."""
     argv = [
         sys.executable, "-m", "jobs", "litigate", str(jd),
@@ -215,7 +221,7 @@ def run_child(home: Path, jd: Path, job_id: str, probe: str, timeout_s: float, r
     ]  # fmt: skip
     try:
         done = run(argv, capture_output=True, text=True, timeout=max(timeout_s, 1.0), check=False,
-                   env=child_env(home, jd, job_id, probe))  # fmt: skip
+                   env=child_env(home, jd, job_id, probe, doors))  # fmt: skip
     except subprocess.TimeoutExpired:
         return None
     try:
@@ -267,6 +273,11 @@ def run_litigation(
     home.mkdir(parents=True, exist_ok=True)
     if (home / DELIVERED).is_file():
         return "already_delivered"
+    # A dry sitting's seat (dry_sitting.py ``DrySeat``) lays the job's scratch first: the lane's data copied
+    # under its own out folder and the saved reads laid (litigation_dry.py); a real seat has no such hook.
+    prepare = getattr(seat, "prepare_litigation", None)
+    if callable(prepare):
+        prepare(home)
     if envelope is not None and not (home / ENVELOPE).is_file():
         write_whole(home / ENVELOPE, json.dumps(envelope))
     env = json.loads((home / ENVELOPE).read_text(encoding="utf-8"))
@@ -275,7 +286,7 @@ def run_litigation(
         return f"take_{taken.get('error')}"
     got = seat("litigation_inputs", {"job": job_id, "with_state": not (state_dir(home) / SEEDED).is_file()})
     if not got.get("ok"):
-        return f"litigation_{got.get('error')}"
+        return read_ending("litigation", got.get("error"))
     if got.get("allowance"):
         held = seat("litigation_allowance", {"job": job_id})
         if not held.get("ok"):
@@ -298,7 +309,11 @@ def run_litigation(
         from workrunner_adapters.seat_job import DELIVER_MARGIN_S, STARTED, WALL_S
 
         deadline = STARTED + WALL_S - DELIVER_MARGIN_S
-    v = run_child(home, jd, job_id, str(getattr(seat, "probe", "")), deadline - time.monotonic(), run)
+    doors_of = getattr(seat, "child_doors", None)  # a dry sitting's seat: the child's dry doors (litigation_dry.py)
+    got: Any = doors_of() if callable(doors_of) else None
+    doors = {str(k): str(v) for k, v in got.items()} if isinstance(got, dict) else None
+    probe = str(getattr(seat, "probe", ""))
+    v = run_child(home, jd, job_id, probe, deadline - time.monotonic(), run, doors)
     measures(seat, jd, job_id)
     if v is None:
         return f"continue:stages_{stages_done(jd)}"

@@ -39,9 +39,12 @@ def rules(cat: Catalogue, values: Mapping[str, str], boxes: tuple[str, ...]) -> 
 
 
 def read_pixels(cat: Catalogue, pdf: bytes) -> PixelSeen:
-    """The boxes a filled DISC-001's rendered pages show checked."""
+    """The boxes a DISC-001's rendered pages show marked: any ink inside a box
+    (its outline excluded) at ``checkbox.MARK_MIN``, so a faint mark (Acrobat's
+    own /True check) reads checked. The court's empty box reads no ink, and a
+    blank with ink in a box is refused at derive (``firm_blank.marked_boxes``)."""
     pr = checkbox.pixel_read(checkbox.form_pages(pdf), checkbox.geometry(cat), cat)
-    return PixelSeen(pr.checked(), tuple(pr.unreadable_pages))
+    return PixelSeen(pr.checked(checkbox.MARK_MIN), tuple(pr.unreadable_pages))
 
 
 def spec(cat: Catalogue | None = None) -> FormSpec:

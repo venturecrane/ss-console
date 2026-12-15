@@ -318,6 +318,12 @@ from . import (  # noqa: F401 - tests reach these here
 )
 from . import sweeper as lapse_sweeper
 from .nudges import _CLASS_CHOICE_MAP, _ESTABLISH_NUDGE  # noqa: F401 - tests read the nudge here
+from .operations_tool import (  # noqa: F401 - tests read the tool text here
+    _OPERATIONS_TOOL_DESCRIPTION,
+    _OPERATIONS_TOOL_SCHEMA,
+)
+from .operations_tool import concern_fields as _concern_fields
+from .operations_tool import not_recorded as _ops_not_recorded
 
 logger = logging.getLogger(__name__)
 
@@ -1451,28 +1457,6 @@ _OPERATIONS_NO_SUMMARY = (
     "Refused: summary is required, and it is what SMD reads first. One "
     "sentence saying what the person asked for."
 )
-
-_OPERATIONS_TOOL_DESCRIPTION = (
-    "Pass an operations request to SMD: a change to WHEN something runs, WHICH "
-    "channel it arrives on, what this Operator remembers, how much it may do on "
-    "its own, or turning a routine on or off. Those are SMD changes, not yours. "
-    "The request is emailed to SMD with the person's own message attached, and "
-    "the tool returns the sentence to say back to them."
-)
-
-_OPERATIONS_TOOL_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "summary": {
-            "type": "string",
-            "description": (
-                "One sentence saying what the person asked for, in their terms. "
-                "SMD reads their original message too; this is the subject line."
-            ),
-        }
-    },
-    "required": ["summary"],
-}
 
 #: A first-person promise about future behaviour. Each is a completed or
 #: committed claim ("I will start", "I have scheduled") rather than a word about
@@ -3105,16 +3089,15 @@ def _operations_request(args: dict[str, Any], **kwargs: Any) -> str:
                 "instructed_by": sender,
                 "text": summary,
                 "source_ref": source_ref,
+                **_concern_fields(args),
                 **_origin_field(session_id),
             }
         )
     except Exception as exc:  # noqa: BLE001 -- an unreachable broker records nothing
         logger.warning("hermes-smd-establishment: ops_propose failed", exc_info=True)
         return ops_request.REFUSED_REPLY.format(reason=f"the request could not be recorded ({exc})")
-    if not isinstance(recorded, dict) or not recorded.get("ok"):
-        reason = str((recorded or {}).get("error") or "the request could not be recorded")
-        logger.info("hermes-smd-establishment: ops_propose refused (%s)", reason)
-        return ops_request.REFUSED_REPLY.format(reason=reason)
+    if not isinstance(recorded, dict) or not recorded.get("ok") or recorded.get("refused"):
+        return _ops_not_recorded(recorded)
     proposal_id = str(recorded.get("proposal_id") or "")
     if recorded.get("duplicate_of"):
         if proposal_id in _OPS_OUTCOME_UNKNOWN:

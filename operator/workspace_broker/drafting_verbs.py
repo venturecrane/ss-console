@@ -309,6 +309,8 @@ class DraftingVerbs:
             "enabled_classes": sorted(enabled_classes_of(settings)),
             "cents_used": cents,
             "cents_month": month,
+            # What happens past the allowance, read as the submit reads it (``job_measures.overage``).
+            "overage": job_measures.overage(),
         }
 
     #: The clock the spend month is read on (a test fixes it on the instance).

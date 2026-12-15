@@ -1,15 +1,18 @@
 # ops-tool-env (sourced, not run): the CLAUDE_ENV_FILE the claude shim hands
-# Claude when it runs on one of the Captain's account tokens. Claude sources it
+# Claude when it runs on one of the Captain's account tokens, and always on a
+# client workspace. Claude sources it
 # before every command its Bash tool runs (probed on the pinned version,
 # 2026-11-08: a variable in Claude's environment reached a Bash command, and the
 # same variable unset here did not).
 #
 # It gives the tools what they had before (a client workspace's ~/.ops-secrets:
 # that client's own Anthropic key, the seat token) and takes the Claude account
-# tokens away, so no tool, and nothing a tool runs, ever holds them.
+# tokens away, so no tool, and nothing a tool runs, ever holds them. It takes the
+# hand-work marker away too (bin/claude): a claude a tool starts from inside a
+# hand-work session is started by code, so it runs on the client's key.
 # shellcheck disable=SC1091
 [ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
-unset CLAUDE_CODE_OAUTH_TOKEN CLAUDE_OAUTH_TOKEN_A CLAUDE_OAUTH_TOKEN_B CLAUDE_OAUTH_TOKEN_C
+unset OPS_HAND_WORK ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN CLAUDE_OAUTH_TOKEN_A CLAUDE_OAUTH_TOKEN_B CLAUDE_OAUTH_TOKEN_C
 # Every account's token, whatever its letter (A, B, C ...).
 for __v in $(compgen -v CLAUDE_OAUTH_TOKEN_ 2>/dev/null); do unset "$__v"; done
 unset __v

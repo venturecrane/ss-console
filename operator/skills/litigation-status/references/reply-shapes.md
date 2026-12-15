@@ -15,8 +15,8 @@ not move (never a name or a date with them).
   statute report are being prepared; I'll reply in this thread when they're
   filed." Only the reports the email named.
 - **Accepted, a staff reassignment.** "Received. I'm moving the cases from Pat
-  Doe and Sam to Dana Roe, tasks included; I'll reply in this thread when it's
-  done." The names as the email gives them.
+  Doe and Sam to Dana Roe, tasks and upcoming calendar events included; I'll
+  reply in this thread when it's done." The names as the email gives them.
 - **Refused by the broker.** The broker's sentence in plain words, then
   "Nothing was queued." Example: "A list for the same cases is already being
   prepared, so nothing new was queued."
@@ -51,7 +51,9 @@ not move (never a name or a date with them).
   each left out at zero.
 - **delivered, a staff reassignment.** A reply in the requester's thread:
   "Done. 41 cases moved from Pat Doe and Sam Roe to Dana Roe (Lee Example's
-  litigation cases, Open and Pending), with 109 of their open tasks. One task
+  litigation cases, Open and Pending), with 109 of their open tasks and 212
+  upcoming calendar events. 9 upcoming calendar events not on these cases were
+  left as they were. One task
   on 100123 still names the earlier person; SMD has been told and is finishing
   it. 12 cases outside this request were left as they were (Chris Example 8,
   Lee Example 4, not in litigation), in case you want those moved too. Nothing

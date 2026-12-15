@@ -1,0 +1,70 @@
+{
+  "refs": [{ "quote": "both", "parties": "all" }],
+  "cells": [
+    {
+      "party": "DOE, JANE",
+      "set": "special_interrogatories",
+      "state": "not_made",
+      "basis": "limited",
+      "quotes": ["RFAs only."],
+      "ref": 0
+    },
+    {
+      "party": "DOE, JANE",
+      "set": "requests_for_admission",
+      "state": "made",
+      "basis": "named",
+      "quotes": ["Send discovery to both, RFAs only."],
+      "ref": 0
+    },
+    {
+      "party": "DOE, JANE",
+      "set": "requests_for_production",
+      "state": "not_made",
+      "basis": "limited",
+      "quotes": ["RFAs only."],
+      "ref": 0
+    },
+    {
+      "party": "DOE, JANE",
+      "set": "form_interrogatories",
+      "state": "not_made",
+      "basis": "limited",
+      "quotes": ["RFAs only."],
+      "ref": 0
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "special_interrogatories",
+      "state": "not_made",
+      "basis": "limited",
+      "quotes": ["RFAs only."],
+      "ref": 0
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "requests_for_admission",
+      "state": "made",
+      "basis": "named",
+      "quotes": ["Send discovery to both, RFAs only."],
+      "ref": 0
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "requests_for_production",
+      "state": "not_made",
+      "basis": "limited",
+      "quotes": ["RFAs only."],
+      "ref": 0
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "form_interrogatories",
+      "state": "not_made",
+      "basis": "limited",
+      "quotes": ["RFAs only."],
+      "ref": 0
+    }
+  ],
+  "passing": []
+}

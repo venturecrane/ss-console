@@ -106,74 +106,100 @@ text = "the new records to add: we found no records on the matter that the chron
 [questions.named_file_not_read]
 text = "a file your request names: it is on the matter, but we could not open it (it may be in a form we cannot read, or it could not be downloaded). Please file a PDF copy of it on the matter, or reply yes to go ahead without it."
 
+# Each stop's owner (workspace_broker/stop_owners.py): "workspace" only when the hand-over's own checks cover
+# what the stop checks, so the firm's workspace may redo the work through its general kind; "smd" for a stop the
+# hand-over cannot re-check (an accuracy check of this kind's own, a safeguard, a question for the firm, machinery).
 [stops.base_not_short_form]
 text = "The firm's chronology base in its Document Library is not in the short form (a portrait page with the sections Records Reviewed and Limitations, Treatment Timeline, a Past Treatment History table, a Diagnostic Highlights table, a two-column Medical Summary and an Exhibit List), so nothing was read. The reason names what the base lacks."
+owner = "smd"
 
 [stops.named_file_not_read]
 text = "The firm's request names a file that could not be opened, and its answer was not a plain yes to going ahead without it."
+owner = "smd"
 
 [stops.brief_version_unknown]
 text = "The job was planned on instructions from a later release than the one now running (it was taken back). Its instructions are not in this release, so nothing was run: run it on the release it was planned on, or start it again."
+owner = "smd"
 
 [stops.method_retired]
 text = "This chronology was planned on a way of making chronologies that has been retired, so nothing more was read or filed. It needs to be asked for again."
+owner = "smd"
 
 [stops.entry_held]
 text = "An entry of the chronology still states something its visit's pages do not, after one correction, so nothing was filed. The reason names the visit and what was not found."
+owner = "smd"
 
 [stops.bar_not_met]
 text = "Measured on a sample of its visits, the chronology did not meet the bar (under 1% of key facts missing and under 1% of sentences wrong), after one repair round where the misses alone were over it. Nothing was filed. The reason gives the counts and names the misses."
+owner = "smd"
 
 [stops.measure_void]
 text = "The chronology's measure against the bar could not count: a reader left no usable answer, or the sentence planted as a control was not found missing by both readers. Nothing was filed."
+owner = "smd"
 
 [stops.layout_refused]
 text = "The chronology written in the firm's short form did not pass code's check after one repair (a section missing or out of order, a timeline row not as code wrote it, an exhibit list that does not match the exhibits, a date or number no record of the job states, or placeholder text left in). Nothing was filed. The reason names what was refused."
+owner = "smd"
 
 [stops.exhibits_missing]
 text = "The chronology's exhibits are missing: none was made for its rows, or it cites an exhibit or a page that no exhibit filed with it holds. Nothing was filed. The reason names each citation that does not land."
+owner = "smd"
 
 [stops.provider_name_not_clinical]
 text = "A provider name the chronology would title an exhibit with is printed only on a file's cover or certification pages (a records custodian or copy service), on none of its visit pages. Nothing was filed. The reason gives a count only."
+owner = "workspace"
 
 [stops.provider_name_vendor]
 text = "Every name the chronology could title an exhibit with is a records custodian's or copy service's, stamped across the files of several providers, so no provider's name stands for it. Nothing was filed. The reason gives a count only."
+owner = "workspace"
 
 [stops.provider_name_unsafe]
 text = "A provider name the chronology would title an exhibit with holds the client's name or is a form's title (an authorization, a release, a request for records, a subpoena). Nothing was filed. The reason gives a count only."
+owner = "workspace"
 
 [stops.work_failed]
 text = "A reading, writing or checking run did not finish: it ran out of time or budget, failed, or left no usable result."
+owner = "smd"
 
 [stops.records_unreadable]
 text = "The matter's records could not be listed page by page, so nothing was read."
+owner = "workspace"
 
 [stops.records_unaccounted]
 text = "A file laid out from the matter is in no list code reads (not a record to read or set aside, not a Word file, not unread, not a duplicate), so nothing was read or filed: the chronology would have left it out unseen. The reason gives a count only."
+owner = "workspace"
 
 [stops.allowance_declined]
 text = "The firm answered no to going past its page allowance; nothing was read."
+owner = "smd"
 
 [stops.allowance_answer_unclear]
 text = "The firm's answer to going past its page allowance was not a plain yes or no; nothing was read until a person reads it."
+owner = "smd"
 
 [stops.no_records]
 text = "No file of the matter's records looks like a medical record or bill, so nothing was read."
+owner = "smd"
 
 [stops.client_identity_unclear]
 text = "More than half of the pages read name another patient than the client, so the chronology was not written: the client's name or birth date may not be what the records show."
+owner = "smd"
 
 [stops.no_entries]
 text = "No visit was kept from the records: every page was left out or nothing was read as a visit."
+owner = "workspace"
 
 [stops.citation_missing]
 text = "A row of the chronology cites no page, so it was not filed."
+owner = "smd"
 
 [stops.citation_impossible]
 text = "A row of the chronology cites a page that is not in the records, not the client's, or entries that are not one visit, so it was not filed."
+owner = "smd"
 
 [stops.chronology_unreadable]
 text = "The chronology's Word file could not be read or written, so nothing was filed."
+owner = "smd"
 
 [effects.file_document]
 text = "file the medical chronology, its review notes, billing worksheet and exhibits on the matter"

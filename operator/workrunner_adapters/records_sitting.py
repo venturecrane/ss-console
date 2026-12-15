@@ -45,6 +45,7 @@ from workrunner_adapters.records_rehearsal import page_count
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
 from workrunner_adapters.seat_records import MARKER_MOST
+from workrunner_adapters.sitting_end import read_ending
 
 KIND = "matter_documents"
 ENVELOPE = "records-envelope.json"
@@ -76,7 +77,7 @@ def read_plan(seat: SeatCall, home: Path, job_id: str) -> str | None:
         return None
     got = seat("records_plan", {"job": job_id})
     if not got.get("ok"):
-        return f"plan_{str(got.get('error') or 'refused').removeprefix('plan_')}"
+        return read_ending("plan", str(got.get("error") or "refused").removeprefix("plan_"))
     write_whole(home / PLAN, json.dumps(got))
     return None
 

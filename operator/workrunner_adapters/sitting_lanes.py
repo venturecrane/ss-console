@@ -21,6 +21,7 @@ from workrunner_adapters import negotiation_sitting as nego
 from workrunner_adapters import seat_chron_job, seat_negotiation
 from workrunner_adapters.lane_sitting import LaneJob
 from workrunner_adapters.seat_calls import SeatCall
+from workrunner_adapters.sitting_end import read_ending
 
 
 def _chronology(
@@ -68,6 +69,10 @@ LANE_JOBS: tuple[LaneJob, ...] = (
 )
 
 
+#: A job no queue on the seat holds, the document queue nor any lane's: the sitting ends ``envelope_not_found``.
+NOT_FOUND = "not_found"
+
+
 def lane_of_home(home: Path) -> LaneJob | None:
     """The lane whose envelope this job's home keeps, or None (a job not yet sat, or a document job)."""
     return next((lane for lane in LANE_JOBS if lane.kept(home)), None)
@@ -86,11 +91,43 @@ def run_lane(
         return None, got
     for lane in LANE_JOBS:
         found = seat(lane.envelope_op, {"job": job_id})
-        if found.get("ok"):
+        if found.get("ok") and isinstance(found.get("job"), dict):
             return lane.run(
                 job_id, home=home, seat=seat, make_worker=make_worker, cap_usd=cap_usd, envelope=found["job"]
             ), {}
-    return None, got
+        if found.get("ok"):
+            # An answer that says ok and holds no envelope (a read answered as a write by a dry seat that did
+            # not know the op, 2026-12-13) is no job of this lane, never a KeyError.
+            continue
+        if found.get("error") != "not_queued":
+            # A lane's read that failed is not "no such job": a timeout waits (``read_ending``), and any other
+            # failure keeps its code, never read as the job missing from every queue.
+            return read_ending("envelope", found.get("error")), {}
+    return resume_held(job_id, home=home, seat=seat, make_worker=make_worker, cap_usd=cap_usd)
+
+
+def resume_held(
+    job_id: str, *, home: Path, seat: SeatCall, make_worker: Callable[[], Worker], cap_usd: float
+) -> tuple[str | None, dict[str, Any]]:
+    """No queue holds the job: a lane job the workspace itself already took (a paused ``continue:`` job whose
+    home lost its kept envelope) resumes from the copy its job dir keeps, but only when the lane's take answers
+    that the workspace holds it (the seat's own claim check, never the file's existence). A job the seat's
+    daemon claimed is refused by that take and ends ``envelope_not_queued``; one no dir keeps either,
+    ``envelope_not_found``."""
+    kept_any = False
+    for lane in LANE_JOBS:
+        kept = seat("kept_envelope", {"job": job_id, "envelope_op": lane.envelope_op})
+        if not (kept.get("ok") and isinstance(kept.get("job"), dict)):
+            continue
+        kept_any = True
+        claim = seat(f"{lane.lane}_take", {"job": job_id})
+        if claim.get("ok") and claim.get("already"):
+            return lane.run(
+                job_id, home=home, seat=seat, make_worker=make_worker, cap_usd=cap_usd, envelope=kept["job"]
+            ), {}
+        if claim.get("ok"):
+            seat(f"{lane.lane}_release", {"job": job_id})  # a take this check made, of a job not ours: given back
+    return None, {"ok": False, "error": "not_queued" if kept_any else NOT_FOUND}
 
 
 __all__ = ["LANE_JOBS", "lane_of_home", "run_lane"]

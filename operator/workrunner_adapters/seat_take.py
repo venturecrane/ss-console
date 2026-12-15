@@ -25,6 +25,10 @@ import subprocess
 from dataclasses import dataclass
 from typing import Any
 
+from records_contract import plan_refusals
+
+from workrunner_adapters.seat_errors import SeatUnreachable
+
 #: Who every line names (``--by``): the work runner, the same on every command.
 BY = "workrunner"
 #: Exit codes: 0 done, 4 already so (nothing written), 2 refused (nothing written), 3 failed partway (the same
@@ -61,6 +65,29 @@ def cents_args(cents: int | None) -> list[str]:
     return [] if cents is None else ["--cents", str(max(int(cents), 0))]
 
 
+#: A seat released before its refusals carried a ``code`` says why in these fixed words of the seat's own
+#: code (workspace_plan ``gate``/``run``, workspace_write ``waiting_or_taken``, workspace_take ``row_of``);
+#: they are matched only to name the code, and never reach an ending.
+_OLD_SEAT_WORDS = (
+    ("only the work runner reads this way", "bad_by"),
+    ("this seat runs no ", "no_lane"),
+    ("there is no ", "no_job"),
+    ("only a waiting job or one the workspace runs", "not_waiting"),
+    ("has no envelope on this seat", "no_envelope"),
+)
+
+
+def refusal_code(got: dict[str, Any]) -> str:
+    """A plan read's refusal as a fixed code from THE registry (records_contract/plan_refusals.py ``CODES``):
+    the seat's own ``code`` if the registry holds it; a code it does not hold is ``unlabelled``, never passed
+    through; a pre-code seat's refusal is named from its fixed words, else ``unlabelled``. The refusal's words
+    never leave this function."""
+    if "code" in got:
+        return plan_refusals.known(got.get("code"))
+    said = str(got.get("refused") or "")
+    return next((c for words, c in _OLD_SEAT_WORDS if words in said), plan_refusals.UNLABELLED)
+
+
 def answer_of(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any]:
     """The one JSON line a command printed, or {}."""
     for line in reversed(done.stdout.decode("utf-8", "replace").splitlines()):
@@ -71,6 +98,16 @@ def answer_of(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any]:
         if isinstance(value, dict):
             return value
     return {}
+
+
+def dry_unknown(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any] | None:
+    """A dry read the seat's release does not know yet (its reader's argparse refuses ``--dry`` on stderr, exit
+    2, no JSON): the fixed code ``dry_read_unknown``, never an unreachable seat."""
+    if done.returncode == REFUSED and (
+        b"unrecognized arguments: --dry" in done.stderr or b"unrecognized arguments: --envelope" in done.stderr
+    ):
+        return {"ok": False, "error": "dry_read_unknown"}
+    return None
 
 
 def confirmed_answer(done: subprocess.CompletedProcess[bytes], already: tuple[str, ...]) -> dict[str, Any] | None:
@@ -105,6 +142,14 @@ def written_answer(
     return {"ok": True, "digest": got.get("digest"), "plan": got.get("plan"), **{k: got.get(k) for k in extra}}
 
 
+def never_answered(done: subprocess.CompletedProcess[bytes], got: dict[str, Any]) -> bool:
+    """A take command whose answer never came back: no JSON line, an exit the take never gives (0, 2, 3, 4),
+    and no Python traceback (the command crashing on the seat is the seat's own failure): the ssh connection
+    failing, as while a release restarts the Machine (2026-12-14)."""
+    seat_own = done.returncode in (DONE, REFUSED, PARTWAY, ALREADY)
+    return not got and not seat_own and b"Traceback (most recent call last)" not in done.stderr
+
+
 class TakeOps:
     """The take's ops for any lane; mixed into RealSeat, which supplies ``_root``, ``_read_file``,
     ``_ssh_seat`` and ``layout``."""
@@ -117,6 +162,8 @@ class TakeOps:
         if done.returncode == PARTWAY:
             done = self._root(argv)  # type: ignore[attr-defined] - the same command finishes a write cut short
         got = answer_of(done)
+        if never_answered(done, got):
+            raise SeatUnreachable(f"no {verb} answer from the seat")  # asked again through a restart (seat_calls)
         if done.returncode in (DONE, ALREADY):
             return {**got, "ok": True}
         why = "refused" if done.returncode == REFUSED else f"exit_{done.returncode}"
@@ -138,12 +185,18 @@ class TakeOps:
         return self.lane_call(lane, "end", job, "could-not", code, *cents_args(cents))
 
     def lane_envelope(self, lane: Lane, job: str) -> dict[str, Any]:
-        """The job's waiting envelope, root: its queued copy, else the copy its job dir keeps once it has run
-        (until that is wiped: a dry sitting's case)."""
+        """The job's waiting envelope, root: its queued copy alone. The copy its job dir keeps once the job was
+        claimed is never a real read's (``lane_kept_envelope``): a job the seat's daemon claimed is never run
+        again from it (review of #4608)."""
         data = self._read_file(f"{self.layout[lane.queue]}/{job}.json")  # type: ignore[attr-defined]
         if data is None:
-            path = lane.job_dir.format(job=job, **self.layout)
-            data = self._read_file(path)  # type: ignore[attr-defined]
+            return {"ok": False, "error": "not_queued"}
+        return {"ok": True, "job": json.loads(data)}
+
+    def lane_kept_envelope(self, lane: Lane, job: str) -> dict[str, Any]:
+        """The copy a lane job's dir keeps once it was claimed. A dry sitting's read, or one a caller follows
+        with the seat's own claim check (the lane's take answers the workspace holds the job)."""
+        data = self._read_file(lane.job_dir.format(job=job, **self.layout))  # type: ignore[attr-defined]
         if data is None:
             return {"ok": False, "error": "not_queued"}
         return {"ok": True, "job": json.loads(data)}

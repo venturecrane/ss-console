@@ -182,7 +182,7 @@ def test_the_real_kind_dry_on_the_fixture_writes_nothing_and_files_what_the_real
 def test_the_command_line_takes_a_job_or_a_matter_and_builds_the_brokers_envelope_shape() -> None:
     common = ["--dry", "--seat-app", "hermes-firm", "--repo", "/repo", "--out", "/out"]
     by_job = dry_sitting.build_parser().parse_args([JOB, *common])
-    assert by_job.job_id == JOB and by_job.worker == "subscription"
+    assert by_job.job_id == JOB and by_job.worker == "stub"  # no paid call unless asked (stub_worker.py)
     by_matter = dry_sitting.build_parser().parse_args(
         [*common, "--matter", "m-1", "--matter-number", "FX-0412", "--client", "Dana  Whitcombe",
          "--birth-date", "1984-03-17", "--ask-file", "/ask.txt", "--revise", "--chronology-file-id", "c-1"]
@@ -193,3 +193,99 @@ def test_the_command_line_takes_a_job_or_a_matter_and_builds_the_brokers_envelop
          "dob": "03/17/1984"}
     ]  # fmt: skip
     assert env["matter"]["number"] == "FX-0412" and env["update"]["chronology_file_id"] == "c-1"
+
+
+def test_a_job_no_queue_holds_ends_envelope_not_found_and_never_raises(tmp_path: Path) -> None:
+    """A dry sitting of an id the seat keeps nowhere (2026-12-13, the first field replay): every queue says so,
+    or a lane's read comes back ok with no envelope; the sitting ends ``envelope_not_found``, a declared ending,
+    never ``KeyError: 'job'``."""
+
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "envelope":
+            return {"ok": False, "error": "not_queued"}
+        return {"ok": True} if op.endswith("_envelope") else {"ok": False, "error": "no_such_op"}
+
+    line = dry_sitting.run(_args(tmp_path / "dry", job_id="01JNOWHERENOWHERENOWHERENO"), seat, FakeWorker)
+    assert line["ending"] == "envelope_not_found"
+
+
+def test_every_lanes_envelope_read_is_a_read_in_a_dry_sitting() -> None:
+    """A lane's envelope op the dry seat did not know was answered as a write ("ok", no envelope): the class
+    behind the field KeyError. Each lane's envelope read, and the seat's listing, pass through as reads."""
+    from workrunner_adapters.sitting_lanes import LANE_JOBS
+
+    assert {lane.envelope_op for lane in LANE_JOBS} | {"envelope", "kept_jobs"} <= dry_sitting.READ_OPS
+
+
+class _PastChronSeat(ChronSeat):
+    """A past chronology: the seat's daemon claimed it, so its queue file is gone and only its job dir keeps it."""
+
+    def op_chron_envelope(self, job: str) -> dict[str, Any]:
+        return {"ok": False, "error": "not_queued"}
+
+    def op_kept_envelope(self, job: str, envelope_op: str = "envelope") -> dict[str, Any]:
+        return (
+            {"ok": True, "job": self.envelope()}
+            if envelope_op == "chron_envelope"
+            else {"ok": False, "error": "not_queued"}
+        )
+
+
+def test_a_hand_run_dry_sitting_of_a_past_chronology_is_refused_by_finish_from(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review of #4608: a dry sitting reads a claimed job's dir copy (a dry read only), and its manifest says the
+    job was not waiting then: ``--finish-from`` never files it. A waiting job's dry run stays finishable."""
+    from workrunner_adapters import finish_from
+
+    monkeypatch.setattr(seat_job, "PACK_KINDS", STAND_IN)
+    monkeypatch.setattr(seat_chron_job.chron_records, "Poppler", FakeTools)
+    line = dry_sitting.run(_args(tmp_path / "past"), _PastChronSeat(), FakeWorker)
+    assert line["ending"] == "delivered", line
+    past = json.loads((tmp_path / "past" / dry_sitting.FINISH).read_text())
+    assert past["dry"] is True and past["waiting_at_dry"] is False
+    assert finish_from.check_outputs(JOB, tmp_path / "past") == "finish_not_waiting_at_dry"
+    assert dry_sitting.run(_args(tmp_path / "waiting"), ChronSeat(), FakeWorker)["ending"] == "delivered"
+    waiting = json.loads((tmp_path / "waiting" / dry_sitting.FINISH).read_text())
+    assert waiting["waiting_at_dry"] is True and isinstance(finish_from.check_outputs(JOB, tmp_path / "waiting"), dict)
+
+
+class _Lane:
+    """A lane row standing in for the chronology's, to see which job the table runs."""
+
+    lane, envelope_op, envelope_file = "chron", "chron_envelope", "fake-envelope.json"
+
+    def kept(self, home: Path) -> bool:
+        return False
+
+    def run(self, job_id: str, **kw: Any) -> str:
+        return f"resumed:{kw['envelope']['job_id']}"
+
+
+@pytest.mark.parametrize(
+    ("take", "want", "released"),
+    [({"ok": True, "already": True}, "resumed:01JPAUSED", False),  # the workspace's own paused take: resumes
+     ({"ok": False, "error": "take_refused"}, None, False),  # the seat's daemon claimed it: not ours
+     ({"ok": True}, None, True)],  # a fresh take this check made: given back, never run
+)  # fmt: skip
+def test_a_live_sitting_resumes_only_a_job_the_workspace_itself_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, take: dict[str, Any], want: str | None, released: bool
+) -> None:
+    from workrunner_adapters import sitting_lanes
+
+    monkeypatch.setattr(sitting_lanes, "LANE_JOBS", (_Lane(),))
+    ops: list[str] = []
+
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        ops.append(op)
+        if op == "kept_envelope":
+            return {"ok": True, "job": {"job_id": "01JPAUSED"}}
+        if op == "chron_take":
+            return take
+        return {"ok": False, "error": "not_queued"}  # no queue holds it: the queue file moved at the take
+
+    end, got = sitting_lanes.run_lane("01JPAUSED", home=tmp_path, seat=seat, make_worker=FakeWorker, cap_usd=1.0)
+    assert end == want
+    if want is None:
+        assert got == {"ok": False, "error": "not_queued"}  # seat_job ends envelope_not_queued
+    assert ("chron_release" in ops) is released

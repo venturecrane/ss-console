@@ -182,10 +182,40 @@ def translated(query: dict[str, Any], folders: dict[str, Path]) -> dict[str, Any
 
 def ending(stop_code: str) -> str | None:
     """``needs_smd:<code>`` for a planner's hold (packs/law_ca/documents/planned.py ``NEEDS_SMD``): the firm is
-    told nothing; None for any other stop."""
-    from packs.law_ca.documents import planned
+    told nothing. ``could_not:<code>`` for a stop that is SMD's hand work (documents/forms_step.py
+    ``HAND_WORK``: the form alone, no served copy stocked): the firm is asked and told nothing, and the
+    workspace leaves the job as a hand-work task (bin/ops-workrunner-run). None for any other stop."""
+    from packs.law_ca.documents import forms_step, planned
 
+    if stop_code in forms_step.HAND_WORK:
+        return f"could_not:{stop_code}"
     return f"needs_smd:{stop_code}" if stop_code in planned.NEEDS_SMD else None
+
+
+#: Beside a job's runner state, for a job ended as hand work: its matter and its order as codes, which
+#: bin/ops-workrunner-run names in the hand-work task it leaves (the task file itself holds ids only).
+HAND_WORK_ORDER = "hand-work.order.json"
+
+
+def hand_work(conn: Any, job_id: int, home: Path, matter: str) -> None:
+    """The job's matter (``matter``, the task's Matter line) and its order as codes: each party's id, name as
+    printed on the complaint and kind, and each line's party, kind of set and source. Never the request's
+    words. An order that cannot be read leaves the matter alone."""
+    from packs.law_ca.documents import planned
+    from workrunner_adapters.seat_home import write_whole
+
+    write_whole(home / "matter", matter)
+    row = conn.execute(
+        "SELECT result_json FROM step_results WHERE job_id = ? AND step = ? ORDER BY generation DESC LIMIT 1",
+        (job_id, planned.ORDER),
+    ).fetchone()
+    try:
+        made = json.loads(row[0]) if row is not None else {}
+    except (TypeError, ValueError):
+        made = {}
+    parties = [{k: p.get(k) for k in ("id", "name_as_printed", "kind")} for p in made.get("parties") or []]
+    lines = [{k: ln.get(k) for k in ("n", "to_party", "set_type", "source")} for ln in made.get("lines") or []]
+    write_whole(home / HAND_WORK_ORDER, json.dumps({"matter": matter, "parties": parties, "lines": lines}))
 
 
 def coverage(conn: Any, job_id: int) -> list[str]:
@@ -204,6 +234,7 @@ def coverage(conn: Any, job_id: int) -> list[str]:
 
 __all__ = [
     "LISTING",
+    "HAND_WORK_ORDER",
     "ORDER_READS",
     "PARTIES",
     "PLANNED_CLASSES",
@@ -211,6 +242,7 @@ __all__ = [
     "SeatPageStore",
     "coverage",
     "ending",
+    "hand_work",
     "lay_out",
     "serve",
     "submitted",

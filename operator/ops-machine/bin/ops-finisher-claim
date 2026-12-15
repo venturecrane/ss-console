@@ -21,8 +21,9 @@
 #                        since it ended; before that it prints
 #                        "ASKED <job> <reason> <epoch it is due>".
 #   end <job> <attempt> done|held|asked|continue|waiting <reason>
-#                        (a work-runner `held` on a machine kill, RERUN, with nothing filed and attempt 1
-#                        becomes `retry`: the next tick starts attempt 2 on the same job, not mailed)
+#                        (a work-runner `held` on a machine kill or a seat out of reach, RERUN, with nothing
+#                        filed and attempt 1 becomes `retry`: the next tick starts attempt 2 on the same job,
+#                        not mailed)
 #                        (a hand-over's could-not, could_not:<code>, ends done: the seat has the row back,
 #                        paged, so it is never taken again)
 #                        record how an attempt ended (bin/ops-workrunner-run).
@@ -48,6 +49,15 @@
 #                        lists nothing.
 #                        Any other ending clears what was mailed, and resets the
 #                        continue count (a wait never trips the no-progress hold).
+#                        `done` with reason `next_slot:<code>` (a scheduled lane's
+#                        slot whose seat read timed out with nothing done; the
+#                        driver already ended its seat row failed, so the next
+#                        slot reads the same documents again): ends done, never
+#                        mailed, unless the same kind's last SLOT_HOLD (3) slots,
+#                        this one included, all ended with that same reason: then
+#                        it ends held with it, which the tick mails once. Counted
+#                        from the claim records themselves, newest ended first; a
+#                        slot that ended any other way breaks the run.
 #
 # ONE AT A TIME (ONE_AT_A_TIME): a kind in one of its groups runs one claim at a time per
 # workspace. While another claim of the same group is live (running, continuing
@@ -63,15 +73,17 @@
 # reason waiting_usage:...) counts as live too: it waits until the recipe job has run. Recipe document jobs
 # still run beside each other; each waits only while a hand-over is live.
 #
-# A MEDICAL CHRONOLOGY (kind medical_chronology or revise_medical_chronology,
-# CHRON) has one more rule:
-# * a Machine restart is not a failure: the claim records the Machine's boot id
-#   (BOOT) when it starts, and a running chronology claim whose boot id is not
-#   this boot's, with nothing filed (no filed.json, finish-filed.json or delivered.json in the job's
-#   work-runner home, seat_doorway.py writes filed.json before its first
-#   filing), is started again at once, same attempt, and `report` never ends it
-#   stale. With a filing begun it is left to expire as today, and is mailed
-#   "do not finish by hand".
+# A MACHINE RESTART is not a failure, for every kind: the claim records the Machine's boot id
+# (BOOT) when it starts, and a running claim whose boot id is not this boot's, with nothing filed
+# (no filed.json, finish-filed.json or delivered.json in the job's work-runner home, seat_doorway.py
+# writes filed.json before its first filing), is started again at once, same attempt, from where its
+# runner state stopped, and `report` never ends it stale. Each attempt resumes so at most MAX_RESUMES
+# times (the record's `resumes`): past that the claim is treated as any lost run (it expires into the
+# next attempt, or held, at its wall), so a run that keeps taking the Machine down cannot loop. With a
+# filing begun it is left to expire as before, and is mailed "do not finish by hand". (Until 2026-12-14
+# this was chronologies only; a discovery response a restart cut short on 12-09 sat "running" to its
+# wall and was ended workrunner_claim_stale, then finished by hand. Every kind already reruns from its
+# runner state after a kill with nothing filed, RERUN below, so the same guard is safe for all.)
 #   report               "HELD <job> <kind> <attempt> <reason>" for each held
 #                        claim not yet acknowledged (bin/ops-finisher-tick mails
 #                        each one, then acks it). First, a work-runner claim still
@@ -82,8 +94,8 @@
 #                        or say so. The tick mails it once, as a filing that may be
 #                        on the matter. A job still waiting on the seat was already
 #                        taken again by `start` earlier in the same tick. A
-#                        chronology a restart stopped before any filing is left
-#                        running for `start` to resume, never ended stale.
+#                        run a restart stopped before any filing, with a resume
+#                        left, is left running for `start` to resume, never ended stale.
 #   ack <job>            mark a held claim reported, or a waiting claim's wait mailed.
 #   list                 every claim: job, kind, attempt, state, reason, start.
 #   waiting              "WAITING_CHRONOLOGIES <count> oldest <days> days": the
@@ -140,11 +152,18 @@ USAGE_MAIL="${OPS_WORKRUNNER_USAGE_MAIL_SECONDS:-10800}"
 # never takes a claim whose attempt is still alive.
 GRACE=$((900 + 30 + 1200 + 60))
 MAX_ATTEMPTS=2
+# How many times one attempt resumes after a Machine restart before it is treated as a lost run.
+MAX_RESUMES=3
+# How many scheduled slots running whose seat read timed out (`next_slot:<code>`) hold the last one for SMD.
+SLOT_HOLD=3
 # A work-runner run the Machine killed (crash_rc<N>: no ending at all, 137 a kill for memory) or its driver
 # stopped at its memory ceiling: not the job's fault. With nothing filed and an attempt left, it ends `retry`,
 # and the next tick runs the same job again from where its runner state stopped, never mailed (2026-12-12:
-# two of six real workspace jobs died this way on 12-09 and SMD finished both by hand).
-RERUN='^(crash_rc[0-9]{1,3}|workrunner_memory_ceiling)$'
+# two of six real workspace jobs died this way on 12-09 and SMD finished both by hand). The same for a run whose
+# seat could not be reached through a whole restart wait, the job not given back (seat_unreachable:<code>,
+# workrunner_adapters/sitting.py UNREACHABLE): the seat restarting, not the job (2026-12-14: a slot claimed as a
+# release restarted the seat was held for a person). This pattern is the ONE place either becomes a retry.
+RERUN='^(crash_rc[0-9]{1,3}|workrunner_memory_ceiling|seat_unreachable:[a-z0-9_]{1,100})$'
 now="${OPS_FINISHER_NOW:-$(date +%s)}"
 # The chronology's kinds, and how many `continue` endings with the same progress marker hold it.
 CHRON='^(revise_)?medical_chronology$'
@@ -188,7 +207,6 @@ free_mb() {
   df -Pk "$HOME" | awk 'NR == 2 {print int($4 / 1024)}'
 }
 
-is_chron() { [[ "$1" =~ $CHRON ]]; }
 
 # group_of <kind>: "<group> <kind pattern>" of the ONE_AT_A_TIME group the kind is in, or nothing.
 group_of() {
@@ -244,6 +262,13 @@ restarted() {
   [ -n "$BOOT" ] && [ -n "$boot" ] && [ "$boot" != "$BOOT" ] && nothing_filed "$1"
 }
 
+# resumable <job>: restarted, and its attempt has a resume left (MAX_RESUMES), whatever its kind.
+resumable() {
+  local resumes
+  resumes=$(field "$1" resumes)
+  restarted "$1" && [ "${resumes:-0}" -lt "$MAX_RESUMES" ]
+}
+
 # start_again <job> <kind> continue|resume|waiting: the same attempt run again, no attempt counted. The
 # claim is O_EXCL on a marker named for the run it follows, so of two racing ticks one starts it.
 start_again() {
@@ -258,8 +283,9 @@ start_again() {
   if ! (set -o noclobber; printf '%s\n' "$now" > "$CLAIMS/$job.$why${after:-0}") 2>/dev/null; then
     echo "BUSY $job attempt $attempt (claimed by another tick)"; return 0
   fi
-  write "$job" '.kind = $k | .state = "running" | .started_at = $t | .boot = $b | .reason = null | .ended_at = null' \
-    --arg k "$kind" --argjson t "$now" --arg b "$BOOT"
+  write "$job" '.kind = $k | .state = "running" | .started_at = $t | .boot = $b | .reason = null | .ended_at = null
+    | if $w == "resume" then .resumes = ((.resumes // 0) + 1) else . end' \
+    --arg k "$kind" --argjson t "$now" --arg b "$BOOT" --arg w "$why"
   launch "$job" "$attempt" workrunner
   echo "STARTED $job attempt $attempt ($why)"
 }
@@ -303,7 +329,7 @@ cmd_start() {
     esac
     if [ "$state" = retry ]; then
       : # a machine kill before any filing (RERUN): the next attempt starts now
-    elif [ "$state" = running ] && is_chron "$kind" && restarted "$job"; then
+    elif [ "$state" = running ] && resumable "$job"; then
       start_again "$job" "$kind" resume; return 0
     elif [ $((now - ${started:-0})) -le $((wall + GRACE)) ]; then
       echo "BUSY $job attempt $attempt"; return 0
@@ -359,6 +385,22 @@ start_asked() {
   echo "STARTED $job attempt $attempt"
 }
 
+# slots_running <job> <reason>: how many of the same kind's other claims, newest ended first, ended with
+# <reason> before any that ended another way (the claim records themselves; no counter is kept).
+slots_running() {
+  local job="$1" reason="$2" kind n=0 f r
+  kind=$(field "$job" kind)
+  while IFS=$'\t' read -r _ f r; do
+    [ "$f" = "$(rec "$job")" ] && continue
+    [ "$r" = "$reason" ] || break
+    n=$((n + 1))
+  done < <(for f in "$CLAIMS"/*.json; do
+    [ -f "$f" ] || continue
+    jq -r --arg k "$kind" --arg f "$f" 'select(.kind == $k and (.ended_at // null) != null) | "\(.ended_at)\t\($f)\t\(.reason // "")"' "$f" 2>/dev/null
+  done | sort -t$'\t' -k1,1nr)
+  echo "$n"
+}
+
 cmd_end() {
   [ $# -eq 4 ] || die "usage: ops-finisher-claim end <job> <attempt> done|held|asked|continue|waiting <reason>"
   local job="$1" attempt="$2" ending="$3" reason="$4" mark prev stalls code since
@@ -409,6 +451,9 @@ cmd_end() {
       --arg r "$reason" --argjson t "$now" --arg p "$mark" --argjson n "$stalls"
     echo "ENDED $job continue $reason"; return 0
   fi
+  if [ "$ending" = done ] && [[ "$reason" == next_slot:* ]] && [ "$(slots_running "$job" "$reason")" -ge $((SLOT_HOLD - 1)) ]; then
+    ending=held
+  fi
   if [ "$ending" = held ] && [[ "$reason" =~ $RERUN ]] && [ "$(field "$job" mode)" = workrunner ] \
     && [ "$attempt" -lt "$MAX_ATTEMPTS" ] && nothing_filed "$job"; then
     ending=retry
@@ -425,8 +470,8 @@ cmd_report() {
     job=$(jq -r --argjson now "$now" --argjson limit "$((WR_WALL + GRACE))" \
       'select(.mode == "workrunner" and .state == "running" and ($now - (.started_at // 0)) > $limit) | .job' "$f" 2>/dev/null)
     [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || continue
-    # A chronology whose run a Machine restart ended before any filing is not stale: `start` resumes it.
-    if is_chron "$(field "$job" kind)" && restarted "$job"; then continue; fi
+    # A run a Machine restart ended before any filing, with a resume left, is not stale: `start` resumes it.
+    if resumable "$job"; then continue; fi
     write "$job" '.state = "held" | .reason = "workrunner_claim_stale" | .ended_at = $t | .reported = false' --argjson t "$now"
   done
   # A continue or retry claim is never ended here for its age: a seat the tick could not read, or a disk

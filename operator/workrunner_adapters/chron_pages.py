@@ -64,13 +64,23 @@ def _key(row: dict[str, Any]) -> str:
     return str(row.get("file_id") or row["file"])
 
 
-def index_laid_out(records: Path, sources: Path) -> None:
+def index_laid_out(records: Path, sources: Path, saved: dict[str, Any] | None = None) -> None:
     """The index of a records folder laid out before (a saved case, or a job's own inputs/records): each
-    file's key -> the file in ``sources`` under its name, else ``sources``/<its name's stem> (a folder of
-    page files, as the fictional fixture keeps them)."""
+    file's key -> where its own lay-out put it (``saved``, the folder's ``.index.json``) while that file is
+    still there, else the file in ``sources`` under its name, else ``sources``/<its name's stem> (a folder of
+    page files, as the fictional fixture keeps them).
+
+    A pulled matter is laid out as ``<file id> <name>`` and an email's attachments under the records' own
+    ``.attachments`` (chron_records ``lay_out``): neither is under its name, so without the saved index every
+    page that has to be rendered from them could not be (2026-12-14, a rehearsal's replay showed the sorter 16 of
+    its 20 files and its saved answers no longer matched)."""
     manifest = json.loads((records / MANIFEST).read_text(encoding="utf-8"))
     index = {}
     for row in manifest["files"]:
+        was = (saved or {}).get(_key(row))
+        if isinstance(was, str) and was and Path(was).exists():
+            index[_key(row)] = was
+            continue
         whole = sources / row["file"]
         index[_key(row)] = str(whole if whole.exists() else sources / Path(row["file"]).stem)
     (records / INDEX).write_text(json.dumps(index), encoding="utf-8")
