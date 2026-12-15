@@ -1,5 +1,7 @@
 # Operator Security — Phase 2 Design Package (PRE-REVIEW DRAFT)
 
+> **Archived 2026-12-15.** Two of its four designs shipped: the account-wide storage key is kept from the agent (ADR 0044 Decision 8) and the audit ledger belongs to the broker. The network allow-list and the model-key relay were not found in the code on that date. Current: [operator-threat-model.md](../../security/operator-threat-model.md).
+
 **Status:** Pre-review. Four design tracks complete (design-only, no code shipped, no live Machine touched). This package is the input to the consolidated adversarial review panel. After review it becomes the sequenced implementation plan.
 
 **Mission frame:** Relocate the trust boundary from "around the Google credential" to "around the agent uid." Customer-zero is the founder's OWN live business — no blast wall — so every new component is also a new way to brick a live boot; reliability is a first-class constraint, not an afterthought. Overlay-only, never Hermes core (ADR 0015). Closes findings in `docs/security/operator-threat-model.md`.

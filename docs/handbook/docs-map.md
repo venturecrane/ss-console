@@ -53,7 +53,7 @@ Step-by-step operational procedures, in two subtrees. `runbooks/hosted-agent/` h
 
 ### `docs/security/` - Security documents
 
-`smd-services-security-overview.md` (external-facing controls overview), `operator-threat-model.md` (living document), `phase2-design-package.md` (security design tracks awaiting review), and `branch-protection.md` (the documented snapshot of `main` branch protection).
+`smd-services-security-overview.md` (external-facing controls overview), `operator-threat-model.md` (living document), and `branch-protection.md` (the documented snapshot of `main` branch protection).
 
 ### `docs/operator/` - Operator design documents
 

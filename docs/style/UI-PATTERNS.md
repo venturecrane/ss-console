@@ -221,9 +221,6 @@ violations.
 After the refined heuristic (ignoring tinted backgrounds, hover colors,
 decorative progress bars and icon badges), remaining count-≥2 files:
 
-- `src/pages/scorecard.astro` — 4. Verified state-branch: Start / Start
-  (summary) / Next / Submit. Only one renders per assessment phase.
-  Compliant.
 - `src/pages/book.astro` — 2. Booking-flow state branches. Compliant.
 - `src/pages/book/manage/[token].astro` — 2. Manage-booking state
   branches. Compliant.
@@ -495,7 +492,7 @@ Fixed select column so every row aligns down the page; the reason field takes th
 ## Enforcement
 
 - **Grep / AST rules** in the `nav-spec/validate.py` extension or a sibling validator: redundancy detector (Rule 2), inline typography detector (Rule 5), inline spacing detector (Rule 6), multi-primary detector (Rule 3), heading-skip detector (Rule 4), pill-context detector (Rule 1).
-- **Merge gate** (`.github/workflows/ui-patterns.yml`, pattern mirrors `scope-deferred-todo.yml`) blocks PRs on shipped-rule violations. Gate is expanded rule-by-rule as remediation PRs merge; no gate lands ahead of its remediation.
+- **Merge check** (`.github/workflows/ui-drift-audit.yml`) runs the `ui-drift-audit` skill on each pull request and posts its counts, and any threshold it passes, as a comment.
 - **Escape hatch** — `data-pattern="<rule-name>"` attribute on an element, accompanied by an inline HTML comment citing which rule is overridden and why. Cap: **≤3 escape hatches per rule globally**. Monthly audit (same cadence as `crane_skill_audit`) counts hatches; exceeding the cap means the rule is wrong or the pattern is systemic — revise the rule, don't annotate around it.
 - **Rendered-DOM checks via Playwright** are deliberately not built speculatively. They earn in per-rule only when a specific rule is demonstrably escapable via component composition (e.g., a `<StatusChip>` component that passes grep but renders the banned shape).
 
