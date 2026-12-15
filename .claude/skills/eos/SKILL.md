@@ -390,7 +390,11 @@ crane_handoff(summary: "Rebuilt AI assist panels...", status: "done", venture: "
 crane_handoff(summary: "Added /ship skill, command sync...", status: "done", venture: "vc")
 ```
 
-### 7. Report Completion
+### 7. Clean Up Leftover Worktrees
+
+Call `mcp__crane__crane_worktree_doctor({ apply: true })` after the handoff is saved. It removes only worktrees that pass all its gates (no live process, clean, merged) and reports the rest. Show one line, `Worktrees: cleaned <N>; <E> error(s)`, and only when either is above zero. Never remove by hand one it declined. It runs here because it ran at session start until 2026-12-15 and held the briefing for up to a minute.
+
+### 8. Report Completion
 
 ```
 Handoff saved to D1. crane_sos shows it at the next start.

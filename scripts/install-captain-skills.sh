@@ -24,6 +24,14 @@ SRC_ROOT="$REPO_ROOT/docs/skills"
 
 [ -d "$SRC_ROOT" ] || { echo "no docs/skills/ in $REPO_ROOT"; exit 0; }
 
+# A skill removed from docs/skills/ leaves its links pointing at nothing.
+for link in "$REPO_ROOT"/.claude/commands/*.md "$REPO_ROOT"/.agents/skills/*/SKILL.md; do
+  if [ -L "$link" ] && [ ! -e "$link" ]; then
+    rm "$link"
+    echo "removed the dead link $link"
+  fi
+done
+
 installed=0
 for skill_md in "$SRC_ROOT"/*/SKILL.md; do
   [ -e "$skill_md" ] || continue

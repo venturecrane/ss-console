@@ -30,6 +30,7 @@ from collections import OrderedDict
 from typing import Any
 
 from . import draft_budget
+from .listing import live_files
 
 #: Total extracted characters kept across matters; least recently used first out.
 MEMO_MAX_CHARS = 24_000_000
@@ -158,7 +159,7 @@ def collect(client: Any, matter_id: str) -> tuple[list[tuple[str, str]], list[tu
     sources: list[tuple[str, str]] = []
     vision_sources: list[tuple[str, str]] = []
     unextractable: list[str] = []
-    for entry in entries or []:
+    for entry in live_files(entries or []):
         if is_library_file(entry, lib_cfg, lib_folder):
             continue
         draft_budget.check("reading the matter's documents")

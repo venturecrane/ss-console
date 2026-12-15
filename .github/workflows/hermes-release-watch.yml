@@ -92,11 +92,13 @@ jobs:
             exit 0
           fi
 
-          # Different tag upstream. Open a tracking issue unless one already
-          # exists for this exact latest tag (idempotent — no weekly duplicates).
-          EXISTING="$(gh issue list --state open --label hermes-release-watch --search "$LATEST_TAG in:title" --json number --jq 'length')"
+          # Different tag upstream. Open a tracking issue unless one was ever opened
+          # for this exact tag. A closed one is a decision already made (promoted, or a
+          # recorded hold), so it is not raised again every week.
+          EXISTING="$(gh issue list --state all --label hermes-release-watch --search "$LATEST_TAG in:title" --json title \
+            --jq "[.[] | select(.title | startswith(\"Hermes upstream $LATEST_TAG \"))] | length")"
           if [ "${EXISTING:-0}" != "0" ]; then
-            echo "Tracking issue for $LATEST_TAG already open. No action."
+            echo "$LATEST_TAG already has a tracking issue, open or decided. No action."
             exit 0
           fi
 

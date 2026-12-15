@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/cloudflare'
+import { wrapRequestHandler } from '@sentry/cloudflare/request'
 import type { APIContext } from 'astro'
 import { env } from 'cloudflare:workers'
 
@@ -20,12 +21,31 @@ import { env } from 'cloudflare:workers'
  * initialised, so no transport opens and no global handlers are wired.
  */
 
+/**
+ * What an error report may carry about the request: no cookies, no bodies, no
+ * user or IP address, no database values, and no header or query value that
+ * names a person. From version 11 the SDK sends all of these unless told not
+ * to, and this Worker serves the client portal, so every category is stated.
+ */
+const PERSONAL = { deny: ['forwarded', '-ip', 'remote-', 'via', '-user'] }
+const DATA_COLLECTION: Sentry.CloudflareOptions['dataCollection'] = {
+  userInfo: false,
+  cookies: false,
+  httpHeaders: { request: PERSONAL, response: PERSONAL },
+  httpBodies: [],
+  urlQueryParams: PERSONAL,
+  genAI: { inputs: false, outputs: false },
+  databaseQueryData: false,
+  queues: false,
+  graphQL: { document: false, variables: false },
+}
+
 function buildOptions(dsn: string): Sentry.CloudflareOptions {
   return {
     dsn,
     environment: env.APP_BASE_URL?.includes('smd.services') ? 'production' : 'development',
     tracesSampleRate: 0.1,
-    sendDefaultPii: false,
+    dataCollection: DATA_COLLECTION,
   }
 }
 
@@ -36,7 +56,7 @@ export async function withSentryRequestHandler(
   const dsn = env.SENTRY_DSN
   if (!dsn) return handler()
 
-  return Sentry.wrapRequestHandler(
+  return wrapRequestHandler(
     {
       options: buildOptions(dsn),
       request: context.request,
