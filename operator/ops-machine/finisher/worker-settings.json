@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(~/workrunner/*/inputs/matter/**)",
+      "Read(//home/ops/workrunner/*/inputs/matter/**)"
+    ]
+  }
+}

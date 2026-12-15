@@ -5,6 +5,12 @@
 # kind.toml or else handover_job.DEFAULT_CAP_USD; with none it starts nothing), under ops-job, on the firm's key (no OPS_HAND_WORK), --permission-mode auto,
 # detached. Its brief is finisher/hand-work-brief.md; its outcome goes to ~/outbox/worker-<row>.md. Prints
 # WORKER <row> <pid> <outbox>. Never two on one row: a live worker's pid refuses a second.
+#
+# The worker runs on workspaces.json monitor.worker_model (--model), named and never defaulted: with none it starts
+# nothing (WORKER <row> no_model). It runs with finisher/worker-settings.json (--settings), which denies it any
+# read of a row's raw matter files (~/workrunner/<row>/inputs/matter/): it works from the row's prepared/ only.
+# Every spend on the row (each worker's run, and prepare's own prepare-<n>.json) is in worker-runs/ as one JSON
+# line with total_cost_usd, and all of it comes off the one cap.
 set -uo pipefail
 REPO="${OPS_REPO:-$HOME/dev/ss-console}"
 ST="$HOME/state/monitor"
@@ -12,11 +18,17 @@ task="${1:-}"
 id=$(basename "$task" .md | grep -oE '^task-monitor-[0-9T]+-[0-9A-HJKMNP-TV-Z]{26}$' | grep -oE '[0-9A-Z]{26}$')
 [ -f "$task" ] && [ -n "$id" ] || { echo "usage: ops-monitor-worker ~/inbox/task-monitor-<stamp>-<row>.md" >&2; exit 2; }
 mkdir -p "$ST" "$HOME/outbox" "$HOME/logs"
+# shellcheck disable=SC1091
+[ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
+model=$(jq -r --arg s "${OPS_SEAT_APP:-}" '[.workspaces[] | select(.seat_app == $s) | .monitor.worker_model // empty] | first // empty' \
+  "$REPO/operator/ops-machine/workspaces.json" 2>/dev/null)
+[ -n "$model" ] || { echo "WORKER $id no_model"; exit 1; }
 if kill -0 "$(cat "$ST/worker-$id.pid" 2>/dev/null)" 2>/dev/null; then echo "WORKER $id already_running"; exit 1; fi
 cap=$(tr -cd '0-9.' < "$HOME/workrunner/$id/cap_usd" 2>/dev/null)
 [ -n "$cap" ] || { echo "WORKER $id no_cap"; exit 1; }
 # The cap is the request's, not one worker's: what earlier workers on this row reported spending (Claude Code's own
-# total_cost_usd, its JSON result) is taken off it, so sending work back never adds to the limit.
+# total_cost_usd, its JSON result) and what prepare spent reading the matter (prepare-<n>.json, the same field) is
+# taken off it, so sending work back never adds to the limit.
 runs="$HOME/workrunner/$id/worker-runs"; mkdir -p "$runs"
 spent=$({ cat "$runs"/*.json 2>/dev/null | grep '^{' || true; } | jq -s 'map(.total_cost_usd // 0) | add // 0') || { echo "WORKER $id spend_unread"; exit 1; }
 left=$(awk -v c="$cap" -v s="$spent" 'BEGIN { printf "%.2f", c - s }')
@@ -24,6 +36,7 @@ awk -v l="$left" 'BEGIN { exit !(l >= 0.5) }' || { echo "WORKER $id cap_spent"; 
 out="$HOME/outbox/worker-$id.md"
 nohup env -u OPS_HAND_WORK "${OPS_JOB:-/opt/ops/bin/ops-job}" "${OPS_CLAUDE_SHIM:-/opt/ops/bin/claude}" -p \
   "You are a worker on one firm request. Read $REPO/operator/ops-machine/finisher/hand-work-brief.md, then your task, $task. Write your outcome to $out." \
+  --model "$model" --settings "$REPO/operator/ops-machine/finisher/worker-settings.json" \
   --max-budget-usd "$left" --permission-mode auto --output-format json \
   > "$runs/$(date -u +%Y%m%dT%H%M%S).json" 2>> "$HOME/logs/monitor-worker-$id.log" < /dev/null &
 echo $! > "$ST/worker-$id.pid"
