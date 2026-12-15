@@ -164,6 +164,12 @@ jobs:
             --label "prio:P1" --label "type:bug" \
             --body-file body.md
 
+      - name: Close earlier drift alerts when every row matches
+        if: github.event_name != 'pull_request' && steps.reconcile.outputs.status == '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/close-cleared-alerts.sh "customer_configs projection drift"
+
   # ss#2305. Same defect, the other projection — and the one with the higher
   # stakes: a stale D1 row means the portal SHOWS the wrong posture, a stale R2
   # object means the seat ENFORCES it. READ-ONLY against R2 since Wave 2 W4: the
@@ -312,4 +318,19 @@ jobs:
                 --label "prio:P1" --label "type:bug" \
                 --body-file refused.md
             fi
+          fi
+
+      # Exit 2 covers REFUSED as well as drift, so a refused seat must not keep
+      # every old drift alert open: this reads the report's own counts. A report
+      # that checked no seat matches neither line and closes nothing.
+      - name: Close earlier drift alerts when every seat matches
+        if: github.event_name != 'pull_request' && (steps.reconcile.outputs.status == '0' || steps.reconcile.outputs.status == '2')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          if grep -qE '^seats checked: +[1-9]' reconcile-r2.txt \
+            && grep -qE '^drifted: +0$' reconcile-r2.txt \
+            && grep -qE '^spec findings: +0$' reconcile-r2.txt; then
+            bash scripts/close-cleared-alerts.sh "R2 seat config drift"
           fi
