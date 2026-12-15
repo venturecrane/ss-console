@@ -8,7 +8,8 @@ const { wrapSpy } = vi.hoisted(() => ({
   wrapSpy: vi.fn(async (_opts: unknown, h: () => Promise<Response>) => h()),
 }))
 
-vi.mock('@sentry/cloudflare', () => ({
+vi.mock('@sentry/cloudflare', () => ({}))
+vi.mock('@sentry/cloudflare/request', () => ({
   wrapRequestHandler: wrapSpy,
 }))
 
