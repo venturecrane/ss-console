@@ -1,0 +1,8 @@
+#!/bin/bash
+#
+# sos-brief -- the status lines /sos shows, all read at once:
+# [owed] [fixes] [review] [deps]. A line with nothing to say is not printed; a
+# source that cannot be read says so on its own line and never reads as none.
+# The wording and the reasons are in .claude/hooks/lib/sos-brief.mjs.
+set -u
+exec node "$(cd "$(dirname "$0")/.." && pwd)/hooks/lib/sos-brief.mjs"
