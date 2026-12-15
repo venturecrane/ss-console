@@ -12,7 +12,8 @@ this one home: Python tools outside the jobs runner load this file by its path (
 shell runs it (``python3 -I seat_bound.py prefix <wait>`` prints the ``timeout`` words); loaded that way it
 bounds commands and marks none.
 
-    seat_command(argv, wait)     -> the command line for ``-C``, from an empty environment, bounded
+    seat_command(argv, wait)     -> the command line for ``-C``, from an empty environment, bounded, naming the
+                                    workspace as the writer of any Smokeball write it makes
     bounded(command, wait)       -> an already-built command line, bounded (no environment change)
     probe_env(wait)              -> ``{"SMD_SEAT_TIMEOUT": "--kill-after=K B"}`` for seat-probe.sh
     raise_if_timed_out(done, w)  -> a command the Machine stopped ends as a local timeout did; one the
@@ -45,6 +46,7 @@ import base64
 import os
 import re
 import shlex
+import socket
 import subprocess
 import sys
 import time
@@ -62,6 +64,18 @@ TIMED_OUT = 124
 KILLED = 137
 #: The variable seat-probe.sh reads: the words after ``timeout`` (it applies them, it never works them out).
 PROBE_ENV = "SMD_SEAT_TIMEOUT"
+#: The variable the seat's Smokeball client reads to name who makes a write (connectors/smokeball/
+#: smokeball_connector/write_record.py ``ACTOR_ENV``): a root process that names nobody has every write
+#: refused before anything is sent. A negotiation watch's offer was refused this way on 2026-12-15 and the firm
+#: was told "not entered" (job 01M9VGD1, the first workspace delivery with an offer to enter).
+ACTOR_ENV = "SMD_DIRECT_WRITE_ACTOR"
+
+
+def actor() -> str:
+    """Who every command sent here writes as: the firm's workspace, by this Machine's name, in the
+    characters seat-probe.sh keeps for its own (``seat-probe:<who>@<host>``)."""
+    raw = f"workspace:workrunner@{socket.gethostname().split('.')[0] or 'unknown'}"
+    return re.sub(r"[^A-Za-z0-9@._:+-]", "", raw)[:120]
 
 #: The environment variable that carries a workspace call's mark into a child process (one the caller starts,
 #: such as the litigation lane's jobs runner), and the mark a client workspace's calls carry.
@@ -152,10 +166,13 @@ def timeout_words(wait_s: float) -> list[str]:
 
 def seat_command(argv: list[str], wait_s: float, mark: str | None = None) -> str:
     """One root command line for ``fly ssh console -C``: from an empty environment, as the hand-work
-    runbooks run it, under the Machine's own bound; a marked call (``call_mark``) under the release guard."""
+    runbooks run it, under the Machine's own bound; a marked call (``call_mark``) under the release guard;
+    naming the workspace as the writer (``actor``) as those runbooks do, so a seat writer's Smokeball write is
+    recorded and sent, never refused for want of a name."""
     got = call_mark(mark)
     guard = guard_words(got, wait_s) if got else []
-    return "env -i PATH=/usr/bin:/bin " + shlex.join([*guard, *timeout_words(wait_s), *argv])
+    named = ["env", f"{ACTOR_ENV}={actor()}"]
+    return "env -i PATH=/usr/bin:/bin " + shlex.join([*guard, *timeout_words(wait_s), *named, *argv])
 
 
 def bounded(command: str, wait_s: float) -> str:

@@ -98,7 +98,7 @@ from workrunner_adapters.seat_order import ORDER_READS, OrderOps
 from workrunner_adapters.seat_litigation import LITIGATION_READS, LitigationOps
 from workrunner_adapters.seat_records import RECORDS_READS, RecordsOps
 from workrunner_adapters.voice_inputs import VoiceOps
-from workrunner_adapters.seat_take import TAKE_VERBS
+from workrunner_adapters.seat_take import TAKE_VERBS, unanswered
 from workrunner_adapters.seat_scripts import (
     ATTORNEY_SCRIPT,
     LIBRARY_SCRIPT,
@@ -664,6 +664,8 @@ class RealSeat(
         argv = [self.layout["JOBS_PYTHON"], "-m", "jobs.drafting.deliver_by_smd", job, path, "--by", BY]
         argv += ["--notify"] if notify else []
         done = self._root(argv + (["--confirm", confirm] if confirm else ["--dry-run"]))
+        if (lost := unanswered(done)) is not None:
+            return lost
         if done.returncode != 0:
             already = b"already delivered" in done.stderr
             return {"ok": already, "error": "already_delivered" if already else f"deliver_exit_{done.returncode}"}

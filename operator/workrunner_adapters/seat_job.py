@@ -88,7 +88,7 @@ from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
 from workrunner_adapters import drafting_levers, firm_answer, form_sets, job_measures, seat_answered, seat_order
 from workrunner_adapters.seat_calls import SeatCall
-from workrunner_adapters.seat_errors import set_call_deadline
+from workrunner_adapters.seat_errors import set_call_deadline, unreached_delivery
 from workrunner_adapters.sitting_end import deferred_ending, marker, unreached
 from workrunner_adapters.seat_doorway import SeatDoorway as SeatDoorway
 from workrunner_adapters.seat_home import keep_as_delivered, note_not_read, second_rounds, write_whole
@@ -630,6 +630,7 @@ def main(argv: list[str] | None = None) -> int:
     pulled = Path(args.home) / args.job_id / "pull.json"
     not_read = json.loads(pulled.read_text()).get("not_read", 0) if pulled.exists() else 0
     second = second_rounds(Path(args.home) / args.job_id, args.job_id)
+    end = unreached_delivery(end)  # a delivery the seat never answered is run again, never held (seat_errors)
     print(f"WORKRUNNER_END {args.job_id} {end} not_read={not_read} second={second}")
     return 0 if end in ("delivered", "delivered:not_marked", "already_delivered") else 1
 
