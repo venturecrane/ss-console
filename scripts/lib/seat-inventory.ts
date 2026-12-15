@@ -24,7 +24,7 @@
  * `scripts/gen-seat-registries.ts` renders the committed files named in
  * GENERATED_PATHS (scripts/lib/seat-registries.ts) from
  * {@link loadSeatInventory}: the ADR 0036 Fly app allow-list, the release
- * rings with each client's twin (`operator/fleet/rings.yaml`, read by the
+ * rings (`operator/fleet/rings.yaml`, read by the
  * Python fleet tool), every seat's purpose for TypeScript, for the hooks and
  * for Python (`operator/fleet/seats.yaml`), and the obligation register's
  * seat-to-client rollup. They stay committed so no consumer changes how it
@@ -60,17 +60,15 @@ const SEAT_YAML_KEYS = new Set([
 
 /**
  * What a seat is for (ADR 0107). A `client` seat holds a paying client's work; a
- * `release-twin` is an exact copy of one client seat that takes every release
- * first and gates that client's releases (`twin_of`); a `demo` seat shows the
+ * `release-twin` is an exact copy of one client seat (`twin_of`) that takes every
+ * release in a ring after that client's (2026-12-15: the client no longer waits
+ * on it); a `demo` seat shows the
  * product on SMD's own test data; an `internal` seat is SMD's own work. Named
  * `purpose`, not `role`: customer.yaml `seat.role` already selects a role
  * package (ADR 0093).
  */
 export const SEAT_PURPOSES = ['client', 'release-twin', 'demo', 'internal'] as const
 export type SeatPurpose = (typeof SEAT_PURPOSES)[number]
-
-/** The ring every release-twin seat is in, derived (ADR 0107). No other seat may author it. */
-export const TWIN_RING = 0
 
 export type SkipReason = 'scaffold' | 'hidden' | 'tombstone'
 
@@ -165,7 +163,7 @@ function parseSeat(slug: string, raw: unknown): Seat {
   if (unknown.length) fail(slug, `unknown key(s): ${unknown.join(', ')}`)
 
   const { purpose, twinOf } = parsePurpose(slug, doc)
-  const ring = parseRing(slug, doc, purpose)
+  const ring = parseRing(slug, doc)
 
   const authored = doc.authored
   if (typeof authored !== 'string' || !DATE_RE.test(authored))
@@ -221,27 +219,20 @@ function parsePurpose(
 }
 
 /**
- * `ring`: a release-twin is ring 0, derived (it may author `ring: 0` or nothing);
- * every other seat authors a ring of 1 or more, so nothing but a twin ever takes
- * a release first.
+ * `ring`: every seat authors a ring of 1 or more. A release-twin authors one
+ * after its client's (checkTwins): since 2026-12-15 (ADR 0107 amendment) a
+ * release reaches the client first and its twin follows.
  */
-function parseRing(slug: string, doc: Record<string, unknown>, purpose: SeatPurpose): number {
+function parseRing(slug: string, doc: Record<string, unknown>): number {
   const ring = doc.ring
-  if (purpose === 'release-twin') {
-    if (ring !== undefined && ring !== TWIN_RING)
-      fail(slug, `a release-twin is ring ${TWIN_RING}, derived; do not author another ring`)
-    return TWIN_RING
-  }
   if (typeof ring !== 'number' || !Number.isInteger(ring) || ring < 1)
-    fail(
-      slug,
-      `ring is required: an integer of 1 or more (ring ${TWIN_RING} is the release twins')`
-    )
+    fail(slug, 'ring is required: an integer of 1 or more')
   return ring
 }
 
 /**
- * Every release-twin names a seat whose purpose is client, and
+ * Every release-twin names a seat whose purpose is client, is in a later ring
+ * than that client (a release never waits on the twin to reach the client), and
  * no client has two twins. Throws on the first violation.
  */
 function checkTwins(seats: Seat[]): void {
@@ -256,6 +247,11 @@ function checkTwins(seats: Seat[]): void {
         seat.slug,
         `twin_of ${seat.twinOf} has purpose ${client.purpose}; a twin rehearses a client seat`
       )
+    if (seat.ring <= client.ring)
+      fail(
+        seat.slug,
+        `ring ${seat.ring} is not after ${seat.twinOf}'s ring ${client.ring}; a release reaches the client before its twin (ADR 0107)`
+      )
     const prior = twinOfClient.get(seat.twinOf)
     if (prior)
       fail(
@@ -264,13 +260,6 @@ function checkTwins(seats: Seat[]): void {
       )
     twinOfClient.set(seat.twinOf, seat.slug)
   }
-}
-
-/** The release twin of each client seat that has one: client slug -> twin slug. */
-export function twinsByClient(seats: Seat[]): Map<string, string> {
-  return new Map(
-    seats.filter((s) => s.twinOf !== null).map((s) => [s.twinOf as string, s.slug] as const)
-  )
 }
 
 /** `bake_minutes`: optional; a non-negative whole number of minutes (ADR 0096). */

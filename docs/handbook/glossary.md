@@ -161,7 +161,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **seat purpose.** What a seat is for, written as `purpose:` in its `operator/customers/<slug>/seat.yaml`: `client`, `release-twin`, `demo` or `internal`. Every tool that once named a seat asks for a purpose instead, so a seat is renamed or added by editing that one file (ADR 0107; [Clients & Commitments](/admin/playbook/clients-and-commitments)). Different from a seat's kind, which says whose records are on it.
 
-**release twin.** A seat that is an exact copy of one client seat (named in its `twin_of`) and takes every Operator release first. The client seat takes a release only after its twin is done on it, so a change reaches the twin before the client sees it. Today `ap-staging` is the twin of `ashton-price` (ADR 0107).
+**release twin.** A seat that is an exact copy of one client seat (named in its `twin_of`) and takes every Operator release after that client seat. Since 2026-12-15 a release goes straight to the client seat and the twin follows (ADR 0107). Today `ap-staging` is the twin of `ashton-price` (ADR 0107).
 
 **routine.** A named duty the client bought: what the Operator does, how it starts, its level of autonomy, and any volume limit. Its definition lives in six artifacts, from the agreement's schedule to `routine-grid.yaml` and the skill body (`docs/runbooks/operator/routine-lifecycle.md`, ADR 0075).
 
@@ -219,7 +219,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **reprovision.** Rebuilding or redeploying one seat's Machine from its authored config with `operator/bin/reprovision.sh <slug>`, which wraps `provision-customer.sh` under Infisical credentials.
 
-**ring (rollout).** A group of seats that takes a fleet release together. `operator/fleet/rings.yaml` orders them: ring 0 is the release twins, then the client seats, then SMD's own seats, and a failure in one ring halts the rollout before the next. A client seat with a twin also waits for its twin on each release (ADR 0107). See [Deployment & Release](/admin/playbook/deployment-release).
+**ring (rollout).** A group of seats that takes a fleet release together. `operator/fleet/rings.yaml` orders them: the client seats first, then SMD's own seats and the release twins, and a failure in one ring halts the rollout before the next. No seat waits on its twin (ADR 0107, 2026-12-15). See [Deployment & Release](/admin/playbook/deployment-release).
 
 **Infisical.** The one secrets vault for SMD; every credential is stored at the `/ss` path and pushed from there to the runtime stores. See [Secrets & Access](/admin/playbook/secrets-access).
 

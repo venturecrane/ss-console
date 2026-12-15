@@ -171,12 +171,7 @@ def authoring_seats(repo: Path, seats: list[str]) -> set[str]:
 
 def authoring_rings(rings: list[Ring], authoring: set[str]) -> list[Ring]:
     """The rings with every seat that authors no lane removed (an emptied ring is skipped by the tick)."""
-    # The twins ride along (ADR 0107): a client seat's bundle waits for its twin
-    # exactly as its image does.
-    return [
-        Ring(r.number, [s for s in r.seats if s in authoring], r.max_parallel, r.bake_minutes, dict(r.twins))
-        for r in rings
-    ]
+    return [Ring(r.number, [s for s in r.seats if s in authoring], r.max_parallel, r.bake_minutes) for r in rings]
 
 
 # -- what a seat reports ---------------------------------------------------------------
@@ -365,7 +360,7 @@ class BundleRollout:
         back = self._roll_back(seat, rid, name, pointer, previous)
         # No restart means the seat still runs the rejected bundle: a tooling_error
         # would let the next tick find it reporting the version and record done
-        # with no self-test, opening the twin gate. So it halts instead.
+        # with no self-test. So it halts instead.
         halts = back.down or not back.restarted or check.cls in ("fail", "timeout")
         lead = "SEAT DOWN: " if back.down else ""
         state = "rolled_back" if halts else "tooling_error"
