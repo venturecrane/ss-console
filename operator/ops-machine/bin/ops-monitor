@@ -13,27 +13,36 @@
 # Each run:
 #   0. The switch: `monitor.enabled` true in this workspace's entry of workspaces.json (the entry whose
 #      seat_app is this workspace's OPS_SEAT_APP). Otherwise nothing runs: OFF.
-#   1. THE ROW'S CAP. Every live worker (~/state/code-sessions/<id>, role=worker, its Claude running) is
-#      priced from its own usage records (finisher/session_cost.py, the jobs runner's own pricing). At the
-#      row's cap, or when its spend cannot be read, it is stopped. The row's cap is the one the work runner
-#      wrote in ~/workrunner/<row>/cap_usd for a job request (its kind's own approved per-job cap, from the
-#      kind's kind.toml, workrunner_adapters/handover_worker.py), else the general kind's
-#      (workrunner_adapters/handover_job.py DEFAULT_CAP_USD); both read from their homes, no number here. Then
-#      its outcome file gets "OUTCOME: COULD NOT cost_limit" (or cost_unread), and SMD is paged.
-#      Never raised, never a second budget of its own.
-#   2. THE AGENT. While any task waits (~/inbox/pending-*.md, a taken task-*.md with no outcome: a worker
-#      still on it), the monitor agent must be running: started in a tmux window of "main" when it is not, at most
-#      START_MAX (4) times an hour, past which SMD is paged and it is left down. With nothing waiting it is not
-#      started; the agent ends its own session when it has nothing left (its brief), so it spends nothing idle.
+#   1. EVERY REGISTERED SESSION (~/state/code-sessions/<id>, written by bin/ops-start).
+#      A worker (role=worker) whose Claude is no longer running and whose outcome file has no OUTCOME line
+#      (the wrapper refused it, it crashed, the Machine restarted) gets "OUTCOME: COULD NOT worker_gone"
+#      appended, once, so its task reads as ended and the monitor agent hands it to a person (its brief).
+#      A live worker is stopped, its outcome file given "OUTCOME: COULD NOT <why>", and SMD paged when:
+#        - its row's stop time has passed (~/workrunner/<row>/stop_by, written by the work runner for a job
+#          request: the kind's own wall, or the row's deadline on the seat, whichever comes first,
+#          workrunner_adapters/handover_worker.py): `deadline`, so no worker runs on a row the seat has ended;
+#        - it is at the row's cap, or its spend cannot be read (finisher/session_cost.py, the jobs runner's own
+#          pricing): `cost_limit` / `cost_unread`. The row's cap is ~/workrunner/<row>/cap_usd for a job
+#          request (its kind's approved per-job cap, from the kind's kind.toml), else the general kind's
+#          (workrunner_adapters/handover_job.py DEFAULT_CAP_USD); read from their homes, no number here.
+#      The monitor agent itself (role=monitor) is priced too, and stopped at its own cap
+#      (workrunner_adapters/handover_worker.py MONITOR_CAP_USD, its one home) or when its spend cannot be read;
+#      SMD is paged and it is not started again that UTC day. Never raised, never a second budget of its own.
+#   2. THE AGENT. While work waits, the monitor agent must be running: started in a tmux window of "main" when
+#      it is not, at most START_MAX (4) times an hour, past which SMD is paged and it is left down. Work is a
+#      task the monitor owns and no worker has started (~/inbox/monitor-*.md, which a person's attach never
+#      takes), or a task a LIVE registered worker holds. An old inbox file, or a worker that ended, is not work:
+#      it never restarts the agent forever. With nothing waiting it is not started; the agent ends its own
+#      session when it has nothing left (its brief), so it spends nothing idle.
 #   3. A monitor that has printed nothing for IDLE_MINUTES (10) while work waits is told, in one typed line, to
 #      look again; never into a permission question or a usage-limit screen.
 #
 # Paging is the workspace's own: its healthchecks.io check (OPS_HC_URL) fails, which emails team@, as
 # bin/ops-task-nudge and bin/ops-claude-failover page. Ids and codes only, in ~/logs/monitor.log.
 # Test seams: OPS_REPO, OPS_WORKSPACES_JSON, OPS_MONITOR_PY (the jobs venv python), OPS_MONITOR_CAP_USD,
-# OPS_MONITOR_TMUX, OPS_MONITOR_ALIVE / OPS_MONITOR_STOP / OPS_MONITOR_COST (commands given a session id),
-# OPS_MONITOR_MONITOR_UP (a command: is the monitor agent running), OPS_MONITOR_PAGE (a command given the
-# message), OPS_MONITOR_START (the ops-start path), OPS_MONITOR_NOW.
+# OPS_MONITOR_AGENT_CAP_USD, OPS_MONITOR_TMUX, OPS_MONITOR_ALIVE / OPS_MONITOR_STOP / OPS_MONITOR_COST (commands
+# given a session id), OPS_MONITOR_MONITOR_UP (a command: is the monitor agent running), OPS_MONITOR_PAGE (a
+# command given the message), OPS_MONITOR_START (the ops-start path), OPS_MONITOR_NOW, OPS_WORKRUNNER_HOME.
 set -uo pipefail
 REPO="${OPS_REPO:-$HOME/dev/ss-console}"
 reg="${OPS_WORKSPACES_JSON:-$REPO/operator/ops-machine/workspaces.json}"
@@ -75,51 +84,95 @@ priced() {
 }
 field() { sed -n "s/^$2=//p" "$1" | head -1; }
 
-# 1. The row's cap on every live worker.
-cap="${OPS_MONITOR_CAP_USD:-$(cd "$REPO/operator" && PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" "$PY" -c \
-  'from workrunner_adapters.handover_job import DEFAULT_CAP_USD; print(DEFAULT_CAP_USD)' 2>>"$HOME/logs/monitor.log")}"
-if ! [[ "$cap" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
-  # No cap can be read: no worker may run past an unread cap, and the agent is not started to open more.
+# The caps, from their one home each: the general kind's per-row cap, and the monitor agent's own.
+caps="${OPS_MONITOR_CAP_USD:-} ${OPS_MONITOR_AGENT_CAP_USD:-}"
+[ -n "${OPS_MONITOR_CAP_USD:-}" ] && [ -n "${OPS_MONITOR_AGENT_CAP_USD:-}" ] \
+  || caps=$(cd "$REPO/operator" && PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" "$PY" -c \
+    'from workrunner_adapters.handover_job import DEFAULT_CAP_USD as c; from workrunner_adapters.handover_worker import MONITOR_CAP_USD as m; print(c, m)' \
+    2>>"$HOME/logs/monitor.log")
+cap="${OPS_MONITOR_CAP_USD:-${caps%% *}}"
+agentcap="${OPS_MONITOR_AGENT_CAP_USD:-${caps##* }}"
+WR="${OPS_WORKRUNNER_HOME:-$HOME/workrunner}"
+num='^[0-9]+(\.[0-9]+)?$'
+outcome() { [ -n "$1" ] && grep -q '^OUTCOME:' "$1" 2>/dev/null; }
+over() { awk -v c="$1" -v m="$2" 'BEGIN { exit !(c + 0 >= m + 0) }'; }
+# halt <session file> <why> <outcome text>: a live session stopped once, its outcome written, never again.
+halt() {
+  local sid out
+  sid=$(basename "$1")
+  stop "$sid"
+  echo "stopped=$2" >> "$1"
+  out=$(field "$1" out)
+  [ -n "$out" ] && echo "OUTCOME: COULD NOT $2$3" >> "$out"
+}
+if ! [[ "$cap" =~ $num ]] || ! [[ "$agentcap" =~ $num ]]; then
+  # No cap can be read: no session may run past an unread cap, and the agent is not started to open more.
   for f in "$SESS"/*; do
-    [ -f "$f" ] && [ "$(field "$f" role)" = worker ] && [ -z "$(field "$f" stopped)" ] || continue
-    sid=$(basename "$f"); alive "$sid" || continue
-    stop "$sid"; echo "stopped=no_cap" >> "$f"
-    out=$(field "$f" out); [ -n "$out" ] && echo "OUTCOME: COULD NOT cost_unread" >> "$out"
+    [ -f "$f" ] && [ -z "$(field "$f" stopped)" ] || continue
+    alive "$(basename "$f")" && halt "$f" cost_unread ""
   done
   page "the row cap could not be read; no worker runs and the monitor agent is not started"
   exit 0
 fi
+
+# 1. Every registered session.
+held=0
 for f in "$SESS"/*; do
-  [ -f "$f" ] && [ "$(field "$f" role)" = worker ] && [ -z "$(field "$f" stopped)" ] || continue
-  sid=$(basename "$f")
-  alive "$sid" || continue
+  [ -f "$f" ] && [ -z "$(field "$f" stopped)" ] && [ -z "$(field "$f" ended)" ] || continue
+  sid=$(basename "$f") role=$(field "$f" role)
+  if ! alive "$sid"; then
+    # Just registered (ops-start writes the file the moment before Claude starts): not judged yet.
+    st=$(field "$f" started | tr -cd '0-9')
+    [ $((now - ${st:-0})) -ge 120 ] || continue
+    if [ "$role" = worker ] && ! outcome "$(field "$f" out)"; then
+      out=$(field "$f" out)
+      [ -n "$out" ] && echo "OUTCOME: COULD NOT worker_gone (its session ended with no outcome; bin/ops-monitor)" >> "$out"
+      log "worker $(field "$f" name) for row $(field "$f" row) ended with no outcome: worker_gone"
+    fi
+    echo "ended=$now" >> "$f"
+    continue
+  fi
+  c=$(priced "$sid")
+  spent=''
+  [[ "$c" =~ ^COST\ ([0-9]+(\.[0-9]+)?)\  ]] && spent="${BASH_REMATCH[1]}"
+  if [ "$role" = monitor ]; then
+    why=''
+    if [ -z "$spent" ]; then why=cost_unread; elif over "$spent" "$agentcap"; then why=cost_limit; fi
+    [ -n "$why" ] || continue
+    halt "$f" "$why" ""
+    : > "$S/monitor-capped-$((now / 86400))"
+    page "the monitor agent stopped: $why (its cap USD $agentcap); not started again today"
+    continue
+  fi
+  [ "$role" = worker ] || continue
+  row=$(field "$f" row)
+  stopby=$(head -1 "$WR/$row/stop_by" 2>/dev/null | tr -cd '0-9')
   # The row's own cap when the work runner wrote one (a job request: its kind's approved per-job cap,
   # workrunner_adapters/handover_worker.py), else the general kind's.
-  rowcap=$(head -1 "${OPS_WORKRUNNER_HOME:-$HOME/workrunner}/$(field "$f" row)/cap_usd" 2>/dev/null | tr -cd '0-9.')
-  [[ "$rowcap" =~ ^[0-9]+(\.[0-9]+)?$ ]] || rowcap="$cap"
-  c=$(priced "$sid")
-  why=''
-  if [[ "$c" =~ ^COST\ ([0-9]+(\.[0-9]+)?)\  ]]; then
-    awk -v c="${BASH_REMATCH[1]}" -v m="$rowcap" 'BEGIN { exit !(c + 0 >= m + 0) }' && why=cost_limit
-  else
-    why=cost_unread
+  rowcap=$(head -1 "$WR/$row/cap_usd" 2>/dev/null | tr -cd '0-9.')
+  [[ "$rowcap" =~ $num ]] || rowcap="$cap"
+  why='' said=''
+  if [ -n "$stopby" ] && [ "$now" -ge "$stopby" ]; then
+    why=deadline said=" (stopped by bin/ops-monitor at the row's stop time: its kind's wall or the seat's deadline)"
+  elif [ -z "$spent" ]; then
+    why=cost_unread said=" (stopped by bin/ops-monitor: its spend could not be read)"
+  elif over "$spent" "$rowcap"; then
+    why=cost_limit said=" (stopped by bin/ops-monitor at the row cap of USD $rowcap)"
   fi
-  [ -n "$why" ] || continue
-  stop "$sid"
-  echo "stopped=$why" >> "$f"
-  out=$(field "$f" out)
-  [ -n "$out" ] && echo "OUTCOME: COULD NOT $why (stopped by bin/ops-monitor at the row cap of USD $rowcap)" >> "$out"
-  page "worker $(field "$f" name) for row $(field "$f" row) stopped: $why (cap USD $rowcap)"
+  if [ -z "$why" ]; then
+    held=1  # a live worker holds its task: that is work waiting
+    continue
+  fi
+  halt "$f" "$why" "$said"
+  page "worker $(field "$f" name) for row $row stopped: $why (cap USD $rowcap)"
 done
 
 # 2. Is there work, and is the agent up?
-work=0
-# A task the agent left for a person (pending-*-person.md) is not work for it: the triage flags it if it sits.
-for t in "$HOME"/inbox/pending-*.md; do
-  [ -e "$t" ] && [[ "$t" != *-person.md ]] && work=1
-done
-for t in "$HOME"/inbox/task-*.md; do
-  [ -e "$t" ] && [ ! -e "$HOME/outbox/$(basename "$t")" ] && work=1
+work=$held
+# Only the monitor's own tasks: a person's pending-*.md (a laptop handoff, or one the agent left for a person)
+# is taken by a person's attach and flagged by the triage if it sits.
+for t in "$HOME"/inbox/monitor-*.md; do
+  [ -e "$t" ] && work=1
 done
 monitor_up() {
   if [ -n "${OPS_MONITOR_MONITOR_UP:-}" ]; then $OPS_MONITOR_MONITOR_UP; return; fi
@@ -138,6 +191,8 @@ if monitor_up; then
   exit 0
 fi
 [ "$work" = 1 ] || exit 0
+# Stopped at its own cap today: left down until tomorrow (SMD was paged when it stopped).
+[ ! -e "$S/monitor-capped-$((now / 86400))" ] || exit 0
 starts="$S/monitor-starts"
 recent=$(awk -v n="$now" '$1 > n - 3600' "$starts" 2>/dev/null | wc -l | tr -d ' ')
 if [ "${recent:-0}" -ge "$START_MAX" ]; then

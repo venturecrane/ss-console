@@ -9,9 +9,12 @@ here before any model runs:
 - :func:`prepare` lays out the row's inputs in its home, as the walled run would (``handover_job.lay_out``:
   the request and its thread, the matter, the library, the rules; reads only, no model), writes the row's cap
   (``cap_usd``: the cap of the kind the request is, read from that kind's own ``kind.toml``, else the general
-  kind's ``handover_job.DEFAULT_CAP_USD``) and answers ``to_monitor``. ``bin/ops-workrunner-run`` then leaves
+  kind's ``handover_job.DEFAULT_CAP_USD``) and its stop time (``stop_by``, epoch seconds: the kind's own wall,
+  its ``[limits] wall_s``, else the work runner's general wall ``seat_job.WALL_S``, counted from now, or the
+  row's deadline on the seat, whichever comes first), and answers ``to_monitor``. ``bin/ops-workrunner-run`` then leaves
   the row's hand-work task in ``~/inbox``, which the monitor agent opens a worker on (finisher/monitor-brief.md),
-  and ``bin/ops-monitor`` holds that worker to ``cap_usd``.
+  and ``bin/ops-monitor`` holds that worker to ``cap_usd`` and stops it at ``stop_by``, so no worker runs on a
+  row the seat no longer holds open.
 - ``stage`` (the CLI below), run by the monitor agent once its worker ends READY TO FILE, stages the worker's
   result through the same held seat a staged run uses (``handover_staged.StagedSeat``): each document held on
   disk by its stable id, the record the seat's delivery would be given captured and never sent, and
@@ -46,6 +49,10 @@ from workrunner_adapters.seat_home import write_whole
 REASON = "request"
 ENDING = "to_monitor"
 CAP_FILE = "cap_usd"
+STOP_FILE = "stop_by"
+#: The monitor agent's own cap, per session, in dollars: it opens workers and reads outcomes, never a document
+#: (finisher/monitor-brief.md). Read by bin/ops-monitor, which stops it here and pages; its one home.
+MONITOR_CAP_USD = 15.0
 PACK_KINDS = Path(__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
 
 
@@ -60,20 +67,46 @@ def kind_of(row: dict[str, Any]) -> str:
     return {"demand": seat_job.DEMAND, "records": seat_job.RECORDS, "medchron": seat_job.CHRONOLOGY}.get(lane, "")
 
 
-def cap_usd(row: dict[str, Any], kinds: Path = PACK_KINDS) -> float:
-    """The kind's own approved per-job cap (its kind.toml ``[cost] cap_micros``), else the general kind's."""
+def _declared(row: dict[str, Any], kinds: Path):
     from workrunner.core.declaration import load
 
     kind = kind_of(row)
     declared = kinds / kind / "kind.toml"
-    if kind and declared.is_file():
-        return load(declared).cap_micros / 1_000_000
-    return handover_job.DEFAULT_CAP_USD
+    return load(declared) if kind and declared.is_file() else None
+
+
+def wall_s(row: dict[str, Any], kinds: Path = PACK_KINDS) -> int:
+    """The kind's own wall clock on the workspace (its kind.toml ``[limits] wall_s``), else the general one."""
+    from workrunner_adapters import seat_job
+
+    decl = _declared(row, kinds)
+    return decl.wall_s if decl is not None and decl.wall_s > 0 else seat_job.WALL_S
+
+
+def stop_by(row: dict[str, Any], now: float, kinds: Path = PACK_KINDS) -> int:
+    """When the row's worker must be stopped, epoch seconds: the kind's wall from ``now``, or the row's own
+    deadline on the seat (past it the seat ends the row), whichever comes first."""
+    from datetime import datetime
+
+    end = now + wall_s(row, kinds)
+    due = str(row.get("deadline_at") or "")
+    try:
+        end = min(end, datetime.fromisoformat(due.replace("Z", "+00:00")).timestamp())
+    except ValueError:
+        pass  # no deadline recorded: the kind's wall alone
+    return int(end)
+
+
+def cap_usd(row: dict[str, Any], kinds: Path = PACK_KINDS) -> float:
+    """The kind's own approved per-job cap (its kind.toml ``[cost] cap_micros``), else the general kind's."""
+    decl = _declared(row, kinds)
+    return decl.cap_micros / 1_000_000 if decl is not None else handover_job.DEFAULT_CAP_USD
 
 
 def prepare(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     """The row's inputs laid out and its cap written for the monitor agent's worker; no model runs."""
     write_whole(home / CAP_FILE, f"{cap_usd(row):.2f}\n")
+    write_whole(home / STOP_FILE, f"{stop_by(row, time.time())}\n")
     inputs = home / "inputs"
     if row.get("matter_id"):
         laid = handover_job.lay_out(seat, row, inputs)

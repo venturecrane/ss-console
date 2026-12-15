@@ -317,3 +317,14 @@ def test_a_staged_row_that_failed_its_check_is_ended_back_to_smd_by_hand_closed(
     again = hand_closed.close(OWED, home_root=tmp_path / "workrunner", inbox=tmp_path / "inbox", why="check_failed",
                               seat=closed, end_code="check_blocked")  # fmt: skip
     assert again["row"] == "left:already_delivered" and closed.ended == ""
+
+
+def test_the_staged_task_is_the_monitors_own_where_the_monitor_is_on(tmp_path) -> None:
+    on = tmp_path / "on" / "operator" / "ops-machine"
+    on.mkdir(parents=True)
+    (on / "workspaces.json").write_text(
+        json.dumps({"workspaces": {"x": {"seat_app": "hermes-x", "monitor": {"enabled": True}}}})
+    )
+    assert handover_staged.task_prefix(tmp_path / "on", "hermes-x") == "monitor"
+    assert handover_staged.task_prefix(tmp_path / "on", "hermes-other") == "pending"
+    assert handover_staged.task_prefix(tmp_path / "nowhere", "hermes-x") == "pending"

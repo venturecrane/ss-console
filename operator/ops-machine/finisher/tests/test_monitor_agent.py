@@ -80,7 +80,7 @@ def test_the_monitor_never_takes_a_task_itself(tmp_path: Path) -> None:
 
 
 def _monitor_env(
-    tmp: Path, *, enabled: bool = True, up: bool = False, cost: str = "3.10"
+    tmp: Path, *, enabled: bool = True, up: bool = False, cost: str = "3.10", alive: bool = True
 ) -> tuple[Path, dict[str, str]]:
     home, fake, env = _home(tmp)
     (tmp / "marker").write_text("invented-firm\n")
@@ -89,7 +89,7 @@ def _monitor_env(
     (tmp / "workspaces.json").write_text(json.dumps({"workspaces": {"invented-firm": entry}}))
     _exe(fake / "tmux", f'#!/bin/sh\necho "$*" >> {tmp}/tmux.log\ncase "$1" in has-session) exit 1 ;; esac\nexit 0\n')
     _exe(fake / "up", f"#!/bin/sh\n{'exit 0' if up else 'exit 1'}\n")
-    _exe(fake / "alive", "#!/bin/sh\nexit 0\n")
+    _exe(fake / "alive", f"#!/bin/sh\n{'exit 0' if alive else 'exit 1'}\n")
     _exe(fake / "stop", f'#!/bin/sh\necho "$1" >> {tmp}/stopped.log\n')
     _exe(fake / "cost", f'#!/bin/sh\necho "COST {cost} messages=4"\n')
     _exe(fake / "page", f'#!/bin/sh\necho "$1" >> {tmp}/pages.log\n')
@@ -98,6 +98,7 @@ def _monitor_env(
         "SMD_OPS_WORKSPACE_MARKER": str(tmp / "marker"),
         "OPS_WORKSPACES_JSON": str(tmp / "workspaces.json"),
         "OPS_MONITOR_CAP_USD": "20.0",
+        "OPS_MONITOR_AGENT_CAP_USD": "15.0",
         "OPS_MONITOR_TMUX": str(fake / "tmux"),
         "OPS_MONITOR_MONITOR_UP": str(fake / "up"),
         "OPS_MONITOR_ALIVE": str(fake / "alive"),
@@ -112,11 +113,11 @@ def _monitor(env: dict[str, str]) -> str:
     return subprocess.run([str(BIN / "ops-monitor")], env=env, capture_output=True, text=True, timeout=30).stdout  # noqa: S603 - the script under test, by its fixed path
 
 
-def _worker(home: Path, sid: str) -> Path:
+def _worker(home: Path, sid: str, role: str = "worker") -> Path:
     out = home / "outbox" / "task-20261215T020202-77.md"
     d = home / "state" / "code-sessions"
     d.mkdir(parents=True, exist_ok=True)
-    (d / sid).write_text(f"role=worker\nrow={ROW}\nname=ops-invented-firm-{ROW}\nstarted=1\nout={out}\n")
+    (d / sid).write_text(f"role={role}\nrow={ROW}\nname=ops-invented-firm-{ROW}\nstarted=1\nout={out}\n")
     return out
 
 
@@ -125,9 +126,12 @@ def test_the_monitor_starts_only_while_work_waits_and_only_when_switched_on(tmp_
     _monitor(env)
     assert not (tmp_path / "a" / "tmux.log").exists()  # nothing waits: nothing started
     (home / "inbox" / f"pending-20261215T010101-{ROW}-person.md").write_text("x\n")
-    _monitor(env)
-    assert not (tmp_path / "a" / "tmux.log").exists()  # a task left for a person is not the agent's
     (home / "inbox" / f"pending-20261215T010101-{ROW}.md").write_text("x\n")
+    _monitor(env)
+    assert not (
+        tmp_path / "a" / "tmux.log"
+    ).exists()  # a person's task (left for one, or handed over) is not the agent's
+    (home / "inbox" / f"monitor-20261215T010101-{ROW}.md").write_text("x\n")
     _monitor(env)
     started = (tmp_path / "a" / "tmux.log").read_text()
     assert (
@@ -136,14 +140,14 @@ def test_the_monitor_starts_only_while_work_waits_and_only_when_switched_on(tmp_
     )
     assert "OPS_HAND_WORK" not in started
     home_b, env_b = _monitor_env(tmp_path / "b", enabled=False)
-    (home_b / "inbox" / f"pending-20261215T010101-{ROW}.md").write_text("x\n")
+    (home_b / "inbox" / f"monitor-20261215T010101-{ROW}.md").write_text("x\n")
     assert _monitor(env_b).strip() == "OFF"
     assert not (tmp_path / "b" / "tmux.log").exists()
 
 
 def test_a_monitor_that_keeps_dying_is_paged_not_restarted_forever(tmp_path: Path) -> None:
     home, env = _monitor_env(tmp_path)
-    (home / "inbox" / f"pending-20261215T010101-{ROW}.md").write_text("x\n")
+    (home / "inbox" / f"monitor-20261215T010101-{ROW}.md").write_text("x\n")
     for _ in range(6):
         _monitor(env)
     assert (tmp_path / "tmux.log").read_text().count("OPS_START_CODE=monitor") == 4
@@ -211,3 +215,79 @@ def test_session_cost_prices_each_message_once_from_its_own_records(tmp_path: Pa
     pricing = json.loads((FINISHER.parents[1] / "adapter" / "cost_telemetry" / "anthropic_pricing.json").read_text())
     per_m = pricing["models"]["claude-sonnet-4-6"]["input_per_million_cents"] / 100
     assert got.stdout.split() == ["COST", f"{2 * per_m:.4f}", "messages=2"]
+
+
+def test_a_worker_that_ended_with_no_outcome_is_marked_gone_once_and_is_not_work(tmp_path: Path) -> None:
+    """FALSIFIER: count a taken task with no outbox file as work (the old loop) and a dead worker, or an old
+    inbox file, restarts the agent four times an hour and pages every hour, forever."""
+    home, env = _monitor_env(tmp_path, alive=False)
+    out = _worker(home, "0f0f0f0f-1111-4222-8333-44445555666b")
+    (home / "inbox" / "task-20261201T010101-12.md").write_text("an old taken task, no outcome\n")
+    for _ in range(3):
+        _monitor(env)
+    assert out.read_text().count("OUTCOME: COULD NOT worker_gone") == 1
+    assert not (tmp_path / "tmux.log").exists() and not (tmp_path / "pages.log").exists()
+
+
+def test_a_worker_that_wrote_its_outcome_is_left_as_it_ended(tmp_path: Path) -> None:
+    home, env = _monitor_env(tmp_path, alive=False)
+    out = _worker(home, "0f0f0f0f-1111-4222-8333-44445555666c")
+    out.write_text("OUTCOME: READY TO FILE ~/work/x/result.json\n")
+    _monitor(env)
+    assert out.read_text() == "OUTCOME: READY TO FILE ~/work/x/result.json\n"
+
+
+def test_a_live_worker_holds_work_so_the_agent_is_kept_up(tmp_path: Path) -> None:
+    home, env = _monitor_env(tmp_path)
+    _worker(home, "0f0f0f0f-1111-4222-8333-44445555666d")
+    _monitor(env)
+    assert "OPS_START_CODE=monitor" in (tmp_path / "tmux.log").read_text()
+
+
+def test_a_worker_past_its_rows_stop_time_is_stopped(tmp_path: Path) -> None:
+    """FALSIFIER: drop the stop_by check and a worker runs on a row the seat has already ended could-not."""
+    home, env = _monitor_env(tmp_path, up=True)
+    out = _worker(home, "0f0f0f0f-1111-4222-8333-44445555666e")
+    (home / "workrunner" / ROW).mkdir(parents=True)
+    (home / "workrunner" / ROW / "stop_by").write_text("2000\n")
+    _monitor({**env, "OPS_MONITOR_NOW": "1999"})
+    assert not out.exists()
+    _monitor({**env, "OPS_MONITOR_NOW": "2000"})
+    assert "OUTCOME: COULD NOT deadline" in out.read_text()
+    assert "stopped: deadline" in (tmp_path / "pages.log").read_text()
+
+
+def test_the_monitor_agent_is_held_to_its_own_cap_and_left_down_that_day(tmp_path: Path) -> None:
+    """FALSIFIER: price role=worker alone (the old step 1) and the standing session spends without a cap."""
+    home, env = _monitor_env(tmp_path, cost="15.00")
+    _worker(home, "0f0f0f0f-1111-4222-8333-44445555666f", role="monitor")
+    (home / "inbox" / f"monitor-20261215T010101-{ROW}.md").write_text("x\n")
+    _monitor({**env, "OPS_MONITOR_NOW": "86400"})
+    assert (tmp_path / "stopped.log").read_text().split() == ["0f0f0f0f-1111-4222-8333-44445555666f"]
+    assert "the monitor agent stopped: cost_limit (its cap USD 15.0)" in (tmp_path / "pages.log").read_text()
+    _monitor({**env, "OPS_MONITOR_NOW": "86500"})  # work waits, the agent is down: not started again today
+    assert not (tmp_path / "tmux.log").exists()
+    _monitor({**env, "OPS_MONITOR_NOW": str(2 * 86400 + 1)})  # the next day it may start again
+    assert "OPS_START_CODE=monitor" in (tmp_path / "tmux.log").read_text()
+
+
+def test_a_person_attaching_never_takes_the_monitors_tasks(tmp_path: Path) -> None:
+    """FALSIFIER: name the monitor's tasks pending-*.md and ops-attach opens each as hand work on the plans."""
+    home, fake, env = _home(tmp_path)
+    _exe(fake / "tmux", f'#!/bin/sh\necho "$*" >> {tmp_path}/tmux.log\nexit 0\n')
+    _exe(fake / "infocmp", "#!/bin/sh\nexit 0\n")
+    (home / "inbox" / f"monitor-20261215T010101-{ROW}.md").write_text("x\n")
+    (home / "inbox" / "pending-20261215T010102-77.md").write_text("a laptop handoff\n")
+    subprocess.run(["bash", str(BIN / "ops-attach")], env=env, capture_output=True, text=True, timeout=30)  # noqa: S603 - the script under test
+    opened = (tmp_path / "tmux.log").read_text()
+    assert "pending-20261215T010102-77.md" in opened and "monitor-" not in opened
+
+
+def test_a_worker_opened_on_a_monitor_task_is_named_for_its_row(tmp_path: Path) -> None:
+    home, _fake, env = _home(tmp_path)
+    task = home / "inbox" / f"monitor-20261215T010101-{ROW}.md"
+    task.write_text(f"- Hand-over row: {ROW}\n")
+    assert _start(env, str(task), code="worker").returncode == 0
+    (launch,) = (tmp_path / "claude.log").read_text().splitlines()
+    assert f"--name ops-?-{ROW} " in launch
+    assert [s["row"] for s in _sessions(home)] == [ROW]

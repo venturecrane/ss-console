@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from workspace_broker import handover, job_intake, verbs
+from workspace_broker.tests import test_demand_verbs as demand_seat
 from workspace_broker.tests.test_handover import ledger, proofs  # noqa: F401 - pytest finds the imported fixtures by name
 
 GATEWAY = 4242
@@ -34,6 +35,7 @@ def _broker(db: str) -> SimpleNamespace:
 
 def _submit(lane_calls: list, broker: SimpleNamespace, action: str, pid: int, envelope: dict) -> dict:
     def lane(_broker, act, _request, _pid, _uid):
+        job_intake.at_create()  # every check passed: where a lane's ledger would write its job
         lane_calls.append(act)
         return {"ok": True, "accepted": True, "job_id": "JOB-INVENTED"}
 
@@ -108,14 +110,17 @@ def test_only_the_four_email_submits_are_passed_on() -> None:
         assert getattr(verbs.TABLE[name].handler, "__wrapped__", None) is None
 
 
-def test_the_firm_seat_has_the_switch_on() -> None:
+def test_the_firm_seat_ships_with_the_switch_off() -> None:
+    """The seat's switch reaches it live by Deploy at merge, but the workspace's scripts (the monitor, its task
+    names) only at ``ops-workspace update``: the code ships dark and a one-line follow-up turns ``request`` on
+    once the workspace runs the new image, so no request is held with nothing done in between."""
     from pathlib import Path
 
     import yaml
 
     seat = Path(__file__).resolve().parents[2] / "customers" / "ashton-price" / "lane-proofs.yaml"
     assert handover.REQUEST in handover.REASONS
-    assert handover.REQUEST in yaml.safe_load(seat.read_text())[handover.SWITCH_KEY]
+    assert handover.REQUEST not in yaml.safe_load(seat.read_text())[handover.SWITCH_KEY]
 
 
 def test_the_row_keeps_the_matter_the_turn_named_and_the_request_words(ledger, proofs) -> None:
@@ -131,3 +136,112 @@ def test_the_row_keeps_the_matter_the_turn_named_and_the_request_words(ledger, p
         "request_text": "Invented words.",
     }
     assert kept == want
+
+
+def test_a_lane_refusal_is_the_lanes_own_answer_and_opens_no_row(ledger, proofs) -> None:
+    """FALSIFIER: open the row before the lane's handler runs (the bug review of PR #4664) and a request the lane
+    refuses (not an administrator, a spent allowance, a job already underway) is done all the same."""
+    db, _append, _pages = ledger
+    proofs(handover.REQUEST)
+    said = {"ok": True, "accepted": False, "reason": "invented refusal", "code": "underway", "underway": True}
+
+    def lane(_broker, _act, _request, _pid, _uid):
+        return said
+
+    wrapped = job_intake.straight_to_workspace(lane)
+    got = wrapped(_broker(db), "drafting_job_submit", {"envelope": _envelope()}, GATEWAY, 1000)
+    assert got == said and _rows(db) == []
+
+
+def _demand_broker(tmp_path):
+    """The demand lane's own test seat (test_demand_verbs.py), behind the real broker."""
+    from workspace_broker.audit_ledger import LedgerWriter
+    from workspace_broker.demand_ledger import DemandLedger
+    from workspace_broker.demand_verbs import DemandVerbs
+    from workspace_broker.server import Broker
+
+    db = str(tmp_path / "audit.db")
+    writer = LedgerWriter(db)
+    yaml_path = tmp_path / "customer.yaml"
+    yaml_path.write_text(demand_seat.YAML.format(allowance=25))
+    queue = tmp_path / "demand-queue"
+    broker = Broker.__new__(Broker)
+    broker.gateway_pid = demand_seat.GATEWAY_PID
+    broker.agent_uid = demand_seat.AGENT_UID
+    broker.ledger = writer
+    broker.audit_db_path = db
+    broker.demand = DemandVerbs(DemandLedger(db, queue), customer_yaml=str(yaml_path), audit_append=writer.append)
+    return broker, db, queue
+
+
+def test_the_row_opens_where_the_job_would_be_written_never_before_it(tmp_path, proofs) -> None:
+    """The real demand lane behind the real broker, with ``request`` on: a non-administrator and a second
+    request on a matter whose demand is underway get the lane's own refusal and no row; an administrator's
+    fresh request opens the row, and no demand job or queue file is written. FALSIFIER: on the old wrapper the
+    non-administrator's request opened a row."""
+    proofs(handover.REQUEST)
+    broker, db, queue = _demand_broker(tmp_path)
+    nobody = demand_seat.submit(broker, requested_by="staff@firm.example")
+    assert nobody["accepted"] is False and "Named Administrators" in nobody["reason"] and _rows(db) == []
+    handed = demand_seat.submit(broker)
+    assert handed["handed_to_workspace"] is True
+    (row,) = _rows(db)
+    assert row["reason"] == handover.REQUEST
+    conn = sqlite3.connect(db)
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM demand_jobs").fetchone()[0] == 0
+    finally:
+        conn.close()
+    assert not queue.exists() or not list(queue.glob("*.json"))
+    # Root queues its own job on the matter (today's path), and the firm's next request there is underway.
+    job = demand_seat.call(broker, "demand_job_submit", pid=1, uid=0, envelope=demand_seat._envelope(
+        request_ref="<root-queued@mail.firm.example>"))  # fmt: skip
+    assert job["accepted"] is True
+    second = demand_seat.submit(broker, request_ref="<second-ask@mail.firm.example>")
+    assert second["accepted"] is False and "already underway" in second["reason"]
+    assert len(_rows(db)) == 1
+
+
+def test_a_request_rows_deadline_has_room_for_the_whole_job(ledger, proofs) -> None:
+    """FALSIFIER: give a request row the general 3-hour DEADLINE and a chronology or demand is swept
+    could-not mid-run, never filed."""
+    from datetime import datetime
+
+    db, _append, _pages = ledger
+    proofs(handover.REQUEST)
+    _submit([], _broker(db), "medchron_job_submit", GATEWAY, _envelope())
+    (row,) = _rows(db)
+    parse = lambda t: datetime.fromisoformat(t.replace("Z", "+00:00"))  # noqa: E731
+    assert parse(row["deadline_at"]) - parse(row["created_at"]) == handover.REQUEST_DEADLINE
+    assert handover.REQUEST_DEADLINE > handover.DEADLINE
+
+
+def test_each_lanes_ledger_hands_over_at_its_write_and_writes_nothing(tmp_path) -> None:
+    """Under a gateway's passed-on submit the drafting, demand and medchron ledgers stop at their job's write:
+    no row, no queue file. Outside it they write as ever. FALSIFIER: drop ``job_intake.at_create`` from a
+    ledger's submit and that lane queues its own job on the seat."""
+    from workspace_broker.demand_ledger import DemandLedger
+    from workspace_broker.drafting_ledger import DraftingLedger
+    from workspace_broker.medchron_ledger import MedchronLedger
+    from workspace_broker.tests import test_demand_ledger, test_drafting_ledger, test_medchron_verbs
+
+    cases = [
+        (DraftingLedger, "drafting_jobs", test_drafting_ledger._env(), {}),
+        (DemandLedger, "demand_jobs", test_demand_ledger._env(), {}),
+        (MedchronLedger, "medchron_jobs", {**test_medchron_verbs.envelope(), "request_ref": EMAIL}, {"remaining": 9}),
+    ]
+    for n, (cls, table, env, kw) in enumerate(cases):
+        db, queue = str(tmp_path / f"{n}.db"), tmp_path / f"q{n}"
+        lane = cls(db, queue)
+        token = job_intake._HANDING.set(True)
+        try:
+            with pytest.raises(job_intake.Handed):
+                lane.submit(env, **kw)
+        finally:
+            job_intake._HANDING.reset(token)
+        conn = sqlite3.connect(db)
+        try:
+            assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0, table  # noqa: S608 - fixed names
+        finally:
+            conn.close()
+        assert not queue.exists() or not list(queue.glob("*.json")), table

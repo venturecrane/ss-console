@@ -355,3 +355,19 @@ def test_every_held_job_that_filed_nothing_reaches_exactly_one_of_the_three_endi
     assert ended == f"end {ROW} 1 {claim}"
     assert bool(_tasks(tmp_path)) is task
     assert claim.startswith("held") or "handed_over:" in claim or task
+
+
+def test_a_job_request_leaves_the_monitors_own_task_where_the_monitor_is_on(tmp_path: Path) -> None:
+    """Where this workspace's monitor agent is on, the work runner's hand-work task is ``monitor-*.md``, which a
+    person's attach never takes; elsewhere it is a person's ``pending-*.md`` as before. FALSIFIER: name it
+    pending-*.md and ops-attach opens it as hand work on the plans, beside the monitor's worker."""
+    reg = tmp_path / "ws.json"
+    reg.write_text(json.dumps({"workspaces": {"x": {"seat_app": "hermes-x", "monitor": {"enabled": True}}}}))
+    _, ended = _run(tmp_path / "on", "as_asked", "to_monitor", OPS_WORKSPACES_JSON=str(reg))
+    assert ended == f"end {ROW} 1 done to_monitor"
+    (task,) = _tasks(tmp_path / "on")
+    assert re.fullmatch(rf"monitor-[0-9]{{8}}T[0-9]{{6}}-{ROW}\.md", task.name)
+    assert "passed to this workspace at intake" in task.read_text()
+    _run(tmp_path / "off", "as_asked", "could_not:work_not_finished")
+    (task,) = _tasks(tmp_path / "off")
+    assert task.name.startswith("pending-")

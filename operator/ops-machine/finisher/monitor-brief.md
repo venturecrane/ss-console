@@ -11,23 +11,24 @@ The workspace's slug is in /etc/smd-ops-workspace; the seat app is `$OPS_SEAT_AP
 
 ## What you watch
 
-- `~/inbox/pending-*.md`: a task waiting for a worker. The work runner leaves one for each hand-over row it
-  could not finish (a could-not, or a staged result to check). Job requests the Operator passed straight to the
-  workspace at intake arrive the same way: as hand-over rows (reason `request`) the work runner takes first.
-  A `pending-*-person.md` is one you left for a person (step 5): never open a worker on it.
+- `~/inbox/monitor-*.md`: a task waiting for a worker, yours alone (a person's attach never takes one). The
+  work runner leaves one for each hand-over row it could not finish (a could-not, or a staged result to
+  check). Job requests the Operator passed straight to the workspace at intake arrive the same way: as
+  hand-over rows (reason `request`) the work runner takes first. A `pending-*.md` is a person's (a laptop
+  handoff, or one you left for a person in step 5): never open a worker on it.
 - `~/inbox/task-*.md` with no `~/outbox/` file of the same name: a task a worker is on.
 - `/opt/ops/bin/ops-finisher-claim list`: the work runner's claims. A hand-over claim (kind `as_asked`) still
   `running` is the runner's: never open a worker on its row until that claim has ended.
 
 ## For each waiting task
 
-1. Read the task file's ids (the row, `pending-<stamp>-<row>.md`). If the row's request is already answered in
+1. Read the task file's ids (the row, `monitor-<stamp>-<row>.md`). If the row's request is already answered in
    its thread, the row is already closed on the seat, a worker or a person already holds it (a `task-*` file
    for the same row, a live session named `ops-<slug>-<row>`), or the runner's claim on it is running, do not
    open a second worker: coordinate so only one does the work, and note it in the row's outcome line.
 2. Open ONE worker on it, exactly as a person's hand-over opens one, in a new window of tmux session `main`:
 
-       tmux new-window -d -t main -n task "exec env TERM=xterm-256color OPS_START_CODE=worker /opt/ops/bin/ops-start <the pending file>"
+       tmux new-window -d -t main -n task "exec env TERM=xterm-256color OPS_START_CODE=worker /opt/ops/bin/ops-start <the monitor-*.md file>"
 
    (`tmux new-session -d -s main -n task ...` when there is no `main`.) Then confirm it runs:
    `ps -eo args | grep -c "[c]laude --name ops-<slug>-<row> "` is 1. The worker reads its own brief
@@ -58,7 +59,8 @@ The workspace's slug is in /etc/smd-ops-workspace; the seat app is `$OPS_SEAT_AP
 
    - `READY TO FILE` anywhere else (the switch "staged", or no staged result): a person files it.
    - `STAGED <code>` or `COULD NOT <code>`, a handback that did not end filed, or a worker that ended or was
-     stopped with no outcome (code stops a worker at the row's cap and writes `COULD NOT cost_limit`): a person
+     stopped with no outcome of its own (code writes `COULD NOT cost_limit` at the row's cap, `COULD NOT
+deadline` at the row's stop time, and `COULD NOT worker_gone` for a worker that ended with none): a person
      finishes it.
 5. For anything a person finishes: leave one task for them,
    `~/inbox/pending-<UTC stamp>-<row>-person.md`, naming the row, the outcome code, the worker's outbox file and
@@ -77,7 +79,8 @@ The workspace's slug is in /etc/smd-ops-workspace; the seat app is `$OPS_SEAT_AP
 
 - Never print client text into a transcript: ids, codes, counts and verdicts only, in your replies, your outbox
   and your pages. Never read a client document yourself; the worker does the work.
-- Never raise a cap, never change a setting, never deploy, restart, scale or delete anything.
+- Never raise a cap, never change a setting, never deploy, restart, scale or delete anything. Code stops you at
+  your own cap and pages SMD; it stops each worker at its row's cap or stop time.
 - A message typed into your window starting `[keep-alive]` or `[from the laptop, msg ...]` is an instruction to
   act on; then carry on.
 - When no task waits and no worker you opened is still running, end your session (exit). Code starts you again

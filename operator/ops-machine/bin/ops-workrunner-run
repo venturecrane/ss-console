@@ -262,9 +262,11 @@ if [ -e "$walled" ]; then
   end held workrunner_wall_clock
   exit 0
 fi
-# hand_work_task <code>: a hand-over nobody here could finish becomes one waiting task, in the file form
-# ops-start claims (~/inbox/pending-<stamp>-<row id>.md), for a person's next `ops <client>` (the Captain,
-# 2026-12-13), or for the workspace's monitor agent (bin/ops-monitor), which opens a worker on it. Ids and the code only, never the request's words. Once per row: a
+# hand_work_task <code>: a hand-over nobody here could finish becomes one waiting task: for a person's next
+# `ops <client>` (~/inbox/pending-<stamp>-<row id>.md, the form ops-start and ops-attach take; the Captain,
+# 2026-12-13), or, where this workspace's monitor agent is on (workspaces.json monitor.enabled), for it alone
+# (~/inbox/monitor-<stamp>-<row id>.md, which only bin/ops-monitor and the monitor's brief read, so a person
+# attaching never takes it: bug review of PR #4664). Ids and the code only, never the request's words. Once per row: a
 # mark in the row's home outlasts the task file, which ops-start renames when it takes it. A failure is
 # logged and changes nothing else: SMD was paged on the seat already.
 hand_work_task() {
@@ -274,9 +276,13 @@ hand_work_task() {
   [ ! -e "$home/hand-work.order.json" ] || order="$home/hand-work.order.json (its parties and sets, as codes)"
   matter=$(head -1 "$home/matter" 2>/dev/null | tr -cd 'A-Za-z0-9 ._-' | cut -c1-64)
   mkdir -p "$inbox" "$home"
+  local prefix=pending
+  [ "$(jq -r --arg s "$OPS_SEAT_APP" '[.workspaces[] | select(.seat_app == $s) | .monitor.enabled // false] | first // false' \
+    "${OPS_WORKSPACES_JSON:-$REPO/operator/ops-machine/workspaces.json}" 2>/dev/null)" = true ] && prefix=monitor
   local head="The job runner could not finish a request that was handed over to this workspace. Finish it by hand."
   [ "$1" = to_monitor ] && head="A firm person's job request was passed to this workspace at intake (reason request); no job and no model has run on it. Do the work start to finish (the hand-work brief); the row's cap is in $home/cap_usd."
-  if compgen -G "$inbox/pending-*-$job.md" >/dev/null || { cat > "$tmp" <<TASK && mv -f "$tmp" "$inbox/pending-$(date -u +%Y%m%dT%H%M%S)-$job.md"; }; then
+  if compgen -G "$inbox/pending-*-$job.md" >/dev/null || compgen -G "$inbox/monitor-*-$job.md" >/dev/null \
+    || { cat > "$tmp" <<TASK && mv -f "$tmp" "$inbox/$prefix-$(date -u +%Y%m%dT%H%M%S)-$job.md"; }; then
 $head
 
 - Hand-over row: $job

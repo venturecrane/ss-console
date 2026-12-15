@@ -10,7 +10,8 @@ Nothing scheduled may open that session, and nothing told anyone a task was
 waiting: a recipe job's hand work is not mailed at all, so its task could sit
 for days unseen. Now every task is an item here once it has waited too long:
 
-* a task nobody took (``pending-*.md``) past :data:`PENDING_AFTER`;
+* a task nobody took (a person's ``pending-*.md``, or the monitor agent's
+  ``monitor-*.md``, which only it takes: bin/ops-monitor) past :data:`PENDING_AFTER`;
 * a task taken with no outcome written (``task-*.md`` and no ``~/outbox`` file
   of the same name) past :data:`TAKEN_AFTER` from when it was taken.
 
@@ -46,10 +47,10 @@ PENDING_AFTER = timedelta(hours=2)
 TAKEN_AFTER = timedelta(hours=8)
 #: One line per task file: ``TASK <mtime epoch> <out|-> <file name>``. Names and times only.
 LIST = (
-    'cd "$HOME" && for f in inbox/pending-*.md inbox/task-*.md; do [ -e "$f" ] || continue; '
+    'cd "$HOME" && for f in inbox/pending-*.md inbox/monitor-*.md inbox/task-*.md; do [ -e "$f" ] || continue; '
     'b=$(basename "$f"); o=-; [ -e "outbox/$b" ] && o=out; echo "TASK $(stat -c %Y "$f") $o $b"; done; echo LISTED'
 )
-_LINE = re.compile(r"^TASK ([0-9]{1,12}) (out|-) ((?:pending|task)-[0-9A-Za-z_.-]{1,120}\.md)$")
+_LINE = re.compile(r"^TASK ([0-9]{1,12}) (out|-) ((?:pending|monitor|task)-[0-9A-Za-z_.-]{1,120}\.md)$")
 _TAKEN = re.compile(r"^task-([0-9]{8}T[0-9]{6})-")
 
 
@@ -103,7 +104,7 @@ def task_items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> li
         name = str(task.get("name") or "")
         if task.get("answered"):
             continue
-        pending = name.startswith("pending-")
+        pending = name.startswith(("pending-", "monitor-"))
         since = _taken_at(name, int(task.get("mtime") or 0))
         waited = now - since
         if waited < (PENDING_AFTER if pending else TAKEN_AFTER):
@@ -117,6 +118,9 @@ def task_items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> li
             todo = (
                 f"Open a session on that workspace (ops {ws['slug']}); it takes the oldest waiting task. The task "
                 "file says what stopped and where the run's work is kept."
+                if name.startswith("pending-")
+                else f"The workspace's monitor agent has not opened a worker on it: attach (ops {ws['slug']}) and "
+                "read its monitor window and ~/logs/monitor.log."
             )
         else:
             what = (
