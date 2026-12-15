@@ -131,12 +131,6 @@ def original(db_path: str, env: dict[str, Any]) -> dict[str, Any]:
     return {}
 
 
-def answered(found: dict[str, Any]) -> bool:
-    """Whether the stopped job already filed something AND replied to the request: the request is answered, so
-    the hand-over files nothing new and sends no second email (an unreadable ledger counts as answered)."""
-    return bool(found.get("unreadable")) or (bool(found.get("files")) and bool(found.get("replied")))
-
-
 def settled(found: dict[str, Any]) -> bool:
     """Whether a stopped job's request is already over without the workspace (delivered, or stopped, discarded or
     declined by a person), whatever ending its claim gave; an unreadable ledger counts as over (fails closed)."""
@@ -145,21 +139,17 @@ def settled(found: dict[str, Any]) -> bool:
     return str(found.get("state") or "") in SETTLED_STATES or not handover.hands_over(str(found.get("code") or ""))
 
 
-def merged(proven: list[dict[str, Any]], filed: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The documents a hand-over lays out as its delivered base: the thread's proven delivery and every file the
-    stopped job itself filed, once each by file id."""
-    seen = {str(f.get("file_id")) for f in proven}
-    return [*proven, *(f for f in filed if str(f.get("file_id")) not in seen)]
-
-
 def limits(
-    db_path: str, env: dict[str, Any], facts: dict[str, Any] | None = None, today: str | None = None
+    db_path: str,
+    env: dict[str, Any],
+    facts: dict[str, Any] | None = None,
+    now: str | None = None,
+    customer_path: str | None = None,
 ) -> dict[str, Any]:
     """The firm's caps the hand-over runs inside (the Captain, 12-14), for the stopped job's own lane, read where
     the lanes record them (``job_measures``): the per-job cap less what the stopped job itself spent, and the
-    lane's monthly budget the job ran under (its ``limits_json``, written by its lane's own reader) less the lane's
-    spend this month, hand-overs included, read by the same reader the lane's own budget check reads
-    (:func:`month_spent`). In dollars:
+    lane's budget the job ran under (its ``limits_json``, written by its lane's own reader) less the lane's spend
+    in the same window its own budget check reads, hand-overs included (:func:`spent`). In dollars:
     ``per_job_cap_usd`` and ``month_left_usd``, each only when the lane has it on record. ``lifted`` is the
     seat's own setting (``job_measures.lifted``, customer.yaml ``limits: {mode: proceed}``): with it on, no
     lane's cap binds a job of the firm's, and the hand-over follows the same setting. ``{}`` when the row names
@@ -170,7 +160,7 @@ def limits(
     job = str(env.get("revise_of") or env.get("job_id") or "")
     if not _ULID.match(job):
         return {}
-    which = today or _iso_utc()[:7]
+    at = now or _iso_utc()
     conn = sqlite3.connect(db_path, timeout=5.0)
     conn.row_factory = sqlite3.Row
     try:
@@ -179,41 +169,37 @@ def limits(
             found = recorded_limits(conn, tables, lane, job)
             if found is None:
                 continue
-            spent = month_spent(conn, lane, which)
+            used = spent(conn, db_path, lane, at, customer_path)
             own = int((facts or {}).get("cents") or 0)  # the stopped job already spent this much of its cap
             out: dict[str, Any] = {"lane": lane, "lifted": job_measures.lifted()}
             if found.get("cap_cents") is not None:
                 out["per_job_cap_usd"] = max(int(found["cap_cents"]) - own, 0) / 100
             if found.get("budget_cents") is not None:
-                out["month_left_usd"] = max(int(found["budget_cents"]) - spent, 0) / 100
+                out["month_left_usd"] = max(int(found["budget_cents"]) - used, 0) / 100
             return out
     except (sqlite3.Error, ValueError, TypeError):
-        return {"unreadable": True}
+        return {"unreadable": True}  # AnchorInvalid, an authored cycle that cannot be read, is a ValueError
     finally:
         conn.close()
     return {}
 
 
-def month_spent(conn: sqlite3.Connection, lane: str, which: str) -> int:
-    """The lane's month spend as its own budget check reads it, hand-overs included (the one reader,
-    ``job_measures.month_spend``, on the Pacific month the metered lanes use; the chronology lane's debit rule on
-    its calendar cycle, which the same hand-over read is added to in ``medchron_ledger.debits``)."""
+def spent(conn: sqlite3.Connection, db_path: str, lane: str, now: str, customer_path: str | None = None) -> int:
+    """The lane's spend in the window its own budget check reads at ``now``, hand-overs included, by the lane's own
+    reader: the chronology lane's debits over its billing cycle (``MedchronLedger.debits`` on
+    ``cycle_window(now, *cycle_from_customer_yaml(...))``, the figure ``MedchronLedger.allowance`` states), and
+    every metered lane's month spend over the Pacific calendar month (``job_measures.month_spend``, which
+    ``lane_ledger.SpendMeter.spend_between`` reads). No date arithmetic of its own."""
     from . import job_measures
 
     if lane == "medchron":
-        from .medchron_debits import _DEBITS_SQL
+        from .cycle_window import cycle_window
+        from .medchron_ledger import MedchronLedger, cycle_from_customer_yaml
 
-        start, end = f"{which}-01T00:00:00.000Z", _next_month(which)
-        row = conn.execute(_DEBITS_SQL, (start, end)).fetchone()
-        return int(row["cents"]) + job_measures.handover_cents(conn, lane, start, end)
-    start, end = job_measures.pacific_month(which)
+        anchor, effective_from = cycle_from_customer_yaml(customer_path) if customer_path else (None, None)
+        return int(MedchronLedger(db_path).debits(cycle_window(now, anchor, effective_from))["cents"])
+    start, end = job_measures.pacific_month(job_measures.pacific_label(now))
     return job_measures.month_spend(conn, lane, start, end)
-
-
-def _next_month(which: str) -> str:
-    year, month = int(which[:4]), int(which[5:])
-    year, month = (year + 1, 1) if month == 12 else (year, month + 1)
-    return f"{year:04d}-{month:02d}-01T00:00:00.000Z"
 
 
 #: Each lane's jobs table and the one literal statement that reads a job's recorded limits from it, keyed by the
@@ -250,13 +236,11 @@ __all__ = [
     "LIMITS_SQL",
     "ORIGINAL_SQL",
     "SPEND_SQL",
-    "answered",
     "envelope",
     "limits",
-    "merged",
-    "month_spent",
     "original",
     "record_spend",
     "recorded_limits",
     "settled",
+    "spent",
 ]

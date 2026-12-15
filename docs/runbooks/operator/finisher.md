@@ -344,12 +344,13 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   they are not "doesn't know what to do": a person's explicit stop or discard (`stop_requested`,
   `stopped_by_smd`, `held_for_smd_discarded`), the review-before-delivery hold a person configured
   (`held_for_smd`, `review_held`), and a client's declined spend (`cost_declined`). Everything else goes, a
-  cost cap, a firm question, a filing whose outcome is unknown and a code never seen before included. The agents on the workspace decide: the hand-over's brief tells them
-  to check what was already filed or sent before redoing anything, never to send the firm a duplicate, and to
-  end could-not (the workspace then asks the firm or escalates to SMD) when they cannot go on
+  cost cap, a firm question, a filing whose outcome is unknown and a code never seen before included. The
+  stopped job is never resumed: the agents on the workspace do the whole request again from the request email,
+  and end could-not (the workspace then asks the firm or escalates to SMD) when they cannot go on
   (`packs/general/handover/flow.py`). The hand-over runs inside the firm's caps: the seat's hand-over row
-  carries the stopped job's lane per-job cap and what that lane's month has left (`handover_return.limits`,
-  read from the lane's own record, `job_measures`), and the run's cap is the lowest of its own and those
+  carries the stopped job's lane per-job cap and what that lane's budget has left (`handover_facts.limits`,
+  read by the lane's own reader: a chronology's debits over its billing cycle, every other lane's Pacific
+  month spend, `job_measures.month_spend`), and the run's cap is the lowest of its own and those
   (`handover_job.within_caps`); a month already spent ends it before any work, and a cap hit inside it ends
   `could_not:cost_limit`, paged. With the seat's limits lifted (customer.yaml `limits: proceed`) no lane cap
   binds the firm's jobs, and the hand-over follows the same setting: its own cap alone. The run script asks the seat for every ending it would hold (`held`); the
@@ -357,9 +358,16 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   itself (expired, stale, no progress) before it would mail it. Opened: the claim ends or is acknowledged
   `handed_over`, never mailed. Not opened (an exception, the switch off, the seat out of reach): mailed as
   before. A seat out of reach mid-run stays a rerun, and a job waiting (on the firm's answer, an allowance,
-  a usage limit) is not ended, so it is not handed over. One request is handed over once. The hand-over acts on what only code knows (`workspace_broker/handover_facts.py`): the stopped job's filed
-  files (its delivery record, and the workspace's own `filed.json`) are its delivered base and are revised as new
-  versions; a filing whose outcome is unknown is never filed again; a job that filed and replied ends
+  a usage limit) is not ended, so it is not handed over. One request is handed over once. The hand-over acts on facts only code knows: every document on the matter
+  tied to the request, the thread's earlier deliveries and what the stopped job filed for it (its delivery
+  record, and the workspace's own `filed.json`), is read back by id now and listed in `request/on_matter.json`
+  with its sha (`workrunner_adapters/on_matter.py`); identity is the id and the sha, never a name or a role. The
+  agents return one list of everything the request needs, each entry new, already filed (an id) or a new
+  version of a document filed for this request; code refuses a list that names an id not on the matter, a
+  need not in the email, or leaves out a document this request filed (`packs/general/handover/manifest.py`,
+  `could_not:manifest_refused` after one re-ask), files only what is not already there at that sha, and the
+  seat sends one reply naming every document. A filing of the stopped job with no file id (cut short, or a
+  record that cannot be read) ends the hand-over before any spend; a job that filed and replied ends
   `could_not:already_answered` with nothing filed or sent; a job delivered, stopped, discarded or declined on the
   seat is not handed over whatever the claim said; an ending the claim retries is retried first
   (`ops-finisher-claim retries`); and the hand-over's spend is recorded on the seat (`handover_spend`) and counted

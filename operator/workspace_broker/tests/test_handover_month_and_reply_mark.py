@@ -13,7 +13,7 @@ import sqlite3
 
 import pytest
 
-from workspace_broker import handover_facts, job_measures, medchron_ledger, records_ledger
+from workspace_broker import cycle_window, handover_facts, job_measures, medchron_ledger, records_ledger
 from workspace_broker.cycle_window import Window
 from workspace_broker.demand_ledger import DemandLedger
 from workspace_broker.drafting_ledger import DraftingLedger
@@ -103,10 +103,86 @@ def test_the_hand_overs_own_budget_reads_the_same_month(tmp_path) -> None:
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     try:
-        assert handover_facts.month_spent(conn, "drafting", "2031-03") == 1500
+        assert handover_facts.spent(conn, path, "drafting", "2031-03-15T10:00:00.000Z") == 1500
         assert job_measures.pacific_month("2031-03") == (START, END)
     finally:
         conn.close()
+
+
+def _chron_yaml(tmp_path, anchor: int | None) -> str:
+    """A seat's customer.yaml with the chronology skill's authored cycle anchor (invented values)."""
+    settings = f"\n          {cycle_window.ANCHOR_KEY}: {anchor}" if anchor is not None else " {}"
+    text = (
+        "personas:\n  - name: operator\n    skills:\n"
+        f"      - name: {medchron_ledger.SKILL_NAME}\n        settings:{settings}\n"
+    )
+    path = tmp_path / "customer.yaml"
+    path.write_text(text)
+    return str(path)
+
+
+def _chron_job(path: str, job: str, created: str, cents: int) -> None:
+    MedchronLedger(path)  # the lane's own schema, its added columns included
+    conn = sqlite3.connect(path)
+    try:
+        with conn:
+            job_measures.ensure(conn, "medchron_jobs")  # where the lane's reader records a job's limits
+    finally:
+        conn.close()
+    _lane_job(path, "medchron_jobs", job, f"<CA{job[-4:]}@mail.firm.example>")
+    _set(path, "medchron_jobs", "id", job, created_at=created, cents=cents, work_digest=job)
+
+
+#: (anchor day, now, the chronology spend dates): either side of the anchor, the anchor clamped into a short
+#: month, and a cycle across the year's end. Values invented; none is built from the reported case.
+CYCLES = [
+    (1, "2031-06-30T23:00:00.000Z", ["2031-06-01T00:00:00.000Z", "2031-05-31T23:59:00.000Z"]),
+    (15, "2031-12-14T18:00:00.000Z", ["2031-11-15T00:00:00.000Z", "2031-11-14T23:00:00.000Z", "2031-12-10T09:00:00.000Z"]),
+    (15, "2031-12-15T00:00:00.000Z", ["2031-12-14T23:59:00.000Z", "2031-12-15T00:00:00.000Z"]),
+    (28, "2032-01-05T12:00:00.000Z", ["2031-12-28T00:00:00.000Z", "2031-12-27T12:00:00.000Z", "2032-01-04T00:00:00.000Z"]),
+    (31, "2031-03-01T12:00:00.000Z", ["2031-02-28T00:00:00.000Z", "2031-02-27T12:00:00.000Z"]),
+    (None, "2031-08-31T22:00:00.000Z", ["2031-08-01T00:00:00.000Z", "2031-07-31T22:00:00.000Z"]),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("anchor", "now", "dates"), CYCLES)
+def test_the_hand_overs_chronology_budget_is_the_lanes_own_figure_on_its_billing_cycle(
+    tmp_path, anchor, now, dates
+) -> None:
+    """Review of #4649, finding 4: the hand-over's chronology spend is the lane's own debits over the lane's own
+    cycle at the same instant, hand-overs included. FALSIFIER: read the calendar month (the #4649 branch) and a
+    cycle anchored mid-month counts only the days since the 1st; the Dec 14 case here then reads 700, not 1,600."""
+    path = str(tmp_path / "audit.db")
+    yaml = _chron_yaml(tmp_path, anchor)
+    for n, at in enumerate(dates):
+        _chron_job(path, f"01JCHRNSPEND000000000000{n:02d}", at, 100 * (n + 4))
+    _handover_spend(path, [("01JHO0000000000000000000D1", "medchron", 50, dates[0])])
+    window_now = cycle_window.cycle_window(now, *medchron_ledger.cycle_from_customer_yaml(yaml))
+    lane = MedchronLedger(path).allowance(None, now, anchor_day=anchor)["cents_used"]
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    try:
+        assert handover_facts.spent(conn, path, "medchron", now, yaml) == lane
+        assert lane == MedchronLedger(path).debits(window_now)["cents"]
+    finally:
+        conn.close()
+    if (anchor, now) == (15, "2031-12-14T18:00:00.000Z"):
+        assert lane == 400 + 600 + 50 + 0  # Nov 15 and Dec 10 and the hand-over; never Nov 14
+        assert lane != 600  # what the calendar month read (Dec 1 to 14) would have counted
+
+
+def test_the_hand_overs_chronology_budget_reaches_the_row(tmp_path, monkeypatch) -> None:
+    """End to end on the seat's read: a stopped chronology's row states its month left on the lane's cycle."""
+    monkeypatch.setattr(job_measures, "lifted", lambda *a, **k: False)
+    path = str(tmp_path / "audit.db")
+    MedchronLedger(path)
+    yaml = _chron_yaml(tmp_path, 15)
+    job = "01JCHRNSTPPD00000000000000"
+    _chron_job(path, job, "2031-12-01T10:00:00.000Z", 0)
+    _set(path, "medchron_jobs", "id", job, limits_json='{"budget_cents": 5000}')
+    _chron_job(path, "01JCHRNEARLYR0000000000000", "2031-11-20T10:00:00.000Z", 1500)
+    got = handover_facts.limits(path, {"job_id": job}, {}, now="2031-12-14T18:00:00.000Z", customer_path=yaml)
+    assert got["month_left_usd"] == (5000 - 1500) / 100
 
 
 LEDGERS = {

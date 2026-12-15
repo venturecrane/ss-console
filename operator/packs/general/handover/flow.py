@@ -21,8 +21,8 @@ from typing import Any
 
 from packs.general.handover import answer as answer_mod
 from packs.general.handover import checks as checks_mod
-from packs.general.handover import conform, second_read, words
-from packs.general.handover.result import CONFORM, Malformed, Result, Sentence, parse
+from packs.general.handover import conform, manifest, second_read, words
+from packs.general.handover.result import ALREADY_FILED, CONFORM, NEW_VERSION, Malformed, Result, Sentence, parse
 from records_contract import filing_check
 from workrunner.api import CostLimitReached, Ctx, Done, NeedHelp, Outcome
 
@@ -30,28 +30,30 @@ from workrunner.api import CostLimitReached, Ctx, Done, NeedHelp, Outcome
 RUN_TIMEOUT_S = 900
 READS = ("request", "matter_files", "delivered", "firm_base", "examples", "rules")
 
-WORK_BRIEF = """You are finishing a request a law firm's colleague emailed, which the Operator had no recipe for.
+WORK_BRIEF = """You are doing a request a law firm's colleague emailed. Do everything it asks.
 
 In your inputs folder: request/request.txt (the request), request/thread.txt (its thread, oldest first) and
-request/hold.txt (why it was handed over); the matter's files in matter/, the documents already delivered in this thread in delivered/,
-the firm's own base and finished examples in base/ and examples/, and its rules in rules.txt. Work only
-from these.
-
-The Operator stopped on this request and did not finish it; hold.txt says where. Before you redo anything,
-read delivered/ and the matter's files for what was already filed or sent for this request, and never make a
-second copy of what the firm already has. When the request is already answered, or you cannot go on (a fact
-or a choice only the firm can give, a judgment that is the attorney's), end could_not with the code that says
-why (needs_firm_input, legal_judgment_needed): the workspace then asks the firm or escalates to SMD.
+request/on_matter.json (every document already filed on the matter for this thread, read back just now: its id,
+name, role and where it came from: "before_request" for one delivered before this request, "this_request" for
+one already filed for this very request); the matter's files in matter/, those documents themselves in
+delivered/ under the names on_matter.json gives, the firm's own base and finished examples in base/ and
+examples/, and its rules in rules.txt. Work only from these. Reuse what on_matter.json shows is already right;
+never make a second copy of what the firm already has. When you cannot go on (a fact or a choice only the firm
+can give, a judgment that is the attorney's), end could_not with the code that says why.
 
 Write {out_dir}/result.json with exactly these keys and nothing else:
   outcome: "done" or "could_not"
   form: "revision", "new_document" or "answer"
+  documents: one entry for everything the request needs, [{need, is, id, path, library_class}]: need is the
+    email's own words for it; is is "new" (a Word file you left in {out_dir}, built on the firm's base: give
+    path and library_class), "already_filed" (give the id from on_matter.json) or "new_version" (whole new
+    bytes for a document on_matter.json lists as "this_request": give its id, path and library_class). With
+    form new_document every entry is listed here; with form revision only already_filed ones, beside changes.
   changes (revision): [{quote, file, target, part, kind, text}]: quote is the email's own words this change
     answers, file the delivered file's name, target and part the unit of that file, kind one of replace,
     shorten, add_sentence, caption_field, append_item, or conform_format (then leave a restyled copy of the
     delivered file under its own name in {out_dir}, changing paragraph and run formatting only, toward the
-    firm's examples; never a word).
-  documents (new_document): [{path, library_class}]: a Word file you left in {out_dir}, built on the firm's base.
+    firm's examples; never a word). A document delivered before this request changes only this way.
   answer (answer): [{sentence, quote, file, page}]: each sentence a plain statement, beside the exact words
     of the file it rests on, the file's name and the page.
   could_not: {code} with one of not_clear_what_is_asked, matter_not_settled, needs_firm_input,
@@ -142,23 +144,36 @@ def gather(ctx: Ctx) -> Outcome:
     return Done({"base": int(held.get("base") or 0), "examples": int(held.get("examples") or 0)})
 
 
+def _rows(ctx: Ctx) -> list[dict[str, Any]]:
+    """The facts: every document already on the matter for this thread (``request/on_matter.json``)."""
+    return manifest.facts(_path(ctx, "request"))
+
+
 def _made(ctx: Ctx, result: Result, reply: dict[str, Any]) -> list[dict[str, Any]] | str:
-    """The documents the result makes, kept: each {name, sha256, size, revises?}; or a stop code."""
+    """Every manifest entry, kept: a made one as {is, need, id?, name, sha256, size, revises?}, an already filed
+    one as {is, need, id}; or a stop code. A proven change is a new version of its file's id."""
     if result.form == "answer":
         return []
+    ids = {str(r.get("name") or ""): str(r["id"]) for r in _rows(ctx)}
+    names = {i: n for n, i in ids.items()}
+    listed = [{"is": e.is_, "need": e.need, "id": e.id} for e in result.documents if e.is_ == ALREADY_FILED]
     if result.form == "new_document":
         library = ctx.result_of("gather")
         wanted = str(ctx.inputs().get("library_class") or "")
-        if not library["base"] or not library["examples"] or any(d.library_class != wanted for d in result.documents):
+        made = [e for e in result.documents if e.is_ != ALREADY_FILED]
+        if made and (not library["base"] or not library["examples"] or any(e.library_class != wanted for e in made)):
             return "no_library_example"
         out = []
-        for d in result.documents:
-            name = Path(d.path).name
+        for e in made:
+            name = Path(e.path).name
             data = _file_bytes(ctx, reply, name)
             if data is None or not name.lower().endswith(".docx"):
                 return "work_failed"
-            out.append(dict(ctx.keep(name, data)))
-        return out
+            kept = {**dict(ctx.keep(name, data)), "is": e.is_, "need": e.need}
+            if e.is_ == NEW_VERSION:
+                kept |= {"id": e.id, "revises": names[e.id]}  # the gate has found the id among the facts
+            out.append(kept)
+        return [*out, *listed]
     delivered = _delivered(ctx)
     try:
         written = words.revise(_request(ctx), delivered, result.changes, str(ctx.inputs()["pack"]))
@@ -179,7 +194,17 @@ def _made(ctx: Ctx, result: Result, reply: dict[str, Any]) -> list[dict[str, Any
         except conform.Unconformed as exc:
             return f"change_not_proven:{exc.code}"
         written[c.file] = restyled
-    return [{**dict(ctx.keep(name, data)), "revises": name} for name, data in written.items()]
+    versions = [
+        {**dict(ctx.keep(name, data)), "revises": name, "is": NEW_VERSION, "id": ids.get(name, "")}
+        for name, data in written.items()
+    ]
+    return [*versions, *listed]
+
+
+def _refused(ctx: Ctx, result: Result) -> str:
+    """The manifest's gate against the facts (manifest.refusals), as one stop's ``tried``; "" when it passes."""
+    revised = [c.file for c in result.changes]
+    return ",".join(manifest.refusals(result.documents, _rows(ctx), _request(ctx), revised))
 
 
 def _pack_checks(ctx: Ctx) -> filing_check.Checks:
@@ -210,6 +235,9 @@ def _attempt(ctx: Ctx, call_key: str, findings: list[dict[str, str]]) -> Outcome
         return NeedHelp("work_failed", tried=exc.why[:200])
     if result.outcome == "could_not":
         return NeedHelp(result.could_not)
+    refused = _refused(ctx, result)
+    if refused:
+        return NeedHelp("manifest_refused", tried=refused[:200])
     made = _made(ctx, result, reply)
     if isinstance(made, str):
         code, _, why = made.partition(":")
@@ -227,17 +255,24 @@ def _attempt(ctx: Ctx, call_key: str, findings: list[dict[str, str]]) -> Outcome
 def work(ctx: Ctx) -> Outcome:
     try:
         first = _attempt(ctx, "work", [])
-        if isinstance(first, NeedHelp) and first.stop_code == "change_not_proven":
-            # One re-ask with what the proof refused; then the job ends could-not.
-            return _attempt(ctx, "work-again", [{"code": "change_not_proven", "say": first.tried}])
+        if isinstance(first, NeedHelp) and first.stop_code in ("change_not_proven", "manifest_refused"):
+            # One re-ask with what the proof or the manifest's gate refused; then the job ends could-not.
+            return _attempt(ctx, "work-again", [{"code": first.stop_code, "say": first.tried}])
         return first
     except CostLimitReached:
         return NeedHelp("cost_limit")
 
 
 def _verdict(ctx: Ctx, call_key: str, done: dict[str, Any]) -> second_read.Verdict:
-    made = [{"name": f"made/{d['name']}", "sha256": d["sha256"], "size": d["size"]} for d in done["documents"]]
+    made = [{"name": f"made/{d['name']}", "sha256": d["sha256"], "size": d["size"]} for d in _bytes(done)]
     brief = CHECK_BRIEF
+    if done["documents"]:
+        # Every entry, an already filed one too: its bytes are in delivered/ under the name the facts give.
+        names = {str(r["id"]): r.get("name") for r in _rows(ctx)}
+        shown = [{"need": d.get("need"), "is": d.get("is"), "document": d.get("name") or names.get(str(d.get("id")))}
+                 for d in done["documents"]]  # fmt: skip
+        brief += "\nWhat the work says the request needs, each with the document that does it (made/ or delivered/):\n"
+        brief += json.dumps(shown) + "\n"
     if done["answer"]:
         brief += "\nThe work is an answer; its sentences, each with its quote, file and page:\n"
         brief += json.dumps(done["answer"]) + "\n"
@@ -267,6 +302,11 @@ def check(ctx: Ctx) -> Outcome:
         return NeedHelp("cost_limit")
 
 
+def _bytes(done: dict[str, Any]) -> list[dict[str, Any]]:
+    """The manifest entries that carry bytes made here (an already filed one carries none)."""
+    return [d for d in done["documents"] if d.get("sha256")]
+
+
 def _page_text(ctx: Ctx) -> Any:
     def read(file: str, page: int) -> str | None:
         try:
@@ -288,6 +328,7 @@ def code_check(ctx: Ctx) -> Outcome:
         if found:
             return NeedHelp("answer_not_found", tried=",".join(sorted({f["code"] for f in found}))[:200])
         return Done(done)
+    made = _bytes(done)
     docs = [
         filing_check.Document(
             name=d["name"],
@@ -295,31 +336,43 @@ def code_check(ctx: Ctx) -> Outcome:
             matter=matter,
             revises=str(d.get("revises") or ""),
         )
-        for d in done["documents"]
+        for d in made
     ]
     handed = frozenset(_delivered(ctx)) or None
     checks = _pack_checks(ctx)
-    found = filing_check.check(docs, matter=matter, handed_files=handed, checks=checks)
+    found = filing_check.check(docs, matter=matter, handed_files=handed, checks=checks) if docs else []
     if found:
         return NeedHelp("check_blocked", tried=",".join(sorted({f["code"] for f in found}))[:200])
     # Filed as checked: each document's ready bytes (the filing scrub), kept, never the raw ones.
-    kept = []
-    for d, doc in zip(done["documents"], docs):
-        made = filing_check.ready(doc, checks)
-        kept.append(d if made.data == doc.data else {**d, **ctx.keep(d["name"], made.data)})
-    return Done({**done, "documents": kept})
+    ready: dict[int, dict[str, Any]] = {}
+    for d, doc in zip(made, docs):
+        scrubbed = filing_check.ready(doc, checks)
+        ready[id(d)] = d if scrubbed.data == doc.data else {**d, **ctx.keep(d["name"], scrubbed.data)}
+    kept = [ready.get(id(d), d) for d in done["documents"]]
+    # The allow-list ``file`` holds every filing to: the shas this check read and readied, and no other.
+    proved = sorted(d["sha256"] for d in ready.values())
+    return Done({**done, "documents": kept, "proved_sha256": proved})
 
 
 def file(ctx: Ctx) -> Outcome:
+    """Each entry not already on the matter at its sha, filed once (``manifest.plan``); the rest listed for the
+    one reply. Only a sha code_check proved is ever filed."""
     done = ctx.result_of("code_check")
     matter = ctx.inputs()["matter"]
-    for i, doc in enumerate(done["documents"]):
+    proved = set(done.get("proved_sha256") or [])
+    to_file, listed = manifest.plan(done["documents"], _rows(ctx))
+    if any(d.get("sha256") not in proved for d in to_file):
+        return NeedHelp("check_blocked", tried="not_proved")
+    for doc in to_file:
         payload = {"name": doc["name"], "sha256": doc["sha256"], "size": doc["size"], "matter": matter}
         if doc.get("revises"):
-            payload["revises"] = doc["revises"]  # a new version of that delivered file, in place
-        ctx.effect(f"file_document:{i}", matter, payload)
+            payload["revises"] = doc["revises"]  # a new version of that file, in place
+        # Keyed by the entry's place in the manifest, so a second sitting files only what the first did not.
+        ctx.effect(f"file_document:{done['documents'].index(doc)}", matter, payload)
     digest = hashlib.sha256(json.dumps(done["answer"], sort_keys=True).encode()).hexdigest()
-    return Done({"form": done["form"], "filed": len(done["documents"]), "answer_sha256": digest})
+    shown = [{"file_id": r["id"], "name": r.get("name"), "bytes": r.get("bytes"), "sha256": r.get("sha256_now")}
+             for r in listed]  # fmt: skip
+    return Done({"form": done["form"], "filed": len(to_file), "listed": shown, "answer_sha256": digest})
 
 
 STEPS = {"gather": gather, "work": work, "check": check, "code_check": code_check, "file": file}

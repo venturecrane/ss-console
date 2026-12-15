@@ -618,9 +618,9 @@ def test_the_row_carries_what_the_stopped_job_filed_and_whether_it_replied_in_an
     read = handover_return.read_row(path, row["id"])
     assert read["original"] == {"lane": "demand", "job_id": job, "state": "failed", "code": "deliver_no_digest",
                                 "files": filed["files"], "cents": 250, "replied": True}  # fmt: skip
-    assert read["delivered"] == filed["files"]
-    # The bound reply is refused: the job it took over already filed and answered the request.
-    assert handover_return.HandoverLedger(path).read(row["id"])["original_replied"] is True
+    # What the job filed for this request is a fact of ``original`` alone: never mixed into the thread's earlier
+    # deliveries (the workspace reads both back by id and marks each by where it came from: on_matter.py).
+    assert read["delivered"] == []
 
 
 def test_the_hand_overs_one_reply_is_keyed_on_the_request_and_counts_from_the_stop(db, switched) -> None:
