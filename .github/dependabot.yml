@@ -2,8 +2,11 @@
 # `uses:` to a full-length commit SHA (supply-chain hardening; enforced by the
 # Semgrep github-actions-mutable-action-tag rule in security.yml). Dependabot
 # bumps the SHA and the trailing version comment when a new release ships, so
-# the pins stay both immutable and maintained. Dependabot PRs flow through
-# .github/workflows/dependabot-auto-merge.yml.
+# the pins stay both immutable and maintained. Nothing merges these PRs on its
+# own: a session does, and /sos (step 4c) counts the open ones. The workflow
+# that armed auto-merge was removed 2026-12-15. None of its PRs had merged since
+# the merge queue arrived on 2026-10-22, and an unattended merge under operator/
+# is a release to every client seat.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -21,8 +24,7 @@ updates:
 
   # npm dependency currency. Previously there was NO npm ecosystem entry, so
   # `security.yml`'s `npm audit` caught known CVEs but nothing surfaced routine
-  # version drift (2026-06-30 code review). Grouped + weekly, flowing through
-  # .github/workflows/dependabot-auto-merge.yml. Majors (e.g. astro 7,
+  # version drift (2026-06-30 code review). Grouped + weekly. Majors (e.g. astro 7,
   # typescript 6) are separated so they get manual review given the SSR/Workers
   # surface; patch/minor group together for low-friction upkeep.
   - package-ecosystem: npm
@@ -176,6 +178,9 @@ updates:
       - /operator/runners/jobs
     exclude-paths:
       - 'operator/requirements/**'
+    # These are floors (`>=`), so a newer release already satisfies them. Raising
+    # a floor changes nothing on a seat and opened five such PRs (#3744 to #3748).
+    versioning-strategy: increase-if-necessary
     schedule:
       interval: weekly
     cooldown:
