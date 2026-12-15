@@ -167,7 +167,7 @@ firm has them; read them, never write them) and the matter, prepared by code:
 
 Write one change for each part above, and no other. Change only what the request asks of that part; keep
 every other word of it as it is. State nothing the matter's file does not support, and obey every rule in
-rules.txt.{exhibits}{whole}
+rules.txt.{exhibits}{whole}{sets}
 {again}
 Write changes.json into your out folder, and nothing else:
 {{"changes": [{{"quote": "<the request's own words that ask for this change, copied exactly>",
@@ -233,6 +233,10 @@ Write check.json into your out folder, and nothing else:
 {{"changes": [{{"id": <the change's id>, "verdict": "<one of the five>", "say": "<one or two plain sentences>"}}]}}
 Every change gets a verdict. Never end without check.json.
 
+A row of kind "no_change" is a whole set the reply leaves exactly as delivered, with its quote of the
+request and the reason: "met" when the request asks nothing of that set, "not_met" when it asks anything of
+it (the set should have been changed).
+
 For a new exhibit, open its cut pages (the file under exhibits/ that its row names) and confirm from the
 pages themselves that it is what the request's words name: a police report, scene photographs, a bill from
 that provider. "met" only when the pages show it, "not_met" when they show something else, and in "say" one
@@ -251,9 +255,11 @@ def propose(
     exhibits: bool = False,
     again: list[dict[str, object]] | None = None,
     whole: bool = False,
+    sets: str = "",
 ) -> str:
     """The one paid run of a revision: the request, the parts code pinned with their current text, the rules.
-    ``targets``: {file, target, part, label, text} each; ``again``: {target, file, part, why} each, a re-ask."""
+    ``targets``: {file, target, part, label, text} each; ``again``: {target, file, part, why} each, a re-ask;
+    ``sets``: what it is told of the delivered sets it must decide (revise/coverage.py ``brief``)."""
     shown = "\n".join(
         f"- file {t['file']}, target {t['target']}, part {t['part']} ({t.get('label') or t['target']}):\n"
         f"{_shown(str(t.get('text') or ''))}"
@@ -267,6 +273,7 @@ def propose(
         reading=READING,
         exhibits=PROPOSE_EXHIBITS if exhibits else "",
         whole=PROPOSE_WHOLE if whole else "",
+        sets=sets,
         again=AGAIN.format(lines=lines) if again else "",
         matter=DRAFT_INPUTS,
     )

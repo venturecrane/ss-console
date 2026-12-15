@@ -1,4 +1,4 @@
-"""A delivered file's role is decided from the file, and every named set gets a change (2026-12-14).
+"""A delivered file's role is decided from the file, and every delivered set gets a decision (2026-12-14).
 
 Two causes, measured on one revision finished by hand that day:
 
@@ -7,8 +7,9 @@ Two causes, measured on one revision finished by hand that day:
    an exhibit that exists was refused as naming one no exhibit is. Now the labels the delivery filed are read
    from its own files (the index's listing first, an exhibit PDF's name beside it), and each file's role is
    decided from the file wherever the recorded one is missing or contradicts it.
-2. The request asked for all three discovery sets, and the reply changed one. Now a revision is held
-   (``revise_set_unchanged``) before anything is written when a set the request names has no admitted change.
+2. The request asked for all three discovery sets, and the reply changed one and said nothing of the others.
+   Now the reply decides every delivered set: its changes, or the request's own words that leave it, judged by
+   the checker; a set with neither is asked for once more, then held (``revise_set_unchanged``).
 
 Every party, matter, file name and label here is invented.
 """
@@ -127,6 +128,42 @@ def test_an_index_is_read_from_its_structure_never_its_name() -> None:
     assert exhibits.index_listing(units.read(brief)) is None
 
 
+_FACTS = [
+    "On March 3, 2025, Defendant ran the red light and struck Plaintiff's car. (Exhibit A, Collision Report.)",
+    "Plaintiff was taken to Mesa General Hospital, where imaging showed a herniation. (Exhibit B.)",
+    "Plaintiff's past medical specials total $96,412.18. (Exhibit C, Billing Summary.)",
+]
+
+
+@pytest.mark.parametrize(
+    "case,lines",
+    [
+        # A mediation brief: its facts cite exhibits, then its own index of them.
+        ("mediation brief", ["PLAINTIFF'S MEDIATION BRIEF", "STATEMENT OF FACTS", *_FACTS, "INDEX OF EXHIBITS",
+                             "Exhibit A - Collision Report", "Exhibit B - Records", "Exhibit C - Bills"]),
+        # A declaration: numbered paragraphs that attach exhibits, then an index.
+        ("declaration", ["DECLARATION OF ANA RUIZ IN SUPPORT OF MOTION",
+                         *(f"{k}. I am the attorney of record; attached as Exhibit {x} is a true copy of the records."
+                           for k, x in enumerate("ABC", 1)),
+                         "I declare under penalty of perjury that the foregoing is true.", "INDEX OF EXHIBITS",
+                         "EXHIBIT A: RECORDS"]),
+        # A short brief whose numbered argument headings each cite an exhibit.
+        ("numbered brief", ["PLAINTIFF'S MEDIATION BRIEF", "1. Liability is clear. See Exhibit A.",
+                            "2. Damages are documented. See Exhibit B.", "INDEX OF EXHIBITS",
+                            "Exhibit A - Police report", "Exhibit B - Medical bills"]),
+        # A notice that lodges exhibits says so in a sentence.
+        ("notice", ["NOTICE OF LODGING OF EXHIBITS", "Plaintiff lodges the following exhibits; see index of exhibits:",
+                    "Exhibit 1 - Deposition", "Exhibit 2 - Photos"]),
+    ],
+)  # fmt: skip
+def test_a_document_that_cites_exhibits_in_its_own_sentences_is_never_an_index(case: str, lines: list[str]) -> None:
+    """Review of #4655: a brief whose index was most of its lines was read as an index of exhibits. Only a
+    document with no prose is one. FALSIFIER: count listing lines against the rest and the numbered brief is
+    an index."""
+    doc = units.read(rs.docx("".join(rs.para(rs.run(ln)) for ln in lines)))
+    assert exhibits.index_listing(doc) is None, case
+
+
 def test_a_new_exhibit_takes_the_label_after_those_the_index_lists_when_no_pdf_was_laid_out(tmp_path: Path) -> None:
     """The index lists A to D and no PDF is laid out: a new exhibit is E, never A again, and its index line goes
     into the index file, filed with its decided role."""
@@ -152,7 +189,7 @@ def test_a_new_exhibit_takes_the_label_after_those_the_index_lists_when_no_pdf_w
     )
 
 
-# ---- every set the request names gets a change ----------------------------------------------------------
+# ---- every delivered set gets a decision: its changes, or the request's words that leave it ---------------
 
 SROG = "Special Interrogatories Set One.docx"
 RFPS = "Requests for Production Set One.docx"
@@ -174,66 +211,101 @@ _FIX = {
     RFPS: ("item:1", "Produce all documents showing that Lee Moss was driving."),
     RFA: ("item:3", "Admit that Lee Moss was driving."),
 }
+ASK = "Please correct all three sets to reflect who was actually driving."
+QUOTE = "correct all three sets to reflect who was actually driving"
 
 
-def _run(tmp: Path, ask: str, quote: str, touched: tuple[str, ...], **more: bytes) -> tuple[Any, Ctx]:
+def _reply(quote: str, touched: tuple[str, ...], left: list[dict[str, str]] | None = None) -> dict[str, Any]:
     changes = [_change(quote, _FIX[f][0], "whole", "replace", _FIX[f][1], file=f, cites=[REPORT]) for f in touched]
-    ctx = Ctx(tmp, ask, {"propose": {"changes": changes}, "check": _all_met}, _sets(**more))
+    return {"changes": changes, **({coverage.KEY: left} if left is not None else {})}
+
+
+def _run(tmp: Path, ask: str, runs: dict[str, Any], **more: bytes) -> tuple[Any, Ctx]:
+    ctx = Ctx(tmp, ask, {"check": _all_met, **runs}, _sets(**more))
     (tmp / "matter" / REPORT).write_text("Driver of vehicle 1: Lee Moss. Passenger: Ana Ruiz.\n")
     return _through(ctx, SPEC, "discovery_set"), ctx
 
 
-ALL_THREE = ("Please correct all three sets to reflect who was actually driving.",
-             "correct all three sets to reflect who was actually driving")  # fmt: skip
-BY_TYPE = ("Please correct the SROG, RFP and RFA to reflect who was actually driving.",
-           "correct the SROG, RFP and RFA to reflect who was actually driving")  # fmt: skip
+def _left(file: str, quote: str = "reflect who was actually driving", why: str = "It names no driver.") -> dict:
+    return {"file": file, "quote": quote, "why": why}
 
 
-@pytest.mark.parametrize("ask,quote", [ALL_THREE, BY_TYPE])
-def test_a_request_naming_three_sets_whose_reply_changes_one_is_held_and_nothing_is_filed(
-    tmp_path: Path, ask: str, quote: str
+def test_a_reply_that_leaves_two_sets_without_a_decision_is_asked_again_then_held_and_nothing_is_filed(
+    tmp_path: Path,
 ) -> None:
-    """FALSIFIER: drop coverage.unchanged from build and the one changed set is filed as the whole revision."""
-    held, ctx = _run(tmp_path, ask, quote, (SROG,))
+    """The measured case: three sets asked for, one changed, nothing said of the other two. FALSIFIER: drop
+    coverage.decided from _admitted and the one changed set is filed as the whole revision."""
+    once = _reply(QUOTE, (SROG,))
+    held, ctx = _run(tmp_path, ASK, {"propose": once, "propose_again": once})
     assert isinstance(held, NeedHelp) and held.stop_code == coverage.SET_UNCHANGED, held
     assert RFPS in held.tried and RFA in held.tried and ctx.effects == []
+    assert ctx.calls == ["propose", "propose_again"]  # asked once more, then held
+    assert RFPS in ctx.briefs["propose"] and coverage.KEY in ctx.briefs["propose"]
 
 
-@pytest.mark.parametrize("ask,quote", [ALL_THREE, BY_TYPE])
-def test_a_request_naming_three_sets_whose_reply_changes_all_three_is_filed(
-    tmp_path: Path, ask: str, quote: str
-) -> None:
-    got, ctx = _run(tmp_path, ask, quote, (SROG, RFPS, RFA))
+def test_a_reply_that_changes_every_set_is_filed(tmp_path: Path) -> None:
+    got, ctx = _run(tmp_path, ASK, {"propose": _reply(QUOTE, (SROG, RFPS, RFA))})
     assert isinstance(got, Done), got
     assert {SROG, RFPS, RFA} <= {p["name"] for p in ctx.effects}
 
 
-def test_a_request_naming_one_set_whose_reply_changes_it_is_filed(tmp_path: Path) -> None:
+def test_a_set_left_with_the_requests_own_words_is_judged_by_the_checker_and_filed_when_met(tmp_path: Path) -> None:
+    """A correction that touches nothing in one set leaves it, with the request's words and a reason; the
+    checker sees that set beside the changes and judges it, and the set is not filed again."""
+    reply = _reply(QUOTE, (SROG, RFA), [_left(RFPS)])
+    got, ctx = _run(tmp_path, ASK, {"propose": reply})
+    assert isinstance(got, Done), got
+    assert {p["name"] for p in ctx.effects} >= {SROG, RFA} and RFPS not in {p["name"] for p in ctx.effects}
+    assert "no_change" in ctx.briefs["check"] and RFPS in ctx.briefs["check"]
+
+
+def test_a_set_left_that_the_request_asks_of_fails_the_check_and_nothing_is_filed(tmp_path: Path) -> None:
+    reply = _reply(QUOTE, (SROG, RFA), [_left(RFPS)])
+
+    def verdicts(ctx: Ctx) -> dict[str, Any]:
+        rows = [{"id": 1, "verdict": "met", "say": ""}, {"id": 2, "verdict": "met", "say": ""}]
+        return {"changes": [*rows, {"id": coverage.ROW_BASE + 1, "verdict": "not_met", "say": "It asks all three."}]}
+
+    held, ctx = _run(tmp_path, ASK, {"propose": reply, "check": verdicts})
+    assert isinstance(held, NeedHelp) and held.stop_code == "revise_check_failed" and RFPS in held.tried, held
+    assert ctx.effects == []
+
+
+@pytest.mark.parametrize(
+    "left,why",
+    [
+        (_left(RFPS, quote="the production set is fine as it is"), "not the request's own words"),
+        (_left("Mediation Brief.docx"), "no delivered set"),
+        (_left(SROG), "both changes and leaves"),
+        (_left(RFPS, why=""), "no reason"),
+    ],
+)
+def test_a_decision_code_cannot_take_is_refused(tmp_path: Path, left: dict[str, str], why: str) -> None:
+    reply = _reply(QUOTE, (SROG, RFA), [left, _left(RFPS)] if left["file"] != RFPS else [left])
+    held, ctx = _run(tmp_path, ASK, {"propose": reply, "propose_again": reply})
+    assert isinstance(held, NeedHelp) and held.stop_code == coverage.SET_UNCHANGED and why in held.tried, held
+    assert ctx.effects == []
+
+
+def test_a_request_about_one_set_leaves_the_others_with_its_own_words(tmp_path: Path) -> None:
     ask = "Please correct the special interrogatories to reflect who was actually driving."
-    got, ctx = _run(tmp_path, ask, "correct the special interrogatories to reflect who was actually driving", (SROG,))
+    quote = "correct the special interrogatories to reflect who was actually driving"
+    reply = _reply(quote, (SROG,), [_left(RFPS, quote="the special interrogatories"),
+                                    _left(RFA, quote="the special interrogatories")])  # fmt: skip
+    got, ctx = _run(tmp_path, ask, {"propose": reply})
     assert isinstance(got, Done), got
     assert {p["name"] for p in ctx.effects} == {SROG}
 
 
-def test_an_index_of_exhibits_beside_the_sets_is_never_a_set_the_request_names(tmp_path: Path) -> None:
-    """The index is laid out beside the sets, named like the production set: "all three sets" is the three."""
+def test_an_index_of_exhibits_beside_the_sets_is_never_a_set_to_decide(tmp_path: Path) -> None:
+    """The index is laid out beside the sets and named like the production set: it is never in scope."""
     index_name = "Index Exhibits Production, Set 1 - Vale - 2026-01-05.docx"
     docs = {n: units.read(d) for n, d in _sets(**{index_name: _index("A", "B")}).items()}
-    assert coverage.named_sets(ALL_THREE[0], docs) == sorted([SROG, RFPS, RFA])
-    got, _ctx = _run(tmp_path, *ALL_THREE, (SROG, RFPS, RFA), **{index_name: _index("A", "B")})
+    assert coverage.scope(docs) == sorted([SROG, RFPS, RFA])
+    got, _ctx = _run(tmp_path, ASK, {"propose": _reply(QUOTE, (SROG, RFPS, RFA))}, **{index_name: _index("A", "B")})
     assert isinstance(got, Done), got
 
 
-@pytest.mark.parametrize(
-    "ask,named",
-    [
-        ("Correct the RFA to match the SROG responses on who was driving.", [RFA]),
-        ("Fix each set so it says Lee Moss was driving.", sorted([SROG, RFPS, RFA])),
-        ("Change the answer to every request in the RFA to say Lee Moss was driving.", [RFA]),
-        ("Please correct the Special Interrogatories Set One to say Lee Moss was driving.", [SROG]),
-    ],
-)
-def test_the_sets_a_request_names_are_read_by_code_from_its_words(ask: str, named: list[str]) -> None:
-    """A set named as where something already is, is no set to change; "every request" is the items of one."""
-    docs = {n: units.read(d) for n, d in _sets().items()}
-    assert coverage.named_sets(ask, docs) == named
+def test_one_delivered_set_is_told_nothing_more() -> None:
+    docs = {SROG: units.read(_sets()[SROG])}
+    assert coverage.brief(docs) == "" and coverage.scope(docs) == [SROG]
