@@ -288,7 +288,10 @@ def run_job(
     end = run_runner(home, row, doorway, make_worker(), pack, cap_usd)
     if end == "finished":
         if isinstance(seat, handover_staged.StagedSeat):
-            return handover_staged.stage(seat, home, owed_id, str(row["matter_id"]), deliver, could_not)
+            # The run's own code_check step ran the shared check on these held bytes (flow.py), so not twice.
+            return handover_staged.stage(seat, home, owed_id, str(row["matter_id"]), deliver, could_not,
+                                         library_class=str(row.get("document_class") or ""), pack=pack,
+                                         checked_in_run=True)  # fmt: skip
         return deliver(seat, home, owed_id)
     # The runner's own cost question (core/spend.py on_limit) is never asked of the firm here: the cap ends it.
     code = "cost_limit" if end == "needs_firm:cost_limit" else end.removeprefix("help_")

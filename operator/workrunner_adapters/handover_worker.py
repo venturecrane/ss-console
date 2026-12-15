@@ -26,7 +26,17 @@ The worker's result, a JSON file the worker writes in its work folder::
     {"form": "new_document" | "revision" | "answer",
      "files": [{"path": "<absolute path>", "name": "<name as filed>"}            # a new document
                | {"path": "...", "revises": "<file id>", "base_sha256": "<the delivered file's sha256>"}],
-     "answer": [{"sentence": "...", "page": 3, "file_name": "<matter file name>"}]}
+     "answer": [{"sentence": "...", "page": 3, "file_name": "<matter file name>"}],
+     "follow_ups": ["<message id>", ...]}
+
+FOLLOW-UPS (12-15). A firm email on a request the workspace already holds (the same lane, matter and class)
+gets the lane's "underway" answer and opens no second row; its id, sender, time and words are appended to the
+held row's ``envelope.follow_ups`` on the seat (``workspace_broker/smd_owed.py`` ``record``), whichever thread
+it came in. The worker reads them with ``follow-ups`` (the CLI below, which writes them to the row's home,
+:data:`FOLLOW_UPS_FILE`) and names every one it took in under ``follow_ups``. :func:`stage_result` re-reads the
+row from the seat: a follow-up the result does not name refuses the staging, ``not_staged:follow_up``, and its
+words are written to :data:`FOLLOW_UPS_FILE` with the marker :data:`SEND_BACK` that bin/ops-monitor reads to
+send the worker back (held to the same row cap and stop time, so never unbounded).
 
 What the reply may say is ``workspace_broker/handover_reply.compose``'s, as for every hand-over; a result it
 cannot word is not staged. Ids and codes only on stdout.
@@ -54,6 +64,45 @@ STOP_FILE = "stop_by"
 #: (finisher/monitor-brief.md). Read by bin/ops-monitor, which stops it here and pages; its one home.
 MONITOR_CAP_USD = 15.0
 PACK_KINDS = Path(__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
+#: The row's follow-ups as the worker reads them, in the row's home (client words: the workspace only).
+FOLLOW_UPS_FILE = "follow-ups.md"
+#: Left beside :data:`FOLLOW_UPS_FILE` when a staging was refused for a follow-up: bin/ops-monitor sends the
+#: worker back once and removes it. Ids only.
+SEND_BACK = "follow-ups.send"
+FOLLOW_UP = "not_staged:follow_up"
+#: Left in the row's home when the shared check blocked its staging (handover_staged.CHECK_FILE holds the
+#: findings): bin/ops-monitor sends the worker back once to fix them and removes it.
+CHECK_SEND = "check.send"
+
+
+def follow_ups(row: dict[str, Any]) -> list[dict[str, Any]]:
+    """The follow-ups the seat holds on the row, oldest first (``envelope.follow_ups``); [] when none."""
+    held = (row.get("envelope") or {}).get("follow_ups")
+    return [f for f in held if isinstance(f, dict) and str(f.get("message_id") or "")] if isinstance(held, list) else []
+
+
+def missing_follow_ups(row: dict[str, Any], result: dict[str, Any]) -> list[dict[str, Any]]:
+    """The row's follow-ups the worker's result does not name in its ``follow_ups``."""
+    named = result.get("follow_ups")
+    taken = {str(x) for x in named} if isinstance(named, list) else set()
+    return [f for f in follow_ups(row) if str(f["message_id"]) not in taken]
+
+
+def write_follow_ups(home: Path, found: list[dict[str, Any]], *, send_back: bool = False) -> None:
+    """The follow-ups written to the row's home for its worker; with ``send_back``, the marker beside them."""
+    home.mkdir(parents=True, exist_ok=True)
+    parts = [
+        "# Follow-ups the firm sent on this request\n\nName each message id below in your result.json "
+        '"follow_ups" once you have taken it in.\n'
+    ]
+    for f in found:
+        parts.append(
+            f"\n## {f['message_id']}\n\n- From: {f.get('sender') or '(not recorded)'}\n"
+            f"- Recorded: {f.get('at') or '(not recorded)'}\n\n{f.get('text') or '(its words were not recorded: read it from the mailbox by its id)'}\n"
+        )
+    write_whole(home / FOLLOW_UPS_FILE, "".join(parts))
+    if send_back:
+        write_whole(home / SEND_BACK, "".join(f"{f['message_id']}\n" for f in found))
 
 
 def kind_of(row: dict[str, Any]) -> str:
@@ -107,6 +156,8 @@ def prepare(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     """The row's inputs laid out and its cap written for the monitor agent's worker; no model runs."""
     write_whole(home / CAP_FILE, f"{cap_usd(row):.2f}\n")
     write_whole(home / STOP_FILE, f"{stop_by(row, time.time())}\n")
+    if follow_ups(row):
+        write_follow_ups(home, follow_ups(row))
     inputs = home / "inputs"
     if row.get("matter_id"):
         laid = handover_job.lay_out(seat, row, inputs)
@@ -149,6 +200,11 @@ def stage_result(owed_id: str, *, home_root: Path, seat: SeatCall, result: dict[
     got = held("handover_row", {"owed_id": owed_id})
     if not got.get("ok"):
         return f"handover_row_{got.get('error') or 'unread'}"
+    missing = missing_follow_ups(got["row"], result)
+    if missing:
+        # A follow-up the firm sent that the result never took in: not staged, and its words go to the worker.
+        write_follow_ups(home, missing, send_back=True)
+        return FOLLOW_UP
     matter_id = str(got["row"].get("matter_id") or "")
     if result.get("files") and not matter_id:
         return "not_staged:no_matter"  # a row with no settled matter may be answered, never filed to
@@ -162,22 +218,43 @@ def stage_result(owed_id: str, *, home_root: Path, seat: SeatCall, result: dict[
         sent = seat_("handover_deliver", {"record": record})
         return "delivered" if sent.get("ok") else f"deliver_{sent.get('error') or 'refused'}"
 
-    return handover_staged.stage(held, home, owed_id, matter_id, deliver, handover_job.could_not)
+    got_ = handover_staged.stage(held, home, owed_id, matter_id, deliver, handover_job.could_not,
+                                 library_class=str(got["row"].get("document_class") or ""))  # fmt: skip
+    if got_ == handover_staged.NOT_STAGED_CHECK:
+        # The shared check blocked a document: its findings are in the row's home, and the worker is sent back.
+        write_whole(home / CHECK_SEND, "check\n")
+    return got_
+
+
+def read_follow_ups(owed_id: str, *, home_root: Path, seat: SeatCall) -> int:
+    """The row's follow-ups re-read from the seat and written to its home; prints their ids, never their words."""
+    got = seat("handover_row", {"owed_id": owed_id})
+    if not got.get("ok"):
+        print(f"FOLLOW_UPS {owed_id} handover_row_{got.get('error') or 'unread'}")
+        return 1
+    found = follow_ups(got["row"])
+    write_follow_ups(home_root / owed_id, found)
+    print(f"FOLLOW_UPS {owed_id} {len(found)} {' '.join(str(f['message_id']) for f in found)}".rstrip())
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     from workrunner_adapters.seat_calls import RealSeat
 
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.handover_worker")
-    ap.add_argument("action", choices=["stage"])
+    ap.add_argument("action", choices=["stage", "follow-ups"])
     ap.add_argument("owed_id")
-    ap.add_argument("--result", required=True, help="the worker's result.json")
+    ap.add_argument("--result", help="the worker's result.json (stage)")
     ap.add_argument("--seat-app", required=True)
     ap.add_argument("--repo", required=True)
     ap.add_argument("--home", required=True, help="the work runner's homes (~/workrunner)")
     a = ap.parse_args(argv)
     scratch = Path(a.home) / a.owed_id / "readback"
     seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=scratch)
+    if a.action == "follow-ups":
+        return read_follow_ups(a.owed_id, home_root=Path(a.home), seat=seat)
+    if not a.result:
+        ap.error("stage needs --result")
     result = json.loads(Path(a.result).read_text(encoding="utf-8"))
     end = stage_result(a.owed_id, home_root=Path(a.home), seat=seat, result=result)
     print(f"WORKRUNNER_END {a.owed_id} {end}")

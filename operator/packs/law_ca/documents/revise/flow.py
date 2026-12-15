@@ -352,6 +352,9 @@ def build(
     out_docs: list[dict[str, Any]] = []
     rows: list[dict[str, Any]] = []
     pools = format_pass.copied(ctx, kind_dir)
+    # A kind held to strict.py's rule whose firm examples could not be read: a revised set would be filed with
+    # its formatting unchecked (format_apply.revised with no reference passes it as it is). That blocks (12-15).
+    blind = pools is None and format_strict.held(kind_dir)
     fallback: list[dict[str, Any]] = []
     for name, data in documents.items():
         mine = [p for p in admitted if p.file == name and p.kind != "exhibit_add"]
@@ -365,6 +368,8 @@ def build(
         if isinstance(one, NeedHelp):
             return one
         doc, its_rows = one
+        if doc is not None and blind and not role and name.lower().endswith(".docx"):
+            return NeedHelp(format_check.CODE, tried=f"{name}: the firm's examples of its kind could not be read"[:300])
         if doc is not None:
             out_docs.append({**doc, "role": role} if role == "exhibit_index" else doc)
             rows += its_rows

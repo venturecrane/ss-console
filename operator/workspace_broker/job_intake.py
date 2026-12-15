@@ -110,12 +110,19 @@ def hand(broker: BrokerContext, action: str, request: dict[str, Any]) -> dict[st
         matter_number=number[:64],
         envelope=kept,
         underway=twin,
+        # Should a held request already have this lane, matter and class, this email is its follow-up: its
+        # words go onto the held row, so its worker takes them in before its result can be staged.
+        follow_up={
+            "message_id": ref,
+            "sender": str(envelope.get("requested_by") or ""),
+            "text": str(envelope.get("request_text") or ""),
+        },  # fmt: skip
     )
     if twin:
         # A follow-up on a request the workspace already holds (no seat job for the lane to collide with): the
-        # lane's own underway answer, and no second row (one filing, one reply). Its words are not added to the
-        # held row: the workspace reads the request's thread itself, and the row keeps no place for a second
-        # email's words.
+        # lane's own underway answer, and no second row (one filing, one reply). Its id, sender and words were
+        # appended to the held row's follow-ups in the same transaction (``smd_owed.record``), whichever thread
+        # it came in: the worker reads the thread only at its claim, and never another thread.
         logger.info("job_intake: %s for %s already held as %s", lane, ref[-16:], twin[0])
         return {"ok": True, "accepted": False, "code": "underway", "underway": True,
                 "reason": f"{lane} on this matter is already underway"}  # fmt: skip

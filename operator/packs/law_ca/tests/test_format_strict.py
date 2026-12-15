@@ -261,6 +261,20 @@ def test_a_revised_set_code_cannot_write_back_is_held_and_nothing_is_filed(tmp_p
     assert "propose" in ctx.calls and "check" not in ctx.calls  # held before any check is paid for
 
 
+def test_a_revised_set_whose_firm_example_cannot_be_read_is_held_never_filed_unchecked(tmp_path: Path) -> None:
+    """FALSIFIER: drop ``blind`` from revise/flow.py ``build`` and the set is filed with its formatting unchecked
+    (format_apply.revised with no reference passes it as it was)."""
+    tmp2 = tmp_path
+    quote = "Change SROG 2 to ask about the second car"
+    change = rf._change(quote, "item:2", "whole", "replace", "State every fact about the second car.", file="S.docx")
+    ctx = _ReviseCtx(tmp2, f"{quote}.", {"propose": {"changes": [change]}, "check": rf._all_met}, {"S.docx": DRAFT})
+    (tmp2 / "examples").mkdir()
+    (tmp2 / "examples" / "examples-1 SROG Set One.docx").write_bytes(b"not a word file")
+    checked = rf._through(ctx, rf.SPEC, "discovery_set")
+    assert isinstance(checked, job.NeedHelp) and checked.stop_code == format_check.CODE and ctx.effects == []
+    assert "could not be read" in str(checked.tried)
+
+
 def _list_numbers(data: bytes) -> int:
     return zipfile.ZipFile(io.BytesIO(data)).read("word/document.xml").count(b"numPr>") // 2
 

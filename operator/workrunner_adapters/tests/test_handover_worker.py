@@ -21,15 +21,19 @@ from workrunner_adapters.tests.test_handover_staged import RowSeat
 class RequestSeat(RowSeat):
     """The row as the seat answers a job request passed on at intake."""
 
-    def __init__(self, *, klass: str = "", lane: str = "", matter: str = "m-1", base: str = "") -> None:
+    def __init__(
+        self, *, klass: str = "", lane: str = "", matter: str = "m-1", base: str = "", follow_ups: list | None = None
+    ) -> None:
         super().__init__(base=base)
-        self.klass, self.lane, self.matter = klass, lane, matter
+        self.klass, self.lane, self.matter, self.follow_ups = klass, lane, matter, follow_ups
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         got = super().__call__(op, args)
         if op == "handover_row" and got.get("ok"):
             got["row"].update(kind="job_request", reason="request", refusal_code="", document_class=self.klass,
-                              envelope={"lane": self.lane}, delivered=[])  # fmt: skip
+                              envelope={"lane": self.lane, **({"follow_ups": self.follow_ups}
+                                                              if self.follow_ups is not None else {})},
+                              delivered=[])  # fmt: skip
         return got
 
 
@@ -76,10 +80,31 @@ def test_the_other_reasons_still_take_the_walled_run(tmp_path) -> None:
         _run(tmp_path, seat)
 
 
-def _result(tmp: Path, base: bytes) -> tuple[Path, str]:
+def _example(tmp: Path) -> None:
+    """The firm's example as the work runner lays it out in the row's home (handover_job.lay_out)."""
+    from packs.law_ca.tests import revise_support as docs
+
+    folder = tmp / "workrunner" / OWED / "inputs" / "examples"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "examples-1 Responses.docx").write_bytes(docs.responses())
+
+
+def _off_format() -> bytes:
+    """An invented Word file set single-spaced and centred, unlike the firm's double-spaced example."""
+    from packs.law_ca.tests import revise_support as docs
+
+    p_pr = '<w:pPr><w:spacing w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>'
+    return docs.docx("".join(docs.para(docs.run(f"Invented paragraph {i}."), p_pr=p_pr) for i in range(8)))
+
+
+def _result(tmp: Path, base: bytes, made: bytes | None = None, *, example: bool = True) -> tuple[Path, str]:
+    from packs.law_ca.tests import revise_support as docs
+
+    if example:
+        _example(tmp)
     doc = tmp / "work" / "Responses.docx"
     doc.parent.mkdir(parents=True, exist_ok=True)
-    doc.write_bytes(base + b" revised")
+    doc.write_bytes(docs.responses() if made is None else made)
     sha = hashlib.sha256(base).hexdigest()
     path = tmp / "work" / "result.json"
     path.write_text(
@@ -139,3 +164,90 @@ def test_a_request_rows_worker_stops_at_its_kinds_wall_or_the_rows_deadline(tmp_
     src = (handover_worker.PACK_KINDS / "medical_chronology" / "kind.toml").read_text()
     (walled / "kind.toml").write_text(src + "\n[limits]\nwall_s = 600\n")
     assert handover_worker.wall_s(row, tmp_path / "kinds") == 600  # a kind's own declared wall governs
+
+
+FOLLOW_UPS = [
+    {"message_id": "<CAfu1@mail.firm.example>", "sender": "atty@firm.example", "at": "2026-12-15T01:00:00.000Z",
+     "text": "Also add the invented section."},
+    {"message_id": "<CAfu2@mail.firm.example>", "sender": "para@firm.example", "at": "2026-12-15T02:00:00.000Z",
+     "text": "And the invented exhibit list."},
+]  # fmt: skip
+
+
+def test_a_result_that_names_every_follow_up_is_staged(tmp_path) -> None:
+    path, sha = _result(tmp_path, b"the delivered draft")
+    seat = RequestSeat(klass="memo", lane="drafting", base=sha, follow_ups=FOLLOW_UPS)
+    result = {**json.loads(path.read_text()), "follow_ups": [f["message_id"] for f in FOLLOW_UPS]}
+    home_root = tmp_path / "workrunner"
+    assert handover_worker.stage_result(OWED, home_root=home_root, seat=seat, result=result) == handover_staged.ENDING
+    assert not (home_root / OWED / handover_worker.SEND_BACK).exists()
+
+
+def test_a_result_missing_a_follow_up_is_refused_and_the_worker_gets_its_words(tmp_path) -> None:
+    """FALSIFIER: drop the follow-up check from stage_result and a document the firm asked to change is staged
+    (then filed) without what the firm added."""
+    path, sha = _result(tmp_path, b"the delivered draft")
+    seat = RequestSeat(klass="memo", lane="drafting", base=sha, follow_ups=FOLLOW_UPS)
+    result = {**json.loads(path.read_text()), "follow_ups": [FOLLOW_UPS[0]["message_id"]]}
+    home_root = tmp_path / "workrunner"
+    home = home_root / OWED
+    assert (
+        handover_worker.stage_result(OWED, home_root=home_root, seat=seat, result=result) == handover_worker.FOLLOW_UP
+    )
+    assert not (home / handover_staged.OUT / handover_staged.STAGED_JSON).exists()
+    assert not {"file", "file_version"} & set(seat.ops) and seat.staged == 0
+    written = (home / handover_worker.FOLLOW_UPS_FILE).read_text()
+    assert "And the invented exhibit list." in written and "para@firm.example" in written
+    assert "Also add the invented section." not in written  # only what the result left out
+    assert (home / handover_worker.SEND_BACK).read_text().split() == [FOLLOW_UPS[1]["message_id"]]
+    # A result with no follow_ups at all is refused the same way.
+    bare = json.loads(path.read_text())
+    assert handover_worker.stage_result(OWED, home_root=home_root, seat=seat, result=bare) == handover_worker.FOLLOW_UP
+    # The worker takes it in: the next stage goes through.
+    result["follow_ups"].append(FOLLOW_UPS[1]["message_id"])
+    assert handover_worker.stage_result(OWED, home_root=home_root, seat=seat, result=result) == handover_staged.ENDING
+
+
+def test_the_worker_rereads_the_rows_follow_ups_from_the_seat(tmp_path, capsys) -> None:
+    """``follow-ups``: re-read from the seat and written to the row's home; stdout carries ids, never words."""
+    home_root = tmp_path / "workrunner"
+    seat = RequestSeat(lane="drafting", follow_ups=FOLLOW_UPS)
+    assert handover_worker.read_follow_ups(OWED, home_root=home_root, seat=seat) == 0
+    out = capsys.readouterr().out
+    assert out.split() == ["FOLLOW_UPS", OWED, "2", *[f["message_id"] for f in FOLLOW_UPS]]
+    assert "invented" not in out
+    written = (home_root / OWED / handover_worker.FOLLOW_UPS_FILE).read_text()
+    assert all(f["text"] in written for f in FOLLOW_UPS)
+    assert not (home_root / OWED / handover_worker.SEND_BACK).exists()
+
+
+def test_a_document_failing_the_format_check_is_not_staged_and_the_worker_gets_the_codes(tmp_path) -> None:
+    """FALSIFIER: drop check_findings from handover_staged.stage and an off-format document is staged, then filed,
+    though the firm was told its format is checked before anything is filed."""
+    path, sha = _result(tmp_path, b"the delivered draft", _off_format())
+    seat = RequestSeat(klass="memo", lane="drafting", base=sha)
+    home = tmp_path / "workrunner" / OWED
+    got = handover_worker.stage_result(OWED, home_root=home.parent, seat=seat, result=json.loads(path.read_text()))
+    assert got == handover_staged.NOT_STAGED_CHECK
+    assert not (home / handover_staged.OUT / handover_staged.STAGED_JSON).exists() and seat.staged == 0
+    found = json.loads((home / handover_staged.CHECK_FILE).read_text())
+    assert {f["code"] for f in found} == {"format_differs"} and {f["file"] for f in found} == {"Responses.docx"}
+    assert (home / handover_worker.CHECK_SEND).exists()
+    # Fixed in the firm's format: staged, and the findings go.
+    from packs.law_ca.tests import revise_support as docs
+
+    (tmp_path / "work" / "Responses.docx").write_bytes(docs.responses())
+    got = handover_worker.stage_result(OWED, home_root=home.parent, seat=seat, result=json.loads(path.read_text()))
+    assert got == handover_staged.ENDING and not (home / handover_staged.CHECK_FILE).exists()
+
+
+def test_a_revision_whose_firm_example_cannot_be_read_is_not_staged(tmp_path) -> None:
+    """No example of the firm's laid out (the library read nothing): the Word file is checked against nothing,
+    so it blocks. FALSIFIER: drop the no-example finding in check_findings and it is staged unchecked."""
+    path, sha = _result(tmp_path, b"the delivered draft", example=False)
+    seat = RequestSeat(klass="memo", lane="drafting", base=sha)
+    home = tmp_path / "workrunner" / OWED
+    got = handover_worker.stage_result(OWED, home_root=home.parent, seat=seat, result=json.loads(path.read_text()))
+    assert got == handover_staged.NOT_STAGED_CHECK
+    found = json.loads((home / handover_staged.CHECK_FILE).read_text())
+    assert {"code": "check_unavailable", "file": "Responses.docx", "part": "format"} in found

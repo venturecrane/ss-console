@@ -242,6 +242,41 @@ def _open_request(conn: sqlite3.Connection, reason: str, kind: str, fields: dict
     return str(row["id"]) if row is not None else None
 
 
+#: The most of one follow-up's words a held row keeps (the workspace's own cut, ``handover_mail.TEXT_MAX``).
+FOLLOW_UP_TEXT_MAX = 20000
+
+
+def _add_follow_up(conn: sqlite3.Connection, owed_id: str, follow_up: dict[str, Any]) -> bool:
+    """The follow-up appended to the held row's ``envelope_json`` ``follow_ups``, in the caller's transaction.
+    A message id the row already has, or the row's own request, appends nothing. True when appended."""
+    ref = _text(follow_up.get("message_id"), 600)
+    if not ref:
+        return False
+    row = conn.execute("SELECT request_ref, envelope_json FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
+    if row is None or row["request_ref"] == ref:
+        return False
+    try:
+        env = json.loads(row["envelope_json"] or "{}")
+    except ValueError:
+        env = {}
+    env = env if isinstance(env, dict) else {}
+    held = env.get("follow_ups")
+    held = held if isinstance(held, list) else []
+    if any(isinstance(f, dict) and f.get("message_id") == ref for f in held):
+        return False
+    held.append(
+        {
+            "message_id": ref,
+            "sender": _text(follow_up.get("sender"), 320),
+            "at": handover.stamp(datetime.now(timezone.utc)),
+            "text": str(follow_up.get("text") or "")[:FOLLOW_UP_TEXT_MAX],
+        }
+    )
+    env["follow_ups"] = held
+    conn.execute("UPDATE smd_owed SET envelope_json = ? WHERE id = ?", (json.dumps(env, sort_keys=True), owed_id))
+    return True
+
+
 def record(
     db_path: str | None,
     append: Callable[[dict[str, Any]], Any] | None,
@@ -252,6 +287,7 @@ def record(
     page: bool = True,
     alert_detail: str | None = None,
     underway: list[str] | None = None,
+    follow_up: dict[str, Any] | None = None,
     **fields: Any,
 ) -> bool:
     """Write the owed row and its audit row. True only when both landed; never raises.
@@ -269,7 +305,13 @@ def record(
     appended to when the same lane's request is already open on the same matter and class (a firm follow-up in
     a held request's thread, with no seat job to collide with). Then nothing is written and False answered;
     the caller answers the lane's underway. Looked up in the write's own transaction, so two emails at once
-    cannot both open one. An empty matter number is never matched."""
+    cannot both open one. An empty matter number is never matched.
+
+    ``follow_up`` (with ``underway``): the follow-up email that found the held row, ``{"message_id", "sender",
+    "text"}``. It is appended to that row's ``envelope_json`` ``follow_ups`` in the same transaction, stamped
+    with the time it was recorded, so the row's worker is given it (``handover_row``) and the row's result is
+    not staged until it names it (``workrunner_adapters/handover_worker.py``). A repeated message id appends
+    nothing."""
     if not db_path or (page and append is None):
         logger.warning("smd_owed: no database or ledger, %s for %s not recorded", kind, request_ref[-16:])
         return False
@@ -289,6 +331,8 @@ def record(
                     return False
                 if underway is not None and (twin := _open_request(conn, reason, kind, fields)) is not None:
                     underway.append(twin)
+                    if follow_up is not None:
+                        _add_follow_up(conn, twin, follow_up)
                     return False
                 # One clock read: the row's opening and its hand-over deadline are the same instant.
                 opened = datetime.now(timezone.utc)

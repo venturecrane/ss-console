@@ -31,9 +31,10 @@ The workspace's slug is in /etc/smd-ops-workspace; the seat app is `$OPS_SEAT_AP
    open a second worker: coordinate so only one does the work, and note it in the row's outcome line.
 2. Open ONE worker on it, exactly as a person's hand-over opens one, in a new window of tmux session `main`:
 
-       tmux new-window -d -t main -n task "exec env TERM=xterm-256color OPS_START_CODE=worker /opt/ops/bin/ops-start <the monitor-*.md file>"
+       tmux new-window -d -t main -n w-<row> "exec env TERM=xterm-256color OPS_START_CODE=worker /opt/ops/bin/ops-start <the monitor-*.md file>"
 
-   (`tmux new-session -d -s main -n task ...` when there is no `main`.) Then confirm it runs:
+   (`tmux new-session -d -s main -n w-<row> ...` when there is no `main`.) The window is named `w-<row>`, its
+   row's id: bin/ops-monitor finds the worker there to send it back for a follow-up (step 4). Then confirm it runs:
    `ps -eo args | grep -c "[c]laude --name ops-<slug>-<row> "` is 1. The worker reads its own brief
    (finisher/hand-work-brief.md). Never set `OPS_HAND_WORK`.
 
@@ -46,7 +47,17 @@ The workspace's slug is in /etc/smd-ops-workspace; the seat app is `$OPS_SEAT_AP
 
          cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.handover_worker stage <row> --result ~/work/<slug>/handover-<row>/result.json --seat-app $OPS_SEAT_APP --repo ~/dev/ss-console --home ~/workrunner
 
-     Its last line is `WORKRUNNER_END <row> staged_for_check` when staged; anything else is a person's.
+     Its last line is `WORKRUNNER_END <row> staged_for_check` when staged. `WORKRUNNER_END <row>
+not_staged:follow_up` means the firm sent a follow-up on this request (in its thread or another) that the
+     worker's result does not name: nothing was staged, its words are in `~/workrunner/<row>/follow-ups.md`, and
+     bin/ops-monitor sends the same worker back to take it in, within the row's cap and stop time. Count the
+     `OUTCOME:` lines in the worker's outbox file now, and wait (step 3) for a NEW one; on a new `READY TO
+FILE`, stage again. If the worker is no longer running (`ps -eo args | grep -c "[c]laude --name
+ops-<slug>-<row> "` is 0), or code stopped it at its cap or stop time, a person finishes it (step 5).
+     `WORKRUNNER_END <row> not_staged:check` is the same, for the format check the firm was promised before
+     anything is filed: it blocked a document, its codes are in `~/workrunner/<row>/check-findings.json`, and
+     bin/ops-monitor sends the worker back to fix it; wait for its new outcome and stage again as above.
+     Anything else is a person's.
 
    - `READY TO FILE`, with the workspace's `handover.file` "supervised" (in
      `~/dev/ss-console/operator/ops-machine/workspaces.json`, the entry whose `seat_app` is this workspace's)

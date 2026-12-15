@@ -309,3 +309,42 @@ def test_a_worker_opened_on_a_monitor_task_is_named_for_its_row(tmp_path: Path) 
     (launch,) = (tmp_path / "claude.log").read_text().splitlines()
     assert f"--name ops-?-{ROW} " in launch
     assert [s["row"] for s in _sessions(home)] == [ROW]
+
+
+def test_a_worker_whose_staging_left_out_a_follow_up_is_sent_back_once(tmp_path: Path) -> None:
+    """handover_worker stage refused ``not_staged:follow_up`` and left the marker: the live worker, under its
+    cap and stop time, is typed one line in its own window and the marker goes; past its cap it is stopped
+    instead, never sent back. FALSIFIER: drop send_back from step 1 and the worker idles at READY TO FILE while
+    the follow-up waits, and the row is never staged."""
+    home, env = _monitor_env(tmp_path, up=True, cost="3.10")
+    _worker(home, "0f0f0f0f-1111-4222-8333-44445555666c")
+    rowhome = home / "workrunner" / ROW
+    rowhome.mkdir(parents=True)
+    (rowhome / "follow-ups.send").write_text("<CAfu2@mail.firm.example>\n")
+    _monitor(env)
+    typed = (tmp_path / "tmux.log").read_text()
+    assert f"send-keys -t main:w-{ROW} -l [from the monitor]" in typed and "1 follow-up(s)" in typed
+    assert str(rowhome / "follow-ups.md") in typed
+    assert not (rowhome / "follow-ups.send").exists()
+    (tmp_path / "tmux.log").unlink()
+    _monitor(env)  # once: nothing typed again
+    assert "send-keys" not in (tmp_path / "tmux.log").read_text() if (tmp_path / "tmux.log").exists() else True
+    # Past the row's cap with the marker back: stopped, not sent back.
+    (rowhome / "follow-ups.send").write_text("<CAfu3@mail.firm.example>\n")
+    _exe(tmp_path / "fake" / "cost", '#!/bin/sh\necho "COST 20.00 messages=9"\n')
+    _monitor(env)
+    assert (tmp_path / "stopped.log").exists()
+    assert "[from the monitor]" not in ((tmp_path / "tmux.log").read_text() if (tmp_path / "tmux.log").exists() else "")
+
+
+def test_a_worker_whose_staging_the_format_check_blocked_is_sent_back_once(tmp_path: Path) -> None:
+    """FALSIFIER: drop check.send from send_back and the blocked worker idles while the row waits."""
+    home, env = _monitor_env(tmp_path, up=True, cost="3.10")
+    _worker(home, "0f0f0f0f-1111-4222-8333-44445555666d")
+    rowhome = home / "workrunner" / ROW
+    rowhome.mkdir(parents=True)
+    (rowhome / "check.send").write_text("check\n")
+    _monitor(env)
+    typed = (tmp_path / "tmux.log").read_text()
+    assert f"send-keys -t main:w-{ROW} -l [from the monitor]" in typed and "check-findings.json" in typed
+    assert not (rowhome / "check.send").exists()
