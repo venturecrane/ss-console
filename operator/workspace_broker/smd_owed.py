@@ -129,6 +129,7 @@ _LANE = {
     KIND_RULE_UNRECORDED: "operator",
     KIND_NOT_FULFILLED: "operator",
     KIND_NO_REPLY: "operator",
+    handover.KIND_JOB_REQUEST: "operator",
     KIND_OPS: "operator",
     # A stopped job's hand-over row pages on its own lane (``handover.JOB_KINDS``).
     **{kind: lane for lane, kind in handover.JOB_KINDS.items()},

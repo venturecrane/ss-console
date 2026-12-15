@@ -36,6 +36,7 @@ from typing import Any
 from shared.jobs_client import JobsBrokerClient, JobsBrokerError
 
 from .demand import STRING, _origin, _schema
+from .demand import handed as demand_handed
 
 logger = logging.getLogger(__name__)
 
@@ -115,6 +116,9 @@ def records_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> 
         resp = JobsBrokerClient().records_submit(envelope)
     except JobsBrokerError as exc:
         return _refuse(f"the request could not be queued: {exc}")
+    passed = demand_handed(resp)
+    if passed is not None:
+        return passed
     if not resp.get("accepted"):
         # A duplicate is named by ``duplicate``; ``reason`` is always a sentence.
         duplicate = str(resp.get("duplicate") or "")
