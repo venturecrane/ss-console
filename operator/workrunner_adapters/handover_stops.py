@@ -13,10 +13,10 @@ ends held and is mailed to SMD as before, so a hand-over that cannot open still 
 
 THE RULE (:func:`decide`). The ending is read for its code in every form the workspace writes one (:func:`code_of`:
 ``help_<stop>``, ``<state>_<reason>``, ``<prefix>:<code>``, a bare code, each with or without the claim's
-``workrunner_`` prefix). It hands over unless it is one of the rule's two exceptions, which are not "the Operator
-does not know what to do" (``workspace_broker/handover.py`` ``NOT_HANDED_OVER``): someone told it to stop or
-discarded it, or the client declined the spend. Everything else goes, a cost cap, a firm question, a filing that
-may be on the matter and an unknown code included: the agents on the workspace check what was already filed or
+``workrunner_`` prefix). It hands over unless it is one of the rule's exceptions, which are not "the Operator
+does not know what to do" (``workspace_broker/handover.py`` ``NOT_HANDED_OVER``): someone told it to stop,
+discarded it or held it for review as configured, or the client declined the spend. Everything else goes, a
+cost cap, a firm question, a filing that may be on the matter and an unknown code included: the agents on the workspace check what was already filed or
 sent, ask the firm or escalate to SMD (the hand-over's brief, ``packs/general/handover/flow.py``), and run inside
 the firm's caps (``handover_job.py``). A hand-over is never handed over again.
 

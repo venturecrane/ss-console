@@ -149,12 +149,15 @@ def read_request(seat: SeatCall, row: dict[str, Any]) -> tuple[str, str]:
 def within_caps(cap_usd: float, limits: Any) -> float:
     """The hand-over's dollar cap inside the firm's own (the Captain, 12-14): the lowest of this run's own cap, the
     firm's per-job cap and what its month has left, as the seat states them on the row (``limits``:
-    ``per_job_cap_usd``, ``month_left_usd``). A figure the seat does not state leaves the cap as it is; one that
-    cannot be read counts as nothing left, so the hand-over never spends past a cap it could not read. Hitting the
-    cap inside the run ends it ``could_not:cost_limit``: the row goes back to SMD, paged, and the firm is never
-    asked about cost here."""
-    if not isinstance(limits, dict):
-        return cap_usd
+    ``per_job_cap_usd``, ``month_left_usd``, for the stopped job's lane; ``handover_return.limits``). The seat's
+    ``lifted`` setting, which lifts the lanes' caps for the firm's own jobs, leaves the hand-over's own cap. A
+    figure the seat does not state leaves the cap as it is; one that cannot be read counts as nothing left, so
+    the hand-over never spends past a cap it could not read. Hitting the cap inside the run ends it
+    ``could_not:cost_limit``: the row goes back to SMD, paged, and the firm is never asked about cost here."""
+    if not isinstance(limits, dict) or limits.get("lifted") is True:
+        return cap_usd  # the seat lifts every lane's caps for the firm's jobs: the hand-over's own cap alone
+    if limits.get("unreadable"):
+        return 0.0
     out = cap_usd
     for key in ("per_job_cap_usd", "month_left_usd"):
         if key not in limits or limits[key] is None:

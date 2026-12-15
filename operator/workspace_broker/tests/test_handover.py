@@ -423,8 +423,6 @@ def test_a_hand_over_rows_deadline_is_exact_however_far_the_clock_moves_between_
 @pytest.mark.parametrize(
     "reason",
     [
-        "held_for_smd: held for a person to read before it is filed",  # the review hold
-        "review_held: held for a person to read before it is filed",
         "a_code_never_seen_before: a sentence",
         "served_prior_draft: the served set is our own earlier draft",
         "filing_send_unknown: whether it reached the matter is unknown",  # the agents check what was filed
@@ -449,6 +447,8 @@ def test_a_seat_held_drafting_job_follows_the_same_one_rule(seat, proofs, reason
         "stopped_by_smd: by someone",  # a person's stop
         "stop_requested: a person asked for the job to stop",
         "held_for_smd_discarded: SMD discarded the draft",  # a person's discard
+        "held_for_smd: held for a person to read before it is filed",  # the review hold a person configured
+        "review_held: held for a person to read before it is filed",
         "cost_declined: the client chose not to go over the limit",  # a client's declined spend
     ],
 )
@@ -464,9 +464,11 @@ def test_the_rule_is_one_line_with_two_exceptions() -> None:
         "stop_requested",
         "stopped_by_smd",
         "held_for_smd_discarded",
+        "held_for_smd",
+        "review_held",
         "cost_declined",
     }
-    for code in ("held_for_smd", "review_held", "anything", "", "cost_limit", "per_job_cap", "filing_send_unknown"):
+    for code in ("anything", "", "cost_limit", "per_job_cap", "filing_send_unknown"):
         assert handover.hands_over(code), code
     for code in handover.NOT_HANDED_OVER:
         assert not handover.hands_over(code), code

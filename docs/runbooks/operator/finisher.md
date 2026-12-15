@@ -342,15 +342,17 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   (`workrunner_adapters/handover_stops.py` `code_of`), on the workspace and on the seat alike
   (`workspace_broker/handover.py` `hands_over`). Exactly two kinds of ending are not handed over, because
   they are not "doesn't know what to do": a person's explicit stop or discard (`stop_requested`,
-  `stopped_by_smd`, `held_for_smd_discarded`) and a client's declined spend (`cost_declined`). Everything
-  else goes, a cost cap, a firm question, a review hold (`held_for_smd`), a filing whose outcome is unknown
-  and a code never seen before included. The agents on the workspace decide: the hand-over's brief tells them
+  `stopped_by_smd`, `held_for_smd_discarded`), the review-before-delivery hold a person configured
+  (`held_for_smd`, `review_held`), and a client's declined spend (`cost_declined`). Everything else goes, a
+  cost cap, a firm question, a filing whose outcome is unknown and a code never seen before included. The agents on the workspace decide: the hand-over's brief tells them
   to check what was already filed or sent before redoing anything, never to send the firm a duplicate, and to
   end could-not (the workspace then asks the firm or escalates to SMD) when they cannot go on
-  (`packs/general/handover/flow.py`). The hand-over runs inside the firm's caps: the lowest of its own cap,
-  the firm's per-job cap and what its month has left, as the seat states them on the row
+  (`packs/general/handover/flow.py`). The hand-over runs inside the firm's caps: the seat's hand-over row
+  carries the stopped job's lane per-job cap and what that lane's month has left (`handover_return.limits`,
+  read from the lane's own record, `job_measures`), and the run's cap is the lowest of its own and those
   (`handover_job.within_caps`); a month already spent ends it before any work, and a cap hit inside it ends
-  `could_not:cost_limit`, paged. The run script asks the seat for every ending it would hold (`held`); the
+  `could_not:cost_limit`, paged. With the seat's limits lifted (customer.yaml `limits: proceed`) no lane cap
+  binds the firm's jobs, and the hand-over follows the same setting: its own cap alone. The run script asks the seat for every ending it would hold (`held`); the
   tick does the same, by `ops-workrunner-run --handover <job> <reason>`, for a claim ops-finisher-claim held
   itself (expired, stale, no progress) before it would mail it. Opened: the claim ends or is acknowledged
   `handed_over`, never mailed. Not opened (an exception, the switch off, the seat out of reach): mailed as
@@ -706,7 +708,7 @@ fly ssh console -a ops-<slug> -u ops -C "tail -20 /home/ops/logs/finisher-<job>-
 ```
 
 A held claim is final: it is never tried again. A held claim reaches this email only when it could not be
-handed over (someone's stop or discard, a client's declined spend, the switch off, or the row could not
+handed over (someone's stop, discard or configured review hold, a client's declined spend, the switch off, or the row could not
 open; the attempt's log says `hand-over not opened` and why); otherwise it went to the workspace's hand-over. Where the email says "Do not
 finish by hand", check the ledger and the matter first: a hand delivery would
 file beside the Operator's. Every other reason: finish the job by hand

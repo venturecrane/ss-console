@@ -53,7 +53,6 @@ def test_the_code_is_read_in_every_form_the_workspace_writes(ending, code) -> No
         "workrunner_revise_delivered_file_missing",  # the live miss: no kind named it
         "help_a_stop_never_seen_before",
         "a_code_never_seen_before",
-        "held_for_smd",  # the review hold: the agents there decide
         "cost_limit:per_job_cap",  # a cap: run inside the firm's caps, escalated by the agents if hit
         "cost_limit:monthly_budget",
         "filing_send_unknown",  # a filing that may be on the matter: the agents check first
@@ -81,6 +80,8 @@ def test_any_job_the_operator_did_not_finish_hands_over(ending) -> None:
         ("stopped_stop_requested", "stop_requested"),  # a person stopped it
         ("workrunner_stopped_stop_requested", "stop_requested"),
         ("held_for_smd_discarded", "held_for_smd_discarded"),  # SMD discarded it
+        ("held_for_smd", "held_for_smd"),  # the review hold a person configured
+        ("workrunner_help_review_held", "review_held"),
         ("could_not_cost_declined", "cost_declined"),  # the client declined the spend
         ("workrunner_could_not_cost_declined", "cost_declined"),
         ("stopped_by_smd", "stopped_by_smd"),

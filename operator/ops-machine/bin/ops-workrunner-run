@@ -133,8 +133,8 @@ handover_try() {
 
 # held <reason>: THE ONE RULE (the Captain, 12-14: "If the Operator doesn't know what to do, hand it to the workspace
 # and let the agents there do it"). Every ending that would hold the job asks the seat to hand the request to the
-# workspace's general kind first (workrunner_adapters/handover_stops.py): all but someone's stop or discard and a
-# client's declined spend. Opened: the claim ends done handed_over:<code>, never mailed. Not opened (an exception,
+# workspace's general kind first (workrunner_adapters/handover_stops.py): all but someone's stop, discard or
+# configured review hold and a client's declined spend. Opened: the claim ends done handed_over:<code>, never mailed. Not opened (an exception,
 # the switch off, the seat out of reach): it ends held with the reason, and the tick mails SMD as before.
 held() {
   local handed
