@@ -32,7 +32,7 @@ from .records_ledger import (
     resolve,
     validate_envelope,
 )
-from . import job_intake, seat_layout
+from . import seat_layout
 
 QUEUE_DIR_ENV = "SMD_RECORDS_QUEUE_DIR"
 DEFAULT_QUEUE_DIR = seat_layout.RECORDS_QUEUE_VOLUME
@@ -124,7 +124,6 @@ class RecordsLedger(ReplyOnce, RecentJobs, SpendMeter):
                     dup["job_id"],
                     "already_queued" if live else "already_done",
                 )
-            job_intake.at_create(conn)  # every check passed: a firm's request goes to the workspace here
             conn.execute(
                 "INSERT INTO records_jobs (job_id, request_ref, message_ref, matter_id, requester, state, cents, created_at, "
                 "updated_at, trigger, ack, envelope_digest) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",

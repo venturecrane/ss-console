@@ -44,11 +44,14 @@ from .broker_context import BrokerContext
 logger = logging.getLogger(__name__)
 
 #: The lanes whose submit a firm email makes, by their submit verb: each lane that writes a request card and
-#: is never a scheduled run's (operator/contracts/job-lanes.yaml, ``request_card`` and ``scheduled``).
+#: is never a scheduled run's (operator/contracts/job-lanes.yaml, ``request_card`` and ``scheduled``). Records is
+#: left on today's path: its envelope names only a matter number, and the workspace has no way to have the
+#: existing records job send the exact files a worker picked (a root records submit takes no file list).
+KEPT_ON_THE_SEAT = frozenset({"records"})
 LANES: dict[str, str] = {
     f"{lane}_job_submit": lane
     for lane in job_lanes.REQUEST_CARD_LANES
-    if job_lanes.LANE_JOB_KIND[lane] not in job_lanes.SCHEDULED_JOB_KINDS
+    if job_lanes.LANE_JOB_KIND[lane] not in job_lanes.SCHEDULED_JOB_KINDS and lane not in KEPT_ON_THE_SEAT
 }
 CODE = "handed_to_workspace"
 
