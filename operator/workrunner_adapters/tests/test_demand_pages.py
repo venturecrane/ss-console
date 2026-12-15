@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,7 @@ from packs.law_ca.demand import job, steps
 from packs.law_ca.tests import demand_support as ds
 from workrunner.api import Done
 from workrunner_adapters import chron_page_store as PS
+from workrunner_adapters import chron_records
 from workrunner_adapters import demand_pages
 
 MATTER_ID = "0a0b0c0d-0e0f-4101-8202-030405060708"
@@ -131,3 +133,39 @@ def test_only_a_scanned_document_of_the_layout_is_served_and_a_photo_is_itself(t
         "stored_pages", {"matter": "100001", "pages": [["doc-scan", 1]]}, folder, tmp_path, tools, None
     )
     assert got == {"pages": {}}, "no store here: every page is read, as before"
+
+
+def _fax(tmp: Path, name: str) -> Path:
+    """The made-up lay-out plus a faxed page saved as a TIFF (preflight marks a picture "all")."""
+    image = pytest.importorskip("PIL.Image", reason="the jobs venv's picture library")
+    folder = ds.lay_out(tmp)
+    image.new("L", (300, 400), 230).save(folder / "scan" / name)
+    laid = json.loads((folder / "laid_out.json").read_text())
+    laid["documents"].append({"id": "doc-fax", "name": f"Fax{Path(name).suffix}", "folder": "/Medical",
+                              "kind": "file", "pages": 1, "transcribe": "all", "source": f"scan/{name}"})  # fmt: skip
+    (folder / "laid_out.json").write_text(json.dumps(laid))
+    return folder
+
+
+@pytest.mark.skipif(shutil.which("pdftoppm") is None, reason="poppler-utils, as the workspace has it")
+def test_a_faxed_tiff_page_is_rendered_by_the_one_renderer_not_refused_for_its_type(tmp_path: Path) -> None:
+    """A TIFF is a picture preflight sends to be read but no model call takes as it is: before the fix the
+    renderer refused it (pdftoppm reads PDFs) and the page, so the file, so the job, failed."""
+    folder = _fax(tmp_path, "doc-fax.tif")
+    got = demand_pages.serve("page_image", {"matter": "100001", "file": "doc-fax", "page": 1}, folder,
+                             tmp_path / "cuts", chron_records.Poppler(), None)  # fmt: skip
+    shown = Path(got["path"])
+    assert shown.suffix == ".jpg" and shown.read_bytes()[:3] == b"\xff\xd8\xff", "a JPEG a direct call takes"
+
+
+@pytest.mark.skipif(shutil.which("pdftoppm") is None, reason="poppler-utils, as the workspace has it")
+def test_a_tiff_fax_is_read_by_the_page_reader_and_the_job_goes_on(tmp_path: Path) -> None:
+    """A variation: ``.tiff`` spelled long, through the transcribe step itself, the real renderer."""
+    _fax(tmp_path, "doc-fax.tiff")
+    store = PS.open_store(tmp_path / "store", lane="demand")
+    read = ds.read_by_session({"doc-scan#1": "Scanned letter words.", "doc-fax#1": "Faxed record words."})
+    ctx = StoreCtx(tmp_path, {"transcribe:0": read}, store, chron_records.Poppler())  # type: ignore[arg-type]
+    out = _transcribe(ctx)
+    assert isinstance(out, Done), out
+    assert out.result["failed_pages"] == []
+    assert ctx.blobs[out.result["files"]["doc-fax"]["sha256"]] == b"[p.1]\nFaxed record words."
