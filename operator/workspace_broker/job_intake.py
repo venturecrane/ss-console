@@ -29,17 +29,17 @@ import functools
 import logging
 from typing import Any, Callable
 
-from . import handover, smd_owed
+from . import handover, job_lanes, smd_owed
 from .broker_context import BrokerContext
 
 logger = logging.getLogger(__name__)
 
-#: The lanes whose submit a firm email makes, by their submit verb.
+#: The lanes whose submit a firm email makes, by their submit verb: each lane that writes a request card and
+#: is never a scheduled run's (operator/contracts/job-lanes.yaml, ``request_card`` and ``scheduled``).
 LANES: dict[str, str] = {
-    "drafting_job_submit": "drafting",
-    "demand_job_submit": "demand",
-    "records_job_submit": "records",
-    "medchron_job_submit": "medchron",
+    f"{lane}_job_submit": lane
+    for lane in job_lanes.REQUEST_CARD_LANES
+    if job_lanes.LANE_JOB_KIND[lane] not in job_lanes.SCHEDULED_JOB_KINDS
 }
 CODE = "handed_to_workspace"
 

@@ -480,7 +480,9 @@ def test_the_records_rows_and_their_gates():
         assert gates[name] == frozenset({verbs.ROOT}), name
     from workspace_broker import records_verbs
 
-    assert set(records_verbs.VERBS) == {v.name for v in verbs.VERBS if v.handler is records_verbs.records_dispatch}
+    assert set(records_verbs.VERBS) == {
+        v.name for v in verbs.VERBS if verbs._base(v.handler) is records_verbs.records_dispatch
+    }
 
 
 def test_the_parity_assert_fires_when_a_row_is_missing(monkeypatch):
