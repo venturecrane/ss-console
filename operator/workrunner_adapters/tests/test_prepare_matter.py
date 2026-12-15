@@ -676,3 +676,19 @@ def test_a_killed_prepare_is_counted_at_its_whole_ceiling(tmp_path: Path, monkey
     _go(home, FakeClient())
     assert sorted(p.name for p in (home / "worker-runs").iterdir()) == ["prepare-1.given"]
     assert PR.prepare_ceiling(home, 10.0) == 0.0 and PR.row_spent(home) == pytest.approx(5.0)
+
+
+def test_the_index_carries_the_firms_timezone_from_its_customer_yaml(tmp_path: Path) -> None:
+    class SeatOf(Seat):
+        repo, slug = tmp_path / "repo", "invented-firm"
+
+    authored = tmp_path / "repo" / "operator" / "customers" / "invented-firm" / "customer.yaml"
+    authored.parent.mkdir(parents=True)
+    authored.write_text("business_hours:\n  timezone: America/Denver\n")
+    home = _row(tmp_path, {"f1 Notes.pdf": fake_pdf(PAGE)})
+    _go(home, FakeClient(), SeatOf(RECORD, PRIVILEGE))
+    assert _index(home)["timezone"] == "America/Denver"
+    authored.write_text("business_hours:\n  timezone: Not/AZone\n")  # never a guessed zone
+    other = _row(tmp_path, {"f1 Notes.pdf": fake_pdf(PAGE)}, "row2")
+    _go(other, FakeClient(), SeatOf(RECORD, PRIVILEGE))
+    assert _index(other)["timezone"] is None

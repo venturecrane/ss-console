@@ -309,10 +309,34 @@ def write_texts(out: Path, entries: list[dict[str, Any]]) -> None:
             )
 
 
+def firm_timezone(customer_yaml: Path | None) -> str | None:
+    """The firm's clock, ``business_hours.timezone`` in its customer.yaml; None when not authored, unreadable or
+    not a zone (never a guessed one)."""
+    from zoneinfo import ZoneInfo
+
+    from jobs import seat_config  # pyright: ignore[reportMissingImports] - the jobs runner
+
+    try:
+        doc = seat_config.load(customer_yaml, encoding="utf-8", on_missing="none") if customer_yaml else None
+        hours = doc.get("business_hours") if isinstance(doc, dict) else None
+        name = hours.get("timezone") if isinstance(hours, dict) else None
+        return str(ZoneInfo(name.strip())) if isinstance(name, str) and name.strip() else None
+    except Exception:  # noqa: BLE001 - no readable zone: the index says null
+        return None
+
+
+def seat_customer_yaml(seat: Any) -> Path | None:
+    """The seat's authored config in the checkout it is reached from (the file its config is applied from)."""
+    repo, slug = getattr(seat, "repo", None), getattr(seat, "slug", None)
+    return Path(repo) / "operator" / "customers" / str(slug) / "customer.yaml" if repo is not None and slug else None
+
+
 def write_index(out: Path, matter: str, entries: list[dict[str, Any]], record: dict[str, Any]) -> None:
+    """index.json (with ``timezone``: the firm's clock, record ``_timezone``, for dating what was written) and
+    record.json."""
     files = [{k: v for k, v in e.items() if not k.startswith("_")} for e in entries]
     pages_read = {e["sha256"]: len(e["read"]) for e in entries if e["sha256"] and not e.get("duplicate_of")}
-    body = json.dumps({"matter": matter, "files": files, "pages_read": pages_read}, indent=1)
+    body = json.dumps({"matter": matter, "timezone": record.get("_timezone"), "files": files, "pages_read": pages_read}, indent=1)  # fmt: skip
     (out / INDEX).write_text(body, encoding="utf-8")
     shown = {k: v for k, v in record.items() if not k.startswith("_")}
     (out / RECORD).write_text(json.dumps(shown, indent=1), encoding="utf-8")
