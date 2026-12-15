@@ -85,8 +85,7 @@ from workrunner_adapters.seat_answers import ANSWER_READS, AnswerOps
 from workrunner_adapters.seat_chron import CHRON_READS, ChronOps
 from workrunner_adapters.seat_kept import KeptOps
 from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
-from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
-from workrunner_adapters.seat_errors import error_code as error_code
+from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable, error_code as error_code
 from workrunner_adapters.seat_errors import probe_env, reached_nothing, run_call, seat_command, workspace_mark
 from workrunner_adapters.seat_errors import logged_run, shown_name, why_not_read
 from workrunner_adapters.seat_errors import transient as transient
@@ -94,7 +93,7 @@ from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, NegotiationOps
 from workrunner_adapters.seat_notes import NOTE_READS, NoteOps
 from workrunner_adapters.seat_order import ORDER_READS, OrderOps
-from workrunner_adapters.seat_matter_record import MatterRecordOps
+from workrunner_adapters.seat_matter_record import MATTER_RECORD_READS, MatterRecordOps
 from workrunner_adapters.seat_litigation import LITIGATION_READS, LitigationOps
 from workrunner_adapters.seat_records import RECORDS_READS, RecordsOps
 from workrunner_adapters.voice_inputs import VoiceOps
@@ -112,9 +111,7 @@ SeatCall = Callable[[str, dict[str, Any]], dict[str, Any]]
 #: The ops that only read the seat, asked again READ_TRIES times READ_PAUSE_S apart when the connection fails (a
 #: first read failed once on the twin, 2026-12-06). A write (file, stop, deliver, ask) is asked once: it may have landed.
 READS = (
-    frozenset(
-        "envelope pull_files pull_matter library rules read_sha matter_attorney voice drafting_levers matter_record".split()
-    )
+    frozenset("envelope pull_files pull_matter library rules read_sha matter_attorney voice drafting_levers".split())
     | CHRON_READS
     | NEGOTIATION_READS
     | DEMAND_READS
@@ -124,6 +121,7 @@ READS = (
     | HANDOVER_READS
     | ANSWER_READS
     | ORDER_READS
+    | MATTER_RECORD_READS
 )
 READ_TRIES = 3
 READ_PAUSE_S = 10.0
