@@ -65,8 +65,28 @@ def serve(target: str, query: dict[str, Any], layout: Path, cuts: Path, tools: A
         if held["path"].suffix.lower() in chron_records.IMAGES:
             return {"path": str(held["path"])}
         key = [str(query.get("file")), page]
-        return chron_pages.made(lambda: chron_pages.rendered(held["path"], page, cuts, tools, key=key))
+        return chron_pages.made(
+            lambda: chron_pages.rendered(_renderable(held["path"], cuts), page, cuts, tools, key=key)
+        )
     raise KeyError(f"no read {target!r}")
+
+
+def _renderable(path: Path, cuts: Path) -> Path:
+    """The file the renderer reads for ``path``: a PDF itself; any other picture the lay-out marked for reading
+    (a faxed TIFF: preflight's IMAGE_EXTS is wider than the pictures a model call takes, chron_records
+    ``IMAGES``) as a one-page PDF of it, made once (chron_pages ``photo_pdf``), so it is rendered like any page
+    and never refused for its file type. A picture that cannot be read is the renderer's own refusal
+    (``page_unrenderable``): that page is left out and named, as any unreadable page."""
+    if path.suffix.lower() == ".pdf":
+        return path
+    dest = cuts / f"photo-{hashlib.sha256(path.read_bytes()).hexdigest()[:24]}.pdf"
+    if not dest.is_file():
+        cuts.mkdir(parents=True, exist_ok=True)
+        try:
+            chron_pages.photo_pdf(path, dest)
+        except chron_records.ToolFailed:
+            return path  # the renderer refuses it as an unrenderable page, named as every other
+    return dest
 
 
 def keep(result: dict[str, Any] | None, texts: dict[str, str], layout: Path, matter_id: str, store: Any) -> int:
