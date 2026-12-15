@@ -1,5 +1,7 @@
 # No-PM-System Mode
 
+> **Archived 2026-12-15.** The `no_pm` adapter and its synthetic matter store were deleted on 2026-06-12 (no runtime wiring), and the planned D1 store was never built; left here because `operator/templates/README.md` links to it. Current: nothing; this mode is not built.
+
 **Spec for issue [#853](https://github.com/venturecrane/ss-console/issues/853).** The "no practice-management system" capability binding set -- a `customer.yaml` template + capability-adapter configuration that runs the onboarding flow for customers without an external PM vendor (Filevine, Clio, CASEpeer, SmartAdvocate, etc.).
 
 ## Source

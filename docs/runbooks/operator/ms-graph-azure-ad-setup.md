@@ -206,5 +206,5 @@ Manual verification in the meantime: from the per-customer Machine, exchange a r
 
 - [oauth-lifecycle.md](../../specs/operator/oauth-lifecycle.md) — refresh policy, re-consent flow, failure modes
 - [ADR 0010](../../adr/0010-per-customer-oauth-token-storage.md) — token storage decision
-- [capability-contracts.md](../../specs/operator/capability-contracts.md) — Email / Calendar / DocumentStorage interfaces
+- [capability-contracts.md](../../archive/specs/capability-contracts.md) (archived): the Email / Calendar / DocumentStorage interfaces, since removed
 - [customer-yaml-schema.md](../../specs/operator/customer-yaml-schema.md) — `connectors.Email/Calendar/DocumentStorage` bindings to the `microsoft-graph` adapter
