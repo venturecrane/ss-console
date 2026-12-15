@@ -9,9 +9,13 @@ The lay-out runs first, in code, exactly as the job's lay-out on the firm's syst
 (jobs/demand/workspace_layout.py over ``<out>/layout``): the folder is the pull (``corpus_from_folder``), the
 matter record is --facts (the fields jobs/demand/facts.py reads from the case system), the firm's premise
 phrase lists, domains and attorneys are --firm, the roster is --roster or none. Then the runner, the law
-pack's kind and the agent program (worker_cli.py, the default subscription worker) run as on the firm's
+pack's kind and the agent program (worker_cli.py, the default agent) run as on the firm's
 workspace; the firm's system is a folder (rehearse_job.FolderDoorway) whose filing copies each document into
 ``<out>/filed/``. Nothing is sent anywhere.
+
+ITS AGENT RUN IS A MODEL RUN: on a client workspace the default agent runs on the firm's own metered key
+(the claude shim), and a command given may bill anything, so there the rehearsal is refused before its agent
+runs (paid_guard.py); it is $0 only on a Machine with no client key.
 
 Prints ONE JSON line of codes and counts, never a document's text: the ending, the lay-out's decision, each
 document filed with its role, the bills' counts, the gap audit's lines, the fields left blank, the check's
@@ -37,6 +41,7 @@ from workrunner.standins.kit import standin_ports
 from workrunner_adapters.accounts import MachineAccounts
 from workrunner_adapters.rehearse_job import FolderDoorway, _drive, _results, base_from_examples
 from workrunner_adapters.worker_cli import CliWorker
+from workrunner_adapters.paid_guard import refuse_on_client_key
 
 KIND = "demand_letter"
 LAYOUT = "demand_layout"
@@ -132,7 +137,10 @@ def run(args: argparse.Namespace, pack_kinds: Path, worker: Worker | None = None
     folders = _folders(args, out, data)
     ports.doorway = DemandDoorway(matter=str(args.matter), folders=folders, filed=out / "filed", state_dir=state)
     accounts = MachineAccounts.detect() if args.move_accounts and not args.worker_cmd else None
-    ports.worker = worker if worker is not None else CliWorker(args.worker_cmd, accounts=accounts)
+    if worker is None:  # the real agent: a model run, refused where it bills the firm's key
+        refuse_on_client_key("rehearse_job --kind demand_letter")
+        worker = CliWorker(args.worker_cmd, accounts=accounts)
+    ports.worker = worker
     st = store.Store(state / "state.db")
     registry = Registry([pack_kinds])
     if registry.get(KIND) is None:

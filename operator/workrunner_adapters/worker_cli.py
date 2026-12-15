@@ -78,6 +78,11 @@ from workspace_broker.model_call import KEY_ENV
 from workrunner.ports.worker import RESUME_NOTE, WorkerReply, WorkTask
 from workrunner_adapters.accounts import METERED, SUBSCRIPTION, UNKNOWN, Accounts, WallAccounts
 
+#: The paid route (the worker port the paid route builds its agent from):
+#: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
+#: (paid_guard.py, tests/test_paid_guard.py).
+PAID_ROUTE = True
+
 Builder = Callable[[WorkTask], list[str]]
 PROGRAM = ("claude", "-p")
 WALLED_AGENT = ("sudo", "-n", "/opt/ops/bin/workrunner-agent")
@@ -290,10 +295,12 @@ class CliWorker:
 
     @property
     def metered(self) -> bool:
-        """Whether its runs bill a metered key. The default agent runs on the Claude subscription it is logged
-        in to, with no API key in its environment (``unmetered_env``), so its runs are settled at 0 metered and
-        the ledger never records their notional dollars as spent (2026-12-10). A command given as written may
-        bill anything: counted metered."""
+        """Whether its runs bill a metered key. Off a client workspace the default agent runs on the Claude
+        subscription it is logged in to, with no API key in its environment (``unmetered_env``), so its runs
+        are settled at 0 metered and the ledger never records their notional dollars as spent (2026-12-10). On
+        a client workspace the claude shim puts every run code starts on the firm's own key whatever this
+        environment holds, so every replay and rehearsal tool refuses to build one there (paid_guard.py). A
+        command given as written may bill anything: counted metered."""
         return self.command is not None
 
     def argv(self, task: WorkTask, account: str | None = None) -> Sequence[str]:

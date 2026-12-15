@@ -40,6 +40,12 @@ from workrunner_adapters import direct_model, job_measures, sitting
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
 
+#: The paid route (the live lane sittings a firm's request reaches through seat_job ``run_job`` and
+#: sitting_lanes ``run_lane``: negotiation, demand, records):
+#: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
+#: (paid_guard.py, tests/test_paid_guard.py).
+PAID_ROUTE = True
+
 #: The ending of a runner job that finished this sitting: the lane's ``deliver`` runs next.
 FINISHED = "finished"
 #: A lane's own driver: one sitting of one job, its ending (bin/ops-workrunner-run reads it).

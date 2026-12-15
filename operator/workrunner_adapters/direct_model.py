@@ -51,6 +51,11 @@ from workrunner.core import kept as kept_files
 from workrunner.core.spend import parse_call_idem_key
 from workrunner.ports.model import ModelReply, window_elapsed
 
+#: The paid route (the direct model port the paid route calls through):
+#: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
+#: (paid_guard.py, tests/test_paid_guard.py).
+PAID_ROUTE = True
+
 #: How long a batch may take before its unanswered items are called directly: most batches end within the hour.
 BATCH_WINDOW_S = 3600.0
 #: How often a batch in flight is looked at.

@@ -9,6 +9,10 @@ firm's system is a folder: ``listing`` is --index (rows ``{id, name, folder, typ
 under --src, defaulting to ``<folder>/<name>``) or, without it, every file under --src by its path. Nothing is
 sent: the staged record is written to ``<out>/staged.json``.
 
+ITS AGENT RUN IS A MODEL RUN: on a client workspace the default agent runs on the firm's own metered key
+(the claude shim), and a command given may bill anything, so there the rehearsal is refused before its agent
+runs (paid_guard.py); it is $0 only on a Machine with no client key.
+
 Prints ONE JSON line of codes and counts, never a file's text: the ending, each item's outcome, the file ids it
 settled on, how its reads agreed, the attached file ids, usage and wall time.
 """
@@ -32,6 +36,7 @@ from workrunner.ports.errors import NotSupported
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner_adapters.worker_cli import CliWorker
+from workrunner_adapters.paid_guard import refuse_on_client_key
 
 KIND = "matter_documents"
 STAGE = "stage_record"
@@ -168,6 +173,7 @@ def run(args: argparse.Namespace, pack_kinds: Path) -> dict[str, Any]:
     rows = listing(Path(args.src), Path(args.index) if args.index else None)
     ports = standin_ports(state / "standins.db", clock=SystemClock())
     ports.doorway = RecordsDoorway(matter=args.matter, rows=rows, out=out)
+    refuse_on_client_key("rehearse_job --kind matter_documents")  # the agent's run would bill the firm's key
     ports.worker = CliWorker(args.worker_cmd)
     st = store.Store(state / "state.db")
     registry = Registry([pack_kinds])

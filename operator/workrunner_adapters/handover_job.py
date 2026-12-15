@@ -55,6 +55,11 @@ from workrunner_adapters.seat_home import write_whole
 from workrunner_adapters.seat_job import _drive, ending
 from workrunner_adapters.seat_revise import lay_out_delivered
 
+#: The paid route (the real hand-over a firm's request starts):
+#: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
+#: (paid_guard.py, tests/test_paid_guard.py).
+PAID_ROUTE = True
+
 GENERAL_KINDS = Path(__file__).resolve().parents[1] / "packs" / "general" / "kinds"
 KIND = "as_asked"
 #: The seat's could-not codes a sitting may end a row with (workspace_broker/handover.py COULD_NOT, less

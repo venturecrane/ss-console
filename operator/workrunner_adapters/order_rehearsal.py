@@ -13,6 +13,10 @@ is); ``matter_parties`` is --parties, the matter's party records as
 ``{"parties": [{"name", "side": "client"|"other", "roles": [...]}]}``.
 Nothing is sent, filed or asked: the kind declares no effect.
 
+ITS AGENT RUN IS A MODEL RUN: on a client workspace the default agent runs on the firm's own metered key
+(the claude shim), and a command given may bill anything, so there the rehearsal is refused before its agent
+runs (paid_guard.py); it is $0 only on a Machine with no client key.
+
 THE ANSWER KEY (--key) is the hand-finished sets for the request, written down before the run:
 ``{"parties": ["<party as the sets name it>", ...], "sets": [{"path": "<a finished set, .docx or .txt>",
 "type": "<set type>", "party": "<one of parties>"}, ...]}``. A relative path is read beside the key. The run is
@@ -44,6 +48,7 @@ from workrunner.standins.kit import standin_ports
 from workrunner_adapters import doc_pages, order_pages
 from workrunner_adapters.records_rehearsal import listing
 from workrunner_adapters.worker_cli import CliWorker
+from workrunner_adapters.paid_guard import refuse_on_client_key
 
 KIND = "work_order"
 #: A set type whose sets, masked, are at least this alike across defendants is one document with the
@@ -244,6 +249,7 @@ def run(args: argparse.Namespace, pack_kinds: Path) -> dict[str, Any]:
     records = json.loads(Path(args.parties).read_text(encoding="utf-8")) if args.parties else {"parties": []}
     ports = standin_ports(state / "standins.db", clock=SystemClock())
     ports.doorway = OrderDoorway(matter=args.matter, rows=rows, records=records, out=out, store=_store(args))
+    refuse_on_client_key("rehearse_job --kind work_order")  # the agent's run would bill the firm's key
     ports.worker = CliWorker(args.worker_cmd)
     st = store.Store(state / "state.db")
     registry = Registry([pack_kinds])

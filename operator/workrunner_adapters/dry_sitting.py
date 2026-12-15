@@ -60,8 +60,9 @@ model call and batch round is answered from the job's own saved answers (``--ans
 ``~/workrunner/<job>`` when it exists), else with a reply that says nothing, which the step's own checks accept or
 reject on their own; every path to a real model raises for the length of the sitting. What it served and stubbed
 is ``stub`` in ``dry-sitting.json``. ``subscription`` runs the agent as a rehearsal does (worker_cli
-``CliWorker``); ``walled`` is the real sitting's walled agent. Both are refused on a workspace whose walled
-wrapper answers metered (accounts ``probe_wall``): there every agent run is on the firm's key (#4548).
+``CliWorker``); ``walled`` is the real sitting's walled agent. Both are refused wherever a model run would
+bill a client's key (paid_guard.py: the tool secrets file, the workspace marker or the walled wrapper says so),
+as on every client workspace, where every agent run is on the firm's key (#4548).
 """
 
 from __future__ import annotations
@@ -682,10 +683,9 @@ def main(argv: list[str]) -> int:
     out = Path(a.out)
     refuse_fallback_off_stub(a)
     if a.worker != "stub":
-        from workrunner_adapters.stub_worker import wall_answers_metered
+        from workrunner_adapters.paid_guard import refuse_on_client_key
 
-        if wall_answers_metered():
-            raise SystemExit(f"--worker {a.worker} refused: this workspace's agent runs on the firm's metered key")
+        refuse_on_client_key(f"the dry sitting's --worker {a.worker}")
     seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=out / "readback")
     line = run_with_worker(a, seat)
     print(json.dumps(line, sort_keys=True))

@@ -30,6 +30,10 @@ Prints ONE JSON line of codes and counts, never document text: the ending,
 each document made (set type and number, request count, highlighted count),
 the check's findings by code, whether a revision ran, usage, wall time, and
 what laying out the matter skipped.
+
+ITS AGENT RUN IS A MODEL RUN: on a client workspace the default agent runs on the firm's own metered key
+(the claude shim), and a command given may bill anything, so there the rehearsal is refused before its agent
+runs (paid_guard.py); it is $0 only on a Machine with no client key.
 """
 
 from __future__ import annotations
@@ -56,6 +60,7 @@ from workrunner_adapters import doc_pages, form_sets
 from workrunner_adapters.accounts import MachineAccounts
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.worker_cli import CliWorker
+from workrunner_adapters.paid_guard import refuse_on_client_key
 
 PACK_KINDS = Path(__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
 KIND = "discovery_responses"
@@ -314,6 +319,7 @@ def run_job(args: argparse.Namespace) -> dict[str, Any]:
     # Only when asked (--move-accounts): a rehearsal must not drift onto the account a client's
     # hand-finishing runs on because another ran out.
     accounts = MachineAccounts.detect() if args.move_accounts and not args.worker_cmd else None
+    refuse_on_client_key("rehearse_job")  # the agent's run would bill the firm's key on a client workspace
     ports.worker = CliWorker(args.worker_cmd, accounts=accounts)
     st = store.Store(state / "state.db")
     registry = Registry([PACK_KINDS])

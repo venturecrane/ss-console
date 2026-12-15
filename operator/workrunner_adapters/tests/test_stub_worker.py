@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-from workrunner_adapters import direct_model, dry_sitting, seat_job, stub_worker, worker_cli, wrapper_api
+from workrunner_adapters import direct_model, dry_sitting, seat_job, worker_cli, wrapper_api
 from workrunner_adapters.stub_worker import Answers, PaidPathRefused, StubModel, StubWorker, stub_paths
 from workrunner_adapters.tests.test_rehearse_job import FAKE
 from workrunner_adapters.tests.test_seat_job import JOB, FakeSeat
@@ -124,8 +124,9 @@ def test_a_metered_workspace_refuses_a_real_agent_for_a_dry_sitting(
     wrapper = tmp_path / "wrapper"
     wrapper.write_text("#!/bin/sh\necho 'usage: workrunner-agent <in> <out> <budget_usd> <timeout_s>'\nexit 2\n")
     wrapper.chmod(0o755)
-    assert stub_worker.wall_answers_metered((str(wrapper),)) is True
-    monkeypatch.setattr(stub_worker, "wall_answers_metered", lambda *a: True)
+    monkeypatch.setenv("HOME", str(tmp_path))  # no tool secrets file: the wrapper's answer alone refuses
+    monkeypatch.setenv("SMD_OPS_WORKSPACE_MARKER", str(tmp_path / "no-marker"))
+    monkeypatch.setattr(worker_cli, "WALLED_AGENT", (str(wrapper),))
     for worker in ("subscription", "walled"):
         argv = [JOB, "--dry", "--seat-app", "hermes-x", "--repo", "/nowhere", "--out", str(tmp_path / worker)]
         with pytest.raises(SystemExit, match="refused"):
