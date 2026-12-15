@@ -1,5 +1,7 @@
 # Couples seat setup runbook
 
+**Status:** current, checked against the code 2026-12-15.
+
 How SMD sets up a seat for the couples role of the Operator (ADR 0090, ADR 0091, ADR 0100).
 SMD-paid proof of concept: there is no checkout and no price.
 

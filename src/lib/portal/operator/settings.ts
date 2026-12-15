@@ -30,7 +30,7 @@
  * is unauthenticated or unreachable. `unconfigured` is the
  * customer.yaml shape: the capability is named in `connectors:`
  * but no health check has run yet. See
- * `docs/specs/operator/capability-contracts.md`.
+ * `docs/archive/specs/capability-contracts.md` (archived).
  */
 export type ConnectorHealth = 'ok' | 'warn' | 'fail' | 'unconfigured'
 

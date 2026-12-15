@@ -1,5 +1,7 @@
 # Cost Attribution Rollup
 
+> **Archived 2026-12-15.** Merged into the cost telemetry spec; the Python rollup here reads a per-customer D1 that was never built, and the live rollup is `src/lib/admin/cost-query.ts`. Left here because `operator/migrations/0006_cost_attribution_rollup.sql` names it. Current: [cost-telemetry-events.md](cost-telemetry-events.md).
+
 **Spec for issue [#884](https://github.com/venturecrane/ss-console/issues/884).** Per-customer monthly rollup over the `cost_telemetry` table that the [cost-telemetry-events.md](cost-telemetry-events.md) emitters write. The §17.1 COGS/MRR margin gate reads its totals from the function defined here.
 
 ## Source

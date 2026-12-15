@@ -8,6 +8,8 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 # Vertical Spec: Mortgage
 
+**Status:** brief, not built. The public pack page is published from this, and the pack is built with its first client ([vertical packs](../../handbook/vertical-packs.md), the Captain's decision of 2026-10-21). Read it for what the industry needs, never for what the product does today.
+
 The brief that drives the mortgage pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the loan processor and loan-officer assistant), not with software; the loan origination system is a **connection target, not a competitor**.
 
 > **The thesis, in the industry's own words.** Mortgage-technology analysts describe 2026's direction as "AI orchestration layered on top of existing LOS platforms, not a replacement," and note that the Encompass SDK and APIs let third-party software push data, attach documents, and read loan state, "exactly what an orchestration layer needs." That orchestration seat is the loan processor. The funded AI here is largely in document processing and underwriting-prep (the work); the borrower-coordination and condition-chasing seat is the opening. The safety line, as in title, is wire fraud at closing.

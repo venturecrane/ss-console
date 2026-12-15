@@ -139,13 +139,13 @@ switch): provisioning/lifecycle and cost. Each domain maps to real surfaces:
 | Provisioning & lifecycle | stand up / pin / resize / pause / decommission                                                                   | **No — SMD only**                                           | [decommission-customer.md](../../specs/operator/decommission-customer.md)                                                                          |
 | Cost & economics         | COGS, COGS/MRR, anomalies                                                                                        | **No — SMD only**                                           | [cost-attribution-rollup.md](../../specs/operator/cost-attribution-rollup.md)                                                                      |
 | Configuration authoring  | personas, skills on/off, scope, business hours                                                                   | Yes                                                         | [customer-yaml-schema.md](../../specs/operator/customer-yaml-schema.md)                                                                            |
-| Trust & governance       | entitlement ceilings _within authored floors_                                                                    | Yes                                                         | [trust-ceiling-logging.md](../../specs/operator/trust-ceiling-logging.md)                                                                          |
+| Trust & governance       | entitlement ceilings _within authored floors_                                                                    | Yes                                                         | [audit-emit-points.md](../../specs/operator/audit-emit-points.md)                                                                                  |
 | Connectors & credentials | connect / reconnect / custody (see §5)                                                                           | Yes                                                         | [oauth-lifecycle.md](../../specs/operator/oauth-lifecycle.md)                                                                                      |
 | Runtime operations       | whatever controls the authored entitlements expose (e.g. a draft-review queue _if_ a skill is authored to draft) | Yes                                                         | [dashboard-roles.md](../../specs/operator/dashboard-roles.md)                                                                                      |
-| Memory & agent-skills    | review / dismiss / enable observations + agent-authored skills                                                   | Yes                                                         | [memory-ingestion.md](../../specs/operator/memory-ingestion.md)                                                                                    |
+| Memory & agent-skills    | review / dismiss / enable observations + agent-authored skills                                                   | Yes                                                         | [memory-ingestion.md](../../archive/specs/memory-ingestion.md)                                                                                     |
 | People & access          | users, roles, PTO, voice profiles                                                                                | Yes                                                         | [dashboard-roles.md](../../specs/operator/dashboard-roles.md)                                                                                      |
 | Compliance & audit       | evidence packets, retention posture (read), holds                                                                | Yes (read always on)                                        | [compliance-evidence-packet.md](../../specs/operator/compliance-evidence-packet.md), [audit-retention.md](../../specs/operator/audit-retention.md) |
-| Observability & health   | heartbeat, connector health, sticky-stop state                                                                   | Read for all; limited actions (ack, pause) gated by Layer 2 | [sticky-stop.md](../../specs/operator/sticky-stop.md), [connector-smoke-tests.md](../../specs/operator/connector-smoke-tests.md)                   |
+| Observability & health   | heartbeat, connector health, sticky-stop state                                                                   | Read for all; limited actions (ack, pause) gated by Layer 2 | [sticky-stop.md](../../specs/operator/sticky-stop.md), [connector-smoke-tests.md](../../archive/specs/connector-smoke-tests.md)                    |
 
 ### 4.3 How the posture manifests
 
@@ -254,19 +254,19 @@ Two honest boundaries:
 - **Runtime state lives in the per-customer Hermes D1**, not the console DB. The 11 tables
   ([d1-schema.md](../../specs/operator/d1-schema.md)) both portals display:
 
-  | Table                   | Holds                                                 | Portal use                                                                                                     |
-  | ----------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-  | `audit_log`             | append-only action record                             | audit surfaces (both); immutable ([audit-log-immutability.md](../../specs/operator/audit-log-immutability.md)) |
-  | `draft_queue`           | pending review items _(when authored)_                | client review surface, admin observe                                                                           |
-  | `skill_state`           | per-skill ceiling, activation, `operator_may_approve` | skills surfaces                                                                                                |
-  | `memory_rules`          | sourced hard rules (soft-delete)                      | memory surfaces                                                                                                |
-  | `person_mappings`       | names/roles/emails                                    | matter + memory context                                                                                        |
-  | `voice_samples`         | R2 keys, cohort, blind-test status                    | voice/calibration                                                                                              |
-  | `recipient_cohorts`     | voice audience taxonomy                               | voice                                                                                                          |
-  | `escalation_events`     | red-flag/failure/invariant triggers                   | health/notifications                                                                                           |
-  | `cost_telemetry`        | daily cost rollup per driver                          | **admin only**                                                                                                 |
-  | `captain_time_events`   | event-sourced SMD time                                | **admin only**                                                                                                 |
-  | `invariant_boot_checks` | boot-time safety results                              | admin health                                                                                                   |
+  | Table                   | Holds                                                 | Portal use                                                                                                                          |
+  | ----------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+  | `audit_log`             | append-only action record                             | audit surfaces (both); immutable ([security-trust.md](../../handbook/security-trust.md#what-the-audit-record-can-and-cannot-prove)) |
+  | `draft_queue`           | pending review items _(when authored)_                | client review surface, admin observe                                                                                                |
+  | `skill_state`           | per-skill ceiling, activation, `operator_may_approve` | skills surfaces                                                                                                                     |
+  | `memory_rules`          | sourced hard rules (soft-delete)                      | memory surfaces                                                                                                                     |
+  | `person_mappings`       | names/roles/emails                                    | matter + memory context                                                                                                             |
+  | `voice_samples`         | R2 keys, cohort, blind-test status                    | voice/calibration                                                                                                                   |
+  | `recipient_cohorts`     | voice audience taxonomy                               | voice                                                                                                                               |
+  | `escalation_events`     | red-flag/failure/invariant triggers                   | health/notifications                                                                                                                |
+  | `cost_telemetry`        | daily cost rollup per driver                          | **admin only**                                                                                                                      |
+  | `captain_time_events`   | event-sourced SMD time                                | **admin only**                                                                                                                      |
+  | `invariant_boot_checks` | boot-time safety results                              | admin health                                                                                                                        |
 
 - **The runtime read path is a component we design, not a dependency we wait on.** Runtime state lives in each
   Machine's isolated D1; the console cannot query it directly across the isolation boundary
@@ -291,7 +291,7 @@ it doesn't, these govern:
 1. **Audit everything.** Every config or operational action (ceiling change, skill toggle, role grant, draft action,
    pause, connector change) writes an `audit_log` row with `actor` + `actor_role` + metadata
    ([audit-emit-points.md](../../specs/operator/audit-emit-points.md)). The log is append-only and immutable
-   ([audit-log-immutability.md](../../specs/operator/audit-log-immutability.md)).
+   ([security-trust.md](../../handbook/security-trust.md#what-the-audit-record-can-and-cannot-prove)).
 2. **RBAC is binding.** [dashboard-roles.md](../../specs/operator/dashboard-roles.md) §Permission matrix governs Layer 2.
    Server-side enforcement; never client-side-only hiding.
 3. **No fabricated content.** When authored data is missing, render an honest empty state — never placeholder copy
@@ -311,7 +311,7 @@ it doesn't, these govern:
 **Legacy portal/UX artifacts — do not adopt (clean slate, §1):**
 
 - The "**Pattern A / autonomous sends BANNED / no `send` method**" framing in
-  [capability-contracts.md](../../specs/operator/capability-contracts.md), [audit-emit-points.md](../../specs/operator/audit-emit-points.md),
+  [capability-contracts.md](../../archive/specs/capability-contracts.md), [audit-emit-points.md](../../specs/operator/audit-emit-points.md),
   and the specs [index.md](../../specs/operator/index.md) is a **dead default** superseded by
   [ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md). We do not design to it. The portals treat draft-review
   as **one authored mode among many** (a surface that exists only when a skill is authored to draft) and fully support

@@ -1,5 +1,7 @@
 # No-PM-System Mode
 
+> **Archived 2026-12-15.** The `no_pm` adapter and its synthetic matter store were deleted on 2026-06-12 (no runtime wiring), and the planned D1 store was never built; left here because `operator/templates/README.md` links to it. Current: nothing; this mode is not built.
+
 **Spec for issue [#853](https://github.com/venturecrane/ss-console/issues/853).** The "no practice-management system" capability binding set -- a `customer.yaml` template + capability-adapter configuration that runs the onboarding flow for customers without an external PM vendor (Filevine, Clio, CASEpeer, SmartAdvocate, etc.).
 
 ## Source
@@ -179,7 +181,7 @@ The template at [`operator/templates/customer-no-pm-system.yaml`](../../../opera
 
 - [`customer-yaml-schema.md`](customer-yaml-schema.md) -- the schema this template instantiates
 - [`r2-vectorize-naming.md`](r2-vectorize-naming.md) -- the per-customer R2 path convention the synthetic store reuses
-- [`memory-ingestion.md`](memory-ingestion.md) -- the memory pipeline whose substrate the no_pm store rides on
+- [`memory-ingestion.md`](../../archive/specs/memory-ingestion.md) -- the memory pipeline whose substrate the no_pm store rides on
 - [ADR 0005](../../adr/0005-external-send-identity.md) -- external send identity (the `create_note` attribution rule)
 - [ADR 0006](../../adr/0006-capability-adapter-pattern.md) -- capability-adapter pattern (why this adapter swap works without skill rewrites)
 - [ADR 0007](../../adr/0007-per-customer-machine-isolation.md) -- per-customer Machine isolation (the deployment boundary the synthetic store inherits)

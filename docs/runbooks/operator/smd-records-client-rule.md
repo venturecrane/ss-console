@@ -1,5 +1,7 @@
 # A firm rule the client asked for in writing: SMD records it
 
+**Status:** current, checked against the code 2026-12-15.
+
 When an attorney writes a standing rule in an email to the Operator ("This
 should be a firm rule") and the Operator did not record it (it refused on reach,
 or the rule was handed to SMD as `rule_needs_person` in the owed list), SMD

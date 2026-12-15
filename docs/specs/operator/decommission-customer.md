@@ -1,14 +1,16 @@
 # Decommission Customer Script
 
+**Status:** current, checked against the code 2026-12-15.
+
 **Spec for issue [#820](https://github.com/venturecrane/ss-console/issues/820).** Full per-customer off-boarding sequence. Composes the Machine-data preservation pull with substrate-deletion steps (R2, AgentMail, Fly), the compliance evidence packet archive, and the `customers/{slug}/` tombstone. Implements PRD §14.3 and the contractual obligation in §13.
 
 ## Source
 
 - Platform PRD §13 (Compliance & Privacy Posture), §14.3 (Phase 1 ops deliverable)
 - [R2 + Vectorize Naming](./r2-vectorize-naming.md) — per-customer namespace convention (#801)
-- [OAuth Lifecycle](./oauth-lifecycle.md) — per-customer OAuth token lifecycle (build: adapters)
+- [Connector sign-ins](./oauth-lifecycle.md): where a seat's connector tokens rest
 - [Compliance Evidence Packet](./compliance-evidence-packet.md) — packet structure (#802)
-- [D1 Schema](./d1-schema.md) §1 — accepted `action_type` values
+- [Seat audit log](./d1-schema.md): the `audit_log` table; the action types are `ACCEPTED_ACTION_TYPES` in `operator/adapter/audit_log.py`
 
 ## Files
 
@@ -54,8 +56,6 @@ cd operator && uv run --quiet --with pyyaml --with cryptography python3 \
 
 ### The steps
 
-The pipeline also runs a trailing `09_observability_cleanup` step (ADR 0023 Wave 1) not enumerated here; see `bin/lib/decommission.py`.
-
 There is no step 4. It deleted the Vectorize indexes `hermes-{slug}-vault` and `hermes-{slug}-corrections`, but no code ever creates a Vectorize index for a seat (the `vectorize_index` name in `customer.yaml` is read by no runtime), and neither the vaulted `CLOUDFLARE_API_TOKEN` nor a wrangler login can reach the Vectorize API (Cloudflare auth error 10000), so the step made every `--live` run refuse and every dry-run survey report `UNREADABLE`. It was removed on 2026-11-10. The later steps keep their numbers because step names are written into the audit trail and cited across the specs.
 
 | #   | Step name                  | Action                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Idempotency mechanism                                                                                                                                               |
@@ -67,25 +67,21 @@ There is no step 4. It deleted the Vectorize indexes `hermes-{slug}-vault` and `
 | 6   | `06_fly_machine`           | `FlyAppDestroyer`: `fly apps list --json`, then `fly apps destroy hermes-{slug} --yes` (the app, its Machine, volume and secrets). Wired from `FLY_API_TOKEN` only; a logged-in `fly` CLI does not arm it.                                                                                                                                                                                                                                                                                                                                          | Absent app returns `skipped: true`; unwired credential leaves the stub and `--live` refuses.                                                                        |
 | 7   | `07_compliance_archive`    | `EvidencePacketArchiver` (`bin/lib/decommission_archiver.py`): runs the evidence builder over the step-02 `machine-snapshot-{date}.sqlite` (opened read-only) for the whole ledger, with the console's newest `audit_head_history` head as the truncation pin, and writes the signed `compliance-packet-{date}.tar.gz` under `archive_root/{slug}/`. The manifest carries the path, file count, bytes, manifest hash and signature check read back from disk. No snapshot, a pin the ledger lacks, or a packet that does not verify fails the step. | A packet already archived today is re-read and reported `skipped: true, reason: packet_already_archived`; unwired, the stub reports `skipped` and `--live` refuses. |
 | 8   | `08_tombstone`             | Rename `operator/customers/{slug}/` to `{slug}.decommissioned.{iso-date}` and drop a `DECOMMISSIONED.md` marker.                                                                                                                                                                                                                                                                                                                                                                                                                                    | Returns `skipped: true, reason: already_tombstoned` when the dated tombstone is present.                                                                            |
+| 9   | `09_observability_cleanup` | `HealthchecksAndFleetStatusCleanup`: deletes the seat's healthchecks.io checks and its console D1 projection rows, `customer_configs` last (see Real backends and Inventory below).                                                                                                                                                                                                                                                                                                                                                                 | Absent checks and rows are reported `skipped`; unwired, `--live` refuses.                                                                                           |
 
-### Step 1 drain-window contract (#805)
+### Step 1 drain: a marker only
 
-`01_drain` is more than a marker write — it is the 60-second in-flight grace gate that makes atomic decommission (BR-013) achievable. Without it, D1 deletion races in-flight Anthropic responses returning mid-stream.
-
-- **Pause, then poll.** After the agent is paused, poll `audit_log` every 5s for in-flight `DRAFT_%` activity in the trailing 60s window. Proceed as soon as the count hits zero, or when 60s elapse — whichever comes first.
-- **Hard-kill at the boundary.** When the window elapses with calls still in flight, do not wait further: `fly machine stop hermes-{slug} --signal SIGKILL` terminates the runtime. Any in-flight Anthropic stream is dropped and no D1 write completes. The lost draft was mid-generation and never sent, so the cost is one truncated draft, not a customer-facing failure. Emit `DECOMMISSION_HARD_KILL` with `metadata = {in_flight_count: N, drain_duration_seconds: <window>}`.
-- **Configurable per customer.** Default 60s. Override via `customer.yaml.decommission.drain_window_seconds`, bounded 30–300s (the script enforces the bounds). Heavy-draft workflows may request a longer window; fastest off-boarding may request shorter.
+`01_drain` does not pause the seat or wait for in-flight work. `DefaultDrainCoordinator` in `bin/lib/decommission.py` records a 60-second window and zero calls in flight, and nothing in the wrapper or the CLI pauses the Machine, polls the audit log or stops it (2026-12-15). The #805 design (pause, poll `audit_log` for 60 seconds, hard-kill with `DECOMMISSION_HARD_KILL`, a `customer.yaml` `decommission.drain_window_seconds` override) was never built. Pause the seat first (`operator/bin/pause-customer.sh`) and confirm nothing is running before a live run; step 6 destroys the Machine with whatever is in flight.
 
 ### Audit-log emission
 
 Every step writes audit rows via `adapter.audit_log.AuditLogWriter`:
 
-- Before the step runs: `DECOMMISSION_INITIATED` with `metadata.step = <step_name>`.
-- After success: `DECOMMISSION_DRAIN_COMPLETE` with `metadata.step` plus the step's detail manifest.
-- On failure: `DECOMMISSION_INITIATED` with `metadata.detail.failed = true` and the exception class + message.
+- Step 1: `DECOMMISSION_INITIATED`, then `DECOMMISSION_DRAIN_COMPLETE` with the drain detail.
+- Every later step: `DECOMMISSION_STEP_BEGIN` before it runs and `DECOMMISSION_STEP_COMPLETE` with its detail manifest after (step 2 writes one more `DECOMMISSION_STEP_COMPLETE` naming the audit-log carve-out). On failure, `DECOMMISSION_STEP_FAILED` with the exception class and message. `metadata.step` names the step.
 - Final marker: `DECOMMISSION_FINAL` with `metadata.detail.steps = [...]`.
 
-All three `action_type` values are in `ACCEPTED_ACTION_TYPES` in `adapter/audit_log.py` (Decommission lifecycle section). The local audit log is written by default to `<archive-root>/{slug}/decommission-audit.sqlite` (override with `--audit-db`), so the trail survives after the per-customer D1 is deleted by step 2. It must not live under `customers/{slug}/`: step 8 renames that directory while the SQLite handle is open, SQLite can then no longer create its journal beside the moved file, and the step-8 completion row fails with `attempt to write a readonly database` (AuditWriteError, exit 4) after the rename has already happened. That was the default until the `smd-staging` run of 2026-11-11 hit it; `operator/bin/tests/test_decommission.py::test_cli_default_audit_db_survives_the_tombstone_rename` runs the default paths through the tombstone and reads the completion row back.
+All of these are in `ACCEPTED_ACTION_TYPES` in `adapter/audit_log.py` (Decommission lifecycle section). The local audit log is written by default to `<archive-root>/{slug}/decommission-audit.sqlite` (override with `--audit-db`), so the trail survives after step 6 destroys the Machine and its volume. It must not live under `customers/{slug}/`: step 8 renames that directory while the SQLite handle is open, SQLite can then no longer create its journal beside the moved file, and the step-8 completion row fails with `attempt to write a readonly database` (AuditWriteError, exit 4) after the rename has already happened. That was the default until the `smd-staging` run of 2026-11-11 hit it; `operator/bin/tests/test_decommission.py::test_cli_default_audit_db_survives_the_tombstone_rename` runs the default paths through the tombstone and reads the completion row back.
 
 **Keep the archive somewhere durable.** `--archive-root` defaults to `operator/.decommission-archive/` inside the checkout the CLI runs from. It holds the preserved audit ledger, the memory snapshot, the obligations export, the signed evidence packet and the decommission audit trail, and it is gitignored (with `operator/customers/*/.decommission-audit.sqlite`): this repository is public and the archive must never be committed. On a worktree it is deleted with the worktree, so after a run copy `operator/.decommission-archive/<slug>/` somewhere durable, or pass `--archive-root` pointing there in the first place. The `smd-staging` archive was copied to `~/smd-decommission-archive/smd-staging`.
 
@@ -131,15 +127,7 @@ Both modes emit one line per step. The status column distinguishes them:
 
 This keeps dry-run vs live diffs cheap — Captain can compare side-by-side before authorizing the live run.
 
-### `smd-cli` integration
-
-When the Captain CLI lands at `bin/smd-cli` (or `operator/bin/smd-cli`), register a `decommission` subcommand that delegates to this script:
-
-```
-smd-cli decommission <slug>     # equivalent to: bin/decommission-customer.sh <slug> --live
-```
-
-The CLI passes the operator's identity through `--actor`; the script defaults to `$DECOMMISSION_ACTOR` or `captain` so manual invocations still produce attributable audit rows.
+The CLI records the operator's identity from `--actor`, defaulting to `$DECOMMISSION_ACTOR` or `captain`, so manual runs produce attributable audit rows.
 
 ### Idempotency contract
 
@@ -162,7 +150,7 @@ Live mode halts on the first step that raises. The failed step's audit row is wr
 | Test                                                     | Asserts                                                                                                                                                                                      |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `test_dry_run_returns_planned_steps_and_does_nothing`    | Every step returns `PLANNED`; no audit rows written; live dir untouched.                                                                                                                     |
-| `test_live_runs_full_sequence_and_writes_audit_trail`    | Full sequence executes; customer dir tombstoned; compliance manifest written; audit log contains `DECOMMISSION_INITIATED` + `DECOMMISSION_DRAIN_COMPLETE` + `DECOMMISSION_FINAL`.            |
+| `test_live_runs_full_sequence_and_writes_audit_trail`    | Full sequence executes; customer dir tombstoned; with the archiver stub no packet is written; audit log has begin and complete rows per step plus `DECOMMISSION_FINAL`.                      |
 | `test_idempotent_repeated_runs`                          | `plan` x2 + `run` + `run` all succeed; second `run` reports `SKIPPED` for tombstone and R2.                                                                                                  |
 | `test_failure_halts_with_step_failed`                    | A runner that raises mid-sequence halts with `DecommissionStepFailed`; audit log records the failure; resume path completes.                                                                 |
 | `test_tombstone_skips_when_no_customer_dir`              | Tombstoning a non-existent slug returns `skipped: true, reason: no_customer_dir`.                                                                                                            |
@@ -184,4 +172,4 @@ cd operator && uv run --quiet --with pytest --with pyyaml python3 -m pytest bin/
 
 - ~~Wire `AgentMailProvisioner`~~ and ~~wire `FlyMachineManager`~~: done 2026-09-10 (`decommission_backends.py`), along with R2 and observability (and a Vectorize deleter, removed 2026-11-10 with step 4).
 - ~~Replace `InMemoryComplianceArchiver`~~: done 2026-09-25 (`EvidencePacketArchiver`). The packet stays on the Captain's disk under `--archive-root`; copying it to a cold-storage bucket is not built.
-- Land `bin/smd-cli` `decommission` subcommand and remove the standalone-invocation note in this spec.
+- Build the drain (see Step 1 above), or keep pausing by hand.

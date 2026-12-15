@@ -1,6 +1,6 @@
 # Enable-gate checklist: the per-routine promotion instrument
 
-**Status:** active runbook. **Owner:** Operator platform.
+**Status:** current, checked against the code 2026-12-15. **Owner:** Operator platform.
 **Sources:** the 2026-07-02 security re-audit (issue [#1634](https://github.com/venturecrane/ss-console/issues/1634)) and the 2026-06-15 audit for the platform preconditions; issue [#2391](https://github.com/venturecrane/ss-console/issues/2391) (hardening epic [#2392](https://github.com/venturecrane/ss-console/issues/2392), Track 6) for the ladder and the demotion rule.
 
 ## What this file is
@@ -22,7 +22,7 @@ The rungs map onto the exposure vocabulary the seat actually enforces (`refused`
 
 | Rung                         | Live posture                                                                      | Evidence slot (the artifact that must exist)                                                                                                                                | Who records it                               |
 | ---------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| **1. Rehearsed**             | Not on the client seat. Runs against a staging or probe seat only.                | **Shadow-firm run id** for a green run of this routine's scenario, on the candidate overlay ref.                                                                            | Shadow-firm runner (#2389)                   |
+| **1. Rehearsed**             | Not on the client seat. Runs against a staging or probe seat only.                | **Shadow-firm run id** for a green run of this routine's scenario, on the candidate overlay ref.                                                                            | Shadow-firm runner (`operator/rehearsal/`)   |
 | **2. Drafting under review** | `draft_for_review` on the client seat for every action class the routine touches. | **Dated review-period observations**: one line per drafted output actually reviewed, with the date, the reviewer, and whether it was sent as drafted, edited, or discarded. | The reviewing human, in the promotion record |
 | **3. Acting on its own**     | `autonomous` (or `confirm`) for the named action class.                           | **Captain sign-off**: a dated line naming the routine, the action class, the rung-2 observation window it rests on, and the Captain as the person accepting the exposure.   | Captain                                      |
 
@@ -34,12 +34,12 @@ Rules that hold across all three rungs:
 - **Rung 3 also requires the seat-wide preconditions** for the posture being opened (Gate A for autonomous external send, Gate B for `code_execution`, Gate C before a second paying customer shares control-plane paths).
 - **A ceiling in the routine grid is a permission to climb, never a schedule.** Where `ceiling_tier` is `auto-handle` and the day-one value is `draft_for_review`, the client authorized the climb; the evidence still has to exist first. This is stated in the grid's own header (`operator/customers/ashton-price/routine-grid.yaml`, CEILING vs LIVE).
 - **Rung 2 has seat preconditions: the seat must already carry every incident fix the routine class has accrued, proven for THIS firm's data shapes.** A routine pause is not a steady state; routines that are off pending client approval will turn on, and they must turn on into a seat that predates none of their known failure classes. Two named preconditions as of 2026-08-24, both from the degraded-digest incident (`docs/runbooks/operator/incidents/2026-08-24-degraded-digest-and-inert-handoff.md`):
-  1. **The seat runs overlay `f16d4920` or later** (pre-run handoff binds live, matter numbers projected in code, empty-register refusal without the removal hatch, degraded-run withhold-and-page). A routine drafting on an older seat can still produce the incident artifact.
+  1. **The seat carries the 2026-08-24 fixes** (pre-run handoff binds live, matter numbers projected in code, empty-register refusal without the removal hatch, degraded-run withhold-and-page). They shipped in the old overlay repo at `f16d4920`; every image built since the fold (ADR 0095) carries them.
   2. **The identifier and fence machinery is proven against the firm's own matter-number format.** Bare-digit numbers (Ashton & Price's `201537`, `4853`; ss#2458) are handled by MEMBERSHIP, never by shape: the pre-run handoff's seeding seam accepts a bare `\d{3,10}` `matterNumber` from the gate's own connector pull, the provenance register scans the body only for numbers seeded via `add_record`, and the matter gate's citation pass searches only the membership's number aliases. No extraction pattern was widened — a bare digit run that was never read still matches nothing. The probe for this slot therefore expects THREE observations on the firm's own data shapes: (a) a seeded bare number mispaired with another matter's date is flagged (and the correctly paired line passes), (b) unseeded bare digit runs (zips, page counts, invoice numbers) produce zero hits — the collision guard, and (c) the stated residual: a FABRICATED bare-digit number that was never read stays invisible to the identifier gate — the gate's claim shrinks to what it measures, and promotion rests on (a)+(b) plus the drafting-review rung, never on a claim of fabrication coverage for bare digits. Evidence slot: a `crane_verify` id per firm.
 
 ### Where the run ids come from
 
-Rung 1's evidence is a **shadow-firm run id**. The shadow firm is the standing adversarial rehearsal being built under [#2389](https://github.com/venturecrane/ss-console/issues/2389): a scenario registry under `operator/rehearsal/scenarios/`, a runner that drives scenarios through the probe mailboxes against a staging seat, and a run report scored mechanically from audit rows and gate events. Until that runner emits ids, Rung 1 has no valid evidence slot and **no routine advances past Rung 1 on this instrument**. That is the intended reading, not a gap: the ladder is deliberately unable to certify a rung whose instrument does not exist yet.
+Rung 1's evidence is a **shadow-firm run id**. The shadow firm is the standing adversarial rehearsal: scenarios under `operator/rehearsal/scenarios/`, driven by `operator/rehearsal/run.py` through the probe mailboxes against a seat that is not a client's, and scored from audit rows and gate events. A green run prints its run id; how to run it is [shadow-firm.md](shadow-firm.md). A run id ending in `-notgreen`, or a run with skipped scenarios, fills no slot.
 
 Two adjacent tools are not substitutes for a run id, and should not be recorded in the slot:
 
@@ -54,7 +54,7 @@ One table per seat, kept next to that seat's `routine-grid.yaml`. A routine appe
 | ----------------- | ------------ | ---- | -------- | ----- |
 | _(none recorded)_ |              |      |          |       |
 
-The table is empty today, and that is the accurate state: zero routines have a recorded shadow-firm run id, because the runner does not exist yet (#2389). It is not empty because nobody filled it in.
+No seat keeps this table today. Which job lanes are proven on a seat is recorded separately, in `operator/customers/<slug>/lane-proofs.yaml`.
 
 ---
 
@@ -127,7 +127,7 @@ The Operator is fail-closed by default (ADR 0056): an unconfigured capability is
 #### C1. SEC-22: wire `verify_at_boot`
 
 - **Risk.** A provisioning bug could bind a Machine to another tenant's storage, and nothing at runtime catches it.
-- **Status update.** ADR 0009 records this as **wired on 2026-07-13** (`docs/adr/0009-cross-machine-query-prohibition.md:84`): `operator/templates/entrypoint.sh` runs the `invariant_7` `__main__` shim as the last root gate before the `setpriv` drop, exiting `3` on any non-zero result, and a missing or unimportable module is itself a fail-closed refusal rather than a silent skip. The earlier text on this line, which said the check was hardcoded to slug `"smoke"` and validated nothing real, described the state as of 2026-07-03 and is superseded by that entry. **The wiring has not been re-probed by this file's author**; treat the ADR entry as the claim of record and re-probe the running Machine before citing it as live (Law 10).
+- **Status.** Wired in the code: `operator/templates/entrypoint.sh` runs the `invariant_7` `verify_at_boot` shim as the last root gate before the `setpriv` drop, and a missing or unimportable module is a fail-closed refusal (ADR 0009). Re-probe a running Machine before citing it as live (Law 10).
 - **Green.** The boot check runs against the real slug on the deployed Machine, observed, with the fatal path exercised.
 - **Where.** `operator/safety_substrate/invariants/invariant_7.py`, `operator/templates/entrypoint.sh`.
 

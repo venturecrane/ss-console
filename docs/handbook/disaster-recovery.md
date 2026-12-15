@@ -60,7 +60,7 @@ at once.
 
 ## Existing runbooks
 
-The written runbooks live in `docs/runbooks/` in two subtrees: `operator/` (33 files plus
+The written runbooks live in `docs/runbooks/` in two subtrees: `operator/` (30 files plus
 an `incidents/` folder of incident notes) and `hosted-agent/` (2 files). They are written for
 the agent doing the work; you need to know they exist and which one applies. Each runbook's
 first heading states its job; grouped by when an agent would reach for it:
@@ -90,9 +90,9 @@ first heading states its job; grouped by when an agent would reach for it:
 |                           | `operator/drafting-served-sets.md`                                                                                                      | Naming the discovery sets the other side served, so the Operator drafts the responses it can                        |
 | Something is wrong        | `operator/sticky-stop-clear.md`                                                                                                         | Seeing, investigating and resuming a stopped seat                                                                   |
 |                           | `operator/msgraph-dead-letter.md`                                                                                                       | Microsoft Graph dead letters: what pages, how to replay                                                             |
-|                           | `operator/hold-ledger-remediation.md`                                                                                                   | Releasing held work that never resumed                                                                              |
+|                           | `operator/hold-ledger-remediation.md`                                                                                                   | Archived: the one-time 2026-08 release of held work, kept as history                                                |
 |                           | `operator/agentmail-vendor-ask-deliverability.md`                                                                                       | Email deliverability controls the AgentMail vendor holds                                                            |
-| Upgrades and rehearsal    | `operator/hermes-v0.18-upgrade-plan.md`, `hermes-v0.20-upgrade-plan.md`, `hermes-v0.21-upgrade-plan.md`, `hermes-v0.22-upgrade-plan.md`, `hermes-v1.0-upgrade-plan.md` | The staged Hermes runtime upgrades, including the defaults diff and rollback rehearsal to repeat at every bump      |
+| Upgrades and rehearsal    | `operator/hermes-upgrade.md`; past ones: `hermes-v0.20-upgrade-plan.md` (archived in place; overlay code cites it) and `archive/runbooks/hermes-v*-upgrade-plan.md`    | The staged Hermes runtime upgrades, including the defaults diff and rollback rehearsal to repeat at every bump      |
 |                           | `operator/shadow-firm.md`                                                                                                               | The standing adversarial rehearsal against a fake firm                                                              |
 |                           | `operator/cost-telemetry-enable.md`                                                                                                     | Turning on the cost telemetry pipeline                                                                              |
 
