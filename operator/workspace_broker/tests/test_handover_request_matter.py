@@ -147,3 +147,25 @@ def test_without_the_mailbox_to_compare_threads_each_email_opens_its_own(db, mon
     _ask(db, "<req-J1@firm.example>")
     _ask(db, "<req-J2@firm.example>")
     assert len(_rows(db)) == 2
+
+
+def test_the_matter_id_the_lanes_check_took_is_kept_when_the_turn_gave_only_a_number(db) -> None:
+    """FALSIFIER: keep only the turn's envelope and a request whose lane resolved the matter reaches the workspace
+    as having no matter id: nothing pulled, nothing prepared."""
+    envelope = {"request_ref": "<req-K1@firm.example>", "matter_id": "2026-0099", "request_text": "Invented."}
+
+    def lane(_b, _act, _req, _pid, _uid):
+        job_intake.at_create(None, {"matter_id": MATTER})
+        return {"ok": True}
+
+    broker = type("B", (), {"audit_db_path": db, "gateway_pid": GATEWAY})()
+    job_intake.straight_to_workspace(lane)(broker, "medchron_job_submit", {"envelope": envelope}, GATEWAY, 1000)
+    (row,) = _rows(db)
+    assert json.loads(row["envelope_json"])["matter"] == {"id": MATTER, "number": "2026-0099"}
+    assert handover_return.read_row(db, row["id"])["matter_id"] == MATTER
+
+
+def test_a_matter_id_of_no_known_shape_is_never_kept(db) -> None:
+    _ask(db, "<req-L1@firm.example>", found={"matter_id": "../../etc"})
+    (row,) = _rows(db)
+    assert json.loads(row["envelope_json"])["matter"]["id"] == MATTER  # the turn's own id stands

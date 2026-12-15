@@ -571,7 +571,9 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                     )
             # Every check passed: a firm's request goes to the workspace here, with the delivered job its routing
             # found (a revision), so the workspace lays out the documents it revises.
-            job_intake.at_create(conn, {"revise_of": (revise or {}).get("prior_job_id")})
+            job_intake.at_create(
+                conn, {"revise_of": (revise or {}).get("prior_job_id"), "matter_id": env["matter"]["id"]}
+            )
             conn.execute(
                 "INSERT INTO drafting_jobs (id, created_at, updated_at, state, matter_id, matter_number, "
                 "file_to_matter_id, document_class, requester, request_ref, envelope_digest, revise_of) "

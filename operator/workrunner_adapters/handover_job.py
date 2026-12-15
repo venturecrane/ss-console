@@ -126,7 +126,13 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
     hold = f"reason: {row.get('reason')}\nstop: {row.get('refusal_code')}\nkind: {row.get('kind')}\n"
     write_whole(folders["request"] / held, hold)
     write_also(row, folders["request"])
-    pulled = seat("pull_matter", {"matter_id": row["matter_id"], "dest": str(folders["matter_files"])})
+    # A row that names no matter has nothing to pull: its request and thread are laid out all the same, and
+    # prepare writes its empty index (prepare_matter's no-matter path), so the work starts from the request.
+    pulled = (
+        seat("pull_matter", {"matter_id": row["matter_id"], "dest": str(folders["matter_files"])})
+        if row.get("matter_id")
+        else {"ok": True}
+    )
     klass = str(row.get("document_class") or "")
     slots = library_slots(row)
     library = {"ok": True}
@@ -409,15 +415,15 @@ def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     """A firm job request: its inputs laid out, its matter PREPARED once (prepare_matter.prepare: the text and
     summaries the worker reads, at half price), and only then the monitor's task (``to_monitor``). A prepare not
     done in this sitting ends ``continue:prepare.<pages>.<summaries>`` (offered again next tick, nothing
-    counted); a prepare that failed ends with its own code. A row with no matter is left for the monitor with
-    nothing prepared, and the task says so."""
+    counted); a prepare that failed ends with its own code. A row with no matter still lays out its request and
+    thread and is prepared (an empty index and READY), so it never waits on a READY nothing would write."""
     pack = Path(__file__).resolve().parent.parent / "packs" / "law_ca"
     cap = kind_cap_usd(row, pack)
     write_whole(home / "cap_usd", f"{cap:.2f}\n")
-    if not row.get("matter_id"):
-        write_whole(home / NO_MATTER, "the row names no matter: nothing prepared\n")
-        return "to_monitor"
-    (home / NO_MATTER).unlink(missing_ok=True)
+    if row.get("matter_id"):
+        (home / NO_MATTER).unlink(missing_ok=True)
+    else:
+        write_whole(home / NO_MATTER, "the row names no matter: its request is laid out, no matter files\n")
     laid = lay_out(seat, row, home / "inputs")  # the request, its thread, the matter, the firm's examples
     if not laid.get("pulled"):
         # The matter not pulled (a seat read that failed): read again next tick, held after three. A request whose

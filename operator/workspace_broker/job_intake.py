@@ -73,9 +73,13 @@ class Handed(Exception):
         self.found = dict(found or {})
 
 
-#: What a lane may hand on with :class:`Handed` (the row's envelope keeps it).
-FOUND_KEYS = frozenset({"revise_of"})
-_ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
+#: What a lane may hand on with :class:`Handed`, each with the shape it must have: a revision's ``revise_of``
+#: (a job id), and ``matter_id``, the matter id the lane's own envelope check accepted (the row keeps it as its
+#: matter's id, so the workspace never reads a checked request as having no matter).
+FOUND_KEYS = {
+    "revise_of": re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$"),
+    "matter_id": re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"),
+}
 
 
 def at_create(conn: sqlite3.Connection | None = None, found: dict[str, Any] | None = None) -> None:
@@ -86,7 +90,7 @@ def at_create(conn: sqlite3.Connection | None = None, found: dict[str, Any] | No
         return
     if conn is not None:
         conn.rollback()
-    kept = {k: str(v) for k, v in (found or {}).items() if k in FOUND_KEYS and _ULID.match(str(v or ""))}
+    kept = {k: str(v) for k, v in (found or {}).items() if k in FOUND_KEYS and FOUND_KEYS[k].match(str(v or ""))}
     raise Handed(kept)
 
 
@@ -154,9 +158,12 @@ def hand(
     # What the workspace reads back with the row (handover_return.row): the lane (its kind and cap there), the
     # matter the turn named (its id and number, or only its number, as the records tool gives it), and
     # the request's words should the mailbox not give them.
-    kept: dict[str, Any] = {"lane": lane, **(found or {})}
-    if got.matter_id or got.matter_number:
-        kept["matter"] = {"id": got.matter_id, "number": got.matter_number}
+    found = dict(found or {})
+    checked_id = found.pop("matter_id", "")
+    kept: dict[str, Any] = {"lane": lane, **found}
+    mid = got.matter_id or checked_id
+    if mid or got.matter_number:
+        kept["matter"] = {"id": mid, "number": got.matter_number}
     if got.words.strip():
         kept["request_text"] = got.words
     if attach(broker.audit_db_path, lane, got, kept, _threads(broker)):
@@ -204,7 +211,7 @@ def attach(db_path: str | None, lane: str, got: Asked, kept: dict[str, Any], thr
     the same lane, matter and document class, and only in the same email thread (``threads``: the row's
     ``conversation_id``, else its email's, against this email's). True when added; False opens its own row as
     before (no such row, no thread to compare, or the mailbox could not say)."""
-    matter = got.matter_id or got.matter_number
+    matter = str((kept.get("matter") or {}).get("id") or "") or got.matter_number
     if not db_path or not matter or threads is None:
         return False
     try:

@@ -101,12 +101,19 @@ def test_a_failed_prepare_ends_with_its_code(tmp_path, prepare) -> None:
                     "to_monitor"]  # fmt: skip
 
 
-def test_no_matter_is_left_unprepared_and_says_so(tmp_path, prepare) -> None:
-    calls, _script = prepare
+def test_a_row_with_no_matter_lays_out_its_request_and_is_prepared(tmp_path, prepare) -> None:
+    """FALSIFIER: return before lay_out and prepare and the row has no request on disk and no READY: the run
+    never leaves its task and the row loops."""
+    calls, script = prepare
+    script.append({"state": "ready", "marker": "", "spent_usd": 0.0, "code": None})
     home = tmp_path / OWED
     home.mkdir()
-    assert handover_job.to_monitor(Seat(), home, _row(matter_id="")) == "to_monitor"
-    assert calls == [] and (home / handover_job.NO_MATTER).exists()
+    seat = Seat()
+    assert handover_job.to_monitor(seat, home, _row(matter_id="")) == "to_monitor"
+    assert len(calls) == 1 and (home / "prepared" / "READY").exists()
+    asked = home / "inputs" / "request" / handover_job.flow.REQUEST_FILES[0]
+    assert "mediation brief" in asked.read_text() and "pull_matter" not in seat.ops
+    assert (home / handover_job.NO_MATTER).exists()
 
 
 def test_a_matter_not_laid_out_is_read_again_and_never_prepared_raw(tmp_path, prepare) -> None:
