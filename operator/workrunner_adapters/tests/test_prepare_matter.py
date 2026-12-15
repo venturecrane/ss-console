@@ -678,17 +678,26 @@ def test_a_killed_prepare_is_counted_at_its_whole_ceiling(tmp_path: Path, monkey
     assert PR.prepare_ceiling(home, 10.0) == 0.0 and PR.row_spent(home) == pytest.approx(5.0)
 
 
-def test_the_index_carries_the_firms_timezone_from_its_customer_yaml(tmp_path: Path) -> None:
-    class SeatOf(Seat):
-        repo, slug = tmp_path / "repo", "invented-firm"
+def test_the_index_carries_the_firms_timezone_as_the_seat_gives_it(tmp_path: Path) -> None:
+    class SeatWith(Seat):
+        zone: Any = "America/Denver"
 
-    authored = tmp_path / "repo" / "operator" / "customers" / "invented-firm" / "customer.yaml"
-    authored.parent.mkdir(parents=True)
-    authored.write_text("business_hours:\n  timezone: America/Denver\n")
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            got = super().__call__(op, args)
+            return {**got, "timezone": self.zone} if op == "matter_record" else got
+
     home = _row(tmp_path, {"f1 Notes.pdf": fake_pdf(PAGE)})
-    _go(home, FakeClient(), SeatOf(RECORD, PRIVILEGE))
+    _go(home, FakeClient(), SeatWith(RECORD, PRIVILEGE))
     assert _index(home)["timezone"] == "America/Denver"
-    authored.write_text("business_hours:\n  timezone: Not/AZone\n")  # never a guessed zone
-    other = _row(tmp_path, {"f1 Notes.pdf": fake_pdf(PAGE)}, "row2")
-    _go(other, FakeClient(), SeatOf(RECORD, PRIVILEGE))
-    assert _index(other)["timezone"] is None
+    assert "timezone" not in json.loads((home / "prepared" / "record.json").read_text())
+    for zone in ("Not/AZone", None):  # never a guessed zone
+        SeatWith.zone = zone
+        other = _row(tmp_path, {"f1 Notes.pdf": fake_pdf(PAGE)}, f"row-{zone}")
+        _go(other, FakeClient(), SeatWith(RECORD, PRIVILEGE))
+        assert _index(other)["timezone"] is None
+
+
+def test_the_seat_reads_the_timezone_with_the_connectors_one_reader() -> None:
+    from workrunner_adapters import seat_matter_record as SMR
+
+    assert "authored_timezone()" in SMR.RECORD_SCRIPT and '"timezone": timezone' in SMR.RECORD_SCRIPT

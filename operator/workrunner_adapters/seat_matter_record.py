@@ -43,7 +43,12 @@ try:
     privilege = {"firm_domains": list(firm.firm_domains), "consumer_domains": list(firm.consumer_domains)}
 except Exception:
     privilege = None
-print("@@SEAT@@" + json.dumps({"ok": True, "record": record, "privilege": privilege,
+try:
+    from smokeball_connector.layout_tools import authored_timezone
+    timezone = authored_timezone() or None
+except Exception:
+    timezone = None
+print("@@SEAT@@" + json.dumps({"ok": True, "record": record, "privilege": privilege, "timezone": timezone,
                                "errors": [str(e) for e in got.get("errors") or []]}))
 """
 
