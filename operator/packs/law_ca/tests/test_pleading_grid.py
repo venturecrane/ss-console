@@ -3,9 +3,10 @@
 
 WHY (2026-12-14). A served discovery set on pleading paper ran Word's "double" auto spacing (27.6 point at 12 point
 type) beside margin numbers at an exact 24 point: about 25 lines of text a page, the last numbers under the footer.
-The review of the first fix found it rewrote paragraphs by rule (a firm's quotation, a picture, a title, 1.5
-spacing); the frame is now copied from the firm's example and no paragraph is touched. Every Word file here is
-invented and built from its parts with the standard library; no name, value or document of any firm's.
+Two reviews later the design measures what renders: the grid and the firm's text spacing come from examples
+that give a grid, on each paragraph's effective spacing; the frame is copied; text off the pitch takes it unless
+it is as the firm's own text of its style is. Every Word file here is invented and built from its parts with the
+standard library; no name, value or document of any firm's.
 """
 
 from __future__ import annotations
@@ -145,38 +146,47 @@ def _numbers(data: bytes) -> set[str]:
     }
 
 
+def _texts(data: bytes) -> list[tuple[str, str, str]]:
+    """Each non-empty text paragraph's effective (style, line, rule), as Word resolves it."""
+    f = pleading_grid._open(data)
+    assert f is not None
+    return [pleading_grid._shape(p, f.styles) for p in pleading_grid._all_texts(f)]
+
+
+def _lines(data: bytes) -> set[tuple[str, str]]:
+    return {(line, rule) for _s, line, rule in _texts(data)}
+
+
 def test_the_firms_measured_paper_gives_its_grid_and_passes_its_own_check() -> None:
     grid = pleading_grid.grid_of(FIRM)
     assert grid is not None and (grid.pitch, grid.lines, grid.numbering) == (480, 28, "box")
     assert dict(grid.margins) == FIRM_MARGINS
     assert pleading_grid.check(FIRM, pleading_grid.firm_grid([FIRM])) == []
+    assert pleading_grid.lay(FIRM, pleading_grid.firm_grid([FIRM])) == FIRM  # nothing to change on the firm's own
 
 
-def test_the_measured_frame_fails_and_once_the_firms_frame_is_copied_passes() -> None:
+def test_the_measured_frame_fails_and_once_laid_every_line_of_text_is_480_exact() -> None:
     grid = pleading_grid.firm_grid([FIRM])
     fails = " | ".join(pleading_grid.check(FRAME, grid))
-    for said in ("numbers are not at exactly 24 point", "body style's line", "off the margin numbers", "margins"):
-        assert said in fails, fails
+    assert "not at the margin numbers' line pitch" in fails and "numbers are not at exactly 24 point" in fails, fails
     laid = pleading_grid.lay(FRAME, grid)
     assert pleading_grid.check(laid, grid) == []
-    assert _numbers(laid) == {"480 exact"}
-    # The firm's page, defaults and body style came across; the paragraphs' own properties did not move.
+    assert _lines(laid) == {("480", "exact")} and _numbers(laid) == {"480 exact"}
     assert _margins(laid) == _margins(FIRM)
-    assert _body(laid) == _body(FRAME)
+    # The defaults and Normal are never touched: the body is set on the paragraphs (N1).
+    assert _part(laid, "word/styles.xml") == _part(FRAME, "word/styles.xml")
 
 
 def test_the_pitch_check_fails_on_a_body_laid_double_auto_beside_exact_numbers() -> None:
     old = _docx(_items(DOUBLE_AUTO), FRAME_MARGINS, _box(28, 480), _styles())
-    assert any(
-        "off the margin numbers' line pitch (24 point)" in f
-        for f in pleading_grid.check(old, pleading_grid.firm_grid([FIRM]))
-    )
+    fails = pleading_grid.check(old, pleading_grid.firm_grid([FIRM]))
+    assert any("not at the margin numbers' line pitch (24 point)" in f for f in fails), fails
     assert fc.lines_of("480") == 2.0  # the format check of old read 480 auto and 480 exact both as 2
 
 
-def test_a_firms_own_quotation_off_the_grid_is_never_rewritten_or_held() -> None:
-    """F1: the firm sets a quotation at single auto. Copying the frame leaves it so, the check allows it as the
-    firm's own formatting, and neither the check before filing nor a revision holds it."""
+def test_a_firms_own_single_spaced_quotation_stays_single() -> None:
+    """The firm sets a quotation at single auto in its own pleading: a draft's quotation of that style keeps it,
+    and neither the check, the check before filing nor a revision holds it."""
     firm = _docx(_items(EXACT_24) + _para("A quotation.", QUOTE_AUTO), FIRM_MARGINS, _box(28, 480), _styles())
     grid = pleading_grid.firm_grid([firm])
     assert grid is not None and pleading_grid.check(firm, grid) == []
@@ -190,29 +200,35 @@ def test_a_firms_own_quotation_off_the_grid_is_never_rewritten_or_held() -> None
         assert not isinstance(format_apply.revised(firm, refs.of(firm)), str)
 
 
-def test_pictures_titles_and_one_and_a_half_spacing_are_left_as_drafted() -> None:
-    """F4: no paragraph's spacing is converted: a picture, a 16 point title, a 1.5 line keep their own."""
+def test_pictures_and_empty_paragraphs_are_left_alone_and_other_text_takes_the_pitch() -> None:
+    """A signature picture and an empty spacer keep their own spacing; a 16 point title and a 1.5 line the firm
+    never sets take the body pitch, exact, so every line of text sits on its number."""
     picture = (
         '<w:p><w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:drawing><wp:inline>'
         '<wp:extent cx="1828800" cy="457200"/><wp:docPr id="9" name="sig"/></wp:inline></w:drawing></w:r></w:p>'
     )
-    title = '<w:p><w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:sz w:val="32"/></w:rPr><w:t>COURT</w:t></w:r></w:p>'
+    empty = '<w:p><w:pPr><w:spacing w:after="0" w:line="276" w:lineRule="auto"/></w:pPr></w:p>'
+    title = (
+        '<w:p><w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:sz w:val="32"/></w:rPr>'
+        "<w:t>COURT</w:t></w:r></w:p>"
+    )
     half = _para("one and a half", '<w:pPr><w:spacing w:line="360" w:lineRule="auto"/></w:pPr>')
-    draft = _docx(_items(EXACT_24) + picture + title + half, FRAME_MARGINS, _box(28, 480), _styles())
-    laid = pleading_grid.lay(draft, pleading_grid.firm_grid([FIRM]))
-    assert _body(laid) == _body(draft)  # every paragraph as drafted
-    fails = " ".join(pleading_grid.check(laid, pleading_grid.firm_grid([FIRM])))
-    assert "2 paragraph(s)" in fails  # the title and the 1.5 line are not the firm's: held; the picture is not
+    draft = _docx(_items(EXACT_24, FIRST_200) + picture + empty + title + half, FRAME_MARGINS, _box(28, 480), _styles())
+    grid = pleading_grid.firm_grid([FIRM])
+    laid = pleading_grid.lay(draft, grid)
+    before, after = _body(draft), _body(laid)
+    assert after[-4:-2] == before[-4:-2]  # the picture and the spacer, as drafted
+    assert _lines(laid) == {("480", "exact")} and pleading_grid.check(laid, grid) == []
 
 
 def test_every_section_is_laid_and_checked() -> None:
-    """F2: a two-section document: both get the firm's page, and a section off it is named."""
+    """A two-section document: both get the firm's page, and a section with text off the pitch is named."""
     first = f"<w:p><w:pPr>{_sect(FRAME_MARGINS)}</w:pPr></w:p>"
     draft = _docx(
-        _items(EXACT_24, FIRST_200) + first + _items(EXACT_24, FIRST_200),
+        _items(DOUBLE_AUTO, FIRST_200) + first + _items(DOUBLE_AUTO, FIRST_200),
         FRAME_MARGINS,
         _box(28, 480, off=200),
-        _styles(_spacing(240, "exact")),
+        _styles(),
     )
     grid = pleading_grid.firm_grid([FIRM])
     fails = pleading_grid.check(draft, grid)
@@ -223,35 +239,65 @@ def test_every_section_is_laid_and_checked() -> None:
 
 
 def test_a_page_anchored_box_is_placed_from_the_example_and_checked_against_the_text() -> None:
-    """F3, and a variation the fix was not built from: 26 numbers at an exact 26 point, the box anchored to the
-    page. The draft's box sits where its own old top margin was; the firm's frame moves both together."""
+    """A variation the fix was not built from: 26 numbers at an exact 26 point, the box anchored to the page. The
+    draft's box sits where its own old top margin was; the firm's frame moves margin and box together."""
     margins = dict(top=1080, bottom=900, left=1440, right=720)
-    firm = _docx(_items(EXACT_24.replace('"480"', '"520"')), margins, _box(26, 520, rel="page", off=1080), _styles())
+    body = _items(EXACT_24.replace('"480"', '"520"'))
+    firm = _docx(body, margins, _box(26, 520, rel="page", off=1080), _styles())
     grid = pleading_grid.firm_grid([firm])
     assert grid is not None and (grid.pitch, grid.lines) == (520, 26)
-    draft = _docx(
-        _items(EXACT_24.replace('"480"', '"520"')),
-        dict(top=720, bottom=900, left=1440, right=720),
-        _box(26, 520, rel="page", off=720),
-        _styles(),
-    )
-    moved = _docx(_items(EXACT_24.replace('"480"', '"520"')), margins, _box(26, 520, rel="page", off=720), _styles())
+    draft = _docx(body, dict(top=720, bottom=900, left=1440, right=720), _box(26, 520, rel="page", off=720), _styles())
+    moved = _docx(body, margins, _box(26, 520, rel="page", off=720), _styles())
     assert any("first margin number" in f for f in pleading_grid.check(moved, grid))  # margin moved, box did not
     laid = pleading_grid.lay(draft, grid)
     assert f"<wp:posOffset>{1080 * 635}</wp:posOffset>" in _part(laid, "word/header1.xml")
     assert pleading_grid.check(laid, grid) == []
 
 
+def test_only_grid_examples_and_their_non_empty_text_say_what_the_firms_text_is() -> None:
+    """N2: a plain-paper brief at 480 auto among the examples, or an empty spacer at 480 auto in the grid
+    example, never makes 480 auto body text pass."""
+    plain = _docx(_items(DOUBLE_AUTO), FIRM_MARGINS, None, _styles(_spacing(276, "auto")))
+    spacer = f"<w:p>{DOUBLE_AUTO}</w:p>"
+    with_spacer = _docx(
+        _items(EXACT_24, FIRST_200) + spacer, FIRM_MARGINS, _box(28, 480, off=200), _styles(_spacing(240, "exact"))
+    )
+    draft = _docx(
+        _items(DOUBLE_AUTO, FIRST_200),
+        FRAME_MARGINS,
+        _box(28, 480),
+        _styles(_spacing(276, "auto"), _spacing(480, "auto")),
+    )
+    for examples in ([FIRM, plain], [with_spacer]):
+        grid = pleading_grid.firm_grid(examples)
+        assert grid is not None and ("Normal", "480", "auto") not in grid.firm_spacing
+        assert any("line pitch" in f for f in pleading_grid.check(draft, grid))
+        laid = pleading_grid.lay(draft, grid)
+        assert _lines(laid) == {("480", "exact")} and pleading_grid.check(laid, grid) == []
+
+
+def test_ordinary_frame_lines_are_laid_not_held() -> None:
+    """(c): a caption line at single auto that the firm never uses is put on the pitch (its 200 before is the
+    firm's first-line offset, as the writer copies it), and an empty spacer is
+    not text: nothing of either is held."""
+    cap = _para(
+        "SUPERIOR COURT",
+        '<w:pPr><w:spacing w:before="200" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>',
+    )
+    empty = '<w:p><w:pPr><w:spacing w:after="0" w:line="276" w:lineRule="auto"/></w:pPr></w:p>'
+    styles = _styles(_spacing(276, "auto"), _spacing(480, "auto"))
+    draft = _docx(cap + _items(EXACT_24, FIRST_200) + empty, FRAME_MARGINS, _box(28, 480), styles)
+    grid = pleading_grid.firm_grid([FIRM])
+    assert pleading_grid.check(pleading_grid.lay(draft, grid), grid) == []
+
+
 def test_word_line_numbering_takes_its_pitch_from_the_text_and_is_never_held_without_a_grid() -> None:
-    example = _docx(_items(EXACT_24), FIRM_MARGINS, None, _styles(), ln=True)
-    grid = pleading_grid.grid_of(example)
+    firm = _docx(_items(EXACT_24), FIRM_MARGINS, None, _styles(), ln=True)
+    grid = pleading_grid.firm_grid([firm])
     assert grid is not None and (grid.pitch, grid.numbering) == (480, "lnNumType")
     draft = _docx(_items(INHERIT), FRAME_MARGINS, None, _styles(_spacing(276, "auto"), _spacing(480, "auto")), ln=True)
-    firm = _docx(_items(EXACT_24), FIRM_MARGINS, None, _styles(_spacing(480, "exact")), ln=True)
-    assert (
-        pleading_grid.check(pleading_grid.lay(draft, pleading_grid.firm_grid([firm])), pleading_grid.firm_grid([firm]))
-        == []
-    )
+    laid = pleading_grid.lay(draft, grid)
+    assert _lines(laid) == {("480", "exact")} and pleading_grid.check(laid, grid) == []
     assert not pleading_grid.unknown(draft, []) and pleading_grid.check(draft, None) == []
 
 
@@ -259,7 +305,7 @@ def test_numbers_that_cannot_fit_above_the_footer_give_no_grid() -> None:
     assert pleading_grid.grid_of(_docx(_items(EXACT_24), FIRM_MARGINS, _box(30, 480), _styles())) is None
 
 
-def test_an_example_off_its_own_numbers_gives_no_grid_and_a_drawn_draft_is_held() -> None:
+def test_an_example_whose_body_is_off_its_numbers_gives_no_grid_and_a_drawn_draft_is_held() -> None:
     off_grid = _docx(_items(DOUBLE_AUTO), FIRM_MARGINS, _box(28, 480), _styles())
     assert pleading_grid.grid_of(off_grid) is None
     assert pleading_grid.unknown(FRAME, [off_grid]) and pleading_grid.unknown(FRAME, [])
@@ -279,16 +325,17 @@ def test_plain_paper_is_left_alone() -> None:
 
 
 @pytest.mark.parametrize("held", [True, False])
-def test_the_writer_copies_the_frame_and_the_check_before_filing_passes(held: bool) -> None:
-    """Through the one writer every first draft passes (format_apply.documents), the measured frame comes out
-    on the firm's frame, and the check before filing (reference.findings) finds nothing of it."""
+def test_held_and_unheld_kinds_both_come_out_at_480_exact_on_the_measured_frame(held: bool) -> None:
+    """Through the one writer every first draft passes (format_apply.documents), a kind held to strict.py's rule
+    and one that is not both come out with every line of text at 480 exact and the firm's numbers, and the check
+    before filing (reference.findings) finds nothing of the frame."""
     refs = reference.References([FIRM], held=held)
     kept: dict[str, bytes] = {}
     format_apply.documents(
         [{"name": "set.docx"}], lambda d: FRAME, lambda n, b: kept.setdefault(n, b) and {}, refs, 10**8
     )
     laid = kept["set.docx"]
-    assert _numbers(laid) == {"480 exact"}
+    assert _lines(laid) == {("480", "exact")} and _numbers(laid) == {"480 exact"}
     found = reference.findings([{"name": "set.docx"}], lambda d: laid, refs)
     assert not [f for f in found if "Pleading paper" in str(f.get("say"))], found
     before = reference.findings([{"name": "set.docx"}], lambda d: FRAME, refs)
@@ -304,3 +351,13 @@ def test_every_document_kind_declares_the_grid_hold(name: str) -> None:
     toml = tomllib.loads((KINDS / name / "kind.toml").read_text(encoding="utf-8"))
     if "format_differs" in (toml.get("stops") or {}):
         assert pleading_grid.UNKNOWN in toml["stops"], name
+
+
+def test_the_box_keeps_the_firms_relation_to_the_first_line_when_the_draft_starts_it_differently() -> None:
+    """The firm offsets its box 200 to match its first paragraph's 200 before; a draft whose first line has no
+    space before gets the box 200 higher, on its first line, never a box left off it."""
+    draft = _docx(_items(DOUBLE_AUTO), FRAME_MARGINS, _box(28, 480), _styles())
+    grid = pleading_grid.firm_grid([FIRM])
+    laid = pleading_grid.lay(draft, grid)
+    assert "<wp:posOffset>0</wp:posOffset>" in _part(laid, "word/header1.xml")
+    assert pleading_grid.check(laid, grid) == []

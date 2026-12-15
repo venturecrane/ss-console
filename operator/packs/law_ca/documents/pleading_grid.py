@@ -10,37 +10,35 @@ finished pleadings: body 480 exact, defaults 240 exact, numbers 480 exact throug
 it never touched the frame: the section's margins, the header's numbers and where the box sits. Every kind laid
 on pleading paper had it.
 
-THE FRAME IS COPIED, NEVER INVENTED (review of #4650). A first version rewrote each paragraph's spacing by rule
-(auto to exact, single to half a pitch): a firm's own single spaced quotation was then a format the firm never
-uses, an image or a large title was clipped, 1.5 became 2. Now ``lay`` copies from the firm's example that gives
-the grid, and touches no paragraph of the body:
+DESIGN, ON WHAT RENDERS (third pass, after two reviews of #4650). A first version rewrote each paragraph by
+rule (auto to exact, single to half a pitch) and invented formatting the firm never uses; a second copied the
+firm's document defaults and Normal style and judged "the firm's format" from every paragraph of every example,
+so an unheld kind came out single spaced and a 480 auto body passed beside a plain-paper brief. Both inferred the
+firm's format from style settings and pooled examples instead of measuring what renders. Now every spacing here
+is a paragraph's EFFECTIVE line (its own, then its style chain, then the defaults: format_check.layout_of):
 
-- every section's page size and margins (the example's section of the same place, else its last);
-- the document defaults' and the default paragraph style's line spacing, so a body paragraph that takes its
-  spacing from the style takes the firm's exact pitch, as the firm's own papers do;
-- the numbered box of each header: its numbers (each number paragraph as the firm's), its height, and where it
-  is anchored (DrawingML position and extent; a VML fallback's style).
-
-A paragraph's own spacing is the writer's, from the firm's example of the same kind of paragraph (format_apply).
-
-THE GRID (``grid_of``): the numbers' exact pitch and count from a numbered header box (one number a paragraph, or
-breaks), or for Word's own line numbering (w:lnNumType, which numbers each text line where it falls, so it never
-drifts) the example's exact body line. An example gives a grid only when its own text sits on it: most of its
-text lines exact at a multiple of half the pitch. Examples that give different grids: the most of them, a tie
-the first in the job's order.
-
-THE CHECK (``check``), per section: the default paragraph style's line is exact and on the grid; every body
-paragraph on the grid (exact, a multiple of half the pitch), unless it is formatted exactly as a paragraph of the
-same style in the firm's examples (the firm's own quotation, caption or title off the grid is the firm's), or it
-holds a picture; the margins are the example's; the box's first number sits where the section's first text line
-does (its top against the top margin plus that paragraph's space before, where the anchor says where it is); the
-box carries the grid's count at its pitch; the last number fits above the footer. A miss is the format check's
-finding, held before filing.
+- THE GRID comes only from examples that give one. Its number pitch and count come from the numbered header box
+  (or, for Word's own line numbering, which numbers each text line where it falls and never drifts, from the
+  body). The BODY PITCH is the dominant effective spacing of the example's non-empty text paragraphs, and it must
+  equal the number pitch, exact (the measured firm: 480 exact). Examples that give different grids: the most of
+  them, a tie the first in the job's order. ``firm_spacing``: every (style, line, rule) a non-empty text paragraph
+  takes in a grid-giving example, nothing from any other example and nothing from an empty paragraph.
+- ``lay`` copies the section frame from that example: every section's page size and margins (the example's
+  section of the same place, else its last) and each numbered box's numbers, height and anchor (DrawingML
+  position and extent, a VML fallback's style), the anchor moved by however much the draft's first text line
+  starts lower or higher than the example's (its space before), so the box keeps the firm's relation to it. It never touches the document defaults or any style. On each
+  non-empty body text paragraph with no picture, whose effective spacing is not the body pitch and is not what a
+  non-empty paragraph of the same style takes in a grid example (a firm's single spaced quotation stays single),
+  it writes the body pitch as the paragraph's own line, exact, its space before and after kept.
+- ``check``, per section and on effective spacing: every non-empty body text paragraph is at the body pitch or as
+  a non-empty paragraph of its style is in a grid example; the box's first number sits on the first text line
+  (its top against the top margin plus that paragraph's space before, where the anchor says where it is); the
+  box carries the grid's count at its pitch; the last number fits above the footer. Whether a paragraph's other
+  formatting is the firm's is format_strict.py's question, on the kinds it holds; this module asks none.
 
 NEVER A GUESSED GRID. Examples that draw their numbers in a box and give no grid hold the job at its library step,
 before any paid run (``library_holds``, ``UNKNOWN``); a drafted frame drawn in a box with no grid of the firm's is
-held by the format check, its finding naming ``UNKNOWN``. Word's own line numbering is laid on the firm's grid
-when one is known and never held for one.
+held by the format check, its finding naming ``UNKNOWN``.
 
 The standard library only, as format_check.py; every part is read through its guarded reader.
 """
@@ -90,13 +88,10 @@ class Grid:
     margins: tuple[tuple[str, int], ...]  # the example's last section's pgMar, by name
     page_h: int
     numbering: str  # "box" (numbers in a header) or "lnNumType" (Word's line numbering)
-    #: The example the frame is copied from, and every (style, line, rule) the firm's examples lay a paragraph at.
+    #: The example the frame is copied from, and every (style, line, rule) a non-empty text paragraph takes in a
+    #: grid-giving example.
     source: bytes = field(default=b"", compare=False, hash=False, repr=False)
-    firm_lines: frozenset[tuple[str, str, str]] = field(default=frozenset(), compare=False, hash=False, repr=False)
-
-    @property
-    def half(self) -> int:
-        return self.pitch // 2
+    firm_spacing: frozenset[tuple[str, str, str]] = field(default=frozenset(), compare=False, hash=False, repr=False)
 
 
 @dataclass
@@ -249,18 +244,22 @@ def _shape(p: ElementTree.Element, styles: fc.Styles) -> tuple[str, str, str]:
     return fc._para_style(p, styles) or "", layout["line"], layout["lineRule"]
 
 
-def _on(shape: tuple[str, str, str], half: int) -> bool:
-    line = _int(shape[1]) or 0
-    return shape[2] == "exact" and line > 0 and line % half == 0
-
-
 def _exact_line(p: ElementTree.Element, styles: fc.Styles) -> int | None:
     _s, line, rule = _shape(p, styles)
     return _int(line) if rule == "exact" else None
 
 
-def _texts(f: _File) -> list[ElementTree.Element]:
-    return [p for _s, ps in _sections(f.roots[DOC]) for p in ps if "".join(_text(p)).strip()]
+def _pictured(p: ElementTree.Element) -> bool:
+    return p.find(f".//{_W}drawing") is not None or p.find(f".//{_W}pict") is not None
+
+
+def _texts(paras: list[ElementTree.Element]) -> list[ElementTree.Element]:
+    """The non-empty text paragraphs: words, and no picture."""
+    return [p for p in paras if "".join(_text(p)).strip() and not _pictured(p)]
+
+
+def _all_texts(f: _File) -> list[ElementTree.Element]:
+    return [p for _s, ps in _sections(f.roots[DOC]) for p in _texts(ps)]
 
 
 def on_pleading_paper(data: bytes) -> bool:
@@ -278,7 +277,8 @@ def drawn(data: bytes) -> bool:
 
 
 def grid_of(data: bytes) -> Grid | None:
-    """The grid a firm's finished paper gives, or None: not pleading paper, or not one its own text sits on."""
+    """The grid a firm's finished paper gives, or None: not pleading paper, or its body does not run at its
+    numbers' pitch."""
     f = _open(data)
     numbered = _numbering(f) if f is not None else None
     sections = _sections(f.roots[DOC]) if f is not None else []
@@ -287,47 +287,32 @@ def grid_of(data: bytes) -> Grid | None:
         return None
     margins, height = page
     form, boxes = numbered
-    text = _texts(f)
-    exact = [_exact_line(p, f.styles) for p in text]
+    shapes = [_shape(p, f.styles) for p in _all_texts(f)]
+    body = fc.majority(Counter((line, rule) for _s, line, rule in shapes))
+    if body is None or body[1] != "exact" or (_int(body[0]) or 0) < 2:
+        return None
+    pitch = int(body[0])
     if form == "box":
-        pitches = {_exact_line(p, f.styles) for b in boxes for p in b.paras}
-        counts = {b.count for b in boxes}
-        if len(pitches) != 1 or None in pitches or len(counts) != 1:
+        if {_exact_line(p, f.styles) for b in boxes for p in b.paras} != {pitch} or len({b.count for b in boxes}) != 1:
             return None
-        pitch, lines = int(next(iter(pitches)) or 0), counts.pop()
+        lines = boxes[0].count
     else:
-        pitch = fc.majority(Counter(e for e in exact if e)) or 0
-        lines = (height - dict(margins)["top"] - dict(margins)["bottom"]) // pitch if pitch else 0
-    if pitch < 2 or pitch % 2 or not text:
-        return None
-    on = sum(1 for e in exact if e and e % (pitch // 2) == 0)
-    if on * 2 <= len(text):
-        return None
+        lines = (height - dict(margins)["top"] - dict(margins)["bottom"]) // pitch
     if dict(margins)["top"] + lines * pitch > height - dict(margins)["bottom"]:
         return None
-    return Grid(pitch, lines, margins, height, form, source=data, firm_lines=_firm_lines([data]))
-
-
-def _firm_lines(examples: Iterable[bytes]) -> frozenset[tuple[str, str, str]]:
-    out: set[tuple[str, str, str]] = set()
-    for e in examples:
-        f = _open(bytes(e))
-        if f is not None:
-            out |= {_shape(p, f.styles) for _s, ps in _sections(f.roots[DOC]) for p in ps} | {_default_line(f)}
-    return frozenset(out)
+    return Grid(pitch, lines, margins, height, form, source=data, firm_spacing=frozenset(shapes))
 
 
 def firm_grid(examples: Iterable[bytes]) -> Grid | None:
-    """The grid most of the firm's examples give (a tie: the first of them in order), with the example it is
-    copied from and every way the examples lay a paragraph; None when none gives one."""
-    examples = [bytes(e) for e in examples]
-    grids = [g for g in (grid_of(e) for e in examples) if g is not None]
+    """The grid most of the firm's examples give (a tie: the first of them in order), copied from that example,
+    with the spacing every grid-giving example's text takes; None when none gives one."""
+    grids = [g for g in (grid_of(bytes(e)) for e in examples) if g is not None]
     if not grids:
         return None
     counted = Counter(grids)
     top = max(counted.values())
     chosen = next(g for g in grids if counted[g] == top)
-    return replace(chosen, firm_lines=_firm_lines(examples))
+    return replace(chosen, firm_spacing=frozenset().union(*(g.firm_spacing for g in grids if g == chosen)))
 
 
 # -- copying the frame ----------------------------------------------------------------------------------------
@@ -366,51 +351,31 @@ def _copy_pages(draft: _File, firm: _File) -> bool:
     return changed
 
 
-def _style_spacing(root: ElementTree.Element | None, styles: fc.Styles) -> list[ElementTree.Element | None]:
-    """The document defaults' pPr and the default paragraph style's pPr."""
-    if root is None:
-        return []
-    out: list[ElementTree.Element | None] = [styles.p_default]
-    sid = styles.para_default
-    out.append(styles.by_id[sid].find(f"{_W}pPr") if sid in styles.by_id else None)
-    return out
+def _fits(shape: tuple[str, str, str], grid: Grid) -> bool:
+    """A text paragraph's effective spacing is the body pitch, or what a non-empty paragraph of its style takes in
+    a grid example."""
+    return (shape[1], shape[2]) == (str(grid.pitch), "exact") or shape in grid.firm_spacing
 
 
-def _copy_styles(draft: _File, firm: _File) -> bool:
-    """The document defaults' and the default paragraph style's line spacing as the example's."""
-    ours = draft.roots.get(STYLES)
-    theirs = _style_spacing(firm.roots.get(STYLES), firm.styles)
-    mine = _style_spacing(ours, draft.styles)
-    if ours is None or not theirs:
-        return False
+def _pitch_body(f: _File, grid: Grid) -> bool:
+    """The body pitch written as the own line of each text paragraph whose effective spacing does not fit."""
     from packs.law_ca.documents import format_apply as fa
 
-    if mine[0] is None and theirs[0] is not None:  # the draft sets no defaults: made, as the example's are
-        defaults = ours.find(f"{_W}docDefaults")
-        if defaults is None:
-            defaults = ElementTree.Element(f"{_W}docDefaults")
-            ours.insert(0, defaults)
-        pdef = defaults.find(f"{_W}pPrDefault")
-        if pdef is None:
-            pdef = ElementTree.SubElement(defaults, f"{_W}pPrDefault")
-        mine[0] = ElementTree.SubElement(pdef, f"{_W}pPr")
-
     changed = False
-    for target, source in zip(mine, theirs, strict=True):
-        want = source.find(f"{_W}spacing") if source is not None else None
-        if target is None or _same(target.find(f"{_W}spacing"), want):
+    for p in _all_texts(f):
+        if _fits(_shape(p, f.styles), grid):
             continue
-        old = target.find(f"{_W}spacing")
-        if old is not None:
-            target.remove(old)
-        if want is not None:
-            fa._child(target, "spacing", fa.P_ORDER).attrib.update(want.attrib)
+        spacing = fa._child(fa._props(p, "pPr"), "spacing", fa.P_ORDER)
+        spacing.set(f"{_W}line", str(grid.pitch))
+        spacing.set(f"{_W}lineRule", "exact")
         changed = True
     return changed
 
 
-def _copy_box(box: _Box, model: _Box) -> bool:
-    """The draft's numbered box made the example's: its numbers, and where and how tall it is."""
+def _copy_box(box: _Box, model: _Box, shift: int) -> bool:
+    """The draft's numbered box made the example's: its numbers, and where and how tall it is. ``shift``: how
+    much lower (in twips) the draft's first text line starts than the example's, by its space before; the box
+    keeps the example's relation to that line (a firm offsets box and first paragraph together)."""
     changed = False
     if [ElementTree.tostring(c) for c in box.content] != [ElementTree.tostring(c) for c in model.content]:
         for child in list(box.content):
@@ -426,21 +391,34 @@ def _copy_box(box: _Box, model: _Box) -> bool:
         return changed
     for tag in ("positionV", "extent"):
         want, old = model.holder.find(f"{_WP}{tag}"), box.holder.find(f"{_WP}{tag}")
-        if want is not None and old is not None and not _same(old, want):
-            box.holder.insert(list(box.holder).index(old), copy.deepcopy(want))
+        if want is None or old is None:
+            continue
+        want = copy.deepcopy(want)
+        off = want.find(f"{_WP}posOffset") if tag == "positionV" else None
+        if off is not None and shift and _int(off.text) is not None:
+            off.text = str(int(off.text or "0") + shift * 635)  # 635 EMU a twip
+        if not _same(old, want):
+            box.holder.insert(list(box.holder).index(old), want)
             box.holder.remove(old)
             changed = True
     return changed
 
 
+def _first_before(f: _File) -> int:
+    """The space before the document's first text line, as Word resolves it."""
+    first = next(iter(_all_texts(f)), None)
+    return (_int(fc.layout_of(first, f.styles)["before"]) or 0) if first is not None else 0
+
+
 def _copy_boxes(draft: _File, firm: _File) -> set[str]:
     models = {vml: next((b for n in _headers(firm) for b in _boxes(firm.roots[n]) if b.vml == vml), None)
               for vml in (False, True)}  # fmt: skip
+    shift = _first_before(draft) - _first_before(firm)
     changed: set[str] = set()
     for name in _headers(draft):
         for box in _boxes(draft.roots[name]):
             model = models[box.vml] or models[not box.vml]
-            if model is not None and _copy_box(box, model):
+            if model is not None and _copy_box(box, model, shift):
                 changed.add(name)
     return changed
 
@@ -454,11 +432,11 @@ def lay(data: bytes, grid: Grid) -> bytes:
     f, firm = _open(data), _open(grid.source)
     if f is None or firm is None or _numbering(f) is None:
         return data
-    changed = {DOC} if _copy_pages(f, firm) else set()
-    changed |= {STYLES} if _copy_styles(f, firm) else set()
+    pages, body = _copy_pages(f, firm), _pitch_body(f, grid)
+    changed = {DOC} if pages or body else set()
     changed |= _copy_boxes(f, firm)
     new: dict[str, bytes] = {}
-    for name in changed:
+    for name in sorted(changed):
         extra = fs.prefixes(firm.raw.get(name) or firm.raw[DOC])
         xml = fa._serialized(f.raw[name], f.roots[name], extra)
         if xml is None:
@@ -487,31 +465,19 @@ def _section_headers(f: _File, count: int) -> list[list[str]]:
     return out
 
 
-def _default_line(f: _File) -> tuple[str, str, str]:
-    return _shape(ElementTree.Element(f"{_W}p"), f.styles)
-
-
-def _pictured(p: ElementTree.Element) -> bool:
-    return p.find(f".//{_W}drawing") is not None or p.find(f".//{_W}pict") is not None
-
-
 def _section_fails(f: _File, grid: Grid, sect: ElementTree.Element, paras: list[ElementTree.Element],
-                   boxes: list[_Box], n: int, want: ElementTree.Element | None) -> list[str]:  # fmt: skip
+                   boxes: list[_Box], n: int) -> list[str]:  # fmt: skip
     where = f"section {n}: " if n else ""
     fails: list[str] = []
-    page, firm = _page(sect), _page(want) if want is not None else None
-    if page is None or (firm is not None and page != firm):
-        fails.append(f"{where}the page size or margins are not the firm's pleading paper's")
-    off = [p for p in paras if not _on(_shape(p, f.styles), grid.half)]
-    off = [p for p in off if _shape(p, f.styles) not in grid.firm_lines and not _pictured(p)]
+    off = [p for p in _texts(paras) if not _fits(_shape(p, f.styles), grid)]
     if off:
-        fails.append(f"{where}{len(off)} paragraph(s) are off the margin numbers' line pitch "
-                     f"({grid.pitch / 20:g} point), and not as the firm formats any paragraph")  # fmt: skip
+        fails.append(f"{where}{len(off)} paragraph(s) of text are not at the margin numbers' line pitch "
+                     f"({grid.pitch / 20:g} point) as the firm's own text is")  # fmt: skip
+    page = _page(sect)
     margins, height = page if page is not None else (grid.margins, grid.page_h)
     top, bottom = dict(margins)["top"], dict(margins)["bottom"]
-    first = next((p for p in paras if "".join(_text(p)).strip()), None)
-    before = (_int(fc.layout_of(first, f.styles)["before"]) or 0) if first is not None else 0
-    line_top = top + before
+    first = next(iter(_texts(paras)), None)
+    line_top = top + ((_int(fc.layout_of(first, f.styles)["before"]) or 0) if first is not None else 0)
     for box in boxes:
         if {_exact_line(p, f.styles) for p in box.paras} != {grid.pitch}:
             fails.append(f"{where}the margin numbers are not at exactly {grid.pitch / 20:g} point")
@@ -535,17 +501,11 @@ def check(data: bytes, grid: Grid | None) -> list[str]:
     if grid is None:
         return [f"{UNKNOWN}: no finished example of the firm's gives its pleading paper's line pitch and margins"]
     fails: list[str] = []
-    style = _default_line(f)
-    if not _on(style, grid.half) and style not in grid.firm_lines:
-        fails.append(f"the body style's line is not exact at the margin numbers' pitch ({grid.pitch / 20:g} point)")
     sections = _sections(f.roots[DOC])
     headers = _section_headers(f, len(sections))
-    firm = _open(grid.source)
-    theirs = [s for s, _ps in _sections(firm.roots[DOC])] if firm is not None else []
     for n, ((sect, paras), parts) in enumerate(zip(sections, headers, strict=True)):
         boxes = [b for name in parts for b in _boxes(f.roots[name])] if numbered[0] == "box" else []
-        want = theirs[min(n, len(theirs) - 1)] if theirs else None
-        fails += _section_fails(f, grid, sect, paras, boxes, n + 1 if len(sections) > 1 else 0, want)
+        fails += _section_fails(f, grid, sect, paras, boxes, n + 1 if len(sections) > 1 else 0)
     return sorted(set(fails))
 
 
