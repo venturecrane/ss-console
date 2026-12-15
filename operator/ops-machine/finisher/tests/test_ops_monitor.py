@@ -6,6 +6,7 @@ matter, and every spend on a row (prepare's included) comes off its one cap. Eve
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import re
@@ -40,7 +41,7 @@ def _monitor(
     _config(repo, {"enabled": enabled, **(MODELS if models is None else models)})
     _exe(fake / "flock", f"#!/bin/sh\nexit {0 if lock_free else 1}\n")
     _exe(fake / "curl", f'#!/bin/sh\necho "$@" >> {tmp_path}/pages\n')
-    _exe(fake / "ops-job", '#!/bin/sh\nexec "$@"\n')
+    _exe(fake / "ops-job", f'#!/bin/sh\necho "$@" >> {tmp_path}/jobs\nexec "$@"\n')
     claude = f'#!/bin/sh\necho "$@" >> {tmp_path}/agents\n{agent}\n'
     claude += '[ -n "${FAKE_SILENT:-}" ] || echo "{\\"total_cost_usd\\": ${FAKE_COST:-0}}"\n'
     _exe(fake / "claude", claude)
@@ -48,7 +49,8 @@ def _monitor(
     py = f'#!/bin/sh\necho "$@" >> {tmp_path}/py\ncase "$2" in\n'
     py += '  *handover_from_worker) echo "STAGED $3 ${FAKE_STAGE:-staged_for_check}" ;;\n'
     py += '  *seat_job) echo "WORKRUNNER_END $3 ${FAKE_FINISH:-delivered}" ;;\n'
-    py += '  *prepare_matter) echo "${FAKE_PREPARE:-ready}" ;;\nesac\n'
+    py += '  *prepare_matter) echo "${FAKE_PREPARE:-ready}" ;;\n'
+    py += '  *handover_job) echo "${FAKE_REFRESH:-REFRESHED $4 0}" ;;\nesac\n'
     _exe(fake / "python", py)
     _exe(
         fake / "ops-monitor-worker",
@@ -90,7 +92,7 @@ def test_a_waiting_task_starts_one_agent_with_its_spend_limit(tmp_path: Path) ->
     (inbox / f"monitor-20261215T000000-{ROW}.md").write_text("task\n")
     _run(env)
     (args,) = _lines(tmp_path / "agents")
-    assert args.startswith("-p ") and ROW in args and "--max-budget-usd 10 --permission-mode auto" in args
+    assert args.startswith("-p ") and ROW in args and "--max-budget-usd 10.00 --permission-mode auto" in args
     assert "--model model-monitor-x " in args
     assert _lines(tmp_path / "pages") == []
 
@@ -159,6 +161,8 @@ def _worker_row(env: dict, cap: str) -> Path:
     task.write_text("task\n")
     (home / "workrunner" / ROW / "worker-runs").mkdir(parents=True)
     (home / "workrunner" / ROW / "cap_usd").write_text(f"{cap}\n")
+    (home / "workrunner" / ROW / "prepared").mkdir()
+    (home / "workrunner" / ROW / "prepared" / "READY").touch()
     return task
 
 
@@ -213,9 +217,12 @@ def test_a_read_allowance_is_split_off_what_is_left(tmp_path: Path) -> None:
     """FALSIFIER: give the worker all that is left and the pages it reads on demand overrun the request's cap."""
     env = _monitor(tmp_path)
     task = _worker_row(env, "20.00")
+    runs = Path(env["HOME"]) / "workrunner" / ROW / "worker-runs"
+    (runs / "read-1.json").write_text('{"total_cost_usd": 0.75}\n')  # an earlier worker's page reads
     assert _start_worker(env, task).startswith(f"WORKER {ROW} ")
-    assert (Path(env["HOME"]) / "workrunner" / ROW / "read_allowance_usd").read_text().strip() == "4.00"
-    assert "--max-budget-usd 16.00 " in _lines(tmp_path / "agents")[-1]
+    got = json.loads((Path(env["HOME"]) / "workrunner" / ROW / "read_allowance_usd").read_text())
+    assert got == {"allowance_usd": 3.85, "reads_before_usd": 0.75}  # a fifth of the $19.25 left
+    assert "--max-budget-usd 15.40 " in _lines(tmp_path / "agents")[-1]
 
 
 def test_a_killed_worker_counts_all_it_was_given(tmp_path: Path) -> None:
@@ -226,7 +233,7 @@ def test_a_killed_worker_counts_all_it_was_given(tmp_path: Path) -> None:
     runs = Path(env["HOME"]) / "workrunner" / ROW / "worker-runs"
     (runs / "worker-1.given").write_text("5.00\n")  # a $5 run, killed before it wrote anything
     assert _start_worker(env, task).startswith(f"WORKER {ROW} ")
-    allowance = float((Path(env["HOME"]) / "workrunner" / ROW / "read_allowance_usd").read_text())
+    allowance = json.loads((Path(env["HOME"]) / "workrunner" / ROW / "read_allowance_usd").read_text())["allowance_usd"]
     args = _lines(tmp_path / "agents")[-1].split()
     assert allowance + float(args[args.index("--max-budget-usd") + 1]) == 15.0
     assert (runs / "worker-2.given").exists()  # the next free number, never the killed run's
@@ -241,6 +248,7 @@ def test_the_agents_spend_is_split_across_the_rows_it_was_given(tmp_path: Path) 
     for i, row in enumerate(rows):
         (home / "inbox" / f"monitor-2026121{i}T000000-{row}.md").write_text("task\n")
         (home / "workrunner" / row).mkdir(parents=True)
+        (home / "workrunner" / row / "cap_usd").write_text("20.00\n")
     _run(env)
     for row in rows:
         (spend,) = (home / "workrunner" / row / "worker-runs").glob("monitor-*.json")
@@ -258,6 +266,15 @@ def _ended(env: dict, check: dict | None = None) -> Path:
     if check is not None:
         (home / "workrunner" / ROW / "check.json").write_text(json.dumps(check))
     return task
+
+
+def _prepared(env: dict) -> None:
+    """Wait for a detached re-prepare to end (its pid file goes when it does)."""
+    pid = Path(env["HOME"]) / "state" / "monitor" / f"prepare-{ROW}.pid"
+    for _ in range(200):
+        if not pid.exists():
+            return
+        time.sleep(0.05)
 
 
 def _closed(env: dict) -> list[str]:
@@ -297,7 +314,9 @@ def test_an_unfixable_finding_is_never_sent_back(tmp_path: Path) -> None:
         _run(env)
         assert _lines(base / "workers") == [] and _lines(base / "agents") == []
         prepare = [c for c in _lines(base / "py") if "prepare_matter" in c]
-        if prepared:  # the matter is prepared again, the row stays open, and it is checked again next tick
+        if prepared:  # the matter is prepared again, the row stays open, and it is checked again once ready
+            _prepared(env)
+            prepare = [c for c in _lines(base / "py") if "prepare_matter" in c]
             assert len(prepare) == 1 and _lines(base / "pages") == []
             _run(env)
             assert len([c for c in _lines(base / "py") if "handover_from_worker" in c]) == 2
@@ -336,6 +355,147 @@ def test_the_finish_endings_code_gives_a_person(tmp_path: Path) -> None:
         assert f"closed-monitor-20261215T000000-{ROW}.md" in _closed(env)
 
 
+def test_a_seat_out_of_reach_while_staging_closes_nothing_and_is_tried_again(tmp_path: Path) -> None:
+    """FALSIFIER: close on every handover_row_* and a seat restart during staging closes a finished document
+    unfiled; page on the first miss and every restart pages SMD."""
+    env = dict(_monitor(tmp_path), FAKE_STAGE="handover_row_seat_unreachable:fly_ssh")
+    task = _ended(env)
+    st = Path(env["HOME"]) / "state" / "monitor"
+    _run(env)
+    _run(env)
+    assert task.exists() and not (st / f"staged-{ROW}").exists()
+    assert len([c for c in _lines(tmp_path / "py") if "handover_from_worker" in c]) == 2
+    assert _lines(tmp_path / "workers") == [] and _lines(tmp_path / "agents") == [] and _lines(tmp_path / "pages") == []
+    (st / f"unreached-{ROW}").write_text(f"{int(time.time()) - 3700}\n")  # out of reach for over an hour
+    _run(env)
+    _run(env)
+    (page,) = _lines(tmp_path / "pages")
+    assert ROW in page and "seat_unreachable" in page and task.exists()
+    _run(dict(env, FAKE_STAGE="handover_row_already_delivered"))  # answered another way: closed
+    assert f"closed-monitor-20261215T000000-{ROW}.md" in _closed(env)
+
+
+def test_a_seat_out_of_reach_while_finishing_uses_no_try_and_the_finish_runs_under_ops_job(tmp_path: Path) -> None:
+    """FALSIFIER: count an unreachable seat as a finish try and a restart ends a request as finish_repeat; run
+    the finish outside ops-job and the idle stop can cut a filing off halfway."""
+    agent = f"touch {tmp_path}/home/state/monitor/judged-{ROW}"
+    env = dict(_monitor(tmp_path, agent=agent), FAKE_FINISH="seat_unreachable:timeout")
+    task = _ended(env)
+    for _ in range(6):
+        _run(env)
+    assert task.exists() and _lines(tmp_path / "pages") == []
+    assert not (Path(env["HOME"]) / "state" / "monitor" / f"tries-{ROW}").exists()
+    finishes = [c for c in _lines(tmp_path / "jobs") if "seat_job" in c]
+    assert len(finishes) == 5 and all("--finish-from" in c for c in finishes)
+
+
+def test_the_agents_limit_is_held_to_what_its_rows_have_left(tmp_path: Path) -> None:
+    """A row with nothing left ends cap_used before the agent starts; the agent gets what the others have left,
+    and a worker started while it runs counts its share. FALSIFIER: a flat $10 and the agent overruns the
+    request's cap on every run."""
+    spent, other = ROW, ROW.replace("M", "N")
+    agent = f"{BIN}/ops-monitor-worker --left {other} > {tmp_path}/left_while_running"
+    env = _monitor(tmp_path, agent=agent)
+    home = Path(env["HOME"])
+    for row, cap in ((spent, "0.25"), (other, "3.00")):
+        (home / "inbox" / f"monitor-20261215T000000-{row}.md").write_text("task\n")
+        (home / "workrunner" / row).mkdir(parents=True)
+        (home / "workrunner" / row / "cap_usd").write_text(f"{cap}\n")
+    _run(env)
+    (args,) = _lines(tmp_path / "agents")
+    assert "--max-budget-usd 3.00 " in args and spent not in args.split(": ", 1)[1].split(" --")[0]
+    assert _lines(tmp_path / "left_while_running") == ["0.00"]  # the running agent's share is counted
+    assert [p for p in _lines(tmp_path / "pages") if spent in p and "cap_used" in p] != []
+    assert f"closed-monitor-20261215T000000-{spent}.md" in _closed(env)
+
+
+def test_a_seat_out_of_reach_at_the_refresh_starts_no_worker_and_counts_nothing(tmp_path: Path) -> None:
+    """FALSIFIER: start the worker anyway and it builds on a delivered file the firm has since changed."""
+    env = dict(_monitor(tmp_path), FAKE_REFRESH="seat_unreachable:fly")
+    task = _worker_row(env, "20.00")
+    assert _start_worker(env, task).strip() == f"WORKER {ROW} seat_unreachable"
+    assert _lines(tmp_path / "agents") == []
+    assert list((Path(env["HOME"]) / "workrunner" / ROW / "worker-runs").iterdir()) == []
+    assert [c for c in _lines(tmp_path / "py") if "handover_job refresh" in c and ROW in c] != []
+
+
+def test_a_worker_never_starts_on_a_row_prepare_has_not_readied(tmp_path: Path) -> None:
+    env = _monitor(tmp_path)
+    task = _worker_row(env, "20.00")
+    (Path(env["HOME"]) / "workrunner" / ROW / "prepared" / "READY").unlink()
+    assert _start_worker(env, task).strip() == f"WORKER {ROW} not_prepared"
+    assert _lines(tmp_path / "agents") == []
+
+
+def test_re_preparing_is_bounded(tmp_path: Path) -> None:
+    """FALSIFIER: no bound and a matter prepare can never ready is prepared again every five minutes."""
+    env = dict(_monitor(tmp_path), FAKE_STAGE="check_failed")
+    _ended(env, {"ok": False, "findings": [{"code": "not_prepared", "fixable": False}]})
+    for _ in range(3):
+        _run(env)
+        _prepared(env)
+    assert len([c for c in _lines(tmp_path / "py") if "prepare_matter" in c]) == 2
+    (page,) = _lines(tmp_path / "pages")
+    assert "setup_fault" in page
+
+
+def test_a_prepare_that_keeps_continuing_past_an_hour_is_a_setup_fault(tmp_path: Path) -> None:
+    env = dict(_monitor(tmp_path), FAKE_STAGE="check_failed", FAKE_PREPARE="continue:prepare.3.0")
+    _ended(env, {"ok": False, "findings": [{"code": "not_prepared", "fixable": False}]})
+    _run(env)
+    _prepared(env)
+    since = Path(env["HOME"]) / "state" / "monitor" / f"prepare-since-{ROW}"
+    since.write_text(f"{int(time.time()) - 3700}\n")
+    _run(env)
+    (page,) = _lines(tmp_path / "pages")
+    assert "setup_fault" in page
+
+
+def test_staging_endings_that_are_not_the_workers(tmp_path: Path) -> None:
+    """Over the page allowance is a person's (waiting_allowance); no code at all is our setup's (setup_fault).
+    FALSIFIER: hand either back and a worker is sent to fix what it cannot."""
+    for stage, ending in (("not_staged:chronology:waiting_allowance", "waiting_allowance"), ("", "setup_fault")):
+        base = tmp_path / (ending or "x")
+        env = dict(_monitor(base), FAKE_STAGE=stage)
+        if not stage:  # a traceback: the adapter's last line is not a STAGED line
+            fake = base / "bin" / "python"
+            fake.write_text(fake.read_text().replace('echo "STAGED $3 ${FAKE_STAGE:-staged_for_check}"', "echo boom"))
+        _ended(env)
+        _run(env)
+        assert _lines(base / "workers") == [] and _lines(base / "agents") == []
+        (page,) = _lines(base / "pages")
+        assert ending in page
+
+
+def test_a_row_the_seat_ended_is_closed_and_never_sent_back(tmp_path: Path) -> None:
+    """FALSIFIER: send it back and a worker works a row the seat has already ended and paged SMD for."""
+    agent = f"touch {tmp_path}/home/state/monitor/judged-{ROW}"
+    env = dict(_monitor(tmp_path, agent=agent), FAKE_FINISH="finish_refused:named_not_on_matter")
+    _ended(env)
+    _run(env)
+    _run(env)
+    assert _lines(tmp_path / "workers") == [] and _lines(tmp_path / "pages") == []
+    assert f"closed-monitor-20261215T000000-{ROW}.md" in _closed(env)
+    outbox = Path(env["HOME"]) / "outbox" / f"task-monitor-20261215T000000-{ROW}.md"
+    assert "ended_by_seat:finish_refused:named_not_on_matter" in outbox.read_text()
+
+
+def test_a_pid_file_is_trusted_only_for_a_worker_on_that_row(tmp_path: Path) -> None:
+    """A pid left behind, now another process's, is no worker; a worker's own pid file goes when it ends.
+    FALSIFIER: trust kill -0 alone and a reused pid holds the row for ever."""
+    env = _monitor(tmp_path)
+    task = _worker_row(env, "20.00")
+    pid = Path(env["HOME"]) / "state" / "monitor" / f"worker-{ROW}.pid"
+    pid.parent.mkdir(parents=True)
+    pid.write_text(f"{os.getpid()}\n")  # alive, and not a worker
+    assert _start_worker(env, task).startswith(f"WORKER {ROW} ")
+    for _ in range(100):
+        if not pid.exists():
+            break
+        time.sleep(0.05)
+    assert not pid.exists()
+
+
 def _denied(rule_path: str, path: str) -> bool:
     """Whether a Claude Code Read(...) path rule (gitignore style: ``//`` absolute, ``~/`` home) covers ``path``
     for the workspace user, whose home is /home/ops."""
@@ -350,10 +510,40 @@ def test_the_worker_settings_deny_reading_the_raw_matter_and_nothing_prepared(tm
     deny = json.loads((FINISHER / "worker-settings.json").read_text())["permissions"]["deny"]
     reads = [r[len("Read(") : -1] for r in deny if r.startswith("Read(")]
     row = f"/home/ops/workrunner/{ROW}"
-    for path in (f"{row}/inputs/matter/a.pdf", f"{row}/inputs/matter/sub/deep/b.docx"):
+    raw = (f"{row}/inputs/matter/a.pdf", f"{row}/inputs/matter/sub/deep/b.docx", "/home/ops/workrunner/.matter/m/c.pdf")
+    for path in raw:
         assert any(_denied(r, path) for r in reads), path
     for path in (f"{row}/prepared/text/a.txt", f"{row}/prepared/index.json", f"{row}/inputs/request/r.eml"):
         assert not any(_denied(r, path) for r in reads), path
+
+
+def test_neither_agent_can_stage_file_send_or_reach_the_seat(tmp_path: Path) -> None:
+    """Code alone stages, files and sends. FALSIFIER: drop a Bash deny and the first auto-mode allow rule lets an
+    agent file or send for a task that names the matter; deny every seat call and the monitor cannot re-read the
+    thread it must judge."""
+    staged = "result.json --seat-app hermes-x --repo r --home h"
+    banned = (
+        f"runners/jobs/.venv/bin/python -m workrunner_adapters.seat_job {ROW} --finish-from s --seat-app hermes-x",
+        f"PY -m workrunner_adapters.handover_from_worker {ROW} {staged}",
+        "fly ssh console -a hermes-x -C ls",
+        "PY -c \"s('file_version', {'matter_id': '1'})\"",
+        "PY -c \"s('handover_deliver', {'record': {}})\"",
+    )
+    reread = "PY -c \"s=RealSeat('hermes-x'); r=s('handover_row', {}); s('answer_thread', {})\""
+    for name in ("worker-settings.json", "monitor-settings.json"):
+        deny = json.loads((FINISHER / name).read_text())["permissions"]["deny"]
+        bash = [r[len("Bash(") : -1] for r in deny if r.startswith("Bash(")]
+        for cmd in banned:
+            assert any(fnmatch.fnmatchcase(cmd, b) for b in bash), (name, cmd)
+    monitor = json.loads((FINISHER / "monitor-settings.json").read_text())["permissions"]["deny"]
+    assert not any(fnmatch.fnmatchcase(reread, r[len("Bash(") : -1]) for r in monitor if r.startswith("Bash("))
+    env = _monitor(tmp_path)
+    (Path(env["HOME"]) / "inbox" / f"monitor-20261215T000000-{ROW}.md").write_text("task\n")
+    _run(env)
+    args = _lines(tmp_path / "agents")[-1].split()
+    assert args[args.index("--settings") + 1] == str(
+        tmp_path / "repo" / "operator" / "ops-machine" / "finisher" / "monitor-settings.json"
+    )
 
 
 def test_off_or_already_running_starts_nothing(tmp_path: Path) -> None:
