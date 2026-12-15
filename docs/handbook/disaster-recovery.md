@@ -4,7 +4,7 @@ section: running
 order: 23
 owner: captain
 review_every: 30
-last_reviewed: "2026-10-21"
+last_reviewed: "2026-12-15"
 summary: What breaks, how to recover, and when to stop and escalate. The known failure modes and the runbooks that exist.
 sources:
   - label: Operator runbooks
@@ -60,7 +60,7 @@ at once.
 
 ## Existing runbooks
 
-The written runbooks live in `docs/runbooks/` in two subtrees: `operator/` (23 files plus
+The written runbooks live in `docs/runbooks/` in two subtrees: `operator/` (33 files plus
 an `incidents/` folder of incident notes) and `hosted-agent/` (2 files). They are written for
 the agent doing the work; you need to know they exist and which one applies. Each runbook's
 first heading states its job; grouped by when an agent would reach for it:
@@ -83,7 +83,7 @@ first heading states its job; grouped by when an agent would reach for it:
 |                           | `operator/drafting-deliver-by-smd.md`                                                                                                   | Recording a drafted document SMD filed by hand, so the attorney's next change revises it                            |
 |                           | `operator/demand-deliver-by-smd.md`                                                                                                     | Recording a demand letter SMD finished and filed by hand as the job's delivery                                      |
 |                           | `operator/chronology-short-form.md`                                                                                                     | What the firm's short-form chronology is, the bar every chronology meets and how it is scored                       |
-|                           | `operator/finisher.md`                                                                                                                  | Switching on, reading and stopping the session that finishes a stopped drafting job without SMD                     |
+|                           | `operator/finisher.md`                                                                                                                  | How the client workspace's work runner picks up a job the seat holds for it (the finisher it is named for was removed 2026-12-12)                     |
 |                           | `operator/readiness-sweep.md`                                                                                                           | Replaying every switched-on kind's past requests through today's code at no cost, and reading what would stop       |
 |                           | `operator/drafting-rules-by-reply.md`                                                                                                   | Seeding each attorney's signature block after a release, so his plain yes confirms his drafting rule                |
 |                           | `operator/smd-records-client-rule.md`                                                                                                   | Recording a firm rule an attorney asked for in writing, checked against his own email; retiring a rule stored twice |
