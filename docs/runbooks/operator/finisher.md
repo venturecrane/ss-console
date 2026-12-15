@@ -394,7 +394,13 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   no outcome gets `OUTCOME: COULD NOT worker_gone` once, and SMD is paged. A worker's row counts as work, running
   or ended, until the agent writes its `~/outbox/monitor-<row>.md` line, so an outcome written while the agent
   was down still starts it. A firm follow-up on a request the workspace already holds (same lane, matter and
-  class, no seat job) gets the lane's underway answer and opens no second row (`smd_owed.record`). It stops the monitor agent itself at its own cap
+  class, no seat job) gets the lane's underway answer and opens no second row (`smd_owed.record`); its
+  message id, sender, time and words are appended to the held row's `envelope.follow_ups` in the same
+  transaction, whichever thread it came in (a repeated id appends nothing). The worker re-reads them before
+  writing its result (`handover_worker follow-ups <row>`, into `~/workrunner/<row>/follow-ups.md`) and names
+  each id it took in under `follow_ups`; `handover_worker stage` re-reads the row and refuses
+  `not_staged:follow_up` while any is missing, writing the missing words to that file, and `bin/ops-monitor`
+  types the same worker (tmux window `w-<row>`) one line to take them in, within the row's cap and stop time. It stops the monitor agent itself at its own cap
   (`handover_worker.MONITOR_CAP_USD`), pages, and leaves it down for the rest of that UTC day. It starts the
   agent only while a monitor task waits or a worker's row has no outcome line yet, at most 4 times an hour.
 - A request with no reply and no job at 30 minutes (reason `no_reply`) is handed over by the gateway's

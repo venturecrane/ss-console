@@ -24,6 +24,17 @@ hand-work task in ``~/inbox`` (the ``pending-<stamp>-<owed id>.md`` form ops-sta
 command. A record that names a held document this run does not hold, or a manifest that would lose a held
 document, ends the row could-not instead (paged): never a staged result that could reply about a file it
 does not file.
+
+THE ONE SHARED CHECK BEFORE ANY STAGING (12-15). The firm was told on Dec 9 that its format is checked before
+anything is filed. :func:`stage` is the one step every workspace route that files reaches before its result can
+be filed (the walled run, ``handover_job.run_job``; the monitor agent's worker, ``handover_worker.stage_result``;
+the checked finish files only what was staged). Before it writes anything it runs ``records_contract.
+filing_check.check`` on every held document (the walled run excepted: its own ``code_check`` step ran it on the
+same held bytes in the same run, ``checked_in_run``), with the parts that ``code_check`` uses
+(``packs/general/handover/flow.py`` ``checks_for``: the pack, the firm's examples laid out in the row's home,
+the row's document class). A Word file with no example of the firm's to check it against blocks
+(``check_unavailable``), never passes unchecked. Blocked: nothing staged, the findings (codes and file names
+only) written to :data:`CHECK_FILE` in the row's home, and :data:`NOT_STAGED_CHECK` returned.
 """
 
 from __future__ import annotations
@@ -55,6 +66,9 @@ HELD_PREFIX = "staged-"
 #: SMD and sends the firm nothing), and marking it staged. Filings are held; the delivery is never sent.
 PASSED = HANDOVER_READS | {"handover_end", "handover_stage"}
 HELD = frozenset({"file", "file_version"})
+#: The staging refused by the shared check, and the file its findings are written to in the row's home.
+NOT_STAGED_CHECK = "not_staged:check"
+CHECK_FILE = "check-findings.json"
 #: Where the hand-work task is left (a person's ``pending-*.md``, the monitor agent's ``monitor-*.md``). A test seam.
 INBOX_ENV = "OPS_INBOX"
 
@@ -181,11 +195,50 @@ def named_filings(record: dict[str, Any], filings: list[dict[str, Any]]) -> tupl
 CouldNot = Callable[[SeatCall, Path, str, str, str], str]
 
 
+def check_findings(
+    out: Path, filings: list[dict[str, Any]], *, matter_id: str, library_class: str, examples: Path, pack: str
+) -> list[dict[str, str]]:
+    """The shared check's blocking findings on the held documents; [] only when every part ran and passed.
+    Which file a new version may name is the seat's read of that file against its base sha256
+    (``dry_file_version``), so each version's own file id is the one it is handed."""
+    from packs.general.handover import flow
+    from records_contract import filing_check
+
+    docs = [
+        filing_check.Document(
+            name=str(f["name"]),
+            data=(out / "filed" / str(f["kept"])).read_bytes(),
+            matter=matter_id,
+            revises=str(f.get("file_id") or "") if f.get("kind") == "version" else "",
+        )
+        for f in filings
+    ]
+    found: list[dict[str, str]] = []
+    if not flow.examples_in(examples):
+        # No example of the firm's could be read: a Word file would be checked against nothing, so it blocks.
+        found += [{"code": "check_unavailable", "file": d.name, "part": "format"} for d in docs if d.name.lower().endswith(".docx")]  # fmt: skip
+    handed = frozenset(d.revises for d in docs if d.revises)
+    checks = flow.checks_for(pack, examples, library_class)
+    return found + filing_check.check(docs, matter=matter_id, handed_files=handed, checks=checks)
+
+
 def stage(
-    seat: StagedSeat, home: Path, owed_id: str, matter_id: str, deliver: Callable[..., str], could_not: CouldNot
+    seat: StagedSeat,
+    home: Path,
+    owed_id: str,
+    matter_id: str,
+    deliver: Callable[..., str],
+    could_not: CouldNot,
+    *,
+    library_class: str,
+    pack: str = "law_ca",
+    checked_in_run: bool = False,
 ) -> str:
     """A finished run's result kept for the check: the record ``deliver`` builds (captured, never sent), the
-    held filings it names and the reply code would send. Any other ending of ``deliver`` is returned as it is."""
+    held filings it names and the reply code would send. Any other ending of ``deliver`` is returned as it is.
+    A held document the shared check blocks is not staged: :data:`NOT_STAGED_CHECK`, its findings in
+    :data:`CHECK_FILE`. ``checked_in_run``: only the walled run, whose own ``code_check`` step ran the same check
+    on these same held bytes in this run (packs/general/handover/flow.py)."""
     got = deliver(seat, home, owed_id)
     if got != "deliver_staged" or seat.record is None:
         return got
@@ -193,6 +246,14 @@ def stage(
     filings, unheld = named_filings(record, seat.filings)
     if unheld:
         return could_not(seat, home, owed_id, "work_not_finished", "staged: the record names a document not held")
+    examples = home / "inputs" / "examples"
+    found = [] if checked_in_run else check_findings(
+        out, filings, matter_id=matter_id, library_class=library_class, examples=examples, pack=pack
+    )  # fmt: skip
+    if found:
+        write_whole(home / CHECK_FILE, json.dumps(found, indent=1, sort_keys=True))
+        return NOT_STAGED_CHECK
+    (home / CHECK_FILE).unlink(missing_ok=True)
     before = json.loads((out / FINISH).read_text(encoding="utf-8")).get("filings") if (out / FINISH).exists() else []
     if {str(f["dry_file_id"]) for f in before or []} - {str(f["dry_file_id"]) for f in filings}:
         return could_not(seat, home, owed_id, "work_not_finished", "staged: a held document would be dropped")

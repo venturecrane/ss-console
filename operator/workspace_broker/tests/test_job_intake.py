@@ -291,3 +291,59 @@ def test_a_follow_up_on_a_held_request_opens_no_second_row(ledger, proofs) -> No
                     _envelope(request_ref="<CAafter3@mail.firm.example>"))  # fmt: skip
     assert again["handed_to_workspace"] is True
     assert lane_calls == []
+
+
+def _held_follow_ups(db: str) -> list[dict]:
+    """The held row's follow-ups as the workspace reads the row back (``handover_row``)."""
+    from workspace_broker import handover_return
+
+    (row,) = [r for r in _rows(db) if r["request_ref"] == EMAIL]
+    return handover_return.read_row(db, row["id"])["envelope"].get("follow_ups", [])
+
+
+def test_a_follow_up_in_the_requests_own_thread_reaches_the_held_row(ledger, proofs) -> None:
+    """FALSIFIER: drop the ``follow_up`` append from smd_owed.record (or its argument from job_intake.hand) and
+    the follow-up's words go nowhere: the held row's read carries no ``follow_ups``."""
+    db, _append, _pages = ledger
+    proofs(handover.REQUEST)
+    calls: list = []
+    _submit(calls, _broker(db), "drafting_job_submit", GATEWAY, _envelope(request_text="Draft the memo."))
+    follow = _envelope(request_ref="<CAsame2@mail.firm.example>", requested_by="atty@firm.example",
+                       request_text="Also add the invented section.")  # fmt: skip
+    assert _submit(calls, _broker(db), "drafting_job_submit", GATEWAY, follow)["code"] == "underway"
+    (got,) = _held_follow_ups(db)
+    assert got["message_id"] == "<CAsame2@mail.firm.example>" and got["sender"] == "atty@firm.example"
+    assert got["text"] == "Also add the invented section." and got["at"]
+    assert len(_rows(db)) == 1 and calls == []
+
+
+def test_a_follow_up_from_another_thread_reaches_the_held_row_too(ledger, proofs) -> None:
+    """The held row is found by its lane, matter and class, never by thread: a follow-up sent as a new email
+    (another conversation) is appended all the same, after one in the thread, oldest first."""
+    db, _append, _pages = ledger
+    proofs(handover.REQUEST)
+    calls: list = []
+    _submit(calls, _broker(db), "drafting_job_submit", GATEWAY, _envelope())
+    conn = sqlite3.connect(db)
+    with conn:  # the held row's own thread, as handover_mail.fill records it
+        conn.execute("UPDATE smd_owed SET conversation_id='conv-invented-1' WHERE request_ref=?", (EMAIL,))
+    conn.close()
+    for ref, words in (("<CAinthread@mail.firm.example>", "one"), ("<CAnewthread@mail.firm.example>", "two")):
+        assert _submit(calls, _broker(db), "drafting_job_submit", GATEWAY,
+                       _envelope(request_ref=ref, request_text=words))["code"] == "underway"  # fmt: skip
+    assert [f["text"] for f in _held_follow_ups(db)] == ["one", "two"]
+
+
+def test_a_repeated_follow_up_message_id_appends_nothing(ledger, proofs) -> None:
+    """A redelivered follow-up (the same message id) is one follow-up, and the request's own id is none."""
+    db, _append, _pages = ledger
+    proofs(handover.REQUEST)
+    calls: list = []
+    _submit(calls, _broker(db), "drafting_job_submit", GATEWAY, _envelope())
+    again = _envelope(request_ref="<CArepeat@mail.firm.example>", request_text="Add the invented exhibit.")
+    for _ in range(3):
+        assert _submit(calls, _broker(db), "drafting_job_submit", GATEWAY, again)["code"] == "underway"
+    assert [f["message_id"] for f in _held_follow_ups(db)] == ["<CArepeat@mail.firm.example>"]
+    # The request itself redelivered is still the held row's own, never a follow-up of it.
+    assert _submit(calls, _broker(db), "drafting_job_submit", GATEWAY, _envelope())["handed_to_workspace"] is True
+    assert len(_held_follow_ups(db)) == 1

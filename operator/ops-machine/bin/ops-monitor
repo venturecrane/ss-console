@@ -28,6 +28,10 @@
 #      The monitor agent itself (role=monitor) is priced too, and stopped at its own cap
 #      (workrunner_adapters/handover_worker.py MONITOR_CAP_USD, its one home) or when its spend cannot be read;
 #      SMD is paged and it is not started again that UTC day. Never raised, never a second budget of its own.
+#      A live worker under both whose row's staging was refused, for a follow-up it left out or by the shared
+#      format check (the markers ~/workrunner/<row>/follow-ups.send and check.send, written by handover_worker.py
+#      stage), is sent back once per refusal (send_back below): the same session, so the same cap and stop time
+#      bound the loop.
 #   2. THE AGENT. While work waits, the monitor agent must be running: started in a tmux window of "main" when
 #      it is not, at most START_MAX (4) times an hour, past which SMD is paged and it is left down. Work is a
 #      task the monitor owns and no worker has started (~/inbox/monitor-*.md, which a person's attach never
@@ -107,6 +111,27 @@ halt() {
   out=$(field "$1" out)
   [ -n "$out" ] && echo "OUTCOME: COULD NOT $2$3" >> "$out"
 }
+# send_back <row>: the row's staging was refused (workrunner_adapters/handover_worker.py stage): for a follow-up
+# its worker's result left out (~/workrunner/<row>/follow-ups.md, marker follow-ups.send), or by the shared
+# format check before filing (~/workrunner/<row>/check-findings.json, marker check.send). The live worker, in its
+# window w-<row> (finisher/monitor-brief.md step 2), is told once per marker, in one typed line, to fix it; the
+# marker goes once the line is typed, never into a permission question or a usage-limit screen. The same worker
+# carries on under the same row cap and stop time, so the loop is bounded by both.
+send_back() {
+  local win="main:w-$1" screen mark said
+  for mark in "$WR/$1/follow-ups.send" "$WR/$1/check.send"; do
+    [ -e "$mark" ] || continue
+    screen=$("$TMUX_BIN" capture-pane -p -t "$win" 2>/dev/null | tail -15) || { log "row $1: worker sent back pending, no window $win"; return 0; }
+    if printf '%s' "$screen" | grep -qiE 'do you want|usage limit|limit reached'; then return 0; fi
+    if [ "${mark##*/}" = check.send ]; then
+      said="[from the monitor] Your result for row $1 was not staged: the format check the firm was promised blocked it; the codes are in $WR/$1/check-findings.json. Fix each document from the firm's Document Library, write result.json again, and append a new OUTCOME line to your outbox file, as your brief says; then carry on."
+    else
+      said="[from the monitor] Your result for row $1 left out $(grep -c . "$mark") follow-up(s) the firm sent on this request; they are in $WR/$1/follow-ups.md. Take each in, write result.json again naming every follow-up id under follow_ups, and append a new OUTCOME line to your outbox file, as your brief says; then carry on."
+    fi
+    "$TMUX_BIN" send-keys -t "$win" -l "$said" && sleep 1 && "$TMUX_BIN" send-keys -t "$win" Enter \
+      && rm -f "$mark" && log "row $1: worker sent back (${mark##*/})"
+  done
+}
 if ! [[ "$cap" =~ $num ]] || ! [[ "$agentcap" =~ $num ]]; then
   # No cap can be read: no session may run past an unread cap, and the agent is not started to open more.
   for f in "$SESS"/*; do
@@ -169,7 +194,10 @@ for f in "$SESS"/*; do
   elif over "$spent" "$rowcap"; then
     why=cost_limit said=" (stopped by bin/ops-monitor at the row cap of USD $rowcap)"
   fi
-  [ -n "$why" ] || continue
+  if [ -z "$why" ]; then
+    send_back "$row"
+    continue
+  fi
   halt "$f" "$why" "$said"
   page "worker $(field "$f" name) for row $row stopped: $why (cap USD $rowcap)"
 done

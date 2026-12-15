@@ -55,6 +55,24 @@ The finish files only the staged result the runner left in the row's home, `stag
   document's path and name or the delivered file it revises, or the answer's sentences with their file and
   page) and end READY TO FILE, naming that file in your outcome. The monitor agent stages it and runs the
   handback; you file and send nothing.
+- FOLLOW-UPS. The firm may write again on this request while you work ("also add ..."), in its thread or in a
+  new email; the Operator answers that it is underway and adds the email to the row on the seat. Your thread
+  copy stops at your start and never shows another thread, so right before you write `result.json`, re-read
+  the row's follow-ups from the seat:
+
+      cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.handover_worker follow-ups <row> --seat-app $OPS_SEAT_APP --repo ~/dev/ss-console --home ~/workrunner
+
+  It prints `FOLLOW_UPS <row> <count> <ids>` and writes each one's sender, time and words to
+  `~/workrunner/<row>/follow-ups.md`. Take each in (the same checks as the request), and list every id you
+  took in under `"follow_ups"` in `result.json`. A result that leaves one out is never staged: the monitor
+  sends you back with the missing words in that file, and you append a new OUTCOME line when done.
+
+- THE FORMAT CHECK. Before anything is staged, code runs the one shared check filing uses
+  (`records_contract.filing_check`) on every document in your result, against the firm's examples laid out in
+  `~/workrunner/<row>/inputs/examples/`. A Word file it blocks, or one with no firm example to check against,
+  is not staged: the codes are written to `~/workrunner/<row>/check-findings.json` and the monitor sends you
+  back. Fix each document from the firm's Document Library, write `result.json` again and append a new OUTCOME
+  line.
 - Any other row whose staged result needs a change, or that has none: make the corrected work in `~/work/<slug>/handover-<row>/`,
   check it the same way, and prepare (never run) the filing a person would run: compare-and-stop, a sha256
   read-back and `deliver_by_smd --notify`. Then end STAGED with a code saying why.
