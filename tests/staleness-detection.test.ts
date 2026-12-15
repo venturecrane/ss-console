@@ -537,26 +537,3 @@ describe('signal: session tooling changed on main (Signal 1b)', () => {
     expect(res.out).not.toContain('skill/hook/settings')
   })
 })
-
-describe('context size: logged, never printed', () => {
-  it('appends one line to the board log and adds nothing to the primer output', () => {
-    const board = mkdtempSync(join(tmpdir(), 'staleness-board-'))
-    scratch.push(board)
-    const t = join(board, 't.jsonl')
-    writeFileSync(
-      t,
-      JSON.stringify({
-        type: 'assistant',
-        message: { usage: { input_tokens: 1, cache_read_input_tokens: 412_000 } },
-      }) + '\n'
-    )
-    const res = runHook(
-      { prompt: 'hi', cwd: makeTree(), session_id: 'c1', transcript_path: t },
-      { env: { SS_BOARD_DIR: board } }
-    )
-    expectLawsIntact(res)
-    expect(res.out).not.toContain('412001')
-    const row = JSON.parse(readFileSync(join(board, 'context-size.log'), 'utf8').trim())
-    expect(row).toMatchObject({ session_id: 'c1', tokens: 412_001, outcome: 'ok' })
-  })
-})

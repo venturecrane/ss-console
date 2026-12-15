@@ -554,19 +554,17 @@ describe('runtime AC proof: the 20 most recent merged PRs with a runtime row', (
 
 /**
  * The touch rule (wave 2 PR 1): the diff side of the gate. A client-surface PR
- * with no runtime row is reported only; a bare n/a on one blocks.
+ * with no runtime row passes here and is read at /eos; a bare n/a on one blocks.
  */
 describe('runtime AC proof: the touch rule reads the changed paths', () => {
   const LANE = ['operator/runners/medchron/medchron/records/run.py']
   const DOCS = ['docs/handbook/x.md', 'tests/foo.test.ts']
 
-  it('reports, and does not block, a client-surface PR with no runtime row', () => {
+  it('does not block a client-surface PR with no runtime row', () => {
     const r = checkTouchRule(pr('| repo thing (repo) | met | src/x.ts:1 |'), LANE)
     expect(r.clientSurface).toBe(true)
     expect(r.cls).toBe('client-lane')
-    expect(r.hasRuntimeRow).toBe(false)
-    expect(r.warnings).toHaveLength(1)
-    expect(r.warnings[0]).toMatch(/client-lane: operator\/runners/)
+    expect(r.byClass['client-lane']).toEqual(LANE)
     expect(r.blocking).toEqual([])
   })
 
@@ -590,7 +588,6 @@ describe('runtime AC proof: the touch rule reads the changed paths', () => {
     ]) {
       const r = checkTouchRule(pr(row), LANE)
       expect(r.blocking, row).toEqual([])
-      expect(r.warnings, row).toEqual([])
     }
   })
 
@@ -598,12 +595,11 @@ describe('runtime AC proof: the touch rule reads the changed paths', () => {
     const r = checkTouchRule(pr('| (runtime) Seat sends it | n/a | |'), DOCS)
     expect(r.clientSurface).toBe(false)
     expect(r.blocking).toEqual([])
-    expect(r.warnings).toEqual([])
   })
 
   it('says nothing about a non-client PR with no runtime row', () => {
     const r = checkTouchRule('Just a docs change.', DOCS)
-    expect(r).toMatchObject({ cls: 'none', warnings: [], blocking: [] })
+    expect(r).toMatchObject({ cls: 'none', blocking: [] })
   })
 
   it('naReason ignores the AC text when the table has no Evidence column', () => {
@@ -616,11 +612,11 @@ describe('runtime AC proof: the touch rule reads the changed paths', () => {
     ).not.toBeNull()
   })
 
-  it('the workflow warns on the report half and fails only on blocking', async () => {
+  it('the workflow passes a PR with no runtime row and fails only on blocking', async () => {
     const LANE = ['operator/runners/medchron/medchron/records/run.py']
-    const warned = await runGateScript(pr('| repo thing (repo) | met | src/x.ts:1 |'), LANE)
-    expect(warned.warnings).toHaveLength(1)
-    expect(warned.failed).toEqual([])
+    const silent = await runGateScript(pr('| repo thing (repo) | met | src/x.ts:1 |'), LANE)
+    expect(silent.warnings).toEqual([])
+    expect(silent.failed).toEqual([])
 
     const blocked = await runGateScript(pr('| (runtime) Seat sends it | n/a | |'), LANE)
     expect(blocked.failed).toHaveLength(1)

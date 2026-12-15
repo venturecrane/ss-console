@@ -454,23 +454,19 @@ export function formatViolations(violations) {
  * changed paths into send-path, client-lane, seat or none, and the rule reads
  * the body against that class.
  *
- * Two findings, deliberately treated differently:
+ * What it holds:
  *
- *   no runtime row   a client-surface PR with no `(runtime)` row. REPORTED,
- *                    never blocking: a warning and a job-summary line. The
- *                    replay of 1,120 merged PRs (2026-09-01 to 11-09) put
- *                    69.7% of them on a client surface, and 81% of last
- *                    week's client-surface PRs had no runtime row. A blocking
- *                    rule at that rate buys boilerplate deferrals, not proof,
- *                    which is the "our own checks misfire" cause behind 50+
- *                    fixes. Enforcement of this half moves to session close
- *                    (/eos check J), which reads these same classifications.
  *   bare n/a         a `(runtime)` row marked n/a with no reason, on a
  *                    client-surface PR. BLOCKS. An n/a there must say why, in
  *                    its status cell (`n/a: <why>`) or its Evidence cell. The
  *                    replay found 0 of these in the last 50 merged PRs, so it
  *                    costs no false alarms, and a bare n/a is the same silence
  *                    as "not met" in a different word.
+ *
+ * A client-surface PR with no runtime row at all passes here. A block would
+ * have hit 81% of a week's PRs and bought boilerplate, and the warning that ran
+ * from 2026-11-10 left the share at 19%, so it was deleted (2026-12-15).
+ * /eos check J reads those PRs at session close.
  *
  * Exported for reuse (scripts/eos-ready.mjs): checkTouchRule, and
  * classifyPaths from scripts/lib/touch-map.mjs.
@@ -498,11 +494,11 @@ export function naReason(row) {
 /**
  * The touch rule on one PR: its changed paths against its body.
  *
- * `warnings` are reported and never fail the check; `blocking` fails it.
+ * `blocking` fails the check.
  *
  * @param {string} body - the pull request description
  * @param {string[]} paths - the PR's changed files
- * @returns {{ cls: 'send-path' | 'client-lane' | 'seat' | 'none', clientSurface: boolean, byClass: Record<string, string[]>, hasRuntimeRow: boolean, warnings: string[], blocking: string[] }}
+ * @returns {{ cls: 'send-path' | 'client-lane' | 'seat' | 'none', clientSurface: boolean, byClass: Record<string, string[]>, blocking: string[] }}
  */
 export function checkTouchRule(body, paths) {
   const touch = classifyPaths(paths)
@@ -511,8 +507,6 @@ export function checkTouchRule(body, paths) {
     cls: touch.cls,
     clientSurface: touch.clientSurface,
     byClass: touch.byClass,
-    hasRuntimeRow: rows.length > 0,
-    warnings: [],
     blocking: [],
   }
   if (!touch.clientSurface) return result
@@ -523,14 +517,6 @@ export function checkTouchRule(body, paths) {
         `${cls}: ${ps.slice(0, 3).join(', ')}${ps.length > 3 ? ` (+${ps.length - 3} more)` : ''}`
     )
     .join('; ')
-  if (rows.length === 0) {
-    result.warnings.push(
-      `this PR touches a client surface (${touched}) and carries no (runtime) row. ` +
-        'Name the act a client performs as a (runtime) row: `met` with a crane_verify ID, ' +
-        '`deferred` with `owner: <who>; enforce_by: YYYY-MM-DD`, or `n/a: <why>`. ' +
-        'Reported only; /eos reads it at session close.'
-    )
-  }
   for (const r of rows) {
     if (r.kind === 'na' && !naReason(r)) {
       result.blocking.push(
