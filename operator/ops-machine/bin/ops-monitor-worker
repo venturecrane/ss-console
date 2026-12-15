@@ -99,8 +99,10 @@ reads=$({ cat "$runs"/read-*.json 2>/dev/null | grep '^{' || true; } | jq -s 'ma
 jq -cn --argjson a "$allowance" --argjson r "${reads:-0}" '{allowance_usd: $a, reads_before_usd: $r}' \
   > "$row/read_allowance_usd.tmp" && mv "$row/read_allowance_usd.tmp" "$row/read_allowance_usd"
 out="$HOME/outbox/worker-$id.md"
-# The worker runs in a subshell of this script (its command line names the task, so live() knows it), which
-# removes the pid file when the worker ends.
+# The worker runs in a subshell of this script (its command line names the task, so live() knows it), which, when
+# the worker ends, keeps a read-only copy of its Claude transcript as worker-runs/transcript-<n>.jsonl (found by
+# the session_id in its run JSON; the code check reads it for every page image the worker looked at) and removes
+# the pid file. The worker's settings refuse it any write or delete under worker-runs/ or ~/.claude/projects/.
 (
   trap '' HUP
   nohup env -u OPS_HAND_WORK "${OPS_JOB:-/opt/ops/bin/ops-job}" "${OPS_CLAUDE_SHIM:-/opt/ops/bin/claude}" -p \
@@ -108,6 +110,14 @@ out="$HOME/outbox/worker-$id.md"
     --model "$model" --settings "$REPO/operator/ops-machine/finisher/worker-settings.json" \
     --max-budget-usd "$budget" --permission-mode auto --output-format json \
     > "$runs/worker-$n.json" 2>> "$HOME/logs/monitor-worker-$id.log" < /dev/null
+  sid=$({ grep '^{' "$runs/worker-$n.json" || true; } | jq -r '.session_id // empty' 2>/dev/null | tail -n 1)
+  if [ -n "$sid" ]; then
+    for t in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/"$sid".jsonl; do
+      [ -f "$t" ] || continue
+      cp "$t" "$runs/transcript-$n.jsonl" && chmod 0444 "$runs/transcript-$n.jsonl"
+      break
+    done
+  fi
   rm -f "$ST/worker-$id.pid"
 ) > /dev/null 2>&1 &
 echo $! > "$ST/worker-$id.pid"
