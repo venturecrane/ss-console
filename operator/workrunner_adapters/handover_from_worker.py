@@ -10,9 +10,9 @@ CHECK FIRST (result_check.py): before anything is held, code's checks run on the
 What is held is the check's own bytes (the filing scrub's), never the worker's raw files. ``stage_result`` is
 the only way ``staged/`` is made, so a staged result proves the check passed.
 
-``result.json``: ``{"form": "new_document" | "revision" | "answer", "files": [...], "answer": [...]}``, each file
-``{"path", "name", "folder_name"}`` for a new document, or ``{"path", "file_id", "base_sha256"}`` for a new
-version of a filed file (the finish refuses it if the live file is no longer at ``base_sha256``). Prints
+``result.json``: ``{"form": "new_document" | "revision" | "answer", "files": [{"path", "revises"?}], "answer": [...],
+"claims": [...], "bills"?: [...], "rows"?: [...]}`` (result_check.py says what each is). A new document's name and
+folder, and a revision's file id and base sha256, are code's, never the worker's (result_check ``resolve``). Prints
 ``STAGED <row> <ending>``: ``staged_for_check`` is ready for the finish command it wrote into ``staged.json``.
 """
 
@@ -44,10 +44,10 @@ def stage_result(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any
     row = seat("handover_row", {"owed_id": owed_id})  # a read: the staged seat passes it through as it is
     if not row.get("ok"):
         return f"handover_row_{row.get('error') or 'unread'}"
-    checked = result_check.run(home, row["row"], result, pack=pack)
+    checked = result_check.run(home, row["row"], result, pack=pack, owed=owed_id)
     if not checked.ok:
         return CHECK_FAILED
-    result = {**result, "files": checked.files}  # the checked bytes, never the worker's raw files
+    result = {**result, "files": checked.files}  # code's names and the checked bytes, never the worker's
     held = handover_staged.hold(seat, home)
     matter = str(row["row"].get("matter_id") or "")
 
