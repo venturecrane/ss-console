@@ -220,6 +220,58 @@ describe("seat-probe.sh bounds a waiting caller's command on the seat (2026-12-1
     expect(r.out).not.toContain('injected\n')
   })
 
+  // A client workspace's call also names its release guard (runners/jobs/jobs/seat_bound.py): the guard's
+  // argument stays in the process table while the call runs (the release waits for it), and the guard
+  // refuses the call before it runs while a release is restarting the seat. The guards here are stand-ins;
+  // the real one is run in operator/workrunner_adapters/tests/test_seat_release_guard.py.
+  const b64 = (s: string) => Buffer.from(s).toString('base64')
+  const CALL = 'smd-workspace-call:workspace:880'
+
+  it("runs a workspace call under its guard, in front of the bound, and the call's output comes back", () => {
+    const r = probe(['echo guarded-call'], {
+      SMD_SEAT_TIMEOUT: '--kill-after=10 870',
+      SMD_SEAT_CALL: CALL,
+      SMD_SEAT_GUARD_B64: b64('echo guard-ran; "$@"'),
+    })
+    expect(lastCommand()).toContain(
+      `/bin/sh -c "\${GUARD}" ${CALL} timeout --kill-after=10 870 /bin/sh -c`
+    )
+    expect(r.stdout).toContain('guard-ran')
+    expect(r.stdout).toContain('guarded-call')
+    expect(r.out).not.toContain(CANARY)
+  })
+
+  it('a guard that refuses ends the call before it runs, with its exit', () => {
+    const r = probe(['echo should-not-run'], {
+      SMD_SEAT_TIMEOUT: '--kill-after=10 870',
+      SMD_SEAT_CALL: CALL,
+      SMD_SEAT_GUARD_B64: b64('echo @@SMD-SEAT-DRAINING@@; exit 75'),
+    })
+    expect(r.status).toBe(75)
+    expect(r.stdout).toContain('@@SMD-SEAT-DRAINING@@')
+    expect(r.stdout).not.toContain('should-not-run')
+  })
+
+  it('refuses a call mark or guard that is not the shape, before reaching the seat', () => {
+    for (const [call, guard] of [
+      ['smd-workspace-call:x;echo injected:1', b64('"$@"')],
+      [CALL, 'not base64!'],
+    ]) {
+      const r = probe(['echo x'], {
+        SMD_SEAT_TIMEOUT: '--kill-after=10 870',
+        SMD_SEAT_CALL: call,
+        SMD_SEAT_GUARD_B64: guard,
+      })
+      expect(r.status).toBe(2)
+      expect(r.out).toMatch(/must name a workspace call and its guard/)
+    }
+  })
+
+  it('a probe run by hand, with no bound, takes no guard', () => {
+    probe(['echo by-hand'], { SMD_SEAT_CALL: CALL, SMD_SEAT_GUARD_B64: b64('"$@"') })
+    expect(lastCommand()).not.toContain(CALL)
+  })
+
   const haveTimeout = ['/usr/bin/timeout', '/bin/timeout'].some((p) => existsSync(p))
   it.skipIf(!haveTimeout)('a command past its bound is stopped on the seat and exits 124', () => {
     const r = probe(['sleep 5; echo too-late'], { SMD_SEAT_TIMEOUT: '--kill-after=1 1' })

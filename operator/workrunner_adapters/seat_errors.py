@@ -25,14 +25,31 @@ def _rule() -> Any:
     return seat_bound
 
 
-def seat_command(argv: list[str], wait_s: float) -> str:
-    """One root command line for ``fly ssh console -C``, bounded on the Machine (``seat_bound``)."""
-    return str(_rule().seat_command(argv, wait_s))
+def seat_command(argv: list[str], wait_s: float, mark: str | None = None) -> str:
+    """One root command line for ``fly ssh console -C``, bounded on the Machine, and with ``mark`` (a client
+    workspace's call) under the release guard (``seat_bound``)."""
+    return str(_rule().seat_command(argv, wait_s, mark))
 
 
-def probe_env(wait_s: float) -> dict[str, str]:
+def probe_env(wait_s: float, mark: str | None = None) -> dict[str, str]:
     """What a caller of seat-probe.sh adds to the probe's environment (``seat_bound``)."""
-    return {str(k): str(v) for k, v in _rule().probe_env(wait_s).items()}
+    return {str(k): str(v) for k, v in _rule().probe_env(wait_s, mark).items()}
+
+
+def run_call(argv: list[str], wait_s: float, **kw: Any) -> subprocess.CompletedProcess[Any]:
+    """One bounded seat call, a call the release drain refused waited out and run again, itself only
+    (``seat_bound.run_call``)."""
+    return _rule().run_call(argv, wait_s, **kw)  # type: ignore[no-any-return]
+
+
+def set_call_deadline(monotonic_deadline: float) -> None:
+    """A job driver's deadline, which a refused seat call never waits past (``seat_bound.set_call_deadline``)."""
+    _rule().set_call_deadline(monotonic_deadline)
+
+
+def workspace_mark() -> str:
+    """The mark a client workspace's seat calls carry (``seat_bound.WORKSPACE_MARK``)."""
+    return str(_rule().WORKSPACE_MARK)
 
 
 def raise_if_timed_out(done: subprocess.CompletedProcess[Any], wait_s: float) -> None:
@@ -52,6 +69,22 @@ def log_progress(log: Callable[[str], None], stderr: bytes | str | None) -> None
     (seat_calls ``_root``): a slow read shows where its time went."""
     for line in progress_lines(stderr):
         log(f"seat progress: {line}")
+
+
+def logged_run(log: Callable[[str], None]) -> Callable[..., subprocess.CompletedProcess[Any]]:
+    """``subprocess.run`` that logs each try's progress lines (``log_progress``), on an answer, a bound stop
+    and a local wait alike: passed as ``run_call``'s ``run`` so every retried try is seen (#4645)."""
+
+    def run(*args: Any, **kw: Any) -> subprocess.CompletedProcess[Any]:
+        try:
+            done = subprocess.run(*args, **kw)  # noqa: S603 - argv is fly and a fixed, quoted command line
+        except subprocess.TimeoutExpired as exc:
+            log_progress(log, exc.stderr)
+            raise
+        log_progress(log, done.stderr)
+        return done
+
+    return run
 
 
 class SeatUnreachable(RuntimeError):
@@ -80,7 +113,7 @@ def reached_nothing(exc: BaseException) -> bool:
 #: seat out of reach (sitting_end ``read_ending``, sitting ``not_written``), never as the seat or the data saying
 #: no, and never a timeout, which may have run there.
 UNREACHABLE = frozenset(
-    {"seat_unreachable", "seat_error", "connection_error", "broken_pipe_error"}
+    {"seat_unreachable", "seat_error", "seat_draining", "connection_error", "broken_pipe_error"}
     | {f"connection_{how}_error" for how in ("refused", "reset", "aborted")}
 )
 
