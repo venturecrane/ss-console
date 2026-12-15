@@ -99,6 +99,16 @@ _SAFE = re.compile(r"[^\w.\- ]+")
 Outcome = dict[str, Any]
 
 
+def matter_side(row_home: Path) -> Path:
+    """The row's laid-out matter, outside its home: ``~/workrunner/.matter/<row>``."""
+    return Path(row_home).parent / MATTERS / Path(row_home).name
+
+
+def records_dir(row_home: Path) -> Path:
+    """Where chron_records.lay_out wrote the row's records (its manifest.json): ``~/workrunner/.matter/<row>/records``."""
+    return matter_side(row_home) / RECORDS
+
+
 def _log(line: str) -> None:
     print(line, file=sys.stderr)
 
@@ -748,7 +758,7 @@ def prepare(row_home: Path, matter_dir: Path, seat: Any, row: dict[str, Any], ca
         if not held:
             return _outcome("continue", "prepare.0.0")
         purse = Purse(prepare_ceiling(row_home, cap_usd))
-        side = row_home.parent / MATTERS / row_home.name
+        side = matter_side(row_home)
         reader = Reader(side / WORK, matter, client, purse, row_home.parent / PAGE_STORE, render)
         try:
             ended = _prepare(reader, Path(matter_dir), out, side / RECORDS, seat, row, tools or CR.Poppler(), deadline, cap_usd)  # fmt: skip
@@ -893,7 +903,7 @@ def read_pages(row_home: Path, file: str, pages: list[int], *, client: Any = Non
     client = _client(client)
     if not _has_key(client):
         return {"ok": False, "error": NO_KEY}
-    side = row_home.parent / MATTERS / row_home.name
+    side = matter_side(row_home)
     entry["_path"] = {**_where(side / RECORDS), **_where(side / RECORDS / OWN)}.get(entry["file_id"] or entry["name"])
     purse = Purse(left)
     reader = Reader(side / WORK, str(index["matter"]), client, purse, row_home.parent / PAGE_STORE, render)
@@ -961,7 +971,7 @@ def again(row_home: Path, seat_app: str, repo: Path) -> str:
     ``continue:<marker>`` or ``failed:<code>``."""
     from workrunner_adapters.seat_calls import RealSeat
 
-    seat = RealSeat(seat_app, repo, log=_log, scratch=row_home.parent / MATTERS / row_home.name / "scratch")
+    seat = RealSeat(seat_app, repo, log=_log, scratch=matter_side(row_home) / "scratch")
     try:
         got = seat("handover_row", {"owed_id": row_home.name})
     except Exception as exc:  # noqa: BLE001 - an unreachable seat: the row is prepared on the next call
@@ -1025,5 +1035,5 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
-__all__ = ["Outcome", "Purse", "Reader", "again", "chronology_gate", "main", "parse_pages", "prepare", "prepare_ceiling",
+__all__ = ["Outcome", "Purse", "Reader", "again", "matter_side", "records_dir", "chronology_gate", "main", "parse_pages", "prepare", "prepare_ceiling",
            "probe", "purge", "read_pages", "read_record", "record_spend", "spent_on", "wall"]  # fmt: skip
