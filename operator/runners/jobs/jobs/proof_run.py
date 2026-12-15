@@ -244,6 +244,11 @@ def run_pending(d: Any) -> bool:
         return True
     root = proofs_root(d.run_dir, d.LANE) / attempt
     env = source_envelope(d, job_id)
+    if env is not None and not _runs_on_seat(d, env):
+        why = "this lane has no run of its own on the seat for this job; the firm's workspace does it"
+        _finish(root, job_id, d, {"status": "refused", "why": why})
+        marker.unlink(missing_ok=True)
+        return True
     jd = root / job_id
     if not (jd / "envelope.json").is_file():
         if env is None:
@@ -254,6 +259,16 @@ def run_pending(d: Any) -> bool:
         shutil.copyfile(env, jd / "envelope.json")
         _traversable(d, root)
     return _run(d, marker, root, job_id)
+
+
+def _runs_on_seat(d: Any, env: Path) -> bool:
+    """``lane_proof.runs_on_seat`` for the envelope a proof would copy: a proof never starts a child whose
+    command this build does not have."""
+    try:
+        doc = json.loads(env.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        doc = {}
+    return lane_proof.runs_on_seat(d, doc if isinstance(doc, dict) else {})
 
 
 def source_envelope(d: Any, job_id: str) -> Path | None:
