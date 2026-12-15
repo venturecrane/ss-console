@@ -206,6 +206,7 @@ def read_record(seat: Any, matter: str, work: Path) -> dict[str, Any]:
         parties = json.loads((work / "parties.json").read_text(encoding="utf-8")).get("parties") or []
     record = {k: (got.get("record") or {}).get(k) for k in FIELDS}
     return {"matter": matter, "read": bool(got), **record, "parties": parties, "_privilege": got.get("privilege"),
+            "_timezone": firm_timezone(got.get("timezone")),
             "_errors": [str(x) for x in got.get("errors") or []]}  # fmt: skip
 
 
@@ -309,26 +310,15 @@ def write_texts(out: Path, entries: list[dict[str, Any]]) -> None:
             )
 
 
-def firm_timezone(customer_yaml: Path | None) -> str | None:
-    """The firm's clock, ``business_hours.timezone`` in its customer.yaml; None when not authored, unreadable or
-    not a zone (never a guessed one)."""
+def firm_timezone(name: Any) -> str | None:
+    """The firm's clock as the seat gave it (seat_matter_record: its customer.yaml ``business_hours.timezone``,
+    read by smokeball_connector.layout_tools ``authored_timezone``, the one reader); None when it is not a zone."""
     from zoneinfo import ZoneInfo
 
-    from jobs import seat_config  # pyright: ignore[reportMissingImports] - the jobs runner
-
     try:
-        doc = seat_config.load(customer_yaml, encoding="utf-8", on_missing="none") if customer_yaml else None
-        hours = doc.get("business_hours") if isinstance(doc, dict) else None
-        name = hours.get("timezone") if isinstance(hours, dict) else None
         return str(ZoneInfo(name.strip())) if isinstance(name, str) and name.strip() else None
-    except Exception:  # noqa: BLE001 - no readable zone: the index says null
+    except (ValueError, KeyError, OSError):
         return None
-
-
-def seat_customer_yaml(seat: Any) -> Path | None:
-    """The seat's authored config in the checkout it is reached from (the file its config is applied from)."""
-    repo, slug = getattr(seat, "repo", None), getattr(seat, "slug", None)
-    return Path(repo) / "operator" / "customers" / str(slug) / "customer.yaml" if repo is not None and slug else None
 
 
 def write_index(out: Path, matter: str, entries: list[dict[str, Any]], record: dict[str, Any]) -> None:
