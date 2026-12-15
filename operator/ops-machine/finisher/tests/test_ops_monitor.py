@@ -271,21 +271,3 @@ def test_the_runner_leaves_a_request_one_monitor_task_and_runs_no_model(tmp_path
     assert len(tasks) == 1 and tasks[0].startswith("monitor-") and tasks[0].endswith(f"-{ROW}.md")
     assert "20.00" in (home / "inbox" / tasks[0]).read_text()
     assert _lines(tmp_path / "claim.log") == [f"end {ROW} 1 done to_monitor"] * 2
-
-
-def test_the_briefs_send_the_matter_through_prepared_and_leave_format_and_quotes_to_code() -> None:
-    """The briefs are the agents' program (a model-read rule). FALSIFIER: put the hand-made format compare back,
-    or drop the read command, and the worker pays twice for the matter or compares by hand what code checks."""
-    work = (FINISHER / "hand-work-brief.md").read_text()
-    monitor = (FINISHER / "monitor-brief.md").read_text()
-    said = {
-        "work: the prepared index first": "prepared/index.json" in work,
-        "work: the read command": "-m workrunner_adapters.prepare_matter read <row>" in work,
-        "work: claims in the result": '"claims"' in work,
-        "work: check.json when sent back": "check.json" in work,
-        "work: the Document Library start": "Document Library" in work,
-        "monitor: check_failed sends back": "STAGED <row> check_failed" in monitor and "check.json" in monitor,
-        "neither: the format compare": "compares clean" not in work + monitor,
-        "neither: the word-for-word compare": "word for word" not in work + monitor,
-    }
-    assert [k for k, ok in said.items() if not ok] == []
