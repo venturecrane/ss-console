@@ -82,6 +82,8 @@ _NAMED = re.compile(r"(?i:\bexhibit)[\s_-]+([A-Z]{1,2}|[a-z]|\d{1,3})(?=$|[\s._(
 _INDEX_WORDS = re.compile(r"(?i)\bindex\s+of\s+exhibits\b")
 #: A numbered line of an index's listing: "1. Mesa records.pdf (3 pages)".
 _LISTING = re.compile(r"^\d{1,3}[.)]\s+\S")
+#: A line that starts with an exhibit's label: "EXHIBIT A: RECORDS", "Exhibit 2 - Photos", "Exhibit C".
+_LABELLED = re.compile(r"^(?i:exhibit)\s+([A-Z]{1,2}|\d{1,3})(?=$|\s*[-:.–—,(]|\s)")
 #: Roles a file's own content never overrides: the firm's note and a court form are what they say they are.
 _KEPT_ROLES = ("attorney_notes", "form")
 
@@ -103,23 +105,37 @@ def _units_of(path: Path) -> Any:
 def index_listing(units: Any) -> list[str] | None:
     """The labels a Word document lists when the document IS an index of exhibits; None when it is any other
     document. Read from the document's structure alone, never its name or its recorded role: it has no
-    numbered items, names itself an index of exhibits (its heading, in any words) or holds an index unit, and
-    most of its lines past the caption are the listing itself (a line naming an exhibit, a numbered line of
-    the files in one, or the heading). A brief or a set with an index at its end is not one: its own text is
-    the bulk of it."""
+    numbered items, it holds an index unit or names itself an index of exhibits, and it has NO prose: every
+    line past the caption is a heading (in capitals, or naming itself an index of exhibits in a few words), a
+    line that starts with an exhibit's label ("EXHIBIT A: RECORDS", "Exhibit 2 - Photos"), or, under such a
+    line, a numbered line of the files in that exhibit ("1. Clinic records.pdf (2 pages)"). A document that
+    cites exhibits in its own sentences (a brief, a declaration, a set) is never one."""
     if units is None or units.items():
         return None
-    index = units.unit("exhibit_index")
     body = [u for u in units.units if u.kind not in ("caption", "signature")]
     lines = [ln.strip() for u in body for v in u.parts.values() for ln in str(v).splitlines() if ln.strip()]
-    text = "\n".join(lines)
-    if index is None and not _INDEX_WORDS.search(text):
+    if not lines or (units.unit("exhibit_index") is None and not any(_INDEX_WORDS.search(ln) for ln in lines)):
         return None
-    listing = [ln for ln in lines if _LISTING.match(ln) or labelling.referenced([ln]) or _INDEX_WORDS.search(ln)]
-    if not lines or len(listing) * 2 < len(lines):
-        return None
-    found = labelling.referenced(listing)
-    return found or None
+    labelled, listed = False, []
+    for ln in lines:
+        m = _LABELLED.match(ln)
+        if m:
+            labelled = True
+            listed.append(m.group(1).upper())
+        elif labelled and _LISTING.match(ln) and not labelling.referenced([ln]):
+            continue  # a file of the exhibit above it
+        elif not _heading(ln):
+            return None  # prose: this document is not an index
+    return list(dict.fromkeys(listed)) or None
+
+
+def _heading(line: str) -> bool:
+    """A heading line of an index: in capitals ("SUPERIOR COURT OF CALIFORNIA", "INDEX OF EXHIBITS"), or a few
+    words naming itself an index of exhibits ("Index of Exhibits to the Responses"), never a sentence."""
+    letters = [c for c in line if c.isalpha()]
+    if letters and all(c.isupper() for c in letters):
+        return True
+    return bool(_INDEX_WORDS.search(line)) and len(line.split()) <= 8 and not re.search(r"[;:.!?]\s*\S", line)
 
 
 def index_files(folder: Path) -> dict[str, list[str]]:

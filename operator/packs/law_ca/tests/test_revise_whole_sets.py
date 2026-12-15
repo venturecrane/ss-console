@@ -36,8 +36,13 @@ def _sets() -> dict[str, bytes]:
     }
 
 
-def _ctx(tmp: Path, changes: list[dict[str, Any]], ask: str = ASK) -> Ctx:
-    ctx = Ctx(tmp, ask, {"propose": {"changes": changes}, "check": _all_met}, _sets())
+#: A set the correction touches nothing in is left, with the request's words and why (revise/coverage.py).
+LEFT = {"file": RFP, "quote": "to reflect who was actually driving", "why": "No request in it names a driver."}
+
+
+def _ctx(tmp: Path, changes: list[dict[str, Any]], ask: str = ASK, left: list[dict[str, str]] | None = None) -> Ctx:
+    reply: dict[str, Any] = {"changes": changes, **({"sets_unchanged": left} if left else {})}
+    ctx = Ctx(tmp, ask, {"propose": reply, "check": _all_met}, _sets())
     (tmp / "matter" / REPORT).write_text("Driver of vehicle 1: Dana Roe. Passenger: Lee Park.\n")
     return ctx
 
@@ -60,16 +65,12 @@ def test_the_items_the_correction_touches_are_rewritten_and_every_other_stays_as
         _change(QUOTE, "item:2", "whole", "replace", "State all facts showing that Dana Roe was driving.", file=SROG,
                 cites=[REPORT]),
         _change(QUOTE, "item:1", "whole", "replace", "Admit that Dana Roe was driving.", file=RFA, cites=[REPORT]),
-        _change(QUOTE, "item:3", "whole", "replace", "Produce all documents showing that Dana Roe was driving.",
-                file=RFP, cites=[REPORT]),
     ]  # fmt: skip
-    ctx = _ctx(tmp_path, changes)
+    ctx = _ctx(tmp_path, changes, left=[LEFT])
     assert isinstance(_through(ctx, SPEC, "discovery_set"), Done), ctx.saved
     assert "Change only the items whose words the correction touches" in " ".join(ctx.briefs["propose"].split())
     filed = {p["name"]: p for p in ctx.effects}
-    assert set(filed) >= {SROG, RFA, RFP} and filed[SROG]["revises"] == SROG
-    # Within each set only the items the correction touches move (every named set has one: coverage.py).
-    _same_except(_sets()[RFP], _filed(ctx, RFP), {"item:3"})
+    assert set(filed) == {SROG, RFA} and filed[SROG]["revises"] == SROG  # the RFP set was not touched
     srog = units.read(_filed(ctx, SROG))
     assert [u.id for u in srog.items()] == ["item:1", "item:2", "item:3"]  # the numbering stays
     assert srog.unit("item:2").parts["whole"].endswith("State all facts showing that Dana Roe was driving.")
@@ -112,14 +113,11 @@ def test_a_correction_that_states_what_no_cited_file_does_or_leaves_the_named_se
     tmp_path: Path, change: dict[str, Any], why: str
 ) -> None:
     ask = ASK if change["file"] == SROG else "Please correct the special interrogatories to say who was driving."
-    # The other two named sets get a sound change each, so the change under test is what is held.
-    others = [] if change["file"] != SROG else [
-        _change(QUOTE, "item:1", "whole", "replace", "Admit that Dana Roe was driving.", file=RFA, cites=[REPORT]),
-        _change(QUOTE, "item:1", "whole", "replace", "Produce the report naming Dana Roe as the driver.", file=RFP,
-                cites=[REPORT]),
-    ]  # fmt: skip
-    ctx = Ctx(tmp_path, ask, {"propose": {"changes": [change, *others]}, "check": _all_met,
-                              "repropose": {"changes": [change]}, "recheck": _all_met}, _sets())  # fmt: skip
+    # The other sets are left with the request's words, so the change under test is what is held.
+    left = [{**LEFT, "file": f} for f in (RFP, RFA)] if change["file"] == SROG else []
+    reply = {"changes": [change], "sets_unchanged": left}
+    ctx = Ctx(tmp_path, ask, {"propose": reply, "check": _all_met, "repropose": {"changes": [change]},
+                              "recheck": _all_met}, _sets())  # fmt: skip
     (tmp_path / "matter" / REPORT).write_text("Driver of vehicle 1: Dana Roe. Passenger: Lee Park.\n")
     held = _through(ctx, SPEC, "discovery_set")
     assert isinstance(held, NeedHelp) and held.stop_code in (ch.CHANGE_REFUSED, ch.CHECK_FAILED), held

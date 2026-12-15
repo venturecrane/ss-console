@@ -215,7 +215,10 @@ def draft(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
     if isinstance(note, NeedHelp):
         return note
     whole = any(t.may_keep for t in pinned)
-    brief = briefs.propose(ask=ask, targets=_target_rows(pinned, docs, note), exhibits=exhibits_allowed, whole=whole)
+    sets = coverage.brief(docs)  # every delivered set gets a decision: its changes, or why it is left
+    brief = briefs.propose(
+        ask=ask, targets=_target_rows(pinned, docs, note), exhibits=exhibits_allowed, whole=whole, sets=sets
+    )
     brief = second_look.with_note(brief, ctx.second_note())  # a second agent's note, if any
     prep = prepared.build(ctx)  # the matter read once for this revision: every run of it reads this set
     reply = _work(ctx, "propose", brief, _reads(ctx, prep, delivered=True))
@@ -225,9 +228,15 @@ def draft(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
     admitted = _admitted(ctx, raw, docs, pinned, exhibits_allowed)
     if isinstance(admitted, ch.Refused) and admitted.reask:
         # One re-ask, the whole reply, for what the run can correct (an exhibit's pairing with its responses).
-        again: list[dict[str, object]] = [{"file": "", "target": "exhibit", "part": "whole", "why": admitted.why}]
+        what = "the sets" if admitted.code == coverage.SET_UNCHANGED else "exhibit"
+        again: list[dict[str, object]] = [{"file": "", "target": what, "part": "whole", "why": admitted.why}]
         brief = briefs.propose(
-            ask=ask, targets=_target_rows(pinned, docs, note), exhibits=exhibits_allowed, again=again, whole=whole
+            ask=ask,
+            targets=_target_rows(pinned, docs, note),
+            exhibits=exhibits_allowed,
+            again=again,
+            whole=whole,
+            sets=sets,
         )
         brief = second_look.with_note(brief, ctx.second_note())  # a second agent's note, if any
         reply = _work(ctx, "propose_again", brief, _reads(ctx, prep, delivered=True))
@@ -237,10 +246,12 @@ def draft(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
     if isinstance(admitted, ch.Refused):
         ctx.save({"refused": admitted.why})
         return NeedHelp(admitted.code, tried=admitted.why[:300])
+    admitted, left = admitted
     built = build(ctx, kind_dir, admitted, documents, folder)
     if isinstance(built, NeedHelp):
         return built
     built["pinned"] = [{"file": t.file, "unit": t.unit, "part": t.part, "may_keep": t.may_keep} for t in every]
+    built[coverage.KEY] = left  # the sets left as delivered, each with the request's words for it
     built["usage_micros"] = reply.get("usage_micros", 0)
     built["prepared"] = prep
     return Done(built)
@@ -248,15 +259,20 @@ def draft(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
 
 def _admitted(
     ctx: Ctx, raw: Any, docs: dict[str, Any], pinned: list[named.Target], exhibits_allowed: bool
-) -> list[ch.Proposed] | ch.Refused:
+) -> tuple[list[ch.Proposed], list[dict[str, str]]] | ch.Refused:
+    """(the admitted changes, the sets the reply leaves as delivered), or why the reply is refused. Every
+    delivered set must have one decision, a change or an entry with the request's words (coverage.py)."""
     ask = str(ctx.inputs()["ask"])
     try:
         admitted = ch.admit(ch.parse(raw), ask, docs, pinned)
         if not exhibits_allowed and any(p.kind == "exhibit_add" for p in admitted):
             raise ch.Refused(ch.CHANGE_REFUSED, "this kind of document carries no exhibits")
+        left = coverage.decided(raw, ask, docs, {p.file for p in admitted})
     except ch.Refused as exc:
         return exc
-    return admitted
+    except coverage.Uncovered as exc:
+        return ch.Refused(coverage.SET_UNCHANGED, exc.why, reask=True)
+    return admitted, left
 
 
 def _number(target: str) -> int:
@@ -340,15 +356,9 @@ def build(
     documents: dict[str, bytes],
     folder: Path,
 ) -> dict[str, Any] | NeedHelp:
-    """Every admitted change written into the firm's files and proven, each file kept; or the hold. Before
-    anything is written, every delivered set the request names must have an admitted change (coverage.py):
-    a revision that changed one of three named sets is held, never filed as finished."""
+    """Every admitted change written into the firm's files and proven, each file kept; or the hold."""
     docs = read_units(documents)
     ask = str(ctx.inputs()["ask"])
-    missing = coverage.unchanged(ask, docs, (p.file for p in admitted))
-    if missing:
-        why = coverage.why(missing, len(coverage.named_sets(ask, docs)))
-        return NeedHelp(coverage.SET_UNCHANGED, tried=why[:300])
     exhibit_changes = [p for p in admitted if p.kind == "exhibit_add" and not pairing.is_new(p.raw)]
     exhibit_changes += pairing.ordered([p for p in admitted if p.kind == "exhibit_add" and pairing.is_new(p.raw)], ask)
     came = exhibits.deliveries(ctx, _matter(ctx))
@@ -416,13 +426,16 @@ def _failures(
     ordinary = ch.openers(*(str(v) for u in docs.values() for unit in u.units for v in unit.parts.values()))
     failed = []
     for r in rows:
-        p = ch.from_json(r)
-        context = str(r.get("context") or "")
-        why = (
-            ch.mode_problem(p, str(r["before"]), str(r["after"]), cited, context, ordinary)
-            if p.kind != "exhibit_add"
-            else ""
-        )
+        if r.get("kind") == coverage.KIND:  # a set left as delivered: judged by the check's verdict alone
+            why = ""
+        else:
+            p = ch.from_json(r)
+            context = str(r.get("context") or "")
+            why = (
+                ch.mode_problem(p, str(r["before"]), str(r["after"]), cited, context, ordinary)
+                if p.kind != "exhibit_add"
+                else ""
+            )
         got = verdicts[r["id"]]
         if not why and r.get("exhibit_file") and not got["say"].strip():
             # Whether a new exhibit IS what the request names is judged from its pages, never assumed.
@@ -446,11 +459,16 @@ def check(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
     ask = str(ctx.inputs()["ask"])
     prep = prepared.of_job(ctx, drafted)
     drafted = {**drafted, "prepared": prep}
-    failed = _failures(ctx, "check", ask, drafted["changes"], prep)
+    rows = drafted["changes"] + coverage.rows(drafted.get(coverage.KEY) or [])
+    failed = _failures(ctx, "check", ask, rows, prep)
     if failed is None:
-        failed = _failures(ctx, "check_again", ask, drafted["changes"], prep)
+        failed = _failures(ctx, "check_again", ask, rows, prep)
         if failed is None:
             return NeedHelp(ch.CHECK_FAILED, tried="the check gave no verdict for every change, twice")
+    wrongly_left = [f for f in failed if f["target"] == "set"]
+    if wrongly_left:  # a set the request asks something of, left as delivered: nothing is filed
+        why = "; ".join(f"{f['file']}: {f['why']}" for f in wrongly_left)
+        return NeedHelp(ch.CHECK_FAILED, tried=f"a set was left unchanged that the request asks of: {why}"[:300])
     reasked = False
     if failed:
         again = reask(ctx, kind_dir, exhibits_allowed, drafted, failed)
@@ -507,7 +525,13 @@ def reask(
     if still is None or still:
         why = "no usable verdict" if still is None else "; ".join(f"{f['target']}: {f['why']}" for f in still)
         return NeedHelp(ch.CHECK_FAILED, tried=f"after its one re-ask: {why}"[:300])
-    return {**built, "pinned": drafted.get("pinned"), "usage_micros": drafted.get("usage_micros", 0), "prepared": prep}
+    return {
+        **built,
+        "pinned": drafted.get("pinned"),
+        "usage_micros": drafted.get("usage_micros", 0),
+        "prepared": prep,
+        coverage.KEY: drafted.get(coverage.KEY) or [],
+    }
 
 
 # ---- the note, carried forward ---------------------------------------------------------------------------------
