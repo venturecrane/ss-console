@@ -261,7 +261,7 @@ if [ -e "$walled" ]; then
 fi
 # hand_work_task <code>: a hand-over nobody here could finish becomes one waiting task, in the file form
 # ops-start claims (~/inbox/pending-<stamp>-<row id>.md), for a person's next `ops <client>` (the Captain,
-# 2026-12-13). Nothing opens it from here. Ids and the code only, never the request's words. Once per row: a
+# 2026-12-13), or for the workspace's monitor agent (bin/ops-monitor), which opens a worker on it. Ids and the code only, never the request's words. Once per row: a
 # mark in the row's home outlasts the task file, which ops-start renames when it takes it. A failure is
 # logged and changes nothing else: SMD was paged on the seat already.
 hand_work_task() {

@@ -40,6 +40,11 @@ any reply this mailbox sent in the thread since the request arrived refuses the 
 workspace's bound reply is out, a late plain reply of the seat's to the same email is refused by the
 broker (``transmit_verbs.msgraph`` ``reply_unless_bound``).
 
+A JOB REQUEST AT INTAKE (:data:`KIND_JOB_REQUEST`, reason :data:`REQUEST`, 12-15). With ``request`` on, a
+firm person's job request is passed to the workspace when the model turn submits it, before any lane job is
+queued (``job_intake.py``): the email's hand-over row is opened instead, and no job runs on the seat. Its
+opening pages nobody; its could-not and its deadline page, as every row's do.
+
 A JOB THAT ENDED HELD OR FAILED (:func:`on_job_ended`; the drafting, chronology
 and demand lanes' record verbs, and the firm's workspace through
 ``handover_stop_open``). ONE RULE (:func:`hands_over`, 12-14, declared in
@@ -75,9 +80,13 @@ COULD_NOT_REPLY = "could_not_reply"
 UNFAMILIAR_REQUEST = "unfamiliar_request"
 JOB_STOPPED = "job_stopped"
 NO_REPLY = "no_reply"
-REASONS = frozenset({CHANGE_TO_FILED, COULD_NOT_REPLY, UNFAMILIAR_REQUEST, JOB_STOPPED, NO_REPLY})
+#: A firm person's job request, passed to the workspace at intake, before any lane job (job_intake.py).
+REQUEST = "request"
+REASONS = frozenset({CHANGE_TO_FILED, COULD_NOT_REPLY, UNFAMILIAR_REQUEST, JOB_STOPPED, NO_REPLY, REQUEST})
 #: The ``smd_owed`` kind a request nothing answered is handed over under (written only as a hand-over row).
 KIND_NO_REPLY = "request_no_reply"
+#: The ``smd_owed`` kind a job request passed on at intake is handed over under (written only as a hand-over row).
+KIND_JOB_REQUEST = "job_request"
 #: The ``smd_owed`` kind a job of each lane that ended held or failed is handed over under.
 KIND_JOB_STOPPED = "drafting_job_stopped"
 KIND_MEDCHRON_STOPPED = "medchron_job_stopped"
@@ -120,6 +129,8 @@ ADMITS: dict[tuple[str, str], tuple[str, str]] = {
     ("help_question", "help_question"): (UNFAMILIAR_REQUEST, "a question the help guide does not answer"),
     # h: a request with no reply and no job at the no-reply alarm (shared/request_cards.py NO_REPLY_AFTER).
     (KIND_NO_REPLY, KIND_NO_REPLY): (NO_REPLY, "nothing answered the request and no job took it"),
+    # i: a firm person's job request, passed to the workspace at intake (job_intake.py, 12-15).
+    (KIND_JOB_REQUEST, KIND_JOB_REQUEST): (REQUEST, "a firm person's job request, passed on at intake"),
     # f and g: a job of any lane that ended held or failed, on the seat or on the firm's workspace, is not
     # listed here: every such stop hands over by the one rule, :func:`hands_over` (12-14).
 }
@@ -428,9 +439,11 @@ __all__ = [
     "DEADLINE",
     "GENERAL_KIND",
     "KIND_JOB_STOPPED",
+    "KIND_JOB_REQUEST",
     "KIND_NO_REPLY",
     "KIND_WORKSPACE_STOPPED",
     "NO_REPLY",
+    "REQUEST",
     "REASONS",
     "SWITCH_KEY",
     "end_could_not",
