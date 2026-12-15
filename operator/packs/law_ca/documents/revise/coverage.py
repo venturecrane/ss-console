@@ -6,9 +6,13 @@ filed an incomplete revision as finished. Code does not read from the request's 
 (review of #4655: any phrase list false-holds "the RFAs are fine" and false-passes "all three responses").
 Instead the reply decides every set, and code and the checker hold it to that:
 
-* SCOPE is every delivered set of this revision: each delivered document with numbered items (the sets the
-  broker laid out for the request's thread, which include every set code pinned). A brief, a memo, the
-  firm's note or an index of exhibits is never a set.
+* SCOPE is every delivered set of this revision: each delivered document with numbered items. That is the
+  sets the broker laid out (workspace_broker/drafting_revise_units.py): the request's thread's own sets,
+  which include every set code pinned, and, when the request names kinds of paper, every filed set of those
+  kinds on the matter from other requests' deliveries (``every_filed``, marked ``elsewhere``; the brief says
+  which). A brief, a memo, the firm's note or an index of exhibits is never a set.
+* The rule and the brief share one condition: any set in scope. A one-set delivery is briefed and decided
+  like a three-set one.
 * The propose run returns, beside its changes, ``sets_unchanged``: one entry for each set in scope it changes
   nothing in, ``{"file", "quote", "why"}``, the quote the request's own words that leave that set as it is
   (code checks they are the request's words, as it checks every change's quote).
@@ -89,12 +93,16 @@ def rows(kept: list[dict[str, str]]) -> list[dict[str, Any]]:
     ]  # fmt: skip
 
 
-def brief(docs: dict[str, Any]) -> str:
-    """What the propose run is told when the revision holds more than one set; "" for one."""
+def brief(docs: dict[str, Any], came: dict[str, dict[str, str]] | None = None) -> str:
+    """What the propose run is told of the sets it must decide: every set in scope, the condition ``decided``
+    holds it to (one condition for both: a one-set delivery whose change is to its index is told too). A set
+    laid out from another request's delivery (``came``: exhibits.deliveries, ``elsewhere``) is marked so."""
     sets = scope(docs)
-    if len(sets) < 2:
+    if not sets:
         return ""
-    listed = "\n".join(f"- {f}" for f in sets)
+    came = came or {}
+    other = " (filed for another request on the matter; laid out because the request names its kind of paper)"
+    listed = "\n".join(f"- {f}{other if came.get(f, {}).get('elsewhere') else ''}" for f in sets)
     return (
         "\nThis revision holds these delivered sets:\n"
         f"{listed}\n"

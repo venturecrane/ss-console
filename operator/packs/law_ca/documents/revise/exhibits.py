@@ -206,7 +206,8 @@ def deliveries(ctx: Any, matter: str) -> dict[str, dict[str, str]]:
         return {}
     if not isinstance(raw, dict):
         return {}
-    came = {str(k): {"delivery": str(v.get("delivery") or ""), "role": str(v.get("role") or "")}
+    came = {str(k): {"delivery": str(v.get("delivery") or ""), "role": str(v.get("role") or ""),
+                     **({"elsewhere": "1"} if v.get("elsewhere") else {})}
             for k, v in raw.items() if isinstance(v, dict)}  # fmt: skip
     try:
         folder = Path(str(ctx.read("delivered", {"matter": matter})["path"]))

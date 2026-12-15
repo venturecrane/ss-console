@@ -215,7 +215,8 @@ def draft(ctx: Ctx, kind_dir: Path, exhibits_allowed: bool) -> Outcome:
     if isinstance(note, NeedHelp):
         return note
     whole = any(t.may_keep for t in pinned)
-    sets = coverage.brief(docs)  # every delivered set gets a decision: its changes, or why it is left
+    # Every delivered set gets a decision: its changes, or why it is left (coverage.py).
+    sets = coverage.brief(docs, exhibits.deliveries(ctx, _matter(ctx)))
     brief = briefs.propose(
         ask=ask, targets=_target_rows(pinned, docs, note), exhibits=exhibits_allowed, whole=whole, sets=sets
     )

@@ -45,3 +45,25 @@ def test_a_file_keeps_its_own_role_and_one_with_none_is_never_called_a_draft(tmp
         ],
     }
     assert _roles(tmp_path, revise) == {"Brief.docx": "draft", "Index.docx": "exhibit_index", "Unsaid.docx": ""}
+
+
+def test_a_set_filed_for_another_request_reaches_the_runner_marked_so(tmp_path: Path) -> None:
+    """The broker's ``every_filed`` lays out sets of the kinds a request names from other requests' deliveries
+    (marked ``elsewhere``); the runner's brief says which sets those are (revise/coverage.py ``brief``)."""
+    revise = {
+        "prior_job_id": "job-here",
+        "folder_id": "fold-x",
+        "units": [
+            {"file_id": "u-1", "name": "Responses to RFP, Set One.docx"},
+            {
+                "file_id": "f-1",
+                "name": "Responses to RFA, Set One.docx",
+                "prior_job_id": "job-there",
+                "elsewhere": True,
+            },
+        ],
+    }
+    laid = seat_revise.lay_out_delivered(lambda op, a: _pull(a), {"matter_id": "m-9", "revise": revise}, tmp_path)
+    came = seat_revise.came_from(laid)
+    assert came["Responses to RFA, Set One.docx"].get("elsewhere") == "1"
+    assert "elsewhere" not in came["Responses to RFP, Set One.docx"]

@@ -124,6 +124,8 @@ def deliveries_of(revise: dict[str, Any]) -> dict[str, dict[str, str]]:
             out[str(r["file_id"])] = {
                 "delivery": job,
                 "folder_id": str(r.get("folder_id") or revise.get("folder_id") or ""),
+                # A set filed for another request, laid out because the request names its kind of paper.
+                **({"elsewhere": "1"} if r.get("elsewhere") else {}),
             }
     return out
 
@@ -134,7 +136,11 @@ def came_from(delivered: dict[str, Any]) -> dict[str, dict[str, str]]:
     own document's delivery, and a separate index file is found in it. A file laid out before deliveries were
     kept (an older ``delivered-by-id.json``) says none: one delivery, as before."""
     out = {
-        str(e["name"]): {"delivery": str(e.get("delivery") or ""), "role": str(e.get("role") or "")}
+        str(e["name"]): {
+            "delivery": str(e.get("delivery") or ""),
+            "role": str(e.get("role") or ""),
+            **({"elsewhere": "1"} if e.get("elsewhere") else {}),
+        }
         for e in delivered.get("files", {}).values()
     }
     # The court forms the deliveries filed, never laid out: named with their role, so a revision about them stops.
