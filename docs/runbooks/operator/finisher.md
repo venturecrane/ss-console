@@ -391,9 +391,12 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   stops a worker at its row's cap (`~/workrunner/<row>/cap_usd` when the work runner wrote one, else the
   general kind's `handover_job.DEFAULT_CAP_USD`), priced from the worker's
   own usage records (`finisher/session_cost.py`), or at its row's `stop_by`, and pages; a worker that ended with
-  no outcome gets `OUTCOME: COULD NOT worker_gone` once. It stops the monitor agent itself at its own cap
+  no outcome gets `OUTCOME: COULD NOT worker_gone` once, and SMD is paged. A worker's row counts as work, running
+  or ended, until the agent writes its `~/outbox/monitor-<row>.md` line, so an outcome written while the agent
+  was down still starts it. A firm follow-up on a request the workspace already holds (same lane, matter and
+  class, no seat job) gets the lane's underway answer and opens no second row (`smd_owed.record`). It stops the monitor agent itself at its own cap
   (`handover_worker.MONITOR_CAP_USD`), pages, and leaves it down for the rest of that UTC day. It starts the
-  agent only while a monitor task waits or a live worker holds one, at most 4 times an hour.
+  agent only while a monitor task waits or a worker's row has no outcome line yet, at most 4 times an hour.
 - A request with no reply and no job at 30 minutes (reason `no_reply`) is handed over by the gateway's
   request-card ticker (`shared/request_cards.py`) instead of sending SMD the NO REPLY alarm; the alarm goes
   out only when the row could not open. A reply the seat sends late, after the row opened, refuses the

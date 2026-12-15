@@ -16,7 +16,7 @@
 #   1. EVERY REGISTERED SESSION (~/state/code-sessions/<id>, written by bin/ops-start).
 #      A worker (role=worker) whose Claude is no longer running and whose outcome file has no OUTCOME line
 #      (the wrapper refused it, it crashed, the Machine restarted) gets "OUTCOME: COULD NOT worker_gone"
-#      appended, once, so its task reads as ended and the monitor agent hands it to a person (its brief).
+#      appended, once, and SMD paged, so its task reads as ended and the monitor agent hands it to a person.
 #      A live worker is stopped, its outcome file given "OUTCOME: COULD NOT <why>", and SMD paged when:
 #        - its row's stop time has passed (~/workrunner/<row>/stop_by, written by the work runner for a job
 #          request: the kind's own wall, or the row's deadline on the seat, whichever comes first,
@@ -31,8 +31,10 @@
 #   2. THE AGENT. While work waits, the monitor agent must be running: started in a tmux window of "main" when
 #      it is not, at most START_MAX (4) times an hour, past which SMD is paged and it is left down. Work is a
 #      task the monitor owns and no worker has started (~/inbox/monitor-*.md, which a person's attach never
-#      takes), or a task a LIVE registered worker holds. An old inbox file, or a worker that ended, is not work:
-#      it never restarts the agent forever. With nothing waiting it is not started; the agent ends its own
+#      takes), or a registered worker's row with no outcome line from the agent yet (~/outbox/monitor-<row>.md):
+#      running, or ended with an outcome the agent has not acted on, so a READY TO FILE or a worker_gone written
+#      while the agent was down is never left unfiled. An old inbox file is not work, and once the agent has
+#      written the row's outcome nothing about it restarts the agent. With nothing waiting it is not started; the agent ends its own
 #      session when it has nothing left (its brief), so it spends nothing idle.
 #   3. A monitor that has printed nothing for IDLE_MINUTES (10) while work waits is told, in one typed line, to
 #      look again; never into a permission question or a usage-limit screen.
@@ -116,7 +118,15 @@ if ! [[ "$cap" =~ $num ]] || ! [[ "$agentcap" =~ $num ]]; then
 fi
 
 # 1. Every registered session.
-held=0
+# A worker's row is owed the agent's attention until the agent has written its outcome line
+# (~/outbox/monitor-<row>.md, its brief's step 6): while the worker runs, and after it ended, was stopped or
+# went, so an outcome written while the agent was down (a restart, a crash, its own cap) still starts it.
+owed=0
+for f in "$SESS"/*; do
+  [ -f "$f" ] && [ "$(field "$f" role)" = worker ] || continue
+  r=$(field "$f" row)
+  [ -n "$r" ] && [ ! -e "$HOME/outbox/monitor-$r.md" ] && owed=1
+done
 for f in "$SESS"/*; do
   [ -f "$f" ] && [ -z "$(field "$f" stopped)" ] && [ -z "$(field "$f" ended)" ] || continue
   sid=$(basename "$f") role=$(field "$f" role)
@@ -127,7 +137,7 @@ for f in "$SESS"/*; do
     if [ "$role" = worker ] && ! outcome "$(field "$f" out)"; then
       out=$(field "$f" out)
       [ -n "$out" ] && echo "OUTCOME: COULD NOT worker_gone (its session ended with no outcome; bin/ops-monitor)" >> "$out"
-      log "worker $(field "$f" name) for row $(field "$f" row) ended with no outcome: worker_gone"
+      page "worker $(field "$f" name) for row $(field "$f" row) ended with no outcome: worker_gone"
     fi
     echo "ended=$now" >> "$f"
     continue
@@ -159,16 +169,13 @@ for f in "$SESS"/*; do
   elif over "$spent" "$rowcap"; then
     why=cost_limit said=" (stopped by bin/ops-monitor at the row cap of USD $rowcap)"
   fi
-  if [ -z "$why" ]; then
-    held=1  # a live worker holds its task: that is work waiting
-    continue
-  fi
+  [ -n "$why" ] || continue
   halt "$f" "$why" "$said"
   page "worker $(field "$f" name) for row $row stopped: $why (cap USD $rowcap)"
 done
 
 # 2. Is there work, and is the agent up?
-work=$held
+work=$owed
 # Only the monitor's own tasks: a person's pending-*.md (a laptop handoff, or one the agent left for a person)
 # is taken by a person's attach and flagged by the triage if it sits.
 for t in "$HOME"/inbox/monitor-*.md; do

@@ -98,6 +98,7 @@ def hand(broker: BrokerContext, action: str, request: dict[str, Any]) -> dict[st
         kept["matter"] = {"id": str(matter["id"]), "number": number[:64]}
     if str(envelope.get("request_text") or "").strip():
         kept["request_text"] = str(envelope["request_text"])
+    twin: list[str] = []
     opened = smd_owed.record(
         broker.audit_db_path,
         None,
@@ -108,7 +109,16 @@ def hand(broker: BrokerContext, action: str, request: dict[str, Any]) -> dict[st
         document_class=klass,
         matter_number=number[:64],
         envelope=kept,
+        underway=twin,
     )
+    if twin:
+        # A follow-up on a request the workspace already holds (no seat job for the lane to collide with): the
+        # lane's own underway answer, and no second row (one filing, one reply). Its words are not added to the
+        # held row: the workspace reads the request's thread itself, and the row keeps no place for a second
+        # email's words.
+        logger.info("job_intake: %s for %s already held as %s", lane, ref[-16:], twin[0])
+        return {"ok": True, "accepted": False, "code": "underway", "underway": True,
+                "reason": f"{lane} on this matter is already underway"}  # fmt: skip
     if not opened:
         logger.info("job_intake: %s for %s not handed over; the lane takes it", lane, ref[-16:])
         return None

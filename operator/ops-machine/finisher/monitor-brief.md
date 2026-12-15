@@ -17,6 +17,9 @@ The workspace's slug is in /etc/smd-ops-workspace; the seat app is `$OPS_SEAT_AP
   hand-over rows (reason `request`) the work runner takes first. A `pending-*.md` is a person's (a laptop
   handoff, or one you left for a person in step 5): never open a worker on it.
 - `~/inbox/task-*.md` with no `~/outbox/` file of the same name: a task a worker is on.
+- Every worker registered in `~/state/code-sessions/` (`role=worker`, its `row=` and `out=`) whose row has no
+  `~/outbox/monitor-<row>.md` yet: its outcome waits for you (step 4), even if it ended while you were not
+  running. Code keeps starting you until you write that line.
 - `/opt/ops/bin/ops-finisher-claim list`: the work runner's claims. A hand-over claim (kind `as_asked`) still
   `running` is the runner's: never open a worker on its row until that claim has ended.
 
@@ -83,5 +86,6 @@ deadline` at the row's stop time, and `COULD NOT worker_gone` for a worker that 
   your own cap and pages SMD; it stops each worker at its row's cap or stop time.
 - A message typed into your window starting `[keep-alive]` or `[from the laptop, msg ...]` is an instruction to
   act on; then carry on.
-- When no task waits and no worker you opened is still running, end your session (exit). Code starts you again
+- When no task waits and every registered worker's row has its `~/outbox/monitor-<row>.md` line, end your
+  session (exit). Code starts you again
   when work arrives.

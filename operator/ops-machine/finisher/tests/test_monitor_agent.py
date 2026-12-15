@@ -11,6 +11,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 BIN = Path(__file__).resolve().parents[2] / "bin"
 FINISHER = Path(__file__).resolve().parents[1]
 ROW = "01HMMMMMMMMMMMMMMMMMMMMMMM"
@@ -217,16 +219,32 @@ def test_session_cost_prices_each_message_once_from_its_own_records(tmp_path: Pa
     assert got.stdout.split() == ["COST", f"{2 * per_m:.4f}", "messages=2"]
 
 
-def test_a_worker_that_ended_with_no_outcome_is_marked_gone_once_and_is_not_work(tmp_path: Path) -> None:
-    """FALSIFIER: count a taken task with no outbox file as work (the old loop) and a dead worker, or an old
-    inbox file, restarts the agent four times an hour and pages every hour, forever."""
+@pytest.mark.parametrize("ended", ["READY TO FILE ~/work/x/handover-1/result.json", ""])
+def test_a_worker_that_ended_while_the_agent_was_down_starts_it_until_the_row_has_its_outcome(
+    tmp_path: Path, ended: str
+) -> None:
+    """The agent down (a Machine restart, a crash, its own cap) when a worker ends, once with READY TO FILE and
+    once with no outcome (worker_gone): the agent is started, and once it writes the row's outcome line
+    (~/outbox/monitor-<row>.md) it is not started again. FALSIFIER: count only a LIVE worker as work and the
+    READY TO FILE is never filed, the worker_gone never reaches anyone."""
     home, env = _monitor_env(tmp_path, alive=False)
     out = _worker(home, "0f0f0f0f-1111-4222-8333-44445555666b")
+    if ended:
+        out.write_text(f"OUTCOME: {ended}\n")
     (home / "inbox" / "task-20261201T010101-12.md").write_text("an old taken task, no outcome\n")
-    for _ in range(3):
-        _monitor(env)
-    assert out.read_text().count("OUTCOME: COULD NOT worker_gone") == 1
-    assert not (tmp_path / "tmux.log").exists() and not (tmp_path / "pages.log").exists()
+    _monitor(env)
+    assert "OPS_START_CODE=monitor" in (tmp_path / "tmux.log").read_text()
+    if ended:
+        assert out.read_text() == f"OUTCOME: {ended}\n" and not (tmp_path / "pages.log").exists()
+    else:
+        assert out.read_text().count("OUTCOME: COULD NOT worker_gone") == 1
+        assert "worker_gone" in (tmp_path / "pages.log").read_text()
+    _monitor(env)
+    assert out.read_text().count("OUTCOME:") == 1  # marked once, paged once
+    (home / "outbox" / f"monitor-{ROW}.md").write_text(f"MONITOR {ROW} filed\n")
+    (tmp_path / "tmux.log").unlink()
+    _monitor(env)
+    assert not (tmp_path / "tmux.log").exists()  # the row has its outcome: nothing restarts the agent
 
 
 def test_a_worker_that_wrote_its_outcome_is_left_as_it_ended(tmp_path: Path) -> None:
