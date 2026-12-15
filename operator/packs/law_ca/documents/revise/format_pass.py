@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.documents import format_check, format_strict, reference
-from packs.law_ca.documents.revise import exhibits, format_answer, format_reads, formatting, named, units
+from packs.law_ca.documents.revise import exhibits, firm_copy, format_answer, format_reads, formatting, named, units
 from packs.law_ca.documents.revise.format_decided import Asked
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
@@ -106,8 +106,13 @@ def note(ctx: Ctx, kind_dir: Path, applied: dict[str, list[str]]) -> dict[str, A
         lines += [(name, True), *((s, False) for s in said)] if said else []
     if not lines:
         return None
-    path = Path(str(ctx.read("delivered", {"matter": str(ctx.inputs()["matter"])})["path"])) / companion.NAME
-    if not path.is_file():
+    matter = {"matter": str(ctx.inputs()["matter"])}
+    path = Path(str(ctx.read("delivered", matter)["path"])) / companion.NAME
+    try:
+        came = ctx.read(exhibits.DELIVERIES, matter)
+    except Exception:  # noqa: BLE001 - a Doorway with no such read names no deleted note
+        came = None
+    if not path.is_file() or firm_copy.is_gone(came, companion.NAME):  # a note the firm deleted: one of its own
         return dict(ctx.keep(companion.NAME, companion.plain([(companion.TITLE, True), *lines])))
     xml = read_xml(path.read_bytes())
     added = "".join(companion._paragraph(text, bold=bold) for text, bold in lines)

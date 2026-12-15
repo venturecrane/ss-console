@@ -32,9 +32,11 @@ words unreadable ``firm_copy_unread``: each before any paid work, and the hand-o
 
 from __future__ import annotations
 
+import difflib
 import io
 import re
 import zipfile
+from collections import Counter
 from collections.abc import Callable
 from datetime import datetime
 from html import unescape
@@ -46,11 +48,27 @@ AMBIGUOUS = "firm_copy_ambiguous"
 #: Who made a copy, or what our delivered document said, could not be read: never guessed.
 UNREAD = "firm_copy_unread"
 REPLACED = "replaced"
+#: The roles a revision reads beside its documents and never needs as the firm has them now (seat_revise.py
+#: ``roles_of``): the check-before-serving note, the exhibits and their index, a court form. One the firm
+#: deleted never holds the revision: it is read as we filed it, and nothing is filed onto it. A draft, or a
+#: file whose role is not recorded, is a document the revision changes: its firm copy is looked for.
+REFERENCE_ROLES = frozenset({"attorney_notes", "exhibit", "exhibit_index", "form"})
 #: The share of our document's paragraphs a copy must hold to be our document. A firm's edit of a filed draft
 #: rewrites a minority of its paragraphs (the tests' edited copy changes 3 of 10 and adds 2, 0.7); a different
 #: document that shares our caption, definitions and boilerplate holds far fewer of our paragraphs word for
 #: word (the tests' other documents share 2 to 4 of 10). 0.7 sits between them, on the side that holds.
 SHARE = 0.7
+#: The share of the COPY's own paragraphs that must be ours: the match runs both ways. A document that holds
+#: ours and much more is not ours: the other side's responses restate every one of our requests and answer each
+#: below it, so about half of their paragraphs are ours by construction (the tests' responses: 0.51), and a
+#: packet that binds ours in with other papers is less (the tests' packet: 0.31). A firm's copy of ours is
+#: nearly all ours (the case measured 2026-12-14 kept 1.000, 1.000 and 0.995 of ours; the tests'
+#: edited copy, 3 reworded and 2 added: 10 of 12, 0.83). 0.6 sits above the half a responses document can reach.
+OF_THEIRS = 0.6
+#: A paragraph of the copy this close to one of ours (difflib's ratio) is ours reworded, for ``OF_THEIRS``: a
+#: firm's edit rewords our sentences; an answer under a restated request is new words (the tests' objection
+#: against our closest paragraph: 0.41; a reworded paragraph of ours: 0.88).
+REWORDED = 0.8
 #: A paragraph shorter than this, evened out, is a heading, a number or a blank line: never evidence.
 MIN_CHARS = 25
 
@@ -130,16 +148,41 @@ def swapped(ours: list[str], theirs: list[str], names: list[str]) -> bool:
     return any(_named([t], names) - was[key] for t in added if (key := _blanked(t, names)) in was and "\x00" in key)
 
 
+def of_theirs(ours: list[str], theirs: list[str]) -> float:
+    """The share of ``theirs`` (a copy's long paragraphs, every one, repeats counted) that is ours: word for
+    word, or ours reworded (``REWORDED``), each paragraph of ours standing for one of theirs at most. A
+    responses document's thirty-five "Objection ..." answers are thirty-five paragraphs, never one. 0 for a copy
+    with none."""
+    if not theirs:
+        return 0.0
+    mine, got = Counter(ours), Counter(theirs)
+    left, reworded = sorted((mine - got).elements()), 0
+    for t in sorted((got - mine).elements()):
+        near = next(
+            (m for m in left if difflib.SequenceMatcher(None, m, t).quick_ratio() >= REWORDED
+             and difflib.SequenceMatcher(None, m, t).ratio() >= REWORDED),
+            None,
+        )  # fmt: skip
+        if near is not None:
+            left.remove(near)
+            reworded += 1
+    return (sum((mine & got).values()) + reworded) / len(theirs)
+
+
 def same_document(ours: bytes, theirs: bytes, parties: list[str] | None = None) -> bool:
-    """Whether ``theirs`` holds at least ``SHARE`` of our document's paragraphs (none: never the same), and
-    brings in no party of the matter (``parties``: its party records) that ours did not name where it names
+    """Whether ``theirs`` holds at least ``SHARE`` of our document's paragraphs (none: never the same), is
+    itself at least ``OF_THEIRS`` ours (never a document that holds ours and much more: the other side's
+    responses restating our requests, a packet), and brings in no party of the matter (``parties``: its party records) that ours did not name where it names
     one: the copy names no party ours never named, and no paragraph of ours comes back naming another party
     (``swapped``). A firm's edit of ours does not put another party in our words; the same responses for
     another defendant do."""
     mine, texts = paragraphs(ours), _texts(theirs)
-    if not mine or len(mine & {t for t in texts if len(t) >= MIN_CHARS}) < SHARE * len(mine):
-        return False
     names, ours_texts = list(parties or []), _texts(ours)
+    long = [t for t in texts if len(t) >= MIN_CHARS]
+    if not mine or len(mine & set(long)) < SHARE * len(mine):
+        return False
+    if of_theirs([t for t in ours_texts if len(t) >= MIN_CHARS], long) < OF_THEIRS:
+        return False
     if _named(texts, names) - _named(ours_texts, names):
         return False
     return not swapped(ours_texts, texts, names)
@@ -197,15 +240,19 @@ def resolve(
     ours_made: Callable[[set[str], set[str]], set[str] | None],
     same: Callable[[str, list[str]], list[str] | None],
 ) -> dict[str, Any]:
-    """``{"current": {delivered id: {"file_id", "name", "why"}}}`` for each gone delivered file whose firm
-    copy is the document now, or ``{"error": code}``. ``lineage``: ``{"files": {id: {"name", "folder_id",
+    """``{"current": {delivered id: {"file_id", "name", "why"}}}`` for each gone delivered document whose
+    firm copy is the document now, and ``"gone"``: the gone files of a ``REFERENCE_ROLES`` role (never looked
+    for, read as filed); or ``{"error": code}``. ``lineage``: ``{"files": {id: {"name", "role", "folder_id",
     "delivery", "sha256", "size"}}, "named": [every id the revise block names]}``. ``ours_made(ids, jobs)``:
     of ``ids``, those we wrote (None when that cannot be known, a delivery of ``jobs`` unproven).
     ``same(id, ids)``: of ``ids``, the files whose content is delivered file ``id``'s (None: ours unread)."""
     files: dict[str, dict[str, Any]] = dict(lineage.get("files") or {})
     named = {str(i) for i in lineage.get("named") or []} | set(files)
     live = {str(r.get("id")) for r in listing if not r.get("deleted")}
-    found = {fid: candidates(fid, ours, listing, named) for fid, ours in files.items() if fid not in live}
+    gone = sorted(f for f, o in files.items() if f not in live and str(o.get("role") or "") in REFERENCE_ROLES)
+    found = {
+        fid: candidates(fid, ours, listing, named) for fid, ours in files.items() if fid not in live and fid not in gone
+    }
     asked = {c["file_id"] for cs in found.values() for c in cs}
     mine: set[str] = set()
     if asked:
@@ -227,7 +274,7 @@ def resolve(
         current[fid] = {"file_id": matched[0], "name": names[matched[0]], "why": REPLACED}
     if len({c["file_id"] for c in current.values()}) != len(current):
         return {"error": AMBIGUOUS}  # one firm copy cannot stand for two delivered documents
-    return {"current": current}
+    return {"current": current, **({"gone": gone} if gone else {})}
 
 
 #: The seat's audit rows that say we wrote a file, read by id only (read only): of the ids handed in, those an
@@ -267,5 +314,5 @@ out = {"ok": True, "ids": sorted(hit), "unproven": unproven} if read else {"ok":
 print("@@SEAT@@" + json.dumps(out))
 """
 
-__all__ = ["AMBIGUOUS", "MISSING", "OURS_SCRIPT", "REPLACED", "SHARE", "UNREAD", "candidates", "descends", "normal",
-           "names_in", "paragraphs", "resolve", "same_document", "swapped"]  # fmt: skip
+__all__ = ["AMBIGUOUS", "MISSING", "OF_THEIRS", "OURS_SCRIPT", "REFERENCE_ROLES", "REPLACED", "SHARE", "UNREAD", "candidates", "descends", "normal",
+           "names_in", "of_theirs", "paragraphs", "resolve", "same_document", "swapped"]  # fmt: skip

@@ -203,7 +203,8 @@ class SeatDoorway:
         if self.delivered is None or not revises:
             return None
         ids = [fid for fid, e in self.delivered["files"].items() if e["name"] == str(revises)]
-        return ids[0] if len(ids) == 1 else None
+        # A file the firm deleted, read as we filed it (seat_revise.py ``gone``), is no longer there to version.
+        return ids[0] if len(ids) == 1 and not self.delivered["files"][ids[0]].get("gone") else None
 
     def _folder_of(self, name: str) -> str:
         """The folder the delivered file ``name`` was filed in, as its delivery recorded it; "" when unknown."""

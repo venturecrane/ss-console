@@ -227,6 +227,57 @@ def test_a_paragraph_of_ours_back_with_another_partys_name_is_another_document_t
     assert rl.same_document(ours, edited, parties)
 
 
+def _requests(n: int = 30) -> list[str]:
+    return [
+        f"Request {i}: state every fact supporting your contention number {i} about the incident." for i in range(n)
+    ]
+
+
+def test_a_document_that_holds_ours_and_much_more_is_never_ours() -> None:
+    """Final review of #4651: the match runs both ways. The other side's responses restate each of our
+    requests and answer it beneath (every one of ours kept, half of theirs ours); a packet binds ours in with
+    other papers. Neither is our document. The firm's edited copy, 3 of 12 reworded and 2 added, still is."""
+    ours = ["Plaintiff's special interrogatories to defendant, set one.", *_requests()]
+    answers = [
+        p
+        for r in _requests()
+        for p in (r, "Objection: vague and overbroad; without waiving it, responding party answers.")
+    ]
+    responses = ["Defendant's responses to plaintiff's special interrogatories, set one.", *answers]
+    packet = [
+        *ours,
+        *(f"Request for admission {i}: admit that a different paper entirely says this." for i in range(60)),
+    ]
+    assert rl.paragraphs(_docx(ours)) <= rl.paragraphs(_docx(responses)) | {ours[0].casefold()}  # ours is all there
+    long = [p.casefold() for p in responses if len(p) >= rl.MIN_CHARS]
+    assert rl.of_theirs([p.casefold() for p in ours], long) < rl.OF_THEIRS
+    assert not rl.same_document(_docx(ours), _docx(responses))
+    assert not rl.same_document(_docx(ours), _docx(packet))
+    mine = [p.casefold() for p in OURS_TEXT]
+    assert rl.of_theirs(mine, [p.casefold() for p in EDITED]) == 10 / 12  # 7 kept, 3 reworded, 2 added
+    assert rl.same_document(_docx(OURS_TEXT), _docx(EDITED))
+
+
+def test_a_gone_note_exhibit_or_index_never_holds_and_is_never_looked_for() -> None:
+    """Final review of #4651: the firm deleted our responses and the note beside them, and saved only its
+    edited responses. The note, an exhibit and an index the revision does not change are read as we filed
+    them (``gone``); only a document the revision changes needs the firm's copy."""
+    files = {"fi": SI, "fn": "Check before serving.docx", "fx": "Exhibit 1.pdf", "fy": "Index of Exhibits.docx"}
+    roles = {"fi": "draft", "fn": "attorney_notes", "fx": "exhibit", "fy": "exhibit_index"}
+    lineage = _lineage(files)
+    for fid, role in roles.items():
+        lineage["files"][fid]["role"] = role
+    listing = [_row(f, n, created=DELIVERED_AT, deleted=True) for f, n in files.items()]
+    listing.append(_row("fc", "Responses to SI Set One - attorney edits.docx", folder="fo-firm"))
+    same = _by_content({"fi": _docx(OURS_TEXT)}, {"fc": _docx(EDITED)})
+    got = rl.resolve(lineage, listing, _none, same)
+    assert got == {"current": {"fi": {"file_id": "fc", "name": "Responses to SI Set One - attorney edits.docx",
+                                      "why": rl.REPLACED}}, "gone": ["fn", "fx", "fy"]}  # fmt: skip
+    # A document of no recorded role is one the revision may change: still looked for, and held when missing.
+    del lineage["files"]["fi"]["role"]
+    assert rl.resolve(lineage, listing[:-1], _none, same) == {"error": rl.MISSING}
+
+
 def test_the_share_threshold_holds_at_its_edges() -> None:
     assert rl.same_document(_docx(OURS_TEXT), _docx(EDITED))  # 7 of 10 kept
     assert not rl.same_document(_docx(OURS_TEXT), _docx([*OURS_TEXT[:6], *_paras("other")[6:]]))  # 6 of 10
@@ -356,6 +407,64 @@ def test_the_revision_reads_the_firms_copy_and_files_its_new_version_onto_that_c
                                 folder="unused", delivered=delivered)  # fmt: skip
     door.perform("1:1:file:0:file_document:0", "file_document", "M-1", {"matter": "M-1", "name": SI, "revises": SI})
     assert versioned == [{"file_id": "fc-si", "base_sha256": si["base_sha256"]}]
+
+
+def test_responses_and_note_both_deleted_and_only_the_responses_saved_again_files_onto_the_firms_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from packs.law_ca.discovery import companion
+    from packs.law_ca.documents.revise import firm_copy
+    from workrunner_adapters import readiness_asof, seat_job, seat_revise
+
+    note = companion.plain([("Check before serving", True), ("Request 3: check the date.", False)])
+    kept = {hashlib.sha256(b).hexdigest(): b for b in (OURS_BYTES["fi-si"], note)}
+    revise = {**REVISE, "notes": {"file_id": "fi-note", "name": companion.NAME, "size": len(note),
+                                  "sha256": hashlib.sha256(note).hexdigest(), "prior_job_id": JOB}}  # fmt: skip
+    copy = "Responses to SI Set One - attorney edits.docx"
+    rows = [_row("fi-si", SI, created=DELIVERED_AT, deleted=True),
+            _row("fi-note", companion.NAME, created=DELIVERED_AT, deleted=True),
+            _row("fc-si", copy, folder="fo-firm")]  # fmt: skip
+    real = _real_seat(tmp_path, monkeypatch, rows, {"fc-si": _docx(EDITED)}, made=set(), kept=None)
+    monkeypatch.setattr(readiness_asof, "as_filed", lambda sha, *_a: kept.get(sha))
+    sent: list[str] = []
+
+    def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "file_version":
+            body = Path(args["path"]).read_bytes()
+            sent.append(args["file_id"])
+            return {"ok": True, "folder_id": "fo-firm", "file_id": args["file_id"], "name": copy, "bytes": len(body),
+                    "sha256": hashlib.sha256(body).hexdigest()}  # fmt: skip
+        return real(op, args)
+
+    inputs = tmp_path / "job" / "inputs"
+    inputs.mkdir(parents=True)
+    delivered = seat_revise.lay_out_delivered(seat, {"matter_id": "m-1", "revise": revise}, inputs)
+    assert set(delivered["files"]) == {"fc-si", "fi-note"}
+    assert delivered["files"]["fi-note"]["gone"] is True
+    assert (inputs / "delivered" / companion.NAME).read_bytes() == note  # read as we filed it
+    came = seat_revise.came_from(delivered)
+    assert firm_copy.is_gone(came, companion.NAME) and not firm_copy.is_gone(came, SI)
+    monkeypatch.setattr("workrunner_adapters.seat_doorway.read_kept", lambda *_a: b"revised")
+    door = seat_job.SeatDoorway(seat=seat, matter="M-1", matter_id="m-1", folders={}, home=tmp_path / "job",
+                                folder="unused", delivered=delivered)  # fmt: skip
+    door.perform("1:1:file:0:file_document:0", "file_document", "M-1", {"matter": "M-1", "name": SI, "revises": SI})
+    # A version onto the deleted note is never sent: it is not there to version.
+    door.perform("1:1:file:1:file_document:0", "file_document", "M-1",
+                 {"matter": "M-1", "name": companion.NAME, "revises": companion.NAME})  # fmt: skip
+    assert sent == ["fc-si"]
+
+
+def test_a_gone_exhibit_kept_nowhere_is_left_out_and_the_revision_goes_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workrunner_adapters import seat_revise
+
+    revise = {**REVISE, "files": [{"file_id": "fi-x", "name": "Exhibit 1.pdf", "role": "exhibit", "size": 4,
+                                   "sha256": hashlib.sha256(b"%PDF").hexdigest(), "prior_job_id": JOB}]}  # fmt: skip
+    rows = [_row("fi-si", SI, created=DELIVERED_AT), _row("fi-x", "Exhibit 1.pdf", created=DELIVERED_AT, deleted=True)]
+    seat = _real_seat(tmp_path, monkeypatch, rows, {"fi-si": OURS_BYTES["fi-si"]}, made=set(), kept=None)
+    got = seat_revise.lay_out_delivered(seat, {"matter_id": "m-1", "revise": revise}, tmp_path / "e")
+    assert set(got["files"]) == {"fi-si"}
 
 
 def test_through_the_seat_a_copy_we_wrote_or_unreadable_words_of_ours_hold(
