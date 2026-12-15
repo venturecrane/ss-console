@@ -8,14 +8,16 @@ Run on the firm's ops workspace, where the kept cases are (ops-case-save's folde
 is). A case is any folder under the cases dir that holds a ``miss.json`` (ops-case-save's
 ``<lane>/<job>/``), a ``request.txt``, a ``final.docx`` or a ``wrong*.docx``; its own folders (``job/``,
 ``examples/``) are not cases. Its ``miss.json`` gives the document class (``kind``: the seat's class,
-``discovery_response``, or a revision's, ``discovery_response.revise``). The shared check is given that class
-as the live hand-over gives it (flow.checks_for, the one function both run). A case whose class no pack kind
-does (seat_job.KIND_OF and the pack's kind folders: no ``miss.json``, or the lane's name in place of a class)
-is ``unreplayable: no_kind``, never checked with no class at all. A case with none of the documents below
+``discovery_response``, or a revision's, ``discovery_response.revise``), the one place a case keeps it whatever
+made it (case_class.py): a failed job's from ops-case-save ``save``, a hand-laid case's from ops-case-save
+``lay --class`` or ``class``. The shared check is given that class as the live hand-over gives it
+(flow.checks_for, the one function both run). A case whose class no pack kind does (case_class.pack_kind:
+seat_job.KIND_OF and the pack's kind folders; no ``miss.json``, or the lane's name in place of a class) is
+``unreplayable: no_kind``, never checked with no class at all. A case with none of the documents below
 (ops-triage saves a miss with its codes alone, ``ops-triage`` ``save``) is counted ``no_documents``: never
 dropped, and the piece fails until its documents are kept beside it. Each case holds:
 
-    miss.json          its document kind, as ops-case-save writes it
+    miss.json          its document class, as ops-case-save writes it (save, lay --class, class)
     request.txt        the firm's request, as it came, with thread.txt and hold.txt (flow.REQUEST_FILES),
                        beside it or in request/ as the live read lays them out
     prior.docx         a revision's document, as delivered before it (or delivered/); a case that is not a
@@ -77,8 +79,8 @@ from typing import Any, Callable, Iterator
 from packs.general.handover import checks as checks_mod
 from packs.general.handover import flow, second_read
 from records_contract import filing_check
+from workrunner_adapters import case_class
 from workrunner_adapters.paid_guard import refuse_on_client_key
-from workrunner_adapters.seat_job import KIND_OF, PACK_KINDS
 
 #: A verdict reader: (case folder, candidate stem) -> the second read's check.json, or None when not read.
 Reader = Callable[[Path, str], Any]
@@ -112,32 +114,22 @@ def _label(case: Path, stem: str) -> str:
     return code if code in second_read.BLOCKING else ""
 
 
-def _named_kind(case: Path) -> str:
-    try:
-        kind = json.loads((case / "miss.json").read_text(encoding="utf-8")).get("kind")
-    except (OSError, ValueError, AttributeError):
-        return ""
-    return kind if isinstance(kind, str) else ""
-
-
 def is_revision(case: Path) -> bool:
-    kind = _named_kind(case)
-    return kind.endswith(".revise") or kind.startswith("revise_")
+    return case_class.is_revision(case_class.named(case))
 
 
 def library_class(case: Path) -> str:
     """The seat's document class, as the live hand-over row names it (handover_job ``library_class``): the
-    miss.json kind without a revision's mark."""
-    return _named_kind(case).removesuffix(".revise").removeprefix("revise_")
+    case's kept class (case_class.named, its miss.json kind) without a revision's mark."""
+    return case_class.bare(case_class.named(case))
 
 
 def kind_of(case: Path) -> str:
-    """The pack's kind that does the case's document class (the seat job's own table, seat_job.KIND_OF), or ""
-    when it names none the pack holds: no miss.json, the lane's own name in place of a class. Read only to
-    tell whether a case can be replayed; the check itself is given the class as live gives it."""
-    kind = KIND_OF.get(library_class(case), library_class(case))
-    held = {p.name for p in PACK_KINDS.iterdir() if p.is_dir()} if PACK_KINDS.is_dir() else set()
-    return kind if kind in held else ""
+    """The pack's kind that does the case's document class (case_class.pack_kind: the seat job's own table,
+    seat_job.KIND_OF, and the pack's kind folders), or "" when it names none the pack holds: no class kept, the
+    lane's own name in place of a class. Read only to tell whether a case can be replayed; the check itself is
+    given the class as live gives it."""
+    return case_class.pack_kind(case_class.named(case))
 
 
 def _request_files(case: Path) -> dict[str, Path]:
