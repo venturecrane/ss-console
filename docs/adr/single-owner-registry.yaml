@@ -72,8 +72,8 @@ entries:
         why: "the drafting lane's own typography path (#3093 onward): yaml format and layout keys laid over the template, not the template alone"
       - path: operator/runners/jobs/jobs/drafting/house.py
         why: builds the renderer's HouseStyle from drafting-firm.yaml (#3093)
-      - path: operator/runners/jobs/jobs/drafting/revise/checklist.py
-        why: the drafting revise step sets spacing and size in code from the lane's layout keys
+      - path: operator/runners/jobs/jobs/drafting/layout_keys.py
+        why: the lane's layout keys and their ranges (moved out of revise/checklist.py, 2026-12-14), which a firm's layout rule and the revise step set in code
       - path: operator/runners/jobs/jobs/drafting/revise/filed.py
         why: the drafting revise step sets spacing and size in code from the lane's layout keys
       - path: operator/runners/jobs/jobs/drafting/revise/inplace.py

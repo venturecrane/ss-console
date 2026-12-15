@@ -78,6 +78,8 @@ def read(job_dir: Path, out: str) -> list[Any]:
 #: A real ending: recorded even when the Machine's stop lands as it is
 #: written, never run again (``resume.cut_short_by_stop``, ``finished``).
 FINISHED_OUTCOMES = frozenset({"delivered", "dry_run", "held", "refused"})
+#: A ``failed`` reason that is the work's own ending and pages SMD (``finished``).
+PAGED_PREFIXES = ("review_held:", "readback_mismatch:", "update_held:")
 
 
 def one(job_dir: Path, out: str, verdicts: tuple[str, ...]) -> dict[str, Any] | None:
@@ -131,8 +133,6 @@ def finished(v: Any) -> bool:
     reason (``review_held:``, ``readback_mismatch:``, ``update_held:``) is the
     work's own ending and pages SMD; any other ``failed`` written as the stop
     landed is the stop."""
-    from .medchron.unit_proof import PAGED_PREFIXES
-
     if not isinstance(v, dict):
         return False
     if v.get("verdict") in FINISHED_OUTCOMES:

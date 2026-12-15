@@ -175,7 +175,7 @@ def _parsed_with(
         try:
             return parse_section(_call(doorway, model, user + "\n\n" + fix, system, stage), nums, cat), 2
         except AnswerError as again:
-            from ..compose import DraftingError
+            from ..outcome import DraftingError
 
             raise DraftingError(f"the {stage} reply was not in the shape after one retry: {again}") from None
 

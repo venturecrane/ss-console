@@ -511,7 +511,7 @@ def run_model(
     """The model review: one call, retried once when it does not finish
     (``proof.review.run_model``), graded under the closed-list rule."""
     from ..demand.gapaudit import output_max
-    from .compose import DraftingError
+    from .outcome import DraftingError
 
     system = (
         (prompt or REVIEW_PROMPT)
@@ -566,7 +566,7 @@ def final_notes(
     hedge on them. ``refused``: what a previous answer carried that the notes
     may not (``wording.notes_findings``); the rewrite is told."""
     from ..demand.gapaudit import output_max
-    from .compose import DraftingError
+    from .outcome import DraftingError
 
     docs = "\n\n".join(f"=== FINAL DOCUMENT: {p.label} ===\n{p.text}" for p in papers)
     user = (
