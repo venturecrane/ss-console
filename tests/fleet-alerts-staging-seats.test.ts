@@ -2,12 +2,16 @@
  * Pins the fleet-alerts Worker's SMOKEBALL_STAGING_SEATS to the seats whose
  * customer.yaml puts the smokeball connector on Smokeball's STAGING tenant.
  *
- * Why (2026-10-03): the staging tenant still issues 30-day refresh tokens after
+ * Why (2026-10-03): the staging tenant still issued 30-day refresh tokens after
  * the production 180-day cutover. With one fleet-wide 180, pilot-smokeball's
  * connector_token_expiring warning sat at day 175 and the token died at ~30d
  * as an unwarned SEV1. The Worker now judges listed seats by the staging
  * lifetime, and this test is what keeps a new staging seat from silently
  * inheriting 180.
+ *
+ * 2026-12-15: staging tokens now outlive 30 days (wrangler.toml has the
+ * observation), so both figures are 180. The two settings stay apart because the
+ * tenants have differed before.
  *
  * An absent `environment` counts as staging: that is the connector default
  * (bin/connect-smokeball.sh header, "default us / staging").
@@ -67,10 +71,10 @@ describe('fleet-alerts staging-tenant token lifetime', () => {
     expect(listed).toEqual(stagingSmokeballSeats())
   })
 
-  it('the staging lifetime is shorter than the fleet lifetime', () => {
+  it('the staging lifetime is authored, and never longer than the fleet lifetime', () => {
     const staging = Number(tomlVar('SMOKEBALL_STAGING_REFRESH_TOKEN_LIFETIME_DAYS'))
     const fleet = Number(tomlVar('SMOKEBALL_REFRESH_TOKEN_LIFETIME_DAYS'))
-    expect(staging).toBe(30)
-    expect(fleet).toBeGreaterThan(staging)
+    expect(staging).toBeGreaterThan(0)
+    expect(fleet).toBeGreaterThanOrEqual(staging)
   })
 })
