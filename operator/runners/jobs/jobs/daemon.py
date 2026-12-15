@@ -53,13 +53,12 @@ from . import child as child_mod, job_lanes, lane_proof, proof_run, quiesce, req
 from . import job_measures, release_drain, resume as resume_mod, retention, run_record, sweeps, verdict as verdict_mod
 from .back_off import BackOff
 from .proof import watch as proof_watch
-from . import job_lock, seat_layout
+from . import job_lock, seat_env, seat_layout
+from .seat_env import RUN_DIR_ENV as RUN_DIR_ENV, SOCKET_ENV
 
 logger = logging.getLogger("jobs.daemon")
 
-RUN_DIR_ENV = "SMD_JOBS_RUN_DIR"
 DEFAULT_RUN_DIR = seat_layout.JOBS_RUN
-SOCKET_ENV = "SMD_WORKSPACE_BROKER_SOCKET"
 STICKY_DB_ENV = "SMD_STICKY_STOP_DB_PATH"
 DEFAULT_STICKY_DB = "/opt/data/smd/sticky_stop.db"
 POLL_ENV = "SMD_JOBS_POLL_SECONDS"
@@ -681,7 +680,7 @@ def build() -> Daemon:
     """The seat's shared settings every lane is built from (each lane's
     ``build_lane``). It runs nothing itself: it has no lane, so no queue, no
     child and no beat; ``runner_cmd`` and ``memory_max`` are each lane's own."""
-    run_dir = Path(os.environ.get(RUN_DIR_ENV) or DEFAULT_RUN_DIR)
+    run_dir = Path(os.environ.get(seat_env.RUN_DIR_ENV) or DEFAULT_RUN_DIR)
     return Daemon(
         run_dir=run_dir,
         broker=BrokerClient(_require(SOCKET_ENV)),

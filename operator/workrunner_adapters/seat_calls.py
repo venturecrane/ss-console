@@ -622,9 +622,9 @@ class RealSeat(
 
     def broker_env(self) -> str:
         """``<the daemon's socket variable>=<the seat's broker socket>``, for a root command that asks the broker."""
-        from jobs import daemon  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+        from jobs.seat_env import SOCKET_ENV  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
 
-        return f"{daemon.SOCKET_ENV}={self.layout['BROKER_SOCKET']}"
+        return f"{SOCKET_ENV}={self.layout['BROKER_SOCKET']}"
 
     @contextmanager
     def _placed(self, path: str, data: bytes, owner: str = "") -> Iterator[bool]:

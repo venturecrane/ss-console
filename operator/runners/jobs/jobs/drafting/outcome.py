@@ -187,6 +187,10 @@ class DraftingHold(RuntimeError):
     """The file or the request needs a person: held, final, the firm is told."""
 
 
+class DraftingError(RuntimeError):
+    """Our machinery could not finish a stage: ``failed``, resumable."""
+
+
 class DraftingFailed(RuntimeError):
     """Our machinery: failed, resumable, no client message, SMD alerted."""
 

@@ -37,7 +37,6 @@ from typing import Any, Callable, Iterator
 
 from .. import llm, stop_request, unopened
 from ..matter import paid as matter_paid, policy as matter_policy, store as page_store_mod
-from ..medchron.update.pageid import SKIPPED
 from . import page_images, vision_seed
 from .base import StageRun, append_jsonl, read_jsonl
 from .transcript import UNREAD, merge_pages, merged, recorded_ids, transcript_state
@@ -48,6 +47,8 @@ IMAGE_B64_LIMIT = 4_500_000  # the API judges the encoded size
 #: Pages read at once when the stage is not batched (2026-11-19: one at a
 #: time, page reading spent 144 minutes of a 3,821-page matter).
 VISION_WORKERS = 8
+#: A page whose image is read elsewhere in the same request (a re-filed scan), recorded without a read.
+SKIPPED = "[not transcribed: the same page image is read elsewhere]"
 #: The chronology's transcription prompt (its row in ``matter/policy``).
 SYSTEM = matter_policy.RECORD_SYSTEM
 USER_TEXT = matter_policy.RECORD_USER_TEXT
