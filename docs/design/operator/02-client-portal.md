@@ -133,7 +133,7 @@ scoped to assigned workstreams. Fed by the runtime read path ([01-admin §7](01-
 ### 5.5 Activity & Audit
 
 The full record. Activity in plain language for everyday use; the underlying **append-only, immutable audit log**
-([audit-log-immutability.md](../../specs/operator/audit-log-immutability.md) as the data contract) for verification,
+([security-trust.md](../../handbook/security-trust.md#what-the-audit-record-can-and-cannot-prove) as the data contract) for verification,
 filterable by persona, skill, action class, actor, date. **Compliance** role lands here (separation of duties) and can
 export an evidence packet. This is a trust centerpiece — "you can see and prove everything your operator did" — and is
 read for everyone (compliance read-only by definition).

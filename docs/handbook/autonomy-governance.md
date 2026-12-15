@@ -22,11 +22,11 @@ sources:
     href: https://github.com/venturecrane/ss-console/blob/main/docs/adr/0093-seat-policy-profiles.md
   - label: ADR 0037 - The Operator Thesis
     href: https://github.com/venturecrane/ss-console/blob/main/docs/adr/0037-operator-thesis.md
-  - label: Trust-ceiling decision logging (spec)
-    href: https://github.com/venturecrane/ss-console/blob/main/docs/specs/operator/trust-ceiling-logging.md
+  - label: Per-tool audit emission (spec)
+    href: https://github.com/venturecrane/ss-console/blob/main/docs/specs/operator/audit-emit-points.md
   - label: Inbound trust boundary (spec)
     href: https://github.com/venturecrane/ss-console/blob/main/docs/specs/operator/inbound-trust-boundary.md
-  - label: Safety invariants #6 and #7 (spec)
+  - label: Safety invariants (spec)
     href: https://github.com/venturecrane/ss-console/blob/main/docs/specs/operator/safety-invariants.md
 last_reviewed: "2026-10-21"
 ---
@@ -89,7 +89,7 @@ Arbitrary code execution is the deepest exposure under the registered-tool layer
 
 ## Every decision is logged
 
-The trust gate's `enforce()` returns an allow / draft / refuse decision per tool invocation, and a logging wrapper writes one audit row per decision with a closed-vocabulary reason (trust-ceiling-logging spec). The closed enums - the `Decision`, `CeilingLevel`, `ActionClassName`, and `DecisionReason` sets - keep the dashboard aggregations stable as the product evolves. The spec's design keeps substantive payloads (the email body the agent wanted to send) out of the audit row, which carries the decision, its reason and provenance rather than content bytes or PII (trust-ceiling-logging spec).
+The trust gate's `enforce()` returns an allow, draft, await-approval or refuse decision per tool invocation, and that decision, with the action class, the authored ceiling, the vertical floor and the reason, is written onto the same audit row as the tool call (audit-emit-points spec). The row carries the decision, its reason and its provenance, never the content bytes: the email body the agent wanted to send is recorded only as a digest.
 
 This is what makes the governance legible rather than opaque: a human employee's judgment is a black box, but the Operator's every gated decision is a row a human can read, aggregate, and act on.
 

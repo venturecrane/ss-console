@@ -1,5 +1,7 @@
 # Audit log immutability
 
+> **Archived 2026-12-15.** The D1 executor wrapper, Logpush mirror and two-store integrity check were never what runs; the ledger is broker-owned sqlite on the seat with a hash chain and an off-seat pinned head. Current: [What the audit record can and cannot prove](../../handbook/security-trust.md#what-the-audit-record-can-and-cannot-prove).
+
 > **Status — SUPERSEDED (2026-08-20, ss#2500). Do not build from this
 > document.** It specifies a D1-era design: a `D1Executor` wrapper rejecting
 > UPDATE/DELETE, a Cloudflare Logpush mirror of D1 query logs into an

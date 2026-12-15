@@ -1,5 +1,7 @@
 # Hold-ledger remediation: releasing the pilot's black-holed holds
 
+> **Archived 2026-12-15.** A one-shot repair of the pilot seat's escalation holds from 2026-08-31; the fold fix shipped (`operator/workspace_broker/escalation_ledger.py`) and the runbook was marked for retirement once its probe passed. Current: nothing; this was a one-time repair.
+
 **Status:** active runbook, one-shot (retire after the convergence probe passes).
 **Owner:** Operator platform. **Seat:** pilot-smokeball (staging tenant).
 **Source:** the 2026-08-24..31 outbound-email review — the verification chase
@@ -48,14 +50,13 @@ Record each probe (`crane_verify`, method `live_state`).
 
 ## 2. Recover the full identifiers
 
-Never operate on truncated identifiers (`f220c8e4...` / `404b292e...` are
-prefixes, not names). Read `/opt/data/audit/escalation-ledger.jsonl` on the
+Never operate on truncated identifiers (an 8-character
+prefix is not a name). Read `/opt/data/audit/escalation-ledger.jsonl` on the
 seat and list every hold-sentinel item: the `item_key`s whose event sequences
 include the hold flow, with full `matter_id`s and the full event sequence per
-item. As of the 2026-08-31 probe the two hold matters are
-`f220c8e4-eab5-4fd9-8f1d-0becf715b390` (Alvarez) and
-`404b292e-ec0f-4c12-aa53-3ea27784cd0e` (Chen); re-derive the list from the
-live ledger anyway — this file's snapshot expires.
+item. As of the 2026-08-31 probe there were two hold matters (their ids and
+names were removed from this public file on 2026-12-15); re-derive the list
+from the live ledger.
 
 ## 3. Confirm the holds came back ACTIVE (no surgery needed)
 
@@ -99,7 +100,7 @@ closes this runbook.
 
 ## 6. Tenant-side cleanup (noted, not code)
 
-Delete probe task `28745d01` on 2026-PI-102 in Smokeball — a Captain or
+Delete probe task `28745d01` on the pilot matter in Smokeball — a Captain or
 supervised seat action (the connector has no task delete; complete it via
 `update_task(is_completed=True)` per the probe-artifact contract in
 `operator/CLAUDE.md`). `_is_probe_subject` already excludes it from tracking;
