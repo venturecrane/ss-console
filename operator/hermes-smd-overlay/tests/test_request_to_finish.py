@@ -7,7 +7,9 @@ demand and chronology. Every value is invented."""
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
+import json
 import sqlite3
 import sys
 from pathlib import Path
@@ -19,12 +21,24 @@ from tests.test_job_intake_envelopes import GATEWAY, IMID, _envelope
 OPERATOR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(OPERATOR))
 
-from workrunner_adapters import finish_from, handover_from_worker, handover_job  # noqa: E402
+from packs.law_ca.tests import revise_support as docs  # noqa: E402
+from workrunner_adapters import (  # noqa: E402
+    finish_from,
+    handover_from_worker,
+    handover_job,
+    result_check,
+)
 from workspace_broker import handover, handover_return, job_intake  # noqa: E402
 
 MATTER_ID = "0b0b0b0b-1111-4222-8333-444444444444"
 LIVE_ID = "file-live-0001"
 LIVE = b"the firm's own saved copy, invented"
+RECORDS = "Clinic records.pdf"
+PAGE = "Seen at the clinic on March 3, 2025."
+#: The worker's finished document: a real Word file in the firm's example's format, its one date claimed.
+DRAFT = docs.docx(docs.para(docs.run("DRAFT")) + docs.para(docs.run("Seen on March 3, 2025.")))
+EXAMPLE = docs.docx(docs.para(docs.run("EXAMPLE")) + docs.para(docs.run("The firm's own example.")))
+CLAIMS = [{"text": "March 3, 2025", "file": RECORDS, "page": 1, "quote": PAGE}]
 
 
 class Seat:
@@ -145,7 +159,15 @@ def _intake(lane: str, seat: Seat, monkeypatch, extra: dict) -> str:
     return owed_id
 
 
-def _run(lane, seat, monkeypatch, tmp_path, extra, result_of, cap):
+def _run(lane, seat, monkeypatch, tmp_path, extra, result_of, cap, live=LIVE):
+    # This test is the request's path to its finish; the pack's format check (its own tests, under operator/) needs
+    # libraries the overlay's environment does not install, so here it is one that passes.
+    real = result_check.flow.checks_for
+    monkeypatch.setattr(
+        result_check.flow,
+        "checks_for",
+        lambda *a: dataclasses.replace(real(*a), format=lambda _n, _d, _e: []),
+    )
     owed_id = _intake(lane, seat, monkeypatch, extra)
     homes = tmp_path / "workrunner"
     never = lambda: pytest.fail("a model was started")  # noqa: E731
@@ -155,13 +177,15 @@ def _run(lane, seat, monkeypatch, tmp_path, extra, result_of, cap):
     assert end == "to_monitor"
     home = homes / owed_id
     assert (home / "cap_usd").read_text().strip() == cap
+    _prepared(home, hashlib.sha256(live).hexdigest())
     saved = tmp_path / "worker" / "result.docx"
     saved.parent.mkdir(exist_ok=True)
-    saved.write_bytes(b"the worker's finished document, invented")
+    saved.write_bytes(DRAFT)
     assert (
         handover_from_worker.stage_result(seat, home, owed_id, result_of(saved))
         == "staged_for_check"
-    )
+    ), (home / "check.json").read_text()
+    assert json.loads((home / "check.json").read_text())["ok"] is True  # checked before staged
     assert not list((tmp_path / "inbox").glob("pending-*"))  # nothing left for SMD's session
     claims = tmp_path / "claims"
     end = finish_from.finish(
@@ -170,10 +194,38 @@ def _run(lane, seat, monkeypatch, tmp_path, extra, result_of, cap):
     return owed_id, homes, claims, end
 
 
+def _prepared(home: Path, live_sha: str) -> None:
+    """What PREPARE leaves for the worker (result_check reads it): one page of the matter and the firm's live Word
+    file at ``live_sha`` (code takes a revision's base from it), and the firm's example as to_monitor lays it out,
+    when this test's seat laid out nothing."""
+    p = home / "prepared"
+    (p / "text").mkdir(parents=True, exist_ok=True)
+    (p / "text" / "records.txt").write_text(f"=== {RECORDS} | page 1 ===\n{PAGE}\n")
+    files = [
+        {"name": RECORDS, "pages": 1, "read": [1], "text": "text/records.txt"},
+        {"name": "Draft.docx", "file_id": LIVE_ID, "sha256": live_sha, "kind": "docx"},
+    ]
+    (p / "index.json").write_text(json.dumps({"matter": MATTER_ID, "files": files}))
+    (p / "READY").touch()
+    (home / "inputs" / "examples").mkdir(parents=True, exist_ok=True)
+    (home / "inputs" / "examples" / "Example.docx").write_bytes(EXAMPLE)
+    (home / "inputs" / "request").mkdir(parents=True, exist_ok=True)
+    (home / "inputs" / "request" / "request.txt").write_text(
+        "Please revise Draft.docx."
+    )  # names the live file
+    runs = (
+        home / "worker-runs"
+    )  # the worker's run and its transcript, as ops-monitor-worker keeps them
+    runs.mkdir(exist_ok=True)
+    (runs / "worker-1.json").write_text(json.dumps({"session_id": "sess-1"}))
+    (runs / "transcript-1.jsonl").write_text(json.dumps({"type": "assistant"}) + "\n")
+
+
 def NEW(p: Path) -> dict:
     return {
         "form": "new_document",
         "files": [{"path": str(p), "name": "Draft.docx", "folder_name": "Requested"}],
+        "claims": CLAIMS,
     }
 
 
@@ -194,26 +246,24 @@ def test_a_request_is_filed_once_and_answered_once(
     assert again == "already_delivered" and seat.filed == ["file-new-1"] and seat.replies == 1
 
 
-def _revision(base: bytes):
-    sha = hashlib.sha256(base).hexdigest()
-    return lambda p: {
+def REVISION(p: Path) -> dict:
+    return {
         "form": "revision",
-        "files": [{"path": str(p), "file_id": LIVE_ID, "base_sha256": sha}],
+        "files": [{"path": str(p), "revises": "Draft.docx"}],
+        "claims": CLAIMS,
     }
 
 
 def test_a_revision_is_filed_as_a_new_version_of_the_live_file(seat, monkeypatch, tmp_path) -> None:
-    _id, _homes, _claims, end = _run(
-        "drafting", seat, monkeypatch, tmp_path, {}, _revision(LIVE), "20.00"
-    )
+    _id, _homes, _claims, end = _run("drafting", seat, monkeypatch, tmp_path, {}, REVISION, "20.00")
     assert end == "delivered" and seat.filed == [LIVE_ID] and seat.replies == 1
-    assert seat.files[LIVE_ID] == b"the worker's finished document, invented"
+    assert seat.files[LIVE_ID] == DRAFT  # the checked bytes: nothing of ours to scrub in it
 
 
 def test_a_revision_of_a_file_the_firm_changed_since_is_refused(
     seat, monkeypatch, tmp_path
 ) -> None:
     _id, _homes, _claims, end = _run(
-        "drafting", seat, monkeypatch, tmp_path, {}, _revision(b"older"), "20.00"
+        "drafting", seat, monkeypatch, tmp_path, {}, REVISION, "20.00", live=b"older"
     )
     assert end == "revise_delivered_changed" and seat.filed == [] and seat.replies == 0
