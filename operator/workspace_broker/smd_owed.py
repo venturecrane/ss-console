@@ -287,8 +287,7 @@ def record(
                     reason = ""  # SMD already has this email by hand
                 if not page and not reason:
                     return False
-                twin = _open_request(conn, reason, kind, fields) if underway is not None else None
-                if twin is not None:
+                if underway is not None and (twin := _open_request(conn, reason, kind, fields)) is not None:
                     underway.append(twin)
                     return False
                 # One clock read: the row's opening and its hand-over deadline are the same instant.
