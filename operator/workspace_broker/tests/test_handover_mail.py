@@ -123,6 +123,23 @@ def test_the_workspace_reads_the_request_and_its_thread_by_id_up_to_its_claim(tm
     # The email after the claim is not part of this row: its own row waits behind it.
 
 
+def test_the_request_carries_its_own_words_apart_from_the_history_it_quotes(tmp_path) -> None:
+    """#4658 review, round 3: a reply quotes the thread under it, so the request's own words are Graph's
+    ``uniqueBody``, beside the whole body. FALSIFIER: read the whole body as the request and an earlier email's
+    ask, quoted, is done again."""
+    later = (datetime.now(timezone.utc) + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    box = _thread_box(later)
+    box.message["body"] = {"contentType": "text", "content": "Also the notice.\n\n> Please send me the brief."}
+    box.message["uniqueBody"] = {"contentType": "text", "content": "Also the notice."}
+    broker = _broker(tmp_path, box)
+    owed = _open(str(broker.audit_db_path), GRAPH_ID)
+    broker.handle({"action": "handover_row", "owed_id": owed}, **ROOT)
+    got = broker.handle({"action": "handover_mail", "owed_id": owed}, **ROOT)
+    assert got["request"]["own_text"] == "Also the notice."
+    assert "Please send me the brief." in got["request"]["text"]
+    assert "uniqueBody" in handover_mail.SELECT
+
+
 def test_a_request_the_mailbox_does_not_hold_is_refused_and_the_mail_is_root_only(tmp_path) -> None:
     box = _thread_box("2020-01-02T00:00:00Z")
     box.present = False

@@ -6,6 +6,8 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from bin.lib import work_health as wh
 from bin.lib import work_health_mail as mail
 from bin.lib import work_health_owed as owed_wh
@@ -269,6 +271,21 @@ def test_a_hand_over_never_started_past_the_bound_is_flagged_as_a_miss() -> None
     assert it.kind == owed_wh.KIND_NOT_STARTED and it.key.endswith(":not_started")
     assert it.what.startswith("MISS: handed to the firm's workspace (job_stopped)") and "61 minutes" in it.what
     assert "finisher-tick.log" in it.todo
+
+
+@pytest.mark.parametrize("kind", ["drafting_refused", "a_kind_never_seen_before"])
+def test_an_owed_row_with_no_owner_past_the_clock_is_a_miss_whatever_its_kind(kind) -> None:
+    """#4658 review: a row nobody took (no taker) sat six days on a client seat as a quiet line. Past the unclaimed
+    clock it is a MISS of its own, whatever its kind or code; inside it, or with an owner, it is not."""
+    row = _handed_stop(61, kind=kind, taker="", reason="", refusal_code="an_invented_stop")
+    (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [row], "owed_jobs": []})
+    assert it.kind == owed_wh.KIND_NO_OWNER and it.key.endswith(":no_owner") and "61 minutes" in it.what
+    fresh = _handed_stop(59, kind=kind, taker="", reason="")
+    (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [fresh], "owed_jobs": []})
+    assert it.kind == owed_wh.KIND
+    owned = _handed_stop(300, kind=kind, taker="smd", reason="")
+    (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [owned], "owed_jobs": []})
+    assert it.kind == owed_wh.KIND
 
 
 def test_a_hand_over_started_or_still_inside_the_bound_is_not_a_miss() -> None:

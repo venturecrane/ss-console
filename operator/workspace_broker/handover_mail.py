@@ -26,7 +26,7 @@ from .mail_text import html_to_text
 from .msgraph_ops import MsGraphOps
 
 #: What a thread's messages are read with: who, when, what they said.
-SELECT = "id,subject,body,from,sender,receivedDateTime,isDraft,parentFolderId,conversationId"
+SELECT = "id,subject,body,uniqueBody,from,sender,receivedDateTime,isDraft,parentFolderId,conversationId"
 MAX_PAGES = 5
 #: The most of one message's text the workspace is given (a reply chain quoted whole is cut, never the start).
 TEXT_MAX = 20000
@@ -93,7 +93,7 @@ def _sender(m: dict[str, Any]) -> str:
 
 def thread(ops: MsGraphOps, conversation_id: str, until: str) -> list[dict[str, str]]:
     """Every message this mailbox received in the conversation up to ``until`` (an ISO time; "" for no
-    limit), oldest first: ``{graph_message_id, sender, received_at, subject, text}``. Raises when it cannot
+    limit), oldest first: ``{graph_message_id, sender, received_at, subject, text, own_text}``. Raises when it cannot
     look: a thread half-read is never handed over as the whole one."""
     from .msgraph_lookup import _quoted, _read, inbox_id
 
@@ -122,6 +122,9 @@ def thread(ops: MsGraphOps, conversation_id: str, until: str) -> list[dict[str, 
                     "received_at": at,
                     "subject": str(m.get("subject") or ""),
                     "text": _text(m.get("body")),
+                    # The message's own words, without the history it quotes (Graph ``uniqueBody``): what a
+                    # request asks is read from these alone (review of #4658: a quoted earlier ask is not this one).
+                    "own_text": _text(m.get("uniqueBody")),
                 }
             )
         nxt = page.get("@odata.nextLink")

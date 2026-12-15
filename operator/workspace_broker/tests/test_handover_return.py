@@ -168,7 +168,7 @@ def test_a_reply_whose_outcome_is_unknown_pages_to_check_the_mailbox_before_answ
     assert handover_return.deliver(path, append, owed, "revision", FILED, [])["delivered"] is True
     assert handover.end_could_not(path, append, owed, "reply_outcome_unknown") is True
     assert _row(path, owed)["closed_at"] is None
-    assert "outcome unknown, check the mailbox before answering" in json.dumps(pages[-1])
+    assert '"detail": "check the mailbox first' in json.dumps(pages[-1])
 
 
 def test_a_delivery_is_recorded_once_and_closes_the_row(db, switched) -> None:

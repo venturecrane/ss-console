@@ -354,7 +354,7 @@ def end_could_not(db_path: str, append: Callable[[dict[str, Any]], Any] | None, 
     detail = f"handed to the firm's workspace and not finished: could_not:{code}; {found['detail']}"
     if code == REPLY_OUTCOME_UNKNOWN:
         # The send may have gone out after it was read as failed (a timeout): never a prompt to answer again.
-        detail = f"outcome unknown, check the mailbox before answering; {detail}"
+        detail = f"check the mailbox first: the reply's outcome is unknown and it may already have gone; {detail}"
     try:
         landed = bool(append and append(smd_owed.alert_row(found["kind"], owed_id, found["request_ref"], detail)))
     except Exception:  # an unlanded page is retried, never lost
@@ -400,8 +400,15 @@ def _put_back(db_path: str, owed_id: str) -> None:
 def sweep(db_path: str, append: Callable[[dict[str, Any]], Any] | None, now: datetime | None = None) -> list[str]:
     """End every open hand-over row past its deadline (the open read's rows: one whose job was
     delivered meanwhile is not open), paged. Returns the ids ended."""
-    from . import smd_owed
+    from . import owed_owner, smd_owed
 
+    try:
+        # Nothing sits and nothing is dropped: a row answered since it opened is closed, and every row with no
+        # owner past the unclaimed clock gets one (owed_owner.py). Never stops the clock.
+        owed_owner.close_answered(db_path, now)
+        owed_owner.adopt(db_path, append, now)
+    except sqlite3.Error:
+        logger.exception("handover: the owed rows' owners could not be settled")
     due = _stamp(now or datetime.now(timezone.utc))
     rows = smd_owed.open_items(db_path)["owed"]
     late = [

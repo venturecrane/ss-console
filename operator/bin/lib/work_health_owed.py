@@ -171,6 +171,14 @@ _NOT_STARTED_TODO = (
     "(conversation_id)? Fix what stopped it; the tick takes the row on its next run. If it will not run before its "
     "deadline ({due}), the seat ends it and pages."
 )
+#: An owed row nobody has (no taker) past the same clock, whatever its kind or code.
+KIND_NO_OWNER = "owed_no_owner"
+_NO_OWNER = "MISS: owed with no owner {late} minutes after it was recorded, so nothing is working on it: "
+_NO_OWNER_TODO = (
+    "The seat's clock (handover_sweep) gives every owed row an owner; read the seat's broker log for this row's "
+    "id to see why it did not, then take it: answer it through the SMD note lane, or hand it to the workspace, "
+    "and close it in work-health-closed.yaml (job: {owed}) once answered."
+)
 _TODO = {
     "drafting_waiting": (
         "Make the change by hand on the draft that job filed (runbook drafting-deliver-by-smd), or resume the job "
@@ -309,6 +317,21 @@ def _line(seat: str, owed_id: str, ts: datetime, md: dict, now: Optional[datetim
         )
         miss.rank = RANK_NOT_STARTED  # beside a stuck job, ahead of the owed work it stands for
         return miss
+    if not taker and "taker" in md and kind not in INTERNAL_KINDS | {"ops_request"} and late >= NOT_STARTED_AFTER:
+        # Owed with no owner past the unclaimed clock, whatever its kind or code (#4658 review): the seat's clock
+        # gives every such row one, so one still here is a MISS of its own, never a quiet owed line.
+        fill["late"] = int(late.total_seconds() // 60)
+        miss = item(
+            seat,
+            KIND_NO_OWNER,
+            f"owed:{owed_id}:no_owner",
+            ts,
+            (_NO_OWNER + what).format(**fill),
+            _NO_OWNER_TODO.format(**fill),
+            job=owed_id,
+        )
+        miss.rank = RANK_NOT_STARTED
+        return miss
     if reason and taker == "workspace":
         what, todo = _WITH_WORKSPACE + what, _WORKSPACE_TODO
     elif reason:
@@ -354,6 +377,7 @@ __all__ = [
     "INTERNAL_KINDS",
     "KIND",
     "KIND_NOT_STARTED",
+    "KIND_NO_OWNER",
     "KIND_RULE_TASK",
     "NOT_STARTED_AFTER",
     "NO_SEND",

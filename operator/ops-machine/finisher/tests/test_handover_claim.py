@@ -137,6 +137,14 @@ def test_a_could_not_hand_over_leaves_one_hand_work_task_however_often_it_ends(t
     assert _tasks(tmp_path) == [taken]
 
 
+def test_a_reply_whose_outcome_is_unknown_leaves_no_task_beside_the_seats_page(tmp_path: Path) -> None:
+    """ONE prompt for a reply that may already have gone (#4658 review): the seat's page, which begins "check the
+    mailbox first". A hand-work task beside it would prompt a second answer. FALSIFIER: leave the task too."""
+    _, ended = _run(tmp_path, "as_asked", "could_not:reply_outcome_unknown")
+    assert _tasks(tmp_path) == []
+    assert ended == f"end {ROW} 1 done could_not:reply_outcome_unknown"
+
+
 def test_a_recipe_job_ended_as_hand_work_leaves_the_same_task_naming_its_order(tmp_path: Path) -> None:
     """A discovery set whose form alone could not be filled (no served copy stocked) ends could_not with its order
     kept as codes beside it (seat_order.hand_work): the same one task, naming the matter and the order file. A

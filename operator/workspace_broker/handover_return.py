@@ -6,9 +6,9 @@ driver calls over the seat's own ssh (``workrunner_adapters/seat_calls.py``):
 
 * ``handover_row``: one open hand-over row with what the workspace lays out as inputs: the request
   email's id, the matter, the stop, the deadline, the envelope the seat recorded (the request's own
-  words, as the refused job's envelope holds them) and the documents the thread's jobs delivered
-  (``DraftingLedger.proven_files``), and the request's Graph id and thread (``handover_mail``). The first
-  read is the workspace's claim (``claimed_at``). A row not open, or not the workspace's, is refused.
+  words, as the refused job's envelope holds them) and the documents the thread delivered
+  (``thread_deliveries.py``: every delivery record of the thread, lanes and hand-overs alike), and the
+  request's Graph id and thread (``handover_mail``). The first read is the workspace's claim (``claimed_at``). A row not open, or not the workspace's, is refused.
 * ``handover_mail``: the request email and its thread, read by id from the Operator's mailbox up to the
   claim (``handover_mail.py``), for the workspace only;
 * ``handover_deliver``: the row delivered (recorded in ``handover_deliveries``, no audit row of its own:
@@ -44,6 +44,7 @@ from .handover_facts import envelope as _envelope
 from .handover_facts import limits, original, record_spend, settled
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
+from .thread_deliveries import ThreadUnreadable, thread_deliveries
 
 logger = logging.getLogger(__name__)
 
@@ -79,19 +80,6 @@ def _owed_id(value: Any) -> str:
     if not _ULID.match(text):
         raise Refused("bad_id", "the row is named by its id")
     return text
-
-
-def _delivered_files(db_path: str, env: dict[str, Any]) -> list[dict[str, Any]]:
-    """The documents the thread's delivered job filed, as the ledger proved them; [] when none or unread."""
-    job = str(env.get("revise_of") or env.get("job_id") or "")
-    if not _ULID.match(job):
-        return []
-    from .drafting_ledger import DraftingLedger
-
-    try:
-        return DraftingLedger(db_path, "").proven_files(job) or []
-    except (sqlite3.Error, OSError, ValueError, TypeError):
-        return []
 
 
 def _matter_id(db_path: str, env: dict[str, Any]) -> str:
@@ -160,14 +148,32 @@ def _claim(db_path: str, owed_id: str) -> None:
         conn.close()
 
 
-def read_row(db_path: str, owed_id: str, customer_path: str | None = None) -> dict[str, Any]:
+def read_row(
+    db_path: str,
+    owed_id: str,
+    customer_path: str | None = None,
+    thread_of: Callable[[str], str] | None = None,
+) -> dict[str, Any]:
     """The open hand-over row the workspace works from, claimed. Refused unless open and the workspace's.
-    ``customer_path`` is the seat's customer.yaml, where a lane's authored billing cycle is read (limits)."""
+    ``customer_path`` is the seat's customer.yaml, where a lane's authored billing cycle is read (limits);
+    ``thread_of`` names an email's conversation from the mailbox (the thread's deliveries are found by it)."""
     read_open(db_path, owed_id)
     _claim(db_path, owed_id)
     row = read_open(db_path, owed_id)
     env = _envelope(row["envelope_json"])
     facts = original(db_path, env)
+    matter_id = _matter_id(db_path, env)
+    try:
+        delivered = thread_deliveries(
+            db_path,
+            owed_id=str(row["id"]),
+            env=env,
+            conversation_id=str(row["conversation_id"] or ""),
+            matter_id=matter_id,
+            thread_of=thread_of,
+        )
+    except (ThreadUnreadable, sqlite3.Error, ValueError) as exc:
+        raise Refused("thread_unreadable", "the thread's deliveries could not be read") from exc
     return {
         "id": row["id"],
         "kind": row["kind"],
@@ -182,10 +188,11 @@ def read_row(db_path: str, owed_id: str, customer_path: str | None = None) -> di
         "claimed_at": row["claimed_at"],
         "envelope": env,
         # A row with no settled matter may be answered, never filed to (the design's section 2).
-        "matter_id": _matter_id(db_path, env),
-        # The thread's proven deliveries before this request; what the job it took over filed for it is in
-        # ``original`` (the workspace reads both back by id: workrunner_adapters/on_matter.py).
-        "delivered": _delivered_files(db_path, env),
+        "matter_id": matter_id,
+        # Everything this thread delivered before this request, from every delivery record, lane and hand-over
+        # alike (thread_deliveries.py); what the job it took over filed for it is in ``original``. The workspace
+        # reads both back by id (workrunner_adapters/on_matter.py).
+        "delivered": delivered,
         "original": facts,
         "limits": limits(db_path, env, facts, customer_path=customer_path),
     }
@@ -459,7 +466,10 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
                 handover_mail.fill(db, handover_mail.resolver(broker.msgraph))
             except Exception:  # noqa: BLE001 - the row is answered all the same; its ids are filled later
                 pass
-        return _answer(lambda: {"ok": True, "row": read_row(db, owed, _customer_path(broker))})
+        from .drafting_threads import graph_thread_of
+
+        thread_of = graph_thread_of(broker.msgraph)
+        return _answer(lambda: {"ok": True, "row": read_row(db, owed, _customer_path(broker), thread_of)})
     if action == "handover_mail":
         if broker.msgraph is None:
             return {"ok": False, "error": "no_mailbox"}

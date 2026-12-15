@@ -384,6 +384,20 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
 - Nothing sits unseen: the hourly triage lists a row the workspace has not started an hour after it opened as
   a MISS (`handover_not_started`), and a hand-work task left in `~/inbox` two hours untaken, or taken and
   eight hours with no outbox file, as a MISS (`hand_work_waiting`, `bin/lib/work_health_workspace_tasks.py`).
+- Nothing is dropped: the seat's clock (`handover_sweep`, `workspace_broker/owed_owner.py`) gives every open
+  owed row with no owner, an hour after it was recorded, one, whatever its kind or code: the firm's
+  workspace by default (its listed reason, else `unfamiliar_request`, each only with the seat's switch on),
+  SMD with a page for a person's stop or discard, a review hold, a declined spend, a reason switched off, or
+  an email that already has its hand-over. SMD's own rule tasks and the operations requests are left to their
+  own rules. The triage lists any owed row still with no owner past the hour as a MISS (`owed_no_owner`). The
+  same clock closes a row whose own email has since been answered: a delivered job or a sent note for that
+  email, or a second reply this mailbox sent to it (the first is the row's own acknowledgment).
+- What a thread already delivered has one home (`workspace_broker/thread_deliveries.py`): every delivery
+  record, the lanes' and the hand-overs' alike, by the email conversation. A hand-over row reads it, and the
+  workspace treats a document delivered earlier whose bytes have changed since as this request's, its
+  delivered bytes found by their sha in the earlier delivery's own job home for the second reader (`before/`);
+  not found, the row ends could-not before any spend. The request is the email's own words (Graph
+  `uniqueBody`), never the history it quotes.
 - A request with no reply and no job at 30 minutes (reason `no_reply`) is handed over by the gateway's
   request-card ticker (`shared/request_cards.py`) instead of sending SMD the NO REPLY alarm; the alarm goes
   out only when the row could not open. A reply the seat sends late, after the row opened, refuses the
